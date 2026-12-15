@@ -26,7 +26,7 @@ it("pressing the row's open control opens exactly that message", async () => {
   await mountThread([...rows, ...rules]);
   const fetchMail = globalThis.fetch;
   globalThis.fetch = (input, init) =>
-    /\/search\?/.test(String(input))
+    String(input).endsWith("/search") && init?.method === "POST"
       ? Promise.resolve(Response.json({ items: rows.map((row) => row.entity), total: 2, totalExact: true, ms: 4 }))
       : fetchMail(input, init);
 

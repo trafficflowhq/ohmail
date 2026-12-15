@@ -40,7 +40,7 @@ const world = (): Response => json({
   cursor: "c1", hasMore: false, serverTime: ISO,
 });
 
-const rowIds = (c: HTMLElement): string[] => within(c).queryAllByRole("option").map((row) => row.dataset.id ?? "");
+const rowIds = (c: HTMLElement): string[] => within(c).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).map((row) => row.dataset.id ?? "");
 
 let consentAsks = 0;
 let facts: MailboxFacts[] = [];

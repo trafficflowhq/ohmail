@@ -57,7 +57,7 @@ async function reply(
     ...(refuseFiling ? [message("new-letter", { subject, threadId, date: NOW.toISOString() })] : []),
   ], [], refuseFiling ? { server: new FilingWire() } : {});
   const page = within(shell.el);
-  const row = () => page.queryByRole("option", { name: /Friday's booking/ });
+  const row = () => (page.queryByRole("button", { name: /Friday's booking/ })?.parentElement ?? null);
   await waitFor(() => row() !== null, "the booked or resurfaced row");
   await press(row(), subject);
   const open = () => page.queryByRole("region", { name: "Open message" });
@@ -117,7 +117,7 @@ it.each([false, true])("Send + Done deliberately files the resurfaced letter wit
   const undo = () => page.queryByRole("button", { name: /^Undo\b/ });
   await waitFor(() => undo() !== null, "the filing report offers Undo");
   expect(shell.el.textContent).toContain(en.reply.toastSentAndDone);
-  const pinned = () => page.queryByRole("listbox", { name: "Resurfaced" });
+  const pinned = () => page.queryByRole("list", { name: "Resurfaced" });
   await waitFor(
     () => shell.engine.read().get<EngineMessage>("message", id)?.triage?.state === "none",
     "the provider's cleared pin",

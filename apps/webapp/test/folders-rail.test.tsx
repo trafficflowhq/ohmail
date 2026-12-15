@@ -288,7 +288,7 @@ describe("the reach-past never lies beside the mirror", () => {
     await act(async () => { load.click(); });
     expect(listOlder).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("That is everything on your server.")).toBeTruthy();
-    const ids = screen.getAllByRole("option").map((row) => row.getAttribute("data-id"));
+    const ids = screen.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).map((row) => row.getAttribute("data-id"));
     expect(ids.length).toBe(new Set(ids).size);
     expect(ids.sort()).toEqual(["m0", "m1", "m2"]);
   });
@@ -338,7 +338,7 @@ describe("the reach-past never lies beside the mirror", () => {
 
   it("fetched rows beside an empty mirror suppress the empty claim", async () => {
     mountRegisteredFolder([], mk(2) as EngineMessage[]);
-    expect(await screen.findByRole("option", { name: /Subject 0/ })).toBeTruthy();
+    expect((await screen.findByRole("button", { name: /Subject 0/ })).parentElement!).toBeTruthy();
     expect(screen.queryByText("Nothing here")).toBeNull();
   });
 
@@ -379,9 +379,9 @@ const folderWindowScroller = (list: HTMLElement) => list.closest<HTMLElement>(".
 describe("the folder view is windowed — a large folder never mounts whole", () => {
   it("renders a slice with spacer height standing in for the rest", async () => {
     mountFolderWindow(windowLetters(1000, 3));
-    const list = await screen.findByRole("listbox", { name: "Projects" });
+    const list = await screen.findByRole("list", { name: "Projects" });
     const scroller = folderWindowScroller(list);
-    const rows = within(scroller).getAllByRole("option");
+    const rows = within(scroller).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.length).toBeLessThan(100);
     // The unrendered rows still occupy space, so the scroll range includes them.
@@ -396,7 +396,7 @@ describe("the folder view is windowed — a large folder never mounts whole", ()
 
   it("a deep locate target is REVEALED — the window scrolls to mount the row it names", async () => {
     const { address } = mountFolderWindow(windowLetters(1000), "m400");
-    const list = await screen.findByRole("listbox", { name: "Projects" });
+    const list = await screen.findByRole("list", { name: "Projects" });
     const messagesRegion = screen.getByRole("region", { name: "Messages" });
     // The row is deep below the initial slice, so the reveal effect must have SCROLLED —
     // that write is the whole mechanism: the slice derives from scrollTop.
@@ -409,7 +409,7 @@ describe("the folder view is windowed — a large folder never mounts whole", ()
       // The hook batches its re-derivation behind requestAnimationFrame; give the frame a beat.
       await new Promise((r) => setTimeout(r, 50));
     });
-    expect(within(list).queryByRole("option", { name: /Subject 400\b/ })).not.toBeNull();
+    expect((within(list).queryByRole("button", { name: /Subject 400\b/ })?.parentElement ?? null)).not.toBeNull();
     // …and the reading column shows the hit, not the first row.
     expect(messagesRegion.textContent).toContain("Subject 400");
 
@@ -422,7 +422,7 @@ describe("the folder view is windowed — a large folder never mounts whole", ()
   it("a target that arrives LATE — after the folder entity — is still revealed", async () => {
     const letters = windowLetters(1000);
     const { mail } = mountFolderWindow(letters.slice(0, 50), "m400");
-    const list = await screen.findByRole("listbox", { name: "Projects" });
+    const list = await screen.findByRole("list", { name: "Projects" });
     const scroller = folderWindowScroller(list);
     expect(scroller.scrollTop).toBe(0);
 
@@ -430,7 +430,7 @@ describe("the folder view is windowed — a large folder never mounts whole", ()
       for (const letter of letters.slice(50)) mail.add(letter);
     });
     await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(0));
-    expect(await within(list).findByRole("option", { name: /Subject 400\b/, selected: true })).toBeTruthy();
+    expect((await within(list).findByRole("button", { name: /Subject 400\b/, current: true })).parentElement!).toBeTruthy();
   });
 });
 

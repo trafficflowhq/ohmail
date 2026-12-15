@@ -143,8 +143,8 @@ describe("the open mark in the shell", () => {
     window.location.hash = "#/history";
     await mountShell();
     const historyRows = () => {
-      const list = queryByRole(host!, "listbox", { name: "History" });
-      return list ? within(list).queryAllByRole("option") : [];
+      const list = queryByRole(host!, "list", { name: "History" });
+      return list ? within(list).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!) : [];
     };
     await waitFor(() => historyRows().length > 1, "History never listed rows");
     await flush();

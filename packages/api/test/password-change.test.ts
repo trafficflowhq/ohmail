@@ -28,7 +28,7 @@ async function account(deps: ApiDeps, db: Db, clock: TestClock, lastTwofaAt: Dat
   const me = await seedSessionFor(db, { accountId: user.accountId, userId: user.userId, now: clock.now(), lastTwofaAt });
   return {
     ...user,
-    cookie: `tf_session=${me.token}; tf_csrf=${csrfTokenFor(me.token)}`,
+    cookie: `__Host-tf_session=${me.token}; __Host-tf_csrf=${csrfTokenFor(me.token)}`,
     csrf: { "x-csrf-token": csrfTokenFor(me.token) },
     token: me.token,
   };
@@ -53,7 +53,7 @@ describe("POST /auth/password", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ revoked: liveBefore - 1 });
     expect(res.headers.getSetCookie(), "the caller's session is neither rotated nor re-stamped").toEqual([]);
-    expect((await H(req("GET", "/auth/session", { cookie: `tf_session=${sibling.token}` }), deps)).status).toBe(401);
+    expect((await H(req("GET", "/auth/session", { cookie: `__Host-tf_session=${sibling.token}` }), deps)).status).toBe(401);
     expect((await H(req("GET", "/auth/session", { cookie: me.cookie }), deps)).status).toBe(200);
 
     const login = (password: string) => H(req("POST", "/auth/login", {

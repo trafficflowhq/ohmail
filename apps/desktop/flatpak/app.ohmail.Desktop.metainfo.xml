@@ -78,6 +78,103 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.26" date="2026-12-15">
+      <description>
+        <ul>
+          <li>Tags, conversation order and folders follow your account</li>
+          <li>Action explains how to correct an invalid sender</li>
+          <li>Action checks for deadlines and failed payments</li>
+          <li>Links to Action settings keep their destination</li>
+          <li>Action shortcuts show the message before changing it</li>
+          <li>Adding another mailbox</li>
+          <li>Opening Away settings loads your saved reply once</li>
+          <li>Away responder choices fit narrow screens</li>
+          <li>Sign in across networks with a code from each device</li>
+          <li>Calendar links stay open while the web app starts</li>
+          <li>Leaving a calendar conflict keeps both versions</li>
+          <li>Calendar imports keep the arrival time on trips across time zones</li>
+          <li>Calendar dates appear straight away</li>
+          <li>Private reminders leave invitations alone</li>
+          <li>Review offline changes to repeating events</li>
+          <li>One way to renew a calendar sign-in</li>
+          <li>Calendar shows the same last day when changing or deleting a series</li>
+          <li>The shadow around a new message fades smoothly</li>
+          <li>Easier taps on contacts and in replies</li>
+          <li>Replies stay together across mailboxes</li>
+          <li>Deleting a tag returns other devices to Ohbox</li>
+          <li>Faster first start on desktop</li>
+          <li>Desktop lists mailboxes the same way as the web app</li>
+          <li>Desktop setup uses the same controls as the rest of ohmail</li>
+          <li>Faster searches for attachment names on your phone</li>
+          <li>Confirm a new device across networks</li>
+          <li>Start a draft by voice in German</li>
+          <li>New drafts finish saving when the connection comes back</li>
+          <li>Your place in a letter survives a late embedded picture</li>
+          <li>Faster searches with an excluded word</li>
+          <li>Hear the shortcuts for Reply Run and Screener</li>
+          <li>Faster filtered searches on the phone</li>
+          <li>Choosing where the first sender goes</li>
+          <li>Open subfolders with the keyboard</li>
+          <li>Move through formatting with the keyboard</li>
+          <li>Keep late dates in iCloud calendars</li>
+          <li>Keeping your language through checkout</li>
+          <li>Review a calendar edit after reconnecting</li>
+          <li>Faster searches in large mailboxes on the phone</li>
+          <li>Replies can rejoin a conversation across mailboxes</li>
+          <li>Account emails keep their original layout</li>
+          <li>Scrolling through mail on Linux</li>
+          <li>Sign in on a local server</li>
+          <li>Undo send returns to your message without a draft reminder</li>
+          <li>A press on the subject opens the letter</li>
+          <li>Switching accounts in a browser connected to the desktop app</li>
+          <li>Language and setup controls stay separate</li>
+          <li>Message previews show the words of the letter</li>
+          <li>Conversation squares stay beside the letter in News</li>
+          <li>News dates and Details have separate tap areas</li>
+          <li>A link to a long News conversation shows its latest reply</li>
+          <li>Mail and calendar controls</li>
+          <li>Week numbers leave room for every day</li>
+          <li>Faster subject searches on the phone</li>
+          <li>Quoted names with commas stay together when you write</li>
+          <li>Opening an action menu keeps your place in the letter</li>
+          <li>Reopening a letter takes you back to its start</li>
+          <li>Keep your place while reading a long conversation</li>
+          <li>Keep your place while reading and replying</li>
+          <li>Long letters stay visible while you read</li>
+          <li>Reading on small screens</li>
+          <li>News and Receipts show more of each letter</li>
+          <li>Replies, reopened drafts and suggestions keep names with commas</li>
+          <li>Deleting a missing letter gets an answer from the mailbox</li>
+          <li>Keep the newest message in view while writing</li>
+          <li>Removing a reply attachment returns you to your text</li>
+          <li>Replies leave room for the recipient and draft prompt on phones</li>
+          <li>Failed replies keep their words</li>
+          <li>Keep typing after removing a file from a reply</li>
+          <li>Resume interrupted sends when the desktop app reopens</li>
+          <li>The Screener files clear AI Spam again and protects real correspondents</li>
+          <li>Allow stays visible in a narrow reader</li>
+          <li>Screener suggests Spam for cold sales offers</li>
+          <li>Choose a Screener destination in one click</li>
+          <li>The Screener gives subjects and controls more room on phones</li>
+          <li>Search keeps custom date ranges when you press Enter</li>
+          <li>Safer updates and restores on your own server</li>
+          <li>A sent letter keeps its place when it moves to Sent</li>
+          <li>Sent replies can rejoin their conversation after sync</li>
+          <li>Reading, writing and calendar choices follow your account</li>
+          <li>Ask for a new link after correcting your email address</li>
+          <li>Staff dashboard reads can run together</li>
+          <li>Standalone pages keep their own scrollbar layout</li>
+          <li>Keep the open letter in place</li>
+          <li>See which mailboxes are loading</li>
+          <li>A new trial can sync before you turn on organizing</li>
+          <li>The Undo report stands at the foot of its list</li>
+          <li>Trial reminders and unconfirmed signups</li>
+          <li>Use the words on the buttons</li>
+          <li>Say the words on the controls</li>
+          <li>Long links wrap on the phone</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.25" date="2026-12-15">
       <description>
         <ul>
@@ -104,36 +201,6 @@
         <ul>
           <li>Account emails keep their original layout</li>
           <li>A new trial can sync before you turn on organizing</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.21" date="2026-12-13">
-      <description>
-        <ul>
-          <li>Action shows its name and empty state on desktop and phone</li>
-          <li>Done works again after you mark a letter unread</li>
-          <li>Action respects newer exclusions when you use Undo</li>
-          <li>Action keeps Undo available when a reply is lost</li>
-          <li>Copy and paste calendar events</li>
-          <li>Choose a time zone when creating an event</li>
-          <li>Edit yearly events on shared calendars</li>
-          <li>Moving mail shows how many letters changed places</li>
-          <li>Picture quality and attachment size stay in view</li>
-          <li>Send later respects the date and time you’re editing</li>
-          <li>Unfinished recipients stay in your draft</li>
-          <li>Keep offline drafts and your place in a conversation</li>
-          <li>An interrupted swipe leaves the mail list clear</li>
-          <li>Searching a mail list hides the open letter when it does not match</li>
-          <li>Wide letters fit the reading column</li>
-          <li>Links open in your browser while ohmail stays in place</li>
-          <li>Search and select mail in a pile</li>
-          <li>Recovered messages appear quietly in Drafts</li>
-          <li>Sent mail gets another check after an interruption</li>
-          <li>Keyboard shortcuts work again after closing a row menu</li>
-          <li>Screener catches unsolicited campaign mail</li>
-          <li>Screener search counts match the senders you can act on</li>
-          <li>Settings and sign-up on narrow screens</li>
-          <li>Write always opens a new message</li>
         </ul>
       </description>
     </release>

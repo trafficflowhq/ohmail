@@ -5,6 +5,7 @@ import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
+import { setSendsInThreadForTest } from "@ohmail/app-logic/writing/mail-send";
 import messages from "../messages/en.json";
 import de from "../messages/de.json";
 import { settleEditor, settleFirstPaint } from "./_first-paint.js";
@@ -220,7 +221,8 @@ describe("the press sends, then files, and says so once", () => {
    * CONTROL. MUTATION WATCHED: drop the `andDone` arm and press plain Send — this case reads
    * the ordinary sentence, which is what says the two presses are still two acts.
    */
-  it("plain Send is untouched — it sends and says only that", async () => {
+  it.each([false, true])("plain Send is untouched — it sends and says only that", async (inThread) => {
+    setSendsInThreadForTest(inThread);
     await mountShell();
     await key("r");
     await drain();
@@ -228,7 +230,18 @@ describe("the press sends, then files, and says so once", () => {
     await act(async () => { sendButton().click(); });
     await settle();
 
-    expect(reports(messages.reply.toastSent)).toHaveLength(1);
+    if (!inThread) {
+      expect(reports(messages.reply.toastSent)).toHaveLength(1);
+      expect(reports(messages.reply.toastSentAndDone)).toHaveLength(0);
+      return;
+    }
+    // In an open thread the letter announces its send time. There must be just one report.
+    const [prefix, suffix] = messages.write.status.sentAt.split("{time}");
+    const sent = reports(prefix!);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.textContent).toMatch(/[0-9]+:[0-9]{2}/);
+    expect(sent[0]!.textContent?.endsWith(suffix!)).toBe(true);
+    expect(reports(messages.reply.toastSent)).toHaveLength(0);
     expect(reports(messages.reply.toastSentAndDone)).toHaveLength(0);
   });
 
@@ -266,7 +279,7 @@ describe("the press sends, then files, and says so once", () => {
     const rowSays = (): Record<string, string | null> => {
       const row = openRow(host!);
       return {
-        state: row?.getAttribute("aria-description") ?? null,
+        state: row?.querySelector(".oh-row-open")?.getAttribute("aria-description") ?? null,
         at: row?.getAttribute("aria-posinset") ?? null,
         of: row?.getAttribute("aria-setsize") ?? null,
       };

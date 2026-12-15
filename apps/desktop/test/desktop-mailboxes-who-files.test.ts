@@ -134,6 +134,9 @@ async function render(
     ));
   });
   pane = await findByRole(mountPoint, "region", { name: catalogue.settings.mailboxes }, { timeout: 5000 });
+  await act(async () => {
+    for (const row of mountPoint!.querySelectorAll<HTMLButtonElement>(".mbx-pane .oh-accountrow-row")) row.click();
+  });
   const organizer = queryByRole(pane, "group", { name: copy.readerAlongWho });
   const chip = organizer?.querySelector("button[aria-describedby]");
   const description = chip?.getAttribute("aria-describedby");
@@ -359,7 +362,8 @@ describe("a mailbox whose new mail is not being fetched, in the desktop window",
   it("a mailbox with its own trouble keeps its own word, and its row gets no second explanation", async () => {
     FACTS = [{ ...LATE, status: "error", errorCode: "auth" }];
     await render({ door: "cloud", flavor: "managed" });
-    expect(text()).toContain(said.en("desktopStateError", { code: "auth" }));
+    expect(text()).toContain(copy.err_auth!);
+    expect(text()).not.toContain("(auth)");
     expect(text()).not.toContain(said.en("notChecked", { hasSince: "yes", since: stamp() }));
     expect(text()).not.toContain(said.en("notCheckedNoteCloud", { hasSince: "yes", since: stamp() }));
   });
@@ -372,7 +376,8 @@ describe("a mailbox whose new mail is not being fetched, in the desktop window",
     const { fetching: _drop, ...plain } = LATE;
     FACTS = [fetching === undefined ? plain : { ...plain, fetching }];
     await render({ door: "cloud", flavor: "managed" });
-    expect(text()).toContain(lastChecked("en"));
+    expect(text()).toContain(said.en("syncedAgo", { when: stamp() }));
+    expect(text()).not.toContain(lastChecked("en"));
     expect(text()).toContain(copy.desktopStateUpToDate!);
     expect(text()).not.toContain(said.en("notChecked", { hasSince: "no", since: "" }));
   });
@@ -380,7 +385,8 @@ describe("a mailbox whose new mail is not being fetched, in the desktop window",
   it("CONTROL: a computer that organizes on its own gets null from its own engine and shows nothing", async () => {
     FACTS = [{ ...ORGANIZING, fetching: null }];
     await render({ door: "local" });
-    expect(text()).toContain(lastChecked("en"));
+    expect(text()).toContain(copy.syncedAgo!.split("{when}")[0]!);
+    expect(text()).not.toContain(lastChecked("en"));
     expect(text()).not.toContain(said.en("notChecked", { hasSince: "no", since: "" }));
   });
 });

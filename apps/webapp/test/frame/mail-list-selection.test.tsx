@@ -146,7 +146,7 @@ it("returns from a phone Trash reader to its list", async () => {
   try {
     await mount(390, cases.find(({ list }) => list === "Trash")!);
     await act(async () => {
-      fireEvent.click(screen.getByRole("option", { name: /Pottery first/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Pottery first/ }).parentElement!);
     });
     await tick(500);
     expect(window.location.hash).toMatch(/^#\/trash\/m\//);
@@ -154,7 +154,7 @@ it("returns from a phone Trash reader to its list", async () => {
     await act(async () => { fireEvent.click(reader.getByRole("button", { name: "Trash" })); });
     await tick(500);
     expect(window.location.hash).toBe("#/trash");
-    expect(screen.getByRole("option", { name: /Pottery first/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Pottery first/ }).parentElement!).toBeTruthy();
   } finally {
     await teardownScreeningWeb();
   }
@@ -170,7 +170,7 @@ it.each(shortcutPlaces)("$list opens the focused message in a reader window", as
       ? screen.getByRole("button", { name: /^Message 1 of 2 from Ada/ })
       : place.list === "Search"
         ? within(screen.getByRole("list", { name: words.search.aria })).getByRole("button", { name: /Pottery second/ })
-        : screen.getByRole(place.list === "Calendar Agenda" ? "button" : "option", { name: /Pottery second/ });
+        : screen.getByRole("button", { name: /Pottery second/ });
     const route = window.location.hash;
     await act(async () => {
       row.focus();
@@ -195,7 +195,7 @@ it.each(["row menu", "double-click"] as const)("opens a Trash letter in its own 
   const requestWindow = vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
   try {
     await mount(1440, cases.find(({ list }) => list === "Trash")!);
-    const row = screen.getByRole("option", { name: /Pottery second/ });
+    const row = screen.getByRole("button", { name: /Pottery second/ }).parentElement!;
     await act(async () => {
       if (entry === "double-click") fireEvent.doubleClick(row);
       else fireEvent.contextMenu(row);
@@ -225,8 +225,8 @@ describe.each([1440, 390])("mail lists at %i pixels wide", (width) => {
       const rowFor = (id: string) => {
         const name = new RegExp(`Pottery ${id}`);
         return place.list === "Search"
-          ? within(screen.getByRole("list", { name: words.search.aria })).getByRole("button", { name })
-          : screen.getByRole("option", { name });
+          ? within(screen.getByRole("list", { name: words.search.aria })).getByRole("button", { name }).parentElement!
+          : screen.getByRole("button", { name }).parentElement!;
       };
       const circle = (id: string) => {
         const row = rowFor(id);
@@ -256,9 +256,9 @@ describe.each([1440, 390])("mail lists at %i pixels wide", (width) => {
         const confirm = within(screen.getByRole("dialog", { name: "Screen out 2 senders?" }));
         await act(async () => { fireEvent.click(confirm.getByRole("button", { name })); });
         await tick(8000);
-        expect(screen.queryByRole("option", { name: /Pottery first/ })).toBeNull();
-        expect(screen.queryByRole("option", { name: /Pottery second/ })).toBeNull();
-        expect(screen.getByRole("option", { name: /Pottery other/ })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /Pottery first/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: /Pottery second/ })).toBeNull();
+        expect(screen.getByRole("button", { name: /Pottery other/ }).parentElement!).toBeTruthy();
       } else {
         await tick(8000);
         expect([...touched].sort()).toEqual(ids);
@@ -275,7 +275,7 @@ describe.each([1440, 390])("mail lists at %i pixels wide", (width) => {
         try {
           await mount(width, place);
           expect(screen.getAllByText("Pottery first").length).toBeGreaterThan(0);
-          expect(screen.queryByRole("option", { name: /Pottery first/ })).toBeNull();
+          expect(screen.queryByRole("button", { name: /Pottery first/ })).toBeNull();
         } finally {
           await teardownScreeningWeb();
         }

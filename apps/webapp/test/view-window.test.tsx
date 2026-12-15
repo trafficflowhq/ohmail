@@ -22,7 +22,7 @@ const streams = [
 ] as const;
 
 function windowAt(scroller: HTMLElement) {
-  const rows = () => within(scroller).getAllByRole("option");
+  const rows = () => within(scroller).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
   return {
     scroller,
     rows,
@@ -146,13 +146,13 @@ describe("Ohbox, Reads and Receipts render a windowed list, not a mailbox", () =
         await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       });
       await paint();
-      const cursor = () => list.queryByRole("option", { selected: true })?.dataset.id;
+      const cursor = () => (list.queryByRole("button", { name: (_, node) => node.matches(".oh-row-open"), current: true })?.parentElement ?? null)?.dataset.id;
       expect.soft(cursor()).toBe("m0");
       const fresh = new Date(Date.parse(ISO) + 1000).toISOString();
       const newLetter = { ...stocked(9, make, true), date: fresh, arrivedAt: fresh };
       await act(async () => { mail.add(newLetter); });
       await paint();
-      expect(list.getAllByRole("option")[0]?.dataset.id).toBe("m9");
+      expect(list.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)[0]?.dataset.id).toBe("m9");
       expect(scroller.scrollTop).toBe(cardHeight);
       expect(cursor()).toBe("m0");
       expect(address.read()).toBe(`#/${route}`);

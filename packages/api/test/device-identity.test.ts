@@ -183,7 +183,7 @@ async function register(deps: ApiDeps, email: string): Promise<{ userId: string;
 /** Enroll & activate TOTP for the user; returns the shared secret. */
 async function enrollTotp(deps: ApiDeps, db: Db, clock: TestClock, id: { userId: string; accountId: string }): Promise<string> {
   const { token } = await seedSessionFor(db, { ...id, now: clock.now(), lastTwofaAt: clock.now() });
-  const cookie = `tf_session=${token}; tf_csrf=${csrfTokenFor(token)}`;
+  const cookie = `__Host-tf_session=${token}; __Host-tf_csrf=${csrfTokenFor(token)}`;
   const headers = { "x-csrf-token": csrfTokenFor(token) };
   const enroll = await H(req("POST", "/auth/2fa/totp/enroll", { cookie, headers }), deps);
   expect(enroll.status).toBe(200);

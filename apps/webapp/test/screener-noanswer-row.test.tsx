@@ -35,12 +35,12 @@ function mount(waiting: ScreenerSenderDTO[], control?: ScreenerSuggestControl) {
   }), {
     beside: control ? { ...BESIDE, suggest: { control, priced: true, noAdvice: NO_RUN } } : BESIDE,
   });
-  expect(within(screen.getByRole("listbox", { name: "Screener" })).getAllByRole("option")).toHaveLength(waiting.length);
+  expect(within(screen.getByRole("list", { name: "Screener" })).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(waiting.length);
 }
 
 function open(address: string) {
-  const list = within(screen.getByRole("listbox", { name: "Screener" }));
-  const row = list.getByRole("option", { name: (name) => name.startsWith(address) });
+  const list = within(screen.getByRole("list", { name: "Screener" }));
+  const row = list.getByRole("button", { name: (name, node) => node.matches(".oh-row-open") && name.startsWith(address) }).parentElement!;
   fireEvent.click(row);
   return screen.getByRole("region", { name: "Reading" });
 }

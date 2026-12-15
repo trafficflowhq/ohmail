@@ -28,13 +28,13 @@ describe("the enrollment cookies expire the jar's earlier refresh cookie and res
   it("both clears, byte for byte the sign-out door's, and no owner marker", () => {
     const lines = enrollmentCookies("enrol-token", "csrf-1", CFG);
     expect(line(lines, "tf_refresh"), "an earlier family's refresh cookie outlives the enrollment session").toBe(REFRESH_CLEAR);
-    expect(line(lines, "tf_resume"), "an earlier family's resume marker outlives the enrollment session").toBe(RESUME_CLEAR);
+    expect(line(lines, "__Host-tf_resume"), "an earlier family's resume marker outlives the enrollment session").toBe(RESUME_CLEAR);
     // THE CONTROL: the clears are the right cookies, at the path the browser holds them on.
     expect(REFRESH_CLEAR).toContain("Path=/auth/refresh");
     expect(REFRESH_CLEAR).toContain("Max-Age=0");
     expect(RESUME_CLEAR).toContain("Max-Age=0");
     // …and the session itself is still minted, and still names no mailbox.
-    expect(line(lines, "tf_session")).toContain("tf_session=enrol-token;");
+    expect(line(lines, "__Host-tf_session")).toContain("tf_session=enrol-token;");
     expect(line(lines, OWNER_COOKIE)).toBeUndefined();
   });
 });
@@ -55,6 +55,6 @@ describe("through the routes that mint an enrollment session", () => {
     expect(set, "the earlier family's cookies stay beside the enrollment session").toEqual(
       expect.arrayContaining([REFRESH_CLEAR, RESUME_CLEAR]),
     );
-    expect(set.some((l) => l.startsWith("tf_session=") && !l.includes("Max-Age=0")), "no enrollment session was minted").toBe(true);
+    expect(set.some((l) => l.startsWith("__Host-tf_session=") && !l.includes("Max-Age=0")), "no enrollment session was minted").toBe(true);
   });
 });

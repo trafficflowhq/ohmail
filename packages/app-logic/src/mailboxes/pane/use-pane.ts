@@ -29,6 +29,8 @@ export interface Watched<T> {
 
 /** The mail state's re-read and the engine's sync, which the pane tells after a write. */
 export interface PaneGround {
+  /** A host already polling the roster publishes its latest snapshot here. */
+  readonly roster?: readonly MailboxRow[];
   /** The mail state's read of the mailbox facts, now. */
   refresh(): void;
   /** The engine's own sync. */
@@ -176,7 +178,7 @@ function useReturned(
 
 export function usePane(input: PaneInput): PaneModel {
   const { wire, ground, filer } = input;
-  const list = useMailboxes({ wire, hidden: input.hidden });
+  const list = useMailboxes({ wire, hidden: input.hidden, roster: input.ground.roster });
   const told = useLines();
   const gatedRef = useRef<Gated | null>(null);
   const [read, setRead] = useState<GatedState<GatedAct, GatedWord> | null>(null);

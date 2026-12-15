@@ -115,7 +115,9 @@ export interface SyncWriteFence {
    * ⇒ nothing was written; `removed` ⇒ nothing was written either, and it is the mailbox that has
    * gone rather than the lease.
    */
-  transaction<T>(fn: (repo: DrizzleRepo) => Promise<T>, ingestAccount?: string, incoming?: string | null): Promise<FenceVerdict<T>>;
+  transaction<T>(
+    fn: (repo: DrizzleRepo) => Promise<T>, folderAccountId?: string, ingestAccount?: string, incoming?: string | null,
+  ): Promise<FenceVerdict<T>>;
 }
 
 /** The label of a build that names none: what a cycle writes when its host passes no {@link SyncDeps.buildVersion}. */
@@ -691,7 +693,10 @@ function siteOf(ch: Change): { folder: string; uidValidity: string; uid: number 
   return { folder: ch.locator.folder, uidValidity, uid };
 }
 
-type FenceScope = Pick<SyncDeps, "repo" | "fence" | "knownSet" | "imapTurn">;
+type FenceScope = Pick<SyncDeps, "repo" | "fence" | "knownSet" | "imapTurn"> & {
+  /** Folder retirement can change pins and branches. Lock settings before the mailbox. */
+  folderAccountId?: string;
+};
 
 /** {@link FenceScope} plus the mailbox the removal fence asks about — see {@link fencedLiveGroup}. */
 type LiveScope = FenceScope & Pick<SyncDeps, "mailboxId">;
@@ -758,7 +763,9 @@ async function underFence<T>(deps: FenceScope, fn: (repo: DrizzleRepo) => Promis
   cache?.enterWrite();
   let out;
   try {
-    out = await fence.transaction(cache ? (r) => fn(watchKnownSet(r, cache)) : fn, ingestAccount, incoming);
+    out = await fence.transaction(
+      cache ? (r) => fn(watchKnownSet(r, cache)) : fn, deps.folderAccountId, ingestAccount, incoming,
+    );
   } catch (e) {
     cache?.leaveWrite(false);
     throw e;
@@ -883,8 +890,13 @@ export function refusalIsRemoval(err: unknown): boolean {
  * cannot currently REACH the mailbox, the ordinary state a recovering cycle commits from, and
  * refusing there would turn a transient outage into mail this pass never writes.
  */
-async function assertMailboxStillHere(repo: WorkerRepo, mailboxId: string, ingestAccount?: string): Promise<void> {
-  refuseRemovedMailbox(await repo.mailboxStatusForWrite(mailboxId, ingestAccount));
+async function assertMailboxStillHere(
+  repo: WorkerRepo,
+  mailboxId: string,
+  ingestAccount?: string,
+  folderAccountId?: string,
+): Promise<void> {
+  refuseRemovedMailbox(await repo.mailboxStatusForWrite(mailboxId, ingestAccount, folderAccountId));
 }
 
 /**
@@ -952,7 +964,7 @@ function runMeets(run: OpenRun, msg: NormalizedMessage, raw: Uint8Array): boolea
   if (run.keys.has(k.fp) || run.keys.has(k.legacy) || (k.prior !== null && run.keys.has(k.prior))) return true;
   const mid = msg.canonical.messageIdHeader;
   if (mid !== null && run.ids.has(mid.toLowerCase())) return true;
-  const cited = [...threadKeyOf(mid, msg.headers).candidates, ...(dsnVerdict(msg, raw)?.originalMessageIds ?? [])];
+  const cited = [...threadKeyOf(mid, msg.headers, "thread").candidates, ...(dsnVerdict(msg, raw)?.originalMessageIds ?? [])];
   return cited.some((c) => run.ids.has(c.toLowerCase()));
 }
 
@@ -1087,7 +1099,7 @@ async function runOwedDemotions(
  */
 async function fencedLiveGroup<T>(deps: LiveScope, fn: (repo: WorkerRepo) => Promise<T>): Promise<T> {
   return fencedGroup(deps, async (repo) => {
-    if (deps.fence === undefined) await assertMailboxStillHere(repo, deps.mailboxId);
+    if (deps.fence === undefined) await assertMailboxStillHere(repo, deps.mailboxId, undefined, deps.folderAccountId);
     return fn(repo);
   });
 }
@@ -1288,9 +1300,12 @@ async function syncCycleWithin(
     // records is that a refusal inside it belongs to the folder-ops page of this cycle.
     openPage(at, "folder_ops");
     const opsOut = await folderOpsPass({
-      repo, adapter, accountId, mailboxId,
+      repo,
+      adapter,
+      accountId,
+      mailboxId,
       ...(log !== undefined ? { log } : {}),
-      write: (fn) => fencedLiveGroup(deps, fn),
+      write: (fn) => fencedLiveGroup({ ...deps, folderAccountId: accountId }, fn),
       // The check before EVERY IMAP mutation the pass issues — the same fresh leadership read
       // every other mutation site in this file takes (see the fence block up top). The fenced
       // `write` covers only the database half; without this a stale worker could CREATE or
@@ -2179,8 +2194,11 @@ async function syncCycleWithin(
   if (goneFolders.size > 0 && !ingestIncomplete && overrun === undefined && batch.scanFailure === undefined
     && typeof repo.retireGoneFolder === "function") {
     for (const folder of goneFolders) {
-      const outcome = await fencedLiveGroup(deps, (r) =>
-        typeof r.retireGoneFolder === "function" ? r.retireGoneFolder(accountId, mailboxId, folder) : Promise.resolve(null));
+      const outcome = await fencedLiveGroup({ ...deps, folderAccountId: accountId }, (r) =>
+        typeof r.retireGoneFolder === "function"
+          ? r.retireGoneFolder(accountId, mailboxId, folder)
+          : Promise.resolve(null),
+      );
       if (outcome === "more") {
         retirementOwesMore = true;
         if (deps.census) deps.census.importProgress = true;

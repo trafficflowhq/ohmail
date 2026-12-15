@@ -81,6 +81,7 @@ export interface SignInStepProps {
   readonly way: SteppedWay;
   /** The connection a new sign-in is for; null: a new connection. */
   readonly again: string | null;
+  readonly server?: string | null;
   readonly port: CalendarSetupPort;
   readonly back: ReactNode;
   readonly trail: ReactNode;
@@ -90,7 +91,7 @@ export interface SignInStepProps {
   readonly kept?: RefObject<KeptSignIn | null>;
 }
 
-export function SignInStep({ way, again, port, back, trail, taken, kept }: SignInStepProps) {
+export function SignInStep({ way, again, server, port, back, trail, taken, kept }: SignInStepProps) {
   const t = useText("calsetup");
   const fields = useRef<Partial<Record<BlankName, HTMLInputElement | null>>>({});
   /* Every field this step drew. A field's ref is let go and taken again whenever the step draws again, so emptying
@@ -151,7 +152,9 @@ export function SignInStep({ way, again, port, back, trail, taken, kept }: SignI
   const press = () => {
     if (asking.current || saved.busy || door === "none") return;
     const connectionId = again ?? crypto.randomUUID();
-    const ask = askOf(way, connectionId, (name) => fields.current[name]?.value ?? "");
+    const ask = askOf(way, connectionId, (name) =>
+      name === "server" && server ? server : (fields.current[name]?.value ?? ""),
+    );
     saved.dismiss();
     if (ask === null) {
       holdTyped(BLANKS[way].map((name) => fields.current[name]));
@@ -182,7 +185,9 @@ export function SignInStep({ way, again, port, back, trail, taken, kept }: SignI
       }}
     />
   );
-  const parts = Object.fromEntries(BLANKS[way].map((name) => [name, () => blank(name)]));
+  const parts = Object.fromEntries(
+    BLANKS[way].map((name) => [name, () => (name === "server" && server ? server : blank(name))]),
+  );
 
   return (
     <Page

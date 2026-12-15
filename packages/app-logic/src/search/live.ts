@@ -223,7 +223,7 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
   });
   /* Search's keys are inert where the rail holds the keyboard. */
   useZoneNav(own.shortcuts, {
-    listFocusSelector: ".sr-hit[aria-current] .oh-row",
+    listFocusSelector: ".sr-hit[aria-current] :is(.oh-row-open, .oh-row[tabindex])",
     reader: {
       selector: ".fr-reading [data-reading-scroll]",
       focusSelector: ".fr-reading",

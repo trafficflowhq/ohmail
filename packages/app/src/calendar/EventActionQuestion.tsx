@@ -180,7 +180,13 @@ export function EventActionQuestion({ actions }: { readonly actions: EventAction
                   ? when
                   : t("actions.moveWhen", { when: when ?? face.title }),
             follows: editScopeLine(
-              repeatLine(question.repeatRule, question.repeatStart, t, locale),
+              repeatLine(
+                question.repeatRule,
+                question.repeatStart.value,
+                t,
+                locale,
+                question.repeatStart.zone,
+              ),
               change.kind !== "delete" && question.changedOccurrence,
               question.firstOccurrence,
               t,

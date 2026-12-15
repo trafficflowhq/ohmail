@@ -1,3 +1,4 @@
+import { usePendingEvents } from "../calendar/CalendarFirstStep.js";
 import { useMemo } from "react";
 import { GroupHeading } from "@ohmail/ui/mail";
 import { AgendaRow } from "@ohmail/ui/calendar";
@@ -23,6 +24,7 @@ export function PickedDay({
   acts: RangeActs;
   onDrag?: CalendarEventDrag;
 }) {
+  const pending = usePendingEvents();
   const t = useText("month");
   const calendar = useText("calendar");
   const locale = useLocale();
@@ -95,7 +97,7 @@ export function PickedDay({
           })}
         </div>
       ) : (
-        <p className="cal-mo-none">{t("nothing")}</p>
+        <p className="cal-mo-none">{pending ?? t("nothing")}</p>
       )}
     </section>
   );

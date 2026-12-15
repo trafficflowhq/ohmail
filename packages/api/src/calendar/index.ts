@@ -11,7 +11,10 @@ import { isWriteKey } from "@trafficflow/db/calendar";
 import {
   calendarSettings, dismissCalendarWrite, recordCalendarWrite, retryCalendarWrite, sendInvitationProposal, setCalendarSettings, setCalendarSuggestionDismissed,
 } from "@trafficflow/services/calendar";
-import { ServiceError } from "@trafficflow/services";
+import { calendarMember, isPreferenceOperation } from "@trafficflow/core/ui-preferences";
+import { keyedResponse } from "../middleware.js";
+import { jsonResponse } from "../responses.js";
+import { writeUiPreference, ServiceError } from "@trafficflow/services/mail";
 import type { ApiDeps } from "../deps.js";
 import { serviceContext } from "../context.js";
 import { calendarRestricted } from "../middleware.js";
@@ -56,7 +59,10 @@ export const calendarRoutes: Route[] = [
     wire: true,
     relay: true,
     cost: "read",
-    handler: async (req, deps) => answer<"GET /calendar/settings">()(await calendarSettings(serviceContext(deps, req))),
+    handler: async (req, deps) =>
+      answer<"GET /calendar/settings">()(
+        await calendarSettings(serviceContext(deps, req), calendarRestricted(req, deps)),
+      ),
   },
   {
     /**
@@ -72,7 +78,30 @@ export const calendarRoutes: Route[] = [
     cost: "work",
     replay: "state",
     handler: async (req, deps) => {
-      const { settings, seq } = await setCalendarSettings(serviceContext(deps, req), await readBody<unknown>(req));
+ const body = await readBody<import("@ohmail/wire").CalendarSettingsBody>(req.clone());
+ const ctx = serviceContext(deps, req);
+ if (body && typeof body === "object" && Object.hasOwn(body, "preference")) {
+   const { preference, retryId } = body;
+   if (
+     !isPreferenceOperation(preference) ||
+     !calendarMember(preference.member, calendarRestricted(req, deps)) ||
+     typeof retryId !== "string" ||
+     !/^[a-z0-9-]{1,128}$/i.test(retryId) ||
+     Object.keys(body).length !== 2
+   )
+     throw new ServiceError("validation_failed", 400, "Invalid calendar preference");
+   const keyed = req.clone();
+   keyed.headers.set("idempotency-key", retryId);
+   const response = await keyedResponse(
+     keyed,
+     deps,
+     { method: "PATCH", pattern: "/calendar/settings" },
+     async () => jsonResponse(await writeUiPreference(ctx, preference, deps.idempotency!)),
+   );
+   if (!response.ok) throw new ServiceError("conflict", 409, "Calendar preference conflict");
+   return answer<"PATCH /calendar/settings">()(await calendarSettings(ctx, calendarRestricted(req, deps)));
+ }
+ const { settings, seq } = await setCalendarSettings(ctx, body);
       return answer<"PATCH /calendar/settings">()(settings, { seq });
     },
   },

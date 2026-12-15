@@ -50,13 +50,18 @@ function mountWithReader(reader?: ReaderEntry) {
   return () => act(async () => { page.rerender(tree()); });
 }
 
+function laterChoice(actions: HTMLElement): HTMLElement {
+  fireEvent.click(within(actions).getByRole("button", { name: "Later, Park, Resurface" }));
+  return within(screen.getByRole("menu", { name: "Later" })).getByRole("menuitemradio", { name: "Later" });
+}
+
 async function clickLetter() {
   await act(async () => { fireEvent.click(within(card(20)).getByRole("heading", { name: "Issue 20" })); });
 }
 
 async function openReply() {
   const list = within(screen.getByRole("region", { name: "News" }));
-  await act(async () => { fireEvent.click(list.getByRole("option", { name: /Issue 20/ })); });
+  await act(async () => { fireEvent.click(list.getByRole("button", { name: /Issue 20/ }).parentElement!); });
   await act(async () => { fireEvent.click(within(panel()!).getByRole("button", { name: "Reply" })); });
   return within(card(20).parentElement!).findByRole("textbox", { name: "Reply body" });
 }
@@ -82,7 +87,7 @@ describe("the mounted stream's verbs", () => {
     });
     expect(card(19).hasAttribute("data-open")).toBe(true);
     expect(within(card(19)).getByRole("button", { name: "Expand" })).toBeTruthy();
-    fireEvent.click(within(panel()!).getByRole("button", { name: "Later" }));
+    fireEvent.click(laterChoice(panel()!));
     expect(mail.mutations.filter((write) => write.kind === "triage_set")).toEqual([
       expect.objectContaining({ messageId: "two", state: "reply_later" }),
     ]);
@@ -97,7 +102,7 @@ describe("the mounted stream's verbs", () => {
     const bars = within(read()).getAllByRole("toolbar", { name: "Actions" });
     expect(bars).toHaveLength(1);
     expect(within(bars[0]!).getByRole("button", { name: "Reply" })).toBeTruthy();
-    expect(within(bars[0]!).getByRole("button", { name: "Later" })).toBeTruthy();
+    expect(laterChoice(bars[0]!)).toBeTruthy();
   });
 
   it("a host without a reader offers no actions even on an open card", async () => {
@@ -179,7 +184,8 @@ describe("answering in the mounted stream", () => {
   it("Later while answering files only the letter being answered", async () => {
     const { mail } = seat();
     await openReply();
-    await act(async () => { fireEvent.click(within(panel()!).getByRole("button", { name: "Later" })); });
+    const later = laterChoice(panel()!);
+    await act(async () => { fireEvent.click(later); });
     expect(mail.mutations.filter((m) => m.kind === "triage_set")).toEqual([
       expect.objectContaining({ kind: "triage_set", messageId: "one", state: "reply_later" }),
     ]);

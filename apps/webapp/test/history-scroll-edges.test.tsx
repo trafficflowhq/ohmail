@@ -8,7 +8,7 @@ describe("ListPane says its scroller's edges on the column", () => {
     localStorage.clear();
     onTestFinished(unmountAll);
     const { el } = await mountMailFrame("#/history", [message("older")]);
-    const list = within(el).getByRole("listbox", { name: "History" });
+    const list = within(el).getByRole("list", { name: "History" });
     const scroller = list.closest<HTMLElement>(".pl-scroll")!;
     const column = scroller.parentElement!;
     Object.defineProperty(scroller, "clientHeight", { value: 400 });

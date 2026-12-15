@@ -1252,6 +1252,21 @@ export const threads = pgTable("threads", {
   uqRoot: uniqueIndex("threads_account_root_header_uq").on(t.accountId, t.rootMessageIdHeader),
 }));
 
+/** A citation follows its message through conversation moves. The cited letter can arrive later. */
+export const messageThreadCitations = pgTable("message_thread_citations", {
+  accountId: uuid("account_id").notNull(),
+  messageId: uuid("message_id").notNull(),
+  citedId: text("cited_id").notNull(),
+  priority: integer("priority").notNull(),
+}, (t) => ({
+  pk: primaryKey({ name: "message_thread_citations_pk", columns: [t.accountId, t.citedId, t.messageId] }),
+  order: uniqueIndex("message_thread_citations_order_uq").on(t.messageId, t.priority),
+  length: check("message_thread_citations_length", sql`octet_length(${t.citedId}) between 1 and 998`),
+  message: foreignKey({
+    name: "message_thread_citations_message_fk", columns: [t.messageId, t.accountId], foreignColumns: [messages.id, messages.accountId],
+  }).onDelete("cascade"),
+}));
+
 export const messageBodies = pgTable("message_bodies", {
   id: uuid("id").defaultRandom().primaryKey(),
   messageId: uuid("message_id").notNull().references(() => messages.id),  // 1:1
@@ -2888,6 +2903,7 @@ export const accountSettings = pgTable("account_settings", {
    */
   needsActionScreenedAt: timestamp("needs_action_screened_at", { withTimezone: true }),
   needsActionOff: jsonb("needs_action_off").$type<{ settledAt: string; since: string; screenedSince: string | null }>(),
+  uiPreferences: jsonb("ui_preferences"),
 });
 
 /**
@@ -3255,6 +3271,6 @@ export const calSettings = pgTable("cal_settings", {
  * install passes THIS one and nothing else — see `apps/sidecar/src/db.ts`.
  */
 export const mailSchema = {
-  mailboxes, mailboxCredentials, mailboxFolders, messages, messageInstances, messageFailures, folderState, flagState, rules, contacts, auditLog, accountSyncState, changeLog, threads, messageBodies, routingDecisions, approvals, messageStates, graduations, learningSignals, accounts, users, devices, sessions, refreshTokens, pairingTokens, idempotencyKeys, trackerEvents, contactNotes, threadNotes, snippets, notifyRules, awayResponders, attachments, kbEntries, drafts, outboundSends, workflows, workflowRuns, workflowProposals, tags, messageTags, unsubscribeRecords, unsubscribeExamined, unsubscribeDrainState, passProgress, messageInvitations,
+  mailboxes, mailboxCredentials, mailboxFolders, messages, messageInstances, messageFailures, folderState, flagState, rules, contacts, auditLog, accountSyncState, changeLog, threads, messageThreadCitations, messageBodies, routingDecisions, approvals, messageStates, graduations, learningSignals, accounts, users, devices, sessions, refreshTokens, pairingTokens, idempotencyKeys, trackerEvents, contactNotes, threadNotes, snippets, notifyRules, awayResponders, attachments, kbEntries, drafts, outboundSends, workflows, workflowRuns, workflowProposals, tags, messageTags, unsubscribeRecords, unsubscribeExamined, unsubscribeDrainState, passProgress, messageInvitations,
   calConnections, calCredentials, calCalendars, calEvents, calAttendees, calAlarms, calWrites, calLinks, calSuggestions, calSettings, accountSettings, messageSearch,
 };

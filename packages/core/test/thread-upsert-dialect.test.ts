@@ -282,3 +282,54 @@ it("checks only recent outside citations but still proves an older reply on both
   expect((await db.select().from(messages).where(eq(messages.id, child!.id)))[0]!.threadId).toBe(target!.id);
   if (d.name === "sqlite") expect(elapsed).toBeLessThan(250);
 }, 180000);
+
+it("replays a non-root citation on both stores without relying on a child id", async () => {
+  const { randomUUID } = await import("node:crypto");
+  const { repairThreadAnchors } = await import("../src/adapters/drizzle-repo.js");
+  const { db, repo } = await repoFor();
+  const accountId = randomUUID(), parent = randomUUID();
+  const [box] = await db.insert(mailboxes).values({ accountId, address: randomUUID(), provider: "imap" }).returning();
+  const [target, source] = await db.insert(threads).values([parent, randomUUID()].map(rootMessageIdHeader => ({
+    accountId, rootMessageIdHeader, subject: "Reply",
+  }))).returning();
+  const [, child] = await db.insert(messages).values([target!, source!].map((t, i) => ({
+    accountId, mailboxId: box!.id, threadId: t.id, messageIdHeader: i ? null : parent,
+    bodyHash: randomUUID(), dedupKey: randomUUID(), fromAddress: randomUUID(),
+    nativeLocator: { folder: "INBOX", ref: randomUUID() },
+  }))).returning();
+  await db.insert(messageBodies).values({
+    accountId, messageId: child!.id, headers: { references: ["<missing>", "<" + parent + ">"] },
+  });
+  await repairThreadAnchors(db as never, accountId);
+  expect((await db.select().from(messages).where(eq(messages.id, child!.id)))[0]!.threadId).toBe(target!.id);
+  await repo.transaction(async tx => {
+    await tx.lockAccountThreadStructure(accountId, "missing");
+    const rows = await dialect(db).exec(DrizzleRepo.handleOf(tx).db, sql`
+      select priority from message_thread_citations where account_id = ${accountId}
+      and message_id = ${child!.id} and cited_id = 'missing'`);
+    expect(Number(rows[0]?.[0])).toBe(1);
+  });
+});
+
+it("records only the winning insert's citations in priority order on both stores", async () => {
+  const { randomUUID } = await import("node:crypto");
+  const { db, repo } = await repoFor();
+  const accountId = randomUUID();
+  const [box] = await db.insert(mailboxes).values({ accountId, address: randomUUID(), provider: "imap" }).returning();
+  const input = {
+    accountId, mailboxId: box!.id, dedupKey: randomUUID(), subject: "Reply", date: null,
+    canonical: { messageIdHeader: randomUUID(), bodyHash: randomUUID() },
+    fromAddress: randomUUID(), senderCheck: null, nativeLocator: { folder: "INBOX", ref: "1:1" },
+    flags: { no_ai: false, no_forward: false, no_kb: false, priority: false },
+  };
+  await repo.transaction(async tx => {
+    await tx.lockAccountThreadStructure(accountId, input.canonical.messageIdHeader);
+    const first = await tx.insertMessage({ ...input, threadCitations: ["parent", "root"] });
+    expect(first.created).toBe(true);
+    expect((await tx.insertMessage({ ...input, threadCitations: ["other", "older", "extra"] })).created).toBe(false);
+    const rows = await dialect(db).exec(DrizzleRepo.handleOf(tx).db, sql`
+      select cited_id, priority from message_thread_citations where account_id = ${accountId}
+      and message_id = ${first.id} order by priority`);
+    expect(rows.map(([id, priority]) => [id, Number(priority)])).toEqual([["parent", 0], ["root", 1]]);
+  });
+});

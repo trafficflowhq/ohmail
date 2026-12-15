@@ -25,7 +25,7 @@ it.each(["synced", "unsynced", "offline"] as const)("keeps a newer save during U
   try {
     const list = await mountShell("#/drafts", [], [], { server });
     const app = within(list.el);
-    const visibleDraft = () => app.queryByRole("option", { name: /Friday plans/ });
+    const visibleDraft = () => (app.queryByRole("button", { name: /Friday plans/ })?.parentElement ?? null);
     const reports = () => app.getAllByRole("status").map((report) => report.textContent);
     const discard = await app.findByRole("button", { name: "Discard" });
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
@@ -87,7 +87,7 @@ it.each([false, true])("restores a draft when guarded Discard is unsupported (qu
   const server = new OlderServer([row]);
   const list = await mountShell("#/drafts", [], [], { server });
   const app = within(list.el);
-  const visibleDraft = () => app.queryByRole("option", { name: /Friday plans/ });
+  const visibleDraft = () => (app.queryByRole("button", { name: /Friday plans/ })?.parentElement ?? null);
   const discard = await app.findByRole("button", { name: "Discard" });
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   list.offline.on = offline;

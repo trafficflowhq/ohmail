@@ -1,8 +1,9 @@
 import type { RefObject } from "react";
 import type { RowPlace } from "@ohmail/ui/mail";
-import type { ScreenerSenderDTO } from "@ohmail/wire";
+import { ROUTE_PLACES, SPAM_KEY } from "../../reader/contact/route-sender.js";
 import {
   acceptDestOf,
+  PILE_KEY,
   PILE_VERB_KEY,
   viewSender,
   viewRowId,
@@ -30,31 +31,67 @@ export function shelfFacts(
   return { labels };
 }
 
+const places = [...ROUTE_PLACES, { dest: "spam", key: SPAM_KEY, icon: "spam" }] as const;
+
 export function rowPlace(
   deciding: boolean,
   view: ScreenerView,
   model: ReturnType<typeof useScreener>,
   t: Text,
+  screening: Text,
   setMenuAt: (at: RefObject<Element | null>) => void,
 ) {
-  return (sender: ScreenerSenderDTO): RowPlace | undefined => {
+  return (row: ScreenerView["rows"][number]): RowPlace | undefined => {
     if (!deciding) return undefined;
-    const review = sender.ai?.dest === "screener" && !sender.ai.noAnswer;
-    const reviewWord = sender.ai?.modelSpam ? "aiSpamChip" : "place.reviewAi";
+    const sender = viewSender(row);
+    const waiting = view.segment === "waiting";
+    const suggested = waiting ? acceptDestOf(sender) : null;
+    const claim = waiting && !sender.conversation ? model.unsubClaimOf(sender, view.scopeOf(sender)) : "none";
+    const choices = places
+      .filter(({ dest }) => dest !== view.segment)
+      .map(({ dest, icon, key }) => {
+        const word = t(PILE_VERB_KEY[dest]);
+        const unsubscribe = (dest === "screened" || dest === "spam") && claim !== "none";
+        const move = screening("moveSenderTo", { place: t(PILE_KEY[dest]) });
+        const label =
+          dest === suggested
+            ? unsubscribe
+              ? t(`place.unsub.${dest}${claim === "may_send" ? "Maybe" : ""}`)
+              : word
+            : unsubscribe
+              ? [move, t(claim === "may_send" ? "place.plusUnsubMaybe" : "place.plusUnsub")].join(" · ")
+              : move;
+        return {
+          word,
+          icon,
+          shortcut: key,
+          suggested: dest === suggested,
+          label,
+          onPress: () => view.choose(row, dest),
+        };
+      });
+    const accept = choices.find((choice) => choice.suggested);
+    const review = waiting && sender.ai?.dest === "screener" && !sender.ai.noAnswer;
+    const spam = review && sender.ai?.modelSpam;
     const choose = {
-      label: t(review ? reviewWord : "place.choose"),
-      expanded: view.shown === "row" && view.openId === sender.id,
+      label: t(spam ? "aiSpamChip" : review ? "place.reviewAi" : "place.choose"),
+      expanded: view.shown === "row" && view.openId === viewRowId(row),
       onPress: (at: HTMLElement) => {
         setMenuAt({ current: at });
-        view.select(sender.id, "row");
+        view.select(viewRowId(row), "row");
       },
     };
-    const dest = acceptDestOf(sender);
-    if (dest === null) return { word: t(review ? reviewWord : "place.chooseWord"), choose };
-    const demoting = dest === "screened" || dest === "spam";
-    const claim = demoting ? model.unsubClaimOf(sender, view.scopeOf(sender)) : "none";
-    const word = t(PILE_VERB_KEY[dest]);
-    const label = claim === "none" ? word : t(`place.unsub.${dest}${claim === "may_send" ? "Maybe" : ""}`);
-    return { word, accept: { label, onPress: () => view.acceptRow(sender.id) }, choose };
+    const word =
+      accept?.word ??
+      t(
+        view.segment !== "waiting"
+          ? PILE_KEY[view.segment]
+          : spam
+            ? "place.confirmSpam"
+            : review
+              ? "place.reviewAi"
+              : "place.chooseWord",
+      );
+    return { word, accept, choose, choices, byName: waiting && !accept && !review };
   };
 }

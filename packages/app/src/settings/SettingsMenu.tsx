@@ -62,24 +62,27 @@ export function SettingsMenu({ menu, current, phone, leading, calendarFirst, too
 
   const sections = (
     <div className="settings-menu-scroll" data-in-sheet={phone ? "" : undefined} ref={list}>
-      {groupsOf(menu, calendarFirst).map(({ group, panes }) => (
-        <section key={group}>
-          <GroupHeading hot={attention && panes.some((pane) => pane.id === "notifications")}>
-            {group === "calendar" ? cal("group") : t(GROUP_KEY[group])}
-          </GroupHeading>
-          <Rows>
-            {panes.map((pane) => (
-              <PaneRow
-                key={pane.id}
-                pane={pane}
-                name={name(pane)}
-                open={pane.id === current}
-                onOpen={() => go(pane.id)}
-              />
-            ))}
-          </Rows>
-        </section>
-      ))}
+      {groupsOf(menu, calendarFirst).map(({ group, panes }) => {
+        const heading = group === "calendar" ? cal("group") : t(GROUP_KEY[group]);
+        return (
+          <section key={group}>
+            <GroupHeading hot={attention && panes.some((pane) => pane.id === "notifications")}>
+              {heading}
+            </GroupHeading>
+            <Rows group label={heading}>
+              {panes.map((pane) => (
+                <PaneRow
+                  key={pane.id}
+                  pane={pane}
+                  name={name(pane)}
+                  open={pane.id === current}
+                  onOpen={() => go(pane.id)}
+                />
+              ))}
+            </Rows>
+          </section>
+        );
+      })}
     </div>
   );
 

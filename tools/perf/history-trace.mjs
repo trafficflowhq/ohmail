@@ -113,7 +113,7 @@ function snapshot() {
   const top = list.firstElementChild;
   const bottom = list.lastElementChild;
   const slots = [...list.querySelectorAll("[data-index]")];
-  const rows = slots.filter((node) => node.getAttribute("role") === "option");
+  const rows = slots.filter((node) => node.matches(".oh-row[data-listing]"));
   const view = box.getBoundingClientRect();
   const shown = rows.filter((node) => {
     const at = node.getBoundingClientRect();
@@ -252,7 +252,7 @@ try {
     onDesktopResponse: target.onResponse,
   });
   await page.goto(target.origin, { waitUntil: "domcontentloaded" });
-  await page.locator('.ob-scroll [role="option"][data-id]').first().waitFor({ timeout: 45_000 });
+  await page.locator(".ob-scroll .oh-row[data-listing][data-id]").first().waitFor({ timeout: 45_000 });
   report.stage = "settle mirror";
   const warm = await conditionWarm(page, { fixture, surface, sync });
   report.mirrorRows = warm.mirrorRows;
@@ -273,7 +273,7 @@ try {
       location.hash = "/history";
     });
   else await page.locator('[data-rail-id="history"]').click({ timeout: 8000 });
-  const list = page.locator(`${rail} [role="listbox"]`);
+  const list = page.locator(`${rail} [role="list"]`);
   await list.waitFor({ timeout: 15_000 });
   await page.waitForFunction(
     () => document.querySelector(".history-head")?.textContent?.includes(" messages"),
@@ -364,7 +364,7 @@ try {
     const candidate = await page
       .waitForFunction(
         ({ requestedSlot, tolerance }) => {
-          const rows = [...document.querySelectorAll('.oh-monthrail [role="option"][data-index]')];
+          const rows = [...document.querySelectorAll(".oh-monthrail .oh-row[data-listing][data-index]")];
           const box = rows[0]?.closest(".pl-scroll")?.getBoundingClientRect();
           return (
             box &&
@@ -406,7 +406,7 @@ try {
     const scrolled = await page
       .waitForFunction(
         (slot) => {
-          const row = document.querySelector(`.oh-monthrail [role="option"][data-index="${slot}"]`);
+          const row = document.querySelector(`.oh-monthrail .oh-row[data-listing][data-index="${slot}"]`);
           if (!row) return false;
           let box = row.parentElement;
           while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
@@ -431,7 +431,9 @@ try {
     if (keyboardRail) {
       report.oldestRailJump.keyboardFocus = await page
         .waitForFunction(
-          (slot) => document.activeElement?.getAttribute("data-index") === String(slot),
+          (slot) =>
+            document.activeElement?.closest(".oh-row[data-listing]")?.getAttribute("data-index") ===
+            String(slot),
           oldestSlot,
           { timeout: 3000 },
         )
@@ -457,7 +459,7 @@ try {
         if (!box) return false;
         box.scrollTop = 1_000_000_000;
         const tail = rail.querySelector(`[data-index="${slot}"]`);
-        if (!tail || (!tail.hasAttribute("data-folded-row") && tail.getAttribute("role") !== "option"))
+        if (!tail || (!tail.hasAttribute("data-folded-row") && !tail.matches(".oh-row[data-listing]")))
           return false;
         const edge = box.getBoundingClientRect();
         const rect = tail.getBoundingClientRect();
@@ -481,7 +483,7 @@ try {
   await page.evaluate(() => {
     location.hash = "/ohbox";
   });
-  await page.locator('.ob-scroll [role="option"][data-id]').first().waitFor({ timeout: 10_000 });
+  await page.locator(".ob-scroll .oh-row[data-listing][data-id]").first().waitFor({ timeout: 10_000 });
   traffic.length = 0;
   const returned = performance.now();
   await page.evaluate(() => {
@@ -499,7 +501,7 @@ try {
   };
   if (measureWheel) {
     report.stage = "History wheel scroll";
-    await list.locator('[role="option"]').first().waitFor({ timeout: 5000 });
+    await list.locator(".oh-row[data-listing]").first().waitFor({ timeout: 5000 });
     const scroller = page.locator(".pl-scroll").filter({ has: list });
     await scroller.evaluate((element) => element.scrollTo({ top: 0, behavior: "instant" }));
     report.wheel = await measureScroll(page, scroller, { screens: 10, timeoutMs: 5000 });

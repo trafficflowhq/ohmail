@@ -76,7 +76,7 @@ async function press(dest: typeof en.screener.pileReads, ruleOff = false): Promi
   const host = await mountShell([mailbox({ id: "mb_1", address: ME, organizerRole: "organizer", lastSyncAt: ISO } as never)],
     { engine });
   await tick(50);
-  const row = within(host).getByRole("option", { name: /friend/i });
+  const row = within(host).getByRole("button", { name: (name, node) => node.matches(".oh-row-open") && /friend/i.test(name) }).parentElement!;
   await act(async () => { row.click(); });
   await tick(50);
   const reading = within(screen.getByRole("region", { name: "Open message" }));

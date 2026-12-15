@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/trafficflowhq/ohmail/releases/latest"><img src="https://img.shields.io/badge/download-v2.1.25-F0EBE3?style=flat&amp;labelColor=12100E" alt="Latest release" /></a>
+  <a href="https://github.com/trafficflowhq/ohmail/releases/latest"><img src="https://img.shields.io/badge/download-v2.1.26-F0EBE3?style=flat&amp;labelColor=12100E" alt="Latest release" /></a>
   <a href="https://github.com/trafficflowhq/ohmail/releases"><img src="https://img.shields.io/github/downloads/trafficflowhq/ohmail/total?style=flat&amp;labelColor=12100E&amp;color=F0EBE3" alt="Total downloads across all releases" /></a>
   <a href="https://github.com/trafficflowhq/ohmail"><img src="https://img.shields.io/github/stars/trafficflowhq/ohmail?style=flat&amp;label=%E2%98%85&amp;labelColor=12100E&amp;color=F0EBE3" alt="GitHub stars" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-F0EBE3?style=flat&amp;labelColor=12100E" alt="License: AGPL-3.0" /></a>
@@ -130,7 +130,7 @@ Run the whole stack on your own box with Docker Compose.
 - **Impersonations go to Spam.** A waiting message that presents itself as a company it cannot be from goes to Spam on its own, without AI and without a rule, and stays in ohmail's own Spam. The Screener lists each one with its reason and Put back. Messages with a code in them stay where you see them. You can switch it off.
 - **Answer Later, Park and Resurface.** Queue the mail you owe a reply and answer it one at a time in the Reply Run. Or put mail away until the day it should come back.
 - **History.** Every message you own, newest first, with the months and years on the side to jump anywhere.
-- **Spam.** What you mark as spam goes to your provider's own Junk folder. ohmail deletes nothing on its own.
+- **Spam.** What you mark as spam goes to your provider's Junk folder or, if there isn’t one, to Quarantine. ohmail deletes nothing on its own.
 - **Lists.** When a confirmed list offers one-click unsubscribe, screening it out can send the request. Turn it off with **Unsubscribe when I screen out or mark spam** in Settings. A sent unsubscribe request cannot be undone.
 - **Calendar invites** as an event card, **Send later**, **Send + Done** and **Undo** (<kbd>z</kbd>) for filing actions.
 - **Tracking pixels.** Recognized tracking pixels are blocked by default. You can turn blocking off; then they load with pictures.
@@ -148,6 +148,12 @@ Gmail, iCloud, Fastmail, Microsoft 365 and any IMAP server. [Gmail](docs/connect
 \* Microsoft 365 connects with your Microsoft sign-in on ohmail Cloud and on self-hosted servers set up for it.
 
 ## Install
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/hosting-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/hosting-light.svg">
+  <img src="docs/assets/readme/hosting-light.svg" width="100%" alt="Run ohmail on ohmail.app with paid, managed Cloud and AI included, on your own always-on server with Docker Compose and HTTPS, or in the desktop app for Mac, Windows or Linux. Both self-hosted options are free and use your own AI. To host from Desktop, turn on Settings → Devices and keep the computer awake. Use Tailscale to open ohmail in a browser or pair your phone." />
+</picture>
 
 The builds are not code-signed yet, so the first launch on macOS and Windows needs one manual approval: [what to press](docs/install.md).
 
@@ -190,16 +196,18 @@ The folders ohmail creates are a small, frozen set:
 
 ```
 Inbox                    mail from people you've said yes to
-Junk                     your provider's own. Your spam verdicts file into it
+Junk                     mail you mark as spam, if your provider has a Junk folder
 Sent                     your replies, left where your provider already keeps them
 ohmail/
 ├── Screener             new senders wait here until you decide where they go
 ├── News                 newsletters and things you read when you have a minute
 ├── Receipts             receipts, confirmations, orders
 ├── Screened             senders you keep, but out of the Inbox
-├── Quarantine           spam the automatic patterns set aside, held for review
+├── Quarantine           spam set aside automatically, or marked by you if there’s no Junk folder
 └── _meta                a small bookkeeping folder. Some mail apps show it
 ```
+
+Action is a place in ohmail, not a folder. Letters in Action stay where they’re filed. Other mail apps don’t show Action.
 
 The desktop app, ohmail Cloud and a server you run share no database. The mailbox carries your settings (senders screened in, rules and which ones you removed, notification choices, away reply, signature and tag names) as one small message of versioned JSON in `ohmail/_meta`, in a [published format](docs/organizer-profile.md). Connect the same mailbox from another of them, and ohmail finds those settings and asks before using them. Triage piles, Resurface timers, learned patterns, tag assignments, notes and snippets stay where they were made. [How it works](docs/how-it-works.md) has the rest.
 

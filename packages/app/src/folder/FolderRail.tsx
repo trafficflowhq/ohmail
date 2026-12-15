@@ -16,7 +16,7 @@ import {
   shelfInPlace,
   shelfKeyOf,
 } from "@ohmail/app-logic/folder";
-import { UI_KEYS, usePersistedFlag } from "@ohmail/app-logic/storage/persisted-ui";
+import { useRailDisclosure } from "../mail/account-display.js";
 import {
   folderLeafOf,
   folderParentOf,
@@ -72,8 +72,7 @@ function useFolderRail(props: FolderRailProps) {
   const { folders, messages, shelf, open, visitId = open, go, drag, scope = null, writable } = props;
   const t = useText("folder");
   const rail = useText("rail");
-  /* Whether the group and All folders stand open is the person's, kept on this device across reloads. */
-  const [shown, setShown] = usePersistedFlag(UI_KEYS.foldersOpen, true);
+  const [shown, setShown] = useRailDisclosure("foldersOpen");
   const byKey = useMemo(() => new Map(folders.map((f) => [shelfKeyOf(f), f] as const)), [folders]);
   const branches = useFolderBranches(scope, open, visitId, byKey);
   /* Few folders: every one stands as its tree, with no shelf and no line to show the rest. */

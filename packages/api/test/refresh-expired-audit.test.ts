@@ -5,7 +5,7 @@ import { selfHostRoutes } from "@trafficflow/api/self-host";
 import { refreshTokens, sessions } from "@trafficflow/db";
 import { authEvents } from "@trafficflow/db/cloud";
 import { generateToken, hashToken, type Db } from "@trafficflow/services";
-import { makeDeps, seedSession, req, setCookieMap, FIXED_NOW } from "./helpers.js";
+import { browserRefreshJar, makeDeps, seedSession, req, setCookieMap, FIXED_NOW } from "./helpers.js";
 
 /**
  * A SIGN-OUT NOBODY REVOKED IS COUNTED. `refresh_expired` used to answer and record nothing, so the
@@ -36,7 +36,7 @@ async function jarFor(
 }
 
 const refresh = (deps: ApiDeps, token: string): Promise<Response> =>
-  H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${token}` }), deps);
+  H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(token) }), deps);
 
 async function codeOf(res: Response): Promise<string | undefined> {
   try {
@@ -112,8 +112,8 @@ describe("the reaper keeps the 90-day window, and a jar it reaped hears expired"
 
     const reap = await send(req("GET", "/internal/sessions/reap", { bearer: SECRET }));
     expect(((await reap.json()) as { reaped?: number }).reaped).toBe(1);
-    expect((await send(req("POST", "/auth/refresh", { cookie: `tf_refresh=${b.refresh}` }))).status, "29 days left").toBe(204);
-    const res = await send(req("POST", "/auth/refresh", { cookie: `tf_refresh=${a.refresh}` }));
+    expect((await send(req("POST", "/auth/refresh", { cookie: browserRefreshJar(b.refresh) }))).status, "29 days left").toBe(204);
+    const res = await send(req("POST", "/auth/refresh", { cookie: browserRefreshJar(a.refresh) }));
     expect([res.status, await codeOf(res)]).toEqual([401, "refresh_expired"]);
     expect(await expiredRows(db, a.accountId)).toEqual([`family=${a.familyId} session=${a.sessionId} cause=lapsed`]);
   });

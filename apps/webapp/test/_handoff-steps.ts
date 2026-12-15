@@ -99,8 +99,8 @@ export async function key(k: string, init: KeyboardEventInit = {}): Promise<void
 
 /** Open a Drafts row into its editor (the composer, or a reply's dock), from `#/drafts`. */
 export async function openDraftRow(s: DraftShell, id: string): Promise<void> {
-  await waitFor(() => s.el.querySelector(`[role=option][data-id='${id}']`) != null, `${id} in Drafts`);
-  await press(s.el.querySelector(`[role=option][data-id='${id}']`), `open ${id}`);
+  await waitFor(() => s.el.querySelector(`.oh-row[data-id='${id}']`) != null, `${id} in Drafts`);
+  await press(s.el.querySelector(`.oh-row[data-id='${id}']`), `open ${id}`);
 }
 /** …and wait for the composer to hold it. */
 export async function composerOn(s: DraftShell, id: string, subject: string): Promise<void> {

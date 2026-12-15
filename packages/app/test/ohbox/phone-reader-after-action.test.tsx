@@ -47,7 +47,7 @@ it.each(["advance", "close", "stay"] as const)(
     });
     await flush();
 
-    fireEvent.click(screen.getByRole("option", { name: /Kiln schedule/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Kiln schedule/ }));
     const bar = within(screen.getByRole("toolbar", { name: "Actions" }));
     fireEvent.click(bar.getByRole("button", { name: "More" }));
     fireEvent.click(

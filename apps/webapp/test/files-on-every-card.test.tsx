@@ -153,7 +153,7 @@ describe("the Screener's preview of held mail lists each message's files", () =>
     await store.putLocal("message_body", "s2", { messageId: "s2", state: "ready", text: "Here is the file.", html: HTML.s2 });
     await open(new OhmailEngine({ store, adapter: new HttpAdapter({ baseUrl: "/api", fetch: globalThis.fetch }) }));
     await goHash("#/screener");
-    const sender = screen.getByRole("option", { name: /A Stranger/ });
+    const sender = screen.getByRole("button", { name: /^A Stranger:/ }).parentElement!;
     await act(async () => { sender.click(); });
     await tick(500);
     const held = screen.getAllByRole("article").filter((letter) =>

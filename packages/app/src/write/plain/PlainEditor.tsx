@@ -17,7 +17,12 @@ export function PlainEditor(props: EditorProps) {
   useEffect(() => {
     onHandle({
       marks: "none",
-      focus: () => box.current?.focus({ preventScroll: true }),
+      focus: ({ atEnd }) => {
+        const el = box.current;
+        if (!el) return;
+        el.focus({ preventScroll: true });
+        if (atEnd) el.setSelectionRange(el.value.length, el.value.length);
+      },
       insert: (text, how) => {
         const el = box.current;
         if (el === null) return;

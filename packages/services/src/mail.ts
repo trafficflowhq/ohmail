@@ -89,6 +89,8 @@ export {
   type RuleRemoval, type RuleRequestResult,
 } from "./rules-service.js";
 
+export { writeUiPreference } from "./ui-preferences.js";
+
 // Consent: the sent-mail seed, the dormancy cutline, and putting an account back to unscreened.
 export {
   DEFAULT_RESURFACE_TIME, RESURFACE_TIME_RE,

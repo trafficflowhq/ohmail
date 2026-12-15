@@ -181,7 +181,7 @@ export function presetOf(typed: ConnectTyped, facts: ConnectFacts): ProviderPres
 
 /** The manual sign-in and standalone forms have a separate port beside each server. */
 export function newServerPortFields(purpose: ConnectFacts["purpose"]): boolean {
-  return purpose === "join" || purpose === "firstRun" || purpose === "standalone";
+  return purpose === "join" || purpose === "add" || purpose === "firstRun" || purpose === "standalone";
 }
 
 /** The servers the form holds now, each as a press would name it. */

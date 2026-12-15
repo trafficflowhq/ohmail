@@ -7,7 +7,10 @@ const AUTO_FILED_PATH = "/screener/auto-filed";
 type Request = (path: string, init?: RequestInit) => Promise<Response>;
 
 async function checked<T>(response: Response): Promise<T> {
-  if (!response.ok) throw new Error(`The mail engine answered ${response.status}`);
+  if (!response.ok)
+    throw Object.assign(new Error(`The mail engine answered ${response.status}`), {
+      status: response.status,
+    });
   return response.json() as Promise<T>;
 }
 

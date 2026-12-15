@@ -16,7 +16,7 @@ import { nextAfterDecision } from "./next-sender.js";
 import type { ConfirmedBulkDecision, ConfirmedSenders, ScreenerState } from "./screener-state.js";
 import { acceptDestOf, filterGroupOf, type ScreenerFilterId } from "./filter.js";
 import type { ScreenerAsk, ScreenerShown } from "./view.js";
-import { decideOne } from "./view-conversation.js";
+import { decideOne, rowChoices } from "./view-conversation.js";
 
 export { refused };
 
@@ -358,7 +358,8 @@ export function useDecide(input: DecideInput) {
       );
     }
   };
-  return { decide, decideRow, answerUnsub, unsub, dropUnsub: () => setUnsub(null), decisionMotion };
+  const actions = rowChoices(input, decideRow);
+  return { decide, ...actions, answerUnsub, unsub, dropUnsub: () => setUnsub(null), decisionMotion };
 }
 
 /** The first of the closers that stands, or null where nothing is open. */

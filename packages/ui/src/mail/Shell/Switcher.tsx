@@ -43,6 +43,10 @@ export interface SwitcherProps {
   onWindowMenu?: (to: SwitcherProduct, event: MouseEvent<HTMLButtonElement>) => void;
 }
 
+function wordmarkName({ word, label }: SwitcherSide) {
+  return word === label ? word : `${word} · ${label}`;
+}
+
 const SIGN = { mail: "mail", cal: "calendar" } as const;
 
 /* The four properties each product's dot is set in, by name: paper light and dark, mono light and dark. */
@@ -141,7 +145,7 @@ export function Switcher({
             kind="place"
             icon={SIGN[to]}
             wordmark
-            label={side.label}
+            label={wordmarkName(side)}
             status={waiting ? { mark: waiting, description: side.description } : undefined}
             onPress={onSwitch && (() => onSwitch(to))}
           >
@@ -189,7 +193,7 @@ export function Switcher({
             type="button"
             className="oh-switcher-half"
             aria-current={current === product ? "true" : undefined}
-            aria-label={side.label}
+            aria-label={wordmarkName(side)}
             title={side.title}
             data-absent={side.absent ? "" : undefined}
             {...sideEvents(product, onSwitch, onWindowMenu)}

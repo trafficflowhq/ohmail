@@ -93,7 +93,7 @@ async function look(key: string, lang: "en" | "de"): Promise<{ stood: boolean; f
         if (shownKey.test(el.textContent!)) out.push({ at: `key#${i}`, said: `key shown: "${words}"` });
       }
       for (const el of document.body.querySelectorAll<HTMLElement>(
-        'button, [role="menuitem"], [role="option"]',
+        'button, [role="menuitem"], .oh-row[data-listing]',
       )) {
         if (!el.checkVisibility()) continue;
         const name = (el.getAttribute("aria-label") ?? el.textContent ?? "").trim();
@@ -158,7 +158,7 @@ describe("the places' states, each drawn", () => {
         }
         return lines.length > 0;
       };
-      const row = page.getByRole("option").filter({ hasText: "An Nadja Lehner" });
+      const row = page.locator(".oh-row").filter({ hasText: "An Nadja Lehner" });
       for (const label of ["An Nadja Lehner", "Antwort"]) {
         await expect.poll(() => row.getByText(label, { exact: true }).evaluate(fits)).toBe(true);
       }

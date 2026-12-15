@@ -158,8 +158,8 @@ describe("the sheet reads the list's placement", () => {
 describe("the shell hands the sheet the list's placement", () => {
   it("the sender sheet is resolved with the partition the lists render from", async () => {
     await withMountedSender(async ({ shell, sheet }) => {
-      const history = within(shell).getByRole("listbox", { name: "History" });
-      const row = within(history).getByRole("option", { name: /Ada: A note from Ada/ });
+      const history = within(shell).getByRole("list", { name: "History" });
+      const row = within(history).getByRole("button", { name: /Ada: A note from Ada/ }).parentElement!;
       expect(within(row).getByText("Ohbox")).toBeTruthy();
       expect(sheet.getByText(/Now in/).textContent).toContain("Screened out");
       expect(sheet.getByRole("radio", { name: "Screen out", checked: true })).toBeTruthy();
@@ -171,7 +171,7 @@ describe("the shell hands the sheet the list's placement", () => {
       await tick(300);
       const sections = within(shell).getByRole("group", { name: "Screener sections" });
       expect(within(sections).getByRole("button", { name: /^Screened out/, pressed: true })).toBeTruthy();
-      expect(within(shell).getByRole("option", { name: /Ada: A note from Ada/ })).toBeTruthy();
+      expect(within(shell).getByRole("button", { name: /Ada: A note from Ada/ }).parentElement!).toBeTruthy();
     }, { place: "history", placeDecided: false, rules: ["INBOX", "ohmail/Screened"] });
   });
 });

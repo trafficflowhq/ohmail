@@ -230,7 +230,14 @@ export interface LockOptions {
 }
 
 /** The two text-search arms, each as the predicate that selects and the expression that ranks. */
-export interface SearchArm { readonly pred: SQL; readonly rank: SQL }
+export interface SearchArm {
+  readonly pred: SQL;
+  readonly rank: SQL;
+  /** Optional rank over the filtered, newest candidates (m.rowid, m.id and m.date). */
+  readonly filteredRank?: SQL;
+  /** Optional newest matches under the filters, with rank computed only inside the cut. */
+  readonly newest?: (where: SQL, cut: number, folder?: string) => SQL;
+}
 /**
  * The typo arm: `guesses`, where the store has one, is `pred` with the typed word as a run-time value,
  * which the same index serves but the planner does not price over the column's statistics.

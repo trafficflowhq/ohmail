@@ -1,12 +1,14 @@
 import { useState, type ReactNode } from "react";
 import { Button, Dot, Page, Tag } from "@ohmail/ui/base";
 import { AccountSentence, useWanted, type AccountField } from "../stage/AccountSentence.js";
+import { Note } from "../stage/DoorLine.js";
 import { DoorForm } from "../stage/DoorForm.js";
 import { PASSWORD_MIN, accountReady, passwordLength } from "../stage/fields.js";
 import { Address, SaidWith } from "../../text/Said.js";
 import { SentenceBlank } from "../../text/SentenceBlank.js";
 import { refusalOf, SignOutAgain, JoinBack, JoinSignIn, type StepProps } from "./parts.js";
 
+const LENGTH_HINT_ID = "join-password-length";
 const ACCOUNT_FIELDS = ["name", "email", "password"] as const;
 const ACCOUNT_IDS = { name: "join-name", email: "join-email", password: "join-pw" };
 
@@ -61,7 +63,6 @@ export function AccountStep({ door, state, join, progress }: StepProps<"account"
   const { offer } = state;
   const filled = Math.min(passwordLength(fields.password), PASSWORD_MIN);
   const remaining = PASSWORD_MIN - filled;
-  const lengthHintId = "join-password-length";
   const [withCode, setWithCode] = useState(fields.code.trim() !== "");
   const toggleCode = () => {
     if (withCode) door.type("code", "");
@@ -135,6 +136,7 @@ export function AccountStep({ door, state, join, progress }: StepProps<"account"
             >
               {busy ? join("working") : join("continue")}
             </Button>
+            {door.note !== "selfhost" && <Note>{join("productNews")}</Note>}
             <SignOutAgain pending={pending} busy={busy} />
             <JoinSignIn door={door} join={join} size="l" />
           </>
@@ -144,7 +146,7 @@ export function AccountStep({ door, state, join, progress }: StepProps<"account"
           t={join}
           ids={ACCOUNT_IDS}
           lengthHint="minimum"
-          secretFieldHintId={remaining > 0 ? lengthHintId : undefined}
+          secretFieldHintId={remaining > 0 ? LENGTH_HINT_ID : undefined}
           fields={fields}
           at={at}
           wanted={wanted}
@@ -161,7 +163,7 @@ export function AccountStep({ door, state, join, progress }: StepProps<"account"
             ))}
           </span>
           {remaining > 0 ? (
-            <p id={lengthHintId} className="way-join-status">
+            <p id={LENGTH_HINT_ID} className="way-join-status">
               {join("passwordRemaining", { minimum: PASSWORD_MIN, remaining })}
             </p>
           ) : null}

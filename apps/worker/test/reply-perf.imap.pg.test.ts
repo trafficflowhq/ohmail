@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { and, eq, type SQL } from "drizzle-orm";
+import { and, eq, inArray, type SQL } from "drizzle-orm";
 import { ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, auditLog, mailboxes, messages } from "@trafficflow/db";
 import { runMigrations } from "@trafficflow/db/admin";
 import { ImapAdapter } from "@trafficflow/core/adapters/imap";
@@ -53,10 +53,20 @@ afterAll(async () => {
   }
 });
 
-it("measures eight mailbox cycles plus a history import", async () => {
+it.each(["direct", "missing root"])("eight mailbox cycles plus history (%s)", measure, 180000);
+
+async function measure(shape: string) {
   const id = () => randomUUID() + "@" + h.cfg.sentDomain;
   const peer = id();
+  const before = await h.db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(eq(messages.accountId, h.accountId));
   const chains = boxes.slice(0, 8).map(() => ({ root: id(), parent: id(), child: id(), answer: id() }));
+  const previous = await h.db
+    .select()
+    .from(auditLog)
+    .where(and(eq(auditLog.accountId, h.accountId), eq(auditLog.action, "thread.merged")));
   const repo = ingestRunRepository(h.repo);
   const scan = async (n: number) => {
     const { adapter, mailboxId } = boxes[n]!;
@@ -77,6 +87,7 @@ it("measures eight mailbox cycles plus a history import", async () => {
       "INBOX",
       [
         "Message-ID: <" + own + ">",
+        "X-Mailer: Apple Mail",
         "From: " + from,
         "To: " + me,
         ...(refs.length
@@ -94,7 +105,13 @@ it("measures eight mailbox cycles plus a history import", async () => {
   await Promise.all(
     chains.map(async ({ root, child, parent }, i) => {
       await append(i, root, peer, [], 0);
-      await append((i + 1) % 8, child, randomUUID() + "@" + "another.invalid", [parent], 1);
+      await append(
+        (i + 1) % 8,
+        child,
+        randomUUID() + "@" + "another.invalid",
+        shape === "direct" ? [parent] : [id(), parent],
+        1,
+      );
     }),
   );
   await Promise.all(chains.map((_, i) => scan(i)));
@@ -163,7 +180,7 @@ it("measures eight mailbox cycles plus a history import", async () => {
   console.info(
     "Mailbox structure locks (ms)",
     JSON.stringify({
-      rows: rows.length,
+      rows: rows.length - before.length,
       batches,
       waits: waits.length,
       holds: holds.length,
@@ -172,14 +189,25 @@ it("measures eight mailbox cycles plus a history import", async () => {
       maxWait: Math.max(...waits),
     }),
   );
-  expect(rows).toHaveLength(204);
+  expect(rows).toHaveLength(before.length + 204);
   const merges = await h.db
     .select()
     .from(auditLog)
     .where(and(eq(auditLog.accountId, h.accountId), eq(auditLog.action, "thread.merged")));
-  expect(merges).toHaveLength(8);
+  expect(merges).toHaveLength(previous.length + 8);
+  for (const chain of chains) {
+    const members = await h.db
+      .select({ thread: messages.threadId })
+      .from(messages)
+      .where(
+        and(eq(messages.accountId, h.accountId), inArray(messages.messageIdHeader, Object.values(chain))),
+      );
+    expect(members).toHaveLength(4);
+    expect(members[0]!.thread).not.toBeNull();
+    expect(new Set(members.map((row) => row.thread)).size).toBe(1);
+  }
   expect(waits.length).toBeGreaterThanOrEqual(81);
   expect(batches).toContain(100);
   expect(p95).toBeLessThan(250);
   expect(maximum).toBeLessThan(2000);
-}, 180000);
+}

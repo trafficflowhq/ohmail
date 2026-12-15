@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UNDO_MS } from "@ohmail/app-logic/press/undo-window";
 import { COLUMNS_KEY } from "@ohmail/app-logic/lists/column-store";
@@ -11,6 +11,7 @@ import { Frame } from "../../src/frame/Frame.js";
 import { FrameReports, useWindowReport } from "../../src/frame/WindowReports.js";
 import {
   useConnectionFeed,
+  FrameContext,
   useFrame,
   useNotice,
   useRailModel,
@@ -1166,4 +1167,32 @@ it("hands a mail link to the sibling writer once without leaving the phone event
   expect(writeDraft.mock.calls).toEqual([[expect.objectContaining({ subject: "Read&reply" })]]);
   expect(address.writes).toEqual([]);
   expect(screen.getByText("calendar cal at week 2026-11-16 open ev-1")).toBeTruthy();
+});
+
+it("uses the opening view once and returns to the calendar event after reading mail", () => {
+  function ReturnToCalendar() {
+    const opening = useContext(FrameContext)!.openingView!;
+    const { commands } = useFrame();
+    return (
+      <button
+        onClick={() => {
+          opening.current = "week";
+          commands.switchProduct("cal");
+        }}
+      >
+        Return to calendar
+      </button>
+    );
+  }
+  const { address } = mount(
+    { address: fakeAddress("#/ohbox"), calendar: someCalendar, products: "both" },
+    { ohbox: { ...mailThatOpens, panes: { kind: "wide", Wide: ReturnToCalendar } } },
+  );
+  const enter = () => fireEvent.click(screen.getByRole("button", { name: "Return to calendar" }));
+  enter();
+  expect(screen.getByText("calendar cal at week today open nothing")).toBeTruthy();
+  act(() => address.visit("#/cal/day/2026-11-16/e/ev-1"));
+  act(() => address.visit("#/ohbox"));
+  enter();
+  expect(screen.getByText("calendar cal at day 2026-11-16 open ev-1")).toBeTruthy();
 });

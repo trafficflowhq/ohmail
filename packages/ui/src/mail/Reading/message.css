@@ -99,7 +99,7 @@
      no width to fill: the frame falls back to 300px and the letter is drawn in a narrow, cut column. The fade is
      counted in the text's size. */
   .oh-message-clip {
-    --oh-message-clip-lines: 6;
+    --oh-message-clip-lines: 15;
     --oh-message-clip-fade: calc(2.6 * var(--t-read));
     --oh-message-clip-out: 0 calc(var(--sheet-pad) * -1);
 
@@ -113,9 +113,23 @@
     mask-image: linear-gradient(to bottom, var(--ink) calc(100% - var(--oh-message-clip-fade)), transparent);
   }
 
+  /* Keep at least six lines and leave the following heading in view when space allows. */
+  [data-stream-phone-list] .oh-message-clip[data-shut] {
+    --oh-message-preview-limit: max(
+      calc(6 * var(--lh-read) * var(--t-read)),
+      calc(var(--oh-message-preview-room) - var(--gap) - var(--s1))
+    );
+
+    max-block-size: min(
+      var(--oh-message-preview-limit),
+      calc(var(--oh-message-clip-lines) * var(--lh-read) * var(--t-read))
+    );
+  }
+
   .oh-message-clip[data-shut][data-pending] {
     min-block-size: min(
       var(--stream-preview-reserve),
+      var(--oh-message-preview-limit, var(--stream-preview-reserve)),
       calc((var(--oh-message-clip-lines) - 1) * var(--lh-read) * var(--t-read))
     );
   }

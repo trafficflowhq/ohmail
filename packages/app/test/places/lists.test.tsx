@@ -142,7 +142,7 @@ describe("History", () => {
 
   it("lists every letter newest first, each with its place, and the count in the head", () => {
     draw(<History messages={mail} seen={fresh()} />);
-    const rows = screen.getByRole("listbox", { name: "History" }).querySelectorAll("[data-id]");
+    const rows = screen.getByRole("list", { name: "History" }).querySelectorAll("[data-id]");
     expect([...rows].map((r) => r.getAttribute("data-id"))).toEqual(["new", "mid", "old"]);
     expect(rows[0]!.textContent).toContain("News");
     expect(rows[1]!.textContent).toContain("Ohbox");
@@ -167,7 +167,7 @@ describe("History", () => {
   it("a press opens the letter beside it; the steps walk the list and a verb runs on the seat's path", () => {
     const seen = fresh();
     draw(<History messages={mail} seen={seen} />);
-    fireEvent.click(screen.getByRole("option", { name: /Middle/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Middle/ }));
     const column = screen.getByTestId("column");
     expect(column.textContent).toContain("open mid");
     fireEvent.click(within(column).getByRole("button", { name: "Older" }));
@@ -191,7 +191,7 @@ describe("History", () => {
 
   it("speaks German", () => {
     draw(<History messages={mail} seen={fresh()} />, "de");
-    expect(screen.getByRole("listbox", { name: "Historie" })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Historie" })).toBeTruthy();
   });
 
   describe("its months, at the list's right edge", () => {
@@ -348,7 +348,9 @@ describe("Tags", () => {
     expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Paperwork", "Pottery"]);
     expect(
       within(groups[1]!)
-        .getAllByRole("option")
+        .getAllByRole("button")
+        .filter((button) => button.matches(".oh-row-open"))
+        .map((button) => button.parentElement!)
         .map((o) => o.getAttribute("data-id") ?? o.closest("[data-id]")?.getAttribute("data-id")),
     ).toHaveLength(2);
     const column = screen.getByTestId("column");
@@ -356,10 +358,20 @@ describe("Tags", () => {
     expect(column.querySelector('[data-kind="hot"]')).toBeTruthy();
     const pottery = within(groups[1]!).getByRole("button", { name: /Pottery/ });
     fireEvent.click(pottery);
-    expect(within(screen.getAllByRole("region")[1]!).queryAllByRole("option")).toEqual([]);
+    expect(
+      within(screen.getAllByRole("region")[1]!)
+        .queryAllByRole("button")
+        .filter((button) => button.matches(".oh-row-open"))
+        .map((button) => button.parentElement!),
+    ).toEqual([]);
     expect(column.textContent).toBe("Nothing open");
     fireEvent.click(pottery);
-    expect(within(groups[1]!).getAllByRole("option")).toHaveLength(2);
+    expect(
+      within(groups[1]!)
+        .getAllByRole("button")
+        .filter((button) => button.matches(".oh-row-open"))
+        .map((button) => button.parentElement!),
+    ).toHaveLength(2);
     expect(column.textContent).toBe("1 unread");
   });
 
@@ -370,7 +382,12 @@ describe("Tags", () => {
 
   it("with no tag named, a letter that carries two tags is one stop of the walk: the steps go on past it to the end", () => {
     draw(<Tags tagId={null} seen={fresh()} />);
-    fireEvent.click(screen.getAllByRole("option", { name: /Kiln/ })[0]!);
+    fireEvent.click(
+      screen
+        .getAllByRole("button", { name: /Kiln/ })
+        .filter((button) => button.matches(".oh-row-open"))
+        .map((button) => button.parentElement!)[0]!,
+    );
     expect(screen.getByTestId("column").textContent).toContain("open c");
     const older = () => within(screen.getByTestId("column")).getByRole("button", { name: "Older" });
     fireEvent.click(older());
@@ -382,7 +399,7 @@ describe("Tags", () => {
 
   it("one tag: the letters carrying it across every place, newest first", () => {
     draw(<Tags tagId="t-pottery" seen={fresh()} />);
-    const list = screen.getByRole("listbox", { name: "Pottery" });
+    const list = screen.getByRole("list", { name: "Pottery" });
     expect(list.textContent!.indexOf("Kiln")).toBeLessThan(list.textContent!.indexOf("Glaze"));
     expect(list.textContent).not.toContain("Tax form");
   });
@@ -510,7 +527,10 @@ describe("a folder", () => {
       />,
     );
     expect(screen.getByRole("heading", { name: /Gartenlokal Rosa/ })).toBeTruthy();
-    const rows = within(screen.getByRole("listbox", { name: "Gartenlokal Rosa" })).getAllByRole("option");
+    const rows = within(screen.getByRole("list", { name: "Gartenlokal Rosa" }))
+      .getAllByRole("button")
+      .filter((button) => button.matches(".oh-row-open"))
+      .map((button) => button.parentElement!);
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringContaining("Unread one"),
       expect.stringContaining("Read one"),
@@ -599,19 +619,29 @@ describe("an address", () => {
     const field = screen.getByRole("textbox", { name: "Search" });
     expect(field.getAttribute("placeholder")).toBe("In this mail");
     fireEvent.change(field, { target: { value: "  YOUR talk " } });
-    expect(screen.getByRole("option", { name: "Petra Wyss: Your talk" })).toBeTruthy();
-    expect(screen.getByRole("option", { name: /Re: Your talk/ })).toBeTruthy();
-    expect(screen.queryByRole("option", { name: /The stand/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Petra Wyss: Your talk" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Re: Your talk/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /The stand/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "From them 2" }));
-    expect(screen.getAllByRole("option")).toHaveLength(1);
-    expect(screen.queryByRole("option", { name: /Re: Your talk/ })).toBeNull();
+    expect(
+      screen
+        .getAllByRole("button")
+        .filter((button) => button.matches(".oh-row-open"))
+        .map((button) => button.parentElement!),
+    ).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /Re: Your talk/ })).toBeNull();
     fireEvent.change(field, { target: { value: "missing" } });
-    expect(screen.queryAllByRole("option")).toHaveLength(0);
+    expect(
+      screen
+        .queryAllByRole("button")
+        .filter((button) => button.matches(".oh-row-open"))
+        .map((button) => button.parentElement!),
+    ).toHaveLength(0);
     expect(
       screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "Nothing matched"),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
-    expect(screen.getByRole("option", { name: /The stand/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /The stand/ })).toBeTruthy();
   });
 
   it("says who it is, and counts all, from them and to them", () => {
@@ -621,7 +651,7 @@ describe("an address", () => {
     fireEvent.click(screen.getByRole("button", { name: /From them/ }));
     expect(screen.getByTestId("column").textContent).toBe("2 messages");
     fireEvent.click(screen.getByRole("button", { name: /To them/ }));
-    const list = screen.getByRole("listbox", { name: "To them" });
+    const list = screen.getByRole("list", { name: "To them" });
     expect(list.textContent).toContain("To Petra Wyss");
     expect(list.textContent).not.toContain("The stand");
   });

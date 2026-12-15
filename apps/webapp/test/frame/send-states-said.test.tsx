@@ -55,7 +55,7 @@ async function setInput(input: HTMLInputElement | HTMLTextAreaElement, value: st
   await act(async () => { setter.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
 }
 async function openReply(s: DraftShell): Promise<void> {
-  const row = (): HTMLElement | null => s.el.querySelector<HTMLElement>(`section[aria-label="Messages"] [role=option][data-id='m1']`);
+  const row = (): HTMLElement | null => s.el.querySelector<HTMLElement>(`section[aria-label="Messages"] .oh-row[data-id='m1']`);
   await waitFor(() => row() != null, "the row");
   await press(row(), "the row");
   await key("r");

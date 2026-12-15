@@ -4,7 +4,6 @@
     --oh-recipients-label: 4em;
     --oh-recipients-tool-gap: 2px;
     --oh-recipients-chip: var(--h-s);
-    --oh-recipients-chip-touch: 36px;
     --oh-recipients-type: 9em;
     --oh-recipients-type-touch: 6em;
     --oh-recipients-in: 3em;
@@ -218,7 +217,7 @@
     color: var(--ink);
   }
 
-  /* With a pointer the way to change them is its words; under a finger, its sign. */
+  /* Use the icon on touch screens and at phone widths to leave room for the names. */
   .oh-recipients-change > .oh-button > .oh-icon {
     display: none;
   }
@@ -442,7 +441,6 @@
 
   /* Under a finger a person is the circle and the name, so several stand on a line; the mailbox's tag leaves the From line. */
   :root[data-touch="1"] .oh-recipients {
-    --oh-recipients-chip: var(--oh-recipients-chip-touch);
     --oh-recipients-type: var(--oh-recipients-type-touch);
   }
 
@@ -454,6 +452,7 @@
 
   :root[data-touch="1"] .oh-recipients-off > .oh-button,
   :root[data-touch="1"] .oh-recipients-more > .oh-button {
+    min-width: var(--oh-recipients-chip);
     height: var(--oh-recipients-chip);
   }
 
@@ -483,17 +482,17 @@
     text-align: right;
   }
 
-  :root[data-touch="1"] .oh-recipients-change > .oh-button {
+  :root:is([data-touch="1"], [data-device="phone"]) .oh-recipients-change > .oh-button {
     --oh-button-pad: 0;
 
     width: var(--h-s);
   }
 
-  :root[data-touch="1"] .oh-recipients-change > .oh-button > .oh-icon {
+  :root:is([data-touch="1"], [data-device="phone"]) .oh-recipients-change > .oh-button > .oh-icon {
     display: block;
   }
 
-  :root[data-touch="1"] .oh-recipients-change > .oh-button > :not(.oh-icon) {
+  :root:is([data-touch="1"], [data-device="phone"]) .oh-recipients-change > .oh-button > :not(.oh-icon) {
     display: none;
   }
 }
@@ -509,4 +508,12 @@
 
 .oh-sheet[data-writing-keyboard] .oh-recipients-subject:not(:focus) {
   max-block-size: calc(1lh + var(--s2));
+}
+
+/* Even a shortened transition delays the compact row heights until after the editor measures them. */
+@media (prefers-reduced-motion: reduce) {
+  .oh-sheet[data-writing-keyboard] .oh-recipients,
+  .oh-sheet[data-writing-keyboard] .oh-recipients * {
+    transition-property: none;
+  }
 }

@@ -200,6 +200,28 @@ for (const disk of DISKS) {
       store.close();
     });
 
+    it("starts the five seconds once at paint, even when the original deadline has passed", async () => {
+      const srv = server();
+      const clock = { now: START_AT };
+      const { store, engine } = await start(disk(), srv, clock);
+      const pressed = await engine.mutate(SEND, { undoMs: WINDOW_MS, undoAfterPaint: true });
+      clock.now += WINDOW_MS * 2;
+      await engine.flushPending();
+      await engine.syncOnce();
+      await engine.retryQueued(pressed.id);
+      expect(srv.delivered).toEqual([]);
+      engine.startUndoWindow(pressed.key);
+      clock.now += WINDOW_MS - 1;
+      await engine.flushPending();
+      expect(srv.delivered).toEqual([]);
+      engine.startUndoWindow(pressed.key);
+      clock.now += 1;
+      await engine.flushPending();
+      await engine.syncOnce();
+      expect(srv.delivered).toEqual([pressed.key]);
+      store.close();
+    });
+
     it("sends exactly once after the window", async () => {
       const d = disk();
       const srv = server();

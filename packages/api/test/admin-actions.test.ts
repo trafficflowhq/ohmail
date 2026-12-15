@@ -124,6 +124,8 @@ describe("admin write — releasing a quarantined mailbox (mail 0039)", () => {
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(["accountId", "action", "actor", "at", "audit", "changed", "clearedRetryAfter", "mailboxId", "ok"]);
+    expect(Object.keys(body.audit as object).sort()).toEqual(["at", "id"]);
     expect(body).toMatchObject({ ok: true, action: "admin.mailbox.resync", mailboxId, accountId, changed: true });
     expect(body.actor).toBe(EMAIL);
     expect(body.clearedRetryAfter, "the backoff that WAS in force, not the null that replaced it").not.toBeNull();
@@ -173,6 +175,7 @@ describe("admin write — releasing a quarantined mailbox (mail 0039)", () => {
     );
     expect(noop.status).toBe(200);
     const noopBody = (await noop.json()) as Record<string, unknown>;
+    expect(Object.keys(noopBody).sort()).toEqual(["accountId", "action", "actor", "at", "audit", "changed", "clearedRetryAfter", "mailboxId", "ok"]);
     expect(noopBody).toMatchObject({ ok: true, changed: false });
     // No row, no id. A null here is what lets the console say "nothing to do" instead of "done".
     expect(noopBody.audit, "a write that wrote no row names none").toBeNull();

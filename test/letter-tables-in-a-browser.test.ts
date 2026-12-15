@@ -98,6 +98,7 @@ async function read(html: string, scheme: string, width: number) {
   await page.setViewportSize({ width, height: 720 });
   const previous = await page.locator("[data-read-column]").elementHandles();
   await page.evaluate(([html, theme]) => {
+    document.documentElement.setAttribute("data-webkit-gtk", "");
     (window as Window & { readLetter(html: string, scheme: string): void }).readLetter(html!, theme!);
   }, [html, scheme]);
   if (previous[0]) await previous[0].waitForElementState("hidden");
@@ -501,6 +502,16 @@ it("keeps a responsive mail at reading size on a phone when only a logo sits in 
   }
 });
 
+async function expectNoticeFits(scheme: string) {
+  const overflow = await page
+    .frameLocator("iframe")
+    .locator("body, td, th")
+    .evaluateAll((items) =>
+      items.filter((el) => el.scrollWidth !== el.clientWidth).map((el) => el.scrollWidth - el.clientWidth),
+    );
+  expect.soft(overflow, scheme).toEqual([]);
+}
+
 it("keeps a notice with a long raw link at the sender's type size on a phone", async () => {
   const link = `https://example.invalid/account/verify?token=${"q7vzk2".repeat(16)}`;
   const html = `<table cellpadding="0" cellspacing="0" style="font-family:Arial,sans-serif">
@@ -521,9 +532,128 @@ it("keeps a notice with a long raw link at the sender's type size on a phone", a
       items.map((cell) => getComputedStyle(cell).borderTopWidth),
     );
     expect(new Set(borders), scheme).toEqual(new Set(["0px"]));
+    await expectNoticeFits(scheme);
+    const rawLink = cells.last().locator("a");
+    const size = await rawLink.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(size, scheme).toBeGreaterThanOrEqual(15.5);
     const button = cells.nth(3).locator("a");
     expect(await button.evaluate((el) => el.getBoundingClientRect().right), scheme).toBeLessThanOrEqual(
       g.column + 1,
     );
   }
+});
+
+it.each([360, 390])("wraps long links and codes inside notice cells at %i px", async (width) => {
+  const code = "abcdef".repeat(24);
+  const link = `https://example.invalid/confirm/${code}`;
+  const html = `<table cellpadding="12" cellspacing="0" style="font-family:Arial,sans-serif">
+    <tr><td style="font-size:26px;color:#222">Confirm your email address</td></tr>
+    <tr><td>Use this link to confirm the address for your new account.<br>
+      <a href="${link}">${link}</a></td></tr>
+    <tr><td>Or enter this code:<br>${code}</td></tr></table>`;
+  for (const scheme of ["light", "dark"]) {
+    await read(html, scheme, width);
+    const g = await page.evaluate(geometry);
+    expect(g.framed).toBe(true);
+    expect(g.scale).toBe(1);
+    const frame = page.frameLocator("iframe");
+    await expectNoticeFits(scheme);
+    expect.soft(g.right, scheme).toBeLessThanOrEqual(g.column);
+    const sizes = await frame
+      .locator("td, a")
+      .evaluateAll((items) => items.map((el) => parseFloat(getComputedStyle(el).fontSize)));
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(15.5);
+  }
+});
+
+it("paints a tall newsletter in dark colours without filtering the whole letter", async () => {
+  const row = '<tr><td style="height:960px;border:1px solid #333">Weekly report</td></tr>';
+  const html = `<table width="1000">${row.repeat(20)}</table>`;
+  await read(html, "dark", 1280);
+  const body = page.frameLocator("iframe").locator("body");
+  expect(await body.evaluate(el => el.offsetWidth * el.offsetHeight)).toBeGreaterThan(17_000_000);
+  expect(await body.evaluate(el => getComputedStyle(el).filter)).toBe("none");
+  expect(await body.evaluate(el => getComputedStyle(el).backgroundColor)).toBe("rgb(27, 27, 27)");
+  expect(await body.locator("td").first().evaluate(el => getComputedStyle(el).color)).toBe("rgb(228, 228, 228)");
+  const burst = await page.locator("iframe").evaluate(async frame => {
+    const port = frame.closest(".oh-sheet-scroll")!;
+    const wheel = (deltaY: number) => frame.dispatchEvent(new WheelEvent("wheel", { deltaY, cancelable: true, bubbles: true }));
+    const elsewhere = port.dispatchEvent(new WheelEvent("wheel", { deltaY: 900, cancelable: true }));
+    const native = wheel(100);
+    const from = port.scrollTop;
+    const fast = wheel(900);
+    wheel(900);
+    const paint = () => new Promise(resolve => requestAnimationFrame(resolve));
+    await paint();
+    const first = port.scrollTop - from;
+    for (let i = 0; i < 12; i++) await paint();
+    return { elsewhere, native, fast, first, total: port.scrollTop - from };
+  });
+  expect(burst.elsewhere).toBe(true);
+  expect(burst.native).toBe(true);
+  expect(burst.fast).toBe(false);
+  expect(burst.first).toBeGreaterThan(0);
+  expect(burst.first).toBeLessThan(900);
+  expect(burst.total).toBe(1800);
+  await read(html, "light", 1280);
+  expect(await body.locator("td").first().evaluate(el => getComputedStyle(el).color)).toBe("rgb(27, 27, 27)");
+});
+
+it("keeps captions, ink and table edges legible in a large dark letter", async () => {
+  const photo = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.getContext("2d")!.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL();
+  });
+  const row = '<tr><td style="height:960px">Weekly report</td></tr>';
+  await read(`<table width="1000">${row.repeat(10)}</table>`, "dark", 1280);
+  const body = page.frameLocator("iframe").locator("body");
+  await body.evaluate((el, content) => {
+    el.querySelector("td")!.innerHTML = content;
+    el.querySelector("table")!.style.height = "19000px";
+  }, `
+    <div style="background-image:linear-gradient(white,silver);color:navy"><span>Banner</span><strong style="color:maroon">Title</strong></div>
+    <div style="background-image:url(${photo});color:white"><b>Caption</b></div>
+    <p style="color:oklch(0.2 0 0)">Opening</p>
+    <p style="color:lab(10 0 0)">Schedule</p>
+    <p style="color:color(display-p3 0.1 0.1 0.1)">Venue</p>
+    <p style="-webkit-text-fill-color:#222">Closing</p>
+    <p style="box-shadow:0 1px 2px black;text-shadow:0 1px black;outline:1px solid black">Summary</p>
+    <table border="1"><tr><td>Total</td></tr></table>
+    <a data-ohmail-host="example.invalid" href="https://example.invalid/">Details</a>
+  `);
+  await expect.poll(() => body.evaluate(el => el.parentElement!.hasAttribute("data-ohmail-flat"))).toBe(true);
+  const colour = (selector: string) => body.locator(selector).first().evaluate(el => getComputedStyle(el).color);
+  expect.soft(await colour("span")).toBe("rgb(0, 0, 128)");
+  expect.soft(await body.locator("strong").evaluate(el => getComputedStyle(el).webkitTextFillColor)).toBe("rgb(128, 0, 0)");
+  expect.soft(await colour("b")).toBe("rgb(255, 255, 255)");
+  const ink = await body.locator("p").evaluateAll(items => items.map(el => getComputedStyle(el).webkitTextFillColor));
+  for (const value of ink.slice(0, 4)) expect.soft(value).toMatch(/^rgb\(2\d\d,/);
+  const summary = await body.locator("p").last().evaluate(el => {
+    const style = getComputedStyle(el);
+    return [style.boxShadow, style.textShadow, style.outlineColor];
+  });
+  for (const value of summary) expect.soft(value).toContain("rgb(255, 255, 255)");
+  const cell = body.locator("table table td");
+  expect.soft(await cell.evaluate(el => getComputedStyle(el).borderTopColor)).toBe("rgb(60, 60, 60)");
+  const link = body.locator("a");
+  await link.focus();
+  expect.soft(await link.evaluate(el => getComputedStyle(el, "::after").backgroundColor)).toBe("rgb(27, 27, 27)");
+});
+
+it("refreshes the dark palette when the letter width changes", async () => {
+  const row = '<tr><td style="height:960px">Weekly report</td></tr>';
+  await read(`<table width="1000">${row.repeat(20)}</table>`, "dark", 1280);
+  const first = page.frameLocator("iframe").locator("td").first();
+  const ink = () => first.evaluate(el => getComputedStyle(el).color);
+  expect(await ink()).toBe("rgb(228, 228, 228)");
+  await page.locator("iframe").evaluate((frame: HTMLIFrameElement) => {
+    const doc = frame.contentDocument!;
+    const sheet = doc.createElement("style");
+    const width = frame.clientWidth - 100;
+    sheet.textContent = `@media (max-width:${width}px){td{color:#444}}`;
+    doc.head.append(sheet);
+    frame.style.setProperty("width", `${width}px`, "important");
+  });
+  await expect.poll(ink).toBe("rgb(187, 187, 187)");
 });

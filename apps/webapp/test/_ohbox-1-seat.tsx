@@ -153,9 +153,9 @@ export interface SeatRow {
 /** Every row the seat draws, group by group, top to bottom. */
 export function seatRows(root: ParentNode = document): SeatRow[] {
   const out: SeatRow[] = [];
-  for (const listbox of [...root.querySelectorAll('[role="listbox"]')]) {
+  for (const listbox of [...root.querySelectorAll('[role=list]')]) {
     const group = listbox.getAttribute("aria-label") ?? "";
-    for (const row of [...listbox.querySelectorAll<HTMLElement>('[role="option"][data-id]')]) {
+    for (const row of [...listbox.querySelectorAll<HTMLElement>('.oh-row[data-id]')]) {
       out.push({
         id: row.dataset.id!,
         ids: row.dataset.ids?.split(" ") ?? [row.dataset.id!],

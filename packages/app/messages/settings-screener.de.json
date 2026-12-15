@@ -79,6 +79,7 @@
       "remove": "Entferne {value} aus der Ausnahmeliste.",
       "add": "Absender ausnehmen",
       "addPlaceholder": "E-Mail oder Domain",
+      "invalidSender": "Gib eine gültige E-Mail-Adresse oder Domain ein.",
       "addAction": "Ausnehmen",
       "recent": "Letzte Absender",
       "pick": "{value} ausnehmen",

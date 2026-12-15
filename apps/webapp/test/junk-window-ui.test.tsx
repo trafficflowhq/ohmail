@@ -77,7 +77,7 @@ async function resize(width: number): Promise<void> {
 
 const button = (name: string) => within(host).queryByRole("button", { name });
 const tabs = () => within(host).getAllByRole("button", { pressed: true }).map((b) => b.textContent?.trim());
-const rows = () => within(within(host).getByRole("listbox", { name: "Junk" })).getAllByRole("option");
+const rows = () => within(within(host).getByRole("list", { name: "Junk" })).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
 const click = async (control: HTMLElement | null) => {
   expect(control, "expected a control to click").not.toBeNull();
   await act(async () => { fireEvent.click(control!); });
@@ -121,7 +121,7 @@ describe("the live window", () => {
     junk.list.mockImplementation(() => new Promise(() => {}));
     await mount(junk);
     expect(host.textContent).toContain("Reading your mail server's Junk folder");
-    expect(within(host).queryByRole("listbox", { name: "Junk" })).toBeNull();
+    expect(within(host).queryByRole("list", { name: "Junk" })).toBeNull();
     expect(host.textContent).not.toContain("Junk is empty");
   });
 
@@ -129,7 +129,7 @@ describe("the live window", () => {
     const junk = wire();
     junk.list.mockRejectedValue(new Error("Junk unavailable"));
     await mount(junk);
-    expect(host.textContent).toContain("Junk couldn't be read just now");
+    expect(host.textContent).toContain("Your mail server didn’t respond. Open Junk again shortly.");
     expect(host.textContent).not.toContain("Junk is empty");
     const before = junk.list.mock.calls.length;
     await click(button("Try again"));
@@ -282,7 +282,7 @@ describe("the search-append's rendering", () => {
         truncated: true,
       });
     });
-    expect(within(host).getByRole("listbox", { name: "Found on your mail server" }).textContent).toContain("older acme");
+    expect(within(host).getByRole("list", { name: "Found on your mail server" }).textContent).toContain("older acme");
     expect(host.textContent).toContain("b@example.invalid couldn't be searched in time.");
     expect(host.textContent).toContain("These are the newest matches. Narrow the search to reach older ones.");
     expect(button("Show older")).toBeNull();
@@ -319,7 +319,7 @@ describe("the one-time sweep offer", () => {
     junk.sweepPreview.mockResolvedValue(preview(3));
     await mount(junk);
     expect(junk.sweepPreview).toHaveBeenCalled();
-    expect(host.textContent).toContain("3 messages are still in ohmail/Quarantine");
+    expect(host.textContent).toContain("3 messages are still in ohmail’s Junk folder");
     expect(junk.sweepRequest).not.toHaveBeenCalled();
     await click(button("Move to Junk"));
     expect(junk.sweepRequest).not.toHaveBeenCalled();
@@ -330,9 +330,9 @@ describe("the one-time sweep offer", () => {
     const again = wire();
     again.sweepPreview.mockResolvedValue(preview(1));
     await mount(again);
-    expect(host.textContent).toContain("1 message is still in ohmail/Quarantine");
+    expect(host.textContent).toContain("1 message is still in ohmail’s Junk folder");
     await click(button("Dismiss"));
-    expect(host.textContent).not.toContain("1 message is still in ohmail/Quarantine");
+    expect(host.textContent).not.toContain("1 message is still in ohmail’s Junk folder");
     expect(again.sweepRequest).not.toHaveBeenCalled();
 
     await remount();
@@ -364,7 +364,7 @@ describe("the one-time sweep offer", () => {
     await mount(done);
     await click(button("Move to Junk"));
     await click(button("Move 2 messages"));
-    expect(host.textContent).toContain("ohmail/Quarantine is empty");
+    expect(host.textContent).toContain("ohmail’s Junk folder is empty");
     expect(host.textContent).toContain("The 2 messages are in your mail server's Junk folder now.");
 
     await remount();
@@ -374,8 +374,8 @@ describe("the one-time sweep offer", () => {
       movable: 2, pending: false, confirmation: fingerprint(2),
     });
     await mount(stranded);
-    expect(host.textContent).toContain("2 messages are still in ohmail/Quarantine");
-    expect(host.textContent).toContain("4 messages stay in ohmail/Quarantine");
+    expect(host.textContent).toContain("2 messages are still in ohmail’s Junk folder");
+    expect(host.textContent).toContain("4 messages stay in ohmail’s Junk folder");
     expect(host.textContent).toContain("b@example.invalid has no Junk folder, so they stay where they are.");
 
     await remount();
@@ -383,7 +383,7 @@ describe("the one-time sweep offer", () => {
     unknown.sweepPreview.mockRejectedValue(new Error("no preview"));
     await mount(unknown);
     expect(button("Move to Junk")).toBeNull();
-    expect(host.textContent).not.toContain("still in ohmail/Quarantine");
+    expect(host.textContent).not.toContain("still in ohmail’s Junk folder");
   });
 });
 
@@ -396,9 +396,9 @@ describe("the sweep offer — a STRANDED pile (client review round 1)", () => {
     });
     await mount(junk);
     expect(junk.sweepPreview).toHaveBeenCalled();
-    expect(host.textContent).toContain("4 messages stay in ohmail/Quarantine");
+    expect(host.textContent).toContain("4 messages stay in ohmail’s Junk folder");
     expect(host.textContent).toContain("b@example.invalid has no Junk folder, so they stay where they are.");
-    expect(host.textContent).not.toContain("ohmail/Quarantine is empty");
+    expect(host.textContent).not.toContain("ohmail’s Junk folder is empty");
     expect(button("Move to Junk")).toBeNull();
   });
 });

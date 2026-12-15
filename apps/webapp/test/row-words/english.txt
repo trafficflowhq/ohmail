@@ -1,4 +1,4 @@
-places | ohbox=Ohbox, reads=News, receipts=Receipts, screener=Screener, screened=Screened out, spam=Spam
+places | ohbox=Ohbox, action=Action, reads=News, receipts=Receipts, screener=Screener, screened=Screened out, spam=Spam
 places by folder | Ohbox, News, Receipts, Screener, Screened out, Spam, Q1
 young | just now | just now
 older | 2 minutes ago, 2 hours ago, 2 days ago

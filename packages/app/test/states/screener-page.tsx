@@ -1170,7 +1170,8 @@ function Page() {
     /* The reference's open sender: a press on its row, as a person opens it. */
     const open = did ? "scr-paperbird" : askedOpen && askedOpen !== "none" ? askedOpen : null;
     if (open) steps.push(() => document.querySelector<HTMLElement>(`[data-id="${open}"]`)?.click());
-    if (show === "slot") steps.push(() => byName("button", "Choose where this sender's mail goes")?.click());
+    if (show === "slot")
+      steps.push(() => byName("button", "Ohbox · Choose where this sender's mail goes")?.click());
     if (show === "more") steps.push(() => press('[data-more=""]'));
     if (show === "card") steps.push(() => press(".sc-sentence-tools button"));
     if (show === "allspam") {

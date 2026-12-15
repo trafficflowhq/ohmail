@@ -7,6 +7,7 @@
  * The server decides which card is due (its dismissal applied) and sizes the plan offer; prices
  * come only from that offer. Shared by the browser and the desktop window (same block, over its bridge).
  */
+import type { StorageFigures, StoragePlan } from "@ohmail/app/account";
 import { firstImportsOf } from "@ohmail/app-logic/press/consent-options";
 
 /** The card atop the Ohbox: near the cap, at it, or above the plan's own lower limit. */
@@ -345,4 +346,177 @@ export const BYTES_PER_STORED_EMAIL_ESTIMATE = 25_000;
 /** Bytes → the advertised email count, floored. A number: the catalogue groups it in the reader's language. */
 export function estimatedEmails(bytes: number): number {
   return Math.floor(bytes / BYTES_PER_STORED_EMAIL_ESTIMATE);
+}
+
+/** The account's mailboxes as the shell holds them: their names for the table, and whether the refill runs. */
+export type StorageRoster = ReadonlyArray<{
+  readonly id: string;
+  readonly address?: string;
+  readonly displayName?: string | null;
+  readonly status: string | null;
+  readonly initialImportCompletedAt?: string | null;
+  readonly hostedImportCompletedAt?: string | null;
+}> | null;
+
+/** What the figures are said with: the reader's language, the mailboxes, and an amount of the offer for its interval. */
+export interface StorageSaying {
+  readonly locale: string;
+  readonly roster: StorageRoster;
+  readonly price: (amount: number, offer: Pick<StorageOffer, "currency" | "interval">) => string;
+}
+
+/** The plan's sentence, in the three forms the shipped pane chose between (`StoragePane.tsx`). */
+function planLine(facts: StorageFacts, size: (bytes: number) => string, locale: string): StorageFigures["plan"] {
+  if (facts.limitReason === "trial" && facts.planLimitBytes !== null && facts.limitDropsAt === null) {
+    return { kind: "trial", limit: size(facts.limitBytes), cap: size(facts.planLimitBytes) };
+  }
+  if (facts.planLimitBytes !== null && facts.limitDropsAt !== null) {
+    return {
+      kind: "until",
+      limit: size(facts.limitBytes),
+      cap: size(facts.planLimitBytes),
+      date: storageDayName(facts.limitDropsAt, locale),
+    };
+  }
+  return { kind: "keeps", limit: size(facts.limitBytes), plan: facts.offer?.current?.plan ?? null };
+}
+
+/** The bar to scale: whichever is largest of what is used, the limit and what the mail is expected to need. */
+function barOf(facts: StorageFacts, size: (bytes: number) => string): StorageFigures["bar"] {
+  const expected = facts.estimate?.expectedBytes ?? 0;
+  const scale = Math.max(facts.usedBytes, facts.limitBytes, expected, 1);
+  const at = (bytes: number) => Math.min(1, bytes / scale);
+  // An answer with no per-mailbox figures still draws what is used, as one part.
+  const sources = facts.mailboxes.length > 0 ? facts.mailboxes : [{ id: "all", usedBytes: facts.usedBytes }];
+  let left = 0;
+  const parts = sources.map((m) => {
+    const part = { id: m.id, from: at(left), width: at(m.usedBytes) };
+    left += m.usedBytes;
+    return part;
+  });
+  const rest = expected > facts.usedBytes ? expected - facts.usedBytes : 0;
+  return {
+    parts,
+    rest:
+      rest > 0
+        ? {
+            kind: facts.emptiedForSpace > 0 && !facts.importing ? "onServer" : "toCome",
+            from: at(facts.usedBytes),
+            width: at(rest),
+          }
+        : null,
+    limit: { at: at(facts.limitBytes), said: size(facts.limitBytes) },
+    plan: facts.planLimitBytes === null ? null : { at: at(facts.planLimitBytes), said: size(facts.planLimitBytes) },
+    expected: expected > facts.limitBytes ? { at: at(expected), said: size(expected) } : null,
+    scale: size(scale),
+  };
+}
+
+/** The plans with their room, the fit and the add-on, each amount said for the offer's interval. */
+function plansOf(offer: StorageOffer, size: (bytes: number) => string, say: StorageSaying): StorageFigures["plans"] {
+  const fit = storageFitIsChange(offer) ? offer.fit : null;
+  const price = (amount: number) => say.price(amount, offer);
+  return {
+    lines: offer.plans.map((p): StoragePlan => {
+      const fitted = fit?.plan === p.plan ? fit : null;
+      const extra = fitted ? storageFitExtraBytes(offer) : null;
+      return {
+        plan: p.plan,
+        room: size(p.roomBytes),
+        letters: estimatedEmails(p.roomBytes),
+        mailboxes: p.mailboxes,
+        price: price(p.amount),
+        tag: fitted?.keepsAll ? "keepsAll" : p.plan === offer.current?.plan ? "yours" : null,
+        fit:
+          extra === null || fitted === null
+            ? null
+            : { extra: `+${size(extra)}`, room: size(fitted.roomBytes), price: price(fitted.amount) },
+      };
+    }),
+    addon:
+      offer.addon === null
+        ? null
+        : {
+            unit: `+${size(offer.addon.unitBytes)}`,
+            letters: estimatedEmails(offer.addon.unitBytes),
+            most: offer.addon.maxUnits,
+            atLimit: offer.current !== null && offer.current.addonUnits >= offer.addon.maxUnits,
+            price: say.price(offer.addon.amount, {
+              currency: offer.currency,
+              interval: offer.addon.interval ?? offer.interval,
+            }),
+          },
+    ...(offer.mailboxAddon ? {
+      mailboxAddon: {
+        // An extra mailbox bills monthly on either plan interval.
+        price: say.price(offer.mailboxAddon.amount, { currency: offer.currency, interval: "month" }),
+        most: offer.mailboxAddon.maxUnits,
+        atLimit: (offer.current?.addonMailboxes ?? 0) >= offer.mailboxAddon.maxUnits,
+      },
+    } : {}),
+    mayChange: offer.canChange && offer.current !== null,
+  };
+}
+
+/**
+ * THE STORAGE BLOCK AS THE PANE DRAWS IT: every size, date and amount said in the reader's language with the
+ * product's own formatters (`shell/storage-state.ts`), each choice the shipped pane made between its sentences made
+ * the same way. Pure: the same block, mailboxes and language give the same figures.
+ */
+export function storageFiguresOf(facts: StorageFacts, say: StorageSaying): StorageFigures {
+  const { locale, roster } = say;
+  const size = (bytes: number) => formatStorageBytes(bytes, locale, true);
+  const number = new Intl.NumberFormat(locale);
+  const estimate = facts.estimate;
+  const expected = estimate?.expectedBytes ?? 0;
+  const full = facts.card === "full" || facts.usedBytes >= facts.limitBytes;
+  const percent = storagePercent(facts);
+  const mailboxOf = (id: string): string =>
+    roster?.find((m) => m.id === id)?.address ?? roster?.find((m) => m.id === id)?.displayName ?? id;
+  const room = storageRoomLine(facts, locale);
+  return {
+    used: size(facts.usedBytes),
+    limit: size(facts.limitBytes),
+    room:
+      room.key === "storageRoomHeld"
+        ? { kind: "held", limit: room.values.limit, until: room.values.date }
+        : { kind: room.key === "storageRoomTrial" ? "trial" : "plan", limit: room.values.limit },
+    percent,
+    tag: full ? { kind: "full" } : percent >= 80 ? { kind: "percent", percent } : null,
+    bar: barOf(facts, size),
+    rows: facts.mailboxes.map((m) => ({
+      id: m.id,
+      mailbox: mailboxOf(m.id),
+      letters: number.format(m.expectedLetters),
+      kept: size(m.usedBytes),
+      expected: size(m.expectedBytes),
+    })),
+    total:
+      facts.mailboxes.length > 0 && estimate !== null
+        ? {
+            letters: number.format(estimate.expectedLetters),
+            kept: size(facts.usedBytes),
+            expected: size(estimate.expectedBytes),
+          }
+        : null,
+    needs:
+      estimate === null
+        ? null
+        : {
+            importing: facts.importing ? { stored: estimate.storedLetters } : null,
+            letters: estimate.expectedLetters,
+            size: size(expected),
+            average: { size: size(estimate.avgLetterBytes), measured: estimate.avgMeasured },
+            complete: estimate.complete,
+          },
+    kept:
+      facts.emptiedForSpace === 0
+        ? null
+        : facts.keptFrom !== null
+          ? { kind: "from", month: storageMonthName(facts.keptFrom, locale), refills: storageRefillOf(roster) === "runs" }
+          : { kind: "some", count: facts.emptiedForSpace, refills: storageRefillOf(roster) === "runs" },
+    plan: planLine(facts, size, locale),
+    plans: facts.offer === null ? null : plansOf(facts.offer, size, say),
+    mail: facts.mail,
+  };
 }

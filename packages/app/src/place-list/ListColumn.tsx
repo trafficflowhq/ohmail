@@ -11,7 +11,7 @@ import "./place-list.css";
 
 /** A letter's row under the column's scroller, by the id it carries (never an id spelled into a selector). */
 export function cursorRowOf(scroller: HTMLElement, id: string): HTMLElement | null {
-  for (const row of scroller.querySelectorAll<HTMLElement>("[role=option][data-id]"))
+  for (const row of scroller.querySelectorAll<HTMLElement>(".oh-row[data-id]"))
     if (row.dataset.id === id) return row;
   return null;
 }
@@ -33,8 +33,8 @@ export function useCursorRowInView(
     if (typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest" });
     const held = el.ownerDocument.activeElement;
     if (!(held instanceof HTMLElement) || held === row) return;
-    if (held === el || (el.contains(held) && held.matches("[role=option][data-id]")))
-      row.focus({ preventScroll: true });
+    if (held === el || (el.contains(held) && held.matches(".oh-row-open")))
+      row.querySelector<HTMLElement>(".oh-row-open")?.focus({ preventScroll: true });
   }, [cursor, scroller]);
 }
 

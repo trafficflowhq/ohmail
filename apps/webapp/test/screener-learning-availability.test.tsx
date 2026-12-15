@@ -36,7 +36,7 @@ it("explains the unavailable model for each mailbox and enables learning when co
   const switchName = "Learn from my choices";
   const reason = "Ask your server administrator to connect an AI model so the Screener can learn from your choices.";
   const choose = (label: string) => {
-    fireEvent.click(screen.getByRole("button", { name: "Mailbox" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cedar · Mailbox" }));
     const menu = screen.getByRole("menu", { name: "Mailbox" });
     fireEvent.click(within(menu).getByRole("menuitemradio", { name: label }));
   };

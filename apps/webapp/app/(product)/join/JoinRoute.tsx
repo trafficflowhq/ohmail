@@ -20,6 +20,8 @@ import { PLAN_NAMES } from "../../plan-hint";
 import { deriveOnboardingStep, type OnboardingStep } from "@ohmail/app-logic/doors/onboarding";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { QrCode } from "../../shell/QrCode";
+import { useAppLocale } from "../../shell/LocaleContext";
+import { normalizeLocale } from "../../shell/locale";
 import { WebDoor } from "../door-device";
 import { JOIN_FRESH_SIGN_IN } from "../login/continuation";
 import { usePendingDoor } from "../login/use-pending-door";
@@ -162,19 +164,36 @@ function useMailboxAsk(c: JoinCeremony): { ask: ConnectAsk; door: ReturnType<typ
 /** Read the account's setup answers before announcing completion for an already organized mailbox. */
 function useSetupHandoff(c: JoinCeremony): OnboardingStep | null | undefined {
   const owner = c.wizardOwner.current;
+  const { holdsSession } = c;
   const mailbox = c.step === "done" && c.connected?.organizeConsentedAt ? c.connected : null;
+  const controls = useAppLocale();
+  const language = useRef(controls);
+  language.current = controls;
+  const full = c.step === "codes" || c.step === "verify" || c.step === "plan" || c.step === "mailbox" || c.step === "done";
+  const adopt = !SELF_HOST_BUILD && full && controls !== null && !c.fatal;
   const [read, setRead] = useState<{
     owner: string;
     mailbox: NonNullable<typeof mailbox>;
     step: OnboardingStep | null;
   }>();
   useEffect(() => {
-    if (owner === null || mailbox === null) return;
+    if (owner === null || (!adopt && mailbox === null)) return;
     const read = new AbortController();
     // Join has its own account binding. Send it to the API before either account read.
     const opts = { headers: { [EXPECTED_ACCOUNT_HEADER]: owner }, noRefresh: true, signal: read.signal } as const;
+    const consent = api<ConsentStateWire>("/consent", opts).catch(() => null);
+    const initial = language.current;
+    if (adopt && initial) {
+      const holds = () => !read.signal.aborted && holdsSession(owner) &&
+        language.current?.locale === initial.locale;
+      void consent.then((answer) => {
+        const locale = normalizeLocale(answer?.locale);
+        if (locale && holds() && !language.current?.busy) return initial.adoptLocale(locale, holds);
+      }).catch(() => {});
+    }
+    if (mailbox === null) return () => read.abort();
     void Promise.all([
-      api<ConsentStateWire>("/consent", opts).catch(() => null),
+      consent,
       api<{ aiEnabled: boolean; aiAnswered?: boolean }>("/account/ai", opts).catch(() => null),
     ])
       .then(([account, ai]) => {
@@ -192,7 +211,7 @@ function useSetupHandoff(c: JoinCeremony): OnboardingStep | null | undefined {
         });
       });
     return () => read.abort();
-  }, [owner, mailbox]);
+  }, [owner, mailbox, adopt, holdsSession]);
   return read?.owner === owner && read.mailbox === mailbox ? read.step : undefined;
 }
 

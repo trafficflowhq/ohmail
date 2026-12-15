@@ -120,7 +120,9 @@ export interface ActionSettingsParts {
   /** The letters in Action at the press. */
   readonly standing: () => readonly string[];
   /** A sentence, with one Undo where it is handed one. */
-  readonly report: (said: string, undo?: () => void) => void;
+  readonly report: (said: string, undo?: () => void, signal?: AbortSignal) => void;
+  /** Shared across renders of this sheet. */
+  readonly offReport?: { current: AbortController | null };
   readonly words: {
     /** "<n> · back to <places>". */
     readonly off: (count: number, places: readonly string[]) => string;
@@ -139,7 +141,7 @@ export interface ActionSettingsPresses {
 }
 
 export function actionSettingsPresses(parts: ActionSettingsParts): ActionSettingsPresses {
-  const { change, settle, standing, report, words } = parts;
+  const { change, settle, standing, report, words, offReport = { current: null } } = parts;
   const settleLocal = (next: ActionSettings, local: ReadonlySet<string>) => {
     const ids = next.returned?.ids.filter((id) => local.has(id)) ?? [];
     if (ids.length) settle(ids, true);
@@ -149,7 +151,9 @@ export function actionSettingsPresses(parts: ActionSettingsParts): ActionSetting
   };
   const turn = (enabled: boolean): void => {
     if (enabled) {
-      change({ kind: "enable", enabled });
+      change({ kind: "enable", enabled }, (next) => {
+        if (next.on) offReport.current?.abort();
+      });
       return;
     }
     const local = new Set(standing());
@@ -159,11 +163,18 @@ export function actionSettingsPresses(parts: ActionSettingsParts): ActionSetting
       if (!off || (off.returned === 0 && off.since === null)) return;
       const { settledAt, since, screenedSince } = off;
       // Off names the stamp it was on since; without one there is nothing its Undo could restore.
+      offReport.current?.abort();
+      const offer = new AbortController();
+      offReport.current = offer;
       report(
         words.off(off.returned, off.places),
         since === null
           ? undefined
-          : () => change({ kind: "undo_off", settledAt, since, screenedSince }, restore),
+          : () => {
+              if (!offer.signal.aborted)
+                change({ kind: "undo_off", settledAt, since, screenedSince }, restore);
+            },
+        offer.signal,
       );
     });
   };

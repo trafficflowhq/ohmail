@@ -227,7 +227,7 @@ function loadLetter(el: Element, card: string, frame: HTMLIFrameElement): void {
 }
 
 async function openWithEnter(): Promise<void> {
-  const row = screen.getByRole("option", { selected: true });
+  const row = screen.getByRole("button", { name: (_, node) => node.matches(".oh-row-open"), current: true });
   row.focus();
   await act(async () => fireEvent.keyDown(row, { key: "Enter" }));
 }
@@ -701,7 +701,7 @@ describe("WebKit: a scroll from a letter the app cannot hear is judged by the re
     await unheard(el, [222, 888, 2220, 4070, 5550, 6660, 7178, 7400], 16);
     await rest(batch.SEEN_QUIET_MS);
     expect(liveGlances(), "the end screen earned reads").toEqual(ids(37, 39));
-    screen.getByRole("option", { selected: true }).focus();
+    screen.getByRole("button", { current: true }).focus();
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     const before = liveGlances();
     await leapStream(6800);
@@ -1052,7 +1052,7 @@ describe("the read rule over every card on screen, after the reader's own scroll
     const el = await laidOut();
     // The previous card shows only its foot when the chosen card is centred.
     shift = { from: 5, by: 100 };
-    const row = host!.querySelector<HTMLElement>('[role="option"][data-id="r5"]');
+    const row = host!.querySelector<HTMLElement>('.oh-row[data-id="r5"]');
     expect(row, "control: the row is mounted").not.toBeNull();
     await act(async () => { row!.click(); });
     for (let i = 0; i < 10; i += 1) await act(async () => { vi.advanceTimersByTime(20); });
@@ -1068,7 +1068,7 @@ describe("the read rule over every card on screen, after the reader's own scroll
   it("two row clicks 80ms apart: only the screen the second rests on turns read", async () => {
     await laidOut();
     const click = async (id: string): Promise<void> => {
-      await act(async () => { host!.querySelector<HTMLElement>(`[role="option"][data-id="${id}"]`)!.click(); });
+      await act(async () => { host!.querySelector<HTMLElement>(`.oh-row[data-id="${id}"]`)!.click(); });
     };
     await click("r5");
     await act(async () => { vi.advanceTimersByTime(80); });
@@ -1082,7 +1082,7 @@ describe("the read rule over every card on screen, after the reader's own scroll
   it("a far row click with no wheel before it: the landed screen turns read by the rule, not the card above it", async () => {
     const el = await laidOut();
     shift = { from: 30, by: 100 };
-    const row = host!.querySelector<HTMLElement>('[role="option"][data-id="r30"]');
+    const row = host!.querySelector<HTMLElement>('.oh-row[data-id="r30"]');
     expect(row, "control: the row is mounted").not.toBeNull();
     await act(async () => { row!.click(); });
     for (let i = 0; i < 20; i += 1) await act(async () => { vi.advanceTimersByTime(20); });
@@ -1096,7 +1096,7 @@ describe("the read rule over every card on screen, after the reader's own scroll
     pileSize = 10;
     await mountReceipts(TEN, { full: true });
     marked = [];
-    const row = host!.querySelector<HTMLElement>('[role="option"][data-id="r2"]');
+    const row = host!.querySelector<HTMLElement>('.oh-row[data-id="r2"]');
     expect(row, "control: the row is mounted").not.toBeNull();
     await act(async () => { row!.click(); });
     for (let i = 0; i < 10; i += 1) await act(async () => { vi.advanceTimersByTime(20); });
@@ -1125,7 +1125,7 @@ describe("the read rule over every card on screen, after the reader's own scroll
     await act(async () => { setStreamScroll(el, 150); });
     await rest(2500);
     expect(curs.at(-1), "control: the scroll-spy put the cursor on r1").toBe("r1");
-    expect(screen.getByRole("option", { selected: true }).getAttribute("data-id")).toBe("r1");
+    expect(screen.getByRole("button", { name: (_, node) => node.matches(".oh-row-open"), current: true }).parentElement!.getAttribute("data-id")).toBe("r1");
     expect(marked).toEqual([]);
   });
 
@@ -1171,7 +1171,7 @@ describe("the read rule over every card on screen, after the reader's own scroll
     await wheelStream(100);
     await act(async () => { vi.advanceTimersByTime(3000); });
     marked = [];
-    const row = host!.querySelector<HTMLElement>('[role="option"][data-id="r30"]');
+    const row = host!.querySelector<HTMLElement>('.oh-row[data-id="r30"]');
     expect(row, "control: the row is mounted").not.toBeNull();
     await act(async () => { row!.click(); });
     for (let i = 0; i < 20; i += 1) await act(async () => { vi.advanceTimersByTime(20); });
@@ -1189,14 +1189,14 @@ describe("the streams are dotless; the sweep's attribute survives", () => {
     await mountReads(TEN);
     expect(host!.querySelectorAll(".oh-avatar > .oh-dot")).toHaveLength(0);
     // The eventual \Seen sweep still has its hook: every unread row and card is observable.
-    expect(host!.querySelectorAll('[role="option"][data-unseen]').length).toBeGreaterThan(0);
+    expect(host!.querySelectorAll('.oh-row[data-listing][data-unseen]').length).toBeGreaterThan(0);
     expect(host!.querySelectorAll("[data-stream-item][data-unseen]").length).toBeGreaterThan(0);
   });
 
   it("Receipts renders NO unread dot either, and draws ITS OWN waterline at the junction", async () => {
     await mountReceipts(TEN, { waterline: { newestSeenId: "r5", at: "2026-08-01T18:40:00.000Z" } });
     expect(host!.querySelectorAll(".oh-avatar > .oh-dot")).toHaveLength(0);
-    expect(host!.querySelectorAll('[role="option"][data-unseen]').length).toBeGreaterThan(0);
+    expect(host!.querySelectorAll('.oh-row[data-listing][data-unseen]').length).toBeGreaterThan(0);
     // One line in the list, one in the stream — the single newness signal, now in Receipts too.
     expect(within(host!).getAllByRole("heading", { name: /Seen up to here/i })).toHaveLength(2);
   });
@@ -1208,7 +1208,7 @@ describe("the streams are dotless; the sweep's attribute survives", () => {
     });
     try {
       const rows = within(screen.getByRole("region", { name: "Messages" }));
-      const row = rows.getByRole("option", { name: /Issue 20/ });
+      const row = rows.getByRole("button", { name: /Issue 20/ }).parentElement!;
       expect(row.querySelectorAll(".oh-avatar > .oh-dot")).toHaveLength(1);
       expect(row.hasAttribute("data-unseen")).toBe(true);
     } finally {

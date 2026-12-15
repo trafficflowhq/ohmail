@@ -16,7 +16,7 @@ import {
   junkRescues, mailboxCredentials, mailboxFolders, mailboxProfileMirror, mailboxes, messageBodies,
   messageFailures, messageInstances, messageStates, messageTags, messages, organizerRequests,
   outboundSendFingerprints, outboundSentCopies, outboundSends, REMOVED_MAILBOX_SEND_SENTENCE, routingDecisions,
-  scheduledSendFiles, screenerLearning, sessions, tags,
+  needsActionLetters, scheduledSendFiles, screenerLearning, sessions, tags,
   threadNotes, threads, trackerEvents, unsubscribeExamined, unsubscribeRecords,
   messageInvitations, mailboxPass, writePassProgress,
   passProgress,
@@ -1932,6 +1932,7 @@ async function seedEveryOwedTable(s: Sidecar): Promise<void> {
   const db = s.db;
   const [thread] = await db.insert(threads).values({ accountId }).returning();
   const messageId = await plantMessage(s, mailboxId, thread!.id);
+  await db.insert(needsActionLetters).values({ accountId, messageId, domain: "example.invalid", verdict: "pending" });
   const [folder] = await db.insert(mailboxFolders).values({ mailboxId, accountId, folder: "ohmail/Fixture" }).returning();
   await db.insert(messageBodies).values({ messageId, accountId, text: "the whole letter" }).onConflictDoNothing();
   await upsertMessageSearch(db as never, messageId, {

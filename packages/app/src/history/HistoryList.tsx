@@ -179,7 +179,7 @@ function useMonthScroll(
   const readTop = useCallback(
     (box: HTMLElement): void => {
       const top = box.getBoundingClientRect().top + 0.5;
-      const rows = [...box.querySelectorAll<HTMLElement>("[role=option][data-id]")];
+      const rows = [...box.querySelectorAll<HTMLElement>(".oh-row[data-id]")];
       const at = rows.findIndex((row) => {
         const rect = row.getBoundingClientRect();
         return rect.top <= top && rect.bottom > top;
@@ -208,10 +208,10 @@ function useMonthScroll(
     }
     const folded = box.querySelector<HTMLElement>(`[data-folded-row][data-index="${target.slot}"]`);
     const row = folded
-      ? [...box.querySelectorAll<HTMLElement>("[role=option][data-index]")].find(
+      ? [...box.querySelectorAll<HTMLElement>(".oh-row[data-index]")].find(
           (candidate) => Number(candidate.dataset.index) > target.slot,
         )
-      : box.querySelector<HTMLElement>(`[role=option][data-index="${target.slot}"]`);
+      : box.querySelector<HTMLElement>(`.oh-row[data-index="${target.slot}"]`);
     if (!row) {
       windowed.window.scrollTo(target.slot);
       return;
@@ -221,7 +221,7 @@ function useMonthScroll(
     if (target.keyboard && row.dataset.id) {
       target.keyboard = false;
       model.list.walk.select(row.dataset.id);
-      row.focus({ preventScroll: true });
+      row.querySelector<HTMLElement>(".oh-row-open")?.focus({ preventScroll: true });
     }
   });
 
@@ -260,11 +260,11 @@ function useMonthScroll(
       windowed.jump(month.start);
       windowed.window.scrollTo(month.start);
     } else {
-      const row = box.querySelectorAll<HTMLElement>("[role=option][data-id]")[month.start];
+      const row = box.querySelectorAll<HTMLElement>(".oh-row[data-id]")[month.start];
       row?.scrollIntoView({ block: "start" });
       if (keyboard && row?.dataset.id) {
         model.list.walk.select(row.dataset.id);
-        row.focus({ preventScroll: true });
+        row.querySelector<HTMLElement>(".oh-row-open")?.focus({ preventScroll: true });
       }
     }
   };

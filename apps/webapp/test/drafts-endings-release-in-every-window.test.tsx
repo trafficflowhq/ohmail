@@ -69,18 +69,18 @@ describe("a row's server-answered ending releases its record, whichever window p
         expect(typeof revision).toBe("string");
         expect(typeof saved?.updatedAt).toBe("string");
         const rail = within(screen.getByRole("navigation", { name: /places/i }));
-        expect(await screen.findByRole("option", ROW)).toBeTruthy();
+        expect((await screen.findByRole("button", ROW)).parentElement!).toBeTruthy();
         installRecord(id, when === "now" ? Date.now() : Date.now() - 60 * 60 * 1000);
         expect(records(id)).toHaveLength(1);
         fireEvent.click(rail.getByRole("button", { name: /^Ohbox/ }));
         await waitFor(() => window.location.hash === "#/ohbox", "the Ohbox after leaving Drafts");
         fireEvent.click(rail.getByRole("button", { name: /^Drafts/ }));
         await waitFor(() => window.location.hash === "#/drafts", "the new Drafts visit");
-        fireEvent.click(await screen.findByRole("option", ROW));
+        fireEvent.click((await screen.findByRole("button", ROW)).parentElement!);
         expect(window.location.hash).toBe(`#/drafts/m/${id}`);
 
         if (verb === "Delete") {
-          const list = within(screen.getByRole("listbox", { name: messages.drafts.title }));
+          const list = within(screen.getByRole("list", { name: messages.drafts.title }));
           vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
           fireEvent.click(list.getByRole("button", { name: messages.drafts.discard }));
           await act(async () => { await vi.advanceTimersByTimeAsync(0); });
@@ -118,7 +118,7 @@ describe("a row's server-answered ending releases its record, whichever window p
           expect(editor.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled,
             "the reopened message is ready to send").toBe(false);
         } else {
-          expect(screen.queryByRole("option", ROW)).toBeNull();
+          expect(screen.queryByRole("button", ROW)).toBeNull();
         }
       }, 30_000);
     }

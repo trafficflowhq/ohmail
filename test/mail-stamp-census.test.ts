@@ -243,6 +243,18 @@ const PINNED: Record<string, { calls: number; why: string }> = {
     calls: 1,
     why: "The compact invitation strip labels the calendar event's month and day in UTC.",
   },
+  "packages/app/src/action/due.ts": {
+    calls: 1,
+    why: "The day a task is due, independent of when its letter arrived.",
+  },
+  "packages/app/src/action/ActionCircle.tsx": {
+    calls: 1,
+    why: "The unread count in the reader's digit grouping.",
+  },
+  "packages/app/src/settings/needs-action/NeedsActionSheet.tsx": {
+    calls: 1,
+    why: "The number of exclusions in the reader's digit grouping.",
+  },
   "packages/app/src/settings/about/AboutPane.tsx": {
     calls: 1,
     why: "The build date shown in About uses the viewer's local date and time. It is an app version date.",

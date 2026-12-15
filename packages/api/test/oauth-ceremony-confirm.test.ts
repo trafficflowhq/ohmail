@@ -51,7 +51,7 @@ async function signedIn(db: Db, id: { userId: string; accountId: string }, now: 
   const { token, sessionId } = await seedSessionFor(db, { ...id, now, lastTwofaAt: now });
   return {
     token, sessionId,
-    cookie: `tf_session=${token}; tf_csrf=${CSRF(token)}`,
+    cookie: `__Host-tf_session=${token}; __Host-tf_csrf=${CSRF(token)}`,
     headers: { "x-csrf-token": CSRF(token) },
   };
 }
@@ -79,7 +79,7 @@ describe("the redirect lands on a confirmation, not on an action", () => {
     // Composed by somebody else, clicked by the victim: the challenge is the ATTACKER's, so a code
     // reaching them is a full native session on their machine.
     const res = await H(
-      req("GET", `/oauth/authorize?${authorizeQuery(s256(HOSTILE_VERIFIER))}`, { cookie: `tf_session=${who.token}` }),
+      req("GET", `/oauth/authorize?${authorizeQuery(s256(HOSTILE_VERIFIER))}`, { cookie: `__Host-tf_session=${who.token}` }),
       deps,
     );
     expect(res.status).toBe(302);
@@ -165,7 +165,7 @@ describe("the redirect lands on a confirmation, not on an action", () => {
     const request = new URL(get.headers.get("location")!).searchParams.get("request")!;
 
     const bare = await H(
-      req("POST", "/oauth/authorize", { cookie: `tf_session=${who.token}`, body: JSON.stringify({ request }) }),
+      req("POST", "/oauth/authorize", { cookie: `__Host-tf_session=${who.token}`, body: JSON.stringify({ request }) }),
       deps,
     );
     expect(bare.status).toBe(403);

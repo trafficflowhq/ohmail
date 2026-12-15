@@ -5,7 +5,7 @@ import { dialect } from "@trafficflow/db/dialect";
 import {
   asAuthVerdict, conversationJoinVerdict, counterpartyEvidence, isSentFolderOf,
   MAX_THREAD_PARTICIPANTS, mergeCounterpartyEvidence,
-  silentLogger,
+  sentReplyParents, silentLogger,
   type ConversationJoinFacts, type CounterpartyEvidence, type FoldThread, type Logger, type ParsedAddressHeaders,
 } from "@trafficflow/core/mail";
 
@@ -16,7 +16,7 @@ import {
  * completes only when the counterparty appears on BOTH chains — an evidence-complete MERGE
  * (`conversationJoinVerdict` in packages/core), performed exactly as `ThreadService.merge` performs the
  * user's own: rows reassigned onto the survivor, the emptied thread deleted, the change log told. The
- * SURVIVOR is the OLDEST thread (stable across runs). Deleting the absorbed `root_message_id_header` can
+ * SURVIVOR is the cited parent’s thread for a sent reply, otherwise the oldest thread. Deleting the absorbed `root_message_id_header` can
  * let a rare later out-of-order arrival re-split, re-merged next run. Keyset over account and subject;
  * data locks first, the `recordChanges` seq lock LAST (`ThreadResolution.changes`' deadlock-free order). */
 
@@ -120,6 +120,7 @@ export interface ThreadJoinHealResult {
 }
 
 interface ThreadFacts extends ConversationJoinFacts {
+  opening: string;
   id: string;
 }
 
@@ -297,13 +298,25 @@ export async function threadJoinHealPass(deps: ThreadJoinHealDeps): Promise<Thre
       if (facts.length < 2) continue;
       facts.sort((a, b) => a.firstMessageAt!.getTime() - b.firstMessageAt!.getTime());
 
-      // The survivor is the oldest thread; every later sibling is judged against the RUNNING
+      // An explicit sent reply belongs to the thread containing its parent, even
+      // when an unrelated, older conversation shares this subject and correspondent.
+      const openings = facts.map((f) => f.opening);
+      const parents = await sentReplyParents(db, group.account_id, openings);
+      const targets = new Set(parents.values());
+      const direct = facts.find((f) => targets.has(f.id));
+
+      // Without a direct link the oldest thread survives. Judge siblings against the running
       // union of what has (or would have) merged so far, because after B joins A, C's overlap
       // with the conversation includes what B brought.
-      const target = facts[0]!;
+      const target = direct ?? facts[0]!;
       const running: ThreadFacts = { ...target, correspondents: new Map(target.correspondents) };
       const absorb: ThreadFacts[] = [];
-      for (const candidate of facts.slice(1)) {
+      for (const candidate of facts) {
+        if (candidate === target) continue;
+        if (direct) {
+          if (parents.get(candidate.id) === direct.id) absorb.push(candidate);
+          continue;
+        }
         const verdict = conversationJoinVerdict(running, candidate, self);
         // `verdict` is "join" or the refusing guard's name; the counterparty overlap (mail
         // addresses) deliberately stays out of the log — the ids point at the evidence.
@@ -345,6 +358,11 @@ export async function threadJoinHealPass(deps: ThreadJoinHealDeps): Promise<Thre
           if (lockedRows.length !== absorb.length + 1) return null;
           if (!await safeAnchorGroup(tx as Tx, group.account_id, lockedRows.map(row => row.id))) return null;
           if (lockedRows.some((r) => r.subject !== group.subject)) return null;
+
+          if (direct) {
+            const current = await sentReplyParents(tx as Tx, group.account_id, openings);
+            if (absorb.some((source) => current.get(source.id) !== target.id)) return null;
+          }
 
           // EVERY message row moves — the FK demands the absorbed thread be empty before its
           // DELETE — but only LIVING rows are announced. A soft-deleted row's tombstone already
@@ -394,7 +412,7 @@ export async function threadJoinHealPass(deps: ThreadJoinHealDeps): Promise<Thre
         result.skipped += 1;
         log.info("thread_join_heal_subject_changed", {
           accountId: group.account_id, threadId: target.id,
-          reason: "the subject that grouped these threads changed while the merge was being " +
+          reason: "the evidence for joining these threads changed while the merge was being " +
             "taken, so nothing was merged; the next walk re-groups them as they now are",
         });
       } else if (moved >= 0) {
@@ -439,11 +457,11 @@ export async function threadJoinHealPass(deps: ThreadJoinHealDeps): Promise<Thre
  * backwards). Only the CORRESPONDENT set is sampled ({@link THREAD_JOIN_HEAL_MAX_MESSAGES_PER_THREAD}
  * oldest living rows): it is evidence, a miss only starves a join, and participants appear long before the cap.
  */
-async function threadFactsOf(db: Tx, accountId: string, threadId: string): Promise<ConversationJoinFacts | null> {
+async function threadFactsOf(db: Tx, accountId: string, threadId: string): Promise<Omit<ThreadFacts, "id"> | null> {
   // The account first: the only index holding `thread_id` leads with it (no skip scan).
   const living = and(eq(messages.accountId, accountId), eq(messages.threadId, threadId), sql`${messages.deletedAt} is null`);
 
-  const first = await db.select({ subject: messages.subject, date: messages.date })
+  const first = await db.select({ id: messages.id, subject: messages.subject, date: messages.date })
     .from(messages)
     .where(living)
     // NULLS LAST so an undated straggler can never masquerade as the thread's first message.
@@ -481,6 +499,7 @@ async function threadFactsOf(db: Tx, accountId: string, threadId: string): Promi
   })));
 
   return {
+    opening: first[0]!.id,
     firstMessageAt: first[0]!.date,
     lastMessageAt,
     firstMessageSubject: first[0]!.subject,

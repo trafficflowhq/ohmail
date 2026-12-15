@@ -5,7 +5,7 @@ import { makeTestDb } from "@trafficflow/db/testing";
 import { bindDb, sessions } from "@trafficflow/db";
 import { authThrottle } from "@trafficflow/db/cloud";
 import {
-  AuthService, MailService, SpyMailer, dbFor, makeTestAuthDeps, throttleKeysFor, ServiceError,
+  AuthService, MailService, SpyMailer, dbFor, resolveSession, makeTestAuthDeps, throttleKeysFor, ServiceError,
   type AuthDeps, type MailerPort, type ServiceContext, type SessionUser,
 } from "../src/index.js";
 
@@ -58,18 +58,38 @@ const attempt = (h: H, ip: string, email: string, password = "WRONG") =>
 describe("the password door: a stranger locks only themselves", () => {
   it("stranger A is locked, known B still signs in, unknown C is slowed at the ceiling, B still signs in", async () => {
     const h = await harness({ maxFailures: 5, maxAddressFailures: 20 });
-    await register(h, "owner@x.example");
-    // B completes a sign-in first (no factor enrolled: the enrollment session is the completed one).
-    expect(await attempt(h, "10.0.0.2", "owner@x.example", PASSWORD)).toBe("ok");
+    const { email } = await register(h, "owner@x.example");
+    const known = "10.0.0.2";
+    expect(await attempt(h, known, email, PASSWORD)).toBe("ok");
+    // Enrollment alone must not exempt a client from the ceiling.
+    const markers = () => h.db.select({ count: sql<number>`count(*)::int` }).from(authThrottle)
+      .where(like(authThrottle.key, "known:%"));
+    expect(await markers()).toEqual([{ count: 0 }]);
+    const client = h.ctx(known);
+    const login = await h.svc.login(client, { email, password: PASSWORD });
+    if (login.status !== "enrollment") throw new Error("expected enrollment");
+    const session = await resolveSession(bindDb(h.db, { account: null }), login.enrollmentToken, h.clock.now());
+    const { accountId, userId } = login.user;
+    const enrolled = { ...client, db: dbFor(h.db, accountId), accountId, userId, sessionId: session!.sessionId };
+    const { secret } = await h.svc.totpEnroll(enrolled);
+    await h.svc.totpActivate(enrolled, { code: generateSync({ secret, epoch: h.clock.now().getTime() / 1000 }) });
+    expect(await markers()).toEqual([{ count: 1 }]);
 
     for (let i = 0; i < 5; i++) expect(await attempt(h, "10.0.0.1", "owner@x.example")).toBe("credential_refused");
     expect(await attempt(h, "10.0.0.1", "owner@x.example"), "A was not locked").toBe("account_locked");
-    expect(await attempt(h, "10.0.0.2", "owner@x.example", PASSWORD), "a stranger's failures locked the account holder").toBe("ok");
+    expect(await attempt(h, known, email, PASSWORD), "a stranger's failures locked the account holder").toBe("ok");
 
     // A's five count toward the ceiling; fifteen more strangers bring it to twenty.
     for (let i = 0; i < 15; i++) expect(await attempt(h, `10.1.0.${i + 1}`, "owner@x.example")).toBe("credential_refused");
     expect(await attempt(h, "10.2.0.1", "owner@x.example"), "the 21st never-seen client was not slowed").toBe("sign_in_slowed");
-    expect(await attempt(h, "10.0.0.2", "owner@x.example", PASSWORD), "the ceiling reached a known client").toBe("ok");
+    expect(await attempt(h, known, email, PASSWORD), "the ceiling reached a known client").toBe("ok");
+    h.clock.advance(31_000);
+    const step = await h.svc.login(client, { email, password: PASSWORD });
+    if (step.status !== "twofa_required") throw new Error("expected a second factor");
+    const completed = await h.svc.totpVerify(client, {
+      loginToken: step.loginToken, code: generateSync({ secret, epoch: h.clock.now().getTime() / 1000 }),
+    });
+    expect(completed.user.userId).toBe(userId);
   }, 60_000);
 
   it("the ceiling's 429 gives the client's own attempt back, so a slowed client is never locked by it", async () => {

@@ -233,6 +233,11 @@ function ReplyLetter({
           reply
           scrollMeta={dock.writingAboveKeyboard}
           docked={docked}
+          onBlankPress={
+            docked && !going && !drafted?.drafting
+              ? () => handle?.focus({ preventScroll: true, atEnd: true })
+              : undefined
+          }
           expanded={dock.expanded}
           going={going}
           drafting={drafted?.drafting}

@@ -57,13 +57,13 @@ describe("quiet recovery in Drafts", () => {
     const shell = await mountShell("#/drafts", [], [], {noMailbox});
     await rounds(30);
     for (const subject of [FIRST, SECOND]) {
-      expect(screen.queryByRole("option", {name: new RegExp(subject)})).toBeTruthy();
+      expect((screen.queryByRole("button", {name: new RegExp(subject)})?.parentElement ?? null)).toBeTruthy();
     }
     if(noMailbox) expect(shell.el.textContent).toContain(messages.drafts.localOnly);
     else expect(shell.store.list("draft")).toHaveLength(2);
     await blankWrite(shell);
     for (const subject of [FIRST, SECOND]) {
-      await press(screen.getByRole("option", {name: new RegExp(subject)}), subject);
+      await press(screen.getByRole("button", {name: new RegExp(subject)}).parentElement!, subject);
       await waitFor(() => composeSubject(shell.el) === subject, "opens the named letter");
     }
   }, 90000);
@@ -77,7 +77,7 @@ describe("quiet recovery in Drafts", () => {
     freshTab();
     const shell = await mountShell("#/drafts", [], [], { noMailbox: true });
     await rounds(30);
-    const row = screen.getByRole("option", { name: new RegExp(FIRST) });
+    const row = screen.getByRole("button", { name: new RegExp(FIRST) }).parentElement!;
     await act(async () => {
       row.click();
       claimSendLock({
@@ -127,8 +127,8 @@ describe("quiet recovery in Drafts", () => {
     freshTab();
     const shell = await mountShell("#/drafts", [], []);
     await rounds(30);
-    expect(screen.queryByRole("option", {name: new RegExp(SECOND)})).toBeNull();
-    expect(screen.queryByRole("option", {name: new RegExp(FIRST)})).toBeTruthy();
+    expect(screen.queryByRole("button", {name: new RegExp(SECOND)})).toBeNull();
+    expect((screen.queryByRole("button", {name: new RegExp(FIRST)})?.parentElement ?? null)).toBeTruthy();
     await blankWrite(shell);
   }, 60000);
 
@@ -140,7 +140,7 @@ describe("quiet recovery in Drafts", () => {
     await rounds(30);
     expect(composeSubject(shell.el)).toBe(FIRST);
     expect(toasts()).toBe("");
-    expect(screen.queryByRole("option", {name: new RegExp(SECOND)})).toBeTruthy();
+    expect((screen.queryByRole("button", {name: new RegExp(SECOND)})?.parentElement ?? null)).toBeTruthy();
   }, 60000);
 
   it.each([true, false])("keeps recovery separate across sign-out and sign-in with local sweep %s", async sweep => {
@@ -161,7 +161,7 @@ describe("quiet recovery in Drafts", () => {
     const back = await mountShell("#/drafts", [], []);
     await rounds(30);
     if (sweep) expect(back.el.textContent).not.toContain(FIRST);
-    else expect(screen.queryByRole("option", {name: new RegExp(FIRST)})).toBeTruthy();
+    else expect((screen.queryByRole("button", {name: new RegExp(FIRST)})?.parentElement ?? null)).toBeTruthy();
     await blankWrite(back);
   }, 60000);
 });

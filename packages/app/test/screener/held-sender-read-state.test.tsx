@@ -15,10 +15,10 @@ it("announces the visual read state of each held sender", () => {
     }) as ScreenerSenderDTO;
   });
   mountPlace(modelOf({ flushes: 0 }, { waiting, waitingCount: 2 }));
-  const unread = screen.getByRole("option", { name: /^First correspondent/ });
-  const read = screen.getByRole("option", { name: /^Second correspondent/ });
-  expect(unread.hasAttribute("data-unread")).toBe(true);
-  expect(read.hasAttribute("data-unread")).toBe(false);
+  const unread = screen.getByRole("button", { name: /^First correspondent:/ });
+  const read = screen.getByRole("button", { name: /^Second correspondent:/ });
+  expect(unread.parentElement!.hasAttribute("data-unread")).toBe(true);
+  expect(read.parentElement!.hasAttribute("data-unread")).toBe(false);
   expect(unread.getAttribute("aria-description")).toBe("Unread");
   expect(read.getAttribute("aria-description")).toBe("Read");
 });
@@ -38,8 +38,8 @@ for (const segment of ["screened", "spam"] as const) {
       ),
       { at: `#/screener/${segment}` },
     );
-    const shown = screen.getByRole("option", { name: /^Decided correspondent/ });
+    const shown = screen.getByRole("button", { name: /^Decided correspondent:/ });
     expect(shown.getAttribute("aria-description")).toBe("Read");
-    expect(shown.hasAttribute("data-unread")).toBe(false);
+    expect(shown.parentElement!.hasAttribute("data-unread")).toBe(false);
   });
 }

@@ -47,10 +47,9 @@ import {
   silentLogger,
   THREAD_ADMITTED_AUDIT,
   type Logger,
-  type NormalizedMessage,
 } from "@trafficflow/core/mail";
 import { ruleMatchKey } from "@trafficflow/core/rule-order";
-import { upsertDesired } from "./rule-pass.js";
+import { ruleInputOf, upsertDesired } from "./rule-pass.js";
 
 /* THE SCREENER'S THREAD ADMISSIONS (owner, 7 Dec 2026): "if someone replies to a message that I
  * accepted into my ohbox, they are allowed to enter my ohbox automatically"; "its participants do get
@@ -254,12 +253,8 @@ function addressListOf(value: unknown): Array<{ name: null; address: string }> {
     .map((address) => ({ name: null, address }));
 }
 
-/**
- * A stored letter as the rule evaluator reads it at ingest — its own headers, recipients and text body
- * (`message_bodies.text`, the haystack a body term is matched in) — for the rules a person wrote since.
- */
-function ruleInputOf(r: RuleLetter): NormalizedMessage {
-  let headers = r.headers;
+function storedHeaders(value: unknown): Record<string, string[]> {
+  let headers = value;
   if (typeof headers === "string") {
     try {
       headers = JSON.parse(headers);
@@ -268,19 +263,7 @@ function ruleInputOf(r: RuleLetter): NormalizedMessage {
       headers = {};
     }
   }
-  return {
-    canonical: { messageIdHeader: null, bodyHash: "" },
-    subject: r.subject,
-    from: { name: null, address: r.fromAddress.toLowerCase() },
-    to: addressListOf(r.to),
-    cc: addressListOf(r.cc),
-    date: null,
-    headers: (headers ?? {}) as Record<string, string[]>,
-    textBody: r.text ?? "",
-    htmlBody: null,
-    hasAttachments: false,
-    attachments: [],
-  };
+  return (headers ?? {}) as Record<string, string[]>;
 }
 
 /**
@@ -359,7 +342,18 @@ async function admit(
     };
     const ruledAbout = (letter: RuleLetter) =>
       evaluateRules({
-        msg: ruleInputOf(letter),
+        msg: ruleInputOf(
+          {
+            fromAddress: letter.fromAddress,
+            fromName: null,
+            subject: letter.subject,
+            headers: storedHeaders(letter.headers),
+            bodyText: letter.text ?? "",
+            senderCheck: null,
+            senderCheckBrand: null,
+          },
+          { to: addressListOf(letter.to), cc: addressListOf(letter.cc) },
+        ),
         rules: otherRules,
         knownSenders: known,
         auth: "pass",

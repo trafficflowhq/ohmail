@@ -57,14 +57,23 @@ it.each([
     await expect.poll(() => replyButton.getAttribute("aria-keyshortcuts")).toBe("r");
     if (face === "mono") {
       for (const [name, key, hint] of [
-        ["Reply", "r", "r"], ["Forward", "Shift+F", "⇧ f"], ["Later", "a", "a"],
-        ["Park", "e", "e"], ["Resurface", "b", "b"],
+        ["Reply", "r", "r"], ["Forward", "Shift+F", "⇧ f"], ["Later, Park, Resurface", "a", "a"],
       ] as const) {
         const button = bar.getByRole("button", { name, exact: true });
         await expect.poll(() => button.getAttribute("aria-keyshortcuts"), { message: name }).toBe(key);
         expect(await button.locator("kbd").isVisible()).toBe(true);
         expect(await button.locator("kbd").textContent()).toBe(hint);
       }
+      await bar.getByRole("button", { name: "Later, Park, Resurface" }).click();
+      const menu = page.getByRole("menu", { name: "Later" });
+      for (const [name, key] of [["Later", "a"], ["Park", "e"], ["Resurface", "b"]] as const) {
+        const item = menu.getByRole("menuitemradio", { name, exact: true });
+        await expect.poll(() => item.getAttribute("aria-keyshortcuts"), { message: name }).toBe(key);
+        expect(await item.locator("kbd").isVisible()).toBe(true);
+        expect(await item.locator("kbd").textContent()).toBe(key.toUpperCase());
+      }
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "hidden" });
       const read = bar.getByRole("button", { name: /^Mark (un)?read$/ });
       await expect.poll(async () => {
         const key = await read.getAttribute("aria-keyshortcuts");

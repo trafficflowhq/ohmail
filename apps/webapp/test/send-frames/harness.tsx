@@ -18,6 +18,7 @@ import {
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 import { threadOrderKey } from "@ohmail/app-logic/storage/persisted-ui";
 import { AppShell, HARNESS_SCOPE } from "../_todays-shell.js";
+import { WEB_PANE_PARTS } from "../../app/(product)/mailbox/pane-parts";
 import en from "../../messages/en.json";
 import de from "../../messages/de.json";
 import "../../app/app.css";
@@ -122,6 +123,17 @@ const rows: EngineMessage[] = [
   receipt("r2", "Postverlag", "Your order has shipped", 2, "Order 77120 left the warehouse today.\n\nTotal CHF 42.00"),
   receipt("r3", "Stadtwerk", "Electricity, November", 3, "Your November statement is ready.\n\nTotal CHF 96.20"),
 ];
+if (q.has("short")) {
+  BODIES.g1 = BODIES.g1!.repeat(4);
+  BODIES.g3 = "The brushes are ready.";
+}
+if (q.has("inbox")) {
+  for (let index = 0; index < 34; index++) {
+    const id = `letter-${index}`;
+    BODIES[id] = "The kiln is ready.";
+    rows.push(msg(id, { date: new Date(Date.UTC(2026, 10, 1, 10, index)).toISOString() }));
+  }
+}
 if (q.has("single")) {
   rows.splice(0, 2);
   BODIES.g3 = BODIES.g3!.repeat(4);
@@ -353,10 +365,18 @@ async function boot(): Promise<void> {
         children: h(ToastHost, {
           children: h(AppShell as never, {
             demo: false,
+            ...(q.has("settings") ? { accountDoors: WEB_PANE_PARTS.account, general: WEB_PANE_PARTS.general } : {}),
             engine,
             consentTransport,
             mailboxFacts: roster,
             draftReplyWire,
+            awayTransport: {
+              state: async () => ({
+                enabled: false, body: null, startsAt: null, endsAt: null,
+                audience: "screened_in", throttle: "per_day", piles: ["INBOX"], updatedAt: null,
+              }),
+              save: async () => { throw new Error("The layout fixture does not send changes."); },
+            },
           } as never),
         }),
       }),

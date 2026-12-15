@@ -133,12 +133,12 @@ async function render(
   await tick(4000);
   await settleFirstPaint();
   if (opts.atScreener) {
-    const listbox = within(frame.getByRole("listbox", { name: messages.screener.title }));
-    await clickMounted(listbox.getByRole("option", { name: (name) => name.startsWith(`${person}:`) }));
+    const listbox = within(frame.getByRole("list", { name: messages.screener.title }));
+    await clickMounted(listbox.getByRole("button", { name: (name, node) => node.matches(".oh-row-open") && name.startsWith(`${person}:`) }).parentElement!);
     return { el: frame.getByRole("region", { name: messages.frame.landmark.reading }), writes, person };
   }
   const reader = within(frame.getByRole("region", { name: messages.frame.landmark.reading }));
-  await clickMounted(reader.getByRole("button", { name: (name) => name.startsWith(contactName) }));
+  await clickMounted(reader.getByRole("button", { name: contactName }));
   const page = within(document.body);
   return {
     el: page.getByRole("dialog", { name: messages.screening.aria.replace("{sender}", person) }),
@@ -204,7 +204,7 @@ describe("the unsubscribe coupling is disclosed BEFORE it runs", () => {
       senders.map((sender, index) => msg(String(index + 1), sender, "ohmail/Screener")),
       "1", { atScreener: true, letters: senders.map(() => ({ posture: "one_click", authVerdict: "pass" })) },
     );
-    await click(within(el).getByRole("button", { name: "Decision scope" }));
+    await click(within(el).getByRole("button", { name: "this sender · Decision scope" }));
     const page = within(document.body);
     await click(page.getByRole("menuitemradio", { name: /^Whole domain/i }));
     const actions = within(within(el).getByRole("toolbar", { name: messages.screener.place.panel }));

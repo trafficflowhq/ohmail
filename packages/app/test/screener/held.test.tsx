@@ -155,8 +155,8 @@ describe("a letter its provider failed", () => {
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 2, failedAtGate: failed as never }), {
       engine,
     });
-    const rows = screen.getByRole("listbox", { name: "Messages that failed the sender check" });
-    fireEvent.click(within(rows).getByRole("option", { name: /Bank: Your card/ }));
+    const rows = screen.getByRole("list", { name: "Messages that failed the sender check" });
+    fireEvent.click(within(rows).getByRole("button", { name: /Bank: Your card/ }));
     expect(within(reading()).getByRole("heading", { name: /The sender check failed/ })).toBeTruthy();
     expect(reading().textContent).toContain("the check failed");
     expect(engineAsked.bodies).toContain("f1 urgent");

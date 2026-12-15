@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { NextIntlClientProvider } from "next-intl";
+import { DesktopTestLocale } from "./_test-locale.js";
+import { StoragePane, useStorage } from "@ohmail/app/account/storage";
 
 import en from "../../webapp/messages/en.json";
 import { storageFactsOf, type StorageFacts } from "../../webapp/app/shell/storage-state";
@@ -86,12 +87,20 @@ afterEach(async () => {
 
 async function draw(which: "card" | "pane", facts: StorageFacts, linksOut: boolean): Promise<void> {
   const { DesktopStorageNotice } = await import("../src/DesktopStorageNotice.js");
-  const { DesktopStorage } = await import("../src/DesktopSubscription.js");
+  const { useDesktopStorageDoor } = await import("../src/DesktopSubscription.js");
   const props = { facts, linksOut, reread: () => { rereads += 1; } };
+  function SharedStorage() {
+    const door = useDesktopStorageDoor(props);
+    if (facts === NEAR) {
+      expect(door.figures.read()?.plans?.lines.find((plan) => plan.plan === "plus")?.fit)
+        .toEqual({ extra: "+10 GB", room: "15 GB", price: "$25/month" });
+    }
+    return h(StoragePane, { model: useStorage(door), body: linksOut ? "pane" : "facts", factor: () => null });
+  }
   await act(() => {
-    root.render(h(NextIntlClientProvider, {
+    root.render(h(DesktopTestLocale, {
       locale: "en", messages: en, timeZone: "UTC",
-      children: h(which === "card" ? DesktopStorageNotice : DesktopStorage, props),
+      children: which === "card" ? h(DesktopStorageNotice, props) : h(SharedStorage),
     }));
   });
 }
@@ -108,7 +117,7 @@ describe("the storage card on the Cloud door", () => {
     expect(buttons()).toEqual(["Add storage", "Not now", "Change plan"]);
 
     await draw("pane", NEAR, true);
-    expect(text()).toMatch(/Plus.*Keeps all your mail.*With \+10 GB: 15 GB, \$25\/month/);
+    expect(text()).toMatch(/Plus.*Keeps all your mail.*\$15\/month/);
   });
 
   it("the Mac App Store face: the numbers and the fitted plan named, no amount, no button but Dismiss, no link", async () => {
@@ -121,8 +130,8 @@ describe("the storage card on the Cloud door", () => {
 
     await draw("pane", NEAR, false);
     expect(text()).toContain("3.2 GB");
-    expect(text()).toContain("used, your trial room of 4 GB");
-    expect(text()).toMatch(/Plus.*Keeps all your mail.*With \+10 GB: 15 GB/);
+    expect(text()).toContain("3.2 GBof 4 GB · trial80%");
+    expect(text()).toMatch(/Plus.*Keeps all your mail.*5 GB/);
     expect(text()).toContain("Manage your plan at ohmail.app");
     expect(text()).not.toMatch(/\$|€|£|\d+\/month/);
     expect(host.querySelectorAll("a")).toHaveLength(0);
@@ -153,7 +162,7 @@ describe("the storage card on the Cloud door", () => {
     await draw("pane", NEAR, true);
     await act(() => { [...host.querySelectorAll("button")].find((b) => b.textContent === "Change plan")!.click(); });
     await settle();
-    expect(host.querySelector("[role=alert]")?.textContent).toBe(en.settings.webNoBrowser);
+    expect(host.querySelector("[role=alert]")?.textContent).toBe("Not opened " + en.settings.webNoBrowser);
     await act(() => { [...host.querySelectorAll("button")].find((b) => b.textContent === "Change plan")!.click(); });
     await settle();
     expect(bridge.opened).toEqual(["storage", "storage"]);
@@ -164,7 +173,7 @@ describe("the storage card on the Cloud door", () => {
 describe("Settings → Storage on the Cloud door", () => {
   it("the pane's numbers on every build; the Mac App Store face has no amount, no change button and no link", async () => {
     await draw("pane", NEAR, false);
-    expect(text()).toContain("used, your trial room of 4 GB");
+    expect(text()).toContain("3.2 GBof 4 GB · trial80%");
     expect(text()).toContain("Keeps all your mail");
     expect(text()).toContain("Manage your plan at ohmail.app");
     expect(text()).not.toMatch(/\$|€|£/);

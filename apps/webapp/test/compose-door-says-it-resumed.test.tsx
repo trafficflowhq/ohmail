@@ -151,8 +151,8 @@ describe("the plain compose door, over a message left unfinished", () => {
     await mountShell();
     const id = await makeADraft();
     await goto("#/drafts");
-    const drafts = within(host!).getByRole("listbox", { name: messages.drafts.title });
-    const open = within(drafts).getByRole("option", { name: `${RECIPIENT}: Bis Montag` });
+    const drafts = within(host!).getByRole("list", { name: messages.drafts.title });
+    const open = within(drafts).getByRole("button", { name: `${RECIPIENT}: Bis Montag` }).parentElement!;
     expect(open.dataset.id).toBe(id);
     await press(open);
     await settle(6);
@@ -197,8 +197,8 @@ describe("the plain compose door, over a message left unfinished", () => {
     await mountShell();
     const id = await makeADraft();
     await goto("#/drafts");
-    const drafts = within(host!).getByRole("listbox", { name: messages.drafts.title });
-    await press(within(drafts).getByRole("option", { name: `${RECIPIENT}: Bis Montag` }));
+    const drafts = within(host!).getByRole("list", { name: messages.drafts.title });
+    await press(within(drafts).getByRole("button", { name: `${RECIPIENT}: Bis Montag` }).parentElement!);
     await settleFirstPaint();
     expect(subjectField().value).toBe("Bis Montag");
     const earlierSession = composeSessionId(storageOwner());
@@ -215,8 +215,8 @@ describe("the plain compose door, over a message left unfinished", () => {
     expect(window.localStorage.getItem(composeRowKey(storageOwner()))).toBeNull();
 
     await goto("#/drafts");
-    const stillKept = within(host!).getByRole("listbox", { name: messages.drafts.title });
-    expect(within(stillKept).getByRole("option", { name: `${RECIPIENT}: Bis Montag` }).dataset.id).toBe(id);
+    const stillKept = within(host!).getByRole("list", { name: messages.drafts.title });
+    expect(within(stillKept).getByRole("button", { name: `${RECIPIENT}: Bis Montag` }).parentElement!.dataset.id).toBe(id);
   }, 30_000);
 
   it("opens the words from a closed tab through Drafts", async () => {
@@ -235,7 +235,7 @@ describe("the plain compose door, over a message left unfinished", () => {
     expect(within(host!).queryByRole("region", { name: messages.write.letter })).toBeNull();
     expect(within(document.body).queryByRole("button", { name: "Restore draft" })).toBeNull();
     await goto("#/drafts");
-    const restore = await within(host!).findByRole("option", {name:/Garden notes/});
+    const restore = (await within(host!).findByRole("button", {name:/Garden notes/})).parentElement!;
     await press(restore);
     await settleFirstPaint();
     expect(subjectField().value).toBe("Garden notes");
@@ -308,16 +308,16 @@ describe("recovering and ending a draft", () => {
     }
 
     const shell = await mountWithDraftServer("#/drafts", [], [], { server });
-    const list = await screen.findByRole("listbox", { name: messages.drafts.title });
-    await pressInShell(within(list).getByRole("option", { name: new RegExp(subject) }), "open the saved draft");
+    const list = await screen.findByRole("list", { name: messages.drafts.title });
+    await pressInShell(within(list).getByRole("button", { name: new RegExp(subject) }).parentElement!, "open the saved draft");
     const body = (await form()).getByRole("textbox", { name: messages.write.text });
     expect(body.textContent).toContain(latest);
     await waitFor(() => server.rows.get(id)?.body === latest, "the recovered edit to reach the draft");
     expect(shell.sent.filter((m) => m.kind === "draft_save" && m.draftId === null)).toEqual([]);
 
     await navigate("#/drafts");
-    const drafts = await screen.findByRole("listbox", { name: messages.drafts.title });
-    await pressInShell(within(drafts).getByRole("option", { name: new RegExp(subject) }), "reopen the saved draft");
+    const drafts = await screen.findByRole("list", { name: messages.drafts.title });
+    await pressInShell(within(drafts).getByRole("button", { name: new RegExp(subject) }).parentElement!, "reopen the saved draft");
     const reopenedBody = (await form()).getByRole("textbox", { name: messages.write.text });
     expect(reopenedBody.textContent).toContain(latest);
 
@@ -330,7 +330,7 @@ describe("recovering and ending a draft", () => {
     tab("another-fresh-tab");
     await mountWithDraftServer("#/drafts", [], [], { server });
     await waitFor(() => server.rows.get(id)?.body?.includes(correction) === true, "the correction saved to the same row");
-    const restore = await screen.findByRole("option", { name: new RegExp(subject) });
+    const restore = (await screen.findByRole("button", { name: new RegExp(subject) })).parentElement!;
     await pressInShell(restore, "restore the draft in another fresh tab");
     expect((await form()).getByRole("textbox", { name: messages.write.text }).textContent).toContain(latest);
     expect((await form()).getByRole("textbox", { name: messages.write.text }).textContent).toContain(correction);
@@ -469,7 +469,7 @@ describe("recovering and ending a draft", () => {
     expect.soft(screen.queryByText(messages.drafts.localOnly, { exact: false }), "no duplicate beside the matching account row").toBeNull();
     expect.soft(hasRecovery(), "no stale handoff before sync").toBe(false);
     expect(engine.confirmedDraft(draftId)?.body).toBe(body);
-    if (offered) expect(screen.getAllByRole("option", {name: new RegExp(messages.drafts.noSubject)}).length).toBeGreaterThan(0);
+    if (offered) expect(screen.getAllByRole("button", {name: new RegExp(messages.drafts.noSubject)}).filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).length).toBeGreaterThan(0);
     expect(engine.confirmedDraft(draftId)?.status).toBe("draft");
 
     server.answer({ kind: "draft_discard", draftId });
@@ -484,6 +484,23 @@ describe("recovering and ending a draft", () => {
 const REPLY_SAVE_ROUNDS = 200;
 const sends = (shell: DraftShell) => shell.sent.filter((mutation) => mutation.kind === "mail_send");
 
+/** Opening the original now resumes its editor. Leave it before testing the explicit command. */
+async function closeResumedEditor(shell: DraftShell, editor: () => HTMLElement | null) {
+  await waitFor(() => messageRow(shell.el, "m1") !== null, "the original letter");
+  await pressInShell(messageRow(shell.el, "m1"), "the original letter");
+  await waitFor(() => editor() !== null, "the resumed editor");
+  await act(async () => {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  });
+  await waitFor(() => editor() === null, "back to the letter");
+}
+
+async function reopenReply(shell: DraftShell) {
+  await closeResumedEditor(shell, () => replyText(shell.el));
+  await pressInShell(letterVerb(shell.el, "Reply"), "Reply");
+  await waitFor(() => replyText(shell.el) !== null, "the saved reply");
+}
+
 async function openReply(shell: DraftShell) {
   await waitFor(() => messageRow(shell.el, "m1") !== null, "the received letter");
   await pressInShell(messageRow(shell.el, "m1"), "the received letter");
@@ -492,8 +509,8 @@ async function openReply(shell: DraftShell) {
 }
 
 function draftRow(shell: DraftShell, id: string): HTMLElement | null {
-  const list = within(shell.el).queryByRole("listbox", { name: messages.drafts.title });
-  return list ? within(list).queryAllByRole("option").find((row) => row.dataset.id === id) ?? null : null;
+  const list = within(shell.el).queryByRole("list", { name: messages.drafts.title });
+  return list ? within(list).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).find((row) => row.dataset.id === id) ?? null : null;
 }
 
 async function attach(shell: DraftShell, region = openRegion(shell.el)!) {
@@ -578,9 +595,8 @@ it("names a forward's missing picked file when it is reopened in a fresh browser
   stubDom();
   const back = await mountWithDraftServer("#/ohbox", [message("m1")], [], { server, parts: true });
   await waitFor(() => back.engine.confirmedDraft(row)?.status === "draft", "the saved forward in the fresh browser");
-  await waitFor(() => messageRow(back.el, "m1") !== null, "the original message");
-  await pressInShell(messageRow(back.el, "m1"), "the original message");
-  if (!forwardDock(back.el)) await pressInShell(letterVerb(back.el, "Forward"), "Forward");
+  await closeResumedEditor(back, () => forwardText(back.el));
+  await openForward(back);
   await waitFor(() => forwardText(back.el)?.textContent?.includes("Thursday works") === true, "the reopened forward editor");
   // The original's files ride the server; only the file picked on the other device needs attaching again.
   await waitFor(() => forwardDock(back.el)?.textContent?.includes("Attach notes.txt again before sending.") === true,
@@ -611,7 +627,7 @@ it.each(["Reply", "Drafts"])("warns about a missing reply attachment after reloa
     await pressInShell(draftRow(back, row), "the saved draft");
     await waitFor(() => replyText(back.el) !== null, "the recovered reply editor");
   } else {
-    await openReply(back);
+    await reopenReply(back);
   }
   expect(replyText(back.el)?.textContent).toContain("Thursday works");
   expect(openRegion(back.el)?.textContent).toContain("Attach notes.txt again before sending.");
@@ -641,7 +657,7 @@ it.each(["reattach", "remove"])("holds a recovered reply's missing file after th
   await unmountAll();
   stubDom();
   const back = await mountWithDraftServer("#/ohbox", [message("m1")], [], { store: start.store });
-  await openReply(back);
+  await reopenReply(back);
   expect(openRegion(back.el)?.textContent).toContain("Attach notes.txt again before sending.");
   back.remote.push({ type: "message", op: "delete", id: "m1", seq: 0, updatedAt: NOW.toISOString(), entity: null });
   await act(async () => { await back.engine.syncOnce(); });
@@ -786,8 +802,8 @@ it("reads the retained original text in a fresh and reopened forward", async () 
   resetComposerForTest();
   stubDom();
   const reopened = await mountWithDraftServer("#/drafts", [message("m1")], [], { server, parts });
-  const drafts = await within(reopened.el).findByRole("listbox", { name: "Drafts" });
-  const row = await within(drafts).findByRole("option", { name: /Fwd:/ });
+  const drafts = await within(reopened.el).findByRole("list", { name: "Drafts" });
+  const row = (await within(drafts).findByRole("button", { name: /Fwd:/ })).parentElement!;
   await pressInShell(row, "the saved forward");
   const editor = await within(reopened.el).findByRole("region", { name: "New message" });
   const body = await within(editor).findByRole("textbox", { name: messages.write.text });

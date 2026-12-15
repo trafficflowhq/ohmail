@@ -20,8 +20,8 @@ const MAILBOXES = [
 ];
 
 const chipOf = (subject: string): string | null =>
-  screen.getByRole("option", { name: new RegExp(subject) }).querySelector(".oh-row-mailbox")?.textContent ??
-  null;
+  screen.getByRole("button", { name: new RegExp(subject) }).parentElement!.querySelector(".oh-row-mailbox")
+    ?.textContent ?? null;
 
 const letter = (id: string, mailboxId: string, threadId?: string) => ({
   ...msg({ id, threadId, from: "Ida Vogt", subject: threadId ?? id, date: at(10) }),

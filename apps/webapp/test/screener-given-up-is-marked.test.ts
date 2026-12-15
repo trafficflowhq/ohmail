@@ -14,9 +14,10 @@
  * `superseded` → case 2 red; matching a decide by its row id alone → case 1's re-minted row red.
  */
 import type { EngineMutation, ScreenerSenderDTO } from "@ohmail/wire";
+import { within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  MemoryMirrorStore, MutationRejectedError, OhmailEngine, OUTBOX_MAX_SERVER_FAILURES,
+  MemoryMirrorStore, MutationRejectedError, OhmailEngine, OUTBOX_ATTENTION_DELAY_MS, OUTBOX_MAX_SERVER_FAILURES,
 } from "@ohmail/client-engine";
 import { givenUpRowIds } from "@ohmail/app-logic/screener/screener-given-up";
 import {
@@ -163,6 +164,8 @@ class World {
   }
   decide(id: string): Response {
     this.decides += 1;
+    // Age the first request without running the automatic retry timers.
+    if (this.decides === 1) vi.setSystemTime(Date.now() + OUTBOX_ATTENTION_DELAY_MS + 1);
     if (this.refuse) {
       return new Response(JSON.stringify({ error: { code: "internal", message: "internal error" } }),
         { status: 500, headers: { "content-type": "application/json" } });
@@ -222,8 +225,12 @@ async function stripRows(c: HTMLElement): Promise<HTMLElement[]> {
     ...document.querySelectorAll<HTMLElement>("[role='dialog'] [role='listitem']"),
   ];
   if (rowsNow().length === 0) {
-    const show = [...c.querySelectorAll<HTMLButtonElement>("button")]
-      .find((b) => b.closest("[role='dialog']") === null && (b.textContent ?? "").trim() === messages.sync.unsavedShow);
+    const page = within(document.body);
+    const disclosure = () => within(c).queryByRole("button", { name: messages.sync.unsavedReview })
+      ?? page.queryByRole("menuitem", { name: new RegExp(messages.sync.unsavedReview) });
+    const more = page.queryByRole("button", { name: /more notices?/i });
+    if (!disclosure() && more) await act(async () => { more.click(); });
+    const show = disclosure();
     if (!show) return [];
     await act(async () => { show.click(); });
     await tick(0);

@@ -85,7 +85,7 @@ describe("the active letter outside Ohbox", () => {
     } });
     await mountThread([parked, msg("latest", 10)]);
 
-    await click(screen.getByRole("option", { name: /Q3 plan/ }), "the Parked row");
+    await click(screen.getByRole("button", { name: /Q[3] plan/ }).parentElement!, "the Parked row");
     expect(active(/Message 1 of 2 from Lena/)).toBeTruthy();
   }, 30_000);
 
@@ -111,7 +111,7 @@ describe("the active letter outside Ohbox", () => {
       msg("middle", 10, { from: middle, unread: false }),
       msg("latest", 20, { subject: "Re: Q3 plan", unread: false }),
     ]);
-    await click(within(screen.getByRole("listbox", { name: "History" })).getByRole("option", { name: /Re: Q3 plan/ }), "the History row");
+    await click(within(screen.getByRole("list", { name: "History" })).getByRole("button", { name: /Re: Q[3] plan/ }).parentElement!, "the History row");
     await click(screen.getByRole("button", { name: /Message 2 of 3 from Maple/ }), "the middle letter's square");
     expect(active(/Message 2 of 3 from Maple/)).toBeTruthy();
     const actions = within(screen.getByRole("toolbar", { name: "Actions" }));

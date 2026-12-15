@@ -135,21 +135,63 @@ function bodyText(text: string): string {
   );
 }
 
-/**
- * Separator-delimited addr-specs into `into`, filtered rather than trusted. Split on COMMA AND
- * SEMICOLON — the semicolon is load-bearing: the send path (`parseRecipients`) splits its To
- * text on `/[,;]/`, so an entry admitted whole (`a@x;b@y`, reachable as `%3B`) would count as
- * ONE recipient here and mail TWO there, hiding the second from `MAX_RECIPIENTS`. The same
- * separators on both sides keep "what was counted" and "what is mailed" the same list; RFC
- * 6068's quoted-local semicolon is a shape the send validator refuses anyway. An entry must
- * contain `@` and fit an address's length to join; everything else is dropped. What joins is
- * still only TEXT in an editable To field — the send path's validation decides deliverability.
- */
+/** Count the same entries the editable recipient field will send, including encoded separators. */
 function addAddresses(into: string[], list: string): void {
-  for (const part of list.split(/[,;]/)) {
-    const entry = oneLine(part);
+  for (const part of recipientParts(oneLine(list))) {
+    const entry = part.text.trim();
     if (!entry || !entry.includes("@") || entry.length > MAX_ADDRESS) continue;
     if (into.length >= MAX_RECIPIENTS) return;
     into.push(entry);
   }
+}
+
+/** Skip quoted separators and escaped quotes, stopping at a hard line boundary. */
+function closingQuote(raw: string, start: number): number {
+  for (let i = start + 1; i < raw.length; i++) {
+    const c = raw[i];
+    if (c === "\r" || c === "\n") break;
+    if (c === '"') return i;
+    if (c === "\\" && raw[i + 1] !== "\r" && raw[i + 1] !== "\n") i++;
+  }
+  return -1;
+}
+
+/** The last part, even when empty, is the text still being edited. */
+export function recipientParts(raw: string, paste = false): { text: string; open: boolean }[] {
+  const parts = [];
+  const bare = /[ \t]*[^\s<>,;"@]+@[^\s<>,;"@]+[ \t]*(?=[,;\r\n\t]|$)/y;
+  let start = 0;
+  let depth = 0;
+  let malformed = false;
+  let hasAddress = false;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i];
+    if (c === '"') {
+      const end = i === start || /\s/.test(raw[i - 1]!) ? closingQuote(raw, i) : -1;
+      if (end < 0) malformed = true;
+      else i = end;
+    } else if (c === "<") {
+      depth++;
+    } else if (c === ">") {
+      if (depth > 0) depth--;
+      else malformed = true;
+    } else if (c === "@") {
+      hasAddress = true;
+    } else if (c === "\r" || c === "\n" || c === "," || c === ";" || (paste && c === "\t")) {
+      // Keep an unfinished name together unless an address precedes the separator
+      // or the next part is a standalone address. Never clear the error on the first chip.
+      const open = malformed || depth > 0;
+      if (open && !hasAddress && c !== "\r" && c !== "\n") {
+        bare.lastIndex = i + 1;
+        if (!bare.test(raw)) continue;
+      }
+      parts.push({ text: raw.slice(start, i), open });
+      start = i + 1;
+      depth = 0;
+      malformed = false;
+      hasAddress = false;
+    }
+  }
+  parts.push({ text: raw.slice(start), open: malformed || depth > 0 });
+  return parts;
 }

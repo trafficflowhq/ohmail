@@ -249,7 +249,7 @@ describe("The desktop's native Settings panes", () => {
       },
     });
     const pane = within(await screen.findByRole("region", { name: en.settings.ai }));
-    await pane.findByText("120 of 150 this month");
+    await pane.findByText("120 of 150 left");
     expect(screen.getByRole("region", { name: en.settings.ai }).querySelector("progress")?.max).toBe(150);
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -264,7 +264,7 @@ describe("The desktop's native Settings panes", () => {
         });
       },
     });
-    expect(await screen.findByText("4,000 of 4,000 this month")).toBeTruthy();
+    expect(await screen.findByText("4,000 of 4,000 left")).toBeTruthy();
     expect(document.body.textContent).not.toContain("18,885");
   });
 
@@ -284,7 +284,10 @@ describe("The desktop's native Settings panes", () => {
       },
     });
     const pane = within(await screen.findByRole("region", { name: en.settings.storage }));
-    expect(pane.queryByRole("heading", { level: 2, name: en.settings.storageWhatCountsHead })).not.toBeNull();
+    const info = pane.getByRole("button", { name: en.settings.storageWhatCountsHead });
+    fireEvent.click(info);
+    expect(await screen.findByText(en.settings.storageInfoCounts)).toBeTruthy();
+    fireEvent.click(info);
     fireEvent.click(pane.getByRole("switch", { name: en.settings.storageMail }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   });

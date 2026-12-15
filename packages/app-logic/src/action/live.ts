@@ -9,10 +9,11 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import { atStamp, useDerivedVersion, useEngine, useEngineOrNull } from "../engine/context.js";
-import { useKeyBindings, type KeyBinding } from "../keys/index.js";
+import { useKeyBindings } from "../keys/index.js";
 import type { PlaceLiveArgs } from "../lists/place-live.js";
 import { useMailState } from "../mail-state/mail-state-binding.js";
 import { usePlaceListFeed, usePlaceListKeys, type PlaceListLiveOwn } from "../place-list/live.js";
+import { listMessageKey } from "../place-list/walk.js";
 import { useStableCallback } from "../press/stable-callback.js";
 import { usePresented, usePresentedMirror } from "../reading/presented-mirror.js";
 import type { ActionVisit, ListVisit } from "../reading/list-meeting.js";
@@ -230,42 +231,22 @@ function useActionKeys(
 ): void {
   const { answers, doneOffered, done, notAction, toOhbox } = verbs;
   const aimed = target();
-  const bindings: KeyBinding[] = [
-    {
-      chord: "n",
-      group: "message",
-      label: words.keyNotAction,
+  const verb = (chord: string, label: string, press: (m: EngineMessage) => void, disabled = false) =>
+    listMessageKey(aimed !== undefined, {
+      chord,
+      label,
       when: outsideText,
-      disabled: aimed === undefined || !answers,
+      disabled,
       run: () => {
         const m = target();
-        if (m) notAction(m);
+        if (m) press(m);
       },
-    },
-    {
-      chord: "o",
-      group: "message",
-      label: words.keyToOhbox,
-      when: outsideText,
-      disabled: aimed === undefined,
-      run: () => {
-        const m = target();
-        if (m) toOhbox(m);
-      },
-    },
-    {
-      chord: "shift+i",
-      group: "message",
-      label: words.keyDone,
-      when: outsideText,
-      disabled: aimed === undefined || !answers || !doneOffered(aimed),
-      run: () => {
-        const m = target();
-        if (m) done(m);
-      },
-    },
-  ];
-  useKeyBindings(bindings);
+    });
+  useKeyBindings([
+    verb("n", words.keyNotAction, notAction, !answers),
+    verb("o", words.keyToOhbox, toOhbox),
+    verb("shift+i", words.keyDone, done, !answers || (aimed !== undefined && !doneOffered(aimed))),
+  ]);
 }
 
 /**

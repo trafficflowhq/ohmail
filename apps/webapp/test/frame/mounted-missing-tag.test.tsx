@@ -13,7 +13,7 @@ it.each([1, 0])("replaces a missing tag with the Ohbox when the mirror holds %d 
   const rowsUnderTheTag: number[] = [];
   const observer = new MutationObserver(() => {
     if (window.location.hash === "#/tag/no-such-tag") {
-      rowsUnderTheTag.push(screen.queryAllByRole("option").length);
+      rowsUnderTheTag.push(screen.queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).length);
     }
   });
   observer.observe(document.body, { childList: true, subtree: true });
@@ -25,7 +25,7 @@ it.each([1, 0])("replaces a missing tag with the Ohbox when the mirror holds %d 
     expect(window.history.length).toBe(before);
     expect(page.getByRole("button", { name: /^Ohbox\b/, current: "page" })).toBeTruthy();
     expect(page.getAllByRole("region", { name: en.frame.landmark.list }).length).toBeGreaterThan(0);
-    expect(page.queryAllByRole("option")).toHaveLength(count);
+    expect(page.queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(count);
   } finally {
     observer.disconnect();
   }

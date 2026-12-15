@@ -136,7 +136,9 @@ describe("the workspace rows name real modules, and the desktop keeps them", () 
       "packages/api/routes/local",
       "packages/core/adapters/drizzle-repo",
       "packages/db/dialect/index",
+      "packages/db/index",
       "packages/db/mailbox-erasure",
+      "packages/organizer/html-words-backfill",
       "packages/organizer/sync",
     ]);
   });
@@ -150,6 +152,8 @@ describe("the workspace rows name real modules, and the desktop keeps them", () 
     );
     for (const real of [/^packages\/api\/(dist|src)\/routes\/health-markers\.(js|ts)$/,
       /^packages\/api\/(dist|src)\/routes\/events\.(js|ts)$/, /^packages\/db\/(dist|src)\/dialect\/pg\.(js|ts)$/,
+      /^packages\/db\/(dist|src)\/thread-anchors\.(js|ts)$/, /^packages\/db\/(dist|src)\/thread-merge\.(js|ts)$/,
+      /^packages\/organizer\/(dist|src)\/preview-backfill\.(js|ts)$/,
       // The blank repair runs on the desktop: its pass and its store read are the real modules there.
       /^packages\/organizer\/(dist|src)\/blank-repair\.(js|ts)$/, /^packages\/core\/(dist|src)\/adapters\/blank-rows\.(js|ts)$/,
       /^packages\/services\/(dist|src)\/folder-ops-service\.(js|ts)$/]) {
@@ -319,7 +323,9 @@ describe("the substitutes reach no Node builtin and open no socket", () => {
     // repair's two twins, fifteen since the desktop's streamed save (`attachment-file-route.ts`),
     // fourteen since the three workspace twins. The count moves with the table on purpose, so a row
     // that disappears is a red and not a silence.
-    expect(files).toHaveLength(21);
+    expect(files).toHaveLength(23);
+    expect(files).toContain(join(aliases.REPO, "packages/db/src/thread-local.ts"));
+    expect(files).toContain(join(aliases.REPO, "apps/sidecar/src/phone/store-passes.ts"));
     expect(files).toContain(join(aliases.REPO, "apps/sidecar/src/phone/folder-ops.ts"));
     for (const file of files) {
       expect(readFileSync(file, "utf8").length, basename(file)).toBeGreaterThan(200);

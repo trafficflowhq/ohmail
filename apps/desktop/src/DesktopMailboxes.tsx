@@ -1,9 +1,9 @@
 import { forgetStartList } from "./start-list.js";
 /**
- * WHICH MAILBOX THIS INSTALL IS OPENING — the facts, and the Settings pane that shows them.
+ * Desktop mailbox facts, local operations, and confirmations for the shared Settings pane.
  * Two surfaces, one read: the SYNC LINE's ladder starts with "can we see this account's
  * mailboxes at all?" and says nothing when it cannot, and SETTINGS → MAILBOXES is
- * host-supplied on every surface — this file IS the desktop's host node. Both are answered
+ * registered by the shared shell. Both are answered
  * by `GET /mailboxes`, served by BOTH doors from the database on this machine (standalone
  * from its own row, hosted from the mirror, under the account's own ids). THE PROBE MUST
  * REJECT, NOT RETURN `[]`: "we could not ask" and "there are none"
@@ -33,10 +33,8 @@ import {
   desktopFiler, deviceHoldings, filerKey, filerSentence, holdingsSpeak, isRemovedMailbox, readerStandDown,
   showInboundQuiet, type MailboxFacts,
 } from "@ohmail/app-logic/mail-state/mail-state";
-import { addressKey } from "@ohmail/app-logic/mail-state/address-key";
 import { holderIsLive, holderStopped, organizerSituation, standingOf } from "@trafficflow/core/reader-refusal";
-import { agoStamp, dayStamp, waterlineStamp } from "../../webapp/app/shell/format";
-import { activeFormatLocale, activeFormatZone } from "../../webapp/app/shell/locale";
+import { agoStamp, dayStamp } from "../../webapp/app/shell/format";
 import { storeRefusalsFigure } from "../../webapp/app/shell/store-refusals-figure";
 import { useEngineOrNull } from "@ohmail/app-logic/engine";
 import { useMailState } from "@ohmail/app-logic/mail-state/mail-state-binding";
@@ -54,6 +52,9 @@ import {
 } from "./sign-in-again-server.js";
 import { LocalWireError, localPlaintextOffer } from "./local-first-run.js";
 import { LOCAL_SERVER_CALL_DEADLINE_MS } from "./local-server-deadline.js";
+import type { MailboxOperations } from "@ohmail/app/mailboxes";
+import type { HostCapabilities } from "@ohmail/app/host";
+import { mailboxIdOfAnswer } from "@ohmail/app-logic/mailboxes/connect/subject";
 import { Consents } from "@ohmail/app/mailboxes/connect";
 import { senderNameOf } from "@ohmail/app-logic/mailboxes/connect/sender-name";
 import {
@@ -571,22 +572,6 @@ async function refusalOf(res: Response): Promise<{ code?: string; message: strin
   return { message: `the mail engine answered ${res.status}` };
 }
 
-/** A timestamp as something a person reads, or the em dash when there is none. */
-/**
- * A stamp in THE APP'S OWN LANGUAGE, not the browser's.
- *
- * `toLocaleString()` with no locale reads the BROWSER's, which is the defect `agoStamp` was
- * written to end — a German session rendered "Synchronisiert 1 minute ago", half a sentence in
- * each language. `activeFormatLocale()` is the choice the language row actually made, and the zone
- * comes from the same register for the same reason.
- */
-function when(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime())) return "—";
-  return at.toLocaleString(activeFormatLocale(), { timeZone: activeFormatZone() });
-}
-
 /**
  * THE DAY SOMETHING BECAME TRUE — a DATE, with no clock on it. "Organized by ohmail Cloud
  * since 31 Aug 2026" is a standing fact somebody reads once; a timestamp makes it an event
@@ -607,32 +592,6 @@ const day = dayStamp;
  * COPY IS THE CATALOGUE'S, not English literals — a German install used to read this pane in
  * English; the keys are the desktop's own, worded for its subset of states.
  */
-/**
- * ONE ROW PER ADDRESS — the desktop half of the rule `app/shell/address-key.ts` sets out.
- * Deliberately NOT an import of the browser pane's `groupByAddress`: that one is typed to
- * `MailboxDTO` and lives in a route component this app must not pull in; what must be shared
- * is the KEY, and it is. `shown` is the live row when there is one and the first otherwise;
- * `superseded` counts the rest. A group of only-disabled rows keeps a real row with its own
- * state — the case the whole fold must not swallow.
- */
-export function foldByAddress<T extends { id: string; address: string; status: string }>(
-  items: readonly T[],
-): { shown: T; superseded: number }[] {
-  const order: string[] = [];
-  const byKey = new Map<string, T[]>();
-  for (const m of items) {
-    const key = addressKey(m.address);
-    const bucket = byKey.get(key);
-    if (bucket) bucket.push(m);
-    else { byKey.set(key, [m]); order.push(key); }
-  }
-  return order.map((key) => {
-    const rows = byKey.get(key)!;
-    const live = rows.find((m) => m.status !== "disabled");
-    return { shown: live ?? rows[0]!, superseded: rows.length - 1 };
-  });
-}
-
 /**
  * The four answers `POST /local/organizer/takeover` can give, as the copy keys the pane owns.
  * A narrowing function, not a bare template on the wire value (`standDownToken`'s reason): an
@@ -698,7 +657,7 @@ const signInEnded = (id: string): void => {
  * confirmation states the extra consequence only when it is true.
  */
 export function DesktopMailboxes(
-  { door, host, flavor, server, openServer, onShellStatus, scope, goToSetup, removalDoor, filingsFor }: {
+  { door, host, flavor, server, capabilities, onShellStatus, scope, goToSetup, removalDoor, render }: {
     door?: string | null;
     /**
      * THE OTHER COMPUTER THIS INSTALL READS THROUGH, when it reads through one.
@@ -718,10 +677,9 @@ export function DesktopMailboxes(
     /** The mounted mailbox's scope: whose choice to read along this pane reads and keeps. */
     scope: string;
     removalDoor?: { readonly active: boolean; readonly version?: number };
-    openServer?: () => Promise<void>;
+    capabilities: Pick<HostCapabilities, "mailboxes" | "service">;
     goToSetup?(how: "add" | "again", mailbox?: string): void;
-    /** One mailbox's waiting filings, drawn as lines of that mailbox's own sheet. */
-    filingsFor?: (mailbox: MailboxFacts) => ReactNode;
+    render: MailboxOperations["render"];
   },
 ) {
   const t = useTranslations("mailboxes");
@@ -857,9 +815,6 @@ export function DesktopMailboxes(
     id = setInterval(read, REACH_POLL_MS);
     return () => { live = false; if (id !== undefined) clearInterval(id); };
   }, [door]);
-  /** Mailboxes whose resync this pane has queued — a press the engine has not been given yet.
-   *  The engine's own poll cycle never writes here. See {@link resync}. */
-  const [queued, setQueued] = useState<ReadonlySet<string>>(() => new Set());
   /** Mailboxes whose quiet-notice dismissal is in flight, so the button debounces (mail 0078). */
   const [dismissing, setDismissing] = useState<ReadonlySet<string>>(() => new Set());
   /**
@@ -1048,46 +1003,6 @@ export function DesktopMailboxes(
   const heading = t(title.key, title.params);
   const lapse = filerSentence("siblingLapse", filer);
 
-  /**
-   * ASK FOR A FRESH PASS OVER ONE MAILBOX. 202 — nothing is synced when this returns. The
-   * only mutation this pane makes on the hosted door (see the header); the same route the
-   * browser's "Sync now" calls, over the pipe, served on BOTH doors — the local engine's own
-   * table, or the write-through proxy. BOTH answers end the queued mark: a refusal, because a
-   * row left disabled is a control nobody can retry, and an acceptance — at that point the
-   * row's own state line says what the mailbox is doing; "Syncing" is a state, not a lock.
-   * Pressing again is safe: the engine honours a forced dial at most once per backoff base
-   * step (`forcedNotBefore`), so rationing here would be rationing in the wrong process.
-   */
-  const resync = (id: string): void => {
-    setProblem(null);
-    setQueued((q) => new Set(q).add(id));
-    void (async () => {
-      try {
-        const res = await bridgeFetch(`/mailboxes/${encodeURIComponent(id)}/resync`, {
-          method: "POST",
-        });
-        if (!res.ok) throw new Error(await reasonOf(res));
-        // The strip at the foot of the rail reads the same route on its own slower clock; without
-        // this the row and the strip disagree about one mailbox for up to thirty seconds.
-        refresh();
-        /* 202 is the whole answer this route gives, so the mark ends here. */
-        setQueued((q) => {
-          const next = new Set(q);
-          next.delete(id);
-          return next;
-        });
-      } catch (err) {
-        setProblem(err instanceof Error ? err.message : String(err));
-        setQueued((q) => {
-          const next = new Set(q);
-          next.delete(id);
-          return next;
-        });
-      }
-    })();
-  };
-
-  /** Save the name this standalone mailbox carries on outgoing mail. */
   const saveMailboxName = (m: MailboxFacts): void => {
     const next = senderNameOf(nameValue);
     if (nameBusy) return;
@@ -1327,7 +1242,7 @@ export function DesktopMailboxes(
    * IS THIS THE ONLY MAILBOX THIS COMPUTER STILL HOLDS — the condition the sign-out below
    * hangs on, stated in the confirmation as a sixth consequence. LIVE rows: a tombstone
    * (`disabled` with no reason) must not count, or a remove-and-re-add install permanently
-   * believes it has several; `foldByAddress` is a rendering question, not this one. A LEGACY
+   * believes it has several; grouping by address is a rendering question, not this one. A LEGACY
    * STAND-DOWN COUNTS: filtering on `status !== "disabled"` alone excluded the pre-role
    * stand-down shape (`disabled` WITH a reason), which `claimable` includes — removing the
    * one live mailbox announced "the only mailbox on this computer" with the other visibly a
@@ -1593,34 +1508,19 @@ export function DesktopMailboxes(
     !cloud && m.status !== "disabled" && m.organizerRole !== "reader"
     && Boolean(m.organizeConsentedAt);
 
-  /**
-   * THE SERVER BEHIND THIS DOOR IS NOT FETCHING THIS MAILBOX'S NEW MAIL: its own word on the row
-   * (`fetching`), which only a hosted door's rows carry: this computer's own engine answers null,
-   * and null and absent say nothing. Only where the row would otherwise read as healthy: a
-   * mailbox with trouble of its own keeps its own word. The values are the catalogue's, the time
-   * said as the strip says it.
-   */
-  const notCheckedOf = (m: MailboxFacts): { hasSince: string; since: string } | null => {
-    /* With an account-level status the note above the rows says it once, and a row keeps its last sync. */
-    if (m.service != null) return null;
-    if (m.fetching?.behind !== true || m.status !== "connected" || m.syncBlockedSince) return null;
-    const since = m.fetching.since ? waterlineStamp(m.fetching.since, new Date(now), activeFormatLocale()) : "";
-    return { hasSince: since === "" ? "no" : "yes", since };
-  };
-
-  const stateOf = (m: MailboxFacts): { said: string; when: string | null } => {
+  const stateOf = (m: MailboxFacts): { said: string; when: string | null; current?: boolean } => {
     const say = (said: string): { said: string; when: null } => ({ said, when: null });
     /* Read before the error arm: the LOCAL door derives `status: "error"` from the same
        connection state this pane's own poll reads (`discloseLocalSyncFailures`), and the poll's
        sentences are the more specific ones — the refusal's own words, the unreachable arm's
        since-clock. A row whose own read answered with a specific state keeps that sentence; a
-       worker-written or cloud-door error has no reach row here and keeps the code. */
+       worker-written or cloud-door error has no reach row here and uses the shared cause. */
     const r = reach.rows[m.id];
     /* THE COPY THIS COMPUTER COULD NOT STORE — the Cloud mirror's overlay, which is not a
        connection failure: the mailbox connects, the local store refused rows. Said with the count
        through the strip's own figure, before the generic code. */
     /* A `storage` row's sentence comes from ONE table (`storage-row-sentence.ts`): a count, this
-       computer's store refusing writes on the local door, or the generic code arm below. */
+       computer's store refusing writes on the local door, or the shared error sentence. */
     if (m.status === "error" && m.errorCode === "storage") {
       const which = storageRowSentence(paired ? "paired" : cloud ? "cloud" : "local", m.errorDetail,
         (m.storeRefusals?.count ?? 0) > 0);
@@ -1635,7 +1535,7 @@ export function DesktopMailboxes(
         && (r.signInRefused || r.plaintextRefused === true || r.credentialBlocked !== null
           || r.needsCredential || (!r.reachable && r.dialled));
       if (!specific) {
-        return say(t("desktopStateError", { code: m.errorCode ?? t("desktopUnknownCode") }));
+        return say("");
       }
     }
     if (m.status === "disabled") {
@@ -1760,7 +1660,7 @@ export function DesktopMailboxes(
        or has arrived, and below everything that is this mailbox's or this computer's own. The
        row's own line says it, with since when; a second "Not checked" beside it would say one
        fact twice, so the state says nothing. */
-    if (notCheckedOf(m)) return say("");
+    if (m.service == null && m.fetching?.behind && m.status === "connected") return say("");
     if (mailboxCheckedAt(m) === null) return say(t("desktopStateFirstOpen"));
     if (m.lastSyncAt === null) return say(t("status_connected"));
     if (m.initialImportCompletedAt === null) return say(t("desktopStateCatchingUp"));
@@ -1770,7 +1670,7 @@ export function DesktopMailboxes(
     if (searchIndex.state === "indexing") {
       return say(t("desktopStateIndexing", { percent: indexingPercent(searchIndex) }));
     }
-    return say(t("desktopStateUpToDate"));
+    return { ...say(t("desktopStateUpToDate")), current: true };
   };
 
   /**
@@ -1783,7 +1683,7 @@ export function DesktopMailboxes(
    * DESCRIPTION (`Gloss`), loudness tells them apart. The consequence is stated BEFORE the
    * press: both verbs open a well with one sentence and the confirm, verb withheld meanwhile.
    */
-  const organizerBlock = (m: MailboxFacts): ReactNode => {
+  const organizerControls = (m: MailboxFacts) => {
     /* WHAT THIS ROW IS, in the vocabulary the block renders. `released` is not merely
        "reader with no holder": a mailbox nobody has ever agreed to organize is a fresh
        connection whose next screen is the agreement — `claimable` keeps that rule. "HOLDER"
@@ -1885,7 +1785,16 @@ export function DesktopMailboxes(
     /* THE NAMED PLACE THE ANSWER ALWAYS IS. Reading along here silences the strip that repeats it,
        never this — "always readable in the mailbox's settings" is only a promise if the block a
        person comes here to read is labelled as the thing they came to read. */
-    return (
+    const action = open || releasing ? null
+      : role === "organizer"
+        ? m.releaseRequestedAt
+          ? cloud ? null : { label: t("organizeHere"), hint: t("organizeHereCountermandWhat"), press: () => setClaimFor(m.id) }
+          : { label: t("stopOrganizingHandBack"), hint: t("stopOrganizingHandBackWhat"), press: () => setReleaseFor(m.id) }
+        : takeoverStanding(m) ? null : {
+            label: role === "released" ? t("organizeHere") : t("organizeHereInstead"),
+            press: () => setClaimFor(m.id),
+          };
+    const details = (
       <div
         data-organizer=""
         data-role={role}
@@ -2025,63 +1934,6 @@ export function DesktopMailboxes(
             </Button>
           )
         ) : null}
-        {/* THE VERB, WITHHELD WHILE ITS OWN WELL IS OPEN — one place to answer, and no button
-            that re-asks a question already on screen.
-
-            THE TAKEOVER'S BUTTON IS ALWAYS OFFERED NOW, and the arithmetic that used to hide it
-            is gone with the rule it rested on. A press used to be refusable by the lease on the
-            holder's KIND, so the pane tracked whether a request had been made and whether it had
-            been blocked, to keep the retry reachable in the case where the answer said "come back
-            later". Kind no longer ranks: an explicit press outranks a claim that carries none,
-            and the holder stands down on its next pass. There is no blocked case to keep a
-            retry reachable for, so `reclaimed` gates the button and nothing else does. */}
-        {open || releasing ? null
-          : role === "organizer" ? (
-            /* ── THE COUNTERMAND, WHICH HAD NO DOOR ────────────────────────────────────────
-               While the row carries the request, the STOP verb is withheld — it would write the
-               very ask the chip says is being carried out — and until now nothing stood in its
-               place, so the engine's "stop, then organize here before the release lands" arm was
-               unreachable from the product. The takeover is what reaches it: the door admits an
-               organizer row with a pending release (it is `already_organizing` only when the
-               request is null) and stamps the authorization the engine's release arm compares
-               against, so the later press stands and nothing is recorded as released. */
-            /* LOCAL DOOR ONLY, as `reclaim` is: a hosted or paired door serves no takeover, and
-               the organizer its gloss says keeps organizing is not this computer there. */
-            m.releaseRequestedAt ? (cloud ? null : (
-              <SettingActs>
-                <Button kind="quiet" size="s" onPress={() => setClaimFor(m.id)}>{t("organizeHere")}</Button>
-                <Gloss placement="chip" text={t("organizeHereCountermandWhat")} />
-              </SettingActs>
-            )) : (
-              <SettingActs>
-                <Button kind="quiet" size="s" onPress={() => setReleaseFor(m.id)}>
-                  {t("stopOrganizingHandBack")}
-                </Button>
-                {/* WHAT FOLLOWS THE PRESS, for the person who has not made it: this computer
-                    goes on reading and stops filing — moves nothing, screens nothing, applies
-                    none of the rules — and NOTHING takes the mailbox over by itself; another
-                    install has to press Organize here. The verb hands the mailbox back, to be
-                    taken; it never promises a hand-over that happens. The confirm well under it
-                    says what stays where it is, which is the other half of the same decision. */}
-                <Gloss placement="chip" text={t("stopOrganizingHandBackWhat")} />
-              </SettingActs>
-            )
-          ) : takeoverStanding(m) ? null : (
-            <Button
-              size="s"
-              kind="quiet"
-              onPress={() => setClaimFor(m.id)}
-            >
-              {/* ── "INSTEAD" NEEDS SOMETHING TO BE INSTEAD OF ────────────────────────
-                  One key served both states and its words were written for the one with a
-                  holder, so a row nothing organizes offered an alternative to nobody — while
-                  its own sentence two lines up names the press as "Organize here". The
-                  catalogue and the button disagreed on one screen. The browser pane's only
-                  call site is its released row, so `organizeHere` keeps the plain wording it
-                  always should have had there and the takeover gets its own key. */}
-              {role === "released" ? t("organizeHere") : t("organizeHereInstead")}
-            </Button>
-          )}
         </SettingLine>
         {/* AND WHY A DECISION CANNOT BE MADE HERE, on the mailboxes where the answer is the
             sign-in rather than a version somebody can update. A password mailbox lets both
@@ -2216,15 +2068,29 @@ export function DesktopMailboxes(
         ) : null}
       </div>
     );
+    return { action, details };
   };
 
   /* A REMOVED mailbox's tombstone is still listed, and on this door its mail left with it: its
      block would be an address with no control and nothing behind it. The Cloud door lists the
      account's own disconnected mailboxes, whose copy stays on the server. */
   const listed = cloud ? facts : facts.filter((m) => !isRemovedMailbox(m));
+  const invalid: string[] = [];
+  const roster = listed.flatMap((shown) => {
+    const id = mailboxIdOfAnswer(shown.id);
+    if (id === null) {
+      invalid.push(shown.address);
+      return [];
+    }
+    const provider = "provider" in shown && typeof shown.provider === "string" ? shown.provider : "";
+    return [{ ...shown, id, provider, setAside: reach.rows[id]?.setAside ?? 0 }];
+  });
+  const local = capabilities.mailboxes === "here";
+  const setup = local && firstRunDoorFor(statusOf(door)) === "local";
   return (
     <>
-    <SettingsSheet title={heading}>
+    <h2 className="oh-vh">{heading}</h2>
+    {listed.length === 0 || (problem && !removing) ? <SettingsSheet>
       {listed.length === 0 ? (
         <p className="oh-text">
           {paired
@@ -2246,181 +2112,53 @@ export function DesktopMailboxes(
           </Button>
         </SettingActs>
       ) : null}
-      {/* ── ADD MAILBOX — ABOVE THE LIST, because it is about the list, not a row. The route
-          (`POST /local/mailboxes`) writes the row, proves its password against its own server
-          and starts a runtime; this is the only control that reaches it — without one the
-          capability is a claim with nothing behind it, the shape this pane already had once.
-          IT OPENS THE GUIDED FLOW rather than a form of its own: the flow already asks every
-          question (server and password with a real verdict, who organizes, consent, how far
-          back to screen); a second form would be a second write path into
-          `mailbox_credentials`. `#/first-run/add` is the intent — the walk is
-          1, 2, 3, 4, 7, 8, 9, no welcome and no AI question. THE STANDALONE DOOR ALONE:
-          hosted mailboxes are the ACCOUNT's, managed in the browser. */}
-      {firstRunDoorFor(statusOf(door)) === "local" ? (
-        <SettingLine
-          label={t("desktopAdd")}
-          description={t("desktopAddWhy")}
-        >
-          <Button kind="ink" onPress={() => goToSetup?.("add")}>
-              {t("desktopAddAction")}
-            </Button>
-        </SettingLine>
-      ) : null}
-
-      {/* Above the rows rather than inside one: both things that can fail here — a refused resync
-          and a refused browser — are about the pane, and a sentence that moves around as the
-          failure changes is harder to find than one that does not. */}
+      {/* Browser and device failures belong above the affected rows. */}
       {problem && !removing ? <RefusalLine alert>{problem}</RefusalLine> : null}
 
-    </SettingsSheet>
+    </SettingsSheet> : null}
 
-      {/* ── ONE ROW PER ADDRESS, folded with the SAME key the rail and the browser pane use.
-          A stood-down mailbox is taken back with the row's own "Organize from this machine"
-          (`reclaim`); connecting the address again mints a SECOND row (the partial unique
-          index permits it), leaving the dead row behind — and the door chooser refuses a
-          disabled mailbox, so naming reconnect as the remedy was circular (it cost a QA lane
-          an afternoon). Rendering `facts` raw put "Handed over to another install" beside "Up
-          to date" for one address, and the rail and this pane disagreed on one screen. Live
-          row wins; a group with no live row keeps its own row and its reason. `addressKey`,
-          not a local copy — a third fold rule would be the same divergence in new clothes. */}
-      {/* ONE CARD PER MAILBOX — the row, the quiet role line under it, the wells and the removal
-          panel — so the rule between mailboxes runs between cards. The settings grammar draws its
-          rules with sibling combinators (`.set-row + .set-row`), which cannot see past the sending
-          note and the organizer block that stand between one mailbox's row and the next; the
-          browser's pane wraps its rows in `.mbx-entry` for the same reason. */}
-      {foldByAddress(listed).map(({ shown, superseded }) => (
-        <section data-mailbox="" key={shown.id}>
-        <SettingsSheet>
-          <SettingLine
-            label={shown.address}
-            description={
-              /* ── THE ROLE, BESIDE WHEN IT LAST LOOKED ──────────────────────────────────
-                 With one mailbox the role was implicit; with several it is the fact that
-                 tells the rows apart — which of these this computer files, and which it only
-                 reads — so it belongs on every row, not only where it is bad news. ONLY THE
-                 ORGANIZING SENTENCE IS HERE: a reader's role, holder and since are one
-                 statement, made together in the banner under the row (`organizerBlock`) —
-                 printing "Reading only" here too would say it twice, once without the half
-                 that matters. The hosted door says neither: its rows mirror an account whose
-                 organizing is the service's. */
-              /* ── CONSENT IS THE CONDITION, NOT THE ROLE ────────────────────────────────────
-                 `organizerRole` rests `'organizer'` — the column's default, and the mapper coerces
-                 anything that is not literally `"reader"` to it — so the role alone says
-                 "Organized on this computer" about a mailbox that has been connected and never
-                 agreed to, while nothing is filed and `ohmail/*` does not exist. Reachable from
-                 this pane's own Add mailbox: connect, then cancel at the consent screen.
-                 `organizeConsentedAt` is the truth-condition and it is already on the facts. */
-              /* A MAILBOX THE SERVER IS NOT CHECKING leads with that and since when: "Last
-                 checked" read as news of the day before for 26 hours. */
-              organizesHere(shown) ? [
-                t("desktopLastChecked", { when: when(mailboxCheckedAt(shown)) }),
-                t("desktopRoleOrganizer"),
-              ].join(" · ") : notCheckedOf(shown) ? t("notChecked", notCheckedOf(shown)!)
-                : t("desktopLastChecked", { when: when(mailboxCheckedAt(shown)) })
-            }
-          >
-            {(() => {
-              const s = stateOf(shown);
-              /* Nothing to say and nothing set aside: no state cell, rather than an empty one. */
-              if (s.said === "" && !((reach.rows[shown.id]?.setAside ?? 0) > 0)) return undefined;
-              return (
-                <span className="oh-settingline-facts">
-                  {s.said === "" ? null : <span data-reach="" role="status">{s.said}</span>}
-                  {s.when ? <> <span role="note">{s.when}</span></> : null}
-                  {/* MESSAGES SET ASIDE ON THIS COMPUTER: a second line, a count and nothing else. */}
-                  {(reach.rows[shown.id]?.setAside ?? 0) > 0 ? (
-                    <span data-set-aside="" role="note">
-                      {t("desktopSetAside", { n: reach.rows[shown.id]!.setAside })}
-                    </span>
-                  ) : null}
-                </span>
-              );
-            })()}
-            {/* ── THE CLAIM IS NOT A ROW CONTROL ANY MORE — it was offered here on the OLD
-                 schema's stand-down (`status === "disabled" && disabledReason`). The role is
-                 its own column now and the backfill moved every stood-down row to
-                 `connected` + `organizer_role='reader'`, so this arm named a state nothing
-                 writes; and `organizeHere` REFUSES a `disabled` row (a tombstone — the button
-                 does not resurrect removed mailboxes). The control was offered on exactly the
-                 set the handler declines. It lives in the banner UNDER THIS ROW now (see
-                 `claimable`, `organizerBlock`). What stays here is Sync now, withheld on a
-                 disconnected mailbox: nothing is opening it, so a pass cannot be asked for. */}
-            {shown.status === "disabled" ? undefined : (
-                <>
-                  <Button
-                    kind="quiet" size="s"
-                    onPress={() => resync(shown.id)}
-                    disabled={queued.has(shown.id)}
-                  >
-                    {queued.has(shown.id) ? t("syncQueued") : t("syncNow")}
-                  </Button>
-                  {/* ── SIGN IN AGAIN, IN EVERY STATE — because a password is changed at the
-                      provider BEFORE this mailbox is refused, and a control that appeared only
-                      after the refusal would arrive a sync too late. Until it existed the only
-                      way back from a changed password was Remove and Add — which discards this
-                      machine's copy, an hour and a half of re-import on a large mailbox — since
-                      Add refuses a mailbox already connected and Run setup never asks for a
-                      password. THE STANDALONE DOOR ALONE: the hosted door's own PATCH is behind
-                      the account's second factor, which a desktop session cannot satisfy. */}
-                  {!cloud ? (
-                    <Button
-                      kind="quiet" size="s"
-                      onPress={() => {
-                        setProblem(null);
-                        setSignedIn(null);
-                        setNewPassword("");
-                        setServerAsk(null);
-                        setPlaintextAsk(null);
-                        setSigningIn(shown);
-                      }}
-                    >
-                      {t("signInAgainAction")}
-                    </Button>
-                  ) : null}
-                  {/* ── RUN SETUP AGAIN, ON THE ROW IT IS ABOUT — one row at the pane's foot
-                      was right for one mailbox and wrong for two: the flow writes a consent
-                      stamp and a screening window for a NAMED mailbox, and a control at the
-                      foot of a list of three names none of them. `?mailbox=<id>` says which,
-                      and `AppShell` resolves the run's subject from it. `#/first-run/again`,
-                      never the bare hash: a finished install derives to "nothing to do", so
-                      the RE-RUN INTENT must ride the route or the stage would open and close
-                      on the same render. THE STANDALONE DOOR ALONE — the only door this
-                      window gives the flow a host on (`local-first-run.ts`). */}
-                  {firstRunDoorFor(statusOf(door)) === "local" ? (
-                    <Button
-                      kind="quiet" size="s"
-                      onPress={() => goToSetup?.("again", shown.id)}
-                    >
-                      {t("setupAgainAction")}
-                    </Button>
-                  ) : null}
-                  {/* ── REMOVE — the door out, and this door had none. Ghost beside the
-                      resync, the row cluster's own ranking: Sync now is the ordinary verb and
-                      this is the one somebody should have to mean. NO KEYCAP — the registry
-                      is checked: the two other verbs here carry none, and a keycap on the
-                      destructive press that deletes a stored password would be the only
-                      shortcut on the surface. It opens a CONFIRMATION, never the removal: on
-                      the hosted door the destructive press sits behind the account's second
-                      factor; here there is none, so the statement of consequences IS the
-                      ceremony and it has to carry its weight. */}
-                  {!cloud ? (
-                    <Button
-                      size="s"
-                      kind="quiet"
-                      onPress={(event) => {
-                        removeOpener.current = event.currentTarget;
-                        setProblem(null);
-                        setRemoving(shown);
-                      }}
-                    >
-                      {t("remove")}
-                    </Button>
-                  ) : null}
-                </>
-              )}
-          </SettingLine>
-          {!cloud && !isRemovedMailbox(shown) ? (
-            naming?.id === shown.id ? (
+    {render({
+        invalid,
+        add: setup ? () => goToSetup?.("add") : undefined,
+        handoff: selfHosted && server ? {
+          label: t("desktopManageOnServer"),
+          description: t("desktopManageOnServerWhy", { host: server }),
+          action: t("desktopOpenServer", { host: server }),
+          failed: () => setProblem(t("desktopNoBrowserServer", { host: server })),
+        } : managedWeb ? {
+          label: t("desktopManageOnWeb"),
+          description: t("desktopManageOnWebWhy"),
+          action: t("desktopOpenWeb"),
+          failed: () => setProblem(t("desktopNoBrowser")),
+        } : undefined,
+        row: (shown) => {
+          const ownership = local || paired || shown.organizerRole === "reader" || shown.releaseRequestedAt;
+          const organizer = ownership ? organizerControls(shown) : null;
+          const delivery = sendingProblem(shown);
+          const state = stateOf(shown);
+          const specific = !(mailState.key === "importing" && roster.length === 1 && shown.initialImportCompletedAt === null) && !state.current && state.said !== "" && !shown.syncBlockedSince;
+          return {
+            onComputer: capabilities.service === "ownComputer",
+            ...(specific ? { reach: state } : {}),
+            ...(local ? {
+              signIn: () => {
+                setProblem(null);
+                setSignedIn(null);
+                setNewPassword("");
+                setServerAsk(null);
+                setPlaintextAsk(null);
+                setSigningIn(shown);
+              },
+              remove: (button: HTMLButtonElement) => {
+                removeOpener.current = button;
+                setProblem(null);
+                setRemoving(shown);
+              },
+            } : {}),
+            ...(setup ? { setup: () => goToSetup?.("again", shown.id) } : {}),
+            sender: local && !isRemovedMailbox(shown) ? {
+              edit: () => { setNaming(shown); setNameValue(shown.displayName ?? ""); setNameProblem(null); },
+              form: naming?.id === shown.id ? (
               <SettingsSheet title={t("editTitle", { address: shown.address })}>
                 <form onSubmit={(event) => { event.preventDefault(); saveMailboxName(shown); }}>
                   <Field
@@ -2447,54 +2185,15 @@ export function DesktopMailboxes(
                   </SettingActs>
                 </form>
               </SettingsSheet>
-            ) : (
-              <SettingLine
-                label={t("senderNameLabel")}
-                description={shown.displayName ?? t("senderNameUnset")}
-              >
-                <Button
-                  kind="quiet"
-                  size="s"
-                  onPress={() => { setNaming(shown); setNameValue(shown.displayName ?? ""); setNameProblem(null); }}
-                >
-                  {t("edit")}
-                </Button>
-              </SettingLine>
-            )
-          ) : null}
-          {/* ── SENDING, WHEN IT IS NOT SET UP ───────────────────────────────────────────────
-              Its own line rather than folded into the state value, because the state value is
-              about RECEIVING and this mailbox is receiving perfectly. `set-note-inline` is the
-              pane's quiet standing-fact line — not `join-error`, which is for something that just
-              failed here; this is a condition the mailbox has been carrying since it connected. */}
-          {sendingProblem(shown)
-            ? <p className="oh-text">{sendingProblem(shown)}</p>
-            : null}
-          {/* WHO IS NOT CHECKING IT, and that nothing is lost: the strip's sentence, for this
-              mailbox. ohmail Cloud or the server somebody runs; a paired computer's rows carry no
-              such word of a service, so that door says the row's line alone. */}
-          {notCheckedOf(shown) && (filer === "cloud" || filer === "server")
-            ? <p className="oh-text">{t(filerKey("notChecked", filer), notCheckedOf(shown)!)}</p>
-            : null}
-          {/* ── WHO ORGANIZES THIS ONE, UNDER THE ROW IT IS ABOUT ────────────────────────────
-              Per row, because the pane holds several and each can be held by somebody different.
-              On a row this machine organizes it is the release; on every other one it is the fact and
-              the way back — see `organizerBlock`. */}
-          {organizerBlock(shown)}
-          {/* ── THE FILINGS THAT WAIT, UNDER THIS ROW'S OTHER LINES ──────────────────────────
-              They used to stand below every row, in a sheet of their own, so a pane with four
-              mailboxes put one mailbox's wait after all four — the strip's link landed on a
-              heading that was not beside the row it named. The block draws its lines in the row's
-              own sheet now; it asks for nothing while nothing waits, and a press that cleared the
-              wait keeps the lines standing to say what the press did. */}
-          {filingsFor ? filingsFor(shown) : null}
-          {/* ══ THE PASSWORD THIS MAILBOX IS REFUSED WITH — one field, because the engine merges
-              the server, the port and the username from what it keeps; asking again would be
-              asking somebody to re-type what is already right. The server fields appear ONLY
-              for a mailbox an earlier version signed out with nothing kept and no provider fact
-              to place it (`serverAsk`), pre-filled. Under the row: a machine with two addresses
-              must never show a form with an ambiguous subject. */}
-        </SettingsSheet>
+              ) : null,
+            } : null,
+            delivery: delivery ? <SettingNote>{delivery}</SettingNote> : null,
+            organizer: ownership ? <>
+              {organizesHere(shown) ? <SettingNote>{t("desktopRoleOrganizer")}</SettingNote> : null}
+              {organizer?.details}
+            </> : undefined,
+            organize: organizer?.action ?? null,
+            confirmation: <>
           {signingIn?.id === shown.id ? (
             <SettingsSheet title={t("signInAgainTitle", { address: shown.address })}>
             <form
@@ -2668,18 +2367,6 @@ export function DesktopMailboxes(
               <p className="oh-text">{t("removeReconnect")}</p>
             </Dialog>
           ) : null}
-          {/* THE ANSWER TO A PRESS IS INSIDE `organizerBlock` NOW, under the banner whose verb
-              raised it. It used to stand here, three constructions away from the fact it was
-              about, and it carried a third arm for a takeover the lease would refuse — a state
-              that no longer exists. */}
-          {superseded > 0 ? <SettingNote>{t("superseded")}</SettingNote> : null}
-          {/* ── THE FORWARDING-DETECTION NOTICE (mail 0078), the browser pane's twin ─────────
-              `showInboundQuiet` (shared shell, one rule for both surfaces) gates it: a standing
-              quiet episode on a HEALTHY row, not dismissed since this episode's evidence. Its
-              own row rather than a longer description, because the description line is the sync
-              stamp and a notice folded into it would vanish with the next tick. Two keys —
-              "the last mail came {when}" is false for a mailbox that never received any, and
-              the pass stamps `createdAt` there, told apart by identity. */}
           {showInboundQuiet(shown, Date.now()) ? (
             <SettingLine
               label=""
@@ -2697,64 +2384,16 @@ export function DesktopMailboxes(
             </SettingLine>
           ) : null}
 
-        </section>
-      ))}
-
-      <SettingsSheet>
-
-      {/* THE HAND-OFF, ON THE HOSTED DOOR ONLY. See this file's header for why there is no edit
-          form to offer beside the resync above: the account asks for a fresh second factor before
-          it will store a mailbox password, and this install cannot assert one. The browser can,
-          and is already signed in. A standalone install edits its mailbox on this machine through
-          the door chooser and needs none of this. */}
-      {/* ── WHERE A MAILBOX IS ACTUALLY MANAGED, per door ─────────────────────────────────
-          The hosted door sends somebody to a browser, because the account asks for a fresh second
-          factor before it will store a mailbox password and this window cannot assert one.
-
-          THE PAIRED DOOR HAS NOWHERE TO SEND THEM, and saying so is the whole row. "Open
-          ohmail.app" here would be a door out to a service this install has no account with, over
-          a mailbox that lives on the person's own server — the wrong place twice. There is no
-          button because this window cannot open another computer's window; what it can do is name
-          the machine and the pane. */}
-      {/* NO `{machine}` IN THESE TWO SENTENCES, and the reason is a payload boundary rather than
-          a style choice: this pane is in the SERVED host client's import graph
-          (`desktop-messages.test.ts` proves it), and the machine's own word — "Mac" / "PC" /
-          "computer" — lives in `desktopDoor`, which is window-only. Reading it here would ship
-          that whole namespace to a phone loading the served client, or draw raw keys there. The
-          plain noun is the honest substitute; every other paired sentence in the WINDOW's own
-          panes still says "this Mac". */}
+            </>,
+          };
+        },
+      }, roster)}
+    <SettingsSheet>
       {paired ? (
         <SettingLine
           label={t("desktopManageOnHost", { host: host! })}
           description={t("desktopManageOnHostWhy", { host: host! })}
         />
-      ) : selfHosted && server ? (
-        <SettingLine
-          label={t("desktopManageOnServer")}
-          description={t("desktopManageOnServerWhy", { host: server! })}
-        >
-          <Button
-              onPress={() =>
-                void (openServer?.() ?? Promise.reject()).catch(() =>
-                  setProblem(t("desktopNoBrowserServer", { host: server! })))
-              }
-            >
-              {t("desktopOpenServer", { host: server! })}
-            </Button>
-        </SettingLine>
-      ) : managedWeb ? (
-        <SettingLine
-          label={t("desktopManageOnWeb")}
-          description={t("desktopManageOnWebWhy")}
-        >
-          <Button
-              onPress={() =>
-                void openWeb("mailboxes").catch(() => setProblem(t("desktopNoBrowser")))
-              }
-            >
-              {t("desktopOpenWeb")}
-            </Button>
-        </SettingLine>
       ) : null}
 
       {/* ── HOW MUCH OF THE ACCOUNT IS ON THIS COMPUTER — a fact, not an alarm. This was a

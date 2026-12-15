@@ -82,6 +82,7 @@ const SHELL_FRAMES: readonly string[] = [
   /* The consent row's call and the partition's derivation (frames of today's manifest, called by the ground). */
   "packages/app-logic/src/consent/consent-row.ts", "packages/app-logic/src/consent/partition.ts",
   /* Each place's seat, and the live hooks it and the ground call. */
+  "packages/app/src/action/Seat.tsx",
   "packages/app/src/address/Seat.tsx",
   "packages/app/src/ohbox/Seat.tsx",
   "packages/app/src/drafts/Seat.tsx",
@@ -93,6 +94,7 @@ const SHELL_FRAMES: readonly string[] = [
   "packages/app/src/tags/Seat.tsx",
   "packages/app/src/trash/Seat.tsx",
   "packages/app-logic/src/place-list/live.ts",
+  "packages/app-logic/src/action/live.ts",
   "packages/app-logic/src/address/live.ts",
   "packages/app-logic/src/folder/live.ts",
   "packages/app-logic/src/history/live.ts",

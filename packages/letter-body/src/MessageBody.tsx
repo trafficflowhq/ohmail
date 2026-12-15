@@ -45,7 +45,7 @@ import { ASK_ATTR, armAsks, askPage, linkWarningHref, LinkWarningPathContext, ty
 import { IDN_TLDS } from "./idn-tlds";
 import { CAPTION_KEY, type BlockNotice, type NoticeKind } from "./BlockNotice";
 import { treeWithin } from "@ohmail/client-engine/html-tree-budget";
-import { DEFERRED_SHEET_ATTR, DEFERRED_SRC_ATTR, DEFERRED_STYLE_ATTR, PARK_FLAT_ATTR, deferCss, proxiedImages } from "./proxied-images";
+import { DEFERRED_SHEET_ATTR, DEFERRED_SRC_ATTR, DEFERRED_STYLE_ATTR, PARK_FLAT_ATTR, deferCss, proxiedImages, type ResolveImage } from "./proxied-images";
 import { QUOTED_HISTORY_LIMITS, drawsNoWords, hiddenByOwnStyle, isForwardSubject, quotedDomTree, quotedHistoryVerdictOfHtml, withoutFiller, type QuotedDomNode, type QuotedHint, type QuotedVerdict } from "@ohmail/client-engine";
 import {
   letterBand, letterMediaAt, letterPaperOf, parseCssColor, type LetterBody, type LetterBreak, type LetterFrame, type LetterPaper, type Rgb,
@@ -54,6 +54,7 @@ import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-s
 import { useEngineOrNull } from "@ohmail/app-logic/engine";
 import { cachedMailPreview, mailDocCacheFor, type MailDocCache, type MailDocInputs } from "./mail-doc-cache";
 import { foldSanitized, type SanitizedFold } from "./quoted-fold";
+import { fitDarkPaint, releaseDarkPaint } from "./dark-paint";
 import { holdLetterFocusWatch } from "./letter-focus";
 
 /**
@@ -2550,8 +2551,39 @@ function sizeUnavailableImage(
   size: ReturnType<typeof imageSizeOf>,
   waitsFlat: boolean,
 ): void {
-  if (size && !img.style.aspectRatio) img.style.aspectRatio = `${size.width} / ${size.height}`;
+  if (size && !img.style.aspectRatio) {
+    img.setAttribute("data-ohmail-waitratio", "");
+    img.style.setProperty("--ohmail-parked-ratio", `${size.width} / ${size.height}`);
+  }
   if (waitsFlat && !size) img.setAttribute("data-ohmail-blockflat", "1");
+}
+
+// A loaded frame can outlive a consent change. Keep the waiting size to restore on revocation.
+const drawnPictures = new WeakMap<HTMLImageElement, { src: string; flat: boolean }>();
+
+function showPictures(doc: Document, assets: readonly BlockedAsset[], pictures?: ReadonlyMap<string, string>): void {
+  for (const img of doc.querySelectorAll<HTMLImageElement>("img[data-ohmail-remote]")) {
+    const asset = assets[Number(img.getAttribute("data-ohmail-remote"))];
+    if (!asset || asset.via !== "img" || asset.pixel) continue;
+    const src = pictures?.get(asset.url);
+    const previous = drawnPictures.get(img);
+    if (previous?.src === src) continue;
+    // The remote proxy also accepts vector pictures. Keep those confined to image sources.
+    if (src && (inlineImageAdmitted(src, NO_OWN_IMAGES) || /^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/.test(src))) {
+      const flat = previous?.flat ?? img.hasAttribute("data-ohmail-blockflat");
+      drawnPictures.set(img, { src, flat });
+      img.removeAttribute("data-ohmail-blocked");
+      img.removeAttribute("data-ohmail-blockflat");
+      img.removeAttribute(PARK_FLAT_ATTR);
+      img.removeAttribute(DEFERRED_SRC_ATTR);
+      img.setAttribute("src", src);
+    } else if (previous) {
+      drawnPictures.delete(img);
+      img.setAttribute("src", BLANK_GIF);
+      img.setAttribute("data-ohmail-blocked", "1");
+      if (previous.flat) img.setAttribute("data-ohmail-blockflat", "1");
+    }
+  }
 }
 
 function parkDeclaredRatio(img: HTMLImageElement, size: { width: number; height: number }): void {
@@ -2996,7 +3028,7 @@ export interface SanitizeOptions {
    * which is the ONLY way an image may ever load, because it is what keeps the sender from
    * seeing the reader's address.
    */
-  imageProxy?: ((url: string) => string) | null;
+  imageProxy?: (((url: string) => string) & { resolveImage?: ResolveImage }) | null;
   /**
    * The message's own embedded images: `contentId → URL`, from the part's own bytes
    * (`OhmailEngine.loadInlineImages`) — its object URL on a browser door, which the frame loads
@@ -3265,13 +3297,16 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
     };
   }
 
-  const seen = new Set<string>();
-  const record = (url: string, via: BlockedAsset["via"], pixel: boolean): void => {
+  const seen = new Map<string, number>();
+  const record = (url: string, via: BlockedAsset["via"], pixel: boolean): number => {
     const key = `${via}:${url}`;
     note(met.blocked, key);
-    if (seen.has(key)) return;
-    seen.add(key);
+    const previous = seen.get(key);
+    if (previous !== undefined) return previous;
+    const index = blocked.length;
+    seen.set(key, index);
     blocked.push({ url, host: hostOfUrl(url), via, pixel });
+    return index;
   };
   const recordSheet = (url: string): void => {
     if (!sheets.includes(url)) sheets.push(url);
@@ -3421,7 +3456,9 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
         }
       }
       if (REMOTE_URL.test(src)) {
-        record(src, "img", pixel);
+        // A folded letter keeps the full list's indices. No sender URL goes in the frame.
+        const index = record(src, "img", pixel);
+        if (!pixel) node.setAttribute("data-ohmail-remote", String(index));
         // A BEACON IS NEVER FETCHED, NOT EVEN AFTER CONSENT, NOT EVEN THROUGH THE PROXY: Found by driving a real
         // browser at a live newsletter with consent granted: the beacon went through the proxy alongside the
         // message's real images. That is not a leak of the READER — the proxy's url-only signature means their IP
@@ -3965,7 +4002,7 @@ a[data-ohmail-elsewhere]::after,a[data-ohmail-elsewhere]:is(:hover,:focus)::afte
   position:static;background:none;content:" (" attr(data-ohmail-host) ")";font-size:.82em;opacity:.7;white-space:nowrap}
 a[data-ohmail-inert]{text-decoration:line-through;opacity:.75}
 /* ── DARK VIEWING, GATED ON ONE ROOT ATTRIBUTE ─────────────────────────────────────────
-   The transform is a single filter on the body — invert lightness, then hue-rotate 180° so
+   The default transform is a single filter on the body — invert lightness, then hue-rotate 180° so
    colours land back near where they started rather than as their complements. White paper
    becomes dark, ink becomes light. It ships in EVERY document, dormant, and is switched by
    :root[data-ohmail-dark] alone: the component sets that attribute on the LIVE frame with
@@ -4005,6 +4042,13 @@ a[data-ohmail-inert]{text-decoration:line-through;opacity:.75}
    dark panel rather than flipping to a light one on the dark surface. */
 :root[data-ohmail-dark] img[data-ohmail-blocked],
 :root[data-ohmail-dark] img[data-ohmail-embedded]{filter:none}
+/* Large letters paint their dark colours directly, including the paper behind a scaled canvas. */
+:root[data-ohmail-dark][data-ohmail-flat] :is(body,img,[data-ohmail-bgimg]){filter:none}
+:root[data-ohmail-dark][data-ohmail-flat] a[data-ohmail-host]:not([data-ohmail-elsewhere]):is(:hover,:focus)::after{
+  background:#1b1b1b;color:#e4e4e4;-webkit-text-fill-color:currentColor}
+:root[data-ohmail-dark][data-ohmail-flat][data-ohmail-canvas-paper][data-ohmail-scaled]::before{content:none}
+:root[data-ohmail-dark][data-ohmail-flat] img:is([data-ohmail-blocked],[data-ohmail-embedded]){
+  background:#0d0c07;outline-color:#2d2a21}
 /* ── SCALE TO FIT, GATED ON THE SECOND ROOT ATTRIBUTE ──────────────────────────────────
    A fixed-width newsletter — 600 or 700 px of table, which is most of bulk mail — is wider
    than a reading column on a narrow window, and the browser's answer is a horizontal
@@ -4102,6 +4146,8 @@ a[data-ohmail-inert]{text-decoration:line-through;opacity:.75}
    Same rule, same reason, on the native path's \`.msg-pre-wrap\`/\`.msg-table-wrap\`. */
 :root[data-ohmail-reflow] pre{white-space:pre !important;overflow-x:auto !important;overflow-y:hidden !important;overscroll-behavior-x:contain;overflow-wrap:normal !important}
 /* The picture queue clears the waiting size when the bytes arrive or fail (proxied-images.ts). */
+/* The declared ratio applies only while the blank stands in for the real picture. */
+:root img[data-ohmail-waitratio]:is([data-ohmail-blocked],[data-ohmail-embedded]){aspect-ratio:var(--ohmail-parked-ratio)}
 :root img[data-ohmail-blockflat]{height:14px !important}
 :root img[data-ohmail-parkflat="1"]{height:0 !important}
 :root[data-ohmail-reader] img[data-ohmail-parkflat="1"]{height:${IMAGE_PLACEHOLDER_PX}px !important}
@@ -4111,7 +4157,7 @@ a[data-ohmail-inert]{text-decoration:line-through;opacity:.75}
 /**
  * Assemble the whole `srcdoc`. A pure string function on purpose: it is what the jsdom tests assert on, while the
  * live browser test asserts on what a real engine does with it. `dark` IS ONE ATTRIBUTE AND NOTHING ELSE: The dark
- * transform lives entirely in {@link FRAME_CSS}, gated on `:root[data-ohmail-dark]`. All this option does is stamp
+ * transform starts in {@link FRAME_CSS}, gated on `:root[data-ohmail-dark]`. All this option does is stamp
  * that attribute on the root element, so the light and dark documents are byte-identical apart from it — which is the
  * property that lets the live flip be a `toggleAttribute` on the frame's own `documentElement` rather than a rebuilt
  * srcdoc. `test/message-body.test.ts` pins that: strip the attribute from the dark output and it must equal the light
@@ -4153,7 +4199,11 @@ export function buildMailDocument(
   const reflowWidth = opts.fitDesign
     ? `:where(:root[data-ohmail-reflow] :not(table, table *)){max-width:100%}
        :where(:root:not([data-ohmail-reflow]) body){min-width:min-content}
-       :where(table){overflow-wrap:normal}`
+       :where(table){overflow-wrap:normal}
+       :where(:root[data-ohmail-reflow] :is(td,th):not([data-ohmail-datatable] *)){overflow-wrap:anywhere}
+       @media (max-width:640px){
+         :where(:root[data-ohmail-reflow] :is(td,th):not([data-ohmail-datatable] *) a){font-size:max(1em, ${NATIVE_FONT_SIZE})}
+       }`
     : `:root[data-ohmail-reflow] *{max-width:100% !important}
 :root[data-ohmail-reflow] :is(table,td,th,div,center){min-width:0 !important}
 :root[data-ohmail-reflow] table{table-layout:auto !important}
@@ -4579,7 +4629,7 @@ export interface MessageBodyProps {
    * url's origin and path are is what {@link proxyImgSource} writes into `img-src`, and a
    * function this file cannot read a source out of is treated as absent in every position.
    */
-  imageProxy?: ((url: string) => string) | null;
+  imageProxy?: (((url: string) => string) & { resolveImage?: ResolveImage }) | null;
   /** Called when the reader asks for images. Absent ⇒ no button. */
   onLoadRemote?: () => void;
   /**
@@ -4893,7 +4943,7 @@ export function MessageBody({
     if (!mounted || !sanitizerAvailable()) return { state: "unsupported" as const, historyAt: "unread" as QuotedVerdict };
     const cache = engine && messageId ? mailDocCacheFor<ReturnType<typeof sanitizeView>>(engine) : null;
     const inputs: MailDocInputs = {
-      messageId: messageId ?? "", html, proxied: proxy !== null, imgSource, cidImages, resolvedRemoteImages,
+      messageId: messageId ?? "", html, proxied: proxy !== null, imgSource, cidImages,
       loadPixels: loadTrackingPixels, hasText, darkWanted, forward: isForwardSubject(subject), envelope, askInPage, reader, fitDesign, settledCids, frameWidth: mediaWidth,
     };
     /* A DOCUMENT THAT CITES NO EMBEDDED PART reads the same whatever parts have settled, so it is kept once, under
@@ -4918,7 +4968,7 @@ export function MessageBody({
     let made: SanitizedMail;
     try {
       made = sanitizeMailHtml(html, {
-        imageProxy: proxy, cidImages, resolvedRemoteImages, loadPixels: loadTrackingPixels, history: true, subject, envelope, askInPage,
+        imageProxy: proxy, cidImages, loadPixels: loadTrackingPixels, history: true, subject, envelope, askInPage,
         frame: { width: mediaWidth }, reserveImages: reader, settledCids,
       });
     } catch {
@@ -5029,13 +5079,12 @@ export function MessageBody({
     // for the same reason `proxy` is — it is half of the document the frame gets — and it is
     // memoized on `imageProxy`, so it moves only when the proxy itself does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [html, proxy, imgSource, mounted, cidImages, resolvedRemoteImages, loadTrackingPixels, hasText, engine, messageId, subject, envelope, askInPage, mediaWidth, reader, fitDesign, settledCids]);
+  }, [html, proxy, imgSource, mounted, cidImages, loadTrackingPixels, hasText, engine, messageId, subject, envelope, askInPage, mediaWidth, reader, fitDesign, settledCids]);
 
   /**
    * FLIP THE DARK TRANSFORM ON THE LIVE DOCUMENT — never by rebuilding the srcdoc. The transform is gated on
-   * `:root[data-ohmail-dark]` in the frame's own sheet, so switching it on or off is one attribute write on the
-   * frame's `documentElement`. A rebuild would re-parse the sender's html and force a fresh measurement pass; this
-   * does neither, so a theme change (or the reader's per-message override) is instant and motionless. The effect
+   * `:root[data-ohmail-dark]` in the frame's own sheet, with direct colour changes for an oversized WebKitGTK
+   * layer. Both paths keep the same document and reading position. The effect
    * itself sits below `frameKey`: it writes only once the frame's own document has loaded.
    */
 
@@ -5114,6 +5163,8 @@ export function MessageBody({
     const frame = frameRef.current;
     const doc = frame?.contentDocument;
     if (!frame || !doc?.documentElement || dragFrame.current) return;
+    // Keep the carried height until the empty document gives way to the mail and its header.
+    if (frame.style.height && !doc.head?.firstElementChild) return;
     const root = doc.documentElement;
     const reader = root.hasAttribute("data-ohmail-reader");
     const frameStyle = reader || frame.closest(".oh-message[data-unread]") ? getComputedStyle(frame) : null;
@@ -5203,6 +5254,7 @@ export function MessageBody({
     for (let i = 0; i < scrollers.length; i++) {
       if (scrollers[i]!.scrollTop !== tops[i]) scrollProgrammatically(scrollers[i]!, tops[i]!);
     }
+    fitDarkPaint(doc, scrollAncestors);
     lastMeasure.current = measureInputs(frame, doc);
     /* Layout is clean after the read above, so these cost nothing more. */
     const shell = shellRef.current;
@@ -5341,6 +5393,14 @@ export function MessageBody({
   /** What the frame on screen was built from: the cut document's lists while folded. */
   const shown = mail?.state === "ok" ? (frameFolded ? frameFold : mail) : null;
   const frameKey = shownKey;
+  // The pipe delivers bytes after load, sometimes before. Keep them out of the cached
+  // document and update every occurrence in the current frame, including repeated logos.
+  const pictures = remoteLoaded ? resolvedRemoteImages : undefined;
+  useLayoutEffect(() => {
+    if (mail?.state !== "ok" || frameKey === null || loadedKey !== frameKey) return;
+    const doc = frameRef.current?.contentDocument;
+    if (doc) showPictures(doc, mail.blocked, pictures);
+  }, [mail, pictures, frameKey, loadedKey]);
   useLayoutEffect(() => {
     // The height is already written when this commit adds the frame's end marker.
     if (!framelessView && frameKey !== null && loadedKey === frameKey) {
@@ -5354,9 +5414,26 @@ export function MessageBody({
   /* The dark flip (see `dark` above), once this frame's own document has loaded: before that the
      element holds the browser's empty first document, and touching it costs a read per new frame
      for a document about to be replaced, which carries the value it was built with anyway. */
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (frameKey === null || loadedKey !== frameKey) return;
-    frameRef.current?.contentDocument?.documentElement?.toggleAttribute("data-ohmail-dark", dark);
+    const doc = frameRef.current?.contentDocument;
+    if (!doc) return;
+    doc.documentElement.toggleAttribute("data-ohmail-dark", dark);
+    fitDarkPaint(doc, scrollAncestors);
+    if (!dark || !document.documentElement.hasAttribute("data-webkit-gtk")) return;
+    if (!window.matchMedia) return () => releaseDarkPaint(doc);
+    // Moving between monitors may change the buffer scale without resizing the column.
+    let scale: MediaQueryList;
+    const watch = () => {
+      scale = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+      scale.addEventListener("change", changed, { once: true });
+    };
+    const changed = () => { fitDarkPaint(doc, scrollAncestors); watch(); };
+    watch();
+    return () => {
+      scale.removeEventListener("change", changed);
+      releaseDarkPaint(doc);
+    };
   }, [dark, loadedKey, frameKey]);
   useEffect(() => {
     // THE FRAME ON SCREEN MUST BE THE ONE THIS MAIL LOADED. A fresh element's document is the
@@ -5841,13 +5918,14 @@ export function MessageBody({
               const releaseWrite = frame && askInPage ? armWrite(frame) : undefined;
               disarm.current = () => { releaseAsks(); releaseWrite?.(); };
               flushRenderedLinks();
+              if (pictures && frame?.contentDocument) showPictures(frame.contentDocument, mail.blocked, pictures);
               setLoadedKey(shownKey);
               measure();
               const doc = frameRef.current?.contentDocument;
               setFailedPictures(null);
               proxiedImages.admit(doc, (failed) => {
                 if (frameRef.current?.contentDocument === doc) setFailedPictures(failed ? doc ?? null : null);
-              });
+              }, proxy?.resolveImage);
             }}
           />
         </div>

@@ -2,7 +2,7 @@
  * A MIRROR OF HAND-MADE LETTERS behind an engine that answers the reader and its press seam, recording every
  * mutation and body ask. No test library: the states page draws the reader over it in a browser too.
  */
-import type { EngineMessage, EngineMutation } from "@ohmail/wire";
+import type { EngineMessage, EngineMutation, TagEntity } from "@ohmail/wire";
 import type { EntityReader, OhmailEngine } from "@ohmail/client-engine";
 import { COMPOSER_AT_REST } from "../../support/fake-host.js";
 
@@ -59,6 +59,8 @@ export interface FakeMail {
   readonly told: { readonly cutlines: unknown[]; readonly sentFolders: unknown[] };
   /** Change a letter, as a drain would. */
   readonly patch: (id: string, over: Partial<EngineMessage>) => void;
+  /** A tag arrives or is deleted on another device. */
+  readonly syncTag: (id: string, tag: TagEntity | null) => void;
   readonly putBody: (id: string, body: unknown) => void;
   /** A letter arrives, as a page of the mirror would bring it. */
   readonly add: (m: EngineMessage) => void;
@@ -201,6 +203,11 @@ export function fakeMail(
     patch: (id, over) => {
       const m = rows.get(`message:${id}`) as EngineMessage;
       rows.set(`message:${id}`, { ...m, ...over });
+      tell();
+    },
+    syncTag: (id, tag) => {
+      if (tag === null) rows.delete(`tag:${id}`);
+      else rows.set(`tag:${id}`, tag);
       tell();
     },
     putBody: (id, body) => {

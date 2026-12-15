@@ -33,7 +33,7 @@ export function LanguageSwitch({ language }: { language: HostLanguage | None | n
         options={LOCALES.map((locale) => ({
           value: locale,
           label: locale.toUpperCase(),
-          ariaLabel: nameOf(locale),
+          ariaLabel: `${locale.toUpperCase()} · ${nameOf(locale)}`,
           title: nameOf(locale),
         }))}
       />

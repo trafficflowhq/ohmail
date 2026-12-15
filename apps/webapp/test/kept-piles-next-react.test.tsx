@@ -103,7 +103,7 @@ describe("News and Receipts under Next's own React", () => {
     await go("#/receipts");
     expect(oldNews.isConnected).toBe(false);
     expect(stream("News")).toBeNull();
-    expect(region("Receipts")?.querySelector('[role="option"]')?.textContent).toContain("A receipt");
+    expect(region("Receipts")?.querySelector('.oh-row[data-listing]')?.textContent).toContain("A receipt");
 
     await act(async () => {
       mail.patch("news", { subject: "Updated news" });

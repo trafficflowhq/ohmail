@@ -183,7 +183,7 @@ export async function key(k: string, init: KeyboardEventInit = {}): Promise<void
 
 /** A row of the Ohbox's list by its letter. */
 export const rowEl = (id: string): HTMLElement => {
-  const el = host().querySelector<HTMLElement>(`[role=option][data-id="${id}"]`);
+  const el = host().querySelector<HTMLElement>(`.oh-row[data-id="${id}"]`);
   if (!el) throw new Error(`no row for ${id}`);
   return el;
 };
@@ -222,7 +222,7 @@ export async function wait(ms: number, step = 250): Promise<void> {
 
 /** The ids of the rows a group's listbox holds ("New", "Earlier", "Resurfaced"). */
 export const idsInGroup = (label: string): string[] => {
-  const box = host().querySelector(`[role="listbox"][aria-label="${label}"]`);
+  const box = host().querySelector(`[role=list][aria-label="${label}"]`);
   if (!box) return [];
-  return [...box.querySelectorAll<HTMLElement>("[role=option][data-id]")].map((r) => r.dataset.id!);
+  return [...box.querySelectorAll<HTMLElement>(".oh-row[data-id]")].map((r) => r.dataset.id!);
 };

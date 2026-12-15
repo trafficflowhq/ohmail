@@ -261,10 +261,6 @@ describe("the account service status applies to every mailbox row", () => {
 });
 
 describe("an opened row says its state with its exact time", () => {
-  const exact = (iso: string): string =>
-    new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(
-      new Date(iso),
-    );
   const count = (text: string, part: string): number => text.split(part).length - 1;
   const lines = (): string => document.querySelector(".mbx-row-lines")?.textContent ?? "";
 
@@ -290,7 +286,7 @@ describe("an opened row says its state with its exact time", () => {
     const pane = fakePane({ list: [ok([failing])], allowance: [ALLOWED] });
     drawPane(pane.wire, { opened: "mbx-a" });
     await settle();
-    const since = say(M.errSince, { when: exact("2026-11-16T07:00:00.000Z") });
+    const since = say(M.errSince, { when: "07:00" });
     const status = document.querySelector(".mbx-status")!;
     expect(status.textContent).toContain(M.status_auth);
     expect(status.textContent).toContain(`${since} · ${say(M.errAttempts, { count: "3" })}`);

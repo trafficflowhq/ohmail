@@ -131,7 +131,8 @@ async function smoke(webapp) {
     const doc = await page.goto(`${origin}/demo#/ohbox`, { waitUntil: "load" });
     if (!doc || doc.status() >= 400) failures.push(`/demo answered ${doc?.status() ?? "nothing"}`);
     const inbox = page.locator("section.fr-list .ob-list");
-    const firstLetter = inbox.getByRole("option").first();
+    // A row is a list item whose open control is the button the row's own lines name.
+    const firstLetter = inbox.locator(".oh-row[data-listing] > .oh-row-open").first();
     await firstLetter.waitFor();
     await firstLetter.click();
     await page.getByRole("region", { name: "Open message", exact: true }).getByRole("heading").first().waitFor();
@@ -143,10 +144,10 @@ async function smoke(webapp) {
       await page.evaluate((id) => { window.location.hash = `#/${id}`; }, path);
       const list = page.locator("section.fr-list");
       await list.getByRole("heading", { name: title, exact: true }).waitFor();
-      const first = list.locator('[role="option"][data-id]').first();
+      const first = list.locator(".oh-row[data-listing][data-id]").first();
       const letter = await first.getAttribute("data-id");
       if (!letter) throw new Error(`${title} has no first message`);
-      await first.click();
+      await first.locator(":scope > .oh-row-open").click();
       await page.waitForURL((url) => url.hash === `#/${path}/m/${letter}`);
       if (await page.locator(".view-fail:visible").count()) note({ kind: "failcard", text: title });
     }

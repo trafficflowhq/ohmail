@@ -17,7 +17,7 @@ import { readingColumn, seatedList } from "./ohbox/_finders";
 
 const VIEW_PX = 600;
 const SCROLLER = ".pl-scroll";
-const ROW = '[role="option"][data-id]';
+const ROW = '.oh-row[data-id]';
 const slotOf = (id: string): number => 0xffffffff - parseInt(id.slice(-12), 16);
 /** Uneven, and the message's own: a row keeps its height when an arrival moves it a slot down. */
 const rowPx = (id: string): number => 60 + ((Math.abs(slotOf(id)) * 7) % 4) * 10;

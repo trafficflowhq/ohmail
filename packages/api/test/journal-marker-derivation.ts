@@ -175,6 +175,9 @@ export function parseJournalObjects(
         if (col && !new RegExp(`^"${id}"\\s+CHECK`, "i").test(line)) addColumn(entry.tag, table, col[1]!);
         const con = line.match(new RegExp(`CONSTRAINT "(${id})"\\s+CHECK`, "i"));
         if (con) checks.add(con[1]!);
+        // A named primary key creates an index of the same name.
+        const pk = line.match(new RegExp(`CONSTRAINT "(${id})"\\s+PRIMARY KEY`, "i"));
+        if (pk) indexes.add(pk[1]!);
       }
     }
 
@@ -410,6 +413,7 @@ export function pinsByMigration(
       `ALTER INDEX (?:IF EXISTS )?"${esc(name)}" SET \\(\\s*${esc(param[1]!)}\\s*=\\s*'?${esc(param[2]!)}'?\\s*\\)`, "i"));
     pin(`index ${name}`, [
       ...creators(new RegExp(`CREATE (?:UNIQUE )?INDEX (?:CONCURRENTLY )?(?:IF NOT EXISTS )?"${esc(name)}"`, "i")),
+      ...creators(new RegExp(`CONSTRAINT "${esc(name)}"\\s+PRIMARY KEY`, "i")),
       ...setters,
     ]);
   }

@@ -197,7 +197,7 @@ async function confirmNote(locale: Locale, fromComputer: boolean): Promise<strin
   ]);
   const el = await mount(locale, "#/screener", h(EgressFrame, { engine, fromComputer }));
   const copy = CATALOGUES[locale].screener;
-  const sender = within(el).getByRole("option");
+  const sender = within(within(el).getByRole("listitem")).getByRole("button", { name: /:/ });
   await act(async () => { sender.click(); });
   await tick(0);
   const actions = within(el).getByRole("toolbar", { name: copy.place.panel });

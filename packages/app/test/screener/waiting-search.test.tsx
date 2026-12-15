@@ -19,7 +19,7 @@ const queue = { waiting, waitingCount: waiting.length, suggestedCount: 2, spamAl
 it.each(["Zürich", "zurich"])("finds a waiting sender with the search term %s", (term) => {
   mountPlace(modelOf({ flushes: 0 }, queue), { lang: "de" });
   fireEvent.change(screen.getByRole("textbox"), { target: { value: term } });
-  expect(screen.getByRole("option").textContent).toContain("Zürich Club");
+  expect(screen.getByRole("listitem").textContent).toContain("Zürich Club");
 });
 
 it("counts only the suggestions the filtered Apply button will file", () => {
@@ -60,9 +60,13 @@ it("filters pending decisions and failed checks as well as waiting senders", () 
   mountPlace(modelOf({ flushes: 0 }, { ...queue, decided: decided as never, failedAtGate: [failed] }));
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "Kiln" } });
   const list = within(screen.getByRole("region", { name: "Messages" }));
-  expect(list.getAllByRole("option").map((row) => row.textContent)).toEqual([
-    expect.stringContaining("Ben Kiln"),
-  ]);
+  expect(
+    list
+      .getAllByRole("button")
+      .filter((button) => button.matches(".oh-row-open"))
+      .map((button) => button.parentElement!)
+      .map((row) => row.textContent),
+  ).toEqual([expect.stringContaining("Ben Kiln")]);
 });
 
 it("counts the matches in the group heading and keeps the section total", () => {
@@ -75,7 +79,7 @@ it("counts the matches in the group heading and keeps the section total", () => 
 function chooseNews() {
   fireEvent.click(screen.getByRole("button", { name: /All [23]/ }));
   fireEvent.click(screen.getByRole("menuitemradio", { name: /News/ }));
-  expect(screen.getByRole("option").textContent).toContain("Zürich Club");
+  expect(screen.getByRole("listitem").textContent).toContain("Zürich Club");
 }
 
 it.each(["", "letter"])(
@@ -86,6 +90,7 @@ it.each(["", "letter"])(
     fireEvent.change(screen.getByRole("textbox"), { target: { value: term } });
     chooseNews();
     const apply = screen.getByRole("button", { name: /Apply \d/ });
+    expect(apply.getAttribute("aria-keyshortcuts")).toBe("a");
     fireEvent.click(apply);
     expect([...applyAll.mock.calls[0]?.[1].values()].flatMap((row) => row.ids)).toEqual(["club-1"]);
     expect(apply.textContent).toContain("Apply 1");
@@ -127,7 +132,7 @@ it.each([
 ] as const)("names a pending decision in the %s heading", (lang, heading) => {
   const decided = [{ sender: sender("zed", "Zed Oak"), decision: { holder: "Mac" } }];
   mountPlace(modelOf({ flushes: 0 }, { ...queue, decided: decided as never }), { lang });
-  fireEvent.click(screen.getByRole("option", { name: /^Zed Oak/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Zed Oak/ }));
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "Zed" } });
   expect(screen.getByRole("heading", { name: new RegExp(heading) })).toBeTruthy();
 });

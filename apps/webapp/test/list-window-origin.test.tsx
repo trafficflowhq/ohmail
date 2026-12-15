@@ -33,9 +33,9 @@ const rowPx = (i: number): number => grown.get(i) ?? (even ? ESTIMATED_ROW_PX : 
 function heightOf(el: Element): number {
   if (!(el instanceof HTMLElement)) return 0;
   if (el.classList.contains("chrome")) return chromePx;
-  if (el.classList.contains("grouplabel")) return ESTIMATED_ROW_PX;
+  if (el.matches(".grouplabel, .ob-heading")) return ESTIMATED_ROW_PX;
   if (el.dataset.index !== undefined) return rowPx(Number(el.dataset.index));
-  if (el.classList.contains("row")) return ESTIMATED_ROW_PX;
+  if (el.matches(".row, .oh-row")) return ESTIMATED_ROW_PX;
   if (el.style.height) return parseFloat(el.style.height);
   return [...el.children].reduce((n, c) => n + heightOf(c), 0);
 }
@@ -60,12 +60,12 @@ function installLayout(): void {
   const rect = Element.prototype.getBoundingClientRect;
   stub(HTMLElement.prototype, "offsetHeight", { get(this: HTMLElement) { return heightOf(this); } });
   stub(Element.prototype, "clientHeight", {
-    get(this: Element) { return this.classList.contains("scroller") ? VIEW_PX : 0; },
+    get(this: Element) { return this.matches(".scroller, .ob-scroll") ? VIEW_PX : 0; },
   });
   stub(Element.prototype, "scrollTop", {
     get(this: Element) { return scrollTop.get!.call(this) as number; },
     set(this: Element, v: number) {
-      const max = this.classList.contains("scroller")
+      const max = this.matches(".scroller, .ob-scroll")
         ? Math.max(0, [...this.children].reduce((n, c) => n + heightOf(c), 0) - VIEW_PX)
         : Number.POSITIVE_INFINITY;
       scrollTop.set!.call(this, Math.max(0, Math.min(max, v)));

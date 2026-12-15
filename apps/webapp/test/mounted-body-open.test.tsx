@@ -262,7 +262,7 @@ describe("StreamCard — the clamp tells the truth about what it is clamping", (
     expect(card().queryByRole("alert")).toBeNull();
 
     const list = within(page.getByRole("region", { name: "News" }));
-    const option = list.getByRole("option", { name: /Subject r1$/ });
+    const option = list.getByRole("button", { name: /Subject r1$/ });
     await act(async () => { option.focus(); fireEvent.keyDown(option, { key: "Enter" }); });
     expect(card().getByRole("button", { name: "Collapse", expanded: true })).toBeTruthy();
   });

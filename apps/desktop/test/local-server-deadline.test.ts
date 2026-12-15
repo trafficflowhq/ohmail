@@ -7,6 +7,7 @@ import { readEngineAsOneText } from "../../../test/support/engine-unit.js";
 
 import { BRIDGE_DEADLINE_MS, bridgeFetch } from "../src/bridge-fetch.js";
 import { LOCAL_SERVER_CALL_DEADLINE_MS } from "../src/local-server-deadline.js";
+import { cloudSuggestWire } from "../src/cloud-suggest.js";
 import { PROBE_PATH } from "../src/local-first-run.js";
 
 /**
@@ -207,8 +208,9 @@ function bridgeCalls(files: { file: string; code: string }[]): Call[] {
   }
   const out: Call[] = [];
   for (const { file, sf } of trees) {
+    const transport = file === suggestSource ? "request" : "bridgeFetch";
     walk(sf, (n) => {
-      if (!ts.isCallExpression(n) || !ts.isIdentifier(n.expression) || n.expression.text !== "bridgeFetch") return;
+      if (!ts.isCallExpression(n) || !ts.isIdentifier(n.expression) || n.expression.text !== transport) return;
       const [target, init] = n.arguments;
       let path = target ? pathOf(target, names) : null;
       if (path === null && target && ts.isCallExpression(target) && ts.isIdentifier(target.expression)) {
@@ -238,9 +240,10 @@ const reaches = (r: Route, c: Call): boolean => c.method === r.method && c.path 
   && segments(r.pattern).every((s, i) => s === segments(c.path!)[i] || s.startsWith(":") || segments(c.path!)[i]!.startsWith(":"));
 
 /** The bridge calls whose target a reading cannot know, each with what it reaches instead. */
+const suggestSource = "packages/app-logic/src/screener/suggest-wire.ts";
 const UNRESOLVED: Readonly<Record<string, string>> = {
   "bridge-fetch.ts fetch": "readDesktopCalendarSettings calls only the adapter's GET /calendar/settings, pinned below",
-  "cloud-suggest.ts ask": "the Cloud suggest door's helper: its two callers name the Screener page and the suggest buy, neither a probe",
+  [`${suggestSource} ask`]: "the shared suggestion transport reads the list and account access and requests suggestions, checked below",
   "main.tsx post": "the network-return relay's poster: it posts the one retry path (`network-return.ts`), which re-dials and probes nothing",
   "DesktopGate.tsx liveBodyBridge": "Load it now's bridge door: liveBodyVia hands it GET /messages/:id/live-body alone, a hosted read that probes no /local route",
 };
@@ -272,6 +275,10 @@ describe("the census — every bridge call to a route that probes rides the loca
   const files = [
     ...sources(DESKTOP_SRC),
     {
+      file: suggestSource,
+      code: readFileSync(new URL("../../../packages/app-logic/src/screener/suggest-wire.ts", import.meta.url), "utf8"),
+    },
+    {
       file: "packages/app-logic/src/consent/consent-wire.ts",
       code: readFileSync(new URL("../../../packages/app-logic/src/consent/consent-wire.ts", import.meta.url), "utf8"),
     },
@@ -281,6 +288,27 @@ describe("the census — every bridge call to a route that probes rides the loca
     },
   ];
   const calls = bridgeCalls(files);
+
+  it("the shared suggestion calls keep the ordinary bridge deadline and never reach a probe", async () => {
+    vi.useFakeTimers();
+    const requests: unknown[] = [];
+    host.__TAURI_INTERNALS__ = {
+      invoke: async (_, payload) => {
+        requests.push([payload?.method, payload?.url]);
+        return new Promise((resolve) => setTimeout(() => resolve(encode(200)), BRIDGE_DEADLINE_MS + 1));
+      },
+    };
+    const results = Promise.allSettled([
+      cloudSuggestWire.list({}), cloudSuggestWire.suggest([]), cloudSuggestWire.aiAvailable!(),
+    ]);
+    await vi.advanceTimersByTimeAsync(BRIDGE_DEADLINE_MS);
+    expect(requests).toEqual([["GET", "/screener"], ["POST", "/screener/suggest"], ["GET", "/account/access"]]);
+    expect(await results).toMatchObject([
+      { status: "rejected", reason: { name: "BridgeDeadlineError" } },
+      { status: "rejected", reason: { name: "BridgeDeadlineError" } },
+      { status: "fulfilled", value: null },
+    ]);
+  });
 
   it("the probing routes are read off the engine's own handlers, and the three known ones are among them", () => {
     expect(engine.routes).toEqual(expect.arrayContaining([

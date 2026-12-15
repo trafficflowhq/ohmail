@@ -118,7 +118,7 @@ describe("a send that waits can be taken back by Discard", () => {
 
   it("a reply, by pointer: Discard is pressable while its send waits, and its press withdraws the send: nothing goes, the words are one draft", async () => {
     const s = await mountShell("#/ohbox", [message("m1"), message("m2")], [], { outboxReplayDeadlineMs: 50 });
-    const row = (): HTMLElement | null => s.el.querySelector<HTMLElement>(`section[aria-label="Messages"] [role=option][data-id='m1']`);
+    const row = (): HTMLElement | null => s.el.querySelector<HTMLElement>(`section[aria-label="Messages"] .oh-row[data-id='m1']`);
     const landed = await sendWaits(s, async () => {
       await waitFor(() => row() != null, "the row");
       await press(row(), "the row");

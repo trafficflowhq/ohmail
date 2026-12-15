@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { usePull } from "@ohmail/app-logic/session/pull-new-mail";
 import { RailEntry, RailFoot } from "@ohmail/ui/mail";
+import { SyncActivity } from "./SyncActivity.js";
 import { useFramePull } from "./rail-pull.js";
 import { MailRowMenu, type MenuTarget } from "./ContextMenu.js";
 import { useText } from "../text/index.js";
@@ -43,13 +44,20 @@ export function MailPlaceButton({ name, ...props }: Parameters<typeof RailEntry>
 
 /** The rail built by the mail frame can also have a foot without an account. */
 export function MailRailFoot({ fed, notice }: { fed: RailFootModel | null; notice: ReactNode }) {
-  const pull = fed?.pull ?? undefined;
+  const ground = usePull();
+  const activity = ground && fed?.pull ? <SyncActivity pull={ground} syncing={fed.pull.syncing} /> : null;
+  const pull = activity ? undefined : (fed?.pull ?? undefined);
   /* The kit's foot always draws an account line; where nobody is known the frame draws the notice and Pull alone. */
   const accountMenu = usePlaceContextMenu();
   return fed?.account ? (
     <>
       <RailFoot
-        notice={notice}
+        notice={
+          <>
+            {notice}
+            {activity}
+          </>
+        }
         pull={pull}
         account={{ ...fed.account, onMenu: accountMenu.show(fed.account.title, fed.account.onPress) }}
         tools={fed.tools}
@@ -59,6 +67,7 @@ export function MailRailFoot({ fed, notice }: { fed: RailFootModel | null; notic
   ) : (
     <div className="fr-railfoot">
       {notice}
+      {activity}
       {pull ? (
         <RailEntry
           kind="tool"

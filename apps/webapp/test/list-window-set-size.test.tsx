@@ -132,7 +132,7 @@ describe("a windowed list announces its true size and every row's true position"
       },
     });
     const host = screen.getByRole("region", { name: "News" });
-    const scroller = scrollerOf(host, "listbox", "News");
+    const scroller = scrollerOf(host, "list", "News");
     expect(within(host).queryByText("Filed here by ohmail")).toBeNull();
     const h = await walk(host, scroller, N + 2);
     const line = within(host).queryByRole("separator");
@@ -149,7 +149,7 @@ describe("a windowed list announces its true size and every row's true position"
       first: `#/folder/${folder.id}`, letters: rows, consent: FOLDERS_ON,
       more: { [`folder:${folder.id}`]: folder },
     });
-    const first = await within(host).findByRole("listbox", { name: "Projects" });
+    const first = await within(host).findByRole("list", { name: "Projects" });
     const m = { host, scroller: first.closest<HTMLElement>(".pl-scroll")! };
     expectHeard(await walk(m.host, m.scroller, N + 2), { Projects: N }, (_label, k) => indexOfKey(k) + 1);
   });
@@ -165,8 +165,8 @@ describe("a windowed list announces its true size and every row's true position"
         listTrash: async () => ({ state: "ready", items: rows, nextCursor: null }),
       }),
     });
-    await within(host).findByRole("listbox", { name: "Trash" });
-    const m = { host, scroller: scrollerOf(host, "listbox", "Trash") };
+    await within(host).findByRole("list", { name: "Trash" });
+    const m = { host, scroller: scrollerOf(host, "list", "Trash") };
     expectHeard(await walk(m.host, m.scroller, N), { Trash: N }, (_, k) => indexOfKey(k) + 1);
   });
 
@@ -174,8 +174,8 @@ describe("a windowed list announces its true size and every row's true position"
   it("History over a store of 600", async () => {
     const { engine } = await storeFixture(storeRows(N));
     const host = renderRegistered({ first: "#/history", letters: [] }, engine);
-    await within(host).findByRole("listbox", { name: "History" });
-    const m = { host, scroller: scrollerOf(host, "listbox", "History") };
+    await within(host).findByRole("list", { name: "History" });
+    const m = { host, scroller: scrollerOf(host, "list", "History") };
     const slotOf = (id: string): number => 0xffffffff - parseInt(id.slice(-12), 16);
     /* The store answers a page at a time: walk until every slot has been heard or the walk stops moving. */
     let h = await walk(m.host, m.scroller, N);
@@ -212,7 +212,7 @@ describe("a windowed list announces its true size and every row's true position"
       ...letter,
       triage: { messageId: letter.id, state: "reply_later", bubbleUpAt: null, setAt: ISO, updatedAt: ISO },
     })) });
-    const m = { host, scroller: scrollerOf(host, "listbox", "Later") };
+    const m = { host, scroller: scrollerOf(host, "list", "Later") };
     expectHeard(await walk(m.host, m.scroller, N), { Later: N }, (_, k) => indexOfKey(k) + 1);
   });
 
@@ -221,7 +221,7 @@ describe("a windowed list announces its true size and every row's true position"
     const host = renderRegistered({ first: "#/tag/t1", letters: range(0, N, { labels: ["t1"], placeDecided: true }),
       more: { "tag:t1": tag },
     });
-    const m = { host, scroller: scrollerOf(host, "listbox", "Studio") };
+    const m = { host, scroller: scrollerOf(host, "list", "Studio") };
     expectHeard(await walk(m.host, m.scroller, N), { Studio: N }, (_, k) => indexOfKey(k) + 1);
   });
 
@@ -229,7 +229,7 @@ describe("a windowed list announces its true size and every row's true position"
     const held = Array.from({ length: N }, (_, i) =>
       message(i, { folder: "ohmail/Screener" as never, unread: true, from: { name: null, address: `w${i}@gate${i}.invalid` } }));
     mountStreamFrame({ at: "#/screener", letters: held });
-    const list = await screen.findByRole("listbox", { name: "Screener" });
+    const list = await screen.findByRole("list", { name: "Screener" });
     const m = { host: list.parentElement!.parentElement!, scroller: list.closest<HTMLElement>(".sc-scroll")! };
     expectHeard(await walk(m.host, m.scroller, N), { Screener: N });
   });
@@ -256,14 +256,14 @@ describe("a windowed list announces its true size and every row's true position"
       waiting: Array.from({ length: QUEUE }, (_, i) => sender(`w${i}`)), waitingCount: QUEUE,
       decided, notApplied: [],
     }));
-    const list = screen.getByRole("listbox", { name: "Screener" });
+    const list = screen.getByRole("list", { name: "Screener" });
     const m = { host: list.parentElement!.parentElement!, scroller: list.closest<HTMLElement>(".sc-scroll")! };
     const h = await walk(m.host, m.scroller, N + 1);
     expectHeard(h, { Screener: N });
     await scrollTo(m.scroller, (QUEUE - 4) * ESTIMATED_ROW_PX);
     const heading = within(m.host).queryByRole("heading", { name: /^Waiting for / });
     expect(heading, "the decided heading is not mounted at its slot — the case asks nothing about it").not.toBeNull();
-    expect(heading!.closest('[role="option"]')).toBeNull();
+    expect(heading!.closest('.oh-row[data-listing]')).toBeNull();
     const off = [...(h.at.get("Screener") ?? [])]
       .filter(([k, p]) => k.startsWith("d") && p !== QUEUE + Number(k.slice(1)) + 1);
     expect(off.slice(0, 5), "a decided sender heard away from its place after the queue").toEqual([]);

@@ -20,6 +20,15 @@
     white-space: nowrap;
   }
 
+  .oh-listhead-title[data-wrap] {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: normal;
+  }
+
   /* The list's tools are quiet: the one loud thing among them brings its own colour. */
   .oh-listhead-aside {
     display: flex;

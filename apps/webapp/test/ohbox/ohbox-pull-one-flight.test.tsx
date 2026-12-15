@@ -84,11 +84,11 @@ describe("Pull new mail on a phone's browser", () => {
     expect(item, "the list's menu offers Pull new mail").toBeDefined();
     /* Both before the list is drawn again: neither trigger has seen the other's flight yet. */
     await act(async () => {
-      pullDown(scroller.querySelector('[role="option"]')!);
+      pullDown(scroller.querySelector('.oh-row[data-listing]')!);
       item!.click();
     });
     expect(posts, "the two triggers are two flights").toBe(1);
-    await act(async () => pullDown(scroller.querySelector('[role="option"]')!));
+    await act(async () => pullDown(scroller.querySelector('.oh-row[data-listing]')!));
     expect(posts, "a pull while the first is under way").toBe(1);
   });
 

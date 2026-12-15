@@ -49,7 +49,7 @@ const click = async (el: Element | null | undefined, what: string): Promise<void
   await settle();
 };
 const rowOf = (host: HTMLElement, id: string): HTMLElement | null =>
-  host.querySelector<HTMLElement>(`[role="listbox"] [role=option][data-id="${id}"]`);
+  host.querySelector<HTMLElement>(`[role=list] .oh-row[data-id="${id}"]`);
 const panels = (host: HTMLElement): string[] =>
   [...host.querySelectorAll<HTMLElement>('[role="region"][aria-label="Open message"] [data-conv-id]')].map((p) => p.dataset.convId!);
 /** The attachment-list asks the wire saw, by message id. */

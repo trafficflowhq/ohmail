@@ -17,7 +17,7 @@ const letters = () => ({
   newForYou: [msg({ id: "a", subject: "Kiln", date: at(10) })],
   previouslySeen: [msg({ id: "r", subject: "Glaze", unread: false, date: at(6) })],
 });
-const rowOf = (name: string) => screen.getByRole("option", { name });
+const rowOf = (name: string) => screen.getByRole("button", { name }).parentElement!;
 
 describe("a swipe on an Ohbox row", () => {
   it("marks an unread row read once to the left past 76, and nothing released at 75", () => {
@@ -108,8 +108,8 @@ describe("a swipe on an Ohbox row", () => {
     expect(world.said.opened, "a screen reader's activate after a swipe").toContain("r");
     swipeWithNoClick();
     await aFrame();
-    rowOf("a: Kiln").focus();
-    fireEvent.keyDown(rowOf("a: Kiln"), { key: "Enter" });
+    rowOf("a: Kiln").querySelector<HTMLElement>(".oh-row-open")!.focus();
+    fireEvent.keyDown(rowOf("a: Kiln").querySelector(".oh-row-open")!, { key: "Enter" });
     fireEvent.click(rowOf("a: Kiln"));
     expect(world.said.opened, "Enter on a row after a swipe").toContain("a");
   });

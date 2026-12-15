@@ -6,16 +6,17 @@
 import type { ScreenerSenderDTO } from "@ohmail/wire";
 import { rowDecisions, senderKey } from "@ohmail/client-engine";
 import { useEngineOrNull } from "../engine/context.js";
+import { screenerPressRefused } from "../press/rules-posture.js";
+import { nextAfterDecision } from "./next-sender.js";
+import type { DecideInput } from "./view-parts.js";
+import type { ViewRow } from "./view.js";
 import type { DecisionDestination } from "./decision.js";
-import { acceptDestOf } from "./filter.js";
-import type { KeySegment } from "./keys.js";
 import type {
   ConfirmedBulkDecision,
   ConfirmedSenders,
   DecideOptions,
   ScreenerState,
 } from "./screener-state.js";
-import type { ViewRow } from "./view.js";
 
 /**
  * A CONVERSATION'S ONE DECISION, one per participant: each member is decided over their own letters of
@@ -50,20 +51,27 @@ export function decideOne(
   else state.decide(row, dest, opts);
 }
 
-/** A waiting row's accept: its real suggestion, where it has one and was not decided here already. */
-export function acceptOf(
-  rows: readonly ViewRow[],
-  segment: KeySegment,
-  decided: ScreenerState["decided"],
-  id: string,
+/** A row press acts on that sender. Only a decision on the open sender advances the reader. */
+export function rowChoices(
+  input: DecideInput,
   decideRow: (sender: ScreenerSenderDTO, dest: DecisionDestination) => void,
-): void {
-  // The drawn row: a conversation's is decided for every participant in it.
-  const found =
-    segment === "waiting" ? rows.find((w) => ("pinned" in w ? w.sender.id : w.id) === id) : undefined;
-  const row = found === undefined || "pinned" in found ? undefined : found;
-  const dest = row ? acceptDestOf(row) : null;
-  if (row !== undefined && dest !== null && !decided.some((d) => d.sender.id === id)) decideRow(row, dest);
+) {
+  const { segment, state, isRow, openId, ids } = input;
+  const canCorrect =
+    segment !== "waiting" && state.role.mode === "organizer" && !screenerPressRefused(state.role);
+  const choose = (row: ViewRow, dest: DecisionDestination) => {
+    const sender = "pinned" in row ? row.sender : row;
+    if (!isRow(sender.id) || state.isExiting(sender.id)) return;
+    if (segment === "waiting") return decideRow(sender, dest);
+    if (!canCorrect) return;
+    if (segment === "screened" && dest !== "screened") state.allowScreened(sender, dest);
+    else if (segment === "spam" && dest !== "spam" && "pinned" in row) state.notSpamToPlace(row, dest);
+    else return;
+    input.closeShown();
+    if (sender.id === openId)
+      input.left(nextAfterDecision(ids, openId, (id) => isRow(id) && !state.isExiting(id)));
+  };
+  return { canCorrect, choose };
 }
 
 /** Ask a held letter's body once more: a person's press, the one way past a server that refused. */

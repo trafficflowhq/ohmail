@@ -234,6 +234,292 @@ it("Undo does not offer an identical edit which the confirmed mirror already hol
   });
   await screen.findByRole("dialog", { name: "Edit event" });
   expect(title().value).toBe(unfinished);
-  expect(form().getByRole<HTMLButtonElement>("button", { name: "Save", exact: true }).disabled).toBe(true);
+  expect(form().getByRole<HTMLButtonElement>("button", { name: /^Save$/ }).disabled).toBe(true);
   expect(first.press).not.toHaveBeenCalled();
+});
+
+function offlineConflict(): CalendarEventRecord {
+  return {
+    ...fixture,
+    title: "Studio visit",
+    updatedAt: atHour(11),
+    writes: [
+      {
+        id: "offline",
+        key: "change",
+        at: UPDATED,
+        state: "refused",
+        reason: "version_stale",
+        part: null,
+        act: {
+          kind: "calendar_event_update",
+          eventId: fixture.id,
+          scope: { kind: "record" },
+          base: UPDATED,
+          change: { title: unfinished, place: "Gallery" },
+        },
+      },
+    ],
+  };
+}
+
+it.each(["Keep mine", "Keep theirs"])(
+  "reviews a refused offline edit after reopening before %s",
+  async (choice) => {
+    const remote = offlineConflict();
+    const { world, press } = mount(remote);
+    world.port.verdict = () => ({ kind: "taken", write: null });
+    const editor = await edit();
+    expect(title().value).toBe(unfinished);
+    expect(editor.getByText(/Studio visit/)).toBeTruthy();
+    expect(editor.getByText("Changed elsewhere")).toBeTruthy();
+    expect(press).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(editor.getByRole("button", { name: choice }));
+    });
+    expect(press).toHaveBeenNthCalledWith(1, { kind: "calendar_write_dismiss", writeId: "offline" });
+    if (choice === "Keep mine") {
+      expect(press).toHaveBeenCalledTimes(2);
+      expect(press).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          kind: "calendar_event_update",
+          base: remote.updatedAt,
+          change: { title: unfinished, place: "Gallery" },
+        }),
+      );
+    } else expect(press).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("does not apply an offline edit over another change during confirmation", async () => {
+  const remote = offlineConflict();
+  const { world, press } = mount(remote);
+  world.port.verdict = () => ({ kind: "taken", write: null });
+  press.mockImplementationOnce(async () => {
+    world.put("calendar_event", remote.id, {
+      ...remote,
+      writes: [],
+      title: "Another change",
+      updatedAt: atHour(12),
+    });
+    return { key: "dismiss" };
+  });
+  const editor = await edit();
+  await act(async () => {
+    fireEvent.click(editor.getByRole("button", { name: "Keep mine" }));
+  });
+  expect(press).toHaveBeenCalledTimes(1);
+  expect(title().value).toBe(unfinished);
+  expect(form().getByText(/Another change/)).toBeTruthy();
+});
+
+it("shows both sets of notes when only the notes conflict offline", async () => {
+  const remote = offlineConflict();
+  const mark = remote.writes[0]!;
+  if (mark.act?.kind !== "calendar_event_update") throw new Error("Missing edit");
+  const { press } = mount({
+    ...remote,
+    notes: "Use the side entrance",
+    writes: [{ ...mark, act: { ...mark.act, change: { notes: "Meet by the stairs" } } }],
+  });
+  const editor = await edit();
+  expect(editor.getByText(/Use the side entrance/)).toBeTruthy();
+  expect(editor.getByText(/Meet by the stairs/, { selector: "dd" })).toBeTruthy();
+  expect(press).not.toHaveBeenCalled();
+});
+
+it.each(["Cancel", "Escape"])("leaves both offline copies for later with %s", async (exit) => {
+  const { press } = mount(offlineConflict());
+  const editor = await edit();
+  await act(async () => {
+    if (exit === "Escape") fireEvent.keyDown(title(), { key: exit });
+    else fireEvent.click(editor.getByRole("button", { name: exit }));
+  });
+  expect(press).not.toHaveBeenCalled();
+  expect(screen.queryByRole("dialog", { name: "Edit event" })).toBeNull();
+  const reopened = await edit();
+  expect(title().value).toBe(unfinished);
+  expect(reopened.getByText(/Studio visit/)).toBeTruthy();
+  expect(reopened.getByRole("button", { name: "Keep mine" })).toBeTruthy();
+});
+
+it.each(["Keep mine", "Keep theirs"])(
+  "checks the displayed revision before %s dismisses an offline edit",
+  async (choice) => {
+    const remote = offlineConflict();
+    const { world, press } = mount(remote);
+    const editor = await edit();
+    const events = world.port.events;
+    // The mirror advanced before the next render reached the screen.
+    world.port.events = () =>
+      events().map((item) =>
+        item.record.id === remote.id
+          ? { ...item, record: { ...remote, title: "Another change", updatedAt: atHour(12) } }
+          : item,
+      );
+    await act(async () => {
+      fireEvent.click(editor.getByRole("button", { name: choice }));
+    });
+    expect(press).not.toHaveBeenCalled();
+    expect(title().value).toBe(unfinished);
+  },
+);
+
+const secondDay = String(Date.UTC(2026, 10, 17));
+function recurringReview(kind: "record" | "occurrence" | "following", exception = false, day = secondDay) {
+  const conflict = offlineConflict();
+  const mark = conflict.writes[0]!;
+  if (mark.act?.kind !== "calendar_event_update") throw new Error("Missing edit");
+  const master: CalendarEventRecord = {
+    ...conflict,
+    start: { kind: "date", value: "20261116" },
+    end: { kind: "date", value: "20261117" },
+    startsAt: atHour(0),
+    endsAt: null,
+    personalSeries: true,
+    repeat: { rules: ["FREQ=DAILY;COUNT=4"], added: [], excluded: [] },
+    writes: [],
+  };
+  const changed: CalendarEventRecord = {
+    ...master,
+    id: "changed",
+    title: "Separate visit",
+    recurrenceId: secondDay,
+    occurrenceAt: new Date(Number(secondDay)).toISOString(),
+    start: { kind: "date", value: "20261117" },
+    end: { kind: "date", value: "20261118" },
+    startsAt: new Date(Number(secondDay)).toISOString(),
+    endsAt: new Date(Date.UTC(2026, 10, 18)).toISOString(),
+    updatedAt: atHour(13),
+    repeat: null,
+  };
+  const target = exception ? changed : master;
+  const scope =
+    kind === "record"
+      ? { kind }
+      : kind === "following"
+        ? { kind, at: secondDay, newEventId: "continuation" }
+        : { kind, at: secondDay };
+  const world = mirror();
+  world.put("calendar_connection", "conn-1", connectionRecord());
+  world.put("calendar", "cal-1", calendarRecord());
+  world.put("calendar_event", master.id, master);
+  world.put("calendar_event", target.id, {
+    ...target,
+    writes: [{ ...mark, act: { ...mark.act, eventId: target.id, scope } }],
+  });
+  const press = vi.fn(async (_act: Parameters<typeof world.port.press>[0]) => ({ key: "edit" }));
+  world.port.press = press;
+  world.port.verdict = () => ({ kind: "taken", write: null });
+  mountFrame(route + "%40" + day, world, NONE);
+  return { press, target, world };
+}
+
+it.each([
+  ["record", false, "All events"],
+  ["occurrence", false, "This event"],
+  ["following", false, "This and following"],
+  ["occurrence", true, "This event"],
+] as const)(
+  "reviews the scope again for a refused %s edit (exception %s)",
+  async (kind, exception, label) => {
+    const { press, target } = recurringReview(kind, exception);
+    const editor = await edit();
+    expect(title().value).toBe(unfinished);
+    expect(editor.getByText(new RegExp(target.title))).toBeTruthy();
+    fireEvent.click(editor.getByRole("button", { name: "Keep mine" }));
+    expect(press).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("menuitem", { name: new RegExp(label) }));
+    await vi.waitFor(() => expect(press).toHaveBeenCalledTimes(2));
+    expect(press).toHaveBeenNthCalledWith(1, { kind: "calendar_write_dismiss", writeId: "offline" });
+    expect(press).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        eventId: target.id,
+        base: target.updatedAt,
+        scope: expect.objectContaining(kind === "record" ? { kind } : { kind, at: secondDay }),
+        change: { title: unfinished, place: "Gallery" },
+      }),
+    );
+  },
+);
+
+it("never offers a refused occurrence on a different day", async () => {
+  const { press, target } = recurringReview("occurrence", false, String(Date.UTC(2026, 10, 16)));
+  const editor = await edit();
+  expect(title().value).toBe(target.title);
+  expect(editor.queryByRole("button", { name: "Keep mine" })).toBeNull();
+  expect(press).not.toHaveBeenCalled();
+});
+
+it("does not announce a discarded draft when leaving an untouched offline review", async () => {
+  mount(offlineConflict());
+  const editor = await edit();
+  fireEvent.click(editor.getByRole("button", { name: "Cancel" }));
+  await screen.findByRole("dialog", { name: /Studio visit/ });
+  expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+});
+
+it.each(["Cancel", "Escape", "Close"])("offers Undo on %s after a change during dismissal", async (exit) => {
+  const remote = offlineConflict();
+  const { world, press } = mount(remote);
+  world.port.verdict = () => ({ kind: "taken", write: null });
+  press.mockImplementationOnce(async () => {
+    world.put("calendar_event", remote.id, {
+      ...remote,
+      writes: [],
+      title: "Another change",
+      updatedAt: atHour(12),
+    });
+    return { key: "dismiss" };
+  });
+  const editor = await edit();
+  await act(async () => {
+    fireEvent.click(editor.getByRole("button", { name: "Keep mine" }));
+  });
+  expect(press).toHaveBeenCalledTimes(1);
+  expect(title().value).toBe(unfinished);
+  expect(form().getByText(/Another change/)).toBeTruthy();
+  await act(async () => {
+    if (exit === "Escape") fireEvent.keyDown(title(), { key: exit });
+    else fireEvent.click(form().getByRole("button", { name: exit }));
+  });
+  expect(screen.queryByRole("dialog", { name: "Edit event" })).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+  expect(title().value).toBe(unfinished);
+});
+
+it("keeps the queued edit when the series stops repeating before dismissal", async () => {
+  const { world, press } = recurringReview("record");
+  await edit();
+  // The revision alone cannot tell whether the edit still targets a series.
+  const events = world.port.events;
+  world.port.events = () => events().map((item) => ({ ...item, record: { ...item.record, repeat: null } }));
+  await act(async () => {
+    fireEvent.click(form().getByRole("button", { name: "Keep mine" }));
+  });
+  expect(press).not.toHaveBeenCalled();
+  expect(title().value).toBe(unfinished);
+});
+
+it("avoids a premature discard notice when Cancel meets an unseen revision", async () => {
+  const { world, press } = mount(fixture);
+  world.port.verdict = () => ({ kind: "refused", word: "version_stale", details: null });
+  await edit();
+  type();
+  await act(async () => {
+    save();
+  });
+  const events = world.port.events;
+  world.port.events = () =>
+    events().map((item) =>
+      item.record.id === fixture.id ? { ...item, record: { ...fixture, updatedAt: atHour(12) } } : item,
+    );
+  await act(async () => {
+    fireEvent.click(form().getByRole("button", { name: "Cancel" }));
+  });
+  expect(press).toHaveBeenCalledTimes(1);
+  expect(title().value).toBe(unfinished);
+  expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
 });

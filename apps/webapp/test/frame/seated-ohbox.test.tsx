@@ -216,18 +216,23 @@ async function visit(hash: string): Promise<void> {
 }
 
 /** The seated list's rows, and one by its letter's subject. */
-const rows = (): HTMLElement[] => screen.queryAllByRole("option");
-const row = (id: string): HTMLElement => screen.getByRole("option", { name: new RegExp(`Subject ${id}$`) });
+const rows = (): HTMLElement[] => screen.queryAllByRole("button").filter((button) => button.matches(".oh-row-open"));
+const row = (id: string): HTMLElement => screen.getByRole("button", { name: new RegExp(`Subject ${id}$`) });
 /** The frame's reading column: the region named Open message. */
 const readers = (): HTMLElement[] => screen.queryAllByRole("region", { name: en.reader.pane });
 const reader = (): HTMLElement => screen.getByRole("region", { name: en.reader.pane });
+async function parkOpenLetter(): Promise<void> {
+  await press(within(reader()).getByRole("button", { name: "Later, Park, Resurface" }), "the filing menu");
+  const filing = within(screen.getByRole("menu", { name: "Later" }));
+  await press(filing.getByRole("menuitemradio", { name: "Park" }), "Park the open letter");
+}
 const letterShown = (id: string): boolean =>
   readers().length === 1 && within(reader()).queryByRole("heading", { name: `Subject ${id}` }) !== null;
 /** Today's sheet over the app, in the document at all. */
 const todaysSheet = (): HTMLElement | null => screen.queryByRole("dialog", { name: en.reader.pane, hidden: true });
 /** The Ohbox's Messages region and History's own list distinguish the two places. */
 const atTheOhbox = (): boolean => screen.queryByRole("region", { name: "Messages" }) !== null;
-const atHistory = (): boolean => screen.queryByRole("listbox", { name: "History" }) !== null;
+const atHistory = (): boolean => screen.queryByRole("list", { name: "History" }) !== null;
 const editors = (): HTMLElement[] => screen.queryAllByRole("textbox", { name: "Reply body", hidden: true });
 /** The two surfaces a report can stand on, by their hosts' own boxes (no role tells them apart). */
 const inTheFramesSlot = (): string => document.querySelector(".fr-report")?.textContent ?? "";
@@ -235,7 +240,7 @@ const inTheCapsule = (): string => [...document.querySelectorAll(".toast")].map(
 const deletes = (s: Seated) => s.sent.filter((m) => m.kind === "message_delete");
 /** The row the list marks as the one the keys are on, by its letter; null where it marks none. */
 const cursorOn = (): string | null => {
-  const marked = screen.queryAllByRole("option", { selected: true });
+  const marked = screen.queryAllByRole("button", { current: true }).filter((button) => button.matches(".oh-row-open"));
   return marked.length === 1 ? (/Subject (m\d)/.exec(marked[0]!.getAttribute("aria-label") ?? "")?.[1] ?? null) : null;
 };
 /** The letters the walk marked read, as the wire was told. */
@@ -244,18 +249,19 @@ const reads = (s: Seated): string[] =>
 /** A row's letter, the list's order, the rows picked, the letter the address names, and the letters parked. */
 const idOf = (el: Element): string => /Subject (m\d)/.exec(el.getAttribute("aria-label") ?? "")?.[1] ?? "?";
 const order = (): string[] => rows().map(idOf);
-const picked = (): string[] => [...document.querySelectorAll<HTMLElement>('[role="option"][data-picked]')].map(idOf).sort();
+const picked = (): string[] => [...document.querySelectorAll<HTMLElement>('.oh-row[data-picked] .oh-row-open')].map(idOf).sort();
 const openId = (): string | null => /\/m\/(m\d)$/.exec(window.location.hash)?.[1] ?? null;
 const parks = (s: Seated): string[] =>
   s.sent.flatMap((m) => (m.kind === "triage_set" && m.state === "set_aside" ? [m.messageId] : [])).sort();
 /** The list's own menu button, in its head: the one control of the list that opens a menu and is no row's. */
 const listMenu = (list: HTMLElement): HTMLElement =>
-  within(list).getAllByRole("button").filter((b) => b.getAttribute("aria-haspopup") === "menu" && b.closest('[role="option"]') === null)[0]!;
+  within(list).getAllByRole("button").filter((b) => b.getAttribute("aria-haspopup") === "menu" && b.closest('.oh-row[data-listing]') === null)[0]!;
 /** A key as a browser sends it: one a handler may refuse. */
 const typed = (k: string, init: KeyboardEventInit = {}): Promise<void> => key(k, { cancelable: true, ...init });
 
 beforeEach(() => {
   setup();
+  window.sessionStorage.clear();
   width.w = window.innerWidth;
   width.h = window.innerHeight;
   seen.pairs.length = 0;
@@ -442,8 +448,8 @@ describe("one surface a report", () => {
 
     await visit("#/history");
     /* History opens its first letter in the shared reading column. */
-    await waitFor(() => atHistory() && readers().length === 1 && within(reader()).queryByRole("button", { name: /^Park/ }) !== null, "History, its first letter shown");
-    await press(within(reader()).getByRole("button", { name: /^Park/ }), "Park the open letter");
+    await waitFor(() => atHistory() && readers().length === 1 && within(reader()).queryByRole("button", { name: "Later, Park, Resurface" }) !== null, "History, its first letter shown");
+    await parkOpenLetter();
     await waitFor(() => inTheFramesSlot().includes(en.ohbox.toastAside), "the filing said in the same report slot");
     expect(inTheCapsule(), "no second report surface").not.toContain(en.ohbox.toastAside);
     const filings = s.sent.length;
@@ -658,7 +664,7 @@ describe("the keyboard at the seated Ohbox", () => {
       const s = await seat({ letters: [msg("m1", fresh), msg("m2", fresh), msg("m3", fresh), msg("m4", fresh)], hash: "#/ohbox" });
       await waitFor(() => rows().length === 4, "the seated list");
       const group = (name: string): string[] =>
-        screen.queryAllByRole("listbox", { name }).flatMap((box) => within(box).queryAllByRole("option").map(idOf));
+        screen.queryAllByRole("list", { name }).flatMap((box) => within(box).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map(idOf));
       const ids = order();
       const [, second, third] = ids;
       expect(group("New"), "the premise: every letter waits in New").toEqual(ids);
@@ -759,8 +765,8 @@ describe("the keyboard at the seated Ohbox", () => {
 
     await visit("#/ohbox/m/m3");
     await waitFor(() => letterShown("m3"), "the linked letter");
-    await waitFor(() => brought.some((b) => b.el === row("m3")), "the linked letter's row brought on screen");
-    expect(brought.find((b) => b.el === row("m3"))!.how, "to the middle of the list, as a located row is").toEqual({ block: "center" });
+    await waitFor(() => brought.some((b) => b.el === row("m3").parentElement), "the linked letter's row brought on screen");
+    expect(brought.find((b) => b.el === row("m3").parentElement)!.how, "to the middle of the list, as a located row is").toEqual({ block: "center" });
   }, 30_000);
 
   it("a verb's first press with no cursor puts the cursor on the seated list's first row, says so in the frame's slot and files nothing; the second press files it", async () => {
@@ -864,7 +870,7 @@ describe("the keyboard at the seated Ohbox", () => {
     await press(row(top!), "the first row");
     await waitFor(() => letterShown(top!), "the first letter open");
     try {
-      await press(within(reader()).getByRole("button", { name: "Park" }), "Park on the panel");
+      await parkOpenLetter();
       await waitFor(() => letterShown(next!), "the next row's letter opened");
       expect(window.location.hash, "the address follows").toBe(`#/ohbox/m/${next}`);
       expect(s.sent.filter((m) => m.kind === "triage_set").length, "one filing").toBe(1);
@@ -881,7 +887,7 @@ describe("the keyboard at the seated Ohbox", () => {
 
     pending = holdAnswer();
     try {
-      await press(within(reader()).getByRole("button", { name: "Park" }), "Park on the panel again");
+      await parkOpenLetter();
       await waitFor(() => rows().length === 1 && parks(s).length === 2, "the row is parked again while the server answers");
       await press(screen.getByRole("button", { name: /Undo/ }), "Undo before the refusal");
     } finally {
@@ -987,7 +993,7 @@ describe("the composer, closed, gives the keyboard back to the list it left", ()
     await act(async () => { row(second).focus(); });
     expect(document.activeElement, "the premise: the row holds the keyboard").toBe(row(second));
     await composeAndBack(4);
-    expect(keyboardOn(), "after the composer closed the keyboard is on the row it left").toBe(`option ${row(second).getAttribute("aria-label")}`);
+    expect(keyboardOn(), "after the composer closed the keyboard is on the row it left").toBe(`button ${row(second).getAttribute("aria-label")}`);
     expect(document.activeElement).toBe(row(second));
   }, 30_000);
 
@@ -1000,7 +1006,7 @@ describe("the composer, closed, gives the keyboard back to the list it left", ()
     expect(cursorOn(), "the premise: no cursor row").toBeNull();
     expect(document.activeElement, "the premise: the row holds the keyboard").toBe(row(third));
     await composeAndBack(4);
-    expect(keyboardOn(), "after the composer closed the keyboard is on the row it left").toBe(`option ${row(third).getAttribute("aria-label")}`);
+    expect(keyboardOn(), "after the composer closed the keyboard is on the row it left").toBe(`button ${row(third).getAttribute("aria-label")}`);
   }, 30_000);
 
   async function threeRows(): Promise<Seated> {
@@ -1101,7 +1107,7 @@ describe("the composer, closed, gives the keyboard back to the list it left", ()
     await act(async () => { head.focus(); });
     expect(document.activeElement, "the premise: a control of the head holds the keyboard").toBe(head);
     await composeAndBack(4);
-    expect(keyboardOn(), "after the composer closed the keyboard is on the cursor's row").toBe(`option ${row(second).getAttribute("aria-label")}`);
+    expect(keyboardOn(), "after the composer closed the keyboard is on the cursor's row").toBe(`button ${row(second).getAttribute("aria-label")}`);
   }, 30_000);
 
   it("with no cursor in the list and nothing holding the keyboard: on the list's own stop", async () => {

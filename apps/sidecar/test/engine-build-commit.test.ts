@@ -64,7 +64,11 @@ async function anEngine(buildCommit?: string): Promise<Sidecar> {
 }
 
 async function healthOf(sidecar: Sidecar): Promise<Record<string, unknown>> {
-  const res = await sidecar.handle(new Request("http://sidecar/health"));
+  const url = "http://sidecar/health";
+  expect(await (await sidecar.handle(new Request(url))).json()).toEqual({ ok: true });
+  const res = await sidecar.handle(new Request(url, {
+    headers: { authorization: `Bearer ${sidecar.sessionToken}` },
+  }));
   return await res.json() as Record<string, unknown>;
 }
 

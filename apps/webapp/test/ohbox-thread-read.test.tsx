@@ -54,7 +54,7 @@ const letterMenu = (id: string): HTMLElement | null => panel(id)?.querySelector<
 const bodies = (ids: string[]): void => answerStoreWith([], Object.fromEntries(ids.map((id) => [id, `the words of ${id}`])));
 const four = () => [msg("p1", 0), msg("p2", 10), msg("p3", 20), msg("p4", 30)];
 const rowOf = (host: HTMLElement, id: string): HTMLElement | null =>
-  host.querySelector<HTMLElement>(`[role="listbox"] :is(.row, [role=option])[data-id="${id}"]`);
+  host.querySelector<HTMLElement>(`[role=list] :is(.row, .oh-row[data-listing])[data-id="${id}"]`);
 let layout: ThreadLayout;
 
 beforeAll(async () => {
@@ -63,6 +63,8 @@ beforeAll(async () => {
 }, 120_000);
 beforeEach(() => {
   installShellEnv();
+  vi.stubGlobal("innerWidth", 1440);
+  vi.stubGlobal("innerHeight", 900);
   layout = stubThreadLayout();
   window.location.hash = "#/ohbox";
 });
@@ -307,11 +309,12 @@ describe("a preview reads nothing until rested on", () => {
     bodies(["p1", "p2", "p3", "p4"]);
     await mountThread(four());
     await key("j");
-    const later = barVerb(document, "Later");
+    const later = barVerb(document, "Later, Park, Resurface");
     // A real click: the press, a moment, the click — the press enters the visit, the verb runs at the click.
     await act(async () => { later?.dispatchEvent(new Event("pointerdown", { bubbles: true })); });
     await tick(90);
     await click(later, "the bar's Later");
+    await click(menuItem("Later"), "Later");
     await dwell();
     expect(glances(), "the press on the verb read nothing before the verb ran").toEqual([]);
 
@@ -343,7 +346,7 @@ describe("a press on a verb is not reading: it never enters a preview", () => {
     bodies(["p1", "p2", "p3", "p4"]);
     await mountThread(four());
     await key("j");
-    await press(barVerb(document, "Later"), "the bar's Later");
+    await press(barVerb(document, "Later, Park, Resurface"), "the bar's Later");
     await dwell();
     expect(glances(), "the press on the bar read the previewed message").toEqual([]);
   }, 60_000);
@@ -352,7 +355,7 @@ describe("a press on a verb is not reading: it never enters a preview", () => {
     bodies(["p1", "p2", "p3", "p4"]);
     await mountThread(four());
     await key("j");
-    const later = barVerb(document, "Later");
+    const later = barVerb(document, "Later, Park, Resurface");
     await press(later, "the bar's Later", "touchstart");
     await dwell();
     expect(glances(), "the touch on the bar read the previewed message").toEqual([]);
@@ -365,9 +368,10 @@ describe("a press on a verb is not reading: it never enters a preview", () => {
     bodies(["p1", "p2", "p3", "p4"]);
     await mountThread(four());
     await key("j");
-    const resurface = barVerb(document, "Resurface");
+    const resurface = barVerb(document, "Later, Park, Resurface");
     await press(resurface, "the bar's Resurface");
     await click(resurface, "the bar's Resurface");
+    await click(menuItem("Resurface"), "Resurface");
     await dwell();
     const tomorrow = menuItem("Tomorrow");
     await press(tomorrow, "Tomorrow");
@@ -380,7 +384,9 @@ describe("a press on a verb is not reading: it never enters a preview", () => {
     bodies(["p1", "p2", "p3", "p4"]);
     await mountThread(four());
     await key("j");
-    const move = barVerb(document, "Move");
+    const direct = barVerb(document, "Move");
+    if (!direct) await click(barVerb(document, "More"), "More");
+    const move = direct ?? menuItem("Move");
     await press(move, "the bar's Move");
     await click(move, "the bar's Move");
     await dwell();
@@ -586,7 +592,7 @@ describe("the column of squares stands beside the scroller, never in it", () => 
     await key("Enter");
     const sheet = openLetter(document);
     expect(sheet, "the reading sheet").not.toBeNull();
-    const ofTheConversation = (g: Element): boolean => /^\d+ messages, /.test(g.getAttribute("aria-label") ?? "") && g.closest('[role="option"]') === null;
+    const ofTheConversation = (g: Element): boolean => /^\d+ messages, /.test(g.getAttribute("aria-label") ?? "") && g.closest('.oh-row[data-listing]') === null;
     const marks = [...sheet!.querySelectorAll<HTMLElement>('[role="group"]')].find(ofTheConversation) ?? null;
     expect(marks, "the column, in the sheet's conversation").not.toBeNull();
     expect(marks!.querySelectorAll("[data-square]")).toHaveLength(4);
@@ -624,7 +630,7 @@ describe("a reply that arrives into the open conversation", () => {
 /** A row opens on the newest letter whether clicked or entered from the keyboard. */
 describe("a conversation opens on its newest, every time", () => {
   const holding = (host: HTMLElement, id: string): HTMLElement | null =>
-    host.querySelector<HTMLElement>(`[role="listbox"] :is(.row, [role=option])[data-ids~="${id}"]`) ?? rowOf(host, id);
+    host.querySelector<HTMLElement>(`[role=list] :is(.row, .oh-row[data-listing])[data-ids~="${id}"]`) ?? rowOf(host, id);
   const focused = ring;
   const a20 = async (): Promise<HTMLElement> => {
     layout.restore();
@@ -667,7 +673,7 @@ describe("a conversation opens on its newest, every time", () => {
 
   it("reopened by ↵: lands on p4 and reads nothing", async () => {
     const host = await a20();
-    const rows = [...host.querySelectorAll<HTMLElement>('[role="listbox"] :is(.row, [role=option])')];
+    const rows = [...host.querySelectorAll<HTMLElement>('[role=list] :is(.row, .oh-row[data-listing])')];
     const step = rows.indexOf(holding(host, "p4")!) > rows.indexOf(holding(host, "s1")!) ? "j" : "k";
     await key("Escape");
     await key(step);
@@ -820,8 +826,8 @@ describe("a letter opened from Search: the open enters it, as ↵ on its row doe
     const inner = globalThis.fetch;
     globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
       const url = String(input);
-      if (!/\/search\?/.test(url)) return (inner as (i: unknown, n?: unknown) => Promise<Response>)(input, init);
-      const items = /harbour/i.test(new URL(url, "https://harness.invalid").searchParams.get("q") ?? "")
+      if (!url.endsWith("/search") || init?.method !== "POST") return (inner as (i: unknown, n?: unknown) => Promise<Response>)(input, init);
+      const items = /harbour/i.test(new URLSearchParams(JSON.parse(String(init.body)).query).get("q") ?? "")
         ? hits.map(({ entity }) => entity)
         : [];
       return liveAccountResponse(Response.json({ items, total: items.length, totalExact: true, ms: 4 }));

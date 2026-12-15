@@ -82,7 +82,7 @@ const replySend = (_el?: HTMLElement): HTMLButtonElement | undefined =>
   [...(openRegion()?.querySelectorAll<HTMLButtonElement>('[role="toolbar"][aria-label="Actions"] button') ?? [])]
     .find((b) => b.getAttribute("aria-label") === "Send");
 const row = (el: HTMLElement, id: string): HTMLElement | null =>
-  el.querySelector<HTMLElement>(`section[aria-label="Messages"] [role=option][data-id='${id}']`);
+  el.querySelector<HTMLElement>(`section[aria-label="Messages"] .oh-row[data-id='${id}']`);
 /** The From line's choice: the button that names the address the reply goes from. */
 const fromButton = (): HTMLButtonElement | undefined =>
   [...(dock()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => /^From .+: choose another address$/.test(b.getAttribute("aria-label") ?? ""));

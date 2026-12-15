@@ -3,6 +3,7 @@
  * the Agenda's, the account's settings, and the occurrences of a span as faces, worked out from the mirror on every
  * version and kept by nobody.
  */
+import { useCalendarSwitched } from "./CalendarFirstStep.js";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   addDays,
@@ -207,9 +208,10 @@ export function useSources(port: CalendarPort | typeof NONE) {
     port === NONE ? zero : port.version,
     port === NONE ? zero : port.version,
   );
+  const switched = useCalendarSwitched();
   const records = useMemo(() => {
     void version;
-    if (port === NONE)
+    if (port === NONE || switched)
       return {
         calendars: [],
         tones: calendarTones([]),
@@ -226,7 +228,7 @@ export function useSources(port: CalendarPort | typeof NONE) {
     );
     const calendars = read<CalendarRecord>("calendar");
     return { calendars, tones: calendarTones(calendars), connections, events: port.events() };
-  }, [host.engine, port, version]);
+  }, [host.engine, port, version, switched]);
   const faceWords = useMemo(
     () => ({
       busy: () => mailWords("busy"),

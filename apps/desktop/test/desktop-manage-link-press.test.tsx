@@ -438,7 +438,7 @@ describe("the storage card on the Cloud door", () => {
   it("the same access read draws it atop the Ohbox, with a way to Settings → Storage", async () => {
     access = withStorage(FULL);
     await open(CLOUD_SERVING, "#/ohbox");
-    expect(card()?.textContent).toContain("Storage full");
+    expect(card()?.textContent).toContain("Your storage is full");
     expect(card()?.textContent).toContain("Text kept from April 2019.");
     expect(card()?.querySelector("a")?.getAttribute("href")).toBe("#/settings/storage");
     // The first paint's read and the offer's, as on any first launch: the card asks nothing of its own.
@@ -462,7 +462,7 @@ describe("the storage card on the Cloud door", () => {
     expect(enginePaths.filter((p) => p === ACCOUNT_ACCESS_PATH).length - before, "a return inside the floor asked").toBe(0);
     await backAt(16 * 60_000);
     expect(enginePaths.filter((p) => p === ACCOUNT_ACCESS_PATH).length - before).toBe(1);
-    expect(card()?.textContent).toContain("Storage full");
+    expect(card()?.textContent).toContain("Your storage is full");
     globalThis.localStorage.clear();
   });
 

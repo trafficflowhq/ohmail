@@ -46,9 +46,7 @@ export function useStreamKeys(
       const by = STEPS.get(e.key);
       if (by === undefined) return;
       const row =
-        e.target instanceof HTMLElement
-          ? e.target.closest<HTMLElement>(".fr-list [role=option][data-id]")
-          : null;
+        e.target instanceof HTMLElement ? e.target.closest<HTMLElement>(".fr-list .oh-row[data-id]") : null;
       const to = stepOf(latest.current, by, staged?.read() ?? row?.dataset.id ?? null);
       if (to === null) return;
       e.preventDefault();

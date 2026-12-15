@@ -156,8 +156,8 @@ const subject = () => {
   return place && within(place).queryByRole<HTMLTextAreaElement>("textbox", { name: "Subject" });
 };
 const draftRow = (subject: string) => {
-  const drafts = within(container).queryByRole("listbox", { name: messages.drafts.title });
-  return drafts && within(drafts).queryByRole("option", { name: `${TO[0]!.address}: ${subject}` });
+  const drafts = within(container).queryByRole("list", { name: messages.drafts.title });
+  return drafts && (within(drafts).queryByRole("button", { name: `${TO[0]!.address}: ${subject}` })?.parentElement ?? null);
 };
 async function typeInto(name: "To" | "Subject", value: string): Promise<void> {
   const input = within(composer()!).getByRole(name === "To" ? "combobox" : "textbox", { name });

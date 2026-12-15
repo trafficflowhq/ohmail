@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } fro
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   lockThreadStructure, mailboxes, mailboxCredentials, isOrganizerRole, organizerDisplayName, capabilitiesColumn, type Tx,
-  organizerKindColumn, closedSetValue, fenceErased, MailboxErasedError,
+  organizerKindColumn, closedSetValue, fenceErased, lockSettingsStamp, MailboxErasedError,
   type OrganizerRole, type OrganizerKind, type OrganizerState,
   rules, recordMailboxProfileChange, type LedgerTx, parkedResumeWhere, parkedResumeSet, mailboxRowsInIdOrder,
 } from "@trafficflow/db";
@@ -990,7 +990,10 @@ export function makeSyncWriteFence(
       return rows.length > 0;
     },
     async transaction<T>(
-      fn: (repo: DrizzleRepo) => Promise<T>, ingestAccount?: string, incoming?: string | null,
+      fn: (repo: DrizzleRepo) => Promise<T>,
+      folderAccountId?: string,
+      ingestAccount?: string,
+      incoming?: string | null,
     ): Promise<FenceVerdict<T>> {
       if (lost()) return { fenced: true };
       // The other half of the sync loop's database surface. `SyncDeps.repo` is wrapped where the
@@ -1004,6 +1007,14 @@ export function makeSyncWriteFence(
       return asDatabaseFault("fence.transaction", () => db.transaction(async (tx) => {
         const w = tx as unknown as WorkerDb;
         const bound = carryDialect(db, tx) as unknown as Tx;
+        if (folderAccountId !== undefined) {
+          await lockSettingsStamp(
+            carryDialect(db, tx) as unknown as LedgerTx,
+            folderAccountId,
+            new Date(),
+            "existing",
+          );
+        }
         if (ingestAccount) await lockThreadStructure(bound, ingestAccount, incoming);
         // `status` rides the statement that was already taking this row — the whole of the third
         // outcome's cost. Under EvalPlanQual the value is the one the row carries AFTER any lock

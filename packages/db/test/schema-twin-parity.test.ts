@@ -603,7 +603,14 @@ describe("the SQLite twin is the same schema", () => {
       expect(sqliteConfig(twin as SQLiteTable).name).toBe(pgConfig(table).name);
       const shipped = sqliteShape(twin as SQLiteTable);
       const server = pgShape(table);
-      if (COLUMN_ORDER_EXEMPT.has(pgConfig(table).name)) {
+      if (pgConfig(table).name === "message_thread_citations") {
+        // The device has one account. Pin both the cascade and the byte check on each store.
+        expect(server.foreignKeys).toEqual(["message_id,account_id -> messages(id,account_id) on delete cascade on update no action"]);
+        expect(shipped.foreignKeys).toEqual(["message_id -> messages(id) on delete cascade on update no action"]);
+        expect(server.checks).toEqual(["message_thread_citations_length:octet_length(cited_id) between 1 and 998"]);
+        expect(shipped.checks).toEqual(["message_thread_citations_length:length(cast(cited_id as blob)) between 1 and 998"]);
+        expect({ ...shipped, foreignKeys: server.foreignKeys, checks: server.checks }).toEqual(server);
+      } else if (COLUMN_ORDER_EXEMPT.has(pgConfig(table).name)) {
         expect(byName(shipped)).toEqual(byName(server));
       } else {
         expect(shipped).toEqual(server);

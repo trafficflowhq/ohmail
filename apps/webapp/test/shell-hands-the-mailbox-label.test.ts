@@ -51,7 +51,7 @@ async function mountedDeliveries(withhold?: string) {
     await act(async () => { window.location.hash = fragment; });
     await tick(0);
     const options = rows.flatMap(({ entity }: (typeof rows)[number]) => {
-      const option = page.queryByRole("option", { name: new RegExp(`\\b${entity.subject}(?:\\b|$)`) });
+      const option = (page.queryByRole("button", { name: (name, node) => node.matches(".oh-row-open") && new RegExp(`\\b${entity.subject}(?:\\b|$)`).test(name) })?.parentElement ?? null);
       if (!option) return [];
       const mailbox = BOXES.find(({ id }) => id === entity.mailboxId)!;
       return [{ name: entity.subject, actual: within(option).queryByTitle(/^Delivered to /)?.title,

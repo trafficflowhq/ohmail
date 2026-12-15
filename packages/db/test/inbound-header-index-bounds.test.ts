@@ -196,6 +196,7 @@ const CLASSES: Record<string, { inbound: Bound } | { server: ServerBound } | { n
   "graduations.pattern_key": { inbound: "address" },      // `sender:<from.address>→<folder>`
   "messages.message_id_header": { inbound: "messageId" },
   "threads.root_message_id_header": { inbound: "threadAnchor" },
+  "message_thread_citations.cited_id": { inbound: "threadAnchor" },
   "unsubscribe_records.list_key": { inbound: "listId" },  // List-ID, else the bounded From
   "messages.dedup_key": { not: "a fixed-length fingerprint hash" },
   "mailbox_folders.folder": { server: "folderPath" },      // LIST

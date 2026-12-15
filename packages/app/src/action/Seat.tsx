@@ -3,15 +3,18 @@
  * frame's side and what only this package can read to the place's live hook (`useActionLive`, called here once), and
  * stands the model and the reading column's meeting. With nothing open the reading column says how many are unread.
  */
-import { useCallback, useMemo, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import { ActionModelContext, useActionLive, type ActionModel } from "@ohmail/app-logic/action";
+import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { useSwitchEnded } from "@ohmail/app-logic/session/ui-vitals";
 import { usePlaceLiveArgs } from "../frame/place-live.js";
 import { PlaceMeeting } from "../place-list/index.js";
 import { usePlaceLabel, usePlaceListOwn } from "../place-list/own.js";
 import { useText } from "../text/index.js";
 import { useActionWire } from "./wire.js";
+
+const sender = (m: EngineMessage) => m.from.name ?? m.from.address;
 
 export function ActionSeat({ children }: { readonly children: ReactNode }): ReactNode {
   const args = usePlaceLiveArgs();
@@ -33,11 +36,7 @@ export function ActionSeat({ children }: { readonly children: ReactNode }): Reac
     }),
     [t],
   );
-  const sender = useCallback((m: EngineMessage) => m.from.name ?? m.from.address, []);
-  const origin = useCallback(
-    (m: EngineMessage) => placeLabel(m.needsAction?.place ?? m.folder ?? ""),
-    [placeLabel],
-  );
+  const origin = useStableCallback((m: EngineMessage) => placeLabel(m.needsAction?.place ?? m.folder ?? ""));
   const model = useActionLive(args, { ...own, wire, actionWords, sender, origin });
   useSwitchEnded(args.route, model.list.rows.length > 0 || model.empty);
   return <ActionAbove model={model}>{children}</ActionAbove>;

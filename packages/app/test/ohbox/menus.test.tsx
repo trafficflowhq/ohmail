@@ -24,12 +24,12 @@ describe("the menus", () => {
 
   it("the row's menu opens where it was asked and runs the row's own verbs", () => {
     const world = ohbox({ newForYou: two() });
-    fireEvent.contextMenu(screen.getByRole("option", { name: "b: Two" }), { clientX: 30, clientY: 40 });
+    fireEvent.contextMenu(screen.getByRole("button", { name: "b: Two" }), { clientX: 30, clientY: 40 });
     fireEvent.click(screen.getByRole("menuitem", { name: /Done/ }));
     expect(world.said.marked).toEqual([{ ids: ["b"], unread: false }]);
-    fireEvent.contextMenu(screen.getByRole("option", { name: "a: One" }), { clientX: 30, clientY: 20 });
+    fireEvent.contextMenu(screen.getByRole("button", { name: "a: One" }), { clientX: 30, clientY: 20 });
     fireEvent.click(screen.getByRole("menuitem", { name: /Select/ }));
-    expect(screen.getByRole("option", { name: "a: One" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("button", { name: "a: One" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("the row's menu runs a verb on the letter the row opens on", () => {
@@ -40,9 +40,9 @@ describe("the menus", () => {
         acted.push([a, m.id]);
       },
     });
-    fireEvent.contextMenu(screen.getByRole("option", { name: "b: Two" }), { clientX: 30, clientY: 40 });
+    fireEvent.contextMenu(screen.getByRole("button", { name: "b: Two" }), { clientX: 30, clientY: 40 });
     fireEvent.click(screen.getByRole("menuitem", { name: /Later/ }));
-    fireEvent.contextMenu(screen.getByRole("option", { name: "a: One" }), { clientX: 30, clientY: 20 });
+    fireEvent.contextMenu(screen.getByRole("button", { name: "a: One" }), { clientX: 30, clientY: 20 });
     fireEvent.click(screen.getByRole("menuitem", { name: /Reply/ }));
     expect(acted).toEqual([
       ["later", "b"],

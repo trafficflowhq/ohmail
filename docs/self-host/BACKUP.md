@@ -91,7 +91,7 @@ The drill, on a fresh box:
 2. Start **only the database** and let it become healthy:
 
    ```sh
-   docker compose up -d db
+   docker compose up -d --wait --wait-timeout 600 db
    docker compose ps
    ```
 
@@ -99,13 +99,20 @@ The drill, on a fresh box:
    arrives from the dump rather than from a fresh migration:
 
    ```sh
-   gunzip -c ohmail-2026-01-01.sql.gz | docker compose exec -T db psql -U ohmail -d ohmail
+   dump=backup.sql.gz
+   gzip -t "$dump" &&
+     gunzip -c "$dump" | docker compose exec -T db psql -X -U ohmail -d ohmail --single-transaction -v ON_ERROR_STOP=1
    ```
+
+   Replace the file name with your dump. Check the exit status before
+   continuing. A damaged archive stops at the first check. If a statement
+   fails, Postgres rolls back the restore. Fix the cause and retry on the
+   empty database. Never run the restore over a working install.
 
 4. Start the rest:
 
    ```sh
-   docker compose up -d
+   docker compose up -d --wait --wait-timeout 600
    ```
 
 5. Sign in. Connected mailboxes resync on their own; anything that changed

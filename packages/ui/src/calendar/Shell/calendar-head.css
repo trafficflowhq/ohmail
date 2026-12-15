@@ -312,7 +312,7 @@
       .oh-calhead[data-phone-navigation]
       .oh-calhead-part:is([data-part="before"], [data-part="after"], [data-part="more"])
       > .oh-button {
-      width: var(--h-bell);
+      width: 40px;
     }
   }
 

@@ -61,10 +61,12 @@ beforeEach(() => {
   try { window.localStorage.clear(); window.sessionStorage.clear(); } catch { /* storage blocked */ }
   setStorageOwner(OWNER);
   stubDom();
+  vi.stubGlobal("innerWidth", 1440);
+  vi.stubGlobal("innerHeight", 900);
   // jsdom draws no animation: the frame's report leaves through `animate`.
   Element.prototype.animate ??= (() => ({ cancel() {}, finished: Promise.resolve() })) as unknown as Element["animate"];
 });
-afterEach(async () => { await unmountAll(); resetStorageOwnerForTest(); });
+afterEach(async () => { await unmountAll(); vi.unstubAllGlobals(); resetStorageOwnerForTest(); });
 
 type Entry = { mutation: EngineMutation; withdrawn?: boolean };
 const sends = (s: DraftShell): EngineMutation[] => s.sent.filter((m) => m.kind === "mail_send");
@@ -143,7 +145,7 @@ async function setInput(input: HTMLInputElement | HTMLTextAreaElement, value: st
 }
 
 async function replyOn(s: DraftShell, id: string, words: string): Promise<void> {
-  const row = (): HTMLElement | null => s.el.querySelector<HTMLElement>(`section[aria-label="Messages"] [role=option][data-id='${id}']`);
+  const row = (): HTMLElement | null => s.el.querySelector<HTMLElement>(`section[aria-label="Messages"] .oh-row[data-id='${id}']`);
   await waitFor(() => row() != null, "the row");
   await press(row(), "the row");
   await key("r");
@@ -166,11 +168,15 @@ async function offlineReplySent(s: DraftShell, pauses: string[], status = en.rep
 
 describe("a reply sent while offline", () => {
   async function sendsReplyAndDeletionOnReconnect(s: DraftShell, subject: string): Promise<void> {
-    const row = () => screen.queryByRole("option", { name: new RegExp(subject) });
+    const row = () => (screen.queryByRole("button", { name: new RegExp(subject) })?.parentElement ?? null);
     await press(row(), "the separate letter");
+    await waitFor(() => s.el.querySelector('[data-read-column="m2"]') !== null, "the separate letter is open");
     const reader = await screen.findByRole("region", { name: "Open message" });
     await press(within(reader).getByRole("button", { name: "More" }), "More");
     await press(screen.getByRole("menuitem", { name: "Delete" }), "Delete");
+    const confirm = await screen.findByRole("dialog", { name: "Move to Trash" });
+    expect(row()).toBeTruthy();
+    await press(within(confirm).getByRole("button", { name: "Move" }), "Move to Trash");
     await waitFor(() => row() === null, "the deleted letter leaves the list");
 
     const deletes = () => s.sent.filter((m) => m.kind === "message_delete");
@@ -293,7 +299,7 @@ describe("a reply sent while offline", () => {
     s.spendSentRow.on = true;
     const before = unsent(s).length;
     s.offline.on = true;
-    const row = (): HTMLElement | null => s.el.querySelector<HTMLElement>("section[aria-label=\"Messages\"] [role=option][data-id='m1']");
+    const row = (): HTMLElement | null => s.el.querySelector<HTMLElement>("section[aria-label=\"Messages\"] .oh-row[data-id='m1']");
     await waitFor(() => row() != null, "the row");
     await press(row(), "the row");
     await press([...(openRegion()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => b.getAttribute("aria-label") === "Forward") ?? null, "Forward");
@@ -463,8 +469,8 @@ describe("a create that waited offline lands on the reconnect", () => {
     await replyOn(s, "m1", "Laptop words, written offline");
     await waitFor(() => createsOf(s, "m1").length === 1, "the laptop reply's create waiting", PAUSE_ROUNDS);
     await act(async () => { window.location.hash = "#/drafts"; });
-    await waitFor(() => s.el.querySelector("[role=option][data-id='d-phone']") != null, "the phone's draft row");
-    await press(s.el.querySelector("[role=option][data-id='d-phone']"), "the phone draft's open button");
+    await waitFor(() => s.el.querySelector(".oh-row[data-id='d-phone']") != null, "the phone's draft row");
+    await press(s.el.querySelector(".oh-row[data-id='d-phone']"), "the phone draft's open button");
     await waitFor(() => (replySurface(s.el)?.textContent ?? "").includes("phone"), "the phone's draft in the editor");
     await reconnect(s);
     expect(rowsOf(s, "m1").sort(), "the reply typed offline was deleted")
@@ -494,8 +500,8 @@ describe("a create that waited offline lands on the reconnect", () => {
 
   const openPhoneDraft = async (s: DraftShell): Promise<void> => {
     await act(async () => { window.location.hash = "#/drafts"; });
-    await waitFor(() => s.el.querySelector("[role=option][data-id='d-phone']") != null, "the phone's draft row");
-    await press(s.el.querySelector("[role=option][data-id='d-phone']"), "the phone draft's open button");
+    await waitFor(() => s.el.querySelector(".oh-row[data-id='d-phone']") != null, "the phone's draft row");
+    await press(s.el.querySelector(".oh-row[data-id='d-phone']"), "the phone draft's open button");
     await waitFor(() => (replySurface(s.el)?.textContent ?? "").includes("phone"), "the phone's draft in the editor");
     await rounds(10);
   };
@@ -563,8 +569,8 @@ describe("a create that waited offline lands on the reconnect", () => {
   const openListed = async (s: DraftShell, words: string): Promise<void> => {
     await act(async () => { window.location.hash = "#/drafts"; });
     const row = (): Element | undefined => [...s.el.querySelectorAll(".dr-row")].find((r) => (r.textContent ?? "").includes(words));
-    await waitFor(() => row()?.querySelector('[role="option"]') != null, "the waiting reply listed in Drafts");
-    await press(row()!.querySelector('[role="option"]'), "its open button");
+    await waitFor(() => row()?.querySelector('.oh-row[data-listing]') != null, "the waiting reply listed in Drafts");
+    await press(row()!.querySelector('.oh-row[data-listing]'), "its open button");
   };
   const sentFrom = (s: DraftShell): (string | null)[] => sends(s).map((m) => (m as { draftId?: string | null }).draftId ?? null);
 
@@ -686,13 +692,18 @@ describe("a first save named by its key while it waits — at the gate, behind a
     await act(async () => { await s.engine.flushPending(); });
     await rounds(60);
   };
+  beforeEach(() => {
+    vi.stubGlobal("innerWidth", 1440);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
   const openListed = async (s: DraftShell, words: string, surface: () => boolean = () => replySurface(s.el) != null): Promise<void> => {
     await act(async () => { window.location.hash = "#/drafts"; });
     // Write shares the Drafts list. Wait for navigation to finish before pressing a row in the new place.
     await waitFor(() => s.el.querySelector('[data-rail-id="drafts"] [aria-current="page"]') !== null, "the Drafts place");
     const row = (): Element | undefined => [...s.el.querySelectorAll(".dr-row")].find((r) => (r.textContent ?? "").includes(words));
-    await waitFor(() => row()?.querySelector('[role="option"]') != null, `"${words}" listed in Drafts`);
-    await press(row()!.querySelector('[role="option"]'), "its open button");
+    await waitFor(() => row()?.querySelector('.oh-row[data-listing]') != null, `"${words}" listed in Drafts`);
+    await press(row()!.querySelector('.oh-row[data-listing]'), "its open button");
     await waitFor(surface, "the editor open again");
     await rounds(10);
   };
@@ -793,13 +804,15 @@ describe("a first save named by its key while it waits — at the gate, behind a
     expect(sendsOf(s)[0]?.draftId, "the send named the unconfirmed local id").not.toBe(local);
   }, 120_000);
 
-  it("24 — the same against the server's answer for an unknown row, then Send again: the reply goes once, no copy left", async () => {
+  async function refusedBeforeTheGate(missing: boolean) {
     const s = await opened(false);
     s.spendSentRow.on = true;
     const { release, local } = await gateWaitSetup(s, "reply");
     s.refuseSend.on = true;
-    s.refuseSend.code = "not_found";
-    s.refuseSend.status = 404;
+    if (missing) {
+      s.refuseSend.code = "not_found";
+      s.refuseSend.status = 404;
+    }
     await act(async () => { replySend(s.el)!.click(); });
     await rounds(10);
     s.saveGate.wait = null;
@@ -808,15 +821,63 @@ describe("a first save named by its key while it waits — at the gate, behind a
     await rounds(60);
     s.refuseSend.on = false;
     s.serverGone.add(local);
-    for (let i = 0; i < 2; i++) {
-      // The reply that was not sent is a message of the thread, and its Try again is the press that sends it again.
-      const btn = replySend(s.el) ?? waitingTryAgain();
-      if (!btn) break;
-      await act(async () => { btn.click(); });
-      await rounds(40);
-      await act(async () => { await s.engine.flushPending(); });
-      await rounds(40);
-    }
+    expect(sendsOf(s)).toHaveLength(1);
+    expect(sendsOf(s)[0]?.draftId).not.toBe(local);
+    expect(rowsOf(s, "m1")).toEqual(["On my way"]);
+    return { s, local };
+  }
+
+  it("24 — the same with a missing answer: confirming delivery leaves no copy and never resends", async () => {
+    const { s } = await refusedBeforeTheGate(true);
+    expect(waitingTryAgain()).toBeNull();
+    // A missing send answer stays locked until the account reports the held row and the person resolves it.
+    const saved = unsent(s).find((d) => d.inReplyToMessageId === "m1")!;
+    s.remote.push({
+      type: "draft", op: "update", id: saved.id, seq: 0, updatedAt: saved.updatedAt,
+      entity: { ...saved, status: "unverified" },
+    });
+    await act(async () => { await s.engine.syncOnce(); });
+    const arrived = () => screen.queryByRole("button", { name: en.drafts.heldItWasSent });
+    await openListed(s, "On my way", () => arrived() !== null);
+    await press(arrived(), "confirm delivery after checking Sent");
+    await waitFor(() => s.engine.confirmedDraft(saved.id)?.status === "sent", "the confirmed delivery");
+    await act(async () => { await s.engine.flushPending(); });
+    expect(s.sent.filter((m) => m.kind === "draft_resolve")).toEqual([
+      { kind: "draft_resolve", draftId: saved.id, outcome: "arrived", ifUpdatedAt: saved.updatedAt },
+    ]);
+    expect(sendsOf(s)).toHaveLength(1);
+    expect(rowsOf(s, "m1")).toEqual([]);
+  }, 120_000);
+
+  it("a missing answer needs confirmation of non-delivery and a fresh send press", async () => {
+    const { s, local } = await refusedBeforeTheGate(true);
+    // A missing send answer stays parked. Only a fresh press from the server's draft sends again.
+    expect(s.engine.abandoned()).toMatchObject([{ refusedCode: "send_unverified", retryable: false }]);
+    expect(waitingTryAgain()).toBeNull();
+    expect(sendsOf(s)).toHaveLength(1);
+    await press(screen.getByRole("button", { name: en.drafts.sendAgain }), "confirm that the reply did not arrive");
+    await waitFor(() => s.sent.some((m) => m.kind === "draft_resolve"), "the answer to the held send");
+    await rounds(40);
+    expect(s.sent.filter((m) => m.kind === "draft_resolve")).toMatchObject([{ outcome: "not_arrived" }]);
+    expect(sendsOf(s)).toHaveLength(1);
+    await openListed(s, "On my way");
+    await press(replySend(s.el) ?? null, "Send again");
+    await waitFor(() => sendsOf(s).length === 2, "the explicit second press", PAUSE_ROUNDS);
+    await act(async () => { await s.engine.flushPending(); });
+    await rounds(40);
+    expect(sendsOf(s)).toHaveLength(2);
+    expect(sendsOf(s).map((x) => x.draftId)).not.toContain(local);
+    expect(rowsOf(s, "m1")).toEqual([]);
+  }, 120_000);
+
+  // The local id stays unknown to the server. Only a definite refusal permits this second press.
+  it("24 — the same against the server's answer for an unknown row, then Send again: the reply goes once, no copy left", async () => {
+    const { s, local } = await refusedBeforeTheGate(false);
+    await press(replySend(s.el) ?? waitingTryAgain(), "send the saved reply again");
+    await waitFor(() => sendsOf(s).length === 2, "the second press on the wire", PAUSE_ROUNDS);
+    await act(async () => { await s.engine.flushPending(); });
+    await rounds(40);
+    expect(sendsOf(s)).toHaveLength(2);
     expect(sendsOf(s).map((x) => x.draftId), "a press named the unconfirmed local id").not.toContain(local);
     expect(rowsOf(s, "m1"), "a copy of the reply stayed in Drafts").toEqual([]);
   }, 120_000);
@@ -921,10 +982,14 @@ describe("a first save named by its key while it waits — at the gate, behind a
     await key("Escape");
     await waitFor(() => replySurface(s.el) == null, "closed");
     await act(async () => { window.location.hash = "#/drafts"; });
-    const older = (): Element | undefined => [...s.el.querySelectorAll(".dr-row")]
-      .find((r) => (r.textContent ?? "").includes("Dear Ann, yes") && !(r.textContent ?? "").includes("Thursday"));
-    await waitFor(() => older()?.querySelector('[role="option"]') != null, "the older row listed");
-    await press(older()!.querySelector('[role="option"]'), "its open button");
+    const original = shown(s).filter((d) => d.inReplyToMessageId === "m1" && d.body === "Dear Ann, yes");
+    expect(original).toHaveLength(1);
+    const older = (): Element | undefined => [...s.el.querySelectorAll<HTMLElement>(".dr-row")]
+      .find((r) => r.dataset.id === original[0]!.id && r.textContent?.includes("yes") && !r.textContent.includes("Thursday"));
+    await waitFor(() => older()?.querySelector('.oh-row[data-listing]') != null, "the older row listed");
+    expect(older()?.textContent).toContain("yes");
+    expect(older()?.textContent).not.toContain("Thursday");
+    await press(older()!.querySelector('.oh-row[data-listing]'), "its open button");
     await waitFor(() => replySurface(s.el) != null, "the reply editor again");
     await rounds(10);
     expect(replySurface(s.el)?.textContent ?? "", "the open wrote the older words over the newer").toContain("Thursday");
@@ -1165,8 +1230,8 @@ describe("a reply's creates replayed by a reload are judged from the boot, befor
   async function openFromDrafts(s: DraftShell, id: string): Promise<void> {
     await act(async () => { window.location.hash = "#/drafts"; });
     const row = (): Element | null => s.el.querySelector(`.dr-row[data-id="${id}"]`);
-    await waitFor(() => row()?.querySelector('[role="option"]') != null, `${id} listed in Drafts`);
-    await press(row()!.querySelector('[role="option"]'), "its open button");
+    await waitFor(() => row()?.querySelector('.oh-row[data-listing]') != null, `${id} listed in Drafts`);
+    await press(row()!.querySelector('.oh-row[data-listing]'), "its open button");
     await waitFor(() => replySurface(s.el) != null, "the reply editor");
     await rounds(10);
   }

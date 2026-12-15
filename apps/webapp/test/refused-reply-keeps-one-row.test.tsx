@@ -44,7 +44,7 @@ const says = (el: HTMLElement, word: string): boolean => {
     .some((status) => status.textContent?.includes(word));
 };
 const draftRow = (s: DraftShell, id: string) =>
-  within(s.el).queryAllByRole("option").find((row) => row.dataset.id === id) ?? null;
+  within(s.el).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).find((row) => row.dataset.id === id) ?? null;
 
 async function key(k: string): Promise<void> {
   await act(async () => {

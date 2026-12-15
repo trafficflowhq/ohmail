@@ -46,14 +46,14 @@ describe("TRI-F11 — `b` matches the picker and is reversible", () => {
       const selected = control === "selection shortcut" || control === "palette";
       if (selected) {
         for (const name of [/First letter/, /Second letter/]) {
-          const row = await within(host).findByRole("option", { name });
+          const row = (await within(host).findByRole("button", { name })).parentElement!;
           const slot = row.closest<HTMLElement>(".oh-row-slot")!;
           await click(within(slot).getByRole("button", { name: messages.ohbox.keyPick }), "select the letter");
         }
-        const picked = within(host).getAllByRole("option", { selected: true });
+        const picked = within(host).getAllByRole("button", { pressed: true }).filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
         expect(picked.map((row) => row.dataset.id).sort()).toEqual([first.id, second.id]);
       } else if (!standalone) {
-        await click(await within(host).findByRole("option", { name: /First letter/ }), "open the first letter");
+        await click((await within(host).findByRole("button", { name: /First letter/ })).parentElement!, "open the first letter");
         await within(host).findByRole("region", { name: "Open message" });
       }
 

@@ -264,7 +264,7 @@ async function waitFor(predicate: () => boolean, what: string, timeout = 3000): 
  * the reply's words its textbox "Reply body"; keys go where the keys are (the focused row, the reply's text).
  */
 const rowIds = (el: HTMLElement): string[] =>
-  [...el.querySelectorAll<HTMLElement>('section[aria-label="Messages"] [role=option][data-id]')].map((r) => r.dataset.id ?? "");
+  [...el.querySelectorAll<HTMLElement>('section[aria-label="Messages"] .oh-row[data-id]')].map((r) => r.dataset.id ?? "");
 
 async function shell(
   ids: string[] = ["m1"],
@@ -319,7 +319,7 @@ const key = async (k: string, init: KeyboardEventInit = {}): Promise<void> => {
 
 /** Open a NAMED row — `j` stops at whatever the list orders first, which is not the subject. */
 async function openRow(el: HTMLElement, id: string): Promise<void> {
-  const row = el.querySelector<HTMLElement>(`section[aria-label="Messages"] [role=option][data-id="${id}"]`);
+  const row = el.querySelector<HTMLElement>(`section[aria-label="Messages"] .oh-row[data-id="${id}"]`);
   if (!row) throw new Error(`no row for ${id}`);
   await act(async () => {
     row.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
@@ -383,8 +383,8 @@ function sendButton(container: HTMLElement): HTMLElement | null {
 async function openFromDrafts(container: HTMLElement, subject: RegExp): Promise<void> {
   await act(async () => { window.location.hash = "#/drafts"; });
   const row = () => {
-    const list = within(container).queryByRole("listbox", { name: messages.drafts.title });
-    return list && within(list).queryByRole("option", { name: subject });
+    const list = within(container).queryByRole("list", { name: messages.drafts.title });
+    return list && (within(list).queryByRole("button", { name: subject })?.parentElement ?? null);
   };
   await waitFor(() => row() !== null, "the named row in Drafts");
   await act(async () => { row()!.click(); });

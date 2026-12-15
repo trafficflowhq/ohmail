@@ -1,3 +1,4 @@
+import { useDisplayChoice } from "../consent/consent-row.js";
 import type { CursorStaging } from "./staged-cursor.js";
 import { useMirrorReplacing } from "../engine/context.js";
 /**
@@ -227,13 +228,14 @@ function useOhboxReadHold(engine: ReturnType<typeof useEngine>) {
 
 /** The list's callbacks into the frame and the scoped display preferences. */
 function useOhboxListCallbacks({ commands, plan, scope }: PlaceLiveArgs, own: OhboxLiveOwn) {
+  const [after] = useDisplayChoice("afterVerb", readAfterVerb(scope));
   return {
     onDoorbell: useStableCallback(() => commands.go({ place: "screener" })),
     onAddTag: useStableCallback((id: string, anchor: HTMLElement | null, point?: TagMenuPoint) =>
       own.pickTags([id], anchor, point),
     ),
     columnHidden: useStableCallback(() => plan.columns === 1),
-    afterVerb: useStableCallback(() => readAfterVerb(scope)),
+    afterVerb: useStableCallback(() => after),
   };
 }
 

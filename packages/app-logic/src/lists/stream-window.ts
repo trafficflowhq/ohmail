@@ -339,10 +339,14 @@ export function useStreamWindow({
       growMore.current = sample(true);
     };
     let frame = 0;
+    // A native End aims at the original range. Taller previews can extend it during the flight.
+    let edge: { id: number; end: number } | undefined;
     const onScroll = () => {
       const id = flightId.current?.();
-      if (id != null && el.clientHeight > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 2) {
-        heldEnd.current = id;
+      if (id != null && el.clientHeight > 0) {
+        const end = el.scrollHeight - el.clientHeight;
+        if (edge?.id !== id) edge = { id, end };
+        if (Math.min(end, edge.end) - el.scrollTop <= 2) heldEnd.current = id;
       }
       fl.heard = true;
       if (frame) return;

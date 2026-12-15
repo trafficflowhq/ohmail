@@ -10,7 +10,7 @@
  */
 import { useState } from "react";
 import { deleteTag, judgeTagName, renameTag, useTagsRailLive } from "@ohmail/app-logic/tags";
-import { UI_KEYS, usePersistedFlag } from "@ohmail/app-logic/storage/persisted-ui";
+import { useRailDisclosure } from "../mail/account-display.js";
 import { RailEntry, RailField } from "@ohmail/ui/mail";
 import type { TagDTO } from "@ohmail/wire";
 import { usePress } from "../frame/room.js";
@@ -35,7 +35,7 @@ function EnabledTagsRail() {
   const { route, commands } = useFrame();
   const { tags } = useTagsRailLive();
   const allTags = tags.map(({ tag }) => tag);
-  const [open, setOpen] = usePersistedFlag(UI_KEYS.tagsOpen, false);
+  const [open, setOpen] = useRailDisclosure("tagsOpen");
   const rail = useText("rail");
   const [menu, setMenu] = useState<MenuTarget | null>(null);
   const [editing, setEditing] = useState(false);

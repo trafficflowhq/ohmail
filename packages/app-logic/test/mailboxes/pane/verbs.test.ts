@@ -62,15 +62,23 @@ describe("what each answer of the capability draws (a withheld verb is absent, n
 
   it("resyncAndOut: the re-sync and the way out the host hands, nothing that edits, removes or connects", () => {
     const v = verbsOf(facts({ capability: "resyncAndOut" }));
-    expect(drawn(v)).toEqual(["listed", "out", "resync"]);
+    expect(drawn(v)).toEqual(["filings", "listed", "out", "resync"]);
     expect(drawn(verbsOf(facts({ capability: "resyncAndOut", wire: { ...ALL, out: NONE } })))).toEqual([
+      "filings",
       "listed",
       "resync",
     ]);
+    expect(
+      drawn(verbsOf(facts({ capability: "resyncAndOut", wire: { ...ALL, out: NONE, filings: NONE } }))),
+    ).toEqual(["listed", "resync"]);
   });
 
-  it("resyncOnly: the re-sync alone", () => {
-    expect(drawn(verbsOf(facts({ capability: "resyncOnly" })))).toEqual(["listed", "resync"]);
+  it("resyncOnly: only the re-sync and explicitly supplied filings", () => {
+    expect(drawn(verbsOf(facts({ capability: "resyncOnly" })))).toEqual(["filings", "listed", "resync"]);
+    expect(drawn(verbsOf(facts({ capability: "resyncOnly", wire: { ...ALL, filings: NONE } })))).toEqual([
+      "listed",
+      "resync",
+    ]);
   });
 
   it("none, or no wire: the pane is not listed and draws nothing", () => {

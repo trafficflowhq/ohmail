@@ -29,7 +29,7 @@ function writeBundle(dist: string, legacy: boolean) {
         const name = names[ids.indexOf(place)];
         const card = legacy ? '<div class="scast">' : '<div data-stream-item="letter">';
         reading = '<div role="region" aria-label="' + name + ' stream">' + card + iframe + '</div></div>';
-        if (!legacy) list = '<div role="listbox" aria-label="' + name + '">' + row.replace('role="button"', 'role="option"') + iframe + '</div>';
+        if (!legacy) list = '<div role="list" aria-label="' + name + '">' + row.replace('class="row" role="button"', 'class="oh-row" data-listing role="listitem"') + iframe + '</div>';
       }
       if (place === "screener") {
         const sections = ["waiting", "screened", "spam"];
@@ -39,8 +39,8 @@ function writeBundle(dist: string, legacy: boolean) {
           const state = legacy ? 'role="tab" aria-selected' : 'aria-pressed';
           return '<button ' + state + '="' + (section === id) + '">' + labels[i] + '</button>';
         }).join("");
-        const mark = '<div role="option" data-index="0" data-id="' + section + ':sender">Sender</div>';
-        list = group + buttons + '</div><div role="listbox" aria-label="Screener">' + mark + '</div>' + iframe;
+        const mark = '<div class="oh-row" data-listing role="listitem" data-index="0" data-id="' + section + ':sender">Sender</div>';
+        list = group + buttons + '</div><div role="list" aria-label="Screener">' + mark + '</div>' + iframe;
       }
       if (legacy && place !== "ohbox") main.innerHTML = '<div class="view-' + place + '">' + list + reading + '</div>';
       else main.innerHTML = '<section class="fr-list"><div class="' + (place === "ohbox" ? 'ob-list' : '') + '">' + list +

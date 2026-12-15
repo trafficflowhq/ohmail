@@ -366,7 +366,7 @@ function useStreamLanding({
             if (flight.mayExpand) setLinkedOpen(openId);
           }
         : undefined,
-      model.place === "news" && !phone && local && request === null ? "center" : "start",
+      !phone && local && request === null ? "center" : "start",
     );
   }, [
     landed,

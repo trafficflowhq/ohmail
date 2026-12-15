@@ -41,6 +41,7 @@ verbs	ohmail_worker	staff_audit_log	-
 verbs	ohmail_worker	staff_audit_events	-
 verbs	ohmail_worker	invites	SELECT UPDATE DELETE
 verbs	ohmail_worker	waitlist	-
+verbs	ohmail_worker	oauth_provider_config	SELECT
 verbs	ohmail_worker	worker_topology	SELECT
 verbs	ohmail_api_next	*	SELECT INSERT UPDATE DELETE
 verbs	ohmail_api_next	staff_users	SELECT INSERT UPDATE

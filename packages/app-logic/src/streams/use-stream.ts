@@ -204,10 +204,10 @@ export function useStream(input: StreamInput): StreamModel {
     (id: string, viewport = false) => {
       read.enter(id, viewport);
       if (scrolled && id === openId && scrolled.id !== id)
-        scroll.scrollTo(id, undefined, input.place === "news" && !input.inlineKeys ? "center" : "start");
+        scroll.scrollTo(id, undefined, input.inlineKeys ? "start" : "center");
       setScrolled(null);
     },
-    [input.place, input.inlineKeys, read, openId, scroll, scrolled, setScrolled],
+    [input.inlineKeys, read, openId, scroll, scrolled, setScrolled],
   );
   const open = useCallback(
     (id: string, byKeyboard = false, viewport = false, inPlace = false) => {

@@ -159,7 +159,7 @@ const forwardButton = () => reader().queryByRole("button", { name: "Forward" });
 const sendForward = () => reader().getByRole("button", { name: "Send" });
 const compose = () => within(within(container).getByRole("region", { name: messages.write.letter }));
 const composeBody = () => within(container).queryByRole("textbox", { name: messages.write.text });
-const draftRow = (id: string) => within(container).queryAllByRole("option").find((row) => row.dataset.id === id) ?? null;
+const draftRow = (id: string) => within(container).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).find((row) => row.dataset.id === id) ?? null;
 async function fillForwardTo(): Promise<void> {
   await act(async () => { fireEvent.change(forwardTo()!, { target: { value: `${TO}, ` } }); });
 }
@@ -178,9 +178,12 @@ async function forwardWith(note: string, between = (): void => {}): Promise<void
   between();
   await dockWrites(note);
 }
-async function closeDockAndOpen(id: string): Promise<void> {
+async function closeDock(): Promise<void> {
   await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
   await waitFor(() => dock() === null, "the dock closed");
+}
+async function closeDockAndOpen(id: string): Promise<void> {
+  await closeDock();
   await go("#/drafts");
   await waitFor(() => draftRow(id) !== null, `${id} in Drafts`);
   await act(async () => { draftRow(id)!.click(); });
@@ -200,6 +203,9 @@ async function composerEditsAndLeaves(w: World, row: string): Promise<void> {
   await act(async () => { draftRow(w.otherId)!.click(); });
   await waitFor(() => compose().queryByRole<HTMLTextAreaElement>("textbox", { name: "Subject" })?.value === "Another letter", "the composer on the other draft");
   await go(w.letterHash);
+  // Returning to the letter resumes the saved forward. Close it to exercise Forward again.
+  await waitFor(() => dock() !== null, "the saved forward on return");
+  await closeDock();
   await forwardOn();
 }
 

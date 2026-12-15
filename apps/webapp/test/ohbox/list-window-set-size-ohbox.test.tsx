@@ -62,7 +62,7 @@ function hear(root: Element): Box[] {
     boxes.push({
       label: box.getAttribute("aria-label") ?? "",
       items: items.map((n, k) => ({
-        key: n.getAttribute("data-id") ?? n.getAttribute("data-rule-id") ?? n.getAttribute("data-hit") ?? `#${k}`,
+        key: n.getAttribute("data-id") ?? n.querySelector(".oh-row")?.getAttribute("data-id") ?? n.getAttribute("data-rule-id") ?? n.getAttribute("data-hit") ?? `#${k}`,
         size: num(n.getAttribute("aria-setsize")) ?? items.length,
         position: num(n.getAttribute("aria-posinset")) ?? k + 1,
       })),

@@ -57,12 +57,12 @@ beforeEach(() => {
 afterEach(async () => {
   // Off the view first: a view's drag hook's cleanup reads `document.body`, which a document root's
   // unmount has already taken away.
-  if (page().queryByRole("listbox", { name: "History" })) {
+  if (page().queryByRole("list", { name: "History" })) {
     await act(async () => {
       window.location.hash = "#/drafts";
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
-    await waitFor(() => page().queryByRole("listbox", { name: "History" }) == null, "teardown could not leave the view");
+    await waitFor(() => page().queryByRole("list", { name: "History" }) == null, "teardown could not leave the view");
   }
   for (const root of roots) await act(() => { root.unmount(); });
   roots = [];
@@ -130,7 +130,7 @@ const compose = () => page().queryByRole("region", { name: "New message" });
 const composeSurface = () => compose() && within(compose()!).queryByRole("textbox", { name: messages.write.text });
 
 async function openReply(): Promise<HTMLElement> {
-  await waitFor(() => page().queryByRole("listbox", { name: "History" }) != null, "the shell did not open on History");
+  await waitFor(() => page().queryByRole("list", { name: "History" }) != null, "the shell did not open on History");
   await press(document, "j");
   await press(document, "r");
   await waitFor(() => replySurface() != null, "`r` did not open the inline reply");
@@ -197,8 +197,8 @@ describe("Escape in the shipped reply and compose bodies", { timeout: 30_000 }, 
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
     const draft = () => {
-      const list = page().queryByRole("listbox", { name: "Drafts" });
-      return list && within(list).queryByRole("option", { name: /An unfinished letter/ });
+      const list = page().queryByRole("list", { name: "Drafts" });
+      return list && (within(list).queryByRole("button", { name: /An unfinished letter/ })?.parentElement ?? null);
     };
     await waitFor(() => draft() != null, "leaving Compose lost the draft");
     await act(async () => { fireEvent.click(draft()!); });

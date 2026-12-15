@@ -20,7 +20,7 @@ export function useMovingRows(
     if (!list) return;
     const before = previous.current;
     if (before?.version === version && before.scope === arrival?.scope) return;
-    const rows = Array.from(list.querySelectorAll<HTMLElement>('[role="option"][data-id]'));
+    const rows = Array.from(list.querySelectorAll<HTMLElement>(".oh-row[data-id]"));
     const positions = flipSnap(rows);
     const ids = new Set(arrival?.ids);
     const sameScope = before?.scope === arrival?.scope;

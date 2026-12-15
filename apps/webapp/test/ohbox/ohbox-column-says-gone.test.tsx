@@ -25,7 +25,7 @@ const TAG = { type: "tag", op: "create", id: "tg1", seq: 900, updatedAt: NOW.toI
   entity: { id: "tg1", name: "Invoices", hue: "moss", createdAt: NOW.toISOString(), updatedAt: NOW.toISOString() } } as unknown as SyncChange;
 const tagged = () => [msg("m1", { labels: ["tg1"] }), msg("m2", { labels: ["tg1"], date: "2026-09-16T08:00:00.000Z" })];
 /** A row of the Ohbox's list by its letter, and the frame's reading column. */
-const row = (el: HTMLElement, id: string): HTMLElement | null => el.querySelector<HTMLElement>(`[role="option"][data-id="${id}"]`);
+const row = (el: HTMLElement, id: string): HTMLElement | null => el.querySelector<HTMLElement>(`.oh-row[data-id="${id}"]`);
 const column = (el: HTMLElement): string => el.querySelector('section[aria-label="Reading"]')?.textContent ?? "";
 /** The address a link or Back names: the frame follows it. */
 async function visit(hash: string): Promise<void> {

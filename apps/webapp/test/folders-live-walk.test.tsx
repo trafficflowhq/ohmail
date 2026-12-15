@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { getByRole, getByTitle, queryByRole, within } from "@testing-library/dom";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import {
   ISO, act, answerConsentWith, answerSyncWith, installShellEnv, mailbox, mountShell,
   teardownShellEnv, textOf, tick,
@@ -69,6 +70,7 @@ const world = (): Response =>
     { status: 200, headers: { "content-type": "application/json" } },
   );
 
+beforeEach(fullRailWindow);
 beforeEach(() => {
   installShellEnv();
   window.localStorage.clear();
@@ -120,12 +122,12 @@ describe("flag on — the rail group, the view, the lens", () => {
     expect(window.location.hash).toBe("#/folder/fd1");
     expect(getByRole(el, "heading", { name: "Acme" })).toBeDefined();
     expect(getByTitle(el, /Projects \/ Acme$/)).toBeDefined();
-    const list = within(getByRole(el, "listbox", { name: "Acme" }));
-    const unread = list.getByRole("option", { name: /subject of fm-new/ });
-    const read = list.getByRole("option", { name: /subject of fm-old/ });
-    expect(list.getAllByRole("option")).toEqual([unread, read]);
-    expect(unread.getAttribute("aria-description")).toBe("unread");
-    expect(read.getAttribute("aria-description")).toBe("read");
+    const list = within(getByRole(el, "list", { name: "Acme" }));
+    const unread = list.getByRole("button", { name: /subject of fm-new/ }).parentElement!;
+    const read = list.getByRole("button", { name: /subject of fm-old/ }).parentElement!;
+    expect(list.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toEqual([unread, read]);
+    expect(unread.querySelector(".oh-row-open")?.getAttribute("aria-description")).toBe("unread");
+    expect(read.querySelector(".oh-row-open")?.getAttribute("aria-description")).toBe("read");
   });
 
   it("History shows the folder-filed old read mail, badged with its folder — and the folder keeps it", async () => {
@@ -133,14 +135,14 @@ describe("flag on — the rail group, the view, the lens", () => {
     await tick(30_000);
 
     await goHash("#/history");
-    const history = getByRole(el, "listbox", { name: "History" });
-    const row = within(history).getByRole("option", { name: /subject of fm-old/ });
+    const history = getByRole(el, "list", { name: "History" });
+    const row = within(history).getByRole("button", { name: /subject of fm-old/ }).parentElement!;
     expect(textOf(row)).toContain("Projects/Acme");
 
     // The lens never empties the place it looks at: the folder's list still holds the row.
     await goHash("#/folder/fd1");
-    const list = within(getByRole(el, "listbox", { name: "Acme" }));
-    const read = list.getByRole("option", { name: /subject of fm-old/ });
-    expect(read.getAttribute("aria-description")).toBe("read");
+    const list = within(getByRole(el, "list", { name: "Acme" }));
+    const read = list.getByRole("button", { name: /subject of fm-old/ }).parentElement!;
+    expect(read.querySelector(".oh-row-open")?.getAttribute("aria-description")).toBe("read");
   });
 });

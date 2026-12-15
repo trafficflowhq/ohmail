@@ -45,7 +45,7 @@ import { useOpenCard } from "./contact/Contact.js";
 import { useHasOutgoingReply, useParts, useReplyLandingTarget, useReplyVerbs } from "./parts.js";
 import { READER_DOM, scrollerOf } from "./read-dom.js";
 import { useSentInView } from "./sent-in-view.js";
-import { readThreadOrder } from "./thread-order.js";
+import { useThreadOrder } from "./thread-order.js";
 import { useReaderKeys } from "./keys.js";
 
 const nameOf = (m: EngineMessage): string => m.from.name?.trim() || m.from.address;
@@ -68,7 +68,7 @@ export function useConversationColumn(
   );
   const shownId = opened?.id ?? openId;
   const { messages, presentedIds } = shown;
-  const newestFirst = readThreadOrder(host.session.scope) === "top";
+  const newestFirst = useThreadOrder(host.session.scope)[0] === "top";
   const ordered = useMemo(() => (newestFirst ? [...messages].reverse() : messages), [messages, newestFirst]);
   useConversationBodies(opened === null || offMirrorRow !== null || fromStore ? null : shownId, messages);
   const storeBody = useStoreLetterBody(fromStore ? opened : null);

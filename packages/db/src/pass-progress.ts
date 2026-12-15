@@ -1,6 +1,6 @@
-import { and, eq, sql, type SQL, type SQLWrapper } from "drizzle-orm";
-import { accounts, mailboxes, passProgress } from "./schema-mail.js";
-import { dialect } from "./dialect/index.js";
+import { and, eq, inArray, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { accounts, mailboxes, passProgress, threads } from "./schema-mail.js";
+import { dialect, pgOnly } from "./dialect/index.js";
 import type { Tx } from "./change-log.js";
 
 /**
@@ -48,6 +48,8 @@ export const PASS_NAMES = [
   "list_address_backfill",
   /** Per account: every html-only letter stored before 0172 has its html's words as text. */
   "html_words_backfill",
+  /** Per account: old previews containing markup have been replaced and synced. */
+  "message_preview_backfill",
   /** Per mailbox: every letter stored before 0204 that carries an invitation has its row. */
   "invitation_backfill",
   /** Per account: one page of hosted change-log compaction. */
@@ -58,6 +60,10 @@ export const PASS_NAMES = [
   "screener_thread_promotion",
   /** Per account, historical reverse anchors and oversized moves. */
   "thread_anchors",
+  /** Per account, recent-first citation indexing and deferred reverse lookups. */
+  "thread_citations",
+  /** Per retired thread, until the server checks it for physical removal. */
+  "thread_cleanup",
 ] as const;
 
 export type PassName = (typeof PASS_NAMES)[number];
@@ -80,7 +86,7 @@ function known(job: PassName): PassName {
   return job;
 }
 
-/** One pass for one subject. `subjectId` is the mailbox for a mailbox's pass, the account otherwise. */
+/** The ordinary marks use a mailbox or account subject. Retired threads use the batch operations below. */
 export interface PassKey {
   readonly accountId: string;
   readonly job: PassName;
@@ -250,4 +256,38 @@ export async function requestPass(db: Tx, key: PassKey, at: Date): Promise<void>
  */
 export async function markPassDone(db: Tx, key: PassKey, at: Date): Promise<boolean> {
   return writePassProgress(db, key, { doneAt: at }, { when: sql`${passProgress.doneAt} is null`, now: at });
+}
+
+// The repair already holds the erasure fence and the source rows. Give each
+// retired thread its own request so even a long backlog costs a bounded write.
+export async function requestThreadCleanup(tx: Tx, accountId: string, ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  const d = dialect(tx);
+  const account = d.name === "pg" ? pgOnly(sql`(select ${accountId}::uuid)`) : d.castUuid(accountId);
+  await tx.insert(passProgress).select(sql`select ${threads.accountId}, ${known("thread_cleanup")}, ${threads.id},
+      ${d.now()}, null, null, null, ${d.now()}
+    from ${threads} where ${threads.accountId} = ${account}
+      and ${inArray(threads.id, ids)} and ${threads.rootMessageIdHeader} is null
+      and not exists (select 1 from ${accounts} where ${accounts.id} = ${accountId} and ${accounts.erasedAt} is not null)`)
+    .onConflictDoNothing();
+}
+
+function threadCleanupFor(accountId: string) {
+  return and(eq(passProgress.accountId, accountId), eq(passProgress.job, known("thread_cleanup")));
+}
+
+export async function hasThreadCleanup(db: Tx, accountId: string) {
+  const [row] = await db.select({ id: passProgress.subjectId }).from(passProgress)
+    .where(threadCleanupFor(accountId)).limit(1);
+  return !!row;
+}
+
+export async function claimThreadCleanup(tx: Tx, accountId: string, limit: number) {
+  return dialect(tx).skipLocked(tx.select({ id: passProgress.subjectId }).from(passProgress)
+    .where(threadCleanupFor(accountId)).orderBy(passProgress.subjectId).limit(limit));
+}
+
+export async function finishThreadCleanup(tx: Tx, accountId: string, ids: string[]): Promise<void> {
+  if (ids.length) await tx.delete(passProgress)
+    .where(and(threadCleanupFor(accountId), inArray(passProgress.subjectId, ids)));
 }

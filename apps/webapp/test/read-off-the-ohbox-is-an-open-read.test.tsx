@@ -29,11 +29,11 @@ const views = [
   ["History", "#/history/m/old"],
 ] as const;
 const ids = (label: string): string[] =>
-  [...document.querySelectorAll(`[role="listbox"][aria-label="${label}"] [role="option"][data-id]`)]
+  [...document.querySelectorAll(`[role=list][aria-label="${label}"] .oh-row[data-id]`)]
     .map((e) => (e as HTMLElement).dataset.id!);
 const slot = () => readSlot(document);
 const list = () => seatedList(document);
-const rows = () => [...(list()?.querySelectorAll<HTMLElement>('[role="option"][data-id]') ?? [])];
+const rows = () => [...(list()?.querySelectorAll<HTMLElement>('.oh-row[data-id]') ?? [])];
 const row = (id: string) => rows().find((element) => element.dataset.id === id) ?? null;
 const order = () => rows().map((element) => element.dataset.id);
 const sheet = () => document.querySelector('[role="dialog"][aria-label="Reading"]');
@@ -534,7 +534,7 @@ describe("a step key's landing rested on reads, off the Ohbox", () => {
       window.location.hash = "#/tag/tg1";
       await mountThread(tagged());
       await keyAsBrowser("ArrowDown");
-      await act(async () => { list()?.querySelector('[role="listbox"]')!.dispatchEvent(new Event("pointerdown", { bubbles: true })); });
+      await act(async () => { list()?.querySelector('[role=list]')!.dispatchEvent(new Event("pointerdown", { bubbles: true })); });
       await rest();
       await tick(5000);
       expect(patches).toEqual([]);
@@ -579,7 +579,9 @@ describe("a hit opened from Search reads in a folder's column and in the sheet",
   async function search(found: unknown): Promise<HTMLInputElement> {
     const inner = globalThis.fetch;
     globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
-      if (!/\/search\?/.test(String(input))) return (inner as (i: unknown, n?: unknown) => Promise<Response>)(input, init);
+      if (!String(input).endsWith("/search") || init?.method !== "POST") return (inner as (i: unknown, n?: unknown) => Promise<Response>)(input, init);
+      const params = new URLSearchParams(JSON.parse(String(init.body)).query);
+      if (params.get("q") !== "harbour") throw new Error("Expected the search terms in the request body");
       return liveAccountResponse(Response.json({ items: [found], total: 1, totalExact: true, ms: 4 }));
     }) as typeof globalThis.fetch;
     await goTo("search");

@@ -9,11 +9,11 @@
  */
 export const PANES_SEEN = {
   "W-m": [
-    "general", "notifications", "mailboxes", "screener", "ai", "away", "rules", "tags", "folders", "signatures",
+    "general", "notifications", "mailboxes", "screener", "needs-action", "ai", "away", "rules", "tags", "folders", "signatures",
     "devices", "security", "account", "about", "help",
   ],
   "W-s": [
-    "general", "notifications", "mailboxes", "screener", "ai", "away", "rules", "tags", "folders", "signatures",
+    "general", "notifications", "mailboxes", "screener", "needs-action", "ai", "away", "rules", "tags", "folders", "signatures",
     "devices", "invites", "security", "account", "about",
   ],
   "W-d": ["general", "notifications", "rules", "tags", "about"],
@@ -27,4 +27,4 @@ export const listsPane = (setting: string, pane: string): boolean =>
  * The page a desktop serves to a phone's browser (H), paired to an engine with one mailbox:
  * read by `apps/desktop/test/journeys-host.test.ts`.
  */
-export const HOST_PANES = ["general", "notifications", "screener", "rules", "tags", "signatures", "account"] as const;
+export const HOST_PANES = ["general", "notifications", "screener", "needs-action", "rules", "tags", "signatures", "account"] as const;

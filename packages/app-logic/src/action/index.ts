@@ -1,4 +1,5 @@
 /** The door of `action`: the letters a real sender needs the person to act on, a place of their own. */
+export { needsActionExclusionOf } from "@trafficflow/core/mailbox-address";
 export { actionOriginOf, actionView, type ActionOrigin, type ActionView } from "./engine.js";
 export {
   useActionHolds,

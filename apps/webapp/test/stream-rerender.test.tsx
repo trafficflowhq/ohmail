@@ -116,9 +116,9 @@ describe("the reading stream skips cards whose inputs did not change", () => {
   it("moving the cursor re-renders exactly the two cards whose `current` flipped", async () => {
     seat();
     const list = within(screen.getByRole("region", { name: "News" }));
-    await act(async () => { fireEvent.click(list.getByRole("option", { name: /Issue 0$/ })); });
+    await act(async () => { fireEvent.click(list.getByRole("button", { name: /Issue 0$/ }).parentElement!); });
     drawn.length = 0;
-    await act(async () => { fireEvent.click(list.getByRole("option", { name: /Issue 5$/ })); });
+    await act(async () => { fireEvent.click(list.getByRole("button", { name: /Issue 5$/ }).parentElement!); });
     expect(drawn.length).toBeGreaterThanOrEqual(1);
     expect(drawn.length).toBeLessThanOrEqual(2);
     expect(drawn.every((subject) => subject === "Issue 0" || subject === "Issue 5")).toBe(true);

@@ -18,6 +18,7 @@ import {
 } from "@ohmail/app-logic/mailboxes/connect/types";
 import { NONE, type ConnectWire, type None, type ProviderSignInWire, type Signal } from "@ohmail/app/host";
 import { ApiError, mailboxes as mailboxApi, messageOf, type MailboxDTO } from "../../api-client";
+import { SELF_HOST_BUILD } from "../../hello";
 import { SessionBusyError } from "../../session-refresh";
 import { readMicrosoftApproval, readMicrosoftDoor } from "./microsoft-door";
 import {
@@ -298,7 +299,7 @@ export function webConnectWire(o: WebConnectWire): ConnectWire & { probe: Exclud
         return null;
       }, patch.imap?.pass);
     },
-    discover: (domain, signal) => mailboxApi.discover({ domain }, signal).catch(() => null),
+    discover: SELF_HOST_BUILD ? NONE : (domain, signal) => mailboxApi.discover({ domain }, signal).catch(() => null),
     signIn: signInOf(o),
     localServerWait: false,
   };

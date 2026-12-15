@@ -91,7 +91,7 @@ async function checkSeedReviewVisibility() {
           const dismiss = stage.getByRole("button", { name: en.seed.later, exact: true });
           await browserExpect(dismiss).toBeVisible();
           const frame = page.locator(".fr-frame");
-          const row = frame.locator('[role="option"]').filter({ hasText: SUBJECTS[0] });
+          const row = frame.locator('.oh-row[data-listing]').filter({ hasText: SUBJECTS[0] });
           const railNames = [en.frame.landmark.places, en.frame.landmark.fedRail];
           const rail = frame.locator("nav").filter({ visible: true });
           await browserExpect(rail).toHaveCount(1);
@@ -99,7 +99,7 @@ async function checkSeedReviewVisibility() {
             railNames.includes(await rail.getAttribute("aria-label")),
             "the rail stands around the review",
           );
-          await browserExpect(frame.locator('[role="option"]')).toHaveCount(SUBJECTS.length);
+          await browserExpect(frame.locator('.oh-row[data-listing]')).toHaveCount(SUBJECTS.length);
 
           const cover = await stage.evaluate((element) => {
             const style = getComputedStyle(element);
@@ -154,7 +154,7 @@ async function checkSeedReviewVisibility() {
           await dismiss.click();
           await browserExpect(stage).toHaveCount(0);
           for (const subject of SUBJECTS)
-            await browserExpect(page.getByRole("option", { name: new RegExp(subject) })).toBeVisible();
+            await browserExpect(page.getByRole("button", { name: new RegExp(subject) })).toBeVisible();
           await page.keyboard.press("g");
           await page.keyboard.press("d");
           await browserExpect(page).toHaveURL(/#\/drafts$/);

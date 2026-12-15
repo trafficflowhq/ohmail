@@ -14,6 +14,7 @@ export interface StoreBackend {
   synced: StoreSyncCount;
   heapBytes(): number;
   stop?(): Promise<void>;
+  migrateFresh?(): Promise<void>;
   holdSyncs(held: boolean): Promise<void>;
 }
 
@@ -26,6 +27,7 @@ type Start = {
 
 type Calls = {
   ready: () => void;
+  migrateFresh: () => void;
   raw: (message: Uint8Array, syncToFs: boolean) => Uint8Array;
   sync: () => void;
   blob: (blob: Blob | undefined) => void;
@@ -54,7 +56,7 @@ type Reply = {
 
 /**
  * PGlite's base class owns parameter codecs, query sequencing and transaction callbacks. The pinned
- * driver exposes it through its class hierarchy. Only the wire messages reach the worker, so
+ * driver exposes it through its class hierarchy. After the first replay only wire messages reach the worker, so
  * Drizzle's parsers and the existing ingest plan cache, lanes and transaction callbacks stay local.
  */
 const ProtocolClient = Object.getPrototypeOf(PGlite) as new () => Pick<
@@ -198,6 +200,10 @@ class ThreadedClient extends ProtocolClient implements StoreClient {
     return this.#call("hold", held);
   }
 
+  migrateFresh(): Promise<void> {
+    return this.#call("migrateFresh");
+  }
+
   async stop(): Promise<void> {
     this.#closing = true;
     this.#stop ??= this.#worker.terminate();
@@ -220,7 +226,10 @@ export async function startStoreThread(
   const pg = new ThreadedClient({ localStoreThread: true, pgDataDir, wasmModule, withoutSearchExtensions }, latch);
   try {
     await pg.start();
-    return { pg, synced: pg.synced, heapBytes: () => pg.heapBytes, holdSyncs: (held) => pg.holdSyncs(held), stop: () => pg.stop() };
+    return {
+      pg, synced: pg.synced, heapBytes: () => pg.heapBytes, holdSyncs: (held) => pg.holdSyncs(held),
+      migrateFresh: () => pg.migrateFresh(), stop: () => pg.stop(),
+    };
   } catch (err) {
     await pg.stop();
     throw err;
@@ -230,7 +239,7 @@ export async function startStoreThread(
 export async function serveStoreThread(): Promise<void> {
   const start = workerData as Start;
   const port = parentPort!;
-  const { startLocalStoreBackend, storeLatch } = await import("./db.js");
+  const { migrateFreshStore, startLocalStoreBackend, storeLatch } = await import("./db.js");
   const latch = storeLatch();
   let backend: Awaited<ReturnType<typeof startLocalStoreBackend>> | undefined;
   const opening = startLocalStoreBackend(start.pgDataDir, start.wasmModule, start.withoutSearchExtensions, latch)
@@ -246,6 +255,7 @@ export async function serveStoreThread(): Promise<void> {
       let transfer: ArrayBuffer[] = [];
       switch (method) {
         case "ready": break;
+        case "migrateFresh": await migrateFreshStore(pg); break;
         case "raw": {
           const [message, syncToFs] = args;
           // The original view borrows the WASM heap. Transfer a copy of just the reply bytes.
@@ -265,6 +275,8 @@ export async function serveStoreThread(): Promise<void> {
       }
       port.postMessage({ id, value, synced, heapBytes: heapBytes() } satisfies Reply, transfer);
     } catch (err) {
+      // The waiting caller receives the failure on the same port. Throwing here would
+      // strand its request and take down the worker even for recoverable errors.
       const code = (err as NodeJS.ErrnoException | null)?.code;
       const failure: Failure = {
         message: err instanceof Error ? err.message : String(err),

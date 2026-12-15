@@ -30,7 +30,7 @@ it("clears a mailbox's learning error when another mailbox loads", async () => {
   );
   const error = en.settingsScreener.learning.failed;
   expect(await screen.findByText(error)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Mailbox" }));
+  fireEvent.click(screen.getByRole("button", { name: "Pine · Mailbox" }));
   fireEvent.click(screen.getByRole("menuitemradio", { name: "Oak" }));
   expect(await screen.findByRole("switch")).toBeTruthy();
   expect(screen.queryByText(error)).toBeNull();

@@ -162,9 +162,9 @@ describe("the host wire — the desktop's door", () => {
         await act(async () => { fireEvent.click(frame.view.getByRole("button", { name: messages.trash.liveOlder })); });
         await settle();
         expect(wireList.mock.calls).toEqual([[], [{ cursor: "cursor-2" }]]);
-        const rows = within(frame.view.getByRole("listbox", { name: messages.trash.liveHead }));
-        expect(rows.getAllByRole("option").map((row) => row.dataset.id)).toEqual(["mb1:77:2", "mb1:77:1"]);
-        await act(async () => { fireEvent.click(rows.getByRole("option", { name: /trashed 1/ })); });
+        const rows = within(frame.view.getByRole("list", { name: messages.trash.liveHead }));
+        expect(rows.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).map((row) => row.dataset.id)).toEqual(["mb1:77:2", "mb1:77:1"]);
+        await act(async () => { fireEvent.click(rows.getByRole("button", { name: /trashed 1/ }).parentElement!); });
         expect(await frame.view.findByText("over the pipe")).toBeTruthy();
         expect(wireList).toHaveBeenCalledTimes(2);
         expect(wireBody.mock.calls).toEqual([["mb1", 1, "77"]]);
@@ -180,8 +180,8 @@ describe("the host wire — the desktop's door", () => {
       const cloud = await mountRegisteredTrash(cloudWire);
       try {
         expect(list).toHaveBeenCalledTimes(1);
-        const rows = within(cloud.view.getByRole("listbox", { name: messages.trash.liveHead }));
-        await act(async () => { fireEvent.click(rows.getByRole("option", { name: /trashed 3/ })); });
+        const rows = within(cloud.view.getByRole("list", { name: messages.trash.liveHead }));
+        await act(async () => { fireEvent.click(rows.getByRole("button", { name: /trashed 3/ }).parentElement!); });
         expect(await cloud.view.findByText("the body")).toBeTruthy();
         expect(body.mock.calls).toEqual([["mb1", 3, "77"]]);
         expect(cloud.mutate).not.toHaveBeenCalled();

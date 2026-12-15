@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, useState, type KeyboardEvent } from "react";
 import { Icon, type ComposerIconName, type IconName } from "../../icons/Icon.js";
 import "./composer.css";
 
@@ -31,10 +31,42 @@ export interface ComposerMarksProps {
 
 /** The editor's marks on a quiet strip at its top. A press never takes the caret out of the text. */
 export function ComposerMarks({ label, groups }: ComposerMarksProps) {
+  const [current, setCurrent] = useState<string>();
+  const available = groups.flat().filter((mark) => !mark.disabled);
+  const stop = available.find((mark) => mark.id === current) ?? available[0];
+
+  function move(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled");
+    const from = Array.from(buttons).indexOf(event.target as HTMLButtonElement);
+    if (from < 0) return;
+    let to: number;
+    switch (event.key) {
+      case "ArrowLeft":
+        to = from - 1;
+        break;
+      case "ArrowRight":
+        to = from + 1;
+        break;
+      case "Home":
+        to = 0;
+        break;
+      case "End":
+        to = buttons.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    buttons[to]?.focus();
+  }
+
   return (
     <div
       className="oh-composer-marks"
       role="toolbar"
+      onKeyDown={move}
       aria-label={label}
       onMouseDown={(e) => e.preventDefault()}
     >
@@ -59,6 +91,8 @@ export function ComposerMarks({ label, groups }: ComposerMarksProps) {
               }
               aria-expanded={mark.menuExpanded ?? mark.dialogExpanded}
               disabled={mark.disabled}
+              tabIndex={mark === stop ? 0 : -1}
+              onFocus={() => setCurrent(mark.id)}
               onClick={(event) => mark.onPress?.(event.currentTarget)}
             >
               {mark.icon ? (

@@ -212,7 +212,10 @@ export async function userFolderById(
  * tombstone the per-row null meant.
  */
 export async function userFoldersByIds(
-  db: Db, accountId: string, ids: readonly string[],
+  db: Db,
+  accountId: string,
+  ids: readonly string[],
+  purpose?: "preference",
 ): Promise<Map<string, UserFolderRow>> {
   if (ids.length === 0) return new Map();
   const rows = await db
@@ -228,11 +231,14 @@ export async function userFoldersByIds(
     .from(mailboxFolders)
     .innerJoin(mailboxes, eq(mailboxes.id, mailboxFolders.mailboxId))
     .leftJoin(folderOps, eq(folderOps.folderId, mailboxFolders.id))
-    .where(and(
-      inArray(mailboxFolders.id, ids as string[]),
-      eq(mailboxes.accountId, accountId),
-      isNull(mailboxes.foldersDisabledAt),
-    ));
+    .where(
+      and(
+        inArray(mailboxFolders.id, ids as string[]),
+        purpose === "preference" ? isNull(mailboxes.erasedAt) : undefined,
+        eq(mailboxes.accountId, accountId),
+        isNull(mailboxes.foldersDisabledAt),
+      ),
+    );
   const out = new Map<string, UserFolderRow>();
   for (const r of rows) {
     const row = userRowOf(r);

@@ -7,6 +7,7 @@ import {
 import { dialect } from "@trafficflow/db/dialect";
 import { fingerprintDedupKey, messageFingerprint, normalizeMessageId, runtimeDedupKey } from "./identity.js";
 import { prepareHtmlForStorage } from "./html-storage.js";
+import { snippetOfText } from "./message-preview.js";
 import { reindexMessageSearch } from "./message-search.js";
 import type { NormalizedMessage } from "./types.js";
 
@@ -79,7 +80,7 @@ export async function unhuskJunkFiledBody(db: Tx, args: {
     // The refilled body's words, in the same transaction (mail 0125).
     await reindexMessageSearch(tx as unknown as Tx, accountId, husk.id);
     await tx.update(messages).set({
-      snippet: fresh.textBody.replace(/\s+/g, " ").trim().slice(0, 200),
+      snippet: snippetOfText(fresh.textBody, fresh.htmlBody),
       updatedAt: args.now ?? new Date(),
     }).where(and(eq(messages.id, husk.id), eq(messages.accountId, accountId)));
     await recordChange(tx, {

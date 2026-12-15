@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 /**
  * THE LIST PLACES OVER THE WEB'S REAL ENTRY. `CloudShell` itself is mounted, as the page mounts it, over a session the
  * server confirms; the account uses folders, its mailbox's folders and one letter arrive over `/sync`. Nothing here
@@ -109,7 +110,7 @@ function answerFolders(): void {
 }
 
 const row = (subject: string): HTMLElement | null =>
-  screen.queryAllByRole("option").find((r) => (r.textContent ?? "").includes(subject)) ?? null;
+  screen.queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).find((r) => (r.textContent ?? "").includes(subject)) ?? null;
 /** Each move the page sent, as the server's route reads it: the letter its address names, and the folder asked. */
 const moves = (): [string, unknown][] =>
   wrote.flatMap(({ url, body }) => {
@@ -154,7 +155,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   window.history.replaceState(null, "", "/");
-  document.cookie = "tf_owner=; Path=/; Max-Age=0";
+  document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
   resetStorageOwnerForTest();
   await teardownConfirmEnv();
   vi.unstubAllGlobals();
@@ -274,7 +275,7 @@ describe("History over the web's real entry", () => {
        main landmark, by role and name. */
     const main = screen.getByRole("main");
     expect(within(main).getByRole("heading", { name: "History" })).toBeTruthy();
-    expect(within(main).getByRole("listbox", { name: "History" })).toBeTruthy();
+    expect(within(main).getByRole("list", { name: "History" })).toBeTruthy();
     expect(within(rail()).getByRole("button", { name: "History" })).toBeTruthy();
   }, 30_000);
 
@@ -283,7 +284,7 @@ describe("History over the web's real entry", () => {
     await mountCloudShell();
     await tick(2500);
     await key("j");
-    const cursor = screen.queryAllByRole("option", { selected: true })[0];
+    const cursor = screen.queryAllByRole("button", { current: true }).filter((button) => button.matches(".oh-row-open"))[0];
     expect(cursor, "j put the cursor on a row").toBeTruthy();
     await act(async () => {
       cursor!.focus();
@@ -293,7 +294,7 @@ describe("History over the web's real entry", () => {
     await key("l");
     await tick(200);
     expect(document.activeElement, "the keyboard is on the cursor's row").toBe(
-      screen.queryAllByRole("option", { selected: true })[0],
+      screen.queryAllByRole("button", { current: true }).filter((button) => button.matches(".oh-row-open"))[0],
     );
   }, 30_000);
 });

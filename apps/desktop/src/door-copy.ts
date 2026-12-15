@@ -93,9 +93,7 @@ const EN = {
     + `${machine}, encrypted under a key this install keeps here, and is never sent to us.`,
   localAddress: "Mailbox address",
   localPassword: "Mailbox password",
-  localPasswordHint:
-    "For most providers this is an app password rather than the password you sign in with — the "
-    + "note under your provider says which.",
+  localPasswordHint: "Most providers require an app password here.",
   localImapHost: "Incoming server (IMAP)",
   localImapPort: "IMAP port",
   localSmtpHost: "Outgoing server (SMTP)",
@@ -105,12 +103,6 @@ const EN = {
   localOpen: "Open this mailbox",
 
   /* ── DOOR TWO: a server the person runs ──────────────────────────────────────────────────── */
-  serverAskLead:
-    "Give the address you open ohmail at in a browser. This app will check that your server is "
-    + "there before it asks for anything else.",
-  serverSignInLead: (machine: string) =>
-    `Signing in happens in the mail engine on this ${machine} — the password and the code go `
-    + "straight there and are not kept anywhere else.",
   serverOrigin: "Your server's address",
   serverOriginPlaceholder: "https://ohmail.example.com",
   serverAddress: "Your ohmail address on that server",
@@ -176,11 +168,11 @@ const EN = {
   cloudUnreachableWhy: "The mail already here keeps reading; new mail arrives once it answers.",
   cloudSealPausedTitle: (machine: string) => `This ${machine} would not save your sign-in.`,
   cloudSealPausedWhy: "New mail waits until it can; you stay signed in.",
-  cloudLead:
-    "Your account is organized on our servers and this app keeps a copy. Signing in happens in "
-    + "the mail engine on this machine — the password and the code go straight there and are not "
-    + "kept anywhere else.",
   cloudAddress: "Your ohmail address",
+  cloudBrowserCode: "Enter the six-digit code shown in your browser",
+  cloudBrowserRetry: "Check the code in your browser and try again.",
+  cloudBrowserVerify: "Verify code",
+  cloudApproveCode: "Enter this code in your browser only",
   cloudBrowserHint:
     "Your browser opens ohmail.app. Sign in there if you are not already, then press “Open "
     + "ohmail” on that page and this app comes forward signed in.",
@@ -218,7 +210,7 @@ const EN = {
   /* The one-confirm sign-in: the page names this machine and the person confirms there. The
      address label is for a FRESH door only, and says what the address is for. */
   cloudApproveHint: (machine: string) =>
-    `Your browser opens ohmail.app. Confirm this ${machine} there — nothing to type here.`,
+    `Your browser opens ohmail.app, where you confirm this ${machine}.`,
   cloudApproveWaiting: "Waiting for your browser…",
   cloudApproveBusy: "The ohmail server is busy. Still waiting.",
   cloudApproveUnreachable: "Retrying the connection…",
@@ -245,14 +237,9 @@ const EN = {
   /* ── THE HOST-JOIN CARD: paste the link, see what answered, then pair ────────────────────
      Two phases in one card, the self-hosted door's shape and for its reason: everything that can
      go wrong with a link goes wrong before anybody has committed to anything, and each failure
-     becomes a sentence about the LINK rather than about a pairing that did not take.
-
-     "Only the desktop app gives one out; the phone app cannot" is said in the lead rather than on
-     the tile, because this is the moment somebody goes looking for the link — and looking on the
-     wrong device is the mistake the sentence exists to prevent. */
-  hostAskLead:
-    "Paste the pairing link from ohmail on that computer — Settings → Devices → Add a device. "
-    + "Only the desktop app gives one out; the phone app cannot.",
+     becomes a sentence about the LINK rather than about a pairing that did not take. */
+  hostTitle: "Pair with another computer",
+  hostAskLead: "In the desktop app on the other computer, go to Settings → Devices → Add a device.",
   hostLink: "Pairing link",
   /* A URL SHAPE, so it is deliberately identical in both catalogues — `serverOriginPlaceholder`
      is the precedent and the reason is the same: it is not a sentence, and translating the
@@ -737,9 +724,6 @@ const EN = {
   changesWaiting: (count: number, who: string, machine: string) =>
     `${count === 1 ? "One change" : `${count} changes`} for ${who} waiting on this ${machine}. `
     + `Sent when ${who} signs in again here.`,
-  installSignOutWhyHost: (host: string, machine: string) =>
-    `Ends the pairing with ${host} and forgets which mailbox this is. Your mail stays on this `
-    + `${machine} and on your server.`,
   installSignOutConfirmWhyHost: (machine: string, host: string) =>
     `The copy of your mail already on this ${machine} stays where it is. What is cleared is the `
     + `pairing with ${host} and which door this install came in by. Nothing is removed from your `
@@ -973,7 +957,6 @@ export const DOOR_COPY: typeof EN = liveCopy("desktopDoor", EN, {
   pairingLeftAt: ["host", "machine"],
   signedOutStillListed: ["machine", "where"],
   changesWaiting: ["count", "who", "machine"],
-  installSignOutWhyHost: ["host", "machine"],
   installSignOutConfirmWhyHost: ["machine", "host"],
   gateRestart: ["host"],
   selfHostProbeRefused: ["address"],
@@ -985,7 +968,6 @@ export const DOOR_COPY: typeof EN = liveCopy("desktopDoor", EN, {
   gateAccountErased: ["machine"],
   aboutDoorHostWhy: ["host", "machine"],
   localLead: ["machine"],
-  serverSignInLead: ["machine"],
   serverReached: ["server", "address"],
   cloudLeadSignIn: ["machine"],
   cloudLeadRevoked: ["machine"],

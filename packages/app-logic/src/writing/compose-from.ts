@@ -422,18 +422,14 @@ export function replyEnvelopeOnWire(
   };
 }
 
-/**
- * Addresses → the one wire string the chip field edits — the prefill when a reply head opens. A
- * display name rides along only when `parseRecipients` can read it back: the split is blind to
- * quoting, so a name containing a separator or angle bracket ("Doe, John") would come back as two
- * broken entries — such a name is dropped and the bare address kept; the envelope is the address,
- * the name is sugar the parent's headers still hold. The same rule and character class as
- * `formatRecipient` (`@ohmail/client-engine`), kept separate only because they take different
- * inputs.
- */
+/** Quote display names that would otherwise change the boundaries of a chip. */
 export function formatRecipientLine(list: readonly EmailAddress[]): string {
   return list
-    .map((a) => (a.name && !/[<>,;"]/.test(a.name) ? `${a.name} <${a.address}>` : a.address))
+    .map(({ name, address }) => {
+      if (!name || /[\r\n]/.test(name)) return address;
+      const display = /[<>,;"\\]/.test(name) ? `"${name.replace(/["\\]/g, "\\$&")}"` : name;
+      return `${display} <${address}>`;
+    })
     .join(", ");
 }
 

@@ -1,13 +1,36 @@
-import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, sql } from "drizzle-orm";
-import { accountPass, readPassProgress, writePassProgress } from "./pass-progress.js";
+import {
+  box,
+  citationDataFailure,
+  citationPage,
+  citationWork,
+  headerLookup,
+  indexLetters,
+  live,
+  messageBatch,
+  PAGE,
+  postponeCitations,
+  queueCitations,
+  type CitationLetter,
+  type CitationAttempt,
+} from "./thread-citations.js";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { accountPass, hasThreadCleanup, readPassProgress, writePassProgress } from "./pass-progress.js";
 import {
   assertThreadStructure,
+  cleanupRetiredThreads,
   lockThreadStructure,
+  threadAccount,
   mergeLockedThreads,
   mergeDirectReplies,
   type ThreadMove,
 } from "./thread-merge.js";
-import { mailboxes, messageBodies, messages, threads } from "./schema-mail.js";
+import {
+  mailboxes,
+  messageBodies,
+  messages,
+  threads,
+  messageThreadCitations as citations,
+} from "./schema-mail.js";
 import { notFailedAuthSql } from "./own-mail.js";
 import { recordChanges, type LedgerTx, type Tx } from "./change-log.js";
 import { dialect, pgOnly } from "./dialect/index.js";
@@ -15,13 +38,10 @@ import { dialect, pgOnly } from "./dialect/index.js";
 const INLINE_ROWS = 500;
 // Backfill can call the resolver once per message inside one transaction.
 const inlineRemaining = new WeakMap<Tx, number>();
-const PAGE = 100;
-const live = (accountId: string) =>
-  and(eq(messages.accountId, accountId), isNull(messages.deletedAt), isNull(mailboxes.erasedAt));
-const box = (accountId: string) =>
-  and(eq(mailboxes.id, messages.mailboxId), eq(mailboxes.accountId, accountId));
-const body = (accountId: string) =>
-  and(eq(messageBodies.messageId, messages.id), eq(messageBodies.accountId, accountId));
+
+async function limitRepairStatements(tx: Tx) {
+  if (dialect(tx).name === "pg") await tx.execute(pgOnly(sql`set local statement_timeout = '2s'`));
+}
 
 interface Cursor {
   after?: string;
@@ -38,12 +58,8 @@ async function enqueue(tx: Tx, accountId: string, id: string) {
   const cursor = decode(marks.cursor);
   if (marks.doneAt) cursor.scanned = true;
   cursor.pending = [...new Set([...(cursor.pending ?? []), id])];
-  // A burst beyond the queue budget re-arms the indexed walk, which covers every pending pair.
-  if (cursor.pending.length > PAGE) {
-    cursor.pending = cursor.pending.slice(0, PAGE);
-    delete cursor.after;
-    delete cursor.scanned;
-  }
+  // Keep the anchor seek too. Continuations can include non-root links
+  // that restarting an anchor scan would never rediscover.
   await writePassProgress(tx, pass, {
     cursor: JSON.stringify(cursor),
     doneAt: null,
@@ -52,6 +68,7 @@ async function enqueue(tx: Tx, accountId: string, id: string) {
 }
 
 async function pairs(tx: Tx, accountId: string, scope: { messages: string[] } | { threads: string[] }) {
+  const batch = "messages" in scope ? messageBatch(tx, accountId, scope.messages) : undefined;
   return tx
     .select({
       id: messages.id,
@@ -61,24 +78,84 @@ async function pairs(tx: Tx, accountId: string, scope: { messages: string[] } | 
       from: messages.fromAddress,
       trusted: notFailedAuthSql(messages),
     })
-    .from(messages)
+    .from(batch?.source ?? messages)
     .innerJoin(mailboxes, box(accountId))
     .innerJoin(
       threads,
-      and(eq(threads.accountId, accountId), eq(threads.rootMessageIdHeader, messages.messageIdHeader)),
+      and(
+        eq(threads.accountId, threadAccount(tx, accountId)),
+        eq(threads.rootMessageIdHeader, messages.messageIdHeader),
+      ),
     )
     .where(
       and(
-        live(accountId),
+        live(tx, accountId),
         ne(messages.threadId, threads.id),
         "messages" in scope
-          ? inArray(messages.id, scope.messages)
+          ? batch?.filter
           : and(inArray(threads.id, scope.threads), inArray(messages.threadId, scope.threads)),
       ),
     );
 }
 
-type Pair = Awaited<ReturnType<typeof pairs>>[number];
+type Pair = Awaited<ReturnType<typeof pairs>>[number] & { child?: string };
+
+/** A reverse lookup always follows the citing row, including after a manual merge. */
+async function reversePairs(tx: Tx, accountId: string, ids: string[], after?: string): Promise<Pair[]> {
+  // Keep the parent page on the outside of the lookup. On Postgres an
+  // unrestricted sorted join can scan the account's entire index for each
+  // missing header. SQLite flattens the same lookup into an indexed join.
+  const batch = messageBatch(tx, accountId, ids);
+  const pg = dialect(tx).name === "pg";
+  const match = sql`c.cited_id = ${messages.messageIdHeader} and child.thread_id <> ${messages.threadId}`;
+  const children = sql`
+    select c.message_id, c.cited_id, child.thread_id
+    from message_thread_citations c
+    join messages child on child.id = c.message_id and child.account_id = ${threadAccount(tx, accountId)}
+    join mailboxes mb on mb.id = child.mailbox_id and mb.account_id = ${accountId}
+    where c.account_id = ${threadAccount(tx, accountId)} and child.deleted_at is null and mb.erased_at is null
+    ${after ? sql`and c.message_id > ${after}` : sql``}
+    ${pg ? sql`and ${match} order by c.message_id limit ${PAGE + 1}` : sql``}`;
+  const rows = await tx
+    .select({
+      id: messages.id,
+      own: messages.messageIdHeader,
+      target: messages.threadId,
+      from: messages.fromAddress,
+      trusted: notFailedAuthSql(messages),
+      source: sql<string>`hit.thread_id`.as("citing_thread"),
+      child: sql<string>`hit.message_id`.as("citing_id"),
+    })
+    .from(batch.source)
+    .innerJoin(mailboxes, box(accountId))
+    .innerJoin(
+      pg ? sql`lateral (${children}) hit` : sql`(${children}) hit`,
+      pg
+        ? sql`true`
+        : sql`hit.cited_id = ${messages.messageIdHeader} and hit.thread_id <> ${messages.threadId}`,
+    )
+    .where(and(live(tx, accountId), batch.filter))
+    // A stable parent key avoids comparing header strings under different collations.
+    .orderBy(asc(messages.id), sql`hit.message_id`)
+    .limit(PAGE + 1);
+  if (rows.length > PAGE) {
+    const next = rows.pop()!;
+    const last = rows.at(-1)!;
+    // The extra row locates the first unfinished parent, even across a gap
+    // of parents with no hits. Never enqueue an already exhausted prefix.
+    await queueCitations(
+      tx,
+      accountId,
+      ids
+        .filter((id) => id >= next.id)
+        .map((id) => ({
+          id,
+          child: id === last.id ? last.child : "",
+        })),
+    );
+  }
+  return rows;
+}
 const domain = (sender: string) =>
   sender
     .slice(sender.lastIndexOf("@") + 1)
@@ -90,7 +167,19 @@ export function threadAnchorResolver({
   candidatesOf,
   sentCounterparty,
   participantLimit,
+  resolveMissing,
 }: {
+  resolveMissing: (
+    tx: Tx,
+    accountId: string,
+    row: CitationLetter,
+  ) => Promise<
+    {
+      entityType: "thread" | "message" | "draft" | "rule";
+      entityId: string;
+      op: "create" | "update" | "delete";
+    }[]
+  >;
   candidatesOf: (own: string | null, reply: unknown, refs: unknown) => string[];
   sentCounterparty: (
     folder: string,
@@ -101,7 +190,8 @@ export function threadAnchorResolver({
   ) => boolean;
   participantLimit: number;
 }) {
-  /** Limit the account in message order before touching bodies. Look up each body
+  /** Compatibility for an old anchor with no indexed proof during upgrade.
+   * Limit the account in message order before touching bodies. Look up each body
    * by message id so the planner cannot scan a tenant's headers for a rare hit. */
   async function readSample(tx: Tx, accountId: string, only: string | null) {
     const d = dialect(tx);
@@ -113,7 +203,7 @@ export function threadAnchorResolver({
     const lookup =
       d.name === "pg"
         ? pgOnly(sql`cross join lateral (select headers from message_bodies
-          where message_id = recent.id and account_id = ${accountId} limit 1) b`)
+          where message_id = recent.id and account_id = ${threadAccount(tx, accountId)} limit 1) b`)
         : sql`cross join message_bodies b on b.message_id = recent.id and b.account_id = ${accountId}`;
     const rows = await d.exec(
       tx,
@@ -121,7 +211,7 @@ export function threadAnchorResolver({
       select recent.thread_id, recent.from_address, recent.message_id_header, ${reply} as reply, ${refs} as refs
       from (
         select id, mailbox_id, thread_id, from_address, message_id_header
-        from messages where account_id = ${accountId} and deleted_at is null
+        from messages where account_id = ${threadAccount(tx, accountId)} and deleted_at is null
         order by date desc nulls last, id desc limit 2000
       ) recent
       join mailboxes mb on mb.id = recent.mailbox_id and mb.account_id = ${accountId} and mb.erased_at is null
@@ -142,24 +232,138 @@ export function threadAnchorResolver({
   }
 
   function hubCheck(tx: Tx, accountId: string, seeds: Pair[]) {
-    let sample: ReturnType<typeof readSample> | undefined;
     const moved = new Map<string, string>();
+    // All ordinary links share one indexed read. Collapse large fanouts on the server
+    // to at most one row per outside conversation, stopping at the first unsafe count.
+    async function readIndexed() {
+      const own = [...new Set(seeds.flatMap((seed) => (seed.own ? [seed.own] : [])))];
+      return tx
+        .select({ own: citations.citedId, thread: messages.threadId, from: messages.fromAddress })
+        .from(citations)
+        .innerJoin(messages, eq(messages.id, citations.messageId))
+        .innerJoin(mailboxes, box(accountId))
+        .where(
+          and(
+            live(tx, accountId),
+            eq(citations.accountId, threadAccount(tx, accountId)),
+            inArray(citations.citedId, own),
+          ),
+        )
+        .limit(PAGE + 1);
+    }
+    let indexed: ReturnType<typeof readIndexed> | undefined;
+    let upgrading: boolean | undefined;
+    let sample: ReturnType<typeof readSample> | undefined;
     async function isHub(pair: Pair) {
       if (!pair.own || !pair.target) return false;
-      sample ??= readSample(tx, accountId, seeds.length === 1 ? pair.own : null);
       const citing = new Set<string>();
       const parentDomain = domain(pair.from);
-      for (const row of (await sample).get(pair.own) ?? []) {
-        // Follow earlier merges so exclusions and distinct counts reflect the current pair.
-        let thread = row.thread;
+      const current = (thread: string) => {
         while (moved.has(thread)) thread = moved.get(thread)!;
+        return thread;
+      };
+      const outside = (id: string, from: string) => {
+        const thread = current(id);
+        if (thread === pair.source || thread === pair.target) return false;
+        citing.add(thread);
+        return citing.size > 20 || domain(from) !== parentDomain;
+      };
+      const rows = await (indexed ??= readIndexed());
+      const relevant = rows.filter((r) => r.own === pair.own);
+      if (!pair.child && !relevant.some((r) => r.thread === pair.source)) {
+        // Until the initial walk reaches an older anchor, retain its previous guard.
+        upgrading ??= !(await readPassProgress(tx, accountPass("thread_citations", accountId))).doneAt;
+        if (upgrading) {
+          sample ??= readSample(tx, accountId, seeds.length === 1 ? pair.own : null);
+          for (const row of (await sample).get(pair.own) ?? [])
+            if (outside(row.thread, row.from)) return true;
+        }
+      }
+      if (rows.length <= PAGE) return relevant.some((r) => r.thread && outside(r.thread, r.from));
+      const suffix = "@" + parentDomain;
+      const sender = sql`lower(trim(${messages.fromAddress}))`;
+      const tail =
+        dialect(tx).name === "pg"
+          ? pgOnly(sql`right(${sender}, length(${suffix}))`)
+          : sql`substr(${sender}, -length(${suffix}))`;
+      const groups = await tx
+        .select({
+          thread: messages.threadId,
+          different: sql<number>`max(case when ${tail} = ${suffix} then 0 else 1 end)`.mapWith(Number),
+        })
+        .from(citations)
+        .innerJoin(messages, eq(messages.id, citations.messageId))
+        .innerJoin(mailboxes, box(accountId))
+        .where(
+          and(
+            live(tx, accountId),
+            eq(citations.accountId, threadAccount(tx, accountId)),
+            eq(citations.citedId, pair.own),
+            ne(messages.threadId, pair.source),
+            ne(messages.threadId, pair.target),
+          ),
+        )
+        .groupBy(messages.threadId)
+        .limit(21 + moved.size);
+      for (const row of groups) {
+        if (!row.thread) continue;
+        const thread = current(row.thread);
         if (thread === pair.source || thread === pair.target) continue;
         citing.add(thread);
-        if (citing.size > 20 || domain(row.from) !== parentDomain) return true;
+        if (row.different || citing.size > 20) return true;
       }
       return false;
     }
     return { isHub, moved };
+  }
+
+  // The anchor can hold a whole conversation. Only the bare side may be
+  // absorbed on the strength of matching deliveries. A competing chain or
+  // another live member needs independent evidence.
+  async function copyDirection(tx: Tx, accountId: string, pair: Pair) {
+    const body = headerLookup(tx, accountId);
+    const d = dialect(tx);
+    const rows = await tx
+      .select({
+        id: messages.id,
+        own: messages.messageIdHeader,
+        thread: messages.threadId,
+        from: messages.fromAddress,
+        subject: messages.subject,
+        reply: d.jsonGet(messageBodies.headers, "in-reply-to").as("reply"),
+        refs: d.jsonGet(messageBodies.headers, "references").as("refs"),
+      })
+      .from(messages)
+      .innerJoin(mailboxes, box(accountId))
+      .leftJoin(body.source, body.on)
+      .where(and(live(tx, accountId), eq(messages.messageIdHeader, pair.own!)))
+      .limit(PAGE + 1);
+    const parent = rows.find((r) => r.id === pair.id);
+    if (rows.length > PAGE || !parent || !pair.target) return "thread.ambiguous";
+    const richer = candidatesOf(parent.own, parent.reply, parent.refs).length > 0;
+    const bare = richer ? pair.source : pair.target;
+    const same = (r: typeof parent) => r.from === parent.from && r.subject === parent.subject;
+    const copies = rows.filter((r) => r.thread === bare);
+    if (
+      !rows.some((r) => r.thread === pair.source && same(r)) ||
+      !copies.length ||
+      copies.some((r) => !same(r) || candidatesOf(r.own, r.reply, r.refs).length)
+    )
+      return "thread.ambiguous";
+    const [other] = await tx
+      .select({ id: messages.id })
+      .from(messages)
+      .innerJoin(mailboxes, box(accountId))
+      .where(
+        and(
+          live(tx, accountId),
+          eq(messages.threadId, bare),
+          or(isNull(messages.messageIdHeader), ne(messages.messageIdHeader, pair.own!)),
+        ),
+      )
+      .limit(1);
+    if (other) return "thread.ambiguous";
+    return richer ? null : "prefer-anchor";
   }
 
   async function verdict(
@@ -171,14 +375,30 @@ export function threadAnchorResolver({
   ) {
     if (!pair.trusted || !pair.own) return "thread.ambiguous";
     const copies = await tx
-      .select({ thread: messages.threadId, trusted: notFailedAuthSql(messages) })
+      .select({
+        thread: messages.threadId,
+        trusted: notFailedAuthSql(messages),
+        anchor: threads.rootMessageIdHeader,
+      })
       .from(messages)
       .innerJoin(mailboxes, box(accountId))
-      .where(and(live(accountId), eq(messages.messageIdHeader, pair.own)));
-    if (!copies.length || copies.some((c) => !c.trusted || c.thread !== pair.target))
-      return "thread.ambiguous";
+      .leftJoin(
+        threads,
+        and(eq(threads.accountId, threadAccount(tx, accountId)), eq(threads.id, messages.threadId)),
+      )
+      .where(and(live(tx, accountId), eq(messages.messageIdHeader, pair.own)));
+    if (!copies.length || copies.some((c) => !c.trusted)) return "thread.ambiguous";
+    const different = copies.some((c) => c.thread !== pair.target);
     if (await isHub(pair)) return "thread.hub";
+    if (different) {
+      // A reply already indexed on the anchor may also be the witness for
+      // this pair. Resolve the two deliveries before considering that reply.
+      if (!pair.child || copies.some((c) => c.thread === pair.source && c.anchor === pair.own))
+        return copyDirection(tx, accountId, pair);
+      if (!copies.some((c) => c.thread === pair.target && c.anchor === pair.own)) return "thread.ambiguous";
+    }
 
+    const body = headerLookup(tx, accountId);
     const d = dialect(tx);
     const reply = d.jsonGet(messageBodies.headers, "in-reply-to");
     const refs = d.jsonGet(messageBodies.headers, "references");
@@ -199,11 +419,12 @@ export function threadAnchorResolver({
         })
         .from(messages)
         .innerJoin(mailboxes, box(accountId))
-        .innerJoin(messageBodies, body(accountId))
+        .innerJoin(body.source, body.on)
         .where(
           and(
-            live(accountId),
+            live(tx, accountId),
             eq(messages.threadId, pair.source),
+            pair.child ? eq(messages.id, pair.child) : undefined,
             after ? lt(messages.id, after) : undefined,
           ),
         )
@@ -217,20 +438,28 @@ export function threadAnchorResolver({
         // even when an earlier candidate also names the proposed survivor.
         if (rank > 0) {
           const higher = candidates.slice(0, rank);
-          const hits = await tx
-            .select({ own: messages.messageIdHeader, thread: messages.threadId })
-            .from(messages)
-            .innerJoin(mailboxes, box(accountId))
-            .where(and(live(accountId), inArray(messages.messageIdHeader, higher)));
-          const first = higher.find((id) => hits.some((hit) => hit.own === id));
-          if (
-            hits.some(
-              (hit) => hit.thread === pair.source || (hit.own === first && hit.thread !== pair.target),
-            )
-          )
-            continue;
+          let first: string | undefined;
+          let conflict = false;
+          for (let i = 0; i < higher.length; i += PAGE) {
+            const chunk = higher.slice(i, i + PAGE);
+            const hits = await tx
+              .select({ own: messages.messageIdHeader, thread: messages.threadId })
+              .from(messages)
+              .innerJoin(mailboxes, box(accountId))
+              .where(and(live(tx, accountId), inArray(messages.messageIdHeader, chunk)));
+            first ??= chunk.find((id) => hits.some((hit) => hit.own === id));
+            if (
+              hits.some(
+                (hit) => hit.thread === pair.source || (hit.own === first && hit.thread !== pair.target),
+              )
+            ) {
+              conflict = true;
+              break;
+            }
+          }
+          if (conflict) continue;
           const folder = (child.locator as { folder?: string })?.folder;
-          if (hits.length && folder && !sentCounterparty(folder, child.sent, child.to, child.cc, pair.from))
+          if (first && folder && !sentCounterparty(folder, child.sent, child.to, child.cc, pair.from))
             continue;
         }
         return null;
@@ -274,7 +503,13 @@ export function threadAnchorResolver({
         messages,
         and(eq(messages.accountId, accountId), eq(messages.messageIdHeader, threads.rootMessageIdHeader)),
       )
-      .where(and(eq(threads.accountId, accountId), eq(threads.id, child.thread), isNull(messages.deletedAt)))
+      .where(
+        and(
+          eq(threads.accountId, threadAccount(tx, accountId)),
+          eq(threads.id, child.thread),
+          isNull(messages.deletedAt),
+        ),
+      )
       .limit(1);
   }
 
@@ -289,9 +524,10 @@ export function threadAnchorResolver({
       .select({ id: messages.id })
       .from(messages)
       .innerJoin(mailboxes, box(accountId))
-      .where(and(live(accountId), inArray(messages.messageIdHeader, parents)))
+      .where(and(live(tx, accountId), inArray(messages.messageIdHeader, parents)))
       .limit(seeds.length + 1);
     if (copies.length !== seeds.length) return null;
+    const body = headerLookup(tx, accountId);
     const d = dialect(tx);
     const children = await tx
       .select({
@@ -302,8 +538,8 @@ export function threadAnchorResolver({
       })
       .from(messages)
       .innerJoin(mailboxes, box(accountId))
-      .innerJoin(messageBodies, body(accountId))
-      .where(and(live(accountId), inArray(messages.threadId, sources), notFailedAuthSql(messages)))
+      .innerJoin(body.source, body.on)
+      .where(and(live(tx, accountId), inArray(messages.threadId, sources), notFailedAuthSql(messages)))
       .limit(INLINE_ROWS + 1);
     if (children.length > INLINE_ROWS) return null;
     const proofs = children.map((c) => ({
@@ -326,14 +562,31 @@ export function threadAnchorResolver({
     tx: Tx,
     accountId: string,
     ids: string[],
-    opts: { restored?: boolean; continuation?: boolean } = {},
+    opts: { restored?: boolean; continuation?: boolean; index?: boolean; after?: string } = {},
   ): Promise<ThreadMove[]> {
-    assertThreadStructure(tx, accountId);
+    const lock = assertThreadStructure(tx, accountId);
     const changes: ThreadMove[] = [];
+    if (!ids.length) return changes;
+    if (opts.index || opts.restored) {
+      const indexed = !opts.restored && ids.length === 1 && lock.indexedMessage === ids[0]
+        ? { parents: [] }
+        : await indexLetters(tx, accountId, ids, candidatesOf, { replace: opts.restored });
+      if (!opts.restored) {
+        // The single-letter lock already checked both reverse indexes. No other
+        // writer can add a witness while it is held, and self citations are excluded.
+        if (!lock.rules && ids.length === 1) return changes;
+      }
+      ids = [...new Set([...ids, ...indexed.parents])];
+    }
     if (opts.restored) ids = [...ids, ...(await restoredParents(tx, accountId, ids[0]!)).map((r) => r.id)];
     let remaining = inlineRemaining.get(tx) ?? INLINE_ROWS;
     const checked = new Set<string>();
-    const seeds = await pairs(tx, accountId, { messages: ids });
+    const indexed = await reversePairs(tx, accountId, ids, opts.after);
+    const legacy = opts.after ? [] : await pairs(tx, accountId, { messages: ids });
+    const seeds: Pair[] = [
+      ...indexed,
+      ...legacy.filter((p) => !indexed.some((r) => r.id === p.id && r.source === p.source)),
+    ];
     const hub = hubCheck(tx, accountId, seeds);
     if (seeds.length > 1 && seeds.length <= PAGE && !opts.continuation && dialect(tx).name === "pg") {
       const links = await directLinks(tx, accountId, seeds, hub);
@@ -348,13 +601,17 @@ export function threadAnchorResolver({
     }
     const { isHub, moved: redirects } = hub;
     for (const seed of seeds) {
-      if (checked.has(seed.source)) continue;
-      checked.add(seed.source);
-      // A previous move in this run can have changed either endpoint.
-      const pair = changes.length ? (await pairs(tx, accountId, { messages: [seed.id] }))[0] : seed;
-      if (!pair?.target) continue;
+      const pair = { ...seed };
+      while (redirects.has(pair.source)) pair.source = redirects.get(pair.source)!;
+      while (pair.target && redirects.has(pair.target)) pair.target = redirects.get(pair.target)!;
+      if (!pair.target || pair.source === pair.target) continue;
+      const proof = JSON.stringify([pair.source, pair.target, pair.own, pair.child]);
+      if (checked.has(proof)) continue;
+      checked.add(proof);
       const refused = await verdict(tx, accountId, pair, !!opts.continuation, isHub);
-      if (refused) {
+      if (refused === "prefer-anchor") {
+        [pair.source, pair.target] = [pair.target, pair.source];
+      } else if (refused) {
         if (refused === "defer") await enqueue(tx, accountId, pair.id);
         else
           await assertThreadStructure(tx, accountId).audit({
@@ -382,58 +639,151 @@ export function threadAnchorResolver({
 
   /** One roster turn visits only split anchors. All copies of an anchor share its verdict. */
   async function repairThreadAnchors(db: Tx, accountId: string, takeSlot?: (tx: Tx) => Promise<boolean>) {
+    // Both the worker and standalone drain enter here before acquiring a slot.
+    const paused: string | undefined =
+      typeof process === "undefined" ? undefined : process.env?.OHMAIL_PAUSE_THREAD_REPAIR;
+    if (paused?.split(",").some((entry) => entry.trim() === "*" || entry.trim() === accountId)) return false;
+    const more = await repairPage(db, accountId, takeSlot);
+    const pending = await cleanupThreadSources(db, accountId, takeSlot);
+    return pending === undefined ? undefined : pending || more;
+  }
+
+  async function repairPage(db: Tx, accountId: string, takeSlot?: (tx: Tx) => Promise<boolean>) {
     const pass = accountPass("thread_anchors", accountId);
-    if ((await readPassProgress(db, pass)).doneAt) return;
-    await db.transaction(async (raw) => {
-      const tx = raw as Tx;
-      if (takeSlot && !(await takeSlot(tx))) return;
-      await lockThreadStructure(tx, accountId);
-      const marks = await readPassProgress(tx, pass);
-      if (marks.doneAt) return;
-      const cursor = decode(marks.cursor);
-      const pending = cursor.pending?.shift();
-      const ids: string[] = [];
-      if (pending) ids.push(pending);
-      else {
-        const rows = await tx
-          .select({ id: messages.id, source: sql<string>`${threads.id}`.as("anchor_thread") })
-          .from(threads)
-          .innerJoin(
-            messages,
-            and(
-              eq(messages.accountId, threads.accountId),
-              eq(messages.messageIdHeader, threads.rootMessageIdHeader),
-              ne(messages.threadId, threads.id),
-            ),
-          )
-          .innerJoin(mailboxes, box(accountId))
-          .where(
-            and(
-              eq(threads.accountId, accountId),
-              live(accountId),
-              cursor.after ? gt(threads.id, cursor.after) : undefined,
-            ),
-          )
-          .orderBy(asc(threads.id))
-          .limit(PAGE);
-        ids.push(...rows.map((r) => r.id));
-        if (rows.length < PAGE) cursor.scanned = true;
-        else cursor.after = rows.at(-1)!.source;
-      }
-      const done = !!cursor.scanned && !cursor.pending?.length;
-      const now = new Date();
-      await writePassProgress(tx, pass, {
-        startedAt: marks.startedAt ?? now,
-        cursor: done ? null : JSON.stringify(cursor),
-        doneAt: done ? now : null,
+    if (!(await readPassProgress(db, pass)).doneAt) {
+      const moreAnchors = await db.transaction(async (raw) => {
+        const tx = raw as Tx;
+        await limitRepairStatements(tx);
+        if (takeSlot && !(await takeSlot(tx))) return;
+        await lockThreadStructure(tx, accountId);
+        const marks = await readPassProgress(tx, pass);
+        if (marks.doneAt) return false;
+        const cursor = decode(marks.cursor);
+        const pending = cursor.pending?.shift();
+        const ids: string[] = [];
+        if (pending) ids.push(pending);
+        else {
+          const rows = await tx
+            .select({ id: messages.id, source: sql<string>`${threads.id}`.as("anchor_thread") })
+            .from(threads)
+            .innerJoin(
+              messages,
+              and(
+                eq(messages.accountId, threads.accountId),
+                eq(messages.messageIdHeader, threads.rootMessageIdHeader),
+                ne(messages.threadId, threads.id),
+              ),
+            )
+            .innerJoin(mailboxes, box(accountId))
+            .where(
+              and(
+                eq(threads.accountId, threadAccount(tx, accountId)),
+                live(tx, accountId),
+                cursor.after ? gt(threads.id, cursor.after) : undefined,
+              ),
+            )
+            .orderBy(asc(threads.id))
+            .limit(PAGE);
+          ids.push(...rows.map((r) => r.id));
+          if (rows.length < PAGE) cursor.scanned = true;
+          else cursor.after = rows.at(-1)!.source;
+        }
+        const done = !!cursor.scanned && !cursor.pending?.length;
+        const now = new Date();
+        await writePassProgress(tx, pass, {
+          startedAt: marks.startedAt ?? now,
+          cursor: done ? null : JSON.stringify(cursor),
+          doneAt: done ? now : null,
+        });
+        const changes = await probeThreadAnchors(tx, accountId, ids, { continuation: !!pending });
+        // A merge can rearm the pass. Finish its bounded pages before the
+        // citation walk can reach the same split in a different key order.
+        const more = !done || !(await readPassProgress(tx, pass)).doneAt;
+        await recordChanges(
+          tx as LedgerTx,
+          changes.map((c) => ({ ...c, accountId, meta: null })),
+        );
+        return more;
       });
-      const changes = await probeThreadAnchors(tx, accountId, ids, { continuation: !!pending });
-      await recordChanges(
-        tx as LedgerTx,
-        changes.map((c) => ({ ...c, accountId, meta: null })),
-      );
-    });
+      if (moreAnchors !== false) return moreAnchors;
+    }
+    if (!(await citationWork(db, accountId))) return false;
+    let attempt: CitationAttempt | undefined;
+    try {
+      return await db.transaction(async (raw) => {
+        const tx = raw as Tx;
+        await limitRepairStatements(tx);
+        if (takeSlot && !(await takeSlot(tx))) return;
+        await lockThreadStructure(tx, accountId);
+        const deadline = performance.now() + 200;
+        const page = await citationPage(tx, accountId, candidatesOf, deadline, (page) => {
+          attempt = page;
+        });
+        if (!page) return;
+        const changes = [];
+        // Stop between independent units. Always let one placement or one
+        // reverse-only batch advance, even on a consistently slow store.
+        const missing = page.rows.filter((row) => !row.thread);
+        for (const [i, row] of missing.entries()) {
+          if (i && performance.now() >= deadline) {
+            await queueCitations(
+              tx,
+              accountId,
+              missing.slice(i).map(({ id }) => ({ id, offset: 0 })),
+            );
+            break;
+          }
+          changes.push(...(await resolveMissing(tx, accountId, row)));
+        }
+        for (let i = 0; i < page.ids.length; i += PAGE) {
+          if ((i || page.rows.length) && performance.now() >= deadline) {
+            await queueCitations(
+              tx,
+              accountId,
+              page.ids.slice(i).map((id) => ({ id, child: "" })),
+            );
+            break;
+          }
+          changes.push(
+            ...(await probeThreadAnchors(tx, accountId, page.ids.slice(i, i + PAGE), { after: page.after })),
+          );
+        }
+        const more = !!(await citationWork(tx, accountId));
+        if (changes.length)
+          await recordChanges(
+            tx as LedgerTx,
+            changes.map((c) => ({ ...c, accountId, meta: null })),
+          );
+        return more;
+      });
+    } catch (error) {
+      const failed = attempt;
+      if (failed && citationDataFailure(error))
+        await db.transaction(async (raw) => {
+          const tx = raw as Tx;
+          await limitRepairStatements(tx);
+          await lockThreadStructure(tx, accountId);
+          await postponeCitations(tx, accountId, failed);
+        });
+      throw error;
+    }
   }
 
   return { probeThreadAnchors, repairThreadAnchors, safeAnchorGroup };
+}
+
+export async function cleanupThreadSources(
+  db: Tx,
+  accountId: string,
+  takeSlot?: (tx: Tx) => Promise<boolean>,
+) {
+  if (dialect(db).name !== "pg" || !(await hasThreadCleanup(db, accountId))) return false;
+  // Also drain after a restart with both walks complete. A cleanup failure
+  // must never rewind a committed page or count against its retry limit.
+  return db.transaction(async (raw) => {
+    const tx = raw as Tx;
+    await limitRepairStatements(tx);
+    if (takeSlot && !(await takeSlot(tx))) return;
+    return cleanupRetiredThreads(tx, accountId);
+  });
 }

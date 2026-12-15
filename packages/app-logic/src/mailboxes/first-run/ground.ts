@@ -5,6 +5,7 @@
  */
 import type { OnboardingAccount, OnboardingAi, OnboardingMailbox } from "../../doors/onboarding.js";
 import type { MailboxId } from "../connect/types.js";
+import type { ScreenerRole } from "../../mail-state/mail-state.js";
 import type { WindowChoice } from "./rules.js";
 
 /** One mailbox as the run reads it: the account's own id and address beside its onboarding facts. */
@@ -54,6 +55,7 @@ export interface FirstRunPull {
 export interface FirstRunAbout {
   /** How many senders wait in this mailbox's queue: zero skips the guided decision. */
   readonly queuedSenders: number;
+  readonly screenerRole?: ScreenerRole;
   readonly pull: FirstRunPull;
   /** A preview of the chosen window, over the mailbox's stored messages. */
   historyCount?(window: WindowChoice): Promise<number | null>;

@@ -86,6 +86,7 @@ function LearningMailboxPicker({
   return (
     <SettingLine label={t("learning.mailbox")}>
       <Slot
+        nameValue
         ref={anchor}
         label={t("learning.mailbox")}
         expanded={menu}

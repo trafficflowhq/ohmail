@@ -107,7 +107,6 @@ export function FolderFold({ label, narrow, find, groups, none, onOpen, onBranch
                       className="oh-control oh-folderfold-branch"
                       aria-expanded={folder.branch.expanded}
                       aria-label={folder.branch.label}
-                      tabIndex={-1}
                       onClick={() => onBranch?.(folder.id)}
                     >
                       <Icon name="down" size={16} />

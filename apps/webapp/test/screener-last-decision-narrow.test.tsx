@@ -64,10 +64,10 @@ async function mount(held: EngineMessage[]) {
   await tick(50);
 }
 const sections = () => within(host).queryByRole("group", { name: "Screener sections" });
-const list = () => within(host).queryByRole("listbox", { name: "Screener" });
+const list = () => within(host).queryByRole("list", { name: "Screener" });
 const preview = () => within(host).queryByRole("toolbar", { name: "Actions" });
 const paragraphText = () => within(host).getAllByRole("paragraph").map((paragraph) => paragraph.textContent);
-const row = (id: string) => within(list()!).getByRole("option", { name: new RegExp(`Subject ${id}$`) });
+const row = (id: string) => within(list()!).getByRole("button", { name: new RegExp(`Subject ${id}$`) }).parentElement!;
 const decisions = () => sent.filter((mutation) => mutation.kind === "screener_decide");
 
 async function press(control: HTMLElement) {

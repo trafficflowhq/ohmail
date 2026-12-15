@@ -193,7 +193,7 @@ const settle = async (): Promise<void> => {
 };
 
 const rowIds = (el: HTMLElement): string[] =>
-  [...el.querySelectorAll("[role=option][data-id]")].map((r) => r.getAttribute("data-id") ?? "");
+  [...el.querySelectorAll(".oh-row[data-id]")].map((r) => r.getAttribute("data-id") ?? "");
 
 /** The open letter's surface: the frame's reading column (its region), or the dialog that holds it. */
 const readingSurface = (): HTMLElement | null => {

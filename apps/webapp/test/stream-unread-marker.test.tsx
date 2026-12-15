@@ -15,7 +15,7 @@ it.each([
   });
   const stream = screen.getByRole("region", { name: `${place} stream` });
   const cardFor = (id: string) => stream.querySelector(`[data-stream-item="${id}"]`);
-  const rowFor = (id: string) => document.querySelector(`[role="option"][data-id="${id}"]`);
+  const rowFor = (id: string) => document.querySelector(`.oh-row[data-id="${id}"]`);
   expect(within(stream).getAllByRole("heading").length).toBeGreaterThan(0);
   expect(rowFor("unread")).not.toBeNull();
   expect(cardFor("unread")).not.toBeNull();

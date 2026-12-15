@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -183,7 +184,7 @@ async function goCompose(): Promise<void> {
  */
 async function openReply(): Promise<void> {
   const firstRow = (): HTMLElement | null =>
-    host!.querySelector<HTMLElement>('section[aria-label="Messages"] [role=option][data-id]');
+    host!.querySelector<HTMLElement>('section[aria-label="Messages"] .oh-row[data-id]');
   const deadline = Date.now() + 10_000;
   while (!firstRow() && Date.now() <= deadline) {
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
@@ -472,6 +473,7 @@ describe("one rule, two declarations, and the small number says why", () => {
  * a file, or a pick is still being read, the update notice draws no Restart and says why.
  */
 describe("a draft's files hold a restart", () => {
+  beforeEach(fullRailWindow);
   const attach = async (scope: string): Promise<void> => {
     const input = host!.querySelector(scope)!.querySelector<HTMLInputElement>('input[type="file"]')!;
     const file = new File([new Uint8Array(2048)], "notes.txt", { type: "text/plain" });
@@ -485,13 +487,13 @@ describe("a draft's files hold a restart", () => {
   const remove = async (scope: string): Promise<void> => {
     await act(async () => { removeButton(scope, "notes.txt")!.click(); });
   };
-  /** The update notice: the frame's notice whose title names the ready version. */
+  /** The update notice: the ready version or the hold while a draft has files. */
   const updateSaid = (): HTMLElement | null =>
     [...host!.querySelectorAll<HTMLElement>("[role='status'][data-place]")]
-      .find((n) => (n.textContent ?? "").includes("0.30.6")) ?? null;
+      .find((n) => (n.textContent ?? "").includes("0.30.6") || n.textContent?.includes(messages.update.lineWaitForFiles)) ?? null;
   const restart = (): HTMLButtonElement | null =>
     [...(updateSaid()?.querySelectorAll<HTMLButtonElement>("button") ?? [])]
-      .find((b) => b.textContent === messages.update.lineRestart) ?? null;
+      .find((b) => b.textContent === messages.update.lineRestartToUpdate) ?? null;
 
   /* The frame draws no Restart while a draft's file holds it (the line says why), rather than a greyed one. */
   it("in the compose: a file being read, then attached, holds the notice's Restart until it is removed", async () => {
@@ -507,9 +509,9 @@ describe("a draft's files hold a restart", () => {
     expect(removeButton(LETTER, "notes.txt"), "the file never attached").not.toBeNull();
     expect(restartHold(), "an attached file did not hold the restart").toBe("files");
     expect(restart(), "Restart stood pressable while the draft held a file").toBeNull();
-    expect(updateSaid()!.textContent).toContain(messages.update.lineAfterFiles);
+    expect(updateSaid()!.textContent).toContain(messages.update.lineWaitForFiles);
     for (const b of updateSaid()!.querySelectorAll<HTMLButtonElement>("button")) {
-      if (b.textContent !== messages.update.lineLater) await act(async () => { b.click(); });
+      if (b.textContent !== messages.update.lineDesktopLater) await act(async () => { b.click(); });
     }
     await drain();
     expect(pressed, "Restart dropped the draft's file").not.toHaveBeenCalled();
@@ -517,7 +519,7 @@ describe("a draft's files hold a restart", () => {
     await remove(LETTER);
     expect(restartHold()).toBeNull();
     expect(restart(), "Restart did not come back once the file was removed").not.toBeNull();
-    expect(updateSaid()!.textContent).not.toContain(messages.update.lineAfterFiles);
+    expect(updateSaid()!.textContent).not.toContain(messages.update.lineWaitForFiles);
     await act(async () => { restart()!.click(); });
     await drain();
     expect(pressed, "the control: Restart with nothing held restarts").toHaveBeenCalledTimes(1);

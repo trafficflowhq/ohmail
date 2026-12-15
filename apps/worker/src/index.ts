@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import {
+  recordAiUse,
   pruneIdempotencyKeys, noticeSinkFor, setNoticeSink, accounts, accountSettings, mailboxCredentials, mailboxes,
   messages, folderState, junkSweepCandidateWhere, closeStoodDownAppointments,
   RELEASED_ORGANIZER_SEND_SENTENCE, capabilitiesColumn, exportPendingMovesOnStandDown,
@@ -8,7 +9,7 @@ import {
   type StandDownExport,
 } from "@trafficflow/db";
 import {
-  makeEntitlementsClient, refundObligationsOn, makeOwnedDb, makeChangeWakeHub, type OwnedDb, type ChangeWakeFanout,
+  runtimeLock, makeEntitlementsClient, refundObligationsOn, makeOwnedDb, makeChangeWakeHub, type OwnedDb, type ChangeWakeFanout,
   entitlementsFaultRecorder, alertReadersOf,
   markScreenerSuggestOwed, owedSuggestAccounts, clearScreenerSuggestOwed,
   pruneErasedBearers, pruneErasedNotices, pruneAuthThrottle, plantReopenedCatchUp, dropUntoldCatchUps } from "@trafficflow/db/cloud";
@@ -84,12 +85,6 @@ import {
   type SweepScanState,
 } from "./junk-sweep.js";
 
-/**
- * How many Quarantine members one cycle's sweep slice may move — the filing budget's argument
- * (`RECONCILE_MOVES_PER_CYCLE`) applied to the one-time sweep: a large pile rotates through the
- * serial queue rather than holding it, and the command stands until the pile is drained.
- */
-export const JUNK_SWEEP_PER_CYCLE = 200;
 import { makeStorageCapResolver } from "./storage-cap.js";
 import { breachSetAside, DatabaseFaultError, DeadLetterLedger, isDatabaseFault, isSharedDatabaseFault } from "@ohmail/organizer/dead-letter";
 import { KnownSetCache } from "@ohmail/organizer/known-set";
@@ -185,18 +180,13 @@ import { cycleSection } from "./start/cycle.js";
 import { cycleTailSection } from "./start/cycle-tail.js";
 import { heartbeatSection } from "./start/heartbeat.js";
 
+export {
+  JUNK_SWEEP_PER_CYCLE, BUBBLE_UP_EVERY_MS, INBOUND_QUIET_EVERY_MS, AWAY_REPLY_REDELIVER_RETRY_MS,
+} from "./start/limits.js";
+export { sample } from "./start/sample.js";
+
 /** How often the leader runs the global maintenance pass (expired-idempotency-key sweep). */
 export const MAINTENANCE_EVERY_MS = 60 * 60 * 1000;
-
-/**
- * How often the leader runs the BUBBLE-UP RESURFACING pass, and NOT CONFIGURABLE. There is no
- * `TF_BUBBLE_UP_EVERY_MS` deliberately: an env var is the "absent config selects the dangerous
- * branch" trap — an unset `?? SOMETHING` picks a period nobody chose, and the failure is silent (a
- * snoozed message resurfaces late, or a deployment meaning 60 s runs the pass hourly). 60 s because
- * that is the granularity the promise is made at — `AppShell`'s resurface names a wall-clock minute
- * and `pollIntervalMs` is 60 s anyway, so a shorter period buys nothing but extra queries.
- */
-export const BUBBLE_UP_EVERY_MS = 60_000;
 
 /**
  * How often the leader runs the THREAD-JOIN HEAL, and NOT CONFIGURABLE — a `const` for {@link
@@ -214,29 +204,6 @@ export const THREAD_JOIN_HEAL_EVERY_MS = 6 * 60 * 60 * 1000;
  * for hundreds of tails, so the gate never shut and every tail paid for a walk that merged nothing.
  */
 export const THREAD_JOIN_HEAL_WALK_MS = 10 * TAIL_SLICE_BUDGET_MS;
-
-/**
- * How often the leader runs the INBOUND-QUIET pass (the forwarding-detection heuristic,
- * mail 0078), and NOT CONFIGURABLE — a `const` for the reason {@link BUBBLE_UP_EVERY_MS} is:
- * an unset `?? something` would silently pick a period nobody chose.
- *
- * Six hours, {@link THREAD_JOIN_HEAL_EVERY_MS}'s cadence and for the same shape of reason: the
- * pass judges windows measured in WEEKS (`INBOUND_QUIET_WINDOW_MS` is fourteen days), so the
- * verdict cannot change between two cycles in any way a user could perceive, and every cycle
- * would be a fleet-wide grouped aggregate bought against no user-visible latency.
- */
-export const INBOUND_QUIET_EVERY_MS = 6 * 60 * 60 * 1000;
-
-/**
- * How soon the away-reply sweep retries while it is still owed — fifteen minutes. The sweep runs
- * ONCE PER WORKER PROCESS and its gate closes only on an attempt in which every account walked to
- * exhaustion; this interval governs the case where it did NOT (an account that threw, or hit the
- * safety bound), which would otherwise repeat on every cycle — a hot loop for a persistently failing
- * account. It starts DUE, so the first attempt is the first cycle after start. The pass is a REPAIR:
- * once a release carrying `autoReplyByUs` reaches every client, this and the pass it calls can be
- * deleted outright, which is why there is no daily belt.
- */
-export const AWAY_REPLY_REDELIVER_RETRY_MS = 15 * 60 * 1000;
 
 /**
  * ENFORCED SYNC — how often the worker scans for mailboxes the API has stamped `sync_requested_at`.
@@ -696,6 +663,11 @@ export async function startWorkerWithLock(
   let running: RunningWorker | undefined;
 
   try {
+    if (config.entitlements) {
+      const line = await runtimeLock(db, "ohmail_worker");
+      if (line.verdict !== "locked") throw new Error("The worker cannot verify database isolation.");
+      if (line.census === "drift") config.logger?.warn("database_catalog_drift", {});
+    }
     // ── EVERY SYNC-LOOP DATABASE CALL NAMES ITS ORIGIN ─────────────────────────────────────
     //
     // `SyncDeps.repo` is the one object through which `runSyncCycle` reaches Postgres, and
@@ -1273,6 +1245,13 @@ export async function startWorkerWithLock(
       : undefined;
     /** The ingest classifier, its calls attributed to `accountId`, where usage is recorded. */
     function attributedIngest(port: ClassifierPort | undefined, accountId: string): ClassifierPort | undefined {
+      if (port && !spend) return {
+        classify: async (input, call) => {
+          const result = await port.classify(input, call);
+          await recordAiUse(binding.forAccount(accountId).db as unknown as Tx, accountId, "classify_ingest");
+          return result;
+        },
+      };
       return port && usageRelay && usageBuffer
         ? attributedIngestClassifier(port, accountId, usageRelay.hook, usageBuffer)
         : port;
@@ -1921,12 +1900,6 @@ export async function startWorkerWithLock(
     try { await lock.release(); } catch (e) { (config.logger ?? silentLogger).error("lock_release_failed", { err: e }); }
     throw err;
   }
-}
-
-/** `account/mailbox` ids for a log line, bounded so one bad config cannot flood the log. */
-export function sample(mbs: readonly EnabledMailbox[], n = 3): string {
-  const head = mbs.slice(0, n).map((m) => `${m.accountId}/${m.mailboxId}`).join(", ");
-  return mbs.length > n ? `${head} (+${mbs.length - n} more)` : head;
 }
 
 /**

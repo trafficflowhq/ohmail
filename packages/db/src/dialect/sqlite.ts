@@ -367,12 +367,76 @@ function headRows(q: string): SQL {
 
 /**
  * The header arm's rank: the subject's and sender's bm25 where they hold the query, else 0 with no
- * read of `messages_fts`: a name in every letter's recipients would cost one read a letter.
+ * score lookup. Keep the stem check separate from scoring: a stopword can select the
+ * unstemmed table. Materialize scores once so a common subject never reopens the word
+ * index for each matching letter.
  */
-function headRank(q: string): SQL {
+function headArm(q: string): SearchArm {
+  const pred = headRows(q);
   const f = ftsFoldedQueryOf(q);
-  return f.match === null ? sql`0` : sql`(CASE WHEN m.rowid IN (${matchRows("messages_fts", { match: f.match, stops: f.stops })})
-    THEN ${ftsRank(sql`m.rowid`, "messages_fts", q)} ELSE 0 END)`;
+  if (f.match === null) return { pred, rank: sql`0` };
+  const matches = matchRows("messages_fts", { match: f.match, stops: f.stops });
+  const score = sql`-coalesce((with scores as materialized (
+    select rowid as id, bm25(messages_fts) as score from messages_fts where messages_fts match ${f.match}
+  ) select score from scores where id = m.rowid), 0)`;
+  const rank = sql`(case when m.rowid in (${matches}) then ${score} else 0 end)`;
+  // A lookup recounts the word's matches. Around 28 lookups cost as much as scoring the whole list.
+  const filteredRank = sql`case when count(*) over () < 28 then
+    case when exists (select 1 from (${matches}) h where h.rowid = m.rowid)
+      then ${ftsRank(sql`m.rowid`, "messages_fts", q)} else 0 end
+    else ${rank} end`;
+  return { pred, rank, filteredRank };
+}
+
+/** Read a short posting list by rowid. At the cap, walk the date index with the full predicate instead. */
+const POSTING_LIMIT = 2048;
+
+function newestWords(r: Reading, head: boolean, pred: SQL): NonNullable<SearchArm["newest"]> {
+  const postings = head
+    ? sql`${matchRows("messages_fts", r)} union all ${matchRows("message_people_fts", r)}`
+    : sql`${matchRows("message_files_fts", r)} union all
+        select m.rowid from (${matchRows("message_bodies_fts", r)}) t
+        cross join message_bodies b on b.rowid = t.rowid cross join messages m on m.id = b.message_id`;
+  return (where, cut, folder) => {
+    const broad = sql`(select count(*) from postings) = ${POSTING_LIMIT}`;
+    const order = sql`order by m.date desc nulls last, m.id desc`;
+    const columns = sql`m.rowid as rid, m.id, m.date`;
+    const narrow = sql`select ${columns} from (select distinct rowid from postings) p
+      cross join messages m on m.rowid = p.rowid where ${where} ${order}
+      limit case when ${broad} then 0 else ${cut} end`;
+    // The folder index misses letters without state. Merge the two ordered id indexes for those
+    // letters, then apply the original filter, including the native folder and inbox fallback.
+    const scoped = head && folder !== undefined;
+    const folders = scoped ? sql`folders as materialized (
+      select message_id as id from folder_state where desired_folder = ${folder}
+      union all select id from (
+        select id from messages except select message_id from folder_state order by 1 limit -1
+      ) limit case when ${broad} then ${POSTING_LIMIT} else 0 end),` : sql``;
+    const walk = scoped ? sql`(select count(*) from folders) = ${POSTING_LIMIT}` : broad;
+    const inFolder = scoped ? sql`union all select * from (
+      select ${columns} from folders f cross join messages m on m.id = f.id
+      where ${where} and exists (select 1 from (${postings}) t where t.rowid = m.rowid)
+      ${order} limit case when ${walk} then 0 else ${cut} end)` : sql``;
+    const body = head ? sql`` : sql`left join message_bodies b on b.message_id = m.id`;
+    const newest = sql`with postings(rowid) as materialized (${postings} limit ${POSTING_LIMIT}),
+      ${folders} hits as materialized (
+        select * from (${narrow}) ${inFolder}
+        union all select * from (
+          select ${columns} from messages m ${body} where ${where} and ${pred} ${order}
+          limit case when ${walk} then ${cut} else 0 end))`;
+    if (!head) return sql`(${newest} select id, date, 0 as rank, true as kept from hits)`;
+
+    // Keep one scoring cursor. Unary plus prevents the IN list opening a fresh word index
+    // cursor (and recounting the word) per hit. A people-only hit has no subject score.
+    const stem = r.stops === null ? sql`` : sql`and (
+      not exists (select 1 from stopwords_fts where stopwords_fts match ${r.stops})
+      or rowid in (${matchRows("messages_part_fts", r)}))`;
+    return sql`(${newest}, scores as materialized (
+      select rowid as rid, bm25(messages_fts) as score from messages_fts where messages_fts match ${r.match}
+        and rowid between (select min(rid) from hits) and (select max(rid) from hits)
+        and +rowid in (select rid from hits) ${stem})
+      select h.id, h.date, -coalesce(s.score, 0) as rank, true as kept from hits h left join scores s on s.rid = h.rid)`;
+  };
 }
 
 /** The text arm's rows: the body, or the file names' words, which rank as a body word does. */
@@ -466,7 +530,7 @@ function acrossOf(q: string, head: SearchArm, recency: SQL): MailWordArms | null
   const none = noneOf(ops);
   const letter = groups.length === 0 ? sql`1` : sql`(${sql.join(groups, sql` OR `)})`;
   return {
-    head: { pred: sql`(${head.pred} AND ${letter})`, rank: head.rank }, text: { pred: letter, rank: recency },
+    head: { ...head, pred: sql`(${head.pred} AND ${letter})` }, text: { pred: letter, rank: recency },
     across: true, ...(none ? { excluded: none } : {}),
   };
 }
@@ -485,10 +549,12 @@ export function ftsFoldedQueryOf(q: string, mode: "words" | "stems" | "starts" =
 
 /** The header columns and the recipients' `terms` LIKE every ß/ss form of `q` (`eszettForms`). */
 function headLike(q: string): SQL {
+  // On the device SQLite LIKE already folds the same ASCII letters as lower().
+  // Avoid copying every subject, sender and search document to lowercase on each page.
   const one = (f: string): SQL => {
     const like = containsPattern(f);
-    return sql`lower(m.subject) like lower(${like}) escape '\\' or lower(m.from_address) like lower(${like}) escape '\\'
-                  or lower(coalesce(s.terms, '')) like lower(${like}) escape '\\'`;
+    return sql`m.subject like ${like} escape '\\' or m.from_address like ${like} escape '\\'
+                  or coalesce(s.terms, '') like ${like} escape '\\'`;
   };
   return sql`(${sql.join(eszettForms(q).map(one), sql` or `)})`;
 }
@@ -501,12 +567,12 @@ function headLike(q: string): SQL {
 function peopleLike(q: string): SQL {
   const one = (f: string): SQL => {
     const like = containsPattern(f);
-    const listed = (col: SQL): SQL => sql`(lower(coalesce(${col}, '')) like lower(${like}) escape '\\'
+    const listed = (col: SQL): SQL => sql`(coalesce(${col}, '') like ${like} escape '\\'
       and exists (select 1 from json_each(case when json_valid(${col}) then ${col} else '[]' end) e
-        where e.type = 'object' and (lower(coalesce(json_extract(e.value, '$.name'), '')) like lower(${like}) escape '\\'
-          or lower(coalesce(json_extract(e.value, '$.address'), '')) like lower(${like}) escape '\\')))`;
-    return sql`lower(coalesce(m.subject, '')) like lower(${like}) escape '\\' or lower(coalesce(m.from_name, '')) like lower(${like}) escape '\\'
-      or lower(coalesce(m.from_address, '')) like lower(${like}) escape '\\' or ${listed(sql`m.to_addresses`)} or ${listed(sql`m.cc_addresses`)}`;
+        where e.type = 'object' and (coalesce(json_extract(e.value, '$.name'), '') like ${like} escape '\\'
+          or coalesce(json_extract(e.value, '$.address'), '') like ${like} escape '\\')))`;
+    return sql`coalesce(m.subject, '') like ${like} escape '\\' or coalesce(m.from_name, '') like ${like} escape '\\'
+      or coalesce(m.from_address, '') like ${like} escape '\\' or ${listed(sql`m.to_addresses`)} or ${listed(sql`m.cc_addresses`)}`;
   };
   return sql`(${sql.join(eszettForms(q).map(one), sql` or `)})`;
 }
@@ -783,13 +849,20 @@ export function sqliteDialect(): Dialect {
       words: (q: string): MailWordArms => {
         const compound = compoundSqliteLetter(q, "words");
         if (compound !== null) return compound;
-        const head = { pred: headRows(q), rank: headRank(q) };
+        const head = headArm(q);
         const recency = sql`coalesce(m.date, 0)`;
         const across = acrossOf(q, head, recency);
         if (across) return across;
         // Past eight words asked each part is read alone, and `excluded` holds the letter all the same.
         const excluded = noneOf(queryOperandsOf(q));
-        return { head, text: { pred: textRows(q), rank: recency }, ...(excluded ? { excluded } : {}) };
+        const text = { pred: textRows(q), rank: recency };
+        const f = ftsFoldedQueryOf(q);
+        if (excluded || f.match === null) return { head, text, ...(excluded ? { excluded } : {}) };
+        const reading = { match: f.match, stops: f.stops };
+        return {
+          head: { ...head, newest: newestWords(reading, true, head.pred) },
+          text: { ...text, newest: newestWords(reading, false, text.pred) },
+        };
       },
       // Each word whole in the stemming tables `words` reads, OR from four letters as the start of a
       // word in the unstemmed ones (mail 0175, and the people's), each reading over all the words:

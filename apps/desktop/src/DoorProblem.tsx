@@ -14,7 +14,8 @@
  * verifies strictly against it. Offered only where there is a field to fill: `onUse` absent
  * means this screen has nowhere to put it, and the sentence still names the host.
  */
-import { Button } from "@ohmail/ui";
+import type { Ref } from "react";
+import { Button, Icon } from "@ohmail/ui/base";
 import { useTranslations } from "use-intl";
 import { flushBeforeRestart, restartHold } from "@ohmail/app-logic/doors/app-update";
 
@@ -41,13 +42,26 @@ function useUpdateRemedy(problem: string | null): { label: string; act: () => vo
   };
   if (offer.kind === "ready") return { label: t("lineRestartToUpdate"), act: () => void restart() };
   if (offer.kind !== "failed") return null;
-  const detail = offer.failed === "download" ? t("downloadFailed") :
-    offer.failed === "install" ? `${t("lineInstallFailed")}.` : t("failed");
+  const detail =
+    offer.failed === "download"
+      ? t("downloadFailed")
+      : offer.failed === "install"
+        ? `${t("lineInstallFailed")}.`
+        : t("failed");
   return {
     label: t("lineRetry"),
     act: offer.failed === "install" ? () => void restart() : press,
     detail,
   };
+}
+
+export function DoorRefusal({ children, ref }: { children: string; ref?: Ref<HTMLParagraphElement> }) {
+  return (
+    <p ref={ref} className="join-error oh-text oh-page-refusal" role="alert" tabIndex={-1}>
+      <Icon name="warn" size={18} />
+      <span>{children}</span>
+    </p>
+  );
 }
 
 export function DoorProblem({
@@ -71,13 +85,13 @@ export function DoorProblem({
   const offer = suggestion && onUse ? suggestion : null;
   return (
     <div className={atPress ? "join-error-note at-press" : "join-error-note"}>
-      <p ref={said} className="join-error" tabIndex={-1}>{problem}</p>
+      <DoorRefusal ref={said}>{problem}</DoorRefusal>
       {offer ? (
         <Button
-          variant="ghost"
+          kind="two"
+          size="s"
           type="button"
-          className="join-error-use"
-          onClick={() => onUse!(offer)}
+          onPress={() => onUse!(offer)}
         >
           {offer.transport === "smtp"
             ? DOOR_COPY.useSuggestedSmtpHost(offer.host)
@@ -86,7 +100,9 @@ export function DoorProblem({
       ) : remedy ? (
         <>
           {remedy.detail ? <p className="join-error">{remedy.detail}</p> : null}
-          <Button variant="ghost" type="button" className="join-error-use" onClick={remedy.act}>{remedy.label}</Button>
+          <Button kind="two" size="s" type="button" onPress={remedy.act}>
+            {remedy.label}
+          </Button>
         </>
       ) : null}
     </div>
@@ -100,12 +116,17 @@ export function DoorProblem({
 export function HostedDoorProblem({ problem }: { problem: string | null }): React.JSX.Element | null {
   const remedy = useUpdateRemedy(problem);
   if (!problem) return null;
-  if (remedy === null) return <p className="join-error">{problem}</p>;
+  if (remedy === null)
+    return (
+      <DoorRefusal>{problem}</DoorRefusal>
+    );
   return (
     <div className="join-error-note">
-      <p className="join-error">{problem}</p>
+      <DoorRefusal>{problem}</DoorRefusal>
       {remedy.detail ? <p className="join-error">{remedy.detail}</p> : null}
-      <Button variant="ghost" type="button" className="join-error-use" onClick={remedy.act}>{remedy.label}</Button>
+      <Button kind="two" size="s" type="button" onPress={remedy.act}>
+        {remedy.label}
+      </Button>
     </div>
   );
 }

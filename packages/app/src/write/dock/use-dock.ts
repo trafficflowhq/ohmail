@@ -13,7 +13,7 @@ import { useLayoutEffect, useState, type RefObject } from "react";
 import type { StorageScope } from "@ohmail/app-logic/storage/scope";
 import { readThreadOrder } from "../../reader/thread-order.js";
 import { useReplyRunState } from "@ohmail/app-logic/piles";
-import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-scroll";
+import { scrollProgrammatically, stampLive } from "@ohmail/app-logic/session/programmatic-scroll";
 
 const FULL = { lines: 6, keep: 200, peek: 148 } as const;
 const COMPACT = { lines: 5, keep: 112, peek: 64 } as const;
@@ -125,7 +125,10 @@ export function useThreadLanding(
     let atEnd = bringToLatest || port.scrollHeight - port.scrollTop - port.clientHeight < AT_END;
     const toEnd = (): void => scrollProgrammatically(port, port.scrollHeight - port.clientHeight);
     const onScroll = (): void => {
-      atEnd = port.scrollHeight - port.scrollTop - port.clientHeight < AT_END;
+      // A scroll from our last landing can arrive after the letters have grown again.
+      if (bringToLatest && stampLive(port)) return;
+      const gap = port.scrollHeight - port.scrollTop - port.clientHeight;
+      atEnd = bringToLatest ? gap <= 1 : gap < AT_END;
     };
     if (bringToLatest) toEnd();
     port.addEventListener("scroll", onScroll, { passive: true });
@@ -134,6 +137,10 @@ export function useThreadLanding(
     });
     watch.observe(el);
     watch.observe(port);
+    // A letter can grow without changing the viewport or the editor.
+    if (bringToLatest) {
+      for (const child of port.children) watch.observe(child);
+    }
     return () => {
       port.removeEventListener("scroll", onScroll);
       watch.disconnect();

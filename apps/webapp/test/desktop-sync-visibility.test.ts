@@ -45,7 +45,7 @@ describe("syncsWhileHidden — the desktop sync-visibility flag", () => {
     // and only the CODE decides what runs. Same approach the shared-shell guards use.
     const engineTsx = raw.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
     const gated = engineTsx.match(
-      /syncsWhileHidden\(\)\s*\?\s*\{\s*visibility:\s*null,\s*online:\s*null\s*\}\s*:\s*\{\s*\}/g,
+      /syncsWhileHidden\(\)\s*\?\s*\{\s*visibility:\s*null,\s*online:\s*null,\s*foregroundPollDelay: \(steady: number\) => engine\.copyCatchingUp\?\.\(\) \? Math\.min\(steady, 2_000\) : steady,\s*\}\s*:\s*\{\s*\}/g,
     ) ?? [];
     expect(gated).toHaveLength(1);
     for (const option of ["visibility", "online"]) {

@@ -72,7 +72,11 @@ function seat(o: { letters?: readonly EngineMessage[]; room?: "desktop" | "phone
   );
   return { mail, address };
 }
-const rows = (): HTMLElement[] => screen.getAllByRole("option");
+const rows = (): HTMLElement[] =>
+  screen
+    .getAllByRole("button")
+    .filter((button) => button.matches(".oh-row-open"))
+    .map((button) => button.parentElement!);
 const press = (key: string, more: KeyboardEventInit = {}): void => {
   fireEvent.keyDown(document.activeElement ?? document.body, { key, ...more });
 };
@@ -122,17 +126,14 @@ describe("Escape beside a list, at two columns", () => {
     escape();
     await settle();
     expect(address.read(), "the first press walks the keys back; the letter stays").toBe("#/ohbox/m/b");
-    expect(
-      screen.getByRole("listbox").contains(document.activeElement),
-      "the keys are on the list's row",
-    ).toBe(true);
+    expect(screen.getByRole("list").contains(document.activeElement), "the keys are on the list's row").toBe(
+      true,
+    );
     escape();
     await settle();
     expect(address.read()).toBe("#/ohbox");
     expect(address.writes.at(-1)?.how, "replaced, so Back leaves the place").toBe("replace");
-    expect(screen.getByRole("listbox").contains(document.activeElement), "the keys stay the list's").toBe(
-      true,
-    );
+    expect(screen.getByRole("list").contains(document.activeElement), "the keys stay the list's").toBe(true);
   });
 
   it("comes after the list's own Escape: with rows picked, the first press clears them and the next closes the letter", async () => {

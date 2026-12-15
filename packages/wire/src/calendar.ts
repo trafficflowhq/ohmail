@@ -293,6 +293,7 @@ export interface CalendarWindow {
 
 /** `GET /calendar/settings`, and what its `PATCH` answers: the account's calendar settings. */
 export interface CalendarSettingsWire {
+  uiPreferences?: unknown;
   /** The account has no saved calendar settings yet. */
   unconfigured?: true;
   /** When the account switched its calendar on; null while it is off. */
@@ -310,6 +311,8 @@ export interface CalendarSettingsWire {
 
 /** `PATCH /calendar/settings`: a field present is acted on, and at least one is present. */
 export interface CalendarSettingsBody {
+  preference?: unknown;
+  retryId?: string;
   enabled?: boolean;
   secondZone?: string | null;
   weekNumbers?: boolean;

@@ -14,17 +14,24 @@
 
 /* The door's language choice: a quiet control at the end of the page's top line (`PageCorner`). */
 .way-language {
-  color: var(--ink3);
-  opacity: 0.72;
-  transition:
-    color var(--d-hover) var(--e-std),
-    opacity var(--d-hover) var(--e-std);
+  color: var(--ink2);
+  transition: color var(--d-hover) var(--e-std);
+}
+
+/* Manual setup has its own progress and menu on the right. Its Back button is in the form. */
+.way-stage:has([data-page-form-progress]) .way-language {
+  position: absolute;
+  inset-inline-start: var(--oh-page-pad);
+}
+
+:root[data-device="phone"] .way-stage:has([data-page-form-progress]) .way-language {
+  /* On phones the form puts its Back button in the top line. */
+  margin-inline-start: var(--s7);
 }
 
 .way-language:hover,
 .way-language:focus-within {
   color: var(--ink);
-  opacity: 1;
 }
 
 /* Said to a screen reader, drawn for nobody: a page's name where its sentence names nothing. */

@@ -96,8 +96,8 @@ async function acceptIntoOhbox(mail: EngineMessage[]): Promise<{ said: string[];
     id: "mb_1", lastSyncAt: NOW.toISOString(), organizerRole: "organizer", organizeConsentedAt: NOW.toISOString(),
   })], { engine, suggestWire: "none", junkWire: "none" });
   await tick(50);
-  const waiting = within(host).getByRole("listbox", { name: messages.screener.title });
-  const sender = within(waiting).getByRole("option", { name: /in-0|in-1/ });
+  const waiting = within(host).getByRole("list", { name: messages.screener.title });
+  const sender = within(waiting).getByRole("button", { name: /in-0|in-1/ }).parentElement!;
   await act(async () => { sender.click(); });
   await tick(0);
   const actions = within(host).getByRole("toolbar", { name: messages.screener.place.panel });

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { fireEvent, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UnscreenedPileWire } from "@ohmail/wire";
 import { createEngine } from "../app/shell/engine-config.js";
 import { NOW, act, message, mountShell, stubDom, unmountAll } from "./_draft-shell.js";
@@ -14,8 +14,8 @@ const letters = [
     message(id, { folder: "ohmail/Receipts", date: date(i), unread: true })),
 ];
 const exposed = (el: HTMLElement, name: string) => within(el).queryByRole("region", { name });
-const rows = (el: HTMLElement, pile: string) => within(within(el).getByRole("region", { name: pile })).getAllByRole("option");
-const selected = (el: HTMLElement, pile: string) => rows(el, pile).find((r) => r.getAttribute("aria-selected") === "true");
+const rows = (el: HTMLElement, pile: string) => within(within(el).getByRole("region", { name: pile })).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
+const selected = (el: HTMLElement, pile: string) => rows(el, pile).find((r) => r.querySelector(".oh-row-open")?.getAttribute("aria-current") === "true");
 
 const go = (path: string) => act(async () => {
   window.location.hash = path;
@@ -23,7 +23,12 @@ const go = (path: string) => act(async () => {
 });
 
 describe("the piles among the piles", () => {
-  beforeEach(() => stubDom());
+  beforeEach(() => {
+    stubDom();
+    vi.stubGlobal("innerWidth", 1440);
+    vi.stubGlobal("innerHeight", 900);
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
   afterEach(unmountAll);
 
   it("revisiting a stream shows its own letters and leaving removes the stream pane", async () => {
@@ -52,7 +57,7 @@ describe("the piles among the piles", () => {
     expect(available.length).toBeGreaterThan(2);
     await act(async () => { fireEvent.click(available[0]!); });
     await go(window.location.hash);
-    await act(async () => { selected(el, "Receipts")!.focus(); });
+    await act(async () => { selected(el, "Receipts")!.querySelector<HTMLElement>(".oh-row-open")!.focus(); });
     const press = async (key: string) => {
       await act(async () => { fireEvent.keyDown(document.activeElement ?? document.body, { key }); });
       await go(window.location.hash);
@@ -60,11 +65,11 @@ describe("the piles among the piles", () => {
     await press("j");
     const current = selected(el, "Receipts");
     expect(current?.dataset.id).toBe(available[1]!.dataset.id);
-    expect(document.activeElement).toBe(current);
+    expect(document.activeElement).toBe(current?.querySelector(".oh-row-open"));
     await press("ArrowLeft");
     expect(document.activeElement?.closest("nav[aria-label='Places']")).not.toBeNull();
     await press("ArrowRight");
-    expect(document.activeElement).toBe(current);
+    expect(document.activeElement).toBe(current?.querySelector(".oh-row-open"));
   });
 
   it("after a switch the pane says the rail's number, a change made while it was hidden included", async () => {

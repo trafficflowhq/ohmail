@@ -1,5 +1,10 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
-import type { CalendarEventRecord, CalendarPort, CalendarRecord } from "@ohmail/app-logic/calendar";
+import {
+  withCalendarFields,
+  type CalendarEventRecord,
+  type CalendarPort,
+  type CalendarRecord,
+} from "@ohmail/app-logic/calendar";
 import { localStorageDoor } from "@ohmail/app-logic/storage/durable";
 import { calendarEditDraftPrefix } from "@ohmail/app-logic/storage/persisted-ui";
 import type { StorageScope } from "@ohmail/app-logic/storage/scope";
@@ -113,6 +118,40 @@ function useKeptEventEdit(
   return clear;
 }
 
+/** Restore only one complete edit on the day it belongs to. A series time patch
+ * is relative to the master, so it can only be reopened at its start. */
+function offlineEdit(
+  original: CalendarEventRecord,
+  exception: CalendarEventRecord | null,
+  shown: CalendarEventRecord,
+  occurrence: string | null,
+) {
+  const record = exception ?? original;
+  const [mark] = record.writes;
+  if (
+    record.writes.length !== 1 ||
+    (exception && original.writes.length > 0) ||
+    mark?.state !== "refused" ||
+    mark.reason !== "version_stale" ||
+    mark.part !== null
+  )
+    return null;
+  const { act } = mark;
+  if (
+    act?.kind !== "calendar_event_update" ||
+    act.eventId !== record.id ||
+    act.invitationMessageId ||
+    (act.scope.kind !== "record" && (!original.repeat || act.scope.at !== occurrence)) ||
+    (act.scope.kind === "record" &&
+      original.repeat &&
+      act.change.start &&
+      (exception || Number(occurrence) !== Date.parse(original.startsAt))) ||
+    editAlreadyApplied(act.change, shown)
+  )
+    return null;
+  return { id: mark.id, record: withCalendarFields(shown, act.change) };
+}
+
 export function useEditDraft({
   original,
   exception,
@@ -143,7 +182,12 @@ export function useEditDraft({
   );
   const [editZone] = useState(recovered?.baseZone ?? zone);
   const [initial] = useState(() => draftOfRecord(shown, editZone));
-  const [draft, setDraft] = useState(recovered?.draft ?? initial.draft);
+  const [refused] = useState(() => {
+    const edit = offlineEdit(original, exception, shown, face.ref.occurrence);
+    return edit && { id: edit.id, draft: draftOfRecord(edit.record, editZone).draft };
+  });
+  const baseline = refused?.draft ?? initial.draft;
+  const [draft, setDraft] = useState(recovered?.draft ?? baseline);
   const dirty = draftDiffers(draft, initial.draft);
   const snapshot = { baseZone: editZone, draft, original, exception, shown };
   const clear = useKeptEventEdit(storageKey, snapshot, dirty, recovered?.raw);
@@ -152,7 +196,7 @@ export function useEditDraft({
     clear();
     discardReport({ kind: "edit", snapshot });
   };
-  const changed = draftDiffers(draft, recovered?.draft ?? initial.draft);
+  const changed = draftDiffers(draft, recovered?.draft ?? baseline);
   useLayoutEffect(() => {
     beforeRestore.current = changed ? report : null;
     return () => {
@@ -166,8 +210,13 @@ export function useEditDraft({
     setDraft,
     dirty,
     patch: eventChanges(shown, draft, calendar, editZone, canWriteCall),
-    onLeave: dirty ? report : () => undefined,
+    onLeave: (queuedId: string | null) => {
+      const remaining = refused && refused.id === queuedId ? refused.draft : initial.draft;
+      if (draftDiffers(draft, remaining)) report();
+      else clear();
+    },
     recovered: recovered !== undefined,
+    conflictId: refused?.id,
     finish: () => {
       clear();
       finish();

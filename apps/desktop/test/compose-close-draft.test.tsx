@@ -120,8 +120,8 @@ it("Escape keeps the desktop composer's last words in one draft before leaving",
   expect(window.location.hash).toBe("#/ohbox");
   expect(writes).toBe(3);
   await act(async () => { window.location.hash = "#/drafts"; window.dispatchEvent(new HashChangeEvent("hashchange")); });
-  expect(screen.getAllByRole("option")).toHaveLength(1);
-  const draft = screen.getByRole("option", { name: new RegExp(subject) });
+  expect(screen.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(1);
+  const draft = screen.getByRole("button", { name: new RegExp(subject) }).parentElement!;
   fireEvent.click(draft);
   expect((await screen.findByRole("textbox", { name: "Message" })).textContent).toBe(body);
 }, 15_000);

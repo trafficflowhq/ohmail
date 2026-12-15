@@ -161,7 +161,7 @@ describe("Moving a letter out of News under a domain rule", () => {
     const { engine, wire } = await rig(READS, READS);
     const c = await open(engine, "reads");
     const list = within(c).getByRole("region", { name: "News" });
-    expect(within(list).getByRole("option").dataset.id).toBe("nl1");
+    expect(within(list).getByRole("listitem").querySelector<HTMLElement>(".oh-row")!.dataset.id).toBe("nl1");
     await pressMoveToOhbox(c);
     expect(wire.filter((mutation) => mutation.kind === "rule_create")).toEqual([]);
     await closeTheWindow();

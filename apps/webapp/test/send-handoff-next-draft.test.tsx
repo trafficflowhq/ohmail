@@ -92,7 +92,7 @@ async function sendA(s: DraftShell, handOff: boolean): Promise<() => void> {
   if (handOff) await waitFor(() => letterEditor(s.el) == null, "the composer let go of A");
   else await rounds(4);
   await navigate("#/drafts");
-  await waitFor(() => s.el.querySelector("[role=option][data-id='d-b']") != null, "B in Drafts");
+  await waitFor(() => s.el.querySelector(".oh-row[data-id='d-b']") != null, "B in Drafts");
   return release;
 }
 

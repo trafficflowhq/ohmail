@@ -54,7 +54,7 @@ export interface ListTouchStore {
 
 /** A press on a control inside a row is the control's, never the start of a swipe. */
 const CONTROLS = "button, a, input, textarea, select, [data-press]";
-const PULL_CONTROLS = `${CONTROLS}, [role=button], [role=menuitem], [contenteditable]`;
+const PULL_CONTROLS = `${CONTROLS}, [role=button]:not(.oh-row-open), [role=menuitem], [contenteditable]`;
 const MARK = "data-touch-list";
 const PULL_MARK = "data-pull-list";
 const AT_TOP = "data-pull-at-top";

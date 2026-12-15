@@ -15,6 +15,32 @@ export const STREAM_HOLD_QUIET_MS = 1000;
 
 type Opened = { sid: string; until: number; h: number } | null;
 
+export interface StreamAnchor {
+  sid: string;
+  offset: number;
+  scrollTop: number;
+  center?: (card: HTMLElement) => number;
+}
+
+/** Keep the chosen letter aligned through late layout. A hand scroll or a toggle ends this hold. */
+function holdSelection(
+  core: StreamScrollCore,
+  held: StreamAnchor,
+  el: HTMLElement,
+  card: HTMLElement,
+  offset: number,
+): boolean {
+  if (!held.center || core.held !== held.sid || core.jump || el.scrollTop !== held.scrollTop) return false;
+  const top = held.center(card);
+  if (Math.abs(top - el.scrollTop) > 0.5) {
+    core.own(() => el.scrollTo({ top, behavior: "instant" }));
+  }
+  held.offset = offset - (el.scrollTop - held.scrollTop);
+  held.scrollTop = el.scrollTop;
+  core.holdAcc = 0;
+  return true;
+}
+
 /** The hold on one scroller; returns what lets it go. */
 export function attachHold(core: StreamScrollCore, el: HTMLElement): () => void {
   if (typeof requestAnimationFrame === "undefined") return () => {};
@@ -61,6 +87,7 @@ export function attachHold(core: StreamScrollCore, el: HTMLElement): () => void 
       return;
     }
     const offset = cssRect(card).top - rootRect.top;
+    if (holdSelection(core, held, el, card, offset)) return;
     const drift = offset - (held.offset - (el.scrollTop - held.scrollTop));
     // A landing in flight re-measures its own card: drift it saw is not spent after it.
     core.holdAcc = core.jump ? 0 : core.holdAcc + drift;

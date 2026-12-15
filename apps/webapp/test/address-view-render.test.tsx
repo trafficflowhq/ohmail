@@ -106,7 +106,7 @@ async function chooseDirection(name: "From" | "To"): Promise<void> {
 
 function addressRows(name: "Both" | "From" | "To"): HTMLElement[] {
   const directions = { Both: "All", From: "From them", To: "To them" };
-  return within(within(host!).getByRole("listbox", { name: directions[name] })).getAllByRole("option");
+  return within(within(host!).getByRole("list", { name: directions[name] })).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
 }
 
 /** Let the archive pass's promise settle — there is no debounce on the address view. */
@@ -348,7 +348,7 @@ describe("the archive's half — by sender under All, the named line under To th
     // THE PROPERTY: the archive's rows are mail this address SENT, and none of them may stand in
     // a list titled "To". Held back by the contract and by this file's own filter — this
     // case reads the rendered list, which is what a person sees whichever end did it.
-    expect(within(host!).queryAllByRole("option")).toHaveLength(0);
+    expect(within(host!).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(0);
     expect(text()).not.toContain("from the archive");
 
     const empty = within(host!).getByText((_, el) =>
@@ -434,7 +434,7 @@ describe("the archive's half — by sender under All, the named line under To th
       await engine.start();
       await mountAddress(engine);
     }
-    const hasArchiveRow = () => within(host!).queryByRole("option", { name: /archive older-1/ }) !== null;
+    const hasArchiveRow = () => within(host!).queryByRole("button", { name: /archive older-1/ }) !== null;
 
     await openArchive("from");
     expect(hasArchiveRow()).toBe(true);

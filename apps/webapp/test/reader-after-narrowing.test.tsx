@@ -212,7 +212,7 @@ async function waitFor(predicate: () => boolean, what: string, timeout = 3000): 
 }
 
 const rowIds = (el: HTMLElement): string[] =>
-  [...el.querySelectorAll<HTMLElement>("[role=option][data-id]")].map((r) => r.dataset.id ?? "");
+  [...el.querySelectorAll<HTMLElement>(".oh-row[data-id]")].map((r) => r.dataset.id ?? "");
 
 async function shell(): Promise<HTMLElement> {
   const { MailShell: AppShell } = await import("./_mail-shell.js");

@@ -1,13 +1,14 @@
 import { createServer, type Server } from "node:http";
 import { randomUUID } from "node:crypto";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { inArray, sql } from "drizzle-orm";
 import { accounts, accountSettings, mailboxes, mailboxCredentials, messageBodies, messages, accountPass, readPassProgress, writePassProgress } from "@trafficflow/db";
 import { makeDb } from "@trafficflow/db/cloud";
 import { SEARCH_DOCUMENT_SHAPE_AT, StaticKeyProvider, createLogger } from "@trafficflow/core";
 import { startWorker } from "../src/index.js";
 import type { WorkerConfig } from "../src/config.js";
-import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
+import { workerDatabase } from "./_worker-db.js";
+import { truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
 import { FakeAdapterFleet } from "../../../packages/organizer/test/_fakeadapter.js";
 
 /**
@@ -21,7 +22,7 @@ import { FakeAdapterFleet } from "../../../packages/organizer/test/_fakeadapter.
 
 type Db = ReturnType<typeof makeDb>;
 const KP = StaticKeyProvider.fromSecret(Buffer.alloc(32, 31));
-let DB = "";
+const database = workerDatabase("worker_backfill");
 
 /** A plane that parks the accounts in `parked` and opens every other one. */
 function fakePlane(): { server: Server; url: () => string; parked: Set<string>; close: () => Promise<void> } {
@@ -101,8 +102,7 @@ const marked = async (db: Db, accountId: string): Promise<boolean> =>
   (await readPassProgress(db, accountPass("search_index_backfill", accountId))).doneAt != null;
 
 describe("the search backfill reaches every account that owes it", () => {
-  beforeAll(async () => { DB = await prepareIsolatedDb("trafficflow_worker_search_backfill_tail"); }, 120_000);
-  beforeEach(async () => { await truncateAll(DB); }, ISOLATED_DB_RESET_BUDGET_MS);
+  beforeEach(async () => { await truncateAll(database.seed); }, ISOLATED_DB_RESET_BUDGET_MS);
 
   const closers: Array<() => Promise<void>> = [];
   afterEach(async () => {
@@ -110,7 +110,7 @@ describe("the search backfill reaches every account that owes it", () => {
   }, ISOLATED_DB_RESET_BUDGET_MS);
 
   it("indexes an account whose only mailbox is disabled and a parked account, and no account already built", async () => {
-    const db = makeDb(DB);
+    const db = makeDb(database.seed);
     const plane = fakePlane();
     await new Promise<void>((r) => plane.server.listen(0, "127.0.0.1", () => { r(); }));
     closers.push(plane.close);
@@ -123,7 +123,7 @@ describe("the search backfill reaches every account that owes it", () => {
 
     const fleet = new FakeAdapterFleet();
     const cfg: WorkerConfig = {
-      databaseUrl: DB, keyProvider: KP, sentDomain: "trafficflow.test", adapterFactory: fleet.factory,
+      databaseUrl: database.worker, keyProvider: KP, sentDomain: "trafficflow.test", adapterFactory: fleet.factory,
       pollIntervalMs: 250, rosterIntervalMs: 400, lockHeartbeatMs: 60_000, alertIntervalMs: 600_000,
       mailboxRetryMs: 500, maxSyncFailures: 50,
       logger: createLogger({ service: "worker", level: "error", sink: () => { /* dropped */ } }),

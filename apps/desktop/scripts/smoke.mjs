@@ -976,9 +976,9 @@ for (let i = 0; i < RENDER_TURNS; i++) await new Promise((r) => setTimeout(r, 25
 const doc = window.document;
 const root = doc.getElementById("root");
 const text = doc.body.textContent ?? "";
-/* The list a person reads: named lists of the place (the Ohbox's groups), each row an option named by its letter. */
-const lists = [...doc.querySelectorAll('[role="listbox"][aria-label]')];
-const options = lists.flatMap((l) => [...l.querySelectorAll('[role="option"][aria-label]')]);
+/* The list a person reads: named lists of the place (the Ohbox's groups), each open button named by its letter. */
+const lists = [...doc.querySelectorAll('[role="list"][aria-label]')];
+const options = lists.flatMap((l) => [...l.querySelectorAll('.oh-row-open[role="button"][aria-label]')]);
 const rows = options.length;
 
 /* ── 1 · it executed cleanly ───────────────────────────────────────────── */
@@ -996,7 +996,7 @@ check("#root is not empty", (root?.children.length ?? 0) > 0);
    for the connected mailbox, and its head offers Write. */
 const rail = doc.querySelector('nav[aria-label="Places"]');
 check("the rail rendered", rail != null);
-check("the rail's foot rendered", rail?.querySelector(':is(.oh-railfoot, .fr-railfoot) button[title="Pull new mail"]') != null);
+check("the rail's foot rendered", rail?.querySelector(':is(.oh-railfoot, .fr-railfoot) button[title="Sync activity"]') != null);
 check("the rail's Write rendered", rail?.querySelector(".oh-rail-write button") != null);
 check("a list pane rendered", lists.length > 0, `${lists.length} named lists`);
 /* The floor follows the dataset — whatever the stub served — and is still far

@@ -124,7 +124,7 @@ async function mount(letter: EngineMessage, standing: RuleEntity, segment = copy
   };
   const sections = within(await vi.waitFor(() => screen.getByRole("group", { name: copy.segAria })));
   await click(sections.getByRole("button", { name: (name) => name === segment || name.startsWith(`${segment} `) }));
-  const row = () => screen.queryByRole("option", { name: new RegExp(letter.subject) });
+  const row = () => (screen.queryByRole("button", { name: new RegExp(letter.subject) })?.parentElement ?? null);
   expect(row(), "the sender is on the requested shelf").not.toBeNull();
   await click(row()!);
   const press = (label: string) => click(within(screen.getByRole("toolbar", { name: copy.place.panel }))

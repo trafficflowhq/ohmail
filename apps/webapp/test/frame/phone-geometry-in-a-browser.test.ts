@@ -104,7 +104,7 @@ it.each([
 ])("keeps scrolled rows clear of the dock at %i px", async (width, height) => {
   const page = await open("ohbox", width, height, { dark: width === 674 });
   const list = page.locator(".ob-scroll").filter({ visible: true });
-  await list.locator('[role="option"]').first().waitFor();
+  await list.locator('.oh-row[data-listing]').first().waitFor();
   await list.evaluate((el) => { el.scrollTop = 120; });
   await capture(page, `dock-${width}`);
   const dock = (await page.locator(".fr-dockbox").boundingBox())!;
@@ -212,12 +212,12 @@ it.each([
   [842, 522, false],
 ] as const)("gives the Screener destination its place beside the sender at %i px", async (width, height, safari) => {
   const page = await open("screener", width, height, { safari });
-  const row = page.getByRole("option", { name: /Lena Kaufmann/ }).first();
+  const row = page.getByRole("button", { name: /Lena Kaufmann/ }).locator("xpath=parent::*[@data-listing]").first();
   await row.waitFor();
   await capture(page, `screener-${width}`);
   const geometry = await row.evaluate((el) => {
     const who = el.querySelector(".oh-row-who")!.getBoundingClientRect();
-    const slot = el.parentElement!.querySelector(".oh-row-place")!.getBoundingClientRect();
+    const slot = el.parentElement!.querySelector(".oh-row-beside .oh-row-place-word")!.getBoundingClientRect();
     const address = el.querySelector(".oh-address-domain, .oh-row-address-words");
     const domain = address?.querySelector(".oh-address-domain") ?? address;
     const lines = new Set<number>();
@@ -229,9 +229,12 @@ it.each([
         for (const rect of words.getClientRects()) lines.add(Math.round(rect.top));
       }
     }
-    return { difference: Math.abs(who.top + who.height / 2 - slot.top - slot.height / 2), lines: lines.size };
+    const preview = el.querySelector(".oh-row-second")!.getBoundingClientRect();
+    return { below: slot.top >= who.bottom - 1, beside: slot.left >= preview.right - 1,
+      inside: slot.bottom <= el.getBoundingClientRect().bottom, height: slot.height, lines: lines.size };
   });
-  expect.soft(geometry.difference).toBeLessThan(8);
+  expect(geometry).toMatchObject({ below: true, beside: true, inside: true });
+  expect(geometry.height).toBeGreaterThanOrEqual(44);
   expect(await row.locator("..").getByRole("button", { name: /Ohbox/ }).count()).toBeGreaterThan(0);
   expect(geometry.lines).toBeLessThanOrEqual(1);
   if (width === 842) {
@@ -245,7 +248,7 @@ it.each([
 
 it("ends the Screened out sheet at its rows on a phone", async () => {
   const page = await open("screener/screened", 402, 874, { safari: true });
-  const rows = page.locator(".sc-scroll [role=option]");
+  const rows = page.locator(".sc-scroll .oh-row[data-listing]");
   await rows.first().waitFor();
   const sheet = page.locator(".sc-scroll > .oh-sheet");
   await capture(page, "screened-402");
@@ -271,9 +274,12 @@ it("keeps the Search filters above the keyboard on an Android cover screen", asy
 
 it("keeps a landscape conversation readable above its reply", async () => {
   const page = await open("ohbox", 842, 522);
-  await page.getByRole("option", { name: /Giulia Ferrari.*Glaze order/ }).first().tap();
+  await page.getByRole("button", { name: /Giulia Ferrari.*Glaze order/ }).locator("xpath=parent::*[@data-listing]").first().tap();
   const composer = page.locator(".oh-sheet-dock .oh-composer");
-  if (!(await composer.isVisible())) await page.getByRole("button", { name: /^Reply/ }).first().tap();
+  const reply = page.getByRole("button", { name: /^Reply/ }).first();
+  // The sheet may open with the composer already present. Wait for its first render before deciding.
+  await composer.or(reply).first().waitFor();
+  if (!(await composer.isVisible())) await reply.tap();
   await composer.waitFor();
   await expect.poll(() => page.locator(".rd-column .oh-sheet-body").evaluate((el) => {
     const dock = el.nextElementSibling!;
@@ -302,7 +308,7 @@ it.each([
 
 it("keeps the Receipts place readable in History at desktop width", async () => {
   const page = await open("history", 1440, 900, { touch: false });
-  const row = page.getByRole("option", { name: /Open-Air Kino Seeblick/ }).first();
+  const row = page.getByRole("button", { name: /Open-Air Kino Seeblick/ }).locator("xpath=parent::*[@data-listing]").first();
   await row.waitFor();
   await capture(page, "history-1440");
   const tag = row.locator(".oh-where");
@@ -319,6 +325,10 @@ it("keeps several writing lines above the Android keyboard", async () => {
     visualViewport!.dispatchEvent(new Event("resize"));
   });
   await page.locator("[data-writing-keyboard]").waitFor();
+  // The viewport marks the sheet first. Its resize observer measures the compact editor on the next frame.
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  }));
   await capture(page, "keyboard-compose-391");
   const text = page.locator(".oh-composer-scroll");
   expect(await text.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(70);

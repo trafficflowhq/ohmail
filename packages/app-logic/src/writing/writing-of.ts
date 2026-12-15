@@ -268,6 +268,7 @@ export function writeBesideOf(
   metered: boolean,
   size: (bytes: number) => string,
   online: () => boolean,
+  preferences?: import("../consent/preferences.js").PreferenceView | null,
 ) {
   return {
     scope,
@@ -339,8 +340,12 @@ export function writeBesideOf(
       return text === null ? null : { text, html: effectiveSignatureHtml(state, stored.html, mailboxId) };
     },
     pictures: {
-      level: () => readImageQualityLevel(scope),
-      setLevel: (level: ImageQualityLevel) => writeImageQualityLevel(level, scope),
+      level: () =>
+        (preferences?.values.imageQuality as ImageQualityLevel | undefined) ?? readImageQualityLevel(scope),
+      setLevel: (level: ImageQualityLevel) =>
+        preferences
+          ? preferences.change({ member: "imageQuality", mode: "edit", action: "set", value: level })
+          : writeImageQualityLevel(level, scope),
       compress: async (file: Blob, level: ImageQualityLevel) => {
         const picture = await compressImage(file, level);
         return { blob: picture.blob, contentType: picture.contentType };

@@ -134,14 +134,14 @@ async function mountTriage(pile = ""): Promise<void> {
   await screen.findByRole("heading", { name: "Triage" });
 }
 
-const later = () => within(screen.getByRole("listbox", { name: "Later" }));
+const later = () => within(screen.getByRole("list", { name: "Later" }));
 const reader = () => within(screen.getByRole("region", { name: "Reading" }));
 const switcher = () => screen.getByRole("group", { name: "Piles" });
 const select = async (name: RegExp): Promise<void> => {
   await act(async () => within(switcher()).getByRole("button", { name }).click());
   await drain();
 };
-const laterRow = () => later().getByRole("option", { name: new RegExp(FIRST_SENDER) });
+const laterRow = () => later().getByRole("button", { name: (name, node) => node.matches(".oh-row-open") && name.includes(FIRST_SENDER) }).parentElement!;
 
 const kindsOf = (kind: string): EngineMutation[] => dispatched.filter((m) => m.kind === kind);
 
@@ -149,7 +149,7 @@ describe("triage renders a list and a reader", () => {
   it("is the split composition — a list column and a reading column, and no tile stack", async () => {
     await mountTriage();
 
-    const list = screen.getByRole("listbox", { name: "Later" });
+    const list = screen.getByRole("list", { name: "Later" });
     const reading = screen.getByRole("region", { name: "Reading" });
     expect(list.contains(reading)).toBe(false);
     expect(reading.contains(list)).toBe(false);
@@ -159,7 +159,7 @@ describe("triage renders a list and a reader", () => {
   it("opens a message in the reading column, with the message pane's own verbs", async () => {
     await mountTriage();
     const row = laterRow();
-    const selected = row.getAttribute("aria-label");
+    const selected = row.querySelector(".oh-row-open")?.getAttribute("aria-label");
     await act(async () => { row.click(); });
     await drain();
     const heading = reader().getByRole("heading", { level: 2 });
@@ -174,7 +174,7 @@ describe("the pile switcher and the Reply Run are header furniture", () => {
     await mountTriage();
 
     const seg = switcher();
-    const rows = screen.getByRole("listbox", { name: "Later" });
+    const rows = screen.getByRole("list", { name: "Later" });
     const scroller = rows.closest("[tabindex]");
     expect(scroller).not.toBeNull();
     expect(scroller!.contains(seg)).toBe(false);
@@ -187,7 +187,7 @@ describe("the pile switcher and the Reply Run are header furniture", () => {
   it("keeps the Reply Run on the Answer Later pane only, in the header", async () => {
     await mountTriage();
     const start = screen.getByRole("button", { name: "Reply Run" });
-    const rows = screen.getByRole("listbox", { name: "Later" });
+    const rows = screen.getByRole("list", { name: "Later" });
     expect(start.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const scroller = rows.closest("[tabindex]");
     expect(scroller).not.toBeNull();
@@ -196,8 +196,8 @@ describe("the pile switcher and the Reply Run are header furniture", () => {
     await select(/^Parked/);
     await waitFor(() => expect(within(switcher()).getByRole("button", { name: /^Parked/ }).getAttribute("aria-pressed")).toBe("true"));
     expect(screen.queryByRole("button", { name: "Reply Run" })).toBeNull();
-    const parked = within(screen.getByRole("listbox", { name: "Parked" }));
-    expect(parked.getAllByRole("option").map((row) => row.querySelector(".oh-row-who")?.textContent))
+    const parked = within(screen.getByRole("list", { name: "Parked" }));
+    expect(parked.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).map((row) => row.querySelector(".oh-row-who")?.textContent))
       .toEqual(triage.setAside.map((letter) => letter.title));
   });
 
@@ -215,7 +215,7 @@ describe("the pile switcher and the Reply Run are header furniture", () => {
 describe("the header's Reply Run IS the run, and it still clears reply_later", () => {
   it("opens the run over the Answer Later pile and discharges the debt on a delivered reply", async () => {
     await mountTriage();
-    const first = laterRow().getAttribute("aria-label");
+    const first = laterRow().querySelector(".oh-row-open")?.getAttribute("aria-label");
     const start = screen.getByRole("button", { name: "Reply Run" });
     await act(async () => { start.click(); });
     const box = await screen.findByRole("textbox", { name: "Reply body" });

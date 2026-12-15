@@ -88,7 +88,7 @@ async function mount(door: Door) {
 }
 
 const count = (name: string) => screen.getByRole("button", { name });
-const far = () => screen.queryByRole("option", { name: /Far.*An old note/ });
+const far = () => (screen.queryByRole("button", { name: /Far.*An old note/ })?.parentElement ?? null);
 
 describe("the Screener's count is the store's", () => {
   it("states the store's total over a mirror that holds two of its senders, and pages onward", async () => {

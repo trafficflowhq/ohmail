@@ -37,6 +37,7 @@ export function useFrameStores(address: FrameHost["device"]["address"]) {
       current: null as import("../calendar/faces.js").CalendarEventFace | null,
       destination: createFeed<{ messageId: string; calendarId: string } | null>(null),
     },
+    openingView: { current: null as import("./contract.js").Route["place"] | null },
     calendarDraftSeed: { current: null as CalendarDraftSeed | null },
     entered: createFeed<EnteredTarget | null>(null),
     readerPosition: { current: null as ReaderPosition | null },

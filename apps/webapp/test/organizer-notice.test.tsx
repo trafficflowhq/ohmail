@@ -440,6 +440,10 @@ async function mountQueue(engine: OhmailEngine, queued: PendingDecision[] = []) 
 
 const namedPending = en.screener.pendingHeading.replace("{name}", "ohmail Cloud");
 const unknownPending = en.screener.pendingHeading.replace("{name}", en.screener.pendingHolderUnknown);
+const pendingRow = (heading: string, sender = "") => ({
+  name: (name: string, node: Element) =>
+    name.startsWith(sender) && node.getAttribute("aria-description")?.split(" · ").includes(heading) === true,
+});
 
 describe("a decision queued with the organizer does not revert on its own confirm", () => {
   beforeEach(() => { seq = 0; sent.length = 0; });
@@ -447,17 +451,17 @@ describe("a decision queued with the organizer does not revert on its own confir
   it("THE PRESS STANDS after the commit window, and the sender is decided rather than waiting", async () => {
     const engine = queueingEngine(await freshStore());
     const view = await mountQueue(engine);
-    const list = within(view.getByRole("listbox", { name: en.screener.title }));
-    expect(list.getAllByRole("option"), "the fixture should offer one waiting sender").toHaveLength(1);
+    const list = within(view.getByRole("list", { name: en.screener.title }));
+    expect(list.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!), "the fixture should offer one waiting sender").toHaveLength(1);
     const actions = within(view.getByRole("toolbar", { name: en.screener.place.panel }));
     await shellAct(async () => { actions.getByRole("button", { name: en.screener.pileOhbox }).click(); });
     await shellTick(60_000);
     expect(sent, "the decision never reached the wire").toHaveLength(1);
-    const updated = within(view.getByRole("listbox", { name: en.screener.title }));
-    const finished = within(updated.getByRole("group", { name: namedPending }));
-    expect(finished.getAllByRole("option"), "the decided sender is not accounted for anywhere").toHaveLength(1);
-    expect(updated.getAllByRole("option"), "the sender came back to the waiting queue").toHaveLength(1);
-    const decided = finished.getByRole("option", { name: (name) => name.startsWith(HELD.from.address) });
+    const updated = within(view.getByRole("list", { name: en.screener.title }));
+    const finished = updated.getAllByRole("button", pendingRow(namedPending));
+    expect(finished, "the decided sender is not accounted for anywhere").toHaveLength(1);
+    expect(updated.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!), "the sender came back to the waiting queue").toHaveLength(1);
+    const decided = updated.getByRole("button", pendingRow(namedPending, HELD.from.address));
     expect(decided).toBeTruthy();
     await shellAct(async () => { decided.click(); });
     await shellTick(500);
@@ -467,23 +471,23 @@ describe("a decision queued with the organizer does not revert on its own confir
 
   it("A DOMAIN-SCOPE decision excludes the domain, which is what the organizer will apply", async () => {
     const view = await mountQueue(queueingEngine(await freshStore()));
-    await shellAct(async () => { view.getByRole("button", { name: en.screener.barScopeAria }).click(); });
+    await shellAct(async () => { view.getByRole("button", { name: `${en.screener.barScopeSender} · ${en.screener.barScopeAria}` }).click(); });
     await shellAct(async () => { within(document.body).getByRole("menuitemradio", { name: /^Whole domain/i }).click(); });
     await shellAct(async () => {
       within(view.getByRole("toolbar", { name: en.screener.place.panel })).getByRole("button", { name: en.screener.pileOhbox }).click();
     });
     await shellTick(60_000);
     expect(sent).toContainEqual(expect.objectContaining({ kind: "screener_decide", scope: "domain" }));
-    expect(view.getByRole("group", { name: namedPending })).toBeTruthy();
+    expect(view.getByRole("button", pendingRow(namedPending))).toBeTruthy();
   });
 
   it("a decision the SERVER already knows about excludes the sender before any press", async () => {
     const view = await mountQueue(queueingEngine(await freshStore()), [
       { subject: HELD.from.address, scope: "sender", decidedAt: EARLIER, holder: null, state: "sent" },
     ]);
-    const list = within(view.getByRole("listbox", { name: en.screener.title }));
-    expect(list.getAllByRole("option")).toHaveLength(1);
-    expect(within(list.getByRole("group", { name: unknownPending })).getAllByRole("option")).toHaveLength(1);
+    const list = within(view.getByRole("list", { name: en.screener.title }));
+    expect(list.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(1);
+    expect(list.getAllByRole("button", pendingRow(unknownPending))).toHaveLength(1);
   });
 });
 
@@ -530,7 +534,7 @@ function viewStateWith(decision: PendingDecision): ScreenerState {
 async function mountDecided(decision: PendingDecision): Promise<HTMLElement> {
   const { view } = mountPlace(modelOf({ flushes: 0 }, viewStateWith(decision)));
   await act(async () => { await Promise.resolve(); });
-  const row = view.getByRole("option", { name: /^Terrace Review:/ });
+  const row = view.getByRole("button", { name: /^Terrace Review:/ }).parentElement!;
   await act(async () => { row.click(); });
   return view.container;
 }
@@ -545,7 +549,7 @@ describe("what the pane says about a decision the organizer has not carried out"
     const el = await mountDecided(decided());
     const text = el.textContent ?? "";
     expect(text).toContain(namedPending);
-    expect(within(el).queryByRole("group", { name: namedPending }), "the decided row is not marked as one").not.toBeNull();
+    expect(within(el).queryByRole("button", pendingRow(namedPending)), "the decided row is not marked as one").not.toBeNull();
     expect(text).toContain("ohmail Cloud");
   });
 
@@ -559,7 +563,7 @@ describe("what the pane says about a decision the organizer has not carried out"
     expect(text, "the refusal is not explained").toContain(en.screener.pendingReason_conflict);
     expect(text, "a refused sender was filed under the decided heading")
       .not.toContain(namedPending);
-    expect(within(el).queryByRole("group", { name: namedPending }), "a refused sender was drawn as a decided one")
+    expect(within(el).queryByRole("button", pendingRow(namedPending)), "a refused sender was drawn as a decided one")
       .toBeNull();
     expect(within(el).queryByText(en.screener.pendingReason_conflict, { exact: false }),
       "the refusal was not set apart from a decision still waiting").not.toBeNull();

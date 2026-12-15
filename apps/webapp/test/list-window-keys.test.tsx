@@ -39,16 +39,16 @@ async function walkPastTheSlice(place: "folder" | "trash") {
   );
   const first = { name: /Subject 0$/ };
   const next = { name: /Subject 1$/ };
-  fireEvent.click(await screen.findByRole("option", first));
-  const row = await screen.findByRole("option", { ...first, selected: true });
+  fireEvent.click((await screen.findByRole("button", first)).parentElement!);
+  const row = (await screen.findByRole("button", { ...first, current: true })).parentElement!;
   expect(row.dataset.id).toBe("m0");
   const scroller = row.closest<HTMLElement>('[tabindex="-1"]')!;
   act(() => { scroller.focus(); });
   scroller.scrollTop = 90 * ESTIMATED_ROW_PX;
   fireEvent.scroll(scroller);
-  await waitFor(() => expect(screen.queryByRole("option", next), "the window did not move off the selection").toBeNull());
+  await waitFor(() => expect((screen.queryByRole("button", next)?.parentElement ?? null), "the window did not move off the selection").toBeNull());
   fireEvent.keyDown(scroller, { key: "ArrowDown" });
-  const moved = await screen.findByRole("option", { ...next, selected: true });
+  const moved = (await screen.findByRole("button", { ...next, current: true })).parentElement!;
   expect(moved.dataset.id).toBe("m1");
 }
 

@@ -20,7 +20,7 @@ it("Undo restores the draft's subject, recipients and preview without deleting i
   };
   const shell = await mountShell("#/drafts", [], [draft]);
   const view = within(shell.el);
-  const row = () => view.queryByRole("option", { name: /Petra.*Quarterly numbers/ });
+  const row = () => (view.queryByRole("button", { name: /Petra.*Quarterly numbers/ })?.parentElement ?? null);
   await waitFor(() => row() !== null, "the draft is listed");
 
   await act(async () => {

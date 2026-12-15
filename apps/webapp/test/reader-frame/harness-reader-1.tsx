@@ -28,7 +28,9 @@ const ID = "fixture-message";
 const PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const params = new URLSearchParams(location.search);
-const html = __FIXTURES__[params.get("fx") ?? "wp-report"] ?? "";
+const html = params.has("portrait")
+  ? '<table width="600"><tr><td><img width="600" height="300" style="width:100%;height:auto" src="https://example.invalid/art.png"></td></tr></table>'
+  : __FIXTURES__[params.get("fx") ?? "wp-report"] ?? "";
 const col = document.getElementById("col")!;
 col.style.width = `${params.get("w") ?? "790"}px`;
 col.style.height = `${params.get("h") ?? "1030"}px`;
@@ -60,7 +62,10 @@ col.addEventListener("scroll", (e) => { if ((e.target as Element).id === "pane")
 
 async function fetchImage(_messageId: string, url: string): Promise<string | null> {
   rf.fetches[url] = (rf.fetches[url] ?? 0) + 1;
-  await new Promise((r) => setTimeout(r, 20));
+  if (params.has("wait")) await new Promise((done) => {
+    window.addEventListener("deliver", done, { once: true });
+  });
+  else await new Promise((r) => setTimeout(r, 20));
   return PNG;
 }
 

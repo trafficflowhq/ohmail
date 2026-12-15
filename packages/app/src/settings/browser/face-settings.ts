@@ -1,5 +1,6 @@
 "use client";
 
+import { useAccountDisplay } from "../../mail/account-display.js";
 import { useState } from "react";
 import { newFaceEdits, type ApplyFaceAllDevices, type FaceEdits } from "../general/boot-face.js";
 import type { GeneralModel } from "../general/index.js";
@@ -17,6 +18,7 @@ export function useFaceSettings(
   failed: () => string,
   report: ToastFn,
 ): GeneralModel["look"] {
+  const preferences = useAccountDisplay();
   const {
     face,
     resolved,
@@ -88,12 +90,18 @@ export function useFaceSettings(
     face,
     scheme: resolved,
     follows: monoFollows,
-    /* The palette is an existing device appearance setting. It paints at once and is remembered locally. */
+    /* Only the palette name travels. */
     palette: layoutEnabled
       ? {
           value: palette,
           set(next) {
             if (next === palette) return;
+            if (!deviceFaceExplicit)
+              preferences?.change(
+                next === null
+                  ? { member: "palette", action: "reset", mode: "edit" }
+                  : { member: "palette", action: "set", mode: "edit", value: next },
+              );
             setPalette(next);
           },
         }

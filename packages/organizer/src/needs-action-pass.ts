@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import {
+  recordAiUse,
   claimNeedsActionLetter,
   closeMovedNeedsActionLifts,
   folderState,
@@ -413,7 +414,12 @@ async function askOne(
   const { accountId, credits: gate } = deps;
   const { c, result, log } = o;
   const attemptKey = needsActionAttemptKey(c.messageId);
-  const meta = { mailboxId: c.mailboxId, messageId: c.messageId };
+  const screened = c.folder === SCREENED_OUT;
+  const meta = {
+    mailboxId: c.mailboxId,
+    messageId: c.messageId,
+    actionCategory: screened ? "screened" : "streams",
+  };
   let charge: SpendOutcome | undefined;
   if (gate) {
     charge = await gate.spend(accountId, "classify_ingest", attemptKey, meta);
@@ -496,6 +502,7 @@ async function askOne(
       }),
     );
     if (!answered) await actionQuery(() => unclaimNeedsActionLetter(db, accountId, c.messageId));
+    if (answered && !gate) await recordAiUse(db, accountId, screened ? "actionScreened" : "actionStreams");
     if (answered && answer.needsAction) result.lifted++;
     return undefined;
   } finally {

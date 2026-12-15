@@ -41,7 +41,7 @@ const ROWS_PER_STATEMENT = 100;
 /** The most body text one statement carries. */
 const TEXT_PER_STATEMENT = 8 * 1024 * 1024;
 /** The most message ids one parent read names. */
-const IDS_PER_STATEMENT = 5_000;
+const IDS_PER_STATEMENT = 100;
 
 /** How much of a rolling-window run fits before the counter first reaches the cap. */
 export function fittingUnderCap(start: number, bytes: ReadonlyArray<number | null>, cap: number | null): number {
@@ -176,18 +176,29 @@ export async function persistNewRun(
 
   // ── threads: `resolveThread`'s rules, folded over the run (`foldThreads`) ──
   const letters = members.map((m, i) => newThreadInputOf(m.plan, accountId, messageIds[i]!));
-  const keys = letters.map((l) => threadKeyOf(l.messageIdHeader, l.headers));
-  const candidates = [...new Set(keys.flatMap((k) => k.candidates))];
+  const keys = letters.map((l) => threadKeyOf(l.messageIdHeader, l.headers, "thread"));
+  const ownHeaders = new Set(letters.flatMap((l) => l.messageIdHeader ? [l.messageIdHeader] : []));
+  const candidates = [...new Set([...keys.flatMap((k) => k.candidates), ...ownHeaders])];
   // Earlier members cannot cite a stored parent from later in this run.
   // Resolve those reverse links once every member has a thread.
   const own = new Set(messageIds);
   const parents: Array<{ id: string; header: string | null; threadId: string | null }> = [];
   for (const chunk of chunks(candidates, IDS_PER_STATEMENT)) {
-    const rows = await d.exec(db, sql`select id, message_id_header, thread_id from messages
-      where account_id = ${accountId}::uuid and message_id_header in (${sql.join(chunk.map((c) => sql`${c}`), sql`, `)})`);
+    const rows = await d.exec(db, sql`select id, message_id_header, thread_id from messages m
+      where account_id = ${accountId}::uuid and deleted_at is null and exists (
+        select 1 from mailboxes mb where mb.id = m.mailbox_id and mb.account_id = ${accountId}::uuid and mb.erased_at is null
+      ) and message_id_header in (${sql.join(chunk.map((c) => sql`${c}`), sql`, `)})`);
     for (const r of rows) {
       if (!own.has(String(r[0]))) parents.push({ id: String(r[0]), header: (r[1] as string | null) ?? null, threadId: (r[2] as string | null) ?? null });
     }
+  }
+  const placements = new Map<string, string>();
+  for (const { header, threadId } of parents) {
+    if (!header) continue;
+    if (ownHeaders.has(header) || (threadId && placements.has(header) && placements.get(header) !== threadId)) {
+      throw new RunConflictError("a repeated message id needs individual resolution");
+    }
+    if (threadId) placements.set(header, threadId);
   }
   const hit = new Set(parents.map((p) => p.header));
   const parentThreads = new Set<string>();
@@ -252,12 +263,19 @@ export async function persistNewRun(
     const move = newMoveDeltaOf(m.plan, accountId, messageIds[i]!);
     if (move !== null) deltas.push(move);
   });
-  const moves = await probeThreadAnchors(db, accountId, messageIds);
+  const moves = await probeThreadAnchors(db, accountId, messageIds, { index: true });
   for (const c of moves) {
     if (c.entityType === "message" && own.has(c.entityId)) continue;
     deltas.push({ ...c, accountId, meta: null });
   }
-  await repo.recordChanges(deltas, ctx.mailboxMustBeLive);
+  // An older member of this run can absorb a provisional conversation created for a newer one.
+  // Only the surviving conversation and the letters in their final placement are visible at commit.
+  const created = new Set(fold.created.map((thread) => thread.id));
+  const transient = new Set(moves
+    .filter((c) => c.entityType === "thread" && c.op === "delete" && created.has(c.entityId))
+    .map((c) => c.entityId));
+  const visible = deltas.filter((c) => c.entityType !== "thread" || !transient.has(c.entityId));
+  await repo.recordChanges(visible, ctx.mailboxMustBeLive);
   return { persisted: members.length, messageIds };
 }
 

@@ -407,13 +407,13 @@ export interface ScreenerState {
   ) => void;
   /** How many senders {@link markAllSpam} moves: the loaded undecided rows, never the store total. */
   spamAllCount: number;
-  allowScreened: (sender: ScreenerSenderDTO, dest: "ohbox" | "reads" | "receipts") => void;
+  allowScreened: (sender: ScreenerSenderDTO, dest: Exclude<DecisionDestination, "screened">) => void;
   /** Clear this sender's screening decision and put its recent letters back under Waiting. */
   askAgain: (sender: ScreenerSenderDTO, segment: "screened" | "spam") => void;
   notSpamToWaiting: (row: SpamRow) => void;
   notSpamToOhbox: (row: SpamRow) => void;
-  /** Move a Spam letter directly to one of the three keeping piles and learn that choice. */
-  notSpamToPlace: (row: SpamRow, dest: "ohbox" | "reads" | "receipts") => void;
+  /** Move a Spam sender directly to another place and learn that choice. */
+  notSpamToPlace: (row: SpamRow, dest: Exclude<DecisionDestination, "spam">) => void;
   deleteSpam: (row: SpamRow) => void;
   /**
    * This row's decision was refused, and it is back in the queue because of that. `commit` used to
@@ -1236,7 +1236,7 @@ export function useScreenerState(
   const releaseWithUndo = (
     sender: ScreenerSenderDTO,
     segment: "screened" | "spam",
-    dest: "ohbox" | "reads" | "receipts" | "screener",
+    dest: DecisionDestination | "screener",
     ruleMutations: EngineMutation[],
     moveIds: string[],
     sentence: string,
@@ -2577,11 +2577,7 @@ export function useScreenerState(
    * address rule that outranks it for this sender alone (live, 2026-08-19: bare moves were re-presented by the rule).
    * @param segment the pile the sender is released FROM — named by a refusal, and where they remain if refused.
    */
-  const release = (
-    sender: ScreenerSenderDTO,
-    dest: "ohbox" | "reads" | "receipts",
-    segment: "screened" | "spam",
-  ) => {
+  const release = (sender: ScreenerSenderDTO, dest: DecisionDestination, segment: "screened" | "spam") => {
     // The RAW mirror, exactly as `commit` re-reads it: rules and physical folders are locations,
     // and the projected reader answers presentations.
     const raw = engine.read();
@@ -2609,9 +2605,18 @@ export function useScreenerState(
         ? t("toastReleasedAddress", { ...said, domain: displayDomain(rules.domain) })
         : t(create || rules.kind === "retarget" ? "toastReleasedRuled" : "toastReleased", said);
     const moveIds = physicallyHeldIn(raw, sender, segFolder);
-    if (releaseWithUndo(sender, segment, dest, mutations, moveIds, sentence)) return;
+    // Keep the session's spam mark on refusal. Only retire the exact pin that was pressed.
+    const after = (ok: boolean) => {
+      if (ok && segment === "spam" && s.pins.includes(sender)) {
+        s.pins = s.pins.filter((pin) => pin !== sender);
+        bump();
+      }
+    };
+    if (releaseWithUndo(sender, segment, dest, mutations, moveIds, sentence, after)) return;
     // Both halves are WATCHED: the optimistic sentence at the press, the truth when the wire has answered.
-    void releaseHeld(mutations, moveIds, wanted).then((tally) => releaseSaid(tally, sender, segment));
+    void releaseHeld(mutations, moveIds, wanted).then((tally) => {
+      after(releaseSaid(tally, sender, segment));
+    });
     toast(sentence);
   };
 
@@ -2631,7 +2636,7 @@ export function useScreenerState(
     );
   };
 
-  const allowScreened = (sender: ScreenerSenderDTO, dest: "ohbox" | "reads" | "receipts") => {
+  const allowScreened = (sender: ScreenerSenderDTO, dest: Exclude<DecisionDestination, "screened">) => {
     clearRefused(sender);
     if (sender.derived) {
       release(sender, dest, "screened");
@@ -2785,19 +2790,19 @@ export function useScreenerState(
     );
   };
 
-  const notSpamToPlace = (row: SpamRow, dest: "ohbox" | "reads" | "receipts") => {
+  const notSpamToPlace = (row: SpamRow, dest: Exclude<DecisionDestination, "spam">) => {
     if (dest === "ohbox") {
       notSpamToOhbox(row);
       return;
     }
     clearRefused(row.sender);
-    if (row.pinned) {
-      s.pins = s.pins.filter((p) => p.id !== row.sender.id);
-      bump();
-    }
     if (row.sender.derived) {
       release(row.sender, dest, "spam");
       return;
+    }
+    if (row.pinned) {
+      s.pins = s.pins.filter((p) => p.id !== row.sender.id);
+      bump();
     }
     decide(row.sender, dest, { read: false, scope: "sender" });
   };

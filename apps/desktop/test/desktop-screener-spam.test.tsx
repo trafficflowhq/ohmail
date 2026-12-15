@@ -151,7 +151,7 @@ it("Desktop Spam files the inspected mail under its account and sends nothing af
   await tick(3000);
   const ui = within(mounted.container);
   const pressSpam = async (subject: RegExp, shownSibling?: string) => {
-    const row = ui.getByRole("option", { name: subject });
+    const row = ui.getByRole("button", { name: subject }).parentElement!;
     await act(async () => { row.click(); });
     await tick(50);
     if (shownSibling) {
@@ -191,7 +191,7 @@ it("Desktop Spam files the inspected mail under its account and sends nothing af
   await act(async () => { mounted.rerender(desktopFrame(desktopProps(otherEngine, otherScope, otherAccount))); });
   await act(async () => { finishFiling(); });
   await tick(COMMIT_MS + 300);
-  expect(ui.getByRole("option", { name: /New account letter/ })).toBeTruthy();
+  expect(ui.getByRole("button", { name: /New account letter/ }).parentElement!).toBeTruthy();
   expect(filing()).toEqual(beforeSwitch);
 
   providerConfirms = true;

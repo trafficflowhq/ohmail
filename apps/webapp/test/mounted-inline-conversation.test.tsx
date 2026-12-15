@@ -39,7 +39,7 @@ describe("answering within the stream", () => {
       });
       scroll.scrollTo = scrollTo;
       const list = within(screen.getByRole("region", { name: "News" }));
-      await act(async () => { fireEvent.click(list.getByRole("option", { name: /Issue 20/ })); });
+      await act(async () => { fireEvent.click(list.getByRole("button", { name: /Issue 20/ }).parentElement!); });
       // Let the list press land before testing the separate Reply control.
       for (let frame = 0; frame < 6; frame += 1) {
         await act(async () => { await new Promise<void>((resolve) => requestAnimationFrame(() => resolve())); });

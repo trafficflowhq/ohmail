@@ -17,10 +17,10 @@ import {
 } from "@ohmail/app/settings/browser";
 import type { PaneBodyProps } from "@ohmail/app/settings";
 import { ScreenerPane, useFiledLetters } from "@ohmail/app/settings/screener";
-import { calendarNoticeFragment, fragmentOf, useFrame, type FrameNotice } from "@ohmail/app/frame";
+import { calendarNoticeFragment, fragmentOf, SearchIndexProgress, useFrame, type FrameNotice } from "@ohmail/app/frame";
 import { type WayOutDoor, type WayOutSection } from "@ohmail/app/account/way-out";
 import { calendar as calendarEntry, calendarNoticePlace } from "@ohmail/app/calendar";
-import { MailConnectionDetails, NO_PANE_PARTS } from "@ohmail/app/mail";
+import { NO_PANE_PARTS } from "@ohmail/app/mail";
 import { AwaySettings, awayFeedOver, useAwayNotice } from "@ohmail/app/settings/away";
 import { calendarPortOf, type CalendarPort } from "@ohmail/app-logic/calendar";
 import { calendarSetupPortOf } from "@ohmail/app-logic/calendar/setup";
@@ -32,7 +32,7 @@ import { useMailState } from "@ohmail/app-logic/mail-state";
 import { liveMailboxes } from "@ohmail/app-logic/mail-state/mail-state";
 import { useWriting } from "@ohmail/app/write";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
-import { autoFiledVia, screeningVia, connectWireOver, mailboxRosterOver, NONE, type FeatureEntry, type HostConnectionState, type HostDevice, type Signal } from "@ohmail/app/host";
+import { autoFiledVia, screeningVia, seedReviewVia, connectWireOver, NONE, type FeatureEntry, type HostConnectionState, type HostDevice, type Signal } from "@ohmail/app/host";
 import {
   BrowserHelpContactPane, browserMailParts, browserOpenLink, MAILBOXES_NOTICES, MailFrame, useBrowserMail,
 } from "../../webapp/app/shell/browser-mail";
@@ -40,29 +40,29 @@ import type { FirstRunHost } from "@ohmail/app-logic/doors/first-run-host";
 import type { LiveBodyWire } from "@ohmail/app-logic/reading/live-body";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import type { OhmailEngine } from "@ohmail/client-engine";
-import { MailboxFilings } from "../../webapp/app/shell/MailboxFilings";
-import { MailboxSelfCheck } from "../../webapp/app/shell/MailboxSelfCheck";
 import {
   desktopDroppedFilesEnabled, isWithheldFileDrop, looksLikeWithheldFileDrag, takeDroppedFiles,
 } from "@ohmail/app-logic/write/dropped-files";
 import { desktopFileShell } from "../../webapp/app/shell/open-attachment";
 import { cloudSuggestWire } from "./cloud-suggest.js";
-import type { StorageFacts } from "../../webapp/app/shell/storage-state";
+import { useWindowReturn } from "./window-return.js";
+import { HostedScreenerPane, useHostedPreference } from "../../webapp/app/screening/hosted-screener";
 import { readSearchBy } from "@ohmail/app-logic/search";
-import { bridgeFetch, desktopCalendarSetup, desktopCalendarWrites, readDesktopCalendarSettings, type EngineStatus } from "./bridge-fetch.js";
+import { bridgeFetch, retryingBridgeFetch, desktopCalendarSetup, desktopCalendarWrites, readDesktopCalendarSettings, type EngineStatus } from "./bridge-fetch.js";
 import { BUILD_SHA, BUILD_VERSION } from "./build-id.js";
 import { useDefaultMailNotice } from "./DesktopDefaultMail.js";
 import { DesktopAbout } from "./DesktopAbout.js";
 import { useAiBudgetSummary, type AiCredits } from "@ohmail/app/settings/ai";
-import { DesktopAiAccount } from "./DesktopAiAccount.js";
+import { DesktopAiAccount, useDesktopUsage } from "./DesktopAiAccount.js";
 import { DesktopPairingDevices } from "./DesktopDevices.js";
-import { DesktopMailboxes, readMirrorFreshness } from "./DesktopMailboxes.js";
+import type { MailboxOperations } from "@ohmail/app/mailboxes";
+import { DesktopMailboxes, indexingPercent, readMirrorFreshness, readSearchIndexVia } from "./DesktopMailboxes.js";
 import { ownModelAutoSuggest } from "./local-auto-suggest.js";
-import { DesktopScreening, DesktopUnsubscribeSettings } from "./DesktopScreening.js";
+import { DesktopScreening, DesktopUnsubscribeSettings, ScreeningOffline } from "./DesktopScreening.js";
 import { desktopStatusSummary, DesktopSettings } from "./DesktopSettings.js";
 import { DesktopWebSection } from "./DesktopWebSection.js";
 import { DesktopStorageNotice } from "./DesktopStorageNotice.js";
-import { DesktopStorage, DesktopSubscription } from "./DesktopSubscription.js";
+import { useDesktopStorageDoor, type DesktopStorageInput, type StorageFacts, DesktopSubscription } from "./DesktopSubscription.js";
 import { useAppLocale } from "./DesktopLocale.js";
 import { DOOR_COPY } from "./door-copy.js";
 import { accountDoorFor, awayDoorFor, flavorOf, isManagedDoor, selfHostedServerOf, type HostedSession } from "./doors.js";
@@ -73,17 +73,15 @@ import { LocalSuggest, type LocalSuggestProps } from "./local-suggest.js";
 import type { LocalAiStatus } from "./local-ai.js";
 import { consentOverBridge, consentOverBridgeStandalone } from "./local-consent.js";
 import { draftReplyOverBridgeFor } from "./local-draft-reply.js";
-import { filingsOverBridge } from "./local-filings.js";
 import { gapLettersOverBridge } from "./local-gap-letters.js";
 import { localImageDoor } from "./local-images.js";
 import { trashOverBridge } from "./local-trash.js";
 import { junkOverBridge } from "./local-junk.js";
 import { readMailboxFacts, readSearchMailboxTotal } from "./local-mailbox-facts.js";
-import { desktopMailboxRequests } from "./local-mailboxes-wire.js";
+import { desktopMailboxWire } from "./local-mailboxes-wire.js";
 import { olderBodyOverBridge } from "./local-older-body.js";
 import { organizerNoticeOverBridge } from "./local-organizer-notice.js";
 import { profileImportOverBridge } from "./local-profile-import.js";
-import { checkMailboxHere } from "./local-self-check.js";
 import { desktopEmitterFor } from "./notice-emitter.js";
 import { openServerSettings, openServerSetup, openWeb, watchNoticeOpening, type ServerSettingsPane } from "./native.js";
 import { desktopNotificationHost, desktopNotificationPreferences } from "./notify-host.js";
@@ -195,24 +193,20 @@ const NATIVE_PANE_PARTS = {
   screener: DesktopScreenerPane,
 };
 const INSTALL_MAIL_PARTS = browserMailParts(NATIVE_PANE_PARTS);
-const DesktopMailboxContext = createContext<Parameters<typeof DesktopMailboxes>[0] | null>(null);
+const DesktopMailboxContext = createContext<Omit<Parameters<typeof DesktopMailboxes>[0], "capabilities" | "render"> | null>(null);
 
-function DesktopMailboxesPane({ goToSetup }: {
-  goToSetup: NonNullable<Parameters<typeof DesktopMailboxes>[0]["goToSetup"]>;
-}) {
+function DesktopMailboxOperations({ goToSetup, render }: MailboxOperations) {
   const mailboxes = useContext(DesktopMailboxContext);
+  const { host } = useFrame();
   if (mailboxes === null) throw new Error("Mailboxes Settings requires a desktop door");
   return (
-    <>
-      <MailConnectionDetails />
-      <DesktopMailboxes
-        key={JSON.stringify([mailboxes.scope, mailboxes.door, mailboxes.flavor, mailboxes.removalDoor?.version])}
-        {...mailboxes}
-        goToSetup={goToSetup}
-        filingsFor={(mailbox) => <MailboxFilings mailbox={mailbox} api={filingsOverBridge} />}
-      />
-      {mailboxes.door === "local" ? <MailboxSelfCheck check={checkMailboxHere} /> : null}
-    </>
+    <DesktopMailboxes
+      key={JSON.stringify([mailboxes.scope, mailboxes.door, mailboxes.flavor, mailboxes.removalDoor?.version])}
+      {...mailboxes}
+      capabilities={host.capabilities}
+      render={render}
+      goToSetup={goToSetup}
+    />
   );
 }
 
@@ -233,7 +227,7 @@ function CalendarBrowserFactor({ line, onCancel }: { line?: string; onCancel: ()
   />;
 }
 
-const MAILBOXES_PARTS = { factor: NONE, calendar: NONE, device: DesktopMailboxesPane } as const;
+const MAILBOXES_PARTS = { factor: NONE, calendar: NONE, operations: DesktopMailboxOperations } as const;
 function DesktopAiPane() {
   const ai = useFrame().host.features.ai;
   return ai === NONE ? null : ai.render();
@@ -260,9 +254,12 @@ function DesktopBillingPane() {
   return subscription === NONE ? null : subscription.render();
 }
 
-function DesktopStoragePane() {
-  const storage = useFrame().host.features.storage;
-  return storage === NONE ? null : storage.render();
+const DesktopStorageContext = createContext<DesktopStorageInput | null>(null);
+
+function useStorageDoor() {
+  const input = useContext(DesktopStorageContext);
+  if (!input) throw new Error("Storage requires the desktop access feed");
+  return useDesktopStorageDoor(input);
 }
 
 function DesktopOwnSuggest(props: Omit<LocalSuggestProps, "onConfigure" | "permission">) {
@@ -276,6 +273,20 @@ function DesktopOwnSuggest(props: Omit<LocalSuggestProps, "onConfigure" | "permi
 }
 
 function DesktopScreeningPane() {
+  const { host } = useFrame();
+  return host.capabilities.account === "inBrowser" ? <AccountScreeningPane /> : <ComputerScreeningPane />;
+}
+
+function AccountScreeningPane() {
+  const { ohbox, refresh, offline } = useHostedPreference();
+  useWindowReturn(refresh);
+  return <>
+    {offline ? <ScreeningOffline /> : null}
+    <HostedScreenerPane ohbox={ohbox} />
+  </>;
+}
+
+function ComputerScreeningPane() {
   const { host } = useFrame();
   const { screener } = host.features;
   const filed = useFiledLetters(host.wires.autoFiled);
@@ -318,7 +329,7 @@ const DESKTOP_PANE_PARTS = {
   useAiSummary: useDesktopAiSummary,
   devices: DesktopDevicesPane,
   billing: DesktopBillingPane,
-  storage: DesktopStoragePane,
+  storage: { useDoor: useStorageDoor, factor: () => null },
 };
 const DESKTOP_MAIL_PARTS = {
   ...browserMailParts(DESKTOP_PANE_PARTS),
@@ -346,6 +357,7 @@ const HOSTED_MAIL_PARTS = {
   ...DESKTOP_MAIL_PARTS,
   paneParts: {
     ...DESKTOP_PANE_PARTS,
+    useAiUsage: () => useDesktopUsage()?.usage,
     account: { useBrowserDoor: useAccountBrowserDoor },
     security: { useBrowserDoor: useSecurityBrowserDoor },
   },
@@ -354,11 +366,17 @@ const HOSTED_MAIL_PARTS = {
 const entry = (name: FeatureEntry["name"], node: ReactNode, notice?: FeatureEntry["notice"]): FeatureEntry =>
   ({ name, render: () => node, ...(notice ? { notice } : {}) });
 
+const DESKTOP_REVIEW = seedReviewVia(bridgeFetch);
 const DESKTOP_SCREENING = screeningVia(bridgeFetch);
 const DESKTOP_AUTO_FILED = autoFiledVia(bridgeFetch);
 
 const LOCAL_SEARCH = { by: "people", mailboxTotal: readSearchMailboxTotal } as const;
 const REMOTE_SEARCH = { by: () => readSearchBy(bridgeFetch), mailboxTotal: readSearchMailboxTotal };
+
+async function readIndexProgress() {
+  const result = await readSearchIndexVia(retryingBridgeFetch);
+  return result.state === "indexing" ? indexingPercent(result) : null;
+}
 
 export function DesktopFrame(p: DesktopFrameProps) {
   const { status, session, paired, hostLabel, freshness, storage, mayLinkOut } = p;
@@ -387,7 +405,7 @@ export function DesktopFrame(p: DesktopFrameProps) {
     const out =
       paired ? NONE : server !== null ? openMailboxes
       : flavor === "managed" ? () => openWeb("mailboxes") : NONE;
-    return mailboxRosterOver(desktopMailboxRequests, status.mode === "local", out);
+    return desktopMailboxWire(status.mode === "local", out);
   }, [hasMailboxes, flavor, server, paired, status.mode, p.engine, p.scope, openMailboxes]);
   const mailboxHost = paired ? hostLabel ?? DOOR_COPY.doorHostName : null;
   const { localDoorVersion } = status;
@@ -404,10 +422,9 @@ export function DesktopFrame(p: DesktopFrameProps) {
     host: mailboxHost,
     flavor,
     server,
-    openServer: server === null ? undefined : openMailboxes,
     onShellStatus: onStatus,
     scope: p.scope,
-  }), [status.mode, mailboxHost, flavor, server, onStatus, p.scope, removalDoor, openMailboxes]);
+  }), [status.mode, mailboxHost, flavor, server, onStatus, p.scope, removalDoor]);
   /* The language's controls this window's own provider stands, as the host contract takes them: one record while
      the language and its adoption stand. */
   const controls = useAppLocale();
@@ -466,7 +483,7 @@ export function DesktopFrame(p: DesktopFrameProps) {
         storageOffer={mayLinkOut ? storage?.offer : null}
         openStorage={server === null ? undefined : openStorage}
       />),
-      storage: entry("storage", storage ? <DesktopStorage facts={storage} linksOut={mayLinkOut} reread={rereadAccess} openServer={server === null ? undefined : openStorage} /> : null),
+      storage: entry("storage", null),
       storageCard: entry("storageCard", storage ? <DesktopStorageNotice facts={storage} linksOut={mayLinkOut} reread={rereadAccess} openServer={server === null ? undefined : openStorage} /> : null),
       /* The reuse sweeps the account's session read lists, acknowledged over the bridge: one notice. */
       accountStrip: entry("accountStrip", null, function useAccountStrip() {
@@ -608,6 +625,7 @@ export function DesktopFrame(p: DesktopFrameProps) {
       consent: { account: consentOverBridge, standalone: consentOverBridgeStandalone },
       firstRun: p.firstRun ?? NONE,
       connect,
+      seedReview: DESKTOP_REVIEW,
       screening: hasScreening ? DESKTOP_SCREENING : NONE,
       autoFiled: hasScreening ? DESKTOP_AUTO_FILED : NONE,
       ownModelAutoSuggest,
@@ -642,13 +660,17 @@ export function DesktopFrame(p: DesktopFrameProps) {
 
   return (
     <DesktopServerSettings.Provider value={openServerPane}>
+      <DesktopStorageContext.Provider value={{ facts: storage, linksOut: mayLinkOut, reread: rereadAccess, openServer: server === null ? undefined : openStorage }}>
       <DesktopInstallContext.Provider value={install}>
       <DesktopMailboxContext.Provider value={mailboxPane}>
       <DesktopAiCreditsContext.Provider value={p.aiCredits}>
-        <MailFrame host={host} reserve={reserveDesktopWindow} close={closeSecondaryWindow} title={titleSecondaryWindow} focusComposer={focusSecondaryComposer} />
+        <SearchIndexProgress.Provider value={status.mode === "local" ? readIndexProgress : null}>
+          <MailFrame host={host} reserve={reserveDesktopWindow} close={closeSecondaryWindow} title={titleSecondaryWindow} focusComposer={focusSecondaryComposer} />
+        </SearchIndexProgress.Provider>
       </DesktopAiCreditsContext.Provider>
       </DesktopMailboxContext.Provider>
     </DesktopInstallContext.Provider>
+      </DesktopStorageContext.Provider>
     </DesktopServerSettings.Provider>
   );
 }

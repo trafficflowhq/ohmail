@@ -105,6 +105,7 @@ function WritingOver({
     scope,
     composer.undoSendMs !== undefined,
     compose.mailSend.stateOf(COMPOSE_SEND_KEY),
+    compose.markComposeReturn,
   );
   /* What one send may carry and whether a draft's price is said are the host's own answers. */
   const ceiling = host.capabilities.sendCeiling;
@@ -113,9 +114,13 @@ function WritingOver({
   /* The device's own network fact, read where it is said and asked at the press. */
   const online = useRef(true);
   online.current = useBrowserOnline();
+  const preferences = consent.preferences;
   const beside: WriteBeside = useMemo(
-    () => ({ ...writeBesideOf(engine, scope, ceiling, metered, fileSize, () => online.current), pickFile }),
-    [engine, scope, ceiling, metered, pickFile],
+    () => ({
+      ...writeBesideOf(engine, scope, ceiling, metered, fileSize, () => online.current, preferences),
+      pickFile,
+    }),
+    [engine, scope, ceiling, metered, pickFile, preferences],
   );
   return (
     <WriteAbove writing={writing} beside={beside}>
