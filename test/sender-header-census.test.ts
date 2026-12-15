@@ -89,7 +89,8 @@ const CLASSES = new Set([
   "refused",
   // Looked for among the messages the server holds, where a match only KEEPS a row: removal also
   // needs the server's own locator gone, which no sender controls, so a forged id keeps a letter
-  // and never takes one.
+  // and never takes one. The same holds where a match only keeps a held letter out of automatic
+  // Spam filing: it stays in the Screener for the person, and nothing is admitted on it.
   "presence-keeps",
 ]);
 
@@ -153,9 +154,10 @@ const CLASSIFIED: Record<string, Row> = {
     why: "the envelope shape the adapter fills, and the stored identity `findLetters` asks a copy to prove",
   },
   "packages/core/src/adapters/drizzle-repo.ts": {
-    terms: ["ccAddresses", "messageIdHeader", "references", "toAddresses"],
-    classes: ["display", "dedup-content", "threading-corroborated"],
-    why: "the store: writes the columns, serves `findByMessageIdHeader` account- and mailbox-scoped with each row's Date and Sent instance, and hands `isCorrespondent`'s and `citesOwnWriting`'s ids to the one predicate",
+    terms: ["ccAddresses", "in-reply-to", "messageIdHeader", "references", "toAddresses"],
+    classes: ["display", "dedup-content", "threading-corroborated", "presence-keeps"],
+    why: "the store: writes the columns, serves `findByMessageIdHeader` account- and mailbox-scoped with each row's Date and Sent instance, and hands `isCorrespondent`'s and `citesOwnWriting`'s ids to the one predicate; "
+      + "`readScreeningEvidence` reads a held letter's In-Reply-To and References only to look for a letter of this account (or an id at one of its own domains) they cite, and a match only sets `threadPeer`, which KEEPS the letter out of automatic Spam (`sender-check.ts`'s `protectedSender`) — it never admits, teaches a rule, groups or ranks, so a forged id keeps a letter in the Screener for the person and never takes one",
   },
   "packages/core/src/adapters/blank-rows.ts": {
     terms: ["messageIdHeader", "toAddresses"], classes: ["dedup-content"],
