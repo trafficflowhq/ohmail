@@ -30,7 +30,7 @@ export interface ScreenerKeysInput {
   readonly words: ScreenerKeyWords;
   readonly segment: KeySegment;
   readonly step: { readonly down: (() => void) | null; readonly up: (() => void) | null };
-  /** A waiting sender is open and may be decided. */
+  /** An actionable sender is open. */
   readonly decidable: boolean;
   readonly decide: (dest: DecisionDestination, read: boolean) => void;
   /** The open sender's real suggestion; null leaves Enter inert. */
@@ -68,7 +68,7 @@ export function screenerKeys(input: ScreenerKeysInput): KeyBinding[] {
       chord: DECISION_KEY[dest],
       group: "screener",
       label: words.file[dest],
-      disabled: !input.decidable,
+      disabled: !input.decidable || segment === dest,
       run: () => input.decide(dest, false),
     };
     if (DECISION_QUIET.has(dest)) return [file];
@@ -78,7 +78,7 @@ export function screenerKeys(input: ScreenerKeysInput): KeyBinding[] {
         chord: `shift+${DECISION_KEY[dest]}`,
         group: "screener",
         label: words.fileRead[dest],
-        disabled: !input.decidable,
+        disabled: !input.decidable || segment !== "waiting",
         run: () => input.decide(dest, true),
       },
     ];
@@ -110,7 +110,12 @@ export function screenerKeys(input: ScreenerKeysInput): KeyBinding[] {
       label: words.applyAll,
       ...inert(segment === "waiting" ? input.applyAll : null),
     },
-    { chord: "s", group: "screener", label: words.card, ...inert(input.decidable ? input.card : null) },
+    {
+      chord: "s",
+      group: "screener",
+      label: words.card,
+      ...inert(segment === "waiting" && input.decidable ? input.card : null),
+    },
     {
       chord: "[",
       group: "screener",

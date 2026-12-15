@@ -111,6 +111,7 @@ export const ALLOWED_FIELDS: readonly string[] = [
   // milliseconds; never the query.
   "sessionMs", "acquireMs", "flightMs", "dtoMs",
   "searchPart", "searchTier", "searchCut", "searchItems", "searchStatements", "searchSize",
+  "modelSpam", "modelDestination", "modelConfidence",
   "reason", "detail", "kind", "severity", "phase", "state", "verdict", "configVar",
   // ── WHICH CONSTRAINT REFUSED A ROW, added WITH the lines that emit them ───────────────────
   //

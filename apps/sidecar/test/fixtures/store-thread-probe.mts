@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-import { isMainThread, workerData } from "node:worker_threads";
+import { isMainThread, Worker, workerData } from "node:worker_threads";
 import { sql } from "drizzle-orm";
 
 const directory = isMainThread ? process.argv[2] : workerData?.pgDataDir && dirname(workerData.pgDataDir);
@@ -33,10 +33,31 @@ if (isMainThread && process.argv[1]?.endsWith("store-thread-probe.mts")) {
   const { openLocalDb } = await import("../../src/db.js");
   const { nodeLoopDelay } = await import("../../src/loop-delay.js");
   const { inStoreLane } = await import("../../src/store-lanes.js");
+  const { readMigrationFiles } = await import("drizzle-orm/migrator");
+  const { MAIL_JOURNAL } = await import("@trafficflow/db/journal");
   const dir = directory!;
   const options = { workerThread: true, logFlushIntervalMs: 450 };
-  const store = await openLocalDb(dir, options);
+  // Count crossings, independent of the speed of the disk and the thread scheduler.
+  let migrating = false;
+  let crossings = 0;
+  const post = Worker.prototype.postMessage;
+  Worker.prototype.postMessage = function (message, transfer) {
+    if (message?.method === "hold" && !message.args[0]) migrating = false;
+    if (migrating) crossings++;
+    return post.call(this, message, transfer);
+  };
+  const store = await openLocalDb(dir, {
+    ...options,
+    onPhase: (phase) => { migrating = phase === "migrating"; },
+  }).finally(() => { Worker.prototype.postMessage = post; });
   try {
+    const journal = readMigrationFiles({ migrationsFolder: MAIL_JOURNAL.dir });
+    const ledger = await store.db.execute(
+      "select hash, created_at::text from drizzle_mail.__drizzle_migrations order by id",
+    );
+    const complete = ledger.rows.length === journal.length && journal.every((entry, i) =>
+      entry.hash === ledger.rows[i]?.hash && String(entry.folderMillis) === ledger.rows[i]?.created_at);
+    const replay = { crossings, entries: journal.length, complete };
     await store.db.execute("create table thread_probe (n integer)");
     await inStoreLane("ingest", () =>
       store.db.transaction(async (tx) => {
@@ -81,7 +102,7 @@ if (isMainThread && process.argv[1]?.endsWith("store-thread-probe.mts")) {
     } finally {
       fs.rmSync(image, { recursive: true, force: true });
     }
-    process.stdout.write(JSON.stringify({ flush, checkpoint, recovered }));
+    process.stdout.write(JSON.stringify({ flush, checkpoint, recovered, replay }));
   } finally {
     await store.close();
   }

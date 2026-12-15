@@ -3,41 +3,59 @@ import type { EngineMessage, ScreenerSenderDTO } from "@ohmail/wire";
 import type { RowContact } from "../../place-list/use-row-contact.js";
 import { usePressWhereOn } from "../../frame/room.js";
 import { useText } from "../../text/index.js";
-import { useRowRoutes } from "../../reader/contact/route-sender.js";
+import type { RowPlace, RowSwipe } from "@ohmail/ui/mail";
 import { useRowSwipe } from "../../touch/index.js";
 
 export function useScreenedRow(
   sender: ScreenerSenderDTO,
+  places?: RowPlace["choices"],
   id?: string,
   contact?: RowContact,
-  picking?: boolean,
 ) {
   const engine = useEngineOrNull();
   const press = usePressWhereOn();
-  const label = useText("reader")("verb.markRead");
+  const reader = useText("reader");
+  const label = useText("screening")("choosePlace");
   const letter =
-    id && !picking && sender.segment === "screened_out"
+    id && places && sender.segment === "screened_out"
       ? engine?.verbRead().get<EngineMessage>("message", id)
       : null;
-  const route = useRowRoutes("screened")(letter ?? null, letter ? contact?.screen(letter) : undefined);
-  const swipe = useRowSwipe(
+  const card = letter ? contact?.screen(letter) : undefined;
+  const quick = places?.find((p) => p.suggested) ?? (sender.segment === "waiting" ? undefined : places?.[0]);
+  const swipe: RowSwipe | undefined = useRowSwipe(
     sender.id,
-    route
+    places?.length
       ? {
-          right: route.right,
-          tray: route.tray,
-          left: {
+          right: quick
+            ? { label: quick.label, icon: quick.icon, press: quick.onPress }
+            : { label, icon: "screener", press: () => swipe?.tray?.show() },
+          tray: {
             label,
-            icon: "read",
-            press: () => {
-              void press?.mutateAndReport(
-                { kind: "mark_seen", messageIds: sender.held.map((m) => m.id), unread: false },
-                null,
-              );
-            },
+            choices: [
+              ...places.map((p) => ({
+                label: p.word,
+                suggested: p.suggested,
+                description: p.label,
+                icon: p.icon,
+                press: p.onPress,
+              })),
+              ...(card ? [{ label: reader("verb.more"), icon: "more" as const, press: card }] : []),
+            ],
           },
+          left: letter
+            ? {
+                label: reader("verb.markRead"),
+                icon: "read",
+                press: () => {
+                  void press?.mutateAndReport(
+                    { kind: "mark_seen", messageIds: sender.held.map((m) => m.id), unread: false },
+                    null,
+                  );
+                },
+              }
+            : undefined,
         }
       : {},
   );
-  return route ? { places: route.places, swipe } : undefined;
+  return places?.length ? swipe : undefined;
 }

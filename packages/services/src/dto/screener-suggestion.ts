@@ -97,7 +97,7 @@ async function readScreenerAdviceForLetter(db: Db, accountId: string, r: {
   // that history when bought and is rechecked without correspondents, so it keeps the plain read.
   // A stored hold of the model's Spam answer may turn into Spam advice on recheck, so it is read on the
   // purchase's full evidence: Sent history, conversations and correspondents.
-  const full = !snapshot || isHeldSpamAnswer(snapshot, senderReason);
+  const full = !snapshot || snapshot.spam || isHeldSpamAnswer(snapshot, senderReason);
   const evidence = await readScreeningEvidence(tx, accountId, [r.messageId], { includeWriting: full });
   const conversations = full ? await conversationsOf(tx, accountId, [r]) : new Map();
   const signalsByMessage = senderSignalsByMessage([r], conversations, evidence);

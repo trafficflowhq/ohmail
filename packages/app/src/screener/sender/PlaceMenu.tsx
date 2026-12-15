@@ -15,6 +15,7 @@ import {
 } from "@ohmail/app-logic/screener";
 import { Menu, MenuItem, MenuNote } from "@ohmail/ui/base";
 import type { Point } from "@ohmail/ui/base";
+import { useFrame } from "../../frame/commands.js";
 import { useText } from "../../text/index.js";
 import { useNoAdvice, useScreener } from "../contract.js";
 import { whoOf } from "./Sentence.js";
@@ -34,12 +35,14 @@ export function PlaceMenu({
   card?: boolean;
 }) {
   const open = view.shown === (card ? "row" : "place");
+  const { plan } = useFrame();
+  const waiting = view.segment === "waiting";
   const t = useText("screener");
   const screening = useText("screening");
   const words = suggestionWords(sender, useNoAdvice());
   const model = useScreener();
   const scope = view.scopeOf(sender);
-  const claim = open ? model.unsubClaimOf(sender, scope) : "none";
+  const claim = open && waiting ? model.unsubClaimOf(sender, scope) : "none";
   const unsubscribeNote =
     claim === "none" ? "" : t(claim === "sends" ? "place.plusUnsub" : "place.plusUnsubMaybe");
   return (
@@ -55,10 +58,13 @@ export function PlaceMenu({
       fit={card ? "beside" : undefined}
       title={card ? undefined : whoOf(sender)}
     >
-      {words.badge === "aiHoldChip" ? <MenuNote>{t("aiReviewLine")}</MenuNote> : null}
-      {DECISION_ORDER.map((dest) => {
+      {waiting && words.badge === "aiSpamChip" ? <MenuNote>{t("aiSpamChip")}</MenuNote> : null}
+      {waiting && words.badge === "aiHoldChip" ? <MenuNote>{t("aiReviewLine")}</MenuNote> : null}
+      {DECISION_ORDER.filter((dest) => dest !== view.segment).map((dest) => {
         const note = [
-          words.dest === dest && words.sure !== null ? t("place.suggested", { sure: words.sure }) : "",
+          waiting && words.dest === dest && words.sure !== null
+            ? t("place.suggested", { sure: words.sure })
+            : "",
           DECISION_QUIET.has(dest) ? unsubscribeNote : "",
         ]
           .filter(Boolean)
@@ -70,13 +76,16 @@ export function PlaceMenu({
             label={t(PILE_VERB_KEY[dest])}
             note={note || undefined}
             keyHint={DECISION_KEY[dest]}
-            onPress={() => view.decide(dest, false)}
+            onPress={() => {
+              if (waiting) view.decide(dest, false);
+              else if (view.open) view.choose(view.open, dest);
+            }}
           >
             {t(PILE_VERB_KEY[dest])}
           </MenuItem>
         );
       })}
-      {card ? (
+      {card && waiting && plan.pointer !== "coarse" ? (
         <MenuItem keyHint="s" onPress={() => view.show("card")}>
           {screening("action")}
         </MenuItem>

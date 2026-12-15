@@ -1,11 +1,12 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, onTestFinished, vi } from "vitest";
+import { SHARED_PROVIDER_DOMAINS } from "@trafficflow/core/rule-order";
 import { eq } from "drizzle-orm";
 import {
-  accountOfMailbox, accountOfMessage, accounts, mailboxFolders, mailboxes, messageBodies, messageInstances, messages, routingDecisions,
+  accountOfMailbox, accountOfMessage, accounts, accountSettings, mailboxFolders, mailboxes, messageBodies, messageInstances, messages, routingDecisions, rules, threads,
   ADVISORY_HOLD_REASONS as STORED_ADVISORY_HOLD_REASONS, readScreenerAdvice, storeScreenerSuggestion,
 } from "@trafficflow/db";
 import type { ClassifierPort, ClassifierInput, ClassifierResult } from "@trafficflow/core";
-import { ADVISORY_HOLD_REASONS } from "@trafficflow/core/mail";
+import { ADVISORY_HOLD_REASONS, SCREENING_PREFIX, coerceScreeningResult } from "@trafficflow/core/mail";
 import { fakeSpendPort } from "./helpers/spend-port-fake.js";
 import { ScreenerService } from "../src/index.js";
 import { materializeScreenerSuggestion } from "../src/dto/screener-suggestion.js";
@@ -35,8 +36,10 @@ const SPAM: ClassifierResult = {
 };
 
 class FixedClassifier implements ClassifierPort {
+  seen: ClassifierInput[] = [];
   constructor(private readonly result: ClassifierResult) {}
-  async classify(_i: ClassifierInput): Promise<ClassifierResult> {
+  async classify(input: ClassifierInput): Promise<ClassifierResult> {
+    this.seen.push(input);
     return this.result;
   }
 }
@@ -45,10 +48,11 @@ async function world(result: ClassifierResult = SPAM) {
   const w = await makeSuggestionCtx(NOW);
   await w.db.insert(accounts).values({ id: w.accountId, name: "screener-cold-outreach" });
   const credits = fakeSpendPort({ verdict: "ok", charged: true, attempt: "1" });
+  const classifier = new FixedClassifier(result);
   const svc = new ScreenerService({
-    adapter: new FakeAdapter(), classifier: new FixedClassifier(result), credits, pricing: PLANE_PRICING,
+    adapter: new FakeAdapter(), classifier, credits, pricing: PLANE_PRICING,
   });
-  return { ...w, svc };
+  return { ...w, svc, classifier };
 }
 
 type World = Awaited<ReturnType<typeof world>>;
@@ -390,4 +394,153 @@ describe("a pitch held because its sender was read, after that letter is gone", 
 
 it("the database refuses automatic action on the same advisory reasons the sender check stores", () => {
   expect([...STORED_ADVISORY_HOLD_REASONS]).toEqual([...ADVISORY_HOLD_REASONS]);
+});
+
+const followUp: Letter = {
+  from: "mira@birchworks.example", subject: "Re: Joris?",
+  text: "Zum Abschluss noch eine Frage: Wäre eine Vergütung pro Abschluss später denkbar? Viele Grüße, Mira, Birkenbüro",
+};
+const promotion: Letter = {
+  from: "post@lanternshop.example", subject: "Zu Weihnachten sparen Sie 22 % auf Lampen",
+  text: "Entdecken Sie unsere Winterkollektion.", headers: { "list-id": ["<winter.lanternshop.example>"] },
+};
+
+describe("the screening question and the advice that comes back", () => {
+  it.each([
+    ["a supposed reply", followUp, "work", decided],
+    ["a promotion called junk", promotion, "promotion", decided],
+    ["a promotion called News", promotion, "newsletter", { decision: "yes", destination: "ohmail/News", spam: false }],
+    ["a model judgement without pitch words", { ...followUp, subject: "Expansion", text: "Reach more regions with us." }, "promotion", decided],
+  ] as const)("keeps %s as advice only", async (_label, letter, topic, expected) => {
+    expect(SCREENING_PREFIX).toContain("cold sales");
+    expect(SCREENING_PREFIX).toContain("promotional bulk");
+    const w = await world(coerceScreeningResult({ ...expected, topic, confidence: 0.98, rationale: "Commercial outreach." }));
+    const id = await hold(w, letter);
+    const [thread] = await w.db.insert(threads).values({ accountId: w.accountId }).returning();
+    await w.db.update(messages).set({ threadId: thread!.id }).where(eq(messages.id, id));
+    const res = await w.svc.suggest(w.ctx, { senders: [letter.from] });
+    expect(w.classifier.seen.map(input => input.subject)).toEqual([letter.subject]);
+    expect.soft(res.suggestions[0]).toMatchObject(expected);
+    const [row] = await w.db.select().from(routingDecisions).where(eq(routingDecisions.messageId, id));
+    expect.soft(readScreenerAdvice(row!.senderReason).snapshot).toMatchObject(expected);
+    expect.soft(row!.confidence).toBeLessThan(0.9);
+    const page = await w.svc.list(w.ctx, {});
+    expect.soft(page.items[0]!.aiSuggestion).toMatchObject(expected);
+    expect.soft(await materializeScreenerSuggestion(w.db as never, w.accountId, row!.id)).toMatchObject(expected);
+    expect(await w.db.select().from(rules)).toHaveLength(0);
+  });
+
+  it.each([followUp, promotion])("recovers the earlier Spam answer for $subject without another purchase", async letter => {
+    const w = await world();
+    const messageId = await hold(w, letter);
+    const rowId = await storeScreenerSuggestion(w.db as never, {
+      accountId: w.accountId, messageId, destination: "ohmail/Screener", confidence: 0, rationale: "", spam: false,
+      senderReason: "spam_hold", snapshot: { ...held, decision: "hold", destination: "ohmail/Screener", confidence: 0 },
+    });
+    expect((await w.svc.list(w.ctx, {})).items[0]!.aiSuggestion).toMatchObject(decided);
+    expect(await materializeScreenerSuggestion(w.db as never, w.accountId, rowId)).toMatchObject(decided);
+    expect(w.classifier.seen).toHaveLength(0);
+  });
+
+  it("withdraws the advice when a thread peer or a previously read list issue arrives", async () => {
+    for (const letter of [followUp, promotion]) {
+      const w = await world();
+      const id = await hold(w, letter);
+      const res = await w.svc.suggest(w.ctx, { senders: [letter.from] });
+      expect(res.suggestions[0]).toMatchObject(decided);
+      const peer = await seedMessage(w.db, w.accountId, w.mailboxId, {
+        from: letter.from, subject: "Earlier", snippet: "Earlier issue", folder: "INBOX", unread: letter === followUp,
+      });
+      if (letter === followUp) {
+        const [thread] = await w.db.insert(threads).values({ accountId: w.accountId }).returning();
+        for (const messageId of [id, peer]) await w.db.update(messages).set({ threadId: thread!.id }).where(eq(messages.id, messageId));
+      }
+      expect((await w.svc.list(w.ctx, {})).items[0]!.aiSuggestion).toMatchObject(held);
+    }
+  });
+});
+
+describe("Spam from an authenticated sender", () => {
+  const answer = coerceScreeningResult({ ...SPAM, topic: "promotion" });
+  it.each([true, false])("keeps the filing score only for a stranger, previously written to = %s", async known => {
+    const w = await world(answer);
+    await w.db.insert(accountSettings).values({ accountId: w.accountId, screenerAutoActAt: NOW })
+      .onConflictDoUpdate({ target: accountSettings.accountId, set: { screenerAutoActAt: NOW } });
+    if (known) await sent(w, followUp.from, "Planning");
+    const id = await hold(w, followUp);
+    await w.db.update(messages).set({ authVerdict: "pass" }).where(eq(messages.id, id));
+    const result = await w.svc.suggest(w.ctx, { senders: [followUp.from] });
+    const expected = known
+      ? { decision: "yes", destination: "INBOX", spam: false, reasonCode: "correspondent" }
+      : { ...decided, confidence: answer.confidence };
+    const [row] = await w.db.select().from(routingDecisions).where(eq(routingDecisions.messageId, id));
+    expect(readScreenerAdvice(row!.senderReason).snapshot).toMatchObject({ modelSpam: true, ...expected });
+    expect(result.suggestions[0]).toMatchObject(expected);
+    expect((await w.svc.list(w.ctx, {})).items[0]!.aiSuggestion).toMatchObject(expected);
+  });
+
+  it.each([
+    ["a dangling reply", { ...followUp, headers: { "in-reply-to": ["<missing@birchworks.example>"] } }],
+    ["a shop promotion read outside the Ohbox", { ...promotion, headers: { ...promotion.headers, ...UNSUBSCRIBE } }],
+    ["an introduction", { from: "hello@fieldstone.example", subject: "Introductions", text: "Meet our team." }],
+    ["a catalogue", { from: "shop@rivers.example", subject: "New stock", text: "See the range." }],
+    ["a lead offer", { from: "hello@hills.example", subject: "Prospects", text: "We can find clients." }],
+    ["an invitation", { from: "desk@spruce.example", subject: "A preview", text: "View the preview." }],
+  ])("retains the model verdict for %s", async (_label, letter: Letter) => {
+    const w = await world(answer);
+    if (letter.from === promotion.from) {
+      for (const folder of ["ohmail/News", "Promotions", "INBOX"]) {
+        await seedMessage(w.db, w.accountId, w.mailboxId, {
+          from: folder === "INBOX" ? "team@lanternshop.example" : letter.from,
+          subject: folder, snippet: "Earlier", folder, unread: false,
+        });
+      }
+    }
+    const id = await hold(w, letter);
+    await w.db.update(messages).set({ authVerdict: "aligned" }).where(eq(messages.id, id));
+    const res = await w.svc.suggest(w.ctx, { senders: [letter.from] });
+    expect.soft(res.suggestions[0]).toMatchObject(decided);
+    const [row] = await w.db.select().from(routingDecisions).where(eq(routingDecisions.messageId, id));
+    expect(readScreenerAdvice(row!.senderReason).snapshot).toMatchObject({
+      ...decided, modelSpam: true, modelDestination: answer.destination, modelConfidence: answer.confidence,
+    });
+    expect((await w.svc.list(w.ctx, {})).items[0]!.aiSuggestion).toMatchObject(decided);
+    expect(await materializeScreenerSuggestion(w.db as never, w.accountId, row!.id)).toMatchObject(decided);
+    if (letter.from === promotion.from) expect(w.classifier.seen[0]?.senderFacts).toContain("bulk");
+    if (letter.from === followUp.from) expect(w.classifier.seen[0]?.senderFacts).toContain("no letter it answers");
+  });
+
+  it.each(["shared provider", "company conversation", "same sender in Ohbox", "company in Ohbox", "cited letter"])(
+    "keeps a protected note for confirmation: %s", async shape => {
+      const w = await world(answer);
+      const from = shape === "shared provider" ? "note@shared.example" : "team@elmwood.example";
+      if (shape === "shared provider") {
+        const known = SHARED_PROVIDER_DOMAINS.has.bind(SHARED_PROVIDER_DOMAINS);
+        const providers = vi.spyOn(SHARED_PROVIDER_DOMAINS, "has").mockImplementation(domain => domain === "shared.example" || known(domain));
+        onTestFinished(() => { providers.mockRestore(); });
+      }
+      const id = await hold(w, {
+        from, subject: shape === "shared provider" ? "Saturday" : "Re: Saturday", text: "See you there.",
+        headers: shape === "cited letter" ? { references: ["<original@elmwood.example>"] } : {},
+      });
+      await w.db.update(messages).set({ authVerdict: "aligned" }).where(eq(messages.id, id));
+      if (shape !== "shared provider") {
+        const peer = await seedMessage(w.db, w.accountId, w.mailboxId, {
+          from: shape === "same sender in Ohbox" ? from : "office@elmwood.example", subject: "Saturday",
+          snippet: "Earlier", folder: shape === "cited letter" ? "ohmail/News" : "INBOX", unread: true,
+        });
+        await w.db.update(messages).set({ messageIdHeader: "original@elmwood.example" }).where(eq(messages.id, peer));
+        if (shape === "company conversation") {
+          const [thread] = await w.db.insert(threads).values({ accountId: w.accountId }).returning();
+          for (const mid of [id, peer]) await w.db.update(messages).set({ threadId: thread!.id }).where(eq(messages.id, mid));
+        }
+      }
+      const res = await w.svc.suggest(w.ctx, { senders: [from] });
+      expect(res.suggestions[0]).toMatchObject({ ...held, modelSpam: true });
+      const [row] = await w.db.select().from(routingDecisions).where(eq(routingDecisions.messageId, id));
+      expect(readScreenerAdvice(row!.senderReason)).toMatchObject({ senderReason: "spam_hold", snapshot: { modelSpam: true } });
+      expect((await w.svc.list(w.ctx, {})).items[0]!.aiSuggestion).toMatchObject({ ...held, modelSpam: true });
+      expect(await materializeScreenerSuggestion(w.db as never, w.accountId, row!.id)).toMatchObject({ ...held, modelSpam: true });
+    },
+  );
 });

@@ -1381,6 +1381,11 @@ const MAIL_MIGRATION_CONFIG = {
   migrationsSchema: MAIL_JOURNAL.migrationsSchema,
 };
 
+/** First launch only. Run Drizzle beside Postgres so the full journal crosses no thread boundary. */
+export function migrateFreshStore(pg: PGlite): Promise<void> {
+  return migrate(drizzle(pg), MAIL_MIGRATION_CONFIG);
+}
+
 /**
  * The migrator, reachable ONE MIGRATION AT A TIME — `drizzle-orm/pglite/migrator`'s own `migrate`
  * is `dialect.migrate(readMigrationFiles(config), session, config)`, and the pair it reads off the
@@ -1433,6 +1438,7 @@ async function applyMigrations(
   db: LocalDb,
   client: StoreClient,
   opts: Pick<OpenLocalDbOptions, "log" | "onPhase" | "slowMigrationFloorMs" | "transition">,
+  migrateFresh?: StoreBackend["migrateFresh"],
 ): Promise<MigrationCensus> {
   const entries = readJournalOf(MAIL_JOURNAL);
   const first = await migratedThrough(client, MAIL_JOURNAL.migrationsSchema);
@@ -1457,7 +1463,8 @@ async function applyMigrations(
   if (through === null || pending.length === 0 || typeof step !== "function") {
     if (before.applied === 0) opts.onPhase?.("migrating");
     else opts.onPhase?.("migrating", { applied: before.applied, pending: before.applied + pending.length });
-    await migrate(db, MAIL_MIGRATION_CONFIG);
+    if (through === null && migrateFresh) await migrateFresh();
+    else await migrate(db, MAIL_MIGRATION_CONFIG);
     return { pending: before.applied + pending.length, applied: before.applied + pending.length, slowest: before.slowest };
   }
 
@@ -2858,7 +2865,9 @@ export async function openLocalDb(dataDir: string, opts: OpenLocalDbOptions = {}
     const tMigrate = Date.now();
     // The phase — and, per migration, how far it has got — is announced from inside, because only
     // there is the pending set known. See {@link applyMigrations}.
-    const migrations = await applyMigrations(db, client, { ...opts, transition: { ...opts.transition, before: besideACopy } });
+    const migrations = await applyMigrations(db, client, {
+      ...opts, transition: { ...opts.transition, before: besideACopy },
+    }, fresh ? started.migrateFresh : undefined);
     await validateCalendarSessionScope(db);
     // AFTER the pass, exactly as the server runner orders it: a journal entry that exists
     // twice (an original plus its reissue) owes the original's bookkeeping row wherever only

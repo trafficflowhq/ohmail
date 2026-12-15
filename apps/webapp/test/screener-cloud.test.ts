@@ -419,7 +419,13 @@ describe("the Screener may not offer a suggestion it does not have", () => {
     await click(tools.getByRole("button", { name: copy.place.listMenu }));
     expect(page().getByRole("menuitem", { name: copy.markAllSpam })).toBeTruthy();
     expect(s.frame.getByText(copy.place.nowhere, { exact: true })).toBeTruthy();
-    expect(s.frame.queryByText(/No suggestion/)).toBeNull();
+    const statuses = s.frame.getAllByText(/No suggestion/);
+    expect(statuses.every(status => status.closest(".oh-row-slot"))).toBe(true);
+    for (const row of s.rows()) {
+      const choice = within(row.parentElement!).getByRole("button", { name: copy.place.choose });
+      expect(choice.textContent).toBe("No suggestion");
+      expect(choice.getAttribute("aria-haspopup")).toBe("menu");
+    }
     expect(s.shell.textContent).not.toContain("accept suggestion");
   });
 
@@ -635,7 +641,13 @@ describe("the Screener sheet says what it does", () => {
     const s = await mountWeb(HELD);
     await s.open();
     expect(s.frame.getByText(copy.place.nowhere, { exact: true })).toBeTruthy();
-    expect(s.frame.queryByText(/No suggestion/)).toBeNull();
+    const statuses = s.frame.getAllByText(/No suggestion/);
+    expect(statuses.every(status => status.closest(".oh-row-slot"))).toBe(true);
+    for (const row of s.rows()) {
+      const choice = within(row.parentElement!).getByRole("button", { name: copy.place.choose });
+      expect(choice.textContent).toBe("No suggestion");
+      expect(choice.getAttribute("aria-haspopup")).toBe("menu");
+    }
     expect(s.shell.textContent).not.toMatch(/\bdoor\b/i);
   });
 

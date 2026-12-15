@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Folder } from "@ohmail/wire";
-import { MemoryMirrorStore } from "@ohmail/client-engine";
+import { MemoryMirrorStore, ruleForReleasedSender } from "@ohmail/client-engine";
 import { releaseRules } from "@ohmail/app-logic/press/sender-screening";
 import { ruleRetroPass } from "@ohmail/organizer/rule-retro";
 import { PG_UP, releaseWorlds, sender } from "../packages/api/test/_screener-release-world.js";
@@ -8,7 +8,7 @@ import { PG_UP, releaseWorlds, sender } from "../packages/api/test/_screener-rel
 describe.skipIf(!PG_UP)("direct Screener filing through the organizer and Undo", () => {
   const world = releaseWorlds();
 
-  it.each<Folder>(["ohmail/News", "ohmail/Receipts"])(
+  it.each<Folder>(["ohmail/News", "ohmail/Receipts", "ohmail/Screened"])(
     "keeps earlier mail in place when the organizer runs before Undo of a direct release to %s",
     async destination => {
       const w = await world();
@@ -32,6 +32,7 @@ describe.skipIf(!PG_UP)("direct Screener filing through the organizer and Undo",
       await mirror.applyChanges([{ type: "rule", op: "create", id, seq: 1, entity: rule, updatedAt: rule.updatedAt }]);
       const [change] = releaseRules(mirror, sender, spam, destination).mutations;
       if (change?.kind !== "rule_update") throw new Error("Expected the direct action to update the holding rule");
+      expect(change.applyRetro).toBe(false);
       const messageIds = [selected.id];
       const released = await w.press("/rules/:id", "PATCH", change.ruleId, {
         destination: change.destination, applyRetro: change.applyRetro, release: { messageIds, from: spam, to: destination },
@@ -50,3 +51,14 @@ describe.skipIf(!PG_UP)("direct Screener filing through the organizer and Undo",
     },
   );
 });
+
+it.each<Folder>(["ohmail/Screened", "ohmail/Quarantine"])(
+  "learns %s for an unruled sender without moving earlier mail",
+  destination => {
+    const address = "rue@studio.example";
+    expect(ruleForReleasedSender([], address, destination, "letter")).toEqual({
+      kind: "rule_create", ruleKind: "sender", match: address, destination,
+      applyRetro: false, screenerMessageId: "letter",
+    });
+  },
+);

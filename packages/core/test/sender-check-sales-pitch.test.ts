@@ -191,3 +191,40 @@ describe("the sender check's own hold of a Spam answer has its own stored reason
     expect(recheckScreenerSnapshot(snapshot, "", claimed, BILLING_ADVISORY_REASON)).toMatchObject({ decision: "hold" });
   });
 });
+
+describe("a first letter with no earlier exchange", () => {
+  it.each([
+    ["AW: Mika?", "Können wir sprechen?"],
+    ["Fwd: New project", "Can we talk?"],
+    ["A thought", "Just following up on this."],
+    ["Quick note", "Are you still interested?"],
+    ["Before I go", "One last question about your plans."],
+    ["Nachfrage", "Besteht noch Interesse?"],
+    ["Zum Jahresende", "Letzte Frage zum Quartal."],
+    ["Black Friday sale", "Browse the collection."],
+    ["Weihnachten im Laden", "Unser Geschenk für Sie."],
+    ["Winter", "Heute 25 % günstiger."],
+  ])("uses %s only to support advice for strangers", (subject, snippet) => {
+    const input = {
+      fromAddress: "post@rowboats.example", subject, snippet,
+      screening: {
+        mailboxAddress: "reader@harbour.example", writtenToDomain: false, providerSpam: false,
+        headers: classifierHeaderFacts({}, false),
+      },
+    };
+    const signals = senderCheck(input);
+    if (subject.startsWith("Fwd:")) {
+      expect(signals.strangerReply).toBeUndefined();
+      expect(signals.coldOutreach).toBeUndefined();
+      expect(capSuggestion(spam, signals)).toMatchObject({ spam: false, spamHold: true, confidence: 0 });
+    } else {
+      expect(capSuggestion(spam, signals)).toMatchObject({ spam: true, confidence: SOFT_CEILING });
+    }
+    for (const tie of [{ previouslyRead: true }, { readFromDomain: true }, { writtenToDomain: true }]) {
+      expect(decision(capSuggestion(spam, senderCheck({ ...input, screening: { ...input.screening, ...tie } })))).toBe("hold");
+    }
+    for (const prefix of ["Invoice", "Quittung"]) {
+      expect(decision(capSuggestion(spam, senderCheck({ ...input, snippet: prefix + " " + snippet })))).toBe("hold");
+    }
+  });
+});

@@ -46,8 +46,8 @@ function rowFacts(sender: ScreenerSenderDTO, t: Text, model: ReturnType<typeof u
     : undefined;
   if (advice?.noAnswer === "model_unavailable" || advice?.noAnswer === "model_declined") {
     labels.push(t("suggest.couldNot"));
-  } else if (advice?.dest === "screener" && !advice.noAnswer) {
-    labels.push(t("aiHoldChip"));
+  } else if (advice?.dest === "screener" && !advice.noAnswer && refused(model.role)) {
+    labels.push(t(advice.modelSpam ? "aiSpamChip" : "aiHoldChip"));
   }
   let explanation: string | undefined;
   if (impersonation) {
@@ -111,7 +111,7 @@ export function SenderRow({
   const mailbox = sender.mailboxId ? mailboxWord(sender.mailboxId, "short") : null;
   const deliveredTo = mailbox ? t("place.deliveredTo", { label: mailbox }) : undefined;
   const newest = sender.held[sender.held.length - 1];
-  const routing = useScreenedRow(sender, newest?.id, contact, selection?.active);
+  const swipe = useScreenedRow(sender, selection?.active ? undefined : place?.choices, newest?.id, contact);
   const name = sender.from.name?.trim();
   const who = participantsOf(sender) ?? (name || sender.from.address);
   const subject = newest?.subject ?? "";
@@ -120,7 +120,7 @@ export function SenderRow({
   return (
     <MailRow
       focusOnOpen
-      {...routing}
+      swipe={swipe}
       messageId={newest?.id}
       {...pick}
       {...contact?.rowProps(sender.from, newest?.id ?? sender.id)}
@@ -288,19 +288,20 @@ export function Rows({
   const failed = waiting ? (view.failedRows ?? model.failedAtGate ?? []) : [];
   /* A right click opens that sender with its menu where the pointer is; only a sender this install may decide. */
   const [menuAt, setMenuAt] = useState<Point | RefObject<Element | null> | null>(null);
-  const deciding = waiting && !refused(model.role);
-  const menuFor = deciding
-    ? (id: string) => (at: Point) => {
-        setMenuAt(at);
-        view.select(id, "row");
-      }
-    : null;
-  const open = view.open === null || view.segment !== "waiting" ? null : viewSender(view.open);
+  const deciding = !refused(model.role) && (waiting || model.role.mode === "organizer");
+  const menuFor =
+    waiting && deciding
+      ? (id: string) => (at: Point) => {
+          setMenuAt(at);
+          view.select(id, "row");
+        }
+      : null;
+  const open = view.open === null ? null : viewSender(view.open);
   /*
    * The place at the row's end: the suggestion accepted in one press, another chosen from the row's menu. Where the
    * press would also send an unsubscribe request its accessible name says so, and it asks first.
    */
-  const placeOf = rowPlace(deciding, view, model, t, setMenuAt);
+  const placeOf = rowPlace(deciding, view, model, t, useText("screening"), setMenuAt);
   const renderRow = (row: ScreenerView["rows"][number], slot?: SenderSlot) => {
     const sender = viewSender(row);
     const id = viewRowId(row);
@@ -314,7 +315,7 @@ export function Rows({
         stop={view.openId === null ? id === viewRowId(view.rows[0]!) : view.openId === id}
         {...(waiting ? rowFacts(sender, t, model) : shelfFacts(row, view.segment, model, t))}
         decided={!waiting}
-        place={waiting ? placeOf(sender) : undefined}
+        place={placeOf(row)}
         leaving={waiting ? model.leavingOf?.(id) : undefined}
         slot={slot}
         onOpen={() => view.select(id)}
@@ -354,12 +355,7 @@ export function Rows({
         </>
       ) : null}
       {scroller && (view.rows.length > 0 || (waiting && view.decided.length > 0)) ? (
-        <ListTouch
-          scroller={scroller}
-          pull={NONE}
-          off={selection?.active || view.segment !== "screened"}
-          run={false}
-        >
+        <ListTouch scroller={scroller} pull={NONE} off={selection?.active || !deciding} run={false}>
           <SenderRowsWindow
             view={view}
             label={label ?? t("title")}

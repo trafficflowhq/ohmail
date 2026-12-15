@@ -189,8 +189,8 @@ describe("a waiting row", () => {
     const queued = sender("rowan", "Rowan Reed", { ai: { dest: "screener", confidence: 0, rationale: "" } });
     mountPlace(modelOf(asked, { waiting: [queued], waitingCount: 1 }));
 
-    const review = within(list()).getByRole("button", { name: "Review AI result" });
-    expect(review.textContent).toBe("Review AI result");
+    const review = within(list()).getByRole("button", { name: "AI: not sure" });
+    expect(review.textContent).toBe("AI: not sure");
     expect(column().queryByRole("button", { name: /^Apply/ })).toBeNull();
     fireEvent.click(review);
 
@@ -198,6 +198,20 @@ describe("a waiting row", () => {
     expect(asked.decided).toBeUndefined();
     fireEvent.click(screen.getByRole("menuitem", { name: "Receipts" }));
     expect(asked.decided).toEqual([{ id: "rowan", dest: "receipts", read: false, scope: "sender" }]);
+  });
+
+  it("names a Spam hold without offering to accept it or include it in Apply", () => {
+    const queued = sender("rowan", "Rowan Reed", {
+      ai: { dest: "screener", modelSpam: true, confidence: 0, rationale: "" },
+    });
+    mountPlace(modelOf(asked, { waiting: [queued], waitingCount: 1 }));
+    const review = within(list()).getByRole("button", { name: "AI says Spam. Please confirm." });
+    expect(review.textContent).toBe("AI: Spam? Confirm");
+    expect(review.getAttribute("aria-haspopup")).toBe("menu");
+    expect(column().queryByRole("button", { name: /^Apply/ })).toBeNull();
+    fireEvent.click(review);
+    expect(screen.getByRole("menu").textContent).toContain("AI says Spam. Please confirm.");
+    expect(asked.decided).toBeUndefined();
   });
 
   it("speaks for its newest letter, says how many it holds, and carries a claimed company's warning", () => {
@@ -254,7 +268,7 @@ describe("a waiting row", () => {
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3 }));
     const choose = within(list()).getAllByRole("button", { name: "Choose a place" });
     expect(choose).toHaveLength(3);
-    expect(choose[1]!.textContent).toBe("Choose");
+    expect(choose[1]!.textContent).toBe("No suggestion");
     fireEvent.click(choose[1]!);
     fireEvent.click(screen.getByRole("menuitem", { name: /Receipts/ }));
     expect(asked.decided).toEqual([{ id: "ben", dest: "receipts", read: false, scope: "sender" }]);

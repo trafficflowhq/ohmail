@@ -185,11 +185,12 @@ function newestFirst(rows: RuleDTO[]): RuleDTO[] {
   });
 }
 
-/** Choosing News or Receipts on a held letter also decides future letters from that sender. */
+/** Filing or correcting a held sender also decides future letters from that sender. */
 export function ruleForReleasedSender(
   rows: readonly RuleDTO[], address: string, destination: Folder, messageId: string,
 ) {
-  if (destination !== "ohmail/News" && destination !== "ohmail/Receipts") return null;
+  if (destination !== "ohmail/News" && destination !== "ohmail/Receipts"
+    && destination !== "ohmail/Screened" && destination !== "ohmail/Quarantine") return null;
   const match = senderKey(address);
   if (rows.some(r => r.enabled && r.kind === "sender" && ruleMatchKey(r.match) === match
     && !r.subjectContains?.trim() && !r.bodyContains?.trim() && r.destination === destination)) return null;
