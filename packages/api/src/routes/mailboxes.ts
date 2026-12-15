@@ -211,8 +211,11 @@ export const mailboxRoutes: Route[] = [
       const counts = projection === "1";
       const firstRead = firstReadWindowOf(projection);
       const context = serviceContext(deps, req);
-      const service = await mailbox(deps).serviceStatus(context);
-      const items = await mailbox(deps).list(context, { counts, firstRead });
+      const boxes = mailbox(deps);
+      const service = await boxes.serviceStatus(context);
+      // Only the periodic bare list can join. Manual refresh, wake and post-change reads stay fresh.
+      const poll = projection === null && req.headers.get("X-Ohmail-Roster-Poll") === "1";
+      const items = poll ? await boxes.poll(context) : await boxes.list(context, { counts, firstRead });
       return jsonResponse({ items, service });
     },
   },

@@ -204,7 +204,7 @@ describe("the unsubscribe coupling is disclosed BEFORE it runs", () => {
       senders.map((sender, index) => msg(String(index + 1), sender, "ohmail/Screener")),
       "1", { atScreener: true, letters: senders.map(() => ({ posture: "one_click", authVerdict: "pass" })) },
     );
-    await click(within(el).getByRole("button", { name: "Decision scope" }));
+    await click(within(el).getByRole("button", { name: "this sender · Decision scope" }));
     const page = within(document.body);
     await click(page.getByRole("menuitemradio", { name: /^Whole domain/i }));
     const actions = within(within(el).getByRole("toolbar", { name: messages.screener.place.panel }));

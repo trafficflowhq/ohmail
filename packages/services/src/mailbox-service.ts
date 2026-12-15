@@ -1,9 +1,10 @@
+import { retireFolderPreferences } from "@trafficflow/core/adapters/drizzle-repo";
 import type { FirstReadProjection, FirstReadWindow, MailboxDTO, MailboxFolderSummary } from "@ohmail/wire";
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { carryDialect, dialect } from "@trafficflow/db/dialect";
 import {
-  assertOrganizerRole, carryBinding, onServerPool, readFlightOf,
+  assertOrganizerRole, carryBinding, onServerPool, poolKeyOf, readFlightOf,
   mailboxes, mailboxCredentials, mailboxFolders, folderState, messages, accountSettings, messageFailures,
   isMailboxDisabledReason, isMailboxSyncBlockReason,
   isOrganizerRole, isOrganizerKind, isOrganizerState,
@@ -1253,7 +1254,39 @@ export class MailboxService {
     return this.deps.accessOf ? this.deps.accessOf(accountId, { fresh: true }) : null;
   }
 
+  private readonly polls = new WeakMap<object, Map<string, {
+    started: number;
+    read: ReturnType<MailboxService["list"]>;
+  }>>();
+
+  private pollKey(ctx: ServiceContext): string {
+    return JSON.stringify([ctx.accountId, ctx.userId, ctx.sessionId, ctx.storeGeneration]);
+  }
+
+  /** Each tab authenticates independently. Only the database work overlaps, never the session check. */
+  poll(ctx: ServiceContext): ReturnType<MailboxService["list"]> {
+    if (!ctx.sessionId || !ctx.accountId) return this.list(ctx);
+    const pool = poolKeyOf(ctx.db);
+    let pending = this.polls.get(pool);
+    if (!pending) {
+      pending = new Map();
+      this.polls.set(pool, pending);
+    }
+    const key = this.pollKey(ctx);
+    const started = ctx.now().getTime();
+    const current = pending.get(key);
+    // Only simultaneous ticks. A slow previous tick must not look like a fresh check.
+    if (current && started >= current.started && started - current.started < 1_000) return current.read;
+    const read = this.list(ctx).finally(() => {
+      if (pending.get(key)?.read === read) pending.delete(key);
+    });
+    pending.set(key, { started, read });
+    return read;
+  }
+
   async list(ctx: ServiceContext, opts: ListMailboxesOptions = {}): Promise<(MailboxDTO & FirstReadProjection)[]> {
+    // Wake, manual refresh and post-change reads supersede any pending poll for this session.
+    if (ctx.sessionId) this.polls.get(poolKeyOf(ctx.db))?.delete(this.pollKey(ctx));
     // List the account's mailboxes. The counts variant is OPT-IN, and the default path runs no
     // aggregate over `messages`: this route is POLLED — the shell reads it every 30 s in every open
     // tab, Settings every 10 s — and `messageCount` is an aggregate over the account's whole
@@ -2234,7 +2267,8 @@ export class MailboxService {
        * the two-sided argument and states why the account row is read FIRST: it is the head of
        * the global lock order, and a fence in the middle of a writer would be the deadlock pair.
        */
-      await fenceErasedAccount(bridgeTx(tx), dialect(ctx.db), ctx.accountId);
+      // Exclude the first settings insert during erasure even when there is no row to lock yet.
+      await fenceErasedAccount(bridgeTx(tx), dialect(ctx.db), ctx.accountId, opts.erase ? "update" : "share");
       /* The account's thread-structure lock, BEFORE the mailbox row and only when erasing.
        * `deleteAccount` takes it before `mailboxes` too, so both sweeps acquire in one order and
        * neither can be the other's deadlock partner; the disconnect path touches no message or
@@ -2247,6 +2281,7 @@ export class MailboxService {
       if (opts.erase) {
         await dialect(ctx.db).advisoryLock(tx, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, ctx.accountId);
       }
+      await lockAccountSettingsRow(tx, dialect(ctx.db), ctx.accountId);
       // The rule-key lock before the mailbox row, every rules writer's order: the belt is asked below.
       await lockAccountRuleKeys(bridgeTx(tx), ctx.accountId);
       await lockMailboxRow(tx as LedgerTx, dialect(ctx.db), ctx.accountId, id);
@@ -2341,6 +2376,11 @@ export class MailboxService {
         : undefined;
       if (erasing) {
         const erasingMailboxIds = [id, ...earlier.map((mailbox) => mailbox.id)];
+        const removed = await tx.select({ id: mailboxFolders.id }).from(mailboxFolders)
+          .where(inArray(mailboxFolders.mailboxId, erasingMailboxIds));
+        if (await retireFolderPreferences(tx, ctx.accountId, new Set(removed.map(f => f.id)))) {
+          changes.push({ accountId: ctx.accountId, entityType: "settings", entityId: ctx.accountId, op: "update", meta: null });
+        }
         for (const mailboxId of erasingMailboxIds) {
           const { stamp, changedDraftIds } = await prepareMailboxErasure(
             tx, { accountId: ctx.accountId, mailboxId, now, erasingMailboxIds }, changes,

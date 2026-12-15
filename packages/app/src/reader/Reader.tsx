@@ -46,7 +46,7 @@ import { useLetterKeys } from "./keys.js";
 import { Squares } from "./Squares.js";
 import { useWritingIfMounted } from "../write/above.js";
 import { useOpenMessageDraft } from "../write/open-message-draft.js";
-import { readSubjectDisplay } from "./subject-display.js";
+import { useEachSubject } from "./subject-display.js";
 import { useHeadTags } from "./Tags.js";
 import "./column.css";
 import { ActionLine } from "./ActionLine.js";
@@ -177,6 +177,7 @@ const Conversation = memo(function Conversation(props: ConversationProps) {
   const copies = useSentCopies(reply, messages);
   const calendarAction = useCalendarAction(opened, view.host.features.calendar !== NONE);
   const readerWindow = useReaderWindow(opened);
+  const eachSubject = useEachSubject(view.host.session.scope);
   if (!displayed && state === "gone") return <GoneLetter back={back} />;
   if (!displayed) return <Sheet kind="reading" label={text("reader")("pane")} back={back} />;
   const place = phone ? "top" : narrow ? "heading" : "column";
@@ -184,7 +185,6 @@ const Conversation = memo(function Conversation(props: ConversationProps) {
     <Squares messages={messages} walk={walk} place={place} column={scroller.current} enterOnGrowth />
   );
   const latest = newestFirst ? 0 : messages.length - 1;
-  const eachSubject = readSubjectDisplay(view.host.session.scope) === "each";
   const subject = baseSubject(shownSubject);
   const current = walk.here < 0 ? latest : walk.here;
   return (

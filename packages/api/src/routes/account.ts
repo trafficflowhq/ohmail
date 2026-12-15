@@ -1,7 +1,7 @@
 import {
   acceptAccountErasure, accountErasureNeedsBackground, deleteAccount, erasureOutcome, releaseAcceptedErasure, throttleKeysFor,
 } from "@trafficflow/services";
-import { manageAddonOf, planHintOf, storageEmptyingNow, storageFactsOf, type ReleaseOutcome, type Tx } from "@trafficflow/db";
+import { UNMETERED, monthlyAiUses, manageAddonOf, planHintOf, storageEmptyingNow, storageFactsOf, type ReleaseOutcome, type Tx } from "@trafficflow/db";
 /* Hosted-only, like `internal.ts`'s cloud imports: `accountRoutes` is mounted by `routes/index.ts`
    and deliberately NOT by the local door ("deleting the data directory IS the erasure"), so the
    cloud table the reopening reads never enters a standalone bundle. */
@@ -16,7 +16,7 @@ import { clearSessionCookies } from "../cookies.js";
 import { isDbBusy } from "../middleware.js";
 import { sessionEnded } from "../session-end.js";
 import { storageBlockOf } from "../storage-block.js";
-import { accessFor, cookieSurface, entitlementsPort, json, readBody } from "./shared.js";
+import { accessFor, cookieSurface, entitlementsOf, entitlementsPort, json, readBody } from "./shared.js";
 import type { ApiDeps } from "../deps.js";
 import type { Route } from "../router.js";
 
@@ -192,9 +192,10 @@ export const accountRoutes: Route[] = [
       const reading = entitlementsPort(deps) !== null
         ? await storageReadingOf(ctx.db as unknown as Tx, ctx.accountId).catch(() => null)
         : null;
+      const aiUsage = new URL(req.url).searchParams.get("aiUsage") === "1";
       let answered = true;
       const verdict = await accessFor(deps, ctx.accountId, {
-        fresh: true,
+        fresh: true, aiUsage,
         ...(reading !== null ? { storageNeed: reading.need } : {}),
         onFault: () => { answered = false; },
       });
@@ -224,6 +225,9 @@ export const accountRoutes: Route[] = [
           .then((limit) => (limit === null ? null : storageBlockOf(reading, verdict, limit, deps.now())))
           .catch(() => null)
         : null;
+      const uses = aiUsage && entitlementsOf(deps) === UNMETERED
+        ? await monthlyAiUses(ctx.db as unknown as Tx, ctx.accountId, deps.now()).catch(() => null)
+        : null;
       const trialStart = Date.parse(verdict.trial?.startedAt ?? "");
       const trialEnd = Date.parse(verdict.lifecycle?.trialEndsAt ?? "");
       const now = deps.now().getTime();
@@ -243,6 +247,8 @@ export const accountRoutes: Route[] = [
         // from the two above — an account may hold every mailbox it is entitled to and have AI
         // off, or the other way round.
         aiEnabled: verdict.limits.aiEnabled,
+        ...(uses ? { aiUsage: { metered: false, amounts: uses } } : {}),
+        ...(aiUsage && answered && verdict.aiUsage ? { aiUsage: verdict.aiUsage } : {}),
         ...(answered && verdict.aiCredits ? { aiCredits: {
           ...verdict.aiCredits,
           ...(verdict.prices ? { draftCost: verdict.prices.draft } : {}),

@@ -2,6 +2,11 @@
 
 The README keeps the short version. Download links point at the latest release.
 
+**Running a server?** Follow the [Docker guide](self-host/VPS.md) or the
+[Umbrel guide](self-host/UMBREL.md). The server stack lives in
+`deploy/selfhost`. The Compose file at the repository root runs test services.
+The steps below install the desktop app.
+
 ## Install
 
 **[Releases](https://github.com/trafficflowhq/ohmail/releases) has the

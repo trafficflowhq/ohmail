@@ -2516,6 +2516,39 @@ it("places the desktop Delete control in the shared event action panel", async (
   expect(within(card).queryByRole("button", { name: "Delete" })).toBeNull();
 });
 
+it.each(["Edit", "Delete"])(
+  "keeps the event zone for the last day in the %s series question",
+  async (action) => {
+    const at = Date.UTC(2026, 10, 15, 23, 30);
+    const until = new Date(Date.UTC(2026, 10, 18, 23, 30))
+      .toISOString()
+      .replace(/[-:]/g, "")
+      .replace(".000", "");
+    const record = meeting({
+      start: { kind: "zoned", value: ["20261116", "003000"].join("T"), zone: ZURICH },
+      end: { kind: "zoned", value: ["20261116", "013000"].join("T"), zone: ZURICH },
+      startsAt: new Date(at).toISOString(),
+      endsAt: new Date(at + 3_600_000).toISOString(),
+      repeat: { rules: [`FREQ=DAILY;UNTIL=${until}`], added: [], excluded: [] },
+    });
+    mountFrame(`#/cal/week/2026-11-16/e/firing@${at}`, eventWorld(record), NONE, { words: calmail });
+    const lastDay = await screen.findByText(/Daily, until .*19/);
+    const description = lastDay.textContent!;
+    fireEvent.click(screen.getByRole("button", { name: action }));
+    if (action === "Edit") {
+      const form = within(screen.getByRole("dialog", { name: "Edit event" }));
+      fireEvent.change(form.getByRole("textbox", { name: "Event title" }), {
+        target: { value: "New firing" },
+      });
+      fireEvent.click(form.getByRole("button", { name: "Save" }));
+    }
+    const prompt = within(
+      await screen.findByRole("dialog", { name: /^(Change New firing|Delete Kiln check)$/ }),
+    );
+    expect(prompt.getByText(description)).toBeTruthy();
+  },
+);
+
 it("names the series and its repeat in the Delete scope prompt", async () => {
   const at = Date.UTC(2026, 10, 17);
   const record = meeting({

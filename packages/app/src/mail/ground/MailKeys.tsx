@@ -26,6 +26,7 @@ import {
 import { editorHelp } from "../../write/format-help.js";
 import { useEnabledBinding, useKeyBindings, useKeyPress, type KeyBinding } from "@ohmail/app-logic/keys";
 import { listWalkHelp } from "@ohmail/app-logic/place-list";
+import { useAccountDisplay } from "../account-display.js";
 import { useOptionalTheme } from "@ohmail/ui/theme";
 import { useFrame, usePaletteOffers, useSignal } from "../../frame/index.js";
 import { canCycleMailLayout } from "../../frame/layout-plan.js";
@@ -87,6 +88,7 @@ export function MailKeys(): null {
   const lists = useText("ohbox");
   const reader = useText("reader");
   const writeWords = useText("write");
+  const preferences = useAccountDisplay();
   const theme = useOptionalTheme();
   const facts = useSignal(host.device.window);
   const inMail = productOf(route.place) === "mail";
@@ -97,7 +99,9 @@ export function MailKeys(): null {
     label: palette("cycleLayout"),
     icon: "move",
     chord: "w",
-    run: () => theme?.setLayout(theme.layout === "zero" ? "classic" : "zero"),
+    run: () => {
+      cycleMailLayout(preferences, theme);
+    },
   } as const;
   const { search, write } = host.features.places;
   const compose = {
@@ -186,4 +190,13 @@ export function MailKeys(): null {
   }
   useKeyBindings(inMail ? keys : keys.map((binding) => ({ ...binding, helpOnly: true })), "global");
   return null;
+}
+
+export function cycleMailLayout(
+  preferences: ReturnType<typeof useAccountDisplay>,
+  theme: ReturnType<typeof useOptionalTheme>,
+) {
+  const value = theme?.layout === "zero" ? "classic" : "zero";
+  preferences?.change({ member: "layout", value, action: "set", mode: "edit" });
+  theme?.setLayout(value);
 }

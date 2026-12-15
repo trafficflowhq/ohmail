@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { makeTestDb } from "@trafficflow/db/testing";
 import {
-  mailboxes, messages, folderState, drafts, kbEntries, auditLog,
+  monthlyAiUses, mailboxes, messages, folderState, drafts, kbEntries, auditLog,
   workflows, workflowRuns, changeLog, threads, type Tx,
 } from "@trafficflow/db";
 import { makeSonnetDrafter, WorkflowExecutor, type AnthropicLike, type WorkflowRunRow } from "@trafficflow/core";
@@ -250,6 +250,23 @@ describe("WorkflowExecutor — reversible steps apply + audit_log inverse", () =
     expect(audit!.inverse).toMatchObject({ tool: "add_kb_entry", kbEntryId: kb[0]!.id });
   });
 
+  it("does not count an uncommitted workflow draft", async () => {
+    const db = await makeTestDb();
+    const { accountId, mailboxId } = await seedAccount(db);
+    const messageId = await seedMessage(db, accountId, mailboxId, {});
+    const run = await seedWorkflowRun(db, accountId, [{ tool: "draft_reply", args: { messageId } }]);
+    const drafter = mockDrafter();
+    const draft = drafter.draft;
+    drafter.draft = async (...args) => {
+      const answer = await draft(...args);
+      await db.delete(messages).where(eq(messages.id, messageId));
+      return answer;
+    };
+    expect((await runner.runOne(deps(db, drafter), run)).status).toBe("failed");
+    expect(drafter.calls).toBe(1);
+    expect(await monthlyAiUses(db as unknown as Tx, accountId, new Date())).toEqual({});
+  });
+
   it("draft_reply calls the injected DraftPort + stores a draft (never sent) + emits a draft change", async () => {
     const db = await makeTestDb();
     const { accountId, mailboxId } = await seedAccount(db);
@@ -266,6 +283,7 @@ describe("WorkflowExecutor — reversible steps apply + audit_log inverse", () =
     expect(d).toHaveLength(1);
     expect(d[0]!.status).toBe("draft");          // STORED, never auto-sent
     expect(d[0]!.body).toBe("drafted body");
+    expect(await monthlyAiUses(db as unknown as Tx, accountId, new Date())).toEqual({ workflow: 1 });
     // BOTH HALVES. The send path only builds a `multipart/alternative` when the markup is
     // there, so a null here is a workflow-drafted reply that leaves as plain text while the
     // same reply written by hand leaves as both.
@@ -320,6 +338,7 @@ describe("WorkflowExecutor — per-step idempotency", () => {
     await db.update(workflowRuns).set({ stepCursor: 0, status: "running" }).where(eq(workflowRuns.id, run.id));
     const res2 = await runner.runOne(deps(db, drafter), { ...run, stepCursor: 0 });
     expect(res2.status).toBe("succeeded");
+    expect(await monthlyAiUses(db as unknown as Tx, accountId, new Date())).toEqual({ workflow: 1 });
 
     expect(await db.select().from(kbEntries).where(eq(kbEntries.accountId, accountId))).toHaveLength(1);
     expect(await db.select().from(drafts).where(eq(drafts.accountId, accountId))).toHaveLength(1);

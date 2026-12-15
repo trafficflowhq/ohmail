@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadLetterFrames } from "../../../test/support/letter-frame.js";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -905,7 +906,7 @@ describe("the pane is the consumer, not just the harness", () => {
  * The first two cases each hold one half alone; the third is the loop; the fourth the per-message proxy; the fifth the probe.
  */
 describe("a picture the desktop fetched is never fetched again", () => {
-  const PNG_1X1 =
+  const pictureBytes =
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   const ICONS = [1, 2, 3, 4, 5].map((n) => `https://${SENDER}/icon-${n}.png`);
   const canvas = (urls: string[]): string =>
@@ -922,7 +923,7 @@ describe("a picture the desktop fetched is never fetched again", () => {
   const fixtureFetcher = () =>
     vi.fn(async (_messageId: string, _url: string): Promise<string | null> => {
       await new Promise((r) => setTimeout(r, 0));
-      return PNG_1X1;
+      return pictureBytes;
     });
 
   async function render(node: React.ReactElement): Promise<void> {
@@ -965,7 +966,7 @@ describe("a picture the desktop fetched is never fetched again", () => {
     await act(async () => { chrome.current!.needRemote!("m1", [ICONS[0]!]); });
     await rounds(1);
     expect(chrome.current!.resolvedFor("m1").get(ICONS[0]!), "control: the picture never arrived")
-      .toBe(PNG_1X1);
+      .toBe(pictureBytes);
     await act(async () => { chrome.current!.needRemote!("m1", [ICONS[0]!]); });
     await rounds(1);
     expect(fetchImage, "a picture already held was fetched a second time").toHaveBeenCalledTimes(1);
@@ -976,12 +977,13 @@ describe("a picture the desktop fetched is never fetched again", () => {
   });
 
   it("the frame asks only for the pictures it does not hold", async () => {
+    loadLetterFrames();
     const asked: string[][] = [];
     const three = ICONS.slice(0, 3);
-    const body = (held: string[]) => h(MessageBody, {
+    const body = (held: string[], urls = three, allowed = true) => h(MessageBody, {
       owner: null,
-      text: "plain", html: canvas(three), remoteLoaded: true, imageProxy: null,
-      resolvedRemoteImages: new Map(held.map((u) => [u, PNG_1X1] as const)),
+      text: "plain", html: canvas(urls), remoteLoaded: allowed, imageProxy: null,
+      resolvedRemoteImages: new Map(held.map((u) => [u, pictureBytes] as const)),
       onRemoteImages: (urls: string[]) => { asked.push(urls); },
     });
     await render(body(three.slice(0, 2)));
@@ -992,9 +994,35 @@ describe("a picture the desktop fetched is never fetched again", () => {
     await render(body(three));
     await settle();
     expect(asked, "every picture is held, and the frame still asked").toEqual([]);
+    await unmount();
+
+    // Deliver one at a time, including a repeated logo. Only the missing picture is asked for.
+    asked.length = 0;
+    const repeated = [ICONS[0]!, ICONS[1]!, ICONS[0]!];
+    const draw = (held: string[], allowed = true) => render(body(held, repeated, allowed));
+    await draw([]);
+    const frame = host!.querySelector("iframe")!;
+    const doc = frame.contentDocument!;
+    expect(doc.images).toHaveLength(4);
+    const parse = vi.spyOn(DOMParser.prototype, "parseFromString");
+    const count = () => [...doc.images].filter(img => img.src === pictureBytes).length;
+    try {
+      await draw([ICONS[0]!, BEACON]);
+      expect(host!.querySelector("iframe") === frame).toBe(true);
+      expect(count()).toBe(2);
+      await draw([ICONS[0]!, ICONS[1]!, BEACON]);
+      expect(count()).toBe(3);
+      expect(asked).toEqual([[ICONS[0], ICONS[1]], [ICONS[1]]]);
+      expect(parse).not.toHaveBeenCalled();
+      await draw([ICONS[0]!], false);
+      expect(count()).toBe(0);
+    } finally {
+      parse.mockRestore();
+    }
   });
 
   it("five pictures are fetched five times, and the count stays there", async () => {
+    loadLetterFrames();
     const fetchImage = fixtureFetcher();
     await render(h(Harness, { messageId: "msg-1", html: canvas(ICONS), mode: "auto", fetchImage }));
     await rounds(10);
@@ -1004,7 +1032,7 @@ describe("a picture the desktop fetched is never fetched again", () => {
     expect({ atTen, atFifty }, "a picture already held was asked for again").toEqual({ atTen: 5, atFifty: 5 });
     expect(fetchImage.mock.calls.map(([, u]) => u).sort(), "the beacon was asked for")
       .toEqual([...ICONS].sort());
-    const shown = [...frameDoc(host!).querySelectorAll("img")].filter((i) => i.src === PNG_1X1);
+    const shown = [...host!.querySelector("iframe")!.contentDocument!.images].filter((i) => i.src === pictureBytes);
     expect(shown.length, "control: the fetched pictures never reached the frame").toBe(5);
   });
 
@@ -1133,7 +1161,7 @@ describe("a picture the desktop fetched is never fetched again", () => {
     seen.observe(host, {
       subtree: true, attributes: true, attributeFilter: ["style"], attributeOldValue: true,
     });
-    const held = () => new Map(ICONS.map((u) => [u, PNG_1X1] as const));
+    const held = () => new Map(ICONS.map((u) => [u, pictureBytes] as const));
     const body = () => h(MessageBody, {
       owner: null,
       text: "plain", html: canvas(ICONS), remoteLoaded: true, imageProxy: null,

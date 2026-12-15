@@ -187,6 +187,7 @@ describe("a list's own field", () => {
     expect(field().getAttribute("placeholder")).toBe("Search the Ohbox");
     expect(field().getAttribute("aria-keyshortcuts")).toBe("/");
     expect(field().getAttribute("enterkeyhint")).toBe("search");
+    expect(field().hasAttribute("aria-controls")).toBe(false);
     expect(document.activeElement).not.toBe(field());
   });
 
@@ -215,6 +216,7 @@ describe("a list's own field", () => {
     type("glaze");
     const line = screen.getByRole("button", { name: /Search all mail for “glaze”/ });
     expect(line.getAttribute("aria-keyshortcuts")).toBe("Enter");
+    expect(field().getAttribute("aria-controls")).toBe(line.id);
     expect(line.querySelector("kbd")?.textContent).toBe("↵");
   });
 

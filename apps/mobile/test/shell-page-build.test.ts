@@ -1265,16 +1265,16 @@ describe("the built page in a browser", () => {
   it("keeps device Calendar view choices when moving between Settings pages", async () => {
     const { page, close } = await drawn({ ...CONFIG, app: "ohcal", language: "en", place: "#/cal/calendars/calview" });
     try {
-      const opener = page.getByRole("button", { name: "Opens in", exact: true });
-      await opener.click({ timeout: 1400 });
+      const opener = (view: string) => page.getByRole("button", { name: `${view} · Opens in`, exact: true });
+      await opener("Agenda").click({ timeout: 1400 });
       await page.getByRole("menu").getByText("Month", { exact: true }).click();
-      await browserExpect(opener).toContainText("Month");
+      await browserExpect(opener("Month")).toContainText("Month");
       const weekends = page.getByRole("switch", { name: "Weekends", exact: true });
       await weekends.click();
       await browserExpect(weekends).toHaveAttribute("aria-checked", "false");
       await page.evaluate(() => { location.hash = "#/cal/calendars"; });
       await page.evaluate(() => { location.hash = "#/cal/calendars/calview"; });
-      await browserExpect(opener).toContainText("Month");
+      await browserExpect(opener("Month")).toContainText("Month");
       await browserExpect(weekends).toHaveAttribute("aria-checked", "false");
     } finally { await close(); }
   }, 120_000);

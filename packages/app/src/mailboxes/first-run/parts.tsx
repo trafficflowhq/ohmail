@@ -15,6 +15,7 @@ import type { Say } from "./words.js";
 
 /** What every step is handed: the run's model, the reader, and the host's answers it draws by. */
 export interface StepProps {
+  readonly refreshing: boolean;
   readonly run: FirstRun;
   readonly say: Say;
   readonly door: OnboardingDoor;

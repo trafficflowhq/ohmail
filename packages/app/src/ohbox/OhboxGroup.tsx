@@ -1,3 +1,4 @@
+import { useDisplayChoice } from "@ohmail/app-logic/consent";
 import { useWritingIfMounted } from "../write/above.js";
 import { useLandingRowKey } from "@ohmail/app-logic/writing/writing-of";
 /**
@@ -5,7 +6,7 @@ import { useLandingRowKey } from "@ohmail/app-logic/writing/writing-of";
  * says comes from the model (who waits, whether it is open, Done) and from the shell's words (names, times, tags).
  */
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { readThreadOrder } from "../reader/thread-order.js";
+import { useThreadOrder } from "../reader/thread-order.js";
 import { readMailboxChip } from "./mailbox-chip.js";
 import { Contact } from "../reader/contact/Screening.js";
 import type { EngineMessage } from "@ohmail/wire";
@@ -64,8 +65,8 @@ export function OhboxGroup({
   const frame = useContext(FrameContext)?.api;
   const host = frame?.host;
   const reader = host?.features.reader;
-  const newestFirst = readThreadOrder(host?.session.scope ?? null) === "top";
-  const mailboxChip = readMailboxChip(host?.session.scope ?? null);
+  const newestFirst = useThreadOrder(host?.session.scope ?? null)[0] === "top";
+  const mailboxChip = useDisplayChoice("mailboxChip", readMailboxChip(host?.session.scope ?? null))[0];
   const canScreen = Boolean(
     (reader && reader !== NONE && reader.Screening) || (host && host.features.places.screener !== NONE),
   );

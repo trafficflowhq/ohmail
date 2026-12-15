@@ -1,3 +1,4 @@
+import { webStarter } from "./web-starter.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PlaceId } from "../vocabulary/places.js";
 import { PEOPLE, type ConversationSpec, type Planted } from "../vocabulary/world.js";
@@ -9,16 +10,10 @@ import { runsOn } from "./standing/index.js";
  * where its guard says it exists. A bench is loaded only when it is named, so a run of the web loads no
  * window driver of another surface.
  */
-type Start = (setting: Setting, place: PlaceId, size: Size) => Promise<Bench>;
-
-const FLAVOUR_OF = { "W-m": "managed", "W-s": "selfhost", "W-d": "demo" } as const;
+type Start = (setting: Setting, place: PlaceId, size: Size, calendar?: boolean) => Promise<Bench>;
 
 export const BENCHES: Record<BenchId, Start> = {
-  async web(setting, place, size) {
-    const f = FLAVOUR_OF[setting as keyof typeof FLAVOUR_OF];
-    if (!f) throw new Error(`the web bench has no setting ${setting}`);
-    return (await import("./web.js")).startBench(f, place, { calendar: place === "calendar", composeSend: place === "compose" }, size);
-  },
+  web: webStarter<Size, Bench>(async (...args) => (await import("./web.js")).startBench(...args)),
   async stack(_setting, place, size) {
     return (await import("./stack.js")).startStack(place, size);
   },
@@ -28,7 +23,9 @@ export const BENCHES: Record<BenchId, Start> = {
 
 /** A bench named and not there fails the run; it never skips. */
 function missing(id: BenchId): Start {
-  return async () => { throw new Error(`TF_JOURNEYS names the ${id} bench, and this tree has no ${id} bench yet`); };
+  return async () => {
+    throw new Error(`TF_JOURNEYS names the ${id} bench, and this tree has no ${id} bench yet`);
+  };
 }
 
 let bench: Bench | null = null;
@@ -36,22 +33,27 @@ let bench: Bench | null = null;
 let runnable = 0;
 
 /** One place's journeys: skipped unless `TF_JOURNEYS` names a bench; with it, a missing build, browser or rig fails. */
-export function journeysOf(place: PlaceId, body: () => void): void {
+export function journeysOf(place: PlaceId, body: () => void, options?: { calendar: boolean }): void {
   // The guards read each file's GUARDS; they do not run its journeys a second time.
   if ((globalThis as { __journeysNamesOnly?: boolean }).__journeysNamesOnly) return;
   const named = benchOf();
   const size = sizeOf();
-  describe.skipIf(named === null)(`journeys · ${place}${named ? ` · ${named.setting}${size === "expanded" ? "" : ` · ${size}`}` : ""}`, () => {
-    const before = runnable;
-    body();
-    // A file whose journeys all stand outside this setting starts no bench: on the stack most files are such.
-    const mine = runnable - before;
-    beforeAll(async () => { if (mine > 0) bench = await BENCHES[named!.id](named!.setting, place, size); }, 900_000);
-    afterAll(async () => {
-      await bench?.stop();
-      bench = null;
-    });
-  });
+  describe.skipIf(named === null)(
+    `journeys · ${place}${named ? ` · ${named.setting}${size === "expanded" ? "" : ` · ${size}`}` : ""}`,
+    () => {
+      const before = runnable;
+      body();
+      // A file whose journeys all stand outside this setting starts no bench: on the stack most files are such.
+      const mine = runnable - before;
+      beforeAll(async () => {
+        if (mine > 0) bench = await BENCHES[named!.id](named!.setting, place, size, options?.calendar);
+      }, 900_000);
+      afterAll(async () => {
+        await bench?.stop();
+        bench = null;
+      });
+    },
+  );
 }
 
 /**

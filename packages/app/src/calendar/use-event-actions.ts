@@ -43,7 +43,7 @@ type Request = {
   scope: CalendarRemoveScope | null;
   scopes: readonly CalendarRemoveScope["kind"][];
   repeatRule: string | undefined;
-  repeatStart: string;
+  repeatStart: EditableEvent["record"]["start"];
   changedOccurrence: boolean;
   firstOccurrence: boolean;
   /** Another day of the series was moved across this one. */
@@ -87,7 +87,7 @@ function requestFor(
         ? deleteScopesAt(record, face.ref.occurrence)
         : ["occurrence", "following", "record"],
     repeatRule: record.repeat?.rules[0],
-    repeatStart: record.start.value,
+    repeatStart: record.start,
     changedOccurrence: exception !== null,
     firstOccurrence: Number(face.ref.occurrence) === Date.parse(record.startsAt),
     movedAcross: record.repeat !== null && movedAcross(port.events(), record.uid, face.ref.occurrence),

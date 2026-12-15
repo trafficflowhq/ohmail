@@ -1,5 +1,6 @@
 "use client";
 
+import { CalendarPreferences } from "../../calsettings/device.js";
 import { useContext, type ReactNode } from "react";
 import { useFrame } from "../../frame/index.js";
 import { NONE } from "../../host/index.js";
@@ -73,6 +74,7 @@ export function BrowserSettingsAbove({
 }
 
 export function BrowserNotificationsPane() {
+  const preferences = useContext(CalendarPreferences);
   const model = useContext(NotificationsContext);
   const { host } = useFrame();
   const door = host.device.notifications;
@@ -92,7 +94,7 @@ export function BrowserNotificationsPane() {
             set(key, value) {
               if (scope === null || isDemoOwned(scope) || door === NONE || door.liveNoticeScope?.() !== scope)
                 return;
-              writeCalendarNotice(key, value, scope);
+              saveCalendarNotice(preferences, scope)(key, value);
             },
           }
         }
@@ -112,4 +114,20 @@ export function BrowserSignaturesPane() {
     changeNote: (change) => <TravelledChangeLine note={standingNote(change)} t={t} />,
   });
   return model ? <SignaturesPane model={model} /> : null;
+}
+
+export function saveCalendarNotice(
+  preferences: React.ContextType<typeof CalendarPreferences>,
+  scope: string,
+): import("@ohmail/app-logic/notices/browser-channels").CalendarChoiceSetter {
+  return (key, value) => {
+    if (key !== "showTitles" && key !== "widgetTitles")
+      preferences?.change({
+        member: key === "summaryAt" ? "summaryMinute" : key,
+        value,
+        action: "set",
+        mode: "edit",
+      });
+    writeCalendarNotice(key, value, scope);
+  };
 }

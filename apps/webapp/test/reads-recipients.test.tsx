@@ -232,7 +232,7 @@ describe("a card with one recipient is the header it was", () => {
     mountRegisteredReads(three.slice(0, 2));
     expect(recipientButtons(toField())).toHaveLength(2);
     expect(registeredCard().queryByRole("button", { name: /^to .*other/ })).toBeNull();
-    const details = registeredCard().getByRole("button", { name: "Show the exact date and where this message sits" });
+    const details = registeredCard().getByRole("button", { name: "details · Show the exact date and where this message sits" });
     expect(details.textContent).not.toContain("other");
     expect(details.textContent).toContain("details");
   });
@@ -433,8 +433,8 @@ describe("the fold control never announces the opposite of what it does", () => 
   it("the German face says it in German", async () => {
     const card = await mountRecipientLetter(message(three), { locale: "de", expand: false });
     await click(card.getByRole("button", { name: /und 1 weitere/ }));
-    const details = card.getByRole("button", { name: "Weitere Angaben ausblenden" });
-    expect(details.getAttribute("aria-label")).toBe("Weitere Angaben ausblenden");
+    const details = card.getByRole("button", { name: "Details · Weitere Angaben ausblenden" });
+    expect(details.getAttribute("aria-label")).toBe("Details · Weitere Angaben ausblenden");
   });
 });
 
@@ -500,20 +500,20 @@ describe("a second press on the chip closes it, under the real event sequence", 
 describe("the disclosure names only what it will actually reveal", () => {
   it("both present: the wording is unchanged", async () => {
     const card = await mountRecipientLetter(message(three));
-    const details = card.getByRole("button", { name: "Show the exact date and where this message sits" });
-    expect(details.getAttribute("aria-label")).toBe("Show the exact date and where this message sits");
+    const details = card.getByRole("button", { name: "details · Show the exact date and where this message sits" });
+    expect(details.getAttribute("aria-label")).toBe("details · Show the exact date and where this message sits");
   });
 
   it("no folder: it stops claiming a folder", async () => {
     const card = await mountRecipientLetter(without(message(three), { folder: true }));
-    const details = card.getByRole("button", { name: "Show the exact date" });
-    expect(details.getAttribute("aria-label")).toBe("Show the exact date");
+    const details = card.getByRole("button", { name: "details · Show the exact date" });
+    expect(details.getAttribute("aria-label")).toBe("details · Show the exact date");
   });
 
   it("no date: it stops claiming a date", async () => {
     const card = await mountRecipientLetter(without(message(three), { date: true }));
-    const details = card.getByRole("button", { name: "Show where this message sits" });
-    expect(details.getAttribute("aria-label")).toBe("Show where this message sits");
+    const details = card.getByRole("button", { name: "details · Show where this message sits" });
+    expect(details.getAttribute("aria-label")).toBe("details · Show where this message sits");
   });
 
   const ariaOf = (): string => fold()!.getAttribute("aria-label")!;
@@ -543,8 +543,8 @@ describe("the disclosure names only what it will actually reveal", () => {
 
   it("the German face makes the same distinctions", async () => {
     const card = await mountRecipientLetter(without(message(three), { folder: true }), { locale: "de" });
-    const details = card.getByRole("button", { name: "Das genaue Datum anzeigen" });
-    expect(details.getAttribute("aria-label")).toBe("Das genaue Datum anzeigen");
+    const details = card.getByRole("button", { name: "Details · Das genaue Datum anzeigen" });
+    expect(details.getAttribute("aria-label")).toBe("Details · Das genaue Datum anzeigen");
   });
 });
 

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { HANDLE_TABLE } from "./handle-table.js";
 import { makePooledDb } from "./client.js";
 import type { schema } from "./schema.js";
 import {
@@ -215,13 +216,11 @@ const handles = new Map<string, Promise<AdminDb>>();
  * wrong gets a rejected promise and a 503. "Absent config selects the dangerous branch" is this
  * repository's recurring failure shape, and the dangerous branch here is the runtime handle.
  */
-export function adminDbFor(url: string): () => Promise<AdminDb> {
-  return () => {
+export function adminDbFor(url: string) {
+  const open = (): Promise<AdminDb> => {
     const held = handles.get(url);
     if (held) return held;
     const pending = (async (): Promise<AdminDb> => {
-      // The staff cell of the handle's table: one connection, because `routes/admin.ts` serializes
-      // every staff read per instance and its deadlock note is written against a one-connection pool.
       const db = makePooledDb(url, { role: "staff" });
       await assertContentBlind(db);
       return db as AdminDb;
@@ -232,6 +231,7 @@ export function adminDbFor(url: string): () => Promise<AdminDb> {
     });
     return pending;
   };
+  return Object.assign(open, { readConcurrency: HANDLE_TABLE.staff.pooler.max });
 }
 
 /** Test seam: forget every probed handle so a test can point the same URL at another role. */

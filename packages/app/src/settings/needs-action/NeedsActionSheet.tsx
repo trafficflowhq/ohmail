@@ -1,3 +1,4 @@
+import { AI_NAMESPACE } from "../ai/namespace.js";
 import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   actionSettingsPresses,
@@ -14,7 +15,8 @@ import { useSyncedActionSettings } from "../../action/wire.js";
 import { FrameContext } from "../../frame/commands.js";
 import { usePressWhereOn } from "../../frame/room.js";
 import { usePlaceLabel } from "../../place-list/own.js";
-import { useLocale, useText } from "../../text/index.js";
+import { dayStamp } from "@ohmail/app-logic/text/format";
+import { useLocale, useText, useTimeZone } from "../../text/index.js";
 import type { ScreenerNeedsAction } from "../screener/model.js";
 import { SCREENER_NAMESPACE } from "../screener/namespace.js";
 import "../screener/learning-controls.css";
@@ -31,7 +33,18 @@ import "./needs-action.css";
  * and where, and its Undo turns the switch back on with every letter. An exclusion by hand sends that sender's
  * letters back the same way.
  */
-export function NeedsActionSheet({ needsAction }: { readonly needsAction: ScreenerNeedsAction }) {
+export function NeedsActionSheet({
+  needsAction,
+  usage,
+}: {
+  readonly needsAction: ScreenerNeedsAction;
+  usage?: import("@ohmail/wire").MonthlyAiUsage;
+}) {
+  const ai = useText(AI_NAMESPACE);
+  const locale = useLocale();
+  const zone = useTimeZone();
+  const amounts = usage?.amounts;
+  const count = (amounts?.action ?? 0) + (amounts?.actionStreams ?? 0) + (amounts?.actionScreened ?? 0);
   const t = useText(SCREENER_NAMESPACE);
   const descriptionId = useId();
   const screenedNoteId = useId();
@@ -92,7 +105,7 @@ export function NeedsActionSheet({ needsAction }: { readonly needsAction: Screen
                       : "needsAction.description",
               )}
             </SettingNote>
-            {unavailable === "disabled" && needsAction.openAiSettings ? (
+            {!usage && unavailable === "disabled" && needsAction.openAiSettings ? (
               <SettingActs>
                 <Button kind="quiet" size="s" onPress={needsAction.openAiSettings}>
                   {t("needsAction.openAiSettings")}
@@ -113,6 +126,15 @@ export function NeedsActionSheet({ needsAction }: { readonly needsAction: Screen
                 <SettingNote id={screenedNoteId}>{t("needsAction.screenedNote")}</SettingNote>
                 {needsAction.metered ? <SettingNote>{t("needsAction.price")}</SettingNote> : null}
               </>
+            ) : null}
+            {usage && needsAction.openAiSettings ? (
+              <SettingActs>
+                <Button wrap kind="quiet" size="s" onPress={needsAction.openAiSettings}>
+                  {usage.metered && usage.since
+                    ? ai("actionSince", { count, date: dayStamp(usage.since, locale, zone) })
+                    : ai(usage.metered ? "actionSpent" : "actionCalls", { count })}
+                </Button>
+              </SettingActs>
             ) : null}
           </>
         ) : null}

@@ -158,6 +158,99 @@ describe("the question's size", () => {
   });
 });
 
+describe("evidence for Action", () => {
+  const sender = "billing" + "@" + "example.invalid";
+  const notice = {
+    fromAddress: sender,
+    fromName: "Billing",
+    subject: "Payment failed",
+    text: "Pay the outstanding amount by Friday or service stops.",
+    headersDigest: "list-id,list-unsubscribe",
+  };
+
+  it("keeps sender checks ahead of any model judgment", () => {
+    const facts = letter({ fromAddress: sender });
+    expect(needsActionGate({ ...facts, authVerdict: "fail" }, none)).toBe("not_authenticated");
+    expect(needsActionGate(facts, new Set([sender]))).toBe("excluded");
+    expect(needsActionGate(facts, none)).toBeNull();
+  });
+
+  it("uses list labels as context and keeps the actual obligation in the question", async () => {
+    const ask = vi
+      .fn<NonNullable<ClassifierPort["rewriteScreener"]>>()
+      .mockResolvedValue({ needsAction: true, reason: "Pay to keep service running", deadline: "" });
+    const answer = await askNeedsAction(ask, notice, { beforeDispatch: async () => {} });
+    expect(answer.needsAction).toBe(true);
+    const { input, system } = ask.mock.calls[0]![0];
+    expect(input).toMatchObject({ headersDigest: notice.headersDigest, snippet: notice.text });
+    expect(system).toContain("Authentication confirms the sender");
+    expect(system).toContain("list-id, list-unsubscribe");
+    expect(system).toContain("never veto a personal obligation");
+    expect(system).toContain("deadline or amount");
+    expect(system).toContain("Do not invent");
+  });
+
+  it("contrasts required fixes with routine notices even when both sound urgent", async () => {
+    const ask = vi
+      .fn<NonNullable<ClassifierPort["rewriteScreener"]>>()
+      .mockResolvedValue({ needsAction: false, reason: "", deadline: "" });
+    await askNeedsAction(
+      ask,
+      { ...notice, subject: "Renew today", text: "Keep your discount." },
+      {
+        beforeDispatch: async () => {},
+      },
+    );
+    const { system } = ask.mock.calls[0]![0];
+    const routine = system.indexOf("Answer no for");
+    expect(routine).toBeGreaterThan(0);
+    expect(system.slice(0, routine)).toMatch(/^Yes: .*subscription.*declined/im);
+    expect(system.slice(routine)).toMatch(/^No: .*renew.*automatically/im);
+    const examples = system.split("\n").filter((line) => /^(Yes|No): /.test(line));
+    expect(examples).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^No: .*sign-in.*password/),
+        expect.stringMatching(/^No: .*plugin.*member/),
+        expect.stringMatching(/^No: .*Renew.*Friday/),
+        expect.stringMatching(/^Yes: .*subscription.*declined/i),
+        expect.stringMatching(/^No: .*top-up/),
+        expect.stringMatching(/^Yes: .*card.*expired/),
+        expect.stringMatching(/^Yes: .*project.*overdue balance/),
+        expect.stringMatching(/^Yes: .*declined/),
+        expect.stringMatching(/^Yes: .*suspended.*unpaid/),
+        expect.stringMatching(/^Yes: .*Friday.*stop/),
+      ]),
+    );
+  });
+
+  it.each([
+    ["Yes", "Our debit for your annual plan failed.", /subscription.*declined/i],
+    ["Yes", "The card for your active plan expires soon.", /card.*expir/i],
+    ["Yes", "Your connection will be cut off for arrears.", /suspension.*non-payment/i],
+    ["Yes", "Your project is offline because its billing card expired.", /card.*expired/i],
+    ["Yes", "File your return tomorrow to avoid a fine.", /tax.*penalty/i],
+    ["Yes", "Sign by Tuesday or lose the reservation.", /sign.*contract/i],
+    ["Yes", "Duties must be paid before delivery.", /customs.*parcel/i],
+    ["Yes", "Verify your identity to regain access.", /account.*locked/i],
+    ["No", "Your plan renews automatically tomorrow.", /renew.*automatically/i],
+    ["No", "We received your payment.", /receipt|already paid/i],
+    ["No", "Ignore this reset link if you did not ask for it.", /password reset/i],
+    ["No", "Last chance for a lower price.", /marketing urgency/i],
+  ] as const)("sends a %s rule for %s", async (decision, text, kind) => {
+    const ask = vi
+      .fn<NonNullable<ClassifierPort["rewriteScreener"]>>()
+      .mockResolvedValue({ needsAction: false, reason: "", deadline: "" });
+    const message = { ...notice, subject: "Notice", text };
+    await askNeedsAction(ask, message, { beforeDispatch: async () => {} });
+    expect(ask).toHaveBeenCalledTimes(1);
+    const { input, system } = ask.mock.calls[0]![0];
+    expect(input).toEqual(needsActionPayload(message));
+    const rules = system.split("\n").filter((line) => kind.test(line));
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) expect(rule).toMatch(new RegExp(`^${decision}: `));
+  });
+});
+
 describe("the answer", () => {
   it("lifts only a clear yes with a reason, and keeps a real day as the deadline", () => {
     expect(coerceNeedsAction({ needsAction: true, reason: "Card declined, update it or the plan stops", deadline: "2026-12-20" }))

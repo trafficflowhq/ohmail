@@ -127,7 +127,7 @@ const at = (head: Element, part: "notice" | "menu" | "stamp"): number =>
         : el.querySelector("time") !== null);
 /** The "details" press under the recipients. */
 const detailsOf = (id: string): HTMLButtonElement | null =>
-  within(headOf(id)!).queryByRole("button", { name: READER_EN.message.detailsAriaDate }) as HTMLButtonElement | null;
+  within(headOf(id)!).queryByRole("button", { name: `${READER_EN.message.details} · ${READER_EN.message.detailsAriaDate}` }) as HTMLButtonElement | null;
 
 /* ── 1. the census ────────────────────────────────────────────────────────────────────────── */
 

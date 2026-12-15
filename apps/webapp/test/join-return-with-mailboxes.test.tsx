@@ -228,3 +228,109 @@ describe("a signed-in account resuming setup", () => {
     expect(c.querySelector("#join-code")).not.toBeNull();
   });
 });
+
+describe("the language of a signed-in join", () => {
+  async function openJoin(locale: string | null, checkout = false, hold?: Promise<void>, unpaid = false) {
+    const { JoinRoute } = await import("../app/(product)/join/JoinRoute.js");
+    const { LocaleShell } = await import("../app/(product)/LocaleShell.js");
+    const { OWNER_COOKIE } = await import("@ohmail/app-logic/storage/owner-cookie");
+    const setAccount = (id: string) => {
+      document.cookie = `${OWNER_COOKIE}=${id}; Path=/`;
+    };
+    const { markSessionAlive } = await import("@ohmail/app-logic/session/session-truth");
+    markSessionAlive();
+    const read = globalThis.fetch;
+    const owners: Array<string | null> = [];
+    const languages: string[] = [];
+    globalThis.fetch = async (input, init) => {
+      if (String(input).endsWith("/auth/session")) setAccount(enrolled.user.accountId);
+      if (unpaid && String(input).endsWith("/account/access")) return json({ metered: true, canAddMailbox: false, mailboxes: 0 });
+      if (String(input).endsWith("/account/manage-link")) {
+        languages.push(JSON.parse(String(init?.body)).lang);
+        return json({ url: "/manage" });
+      }
+      if (!String(input).endsWith("/consent")) return read(input, init);
+      owners.push(new Headers(init?.headers).get("X-Ohmail-Expected-Account"));
+      await hold;
+      return json({ locale });
+    };
+    mailboxItems = [];
+    paidFromStart = !checkout;
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(h(LocaleShell, {
+        initialLocale: "en", initialMessages: messages,
+        children: h(JoinRoute, { initialCode: "", signedIn: true, ...(checkout ? { billingReturn: "success" as const } : {}) }),
+      }));
+    });
+    const settle = async () => {
+      await vi.waitFor(async () => {
+        await act(async () => { await new Promise((done) => setTimeout(done, 10)); });
+        expect(host?.querySelector("h1")).toBeTruthy();
+      });
+    };
+    await settle();
+    return { owners, setAccount, settle, languages };
+  }
+
+  afterEach(async () => {
+    const { OWNER_COOKIE } = await import("@ohmail/app-logic/storage/owner-cookie");
+    for (const name of [OWNER_COOKIE, "ohmail.locale"]) document.cookie = `${name}=; Path=/; Max-Age=0`;
+    document.documentElement.lang = "en";
+    localStorage.clear();
+  });
+
+  it.each([false, true])("uses German on reload and after checkout (return %s)", async (checkout) => {
+    const { owners } = await openJoin("de", checkout);
+    await vi.waitFor(() => expect(document.documentElement.lang).toBe("de"));
+    expect(owners).toEqual([enrolled.user.accountId]);
+    const english = [...host!.querySelectorAll("button")].find((button) => button.textContent === "EN");
+    expect(english).toBeTruthy();
+    await act(async () => { english!.click(); });
+    expect(document.documentElement.lang).toBe("en");
+  });
+
+  it("opens the plan in the adopted language and follows a switch", async () => {
+    const { languages } = await openJoin("de", false, undefined, true);
+    await vi.waitFor(() => expect(document.documentElement.lang).toBe("de"));
+    expect(languages.at(-1)).toBe("de");
+    const english = [...host!.querySelectorAll("button")].find((button) => button.textContent === "EN");
+    await act(async () => { english!.click(); });
+    expect(languages.at(-1)).toBe("en");
+  });
+
+  it("keeps a manual switch ahead of a delayed account read", async () => {
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    const { settle } = await openJoin("en", false, hold);
+    const german = [...host!.querySelectorAll("button")].find((button) => button.textContent === "DE");
+    await act(async () => { german!.click(); });
+    await act(async () => { release(); });
+    await settle();
+    expect(document.documentElement.lang).toBe("de");
+  });
+
+  it("can apply the account language without local storage", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("private"); });
+    await openJoin("de", true);
+    await vi.waitFor(() => expect(document.documentElement.lang).toBe("de"));
+  });
+
+  it.each([null, "unknown", "en"])("keeps English for %s", async (locale) => {
+    await openJoin(locale);
+    expect(document.documentElement.lang).toBe("en");
+  });
+
+  it.each(["", "another"])("ignores an answer after the session changes to '%s'", async (next) => {
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    const { setAccount, settle, owners } = await openJoin("de", false, hold);
+    setAccount(next);
+    await act(async () => { release(); });
+    await settle();
+    expect(owners).toEqual([enrolled.user.accountId]);
+    expect(document.documentElement.lang).toBe("en");
+  });
+});

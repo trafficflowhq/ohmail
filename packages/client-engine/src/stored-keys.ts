@@ -133,6 +133,12 @@ export const STORED_KEYS = [
     words: false, erased: "never", mark: "kept",
   },
   {
+    key: "ohmail.boot.pendingPreferences.", family: true, store: "localStorage", owner: "web",
+    at: ["packages/app-logic/src/storage/persisted-ui.ts"],
+    holds: "pending account display choices and their retry identities",
+    words: false, erased: "sign-out", mark: "kept",
+  },
+  {
     key: "ohmail.ui.reader.subject:", family: true, store: "localStorage", owner: "web",
     at: ["packages/app-logic/src/storage/persisted-ui.ts"],
     holds: "whether each letter shows its own subject in this account's conversation reader",

@@ -1,3 +1,4 @@
+import { useSettingsStamp } from "@ohmail/app-logic/consent";
 import { useEffect, useRef, useState } from "react";
 import { useText } from "../../text/index.js";
 import { AI_START, aiStep, type AiDoor, type AiModel } from "./model.js";
@@ -34,6 +35,23 @@ export function useAiDoor(door: AiDoor | null): {
     return () => current.abort();
   }, [door, text]);
 
+  const stamp = useSettingsStamp();
+  const previous = useRef(stamp);
+  useEffect(() => {
+    if (!door || previous.current === stamp) return;
+    previous.current = stamp;
+    let live = true;
+    void door.read().then(
+      (enabled) => {
+        if (live && !pending.current && typeof enabled === "boolean")
+          setState((s) => aiStep(s, { kind: "read", enabled }));
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [door, stamp]);
   const save = async (next: boolean | null, write?: () => Promise<void>) => {
     const current = life.current;
     if (!door || !current || current.signal.aborted || pending.current === current || state.enabled === null)

@@ -280,7 +280,7 @@ it.each([false, true])("returns to the phone Ohbox from Calendar with reload=%s"
     const before = await position(list, ohboxRows);
     expect(before.top).toBe(416);
     expect(before.id).not.toBeNull();
-    await place(page, 390, "Calendar");
+    await place(page, 390, "ohcal · Calendar");
     await expect.poll(() => hash(page)).toBe("#/cal/agenda");
     if (reload) await page.reload();
     await page.getByRole("button", { name: "Mail", exact: true }).click();

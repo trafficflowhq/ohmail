@@ -257,7 +257,7 @@ async function reserveStaffPassword(deps: ApiDeps, req: Request, email: string, 
  * authorised set — was rejected: it puts a not-quite-session in the table every authorised path
  * queries, surviving exactly as long as every path remembers the filter. An enrolment token is
  * not a session and has no row: an HMAC over the staff id, enrollment generation and expiry, signed with the
- * deployment's admin secret, authorising exactly two routes. Nothing that reads `staff_sessions`
+ * deployment's enrolment subkey, authorising exactly two routes. Nothing that reads `staff_sessions`
  * can be tricked into treating one as a login, because there is no row to find.
  */
 type BootstrapAuthority = { staffId: string; generation: string; expiresAt: number };
@@ -514,8 +514,7 @@ async function recordSignOut(deps: ApiDeps, event: StaffEventInput): Promise<voi
 /* ── the routes ────────────────────────────────────────────────────────────────────────── */
 
 /**
- * The wrapper: the shared secret, the JSON body, and `no-store`, applied identically to all
- * four — the same shape `adminRoute` gives the reads, for the same reason.
+ * Recovery requires its own credential. Every other action uses the staff proxy credential.
  *
  * There is deliberately NO injectable session verifier with a permissive default. A wrapper
  * whose auth can be defaulted away by a test harness is this codebase's named failure shape;
@@ -526,7 +525,10 @@ function staffRoute(name: string, run: (body: Record<string, unknown>, deps: Api
     const cfg = deps.admin;
     const log = deps.logger?.child({ route: `/admin/staff/${name}` });
     if (!cfg || cfg.secret.trim().length === 0) return json(404, { error: { code: "not_found" } });
-    if (!presentsSecret(req, cfg.secret)) {
+    const recovery = cfg.resetSecret;
+    const presented = presentsSecret(req, run === totpReset ? recovery ?? "" : cfg.secret);
+    const ready = recovery && recovery.length >= 24 && recovery !== cfg.secret;
+    if (!presented || (run === totpReset && !ready)) {
       log?.warn("admin_staff_unauthorized", {});
       return json(401, { error: { code: "unauthorized" } });
     }
@@ -568,7 +570,7 @@ async function signIn(
   const email = normalizeEmail(body.email);
   const password = str(body.password);
   const code = str(body.code).replace(/\s+/g, "");
-  const secret = deps.admin!.secret;
+  const secret = deps.keyProvider.deriveSubkey("ohmail-staff-enrollment").toString("hex");
 
   // Both keys, RESERVED before any work: an attacker who can rotate one must not get a fresh
   // budget by doing so, and — see {@link throttleReserve} — a reservation is what makes the
@@ -680,7 +682,7 @@ const enrollmentRefused = { status: 401, body: { error: { code: "unauthorized" }
 async function authorizeEnrollment(
   body: Record<string, unknown>, deps: ApiDeps, req: Request, now: Date,
 ): Promise<{ authorized: EnrollmentAuthority } | { status: number; body: unknown }> {
-  const secret = deps.admin!.secret;
+  const secret = deps.keyProvider.deriveSubkey("ohmail-staff-enrollment").toString("hex");
   const fromToken = await readEnrollToken(secret, str(body.enrollToken) || undefined, now);
   if (fromToken) return { authorized: fromToken };
 
@@ -942,7 +944,7 @@ const MIN_RESET_FIELD = 8;
  * console button: a "disable 2FA" control would be a second door into the staff surface.
  *
  * Somebody whose authenticator is gone and whose session has expired cannot enrol a new one, and
- * the only way back used to be a database console. Its authority is the deployment's shared admin
+ * the only way back used to be a database console. Its authority is the deployment's separate recovery
  * secret and it grants no access: the account returns to "not enrolled", so signing in still
  * costs the password and then a fresh enrolment. Live sessions are revoked in the same breath and
  * every run leaves a `staff_audit_log` row. The deployment's staff TOTP reset script is the
@@ -1238,8 +1240,7 @@ async function changeRole(
 /**
  * Every one is `public + anonymous + raw`, exactly as the reads are, and for the same
  * reason: `ANONYMOUS_PIPELINE` resolves no customer session, so there is no `users` row whose
- * state could be confused with a staff one. The authority is the shared secret plus, inside the
- * handler, `staff_users`.
+ * state could be confused with a staff one. Recovery uses a separate operator credential.
  *
  * NONE of them carries `staffStepUp`, and that is the point: this group IS the second factor.
  * `admin-step-up-census.test.ts` classifies every `/admin/*` route as identity, read or write and

@@ -1,3 +1,4 @@
+import { readUiPreferences, type UiPreferences } from "@trafficflow/core/ui-preferences";
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { HISTORIC_LETTER_MAX_RECIPIENTS, OUT_OF_OFFICE, SEED_SCAN_LIMIT, hasMachineSentHeaders, isRobotAddress } from "@trafficflow/core/seed-filters";
 import { SCREENER_ACKNOWLEDGEMENTS, type ScreenerAcknowledgement } from "@trafficflow/core/screener-acknowledgements";
@@ -677,6 +678,12 @@ export async function confirmSeed(
 }
 
 /** Whether this account has been through the seed review, and the window it uses. */
+function subjectProjection(row: Awaited<ReturnType<typeof readAccountSettings>>) {
+  const doc = readUiPreferences(row?.uiPreferences);
+  if (row?.subjectHeadingAt && row.subjectHeading)
+    doc.entries.subjectHeading = { value: row.subjectHeading, stamp: row.subjectHeadingAt.getTime() };
+  return doc;
+}
 export async function consentSettings(
   ctx: ServiceContext,
 ): Promise<{
@@ -699,6 +706,7 @@ export async function consentSettings(
    * mail 0210 — where a conversation's subject stands in the reader, as the person stated it, or
    * `null` for "nothing stated", which every client shows as the subject once at the head.
    */
+  uiPreferences: UiPreferences;
   subjectHeading: SubjectHeading | null;
   /**
    * mail 0110 — the wall clock this account's resurfaced mail comes back at, `'HH:MM'` in the
@@ -734,6 +742,7 @@ export async function consentSettings(
   // An absent row is every account that has never changed anything. Defaults, not an error.
   return {
     // The row's word only as one of its pair and beside its instant: anything else is nothing stated.
+    uiPreferences: subjectProjection(row),
     subjectHeading: subjectHeadingOf(row?.subjectHeading, row?.subjectHeadingAt),
     seedConfirmedAt: row?.seedConfirmedAt ? row.seedConfirmedAt.toISOString() : null,
     dormancyDays: row?.dormancyDays ?? null,
@@ -754,25 +763,19 @@ export async function consentSettings(
     // is a server that read the row and found no opt-out. The unsafe case is a client that could
     // not ask at all, and the defaulting for it lives on the client (`consent-state.ts`), where
     // the difference between "no opt-out" and "no answer" is actually visible.
-    blockRemoteImagesAt: row?.blockRemoteImagesAt
-      ? row.blockRemoteImagesAt.toISOString()
-      : null,
+    blockRemoteImagesAt: row?.blockRemoteImagesAt ? row.blockRemoteImagesAt.toISOString() : null,
     // NULL and an absent row both mean "tracking pixels are blocked" — the product default, and
     // the PROTECTIVE posture, which is the opposite sign from the column directly above. The
     // client collapses a failed read into the same answer (`consent-state.ts`), so here there is
     // no unknown to resolve and nothing to defend: a server that read the row and found no opt-out
     // says blocked, and so does one whose reader could not ask.
-    loadTrackingPixelsAt: row?.loadTrackingPixelsAt
-      ? row.loadTrackingPixelsAt.toISOString()
-      : null,
+    loadTrackingPixelsAt: row?.loadTrackingPixelsAt ? row.loadTrackingPixelsAt.toISOString() : null,
     // NULL and an absent row both mean "a screen-out still unsubscribes" — the product default,
     // and the same direction as `blockRemoteImagesAt` above rather than as the two flags before
     // it. What the CLIENT does with an unknown differs from that neighbour (see
     // `consent-state.ts`), but nothing about that reaches here: this is a server that read the
     // row, so it has no unknown to resolve.
-    blockAutoUnsubscribeAt: row?.blockAutoUnsubscribeAt
-      ? row.blockAutoUnsubscribeAt.toISOString()
-      : null,
+    blockAutoUnsubscribeAt: row?.blockAutoUnsubscribeAt ? row.blockAutoUnsubscribeAt.toISOString() : null,
     // NULL is OFF, and so is an absent row — `autoSuggestAt`'s spelling. OFF is the pre-feature
     // interface byte for byte, which is the safe direction (FOLDERS-SPEC.md §10).
     foldersEnabledAt: row?.foldersEnabledAt ? row.foldersEnabledAt.toISOString() : null,
@@ -798,9 +801,7 @@ export async function consentSettings(
     // worst case of a wrongly-null read is a flow that offers itself again to somebody who has
     // already been through it — a screen with a Cancel on it — whereas a wrongly-stamped read
     // hides the flow from an account that has never seen it. No default invents a stamp.
-    onboardingCompletedAt: row?.onboardingCompletedAt
-      ? row.onboardingCompletedAt.toISOString()
-      : null,
+    onboardingCompletedAt: row?.onboardingCompletedAt ? row.onboardingCompletedAt.toISOString() : null,
     // The column is NOT NULL DEFAULT 'window', so an absent ROW is the only null this can see and
     // it resolves to the same default the column carries. An UNSUPPORTED value answers 'window'
     // too — `locale`'s rule, for `locale`'s reason (the CHECK closes the set, so a value outside

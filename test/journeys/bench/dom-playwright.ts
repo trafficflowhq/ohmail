@@ -205,6 +205,7 @@ export class PlaywrightPerson implements Person {
       const alternate = say(c.alternateKey, found.args ?? {}, this.lang);
       return new RegExp(`^(?:${escapeRe(text)}|${escapeRe(alternate)})$`);
     }
+    if (c.wordmark) return `${c.wordmark} · ${text}`;
     if (c.nameSuffix) return `${text} ${say(c.nameSuffix, {}, this.lang)}`;
     return c.counted ? new RegExp(`^${escapeRe(text)}(?: [0-9][0-9.,'’]*\\+?)?$`) : text;
   }

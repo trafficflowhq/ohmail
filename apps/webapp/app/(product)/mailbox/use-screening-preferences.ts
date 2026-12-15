@@ -1,3 +1,4 @@
+import { useSettingsStamp } from "@ohmail/app-logic/consent";
 import { useEffect, useRef, useState } from "react";
 import type { ScreenerOhbox } from "@ohmail/app/settings/screener";
 import { NONE, type HostWires, type Payloads } from "@ohmail/app/host";
@@ -5,6 +6,7 @@ import { useTravelledChange } from "../../shell/travelled-change";
 
 export function useOhboxPreference(wire: HostWires["screening"]): ScreenerOhbox | null {
   const [preference, setPreference] = useState<Payloads.ScreeningPreference | null>(null);
+  const stamp = useSettingsStamp();
   const alive = useRef(false);
   const { heard, note, clear } = useTravelledChange({
     reread: () => wire === NONE ? Promise.reject(new Error("Screening is unavailable")) : wire.read(),
@@ -13,11 +15,23 @@ export function useOhboxPreference(wire: HostWires["screening"]): ScreenerOhbox 
   useEffect(() => {
     alive.current = true;
     let current = true;
-    if (wire !== NONE) void wire.read().then((row) => {
-      if (current) { setPreference(row); heard(row, false); }
-    }).catch(() => { if (current) setPreference(null); });
-    return () => { current = false; alive.current = false; };
-  }, [wire, heard]);
+    if (wire !== NONE)
+      void wire
+        .read()
+        .then((row) => {
+          if (current) {
+            setPreference(row);
+            heard(row, false);
+          }
+        })
+        .catch(() => {
+          if (current) setPreference(null);
+        });
+    return () => {
+      current = false;
+      alive.current = false;
+    };
+  }, [wire, heard, stamp]);
 
   if (wire === NONE || !preference) return null;
   const write = async (next: Payloads.ScreeningChange) => {

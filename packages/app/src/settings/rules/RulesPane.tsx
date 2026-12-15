@@ -355,7 +355,7 @@ function DestinationFilter({
   return (
     <div className="rules-facet">
       <span className="rules-facet-key">{t("facetKey")}</span>
-      <Slot ref={anchor} label={label} expanded={open} onPress={() => setOpen(!open)}>
+      <Slot nameValue ref={anchor} label={label} expanded={open} onPress={() => setOpen(!open)}>
         {options.find((option) => option.value === value)?.label ?? t("facetAll")}
       </Slot>
       <Menu open={open} onClose={() => setOpen(false)} anchor={anchor} label={label} title={t("facetKey")}>

@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it } from "vitest";
+import { loadLetterFrames } from "../../../test/support/letter-frame.js";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { COPY, frameCsp, MessageBody, sanitizeMailHtml } from "../../../packages/letter-body/src/MessageBody";
@@ -304,6 +305,7 @@ async function rounds(n: number): Promise<void> {
 }
 
 async function openHeld(tauri: boolean, failed: string[], notices: (string | null)[] = [], html = ONE_PICTURE) {
+  loadLetterFrames();
   mounted = document.createElement("div");
   document.body.appendChild(mounted);
   root = createRoot(mounted);
@@ -311,8 +313,7 @@ async function openHeld(tauri: boolean, failed: string[], notices: (string | nul
   await rounds(3);
   return {
     show: () => [...mounted!.querySelectorAll("button")].find((b) => b.textContent === COPY.show) ?? null,
-    drawn: () => [...new DOMParser().parseFromString(mounted!.querySelector("iframe")?.getAttribute("srcdoc") ?? "", "text/html")
-      .querySelectorAll("img")].filter((i) => i.getAttribute("src") === PNG).length,
+    drawn: () => [...mounted!.querySelector("iframe")!.contentDocument!.images].filter((i) => i.getAttribute("src") === PNG).length,
   };
 }
 

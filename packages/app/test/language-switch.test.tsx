@@ -26,8 +26,8 @@ describe("the quiet language switch", () => {
 
   it("offers the closed set with each language's own name", () => {
     draw({ locale: "de", setLocale: vi.fn(async () => {}), adoptLocale: vi.fn(async () => {}) });
-    expect(screen.getByRole("button", { name: "English" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Deutsch" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "EN · English" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "DE · Deutsch" })).toBeTruthy();
   });
 
   it("calls the host setter and keeps the current option disabled while it writes", async () => {
@@ -39,12 +39,14 @@ describe("the quiet language switch", () => {
         }),
     );
     draw({ locale: "de", setLocale, adoptLocale: vi.fn(async () => {}) });
-    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    fireEvent.click(screen.getByRole("button", { name: "EN · English" }));
     expect(setLocale).toHaveBeenCalledWith("en");
-    expect((screen.getByRole("button", { name: "Deutsch" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "DE · Deutsch" }) as HTMLButtonElement).disabled).toBe(true);
     finish();
     await waitFor(() =>
-      expect((screen.getByRole("button", { name: "Deutsch" }) as HTMLButtonElement).disabled).toBe(false),
+      expect((screen.getByRole("button", { name: "DE · Deutsch" }) as HTMLButtonElement).disabled).toBe(
+        false,
+      ),
     );
   });
 });

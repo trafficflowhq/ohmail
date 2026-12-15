@@ -1,9 +1,9 @@
-import { eq } from "drizzle-orm";
+import { and, eq, exists } from "drizzle-orm";
 import {
   carryDialect, dialect, ERASURE_FENCE_BRAND, IN_TRANSACTION_BRAND, type Dialect, type LockMode,
 } from "./dialect/index.js";
 import { assertBinding } from "./bound.js";
-import { accounts, mailboxes } from "./schema-mail.js";
+import { accounts, accountSettings, mailboxes } from "./schema-mail.js";
 import type { MailboxMustBeLive, Tx } from "./change-log.js";
 
 /**
@@ -199,4 +199,19 @@ export async function fencedAccountWrite<T>(
       && (!inTransactionHandle(db) || fencedAccountOf(db) === scope.accountId)) markFenced(tx, scope.accountId);
     return fn(tx);
   });
+}
+
+/** Fence a worker that may lock settings but must leave a missing row absent. */
+export async function fenceSettingsGap(tx: Tx, d: Dialect, accountId: string): Promise<void> {
+  // Take the share only if settings exist. Otherwise no lock was acquired,
+  // so concurrent first writers cannot deadlock upgrading a share to update.
+  const settings = tx.select({ id: accountSettings.accountId }).from(accountSettings)
+    .where(eq(accountSettings.accountId, accountId));
+  const [row] = await d.forUpdate(
+    tx.select({ erasedAt: accounts.erasedAt }).from(accounts)
+      .where(and(eq(accounts.id, accountId), exists(settings))).limit(1),
+    { mode: "share" },
+  );
+  if (row?.erasedAt != null) throw new AccountErasedError(accountId);
+  if (!row) await fenceErased(tx, d, { accountId, lock: "update" });
 }

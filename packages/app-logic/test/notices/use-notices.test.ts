@@ -1312,3 +1312,35 @@ describe("the mounted caller wakes for the next alert", () => {
     expect(r.posted, "an alert rang after sign-out").toHaveLength(1);
   });
 });
+
+it.each([120_000, 120_001])(
+  "rechecks the same late wake on the page and the desktop after %i ms",
+  async (delay) => {
+    const page = recording(NOTICE_KINDS);
+    const desktop = setting();
+    const store = await copyWith();
+    const moved = weekly({ id: "changed-day", startMs: START + 60 * 60_000 });
+    let alerts = [weekly()];
+    const make = (surface: HostNoticeEmitter) =>
+      callerOf(surface, { choices: ALERTS_ON, calendar: calendarOf("acct-a", () => alerts) });
+    const browser = make(page.emitter);
+    const shell = make(desktop.emitter);
+    for (const caller of [browser, shell]) caller.settle("acct-a", store, RINGS - 1);
+    expect(desktop.sets.at(-1)?.alerts).toEqual(alerts);
+    expect(page.posted).toHaveLength(0);
+    alerts = [moved];
+    for (const caller of [browser, shell]) caller.settle("acct-a", store, RINGS);
+    expect(desktop.sets.at(-1)?.alerts).toEqual([moved]);
+    expect(page.posted).toHaveLength(0);
+    for (const caller of [browser, shell]) {
+      caller.wake("acct-a", store, moved.atMs + delay);
+      caller.settle("acct-a", store, moved.atMs + delay);
+    }
+    const due = delay === 120_000;
+    expect(desktop.sets.at(-1)?.alerts).toEqual(due ? [moved] : []);
+    expect(desktop.posted).toHaveLength(0);
+    expect(page.posted).toEqual(
+      due ? [expect.objectContaining({ kind: "cal_alert", eventId: "changed-day" })] : [],
+    );
+  },
+);

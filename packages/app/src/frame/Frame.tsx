@@ -21,7 +21,7 @@ import { beginSwitch, placeSwitchKey } from "@ohmail/app-logic/session/ui-vitals
 import { NONE } from "../host/contract.js";
 import type { LinkedDraft } from "../host/signals.js";
 import { useText } from "../text/index.js";
-import { FrameContext, type EnteredTarget, type FrameInner } from "./commands.js";
+import { FrameContext, type FrameInner } from "./commands.js";
 import {
   type EventRef,
   type EventCloseHow,
@@ -35,7 +35,7 @@ import {
   type Route,
   type RouteTarget,
 } from "./contract.js";
-import { useSignal, type Feed } from "./feeds.js";
+import { useSignal } from "./feeds.js";
 import { FrameParts } from "./FrameParts.js";
 import { FrameRoot } from "./FrameRoot.js";
 import { ConnectionHost } from "./ConnectionHost.js";
@@ -85,9 +85,7 @@ function useCommands(
   host: FrameHost,
   route: Route,
   plan: LayoutPlan,
-  draft: { current: LinkedDraft | null },
-  entered: Feed<EnteredTarget | null>,
-  searchFocus: FrameInner["searchFocus"],
+  { draft, entered, searchFocus, openingView }: ReturnType<typeof useFrameStores>,
   report: ReportSlotApi["report"],
 ) {
   const [railOpen, setRailOpen] = useState(false);
@@ -169,7 +167,9 @@ function useCommands(
             go(home ?? calendarView ?? calendarHome(layout.current));
           return;
         }
-        go(to === "mail" ? lastMail : (home ?? lastCalendar ?? calendarHome(layout.current)));
+        const opening = openingView?.current;
+        const calendar = lastCalendar ?? (opening ? { place: opening } : null);
+        go(to === "mail" ? lastMail : (home ?? calendar ?? calendarHome(layout.current)));
       },
       calendarDraftHome: () => calendarDraftHomeOf(memory.current),
       closeCalendarSettings: () => go(memory.current.beforeCalendarSettings ?? calendarHome(layout.current)),
@@ -196,7 +196,7 @@ function useCommands(
         go({ place: there.place, sub: ref.day, open, words: there.words });
       },
     }),
-    [go, host, draft, entered, memory, readerWindow, arrival],
+    [go, host, draft, entered, memory, readerWindow, arrival, openingView],
   );
   return { commands, railOpen, setRailOpen, held, over, readerOpen };
 }
@@ -262,9 +262,7 @@ function FrameBody({ host }: { host: FrameHost }) {
     host,
     route,
     plan,
-    inner.draft,
-    inner.entered,
-    inner.searchFocus,
+    inner,
     slot.report,
   );
   const calendarText = useText("calendar");

@@ -28,3 +28,8 @@
 .ai-credits-meter[data-phone] {
   --ai-credit-fill: var(--ink);
 }
+
+.ai-usage-share {
+  height: var(--s1);
+  margin-block: 0 var(--s2);
+}

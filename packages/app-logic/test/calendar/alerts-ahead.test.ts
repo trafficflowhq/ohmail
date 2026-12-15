@@ -388,3 +388,19 @@ describe("the reads a shell hands the notices' caller", () => {
     expect(reads.ahead(SCOPE, NOW)?.alerts[0]?.acts).toEqual([]);
   });
 });
+
+it("includes a four-week reminder at the eight-day boundary across the spring clock change", () => {
+  const start = Date.UTC(2027, 3, 6, 22, 30);
+  const at = start - 28 * DAY;
+  const nowMs = at - AHEAD_DAYS * DAY;
+  const meeting = event("early", "20270407", {
+    start: zurich("20270407", "003000"),
+    end: zurich("20270407", "013000"),
+    alarms: notice(28 * 24 * 60),
+  });
+  for (const zone of [TOKYO, ZURICH]) {
+    const upcoming = (nowMs: number) => handed(ahead([meeting], { nowMs, zone }), nowMs);
+    expect(upcoming(nowMs - 1)).toEqual([]);
+    expect(upcoming(nowMs).map(({ atMs }) => atMs)).toEqual([at]);
+  }
+});

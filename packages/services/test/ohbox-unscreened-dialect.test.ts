@@ -1,6 +1,6 @@
 import { dbFor } from "@trafficflow/services";
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { asc, eq } from "drizzle-orm";
 import {
   accounts, accountSettings, auditLog, changeLog, contacts, folderState, mailboxes, messageBodies, messages, rules, threads,
@@ -420,4 +420,32 @@ describe("the note on News and Receipts asks who nobody let in, on both stores",
     }
     expect(await desiredOf(w, id)).toBe(NEWS);
   });
+});
+
+it("resumes ordered groups without transferring thread identifiers for every candidate", async () => {
+  const w = await world();
+  const threadId = await threadOf(w);
+  const first = await seed(w, "alpha", "", { threadId });
+  await seed(w, "beta");
+  await seed(w, "beta", "", { threadId });
+  const group = (address: string, count: number) => ({ address, count, newestAt: ARRIVED.toISOString() });
+  const read = (after?: string) => unscreenedSummary(w.db as never, w.accountId, NOW, undefined, undefined, { after });
+  const selects = vi.spyOn(w.db, "select");
+  try {
+    expect(await read()).toEqual({ groups: [group("beta", 2), group("alpha", 1)], total: 3, complete: true });
+    let turns = 0;
+    let checks = 0;
+    const part = await unscreenedSummary(w.db as never, w.accountId, NOW, undefined, async () => { turns++; }, {
+      clock: () => turns >= 3 && checks++ > 0 ? 10000 : 0,
+    });
+    expect(part).toEqual({
+      groups: [group("alpha", 1)], total: 1, complete: false, next: JSON.stringify(["alpha", first]),
+    });
+    expect(await read(part.next)).toEqual({ groups: [group("beta", 2)], total: 2, complete: true });
+    const pages = selects.mock.calls.map((args) => args[0]).filter((fields) => fields && "arrivedAt" in fields);
+    expect(pages).toHaveLength(3);
+    for (const page of pages) expect(Object.values(page!)).not.toContain(messages.threadId);
+  } finally {
+    selects.mockRestore();
+  }
 });

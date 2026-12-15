@@ -37,6 +37,7 @@
  * and sentences are decided above the seam.
  */
 
+import { useDisplayChoice } from "../consent/consent-row.js";
 import type { EngineMessage } from "@ohmail/wire";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStableCallback } from "../press/stable-callback.js";
@@ -298,6 +299,11 @@ export const JUNK_SWEEP_DISMISSED_KEY = "ohmail.junkSweepDismissedAt";
 export const dismissKeyOf = (pv: JunkSweepWire): string =>
   `${JUNK_SWEEP_DISMISSED_KEY}:${pv.mailboxes.map((m) => m.id).sort().join(",")}`;
 
+function dismissedAt(pv: JunkSweepWire, shared: string) {
+  const key = dismissKeyOf(pv);
+  const [ids, count] = shared.split(":");
+  return shared ? (key === JUNK_SWEEP_DISMISSED_KEY + ":" + ids ? Number(count) : 0) : readDismissed(key);
+}
 function readDismissed(key: string): number {
   try {
     const raw = window.localStorage.getItem(key);
@@ -690,6 +696,10 @@ export function useJunkWindow(
 
   /* ── THE ONE-TIME SWEEP OFFER ──────────────────────────────────────────────────────────── */
   const [sweepPhase, setSweepPhase] = useState<JunkSweepControl["phase"]>("unknown");
+  const [sharedSweep, shareSweep] = useDisplayChoice<string>("junkSweep", "", (v) => {
+    const [ids, count] = v.split(":");
+    if (count) durableSet(JUNK_SWEEP_DISMISSED_KEY + ":" + ids, count, "junk.dismissed");
+  });
   const [sweepPreview, setSweepPreview] = useState<JunkSweepWire | null>(null);
   const [requesting, setRequesting] = useState(false);
   const [held, setHeld] = useState<JunkHeldControl | null>(null);
@@ -722,7 +732,7 @@ export function useJunkWindow(
       setSweepPhase("stranded");
     } else {
       // Offered only when the pile has GROWN past the size it was dismissed at — per account.
-      setSweepPhase(pv.confirmationRequired || pv.movable > readDismissed(dismissKeyOf(pv)) ? "offer" : "none");
+      setSweepPhase(pv.confirmationRequired || pv.movable > dismissedAt(pv, sharedSweep) ? "offer" : "none");
     }
   });
 
@@ -862,21 +872,53 @@ export function useJunkWindow(
   const dismiss = useStableCallback(() => {
     // A blocked jar makes the dismissal last the session only, and says so once.
     if (sweepPreview) {
-      durableSet(dismissKeyOf(sweepPreview), String(sweepPreview.movable), "junk.dismissed");
+      shareSweep(
+        dismissKeyOf(sweepPreview).slice(JUNK_SWEEP_DISMISSED_KEY.length + 1) + ":" + sweepPreview.movable,
+      );
     }
     setSweepPhase("none");
   });
 
   return {
     supported,
-    phase, items, visible, mailboxes: boxes, nextCursor, olderLoading,
-    reload, loadOlder, bodyFor, openBody, rescue, rescuing, dismissRescue,
+    phase,
+    items,
+    visible,
+    mailboxes: boxes,
+    nextCursor,
+    olderLoading,
+    reload,
+    loadOlder,
+    bodyFor,
+    openBody,
+    rescue,
+    rescuing,
+    dismissRescue,
     search: {
-      query, setQuery, phase: searchPhase, hits, localCount: localKept.length,
-      mailboxes: searchBoxes, truncated, nextCursor: searchNextCursor,
+      query,
+      setQuery,
+      phase: searchPhase,
+      hits,
+      localCount: localKept.length,
+      mailboxes: searchBoxes,
+      truncated,
+      nextCursor: searchNextCursor,
       searchServer: () => searchServer(),
     },
-    sweep: { phase: sweepPhase, preview: sweepPreview, requestedCount: requestedCount.current, requesting, request, dismiss },
+    sweep: {
+      phase:
+        sweepPhase === "offer" &&
+        sweepPreview &&
+        !sweepPreview.confirmationRequired &&
+        sweepPreview.movable <= dismissedAt(sweepPreview, sharedSweep)
+          ? "none"
+          : sweepPhase,
+      preview: sweepPreview,
+      requestedCount: requestedCount.current,
+      requesting,
+      request,
+      dismiss,
+    },
     held,
   };
 }

@@ -9,8 +9,9 @@ import { TextFromIntl } from "../../shell/LocaleContext";
 import { useRefusalSentence } from "../refusal-sentence";
 
 /** The account's AI switches, with any budget already supplied by the access read. */
-export function AiSection({ owner, draftReplies, credits, toPlans }: {
+export function AiSection({ owner, draftReplies, usage, credits, toPlans }: {
   owner?: string | null;
+  usage?: import("@ohmail/wire").MonthlyAiUsage;
   credits?: AiCredits | null;
   toPlans?: () => void;
   draftReplies?: { enabled: boolean; set(next: boolean): Promise<void> };
@@ -23,10 +24,10 @@ export function AiSection({ owner, draftReplies, credits, toPlans }: {
     model: async () => SELF_HOST_BUILD ? (await serverHello())?.features.ai ?? null : null,
     messageFor: sentence,
   }), [owner, sentence]);
-  return <TextFromIntl><AccountAi door={door} {...{ owner, draftReplies, credits, toPlans }} noModelSaid={tr("noModel")} /></TextFromIntl>;
+  return <TextFromIntl><AccountAi door={door} {...{ owner, draftReplies, usage, credits, toPlans }} noModelSaid={tr("noModel")} /></TextFromIntl>;
 }
 
-function AccountAi({ owner, door, draftReplies, credits, toPlans, noModelSaid }: Parameters<typeof AiSection>[0] & {
+function AccountAi({ owner, door, draftReplies, usage, credits, toPlans, noModelSaid }: Parameters<typeof AiSection>[0] & {
   door: AiDoor | null;
   noModelSaid: string;
 }) {
@@ -34,6 +35,7 @@ function AccountAi({ owner, door, draftReplies, credits, toPlans, noModelSaid }:
   return <AiPane
     model={model}
     noModelSaid={noModelSaid}
+    usage={usage}
     credits={credits}
     toPlans={toPlans}
     draftReplies={draftReplies && {

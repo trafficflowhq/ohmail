@@ -626,6 +626,7 @@ export interface OpenSyncFacts {
 export interface SyncRosterPage {
   now: string;
   rows: OpenSyncFacts[];
+  names: Pick<AccountSummary, "id" | "name" | "ownerEmail">[];
   nextCursor: string | null;
   workerRosterIntervalSeconds: number;
 }

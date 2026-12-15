@@ -600,6 +600,7 @@ export class WorkflowExecutor {
           await repo.recordAudit(run.accountId, "workflow_step",
             {
               runId: run.id, stepIndex: i, tool: step.tool, effect,
+              ...(!deps.credits && prepared?.tool === "draft_reply" ? { unmeteredDraft: true } : {}),
               durationMs: Date.now() - stepStartedAtMs,
             },
             inverse);

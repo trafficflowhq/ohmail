@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { CalendarPreferences } from "../calsettings/device.js";
 import { UI_KEYS, usePersistedFlag } from "@ohmail/app-logic/storage/persisted-ui";
 import { useFrame } from "../frame/commands.js";
 import type { LayoutPlan, Route } from "../frame/contract.js";
@@ -19,7 +21,10 @@ export function calendarViewWords(words: Route["words"]): Route["words"] {
 export function useAgendaPanel(route: Route, plan: LayoutPlan) {
   const { commands, host } = useFrame();
   const { width, posture } = useSignal(host.device.window);
-  const [closed, setClosed] = usePersistedFlag(UI_KEYS.dayAgendaClosed, false);
+  const [local, store] = usePersistedFlag(UI_KEYS.dayAgendaClosed, false);
+  const preferences = useContext(CalendarPreferences);
+  const closed = Boolean(preferences?.values.dayAgendaClosed ?? local);
+  const setClosed = agendaWriter(preferences, store);
   const compact = width < 1120;
   const wideDay = route.place === "day" && plan.device === "desktop" && !compact;
   const visible =
@@ -37,4 +42,16 @@ export function useAgendaPanel(route: Route, plan: LayoutPlan) {
     });
   };
   return { visible, compact: compact && posture === "flat", toggle };
+}
+
+export function agendaWriter(
+  preferences: React.ContextType<typeof CalendarPreferences>,
+  store: (value: boolean) => void,
+) {
+  const setClosed = (value: boolean) =>
+    preferences
+      ? preferences.change({ member: "dayAgendaClosed", mode: "edit", action: "set", value })
+      : store(value);
+
+  return setClosed;
 }

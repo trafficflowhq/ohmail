@@ -2,8 +2,19 @@
  * so its window is deployment-wide whatever the assertions below scope. */
 import { describe, it, expect, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
+import boundaries from "./fixtures/trial-boundaries.json" with { type: "json" };
+import { erasureDue } from "../src/account-lifecycle-pass.js";
 import { and, eq } from "drizzle-orm";
-import { accounts, accountSettings, users, mailboxes, closedSetValue, ClosedSetViolation, bindDb } from "@trafficflow/db";
+import {
+  accounts,
+  accountSettings,
+  users,
+  mailboxes,
+  closedSetValue,
+  ClosedSetViolation,
+  bindDb,
+  parkedAccountsOf,
+} from "@trafficflow/db";
 import {
   accountLifecycleNotices, makeEntitlementsClient, makeOwnedDb, ACCESS_TTL_MS,
 } from "@trafficflow/db/cloud";
@@ -921,5 +932,96 @@ describe.skipIf(!PG_UP)("the connect reminder", () => {
     expect(events.filter((e) => e.event === "account_connect_reminder_would_send").map((e) => e.accountId).sort())
       .toEqual([before.accountId, from.accountId].sort());
     expect([...await reminderRows(before.accountId), ...await reminderRows(from.accountId)]).toEqual([]);
+  });
+});
+
+describe.skipIf(!PG_UP)("access, sync and notices at trial boundaries", () => {
+  it.each(boundaries)("$name", async (c) => {
+    const start = NOW.getTime();
+    const when = new Date(start + c.day * DAY + (c.offset ?? 0));
+    const date = (days?: number | null) => (days == null ? null : new Date(start + days * DAY).toISOString());
+    const lifecycle = {
+      state: c.state,
+      closedReason: c.reason ?? null,
+      trialEndsAt: date(c.end),
+      graceUntil: date(c.grace),
+      closedAt: date(c.closed),
+      erasureAt: date(c.erase),
+      erasedAt: null,
+      formerlyPaid: c.paid ?? false,
+      lifecycleEpoch: date(-1),
+    };
+    const { accountId, email } = await seedAccount();
+    for (const seconds of c.attachedSeconds ?? []) {
+      await db.insert(mailboxes).values({
+        accountId,
+        provider: "imap",
+        address: seconds + email,
+        createdAt: new Date(start + seconds * 1000),
+      });
+    }
+    const m = fakeMail();
+    const check = async (trial?: AccessTrial) => {
+      const entitlements = {
+        syncEnabled: c.sync,
+        canAddMailbox: c.sync,
+        aiEnabled: false,
+        mailboxLimit: null,
+        storageBytesLimit: null,
+        reason: c.reason ?? c.state,
+      };
+      const client = clientOn(
+        async () => ({ status: 200, json: async () => ({ entitlements, lifecycle, trial }) }),
+        () => when.getTime(),
+      );
+      const answer = await client.access(accountId);
+      expect(answer.ok).toBe(c.sync);
+      expect(answer.lifecycle).toEqual(lifecycle);
+      expect(erasureDue(answer.lifecycle!, when)).toBe(c.due ?? false);
+      const parked = await parkedAccountsOf(client)!([accountId], when);
+      expect(parked.has(accountId)).toBe(!c.sync);
+      const deps: AccountLifecyclePassDeps = {
+        roster: async (_limit, offset) => (offset === 0 ? [{ id: accountId, accountId }] : []),
+        port: client,
+        mail: m.mail,
+        log: fakeLog().log,
+        now: () => when,
+        connectReminder: "send",
+        connectReminderSince: NOW.toISOString(),
+      };
+      if (trial && c.connectWithStart) {
+        const logged = await runAccountLifecyclePass(bindDb(db, { account: null }), {
+          ...deps,
+          connectReminder: "log",
+        });
+        expect(logged.connectReminder.owed).toBe(1);
+        expect(m.sent).toEqual([]);
+        expect(await noticesOf(accountId)).toEqual([]);
+      }
+      const expected = trial && c.connectWithStart ? ["connect_reminder"] : c.notices;
+      for (let pass = 0; pass < 2; pass++) {
+        const result = await runAccountLifecyclePass(bindDb(db, { account: null }), deps);
+        expect(result.withLifecycle).toBe(1);
+        expect(m.sent.map((s) => s.kind)).toEqual(expected);
+      }
+      const claims = await noticesOf(accountId);
+      expect(claims.map((n) => n.kind)).toEqual(expected);
+      const anchors: Record<string, string | null> = {
+        connect_reminder: date(0),
+        trial_two_days: date(c.end),
+        closed: date(c.closed),
+        erasure_week: date(c.erase),
+      };
+      for (const claim of claims) {
+        expect(claim.deliveredAt).not.toBeNull();
+        expect(claim.anchor.toISOString()).toBe(anchors[claim.kind]);
+      }
+      for (const notice of m.sent) {
+        if (notice.kind !== "connect_reminder") expect(notice.noMailbox).toBe(!c.attachedSeconds?.length);
+      }
+    };
+    await check();
+    if (c.state === "trialing")
+      await check({ startedAt: NOW.toISOString(), cancelScheduled: c.cancelScheduled ?? false });
   });
 });

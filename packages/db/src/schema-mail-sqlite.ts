@@ -2360,6 +2360,7 @@ export const accountSettings = sqliteTable("account_settings", {
   /** Mail 0250 — "Also check Screened out" on since, or NULL for off. See the server twin. LAST. */
   needsActionScreenedAt: integer("needs_action_screened_at", { mode: "timestamp_ms" }),
   needsActionOff: text("needs_action_off", { mode: "json" }).$type<{ settledAt: string; since: string; screenedSince: string | null }>(),
+  uiPreferences: text("ui_preferences", { mode: "json" }),
 });
 
 /** Mail 0249 — one row per letter the needs-action check judged. See the server twin. */

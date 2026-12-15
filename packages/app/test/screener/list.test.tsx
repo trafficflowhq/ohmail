@@ -363,9 +363,9 @@ describe("a decision", () => {
       pressRefusal: { kind: "nobody" },
     };
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3, role: role as never }));
-    expect(within(reading()).queryByRole("button", { name: "Decision scope" })).toBeNull();
+    expect(within(reading()).queryByRole("button", { name: "this sender · Decision scope" })).toBeNull();
     expect(
-      within(reading()).queryByRole("button", { name: "Choose where this sender's mail goes" }),
+      within(reading()).queryByRole("button", { name: "Ohbox · Choose where this sender's mail goes" }),
     ).toBeNull();
     fireEvent.click(within(reading()).getByRole("button", { name: "lena@lena.example" }));
     const card = screen.getByRole("dialog", { name: "Change this sender's screening" });

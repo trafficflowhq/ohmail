@@ -359,7 +359,7 @@ describe("Not spam → Ohbox on a sender marked spam this session (the pinned re
     const s = await mount([msg("h1", PRESSED, "ohmail/Screener"), msg("o1", OTHER, SPAM, 8)], [], locale);
     await s.open("h1");
     if (scope === "domain") {
-      await click(s.frame.getByRole("button", { name: s.copy.barScopeAria }));
+      await click(s.frame.getByRole("button", { name: `${s.copy.barScopeSender} · ${s.copy.barScopeAria}` }));
       const menu = within(document.body).getByRole("menu", { name: s.copy.barScopeAria });
       await click(within(menu).getByRole("menuitemradio", { name: new RegExp(`^${s.copy.place.scopeDomain}`) }));
     }

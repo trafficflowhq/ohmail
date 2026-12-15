@@ -84,6 +84,7 @@ export interface CalendarDraftSeed {
   readonly event?: {
     readonly day: string;
     readonly endDay: string | null;
+    readonly endInstant?: number;
     readonly from: string;
     readonly to: string;
     readonly allDay: boolean;
@@ -132,6 +133,7 @@ export interface FrameInner {
     current: import("../calendar/faces.js").CalendarEventFace | null;
     destination: Feed<{ messageId: string; calendarId: string } | null>;
   };
+  readonly openingView?: { current: import("./contract.js").Route["place"] | null };
   readonly calendarDraftSeed: { current: CalendarDraftSeed | null };
   /** The letter a `go` named as entered, until the place that lists it takes the word or the address moves on. */
   readonly entered: Feed<EnteredTarget | null>;
