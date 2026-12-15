@@ -421,6 +421,41 @@ describe("ReadSquares", () => {
     expect(onJump).toHaveBeenCalledWith(2);
   });
 
+  it("takes a tap after a drag on release, once with or without a following click", () => {
+    const onJump = vi.fn();
+    const { container } = render(
+      <ReadSquares
+        squares={["seen", "seen", "unseen"]}
+        axis="head"
+        label="Three messages"
+        run={{ from: 0, to: 3, scale: [1, 1, 1], pitch: 18 }}
+        touchWalk
+        here={1}
+        onJump={onJump}
+      />,
+    );
+    const group = screen.getByRole("group");
+    group.setPointerCapture = vi.fn();
+    const slot = container.querySelector('[data-square="1"]')!;
+    const touch = (type: string, x: number) => {
+      const event = new MouseEvent(type, { clientX: x, bubbles: true });
+      fireEvent(slot, Object.assign(event, { pointerType: "touch", pointerId: 1, isPrimary: true }));
+    };
+    touch("pointerdown", 40);
+    touch("pointermove", 22);
+    touch("pointerup", 22);
+    fireEvent.click(slot, { detail: 1 });
+    expect(onJump.mock.calls).toEqual([[2]]);
+    touch("pointerdown", 40);
+    touch("pointerup", 40);
+    expect(onJump.mock.calls).toEqual([[2], [1]]);
+    fireEvent.click(slot, { detail: 1 });
+    expect(onJump.mock.calls).toEqual([[2], [1]]);
+    touch("pointerdown", 40);
+    touch("pointercancel", 40);
+    expect(onJump.mock.calls).toEqual([[2], [1]]);
+  });
+
   it("marks which square the reader is on, and only that one", () => {
     const { container } = render(
       <ReadSquares

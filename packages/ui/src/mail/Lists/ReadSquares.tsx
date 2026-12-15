@@ -116,9 +116,9 @@ interface Finger {
   moving: boolean;
 }
 
-function useSquareDrag(props: ReadSquaresProps, cancelTip: () => void) {
+function useSquareDrag(props: ReadSquaresProps, tip: ReturnType<typeof useSquareTip>) {
   const finger = useRef<Finger | null>(null);
-  const swiped = useRef(false);
+  const consumed = useRef(false);
   const { axis, here, onJump, run, squares, touchWalk } = props;
   const point = (event: PointerEvent<HTMLElement>) => {
     const { x, y } = cssPoint(event);
@@ -127,7 +127,7 @@ function useSquareDrag(props: ReadSquaresProps, cancelTip: () => void) {
   const start = (event: PointerEvent<HTMLElement>) => {
     if (!event.isPrimary) return;
     finger.current = null;
-    swiped.current = false;
+    consumed.current = false;
     if (!touchWalk || event.pointerType !== "touch" || here === undefined) return;
     const pitch =
       run?.column?.pitch ??
@@ -149,8 +149,8 @@ function useSquareDrag(props: ReadSquaresProps, cancelTip: () => void) {
       }
       if (Math.abs(travel) < 6) return;
       drag.moving = true;
-      swiped.current = true;
-      cancelTip();
+      consumed.current = true;
+      tip.cancel();
       event.currentTarget.setPointerCapture(event.pointerId);
     }
     const to = Math.max(0, Math.min(squares.length - 1, drag.from + Math.round(travel / drag.pitch)));
@@ -161,6 +161,16 @@ function useSquareDrag(props: ReadSquaresProps, cancelTip: () => void) {
   const end = (event: PointerEvent<HTMLElement>) => {
     if (finger.current?.id === event.pointerId) finger.current = null;
   };
+  const release = (event: PointerEvent<HTMLElement>) => {
+    const drag = finger.current;
+    end(event);
+    if (!drag || drag.id !== event.pointerId || drag.moving || tip.suppressClick()) return;
+    const slot = (event.target as HTMLElement).closest<HTMLElement>("[data-square]");
+    if (!slot) return;
+    // A touch release can arrive without a click after a drag. Consume any follow-up click.
+    consumed.current = true;
+    onJump?.(Number(slot.dataset.square));
+  };
   const lost = (event: PointerEvent<HTMLElement>) => {
     if (event.target === event.currentTarget) end(event);
   };
@@ -168,12 +178,12 @@ function useSquareDrag(props: ReadSquaresProps, cancelTip: () => void) {
     ? {
         onPointerDown: start,
         onPointerMove: move,
-        onPointerUp: end,
+        onPointerUp: release,
         onPointerCancel: end,
         onLostPointerCapture: lost,
       }
     : undefined;
-  return { handlers, suppressClick: () => swiped.current };
+  return { handlers, suppressClick: () => consumed.current };
 }
 
 /**
@@ -186,7 +196,7 @@ export function ReadSquares(props: ReadSquaresProps) {
   const walks = Boolean(onJump && names);
   const { at, keys } = useSquareKeys(squares.length, here, walks, props);
   const tip = useSquareTip();
-  const drag = useSquareDrag(props, tip.cancel);
+  const drag = useSquareDrag(props, tip);
   const before = run ? run.from : 0;
   const after = run ? squares.length - run.to : 0;
   const long = before > 0 || after > 0;
