@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { fullRailWindow } from "./fixtures/full-rail-window";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -6,7 +7,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 import messages from "../messages/en.json";
 import { stubThreadLayout, type ThreadLayout } from "./fixtures/thread-layout.js";
-import { headCount } from "./ohbox/_finders.js";
+import { headCount } from "./ohbox/_list-actions.js";
 
 /**
  * THE WHOLE SHELL KEEPS THE ROW BEING READ IN "NEW" — the view reports its armed read, the shell
@@ -55,6 +56,7 @@ async function click(id: string): Promise<void> {
 }
 
 let layout: ThreadLayout;
+beforeEach(fullRailWindow);
 beforeEach(async () => {
   vi.useFakeTimers();
   layout = stubThreadLayout();

@@ -16,6 +16,15 @@ const saysCopyIsPending = (pane: HTMLElement): boolean =>
     (status.closest('[data-outgoing="sent"]') !== null && /^Your message was sent at \d/.test(status.textContent?.trim() ?? "")),
   );
 
+async function filingControls(pane: ReturnType<typeof within>) {
+  await press(pane.getByRole("button", { name: "Later, Park, Resurface" }), "open Later");
+  const menu = within(screen.getByRole("menu", { name: "Later" }));
+  return {
+    park: menu.getByRole<HTMLButtonElement>("menuitemradio", { name: "Park" }),
+    later: menu.getByRole<HTMLButtonElement>("menuitemradio", { name: "Later" }),
+  };
+}
+
 beforeEach(() => {
   stubDom();
   localStorage.clear();
@@ -73,7 +82,7 @@ it("labels an older search result with the Place filter that finds it", async ()
   };
   await pick("Ohbox 1");
   await waitFor(() => !row(held.id) && !!row(inbox.id), "only the Ohbox result");
-  await press(ui.getByRole("button", { name: "Ohbox", pressed: true }), "clear Ohbox");
+  await press(ui.getByRole("button", { name: "Place: Ohbox", pressed: true }), "clear Ohbox");
   await pick("Screener 1");
   await waitFor(() => !!row(held.id) && !row(inbox.id), "only the Screener result");
 
@@ -108,8 +117,7 @@ it("holds the Search reader filing controls after the reply it sent is confirmed
     () => pane.queryByRole("textbox", { name: "Reply body" }) === null,
     "the reply editor closes",
   );
-  const park = pane.getByRole<HTMLButtonElement>("button", { name: "Park" });
-  const later = pane.getByRole<HTMLButtonElement>("button", { name: "Later" });
+  const { park, later } = await filingControls(pane);
   const snapshot = {
     parkDisabled: park.disabled,
     laterDisabled: later.disabled,
@@ -193,7 +201,7 @@ it("holds filing after replying from a News item with no conversation ID", async
   );
   await waitFor(() => pane.queryByRole("textbox", { name: "Reply body" }) === null, "the reply editor closes", 32);
   expect({
-    laterDisabled: pane.getByRole<HTMLButtonElement>("button", { name: "Later" }).disabled,
+    laterDisabled: (await filingControls(pane)).later.disabled,
     sending: saysCopyIsPending(reading),
   }).toEqual({ laterDisabled: true, sending: true });
 }, 20_000);
@@ -213,7 +221,7 @@ it("keeps the sending Search reader held when it reloads before the mailbox copy
   await press(send, "Send");
   await waitFor(() => pane.queryByRole("textbox", { name: "Reply body" }) === null, "the editor closes", 32);
   await waitFor(() => saysCopyIsPending(reading), "the sending reader is held", 32);
-  expect(pane.getByRole<HTMLButtonElement>("button", { name: "Park" }).disabled).toBe(true);
+  expect((await filingControls(pane)).park.disabled).toBe(true);
   await act(async () => { await before.engine.syncOnce(); });
   const remote: SyncChange[] = [];
   const after = new OhmailEngine({
@@ -236,11 +244,13 @@ it("keeps the sending Search reader held when it reloads before the mailbox copy
     await after.hydrate();
     const view = mountSeat(after, { first: address });
     const next = within(await within(view.container).findByRole("region", { name: "Open message" }));
+    const pending = await filingControls(next);
     expect({
-      parkDisabled: next.getByRole<HTMLButtonElement>("button", { name: "Park" }).disabled,
-      laterDisabled: next.getByRole<HTMLButtonElement>("button", { name: "Later" }).disabled,
+      parkDisabled: pending.park.disabled,
+      laterDisabled: pending.later.disabled,
       sending: next.queryByText("Sending…") !== null,
     }).toEqual({ parkDisabled: true, laterDisabled: true, sending: true });
+    await press(next.getByRole("button", { name: "Later, Park, Resurface" }), "close Later");
     const copy = message("mailbox-copy", {
       folder: "Sent" as EngineMessage["folder"],
       messageIdHeader: "<confirmed-copy>",
@@ -250,9 +260,9 @@ it("keeps the sending Search reader held when it reloads before the mailbox copy
       type: "message", op: "create", id: copy.id, entity: copy, seq: before.store.maxSeq() + 1, updatedAt: copy.updatedAt,
     });
     await act(async () => { await after.syncOnce(); });
-    const park = () => next.getByRole<HTMLButtonElement>("button", { name: "Park" });
-    await waitFor(() => !park().disabled, "Park restored on the original", 32);
-    expect(next.getByRole<HTMLButtonElement>("button", { name: "Later" }).disabled).toBe(false);
+    const ready = await filingControls(next);
+    await waitFor(() => !ready.park.disabled, "Park restored on the original", 32);
+    expect(ready.later.disabled).toBe(false);
     expect(next.queryByText("Sending…")).toBeNull();
     expect(view.address.read()).toBe(address);
     expect(next.getByRole("heading", { name: source.subject })).toBeTruthy();
@@ -292,8 +302,7 @@ it.each(["t", "m"])("holds Park and Later when a conversation reply targets anot
     () => pane.queryByRole("textbox", { name: "Reply body" }) === null,
     "the reply editor closes",
   );
-  const park = pane.getByRole<HTMLButtonElement>("button", { name: "Park" });
-  const later = pane.getByRole<HTMLButtonElement>("button", { name: "Later" });
+  const { park, later } = await filingControls(pane);
   const snapshot = {
     parkDisabled: park.disabled,
     laterDisabled: later.disabled,

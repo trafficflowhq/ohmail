@@ -254,6 +254,19 @@ const openPanel = (): HTMLElement => {
 const openLetter = (): string | undefined =>
   [...host!.querySelectorAll<HTMLElement>(`${OPEN} [data-conv-id]`)].at(-1)?.getAttribute("data-conv-id") ?? undefined;
 
+/** The first demo letter resumes a saved reply. Return to its reading controls before pressing a verb. */
+async function closeSavedReply(): Promise<void> {
+  const letter = openLetter();
+  expect(letter).toBeDefined();
+  expect(sheet()).not.toBeNull();
+  expect(forwardSheet()).toBeNull();
+  await act(async () => {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  });
+  expect(await waitUntil(() => sheet() === null)).toBe(true);
+  expect(openLetter()).toBe(letter);
+}
+
 describe("forward is the reply's sibling, inside the reading surface", () => {
   it("⋯ → Forward opens the inline dock in forward mode — no navigation, recipients open and empty, Send locked", async () => {
     await mountShell();
@@ -369,6 +382,7 @@ describe("forward is the reply's sibling, inside the reading surface", () => {
    */
   it("the action pill's own Forward button opens the same dock", async () => {
     await mountShell();
+    await closeSavedReply();
     const bar = host!.querySelector<HTMLElement>(`${OPEN} [role="toolbar"][aria-label="Actions"]`);
     expect(bar, "no action pill in the reading column").toBeTruthy();
     const fwd = [...bar!.querySelectorAll<HTMLButtonElement>("button")]
@@ -391,6 +405,7 @@ describe("forward is the reply's sibling, inside the reading surface", () => {
      the panel, Write's ruled panel: Forward is the open letter's own menu's then.) */
   it.each([0, 1, 2, 3])("ONE RESOLVER, demo row %i: Forward docks where Reply docks", async (row) => {
     await mountShell();
+    await closeSavedReply();
     for (let k = 0; k < row; k++) {
       await act(async () => {
         (document.activeElement ?? document).dispatchEvent(new KeyboardEvent("keydown", { key: "j", bubbles: true, cancelable: true }));

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import { setSendsInThreadForTest } from "@ohmail/app-logic/writing/mail-send";
 import type { EngineDraft } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,6 +33,7 @@ const OWNER = "acc-handoff-other";
  * previous message is still on its way while the lane's one lock holds.
  */
 
+beforeEach(fullRailWindow);
 beforeEach(() => {
   // This suite pins the flow sends had before they were drawn in their thread (a healthy send leaves its editor and
   // the sidebar's foot finishes it). That flow stays whole behind one switch, off here; the suite leaves with it.

@@ -515,6 +515,11 @@
     min-height: 0;
   }
 
+  /* A translated draft prompt can take two lines before the first attachment. */
+  :root[data-device="phone"] .oh-composer[data-docked] .oh-composer-text:has(> .oh-composer-placeholder) {
+    min-height: calc(2 * var(--oh-composer-lh));
+  }
+
   .oh-composer[data-docked][data-expanded] .oh-composer-scroll {
     min-block-size: max(var(--oh-dock-least), var(--oh-dock-wide, 60dvh));
     max-block-size: max(var(--oh-dock-least), var(--oh-dock-wide, 60dvh));

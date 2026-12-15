@@ -348,16 +348,16 @@ export async function createSidecar(config: SidecarConfig): Promise<Sidecar> {
 
     /**
      * THE SEND RESERVATIONS THE LAST RUN LEFT `pending`, read before any door serves and before any
-     * drain, so no attempt of THIS run is among them. Where this engine opened its store itself it
-     * holds the data directory alone (`db.ts`'s lock), so the process that made them is gone and
+     * drain, so no attempt of THIS run is among them. When the store holds the
+     * data directory lock, the process that made those reservations is gone and
      * nothing can still be sending them: the reconcile pass decides them at the first drain
      * (`runSendReconcilePass`'s `inherited`) instead of after `SEND_STALE_AFTER_MS`, so a delivered
      * message does not read "Sending…" for ten minutes. A quit that closed the store before a send's
-     * finalize, or a crash, is what leaves one. A store handed in (the phone's) holds no such lock,
+     * finalize, or a crash, is what leaves one. The phone store holds no such lock,
      * so its rows keep the stale window, as every row this run makes does. A read that fails names
      * none, which is today's behaviour.
      */
-    const inheritedPending: readonly string[] = config.store !== undefined ? [] : await db
+    const inheritedPending: readonly string[] = !opened.holdsDataDirLock ? [] : await db
       .select({ id: outboundSends.id }).from(outboundSends)
       .where(eq(outboundSends.status, "pending"))
       .orderBy(outboundSends.createdAt)

@@ -370,7 +370,7 @@ describe.skipIf(!PG_UP)("the lifecycle notices bind each account the walk reads 
     await closePooledDbs();
   });
 
-  it("A owes the closure's notice and B the reminder to connect, in one chunk: A, B and A in turn, each on its own account", async () => {
+  it("A owes the closure's notice and B the reminder to connect, in one chunk, each on its own account", async () => {
     const port: AccountLifecyclePassDeps["port"] = {
       accessOrFault: async (id): Promise<AccessVerdict> => (id === A
         ? {
@@ -401,9 +401,9 @@ describe.skipIf(!PG_UP)("the lifecycle notices bind each account the walk reads 
     expect(result.connectReminder.owed).toBe(1);
     expect(mailedOn).toEqual([A]);
     expect(flights.filter((f) => f.door === "plain")).toEqual([]);
-    // The walk's page names no account. B's one read runs between A's claim and the rest of A's
-    // notice, and each turn rides the account it is for.
-    expect(accountsInTurn(flights)).toEqual([A, B, A]);
+    // Both checks on B (its mailbox and whether setup finished) interleave with A's
+    // notice. Every switch must bind the next account on the shared connection.
+    expect(accountsInTurn(flights)).toEqual([A, B, A, B, A]);
     expect(flights.filter((f) => f.account === A && carries(f, B))).toEqual([]);
     expect(flights.filter((f) => f.account === B && carries(f, A))).toEqual([]);
   });

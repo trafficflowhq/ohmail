@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 // First: the new shell's door pins the API base before anything reads it.
+import { openMarkAll } from "./_list-actions.js";
 import {
-  click as clickRow, columnHidden, frame as look, host as seatHost, idsInGroup, key, mountSeated,
+  click as clickRow, columnHidden, frame as look, idsInGroup, key, mountSeated,
   openInAddress, rowEl, seatDown, seatEnv, serverSays, wait, writes, type SeatedRow,
 } from "../_ohbox-2-seated.js";
 import { act } from "../fixtures/live-walk-shell.js";
@@ -97,8 +98,10 @@ async function delta(id: string, unread: boolean): Promise<void> {
 }
 
 let layout: ThreadLayout;
-beforeEach(() => {
+beforeEach(async () => {
+  window.sessionStorage.clear();
   seatEnv();
+  await import("../_mail-shell.js");
   layout = stubThreadLayout({ columnHidden });
   marked = [];
   host = null;
@@ -116,7 +119,9 @@ describe("a message read in the Ohbox moves to Earlier, now", () => {
 
   it("mark-all-read empties New — every row slides, none is left behind", async () => {
     await mount([{ id: "a", unread: true }, { id: "b", unread: true }, { id: "c", unread: false }]);
-    await act(async () => { [...seatHost().querySelectorAll<HTMLElement>("button")].find((b) => /^Mark all \d+ unread messages read$/.test(b.getAttribute("aria-label") ?? ""))!.click(); });
+    const mark = openMarkAll(document);
+    expect(mark).not.toBeNull();
+    await act(async () => { mark!.click(); });
     await frame();
     await settle();
     expect(idsInGroup("New")).toEqual([]);

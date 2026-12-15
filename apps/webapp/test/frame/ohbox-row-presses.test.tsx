@@ -42,6 +42,7 @@ async function mount(
     }
     return undefined;
   });
+  window.sessionStorage.clear();
   vi.stubGlobal("innerWidth", width);
   try {
     const shell = await mountScreeningWeb();

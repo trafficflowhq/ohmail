@@ -1,8 +1,9 @@
 /** @vitest-environment jsdom */
+import { openMarkAll } from "./ohbox/_list-actions.js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { installShellEnv, teardownShellEnv } from "./fixtures/live-walk-shell.js";
 import { click, key, mountThread, msg, patches, readSlot, settle, toastText, undoPress } from "./fixtures/thread-read-shell.js";
-import { cursorRow, readingColumn, seatedList } from "./ohbox/_finders.js";
+import { cursorRow, readingColumn } from "./ohbox/_finders.js";
 import { stubThreadLayout, type ThreadLayout } from "./fixtures/thread-layout.js";
 
 /**
@@ -143,7 +144,7 @@ describe("CONTROLS: what keeps its arrival slot, and the open", () => {
     await key("j");
     await key("j");
     expect(selected()).toBe("p1");
-    await click([...(seatedList(document)?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => /^Mark (all \d+ unread messages|the 1 unread message) read$/.test(b.getAttribute("aria-label") ?? "")) ?? null, "Mark all read");
+    await click(openMarkAll(document), "Mark all read");
     expect(patches.length).toBeGreaterThan(0);
     expect(openReads()).toEqual([]);
     await click(rowOf("p2"), "move on");

@@ -6,7 +6,7 @@ import {
 } from "@trafficflow/db";
 import { canonicalDestination, needsActionExclusionOf, needsActionKeysOf } from "@trafficflow/core/mail";
 import type { NeedsActionEdit, NeedsActionView } from "@ohmail/wire";
-import { claimOrLose, withAccountTx, type IdempotencyClaim, type ServiceContext } from "./context.js";
+import { bridgeTx, claimOrLose, withAccountTx, type IdempotencyClaim, type ServiceContext } from "./context.js";
 import { IdempotencyRaceLost, ServiceError } from "./errors.js";
 import { MessageService } from "./message-service.js";
 import { requireUuid } from "./ids.js";
@@ -156,7 +156,7 @@ export async function needsActionSettings(
 ): Promise<NeedsActionView> {
   const change = edit === undefined ? null : checkedEdit(edit);
   return withAccountTx(ctx, async (tx) => {
-    const db = tx as unknown as Tx;
+    const db = bridgeTx(tx);
     const claim = change && options.idempotency;
     // A simultaneous retry can pass the first lookup before the first press commits.
     if (claim && await readIdempotencyKey(db, ctx.accountId, claim.key, ctx.now())) {
@@ -168,7 +168,7 @@ export async function needsActionSettings(
     // Suggestions are optional on a press and its replay. Isolate a failed statement from its transaction.
     const recent = change === null && !options.replay
       ? await recentNeedsActionDomains(db, ctx.accountId)
-      : await db.transaction((sp) => recentNeedsActionDomains(sp as unknown as Tx, ctx.accountId)).catch(() => []);
+      : await db.transaction((sp) => recentNeedsActionDomains(bridgeTx(sp), ctx.accountId)).catch(() => []);
     await claimOrLose(tx, ctx, claim, { status: 200, json: said });
     return {
       on: settings.since !== null, screened: settings.screenedSince !== null, aiEnabled: account?.aiEnabled === true,

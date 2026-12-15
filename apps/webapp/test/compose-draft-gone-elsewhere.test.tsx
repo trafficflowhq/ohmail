@@ -6,6 +6,7 @@
  * this tab was closed: reopening cleared the words typed here that the row never held.
  */
 import type { EngineDraft, EngineMutation } from "@ohmail/wire";
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { within } from "@testing-library/react";
 import type { SyncChange } from "@ohmail/client-engine";
@@ -141,6 +142,7 @@ async function reopenSent(
   await sync();
 }
 
+beforeEach(fullRailWindow);
 beforeEach(() => { window.localStorage.clear(); window.sessionStorage.clear(); resetComposerForTest(); setStorageOwner(OWNER); stubDom(); });
 afterEach(async () => { await unmountAll(); resetStorageOwnerForTest(); });
 
@@ -564,6 +566,11 @@ describe("a save that waited offline, then the row was deleted on another device
     await sync();
     await press(within(shell.el).getByRole("option", { name: /Another letter/ }), "open a different draft");
     await waitFor(() => report().includes(drafts.reopenBlockedUnsaved!.replace(/\.$/, "")), "Drafts protects the local edits");
+    // The refusal takes the edits back on screen. Leave them once more and use
+    // the recovery button in Drafts, which must still bring back those words.
+    await waitFor(() => subject()?.value === "Plans for Friday, maybe saved", "the protected letter");
+    await press(within(shell.el).getByRole("button", { name: /^Drafts\b/ }), "Drafts after the refusal");
+    await waitFor(() => restore() !== null, "the recovery offer survives a blocked open");
     await press(restore(), "restore the draft after reloading");
     expect(subject()?.value).toBe("Plans for Friday, maybe saved");
     expect(creates()).toEqual([]);
@@ -797,6 +804,9 @@ describe("a save refused, then a draft opened from Drafts", () => {
 
   it("another row: not opened over them, and it says why", async () => {
     await refused();
+    // The fallback create is a save too. With no save accepted, the buffer
+    // must still hold the original words after trying to open another row.
+    shell.refuseSave.add(null);
     await openRow(B);
     const toast = report();
     expect({ buffer: readComposeDraft(OWNER).subject, said: toast.includes(drafts.reopenBlockedUnsaved!.replace(/\.$/, "")) }).toEqual({ buffer: TYPED, said: true });
@@ -811,6 +821,7 @@ describe("a save refused, then a draft opened from Drafts", () => {
       await typeSubject(TYPED);
       await pause(AUTOSAVE_DELAY_MS + 400);
       shell.refuseSave.add(D);
+      shell.refuseSave.add(null);
       shell.offline.on = false;
       await act(async () => { window.dispatchEvent(new Event("online")); await shell.engine.flushPending().catch(() => undefined); });
       await pause(300);

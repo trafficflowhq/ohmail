@@ -6,6 +6,7 @@
  * rail said. (What every web host was handed through today's adapter left with it: the mail's own supplies say what a
  * browser host hands, in `packages/app/test/mail/supplies.test.tsx`.)
  */
+import { fullRailWindow } from "../fixtures/full-rail-window.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { within } from "@testing-library/dom";
 import type { EngineMessage } from "@ohmail/wire";
@@ -51,6 +52,7 @@ const newsFeed = (): HTMLElement | null =>
 /** The rail's entry for the Ohbox, as the frame draws the fed model. */
 const railOhbox = (): HTMLElement | null => document.querySelector<HTMLElement>('nav [data-rail-id="ohbox"] button');
 
+beforeEach(fullRailWindow);
 beforeEach(() => {
   try { window.localStorage.clear(); window.sessionStorage.clear(); } catch { /* storage blocked */ }
   stubDom();

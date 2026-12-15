@@ -178,9 +178,12 @@ async function forwardWith(note: string, between = (): void => {}): Promise<void
   between();
   await dockWrites(note);
 }
-async function closeDockAndOpen(id: string): Promise<void> {
+async function closeDock(): Promise<void> {
   await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
   await waitFor(() => dock() === null, "the dock closed");
+}
+async function closeDockAndOpen(id: string): Promise<void> {
+  await closeDock();
   await go("#/drafts");
   await waitFor(() => draftRow(id) !== null, `${id} in Drafts`);
   await act(async () => { draftRow(id)!.click(); });
@@ -200,6 +203,9 @@ async function composerEditsAndLeaves(w: World, row: string): Promise<void> {
   await act(async () => { draftRow(w.otherId)!.click(); });
   await waitFor(() => compose().queryByRole<HTMLTextAreaElement>("textbox", { name: "Subject" })?.value === "Another letter", "the composer on the other draft");
   await go(w.letterHash);
+  // Returning to the letter resumes the saved forward. Close it to exercise Forward again.
+  await waitFor(() => dock() !== null, "the saved forward on return");
+  await closeDock();
   await forwardOn();
 }
 

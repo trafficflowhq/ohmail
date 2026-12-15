@@ -21,7 +21,8 @@ import messages from "../../messages/en.json";
  */
 import { stubThreadLayout, type ThreadLayout } from "../fixtures/thread-layout.js";
 import { mountThread, msg as served, patches } from "../fixtures/thread-read-shell.js";
-import { blankSays, headCount, ohboxRows, openLetter, pickedCount, readingColumn } from "./_finders.js";
+import { headCount } from "./_list-actions.js";
+import { blankSays, ohboxRows, openLetter, pickedCount, readingColumn } from "./_finders.js";
 
 /**
  * RE-POINTED (share ohbox-1, the switch's older tests): every case is moved from today's Ohbox view (`./_today.js`,
@@ -349,8 +350,10 @@ const pagehide = async (): Promise<void> => {
 };
 
 let layout: ThreadLayout;
-beforeEach(() => {
+beforeEach(async () => {
   installShellEnv();
+  // Each case starts in a fresh tab. Selections persist across views within the same tab.
+  window.sessionStorage.clear();
   window.location.hash = "#/ohbox";
   seated = false;
   layout = stubThreadLayout({ columnHidden });
@@ -359,6 +362,8 @@ beforeEach(() => {
   readerFor = null;
   registry = [];
   setViewport(false);
+  // Load the web shell with its providers installed before timing a press.
+  await import("../_mail-shell.js");
 });
 
 afterEach(async () => {
@@ -1100,13 +1105,32 @@ describe("multi-select", () => {
   });
 
   it("the selection does not survive the view unmounting — it is not a document", async () => {
-    await mountSeated([{ id: "a", subject: "A", unread: true }], { first: true });
+    const rows = [{ id: "a", subject: "A", unread: true }];
+    await mountSeated(rows, { first: true });
     await key("x");
     expect(pickCount()).toBe("1");
     await unmount();
 
-    await mountSeated([{ id: "a", subject: "A", unread: true }], { first: true });
+    // No selection lives on the document. Without access to this tab's store
+    // the remounted list starts empty, and selecting a row still works.
+    const blockStorage = () => vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
+      throw new DOMException("Storage blocked", "SecurityError");
+    });
+    blockStorage();
+    await mountSeated(rows, { first: true });
     expect(pickCount()).toBeNull();
+    await key("x");
+    expect(pickCount()).toBe("1");
+    await unmount();
+    // Each unmount restores the browser spies.
+    blockStorage();
+    await mountSeated(rows, { first: true });
+    expect(pickCount()).toBeNull();
+    await unmount();
+
+    await mountSeated(rows, { first: true });
+    expect(pickCount()).toBe("1");
+    expect(rowEl("a").getAttribute("aria-selected")).toBe("true");
   });
 
   it("a picked row is aria-selected, inside a multi-selectable listbox", async () => {

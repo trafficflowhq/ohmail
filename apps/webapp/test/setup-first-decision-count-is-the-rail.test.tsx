@@ -2,6 +2,7 @@
 import { screen, within } from "@testing-library/react";
 import type { EngineMessage } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import * as React from "react";
 import { createRoot } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -87,6 +88,7 @@ const stageLead = (lead: RegExp) => {
 const railScreener = (count: number, label = messages.screener.title) =>
   screen.queryByRole("button", { name: `${label} ${count}`, hidden: true });
 
+beforeEach(fullRailWindow);
 beforeEach(() => { setup(); });
 afterEach(teardown);
 

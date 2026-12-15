@@ -23,6 +23,7 @@
  * belongs beside the rendered case that gives it its meaning; a rule with no driven case beside
  * it is a rule whose point gets edited away.
  */
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import * as React from "react";
@@ -122,6 +123,7 @@ function sheetRows(): Array<{ caps: string; label: string }> {
   return out;
 }
 
+beforeEach(fullRailWindow);
 beforeEach(() => {
   setViewport();
   window.location.hash = "#/ohbox";

@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { getByRole, getByTitle, queryByRole, within } from "@testing-library/dom";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import {
   ISO, act, answerConsentWith, answerSyncWith, installShellEnv, mailbox, mountShell,
   teardownShellEnv, textOf, tick,
@@ -69,6 +70,7 @@ const world = (): Response =>
     { status: 200, headers: { "content-type": "application/json" } },
   );
 
+beforeEach(fullRailWindow);
 beforeEach(() => {
   installShellEnv();
   window.localStorage.clear();

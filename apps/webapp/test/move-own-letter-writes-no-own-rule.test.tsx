@@ -93,7 +93,11 @@ function writes(): string[] {
 
 /** Press Move on the focused action panel and pick a destination. */
 async function pressMove(host: HTMLElement, place: string): Promise<void> {
-  const move = barVerb(host, "Move");
+  let move: HTMLElement | null = barVerb(host, "Move");
+  if (!move) {
+    await click(barVerb(host, "More")!);
+    move = menuItem("Move");
+  }
   if (!move) throw new Error("no Move action on the reader bar");
   await click(move);
   const target = menuItem(place);

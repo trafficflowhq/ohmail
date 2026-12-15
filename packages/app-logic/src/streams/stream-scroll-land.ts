@@ -2,6 +2,7 @@
  * Land an active card while its neighbours measure in. The spy stands down during the move, and a far landing
  * starts a new leave range at the destination.
  */
+import { stampLive } from "../session/programmatic-scroll.js";
 import { cssRect } from "../geometry/index.js";
 import { ANCHOR_TOLERANCE_PX, type StreamScrollCore } from "./stream-scroll-core.js";
 
@@ -137,6 +138,12 @@ function settler(core: StreamScrollCore, el: HTMLElement, f: Flight): () => void
     const { offset, height, raw, top: aim } = streamLandingOf(el, c, align);
     const atLine = Math.abs(raw - el.scrollTop) <= ANCHOR_TOLERANCE_PX;
     const onScreen = offset < el.clientHeight - 1 && offset + height > 1;
+    // An expanded conversation has already put its latest reply on the reading line.
+    // Moving the whole card again would hide that reply behind the earlier letters.
+    if (near && f.onLanded && onScreen && el.scrollTop !== last && stampLive(el)) {
+      core.toggledFn(id, true);
+      return done();
+    }
     const parked = Math.abs(aim - el.scrollTop) <= ANCHOR_TOLERANCE_PX && onScreen;
     if (atLine || parked) {
       if (++held >= ANCHOR_STABLE_FRAMES) return done();

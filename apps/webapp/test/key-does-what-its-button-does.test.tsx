@@ -9,6 +9,7 @@ import { FixturesAdapter } from "@ohmail/testing/adapter";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 import messages from "../messages/en.json";
 import writeEn from "../../../packages/app/messages/write.en.json";
+import { headCount, openMarkAll } from "./ohbox/_list-actions.js";
 import { cursorRow, menuItem, openRow, reportPress, reportSays, seatedList } from "./ohbox/_finders.js";
 
 /**
@@ -106,13 +107,16 @@ const bars = (): string[] =>
 const barButton = (label: string): HTMLElement | null =>
   queryByRole(queryByRole(host!, "toolbar", { name: "Actions" }) ?? host!, "button", { name: label });
 async function openMoveFromBar(): Promise<void> {
-  await click(barButton("Move"));
+  const direct = barButton("Move");
+  if (!direct) await click(barButton("More"));
+  await click(direct ?? menuItem("Move"));
 }
 const kinds = (kind: string) => sent.filter((m) => m.kind === kind);
 
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
+  sessionStorage.clear();
   setViewport();
   sent = [];
   const real = FixturesAdapter.prototype.mutate;
@@ -153,6 +157,14 @@ const stripShown = (k: "m" | "d" | "b"): boolean => {
   return queryByRole(document.body, "menu", { name: "Resurface" }) !== null;
 };
 
+async function openWithoutDraft() {
+  // The first demo letter has a saved reply, with its own actions and recovery notice.
+  const row = seatedList(host!)?.querySelector('[role="option"][data-id]:not([data-id="giulia"])');
+  await click(row);
+  await tick(500);
+  expect(barButton("Reply")).not.toBeNull();
+}
+
 async function openFirstOhboxLetter(): Promise<void> {
   const list = seatedList(host!);
   expect(list, "the Ohbox's message list is mounted").not.toBeNull();
@@ -163,7 +175,7 @@ async function openFirstOhboxLetter(): Promise<void> {
 describe("`b` on a booked row opens the chooser its button opens", () => {
   it("in the Resurface pile, `b` offers Now instead of cancelling the booking; Now pins it", async () => {
     await mountShell("#/ohbox");
-    await openFirstOhboxLetter();
+    await openWithoutDraft();
     await key("b");
     expect(kinds("triage_set").map((m) => (m as { state: string }).state), "the quick default did not book").toEqual(["bubbled_up"]);
     await goToThePile();
@@ -177,10 +189,11 @@ describe("`b` on a booked row opens the chooser its button opens", () => {
 
   it("the control: the bar's own Resurface button opens the same chooser", async () => {
     await mountShell("#/ohbox");
-    await openFirstOhboxLetter();
+    await openWithoutDraft();
     await key("b");
     await goToThePile();
-    await click(barButton("Resurface"));
+    await click(barButton("Later, Park, Resurface"));
+    await click(menuItem("Resurface"));
     expect(stripShown("b"), `no chooser on screen: ${JSON.stringify(bars())}`).toBe(true);
   });
 });
@@ -327,7 +340,7 @@ const HELD: readonly HeldPress[] = [
     name: "the Move strip (Move → News)",
     press: async () => {
       await mountShell("#/ohbox");
-      await openFirstOhboxLetter();
+      await openWithoutDraft();
       await openMoveFromBar();
       await click(menuItem("News"));
     },
@@ -336,7 +349,7 @@ const HELD: readonly HeldPress[] = [
   },
   {
     name: "the delete window (Backspace)",
-    press: async () => { await mountShell("#/ohbox"); await openFirstOhboxLetter(); await key("Backspace"); },
+    press: async () => { await mountShell("#/ohbox"); await openWithoutDraft(); await key("Backspace"); },
     sends: () => kinds("message_delete").length,
     undone: /^Not deleted — the message is where it was$/,
   },
@@ -418,17 +431,11 @@ describe("z takes back what the toast's Undo takes back, inside the window", () 
   for (const via of ["the button", "z", "z past the window"] as const) {
     it(`mark all read: ${via}`, async () => {
       await mountShell("#/ohbox");
-      /* The head states the count in its Mark all read's name, and draws none once nothing is unread (the design's
-         head: studio PARITY 2.1, no "n unread" beside the title; `screens/ohbox.js`, Mark all read only while
-         something is unread): no control naming a count is a count of nought. */
-      /* The Ohbox's list: the frame's list section, found by its name (`ohbox/_finders.ts`); its Undo the capsule's
-         or, at the seated place, the frame's report's press. */
-      const unread = () => [...(seatedList(host!)?.querySelectorAll("button") ?? [])]
-        .map((b) => b.getAttribute("aria-label") ?? "").join(" ").match(/(\d+) unread/)?.[1] ?? "0";
+      const unread = () => headCount(host!);
       await tick(500);
       const before = unread();
       expect(Number(before), "the Ohbox shows no unread").toBeGreaterThan(0);
-      await click([...(seatedList(host!)?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => /^Mark (all \d+ unread messages|the 1 unread message) read$/.test(b.getAttribute("aria-label") ?? "")) ?? null);
+      await click(openMarkAll(host!));
       await tick(500);
       expect(unread()).toBe("0");
       const undoPress = () => undoCapsule() ?? ((reportPress()?.textContent ?? "").trim().startsWith("Undo") ? reportPress() : null);
@@ -889,9 +896,7 @@ describe("the sheet's delete keys, Reply to everyone and Send in the views that 
 
   it("⇧R on a letter from one person opens the reply to that person", async () => {
     await mountShell("#/ohbox");
-    await key("j");
-    /* The seated reader draws the letter the cursor opened once its body has come: the control below reads a bar. */
-    await tick(500);
+    await openWithoutDraft();
     const { barVerb: letterVerb, replyEditor } = await import("./ohbox/_finders.js");
     expect(letterVerb(host!, "Reply all") ?? undefined, "the control: this letter has nobody else on it").toBeUndefined();
     expect(replyEditor(host!)).toBeNull();

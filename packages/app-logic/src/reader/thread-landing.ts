@@ -1,7 +1,8 @@
 import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Walk } from "@ohmail/client-engine";
 import { cssRect } from "../geometry/index.js";
 import { THREAD_DOM, letterBodyIsReady, viewOf, type ThreadDomNames } from "../reading/reader-seen.js";
-import { scrollProgrammatically } from "../session/programmatic-scroll.js";
+import { scrollProgrammatically, stampLive } from "../session/programmatic-scroll.js";
 
 export const LANDING_ROOM = "--oh-thread-landing-room";
 /** How far under the column's top (under its head, where one stays there) an open puts the message's top. */
@@ -178,7 +179,9 @@ export function useThreadPosition(
   keepLanding: boolean,
   releaseOpening: () => void,
   pin: { current: string | null },
+  ids?: { current: readonly string[] },
 ) {
+  const walk = useRef<Walk | null>(null);
   const layout = useRef<ReturnType<typeof threadLayout> | null>(null);
   const readingAnchor = useRef<ReadingAnchor | null>(null);
   const anchorPending = useRef(false);
@@ -191,15 +194,36 @@ export function useThreadPosition(
     },
     [scroller, keepLanding],
   );
+  const rememberHandScroll = useCallback(() => {
+    if (!scroller || !walk.current) return;
+    pin.current = null;
+    rememberReadingAnchor(ids?.current[walk.current.current(scroller.scrollTop)]);
+  }, [scroller, ids, pin, rememberReadingAnchor]);
   const captureMovedAnchor = useCallback(() => {
-    if (anchorPending.current) rememberReadingAnchor();
-  }, [rememberReadingAnchor]);
+    if (!anchorPending.current) return;
+    if (scroller && walk.current && !stampLive(scroller)) rememberHandScroll();
+    else rememberReadingAnchor();
+  }, [scroller, rememberReadingAnchor, rememberHandScroll]);
   const wasClamped = useCallback((): boolean => {
     const previous = readingAnchor.current?.scroll;
     if (!keepLanding || !scroller || anchorPending.current || previous === undefined) return false;
     const max = scrollMax(scroller);
     return previous > max && Math.abs(scroller.scrollTop - max) <= 1;
   }, [scroller, keepLanding]);
+  // A body can resize after the wheel moved the column but before its scroll event.
+  // Read the new position against the layout that still describes the letters on screen.
+  const beforeLayout = useCallback(() => {
+    const previous = readingAnchor.current?.scroll;
+    if (
+      scroller &&
+      previous !== undefined &&
+      scroller.scrollTop !== previous &&
+      !stampLive(scroller) &&
+      !wasClamped()
+    ) {
+      rememberHandScroll();
+    }
+  }, [scroller, wasClamped, rememberHandScroll]);
   const moved = useCallback(
     (hand: boolean): boolean => {
       if (!scroller) return false;
@@ -215,6 +239,8 @@ export function useThreadPosition(
   );
   return {
     layout,
+    walk,
+    beforeLayout,
     readingAnchor,
     anchorPending,
     rememberReadingAnchor,

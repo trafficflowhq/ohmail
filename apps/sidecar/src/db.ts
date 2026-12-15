@@ -645,6 +645,8 @@ export interface OpenTimings {
 
 export interface OpenLocalDb {
   db: LocalDb;
+  /** This open took the data directory lock and holds it until close. */
+  readonly holdsDataDirLock?: true;
   /** The ohmail directory the caller named. */
   dataDir: string;
   /** The PGDATA inside it — `<dataDir>/pgdata`. See {@link PGDATA_SUBDIR}. */
@@ -3026,6 +3028,7 @@ export async function openLocalDb(dataDir: string, opts: OpenLocalDbOptions = {}
 
     return {
       db,
+      holdsDataDirLock: true,
       dataDir,
       pgDataDir,
       timings: { pgliteOpenMs, adoptBaselineMs, migrateMs, treeSyncMs, compactMs, searchSetupMs },

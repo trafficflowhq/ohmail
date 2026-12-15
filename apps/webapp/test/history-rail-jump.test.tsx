@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import type { EngineMessage } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { within } from "@testing-library/react";
@@ -158,6 +159,7 @@ async function landOn(host: HTMLElement, slot: number): Promise<void> {
 }
 
 describe("a rail press lands on the period pressed and opens that year", () => {
+  beforeEach(fullRailWindow);
   beforeEach(() => {
     installShellEnv();
     rowPx = UNEVEN;
