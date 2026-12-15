@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { and, eq } from "drizzle-orm";
-import { threads } from "@trafficflow/db";
+import { and, eq, sql } from "drizzle-orm";
+import { auditLog, mailboxes, messageBodies, messages, threads } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
 import { makeTestDb } from "@trafficflow/db/testing";
 import { DrizzleRepo } from "../src/adapters/drizzle-repo.js";
@@ -159,3 +159,126 @@ describe("a conversation lists at most the bound of people, on both stores", () 
     expect(await listed(db, created.id)).toEqual(full);
   });
 });
+
+it("joins an early reply on the device store and resumes the same repair on old mail", async () => {
+  const { randomUUID } = await import("node:crypto");
+  const { resolveThread } = await import("../src/threading.js");
+  const { repairThreadAnchors } = await import("../src/adapters/drizzle-repo.js");
+  const { db, repo } = await repoFor();
+  const accountId = randomUUID();
+  const id = () => randomUUID() + "@" + "example.invalid";
+  const [box] = await db.insert(mailboxes).values({accountId, address:id(), provider:"imap"}).returning();
+  for (const legacy of [false,true]) {
+    const parent = id(), root = id();
+    const [target, source] = await db.insert(threads).values([root,parent].map(rootMessageIdHeader => ({
+      accountId, rootMessageIdHeader, subject:"Conversation", participants:[],
+    }))).returning();
+    const [child,middle] = await db.insert(messages).values([id(),parent].map((messageIdHeader,i)=>({
+      accountId, mailboxId:box!.id, messageIdHeader, fromAddress:id(), subject:"Reply", bodyHash:id(), dedupKey:id(),
+      nativeLocator:{folder:"INBOX",ref:id()}, threadId: i ? legacy ? target!.id : null : source!.id,
+    }))).returning();
+    await db.insert(messageBodies).values({accountId,messageId:child!.id,headers:{references:["<"+parent+">"]}});
+    if (legacy) await repairThreadAnchors(db as never, accountId);
+    else await repo.transaction(async tx => {
+      await tx.lockAccountThreadStructure(accountId);
+      await resolveThread(tx,{accountId,messageId:middle!.id,messageIdHeader:parent,headers:{references:["<"+root+">"]},
+        participants:[],date:null,subject:"Reply",emitMessageUpdate:true});
+    });
+    expect((await db.select().from(messages).where(eq(messages.id,child!.id)))[0]!.threadId).toBe(target!.id);
+  }
+  expect(await db.select().from(auditLog).where(eq(auditLog.accountId,accountId))).toHaveLength(2);
+});
+
+it("checks only recent outside citations but still proves an older reply on both stores", async () => {
+  const { randomUUID } = await import("node:crypto");
+  const { resolveThread } = await import("../src/threading.js");
+  const { db, repo } = await repoFor();
+  const d = dialect(db);
+  const id = () => randomUUID() + "@" + "example.invalid";
+  const seed = async (count: number) => {
+    const accountId = randomUUID();
+    const [box] = await db
+      .insert(mailboxes)
+      .values({ accountId, address: id(), provider: "imap" })
+      .returning();
+    const mailboxId = box!.id;
+    const [filler] = await db
+      .insert(threads)
+      .values({ accountId, rootMessageIdHeader: id(), subject: "Other" })
+      .returning();
+    const series =
+      d.name === "pg"
+        ? sql`select generate_series(1,${count}::int) as n`
+        : sql`with recursive series(n) as (values(1) union all select n+1 from series where n<${count}) select n from series`;
+    await d.exec(
+      db,
+      sql`insert into messages(account_id,mailbox_id,thread_id,message_id_header,body_hash,dedup_key,date)
+      select ${accountId},${mailboxId},${filler!.id},'letter-'||n,'body-'||n,'letter-'||n,${d.ts(new Date())} from (${series}) letters`,
+    );
+    const headers = JSON.stringify({ references: ["<other>"], "in-reply-to": ["<other>"] });
+    await d.exec(
+      db,
+      sql`insert into message_bodies(account_id,message_id,headers)
+      select account_id,id,${headers} from messages where account_id=${accountId}`,
+    );
+    return { accountId, mailboxId };
+  };
+  if (d.name === "sqlite") await seed(200000);
+  const { accountId, mailboxId } = await seed(d.name === "sqlite" ? 100000 : 2000);
+  const root = id(),
+    parent = id();
+  const [target, source, outside] = await db
+    .insert(threads)
+    .values(
+      [root, parent, id()].map((rootMessageIdHeader) => ({
+        accountId,
+        rootMessageIdHeader,
+        subject: "Conversation",
+        participants: [],
+      })),
+    )
+    .returning();
+  const [child, middle, stray] = await db
+    .insert(messages)
+    .values(
+      [source!.id, null, outside!.id].map((threadId, i) => ({
+        accountId,
+        mailboxId,
+        threadId,
+        messageIdHeader: i === 1 ? parent : id(),
+        fromAddress: i === 2 ? randomUUID() + "@" + "other.invalid" : id(),
+        bodyHash: id(),
+        dedupKey: id(),
+        nativeLocator: { folder: "INBOX", ref: id() },
+      })),
+    )
+    .returning();
+  await db
+    .insert(messageBodies)
+    .values(
+      [child!, stray!].map((m) => ({
+        accountId,
+        messageId: m.id,
+        headers: { references: ["<" + parent + ">"] },
+      })),
+    );
+  let started = 0;
+  await repo.transaction(async (tx) => {
+    started = performance.now();
+    await tx.lockAccountThreadStructure(accountId);
+    await resolveThread(tx, {
+      accountId,
+      messageId: middle!.id,
+      messageIdHeader: parent,
+      headers: { references: ["<" + root + ">"] },
+      participants: [],
+      date: null,
+      subject: "Reply",
+      emitMessageUpdate: true,
+    });
+  });
+  const elapsed = performance.now() - started;
+  console.info("Reverse hit through commit (ms)", d.name, elapsed);
+  expect((await db.select().from(messages).where(eq(messages.id, child!.id)))[0]!.threadId).toBe(target!.id);
+  if (d.name === "sqlite") expect(elapsed).toBeLessThan(250);
+}, 180000);

@@ -21,6 +21,12 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.24] — 2026-12-15
+
+### Replies can rejoin a conversation across mailboxes
+
+If a reply arrives first, sync can now put it back in the conversation when the message it refers to arrives in another mailbox. Sync also checks older conversations for the same split.
+
 ## [2.1.23] — 2026-12-14
 
 ### Keep the newest message in view while writing
@@ -23544,7 +23550,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.23...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.24...HEAD
+[2.1.24]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.24
 [2.1.23]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.23
 [2.1.22]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.22
 [2.1.21]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.21

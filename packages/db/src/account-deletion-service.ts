@@ -433,6 +433,9 @@ async function sweepAccount(
   ctx: ErasureContext, tx: LedgerTx, opts: ErasureOptions, checkpoint?: Progress,
 ): Promise<DeleteAccountResult> {
     const accountId = ctx.accountId;
+    // The account row is already exclusive. Take the same lock for every resumed slice.
+    // scoped-by: this advisory lock is keyed by the account id.
+    await tx.execute(sql`select pg_advisory_xact_lock(${ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS}, hashtext(${accountId}))`);
     const deleted = checkpoint?.deleted ?? {};
     const redacted = checkpoint?.redacted ?? {};
     const finished = new Set(checkpoint?.finished ?? []);
@@ -491,13 +494,6 @@ async function sweepAccount(
     const ownUserIds = tx.select({ id: users.id }).from(users).where(eq(users.accountId, accountId));
     const ownMailboxIds = tx.select({ id: mailboxes.id })
       .from(mailboxes).where(eq(mailboxes.accountId, accountId));
-
-    // A direct erasure and thread backfill take the same structural lock before touching mail.
-    // The accepted, sliced erasure has already fenced the account and disabled its mailboxes.
-    if (!checkpoint) {
-      // scoped-by: this advisory lock is keyed by the account id.
-      await tx.execute(sql`select pg_advisory_xact_lock(${ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS}, hashtext(${accountId}))`);
-    }
 
     // The deletion page can only shrink as other steps spend its budget. Lock that page
     // before taking any of its child rows, in the same order used by mailbox writers.

@@ -422,6 +422,9 @@ export const KNOWN_SET_NEUTRAL: ReadonlySet<string> = new Set([
   // landed UNCLASSIFIED and the guard suite sat red in HEAD for a day, the third time the
   // dirty-by-default rule did its job late; classified at the 0.12.0 release gate.
   "lockAccountThreadStructure",
+  "assertThreadStructure",
+  "probeThreadAnchors",
+  "admissionThreadForRule",
   // the route-override seam's predicate: it READS `messages.from_address` and writes
   // `learning_signals` and the `graduations` counters — tables this projection does not touch,
   // and neither projected `messages` column (`unread`, `message_id_header`) is written by it. It
