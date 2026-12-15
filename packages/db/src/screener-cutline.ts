@@ -220,13 +220,13 @@ export function heldSenderKeysSql(d: Dialect, accountId: string, gone: readonly 
 /** One set of active senders, for a queue read where RLS prevents a per-sender index seek. */
 export function activeSenderKeysSql(
   d: Dialect, accountId: string, set: CutlineSet, gone: readonly string[],
-  candidates?: SQL | { representatives: SQL }, messageRows?: SQL,
+  selection?: SQL | { representatives: SQL }, messageRows?: SQL,
 ): SQL {
-  // The ranked queue already has one row per sender. A list of held messages can repeat one.
-  const senders = candidates && "representatives" in candidates ? candidates.representatives
-    : candidates && d.name === "pg" ? sql`select distinct sender from (${candidates}) as names(sender)`
-    : candidates;
-  if (d.name === "pg" && senders !== undefined) {
+  const ranked = selection && "representatives" in selection;
+  const candidates = ranked ? selection.representatives : selection;
+  if (d.name === "pg" && candidates !== undefined) {
+    // The ranked queue already has one row per sender. A list of held messages can repeat one.
+    const senders = ranked ? candidates : sql`select distinct sender from (${candidates}) as names(sender)`;
     // Expand the small set in each parallel worker. Grouping by its spelling avoids folding
     // every matched message address again after the join.
     const wanted = pgOnly(sql`join unnest(array(${senders})) as wanted(sender) on wanted.sender = lower(mc.from_address)`);
@@ -246,8 +246,8 @@ export function activeSenderKeysSql(
   }
   const all = sql`select distinct lower(mc.from_address) as sender
     ${activeSenderRowsSql(d, accountId, set, gone, sql``, messageRows)}`;
-  return senders === undefined ? all : sql`with activity as materialized (${all})
-    select sender from activity where sender in (${senders})`;
+  return candidates === undefined ? all : sql`with activity as materialized (${all})
+    select sender from activity where sender in (${candidates})`;
 }
 
 /** A presented message can make its sender active under the window of its own mailbox. */
