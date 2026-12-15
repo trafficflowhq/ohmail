@@ -49,12 +49,15 @@ const GENERATE = "node apps/mobile/scripts/bundle-engine.mjs";
 
 /** The published tree's resolution (every workspace subpath to source): the engine people install. */
 let published = "";
+let publishedInputs: string[];
 
 beforeAll(async () => {
   // Built rather than found. Every case below is about what the generator PRODUCES, and a stale
   // artifact from an earlier tree would answer all four questions about code that is not here.
   await buildPhoneEngine();
-  published = ((await buildPhoneEngine({ write: false, workspaceSources: true })) as { text: string }).text;
+  const source = await buildPhoneEngine({ write: false, workspaceSources: true }) as { text: string; inputs: string[] };
+  published = source.text;
+  publishedInputs = source.inputs;
 }, 300_000);
 
 describe("the artifact carries the app version as the engine's build label", () => {
@@ -193,11 +196,18 @@ describe("nothing in the packaged directory names the machine that built it", ()
  * Raising this number is not a fix. It is a decision about what the app costs somebody on a phone,
  * and it belongs in a diff that says so.
  */
-// The ceiling since the phone's own store joins replies by their cited messages (mail 0254): the
-// engine runs the anchor probe on every ingest and the bounded repair walk in its drain on SQLite, so
-// thread-anchors, thread-citations and thread-merge ride in it (about 50 kB). The size measured at that
-// tip, 6 594 479 bytes, plus a fixed headroom, rounded up; it stood at 6 533 000 before that change.
-const SIZE_CEILING = 6_620_000;
+const SIZE_CEILING = 6_533_000;
+
+it("keeps thread repair and preview backfill out of both phone engine graphs", () => {
+  for (const inputs of [Object.keys(JSON.parse(readFileSync(METAFILE, "utf8")).inputs), publishedInputs]) {
+    expect(inputs.some(path => /\/threading\.(js|ts)$/.test(path))).toBe(true);
+    expect(inputs).toContain("packages/db/src/thread-local.ts");
+    expect(inputs.filter(path => /\/(thread-anchors|thread-citations|thread-merge|thread-maintenance|thread-cleanup|thread-join-heal|preview-backfill)\.(js|ts)$/.test(path))).toEqual([]);
+  }
+  for (const text of [readFileSync(BUNDLE, "utf8"), published]) {
+    expect(text).not.toMatch(/(?:request|claim|finish|has)ThreadCleanup|cleanupRetiredThreads/);
+  }
+});
 
 /** The whole reading, so the control below runs it over a file rather than over arithmetic. */
 const withinCeiling = (path: string): boolean => statSync(path).size <= SIZE_CEILING;

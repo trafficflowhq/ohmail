@@ -95,6 +95,7 @@ export class ThreadService {
     ctx: ServiceContext, body: ThreadMergeBody,
     opts: { idempotency?: ThreadIdempotency | null } = {},
   ): Promise<ThreadDTO> {
+    if (!mergeLockedThreads) throw new ServiceError("not_found", 404, "thread merge is unavailable on this device");
     const threadIds = body.threadIds;
     if (!Array.isArray(threadIds) || threadIds.length < 2) {
       throw new ServiceError("validation_failed", 400, "threadIds must contain at least two thread ids");

@@ -7,7 +7,7 @@ import {
 
 /** The pass, as `pass_progress` names it (mail 0203): its done mark and its cursor live there. */
 const JOB = "html_words_backfill" as const;
-import { PREVIEW_JOB, repairPreviewPage } from "./preview-backfill.js";
+import { repairPreviewPage } from "./preview-backfill.js";
 import type { SQL } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 /* The mail leaf, never the barrel: the local engines bundle this pass. */
@@ -72,7 +72,7 @@ export async function htmlWordsOwedAccounts(db: Tx, opts: { limit: number; shard
     .leftJoin(passProgress, onPass(JOB, accounts.id))
     .where(and(
       isNull(accounts.erasedAt),
-      or(isNull(passProgress.doneAt), isNull(passMark(PREVIEW_JOB, "doneAt", accounts.id))),
+      or(isNull(passProgress.doneAt), isNull(passMark("message_preview_backfill", "doneAt", accounts.id))),
       opts.forAccount === undefined ? sql`exists (select 1 from ${messages} where ${messages.accountId} = ${accounts.id} and ${messages.deletedAt} is null)` : undefined,
       opts.shard,
     ))
@@ -93,7 +93,7 @@ interface Fill { id: string; blank: string; htmlBytes: number; words: string }
 
 export async function htmlWordsBackfillPass(db: Tx, opts: HtmlWordsBackfillOptions): Promise<HtmlWordsBackfillResult> {
   const words = await fillBlankBodies(db, opts);
-  if (words.ran && !words.marked) return words;
+  if (!repairPreviewPage || (words.ran && !words.marked)) return words;
   // Accounts that already finished the body walk still owe the independent preview walk.
   const previews = await repairPreviewPage(db, opts, opts.scanRows ?? HTML_WORDS_SCAN_ROWS);
   if (!previews) return words;

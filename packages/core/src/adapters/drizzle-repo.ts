@@ -1272,7 +1272,7 @@ export async function insertMessageRows(
     const insert = db.insert(messages).values(rows).onConflictDoNothing({ target: [messages.mailboxId, messages.dedupKey] });
     // Only a single arrival has its full chain here. Runs and long chains
     // keep the indexer's byte budget and resumable cursor.
-    const ids = inputs.length === 1 ? inputs[0]!.threadCitations : undefined;
+    const ids = threadAnchorResolver !== undefined && inputs.length === 1 ? inputs[0]!.threadCitations : undefined;
     if (ids && ids.length <= MAX_THREAD_CANDIDATES) {
       const lock = assertThreadStructure(db, inputs[0]!.accountId);
       const [row] = d.name === "pg" && ids.length
@@ -3131,7 +3131,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
    */
   async findThreadParent(accountId: string, candidates: readonly string[], copyOf?: string): Promise<ThreadParent | null> {
     if (candidates.length === 0) return null;
-    if (copyOf && candidates.length === 1) {
+    if (threadAnchorResolver !== undefined && copyOf && candidates.length === 1) {
       const lock = assertThreadStructure(this.db, accountId);
       if (lock.unseenHeader === candidates[0] && lock.indexedMessage === copyOf) return null;
     }
@@ -3371,7 +3371,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
   }
 
   async probeThreadAnchors(accountId: string, messageId: string, restored = false): Promise<ThreadChange[]> {
-    return probeThreadAnchors(this.db, accountId, [messageId], { restored, index: true });
+    return probeThreadAnchors?.(this.db, accountId, [messageId], { restored, index: true }) ?? [];
   }
 
   async admissionThreadForRule(accountId: string, ruleId: string): Promise<string | null> {
@@ -5547,7 +5547,7 @@ export async function retireFolderPreferences(
   return changed;
 }
 
-export const { probeThreadAnchors, repairThreadAnchors, safeAnchorGroup }: ReturnType<typeof threadAnchorResolver> = threadAnchorResolver({
+export const { probeThreadAnchors, repairThreadAnchors, safeAnchorGroup }: ReturnType<typeof threadAnchorResolver> = threadAnchorResolver?.({
   participantLimit: MAX_THREAD_PARTICIPANTS,
   resolveMissing: async (tx, accountId, row) => {
     const result = await resolveThread(new DrizzleRepo(tx as never), {
@@ -5566,4 +5566,4 @@ export const { probeThreadAnchors, repairThreadAnchors, safeAnchorGroup }: Retur
     orderedReferenceIds(own, parseMessageIds(headerLines(reply)), parseMessageIds(headerLines(refs))),
   sentCounterparty: (folder, recorded, to, cc, sender) =>
     !isSentFolderOf(folder, recorded) || [...addressesOf(to), ...addressesOf(cc)].includes(sender.trim().toLowerCase()),
-});
+}) ?? {};

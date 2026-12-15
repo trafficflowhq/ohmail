@@ -2,7 +2,7 @@ import type { EmailAddress } from "@ohmail/wire";
 import { aliasedTable, getTableColumns, WithSubquery, type SQL, and, asc, eq, exists, inArray, isNull, notExists, or, sql } from "drizzle-orm";
 import type { Tx } from "./change-log.js";
 import { dialect, pgOnly } from "./dialect/index.js";
-import { fenceErased, inTransactionHandle } from "./erasure-fence.js";
+import { beginThreadWrite } from "./thread-write.js";
 import { lockAccountRuleKeys, repointThreadAdmissions } from "./rule-key.js";
 import {
   ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS,
@@ -53,11 +53,8 @@ export async function lockThreadStructure(
   accountId: string,
   incoming?: string | null,
 ): Promise<void> {
-  if (!inTransactionHandle(tx)) throw new Error("Thread structure lock requires a transaction");
-  if (held.get(tx)?.accountId === accountId) return;
-  if (held.has(tx)) throw new Error("Cross-account structure lock");
+  if (!await beginThreadWrite(tx, accountId, held.get(tx)?.accountId)) return;
   const d = dialect(tx);
-  await fenceErased(tx, d, { accountId });
   await d.advisoryLock(tx, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, accountId);
   let rules = incoming === undefined;
   let unseenHeader: string | null = null;
