@@ -259,6 +259,7 @@
     "noSuggestionRefused": "AI suggestions are not available right now: the server refused the request.",
     "aiSuggests": "AI suggests",
     "aiActRefused": "This sender is still waiting. Choose {accept} to file their mail.",
+    "aiSpamChip": "AI says Spam. Please confirm.",
     "aiHoldChip": "Needs you",
     "aiReviewLine": "AI left this letter for you to review. Choose where it should go.",
     "conversationPeople": "There are {count} people waiting in this conversation.",

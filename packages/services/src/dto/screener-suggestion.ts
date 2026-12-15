@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import {
-  capSuggestion, recheckScreenerSnapshot, resolveOhboxPolicy, screenerAdviceSnapshot, suggestionAdvice, type CheckedSuggestion,
+  capSuggestion, isHeldSpamAnswer, recheckScreenerSnapshot, resolveOhboxPolicy, screenerAdviceSnapshot, suggestionAdvice, type CheckedSuggestion,
 } from "@trafficflow/core/mail";
 import {
   accountSettings, isScreenerActRefusal, messages, readScreenerAdvice, routingDecisions,
@@ -92,10 +92,17 @@ async function readScreenerAdviceForLetter(db: Db, accountId: string, r: {
   rationale: string | null; spam: boolean;
 }, senderReason: string | null, snapshot?: ScreenerAdviceSnapshot) {
   const tx = bridgeTx(db);
-  const evidence = await readScreeningEvidence(tx, accountId, [r.messageId]);
-  const conversations = snapshot ? new Map() : await conversationsOf(tx, accountId, [r]);
+  // A row stored without a snapshot (before the sender check guarded it) is decided again below, with
+  // its correspondents: it reads the same Sent history the purchase reads. A snapshot was decided on
+  // that history when bought and is rechecked without correspondents, so it keeps the plain read.
+  // A stored hold of the model's Spam answer may turn into Spam advice on recheck, so it is read on the
+  // purchase's full evidence: Sent history, conversations and correspondents.
+  const full = !snapshot || snapshot.spam || isHeldSpamAnswer(snapshot, senderReason);
+  const evidence = await readScreeningEvidence(tx, accountId, [r.messageId], { includeWriting: full });
+  const conversations = full ? await conversationsOf(tx, accountId, [r]) : new Map();
   const signalsByMessage = senderSignalsByMessage([r], conversations, evidence);
   const signals = signalsByMessage.get(r.messageId)!;
+  if (snapshot && full) await markCorrespondents(tx, accountId, [r], signalsByMessage);
   if (snapshot) {
     const { rationale: _, ...display } = recheckScreenerSnapshot(snapshot, r.rationale ?? "", signals, senderReason);
     return display;

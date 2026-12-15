@@ -72,6 +72,7 @@ export interface SenderSuggestion {
    * something to say; absent ⇒ an ordinary suggestion.
    */
   noAnswer?: SuggestSkipShown;
+  modelSpam?: boolean;
   /**
    * WHICH FACT OHMAIL CHECKED DECIDED THIS — a closed set, so the row renders ONE sentence per
    * code out of its own catalogue. The server sends it only where a deterministic check bounded
@@ -1620,6 +1621,7 @@ export function toSuggestion(a: {
   decision: "yes" | "no" | "hold"; destination?: string; confidence: number; rationale: string;
   id?: string; learnedReason?: "webinar";
   reasonCode?: string; reasonBrand?: string; reasonCount?: number; failed?: true;
+  modelSpam?: boolean;
 }): SenderSuggestion {
   if (a.failed) return { dest: "screener", confidence: 0, rationale: "", noAnswer: "model_unavailable" };
   // The reason travels with the answer and is never invented here: an unknown code is dropped
@@ -1635,7 +1637,11 @@ export function toSuggestion(a: {
   // A `hold` is a non-answer whatever folder travels beside it, so it is read first and the
   // destination is never consulted. Letting a folder outrank the hold is how the surface would
   // start naming a pile for a sender the model explicitly declined to place.
-  const evidence = { ...(a.id ? { id: a.id } : {}), ...(a.learnedReason === "webinar" ? { learnedReason: a.learnedReason } : {}) };
+  const evidence = {
+    ...(a.modelSpam ? { modelSpam: true } : {}),
+    ...(a.id ? { id: a.id } : {}),
+    ...(a.learnedReason === "webinar" ? { learnedReason: a.learnedReason } : {}),
+  };
   if (a.decision === "hold") {
     return { dest: "screener", confidence: a.confidence, rationale: a.rationale, ...why, ...evidence };
   }

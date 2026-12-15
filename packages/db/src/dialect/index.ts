@@ -964,7 +964,7 @@ export interface Dialect {
      * expression when the query uses a name other than the default alias `m`. Postgres reads
      * the account-keyed GIN index and SQLite reads the trigger-kept recipient table.
      */
-    recipient(args: { accountId: string; address: string; message?: SQL }): SQL;
+    recipient(args: { accountId: string; address: string | SQL; message?: SQL }): SQL;
     /**
      * The statement that shapes the rest of the caller's TRANSACTION for a search read, or `null`
      * where there is nothing to shape: `typoThreshold` makes the index-served typo operator mean
