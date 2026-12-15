@@ -74,8 +74,7 @@ afterAll(async () => {
   if (out) rmSync(out, { recursive: true, force: true });
 });
 
-async function open(width: number, height: number, lang: "en" | "de" = "en", scheme: "light" | "dark" = "light"): Promise<Page> {
-  const touch = width < 600;
+async function open(width: number, height: number, lang: "en" | "de" = "en", scheme: "light" | "dark" = "light", touch = width < 600): Promise<Page> {
   const context = await browser!.newContext({
     viewport: { width, height },
     hasTouch: touch,
@@ -488,3 +487,56 @@ describe("fresh letter landing", () => {
     } finally { await page.context().close(); }
   }, 45_000);
 });
+
+for (const lang of ["en", "de"] as const) {
+  it(`fits the away choices and Save on a narrow screen (${lang})`, async () => {
+    const page = await open(390, 844, lang, "light", false);
+    try {
+      await page.evaluate(() => { location.hash = "#/settings/away"; });
+      const card = page.locator(".oh-settingssheet").filter({ has: page.locator("textarea") });
+      await card.waitFor();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await freshFrame(page, "away-" + lang);
+      const choices = card.locator(".oh-seg-item, button[aria-pressed]");
+      expect(await choices.count()).toBeGreaterThanOrEqual(6);
+      const bounds = (await card.boundingBox())!;
+      for (const choice of await choices.all()) {
+        const box = (await choice.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(bounds.x);
+        expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+      }
+      const saveButton = card.getByRole("button", { name: lang === "de" ? "Speichern" : "Save", exact: true });
+      expect(await saveButton.count()).toBe(0);
+      await card.locator("textarea").fill("Back on Friday");
+      const save = (await saveButton.boundingBox())!;
+      expect(save.y + save.height).toBeLessThanOrEqual(844);
+    } finally {
+      await page.context().close();
+    }
+  }, 30_000);
+}
+
+for (const lang of ["en", "de"] as const) {
+  it(`fits the reply recipient and draft prompt above a file on a narrow screen (${lang})`, async () => {
+    const page = await open(390, 844, lang, "light", false);
+    try {
+      await page.getByRole("option", { name: SUBJECT }).first().click();
+      await page.getByRole("button", { name: WORDS[lang].reader.verb.reply, exact: true }).first().click();
+      const composer = page.locator(".oh-sheet-dock .oh-composer");
+      await composer.locator('input[type="file"]').setInputFiles({
+        name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Hello"),
+      });
+      const file = composer.locator(".oh-file").first();
+      await file.waitFor();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await freshFrame(page, "reply-" + lang);
+      const prompt = composer.locator(".oh-composer-placeholder");
+      expect(await prompt.getAttribute("data-words")).toBe(WORDS[lang].write.reply.draftPlaceholder);
+      const hint = (await prompt.boundingBox())!;
+      expect(hint.y + hint.height).toBeLessThanOrEqual((await file.boundingBox())!.y);
+      expect(await composer.locator(".oh-recipients-names").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    } finally {
+      await page.context().close();
+    }
+  }, 30_000);
+}

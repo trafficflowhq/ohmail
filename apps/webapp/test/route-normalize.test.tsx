@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -92,6 +93,7 @@ describe("the Mailboxes pane names a mailbox — the strip's link opens that mai
 describe("the shell corrects the address bar", () => {
   let roots: Root[] = [];
 
+  beforeEach(fullRailWindow);
   beforeEach(() => {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,

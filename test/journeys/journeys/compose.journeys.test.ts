@@ -119,7 +119,7 @@ async function openSavedLetter(b: Bench): Promise<{ account: Account; person: Pe
   expect(seed.status).toBe(201);
   const person = await b.person({ account });
   await person.arrive("drafts");
-  await person.act("press", "conversation", { named: `No recipient yet: ${SUBJECT}` });
+  await person.act("press", "conversation", { named: `${say("drafts.noRecipient", {}, person.lang)}: ${SUBJECT}` });
   await person.here("compose");
   expect(await person.text("compose-body")).toBe(WORDS);
   return { account, person };
@@ -225,7 +225,7 @@ journeysOf("compose", () => {
     await sender.arrive("drafts");
     await person.closeTab();
     expect(await scratchWords(sender)).toHaveLength(1);
-    await sender.act("press", "conversation", { named: `No recipient yet: ${SUBJECT}` });
+    await sender.act("press", "conversation", { named: `${say("drafts.noRecipient", {}, sender.lang)}: ${SUBJECT}` });
     await sender.here("compose");
     await addressLetter(sender);
     let held = false;
@@ -293,7 +293,7 @@ journeysOf("compose", () => {
     if (index === 1) await person.act("write", "compose-body", { value: `${WORDS} ${correction}` });
     await person.closeTab();
     expect(await scratchWords(other)).toContain("The seedlings are ready");
-    await other.act("press", "conversation", { named: `No recipient yet: ${SUBJECT}` });
+    await other.act("press", "conversation", { named: `${say("drafts.noRecipient", {}, other.lang)}: ${SUBJECT}` });
     await other.here("compose");
     await addressLetter(other);
     await other.act("press", "compose-send");
@@ -344,7 +344,7 @@ journeysOf("compose", () => {
     if (index === 1) await person.act("write", "compose-body", { value: correction });
     await person.closeTab();
     expect(await scratchWords(other)).toContain("The seedlings are ready");
-    await other.act("press", "conversation", { named: `No recipient yet: ${SUBJECT}` });
+    await other.act("press", "conversation", { named: `${say("drafts.noRecipient", {}, other.lang)}: ${SUBJECT}` });
     await other.here("compose");
     await other.act("press", "compose-cancel");
     await expect.poll(() => draftStates(b, account, SUBJECT)).toEqual([]);

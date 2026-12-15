@@ -285,6 +285,8 @@ it("keeps the phone results' place and the highlighted result through Calendar a
     "GET /api/sync": () => scopedSyncResponse(mirror),
   });
   await mountMailPage();
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  await tick(50);
   fireEvent.click(screen.getByRole("button", { name: "Search" }));
   fireEvent.change(screen.getByRole<HTMLInputElement>("textbox", { name: "Search" }), {
     target: { value: "Subject" },
@@ -352,6 +354,8 @@ it("never stands the cursor of an earlier question on a new one after a trip thr
     "GET /api/sync": () => scopedSyncResponse(mirror),
   });
   await mountMailPage();
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  await tick(50);
   fireEvent.click(screen.getByRole("button", { name: "Search" }));
   const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Search" });
   fireEvent.change(field(), { target: { value: "Subject" } });

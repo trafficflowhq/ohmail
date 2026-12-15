@@ -46,12 +46,6 @@
       "node": "./dist/screener-auto-suggest.js",
       "default": "./src/screener-auto-suggest.ts"
     },
-    "./needs-action-pass": {
-      "types": "./src/needs-action-pass.ts",
-      "ohmail-source": "./src/needs-action-pass.ts",
-      "node": "./dist/needs-action-pass.js",
-      "default": "./src/needs-action-pass.ts"
-    },
     "./screener-auto-act": {
       "types": "./src/screener-auto-act.ts",
       "ohmail-source": "./src/screener-auto-act.ts",
@@ -136,12 +130,6 @@
       "node": "./dist/list-address-backfill.js",
       "default": "./src/list-address-backfill.ts"
     },
-    "./routing-approval-expiry": {
-      "types": "./src/routing-approval-expiry.ts",
-      "ohmail-source": "./src/routing-approval-expiry.ts",
-      "node": "./dist/routing-approval-expiry.js",
-      "default": "./src/routing-approval-expiry.ts"
-    },
     "./act-admission-retire": {
       "types": "./src/act-admission-retire.ts",
       "ohmail-source": "./src/act-admission-retire.ts",
@@ -201,6 +189,18 @@
       "ohmail-source": "./src/junk-filing.ts",
       "node": "./dist/junk-filing.js",
       "default": "./src/junk-filing.ts"
+    },
+    "./needs-action-pass": {
+      "types": "./src/needs-action-pass.ts",
+      "ohmail-source": "./src/needs-action-pass.ts",
+      "node": "./dist/needs-action-pass.js",
+      "default": "./src/needs-action-pass.ts"
+    },
+    "./routing-approval-expiry": {
+      "types": "./src/routing-approval-expiry.ts",
+      "ohmail-source": "./src/routing-approval-expiry.ts",
+      "node": "./dist/routing-approval-expiry.js",
+      "default": "./src/routing-approval-expiry.ts"
     },
     "./rule-pass": {
       "types": "./src/rule-pass.ts",

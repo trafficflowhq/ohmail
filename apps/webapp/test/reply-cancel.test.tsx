@@ -153,11 +153,12 @@ const cancelReply = async (): Promise<void> => {
   await settle();
 };
 
-beforeEach(() => {
+beforeEach(async () => {
   setViewport(false);
   // jsdom draws no animation: the kit's sheets and lines ask for one as a browser runs it.
   Element.prototype.animate ??= () => ({ cancel() {}, finished: Promise.resolve() }) as unknown as Animation;
-  try { window.localStorage.clear(); } catch { /* storage blocked */ }
+  try { window.localStorage.clear(); window.sessionStorage.clear(); } catch { /* storage blocked */ }
+  await import("./_mail-shell.js");
 });
 
 afterEach(async () => {
@@ -332,7 +333,7 @@ describe("an open reply keeps the keyboard", () => {
     const surface = await replyEditorSurface();
     const input = reply()?.querySelector<HTMLInputElement>('input[type="file"]') ?? null;
     expect(input, "the reply drew no attach control").not.toBeNull();
-    const files = names.map((n) => new File([new Uint8Array(512)], n, { type: "text/plain" }));
+    const files = names.map((n, index) => new File([new Uint8Array(512).fill(index)], n, { type: "text/plain" }));
     Object.defineProperty(input!, "files", { value: files, configurable: true });
     await act(async () => { input!.dispatchEvent(new Event("change", { bubbles: true })); });
     await waitFor(() => names.every((n) => (reply()?.textContent ?? "").includes(n)), "the picked files never showed");
@@ -406,22 +407,31 @@ describe("an open reply keeps the keyboard", () => {
 
   /* Mutation: drop the writing-surface landing in `focus-follows` — the removed button's focus
      falls to the list's row, and `e` there parks the message and drops the other file. */
-  it("removing a file by keyboard keeps focus in the reply; a typed e parks nothing", async () => {
-    const surface = await replyWithFile(["one.txt", "two.txt"]);
+  it.each([false, true])("removing a file by keyboard keeps focus in the reply; a typed e parks nothing", async (sameName) => {
+    const remaining = sameName ? "notes.txt" : "one.txt";
+    const removed = sameName ? "notes.txt" : "two.txt";
+    const surface = await replyWithFile(sameName ? [removed, remaining] : [remaining, removed]);
     const subject = openSubject();
-    const remove = reply()?.querySelector<HTMLButtonElement>('button[aria-label="Remove two.txt"]') ?? null;
-    expect(remove, "no remove control for two.txt").not.toBeNull();
+    const controls = (name: string) => reply()!.querySelectorAll<HTMLButtonElement>(`button[aria-label="Remove ${name}"]`);
+    await waitFor(() => controls(removed).length === (sameName ? 2 : 1), "the files should be removable");
+    const survivor = controls(remaining)[sameName ? 1 : 0];
+    const remove = controls(removed)[0] ?? null;
+    expect(remove, `no remove control for ${removed}`).not.toBeNull();
     await act(async () => { remove!.focus(); });
     await act(async () => { remove!.click(); });
-    await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
-    expect(reply()!.textContent, "the file was not removed").not.toContain("two.txt");
+    await act(async () => new Promise<void>((done) => requestAnimationFrame(() => done())));
+    if (!sameName) expect(reply()!.textContent, "the file was not removed").not.toContain(removed);
+    expect(controls(remaining)).toHaveLength(1);
+    expect(controls(remaining)[0] === survivor).toBe(true);
     expect(surface.contains(document.activeElement), "the removed button's focus left the reply").toBe(true);
 
     await keyAtFocus("e");
     expect(parked(), "a letter typed after removing a file parked the message").toBe(false);
     expect(replySurface(), "the letter closed the reply").not.toBeNull();
-    expect(reply()!.textContent, "the other file was dropped").toContain("one.txt");
+    expect(reply()!.textContent, "the other file was dropped").toContain(remaining);
     expect(openSubject(), "the message being answered left the screen").toBe(subject);
+    await keyAtFocus("Enter");
+    expect(controls(remaining)).toHaveLength(1);
   });
 
   /* The control: the same `e` parks once the reply is closed, so the cases above measure a claim. */

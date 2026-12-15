@@ -135,8 +135,11 @@ describe("an address's own seat, over the mail ground", () => {
     fireEvent.click(screen.getByRole("option", { name: "Ben Kiln: Kiln schedule" }));
     await settle();
     expect(address.read()).toBe("#/address/ben%40kiln.example/m/a");
+    fireEvent.click(screen.getByRole("button", { name: "Later, Park, Resurface" }));
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Later" }));
+      fireEvent.click(
+        within(screen.getByRole("menu", { name: "Later" })).getByRole("menuitemradio", { name: /^Later/ }),
+      );
     });
     expect(sent(mail)).toContain("triage_set a reply_later");
   });

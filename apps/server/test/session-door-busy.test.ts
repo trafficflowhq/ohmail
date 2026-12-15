@@ -52,6 +52,17 @@ async function heldPostgres() {
         if (buf.length < header) return;
         const len = started ? 1 + buf.readInt32BE(1) : buf.readInt32BE(0);
         if (buf.length < len) return;
+        // Fault writes now run in a transaction. Acknowledge its opening command so the
+        // reserved connection can send the insert. Hold every data statement as before.
+        if (started && buf[0] === 0x51 && /^begin\b/i.test(buf.toString("utf8", 5, len))) {
+          // CommandComplete followed by ReadyForQuery inside the transaction.
+          socket.write(Buffer.concat([
+            Buffer.from([0x43, 0, 0, 0, 10]), Buffer.from("BEGIN\0"),
+            Buffer.from([0x5a, 0, 0, 0, 5, 0x54]),
+          ]));
+          buf = buf.subarray(len);
+          continue;
+        }
         // One statement is a simple Query, or an extended batch ending in Sync.
         if (started && (buf[0] === 0x51 || buf[0] === 0x53)) seen.statements++;
         if (started && !sawFault && buf.subarray(5, len).includes(Buffer.from('"api_faults"'))) {
@@ -174,7 +185,8 @@ describe("the session door under a held pool", () => {
 
     const a = await answerOf(() => handleApiRequest(sessionRequest("https://api.ohmail.app")));
     expectBusyInFive(a);
-    expect(pg.seen.faultConnections, "the busy response records its fault on a reserved connection").toBe(1);
+    // The response has its own deadline. The managed host can finish recording after the answer.
+    await expect.poll(() => pg.seen.faultConnections, { message: "the busy response records its fault on a reserved connection" }).toBe(1);
     expect(pg.seen.connections - pg.seen.faultConnections, "the session handle shares the saturated request pool")
       .toBe(POOLED_MAX_CONNECTIONS);
   }, 20_000);

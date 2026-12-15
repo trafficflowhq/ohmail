@@ -285,6 +285,8 @@ export async function verifyPreparedSignatures(
     try {
       reason = failed.has(p.d) ? "key_error" : await verifyPrepared(p, asking);
     } catch {
+      // Keep the first failure for the unavailable verdict, but let an independent
+      // signature on this message establish a pass.
       reason = "fault";
     }
     if (reason === "pass") return { verdict: "pass", reason: "pass" };

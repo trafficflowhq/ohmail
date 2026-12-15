@@ -5,6 +5,7 @@
  */
 import { within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -48,6 +49,7 @@ async function mountShell(engine: OhmailEngine): Promise<void> {
   await settle(12);
 }
 
+beforeEach(fullRailWindow);
 beforeEach(() => {
   window.history.replaceState(null, "", "#/ohbox");
   Object.defineProperty(window, "matchMedia", {

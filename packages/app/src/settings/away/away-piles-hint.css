@@ -12,3 +12,20 @@
   font-weight: var(--w-text);
   animation: oh-overlay-in var(--d-pop) var(--e-pop);
 }
+
+/* Give the translated choices the width of the phone card. */
+:root[data-device="phone"] .away-form {
+  --away-pull: calc(var(--s4) - var(--sheet-pad));
+  margin-inline: var(--away-pull);
+}
+
+.away-audience,
+.away-piles {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.away-piles {
+  flex-wrap: wrap;
+}

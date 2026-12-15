@@ -273,7 +273,10 @@ it("keeps a landscape conversation readable above its reply", async () => {
   const page = await open("ohbox", 842, 522);
   await page.getByRole("option", { name: /Giulia Ferrari.*Glaze order/ }).first().tap();
   const composer = page.locator(".oh-sheet-dock .oh-composer");
-  if (!(await composer.isVisible())) await page.getByRole("button", { name: /^Reply/ }).first().tap();
+  const reply = page.getByRole("button", { name: /^Reply/ }).first();
+  // The sheet may open with the composer already present. Wait for its first render before deciding.
+  await composer.or(reply).first().waitFor();
+  if (!(await composer.isVisible())) await reply.tap();
   await composer.waitFor();
   await expect.poll(() => page.locator(".rd-column .oh-sheet-body").evaluate((el) => {
     const dock = el.nextElementSibling!;
@@ -319,6 +322,10 @@ it("keeps several writing lines above the Android keyboard", async () => {
     visualViewport!.dispatchEvent(new Event("resize"));
   });
   await page.locator("[data-writing-keyboard]").waitFor();
+  // The viewport marks the sheet first. Its resize observer measures the compact editor on the next frame.
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  }));
   await capture(page, "keyboard-compose-391");
   const text = page.locator(".oh-composer-scroll");
   expect(await text.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(70);

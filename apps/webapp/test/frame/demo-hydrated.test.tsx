@@ -19,7 +19,7 @@ import {
 } from "../fixtures/cloud-confirm-shell";
 
 /** The ribbon's own sentence, as the catalogue says it (its `<b>` drawn as a node, so read without it). */
-const SAYS_DEMO = "Invented mail. Nothing leaves this tab.";
+const SAYS_DEMO = messages.ribbon.label.split("</b>")[1]!.trim();
 let root: Root | null = null;
 
 const says = (): boolean => (document.body.textContent ?? "").includes(SAYS_DEMO);
@@ -27,7 +27,7 @@ const says = (): boolean => (document.body.textContent ?? "").includes(SAYS_DEMO
 const ribbon = (): HTMLElement | null => {
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    if ((n.textContent ?? "").includes(SAYS_DEMO)) return n.parentElement?.parentElement ?? null;
+    if ((n.textContent ?? "").includes(SAYS_DEMO)) return n.parentElement?.closest<HTMLElement>('[role="status"]') ?? null;
   }
   return null;
 };

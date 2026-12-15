@@ -329,6 +329,13 @@ async function boot(): Promise<void> {
             consentTransport,
             mailboxFacts: roster,
             draftReplyWire,
+            awayTransport: {
+              state: async () => ({
+                enabled: false, body: null, startsAt: null, endsAt: null,
+                audience: "screened_in", throttle: "per_day", piles: ["INBOX"], updatedAt: null,
+              }),
+              save: async () => { throw new Error("The layout fixture does not send changes."); },
+            },
           } as never),
         }),
       }),

@@ -1,6 +1,8 @@
 /* The browser paints these scrollbars and follows the system's overlay preference. */
 @media screen and (hover: hover) and (pointer: fine) {
-  :root[data-device] {
+  /* The shell bundle also loads on standalone pages. Keep mail scrollbar colors
+     and dialog gutters with the mail layout, including its portalled dialogs. */
+  :root[data-device]:has(.oh-sheet, .oh-rail) {
     --oh-scrollbar-width: thin;
     --oh-scrollbar-thumb: color-mix(in srgb, var(--ink3) 65%, transparent);
     --oh-scrollbar-track: color-mix(in srgb, var(--soft-sheet) 65%, transparent);
@@ -38,7 +40,7 @@
     .oh-sheet[data-scroll],
     .oh-sheet-scroll,
     .oh-composer-scroll,
-    .oh-dialog-body,
+    :where(:root:has(.oh-sheet, .oh-rail)) .oh-dialog-body,
     .oh-keyhelp
   ) {
     scrollbar-gutter: stable;

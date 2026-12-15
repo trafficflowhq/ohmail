@@ -15,7 +15,7 @@ function focusGroup(trigger: HTMLElement) {
   const first =
     popup?.querySelector<HTMLElement>('[aria-checked="true"]') ??
     popup?.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)');
-  first?.focus();
+  first?.focus({ preventScroll: true });
 }
 
 export function usePillGroups(

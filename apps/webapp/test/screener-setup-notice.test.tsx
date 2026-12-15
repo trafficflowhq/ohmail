@@ -49,17 +49,23 @@ it("explains that screening is off without blaming missing settings", async () =
   expect(windowNotice(messages)).toBeUndefined();
 });
 
-it("names the organizer whose settings are missing when a fresh reader is also connected", async () => {
+it.each([false, true])("names the organizer whose settings are missing with another reader connected = %s", async (anotherReader) => {
   const held = {
-    ...fresh, id: "mb_2", address: "second@example.invalid", organizerState: "held", organizedBy: holder,
+    ...fresh, displayName: "Workshop", id: "mb_2", address: "second@example.invalid", organizerState: "held", organizedBy: holder,
   };
   await prepareMailPage({
     "GET /api/screener": () => scopedSyncResponse({ items: [], total: 0, nextCursor: null }),
-    "GET /api/mailboxes": () => json({ items: [fresh, held] }),
-    "GET /api/consent": () => consent({ [fresh.id]: missing, [held.id]: { ...missing, holder } }),
+    "GET /api/mailboxes": () => json({ items: anotherReader ? [fresh, held] : [held] }),
+    "GET /api/consent": () => consent({ ...(anotherReader ? { [fresh.id]: missing } : {}), [held.id]: { ...missing, holder } }),
   });
   const messages = await openWaiting();
 
+  if (anotherReader) {
+    expect(windowNotice(messages)?.textContent).toContain(
+      en.screener.place.windowNotice.unreadMailbox.replace("{holder}", holder.name).replace("{mailbox}", held.displayName),
+    );
+    return;
+  }
   expect(windowNotice(messages)?.textContent)
     .toContain(en.screener.place.windowNotice.unread.replace("{holder}", holder.name));
 });

@@ -11,6 +11,7 @@
  */
 import { within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import {
   ACCOUNT, coded401, installConfirmEnv, messages, mountCloudShell, refresh204, scriptRefresh,
   scriptSession, sessionFull, teardownConfirmEnv, tick, warmCloudShell,
@@ -25,6 +26,7 @@ const METERED_OPEN = { metered: true, access: "open", canAddMailbox: true, mailb
 
 let accessReads = 0;
 
+beforeEach(fullRailWindow);
 beforeEach(async () => {
   resetSessionTruthForTests();
   installConfirmEnv();

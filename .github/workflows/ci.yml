@@ -295,6 +295,21 @@ jobs:
             npx playwright install --with-deps chromium
           fi
 
+      - name: Install WebKit for the layout tests
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/playwright install --with-deps webkit
+          node --input-type=module <<'JS'
+          import { webkit } from "playwright";
+          const browser = await webkit.launch();
+          try {
+            const page = await browser.newPage();
+            await page.setContent("<title>WebKit startup</title>");
+          } finally {
+            await browser.close();
+          }
+          JS
+
       # Paper's UI face names Inter, and the geometry arms that sit near a threshold were measured in it
       # (apps/webapp/test/_measured-font.ts); without it they skip by name instead of measuring.
       - name: The font the layout tests were measured in

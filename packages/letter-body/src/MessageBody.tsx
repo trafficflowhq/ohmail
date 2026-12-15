@@ -5047,6 +5047,8 @@ export function MessageBody({
     const frame = frameRef.current;
     const doc = frame?.contentDocument;
     if (!frame || !doc?.documentElement || dragFrame.current) return;
+    // Keep the carried height until the empty document gives way to the mail and its header.
+    if (frame.style.height && !doc.head?.firstElementChild) return;
     const root = doc.documentElement;
     const reader = root.hasAttribute("data-ohmail-reader");
     const frameStyle = reader || frame.closest(".oh-message[data-unread]") ? getComputedStyle(frame) : null;

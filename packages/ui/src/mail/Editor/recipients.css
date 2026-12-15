@@ -218,7 +218,7 @@
     color: var(--ink);
   }
 
-  /* With a pointer the way to change them is its words; under a finger, its sign. */
+  /* Use the icon on touch screens and at phone widths to leave room for the names. */
   .oh-recipients-change > .oh-button > .oh-icon {
     display: none;
   }
@@ -483,17 +483,17 @@
     text-align: right;
   }
 
-  :root[data-touch="1"] .oh-recipients-change > .oh-button {
+  :root:is([data-touch="1"], [data-device="phone"]) .oh-recipients-change > .oh-button {
     --oh-button-pad: 0;
 
     width: var(--h-s);
   }
 
-  :root[data-touch="1"] .oh-recipients-change > .oh-button > .oh-icon {
+  :root:is([data-touch="1"], [data-device="phone"]) .oh-recipients-change > .oh-button > .oh-icon {
     display: block;
   }
 
-  :root[data-touch="1"] .oh-recipients-change > .oh-button > :not(.oh-icon) {
+  :root:is([data-touch="1"], [data-device="phone"]) .oh-recipients-change > .oh-button > :not(.oh-icon) {
     display: none;
   }
 }

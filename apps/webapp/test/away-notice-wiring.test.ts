@@ -14,7 +14,7 @@ describe("the shell wiring, pinned by source", () => {
   it("the shell's ONE away read is gated on the RESOLVED demo answer, not the hydration one", () => {
     expect(frame).toMatch(/const demoNow = useResolvedDemoMode\(\);[\s\S]*?if \(demoNow\) return <DemoFrame[\s\S]*?<SignedInFrame/);
     expect(frame).not.toContain("away.state(");
-    expect(supplies).toContain("useEffect(() => awayFeed?.start(), [awayFeed])");
+    expect(supplies).toMatch(/useEffect\(\(\) => \{\s*if \(!awayFeed\) return;\s*const route = routeOf\(frame\.address\.read\(\)\);\s*if \(route\.place !== "settings" \|\| route\.sub !== "away"\) awayFeed\.start\(\);\s*\}, \[awayFeed, frame\.address\]\)/);
     expect(awayNotice).toContain("const reading = wire.state().finally(");
     expect(awayNotice).toMatch(/if \(started\) return;\s+started = true;\s+if \(current\.read\(\) === null\) void initialState\(\)\.catch\(/);
     expect(awayNotice).toContain('route.place === "settings" && route.sub === "away"');

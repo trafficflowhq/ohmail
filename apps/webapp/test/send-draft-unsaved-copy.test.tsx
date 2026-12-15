@@ -42,7 +42,10 @@ async function render(send: SendState, messages: typeof en | typeof de, locale: 
   host?.remove();
   const world = await mountWriting({ view: true, send, locale: locale === "de" || messages === de ? "de" : "en" });
   host = world.el;
-  await rounds(20);
+  await expect.poll(async () => {
+    await rounds(1);
+    return world.el.querySelector(".oh-composer") !== null && lineOf(world.el).length > 0;
+  }).toBe(true);
   return lineOf(host);
 }
 

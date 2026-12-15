@@ -469,7 +469,11 @@ async function readScreenerSuggestions(
     senderReason: ranked.senderReason,
     status: ranked.status,
   }).from(ranked).where(eq(ranked.rank, 1));
-  const rows = await (admitted === undefined ? latest : latest.orderBy(asc(ranked.messageId)).limit(admitted.limit));
+  // A sender page has at most one result per requested sender. Pending filing ranks by
+  // letter instead, so a single sender can have many pending results.
+  const rows = await (admitted !== undefined
+    ? latest.orderBy(asc(ranked.messageId)).limit(admitted.limit)
+    : senders !== undefined && !pendingLetters ? latest.limit(senders.length) : latest);
 
   return rows.map((r) => [r.sender, {
       id: r.id,

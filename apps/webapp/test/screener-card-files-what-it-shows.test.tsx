@@ -253,7 +253,7 @@ describe("quick-adjust — the decision on the row", () => {
     for (const [who, id] of [[first, "m1"], [second, "m2"]]) {
       const option = within(list).getByRole("option", { name: `${who}: Subject ${id}` });
       const row = within(option.closest<HTMLElement>(".oh-row-slot")!);
-      const choose = row.getByRole("button", { name: "Choose a place" });
+      const choose = row.getByRole("button", { name: who === first ? "Review AI result" : "Choose a place" });
       const select = row.getByRole("button", { name: "Select the message" });
       const sender = row.getByRole("button", { name: `Options for ${who}` });
       expect(row.getAllByRole("button"), `${who} was offered an accept`).toEqual([sender, select, choose]);

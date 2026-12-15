@@ -40,7 +40,9 @@ async function openReply() {
 it("Later while answering files only the letter being answered", async () => {
   const { mail } = seat();
   await openReply();
-  await act(async () => { fireEvent.click(within(panel()!).getByRole("button", { name: "Later" })); });
+  fireEvent.click(within(panel()!).getByRole("button", { name: "Later, Park, Resurface" }));
+  const later = within(screen.getByRole("menu", { name: "Later" })).getByRole("menuitemradio", { name: "Later" });
+  await act(async () => { fireEvent.click(later); });
   expect(mail.mutations.filter((m) => m.kind === "triage_set")).toEqual([
     expect.objectContaining({ kind: "triage_set", messageId: "one", state: "reply_later" }),
   ]);
