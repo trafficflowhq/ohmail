@@ -427,6 +427,8 @@ export interface RepoPort {
   probeThreadAnchors?(accountId: string, messageId: string, restored?: boolean): Promise<import("./threading.js").ThreadChange[]>;
   admissionThreadForRule?(accountId: string, ruleId: string): Promise<string | null>;
   findByDedupKey(mailboxId: string, dedupKey: string): Promise<StoredMessage | null>;
+  /** A post-consent Sent copy addressed to this exact recipient. Without this proof a share waits. */
+  hasWrittenTo?(accountId: string, recipient: string): Promise<boolean>;
   /** Whether there is prior reading or writing for this candidate bulk appeal. */
   hasCampaignSenderHistory?(accountId: string, sender: string): Promise<boolean>;
   /**

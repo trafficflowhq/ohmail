@@ -30,7 +30,7 @@
     --oh-pick-h: var(--oh-row-verb-h);
     --oh-pick-pad: var(--s2);
     --oh-pick-start: var(--s3);
-    --oh-pick-gap: var(--s1);
+    --oh-pick-gap: var(--s2);
     --oh-pick-size: var(--t-meta);
 
     position: relative;
@@ -81,20 +81,20 @@
     min-height: var(--row-l1);
   }
 
-  /* Stacked contacts each keep their own line, clear of the subject below. */
+  /* Keep the two sender lines aligned with the place controls and clear of the subject. */
   :root[data-touch="1"] .oh-row[data-sender-layout] {
     height: auto;
     min-height: var(--row);
   }
 
-  :root[data-touch="1"] .oh-row-sender-line .oh-row-contact-name,
-  :root[data-touch="1"] .oh-row-sender-address > .oh-row-address[data-press] {
+  :root[data-touch="1"] .oh-row-sender-line,
+  :root[data-touch="1"] .oh-row-sender-address {
     min-height: var(--h-s);
-    pointer-events: auto;
   }
 
-  .oh-row-sender-line .oh-row-contact-name:focus-visible {
-    outline-offset: calc(-1 * var(--oh-focus));
+  :root[data-touch="1"] .oh-row-sender-address {
+    display: grid;
+    align-items: center;
   }
 
   :root[data-touch="1"] [data-sender-layout] > .oh-row-second {
@@ -203,20 +203,61 @@
     background: var(--sheet);
   }
 
-  /* Anchor the alternatives to the row, leaving the subject and the standing choice in place. */
-  .oh-row-beside .oh-row-place:has(> .oh-row-place-options) {
-    position: static;
+  /* The split and its alternatives reserve space only on the subject line. */
+  :root[data-touch="0"]
+    .oh-row-slot:has(.oh-row-place[data-two] > .oh-row-place-options)
+    > :is(.oh-row, .oh-row-beside) {
+    row-gap: var(--s2);
+
+    > .oh-row-first {
+      --oh-row-actions: 0px;
+    }
+  }
+
+  /* Keep the split control and the choices on one line, including the space they take before hover. */
+  :root[data-touch="0"] .oh-row-place[data-room][data-two] {
+    min-width: calc(var(--oh-row-actions, 0px) + var(--s2));
   }
 
   .oh-row-place-options {
-    position: absolute;
-    top: var(--s2);
-    right: var(--oh-row-end);
-    display: none;
+    display: flex;
+    order: -1;
+    visibility: hidden;
     align-items: center;
     gap: var(--oh-pick-gap);
-    padding: 0 var(--oh-pick-gap) 0 var(--s5);
+    font-size: var(--oh-pick-size);
+  }
+
+  .oh-row-place[data-two] > .oh-row-place-options:has(> :not([data-overflow])) {
+    margin-inline-end: var(--oh-pick-gap);
+  }
+
+  /* Leave the subject open below the alternatives when there is only a status and no split. */
+  .oh-row-beside .oh-row-place:not([data-two]):has(> .oh-row-place-options) {
+    position: static;
+  }
+
+  .oh-row-place:not([data-two]) > .oh-row-place-options {
+    position: absolute;
+    top: var(--s1);
+    right: var(--oh-row-end);
+    padding-inline-start: var(--s5);
     background: linear-gradient(to right, transparent, var(--oh-under) var(--s4));
+  }
+
+  /* Keep measuring folded words as fonts and list width change. */
+  .oh-row-place-option[data-overflow] {
+    position: absolute;
+    right: 0;
+    visibility: hidden;
+  }
+
+  .oh-row-place > .oh-control:focus-visible {
+    z-index: var(--oh-row-layer);
+  }
+
+  :root[data-touch="1"] .oh-row-place-options {
+    display: none;
   }
 
   .oh-row-place-option {
@@ -227,7 +268,7 @@
 
   :root[data-touch="0"] .oh-row-slot:is(:hover, :focus-within) {
     .oh-row-place-options {
-      display: flex;
+      visibility: visible;
     }
   }
 
@@ -264,24 +305,8 @@
   }
 
   @container (width < 420px) {
-    .oh-row-place-options {
+    .oh-row-place:not([data-two]) > .oh-row-place-options {
       --oh-pick-pad: 3px;
-    }
-  }
-
-  @container (width < 353px) {
-    :root[data-touch="0"] .oh-row-place {
-      --oh-pick-h: 23px;
-      --oh-pick-size: min(var(--t-meta), 4.1cqi);
-      --oh-pick-gap: 2px;
-    }
-
-    .oh-row-place-options {
-      --oh-pick-pad: 1cqi;
-    }
-
-    .oh-row-place-option {
-      min-width: 0;
     }
   }
 

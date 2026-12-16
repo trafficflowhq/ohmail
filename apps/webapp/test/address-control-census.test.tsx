@@ -56,15 +56,16 @@ async function mountSearch(items: ReturnType<typeof msg>["entity"][]): Promise<v
   await settle();
 }
 
+// The checklist retains the original titles. List addresses now open letters and the reader offers contact actions.
 describe("each surface's address, classified by the hit test it is actually under", () => {
   it("list row — the address is the sender handle; the way in is the popover's row", async () => {
     await mountAt("#/ohbox", {}, true);
     const row = screen.getByRole("button", { name: new RegExp(SUBJECT) }).parentElement!;
     expect(within(row).queryByRole("link", { name: LENA.address })).toBeNull();
 
-    await click(row, SUBJECT);
-    const sender = within(row).queryByRole("button", { name: messages.screening.openFor.replace("{sender}", LENA.name) });
-    expect(sender, "the Ohbox row's address opens the sender sheet").toBeTruthy();
+    await click(within(row).getByText(LENA.address), SUBJECT);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const sender = within(openReader()).getByRole("button", { name: `${LENA.name} ${LENA.address}` });
     await click(sender, LENA.name);
     const sheet = screen.getByRole("dialog", { name: messages.screening.aria.replace("{sender}", LENA.address) });
     await click(within(sheet).getByRole("menuitem", { name: messages.message.contactAllMail }), messages.message.contactAllMail);
@@ -83,10 +84,11 @@ describe("each surface's address, classified by the hit test it is actually unde
 
     const row = screen.getAllByRole("listitem").find((item) => item.textContent?.includes(SUBJECT));
     expect(row, "the matching result appears").toBeTruthy();
-    const link = within(row!).queryByRole("link", { name: LENA.address });
-    expect(link, "the address itself is a link").toBeTruthy();
-    expect(link!.tagName).toBe("A");
-    expect(link!.getAttribute("href")).toBe(addressRoute(LENA.address));
+    const address = within(row!).getByText(LENA.address);
+    expect(address.closest("a, button")).toBeNull();
+    await click(address, SUBJECT);
+    expect(window.location.hash).toContain("#/search/m/a");
+    expect(screen.queryByRole("dialog")).toBeNull();
   }, 30_000);
 
   it("reader To/Cc chip — the hit test answers null; the chip's own popover carries the verb", async () => {
@@ -113,10 +115,9 @@ describe("the search result row — the address is printed, and it is the contro
     await results();
     const result = within(screen.getByRole("button", { name: new RegExp(namedSubject) }).parentElement!);
     const name = result.getByText(RECIPIENT.name);
-    const link = result.getByRole("link", { name: RECIPIENT.address });
-    const who = name.closest(".oh-row-who");
-    expect(who?.nextElementSibling).toBe(link);
-    expect(link.getAttribute("href")).toBe(addressRoute(RECIPIENT.address));
+    const address = result.getByText(RECIPIENT.address);
+    expect(name.closest(".oh-row-who")?.nextElementSibling).toBe(address.closest(".oh-row-address"));
+    expect(address.closest("a, button")).toBeNull();
   });
 
   it("with no name, the address takes line one — and is still the link", async () => {
@@ -124,23 +125,16 @@ describe("the search result row — the address is printed, and it is the contro
     const hit = screen.getByRole("button", { name: new RegExp(unnamedSubject) }).parentElement!;
     const result = within(hit);
     expect(result.getAllByText(unnamed, { exact: true })).toHaveLength(1);
-    const link = result.getByRole("link", { name: unnamed });
-    expect(hit.querySelector(".oh-row-who")?.contains(link)).toBe(true);
-    expect(link.getAttribute("href")).toBe(addressRoute(unnamed));
+    const address = result.getByText(unnamed);
+    expect(address.closest(".oh-row-who")).toBeTruthy();
+    expect(address.closest("a, button")).toBeNull();
   });
 
   it("pressing the address navigates to `#/address/<addr>` and does NOT open the message", async () => {
-    await results();
-    const result = within(screen.getByRole("button", { name: new RegExp(namedSubject) }).parentElement!);
-    const link = result.getByRole("link", { name: RECIPIENT.address });
-    expect(link.getAttribute("href")).toBe(addressRoute(RECIPIENT.address));
-    await click(link, RECIPIENT.address);
-    expect(window.location.hash).toBe("#/search");
-    const card = screen.getByRole("dialog", {
-      name: messages.message.contactAria.replace("{who}", RECIPIENT.name),
-    });
-    await click(within(card).getByRole("menuitem", { name: messages.message.addressOpen }), messages.message.addressOpen);
-    expect(window.location.hash).toBe(addressRoute(RECIPIENT.address));
-    expect(screen.queryByRole("heading", { name: namedSubject })).toBeNull();
+    await mountSearch([msg("a", 0, { subject: SUBJECT }).entity]);
+    const row = screen.getByRole("button", { name: new RegExp(SUBJECT) }).parentElement!;
+    await click(within(row).getByText(LENA.address), LENA.address);
+    expect(window.location.hash).toContain("#/search/m/a");
+    await openContact(openReader(), `${LENA.name} ${LENA.address}`, LENA);
   });
 });

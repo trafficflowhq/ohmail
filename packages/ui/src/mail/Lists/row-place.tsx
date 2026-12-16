@@ -1,6 +1,8 @@
 import type { MouseEvent } from "react";
+import { reserveActions } from "./row-room.js";
 import { rowButtonKey } from "./row-clicks.js";
 import type { IconName } from "../../icons/Icon.js";
+import { cssRect } from "../../base/ui-zoom.js";
 import { Tag } from "../../base/index.js";
 import "./row-place.css";
 
@@ -29,6 +31,41 @@ export interface RowPlace {
 }
 
 const quiet = (event: { stopPropagation(): void }) => event.stopPropagation();
+
+/** Fit whole translated words before hover. The menu still offers every destination. */
+function fitChoices(options: HTMLSpanElement | null) {
+  const place = options?.parentElement;
+  const line = place?.parentElement;
+  if (!options || !place || !line || typeof ResizeObserver !== "function") return;
+  const split = place.hasAttribute("data-two");
+  const release = reserveActions(split ? place : options);
+  const pills = Array.from(options.children);
+  const fixed = split ? Array.from(place.children).filter((child) => child !== options) : [];
+  const observer = new ResizeObserver(() => {
+    const style = getComputedStyle(options);
+    const gap = parseFloat(style.columnGap);
+    const width = (el: Element) => cssRect(el).width;
+    // Keep the start of the subject readable beside a suggestion. A standalone status stays below.
+    const text = parseFloat(style.fontSize) * (split ? 5 : 2.5);
+    let room = width(line) - text - gap;
+    for (const part of fixed) room -= width(part);
+    const sizes = pills.map(width);
+    for (const [index, pill] of pills.entries()) {
+      const cost = sizes[index]! + (split || index > 0 ? gap : 0);
+      room -= cost;
+      if (room < 0 && pill === document.activeElement) {
+        place.querySelector<HTMLButtonElement>("[aria-haspopup]")?.focus();
+      }
+      pill.toggleAttribute("data-overflow", room < 0);
+    }
+  });
+  observer.observe(line);
+  for (const button of [...pills, ...fixed]) observer.observe(button);
+  return () => {
+    observer.disconnect();
+    release?.();
+  };
+}
 
 /**
  * The place's controls, or with `room` their box alone: the row keeps that room at the end of its last line,
@@ -114,7 +151,7 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
         </button>
       ) : null}
       {place.choices ? (
-        <span className="oh-row-place-options">
+        <span key={accept?.shortcut ?? word} ref={fitChoices} className="oh-row-place-options">
           {place.choices
             .filter((choice) => !choice.suggested)
             .map((choice) => (

@@ -117,7 +117,7 @@ export function hasScreenerReason(reason: string): SQL<boolean> {
  * brand advisory, and the sender check's own hold of a Spam answer, which was stored as a billing
  * advisory before it had its own reason and keeps every refusal that reason had.
  */
-export const ADVISORY_HOLD_REASONS = ["billing_advisory", "spam_hold"] as const;
+export const ADVISORY_HOLD_REASONS = ["billing_advisory", "spam_hold", "share_link"] as const;
 
 /** {@link hasScreenerReason} for any of {@link ADVISORY_HOLD_REASONS}. */
 export function hasAdvisoryHoldReason(): SQL<boolean> {

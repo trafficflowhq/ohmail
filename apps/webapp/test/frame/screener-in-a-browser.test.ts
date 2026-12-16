@@ -27,7 +27,6 @@ beforeAll(async () => {
   js = bundle.outputFiles.find((file) => file.path.endsWith(".js"))!.text;
   css = bundle.outputFiles.find((file) => file.path.endsWith(".css"))!.text;
   chromiumBrowser = await chromium.launch();
-  webkitBrowser = await webkit.launch();
 }, 90_000);
 
 afterEach(async () => {
@@ -41,6 +40,7 @@ afterAll(async () => {
 
 async function visit(safari: boolean, at: string, width = 1280, options = "") {
   const touch = width < 500;
+  if (safari) webkitBrowser ??= await webkit.launch();
   page = await (safari ? webkitBrowser : chromiumBrowser).newPage({
     viewport: { width, height: 850 }, colorScheme: safari ? "dark" : "light", hasTouch: touch, isMobile: touch, reducedMotion: "reduce",
   });
@@ -66,13 +66,13 @@ async function visit(safari: boolean, at: string, width = 1280, options = "") {
   await page.locator(".fr-frame").waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.locator(".sc-scroll .oh-row[data-listing]").first().waitFor();
-  // The two stacked contacts take one standard phone row. The subject and two gaps follow.
+  // The two sender lines take one standard phone row. The subject and two gaps follow.
   const height = touch ? standardHeight + 26 : standardHeight;
   if (touch) {
     const layout = await rows(page).first().evaluate((row) => {
       const box = (selector: string) => row.querySelector(selector)!.getBoundingClientRect();
-      const name = box("button.oh-row-contact-name");
-      const address = box("button.oh-row-address");
+      const name = box(".oh-row-sender-line");
+      const address = box(".oh-row-sender-address");
       const subject = box(".oh-row-subject");
       return {
         name: name.height,
@@ -109,6 +109,73 @@ const split = (p: Page) => slot(p).locator(".oh-row-beside .oh-row-place");
 const alternatives = (p: Page) => split(p).locator(".oh-row-place-options button");
 
 for (const safari of [false, true]) {
+  for (const language of ["en", "de"]) {
+    it(`keeps one line of spaced choices clear of the sender in ${language}, WebKit ${safari}`, async () => {
+      const { p, height } = await visit(safari, "screener", 1280, language);
+      const waiting = rows(p).nth(1).locator("..");
+      for (const width of [900, 1024, 1280, 1440, 1600]) {
+        await p.setViewportSize({ width, height: 850 });
+        await waiting.hover({ position: { x: 70, y: 8 } });
+        const place = waiting.locator(".oh-row-beside .oh-row-place");
+        for (const el of await rows(p).locator(".oh-row-who").all()) {
+          expect(await el.evaluate((name) => name.scrollWidth <= name.clientWidth + 1)).toBe(true);
+        }
+        const visibleChoices = place.locator(".oh-row-place-option:visible");
+        await expect.poll(() => visibleChoices.count()).toBeGreaterThan(width === 900 ? 0 : 1);
+        const geometry = await waiting.evaluate((slot) => {
+          const row = slot.getBoundingClientRect();
+          const gap = parseFloat(getComputedStyle(slot).getPropertyValue("--s2"));
+          const rect = (selector: string) => slot.querySelector(selector)!.getBoundingClientRect();
+          const word = rect(".oh-row-beside .oh-row-place-word");
+          const arrow = rect(".oh-row-beside .oh-row-place-more");
+          const name = rect(".oh-row .oh-row-who");
+          const address = rect(".oh-row .oh-row-address-words");
+          const visible = Array.from(slot.querySelectorAll(".oh-row-place-option"))
+            .filter((el) => getComputedStyle(el).visibility === "visible" && el.getClientRects().length);
+          const pills = visible.map((el) => el.getBoundingClientRect())
+            .sort((a, b) => a.left - b.left);
+          const controls = [...pills, word, arrow];
+          return {
+            height: row.height,
+            sender: name.width > 0 && address.width > 0,
+            clear: controls.every((box) => box.top >= Math.max(name.bottom, address.bottom)),
+            whole: Array.from(slot.querySelectorAll(
+              ".oh-row .oh-row-who, .oh-row .oh-address-local, .oh-row .oh-address-domain",
+            )).every((part) => part.clientWidth > 0 && part.scrollWidth <= part.clientWidth + 1),
+            spaced: gap > 0 && pills.every((box, i) => controls[i + 1]!.left - box.right >= gap),
+            aligned: controls.every((box) => box.top === word.top && box.bottom === word.bottom),
+            split: word.right <= arrow.left && arrow.right <= row.right,
+            round: visible.every((el) => parseFloat(getComputedStyle(el).borderRadius) >= word.height / 2),
+            choices: pills.length,
+          };
+        });
+        expect(geometry, String(width)).toMatchObject({
+          height, sender: true, whole: true, clear: true, spaced: true, aligned: true, split: true, round: true,
+        });
+        expect(geometry.choices).toBeGreaterThan(width === 900 ? 0 : 1);
+        expect(geometry.choices).toBeLessThan(4);
+        await p.keyboard.press("Tab");
+        for (const button of await place.locator("button:visible").all()) {
+          await button.focus();
+          expect(await button.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            const style = getComputedStyle(el);
+            const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+            const row = el.closest(".oh-row-slot")!.getBoundingClientRect();
+            return ring > 0 && box.top - ring >= row.top && box.bottom + ring <= row.bottom &&
+              box.left - ring >= row.left && box.right + ring <= row.right;
+          })).toBe(true);
+        }
+      }
+      const all = await waiting.locator(".oh-row-beside button[aria-keyshortcuts]").allTextContents();
+      expect(all).toHaveLength(5);
+      await waiting.locator(".oh-row-beside .oh-row-place-more").click();
+      const menu = p.getByRole("menuitem");
+      await menu.first().waitFor();
+      const items = await menu.allTextContents();
+      for (const word of all) expect(items.some((item) => item.includes(word))).toBe(true);
+    }, 30000);
+  }
   for (const section of ["waiting", "screened", "spam"]) {
     it(`names the result and files each alternative by click and key in ${section}, WebKit ${safari}`, async () => {
       const { p, height } = await visit(safari, section === "waiting" ? "screener" : "screener/" + section);
@@ -119,11 +186,16 @@ for (const safari of [false, true]) {
       expect(await alternatives(p).count()).toBe(4);
       expect(await alternatives(p).first().isVisible()).toBe(false);
       await slot(p).hover({position:{x:80,y:5}});
-      expect(await alternatives(p).first().isVisible()).toBe(true);
+      await expect.poll(() => alternatives(p).first().isVisible()).toBe(true);
       await p.mouse.move(0,0);
       await p.keyboard.press("Tab");
       await rows(p).first().locator(".oh-row-open").focus();
-      expect(await alternatives(p).first().isVisible()).toBe(true);
+      await expect.poll(() => alternatives(p).first().isVisible()).toBe(true);
+      await rows(p).first().locator(".oh-row-who").click({ button: "right" });
+      await p.getByRole("menuitem").filter({ hasText: "Receipts" }).waitFor({ timeout: 3000 });
+      await p.keyboard.press("Escape");
+      await p.getByRole("menu").waitFor({ state: "hidden" });
+      expect((await ids(p))[0]).toBe(original);
       await split(p).locator(section === "waiting" ? ".oh-row-place-more" : ".oh-row-place-word").click();
       const menu = p.getByRole("menuitem");
       await menu.first().waitFor();
@@ -141,6 +213,11 @@ for (const safari of [false, true]) {
           else {
             await slot(p).hover({position:{x:80,y:5}});
             const button = split(p).locator(`[aria-keyshortcuts="${key}"]`);
+            // Widen the list for direct presses that usually live in the menu.
+            if (!(await button.isVisible())) {
+              await p.locator(".fr-main").evaluate((el) => el.style.setProperty("--split-user", "600px minmax(0, 1fr)"));
+              await button.waitFor();
+            }
             expect(await button.textContent()).toBe(words[choices.indexOf(key)]);
             const box=(await button.boundingBox())!;
             const rect=(await rows(p).first().boundingBox())!;
@@ -200,6 +277,17 @@ for (const safari of [false, true]) {
       expect(box.x+box.width).toBeLessThanOrEqual(width);
     }
     expect(await main.textContent()).toBe("Ohbox");
+    const sender = rows(p).first().locator(".oh-row-who");
+    const touch = { pointerType: "touch", isPrimary: true, pointerId: 1, clientX: 80, clientY: 150 };
+    await sender.dispatchEvent("pointerdown", touch);
+    await p.waitForTimeout(600);
+    await sender.dispatchEvent("pointerup", touch);
+    await sender.dispatchEvent("click");
+    await p.getByRole("menuitem").first().waitFor({ timeout: 3000 });
+    expect(await p.getByRole("menuitem").count()).toBe(5);
+    await p.keyboard.press("Escape");
+    await p.getByRole("menu").waitFor({ state: "hidden" });
+    expect((await ids(p))[0]).toBe(first);
     await caret.tap();
     const sheet=p.getByRole("menuitem");
     await sheet.first().waitFor();

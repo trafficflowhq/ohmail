@@ -21,6 +21,7 @@ import type {
   ScreenerWaitingSenderDTO,
   UnscreenedGroupDTO,
 } from "@ohmail/wire";
+import { isRelayShare } from "@trafficflow/core/sender-headers";
 import { SCREENER_RELEASE_MOVE_MAX } from "@trafficflow/core/rule-order";
 import {
   useEffect,
@@ -521,6 +522,7 @@ const DONE_KEYS: ReadonlySet<string> = new Set([
   "toastRuledFuture",
   "toastRuledMoved",
   "toastMoved",
+  "toastShare",
 ]);
 
 const OUT_MS = 330;
@@ -533,6 +535,27 @@ const COMMIT_GRACE_MS = 400;
  * have gone green against a shipped 8400 for exactly as long as nobody re-ran it.
  */
 export const COMMIT_MS = UNDO_MS + COMMIT_GRACE_MS;
+
+function decisionTarget(sender: ScreenerSenderDTO, opts: DecideOptions) {
+  const id = sender.id;
+  const relay = isRelayShare(
+    sender.from.address,
+    sender.from.name,
+    sender.held.find((m) => m.id === id)?.subject,
+  );
+  if (relay) {
+    sender = { ...sender, held: sender.held.filter((m) => m.id === id) };
+    opts = {
+      ...opts,
+      scope: "sender",
+      applyRetro: false,
+      unsubscribeIds: [],
+      seedMove: undefined,
+      confirmedIds: opts.confirmedIds?.filter((key) => key === id),
+    };
+  }
+  return { sender, opts, relay };
+}
 
 function decisionIds(
   sender: ScreenerSenderDTO,
@@ -1795,6 +1818,7 @@ export function useScreenerState(
             if (res.pendingWith) {
               if (mayReport()) markQueued(d, res.pendingWith.name);
             } else if (res.status === "confirmed") {
+              if (isRelayShare(d.from.address, d.from.name, rawRep?.subject)) return;
               if (mayReport()) engine.fileHeldDecisions(heldFiling);
               if (moves.length === 0) explainDecision(retroOf ?? true);
               else
@@ -2030,7 +2054,8 @@ export function useScreenerState(
           : t("toastFiled", { dest: piles[dest] });
   };
 
-  const decide = (sender: ScreenerSenderDTO, dest: DecisionDestination, opts: DecideOptions) => {
+  const decide = (row: ScreenerSenderDTO, dest: DecisionDestination, options: DecideOptions) => {
+    const { sender, opts, relay } = decisionTarget(row, options);
     const id = sender.id;
     if (s.pending.has(id)) return false;
     // THE SENDER, NOT ONLY THE ROW. A newer arrival re-mints a pending sender under a new
@@ -2106,11 +2131,13 @@ export function useScreenerState(
     if (holds && opts.quick && opts.unsubscribeIds?.length) entry.quickUnsubscribeIds = opts.unsubscribeIds;
     const message = opts.quiet
       ? null
-      : opts.quick
-        ? entry.quickUnsubscribeIds?.length
-          ? opts.quick.withUnsubscribe
-          : opts.quick.sentence
-        : decisionMessage(sender, dest, opts, read, holds && opts.reportPending === true);
+      : relay
+        ? t(holds && opts.reportPending ? "toastSharingPending" : "toastSharing", { dest: piles[dest] })
+        : opts.quick
+          ? entry.quickUnsubscribeIds?.length
+            ? opts.quick.withUnsubscribe
+            : opts.quick.sentence
+          : decisionMessage(sender, dest, opts, read, holds && opts.reportPending === true);
     if (holds) {
       s.pending.set(id, entry);
       s.out.add(id);

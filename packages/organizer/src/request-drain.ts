@@ -1,3 +1,4 @@
+import { isRelayShare } from "@trafficflow/core/sender-headers";
 import { createHash } from "node:crypto";
 import {
   applyScreenerDecision, recordScreenerChoice, screenerMessageRef, confirmedScreenerRows, AccountErasedError, validateRequestPayload, claimIdempotencyKey,
@@ -162,7 +163,7 @@ const KIND_HANDLERS: ReadonlyMap<string, KindHandler> = new Map(Object.entries<K
         // and it converges the sender's existing rule as the press does on its own install.
         decidedBy: "person", overExisting: "converge",
         // The rows it would move are checked first, as on the install the press was made on.
-        checkUnchecked: checkUncheckedById,
+        isRelayShare, checkUnchecked: checkUncheckedById,
       });
       if (decision.learningMessage && applied.createdRuleId) {
         const representative = applied.rerouted.find(row => row.mailboxId === ctx.mailboxId

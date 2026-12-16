@@ -46,13 +46,12 @@ describe("Row", () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 
-  it("opens the contact from the address, and not the letter", () => {
+  it("opens the same letter from the name and address", () => {
     const onOpen = vi.fn();
-    const onContact = vi.fn();
-    render(<Row {...base} onOpen={onOpen} onContact={onContact} />);
-    fireEvent.click(screen.getByText(petra.address));
-    expect(onContact).toHaveBeenCalledTimes(1);
-    expect(onOpen).not.toHaveBeenCalled();
+    render(<Row {...base} onOpen={onOpen} />);
+    for (const text of [petra.name, petra.address]) fireEvent.click(screen.getByText(text));
+    expect(onOpen).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 
   it("turns the list's times to their other form from a press on its time, and does not open", () => {
@@ -684,52 +683,3 @@ it("keeps Shift-click on a selected list from starting native text selection", (
   fireEvent.click(subject, { shiftKey: true });
   expect(onPress).toHaveBeenCalledWith(true);
 });
-
-it.each([false, true])(
-  "keeps single and grouped contacts outside the open button when picking is %s",
-  (active) => {
-    const open = vi.fn();
-    const pick = vi.fn();
-    const contact = vi.fn();
-    const action = { label: "Show Petra", onPress: contact };
-    const { rerender } = render(<></>);
-    for (const grouped of [false, true]) {
-      rerender(
-        <Rows label="Letters">
-          <Row
-            {...base}
-            onOpen={open}
-            listing={{ name: "Petra: Your talk", selected: active }}
-            selection={active ? { label: "Select", active, onPress: pick } : undefined}
-            nameAction={grouped ? undefined : action}
-            nameActions={
-              grouped
-                ? [
-                    { ...action, id: "petra", text: "Petra" },
-                    { ...action, label: "Show Ada", id: "ada", text: "Ada" },
-                  ]
-                : undefined
-            }
-            addressAction={contact}
-          />
-        </Rows>,
-      );
-      const item = within(screen.getByRole("list", { name: "Letters" })).getByRole("listitem");
-      const primary = within(item).getByRole("button", {
-        name: "Petra: Your talk",
-        ...(active ? { pressed: true } : { current: false }),
-      });
-      expect(primary.querySelector("button,a")).toBeNull();
-      const contacts = within(item).getAllByRole("button", { name: /^Show / });
-      expect(contacts).toHaveLength(grouped ? 2 : 1);
-      for (const button of [...contacts, within(item).getByRole("button", { name: petra.address })]) {
-        button.focus();
-        expect(document.activeElement).toBe(button);
-        fireEvent.click(button);
-        expect(contact).toHaveBeenLastCalledWith(button);
-      }
-      expect(open).not.toHaveBeenCalled();
-      expect(pick).not.toHaveBeenCalled();
-    }
-  },
-);

@@ -2,7 +2,7 @@
  * THE SUITE'S SHARD MAP for the public CI, written from measurements. Verbs: --pack <vitest-json>...
  * [--measured-at <sha>] writes ci-shards.json; --shard N prints shard N's files; --needs-dovecot N says
  * yes/no; --indexes and --alone print JSON arrays; --check refuses a mapped file that is gone, runs alone
- * or is named twice; --verify-report N <json> refuses a file of shard N that did not run, or one that ran
+ * or is named twice, and lists main files without a measured cost; --verify-report N <json> refuses a file of shard N that did not run, or one that ran
  * unasked. A file no shard names runs in shard sha256(path) % SHARDS, so a new test never waits for a
  * re-pack. The `@postpush: alone` files run in their own job on a database made from empty; the files
  * that dial Dovecot travel together, and only the shard holding them starts it. A desktop test that
@@ -291,7 +291,10 @@ export function costsFrom(root, named, measuredAt) {
   for (const { path, report } of named) {
     const cost = treeCosts(root, [report]);
     const into = /(^|\/)ci-sqlite-[^/]*\.json$/.test(path.split("\\").join("/")) ? out.sqlite : out.suite;
-    for (const [f, ms] of cost) into[f] = Math.round(ms);
+    for (const [f, ms] of cost) {
+      const rounded = Math.round(ms);
+      if (rounded > 0) into[f] = rounded;
+    }
   }
   for (const k of ["suite", "sqlite"]) out[k] = Object.fromEntries(Object.entries(out[k]).sort(([a], [b]) => (a < b ? -1 : 1)));
   return out;
@@ -428,6 +431,22 @@ function main(argv) {
   }
   if (cmd === "--check") {
     const problems = [...checkMap(), ...checkSqliteMap()];
+    // Only the main jobs publish suite timings. New files run before their first measurement.
+    const files = testFiles();
+    const special = new Set([...aloneFiles(ROOT, files), ...desktopFiles(ROOT, files)]);
+    let suite;
+    try {
+      suite = JSON.parse(readFileSync(join(ROOT, COSTS), "utf8")).suite ?? {};
+    } catch {
+      process.stderr.write("ci-shards: timing data is unreadable\n");
+    }
+    if (suite) {
+      for (const file of files) {
+        if (!special.has(file) && !(suite[file] > 0)) {
+          process.stderr.write(`ci-shards: UNMEASURED suite ${file}\n`);
+        }
+      }
+    }
     for (const p of problems) process.stderr.write(`ci-shards: ${p}\n`);
     process.stdout.write(`CHECK stale=${problems.filter((p) => p.startsWith("STALE")).length} problems=${problems.length}\n`);
     return problems.length ? 1 : 0;

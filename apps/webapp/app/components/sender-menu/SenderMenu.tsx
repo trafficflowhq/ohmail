@@ -381,10 +381,10 @@ export function SenderMenu({
     // about the PATH lives — and {@link autoUnsubscribe} the second; see its note for why the two
     // are separate questions rather than one flag pushed down into the planner.
     const recipients = unsubscribeRecipientsFor?.(scope);
-    const unsub = recipients?.ids.length === 0 ? "none" : claimFor(dest, scope);
+    const unsub = sender.relay || recipients?.ids.length === 0 ? "none" : claimFor(dest, scope);
     /* A RULE THAT DISAGREES IS ASKED ABOUT FIRST — only when the press writes one (or decides at
        the gate) and the forecast finds a rule keeping mail elsewhere, or an exception to write. */
-    const asks = makeRule || subject.waiting;
+    const asks = !sender.relay && (makeRule || subject.waiting);
     const forecast = asks ? forecastFor?.(dest, scope, makeRule, applyRetro) ?? null : null;
     const asked = forecast ? stepClass(forecast, scope) : null;
     /* A SHARED PROVIDER'S DOMAIN IS NEVER A TILE: its domain rule above the address is answered by
@@ -446,7 +446,7 @@ export function SenderMenu({
   const widerChoice = step.kind === "resolve" && selectedTile?.scope === "domain" ? step.wider : null;
   const shownUnsub = step.kind === "resolve" ? widerChoice?.unsub ?? step.unsub : "none";
 
-  const effectText = subject.waiting
+  const effectText = sender.relay ? t(subject.waiting ? "footShare" : "footNoRule") : subject.waiting
     ? applyRetro
       ? scope === "domain"
         ? t("footRuleRetroDomain", { domain: whichDomain })
@@ -519,7 +519,7 @@ export function SenderMenu({
         places: SCREENING_DESTS.map((dest) => ({
           value: dest,
           label: dest === "screened" ? t("cardScreenOut") : piles[dest],
-          warning: DECISION_OF_DEST[dest] === "no" && subject.waiting && !listClaims,
+          warning: DECISION_OF_DEST[dest] === "no" && subject.waiting && !sender.relay && !listClaims,
         })),
         onChange: (value) => {
           const dest = SCREENING_DESTS.find((dest) => dest === value);
@@ -532,7 +532,7 @@ export function SenderMenu({
         return rule ? [{ place: pileOf(rule.destination), note: conditionOf(rule),
           detail: count === null ? undefined : t("scopeCountOne", { count }) }] : [];
       }) : sender.rules.map((rule) => ({ place: pileOf(rule.destination), note: conditionOf(rule) }))).slice(0, 3),
-      switches: own ? undefined : [
+      switches: own || sender.relay ? undefined : [
         ...(subject.waiting ? [] : [{
           label: t("cardFuture"), ariaLabel: t("ruleToggleAria"), on: makeRule, onChange: setMakeRule,
         }]),
@@ -711,7 +711,7 @@ export function SenderMenu({
           the WHOLE row is the switch (`role="switch"` on the one button; the knob inside it is a
           drawing keyed off the row's own state), so a tap anywhere on the row turns the rule.
           `sm-rule` names it for a test without depending on order. */}
-      {!subject.waiting ? (
+      {!sender.relay && !subject.waiting ? (
         <button
           type="button"
           role="switch"
@@ -740,7 +740,7 @@ export function SenderMenu({
           is what this install has synced, and the pass walks what is on the server. The count is
           never phrased as a promise that they all move — the pass re-evaluates through
           `evaluateRules` and skips what the user acted on; the footer states the leave-alone set. */}
-      {subject.waiting || makeRule ? (
+      {!sender.relay && (subject.waiting || makeRule) ? (
         <button
           type="button"
           role="switch"
@@ -846,7 +846,7 @@ export function SenderMenu({
               {piles[dest]}
               {/* The two destinations that can send mail on your behalf are marked before you
                   reach them, not only in the confirm that follows. */}
-              {DECISION_OF_DEST[dest] === "no" && subject.waiting && !listClaims ? (
+              {DECISION_OF_DEST[dest] === "no" && subject.waiting && !sender.relay && !listClaims ? (
                 <span className="sm-warn" aria-hidden="true">↗</span>
               ) : null}
               {subject.ruled === dest ? <span className="ck">✓</span> : null}

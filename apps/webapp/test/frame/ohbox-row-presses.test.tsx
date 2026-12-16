@@ -106,13 +106,16 @@ describe.each([1440, 390])("Ohbox row controls at %i pixels wide", (width) => {
     });
   }, 30_000);
 
-  it.each(["name", "address"] as const)("opens the contact card from the %s", async (by) => {
+  it.each(["name", "address"] as const)("opens the letter from its %s and the sender sheet from the reader", async (by) => {
     await mount(width, async (shell, sheetName) => {
       const row = within(shell).getByRole("button", { name: /Ada: A note from Ada/ }).parentElement!;
       const address = ada;
       await click(within(row).getByText(by === "name" ? "Ada" : address, { exact: true }));
+      noCard();
+      expect(openRow(shell)).toBe(row);
+      const sender = shell.querySelector<HTMLElement>(`.oh-messagehead-sender .oh-messagehead-${by}`)!;
+      await click(sender);
       expect(within(document.body).getByRole("dialog", { name: sheetName })).toBeTruthy();
-      expect(openRow(shell)).toBeNull();
       expect(within(shell).queryByRole("button", { name: /^1 selected/ })).toBeNull();
     });
   }, 30_000);
@@ -130,29 +133,28 @@ describe.each([1440, 390])("Ohbox row controls at %i pixels wide", (width) => {
 
 describe("the senders printed on a grouped Ohbox row", () => {
   const dialog = (address: string) => messages.screening.aria.replace("{sender}", address);
-  const button = (name: string) => messages.screening.openFor.replace("{sender}", name);
   const grouped = (earlierUnread: boolean) => [
     { ...letters[0]!, threadId: "conversation", from: { name: "Ada Vale", address: ada }, subject: "Project notes" },
     { ...letters[1]!, threadId: "conversation", from: { name: "Bea Moss", address: bea }, subject: "Project notes", unread: earlierUnread },
   ];
 
-  it.each([["Ada", "Ada Vale", ada], ["Bea", "Bea Moss", bea]])(
-    "opens the contact for %s from that name alone",
-    async (printed, name, address) => {
+  it.each(["Ada", "Bea"])(
+    "opens the conversation from the name %s",
+    async (printed) => {
       await mount(1440, async (shell) => {
         const row = within(shell).getByRole("button", { name: /Ada Vale.*Bea Moss|Bea Moss.*Ada Vale/ }).parentElement!;
-        const names = within(row);
-        const control = names.getByRole("button", { name: button(name) });
-        expect(control.textContent).toBe(printed);
-        await click(control);
-        expect(within(document.body).getByRole("dialog", { name: dialog(address) })).toBeTruthy();
-        expect(openRow(shell)).toBeNull();
+        const names = row.querySelector<HTMLElement>(".oh-row-who")!;
+        expect(names.textContent).toContain(printed);
+        expect(names.querySelector("button, a")).toBeNull();
+        await click(names);
+        expect(within(document.body).queryByRole("dialog", { name: /^Screening for / })).toBeNull();
+        expect(openRow(shell)).toBe(row);
       }, { messagesInBox: grouped(true) });
     },
     30_000,
   );
 
-  it("opens the screening of the one a read conversation's own reply went to, from 'Me → name' and the address", async () => {
+  it("opens a read conversation from 'Me → name' and the address", async () => {
     const reader = ["reader", "mailbox.example"].join("@");
     const answered = [
       { ...letters[1]!, threadId: "answered", from: { name: "Bea Moss", address: bea }, subject: "Lunch", unread: false },
@@ -161,25 +163,25 @@ describe("the senders printed on a grouped Ohbox row", () => {
         from: { name: null, address: reader }, to: [{ name: "Bea Moss", address: bea }],
       },
     ];
-    for (const control of [button("Bea Moss"), bea]) {
+    for (const control of ["Me → Bea Moss", bea]) {
       await mount(1440, async (shell) => {
         const row = within(shell).getByRole("button", { name: /^Me → Bea Moss: / }).parentElement!;
-        await click(within(row).getByRole("button", { name: control }));
-        expect(within(document.body).getByRole("dialog", { name: dialog(bea) })).toBeTruthy();
-        expect(openRow(shell)).toBeNull();
+        await click(within(row).getByText(control));
+        expect(within(document.body).queryByRole("dialog", { name: dialog(bea) })).toBeNull();
+        expect(openRow(shell)).toBe(row);
       }, { messagesInBox: answered });
     }
   }, 60_000);
 
-  it("opens the only unread sender's contact while another sender's letter is open", async () => {
+  it("keeps a name press in the conversation while another sender’s letter is open", async () => {
     await mount(1440, async (shell) => {
       const row = within(shell).getByRole("button", { name: /^Ada Vale: Project notes/ }).parentElement!;
       expect(window.location.hash).toBe("#/ohbox/m/earlier");
       expect(openRow(shell)).toBe(row);
       await click(within(row).getByText("Ada Vale", { exact: true }));
-      expect(within(document.body).getByRole("dialog", { name: dialog(ada) })).toBeTruthy();
+      expect(within(document.body).queryByRole("dialog", { name: dialog(ada) })).toBeNull();
       expect(within(document.body).queryByRole("dialog", { name: dialog(bea) })).toBeNull();
-      expect(window.location.hash).toBe("#/ohbox/m/earlier");
+      expect(window.location.hash).toBe("#/ohbox/t/recent");
     }, { messagesInBox: grouped(false), hash: "#/ohbox/m/earlier" });
   }, 30_000);
 });

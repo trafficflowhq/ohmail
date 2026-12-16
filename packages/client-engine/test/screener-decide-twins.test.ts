@@ -152,3 +152,16 @@ describe("the list while the decide is in flight", () => {
     await pending;
   });
 });
+
+it("shows just the selected share moving and leaves the service rule alone", async () => {
+  const address = ["notify", "adobe.com"].join("@");
+  const held = (id: string, name: string) => ({ ...msg(id, "ohmail/Screener"), from: { name, address } });
+  const store = await mirror([
+    held("first", "Alex via Adobe Acrobat"), held("second", "Sam via Adobe Acrobat"), held("invoice", "Adobe"),
+  ], [rule("existing", "INBOX", { match: address })]);
+  const press = (senderId: string) => mutationEffects(store, { kind: "screener_decide", senderId, decision: "yes" }, ctx);
+  expect(ruleEffects(press("first"))).toEqual([]);
+  const moved = (id: string) => press(id).filter(effect => effect.type === "message").map(effect => effect.id);
+  expect(moved("first")).toEqual(["first"]);
+  expect(moved("invoice")).toEqual(["invoice"]);
+});
