@@ -120,3 +120,30 @@ it("learns a correction when the organizer applies a reader's verified offer", a
     kind: "correction", topic: "other", suggested: "ohmail/News", chosen: "INBOX",
   })]);
 });
+
+it("a reader admitting a service leaves the organizer’s relayed shares waiting", async () => {
+  const w = await world();
+  await w.laptop.insert(accounts).values({ id: ACCT });
+  const fromAddress = ["notify", "adobe.com"].join("@");
+  const held = async (fromName: string) => {
+    const [row] = await w.laptop.insert(messages).values({
+      accountId: ACCT, mailboxId: w.mailboxId, fromAddress, fromName, senderCheck: "none", authVerdict: "pass",
+      dedupKey: randomUUID(), bodyHash: randomUUID(), subject: "A note",
+    }).returning();
+    await w.laptop.insert(folderState).values({
+      accountId: ACCT, messageId: row!.id, desiredFolder: "ohmail/Screener",
+      observedFolder: "ohmail/Screener", lastSetBy: "us", reconcileStatus: "reconciled",
+    });
+    return row!.id;
+  };
+  const share = await held("Sam via Adobe Acrobat");
+  const invoice = await held("Adobe");
+  await w.queueByHand("screener.decide", {
+    scope: "sender", address: fromAddress, appliedFolder: "INBOX", decision: "yes", match: fromAddress, applyRetro: false,
+  }, at(1));
+  await w.round(2);
+  expect(await w.states()).toEqual(["screener.decide:applied"]);
+  const folder = async (id: string) => (await w.laptop.select().from(folderState).where(eq(folderState.messageId, id)))[0]!.desiredFolder;
+  expect(await folder(invoice)).toBe("INBOX");
+  expect(await folder(share)).toBe("ohmail/Screener");
+});

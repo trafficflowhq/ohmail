@@ -6,6 +6,7 @@
  * reply, the server's locator, or the sending provider's own verdict on the `From`. Otherwise a
  * stranger naming a colleague in Cc reads as that colleague's correspondent.
  */
+export { isRelayShare, GOOGLE_SHARES, SHARE_NOTICES, SHARE_RELAYS } from "./document-share.js";
 import type { AuthVerdict } from "@ohmail/wire";
 
 /** The authentication evidence about the claimed author; declared with the wire's vocabulary. */

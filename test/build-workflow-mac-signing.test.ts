@@ -391,7 +391,7 @@ describe("the published build workflow's macOS signing half", () => {
       expect(by(ts, "download", name), `${name} is read back by the check job alone`).toEqual(["macos-signed-check"]);
     }
     const internal = ts.find((t) => t.kind === "upload" && t.name === UNSIGNED)!;
-    expect(internal.body).toMatch(/\n {10}path: \|\n {12}build\/ohmail\.dmg\n {12}build\/ohmail\.app\.tar\.gz\n {10}retention-days: 7\n/);
+    expect(internal.body).toMatch(/\n {10}path: \|\n {12}build\/ohmail\.dmg\n {12}build\/ohmail\.app\.tar\.gz\n {10}retention-days: \$\{\{ startsWith\(github\.ref, 'refs\/tags\/v'\) && 7 \|\| 1 \}\}\n/);
   });
 
   /* Every job of a tag run can write an artifact of any name, and one written again gets a new ID: fetched by

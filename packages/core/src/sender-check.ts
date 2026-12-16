@@ -1,3 +1,4 @@
+import { isRelayShare, mostlyShareLink } from "./document-share.js";
 import { DESTINATIONS, isConsentingDestination, type Destination } from "./types.js";
 import { BRANDS, UMBRELLA_DOMAINS, type Brand } from "./brands.js";
 import { campaignMail, salesPitchText, transactionalText } from "./campaign-mail.js";
@@ -31,10 +32,10 @@ export const BILLING_ADVISORY_REASON = "billing_advisory";
  * Rows stored before it carry {@link BILLING_ADVISORY_REASON}.
  */
 export const SPAM_HOLD_REASON = "spam_hold";
-/** The stored reasons no automatic action may act on (`@trafficflow/db` holds the same pair). */
-export const ADVISORY_HOLD_REASONS: readonly string[] = [BILLING_ADVISORY_REASON, SPAM_HOLD_REASON];
+/** The stored reasons no automatic action may act on (`@trafficflow/db` holds the same list). */
+export const ADVISORY_HOLD_REASONS: readonly string[] = [BILLING_ADVISORY_REASON, SPAM_HOLD_REASON, "share_link"];
 export function isAdvisoryHoldReason(reason: string | null | undefined): boolean {
-  return reason === BILLING_ADVISORY_REASON || reason === SPAM_HOLD_REASON;
+  return reason != null && ADVISORY_HOLD_REASONS.includes(reason);
 }
 export const BILLING_ADVISORY_CONFIDENCE = 0.7;
 
@@ -49,7 +50,7 @@ export function denyMayRuleTheAddress(reason: string | null | undefined): boolea
   const r = reason as SenderReasonCode | "none";
   switch (r) {
     case "none": case "impersonation": case "brand_mismatch": return true;
-    case "campaign": case "auth_fail": case "correspondent": case "conversation": return false;
+    case "campaign": case "auth_fail": case "correspondent": case "conversation": case "share_link": return false;
     default: {
       const exhaustive: never = r;
       void exhaustive;
@@ -153,6 +154,8 @@ export interface SenderSignals {
   strangerReply?: true;
   newCompanyDomain?: true;
   protectedSender?: true;
+  /** A service relayed a share, or a new sender sent little besides a document link. */
+  shareLink?: true;
   /** A claimed reply, follow-up or promotion unsupported by any earlier exchange. */
   coldOutreach?: true;
   providerSpam?: true;
@@ -678,6 +681,11 @@ function readClaimSpelling(input: IdentityInput): ClaimReading | undefined {
     const hits = GATED.flatMap((g) => (runs !== null ? tokenRunSpans(runs, g) : claimSpans(hay, g, readings, view))
       .filter(([s, e]) => !tag || onlyServiceWordsOutside(hay, s, e))
       .map(([s, e]) => ({ brand: g.brand, s, e })));
+    // Acrobat is also an ordinary word. Only read it as the product on an Adobe-named domain.
+    if (domain.includes("adobe") && hay.includes("acrobat")) {
+      const adobe = BRANDS.find(b => b.name === "Adobe");
+      if (adobe) for (const s of namedAt(hay, "acrobat")) hits.push({ brand: adobe, s, e: s + "acrobat".length });
+    }
     const owned = hits.filter((h) => owns(h.brand, domain));
     const claim = hits.find((h) => !owns(h.brand, domain) && !owned.some((o) => o.s < h.e && h.s < o.e));
     if (claim) {
@@ -1001,9 +1009,10 @@ export function senderCheckAll(inputs: readonly SenderCheckInput[]): SenderSigna
   /* A REPLY THE GATE'S THREAD ARM WOULD ADMIT IS NO STRANGER: it neither counts towards a campaign nor
      is counted as one. Shared references alone are the senders' own words: they neither raise a
      campaign nor exempt from one, the conversation counting once. */
-  const conversing = (i: SenderCheckInput): boolean => i.acceptedConversation != null;
+  const relays = inputs.map(i => isRelayShare(i.fromAddress, i.fromName, i.subject));
+  const conversing = (i: SenderCheckInput, n: number): boolean => !relays[n] && i.acceptedConversation != null;
   inputs.forEach((i, n) => {
-    if (conversing(i)) return;
+    if (conversing(i, n)) return;
     const key = normalizeSubject(i.subject);
     // One conversation is ONE voice however many write in it: it neither makes a campaign alone nor is
     // exempt from one, counted once beside the strangers writing on their own.
@@ -1026,7 +1035,7 @@ export function senderCheckAll(inputs: readonly SenderCheckInput[]): SenderSigna
     const authenticatedBrand = auth === "aligned" && ownedBrand(input.fromAddress) !== undefined;
     const evidence = input.screening;
     if (evidence) {
-      if (isAuthenticatedOwnDomain(input.fromAddress, evidence.mailboxAddress, input.authVerdict)) {
+      if (!relays[n] && isAuthenticatedOwnDomain(input.fromAddress, evidence.mailboxAddress, input.authVerdict)) {
         out.ownDomainDestination = ownDomainCategory(input.subject, evidence);
       }
       if (auth !== "fail" && evidence.writtenToDomain) out.writtenToDomain = true;
@@ -1067,13 +1076,18 @@ export function senderCheckAll(inputs: readonly SenderCheckInput[]): SenderSigna
       }
     }
 
+    // Prior mail from the relay says nothing about the next person using it.
+    if (relays[n] || (!out.ownDomainDestination && !input.acceptedConversation &&
+        !evidence?.senderHistory && mostlyShareLink(evidence?.campaignText || input.snippet))) {
+      out.shareLink = true;
+    }
     const text = fold(`${input.subject} ${input.snippet.slice(0, 300)}`);
     out.urgency = URGENCY.some((w) => text.includes(w));
 
     const key = normalizeSubject(input.subject);
-    const count = key && !conversing(input) ? domainsBySubject.get(key)?.size ?? 0 : 0;
+    const count = key && !conversing(input, n) ? domainsBySubject.get(key)?.size ?? 0 : 0;
     if (count >= 2 && !authenticatedBrand) out.campaign = { count };
-    if (input.acceptedConversation) out.conversation = { via: input.acceptedConversation.via };
+    if (!relays[n] && input.acceptedConversation) out.conversation = { via: input.acceptedConversation.via };
 
     // THE CLAIM AGAINST THE ADDRESS: the identity fact, and nothing else, decides `impersonation`.
     const fact = claimedIdentity({
@@ -1163,6 +1177,7 @@ function decideReason(s: SenderSignals): SenderReasonCode | undefined {
   if (s.impersonation) return "brand_mismatch";
   if (s.conversation) return "conversation";
   if (s.campaign && s.campaign.count >= 2) return "campaign";
+  if (s.shareLink && !s.providerSpam) return "share_link";
   if (s.brandMention || (s.brandMismatch && s.urgency)) return "brand_mismatch";
   return undefined;
 }
@@ -1188,6 +1203,7 @@ export interface CheckedSuggestion {
 export function storedSuggestionReason(
   suggestion: Pick<CheckedSuggestion, "reasonCode" | "advisory" | "spamHold" | "campaignAppeal" | "letterOnly">,
 ): string {
+  if (suggestion.reasonCode === "share_link") return "share_link";
   if (suggestion.spamHold) return SPAM_HOLD_REASON;
   if (suggestion.advisory) return BILLING_ADVISORY_REASON;
   if (suggestion.letterOnly && suggestion.reasonCode === "brand_mismatch") return MODEL_IMPERSONATION_REASON;
@@ -1202,6 +1218,10 @@ export const SOFT_CEILING = 0.5;
 /** The piles a soft cap bounds — the three that carry mail towards the reader. */
 const ADMITTING: readonly Destination[] = DESTINATIONS.filter(isConsentingDestination);
 
+function shareNeedsReview(s: SenderSignals): boolean {
+  return !!s.shareLink && !s.correspondent && !s.conversation && !s.ownDomainDestination;
+}
+
 /** Apply the current evidence boundary to new and previously bought advice. */
 export function guardScreenerSuggestion(
   model: CheckedSuggestion, s: SenderSignals, storedReason?: string | null, automaticFiling = false,
@@ -1215,9 +1235,11 @@ export function guardScreenerSuggestion(
   if (storedReason === MODEL_IMPERSONATION_REASON && proposedSpam) {
     return canFileBrandClaim(s) && model.confidence >= CAP_CONFIDENCE ? model : holdSpam();
   }
-  if (s.providerSpam || s.auth === "fail" || s.urgentBrandImpersonation ||
+  if ((s.providerSpam && (proposedSpam || !shareNeedsReview(s))) || s.auth === "fail" || s.urgentBrandImpersonation ||
       s.billingImpersonation === "spoofing" || s.campaign || storedReason === "campaign") return model;
-  if (s.campaignMail && !s.correspondent && !s.conversation && !s.impersonation && !s.billingImpersonation) {
+  const share = shareNeedsReview(s);
+  if (s.campaignMail && (!share || s.campaignMail === "appeal") &&
+      !s.correspondent && !s.conversation && !s.impersonation && !s.billingImpersonation) {
     if (s.campaignMail === "appeal") {
       // Page and sync reads can omit Sent history. Preserve the admission made with that history.
       if (storedReason !== undefined && !proposedSpam && ADMITTING.includes(model.destination)) return model;
@@ -1234,22 +1256,27 @@ export function guardScreenerSuggestion(
     return { destination, confidence: CAP_CONFIDENCE, rationale: "", spam: false };
   }
   const news = model.destination === "ohmail/News";
-  if (!proposedSpam && !news) return model;
+  if (!share && !proposedSpam && !news) return model;
   // The screening schema requires a topic. A legacy answer without one needs the letter's
   // own evidence. Never infer a personal note is commercial from a shared provider's domain.
   const screened = model.topic !== undefined || (storedReason !== undefined && proposedSpam);
   const commercial = model.topic === "promotion" || model.topic === "newsletter";
   const supported = s.coldOutreach || s.unsolicitedMailing || s.salesPitch ||
     (commercial && s.newCompanyDomain) || (screened && (s.bulkMailing || s.strangerReply));
-  if (supported && !s.protectedSender && !s.writtenToDomain && !s.correspondent && !s.conversation &&
-      !s.impersonation && !s.billingImpersonation) {
+  const mailing = supported && !s.protectedSender && !s.writtenToDomain && !s.correspondent && !s.conversation &&
+      !s.impersonation && !s.billingImpersonation;
+  if (mailing) {
     // Preserve the actual score for the filing pass. It rechecks consent and applies its own deny bar.
     if (automaticFiling && proposedSpam && (s.newCompanyDomain || s.bulkMailing)) {
       // A new domain or a promotional phrase alone says nothing about the next letter.
       if (!s.strangerReply && !s.bulkMailing && !s.salesPitch) return { ...model, letterOnly: true };
       return model;
     }
-    return model.confidence <= SOFT_CEILING ? model : { ...model, confidence: SOFT_CEILING };
+    if (!share) return model.confidence <= SOFT_CEILING ? model : { ...model, confidence: SOFT_CEILING };
+  }
+  if (share) {
+    const reasonCode = s.impersonation && !proposedSpam && model.destination !== "INBOX" ? "brand_mismatch" : "share_link";
+    return { ...model, confidence: Math.min(model.confidence, SOFT_CEILING), reasonCode, advisory: true };
   }
   if (!proposedSpam) return model;
   return holdSpam();
@@ -1274,7 +1301,7 @@ export function capSuggestion(
   const reason = s.correspondent && s.auth !== "fail" ? "correspondent"
     : s.conversation && !s.impersonation && !s.billingImpersonation && storedReason !== BILLING_ADVISORY_REASON
       && s.auth !== "fail" ? "conversation"
-      : s.reasonCode === "conversation" ? undefined
+      : s.reasonCode === "conversation" || s.reasonCode === "share_link" ? undefined
         : s.reasonCode === "impersonation" && !s.urgentBrandImpersonation ? "brand_mismatch" : s.reasonCode;
   /* SOMEBODY THIS ACCOUNT WROTE TO IS NOT SPAM, however sure the model sounded. An admitting
      answer stands with the reason beside it; anything else becomes the Ohbox, and the model's
@@ -1302,10 +1329,12 @@ export function capSuggestion(
   const softKnownClaim = reason === "brand_mismatch" && s.impersonation !== undefined;
   if (proposedSpam && automaticFiling && !wasImpersonation && s.impersonation &&
       (reason === "brand_mismatch" || reason === "auth_fail")) {
-    if (!canFileBrandClaim(s) || model.confidence < CAP_CONFIDENCE) return holdSpam();
+    if (!canFileBrandClaim(s) || model.confidence < CAP_CONFIDENCE) {
+      return shareNeedsReview(s) ? guardScreenerSuggestion(model, s) : holdSpam();
+    }
     return { ...model, destination: "ohmail/Quarantine", spam: true, reasonCode: "brand_mismatch", letterOnly: true };
   }
-  if (proposedSpam && (s.billingImpersonation === "unverified" || softKnownClaim ||
+  if (proposedSpam && !shareNeedsReview(s) && (s.billingImpersonation === "unverified" || softKnownClaim ||
     (wasImpersonation && !s.urgentBrandImpersonation && reason !== "auth_fail"))) {
     return { destination: "ohmail/Screener", confidence: 0, rationale: "", spam: false, advisory: true };
   }
@@ -1343,11 +1372,12 @@ export function senderFacts(s: SenderSignals): string | undefined {
   // a block on every mail that says "renew" would change the question for a large share of
   // ordinary mail for no added fact. The block appears only where ohmail checked something the
   // model cannot see; urgency then rides along inside it.
-  if (!s.impersonation && s.billingImpersonation !== "spoofing" && !s.brandMention && !s.brandMismatch && !s.campaign && !s.auth && !s.correspondent && !s.conversation && !s.ownDomainDestination && !s.writtenToDomain && !s.providerSpam && !s.bulkMailing && !s.strangerReply) {
+  if (!s.shareLink && !s.impersonation && s.billingImpersonation !== "spoofing" && !s.brandMention && !s.brandMismatch && !s.campaign && !s.auth && !s.correspondent && !s.conversation && !s.ownDomainDestination && !s.writtenToDomain && !s.providerSpam && !s.bulkMailing && !s.strangerReply) {
     return undefined;
   }
   const lines: string[] = [];
   if (s.senderDomain) lines.push(`- the sender's address is at ${s.senderDomain}`);
+  if (shareNeedsReview(s)) lines.push("- a new sender shared a document or sent little more than a shared document link");
   if (s.bulkMailing) lines.push("- this letter carries bulk or mailing list headers");
   if (s.strangerReply) lines.push("- this mail is written as a reply, but this account holds no letter it answers");
   if (s.correspondent) lines.push("- this account wrote to this sender, or their mail answers a message it sent");
