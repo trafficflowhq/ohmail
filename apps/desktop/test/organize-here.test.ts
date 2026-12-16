@@ -280,7 +280,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     // and it is NAMED, so the sentence is about a machine rather than about "another install".
     // A ceremony that only said "are you sure" would make somebody guess at both.
     expect(text).toContain("zorin-9950");
-    expect(text).toContain("left alone either way");
+    expect(text).toContain("keeps its copy");
     expect(pressed(), "the first press wrote something instead of asking").toEqual([]);
   });
 
@@ -451,7 +451,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     const el = await render(null);
     await act(async () => { organizeButton(el)!.click(); });
     const text = el.textContent ?? "";
-    expect(text).toContain("Quit and reopen ohmail and");
+    expect(text).toContain("then quit and reopen ohmail");
     /* AND NO RENEWAL RACE ATTACHED TO IT. The relaunch is still this engine's mechanism — it
        spends the stamp at its next process assembly — but the gate that then decides is this
        build's, and it ranks an explicit press above a claim carrying none. A legacy row also has
@@ -518,7 +518,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     expect(text, "a displaceable peer was described as unbeatable")
       .not.toContain("cannot take it yet");
     expect(text, "the press was described as taking the mailbox rather than asking for it")
-      .toContain("does not take it");
+      .toContain("Request a switch");
   });
 
   it("PROMISES THE TAKEOVER against a live CLOUD holder, which it can now take", async () => {
@@ -540,7 +540,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     expect(text, "the consequence for the other install is not stated before the press")
       .toContain("on its next pass");
     expect(text, "the other install's copy of the mail was not accounted for")
-      .toContain("left alone either way");
+      .toContain("keeps its copy");
 
     /* AND THE PRESS IS THERE, which was true before this change for a different reason and is
        true now for a simpler one: there is no state in which it cannot succeed. */
@@ -616,8 +616,8 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     const text = el.textContent ?? "";
     // The cost to the other side is the one thing true of every branch: it is not killed, and its
     // copy of the mail survives whichever way the lease decides.
-    expect(text).toContain("left alone either way");
-    expect(text).toContain("does not take it");
+    expect(text).toContain("keeps its copy");
+    expect(text).toContain("Request a switch");
     /* AND NO CONDITION IS ATTACHED, which is the half that inverted. This asserted the renewal
        race — "unless it renews its claim first" — because that was the only thing that could
        save a live peer from an authorized press. Nothing saves it now, so a hedge here would be
@@ -633,10 +633,10 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     await act(async () => { confirmButton(el)!.click(); });
     const text = el.textContent ?? "";
     expect(text, "the row the legacy arm exists for got no acknowledgement at all")
-      .toContain("Quit and reopen ohmail to organize this mailbox");
+      .toContain("quit and reopen ohmail to organize this mailbox");
     // A legacy stand-down closed its handle and stopped its timer, so it reads NOTHING while it
     // waits. The modern reader's tail would be false here.
-    expect(text).toContain("this one stays stood down");
+    expect(text).toContain("This computer waits until you quit and reopen ohmail");
     expect(text, "a stood-down legacy install was told it goes on reading")
       .not.toContain("goes on reading");
   });

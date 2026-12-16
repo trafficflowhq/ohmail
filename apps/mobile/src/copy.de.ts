@@ -126,7 +126,7 @@ export const DE: Deck = {
   phoneMailboxHostPorts: "Host und Ports",
   phoneServersPaired: "Gekoppelt",
   phoneServersConnectTo: "Verbinden mit",
-  phoneServersForget: "Beim Vergessen werden die Kopplung und die Mailkopie auf diesem Telefon gelöscht.",
+  phoneServersForget: "Wenn du den Server vergisst, werden Kopplung und lokale Mails gelöscht.",
   phoneMailboxEntryHint: "eingeben",
   phoneMailboxAppCodeHint: "16 Buchstaben",
   phoneMailboxSeenAs: "Andere sehen mich als",
@@ -173,12 +173,12 @@ export const DE: Deck = {
   phoneStandaloneName: "Dein Name (optional)",
   phoneStandaloneNameHint: "Wird den Empfängern neben deiner Adresse angezeigt.",
   senderNameTitle: "Dein Name",
-  senderNameNote: "Steht neben deiner Adresse in den Nachrichten, die du von diesem Telefon sendest. Leer lassen, um nur mit der Adresse zu senden.",
+  senderNameNote: "Lass das Feld leer, um ohne Namen zu senden.",
   senderNameSave: "Speichern",
   senderNameSaved: "Gespeichert.",
   senderNameFailed: "Das wurde nicht gespeichert. Versuch es nochmal.",
   sigSettingsTitle: "Signaturen",
-  sigSettingsNote: "Eine Signatur pro Postfach, unter die Nachrichten gesetzt, die du von dieser Adresse schreibst. Lass das Feld leer, um ohne Signatur zu senden.",
+  sigSettingsNote: "Lass das Feld leer, um ohne Signatur zu senden.",
   sigSettingsOn: "Wird unter Nachrichten von dieser Adresse gesetzt.",
   sigSettingsOff: "Keine Signatur — Nachrichten gehen wie geschrieben raus.",
   sigSettingsRead: "Auf der Installation gesetzt, die dieses Postfach organisiert.",
@@ -266,7 +266,7 @@ export const DE: Deck = {
   phoneStateSettingsUnsynced: "Organisiert, aber die Einstellungen dieses Postfachs lassen sich auf dem Mailserver nicht speichern oder lesen. ohmail versucht es weiter.",
   phoneStateSettingsUnsyncedCode: (code: string) =>
     `Organisiert, aber die Einstellungen dieses Postfachs lassen sich auf dem Mailserver nicht speichern oder lesen (${code}). ohmail versucht es weiter.`,
-  phoneStateStopSiblingLapse: "Eine andere Kopie dieses Handys hält den Anspruch auf das Postfach noch; der Stopp endet, wenn dieser Anspruch verfällt.",
+  phoneStateStopSiblingLapse: "Das Sortieren endet, sobald die andere Kopie das Postfach freigibt.",
   /* Ohne Desktop-Zwilling: nur auf dem Handy kann ein Start hinter einem Stopp warten. */
   phoneStateStarting: "Wird gestartet",
   phoneStateNotOrganized: "Dieses Postfach wird von nichts organisiert",
@@ -282,21 +282,20 @@ export const DE: Deck = {
      "ohmail Cloud": dieses Handy kann ebenso mit einem selbst gehosteten Server gekoppelt sein. */
   phoneStatePairedServer: "Organisiert vom gekoppelten Server",
   phoneStatePairedServerWhy:
-    "Er organisiert dieses Postfach, ob ohmail auf diesem Handy offen ist oder nicht. Dieses "
-    + "Handy liest es; es verschiebt nichts und sortiert nichts aus.",
+    "Der Server sortiert deine Mails auch bei geschlossener App.",
   /* Der zweite Satz ist `mailboxes.readerReadsOnly` aus dem Web-Katalog, mit "dieses Handy"
      statt "dieser Computer"; die Handy-Variante folgt `blocked_organized_elsewhere_mobile`. */
   phoneStateReaderWhy: (name: string) =>
-    `${name} organisiert dieses Postfach. Dieses Handy liest es; es verschiebt nichts und sortiert nichts aus.`,
+    `${name} sortiert dieses Postfach.`,
   phoneStateReaderWhyPhone: (name: string) =>
-    `${name} organisiert dieses Postfach, und es organisiert nur, solange ohmail darauf offen ist. Dieses Handy liest es; es verschiebt nichts und sortiert nichts aus.`,
+    `${name} sortiert Mails nur, solange ohmail dort offen ist.`,
   phoneStateReaderWhyUnnamed:
-    "Eine andere Installation organisiert dieses Postfach. Dieses Handy liest es; es verschiebt nichts und sortiert nichts aus.",
+    "Ein anderes Gerät sortiert dieses Postfach.",
   phoneStateReaderWhyUnnamedPhone:
-    "Ein anderes Mobilgerät organisiert dieses Postfach. Es organisiert nur, solange ohmail darauf offen ist. Dieses Handy liest es; es verschiebt nichts und sortiert nichts aus.",
+    "Dieses Handy liest Mails, während ein anderes Mobilgerät sie sortiert.",
   settingsStopHere: "Hier nicht mehr organisieren",
   settingsStopHereWhat:
-    "Dieses Handy sortiert dieses Postfach nicht mehr ein und liest es weiter. Deine Ordner und alles darin bleiben, wo sie sind. Danach kann jede Installation es übernehmen, auch diese.",
+    "Dieses Handy liest Mails weiter, ohne sie einzusortieren.",
   settingsStopHereConfirm: "Postfach zurückgeben",
   settingsStopHereCancel: "Weiter organisieren",
   settingsStartHere: "Hier organisieren",
@@ -314,13 +313,13 @@ export const DE: Deck = {
   settingsStartHereUnreadable:
     "Dieses Handy konnte nicht lesen, ob ein anderer Computer dieses Postfach organisiert. Nichts hat sich geändert. Versuche es noch einmal.",
   settingsStartHeldConsented: (name: string) =>
-    `${name} organisiert dieses Postfach. Dieses Handy liest es, und deine Zustimmung bleibt gespeichert: Sobald ${name} es freigibt, bietet dieses Handy das Postfach an, und ein Tippen übernimmt es.`,
+    `Sobald ${name} das Postfach freigibt, tippe zum Sortieren auf diesem Handy.`,
   settingsStartHeldReturns: (name: string) =>
-    `${name} organisiert dieses Postfach. Dieses Handy liest es und übernimmt es von selbst wieder, sobald ${name} es freigibt, solange ohmail darauf offen ist.`,
+    `Bei offener App übernimmt dieses Handy, sobald ${name} aufhört.`,
   settingsStartHeldReturnsUnknown:
-    "Eine andere Installation organisiert dieses Postfach. Dieses Handy liest es und übernimmt es von selbst wieder, sobald sie es freigibt, solange ohmail darauf offen ist.",
+    "Bei offener App übernimmt dieses Handy, sobald das andere Gerät aufhört.",
   settingsStartHeldConsentedUnknown:
-    "Eine andere Installation organisiert dieses Postfach. Dieses Handy liest es, und deine Zustimmung bleibt gespeichert: Sobald sie es freigibt, bietet dieses Handy das Postfach an, und ein Tippen übernimmt es.",
+    "Tippe zum Sortieren hier, sobald das andere Gerät das Postfach freigibt.",
   /* Die Sätze der Desktop-Zeile, Wort für Wort (`sync.blocked_meta_*`). */
   phoneStateMetaFolderFull:
     "Wird nicht synchronisiert — der Ordner ohmail/_meta auf diesem Server enthält mehr Nachrichten, als ohmail lesen kann. Verschiebe dort abgelegte Mails in einen anderen Ordner und lass die Nachrichten von ohmail stehen (ihr Betreff beginnt mit „ohmail“). ohmail macht dann von selbst weiter.",
@@ -459,7 +458,7 @@ export const DE: Deck = {
   serversTitle: "Server",
   serversRow: "Mit einem Server verbinden",
   serversNote:
-    "Koppele dieses Handy mit dem Computer oder Server, auf dem deine Mails liegen. Gekoppelt wird über einen QR-Code oder einen kurzlebigen Token, und dafür wird kein Passwort eingetippt.",
+    "Scanne den Kopplungscode oder gib ihn ein.",
   serversActive: "Verbunden",
   serversProfiles: "Gekoppelte Server",
   /* Die eigene Zeile des Handys in der Liste. Sie benennt, was der Eintrag IST, und verspricht
@@ -484,10 +483,10 @@ export const DE: Deck = {
   serversStopHereAnyway: "Trotzdem entfernen",
   serversForget: "Vergessen",
   serversForgetNote:
-    "Vergessen löscht die Kopplung und die Mails, die dieses Handy kopiert hatte. Über die Geräteliste des Servers lässt sie sich auch dort widerrufen. Wer ein Postfach auf dem Server selbst entfernt, kann dort auch die Kopie seiner Mails bei ohmail löschen.",
+    "Wenn du den Server vergisst, werden Kopplung und lokale Mails gelöscht.",
   /* Dieselbe Notiz, wo es keinen Server gibt — siehe die englische Fassung. */
   serversForgetNoteHere:
-    "Entfernen gibt das Postfach zurück, ohmail sortiert es hier nicht weiter ein, und die Mails, die dieses Handy kopiert hatte, werden gelöscht. Das Postfach auf deinem Mailserver bleibt unberührt.",
+    "Beim Entfernen endet das Sortieren und die lokale Kopie wird gelöscht.",
   serversForgetFailed: (reason: string) => reason,
   serversSignOutPending: "Die Abmeldung ist noch offen",
   serversSignOutDevice: (origin: string, label: string, id: string) =>
@@ -559,11 +558,9 @@ export const DE: Deck = {
   pairConfirmAddressLabel: "Adresse",
   pairConfirmKeyLabel: "Sein Schlüssel",
   pairConfirmKeyWhy:
-    "Dieselben Zeichen wie dort unter Einstellungen \u2192 Geräte. Weichen sie ab, antwortet "
-    + "etwas anderes an Stelle dieses Computers \u2014 dann nicht koppeln.",
+    "Kopple nur, wenn die Zeichen mit denen unter Einstellungen → Geräte übereinstimmen.",
   pairConfirmNoKeyWhy:
-    "Diese Adresse hat ein Zertifikat, das dein Handy selbst prüft; es gibt also keinen "
-    + "Schlüssel zum Vergleichen.",
+    "Dieses Handy prüft das Zertifikat automatisch.",
   pairConfirmGo: "Koppeln",
   pairConfirmCancel: "Nicht koppeln",
 
@@ -628,7 +625,7 @@ export const DE: Deck = {
 
   connectTitle: "Von Hand koppeln",
   connectNote:
-    "Tippe die Serveradresse und den Kopplungstoken ein, der neben dem QR-Code steht — oder füge den ganzen Kopplungslink in das Token-Feld ein.",
+    "Gib Server und Code ein oder füge den Kopplungslink ins Codefeld ein.",
   connectOrigin: "Serveradresse",
   connectOriginHint: "Die https-Adresse, die die Desktop-App unter Einstellungen → Geräte zeigt. Für einen Computer in deinem eigenen Netz scanne stattdessen seinen Code — die Adresse allein genügt nicht.",
   connectToken: "Kopplungstoken",
@@ -1112,10 +1109,10 @@ export const DE: Deck = {
 
   foldersUseTitle: "Ordner verwenden",
   foldersUseOn:
-    "Die Ordner deines Mailservers erscheinen im Menü, jeder öffnet sich als eigene Liste mit Ungelesen-Zähler.",
-  foldersUseOff: "Deine Ordner bleiben ausgeblendet. ohmail liest sie weiterhin für Suche und Historie.",
+    "Im Menü siehst du pro Ordner die Anzahl ungelesener Mails.",
+  foldersUseOff: "Ausgeblendete Ordner bleiben in der Suche und im Verlauf sichtbar.",
   foldersMicrocopy:
-    "Einschalten zeigt nur, was ohnehin existiert — verschoben wird nichts. Ausschalten blendet die Ordner wieder aus, ohne deine Mail anzurühren.",
+    "Beim Ein- und Ausblenden bleiben deine Mails an ihrem Platz.",
   foldersFailed: "Das ließ sich nicht speichern — versuch es nochmal.",
   autoActTitle: "Sichere Vorschläge für mich umsetzen",
   autoActDescription:
@@ -1362,44 +1359,31 @@ export const DE: Deck = {
   buildVersionWithCode: (version: string, build: string) => `Version ${version} (${build})`,
   buildCommit: (commit: string) => `Build ${commit}`,
   aboutLive: (origin: string) =>
-    `Gekoppelt mit ${origin}. Mails werden in einen Spiegel auf dem Gerät synchronisiert; Lesen, neue Nachrichten schreiben, Sortieren, Antworten, Weiterleiten, Tags und Suche sind live.`,
+    `Über ${origin} kannst du Mails schreiben und suchen.`,
   aboutLiveHere:
-    "Dieses Handy verbindet sich selbst mit deinem Mailserver und synchronisiert die Mails in einen Spiegel auf dem Gerät; Lesen, neue Nachrichten schreiben, Sortieren, Antworten, Weiterleiten, Tags und Suche sind live.",
+    "Auf diesem Handy kannst du Mails schreiben und suchen.",
   aboutOnDevice:
-    "Einen Server zu vergessen löscht seine Kopplung und die Mails, die dieses Handy kopiert "
-    + "hatte. Die App zu löschen nimmt die kopierten Mails mit; auf iPhone und iPad bleibt die "
-    + "Kopplung im Schlüsselbund des Handys, bis ohmail wieder geöffnet wird — dann wird sie "
-    + "verworfen, bevor irgendetwas geöffnet wird, und wenn das nicht gelingt, wird gar nichts "
-    + "geöffnet. Um sie sofort zu beenden, widerrufe dieses Gerät in der Geräteliste des Servers. "
-    + "Die Kopplung ist nie in einem Backup enthalten.",
+    "Die Kopplung ist nie in einem Backup enthalten.",
 
   aboutOnDeviceBackup: (state: BackupExclusion): string =>
     state === "excluded"
-      ? "Die kopierten Mails sind es auch nicht: Die gespeicherten Mails dieser App sind so markiert, "
-        + "dass sie aus den Cloud- und Computer-Backups des Handys herausbleibt, und dieser "
-        + "Build hat diese Markierung zurückgelesen."
+      ? "Backups enthalten keine lokalen Mails."
       : state === "included"
-        ? "Die kopierten Mails sind es: Sie liegen in den gespeicherten Dateien dieser App, und die "
-          + "Cloud- und Computer-Backups des Handys schließen sie ein."
-        : "Ob die kopierten Mails in einem Backup enthalten sind, konnte auf diesem Build nicht "
-          + "gelesen werden — hier wird deshalb weder das eine noch das andere behauptet.",
+        ? "Die lokalen Mails sind im Backup enthalten."
+        : "Der Backup-Status ist unbekannt.",
 
   /* --------------------------------------------- the diagnostic file */
 
   diagnosticLabel: "Diagnosedatei",
   diagnosticWhy:
-    "Schreibt eine Datei darüber, wie ohmail auf diesem Handy läuft: Versionen, Anzahlen, "
-    + "Fehlercodes und die letzten Log-Ereignisse, nie Adressen, Betreffzeilen oder Ordnernamen. "
-    + "Es wird nichts gesendet.",
+    "Die Datei enthält Versionen, Zähler und Protokolle ohne Mailinhalte.",
   diagnosticAction: "Datei schreiben",
   diagnosticWriting: "Wird geschrieben…",
   diagnosticWritten: (path: string): string =>
-    `Gespeichert unter ${path}, neben den kopierten Mails dieses Handys. Es wurde nichts `
-    + "gesendet. Teile sie selbst mit uns, wenn wir sie ansehen sollen.",
+    `Die Datei ${path} liegt auf diesem Handy.`,
   diagnosticShare: "Datei teilen",
   diagnosticShareFailed:
-    "Dieses Handy konnte das Teilen-Menü nicht öffnen. Die Datei liegt weiter dort, wo sie "
-    + "geschrieben wurde; es wurde nichts gesendet.",
+    "Die Datei blieb auf diesem Handy, weil das Teilen fehlschlug.",
   diagnosticFailed: "Die Datei konnte nicht geschrieben werden. Es wurde nichts gesendet.",
 
   /* --------------------------------------------- help & contact */
@@ -2397,7 +2381,7 @@ export const DE: Deck = {
     "Dieses Handy hat das Zertifikat des Mailservers nicht akzeptiert und deshalb abgebrochen, bevor das Passwort rausging.",
   signInAgain: "Erneut anmelden",
   signInAgainLead:
-    "Hast du das Passwort dieses Postfachs bei deinem Anbieter geändert? Gib ohmail das neue. Die Mails, die schon auf diesem Handy sind, bleiben, wo sie sind.",
+    "Gib dein aktuelles Postfachpasswort ein.",
   signInAgainField: "Neues Passwort",
   signInAgainLeadProvider: (_provider: string, account: string) =>
     `Hast du dein ${account}-Passwort geändert? Das beendet alle App-Passwörter: Erstell ein neues App-Passwort `
@@ -2417,7 +2401,7 @@ export const DE: Deck = {
   /* DIE SERVER DES POSTFACHS, AN ORT UND STELLE BEARBEITET. Mit dem Passwort geprüft, bevor etwas bleibt. */
   serverSettings: "Servereinstellungen",
   serverSettingsLead:
-    "ohmail prüft diese Einstellungen mit deinem Passwort, bevor es sie behält. Bis sie funktionieren, ändert sich auf diesem Handy nichts.",
+    "ohmail speichert die Einstellungen nach erfolgreicher Verbindung.",
   serverSettingsPassword: "Passwort",
   serverSettingsPasswordHint: "Wird zum Prüfen der neuen Einstellungen verwendet und nur an die eigenen Server dieses Postfachs gesendet.",
   serverSettingsSave: "Prüfen und speichern",
@@ -2621,20 +2605,20 @@ export const DE: Deck = {
   storageEstimateGrows: "Die Zahl wächst, während ohmail weitere deiner Ordner öffnet.",
   storageAverage: (size: string) => `Deine Nachrichten haben im Schnitt etwa ${size} Text.`,
   storageKeptFromLong: (month: string) =>
-    `Text gespeichert für Nachrichten ab ${month}. Ältere Nachrichten liegen vollständig auf deinem Mailserver und bleiben hier gelistet und auffindbar.`,
+    `Mailtexte werden ab ${month} gespeichert.`,
   storageWhatCounts: "Was zählt",
   storageWhatCountsText:
-    "Nur der Text deiner Nachrichten zählt. Anhänge nie: Sie bleiben auf deinem Mailserver und öffnen sich von dort.",
+    "Nur der Mailtext zählt, Anhänge bleiben außen vor.",
   storageWhyLimited: "Warum er begrenzt ist",
   storageWhyLimitedText:
-    "Wir halten den Text deiner Nachrichten in unserer Datenbank, damit Lesen und Finden auf jedem Gerät sofort gehen. Diese Datenbank ist der teure Teil von ohmail Cloud, darum enthält jeder Tarif eine feste Menge.",
+    "Dein Tarif bestimmt, wie viel Nachrichtentext ohmail Cloud speichert.",
   storageYourPlan: "Dein Tarif",
   storagePlanTrial: (limit: string, plan: string, planGb: string) =>
-    `Deine Testphase speichert bis zu ${limit}. Mit ${plan} sind es ab 14 Tagen nach deiner ersten Zahlung ${planGb}.`,
+    `14 Tage nach der ersten Zahlung wechselt dein Limit von ${limit} auf ${planGb} mit ${plan}.`,
   storagePlanTrialPlain: (limit: string, planGb: string) =>
-    `Deine Testphase speichert bis zu ${limit}. Danach umfasst dein Tarif ${planGb}.`,
+    `Dein Limit beträgt in der Testphase ${limit}, danach ${planGb}.`,
   storagePlanUntil: (limit: string, date: string, plan: string, planGb: string) =>
-    `Bis zum ${date} behältst du bis zu ${limit}. Danach umfasst ${plan} ${planGb}.`,
+    `Dein Limit beträgt bis ${date} ${limit}, danach ${planGb} mit ${plan}.`,
   storagePlanKeeps: (plan: string, size: string) => `${plan} umfasst ${size}.`,
   storagePlans: "Tarife",
   storagePlanYours: (plan: string) => `${plan} · dein Tarif`,

@@ -32,6 +32,14 @@ async function mail(page, visit, empty) {
           : `.oh-row[data-id="${id}"],.oh-row[data-message-id="${id}"]`,
       );
     });
+    const viewport = page.viewportSize();
+    if (!empty && id === "news" && viewport.width === 390) {
+      await visit("news-unfolded", async () => {
+        await page.setViewportSize({ width: 900, height: 960 });
+        await shown(page, '[data-stream-window="news"] [data-stream-item]');
+      });
+      await page.setViewportSize(viewport);
+    }
     if (!empty)
       await visit(id + "-reader", async () => {
         await route(page, path + "/m/" + id);
@@ -42,6 +50,23 @@ async function mail(page, visit, empty) {
           .first()
           .waitFor();
       });
+    if (!empty && id === "ohbox" && viewport.width === 390) {
+      const row = page.locator("[data-read-column] .oh-messagehead-to").first();
+      const details = row.locator("button[data-details]").first();
+      for (const unfolded of [false, true]) {
+        const name = unfolded ? "reader-unfolded" : "reader";
+        await visit(name + "-recipients", async () => {
+          if (unfolded) await page.setViewportSize({ width: 900, height: 960 });
+          await row.getByText("Lena", { exact: true }).waitFor();
+        });
+        await visit(name + "-recipient-details", async () => {
+          await details.click();
+          await shown(page, ".oh-messagehead-lines");
+        });
+        await details.click();
+      }
+      await page.setViewportSize(viewport);
+    }
   }
 }
 

@@ -26,7 +26,7 @@
     "calendarOn": "On",
     "calendarOff": "Off",
     "calendarOnDevice": "On this device",
-    "calendarPhoneNoticeKinds": "This phone can post event reminders. Invitations, changes, replies and the daily summary are available in the app.",
+    "calendarPhoneNoticeKinds": "Only event reminders appear as notifications on this phone.",
     "calendarPhonePrivacy": "Reminders always keep event details private.",
     "widgetTitles": "Show titles on widgets",
     "thisDevice": "This device",
