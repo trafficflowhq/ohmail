@@ -93,6 +93,8 @@ export interface ListWalkInput extends ListWalkSeat {
 export interface ListWalk {
   /** The cursor's row, or none: what the list marks. */
   readonly cursor: string | null;
+  /** The last row in this list still has its menu after Escape closes the reader. */
+  readonly menuTarget: string | null;
   /** A press on a row: the cursor goes there, the letter opens and is entered. */
   readonly press: (id: string) => void;
   /** Place the cursor on a row without entering its reading visit. */
@@ -207,6 +209,7 @@ export function useListWalk(input: ListWalkInput): ListWalk {
   );
   return {
     cursor,
+    menuTarget: cursor ?? (kept !== null && order.includes(kept) ? kept : null),
     press: enterRow,
     select,
     up,

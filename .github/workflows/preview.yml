@@ -289,5 +289,5 @@ jobs:
         with:
           name: ohmail-preview-linux-${{ github.sha }}
           path: build/ohmail-preview-linux-x86_64.AppImage
-          retention-days: 3
+          retention-days: 1
           if-no-files-found: error

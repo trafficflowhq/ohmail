@@ -237,7 +237,6 @@ function CurrentDraft({
         when={when}
         open
         own={discard}
-        touchMenu
         menuItems={
           discard?.onPress
             ? () => [{ label: discard.label, icon: "trash", onPress: discard.onPress! }]
@@ -354,7 +353,6 @@ function DraftRow({
         when={model.stamp(d.updatedAt)}
         open={open}
         own={discard}
-        touchMenu
         menuItems={
           discard?.onPress
             ? () => [{ label: discard.label, icon: "trash", onPress: discard.onPress! }]

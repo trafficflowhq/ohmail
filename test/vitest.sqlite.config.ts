@@ -159,6 +159,7 @@ export default defineConfig({
       "packages/services/test/send-rearm.test.ts",
       // A reservation that offered nothing, forgotten and sent again under its key: the phone forgets on this store.
       "packages/services/test/send-offer-state.test.ts",
+      "packages/services/test/send-recovery.test.ts",
       // A slow submission's Sent copy, its dropped upload and its dead probe: the phone sends on this store.
       "packages/services/test/send-service.test.ts",
       // An invitation answered by mail (mail 0204): the standalone phone sends the answer and records

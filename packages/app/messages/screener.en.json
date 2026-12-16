@@ -550,7 +550,7 @@
     "askAgain": "Ask me again",
     "scopeShared": "{domain} is a shared provider. Decisions here are per address.",
     "action": "Screening",
-    "openFor": "Screening for {sender}",
+    "rowMenuHint": "Screening in the menu",
     "aria": "Screening for {sender}",
     "placeScreener": "the Screener",
     "placeHistory": "History",

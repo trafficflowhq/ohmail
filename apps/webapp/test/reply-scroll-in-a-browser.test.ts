@@ -718,15 +718,18 @@ describe.each(ENGINES)("%s: touch layouts", (_, engine) => {
         const hits = await page.locator(selector).evaluateAll((elements) =>
           elements.flatMap((element) => {
             const box = element.getBoundingClientRect();
-            const button = element.closest("button")!;
+            const row = element.closest(".oh-row");
+            const receives = (target: Element | null) => row
+              ? target?.closest(".oh-row") === row && !target.closest("button, a")
+              : element.closest("button")!.contains(target);
             const x = box.left + box.width / 2;
             const y = box.top + box.height / 2;
             if (!box.width || y < 20 || y > innerHeight - 20) return [];
-            const hit = (offset: number) => button.contains(document.elementFromPoint(x, y + offset));
+            const hit = (offset: number) => receives(document.elementFromPoint(x, y + offset));
             // Sample actual hits, including the edges where a neighbouring button could intercept the press.
             const separate = [-1, 1].every((side) => {
               const edge = x + side * (box.width / 2 - 1);
-              return button.contains(document.elementFromPoint(edge, y));
+              return receives(document.elementFromPoint(edge, y));
             });
             let height = 0;
             for (let offset = -20; offset < 20; offset++) {
@@ -738,8 +741,8 @@ describe.each(ENGINES)("%s: touch layouts", (_, engine) => {
         expect.soft(hits.length, selector).toBeGreaterThan(0);
         for (const target of hits) expect.soft(target, selector).toEqual({ height: 40, separate: true });
       }
-      await check(".ob-scroll .oh-row-contact-name");
-      await check(".ob-scroll button.oh-row-address .oh-row-address-words");
+      await check(".ob-scroll .oh-row-who");
+      await check(".ob-scroll .oh-row-address .oh-row-address-words");
       await row.click();
       await page.locator(newest + "[data-body-ready]").waitFor();
       await check(".rd-column .oh-messagehead-to[data-folded] button.oh-messagehead-person");

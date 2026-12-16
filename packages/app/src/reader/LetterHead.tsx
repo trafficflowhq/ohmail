@@ -80,11 +80,13 @@ export function useLetterHeadPresentation(props: LetterHeadProps) {
     lines,
   } = useLetterHead(props);
   const service = sharedFileService(message);
+  // A folded phone card is a list item. Its row owns the sender text and context menu.
+  const listSender = preview && Boolean(props.selection);
   const hasMenu = !preview || props.markUnread !== undefined;
   const head: Omit<MessageHeadProps, "stamp"> = {
     preview: preview,
     state: props.sendControls,
-    staticMetadata: props.pending ? true : undefined,
+    staticMetadata: props.pending || listSender ? true : undefined,
     selection: props.selection,
     sender: {
       name: nameOf(message.from),
@@ -93,7 +95,7 @@ export function useLetterHeadPresentation(props: LetterHeadProps) {
       printed: props.pending || mine(message.from.address) ? t("head.youSender") : undefined,
       expanded: card === `${message.id} from`,
       controls: senderCard,
-      onPress: props.pending ? undefined : person(message.from, `${message.id} from`),
+      onPress: props.pending || listSender ? undefined : person(message.from, `${message.id} from`),
     },
     audience: forwardTo === null ? undefined : tm("forwardedTo", { name: forwardTo }),
     unread: unread,
@@ -126,7 +128,10 @@ export function useLetterHeadPresentation(props: LetterHeadProps) {
           disabled: props.pending,
           expanded: menu !== null,
           onPress: (anchor) => setMenu({ anchor }),
-          onContext: props.pending ? undefined : (anchor, returnFocus) => setMenu({ anchor, returnFocus }),
+          onContext:
+            props.pending || listSender
+              ? undefined
+              : (anchor, returnFocus) => setMenu({ anchor, returnFocus }),
         }
       : undefined,
     to: groups,

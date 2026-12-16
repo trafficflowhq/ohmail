@@ -135,7 +135,6 @@ export function ohboxList(over: Partial<OhboxListInput>, opts: { seatWords?: boo
     columnHidden: () => false,
     afterVerb: () => DEFAULT_AFTER_VERB,
     rowSelector: "[data-id]",
-    avatarSelector: null,
     anchors: { pickTag: () => null, row: () => null },
     readColRef: { current: null },
     senderName: (m) => m.from.name ?? m.from.address,

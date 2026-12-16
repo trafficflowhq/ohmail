@@ -96,8 +96,8 @@ it("a touch on the sender address opens the full held letter", async () => {
   const printed = row.querySelector(".oh-row-address");
   expect(printed?.textContent).toBe(address);
   await tap(printed!);
-  expect(shell.getByRole("list", { name: "Screener" })).toBeTruthy();
-  expect(within(document.body).getByRole("dialog", { name: `Options for ${name}` }).textContent).toContain(address);
+  expectFullLetter(shell);
+  expect(within(document.body).queryByRole("dialog", { name: `Options for ${name}` })).toBeNull();
 });
 
 it("a touch on the sender avatar selects the held letter", async () => {
@@ -125,11 +125,7 @@ it("wide, clicking an address selects its row and s opens that sender's screenin
   const printed = row.querySelector(".oh-row-address");
   expect(printed?.textContent).toBe(address);
   await tap(printed!);
-  const contact = within(document.body).getByRole("dialog", { name: `Options for ${name}` });
-  expect(contact.textContent).toContain(address);
-  expect(row.querySelector(".oh-row-open")?.getAttribute("aria-current")).toBe("false");
-  await act(() => { fireEvent.keyDown(contact, { key: "Escape" }); });
-  await tap(within(row).getByText(subject));
+  expect(within(document.body).queryByRole("dialog", { name: `Options for ${name}` })).toBeNull();
   expect(row.querySelector(".oh-row-open")?.getAttribute("aria-current")).toBe("true");
   expect(shell.getByRole("list", { name: "Screener" })).toBeTruthy();
   await act(() => { fireEvent.keyDown(row, { key: "s" }); });
