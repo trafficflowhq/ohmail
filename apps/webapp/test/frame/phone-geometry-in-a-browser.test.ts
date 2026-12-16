@@ -274,7 +274,7 @@ it("keeps the Search filters above the keyboard on an Android cover screen", asy
 
 it("keeps a landscape conversation readable above its reply", async () => {
   const page = await open("ohbox", 842, 522);
-  await page.getByRole("button", { name: /Giulia Ferrari.*Glaze order/ }).locator("xpath=parent::*[@data-listing]").first().tap();
+  await page.getByRole("button", { name: /Giulia Ferrari.*Glaze order/ }).first().press("Enter");
   const composer = page.locator(".oh-sheet-dock .oh-composer");
   const reply = page.getByRole("button", { name: /^Reply/ }).first();
   // The sheet may open with the composer already present. Wait for its first render before deciding.
@@ -358,3 +358,20 @@ it("keeps the fold band clear as the browser's separated panes rotate", async ()
   await expect.poll(() => page.locator("html").getAttribute("data-fold")).toBe("table");
   expect((await page.locator(".fr-root").boundingBox())!.height).toBeLessThanOrEqual(254);
 }, 20_000);
+
+it.each(["mono", "paper"])("keeps taps on Discard separate from opening a folded phone draft on %s", async (face) => {
+  const page = await open("drafts", 344, 882, { foldable: true, german: true });
+  const row = page.locator(".oh-row-slot").filter({ has: page.locator(".oh-row[data-own]") }).first();
+  const discard = row.getByRole("button", { name: "Verwerfen" });
+  await discard.waitFor();
+  await page.evaluate((face) => { document.documentElement.dataset.face = face; }, face);
+  const hits = await discard.evaluate((button) => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return [-11.9, 11.9].map((offset) =>
+      button.contains(document.elementFromPoint(x + width / 2, y + height / 2 + offset)),
+    );
+  });
+  expect(hits).toEqual([true, true]);
+  await row.locator(".oh-row").tap();
+  await page.locator(".oh-composer").first().waitFor();
+});

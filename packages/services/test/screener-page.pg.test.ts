@@ -4,6 +4,7 @@ import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { brandDialect } from "@trafficflow/db/dialect";
 import { sql } from "drizzle-orm";
+import { DrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
 import { accountSettings, accounts, mailboxes, messages, folderState } from "@trafficflow/db";
 import { schema } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
@@ -49,7 +50,7 @@ let client: ReturnType<typeof postgres>;
 let db: ReturnType<typeof drizzle<typeof schema>>;
 
 /** Every statement the driver actually sent, captured for the boundedness assertion. */
-let statements: string[] = [];
+let statements: { query: string; params: unknown[] }[] = [];
 
 const ctx = (accountId: string): ServiceContext => ({
   db: db as unknown as ServiceContext["db"],
@@ -184,10 +185,31 @@ describe.skipIf(!PG_UP)("the Screener pages exactly once, on real Postgres", () 
     client = postgres(PG_TEST_URL, { max: 4, onnotice: () => {} });
     db = brandDialect(drizzle(client, {
       schema,
-      logger: { logQuery: (q) => { statements.push(q); } },
+      logger: { logQuery: (query, params) => { statements.push({ query, params }); } },
     }), "pg");
   }, 120_000);
   afterAll(async () => { await client?.end({ timeout: 5 }); });
+
+  it("excludes mail headed for the provider's Trash from campaign history before the move lands", async () => {
+    const accountId = randomUUID();
+    await db.insert(accounts).values({ id: accountId, name: "Campaign history" });
+    const [box] = await db.insert(mailboxes).values({
+      accountId, provider: "imap", address: `box-${accountId}@example.test`, trashFolder: "Deleted Items",
+    }).returning();
+    const repo = new DrizzleRepo(db);
+    for (const [desiredFolder, expected] of [["INBOX", true], ["Deleted Items", false]] as const) {
+      const from = `sender-${randomUUID()}@example.test`;
+      const [letter] = await db.insert(messages).values({
+        accountId, mailboxId: box!.id, bodyHash: randomUUID(), dedupKey: randomUUID(),
+        fromAddress: from, subject: "Offer", unread: false, nativeLocator: { folder: "INBOX", ref: expected ? "1:1" : "1:2" },
+      }).returning();
+      await db.insert(folderState).values({
+        accountId, messageId: letter!.id, desiredFolder, observedFolder: "INBOX", lastSetBy: "us",
+        reconcileStatus: expected ? "reconciled" : "pending", conflict: false,
+      });
+      expect(await repo.hasCampaignSenderHistory(accountId, from)).toBe(expected);
+    }
+  });
 
   /**
    * ── THE ONE THAT MATTERS: EVERY HELD SENDER IS ASKED ABOUT, EXACTLY ONCE ────────────────
@@ -323,7 +345,7 @@ describe.skipIf(!PG_UP)("the Screener pages exactly once, on real Postgres", () 
     // the page's own id list. The first page's `total` rides the page itself, a window over the
     // filtered queue computed before the LIMIT: no second statement re-reads the held set.
     const isCount = (q: string) => /^select count\(\*\) from \(/i.test(q.trim());
-    const held = statements.filter((q) => /from_address/i.test(q) && /desired_folder/i.test(q));
+    const held = statements.map(({ query }) => query).filter((q) => /from_address/i.test(q) && /desired_folder/i.test(q));
     expect(held.filter(isCount), "the first page states its total without a second read").toHaveLength(0);
     expect(held.filter((q) => /\bover \(\)/i.test(q)), "the total is the page's own window").toHaveLength(1);
     const heldReads = held.filter((q) => !isCount(q));
@@ -385,20 +407,32 @@ describe.skipIf(!PG_UP)("the Screener pages exactly once, on real Postgres", () 
 
     // THE READ ITSELF. The statement that reads held mail is the windowed one, and the window is
     // what bounds it: `rank = 1` returns one row per sender whatever the bag holds.
-    const heldReads = statements.filter(
-      (q) => /from_address/i.test(q) && /desired_folder/i.test(q),
+    const reads = statements.filter(
+      ({ query }) => /from_address/i.test(query) && /desired_folder/i.test(query),
     );
+    // The classifier's sender and domain checks mention the folder inside EXISTS.
+    // Both outer reads must be bound to the one chosen letter in this account.
+    const history = reads.filter(({ query }) => query.includes("campaign_history"));
+    expect(history).toHaveLength(2);
+    for (const { query, params } of history) {
+      expect(query).toMatch(/exists\s*\(\s*select 1 from "messages" campaign_history/i);
+      expect(query).toMatch(/where \((?:"messages"\.)?"account_id" = \$\d+ and (?:"messages"\.)?"id" in \(\$\d+\)\)$/i);
+      expect(params.slice(-2)).toEqual([accountId, ids[0]]);
+    }
+    const heldReads = reads.filter((read) => !history.includes(read));
     expect(heldReads.length, "no held read was captured — the assertion would be vacuous")
       .toBeGreaterThan(0);
-    for (const q of heldReads) {
-      const lower = q.toLowerCase();
+    for (const { query, params } of heldReads) {
+      const lower = query.toLowerCase();
       // The window CHOOSES the representative…
       expect(lower, "a held read with no per-sender window").toMatch(/row_number\(\)\s*over/);
       expect(lower).toMatch(/partition by/);
       // …and the rank predicate is what BOUNDS it. Both, because either alone passes under the
       // other's mutation: the window survives a dropped filter, and a filter is meaningless
       // without it.
-      expect(lower, "the window is read without its rank filter").toMatch(/"rank"\s*=/);
+      const rank = lower.match(/"rank"\s*=\s*\$(\d+)/);
+      expect(rank, "the window is read without its rank filter").not.toBeNull();
+      expect(params[Number(rank![1]) - 1]).toBe(1);
     }
     // One sender named, one suggestion bought, one model call — never one per held message.
     expect(bought.suggestions).toHaveLength(1);

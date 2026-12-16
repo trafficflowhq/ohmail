@@ -47,7 +47,12 @@ async function checkInvitation({
   const posted = Promise.withResolvers<void>();
   let invited = false;
   let pulls = 0;
-  const browser = await chromium.launch({ channel: "chromium" });
+  // Keep the notification in Chromium until the worker handles its click.
+  // A desktop notification service can dismiss it after a successful post.
+  const browser = await chromium.launch({
+    channel: "chromium",
+    args: ["--disable-features=NativeNotifications"],
+  });
   const server = createServer((request, response) => {
     if (request.url === "/check" && request.method === "POST") {
       posted.resolve();
@@ -85,7 +90,7 @@ async function checkInvitation({
     await Promise.all([mail.goto(`${origin}/mail`), calendar.goto(`${origin}/calendar`)]);
     for (const page of [mail, calendar]) {
       await browserExpect(page.locator("body")).toHaveAttribute("data-ready", "true");
-      await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+      await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated");
       expect(await page.evaluate(() => Notification.permission)).toBe("granted");
     }
     const check = await calendar.getByRole("button", { name: "Check now" }).boundingBox();
@@ -112,6 +117,8 @@ async function checkInvitation({
     await expect.poll(() => pulls, { timeout: 3500 }).toBe(reads);
     await browserExpect(calendar.locator("body")).toHaveAttribute("data-invited", "true");
     await browserExpect(calendar.locator("body")).toHaveAttribute("data-posts", "1");
+    // Counting a post precedes the service worker's asynchronous display receipt.
+    await browserExpect(calendar.locator("body")).toHaveAttribute("data-shown", "true");
     const notifications = () =>
       calendar.evaluate(async () => {
         const reg = await navigator.serviceWorker.ready;
@@ -136,6 +143,7 @@ async function checkInvitation({
     // Mail first sees the event on refocus, when its emitter declines platform delivery.
     await browserExpect(mail.locator("body")).toHaveAttribute("data-posts", "1");
     await browserExpect(calendar.locator("body")).toHaveAttribute("data-posts", "1");
+    await browserExpect(mail.locator("body")).toHaveAttribute("data-shown", "false");
     expect(await notifications()).toEqual([]);
   } finally {
     held.resolve();

@@ -73,6 +73,20 @@
   min-height: 0;
 }
 
+.fr-skip {
+  position: absolute;
+  inset: var(--s3) auto auto var(--s3);
+  z-index: var(--oh-layer-top);
+  padding: var(--s2) var(--s3);
+  background: var(--sheet);
+  color: var(--ink);
+}
+
+.fr-skip:not(:focus) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
 /* The rail handle uses the frame's rail width. */
 .fr-handle {
   --rail: var(--fr-rail);
@@ -346,12 +360,12 @@
 }
 
 /* Keep the reader's action bar reachable for both Undo and the confirmation that replaces it. */
-.fr-frame:not([data-rail="dock"]):has(.fr-reading) .fr-report {
+.fr-report[data-reader]:not([data-anchor]) {
   --fr-report-selection-clearance: calc(var(--h-xl) + var(--s4));
 }
 
-/* Wide layouts also need room above the selected messages' toolbar: set on the frame, read by the report. */
-.fr-frame:not([data-rail="dock"]):has(.fr-list :is(.ob-foot, .pl-selection-foot)) {
+/* Keep selection clearance on the report. An inherited change on the frame restyles every row. */
+.fr-report[data-selection] {
   --fr-report-selection-clearance: var(--h-xl);
 }
 
@@ -383,11 +397,7 @@
   min-width: min(100%, calc(var(--fr-listw) - 2 * var(--s3)));
 }
 
-.fr-frame:not([data-rail="dock"]):has(.fr-reading) .fr-report[data-anchor] {
-  --fr-report-selection-clearance: inherit;
-}
-
-.fr-frame:not([data-rail="dock"]):has(.fr-reading[data-over]) .fr-report[data-anchor] {
+.fr-report[data-reader-over][data-anchor] {
   --fr-report-selection-clearance: calc(var(--h-xl) + var(--s4));
 }
 

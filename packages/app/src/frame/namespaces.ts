@@ -11,6 +11,7 @@ export const FRAME_AT_REST = [
   "landmark.fedRail",
   "landmark.places",
   "landmark.stage",
+  "columns.skip",
   "columns.railWidth",
   "dock.more",
   "dock.search",

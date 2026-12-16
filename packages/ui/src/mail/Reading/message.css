@@ -117,7 +117,7 @@
   [data-stream-phone-list] .oh-message-clip[data-shut] {
     --oh-message-preview-limit: max(
       calc(6 * var(--lh-read) * var(--t-read)),
-      calc(var(--oh-message-preview-room) - var(--gap) - var(--s1))
+      calc(var(--oh-message-preview-room, 0px) - var(--gap) - var(--s1))
     );
 
     max-block-size: min(

@@ -162,7 +162,7 @@ describe("a release from Screened out", () => {
     expect(s.moves()).toEqual([]);
     expect(s.rules()).toEqual([write]);
     expect(s.undoButton()).toBeTruthy();
-    expect(s.reportText()).toBe("Ohbox — 1 held from out@one.test released. Their rule now files future mail here too");
+    expect(s.reportText()).toBe("1 from out@one.test moved to Ohbox. Future mail goes there too");
     expect(s.row(), "the released sender is still on the shelf").toBeNull();
     await windowCloses();
     expect(s.rules()).toEqual([write]);

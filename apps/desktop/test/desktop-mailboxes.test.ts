@@ -149,9 +149,8 @@ const pressed = (): { url: string; method: string }[] =>
   bridged.filter((c) => !(c.method === "GET"
     && (c.url === "/local/mailboxes/connections" || c.url === "/local/search-index")));
 
-// The frame reads Action visibility once on mount. Include that read in the exact
-// request sequence so a second read or any additional write still fails the check.
-const actionRead = { url: "/account/screening?needsAction=1", method: "GET" };
+// Synced Action visibility needs no separate screening request. Keep the entire
+// request sequence exact, including the absence of a read on a local press.
 
 /** Shell commands the pane sent, in order. Today that is the sign-out and nothing else. */
 let shellCommands: string[] = [];
@@ -604,7 +603,7 @@ describe("the desktop mailbox pane and a mail server it cannot reach", () => {
 
       // ── A PRESS IS NOT A REASON TO RE-READ ─────────────────────────────────────────────
       await act(async () => { buttonSaying(el, "Sync now")!.click(); });
-      expect(pressed()).toEqual([actionRead, { url: "/mailboxes/mbx-1/resync", method: "POST" }]);
+      expect(pressed()).toEqual([{ url: "/mailboxes/mbx-1/resync", method: "POST" }]);
       expect(reads(), "a press dragged the poll along with it").toBe(1);
 
       // ── THE CADENCE ────────────────────────────────────────────────────────────────────
@@ -972,7 +971,7 @@ describe("the desktop mailbox pane on the hosted door", () => {
     const el = await render("cloud");
     await act(async () => { buttonSaying(el, "Sync now")!.click(); });
 
-    expect(pressed()).toEqual([actionRead, { url: "/mailboxes/mbx-1/resync", method: "POST" }]);
+    expect(pressed()).toEqual([{ url: "/mailboxes/mbx-1/resync", method: "POST" }]);
     // The strip at the foot of the rail reads the same route on a slower clock; the pane pushes it.
     expect(refreshed).toBe(1);
     /* And the row is pressable again. This asserted the opposite; the pending it named never
@@ -1001,7 +1000,6 @@ describe("the desktop mailbox pane on the hosted door", () => {
       pressed(),
       "the second press never reached the engine — the button was still marked from the first",
     ).toEqual([
-      actionRead,
       { url: "/mailboxes/mbx-1/resync", method: "POST" },
       { url: "/mailboxes/mbx-1/resync", method: "POST" },
     ]);
@@ -1202,7 +1200,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
   it("keeps the resync, which the local engine serves out of its own route table", async () => {
     const el = await render("local");
     await act(async () => { buttonSaying(el, "Sync now")!.click(); });
-    expect(pressed()).toEqual([actionRead, { url: "/mailboxes/mbx-1/resync", method: "POST" }]);
+    expect(pressed()).toEqual([{ url: "/mailboxes/mbx-1/resync", method: "POST" }]);
     expect(invoked).toEqual([]);
   });
 
@@ -1325,7 +1323,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
     // consequences IS the ceremony.
     verb!.focus();
     await act(async () => { verb!.click(); });
-    expect(pressed(), "the row's verb removed the mailbox with nothing confirmed").toEqual([actionRead]);
+    expect(pressed(), "the row's verb removed the mailbox with nothing confirmed").toEqual([]);
 
     const panel = el.querySelector('[role="alertdialog"]');
     expect(panel, "the confirmation is not an alertdialog").not.toBeNull();
@@ -1507,7 +1505,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
        true`, and on this door the launch session's second-factor stamp is written once at boot —
        so it answers 403 from five minutes after launch for the life of the process, which is
        every machine that has been open longer than a coffee. */
-    expect(pressed()).toEqual([actionRead, { url: "/local/mailboxes/mbx-1", method: "DELETE" }]);
+    expect(pressed()).toEqual([{ url: "/local/mailboxes/mbx-1", method: "DELETE" }]);
     expect(el.querySelector('[role="alertdialog"]'), "the panel stayed open on success").toBeNull();
     /* THE RE-READ IS NOT THIS CASE'S ANY MORE, and that is a correction rather than a weakening.
        This fixture is ONE mailbox and it is the one the engine serves, which is now the state in
@@ -1559,7 +1557,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
 
     /* THE REMOVAL FIRST, AND ON THE LOCAL ROUTE — unchanged. Then the shell command that clears
        `config.json`, which is the half the removal cannot reach. */
-    expect(pressed()).toEqual([actionRead, { url: "/local/mailboxes/mbx-1", method: "DELETE" }]);
+    expect(pressed()).toEqual([{ url: "/local/mailboxes/mbx-1", method: "DELETE" }]);
     expect(loggedOutCount(), "the door configuration was left naming a mailbox nobody has").toBe(1);
     /* AND THE GATE IS HANDED THE NEW STATE. Without this the window keeps a mail client mounted
        over an engine that is `NotConfigured`; with it, the gate re-keys and routes to the door
@@ -1594,7 +1592,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
       buttonExactly(el, "Remove mailbox")!.click();
       for (let i = 0; i < 12; i++) await Promise.resolve();
     });
-    expect(pressed()).toEqual([actionRead, { url: "/local/mailboxes/mbx-1", method: "DELETE" }]);
+    expect(pressed()).toEqual([{ url: "/local/mailboxes/mbx-1", method: "DELETE" }]);
     expect(loggedOutCount(), "the install was signed out of a mailbox the person still has").toBe(0);
     expect(refreshed, "the pane did not re-read after removing one of two").toBeGreaterThan(0);
   });
@@ -1628,7 +1626,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
       buttonExactly(el, "Remove mailbox")!.click();
       for (let i = 0; i < 12; i++) await Promise.resolve();
     });
-    expect(pressed()).toEqual([actionRead, { url: "/local/mailboxes/mbx-1", method: "DELETE" }]);
+    expect(pressed()).toEqual([{ url: "/local/mailboxes/mbx-1", method: "DELETE" }]);
     expect(loggedOutCount()).toBe(1);
     expect(el.textContent ?? "").toContain("The engine refused to clear the stored login");
     expect(published, "a failed logout was reported to the gate as a new engine state")
@@ -1743,7 +1741,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
     await act(async () => { buttonExactly(el, "Remove")!.click(); });
     await act(async () => { buttonExactly(el, "Keep it")!.click(); });
     expect(el.querySelector('[role="alertdialog"]')).toBeNull();
-    expect(pressed()).toEqual([actionRead]);
+    expect(pressed()).toEqual([]);
   });
 
   it("EVERY LIVE ROW OFFERS REMOVE, and the route wipes the row it names", async () => {
@@ -1786,7 +1784,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
       buttonExactly(el, "Remove mailbox")!.click();
       for (let i = 0; i < 12; i++) await Promise.resolve();
     });
-    expect(pressed()).toEqual([actionRead, { url: "/local/mailboxes/mbx-2", method: "DELETE" }]);
+    expect(pressed()).toEqual([{ url: "/local/mailboxes/mbx-2", method: "DELETE" }]);
     /* AND NO SIGN-OUT. A mailbox remains, so the install is still correctly configured for it;
        signing the door out here would take away a mailbox nobody asked to remove. */
     expect(shellCommands, "removing one of two signed the whole install out").toEqual([]);
@@ -1810,7 +1808,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
       buttonExactly(el, "Remove mailbox")!.click();
       for (let i = 0; i < 12; i++) await Promise.resolve();
     });
-    expect(pressed()).toEqual([actionRead, { url: "/local/mailboxes/mbx-1", method: "DELETE" }]);
+    expect(pressed()).toEqual([{ url: "/local/mailboxes/mbx-1", method: "DELETE" }]);
     expect(shellCommands, "the install stayed configured for a mailbox it no longer has")
       .toEqual(["engine_logout"]);
     /* AND THE GATE IS TOLD. Without this the window would go on rendering the app over an install
@@ -2300,7 +2298,7 @@ describe("a standing stop request is on the row, and the pane's notes end when t
     await act(async () => { btn!.click(); });
     await act(async () => { buttonExactly(el, "Organize here")!.click(); });
     expect(pressed(), "the countermand pressed something other than the takeover door")
-      .toEqual([actionRead, { url: "/local/organizer/takeover", method: "POST" }]);
+      .toEqual([{ url: "/local/organizer/takeover", method: "POST" }]);
   });
 
   it("an ordinary organizer still reads as organized here — the positive control", async () => {
@@ -2518,7 +2516,7 @@ describe("a standing stop request is on the row, and the pane's notes end when t
 
     // (1) Press one: the well opens, its sentence and Cancel are on screen, and NOTHING was sent.
     await act(async () => { firstPrefixed()!.click(); });
-    expect(pressed(), "the first press dispatched a request the ceremony reserves for the confirm").toEqual([actionRead]);
+    expect(pressed(), "the first press dispatched a request the ceremony reserves for the confirm").toEqual([]);
     expect(el.textContent ?? "", "the confirm well did not open on the first press")
       .toContain(mailboxCopy.organizeHereWhatNobody!);
     expect(buttonExactly(el, "Cancel"), "the well offers no way out").not.toBeNull();
@@ -2532,7 +2530,7 @@ describe("a standing stop request is on the row, and the pane's notes end when t
     expect(second!.textContent!.trim()).toBe(mailboxCopy.organizeHereConfirm!);
     await act(async () => { second!.click(); });
     expect(pressed(), "the confirm did not reach the takeover door")
-      .toEqual([actionRead, { url: "/local/organizer/takeover", method: "POST" }]);
+      .toEqual([{ url: "/local/organizer/takeover", method: "POST" }]);
   });
 });
 
@@ -4851,7 +4849,7 @@ describe("the row takes a new password without the mailbox being removed", () =>
 
     /* THE ROW THE PRESS WAS ON, not the first one in the pane — the whole reason the form lives
        under its row. And one request: the seal, and no second door. */
-    expect(pressed()).toEqual([actionRead, { url: "/local/mailboxes/mbx-2", method: "PATCH" }]);
+    expect(pressed()).toEqual([{ url: "/local/mailboxes/mbx-2", method: "PATCH" }]);
     expect(sentBodies).toEqual([
       { url: "/local/mailboxes/mbx-2", body: JSON.stringify({ imap: { pass: "the-new-one" } }) },
     ]);
@@ -5255,7 +5253,7 @@ describe("a store that cannot keep up is disclosed, with the retry beside it", (
     const syncNow = buttonExactly(el, "Sync now");
     expect(syncNow, "a failed row without its retry is a disclosure nobody can act on").not.toBeNull();
     await act(async () => { syncNow!.click(); });
-    expect(pressed()).toEqual([actionRead, { url: "/mailboxes/mbx-1/resync", method: "POST" }]);
+    expect(pressed()).toEqual([{ url: "/mailboxes/mbx-1/resync", method: "POST" }]);
   });
 });
 

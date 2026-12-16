@@ -135,7 +135,7 @@ function pickedIds(): string[] {
 /* A row's sender is its name in the option's name ("Sender: Subject"): the address is not drawn on every row (a row
    with squares or a tag leaves it out, as the design draws it). */
 const pickedSenders = (): Set<string> =>
-  new Set(pickedRows().map((r) => (r.getAttribute("aria-label") ?? "").split(": ")[0]!.trim().toLowerCase()));
+  new Set(pickedRows().map((r) => r.querySelector(".oh-row-open")!.getAttribute("aria-label")!.split(": ")[0]!.trim().toLowerCase()));
 
 /** A place the Move question offers, by its name: the design lists the places by name (studio `core.js` `moveMenu`),
  *  where the old bar wrote "→ News". */
@@ -278,7 +278,7 @@ describe("the selection's Move", () => {
     await mountShell();
     const { ids, senders } = await moveSelectionTo("News", 2, "hold");
     await vi.waitFor(() => expect(acceptedHeldMove).toBe(true));
-    expect(buttonStarting("Undo")).toBeTruthy();
+    await vi.waitFor(() => expect(buttonStarting("Undo")).toBeTruthy());
     await afterTheWindow();
     await act(async () => { releaseMoveReply.resolve(); });
     await vi.waitFor(() => {
@@ -370,6 +370,8 @@ describe("the selection's Move", () => {
     await mountShell();
     const { ids: earlyIds } = await moveSelectionTo("News", 2, "hold");
     await vi.waitFor(() => expect(acceptedHeldMove).toBe(true));
+    expect(toastText()).not.toContain("Moving selected messages");
+    await vi.waitFor(() => expect(buttonStarting("Undo")).toBeTruthy());
     expect(toastText()).not.toContain(`${earlyIds.length} · News`);
     await click(buttonStarting("Undo"));
 

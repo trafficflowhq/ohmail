@@ -1,14 +1,16 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import type { CalendarPort } from "@ohmail/app-logic/calendar";
+import { readerZones, type CalendarPort } from "@ohmail/app-logic/calendar";
 import { Empty } from "@ohmail/ui/base";
-import { CalendarHead } from "@ohmail/ui/calendar";
+import { CalendarHead, InvitationCard } from "@ohmail/ui/calendar";
 import type { PaneProps } from "../frame/contract.js";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { useSetupPort } from "../calsetup/index.js";
 import { useSharedCalendarSettings } from "../calsettings/settings-read.js";
-import { useFrame, useReport } from "../frame/commands.js";
+import { useCalendarInvitation, useFrame, useReport } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
-import { useText } from "../text/index.js";
+import { openFace } from "./canvas-gestures.js";
+import { calendarInterval } from "./event-words.js";
+import { useLocale, useText, useTimeZone } from "../text/index.js";
 
 const EmptyCalendar = createContext(false);
 
@@ -102,6 +104,11 @@ export function CalendarFirstStep({ plan, recovery }: Pick<PaneProps, "plan"> & 
   const report = useReport();
   const t = useText("calendar");
   const accounts = useText("calsettings");
+  const text = useText("readerInvitation");
+  const locale = useLocale();
+  const zone = useTimeZone();
+  const pending = openFace(route, [], undefined, useCalendarInvitation().current);
+  const words: Record<string, string> = pending ? { invitation: pending.id } : {};
   const [connecting, setConnecting] = useState(false);
 
   async function connect() {
@@ -114,7 +121,7 @@ export function CalendarFirstStep({ plan, recovery }: Pick<PaneProps, "plan"> & 
       setup.connect === NONE ||
       (said?.enabledAt === null && (said.unconfigured !== true || save === NONE))
     ) {
-      commands.go({ place: "calsettings", sub: "calaccounts" });
+      commands.go({ place: "calsettings", sub: "calaccounts", words });
       return;
     }
     const current = host.device.address.read();
@@ -128,12 +135,19 @@ export function CalendarFirstStep({ plan, recovery }: Pick<PaneProps, "plan"> & 
         return;
       }
     }
-    commands.go({ place: route.place, stage: { id: "calSetup", words: {} } });
+    commands.go({ place: route.place, stage: { id: "calSetup", words } });
   }
 
   return (
     <CalendarLanding plan={plan}>
       {recovery}
+      {pending && (
+        <InvitationCard
+          kind={text("invitation")}
+          title={pending.title}
+          when={calendarInterval(pending, zone, readerZones(), pending.ref.day, locale, t)}
+        />
+      )}
       <Empty
         label={accounts("accounts.none")}
         act={{

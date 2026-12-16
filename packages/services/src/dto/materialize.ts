@@ -36,6 +36,7 @@ import type {
   ThreadDTO,
   TriageState,
 } from "@ohmail/wire";
+import { isInvitationAnswerDraft } from "../invitation-answer-draft.js";
 import { draftContentRevision } from "../draft-revision.js";
 import { deviceNumbers } from "../device-numbers.js";
 import { bridgeTx, type Db } from "../context.js";
@@ -126,6 +127,7 @@ export function draftRowToDTO(d: typeof drafts.$inferSelect): DraftDTO {
     mailboxId: d.mailboxId,
     threadId: d.threadId ?? null,
     inReplyToMessageId: d.inReplyToMessageId ?? null,
+    ...(isInvitationAnswerDraft(d) ? { invitationReply: true } : {}),
     forwardOfMessageId: d.forwardOfMessageId ?? null,
     forwardParts: d.forwardOfMessageId ? d.forwardParts ?? null : null,
     ...(d.forwardSources != null ? { forwardSources: d.forwardSources } : {}),

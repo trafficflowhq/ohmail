@@ -32,7 +32,7 @@ export function SyncTrigger({
   loading: boolean;
   busy: boolean;
   syncing: boolean;
-  issue: boolean;
+  issue?: string;
   percent: number | null;
   open: boolean;
   toggle: () => void;
@@ -59,10 +59,11 @@ export function SyncTrigger({
         popup={{ trigger, open }}
         busy={busy}
         syncing={syncing}
-        title={title}
+        title={issue ?? title}
         onPress={toggle}
         count={percent === null ? undefined : percent + "%"}
         status={{
+          description: issue,
           mark: (
             <>
               {badge}

@@ -225,6 +225,7 @@ export interface ColumnsProps {
   readonly labels: {
     readonly list: string;
     readonly reading: string;
+    readonly skip?: string;
     readonly railWidth: string;
     readonly listWidth: string;
   };

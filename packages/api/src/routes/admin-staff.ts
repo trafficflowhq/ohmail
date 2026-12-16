@@ -5,12 +5,12 @@ import {
 } from "@trafficflow/db/cloud";
 import { carryBinding, type Tx } from "@trafficflow/db";
 import {
-  scryptHasher, generateToken, hashToken, throttleKeysFor, addressUnitOf,
+  scryptHasher, generateToken, hashToken, throttleKeysFor,
   newTotpSecret, totpUri, verifyTotp, isUuid, AUDIT_PATH_RE,
   STAFF_STEP_UP_WINDOW_SECONDS,
   type StaffAssertionAnswer, type StaffAuditAction, type StaffMember, type StaffRole,
 } from "@trafficflow/services";
-import { secretMatches, presentsSecret, secretRouteJson as json } from "../secret-auth.js";
+import { presentsSecret, secretRouteJson as json } from "../secret-auth.js";
 import {
   queryHmacOf, recordStaffEvents, adoptRequestId, rolesAdmit, staffDb, StaffAuditWriteError,
   type StaffActor, type StaffEventInput,
@@ -20,7 +20,6 @@ import {
   STAFF_ASSERTION_MAX_REQUESTS, STAFF_ASSERTION_READ_TTL_SECONDS, STAFF_ASSERTION_WRITE_TTL_SECONDS,
   type StaffAssertionClaims, type StaffAssertionTier,
 } from "../staff-assertion.js";
-import { verifiedClientIp } from "@trafficflow/core/adapters/http-host";
 import { clientIp } from "../context.js";
 import type { ApiDeps } from "../deps.js";
 import type { Handler, Route } from "../router.js";
@@ -229,46 +228,39 @@ async function throttleRefund(db: ApiDeps["db"], reservation: StaffReservation, 
  * on it minted a fresh bucket per request; `x-real-ip` is an ordinary header here.
  */
 function ipKey(req: Request, deps: ApiDeps): string {
-  const signed = verifiedClientIp(req.headers.get("x-ohmail-staff-client-ip"), deps.admin?.clientIpSecret, deps.now().getTime());
-  const ip = signed || clientIp(req);
-  return `staff:ip:${throttleKeysFor(deps.keyProvider).client(addressUnitOf(ip) || ip)}`;
+  const ip = clientIp(req, { secret: deps.admin?.clientIpSecret, now: deps.now() });
+  return `staff:ip:${throttleKeysFor(deps.keyProvider).client(ip)}`;
 }
 
 /** The typed address, as a keyed hash — never stored as typed (`throttle-keys.ts`). */
 const emailKey = (email: string, deps: ApiDeps): string =>
   `staff:email:${throttleKeysFor(deps.keyProvider).address(email)}`;
 
-const factorKeyFor = (id: string, deps: ApiDeps) => `staff:totp:${throttleKeysFor(deps.keyProvider).staffFactor(id)}`;
+const factorKeyFor = (id: string, provider: ApiDeps["keyProvider"]) => `staff:totp:${throttleKeysFor(provider).staffFactor(id)}`;
 
 function reserveStaffPassword(deps: ApiDeps, req: Request, email: string, now: Date) {
   const client = ipKey(req, deps);
   const address = emailKey(email, deps);
   const pair = `staff:pw:${address.slice("staff:email:".length)}:${client.slice("staff:ip:".length)}`;
-  return reserveStaffKeys(deps, [client, pair, address], now);
+  return reserveStaffKeys(staffDb(deps), [client, pair, address], now);
 }
 
-function reserveStaffFactor(deps: ApiDeps, req: Request, who: StaffIdentity, now: Date) {
-  return reserveStaffKeys(deps, [factorKeyFor(who.staffId, deps), ipKey(req, deps)], now);
+async function refundStaff(door: ReturnType<typeof staffDb>, slots: StaffReservation[], now: Date) {
+  for (const slot of slots) await throttleRefund(door, slot, now);
 }
 
-async function refundStaff(deps: ApiDeps, slots: StaffReservation[], now: Date) {
-  for (const slot of slots) await throttleRefund(staffDb(deps), slot, now);
-}
-
-async function failedFactor(deps: ApiDeps, who: StaffIdentity, reservations: StaffReservation[], now: Date) {
-  const door = staffDb(deps);
+async function failedFactor(door: ReturnType<typeof staffDb>, provider: ApiDeps["keyProvider"], who: StaffIdentity, reservations: StaffReservation[], now: Date) {
   for (const { key } of reservations) {
-    if (await throttleFail(door, key, now) && key === factorKeyFor(who.staffId, deps)) {
+    if (await throttleFail(door, key, now) && key === factorKeyFor(who.staffId, provider)) {
       await door.update(staffSessions).set({ revokedAt: now })
         .where(and(eq(staffSessions.id, who.sessionId), eq(staffSessions.staffUserId, who.staffId), isNull(staffSessions.revokedAt)));
     }
   }
 }
 
-async function reserveStaffKeys(deps: ApiDeps, keys: string[], now: Date): Promise<
+async function reserveStaffKeys(door: ReturnType<typeof staffDb>, keys: string[], now: Date): Promise<
   { reservations: StaffReservation[] } | { status: 429; body: Extract<StaffSignInResult, { status: "throttled" }> }
 > {
-  const door = staffDb(deps);
   const reservations: StaffReservation[] = [];
   for (const key of keys) {
     const verdict = await throttleReserve(door, key, now);
@@ -563,7 +555,7 @@ function staffRoute(name: string, run: (body: Record<string, unknown>, deps: Api
     // Recovery also needs its own credential (see {@link totpReset}): absent or invalid, the same refusal.
     const recovery = cfg.recoverySecret;
     const ready = !!recovery && recovery.length >= 32 && recovery !== cfg.secret && recovery !== cfg.clientIpSecret;
-    const recovered = run !== totpReset || (ready && secretMatches(req.headers.get("x-ohmail-staff-recovery") ?? "", recovery));
+    const recovered = run !== totpReset || (ready && presentsSecret(req, recovery, "x-ohmail-staff-recovery"));
     if (!presentsSecret(req, cfg.secret) || !recovered) {
       log?.warn("admin_staff_unauthorized", {});
       return json(401, { error: { code: "unauthorized" } });
@@ -681,7 +673,7 @@ async function signIn(
     return { status: 200, body: { ok: false, status: "totp_required" } };
   }
 
-  const factor = await reserveStaffKeys(deps, [factorKeyFor(user.id, deps)], now);
+  const factor = await reserveStaffKeys(staffDb(deps), [factorKeyFor(user.id, deps.keyProvider)], now);
   if ("status" in factor) {
     for (const slot of reservations) await throttleRefund(staffDb(deps), slot, now, true);
     return factor;
@@ -697,7 +689,7 @@ async function signIn(
   });
   if (!minted) {
     // A verified code may lose the race to consume its step. Refuse it without charging a guess.
-    if (proof === "used" || typeof proof !== "string") await refundStaff(deps, reservations, now);
+    if (proof === "used" || typeof proof !== "string") await refundStaff(staffDb(deps), reservations, now);
     else for (const { key } of reservations) await throttleFail(staffDb(deps), key, now);
     await failed("totp");
     return { status: 401, body: { ok: false, status: "invalid" } };
@@ -947,13 +939,13 @@ async function stepUp(
   const session = await resolveStaffSession(staffDb(deps), token, now);
   if (!session) return { status: 401, body: { ok: false, status: "signed_out" } };
 
-  const admission = await reserveStaffFactor(deps, req, session, now);
+  const admission = await reserveStaffKeys(staffDb(deps), [factorKeyFor(session.staffId, deps.keyProvider), ipKey(req, deps)], now);
   if ("status" in admission) return admission;
 
   const requestId = adoptRequestId(req, deps);
   const proof = await readStaffTotp(deps, session.staffId, code, now);
   if (proof === "no_enrollment") {
-    await refundStaff(deps, admission.reservations, now);
+    await refundStaff(staffDb(deps), admission.reservations, now);
     return { status: 409, body: { error: { code: "no_enrollment" } } };
   }
   const door = staffDb(deps);
@@ -971,12 +963,12 @@ async function stepUp(
     return { at, email: user.email };
   });
   if (outcome === "signed_out") {
-    await refundStaff(deps, admission.reservations, now);
+    await refundStaff(staffDb(deps), admission.reservations, now);
     return { status: 401, body: { ok: false, status: "signed_out" } };
   }
   if (outcome === "invalid") {
-    if (proof !== "invalid") await refundStaff(deps, admission.reservations, now);
-    else await failedFactor(deps, session, admission.reservations, now);
+    if (proof !== "invalid") await refundStaff(staffDb(deps), admission.reservations, now);
+    else await failedFactor(staffDb(deps), deps.keyProvider, session, admission.reservations, now);
     await recordStaffEvents(staffDb(deps), [{
       requestId, at: now, action: "staff.stepup_failed", outcome: "refused", refusalCode: "invalid",
       actor: actorOf(session),
@@ -1155,7 +1147,7 @@ async function mintAssertions(
   if (scope === "read" && requests.some((r) => r.method !== "GET")) return refuse(400, "scope_mismatch");
 
   const code = str(body.totp).replace(/\s+/g, "");
-  const admission = code ? await reserveStaffFactor(deps, req, who, now) : null;
+  const admission = code ? await reserveStaffKeys(staffDb(deps), [factorKeyFor(who.staffId, deps.keyProvider), ipKey(req, deps)], now) : null;
   if (admission && "status" in admission) return admission;
   const proof = admission ? await readStaffTotp(deps, who.staffId, code, now) : null;
   const door = staffDb(deps);
@@ -1201,8 +1193,8 @@ async function mintAssertions(
     return { status: 200, body: outcome.answer };
   }
   if (admission) {
-    if (outcome.code === "totp_invalid" && proof === "invalid") await failedFactor(deps, who, admission.reservations, now);
-    else await refundStaff(deps, admission.reservations, now);
+    if (outcome.code === "totp_invalid" && proof === "invalid") await failedFactor(staffDb(deps), deps.keyProvider, who, admission.reservations, now);
+    else await refundStaff(staffDb(deps), admission.reservations, now);
   }
   if (outcome.code === "staff_session_required") return { status: 401, body: { error: { code: outcome.code } } };
   return refuse(outcome.status, outcome.code);
@@ -1239,12 +1231,12 @@ async function changeRole(
   if (!(STAFF_ROLES as readonly string[]).includes(role)) return refuse(400, "role_invalid");
   const code = str(body.totp).replace(/\s+/g, "");
   if (!code) return refuse(401, "totp_required");
-  const admission = await reserveStaffFactor(deps, req, who, now);
+  const admission = await reserveStaffKeys(staffDb(deps), [factorKeyFor(who.staffId, deps.keyProvider), ipKey(req, deps)], now);
   if ("status" in admission) return admission;
   const proof = await readStaffTotp(deps, who.staffId, code, now);
   if (typeof proof === "string") {
-    if (proof === "used") await refundStaff(deps, admission.reservations, now);
-    else await failedFactor(deps, who, admission.reservations, now);
+    if (proof === "used") await refundStaff(staffDb(deps), admission.reservations, now);
+    else await failedFactor(staffDb(deps), deps.keyProvider, who, admission.reservations, now);
     return refuse(401, "totp_invalid");
   }
 
@@ -1252,7 +1244,7 @@ async function changeRole(
   const [target] = email
     ? await staffDb(deps).select({ id: staffUsers.id }).from(staffUsers).where(eq(staffUsers.email, email)).limit(1)
     : [];
-  if (!target || target.id === who.staffId) await refundStaff(deps, admission.reservations, now);
+  if (!target || target.id === who.staffId) await refundStaff(staffDb(deps), admission.reservations, now);
   if (!target) return refuse(404, "staff_not_found");
   if (target.id === who.staffId) return refuse(409, "self_change_refused", target.id);
 
@@ -1295,7 +1287,7 @@ async function changeRole(
     await record("ok", null);
     return { status: "ok", changed: true, at } as const;
   });
-  if (outcome.status === "signed_out" || outcome.status === "role_required" || outcome.status === "totp_invalid") await refundStaff(deps, admission.reservations, now);
+  if (outcome.status === "signed_out" || outcome.status === "role_required" || outcome.status === "totp_invalid") await refundStaff(staffDb(deps), admission.reservations, now);
   if (outcome.status === "signed_out") return { status: 401, body: { error: { code: "staff_session_required" } } };
   if (outcome.status === "role_required") return { status: 403, body: { error: { code: "role_required" } } };
   if (outcome.status === "totp_invalid") {

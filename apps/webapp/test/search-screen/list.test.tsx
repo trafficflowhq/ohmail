@@ -87,7 +87,10 @@ describe("the one list", () => {
     await settle();
     const items = results();
     expect(items.map((li) => li.getAttribute("data-hit"))).toEqual(["glaze", "old-glaze"]);
-    for (const li of items) expect(within(li).getByRole("button").textContent).toContain("Glaze");
+    for (const li of items) {
+      expect(within(li).getByRole("button", { name: /Glaze/ })).toBeTruthy();
+      expect(li.textContent).toContain("Glaze");
+    }
     expect(items[0]!.querySelector("mark")?.textContent?.toLowerCase()).toBe("glaze");
     expect(items[0]!.getAttribute("aria-posinset")).toBe("1");
     expect(items[0]!.getAttribute("aria-setsize")).toBe("2");

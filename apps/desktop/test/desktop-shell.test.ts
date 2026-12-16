@@ -192,7 +192,7 @@ describe("tauri.conf.json", () => {
     // from the file it is asserting — an assertion that reads its own subject
     // asserts nothing — so it MUST be bumped by hand with the rest. Every
     // release.
-    expect(conf.version).toBe("2.1.26");
+    expect(conf.version).toBe("2.1.27");
     expect(conf.identifier).toBe("io.ohmail.desktop");
   });
 
@@ -763,6 +763,8 @@ describe("the Rust side", () => {
       "link_gate_macos.rs",
       "link_gate_tests.rs",
       "main.rs",
+      // THE MAIN WINDOW, built with its remembered place (window_bounds.rs).
+      "main_window.rs",
       // The menu bar — the one piece of interface this process draws, and the ONLY file that may
       // install one: a menu goes in through `Builder::setup`, and a second `setup` on the same
       // builder replaces the first with nothing failing to say so. It is always compiled; its
@@ -872,6 +874,9 @@ describe("the Rust side", () => {
       "webview_budget_tests.rs",
       // THE WINDOW'S CSP PER PLATFORM, as Tauri's own config merge reads it: test-only, declared
       // from `main.rs`, it reads the config files and compiles nothing into the binary.
+      // THE WINDOW'S PLACE ACROSS QUITS: the last size and position, clamped to the screens present at start.
+      "window_bounds.rs",
+      "window_bounds_tests.rs",
       "window_csp_tests.rs",
       "window_outbox_locks.rs",
       // THE SHELL'S OWN WORDS: the menu, tray, update item and dialogs and the relaunch question,

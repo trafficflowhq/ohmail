@@ -1,7 +1,7 @@
 import { parentPort, Worker, workerData } from "node:worker_threads";
 import { Mutex, PGlite, protocol, type ExecProtocolOptions, type ExecProtocolResult } from "@electric-sql/pglite";
 import type { StoreSyncCount } from "./pglite-transport.js";
-import type { StoreLatch } from "./db.js";
+import type { StoreLatch } from "./store-backend.js";
 
 export type StoreClient = Pick<
   PGlite,
@@ -9,12 +9,15 @@ export type StoreClient = Pick<
   "parsers" | "serializers" | "isInTransaction" | "syncToFs" | "_checkReady" | "_runExclusiveTransaction"
 >;
 
+/** The mail journal a first launch replays, named by the main thread so the worker loads no schema. */
+export interface FreshMigrationJournal { migrationsFolder: string; migrationsSchema: string }
+
 export interface StoreBackend {
   pg: StoreClient;
   synced: StoreSyncCount;
   heapBytes(): number;
   stop?(): Promise<void>;
-  migrateFresh?(): Promise<void>;
+  migrateFresh?(journal: FreshMigrationJournal): Promise<void>;
   holdSyncs(held: boolean): Promise<void>;
 }
 
@@ -27,7 +30,7 @@ type Start = {
 
 type Calls = {
   ready: () => void;
-  migrateFresh: () => void;
+  migrateFresh: (journal: FreshMigrationJournal) => void;
   raw: (message: Uint8Array, syncToFs: boolean) => Uint8Array;
   sync: () => void;
   blob: (blob: Blob | undefined) => void;
@@ -200,8 +203,8 @@ class ThreadedClient extends ProtocolClient implements StoreClient {
     return this.#call("hold", held);
   }
 
-  migrateFresh(): Promise<void> {
-    return this.#call("migrateFresh");
+  migrateFresh(journal: FreshMigrationJournal): Promise<void> {
+    return this.#call("migrateFresh", journal);
   }
 
   async stop(): Promise<void> {
@@ -228,7 +231,7 @@ export async function startStoreThread(
     await pg.start();
     return {
       pg, synced: pg.synced, heapBytes: () => pg.heapBytes, holdSyncs: (held) => pg.holdSyncs(held),
-      migrateFresh: () => pg.migrateFresh(), stop: () => pg.stop(),
+      migrateFresh: (journal) => pg.migrateFresh(journal), stop: () => pg.stop(),
     };
   } catch (err) {
     await pg.stop();
@@ -239,7 +242,7 @@ export async function startStoreThread(
 export async function serveStoreThread(): Promise<void> {
   const start = workerData as Start;
   const port = parentPort!;
-  const { migrateFreshStore, startLocalStoreBackend, storeLatch } = await import("./db.js");
+  const { migrateFreshStore, startLocalStoreBackend, storeLatch } = await import("./store-backend.js");
   const latch = storeLatch();
   let backend: Awaited<ReturnType<typeof startLocalStoreBackend>> | undefined;
   const opening = startLocalStoreBackend(start.pgDataDir, start.wasmModule, start.withoutSearchExtensions, latch)
@@ -255,7 +258,7 @@ export async function serveStoreThread(): Promise<void> {
       let transfer: ArrayBuffer[] = [];
       switch (method) {
         case "ready": break;
-        case "migrateFresh": await migrateFreshStore(pg); break;
+        case "migrateFresh": await migrateFreshStore(pg, ...args); break;
         case "raw": {
           const [message, syncToFs] = args;
           // The original view borrows the WASM heap. Transfer a copy of just the reply bytes.

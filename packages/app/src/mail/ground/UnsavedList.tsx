@@ -336,13 +336,14 @@ export function UnsavedList({ children }: { readonly children: ReactNode }) {
   const [listed, setListed] = useState(false);
   const show = useStableCallback(() => setListed(true));
   const engine = useEngine();
-  const { abandoned, queued } = useChangesNeedingAttention();
+  // The full recovery list stays intact. Only the ground notice omits refusals already explained.
+  const { abandoned, queued, unreported } = useChangesNeedingAttention();
   const { mailboxes } = useMailState();
   const tm = useText("mailboxes");
   const sync = useText("sync") as Translate;
   const release = useSendRelease();
-  const failed = abandoned.length > 0;
-  const change = abandoned[0] ?? queued[0];
+  const failed = unreported.length > 0;
+  const change = unreported[0] ?? queued[0];
   const recovery = useRecoveryReason();
   const uncertain = abandoned.find(
     (m) => m.mutation.kind === "mail_send" && recovery(m.mutation.kind, m.error, m.refusedCode),
@@ -353,7 +354,8 @@ export function UnsavedList({ children }: { readonly children: ReactNode }) {
     change === undefined
       ? null
       : (warning ?? sync(failed ? "unsavedOneFailed" : "unsavedOneWaiting", { kind: change.mutation.kind }));
-  const line = count > 1 ? sync("unsavedReviewMore", { count: count - 1 }) : undefined;
+  const others = unreported.length + queued.length - 1;
+  const line = others > 0 ? sync("unsavedReviewMore", { count: others }) : undefined;
   const notice = useMemo(() => ({ title, line, failed, show }), [title, line, failed, show]);
   const dialogTitle = warning
     ? sync("unsavedReview")

@@ -222,6 +222,19 @@
     background: var(--sheet);
   }
 
+  :root[data-device="phone"] {
+    --oh-square-target: 44px;
+  }
+
+  :root[data-device="phone"] .oh-readsquares[data-axis="head"] {
+    --oh-readsquares-pitch: var(--oh-square-target);
+    --oh-readsquares-h: var(--oh-square-target);
+  }
+
+  :root[data-device="phone"] .oh-readsquares[data-axis="head"] > .oh-readsquares-slot:not([data-off]) {
+    width: var(--oh-square-target);
+  }
+
   .oh-readsquares[data-reserve-pair] {
     inline-size: calc(2 * (var(--oh-readsquares-pitch) + var(--oh-readsquares-pad)));
     visibility: hidden;

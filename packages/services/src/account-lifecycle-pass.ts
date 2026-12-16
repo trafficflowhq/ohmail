@@ -7,11 +7,10 @@ import type { AccessLifecycle, AccessTrial, AccessVerdict, ReleaseOutcome } from
 import { bridgeDb, bridgeTx, assertPassWalk, passContext, type Db, type PassContext, type PassRoster, type UnboundDb } from "./context.js";
 import { silentLogger, type Logger } from "@trafficflow/core";
 import {
-  expireUnconfirmedSignup,
+  deleteAccount,
   acceptAccountErasure,
   accountErasureNeedsBackground,
   releaseAcceptedErasure,
-  deleteAccount,
 } from "./account-deletion-service.js";
 import type { MailContext } from "./mail/index.js";
 
@@ -390,7 +389,10 @@ export async function runAccountLifecyclePass(
           if (!verdict.ok && verdict.signupUncommitted && reminderSwitch.mode !== "refused") {
             const write = reminderSwitch.mode === "send";
             try {
-              if (await expireUnconfirmedSignup(ofAccount, write, deps.throttleKeys)) {
+              // Confirmation and expiry serialize on the same user row inside deleteAccount.
+              if (await deleteAccount(ofAccount, {
+                throttleKeys: deps.throttleKeys, drainsRefunds: true, unconfirmedSignup: { write, now: ofAccount.now() },
+              })) {
                 if (write) result.signupsExpired += 1;
                 else result.signupsWouldExpire += 1;
                 log.info(write ? "signup_expired" : "signup_would_expire", {});

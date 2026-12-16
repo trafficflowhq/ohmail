@@ -324,3 +324,19 @@ it("superseding a saved body preserves separately typed words in its other versi
   clearSupersededComposeCopies(account, newer);
   expect(readComposeDraft(account).draftVersions?.yours.text).toBe(alternate);
 });
+
+it("keeps only file names through repeated reloads until the last file is removed", () => {
+  startTab("writing");
+  setComposerScope(account);
+  const file = { filename: "photo.jpg", contentType: "image/jpeg", contentBase64: "abcd".repeat(1500000) };
+  expect(writeComposeDraft({ ...EMPTY_COMPOSE, attachments: [file] }, account)).toBe(true);
+  const restored = readComposeDraft(account);
+  expect(restored.missingAttachmentNames).toEqual([file.filename]);
+  expect(restored.holdMissingAttachments).toBe(true);
+  expect(restored.attachments).toEqual([]);
+  expect(window.localStorage.getItem(composeDraftKey(account))).not.toContain("contentBase64");
+  writeComposeDraft(restored, account);
+  expect(readComposeDraft(account).missingAttachmentNames).toEqual([file.filename]);
+  writeComposeDraft({ ...restored, missingAttachmentNames: [] }, account);
+  expect(readComposeDraft(account).missingAttachmentNames).toBeUndefined();
+});

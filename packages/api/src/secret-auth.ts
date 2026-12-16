@@ -47,9 +47,15 @@ export function bearerOf(req: Request): string | null {
  * secret" in the response: on an `anonymous` route the absence of a credential and the presence
  * of the wrong one are the same fact — this caller is not the one the endpoint is for.
  */
-export function presentsSecret(req: Request, expected: string): boolean {
-  const presented = bearerOf(req);
+export function presentsSecret(req: Request, expected: string, header?: "x-ohmail-staff-recovery"): boolean {
+  const presented = header ? req.headers.get(header) : bearerOf(req);
   return presented !== null && secretMatches(presented, expected);
+}
+
+/** The public health probe stays terse unless its own detail credential is configured and supplied. */
+export function mayReadHealthDetails(req: Request, health?: { detailSecret?: string | null }): boolean {
+  const secret = health?.detailSecret;
+  return !!secret && secret.length >= 24 && presentsSecret(req, secret);
 }
 
 /** The `no-store` JSON response both shared-secret routes answer with. */

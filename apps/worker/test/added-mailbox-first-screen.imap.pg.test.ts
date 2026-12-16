@@ -90,7 +90,9 @@ describe.each(["imap", "google", "live-holder"] as const)("adding a mailbox on C
         );
         await server.append("INBOX", emlOf({ from: filtered, subject: "Account rule", messageId: filtered }));
         if (door !== "google") {
-          const claimAt = door === "live-holder" ? rigAppendDate(0, now.getTime()) : rigAppendDate(86_400_000, now.getTime());
+          // Let the server stamp a live claim. Avoiding GreenMail's noon hour can age it by nearly an hour.
+          const staleAt = door === "live-holder" ? undefined : rigAppendDate(86_400_000, now.getTime());
+          const claimAt = staleAt ?? now;
           const meta = "ohmail._meta";
           await server.mailboxCreate(meta);
           await server.append(
@@ -106,7 +108,7 @@ describe.each(["imap", "google", "live-holder"] as const)("adding a mailbox on C
               nonce: "retired-computer-nonce",
             }),
             ["\\Seen"],
-            claimAt,
+            staleAt,
           );
         }
         const sentAt = new Date(Date.UTC(2016, 4, 6, 8, 15));

@@ -16,6 +16,9 @@ import {
 import { resetStorageOwnerForTest, setStorageOwner, storageOwner } from "@ohmail/app-logic/storage/storage-owner";
 import * as writing from "./_writing-shell.js";
 
+// Load the shared shell before timing the first draft interaction.
+await import("./_mail-shell.js");
+
 /** Whose keys the shell keeps and this file reads: one account, named before the shell mounts. */
 const OWNER = "acc-reply-draft";
 
@@ -53,7 +56,7 @@ describe("a reply draft opens where it can be finished", () => {
 
     await waitFor(() => {
       const route = s.el.querySelector<HTMLElement>('.oh-row[data-id="d1"]');
-      return atPlace(s, "drafts") && route?.getAttribute("aria-selected") === "true";
+      return atPlace(s, "drafts") && route?.querySelector(".oh-row-open")?.getAttribute("aria-current") === "true";
     }, "the selected draft in its reading column");
     await waitFor(() => replySurface(s.el) != null, "the reply editor, open on the conversation");
     expect(replySurface(s.el)!.textContent).toContain(DRAFT_TEXT);

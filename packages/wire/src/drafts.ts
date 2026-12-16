@@ -27,6 +27,8 @@ export interface DraftDTO {
   mailboxId: string;
   threadId: string | null;
   inReplyToMessageId: string | null;
+  /** A calendar response sent through mail. The reply editor must leave it to the invitation. */
+  invitationReply?: true;
   /** The message this draft forwards, exclusive with {@link inReplyToMessageId}. */
   forwardOfMessageId: string | null;
   /**
@@ -131,6 +133,8 @@ export interface EngineDraft {
   mailboxId: string;
   threadId: string | null;
   inReplyToMessageId: string | null;
+  /** A calendar response sent through mail. The reply editor must leave it to the invitation. */
+  invitationReply?: true;
   /** The message this draft forwards. Absent from an older server, read as none. */
   forwardOfMessageId?: string | null;
   /** The original's files the person kept, beside a forward; `null` or absent: every file. */

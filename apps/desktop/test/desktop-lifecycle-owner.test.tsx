@@ -220,7 +220,7 @@ describe("the gate owns the engine lifecycle past serving", () => {
       pairAgain!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     await advance(200);
-    expect(text(), "the pairing door did not open").toContain("Paste the pairing link");
+    expect(text(), "the pairing door did not open").toContain(DOOR_COPY.hostTitle);
 
     /* Somebody is standing in it, with something typed. This is what a remount costs, and a
        sentence still on screen does not prove the element behind it survived. */
@@ -238,7 +238,8 @@ describe("the gate owns the engine lifecycle past serving", () => {
     await advance(LIFECYCLE_POLL_MS + 500);
 
     expect(text(), "the delivered move took the open door off the screen")
-      .toContain("Paste the pairing link");
+      .toContain(DOOR_COPY.hostTitle);
+    expect(el.querySelector("#host-link")).toBe(field);
     expect(
       el.querySelector<HTMLInputElement>("#host-link")!.value,
       "the door was remounted under the person: what they had typed is gone",

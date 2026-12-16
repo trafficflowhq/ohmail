@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, notExists, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { accounts, mailboxes, passProgress, threads } from "./schema-mail.js";
 import { dialect, pgOnly } from "./dialect/index.js";
 import type { Tx } from "./change-log.js";
@@ -274,6 +274,17 @@ export async function requestThreadCleanup(tx: Tx, accountId: string, ids: strin
 
 function threadCleanupFor(accountId: string) {
   return and(eq(passProgress.accountId, accountId), eq(passProgress.job, known("thread_cleanup")));
+}
+
+/** One snapshot on an idle poll. Either missing mark or any retired thread still needs a visit. */
+export async function threadRepairSettled(db: Tx, accountId: string) {
+  const [row] = await db.select({ id: passProgress.subjectId }).from(passProgress).where(and(
+    onPass("thread_anchors", accountId),
+    isNotNull(passProgress.doneAt),
+    passDone("thread_citations", accountId),
+    notExists(db.select({ id: passProgress.subjectId }).from(passProgress).where(threadCleanupFor(accountId))),
+  )).limit(1);
+  return !!row;
 }
 
 export async function hasThreadCleanup(db: Tx, accountId: string) {

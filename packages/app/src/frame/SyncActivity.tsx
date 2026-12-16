@@ -2,7 +2,7 @@ import { useContext, useMemo, useRef, useState, useSyncExternalStore } from "rea
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { PULL_KEY, usePull, type PullBinding } from "@ohmail/app-logic/session/pull-new-mail";
 import { Button, Menu, MenuItem, MenuRule, cssRect, type Point } from "@ohmail/ui/base";
-import { SyncTrigger, SyncMeter } from "@ohmail/ui/mail";
+import { SyncTrigger, SyncMeter } from "@ohmail/ui/sync-trigger";
 import { useLocale, useText } from "../text/index.js";
 import { FrameContext, type FrameInner, useFrame } from "./commands.js";
 import {
@@ -52,7 +52,9 @@ export function SyncActivity({
   const loading = !!total || loadingRows;
   const percent = total ? progress(total.count, total.total) : null;
   const label = t(loading ? "loadingMail" : "pull");
-  const moving = canLoad && (pull.pulling || syncing || loading);
+  // A stale desktop copy can be catching up while first-import counts are suppressed.
+  const moving =
+    (state.key === "stale" && syncing === true) || (canLoad && (pull.pulling || syncing || loading));
   const close = () => setAt(null);
   const toggle = () => {
     if (!trigger.current || open) {
@@ -77,7 +79,7 @@ export function SyncActivity({
         loading={loading}
         busy={canLoad && pull.pulling}
         syncing={moving}
-        issue={issue}
+        issue={issue ? t("syncIssue") : undefined}
         percent={percent}
         open={open}
         toggle={toggle}

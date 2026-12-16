@@ -226,6 +226,12 @@ export function calendarEditDraftPrefix(scope: StorageScope): string {
 
 /** Reader preferences under this prefix are stored per account on this device. */
 export const PREFERENCES_PREFIX = "ohmail.boot.pendingPreferences.";
+
+export function pendingPreferencesKey(owner: string, calendar = false): string {
+  if (typeof owner !== "string" || owner === "") throw new Error("ohmail: pending preferences have no owner");
+  return PREFERENCES_PREFIX + owner + (calendar ? ":calendar" : "");
+}
+
 export const SUBJECT_DISPLAY_PREFIX = "ohmail.ui.reader.subject:";
 
 export function subjectDisplayKey(owner: StorageScope): string {

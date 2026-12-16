@@ -53,6 +53,9 @@ pub fn apply_to_engine(command: &mut Command) {
         // triggers collection. Freed pages can stay resident in the engine's heap pool until an idle
         // collection releases them. Collect sooner so the pool grows less during import.
         command.arg("--heap-growing-percent=15");
+        // Both the engine and its store worker allocate short-lived objects for each batch.
+        // Bound each semi-space to four MiB so idle isolates retain fewer nursery pages.
+        command.arg("--max-semi-space-size=4");
     }
 }
 

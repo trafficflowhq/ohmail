@@ -61,11 +61,29 @@ async function visit(safari: boolean, at: string, width = 1280, options = "") {
   const standard = page.locator(".fr-list .oh-row[data-listing]").first();
   await standard.waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  const height = await standard.evaluate(el => (el as HTMLElement).offsetHeight);
+  const standardHeight = await standard.evaluate(el => (el as HTMLElement).offsetHeight);
   await page.goto(`${origin}/demo?list=screener&${options}#/${at}`);
   await page.locator(".fr-frame").waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.locator(".sc-scroll .oh-row[data-listing]").first().waitFor();
+  // The two stacked contacts take one standard phone row. The subject and two gaps follow.
+  const height = touch ? standardHeight + 26 : standardHeight;
+  if (touch) {
+    const layout = await rows(page).first().evaluate((row) => {
+      const box = (selector: string) => row.querySelector(selector)!.getBoundingClientRect();
+      const name = box("button.oh-row-contact-name");
+      const address = box("button.oh-row-address");
+      const subject = box(".oh-row-subject");
+      return {
+        name: name.height,
+        address: address.height,
+        contacts: name.height + address.height,
+        separate: name.bottom <= address.top && address.bottom <= subject.top,
+        inside: name.top >= row.getBoundingClientRect().top && subject.bottom <= row.getBoundingClientRect().bottom,
+      };
+    });
+    expect(layout).toEqual({ name: 44, address: 44, contacts: standardHeight, separate: true, inside: true });
+  }
   expect(await rows(page).first().evaluate(el => (el as HTMLElement).offsetHeight)).toBe(height);
   return { p:page, height };
 }

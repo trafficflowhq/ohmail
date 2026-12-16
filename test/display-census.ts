@@ -10,7 +10,7 @@ const general = app + "settings/browser/GeneralSettings.tsx";
 const calendar = app + "calsettings/CalendarDisplay.tsx";
 const channels = app + "settings/browser/use-notification-settings.ts";
 const alerts = app + "settings/browser/MailSettings.tsx";
-const notices = app + "mail/account-display.ts";
+const notices = app + "mail-state/account-display.ts";
 const branches = app + "folder/use-folder-branches.ts";
 const pile = logic + "lists/pile-note.ts";
 const writers: Record<PreferenceMember, string> = {
@@ -154,7 +154,7 @@ const classified: Record<string, number> = {
   // account
   [app + "calendar/use-agenda-panel.ts"]: 1,
   [app + "folder/use-folder-branches.ts"]: 2,
-  [app + "mail/account-display.ts"]: 1,
+  [app + "mail-state/account-display.ts"]: 1,
   [app + "ohbox/OhboxHead.tsx"]: 1,
   [app + "reader/thread-order.ts"]: 1,
   [app + "tags/preference.tsx"]: 1,

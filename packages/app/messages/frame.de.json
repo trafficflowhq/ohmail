@@ -179,6 +179,7 @@
     "filingReason_none": "keine Ablehnung verzeichnet",
     "filingMailboxes": "{count, plural, one {1 Postfach} other {# Postfächer}}",
     "filingReasonsDiffer": "die Gründe sind je Postfach verschieden",
+    "syncIssue": "Ein Postfach konnte nicht synchronisiert werden.",
     "activity": "Synchronisierung",
     "loadingMail": "Mails werden geladen",
     "loadedOf": "{count} von {total}",
@@ -357,6 +358,7 @@
       "counted": "{place} {count}"
     },
     "columns": {
+      "skip": "Zur Liste springen.",
       "railWidth": "Breite der Seitenleiste",
       "listWidth": "Breite der Liste"
     },

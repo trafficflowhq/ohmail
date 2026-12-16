@@ -276,6 +276,7 @@ function ScheduledRow({
       labels={model.door.repliesHere(d) ? [t("isReply")] : undefined}
       subject={sends || subject}
       preview={sends ? subject : (d.body ?? undefined)}
+      previewWrap={Boolean(sends)}
       open={open}
       own={{ label: t("scheduledCancel"), onPress: () => model.door.cancelSchedule(d.id) }}
       onOpen={() => model.door.editScheduled(d)}

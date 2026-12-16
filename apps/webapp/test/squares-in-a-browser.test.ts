@@ -46,7 +46,7 @@ async function open(
   height: number,
   motion: "reduce" | "no-preference" = "reduce",
 ): Promise<Opened> {
-  const page = await browser!.newPage({ viewport: { width, height }, reducedMotion: motion });
+  const page = await browser!.newPage({ viewport: { width, height }, reducedMotion: motion, hasTouch: query.includes("touch=1") });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.route(`${ORIGIN}/**`, (route) =>
@@ -245,6 +245,8 @@ describe("the column of squares stands beside the letters, over none", () => {
   }, 60_000);
 
   it("on a phone the squares stand in the bar over the column, on top, before and after a scroll", async () => {
+    await checkAdjacentJumps(390);
+    await checkAdjacentJumps(1280);
     const { page } = await open("n=12&open=0&device=phone", 390, 844);
     try {
       const look = () =>
@@ -569,3 +571,25 @@ describe("conversation previews", () => {
     }
   });
 });
+
+async function checkAdjacentJumps(width: number) {
+  const phone = width === 390;
+  const { page } = await open(`n=80&open=40&touch=1&device=${phone ? "phone" : "desktop"}`, width, 844);
+  try {
+    await showLetter(page, 40);
+    for (const index of [41, 40, 39]) {
+      const drawn = await read(page);
+      for (const square of drawn.squares.filter((s) => s.stands)) {
+        expect(inside(square.slot, drawn.capsule)).toBe(true);
+        if (phone) {
+          expect(square.slot.width).toBeGreaterThanOrEqual(44);
+          expect(square.slot.height).toBeGreaterThanOrEqual(44);
+        }
+      }
+      await squaresOf(page).locator(`[data-square="${index}"]`).tap();
+      await expect.poll(async () => (await read(page)).squares.findIndex((s) => s.here)).toBe(index);
+    }
+  } finally {
+    await page.close();
+  }
+}

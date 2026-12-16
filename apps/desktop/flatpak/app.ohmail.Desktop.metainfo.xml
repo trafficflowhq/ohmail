@@ -78,6 +78,55 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.27" date="2026-12-16">
+      <description>
+        <ul>
+          <li>Action keeps excluded senders visible</li>
+          <li>Reloading a blank letter keeps a reminder of its attachments</li>
+          <li>Away reply help stays on screen</li>
+          <li>You can save a corrected calendar event after a failed edit</li>
+          <li>An unsaved event shows why the change failed</li>
+          <li>Google Calendar events can switch between all day and specific hours</li>
+          <li>Show in calendar keeps the invitation through setup</li>
+          <li>Calendar remembers which mail to use on your phone</li>
+          <li>The New event shortcut works before you connect a calendar</li>
+          <li>Conversation squares are easier to tap on phones</li>
+          <li>The desktop app opens faster the first time</li>
+          <li>The desktop app uses less memory after syncing mail</li>
+          <li>The desktop update buttons fit side by side</li>
+          <li>Discard is easier to tap on narrow screens</li>
+          <li>Your choice of look stays on this device if the account refuses it</li>
+          <li>The German filing setting says “Mails sortieren”</li>
+          <li>Compare the three ways to run ohmail</li>
+          <li>Answering an invitation no longer opens a reply draft</li>
+          <li>Skip the sidebar and go straight to the list</li>
+          <li>Later and Resurface show progress on slow connections</li>
+          <li>Clearer outcomes for scheduled mail and Screener decisions</li>
+          <li>Mail sorting in Settings</li>
+          <li>Clicking a subject opens the letter in Ohbox and the Screener</li>
+          <li>The mailbox shows its opening message right away</li>
+          <li>The Remove mailbox dialog shows the full first line</li>
+          <li>Move waits for confirmation</li>
+          <li>Back closes the Ohbox sender sheet first</li>
+          <li>A new draft appears once beside the editor</li>
+          <li>Production alert mail waits for a confirmed outage</li>
+          <li>Reloading during a send keeps one copy of your letter</li>
+          <li>Quick Find keeps the first letters you type</li>
+          <li>Shift+Tab moves back from a recipient field</li>
+          <li>See unsent messages when you reopen ohmail</li>
+          <li>Reply recipients keep keyboard focus</li>
+          <li>Scheduled letters show their subjects beside the send time</li>
+          <li>Screener contacts are easier to tap on a phone</li>
+          <li>The Screener uses the plural for conversations with several senders</li>
+          <li>Ask again shows a translated confirmation in the sender sheet</li>
+          <li>Tap the subject to open a letter in Trash</li>
+          <li>The mail rail describes sync errors</li>
+          <li>Reloading during Undo Send returns to the Ohbox</li>
+          <li>Empty Waiting shows one message</li>
+          <li>Write explains when you can start another letter</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.26" date="2026-12-15">
       <description>
         <ul>
@@ -193,14 +242,6 @@
       <description>
         <ul>
           <li>Keep the newest message in view while writing</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.22" date="2026-12-14">
-      <description>
-        <ul>
-          <li>Account emails keep their original layout</li>
-          <li>A new trial can sync before you turn on organizing</li>
         </ul>
       </description>
     </release>

@@ -40,11 +40,18 @@ const LIST_SCROLLERS = ".ob-scroll, .pl-scroll, .sc-scroll";
 function anchorReport(
   node: HTMLDivElement,
   frame: HTMLElement,
+  footed: ReturnType<typeof selectionFootWatch>,
 ): { band: string | null; column: Element | null } {
   const root = node.offsetParent;
   const columns = frame.querySelector<HTMLElement>(":scope > .fr-columns");
   const wide = columns?.querySelector<HTMLElement>(":scope > .fr-main > .fr-wide:not([hidden])");
   const list = columns?.querySelector<HTMLElement>(":scope > .fr-main .fr-list");
+  // Keep a report clear of actions without making every row depend on changes in the reader.
+  const reading = columns?.querySelector(":scope > .fr-main > .fr-reading");
+  node.toggleAttribute("data-reader", !!reading);
+  node.toggleAttribute("data-reader-over", !!reading?.hasAttribute("data-over"));
+  node.toggleAttribute("data-selection", !!list?.querySelector(".ob-foot, .pl-selection-foot"));
+  footed.follow(list ?? null);
   const column = wide ?? list ?? columns?.querySelector<HTMLElement>(":scope > .fr-main") ?? null;
   const box = root && column ? columnIn(column, root) : null;
   if (!root || !box) {
@@ -83,6 +90,30 @@ function anchorReport(
   const gap = parseFloat(getComputedStyle(node).getPropertyValue("--s3")) || 0;
   const band = Math.ceil(node.offsetHeight + 2 * gap);
   return { band: band > 0 ? `${band}px` : null, column };
+}
+
+/**
+ * A selection foot that comes or goes under a standing report changes the room the report keeps above it. Only a
+ * change in whether the list has one is measured again, never each row drawn.
+ */
+function selectionFootWatch(node: HTMLDivElement, measure: () => void) {
+  let list: Element | null = null;
+  const seen =
+    typeof MutationObserver === "undefined"
+      ? null
+      : new MutationObserver(() => {
+          const foot = !!list?.querySelector(".ob-foot, .pl-selection-foot");
+          if (foot !== node.hasAttribute("data-selection")) measure();
+        });
+  return {
+    follow(next: Element | null) {
+      if (next === list) return;
+      seen?.disconnect();
+      if (next) seen?.observe(next, { childList: true, subtree: true });
+      list = next;
+    },
+    disconnect: () => seen?.disconnect(),
+  };
 }
 
 const REPORT_ROW =
@@ -127,7 +158,7 @@ export function measureReport(node: HTMLDivElement | null) {
   const measure = () => {
     if (!node.isConnected) return;
     const side = Boolean(frame.dataset.rail) && frame.dataset.rail !== "dock";
-    const placed = side ? anchorReport(node, frame) : { band: null, column: null };
+    const placed = side ? anchorReport(node, frame, footed) : { band: null, column: null };
     if (placed.band !== band) {
       band = placed.band;
       if (band === null) {
@@ -204,6 +235,7 @@ export function measureReport(node: HTMLDivElement | null) {
           if (band !== null && frame.isConnected) keepCursorClear(frame, band);
         });
   const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+  const footed = selectionFootWatch(node, measure);
   const drawn = typeof MutationObserver === "undefined" ? null : new MutationObserver(measure);
   // The columns change under a standing report: a letter opens over the list, a place draws a wide pane. The report's
   // own place follows the change once it is drawn, so the columns are read again on the next frame.
@@ -225,6 +257,7 @@ export function measureReport(node: HTMLDivElement | null) {
     resized?.disconnect();
     drawn?.disconnect();
     moved?.disconnect();
+    footed.disconnect();
     walked.disconnect();
     if (typeof cancelAnimationFrame !== "undefined") cancelAnimationFrame(settle);
     frame.style.removeProperty("--fr-report-height");

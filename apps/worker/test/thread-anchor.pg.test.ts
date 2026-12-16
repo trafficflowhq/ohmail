@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { ContactsService, DraftsService, ThreadService, dbFor } from "@trafficflow/services/mail";
+import { accountServices } from "../../../packages/services/test/helpers/account-services.js";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -1456,14 +1456,13 @@ async function awaitingCleanup() {
     { accountId, subjectId: accountId, job: "thread_citations", doneAt: new Date() },
     { accountId, subjectId: retired, job: "thread_cleanup", requestedAt: new Date() },
   ]);
-  const ctx = {
-    db: dbFor(db, accountId),
+  const services = accountServices(db, {
     accountId,
     userId: null,
     now: () => new Date(),
     requestId: "retirement",
-  };
-  return { ...s, retired, ctx };
+  });
+  return { ...s, retired, services };
 }
 
 it("keeps a racing attachment and finishes its cleanup request without a foreign key error", async () => {
@@ -1508,9 +1507,8 @@ it("keeps a racing attachment and finishes its cleanup request without a foreign
 });
 
 it("rejects stale writes before physical cleanup without publishing a thread update", async () => {
-  const { ctx, accountId, db, mailboxId, retired, target } = await awaitingCleanup();
-  const service = new ThreadService();
-  const compose = new DraftsService();
+  const { services, accountId, db, mailboxId, retired, target } = await awaitingCleanup();
+  const { ctx, thread: service, drafts: compose, contacts } = services;
   const { draft } = await compose.create(ctx, { mailboxId, threadId: target, subject: "Draft" });
   const missing = { code: "not_found" };
   await expect(service.rename(ctx, retired, { subject: "Changed" })).rejects.toMatchObject(missing);
@@ -1518,7 +1516,7 @@ it("rejects stale writes before physical cleanup without publishing a thread upd
   await expect(service.merge(ctx, { threadIds: [retired, target] })).rejects.toMatchObject(missing);
   await expect(compose.create(ctx, { mailboxId, threadId: retired })).rejects.toMatchObject(missing);
   await expect(compose.update(ctx, draft.id, { threadId: retired })).rejects.toMatchObject(missing);
-  await expect(new ContactsService().addThreadNote(ctx, retired, "Note")).rejects.toMatchObject(missing);
+  await expect(contacts.addThreadNote(ctx, retired, "Note")).rejects.toMatchObject(missing);
   const [events] = await db.execute(
     sql`select count(*) as n from change_log where account_id=${accountId} and entity_type='thread' and entity_id=${retired}`,
   );
@@ -1536,14 +1534,12 @@ it("retires explicit merge sources until cleanup runs even after both walks fini
   await s.db
     .insert(passProgress)
     .values({ accountId: s.accountId, subjectId: s.accountId, job: "thread_citations", doneAt: new Date() });
-  const ctx = {
-    db: dbFor(s.db, s.accountId),
+  const { ctx, thread: api } = accountServices(s.db, {
     accountId: s.accountId,
     userId: null,
     now: () => new Date(),
     requestId: "merge",
-  };
-  const api = new ThreadService();
+  });
   await api.merge(ctx, { threadIds: [s.target, s.source] });
   const source = async () =>
     (await s.db.select({ id: threads.id }).from(threads).where(eq(threads.id, s.source))).length;

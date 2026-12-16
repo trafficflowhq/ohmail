@@ -148,6 +148,7 @@ type Outcome = "sent" | "failed" | "offline" | "held";
 interface Rig {
   ready: boolean;
   draftSaved: boolean;
+  draftFiles: () => string[][];
   receiveReply: () => Promise<void>;
   /** How the next send ends at the server. */
   outcome: Outcome;
@@ -167,6 +168,7 @@ declare global {
 const rig: Rig = {
   ready: false,
   draftSaved: false,
+  draftFiles: () => store.list<{ attachmentNames?: string[] }>("draft").map(row => row.attachmentNames ?? []),
   receiveReply: async () => {
     BODIES.arrival = "The brushes are packed.";
     incoming.push(
@@ -264,7 +266,10 @@ const engine = new OhmailEngine({
       })) as SyncChange[];
       await store.applyChanges(changes);
       if (m.kind === "draft_save") rig.draftSaved = true;
-      return { changes, seq: changes[changes.length - 1]?.seq ?? null };
+      return {
+        changes, seq: changes[changes.length - 1]?.seq ?? null,
+        ...(m.kind === "draft_save" && m.draftId === null ? { entityId: changes[0]?.id } : {}),
+      };
     },
     fetchBody: async (id: string) => {
       if (q.get("body") === "slow" && id === "g3") await new Promise((r) => setTimeout(r, 60_000));

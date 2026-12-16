@@ -84,6 +84,7 @@
       "@ohmail/client-engine/providers": ["../../packages/client-engine/src/providers.ts"],
       "@ohmail/client-engine": ["../../packages/client-engine/src/index.ts"],
       "@ohmail/ui/body-parts": ["../../packages/ui/src/body-parts.ts"],
+      "@ohmail/ui/sync-trigger": ["../../packages/ui/src/mail/Shell/SyncTrigger.tsx"],
       "@ohmail/ui/file-size": ["../../packages/ui/src/format/file-size.ts"],
       "@ohmail/ui/sender-sheet": ["../../packages/ui/src/sender-sheet.ts"],
       "@ohmail/ui/viewport": ["../../packages/ui/src/ui-zoom.ts"],

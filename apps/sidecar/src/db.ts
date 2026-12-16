@@ -5,8 +5,11 @@ import { uptime as osUptime } from "node:os";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { PGlite, type Transaction as PgliteTransaction } from "@electric-sql/pglite";
-import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
-import { btree_gin } from "@electric-sql/pglite/contrib/btree_gin";
+import { isStoreAbort, startLocalStoreBackend, storeLatch, type StoreAbortedError, type StoreLatch } from "./store-backend.js";
+export {
+  guardStoreModule, isStoreAbort, LOCAL_STORE_EXTENSIONS, startLocalStoreBackend, StoreAbortedError,
+  storeLatch, type StoreLatch, StoreModuleUnguardedError,
+} from "./store-backend.js";
 import { drizzle, type PgliteDatabase } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { readMigrationFiles, type MigrationConfig, type MigrationMeta } from "drizzle-orm/migrator";
@@ -25,7 +28,7 @@ import {
   currentStoreLane, inStoreLane, outsideStoreLanes, scheduleStoreLanes, untilWindowQuiet, windowIsQuiet,
   type StoreLaneCensus,
 } from "./store-lanes.js";
-import { LocalStoreFs, StoreFsyncMissingError, type StoreSyncCount } from "./pglite-transport.js";
+import { StoreFsyncMissingError, type StoreSyncCount } from "./pglite-transport.js";
 import { writeAtomicFileSynced } from "./fs-atomic.js";
 import { afterFirstPage } from "./first-page-gate.js";
 import { makeStoreInMemory, syncStoreTree } from "./fresh-store.js";
@@ -51,14 +54,6 @@ import type { Diagnostic } from "./log.js";
  */
 
 export type LocalDb = PgliteDatabase<typeof mailSchema>;
-
-/**
- * THE SERVER'S SEARCH EXTENSIONS, LOADED INTO EVERY LOCAL STORE. PGlite ships both as contrib
- * modules; loaded, `hasTrgm` probes true and the substring and typo arms read the same trigram
- * indexes the server reads. ONE list: the opener and the test template's key read it. A store
- * whose indexes use an operator class from these must be opened with them from then on.
- */
-export const LOCAL_STORE_EXTENSIONS = { pg_trgm, btree_gin } as const;
 
 /**
  * THE INGEST'S OWN TRANSACTION DOES NOT WAIT FOR THE FLUSH — that transaction, and nothing else on
@@ -408,92 +403,6 @@ function installCloseDoor(client: StoreClient, log: Diagnostic | undefined): Clo
 /** A transaction handle's statement methods: the ingest write runs on these, not on `client`. */
 const MARKED_TX_STATEMENTS = new Set<PropertyKey>(["query", "exec", "sql"]);
 
-/** Every statement after the store's database ended. `first` is the throw that ended it. */
-export class StoreAbortedError extends Error {
-  constructor(readonly first: unknown) {
-    super("the local store stopped: its database ended after a failed write, so nothing more is "
-      + "read or written until the engine starts it again and recovers what was committed");
-    this.name = "StoreAbortedError";
-  }
-}
-
-/**
- * Did this throw end the store's database? A WASM trap anywhere in its cause chain — Postgres
- * PANICs on a failed fsync and PGlite's instance aborts — or the refusal that follows one.
- */
-export function isStoreAbort(err: unknown): boolean {
-  const seen = new Set<unknown>();
-  let cur = err;
-  for (let depth = 0; depth < 6 && cur !== null && cur !== undefined && !seen.has(cur); depth++) {
-    seen.add(cur);
-    if (cur instanceof StoreAbortedError || cur instanceof WebAssembly.RuntimeError) return true;
-    cur = (cur as { cause?: unknown }).cause;
-  }
-  return false;
-}
-
-/** The store's one latch, read at both its doors: {@link marked}, and {@link guardStoreModule} beneath. */
-export interface StoreLatch {
-  refusal(): StoreAbortedError | null;
-  saw(err: unknown): void;
-}
-
-/** Shuts on the first {@link isStoreAbort} it sees, and tells `onAbort` once, synchronously, right there. */
-export function storeLatch(onAbort?: (fatal: StoreAbortedError) => void): StoreLatch {
-  let aborted: StoreAbortedError | null = null;
-  return {
-    refusal: () => aborted,
-    saw: (err) => {
-      if (aborted !== null || !isStoreAbort(err)) return;
-      aborted = new StoreAbortedError(err);
-      try { onAbort?.(aborted); } catch { /* a caller's handler never replaces the statement's error */ }
-    },
-  };
-}
-
-/** PGlite's entries into Postgres, which `execProtocolRaw` reads off its module at every statement. */
-const STORE_MODULE_ENTRIES = ["_interactive_write", "_interactive_one", "_interactive_read"] as const;
-
-/** Thrown at the open when a statement could reach Postgres without passing the store's latch. */
-export class StoreModuleUnguardedError extends Error {
-  constructor(readonly entry: string) {
-    super(`PGlite's module has no ${entry} to put behind the store's latch: a statement queued behind `
-      + "a failed write would run on a dead database, and could answer an empty success");
-    this.name = "StoreModuleUnguardedError";
-  }
-}
-
-/**
- * THE INNERMOST DOOR, where every statement enters Postgres after PGlite's own queue. A failed sync
- * PANICs Postgres and the WASM traps inside `_interactive_one`, synchronously: the latch shuts there,
- * before a statement queued behind it can run (an engine that exits in `onAbort` leaves none to run),
- * and every later entry is refused unrun. An accessor, not an assignment: Emscripten binds an export
- * lazily by assigning over it, and what it assigns lands behind the guard instead of replacing it.
- */
-export function guardStoreModule(pg: Pick<PGlite, "Module">, latch: StoreLatch): void {
-  const mod = pg.Module as unknown as Record<string, unknown>;
-  for (const name of STORE_MODULE_ENTRIES) {
-    let entry = mod[name];
-    if (typeof entry !== "function") throw new StoreModuleUnguardedError(name);
-    const guard = (...args: unknown[]): unknown => {
-      const refused = latch.refusal();
-      if (refused !== null) throw refused;
-      try {
-        return (entry as (...a: unknown[]) => unknown)(...args);
-      } catch (err) {
-        latch.saw(err);
-        throw err;
-      }
-    };
-    Object.defineProperty(mod, name, {
-      configurable: true,
-      enumerable: true,
-      get: () => guard,
-      set: (next: unknown) => { if (typeof next === "function") entry = next; },
-    });
-  }
-}
-
 /** Run one statement call, marking whatever it throws or rejects with as the store's. */
 function marked(op: string, call: () => unknown, latch: StoreLatch): Promise<unknown> {
   const refused = latch.refusal();
@@ -695,7 +604,7 @@ export interface OpenLocalDb {
    * A FLOOR, not a per-message cost: measured at a constant 202 MB from an empty store to a
    * large mirror, which is also the two private anonymous mappings (150 MB + 64 MB) a running
    * build shows in `/proc`. So a reading that GROWS with the mailbox is the finding.
-   * `0` when the runtime exposes no heap; see {@link storeHeapBytes}.
+   * `0` when the runtime exposes no heap; see the backend heap reading.
    */
   storeBytes(): number;
   /**
@@ -760,18 +669,6 @@ export interface StoreCloseOptions { waitMs?: number }
 
 /** What a completed close spent: waiting for the admitted calls, then shutting Postgres down. */
 export interface StoreCloseReport { waitedMs: number; terminateMs: number }
-
-/**
- * PGlite's WASM heap, read from the runtime rather than inferred from `process.memoryUsage()`.
- *
- * Never throws and never guesses: `Module` is undefined until the WASM is instantiated and a
- * future PGlite may not expose `HEAPU8` at all, and both answer `0` — which reads as "not
- * available" on a log line, where a fabricated number would read as a measurement.
- */
-function storeHeapBytes(client: PGlite): number {
-  const heap = (client as unknown as { Module?: { HEAPU8?: { byteLength?: number } } }).Module?.HEAPU8;
-  return typeof heap?.byteLength === "number" ? heap.byteLength : 0;
-}
 
 /**
  * What the open is about to spend its time on, named before the work starts. `boot_phases` (the
@@ -1381,11 +1278,6 @@ const MAIL_MIGRATION_CONFIG = {
   migrationsSchema: MAIL_JOURNAL.migrationsSchema,
 };
 
-/** First launch only. Run Drizzle beside Postgres so the full journal crosses no thread boundary. */
-export function migrateFreshStore(pg: PGlite): Promise<void> {
-  return migrate(drizzle(pg), MAIL_MIGRATION_CONFIG);
-}
-
 /**
  * The migrator, reachable ONE MIGRATION AT A TIME — `drizzle-orm/pglite/migrator`'s own `migrate`
  * is `dialect.migrate(readMigrationFiles(config), session, config)`, and the pair it reads off the
@@ -1463,7 +1355,7 @@ async function applyMigrations(
   if (through === null || pending.length === 0 || typeof step !== "function") {
     if (before.applied === 0) opts.onPhase?.("migrating");
     else opts.onPhase?.("migrating", { applied: before.applied, pending: before.applied + pending.length });
-    if (through === null && migrateFresh) await migrateFresh();
+    if (through === null && migrateFresh) await migrateFresh(MAIL_MIGRATION_CONFIG);
     else await migrate(db, MAIL_MIGRATION_CONFIG);
     return { pending: before.applied + pending.length, applied: before.applied + pending.length, slowest: before.slowest };
   }
@@ -2634,36 +2526,6 @@ function claimDataDir(dataDir: string, path: string, hold: Hold | null, log?: Di
   throw new DataDirLockedError(dataDir, "another process that keeps re-taking the lock");
 }
 
-/** Open the same guarded NodeFS backend in either execution context. */
-export async function startLocalStoreBackend(
-  pgDataDir: string, wasmModule: WebAssembly.Module | undefined, withoutExtensions: boolean, latch: StoreLatch,
-): Promise<StoreBackend & { pg: PGlite }> {
-  const storeFs = new LocalStoreFs(pgDataDir);
-  const pg = new PGlite({
-    dataDir: pgDataDir,
-    fs: storeFs,
-    wasmModule,
-    ...(withoutExtensions ? {} : { extensions: LOCAL_STORE_EXTENSIONS }),
-  });
-  await pg.waitReady;
-  try {
-    storeFs.assertSynced();
-    guardStoreModule(pg, latch);
-  } catch (err) {
-    await pg.close().catch(() => undefined);
-    throw err;
-  }
-  let release: (() => void) | undefined;
-  return {
-    pg,
-    synced: storeFs.synced,
-    heapBytes: () => storeHeapBytes(pg),
-    holdSyncs: async (held) => {
-      if (held) release ??= storeFs.holdSyncs();
-      else { release?.(); release = undefined; }
-    },
-  };
-}
 
 export function openDesktopLocalDb(dataDir: string, opts: OpenLocalDbOptions = {}): Promise<OpenLocalDb> {
   return openLocalDb(dataDir, { ...opts, workerThread: true });

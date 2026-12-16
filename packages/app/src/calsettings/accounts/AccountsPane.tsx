@@ -70,8 +70,12 @@ export function AccountsPane({ sheet }: PaneBodyProps) {
     );
     return sheet ? sheet(unavailable) : unavailable;
   }
+  const invitation = route.words.invitation;
   const setup = (words: Readonly<Record<string, string>>) =>
-    commands.go({ place: "week", stage: { id: "calSetup", words: { ...words, from: "settings" } } });
+    commands.go({
+      place: "week",
+      stage: { id: "calSetup", words: { ...words, from: "settings", ...(invitation && { invitation }) } },
+    });
   const accounts = accountsOf(mirror.connections, mirror.calendars);
   const writable = writableOf(mirror.calendars, mirror.connections);
   const newEvents = newEventsCalendarOf(settings.said?.newEventsCalendarId ?? null, writable)?.id ?? null;

@@ -1,5 +1,5 @@
 import type { EngineMessage } from "@ohmail/wire";
-import { StreamArt } from "@ohmail/ui/mail";
+import { StreamArt } from "./StreamArt.js";
 
 /** Some fixture letters carry their own illustration and its position in the text. */
 export function inlineArtBody(text: string, art: EngineMessage["art"]) {

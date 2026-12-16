@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { OUTBOX_ATTENTION_DELAY_MS, quietOutboxChange, type QueuedChange } from "@ohmail/client-engine";
 import { useBrowserOnline } from "../session/browser-online.js";
+import { filingReports } from "./filing-report.js";
 import { useAbandoned, useEngine } from "./context.js";
 
 const NO_QUEUED: readonly QueuedChange[] = [];
@@ -26,7 +27,17 @@ export function useChangesNeedingAttention() {
     setOnlineSince(online ? Date.now() : null);
   }, [online]);
 
+  const reports = filingReports(useEngine());
+  const reported = useSyncExternalStore(reports.subscribe, reports.snapshot, reports.snapshot);
   const abandoned = useAbandoned();
+  // The engine publishes a rollback before resolving the press. Give the press this turn
+  // to explain it before mounting a second notice, including for assistive technology.
+  const [published, setPublished] = useState(abandoned);
+  useEffect(() => {
+    if (published === abandoned) return;
+    const timer = setTimeout(() => setPublished(abandoned), 0);
+    return () => clearTimeout(timer);
+  }, [abandoned, published]);
   const queued = useQueued();
   const since = online && onlineSince !== null ? onlineSince + OUTBOX_ATTENTION_DELAY_MS : Infinity;
   const now = Date.now();
@@ -42,8 +53,15 @@ export function useChangesNeedingAttention() {
     return () => clearTimeout(timer);
   }, [next]);
 
+  const failed = online ? abandoned.filter((change) => !change.superseded && !quietOutboxChange(change)) : [];
+  const unreported = failed.filter((change) => {
+    if (change.mutation.kind !== "move" && change.mutation.kind !== "triage_set") return true;
+    if (reported.has(change.id)) return false;
+    return published === abandoned || published.some((previous) => previous.id === change.id);
+  });
   return {
-    abandoned: online ? abandoned.filter((change) => !change.superseded && !quietOutboxChange(change)) : [],
+    abandoned: failed,
+    unreported,
     queued: relevant,
   };
 }

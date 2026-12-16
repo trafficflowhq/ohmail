@@ -170,9 +170,8 @@ interface PersistedOutboxEntry {
   /**
    * THE SEND'S UNDO WINDOW, as the session that pressed it held it ({@link PendingMutation.undoUntil}).
    * Written with the row and gone from it once the send is lifted, so beside `wired: false` it says the
-   * send never left its window's hold. The restore reads it for that alone: the window itself is not
-   * carried over, and such a row is sent by the next start, once, under its key, unless its press is
-   * older than {@link SEND_ASKS_AFTER_MS}; then it waits for the person's word. In place on `v: 3`.
+   * send never left its window's hold. A restored new letter keeps the remainder of its window.
+   * A press older than {@link SEND_ASKS_AFTER_MS} waits for the person's word.
    */
   undoUntil?: number;
 }

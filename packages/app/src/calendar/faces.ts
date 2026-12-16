@@ -23,6 +23,7 @@ export interface CalendarEventFace extends CalendarEventView {
   readonly conflict?: boolean;
   readonly replyUnconfirmed?: boolean;
   readonly answerRefusal?: NonNullable<ShownOccurrence["writes"]["refusal"]>;
+  readonly editRefusal?: NonNullable<ShownOccurrence["writes"]["refusal"]>;
   readonly retryWriteId?: string;
   readonly failedCreate?: NonNullable<ShownOccurrence["writes"]["refusal"]>;
   /** A local CalDAV create is still settling and may receive an immediate move. */
@@ -165,6 +166,7 @@ export function faceOf(
     ...(answered ? saidOf(o, answer) : {}),
     status,
     ...(invited && refusal !== null && { answerRefusal: refusal }),
+    ...(!invited && !conflict && !failedCreate && refusal !== null && { editRefusal: refusal }),
     ...(replyUnconfirmed && { replyUnconfirmed }),
     ...(failedCreate && { failedCreate }),
     ...(pendingCreate && { pendingCreate: true as const }),

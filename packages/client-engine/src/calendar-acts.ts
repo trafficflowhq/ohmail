@@ -326,10 +326,18 @@ export function eventsWithWrites(
     const marks = days.size === 0 ? all : all.filter((w) => dayAnswerOf(record, w.act, w.reason === "answer_changed") === null);
     const answer = localAnswers.has(record.id) ? undefined : provider?.answer;
     const stored = original.get(record.id);
-    const lastRefused = [...marks].reverse().find((w) => w.state === "refused" &&
+    let lastRefused = [...marks].reverse().find((w) => w.state === "refused" &&
       (w.reason !== "answer_unconfirmed" || w === answer) &&
       (w.reason !== "answer_unverified" ||
         (w === answer && w.act?.kind === "calendar_event_answer" && w.act.answer !== stored?.myAnswer)));
+    // Recovery acts on the refusal that stopped the chain. Its followers never reached the provider.
+    for (let hops = 0; lastRefused?.reason === "earlier_refused" && hops < marks.length; hops++) {
+      const act: CalendarEventAct | null = lastRefused.act;
+      if (!act || !("after" in act) || !act.after) break;
+      const prior = marks.find(w => w.state === "refused" && w.key === act.after);
+      if (!prior) break;
+      lastRefused = prior;
+    }
     const removals = hidden.get(record.id);
     const occurrenceEdits = edits.get(record.id);
     return {

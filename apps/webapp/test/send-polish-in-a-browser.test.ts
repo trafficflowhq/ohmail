@@ -26,7 +26,7 @@ import frameDe from "../../../packages/app/messages/frame.de.json" with { type: 
 
 const ROOT = process.cwd();
 const require_ = createRequire(resolve(ROOT, "package.json"));
-const { chromium } = require_("@playwright/test") as typeof import("@playwright/test");
+const { chromium, webkit } = require_("@playwright/test") as typeof import("@playwright/test");
 type Browser = Awaited<ReturnType<typeof chromium.launch>>;
 type Page = Awaited<ReturnType<Browser["newPage"]>>;
 
@@ -75,8 +75,8 @@ afterAll(async () => {
   if (out) rmSync(out, { recursive: true, force: true });
 });
 
-async function open(width: number, height: number, lang: "en" | "de" = "en", scheme: "light" | "dark" = "light", touch = width < 600, query = ""): Promise<Page> {
-  const context = await browser!.newContext({
+async function open(width: number, height: number, lang: "en" | "de" = "en", scheme: "light" | "dark" = "light", touch = width < 600, query = "", engine = browser!): Promise<Page> {
+  const context = await engine.newContext({
     viewport: { width, height },
     hasTouch: touch,
     isMobile: touch,
@@ -349,7 +349,8 @@ describe("fresh letter landing", () => {
       try {
         await sendFresh(page, false, NEW_BODY, lang);
         const pending = page.locator("[data-outgoing] [data-reader-card]");
-        expect(await pending.getByRole("group", { name: WORDS[lang].write.out.text }).innerText()).toContain(NEW_BODY);
+        const text = pending.getByRole("group", { name: WORDS[lang].write.out.text });
+        await expect.poll(() => text.innerText()).toContain(NEW_BODY);
         await pending.locator('button[data-details=""]').click();
         expect(await pending.locator(".oh-messagehead-lines").isVisible()).toBe(true);
 
@@ -389,6 +390,7 @@ describe("fresh letter landing", () => {
       const body = Array.from({ length: 40 }, (_, i) => `Please keep test tile number ${i + 1}.`).join("\n\n");
       await sendFresh(page, false, body);
       const pending = page.locator("[data-outgoing] [data-reader-card]");
+      await pending.getByText("Please keep test tile number 40.", { exact: true }).waitFor();
       const port = await pending.locator("xpath=ancestor::*[@data-reading-scroll]").elementHandle({ timeout: 5000 });
       const position = await pending.evaluate((card) => {
         const port = card.closest<HTMLElement>("[data-reading-scroll]")!;
@@ -442,7 +444,7 @@ describe("fresh letter landing", () => {
         monitor.observe(document.body, { childList: true, subtree: true });
       }, NEW_SUBJECT);
       await freshFrame(page, "03-selected");
-      expect(await page.locator("[data-outgoing-text]").innerText()).toContain(NEW_BODY);
+      await expect.poll(() => page.locator("[data-outgoing-text]").innerText()).toContain(NEW_BODY);
       await page.waitForFunction(() => window.__sf.delivered.length === 1);
       await page.evaluate(() => window.__sf.fileSent());
       await page.waitForFunction(() => location.hash.endsWith("/m/filed-letter"));
@@ -655,4 +657,35 @@ for (const lang of ["en", "de"] as const) {
       await page.context().close();
     }
   }, 30_000);
+}
+
+for (const engine of [chromium, webkit]) {
+  it(`explains a Write press before the first save during Undo in ${engine.name()}`, async () => {
+    const target = engine === chromium ? browser! : await engine.launch();
+    try {
+      const page = await open(1440, 900, "en", "light", false, "", target);
+      try {
+        await sendFresh(page);
+        const undo = page.getByRole("button", { name: WORDS.en.write.undo.word, exact: true });
+        await undo.waitFor();
+        expect(await page.evaluate(() => window.__sf.draftSaved)).toBe(false);
+        const write = page.getByRole("button", { name: frameEn.frame.dock.write }).first();
+        await write.click();
+        const note = page.getByRole("status").filter({ hasText: writeEn.compose.waitingNotSaved });
+        await note.waitFor({ timeout: 2000 });
+        expect(await undo.isVisible()).toBe(true);
+        await page.waitForFunction(() => window.__sf.delivered.length === 1);
+        await page.evaluate(() => window.__sf.fileSent());
+        await undo.waitFor({ state: "hidden" });
+        await write.click();
+        const subject = page.getByRole("textbox", { name: WORDS.en.write.subject, exact: true });
+        expect(await subject.inputValue({ timeout: 5000 })).toBe("");
+        expect(await page.evaluate(() => window.__sf.delivered.length)).toBe(1);
+      } finally {
+        await page.context().close();
+      }
+    } finally {
+      if (engine === webkit) await target.close();
+    }
+  }, 45_000);
 }

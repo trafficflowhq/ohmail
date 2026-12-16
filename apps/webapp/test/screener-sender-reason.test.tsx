@@ -306,8 +306,7 @@ describe("the identity fact, outside the AI advice", () => {
     const reports = [...host!.querySelectorAll('.fr-report [role="status"]')].map((node) => node.textContent ?? "");
     const address = addressesById.get("l1");
     expect(reports.join(" ")).toContain(
-      `Aussortiert — nur die Nachrichten von ${address}, die sich als PostFinance ausgeben. `
-      + "Es wurde keine Regel erstellt, die übrigen Mails der Liste bleiben, wo sie sind",
+      `Nur Mails von ${address} im Namen von PostFinance aussortiert, ohne Regel`,
     );
     expect(writes).toEqual([]);
     await tick(COMMIT_MS + 800);

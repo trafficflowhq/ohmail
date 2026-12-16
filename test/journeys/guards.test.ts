@@ -49,6 +49,9 @@ function files(dir: string): string[] {
     e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith(".ts") && e.name !== SELF ? [join(dir, e.name)] : []);
 }
 
+// A dotted string passed to endsWith compares a suffix. It cannot select an element.
+const SELECTOR = /["'`]#[A-Za-z][\w-]*["'`]|(?<!\.endsWith\()["'`]\.[A-Za-z][\w-]*["'`]/;
+
 /** What a journey may never find a thing by, or wait on. */
 const REFUSED: Array<[string, RegExp]> = [
   ["a CSS or XPath locator", /\.locator\(/],
@@ -56,7 +59,7 @@ const REFUSED: Array<[string, RegExp]> = [
   ["a test id", /getByTestId|data-testid/],
   ["a sentence written into the journey", /getByText\(\s*["'`]/],
   ["a wait for time", /waitForTimeout/],
-  ["a class or id selector", /["'`](?:\.[A-Za-z][\w-]*|#[A-Za-z][\w-]*)["'`]/],
+  ["a class or id selector", SELECTOR],
 ];
 
 /** The frame's places no journey reaches yet, each with its reason. A place leaves this list when its first journey arrives. */
@@ -114,6 +117,13 @@ function pastTheSeam(file: string, text: string): string[] {
 }
 
 describe("the journeys' own rules", () => {
+  it("distinguishes a storage suffix from the same class used as a selector", () => {
+    const suffix = 'name.endsWith(".second-window")';
+    expect(SELECTOR.test(suffix)).toBe(false);
+    expect(SELECTOR.test(suffix + ' && find(".second-window")')).toBe(true);
+    expect(SELECTOR.test('const target = "#second-window"')).toBe(true);
+  });
+
   it("no file under test/journeys finds a control by anything but its role and name, or waits for time", () => {
     const found: string[] = [];
     for (const file of files(HERE)) {

@@ -350,6 +350,15 @@ function protocolPositions(file: string, raw: string): ReadonlySet<number> {
         /^(?:globalThis\.addEventListener|globalThis\.removeEventListener)$/.test(node.expression.getText(source))) {
       mark(node.arguments[0], "ohmail:calendar-file");
     }
+    // The enrollment label names a subkey derivation, never a storage key.
+    // The same spelling anywhere else is still a candidate.
+    if (file === STAFF_ENROLL && ts.isCallExpression(node) &&
+        node.expression.getText(source) === "deps.keyProvider.deriveSubkey" && node.arguments.length === 1) {
+      const label = node.arguments[0];
+      if (label && ts.isStringLiteral(label) && label.text === "ohmail-staff-enrollment") {
+        positions.add(label.getStart(source));
+      }
+    }
     if (file === STAFF_ENROLL && ts.isCallExpression(node) && node.expression.getText(source) === "crypto.subtle.sign") {
       const [algorithm, , data] = node.arguments;
       if (algorithm && ts.isStringLiteral(algorithm) && algorithm.text === "HMAC" && data &&
@@ -541,6 +550,7 @@ describe("the registry of stored keys", () => {
     [CALENDAR_FILE_SEND, "ohmail:calendar-file", 1],
     [CALENDAR_FILE_RECEIVE, "ohmail:calendar-file", 2],
     [STAFF_ENROLL, "ohmail-staff-enroll:v2:", 1],
+    [STAFF_ENROLL, "ohmail-staff-enrollment", 2],
     [GOOGLE_MAIL, "ohmail_google_reconnect", 1],
   ] as const)("distinguishes non-storage uses from storage uses in %s", (file, spelling, count) => {
     const source = read(file)!;

@@ -5,7 +5,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { brandDialect } from "../src/dialect/index.js";
 import { runMigrations } from "../src/admin.js";
 import { PG_TEST_URL, realPgAvailable } from "../src/testing.js";
-import { schema, alertState, alertPassRuns, workerHeartbeats } from "../src/schema.js";
+import { schema, accounts, mailboxes, alertState, alertPassRuns, workerHeartbeats } from "../src/schema.js";
 import {
   runAlertPass, writeHeartbeat, refreshHeartbeat, claimHeartbeat, clearHeartbeat, markHeartbeatStopping, alertDriverStatuses, listOpenAlerts,
   type Alert, type AlertSink,
@@ -97,6 +97,167 @@ describe.skipIf(!AVAILABLE)("the external dead-man's switch, on real Postgres", 
   beforeEach(async () => {
     await db.delete(alertState);
     await db.delete(alertPassRuns);
+  });
+
+  it("resolves sync lag when automatic sign-in retries end and reopens for a new sync fault", async () => {
+    const [account] = await db.insert(accounts).values({ name: "Sync lag" }).returning();
+    const accountId = account!.id;
+    const day = 24 * 60 * MIN;
+    const key = "sync_lag:critical";
+    const pass = (now: Date) => runAlertPass(db, {
+      now, shards: [], environment: "production", sinks: [spy("push")],
+      parkedAccounts: async (ids) => new Set(ids.filter((id) => id !== accountId)),
+    });
+    try {
+      await db.insert(mailboxes).values({
+        accountId, address: accountId, provider: "imap", status: "error",
+        errorCode: "auth", failedAt: ago(day), lastSyncAt: ago(2 * day),
+      });
+      expect((await pass(ago(1))).notified.map((a) => a.key)).toContain(key);
+      const expired = await pass(NOW);
+      expect(expired.resolved).toContain(key);
+      expect((await rowFor(key))?.resolvedAt).toEqual(NOW);
+      expect((await pass(plus(MIN))).firing.some((a) => a.kind === "sync_lag")).toBe(false);
+
+      await db.update(mailboxes).set({ errorCode: "connect" }).where(eq(mailboxes.accountId, accountId));
+      expect((await pass(plus(2 * MIN))).firing.map((a) => a.key)).toContain(key);
+      await db.update(mailboxes).set({ errorCode: "auth", failedAt: null }).where(eq(mailboxes.accountId, accountId));
+      expect((await pass(plus(3 * MIN))).firing.map((a) => a.key)).toContain(key);
+      await db.update(mailboxes).set({
+        status: "connected", errorCode: null, lastSyncAt: plus(4 * MIN),
+      }).where(eq(mailboxes.accountId, accountId));
+      expect((await pass(plus(4 * MIN))).resolved).toContain(key);
+    } finally {
+      await db.delete(mailboxes).where(eq(mailboxes.accountId, accountId));
+      await db.delete(accounts).where(eq(accounts.id, accountId));
+    }
+  });
+
+  describe("production mail confirmation", () => {
+    const who = { shardIndex: SHARD, instanceId: "wkr-deadman" };
+    function inbox() {
+      const mail = { ...spy("inbox"), channel: "mail" as const, notifyDigest: async () => true };
+      const push = spy("push");
+      const pass = (now: Date, shards = [SHARD]) => runAlertPass(db, {
+        environment: "production", now, shards, sinks: [mail, push],
+      });
+      return { mail, push, pass };
+    }
+
+    it("reports a fresh surrender as a handover, then detects a missing replacement", async () => {
+      await beat(NOW);
+      await clearHeartbeat(db, who, NOW);
+      const { pass } = inbox();
+      const fresh = (await pass(plus(27_000))).firing.find((a) => a.key === KEY);
+      expect(fresh).toMatchObject({ cls: "signal", severity: "warning" });
+      expect(fresh!.detail).not.toMatch(/threshold|No mailbox/);
+      expect((await pass(plus(121_000))).firing.find((a) => a.key === KEY)).toMatchObject({
+        cls: "incident", severity: "critical",
+      });
+      await beat(plus(122_000));
+      expect((await pass(plus(123_000))).resolved).toContain(KEY);
+    });
+
+    it("preserves the signal flap floor while a later incident starts a fresh confirmation", async () => {
+      await beat(NOW);
+      await clearHeartbeat(db, who, NOW);
+      const { pass, mail } = inbox();
+      await pass(plus(1_000));
+      await beat(plus(MIN));
+      await pass(plus(MIN));
+      await clearHeartbeat(db, who, plus(9 * MIN));
+      await pass(plus(10 * MIN));
+      expect((await rowFor(KEY))?.openedAt).toEqual(plus(1_000));
+      await pass(plus(12 * MIN));
+      expect(mail.keys).not.toContain(KEY);
+      await pass(plus(22 * MIN));
+      expect(mail.keys).toContain(KEY);
+    });
+
+    it("keeps the drain visible and mutes only that shard until the safety limit", async () => {
+      await beat(NOW);
+      await markHeartbeatStopping(db, who, NOW);
+      await clearHeartbeat(db, who, NOW);
+      const { pass, mail, push } = inbox();
+      const shards = [SHARD, SHARD + 1];
+      await pass(plus(3 * MIN), shards);
+      await pass(plus(14 * MIN), shards);
+      expect(push.keys).toContain(KEY);
+      expect(mail.keys).not.toContain(KEY);
+      expect(mail.keys).toContain(`worker_down:${SHARD + 1}`);
+      await pass(plus(31 * MIN));
+      expect((await rowFor(KEY))?.resolvedAt).toBeNull();
+      expect((await rowFor("mail:worker_down"))?.notifiedAt).toEqual(plus(14 * MIN));
+    });
+
+    it("escalates an abandoned drain even without a replacement", async () => {
+      await beat(NOW);
+      await markHeartbeatStopping(db, who, NOW);
+      await clearHeartbeat(db, who, NOW);
+      const { pass, mail } = inbox();
+      await pass(plus(3 * MIN));
+      await pass(plus(14 * MIN));
+      expect(mail.keys).not.toContain(KEY);
+      await pass(plus(31 * MIN));
+      expect(mail.keys).toContain(KEY);
+    });
+
+    it("pushes once immediately and sends one confirmed mail across overlapping passes", async () => {
+      await beat(ago(3 * MIN));
+      const { pass, mail, push } = inbox();
+      await pass(NOW);
+      expect(push.keys).toContain(KEY);
+      await pass(plus(10 * MIN - 1));
+      expect(mail.keys).not.toContain(KEY);
+      await Promise.all([pass(plus(10 * MIN)), pass(plus(10 * MIN))]);
+      expect(mail.keys.filter((k) => k === KEY)).toHaveLength(1);
+      expect(push.keys.filter((k) => k === KEY)).toHaveLength(1);
+    });
+
+    it("restarts after ten clear minutes but keeps confirmation across a short recovery", async () => {
+      await beat(ago(3 * MIN));
+      const { pass, mail } = inbox();
+      await pass(NOW);
+      await beat(plus(8 * MIN));
+      expect((await pass(plus(9 * MIN))).resolved).toContain(KEY);
+      await beat(plus(16 * MIN));
+      await pass(plus(18 * MIN));
+      await pass(plus(19 * MIN));
+      expect((await rowFor(KEY))?.openedAt).toEqual(plus(19 * MIN));
+      await beat(plus(27 * MIN));
+      expect((await pass(plus(27 * MIN))).resolved).toContain(KEY);
+      await pass(plus(29 * MIN));
+      expect(mail.keys).not.toContain(KEY);
+      await pass(plus(30 * MIN));
+      expect(mail.keys.filter((k) => k === KEY)).toHaveLength(1);
+    });
+
+    it("mails once over ninety minutes when a worker is down seven minutes out of ten", async () => {
+      const { pass, mail } = inbox();
+      let down = 0;
+      for (let minute = 0; minute < 90; minute++) {
+        const now = plus(minute * MIN);
+        if (minute % 10 === 0) await beat(now);
+        const result = await pass(now);
+        if (result.firing.some((a) => a.key === KEY)) down++;
+        if (minute < 13) expect(mail.keys).not.toContain(KEY);
+      }
+      expect(down).toBe(63);
+      expect(mail.keys.filter((k) => k === KEY)).toHaveLength(1);
+    });
+
+    it("keeps warnings in the digest even when the monitoring source stays dark", async () => {
+      await beat(NOW);
+      const { mail } = inbox();
+      const run = (now: Date) => runAlertPass(db, {
+        environment: "production", now, shards: [], sinks: [mail],
+        signalSource: { provider: "fixture", project: "sample", since: ago(120 * MIN) },
+      });
+      const first = await run(NOW);
+      expect(first.digest?.lines.some((line) => line.kind === "signal_source_dark")).toBe(true);
+      await run(plus(15 * MIN));
+      expect(mail.keys.some((k) => k.startsWith("signal_source_dark:"))).toBe(false);
+    });
   });
 
   it("a live heartbeat is quiet, a STALE one pages, and a restored one resolves", async () => {

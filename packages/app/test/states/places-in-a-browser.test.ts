@@ -11,6 +11,8 @@ import { resolve } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openCalRestPage } from "./calrest-page-open.js";
+import "../calendar/new-event-shortcut.cases.js";
+import "../mailboxes/pane/removal-layout.cases.js";
 import { openPlacesPage, placesStatesPage } from "./places-pages.js";
 import { comparedKeys, PLACE_SCREENS } from "./places-states.mjs";
 
@@ -121,6 +123,8 @@ const DECLARED: Record<string, string> = {
     "the kit's letter row gives way on the sender's address, with an ellipsis, so that the longer German stamp stands whole",
   'cut: "flurina@haldenlicht.example"':
     "the kit's letter row gives way on the sender's address, with an ellipsis, so that the longer German stamp stands whole",
+  'cut: "← Ohbox"':
+    "Trash's row gives way on the place a letter came from, with an ellipsis, so that the longer German stamp stands whole",
 };
 
 describe("the places' states, each drawn", () => {

@@ -15,7 +15,7 @@ import {
   writableOf,
   type CalendarWay,
 } from "@ohmail/app-logic/calendar/setup";
-import { useFrame } from "../frame/commands.js";
+import { useCalendarInvitation, useFrame } from "../frame/commands.js";
 import { useCalendarDevice } from "../calsettings/device.js";
 import type { PaneProps } from "../frame/contract.js";
 import { NONE } from "../host/index.js";
@@ -49,10 +49,44 @@ function retryStep(
   return { step: "signin", way, ...(canRenew ? { again: connection } : {}) };
 }
 
-export function CalSetupStage({ route }: PaneProps) {
+function useSetupNavigation(route: PaneProps["route"]) {
   const { commands, host } = useFrame();
   const device = useCalendarDevice();
   const home = host.capabilities.products === "calendar" ? (device?.settings.opensIn ?? "agenda") : "week";
+  const words = route.stage?.words ?? {};
+  const fromSettings = words.from === "settings";
+  const pending = useCalendarInvitation().current;
+  const invitation = pending && pending.id === words.invitation ? pending : null;
+  const go = (next: Readonly<Record<string, string>>) =>
+    commands.go({
+      place: route.place,
+      stage: {
+        id: "calSetup",
+        words: {
+          ...next,
+          ...(fromSettings && { from: "settings" }),
+          ...(invitation && { invitation: invitation.id }),
+        },
+      },
+    });
+  const out = () => {
+    if (invitation) {
+      commands.go({
+        place: "day",
+        sub: invitation.ref.day,
+        open: invitation.id,
+        words: { invitation: invitation.id },
+      });
+      return;
+    }
+    commands.go(fromSettings ? { place: "calsettings", sub: "calaccounts" } : { place: home });
+  };
+  return { go, out };
+}
+
+export function CalSetupStage({ route }: PaneProps) {
+  const { host } = useFrame();
+  const { go, out } = useSetupNavigation(route);
   const t = useText("calsetup");
   const port = useSetupPort();
   const mirror = useCalendarMirror();
@@ -61,19 +95,11 @@ export function CalSetupStage({ route }: PaneProps) {
   const kept = useRef<KeptSignIn | null>(null);
   const renewing = useRef<{ id: string; version: string } | null>(null);
   const words = route.stage?.words ?? {};
-  const fromSettings = words.from === "settings";
   const offered = port === NONE || said === null ? (port === NONE ? [] : null) : offeredWays(said, port);
   const at = stepOf(words, offered ?? []);
   const result = calendarOAuthResultOf(words.oauth);
   const via = isCalendarOAuthProvider(words.via) ? words.via : undefined;
 
-  const go = (next: Readonly<Record<string, string>>) =>
-    commands.go({
-      place: route.place,
-      stage: { id: "calSetup", words: fromSettings ? { ...next, from: "settings" } : next },
-    });
-  const out = () =>
-    commands.go(fromSettings ? { place: "calsettings", sub: "calaccounts" } : { place: home });
   const leave = (
     <Button kind="quiet" size="l" onPress={out}>
       {t("leave")}
@@ -136,7 +162,6 @@ export function CalSetupStage({ route }: PaneProps) {
   // A default calendar is asked only where a new event could go: a read-only account goes straight to the wait.
   const asksDefault =
     port.saveSettings !== "none" && writableOf(mirror.calendars, mirror.connections).length > 0;
-  const done = () => commands.go({ place: home });
   if (at.step === "calendars") {
     return (
       <CalendarsStep
@@ -163,5 +188,5 @@ export function CalSetupStage({ route }: PaneProps) {
       />
     );
   }
-  return <WaitStep mirror={mirror} connection={at.connection} done={fromSettings ? out : done} />;
+  return <WaitStep mirror={mirror} connection={at.connection} done={out} />;
 }

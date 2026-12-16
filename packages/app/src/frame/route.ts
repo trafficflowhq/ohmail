@@ -337,7 +337,12 @@ function calendarRouteOf(whole: string): Route | null {
   if (panel === "new" && slot !== null && /^(?:\d{1,4}-\d{1,10}|date-\d{4}-\d{2}-\d{2})$/.test(slot))
     words.slot = slot;
   const invitation = query.get("invitation");
-  if (place === "day" && invitation && invitation.length < 100) words.invitation = invitation;
+  if (
+    (place === "day" || (place === "calsettings" && sub === "calaccounts")) &&
+    invitation &&
+    invitation.length < 100
+  )
+    words.invitation = invitation;
   const q = query.get("q");
   if (place === "calsearch" && q !== null && q.trim() !== "") words.q = q;
   return route(place, { sub, open: place === "calsettings" ? null : open, words });
@@ -352,7 +357,8 @@ function calendarFragmentOf(place: CalendarPlaceId, to: Route): string {
   const head = `#/${CALENDAR_PRODUCT_HEAD}/${CALENDAR_ADDRESS[place]}`;
   if (place === "calsettings") {
     const account = to.sub === "calaccounts" ? to.words.account : undefined;
-    const query = account ? queryOf({ account }) : "";
+    const invitation = to.sub === "calaccounts" ? to.words.invitation : undefined;
+    const query = queryOf({ ...(account && { account }), ...(invitation && { invitation }) });
     return to.sub === null ? head : `${head}/${encodeURIComponent(to.sub)}${query}`;
   }
   const day = to.sub !== null && isRealDay(to.sub) ? `/${to.sub}` : "";

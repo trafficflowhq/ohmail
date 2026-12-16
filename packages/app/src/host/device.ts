@@ -133,6 +133,8 @@ export interface ReaderEntryPosition {
 }
 
 export interface HostAddress {
+  /** Keep the current route while Back dismisses a temporary sheet. */
+  openOverlay?(dismiss: () => void): () => void;
   /** The current pane holds a leave while a draft differs from its saved value. */
   holdLeave(ask: AskLeave, at: string, leaves?: (next: string) => boolean): () => void;
   /** Ask before a route command changes any state. Discard resumes that same command once. */

@@ -31,7 +31,7 @@ import { readingAlongKey } from "@ohmail/app-logic/reading/reading-along";
 import { toldDevicesKey } from "@ohmail/app-logic/notices/use-notices";
 import { bootCacheKey } from "@ohmail/app-logic/session/boot-cache";
 import { CONSENT_BOOT_SCOPE } from "@ohmail/app-logic/consent/consent-state";
-import { foldersOpenedKey, mailOriginalKey, organizingNoticeKey, searchSortKey, subjectDisplayKey } from "@ohmail/app-logic/storage/persisted-ui";
+import { foldersOpenedKey, mailOriginalKey, organizingNoticeKey, pendingPreferencesKey, searchSortKey, subjectDisplayKey } from "@ohmail/app-logic/storage/persisted-ui";
 import { imageQualityKeyFor } from "@ohmail/app-logic/write/image-quality";
 import { seedNotNowKey } from "@ohmail/app-logic/mailboxes/first-run/seed-offer";
 import { pileNoteNotNowKey } from "@ohmail/app-logic/lists/pile-note";
@@ -111,6 +111,14 @@ describe("every family the web keeps in a browser's storage takes the scope its 
       ...Object.values(BUILDERS).flatMap((build) => [build("acc-1"), build(null)]),
       ...Object.values(KEPT_FOR_SOMEBODY).map((build) => build("acc-1")),
     ];
+    for (const calendar of [false, true]) {
+      const key = pendingPreferencesKey("acc-1", calendar);
+      expect(key).toBe("ohmail.boot.pendingPreferences.acc-1" + (calendar ? ":calendar" : ""));
+      for (const missing of [null, undefined, ""]) {
+        expect(() => pendingPreferencesKey(missing as string, calendar)).toThrow(/no owner/);
+      }
+      keys.push(key);
+    }
     expect(families.filter((row) => !(row.key in HOSTS_OWN) && !keys.some((k) => k.startsWith(row.key))).map((row) => row.key))
       .toEqual([]);
     expect(Object.keys(HOSTS_OWN).filter((key) => !families.some((row) => row.key === key)), "a host's family the registry no longer names")

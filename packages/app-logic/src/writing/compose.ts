@@ -91,9 +91,7 @@ export interface ComposeFields {
    * Files to send with this message — held in memory only, never written to `localStorage`.
    * Attachments carry base64 bytes and a photo would blow past a quota Safari private mode refuses
    * outright, so `writeComposeDraft` keeps only the names of picked files for the recovery warning.
-   * Not part of the autosaved `drafts` row either — nothing on the account stores attachment bytes
-   * (§13.2/§14) — so `signatureOf`/`worthSaving` ignore it. Optional, so an old buffer reads back
-   * as a draft with no files.
+   * The account draft and its signature also keep just the names.
    */
   attachments?: ComposeAttachment[];
   /** Picked files whose bytes were lost when the draft was restored. */
@@ -300,7 +298,7 @@ function holdsMessage(unit: readonly (string | null)[]): boolean {
   return unit[1] !== null || unit[2] !== null;
 }
 
-/** Recipients, subject, either version of the body or forwarded originals make a compose worth keeping. */
+/** Recipients, subject, either version of the body, files or forwarded originals make a compose worth keeping. */
 export function worthSaving(f: ComposeFields): boolean {
   return (
     f.to.trim() !== "" ||
@@ -309,6 +307,7 @@ export function worthSaving(f: ComposeFields): boolean {
     f.subject.trim() !== "" ||
     f.body.trim() !== "" ||
     hasDraftVersionWords(f.draftVersions) ||
+    missingComposeFiles(f).length > 0 ||
     (f.forwardSources?.length ?? 0) > 0
   );
 }
@@ -317,10 +316,18 @@ function hasDraftVersionWords(versions: DraftVersions | undefined): boolean {
   return versions !== undefined && (versions.yours.text.trim() !== "" || versions.draft.text.trim() !== "");
 }
 
+export function hasRecoverableLetter(fields: ComposeFields): boolean {
+  return Boolean(
+    fields.subject.trim() ||
+    fields.body.trim() ||
+    hasDraftVersionWords(fields.draftVersions) ||
+    fields.missingAttachmentNames?.length,
+  );
+}
+
 function hasRecoveryContent(raw: string | null | undefined): boolean {
   try {
-    const fields = decodeComposeDraft(raw);
-    return Boolean(fields.subject.trim() || fields.body.trim() || hasDraftVersionWords(fields.draftVersions));
+    return hasRecoverableLetter(decodeComposeDraft(raw));
   } catch {
     return false;
   }
@@ -1139,21 +1146,15 @@ function decodeComposeDraft(raw: string | null | undefined): ComposeFields {
  * over a compose to degrade, and the draft still lives in React state for the length of the tab.
  */
 export function writeComposeDraft(f: ComposeFields, scope: StorageScope): boolean {
-  /**
-   * "EMPTY" IS ABOUT THE TEXT, and `fromMailboxId` deliberately does not count. A sender pick on a form with nothing
-   * written in it is not a draft — persisting it would turn every visit to Compose into a stored buffer, and it would
-   * make the pick sticky in a way ruling 2 rules out: the default is derived on every fresh compose, and the only
-   * thing worth remembering is a pick attached to a message somebody is actually writing. `html` does not count
-   * either, and for a sharper reason: an empty ProseMirror document serialises to `<p></p>`, so testing it would make
-   * every visit to Compose leave a stored buffer behind. `body` is the editor's plain rendering and is `""` for that
-   * document, which is why it is the field that decides. Same rule as `isRichEmpty`.
-   */
+  // A sender pick and the empty editor's markup alone do not start a letter.
+  const names = missingComposeFiles(f);
   if (
     f.to === "" &&
     f.cc === "" &&
     f.bcc === "" &&
     f.subject === "" &&
     f.body === "" &&
+    names.length === 0 &&
     !hasDraftVersionWords(f.draftVersions) &&
     f.forwardSources === undefined
   ) {
@@ -1161,7 +1162,6 @@ export function writeComposeDraft(f: ComposeFields, scope: StorageScope): boolea
   }
   // Original forwarded files can be read again from their saved references. Picked files need a warning.
   const { attachments: _drop, missingAttachmentNames: _names, ...words } = f;
-  const names = missingComposeFiles(f);
   const persisted =
     names.length > 0 ? { ...words, missingAttachmentNames: names, holdMissingAttachments: true } : words;
   // `locked`: written while this page holds its composer, so a crash leaves a unit it may adopt.
@@ -1705,9 +1705,20 @@ export function clearEndedComposeCopies(
   held: ComposeHeld,
   owner: StorageScope,
   saved?: ComposeSavedRevision | EngineDraft,
+  fingerprint?: string | null,
 ): void {
   if (held.session === null && saved === undefined) return;
-  reconcileComposeCopies(owner, () => ({ session: held.session, saved }));
+  reconcileComposeCopies(owner, () => ({ session: held.session, saved, fingerprint }));
+  // A reload can interrupt settlement after delivery. Retire the unsaved text now,
+  // keeping the session so the mounted editor can still recognise its answer.
+  if (
+    held.session &&
+    fingerprint &&
+    readComposeSession(owner) === held.session &&
+    !readComposeRow(owner) &&
+    composeWordsFingerprint(readComposeDraft(owner)) === fingerprint
+  )
+    removeComposeBuffer(owner);
 }
 
 /** A confirmed ending can spend the saved revision even when a different composer made the copy. */
@@ -1720,6 +1731,7 @@ export function clearSavedComposeCopies(
 
 type ObservedDraftEnd = { mailboxId?: string; fingerprint?: string };
 type ComposeEnd = {
+  fingerprint?: string | null;
   session?: string | null;
   saved?: ComposeSavedRevision | EngineDraft;
   observed?: ObservedDraftEnd;
@@ -1751,7 +1763,11 @@ function reconcileComposeCopies(
     ([session, draftId, raw]) => {
       const ending = ended({ session: session ?? null, draftId: draftId ?? null });
       if (ending === undefined) return false;
-      if (ending.session && session === ending.session) return true;
+      if (ending.session && session === ending.session) {
+        // The same editor can have left a later correction beside the pressed version.
+        if (!raw || !ending.fingerprint) return true;
+        return composeWordsFingerprint(decodeComposeDraft(raw)) === ending.fingerprint;
+      }
       if (!draftId || (ending.observed === undefined && ending.saved?.id !== draftId)) return false;
       if (!raw) return ending.observed !== undefined;
       try {

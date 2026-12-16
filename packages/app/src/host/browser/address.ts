@@ -101,7 +101,6 @@ export function fragmentAddress(window: Window): HostAddress {
       }
     }
   });
-
   const { heldBefore } = hold;
 
   function beforeUnload(event: BeforeUnloadEvent) {
@@ -186,6 +185,7 @@ export function fragmentAddress(window: Window): HostAddress {
     read,
     write,
     listPosition,
+    openOverlay: (dismiss) => overlayBack(window, position, dismiss),
     readerClosed: () => window.history.state?.ohmailReaderClosed === true,
     ...readerEntryPosition(window, read),
     holdLeave: hold.holdLeave,
@@ -286,4 +286,22 @@ function previewBack(window: Window, position: ReturnType<typeof historyPosition
   }
 
   return { dismiss, from: () => pending?.from };
+}
+
+function overlayBack(window: Window, position: ReturnType<typeof historyPosition>, dismiss: () => void) {
+  const { history } = window;
+  const previous = position.current();
+  const marker = Math.random().toString(36);
+  history.pushState({ ...history.state, ohmailOverlay: marker }, "");
+  position.pushed(previous);
+  const leave = () => {
+    position.arrived();
+    dismiss();
+  };
+  window.addEventListener("popstate", leave, { once: true });
+  return () => {
+    window.removeEventListener("popstate", leave);
+    // A route change or Back may already have left this entry.
+    if (history.state?.ohmailOverlay === marker) history.back();
+  };
 }

@@ -70,23 +70,7 @@ export function OhboxGroup({
   const canScreen = Boolean(
     (reader && reader !== NONE && reader.Screening) || (host && host.features.places.screener !== NONE),
   );
-  const [contact, setContact] = useState<{ person: ContactOf; openId: string | undefined } | null>(null);
-  const openId = model.selected?.id;
-  const showScreening = useStableCallback((letter: EngineMessage, anchor: HTMLElement) =>
-    setContact({
-      person: {
-        messageId: letter.id,
-        slot: `${letter.id} from`,
-        name: beside.words.name(letter),
-        displayName: letter.from.name,
-        onSender: true,
-        direct: true,
-        address: letter.from.address,
-        anchor,
-      },
-      openId,
-    }),
-  );
+  const { visibleContact, showScreening, setContact } = useRowContact(model, beside, canScreen, displayOnly);
   const [menu, setMenu] = useState<{
     row: OhboxRow;
     at: { x: number; y: number };
@@ -100,7 +84,6 @@ export function OhboxGroup({
   const routes = useHeldRowRoutes("ohbox");
   const windowOf = useMessageWindowOf();
   const look = useMemo(() => ({ squaresBelow, mailboxChip }), [squaresBelow, mailboxChip]);
-  if (displayOnly && contact !== null) setContact(null);
   if (displayOnly && menu !== null) setMenu(null);
   const drawn = rows.slice(from, to);
   const hot = rows.some(model.rowUnread);
@@ -135,14 +118,7 @@ export function OhboxGroup({
           ))}
         </Rows>
       ) : null}
-      {!displayOnly &&
-      contact &&
-      canScreen &&
-      contact.openId === openId &&
-      model.picked.size === 0 &&
-      contact.person.anchor.isConnected ? (
-        <Contact person={contact.person} onClose={() => setContact(null)} />
-      ) : null}
+      {visibleContact ? <Contact person={visibleContact} onClose={() => setContact(null)} /> : null}
       {!displayOnly && menu?.anchor.isConnected ? (
         <OhboxRowMenu
           model={model}
@@ -161,4 +137,48 @@ export function OhboxGroup({
       ) : null}
     </>
   );
+}
+
+function useRowContact(model: OhboxListModel, beside: OhboxBeside, canScreen: boolean, displayOnly: boolean) {
+  const [contact, setContact] = useState<{ person: ContactOf; openId: string | undefined } | null>(null);
+  const frame = useContext(FrameContext)?.api;
+  const host = frame?.host;
+  const openId = model.selected?.id;
+  const visibleContact =
+    !displayOnly &&
+    contact &&
+    canScreen &&
+    contact.openId === openId &&
+    model.picked.size === 0 &&
+    contact.person.anchor.isConnected
+      ? contact.person
+      : null;
+  const phone = frame?.plan.device === "phone";
+  useLayoutEffect(() => {
+    if (!visibleContact || !phone || !host) return;
+    const dismiss = () => {
+      setContact(null);
+      return true;
+    };
+    const back = host.signals.back;
+    if (back !== NONE) return back.subscribe(dismiss);
+    return host.device.address.openOverlay?.(dismiss);
+  }, [visibleContact, phone, host]);
+  const showScreening = useStableCallback((letter: EngineMessage, anchor: HTMLElement) =>
+    setContact({
+      person: {
+        messageId: letter.id,
+        slot: `${letter.id} from`,
+        name: beside.words.name(letter),
+        displayName: letter.from.name,
+        onSender: true,
+        direct: true,
+        address: letter.from.address,
+        anchor,
+      },
+      openId,
+    }),
+  );
+  if (displayOnly && contact !== null) setContact(null);
+  return { visibleContact, showScreening, setContact };
 }

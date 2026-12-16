@@ -357,11 +357,11 @@ for (const { width, height, zoom, face, modes } of [
 it.each([
   [
     "en",
-    "This is the message you left unfinished. Close it to keep the draft, then choose Write to start a new message. Discard deletes this draft.",
+    "You left this message open. Close it to keep the draft, then choose Write to start a new message. Discard deletes the draft.",
   ],
   [
     "de",
-    "Das ist die Nachricht, die du nicht fertig geschrieben hast. Schließe sie, um den Entwurf zu behalten. Wähle dann Schreiben für eine neue Nachricht. Mit Verwerfen löschst du diesen Entwurf.",
+    "Diese Nachricht war noch offen. Schließe sie, um den Entwurf zu behalten. Wähle dann Schreiben für eine neue Nachricht. Mit Verwerfen löschst du den Entwurf.",
   ],
 ] as const)(
   "explains how to keep a restored draft in %s",
