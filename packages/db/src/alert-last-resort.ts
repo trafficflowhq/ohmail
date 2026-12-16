@@ -3,7 +3,7 @@ import {
   type AlertDriver, type AlertSink, type DeliveryStreak, type ResolutionNotice,
   type SinkDegradation, type SinkEscalation, type SinkOutcome,
 } from "./alerts.js";
-import { mailCooldownMs } from "./alert-mail-policy.js";
+import { mailCooldownMs, productionMailDelayMs } from "./alert-mail-policy.js";
 import { isAlertDatabaseUnreadable } from "./alert-db-fault.js";
 
 /**
@@ -87,10 +87,13 @@ export async function lastResortFailed(
     state.episodeSince ??= ctx.now.toISOString();
     if (state.streak < (state.completedPass ? LAST_RESORT_ENTRY_AFTER : 1)) return null;
     if (state.busy) return null;
-    if (state.pagedAt !== null && now - state.pagedAt < LAST_RESORT_REPAGE_MS) return null;
+    const pushDue = state.pagedAt === null || now - state.pagedAt >= LAST_RESORT_REPAGE_MS;
+    const delay = productionMailDelayMs(ctx.environment);
+    if (!delay && !pushDue) return null;
     const alert = dbUnreadableAlert(ctx.driver);
-    const mailDue = state.mailedAt === null || now - state.mailedAt >= mailCooldownMs(alert.kind);
-    const arms = usableOf(ctx.sinks).filter((s) => s.channel !== "mail" || mailDue);
+    const mailDue = now - Date.parse(state.episodeSince) >= delay &&
+      (state.mailedAt === null || now - state.mailedAt >= mailCooldownMs(alert.kind));
+    const arms = usableOf(ctx.sinks).filter((s) => s.channel === "mail" ? mailDue : pushDue);
     if (arms.length === 0) return null;
     state.busy = true;
     try {
@@ -101,7 +104,7 @@ export async function lastResortFailed(
       );
       let next: LastResortReport["state"] = "refused";
       if (report.delivered.length > 0) {
-        state.pagedAt = now;
+        if (pushDue) state.pagedAt = now;
         if (arms.some((s) => s.channel === "mail" && report.delivered.includes(s.name))) state.mailedAt = now;
         state.episodePages += 1;
         next = state.episodePages === 1 ? "paged" : "reminded";

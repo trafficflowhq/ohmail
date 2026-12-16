@@ -37,6 +37,7 @@ export abstract class EngineLifecycle extends EngineTrash {
   // ── lifecycle ────────────────────────────────────────────────────────────
 
   private localReadFinished = false;
+  private adoptionWaitingForLock = false;
   private deliveryReceipts: { stamp: number; rows: { id: string; receipt: DraftDeliveryReceipt }[] } | null = null;
 
   /** The first local read has published its rows or reported a storage failure. */
@@ -628,6 +629,12 @@ export abstract class EngineLifecycle extends EngineTrash {
     void this.locks.request(name, { mode: "exclusive" }, () => {
       if (this.disposed) return Promise.resolve();
       this.ownerName = name;
+      // The first drive can finish before the browser grants this lock. Revisit the
+      // skipped rows through the usual ownership check and replay, even without a poll.
+      if (this.adoptionWaitingForLock) {
+        this.adoptionWaitingForLock = false;
+        void this.syncFresh().catch(() => { /* the next scheduled drive retries */ });
+      }
       // Held until the tab goes, or until this engine is disposed inside a live page.
       return new Promise<void>((release) => { this.releaseOwnerLock = release; });
     }).catch(() => { this.ownerName = null; });
@@ -769,7 +776,12 @@ export abstract class EngineLifecycle extends EngineTrash {
    */
   protected async adoptOrphanedOutbox(): Promise<void> {
     const me = this.ownerName;
-    if (me === null || !this.outboxLoadable() || typeof this.store.adoptOrphanedOutbox !== "function") return;
+    if (!this.outboxLoadable() || typeof this.store.adoptOrphanedOutbox !== "function") return;
+    if (me === null) {
+      this.adoptionWaitingForLock = this.ownershipOn() && this.store.entries<unknown>(OUTBOX_TYPE)
+        .some(({ entity }) => isPersistedOutboxEntry(entity) && typeof entity.owner === "string");
+      return;
+    }
     const live = await this.liveOutboxOwners();
     if (live === null) return;
     const mine = new Set<string>([...this.overlays.keys(), ...this.queue.map((q) => q.id), ...this.inFlight.keys()]);

@@ -179,3 +179,10 @@ export function storedRankOf(signature: string | null): number {
   const m = /^peak\|(\d+)$/.exec(signature ?? "");
   return m ? Number(m[1]) : 0;
 }
+
+/** Both production drivers use the same delay. Reject invalid or unbounded overrides. */
+export function productionMailDelayMs(environment: string | undefined): number {
+  if (environment !== "production") return 0;
+  const minutes = Number(process.env.TF_ALERT_CONFIRM_MINUTES);
+  return (Number.isInteger(minutes) && minutes >= 1 && minutes <= 60 ? minutes : 10) * 60_000;
+}

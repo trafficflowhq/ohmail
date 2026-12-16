@@ -41,6 +41,16 @@
   </picture>
 </p>
 
+## Where should ohmail run?
+
+| ohmail Cloud | Your own server | Desktop app |
+| --- | --- | --- |
+| Managed · paid | Self-hosted · free | Self-hosted · free |
+| Hosted on ohmail.app | Docker Compose and HTTPS | Mac, Windows or Linux · optional 24/7 server |
+| AI included | Bring your own AI | Bring your own AI |
+| Web, desktop and phone | Web, desktop and phone | With Devices on and Desktop awake, use a browser on your tailnet or pair your phone. |
+| [Start free trial](https://ohmail.app) | [Self-host guide](docs/self-host/README.md) | [Download Desktop](https://github.com/trafficflowhq/ohmail/releases/latest) |
+
 ## What it does
 
 <table>

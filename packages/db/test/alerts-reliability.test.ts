@@ -783,6 +783,22 @@ describe("imap_admission_refused — a mailbox nothing can get a connection to",
 });
 
 describe("schema_behind — host-local, and the key says which host", () => {
+  it("confirms production schema skew before mailing, even without the alert table", async () => {
+    const db = await makeTestDb();
+    await db.execute(sql`alter table api_faults drop column arm`);
+    const mail = { ...spySink("mail"), channel: "mail" as const };
+    const deliveryStreak = newDeliveryStreak();
+    const run = (minutes: number) => runAlertPass(db, {
+      environment: "production", driver: "api", sinks: [mail], deliveryStreak,
+      now: new Date(NOW.getTime() + minutes * 60_000),
+    });
+    await run(0);
+    expect(mail.seen).toHaveLength(0);
+    await run(10);
+    await run(11);
+    expect(mail.seen).toHaveLength(1);
+  });
+
   it("A PASS THAT REPORTS THE SCHEMA IS BEHIND STILL RECORDS THAT IT RAN", async () => {
     // Otherwise the arm is reported DEAD by the other one, with the wrong remedy. This branch
     // skips the database writes because it cannot perform them — but `alert_driver_dark` reads
