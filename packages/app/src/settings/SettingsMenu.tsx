@@ -69,15 +69,16 @@ export function SettingsMenu({ menu, current, phone, leading, calendarFirst, too
             <GroupHeading hot={attention && panes.some((pane) => pane.id === "notifications")}>
               {heading}
             </GroupHeading>
-            <Rows group label={heading}>
+            <Rows label={heading}>
               {panes.map((pane) => (
-                <PaneRow
-                  key={pane.id}
-                  pane={pane}
-                  name={name(pane)}
-                  open={pane.id === current}
-                  onOpen={() => go(pane.id)}
-                />
+                <div key={pane.id} role="listitem">
+                  <PaneRow
+                    pane={pane}
+                    name={name(pane)}
+                    open={pane.id === current}
+                    onOpen={() => go(pane.id)}
+                  />
+                </div>
               ))}
             </Rows>
           </section>

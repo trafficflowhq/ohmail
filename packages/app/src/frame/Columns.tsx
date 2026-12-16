@@ -58,7 +58,13 @@ export function Columns({
   }, [over, plan.device]);
   const columns = (
     <>
-      <section ref={listColumn} className="fr-list" aria-label={labels.list} inert={over || undefined}>
+      <section
+        ref={listColumn}
+        className="fr-list"
+        tabIndex={-1}
+        aria-label={labels.list}
+        inert={over || undefined}
+      >
         <Sheet kind="list" focused={listKeys} bare={plan.device === "phone"}>
           {list}
         </Sheet>
@@ -98,6 +104,11 @@ export function Columns({
       data-wide={wide !== null ? "" : undefined}
       data-norail={rail ? undefined : ""}
     >
+      {rail && labels.skip && !passive && !over && wide === null ? (
+        <button type="button" className="fr-skip" onClick={() => listColumn.current?.focus()}>
+          {labels.skip}
+        </button>
+      ) : null}
       {rail}
       {rail ? handle("rail") : null}
       <main className="fr-main">

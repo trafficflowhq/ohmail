@@ -45,6 +45,7 @@ function JunkHead({ item, rescue }: { item: ScreenerJunkItem; rescue: readonly P
     <div>
       <Sentence level={2}>
         {t.rich("place.goes", {
+          count: 1,
           who: address,
           place,
           slot: () =>

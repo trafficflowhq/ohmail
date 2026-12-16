@@ -1348,7 +1348,7 @@
       "reviewAi": "KI: unsicher",
       "decides": "{name} entscheidet",
       "decidesUnknown": "Wer dieses Postfach organisiert, entscheidet",
-      "goes": "{who} landet in <slot>{place}</slot>",
+      "goes": "{who} {count, plural, one {landet} other {landen}} in <slot>{place}</slot>",
       "goesLabel": "Geht an",
       "heldLabel": "{count} zurückgehalten",
       "messageCount": "{count} Nachrichten",
@@ -6366,6 +6366,7 @@
       "counted": "{place} {count}"
     },
     "columns": {
+      "skip": "Zur Liste springen.",
       "railWidth": "Breite der Seitenleiste",
       "listWidth": "Breite der Liste"
     },
