@@ -24,11 +24,16 @@ import { TextProvider } from "../../src/text/index.js";
 import { fakeMail, WORDS } from "../reader/support/mail.js";
 import { fakeHost } from "../support/fake-host.js";
 import { fakeAddress, type FakeAddress } from "../support/fake-window.js";
+import writeDe from "../../messages/write.de.json" with { type: "json" };
+import writeEn from "../../messages/write.en.json" with { type: "json" };
+import frameDe from "../../messages/frame.de.json" with { type: "json" };
+import settingsDe from "../../messages/settings.de.json" with { type: "json" };
+import mailboxDe from "../../messages/mailboxes.de.json" with { type: "json" };
 import frameEn from "../../messages/frame.en.json" with { type: "json" };
 import settingsEn from "../../messages/settings.en.json" with { type: "json" };
 import mailboxEn from "../../messages/mailboxes.en.json" with { type: "json" };
 
-const MESSAGES = { ...WORDS.en, ...frameEn, ...settingsEn, ...mailboxEn } as never;
+const MESSAGES = { ...WORDS.en, ...frameEn, ...writeEn, ...settingsEn, ...mailboxEn } as never;
 
 const stub = (id: PlaceEntry["id"], says: string): PlaceEntry => ({
   id,
@@ -79,6 +84,7 @@ function ringOf() {
 }
 
 function mount(o: {
+  locale?: "en" | "de";
   mailboxes: HostReads["mailboxes"];
   places?: Partial<FramePlaces>;
   ring?: ReturnType<typeof ringOf>;
@@ -106,8 +112,12 @@ function mount(o: {
     wires: { consent: consentOf(CONSENT) },
     address,
   });
+  const messages =
+    o.locale === "de"
+      ? ({ ...WORDS.de, ...frameDe, ...writeDe, ...settingsDe, ...mailboxDe } as never)
+      : MESSAGES;
   render(
-    <TextProvider locale="en" messages={MESSAGES} timeZone="UTC">
+    <TextProvider locale={o.locale ?? "en"} messages={messages} timeZone="UTC">
       <SearchIndexProgress.Provider value={o.readIndex ?? null}>
         <EngineContext.Provider
           value={{ engine, sync: o.sync ?? SYNC_SETTLED, demo: false, serverDemo: false }}
@@ -381,6 +391,51 @@ describe("sync activity", () => {
     lastCycleAt: null,
   });
 
+  it.each([
+    ["en", "Pull new mail", "Sync activity", "A mailbox could not sync."],
+    ["de", "Neue Mails abrufen", "Synchronisierung", "Ein Postfach konnte nicht synchronisiert werden."],
+  ] as const)(
+    "describes the closed sync control until recovery in %s",
+    async (locale, name, title, description) => {
+      let row = active("Work");
+      let wake: () => void;
+      mount({
+        locale,
+        ring: ringOf(),
+        mailboxes: async () => [row],
+        answers: (host) => ({
+          ...host,
+          signals: {
+            ...host.signals,
+            wake: {
+              subscribe(woke) {
+                wake = () => woke("foreground");
+                return () => {};
+              },
+            },
+          },
+        }),
+      });
+      await answered();
+      const button = screen.getByRole("button", { name });
+      const healthy = () => {
+        expect(button.title).toBe(title);
+        expect(button.hasAttribute("aria-describedby")).toBe(false);
+      };
+      healthy();
+      row = active("Work", { status: "error", errorCode: "auth" });
+      act(() => wake());
+      await answered();
+      expect(button.querySelector(".oh-sync-problem")).toBeTruthy();
+      expect(screen.queryByRole("button", { name, description })).toBeTruthy();
+      expect(button.title).toContain(description);
+      row = active("Work");
+      act(() => wake());
+      await answered();
+      healthy();
+    },
+  );
+
   it("lists only active mailboxes and shows the desktop index once", async () => {
     const due = 38;
     show(
@@ -428,7 +483,10 @@ describe("sync activity", () => {
       if (pause === "stopped") rows.push(active("Work", { status: "error", errorCode: "auth" }));
       show(rows, undefined, pause);
       await answered();
-      expect(trigger().textContent).toBe("Pull new mail");
+      expect(rail().getByRole("button", { name: "Pull new mail" })).toBe(trigger());
+      expect(trigger().textContent).toBe(
+        "Pull new mail" + (pause === "stopped" ? frameEn.sync.syncIssue : ""),
+      );
       expect(trigger().hasAttribute("data-pull-active")).toBe(false);
       expect(trigger().querySelector(".oh-sync-meter")).toBeNull();
       fireEvent.click(trigger());

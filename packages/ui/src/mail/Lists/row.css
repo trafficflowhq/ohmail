@@ -17,6 +17,7 @@
     --oh-row-end: var(--s3);
     --oh-row-in: 0 var(--oh-row-end) 0 var(--s1);
     --oh-row-verb-h: 26px;
+    --oh-row-quick-h: 26px;
     --oh-row-verb-ring: inset 0 0 0 1px var(--btn-ring), var(--lift);
     --oh-row-layer: 1;
     --oh-row-layer-up: 2;
@@ -855,7 +856,6 @@
   /* Quick controls sit below the sender, over the trailing end of the subject. */
   .oh-row-quick {
     --oh-row-quick-in: calc(var(--s5) + var(--s3));
-    --oh-row-quick-h: 26px;
 
     position: absolute;
     right: 0;
@@ -894,10 +894,10 @@
 
   .oh-row-verb[data-place-verb] {
     border-radius: var(--r-pill);
-    height: 26px;
+    height: var(--oh-row-quick-h);
     justify-content: center;
-    width: 26px;
-    min-width: 26px;
+    width: var(--oh-row-quick-h);
+    min-width: var(--oh-row-quick-h);
     padding: 0;
   }
 
@@ -1406,8 +1406,7 @@
   }
 
   :root[data-face="mono"][data-touch="1"] .oh-row-verb[data-own] {
-    bottom: 10px;
-    height: 22px;
+    bottom: 8px;
   }
 
   /* The open row in oh: its circles stand on the sheet's white, the dot in the row's own tone. */
@@ -1487,8 +1486,42 @@
     color: inherit;
   }
 
-  /* Quick verbs over line one (Action's Done and Not action): never over what line two asks. */
-  .oh-row-quick[data-head] {
+  /* In News and Receipts the sender opens a contact. Give each visible filing button
+     its own width and a gap, leaving the subject at full width. */
+  :root[data-touch="0"] .oh-row-slot[data-stream] {
+    > .oh-row-quick > .oh-row-quick-fade {
+      display: none;
+    }
+
+    &:is(
+        :hover,
+        [data-cursor],
+        :has(> .oh-row:focus-visible, > .oh-row > .oh-row-open:focus-visible, > .oh-row-quick:focus-within)
+      )
+      > .oh-row
+      > .oh-row-first {
+      --oh-row-filing-room: calc(var(--oh-row-places, 0) * (var(--oh-row-quick-h) + var(--s1)));
+
+      margin-inline-end: var(--oh-row-filing-room);
+    }
+  }
+
+  /* Keep the clickable time clear at the end of the sender line. */
+  .oh-row-quick[data-time]::after {
+    content: attr(data-time);
+    visibility: hidden;
+    white-space: nowrap;
+    font-size: var(--t-meta);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .oh-row-slot:has(> .oh-row-quick[data-time]) .oh-row-when[data-press] {
+    position: relative;
+    z-index: var(--oh-row-layer-up);
+  }
+
+  /* Quick verbs over line one leave the subject free to open the letter. */
+  .oh-row-quick[data-head]:not(:has(> [data-place-verb])) {
     gap: var(--s2);
   }
 
@@ -1502,6 +1535,8 @@
     .oh-row-slot:has(> .oh-row > .oh-row-when):has(> .oh-row-quick[data-head])
     > .oh-row-quick {
     grid-row: sender;
+    top: auto;
+    bottom: 0;
   }
 }
 

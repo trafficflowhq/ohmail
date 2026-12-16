@@ -32,6 +32,22 @@ afterAll(async () => {
 
 type Fault = { message: string; clippedBy?: number };
 
+// The frame slides the whole column into view. Font readiness alone can leave a
+// translated button outside the viewport, even when it fits its final track.
+async function settleReader(page: import("@playwright/test").Page) {
+  await page.locator(".fr-frame[data-size]").first().waitFor({ state: "attached" });
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const motion = document.getAnimations().filter((animation) => {
+      const timing = animation.effect?.getComputedTiming();
+      return animation.playState === "running" && timing && Number.isFinite(timing.endTime);
+    });
+    await Promise.allSettled(motion.map((animation) => animation.finished));
+    await document.fonts.ready;
+  });
+}
+
 async function faultsOf(row: Row, lang: "de" | "en"): Promise<Fault[]> {
   const page = await browser!.newPage({
     viewport: { width: Math.round(row.png.w / row.png.scale), height: Math.round(row.png.h / row.png.scale) },
@@ -41,12 +57,7 @@ async function faultsOf(row: Row, lang: "de" | "en"): Promise<Fault[]> {
       route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
     );
     await page.goto(`${ORIGIN}/?${row.key}&lang=${lang}`);
-    // Compare the same loaded face in both languages, after the header has measured its controls.
-    await page.locator("#root > *").first().waitFor({ state: "attached" });
-    await page.evaluate(async () => {
-      await document.fonts.ready;
-      await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
-    });
+    await settleReader(page);
     return await page.evaluate(() => {
       const faults: Fault[] = [];
       const column = document.querySelector("[data-read-column]");
@@ -163,7 +174,7 @@ it.each([
       const row = head.locator(".oh-messagehead-to");
       const disclosures = row.locator("button[data-details]");
       await disclosures.first().waitFor();
-      await page.evaluate(() => document.fonts.ready);
+      await settleReader(page);
       const overflow = await row.evaluate((el) => {
         const track = el.getBoundingClientRect();
         return [...el.querySelectorAll("button[data-details]")].map((button) => {

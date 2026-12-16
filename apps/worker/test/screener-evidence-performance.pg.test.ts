@@ -1,21 +1,93 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PostgresJsSession } from "drizzle-orm/postgres-js";
+import { vi, afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { accounts, accountSettings, mailboxes, type Tx } from "@trafficflow/db";
-import { makeDb, closeDb } from "@trafficflow/db/cloud";
-import { runMigrations } from "@trafficflow/db/admin";
-import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
+import { makeOwnedDb, type OwnedDb } from "@trafficflow/db/cloud";
+import { MIGRATED_DB_SETUP_BUDGET_MS, MIGRATED_DB_TEARDOWN_BUDGET_MS, realPgAvailable, throwawayDb } from "@trafficflow/db/testing";
 import { readScreeningEvidence } from "@trafficflow/core/adapters/drizzle-repo";
 import { screenerAutoSuggestPass } from "@ohmail/organizer/screener-auto-suggest";
 import { fakeSpendPort } from "../../../packages/organizer/test/_spendport.js";
 
+type Plan = {
+  "Shared Hit Blocks": number;
+  "Shared Read Blocks": number;
+  "Index Name"?: string;
+  Plans?: Plan[];
+};
+
+function usesRecipientIndex(plan: Plan): boolean {
+  return plan["Index Name"] === "messages_recipient_keys_column_idx" || !!plan.Plans?.some(usesRecipientIndex);
+}
+
+// A warm page took under sixteen milliseconds on the reference machine. On a busy
+// host the same plans can take twice that just waiting to run. Count the actual
+// page visits (hits as well as misses) and compilation on the worker's sessions.
+// Replaying the Sent probe on another connection would lose its local JIT setting.
+async function checkPageWork(read: () => Promise<unknown>) {
+  const session = PostgresJsSession.prototype;
+  const prepare = session.prepareQuery;
+  const blocks: number[] = [];
+  const probes: number[] = [];
+  const observe = vi.spyOn(session, "prepareQuery").mockImplementation(function (this: typeof session, ...args) {
+    const statement = prepare.apply(this, args);
+    const [query] = args;
+    if (!/^(select|with)\b/i.test(query.sql.trim())) return statement;
+    const run = statement.execute.bind(statement);
+    statement.execute = async (values) => {
+      const rows = await this.query("explain (analyze, buffers, timing off, format json) " + query.sql, query.params);
+      const [report] = rows[0]![0] as [{ Plan: Plan; JIT?: unknown }];
+      expect(report.JIT).toBeUndefined();
+      const plan = report.Plan;
+      const visits = plan["Shared Hit Blocks"] + plan["Shared Read Blocks"];
+      blocks.push(visits);
+      if (usesRecipientIndex(plan)) {
+        const settings = await this.query("show jit", []);
+        expect(settings[0]![0]).toBe("off");
+        probes.push(visits);
+      }
+      return run(values);
+    };
+    return statement;
+  });
+  try {
+    await read();
+  } finally {
+    observe.mockRestore();
+  }
+  // About eight thousand visits for the two thousand recent copies, three
+  // thousand for the held letters and under five hundred for the remaining reads.
+  console.info("evidence page visits", blocks.join(", "));
+  expect(blocks).toHaveLength(8);
+  expect(blocks.reduce((sum, visits) => sum + visits, 0)).toBeLessThanOrEqual(12_000);
+  // One batch of twenty-five indexed misses. A scan of the bulk load's pending
+  // pages for each address alone took more than four hundred visits.
+  expect(probes).toHaveLength(1);
+  expect(probes[0]).toBeLessThanOrEqual(200);
+}
+
 describe.skipIf(!(await realPgAvailable()))("Screener evidence for a large account", () => {
-  let pool: ReturnType<typeof makeDb>;
+  // Earlier bulk loads deepen the indexes even when their accounts differ.
+  // Start from the migrated schema every time, including on a reused server.
+  const fixture = throwawayDb("screener_evidence");
+  let pool: OwnedDb;
   let db: Tx;
-  beforeAll(async () => { await runMigrations(PG_TEST_URL); pool = makeDb(PG_TEST_URL); db = pool as unknown as Tx; });
-  afterAll(async () => { if (pool) await closeDb(); });
+  beforeAll(async () => {
+    await fixture.createFromTemplate();
+    pool = makeOwnedDb(fixture.url);
+    db = pool.db as unknown as Tx;
+  }, MIGRATED_DB_SETUP_BUDGET_MS);
+  afterAll(async () => {
+    try {
+      await pool?.close();
+    } finally {
+      await fixture.drop();
+    }
+  }, MIGRATED_DB_TEARDOWN_BUDGET_MS);
 
   it("reads a page over 300,000 incoming and 30,000 Sent letters", async () => {
+    const [database] = await db.execute(sql`select current_database() as name`);
+    expect(database?.name).toBe(fixture.name);
     const accountId = randomUUID();
     await db.insert(accounts).values({ id: accountId, name: "large" });
     const [box] = await db.insert(mailboxes).values({ accountId, provider: "imap", address: "me@big.example" }).returning();
@@ -52,6 +124,9 @@ describe.skipIf(!(await realPgAvailable()))("Screener evidence for a large accou
         insert into message_instances (account_id, mailbox_id, message_id, folder, uidvalidity, uid, is_primary)
         select account_id, mailbox_id, id, 'Sent', 2, row_number() over (), true from ins`);
     });
+    // Finish indexing the bulk load before timing the warm read. Otherwise each
+    // recipient probe scans the same pending pages until autovacuum catches up.
+    await db.execute(sql`select gin_clean_pending_list('messages_recipient_keys_column_idx')`);
     await db.execute(sql`analyze messages; analyze folder_state; analyze message_bodies; analyze routing_decisions; analyze message_instances`);
     const result = await db.execute(sql`select id from messages where account_id = ${accountId} and dedup_key like 'held:%'`);
     const ids = Array.from(result as unknown as { id: string }[], row => row.id);
@@ -63,9 +138,9 @@ describe.skipIf(!(await realPgAvailable()))("Screener evidence for a large accou
       times.push(performance.now() - start);
       expect(evidence.size).toBe(50);
     }
-    // The original indexed read takes four to eight milliseconds. Use a warm run to exclude startup.
+    // Keep the ten end-to-end samples for comparison with the sixteen millisecond reference.
     console.info("evidence times in ms", times.map(t => t.toFixed(2)).join(", "));
-    expect.soft(Math.min(...times), JSON.stringify(times)).toBeLessThanOrEqual(16);
+    await checkPageWork(() => readScreeningEvidence(db, accountId, ids, { includeWriting: true }));
     const gate = fakeSpendPort(); gate.exclusive();
     const classifier = { async classify() { return { destination: "ohmail/Quarantine" as const, confidence: 0.97, spam: true, rationale: "x", topic: "promotion" as const }; } };
     const res = await screenerAutoSuggestPass(db, { accountId, classifier, credits: gate });

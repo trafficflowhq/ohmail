@@ -79,7 +79,7 @@ export function SyncActivity({
         loading={loading}
         busy={canLoad && pull.pulling}
         syncing={moving}
-        issue={issue}
+        issue={issue ? t("syncIssue") : undefined}
         percent={percent}
         open={open}
         toggle={toggle}

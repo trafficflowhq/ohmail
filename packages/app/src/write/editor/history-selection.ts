@@ -1,8 +1,16 @@
-import { Extension } from "@tiptap/react";
+import { Extension, type Editor } from "@tiptap/react";
 import { Fragment, Slice, type Node } from "@tiptap/pm/model";
 import { Plugin, Selection, TextSelection, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { historyIn } from "./quoted-history.js";
+
+export function focusAuthoredEnd(editor: Editor) {
+  // Tiptap's focus command posts another focus to the next frame. By then the
+  // person may already have moved to the recipients. Focus the mounted view once.
+  editor.view.dom.focus({ preventScroll: true });
+  const history = historyIn(editor.state.doc);
+  editor.commands.setTextSelection(history ? Math.max(1, history.pos - 1) : editor.state.doc.content.size);
+}
 
 function authoredSelection(state: EditorState): Selection | null {
   const history = historyIn(state.doc);

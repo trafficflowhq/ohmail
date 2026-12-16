@@ -598,6 +598,12 @@ describe("worker dependency boundary", () => {
       // The impersonation filing is listed and put back through the same doors, and its claim that no
       // one-click request is sent is the unsubscribe drain's own. The import boundary still holds.
       "screener-impersonation.test.ts",
+      // Putting back a letter the act filed by a rule Ohmail taught is the person's press,
+      // `withScreenerRuleRelease` over `MessageService` and `RulesService.update`: the claim is that
+      // the press hands the rule to the person (`materializeRule` reads it no longer as Ohmail's), so a
+      // hand-written rules UPDATE would test a copy. The passes themselves run on the db package's
+      // own binding. The import boundary still holds: no `apps/worker/src` file imports services.
+      "screener-recheck.pg.test.ts",
       // Reply admission runs through the screener and the same move and rule-removal services as the app.
       "screener-thread-replies.imap.pg.test.ts",
       "seed-release.test.ts",

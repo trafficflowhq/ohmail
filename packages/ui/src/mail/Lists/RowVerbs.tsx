@@ -12,13 +12,24 @@ export function RowVerbs({
   quickAtHead,
   places,
   own,
+  when,
+  whenExpanded,
+  onWhen,
   travel,
-}: Pick<RowProps, "quick" | "quicks" | "quickAtHead" | "places" | "own"> & { travel?: CSSProperties }) {
+}: Pick<
+  RowProps,
+  "quick" | "quicks" | "quickAtHead" | "places" | "own" | "when" | "whenExpanded" | "onWhen"
+> & { travel?: CSSProperties }) {
   const verbs = [...(quick ? [quick] : []), ...(quicks ?? [])];
+  const overSender = !own && Boolean(places?.length || onWhen);
   return (
     <>
       {verbs.length || places?.length ? (
-        <span className="oh-row-quick" data-head={quickAtHead ? "" : undefined}>
+        <span
+          className="oh-row-quick"
+          data-head={quickAtHead || overSender ? "" : undefined}
+          data-time={overSender && onWhen && !whenExpanded ? when : undefined}
+        >
           <span className="oh-row-quick-fade" aria-hidden="true" />
           {places?.map((verb) => (
             <button
