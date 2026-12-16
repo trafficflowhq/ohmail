@@ -155,6 +155,7 @@ async function streamRead(viewport: number, theme: "light" | "dark", panels: num
         list: box(document.querySelector('[aria-label="News"]')),
         squares: [...(marks?.querySelectorAll("[data-square]") ?? [])].map((node) => box(node)!),
         ringBox: box(marks?.querySelector(".oh-readsquares-ring") ?? null),
+        navigation: box(marks?.querySelector('[role="group"]') ?? null),
         panels: [...pane.querySelectorAll(phoneReader ? "[data-conv-id] article" : ".rd-stream-letters article")]
           .map((node) => box(node)!),
         overflow: scroller.scrollWidth - scroller.clientWidth,
@@ -202,8 +203,18 @@ describe("a letter answered in its reading stream", () => {
           expect(one.panels[0]!.right, "the single letter ends at the folded card's edge").toBeCloseTo(rest.resting.right, 1);
           // The studio's Mono seam: 18px on either side of the 16px mark ring.
           expect(two.ringBox!.right - two.ringBox!.left, "the mark ring width").toBeCloseTo(16, 1);
-          expect(two.ring! - two.list!.right - 2, "list ring → mark ring").toBeCloseTo(18, 1);
-          expect(two.panels[0]!.left - 2 - two.ringBox!.right, "mark ring → paper ring").toBeCloseTo(18, 1);
+          if (viewport === 1024) {
+            const paper = two.panels[0]!;
+            const controls = two.navigation!;
+            expect(controls.right - controls.left).toBeGreaterThan(0);
+            expect(controls.left - paper.left, "centred above the letters").toBeCloseTo(paper.right - controls.right, 1);
+            expect(paper.top - controls.bottom, "navigation to paper").toBeCloseTo(8, 1);
+            expect(paper.left - two.list!.right, "the list and paper share the standard gap").toBeCloseTo(12, 1);
+            expect([paper.left, paper.right]).toEqual([rest.resting.left, rest.resting.right]);
+          } else {
+            expect(two.ring! - two.list!.right - 2, "list ring → mark ring").toBeCloseTo(18, 1);
+            expect(two.panels[0]!.left - 2 - two.ringBox!.right, "mark ring → paper ring").toBeCloseTo(18, 1);
+          }
         }
       }, 60_000);
 

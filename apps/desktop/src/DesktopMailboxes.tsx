@@ -2396,53 +2396,21 @@ export function DesktopMailboxes(
         />
       ) : null}
 
-      {/* ── HOW MUCH OF THE ACCOUNT IS ON THIS COMPUTER — a fact, not an alarm. This was a
-          warning triangle at the foot of the RAIL, removed 2026-08-30 (`deviceHoldings` in
-          the shared shell carries the argument): a windowed copy in front of working
-          reach-past doors is correct behaviour, and alarming about it trains people to
-          ignore real alarms. Stated here, where somebody asking "what is on this machine"
-          stands, with no icon (`set-note-inline`, not `SettingNote`). THE CLAIM IS PINNED: it
-          promises behaviour: `cloud-read.ts` does NOT answer `GET /messages` from the mirror
-          and `cloud-engine.ts` falls a body read through — served locally, this sentence must
-          go. `deviceHoldings` is the SHARED derivation, so this pane cannot disagree with the
-          strip; `null` renders nothing at all, the resting case. */}
+      {/* Only promise on-demand loading for a live mirror with comparable counts. */}
       {(() => {
-        /* TWO GATES IN FRONT OF THE ARITHMETIC, both cases where the pair is comparable and
-           the SENTENCE is false at the moment it would be said: `cloud` — the claim promises
-           the rest loads FROM THE ACCOUNT, which only the hosted door can do; a standalone
-           engine reports no hosted counts, so the arithmetic would withhold anyway, and this
-           gate makes the DOOR the thing that decides rather than the shape of the data.
-           `holdingsSpeak` — the mirror has actually been read and the loop is not frozen; a
-           cold launch would otherwise announce "holds 0 of your M messages" about a machine
-           whose store already holds them, and a stopped session cannot keep the promise. */
         const held = cloud && holdingsSpeak(mailState, freshness)
           ? deviceHoldings(facts, mirrored)
           : null;
-        /* THE SENTENCE NAMES WHERE THE REST COMES FROM, and on this door that is not "your
-           account" — it is the other computer. The promise is the same and it is still true: the
-           reach-past doors are served by whatever is on the far side, which here is a host. */
-        return held === null ? null : (
-          <p className="oh-text">
-            {paired
-              ? t("desktopHoldsCountHost", { count: held.count, total: held.total, host: host! })
-              : t("desktopHoldsCount", { count: held.count, total: held.total })}
-          </p>
+        return (
+          <SettingNote>
+            {held === null
+              ? t("desktopCopyIsACopy")
+              : paired
+                ? t("desktopHoldsCountHost", { count: held.count, total: held.total, host: host! })
+                : t("desktopHoldsCount", { count: held.count, total: held.total })}
+          </SettingNote>
         );
       })()}
-
-      {/* ── "RUN SETUP AGAIN" IS ON THE ROWS NOW, AND THIS IS WHERE IT WAS ────────────────
-          One row at the foot of the pane, gated on `firstRunDoorFor` and `facts.length > 0`,
-          navigating to `#/first-run/again`. Both gates were right and the PLACE stopped being:
-          the flow writes a consent stamp and a screening window for one named mailbox, and a
-          control at the foot of a list of three names none of them — it would have re-run setup
-          for whichever row happened to be first. It is a row control now, carrying
-          `?mailbox=<id>`. */}
-      <SettingNote>
-        {/* WHERE THE MAIL ACTUALLY IS, said on the screen that lists it. The claim is the
-            product's own and is true on both doors: the master copy is the mailbox on the server,
-            and what is on this machine is a copy that can be deleted without losing anything. */}
-        {t("desktopCopyIsACopy")}
-      </SettingNote>
     </SettingsSheet>
     </>
   );

@@ -94,7 +94,7 @@ export function useConversationColumn(
   const replyTarget = useReplyLandingTarget(reply);
   const outgoing = useHasOutgoingReply(messages.map((message) => message.id));
   const run = useReplyRunState();
-  const sentJoined = useSentInView(openId, messages, replyVerbs !== null, outgoing, columnEl);
+  const sent = useSentInView(openId, messages, replyVerbs !== null, outgoing, columnEl);
   const walk = useThreadWalk({
     scroller: scroller.current,
     messages: ordered,
@@ -112,8 +112,8 @@ export function useConversationColumn(
     heights: entry.heights,
     scale: phone && entry.returning?.square ? arrivalScale : undefined,
     resume: saved,
-    standsDown: () =>
-      composeLanding || outgoing || ordered.some((message) => message.id === replyTarget) || sentJoined(),
+    holdsEnd: () => composeLanding || outgoing || ordered.some((m) => m.id === replyTarget) || sent.moving(),
+    standsDown: sent.claims,
   });
   const active = ordered[walk.here];
   useKeepReaderEntry(entry, scroller.current, active?.id);

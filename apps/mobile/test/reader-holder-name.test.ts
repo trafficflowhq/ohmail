@@ -13,13 +13,13 @@ it.each([
     locale: "en",
     name: "ohmail on a phone",
     label: "Organized by ohmail on a phone",
-    note: "ohmail on a phone organizes this mailbox, and it organizes only while ohmail is open on it. This iPad reads it; it moves nothing and screens nothing.",
+    note: "ohmail on a phone organizes mail only while ohmail is open there.",
   },
   {
     locale: "de",
     name: "ohmail auf diesem Handy",
     label: "Organisiert von ohmail auf diesem Handy",
-    note: "ohmail auf diesem Handy organisiert dieses Postfach, und es organisiert nur, solange ohmail darauf offen ist. Dieses iPad liest es; es verschiebt nichts und sortiert nichts aus.",
+    note: "ohmail auf diesem Handy sortiert Mails nur, solange ohmail dort offen ist.",
   },
 ] as const)(
   "preserves the iPhone holder's stored name on an iPad in $locale",
@@ -33,8 +33,8 @@ it.each([
 );
 
 it.each([
-  ["en", "Another mobile device organizes this mailbox.", "This iPad reads it"],
-  ["de", "Ein anderes Mobilgerät organisiert dieses Postfach.", "Dieses iPad liest es"],
+  ["en", "another mobile device organizes it", "This iPad reads mail"],
+  ["de", "ein anderes Mobilgerät sie sortiert", "Dieses iPad liest Mails"],
 ] as const)("describes an unnamed mobile holder on an iPad in %s", (locale, holder, reader) => {
   setActiveLocale(locale);
   setPadDevice(true);
@@ -51,25 +51,25 @@ it.each([
     locale: "en",
     said: "startHeldConsented",
     name: englishHolder,
-    warning: `${englishHolder} organizes this mailbox. This iPad reads it, and your agreement is kept: once ${englishHolder} lets go, this iPad offers the mailbox and one press takes it.`,
+    warning: `${englishHolder} organizes mail now · Tap to take over on this iPad after release.`,
   },
   {
     locale: "en",
     said: "startHeldReturns",
     name: englishHolder,
-    warning: `${englishHolder} organizes this mailbox. This iPad reads it, and takes it back by itself once ${englishHolder} lets go, while ohmail is open on it.`,
+    warning: `${englishHolder} organizes mail now · This iPad takes over once free if ohmail is open.`,
   },
   {
     locale: "de",
     said: "startHeldConsented",
     name: germanHolder,
-    warning: `${germanHolder} organisiert dieses Postfach. Dieses iPad liest es, und deine Zustimmung bleibt gespeichert: Sobald ${germanHolder} es freigibt, bietet dieses iPad das Postfach an, und ein Tippen übernimmt es.`,
+    warning: `Sobald ${germanHolder} das Postfach freigibt, tippe zum Sortieren auf diesem iPad.`,
   },
   {
     locale: "de",
     said: "startHeldReturns",
     name: germanHolder,
-    warning: `${germanHolder} organisiert dieses Postfach. Dieses iPad liest es und übernimmt es von selbst wieder, sobald ${germanHolder} es freigibt, solange ohmail darauf offen ist.`,
+    warning: `Bei offener App übernimmt dieses iPad, sobald ${germanHolder} aufhört.`,
   },
 ] as const)(
   "preserves the holder's name in the $said warning in $locale",
