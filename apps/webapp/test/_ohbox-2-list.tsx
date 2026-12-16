@@ -68,7 +68,6 @@ function inputOf(over: Partial<OhboxListInput>): OhboxListInput {
     columnHidden: () => false,
     afterVerb: () => DEFAULT_AFTER_VERB,
     rowSelector: "[data-id]",
-    avatarSelector: null,
     anchors: { pickTag: () => null, row: () => null },
     readColRef: { current: null },
     senderName: (m) => m.from.name ?? m.from.address,

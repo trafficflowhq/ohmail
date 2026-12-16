@@ -550,7 +550,7 @@
     "askAgain": "Noch einmal fragen",
     "scopeShared": "{domain} ist ein geteilter Anbieter. Entscheide hier pro Adresse.",
     "action": "Einordnen",
-    "openFor": "{sender} einordnen",
+    "rowMenuHint": "Einordnen im Menü",
     "aria": "{sender} einordnen",
     "placeScreener": "den Screener",
     "placeHistory": "Historie",

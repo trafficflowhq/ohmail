@@ -1140,7 +1140,7 @@ describe("a row in its slot, painted by its own marks", () => {
 
 describe("the open row's pressable time", () => {
   it.each(["light", "dark"] as const)(
-    "keeps the open row's ink under the pointer, as its address does, in paper %s",
+    "keeps the open row's ink on the time under the pointer in paper %s",
     async (scheme) => {
       const at = (q: string) =>
         drawn(
@@ -1153,7 +1153,6 @@ describe("the open row's pressable time", () => {
               when="08:47"
               whenTitle="Mon 9 Nov 08:47"
               onWhen={() => {}}
-              onContact={() => {}}
               open
             />
           </div>,
@@ -1164,14 +1163,11 @@ describe("the open row's pressable time", () => {
             return {
               ink: getComputedStyle(probe).color,
               time: getComputedStyle(document.querySelector(".oh-row-when")!).color,
-              address: getComputedStyle(document.querySelector(".oh-row-address")!).color,
             };
           },
           { entry: "mail", scheme, hover: q },
         );
       const onTime = await at(".oh-row-when");
-      const onAddress = await at(".oh-row-address-words");
-      expect(onAddress.address).toBe(onAddress.ink);
       expect(onTime.time).toBe(onTime.ink);
     },
     60_000,
@@ -1478,48 +1474,6 @@ describe("a mail row's address", () => {
     expect(sizes.seen, "the address is not seen at all").toBeGreaterThanOrEqual(sizes.six - 1);
     expect(seen.cut, "the address is whole: no ellipsis was drawn").toBe(true);
   }, 60_000);
-
-  /* The address is the way to the sender's card; the blank rest of the line is the row's, and opens the letter. */
-  it.each([
-    [380, "phone"],
-    [900, "desktop"],
-  ] as const)(
-    "leaves the blank end of line one to the row, not to the sender's card (%i wide)",
-    async (width, device) => {
-      const hit = await drawn(
-        <div style={{ width }}>
-          <Rows>
-            <Row
-              who="Raffaele Carmine"
-              address="rc@kn.example"
-              addressAction={() => undefined}
-              people={[{ name: "Raffaele Carmine", address: "rc@kn.example" }]}
-              subject="Exchange admin"
-              when="Mon 21:15"
-            />
-          </Rows>
-        </div>,
-        () => {
-          const words = document.createRange();
-          words.selectNodeContents(document.querySelector(".oh-row-address-words")!);
-          const text = words.getBoundingClientRect();
-          const time = document.querySelector(".oh-row-when")!.getBoundingClientRect();
-          const x = (text.right + time.left) / 2;
-          const y = text.top + text.height / 2;
-          const at = document.elementFromPoint(x, y);
-          return {
-            blank: time.left - text.right,
-            onAddress: Boolean(at?.closest(".oh-row-address")),
-            onRow: Boolean(at?.closest(".oh-row")),
-          };
-        },
-        { entry: "mail", device },
-      );
-      expect(hit.blank, "no blank room on the line to try").toBeGreaterThan(16);
-      expect(hit).toMatchObject({ onAddress: false, onRow: true });
-    },
-    60_000,
-  );
 });
 
 describe("text not kept here, first in a letter", () => {
@@ -1961,7 +1915,7 @@ describe("a row's verbs, beside its option", () => {
       });
       const measure = () => {
         const row = document.querySelector(".oh-row")!;
-        const sender = row.querySelector(".oh-row-first")!.getBoundingClientRect();
+        const sender = row.querySelector(".oh-row-identity")!.getBoundingClientRect();
         const subject = row.querySelector(".oh-row-subject")!.getBoundingClientRect();
         const quick = document.querySelector(".oh-row-quick")!;
         quick.getAnimations().forEach((animation) => animation.finish());
@@ -1984,7 +1938,7 @@ describe("a row's verbs, beside its option", () => {
           backdrop: getComputedStyle(quick).backgroundImage,
           fade: fade && {
             start: fade.getBoundingClientRect().left,
-            top: fade.getBoundingClientRect().top,
+            bottom: fade.getBoundingClientRect().bottom,
             radius: getComputedStyle(fade).borderBottomRightRadius,
             paint: getComputedStyle(fade).backgroundImage,
             mask: getComputedStyle(fade).maskImage,
@@ -2005,9 +1959,9 @@ describe("a row's verbs, beside its option", () => {
       expect(active.fade?.paint).toContain(active.rowPaint);
       expect(active.fade?.mask).toContain("linear-gradient");
       expect(active.fade?.radius).toBe(active.rowRadius);
-      expect(active.fade?.top, "fade clears the sender line").toBeGreaterThanOrEqual(
-        active.sender.bottom - 0.5,
-      );
+      expect(active.fade!.bottom, "fade clears the subject").toBeLessThanOrEqual(active.subject.top + 0.5);
+      expect(active.sender.width).toBeGreaterThan(0);
+      expect(active.controls[0].left, "controls clear the sender").toBeGreaterThan(active.sender.right);
       expect(active.controls[0].left - active.fade!.start).toBeGreaterThanOrEqual(24);
       expect(active.controls[0].width).toBe(26);
       expect(active.controls[0].height).toBe(26);
@@ -2015,11 +1969,12 @@ describe("a row's verbs, beside its option", () => {
       expect(active.firstHit).toBe(true);
       expect(active.besideRow).toBe(true);
       expect(active.gapRow).toBe(true);
-      const subjectMiddle = (active.subject.top + active.subject.bottom) / 2;
-      expect(active.controls[0].top, "control starts by the subject midpoint").toBeLessThanOrEqual(
-        subjectMiddle,
-      );
-      expect(active.controls[0].bottom).toBeGreaterThanOrEqual(subjectMiddle);
+      const senderMiddle = (active.sender.top + active.sender.bottom) / 2;
+      for (const control of active.controls) {
+        expect(control.top).toBeLessThanOrEqual(senderMiddle);
+        expect(control.bottom).toBeGreaterThanOrEqual(senderMiddle);
+        expect(control.bottom).toBeLessThanOrEqual(active.subject.top + 0.5);
+      }
       expect(active.sender).toEqual(rest.sender);
       expect(active.subject).toEqual(rest.subject);
       expect(active.controls).toEqual(rest.controls);

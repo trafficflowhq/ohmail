@@ -11,7 +11,8 @@ import {
   placeOfFolder,
   readerZone,
 } from "@ohmail/app-logic/reader";
-import { sharedFileService, senderCheckFact, senderCheckSentence } from "@ohmail/app-logic/screener";
+import { sharedFileService, senderCheckFact } from "@ohmail/app-logic/screener";
+import { headSenderCheck } from "./head-sender-check.js";
 import { forwardedToNames, recipientRows, type RecipientRows } from "@ohmail/app-logic/text/format";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { useMailboxName, useMailboxWord, useOwnAddresses } from "../frame/room.js";
@@ -79,12 +80,13 @@ export function useLetterHeadPresentation(props: LetterHeadProps) {
     recipientName,
     lines,
   } = useLetterHead(props);
-  const service = sharedFileService(message);
+  // A folded phone card is a list item. Its row owns the sender text and context menu.
+  const listSender = preview && Boolean(props.selection);
   const hasMenu = !preview || props.markUnread !== undefined;
   const head: Omit<MessageHeadProps, "stamp"> = {
     preview: preview,
     state: props.sendControls,
-    staticMetadata: props.pending ? true : undefined,
+    staticMetadata: props.pending || listSender ? true : undefined,
     selection: props.selection,
     sender: {
       name: nameOf(message.from),
@@ -93,15 +95,11 @@ export function useLetterHeadPresentation(props: LetterHeadProps) {
       printed: props.pending || mine(message.from.address) ? t("head.youSender") : undefined,
       expanded: card === `${message.id} from`,
       controls: senderCard,
-      onPress: props.pending ? undefined : person(message.from, `${message.id} from`),
+      onPress: props.pending || listSender ? undefined : person(message.from, `${message.id} from`),
     },
     audience: forwardTo === null ? undefined : tm("forwardedTo", { name: forwardTo }),
     unread: unread,
-    senderCheck: identity
-      ? senderCheckSentence(screener, identity)
-      : service
-        ? screener("shareWarning", { service })
-        : undefined,
+    senderCheck: headSenderCheck(screener, identity, sharedFileService(message)),
     amount: streamCard || (preview && (place !== "receipts" || message.subject)) ? undefined : message.amount,
     delivery: delivery ? (
       <DeliveryLabel title={tm("deliveredToTitle", { label: delivery })}>
@@ -126,7 +124,10 @@ export function useLetterHeadPresentation(props: LetterHeadProps) {
           disabled: props.pending,
           expanded: menu !== null,
           onPress: (anchor) => setMenu({ anchor }),
-          onContext: props.pending ? undefined : (anchor, returnFocus) => setMenu({ anchor, returnFocus }),
+          onContext:
+            props.pending || listSender
+              ? undefined
+              : (anchor, returnFocus) => setMenu({ anchor, returnFocus }),
         }
       : undefined,
     to: groups,

@@ -5,7 +5,7 @@ import { Icon, type IconName } from "../../icons/Icon.js";
 import "./row.css";
 import { SelectionCircle, SelectionMark, type CircleSelection } from "./SelectionCircle.js";
 import { OwnRoom, RowVerbs } from "./RowVerbs.js";
-import { RowFirst, type RowNameAction } from "./row-first.js";
+import { RowFirst } from "./row-first.js";
 import { RowSecond } from "./row-second.js";
 import { RowPlaceFace, type RowPlace } from "./row-place.js";
 import { useKeysFollowStop } from "./row-stop.js";
@@ -56,7 +56,7 @@ export interface RowProps {
   hold?: RowHoldProps;
   /** Line one: who the row speaks for, as the app names them ("Giulia, Ben", "To Nadja Lehner"). */
   who: string;
-  /** The address after the name. With a pointer it is the handle of the contact card. */
+  /** The address after the name. */
   address?: string;
   /** The sender identity chip between the name and address. */
   senderCheck?: { label: string; title: string };
@@ -157,14 +157,11 @@ export interface RowProps {
   onOpen?: () => void;
   onKeyboardOpen?: () => void;
   onDoubleOpen?: () => void;
-  onContact?: (anchor: HTMLElement) => void;
-  contactHref?: string;
   /** Toggle the row's avatar, or extend the selection when Shift is pressed. */
   selection?: CircleSelection;
-  nameAction?: RowNameAction;
-  nameActions?: readonly (RowNameAction & { id: string; text: string })[];
-  addressAction?: (anchor: HTMLButtonElement) => void;
-  /** A right click, the menu key or the other key that opens the context menu: the row's menu, where the pointer is. */
+  /** Describes an action in this row's context menu. */
+  menuHint?: string;
+  /** The pointer or keyboard opens the row's context menu. */
   onMenu?: (at: { x: number; y: number }, row: HTMLDivElement) => void;
   /** The list names the primary button and supplies its selection and position. */
   listing?: RowListing;
@@ -197,7 +194,8 @@ export function Row(props: RowProps) {
   const slotted = Boolean(props.swipe || offersVerbs(props) || own || place || circle);
   /* WebKitGTK does not expose aria-description; a description a hidden node carries, it does. */
   const saidId = useId();
-  const said = listing?.spoken ? saidId : undefined;
+  const description = [listing?.spoken, props.menuHint].filter(Boolean).join(" · ");
+  const said = description ? saidId : undefined;
   /* A row whose ticks were taken takes no press. */
   const press = props.swipe?.tray?.open ? props.swipe.tray.close : tick?.settled ? undefined : onOpen;
   /* A section of Settings is named by its section alone; what line two says is its description. */
@@ -205,12 +203,7 @@ export function Row(props: RowProps) {
   const hasSecond = !section || subject !== "" || Boolean(preview) || Boolean(place) || Boolean(props.ask);
   const secondId = useId();
 
-  const { menu, key, contact, openKeyMenu } = rowEvents(props, press);
-  const separate = Boolean(
-    listing || props.nameAction || props.nameActions?.length || props.addressAction || contact,
-  );
-  const nameFromLines = separate && !listing && !section;
-  // Keep the roving tab stop independent of the contact controls on the first line.
+  const { menu, key, openKeyMenu } = rowEvents(props, press);
   const pressed = selection?.active ? (listing?.selected ?? picked) : !listing && picked ? true : undefined;
   const current = selection?.active ? undefined : listing?.selected;
   const click =
@@ -225,8 +218,7 @@ export function Row(props: RowProps) {
     role: tick ? "checkbox" : "button",
     tabIndex: listing?.stop === false ? -1 : 0,
     "aria-label": section ? props.who : listing?.name,
-    "aria-labelledby": nameFromLines ? `${saidId} ${secondId}` : undefined,
-    "aria-description": listing?.spoken || undefined,
+    "aria-description": description || undefined,
     "aria-checked": tick ? tick.on : undefined,
     "aria-pressed": tick ? undefined : pressed,
     "aria-disabled": tick?.settled ? true : undefined,
@@ -244,7 +236,7 @@ export function Row(props: RowProps) {
   const row = (
     <div
       className="oh-row"
-      {...(separate ? undefined : primary)}
+      {...(listing ? undefined : primary)}
       {...(slotted ? undefined : item)}
       data-listing={listing ? "" : undefined}
       data-id={mark?.id}
@@ -273,14 +265,14 @@ export function Row(props: RowProps) {
       {...props.hold}
       onContextMenu={slotted ? undefined : menu}
     >
-      {separate ? <div className="oh-row-open" {...primary} /> : null}
+      {listing ? <div className="oh-row-open" {...primary} /> : null}
       <RowFace {...props} />
-      <RowFirst {...props} contact={contact} lineId={nameFromLines ? saidId : undefined} />
+      <RowFirst {...props} />
       {props.senderLayout && place && !place.byName ? <RowPlaceFace place={place} room /> : null}
-      {hasSecond ? <RowSecond {...props} id={section || nameFromLines ? secondId : undefined} /> : null}
+      {hasSecond ? <RowSecond {...props} id={section ? secondId : undefined} /> : null}
       {own ? <OwnRoom own={own} /> : null}
       {tick ? <RowTickMark tick={tick} /> : null}
-      {said ? <span id={said} hidden aria-label={listing?.spoken} /> : null}
+      {said ? <span id={said} hidden aria-label={description} /> : null}
     </div>
   );
   /* A row with verbs, or one that can be swiped, lies in a slot of its own. The verbs stand beside it,
