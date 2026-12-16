@@ -78,7 +78,7 @@ fn the_linux_engine_collects_before_its_heap_grows_far_past_live_objects() {
     command.arg("ohmail-engine.mjs");
     let args: Vec<_> = command.get_args().collect();
     if cfg!(target_os = "linux") {
-        assert_eq!(args, ["--heap-growing-percent=15", "ohmail-engine.mjs"]);
+        assert_eq!(args, ["--heap-growing-percent=15", "--max-semi-space-size=4", "ohmail-engine.mjs"]);
     } else {
         assert_eq!(args, ["ohmail-engine.mjs"]);
     }
