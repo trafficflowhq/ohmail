@@ -313,6 +313,7 @@ export function FrameParts({
           labels={{
             list: t("landmark.list"),
             reading: t("landmark.reading"),
+            skip: t("columns.skip"),
             railWidth: t("columns.railWidth"),
             listWidth: t("columns.listWidth"),
           }}

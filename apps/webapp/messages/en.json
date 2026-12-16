@@ -1348,7 +1348,7 @@
       "reviewAi": "AI: not sure",
       "decides": "{name} decides",
       "decidesUnknown": "Whoever organizes this mailbox decides",
-      "goes": "{who} goes to <slot>{place}</slot>",
+      "goes": "{who} {count, plural, one {goes} other {go}} to <slot>{place}</slot>",
       "goesLabel": "Goes to",
       "heldLabel": "{count} held",
       "messageCount": "{count} messages",
@@ -6366,6 +6366,7 @@
       "counted": "{place} {count}"
     },
     "columns": {
+      "skip": "Skip to the list.",
       "railWidth": "Sidebar width",
       "listWidth": "List width"
     },

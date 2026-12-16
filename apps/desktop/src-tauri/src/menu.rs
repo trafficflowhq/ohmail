@@ -266,6 +266,7 @@ pub fn attach<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
             }
             // The config window exists from here and is still hidden: the launch window paints
             // and shows it (`launch_window.rs`), after the frame above is settled.
+            let _ = crate::main_window::restore(app);
             crate::launch_window::prepare(app);
             Ok(())
         })
