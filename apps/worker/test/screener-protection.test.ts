@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { ClassifierPort } from "@trafficflow/core";
 import {
-  accounts, accountSettings, folderState, mailboxes, mailboxFolders, messageInstances, messageBodies, threads, rules, messages, routingDecisions, readScreenerAdvice, type Tx,
+  accounts, accountSettings, bindDb, folderState, mailboxes, mailboxFolders, messageInstances, messageBodies, threads, rules, messages, routingDecisions, readScreenerAdvice, type Tx,
 } from "@trafficflow/db";
 import { makeDb, closeDb } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
@@ -11,7 +11,6 @@ import { PG_TEST_URL, realPgAvailable, makeTestDb } from "@trafficflow/db/testin
 import { screenerAutoSuggestPass } from "@ohmail/organizer/screener-auto-suggest";
 import { SHARED_PROVIDER_DOMAINS } from "@trafficflow/core/rule-order";
 import { screenerAutoActPass, screenerActConsentFrom } from "@ohmail/organizer/screener-auto-act";
-import { dbFor } from "@trafficflow/services/mail";
 import { fakeSpendPort } from "../../../packages/organizer/test/_spendport.js";
 
 const SCREENER = "ohmail/Screener";
@@ -87,7 +86,7 @@ describe.skipIf(!sqlite && !(await realPgAvailable()))("Screener automatic filin
     const gate = fakeSpendPort();
     gate.exclusive();
     await screenerAutoSuggestPass(db, { accountId: w.accountId, classifier: classify(l), credits: gate });
-    await screenerAutoActPass(dbFor(pool, w.accountId) as unknown as Tx, { accountId: w.accountId, consent: screenerActConsentFrom(w.accountId) });
+    await screenerAutoActPass(bindDb(pool, { account: w.accountId }) as unknown as Tx, { accountId: w.accountId, consent: screenerActConsentFrom(w.accountId) });
     const [fs] = await db.select().from(folderState).where(eq(folderState.messageId, id));
     const [rd] = await db.select().from(routingDecisions).where(eq(routingDecisions.messageId, id));
     const advice = rd ? readScreenerAdvice(rd.senderReason) : undefined;
@@ -225,7 +224,7 @@ describe.skipIf(!sqlite && !(await realPgAvailable()))("Screener automatic filin
       if (withSent) await sentTo(w, sender, { mid: "sent-l@myfirm.example" });
       const newer = await letter(w, { ...plain(sender, "Re: Hello", "Danke für Ihre Antwort."), headers: { "in-reply-to": ["<sent-l@myfirm.example>"] } }, { date: new Date(Date.UTC(2026, 11, 12)) });
       const r1 = await screenerAutoSuggestPass(db, { accountId: w.accountId, classifier, credits: gate });
-      await screenerAutoActPass(dbFor(pool, w.accountId) as unknown as Tx, { accountId: w.accountId, consent: screenerActConsentFrom(w.accountId) });
+      await screenerAutoActPass(bindDb(pool, { account: w.accountId }) as unknown as Tx, { accountId: w.accountId, consent: screenerActConsentFrom(w.accountId) });
       const f = async (id: string) => (await db.select().from(folderState).where(eq(folderState.messageId, id)))[0]!.desiredFolder;
       const rule = (await db.select().from(rules).where(eq(rules.accountId, w.accountId))).length;
       const debits = gate.spends.filter((c) => c.outcome.verdict === "ok").length;

@@ -43,7 +43,13 @@ const caller = new NoticeCaller(
     ...platform,
     post(...args) {
       if (args[0].kind === "cal_invitation") tab.dataset.posts = String(Number(tab.dataset.posts ?? 0) + 1);
-      return platform.post(...args);
+      const taken = platform.post(...args);
+      if (args[0].kind === "cal_invitation") {
+        void Promise.resolve(taken).then((shown) => {
+          tab.dataset.shown = String(shown);
+        });
+      }
+      return taken;
     },
   },
   noticeReadsOf(

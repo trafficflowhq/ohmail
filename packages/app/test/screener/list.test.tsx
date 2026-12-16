@@ -99,7 +99,7 @@ describe("the queue", () => {
   it("shows the empty queue without an explanation of how screening works", () => {
     mountPlace(modelOf(asked, { waiting: [], waitingCount: 0 }));
     expect(screen.getByRole("region", { name: "Messages" }).textContent).toContain("No one’s waiting");
-    expect(reading().textContent).toContain("No one’s waiting");
+    expect(reading().textContent).toBe("");
     expect(within(reading()).queryByRole("button", { name: "Ohbox" })).toBeNull();
     expect(screen.queryByText(/First-time senders appear here/)).toBeNull();
   });
@@ -705,7 +705,8 @@ describe("the parts beside the queue", () => {
     expect(messages()).toContain("Loading your mail");
     world.view.unmount();
     mountPlace(modelOf(asked));
-    expect(screen.getByRole("region", { name: "Reading" }).textContent).toContain("No one’s waiting");
+    expect(messages()).toContain("No one’s waiting");
+    expect(reading().textContent).toBe("");
   });
 
   it("speaks German", () => {

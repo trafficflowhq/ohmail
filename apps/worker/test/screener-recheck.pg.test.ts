@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { createLogger, type ClassifierPort, type ClassifierInput, type Logger } from "@trafficflow/core";
 import {
-  accounts, accountSettings, folderState, mailboxes, messageInstances, messageBodies, threads, rules, messages, routingDecisions, readScreenerAdvice, type Tx,
+  accounts, accountSettings, bindDb, folderState, mailboxes, messageInstances, messageBodies, threads, rules, messages, routingDecisions, readScreenerAdvice, type Tx,
 } from "@trafficflow/db";
 import { makeDb, closeDb } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
@@ -11,7 +11,7 @@ import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import { screenerAutoSuggestPass } from "@ohmail/organizer/screener-auto-suggest";
 import { SHARED_PROVIDER_DOMAINS } from "@trafficflow/core/rule-order";
 import { screenerAutoActPass, screenerActConsentFrom } from "@ohmail/organizer/screener-auto-act";
-import { dbFor, materializeRule, MessageService, RulesService, withScreenerRuleRelease, type ServiceContext } from "@trafficflow/services/mail";
+import { materializeRule, MessageService, RulesService, withScreenerRuleRelease, type ServiceContext } from "@trafficflow/services/mail";
 import { fakeSpendPort } from "../../../packages/organizer/test/_spendport.js";
 
 const SCREENER = "ohmail/Screener";
@@ -131,7 +131,7 @@ describe.skipIf(!(await realPgAvailable()))("the worker keeps a paid screening a
       const advice = rows.find(row => row.messageId === id);
       expect(readScreenerAdvice(advice!.senderReason)).toMatchObject({ senderReason: "spam_hold", snapshot: { modelSpam: true } });
     }
-    const bound = dbFor(pool, accountId);
+    const bound = bindDb(pool, { account: accountId });
     const acted = await screenerAutoActPass(bound as unknown as Tx, { accountId, consent: screenerActConsentFrom(accountId) });
     expect(acted).toMatchObject({ ran: automatic, failed: 0 });
     const folder = async (id: string) => (await db.select().from(folderState).where(eq(folderState.messageId, id)))[0]!.desiredFolder;
@@ -163,7 +163,7 @@ describe.skipIf(!(await realPgAvailable()))("the worker keeps a paid screening a
       await held(w, "offers@market.example", AFTER, { subject: "Sale on Saturday", authVerdict: "pass" }),
     ];
     await screenerAutoSuggestPass(db, { accountId, classifier, credits: w.gate });
-    await screenerAutoActPass(dbFor(pool, accountId) as unknown as Tx, { accountId, consent: screenerActConsentFrom(accountId) });
+    await screenerAutoActPass(bindDb(pool, { account: accountId }) as unknown as Tx, { accountId, consent: screenerActConsentFrom(accountId) });
     for (const id of ids) {
       const [state] = await db.select().from(folderState).where(eq(folderState.messageId, id));
       expect(state?.desiredFolder).toBe(spam);
@@ -187,7 +187,7 @@ describe.skipIf(!(await realPgAvailable()))("the worker keeps a paid screening a
     const newer = await add(new Date(Date.UTC(2026, 11, 12)), "Delivery update");
     expect(await suggest()).toMatchObject({ bought: 1, chargedAttempts: 0 });
     expect((await suggestionsOf(w)).map(row => row.messageId)).toEqual([older]);
-    await screenerAutoActPass(dbFor(pool, accountId) as unknown as Tx, { accountId, consent: screenerActConsentFrom(accountId) });
+    await screenerAutoActPass(bindDb(pool, { account: accountId }) as unknown as Tx, { accountId, consent: screenerActConsentFrom(accountId) });
     const folder = async (id: string) => (await db.select().from(folderState).where(eq(folderState.messageId, id)))[0]!.desiredFolder;
     expect(await folder(older)).toBe(spam);
     expect(await folder(newer)).toBe(SCREENER);

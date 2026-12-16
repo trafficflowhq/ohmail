@@ -306,9 +306,11 @@ export function Row(props: RowProps) {
 }
 
 /** Mirror the row's state on its slot so a cursor move can style the slot directly. */
-function slotMarks({ open, cursor, picked, located, swipe, mark, leaving }: RowProps) {
+function slotMarks({ open, cursor, picked, located, swipe, mark, leaving, stream, places }: RowProps) {
   const on = (flag: unknown) => (flag ? "" : undefined);
   return {
+    "data-stream": on(stream),
+    style: stream && places ? ({ "--oh-row-places": places.length } as CSSProperties) : undefined,
     "data-open": on(open),
     "data-cursor": on(cursor),
     "data-picked": on(picked),
