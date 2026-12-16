@@ -285,7 +285,7 @@ function holdTheSend(s: DraftShell): () => void {
 }
 /** The letter from Drafts into the composer, Send pressed, the composer handed off with the send still on the wire. */
 async function sendTheLetter(s: DraftShell): Promise<() => void> {
-  const open = () => within(s.el).queryByRole("option", { name: /Plans for Friday/ });
+  const open = () => (within(s.el).queryByRole("button", { name: /Plans for Friday/ })?.parentElement ?? null);
   await waitFor(() => open() !== null, "the letter in Drafts");
   await press(open(), "open the letter");
   await waitFor(() => (subject() as HTMLInputElement | null)?.value === "Plans for Friday", "the composer on the letter");
@@ -331,7 +331,7 @@ describe("the mail ground's composition over the web's entry, over a walk betwee
 
   it("mounts the press seam, the mail state, the consent row, the partition, the composer and the two doors once, and asks the consent wire once", async () => {
     const s = await mountShell("#/ohbox", [message("m1")], []);
-    await waitFor(() => atTheOhbox() && within(s.el).queryAllByRole("option").length > 0, "the Ohbox on the mail ground, with its letter");
+    await waitFor(() => atTheOhbox() && within(s.el).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).length > 0, "the Ohbox on the mail ground, with its letter");
     await rounds(8);
     expect({ mounts: mounts(), live: live(), asks: seen.asks }, "as the frame mounted").toEqual({
       mounts: ALL_ONCE, live: ALL_ONCE, asks: 1,
@@ -345,7 +345,7 @@ describe("the mail ground's composition over the web's entry, over a walk betwee
     expect(live(), "at the place that writes every part still stands, once").toEqual(ALL_ONCE);
 
     await visit("#/ohbox");
-    await waitFor(() => atTheOhbox() && within(s.el).queryAllByRole("option").length > 0, "the Ohbox again");
+    await waitFor(() => atTheOhbox() && within(s.el).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).length > 0, "the Ohbox again");
     await rounds(8);
     expect({ mounts: mounts(), live: live(), asks: seen.asks }, "after the walk").toEqual({
       mounts: ALL_ONCE, live: ALL_ONCE, asks: 1,
@@ -389,7 +389,7 @@ describe.each([
       fromText: "none",
     };
     const s = await mountShell(HISTORY_ADDRESS, [message("m1")], [], hands ? { draftReplyWire: wire } : {});
-    const row = () => within(s.el).queryByRole("option", { name: /Subject m1$/ });
+    const row = () => (within(s.el).queryByRole("button", { name: /Subject m1$/ })?.parentElement ?? null);
     await waitFor(() => row() !== null, "the letter in History");
     await press(row(), "open the letter");
     const more = () => within(s.el).queryAllByRole("button", { name: en.ohbox.actionMore })
@@ -433,7 +433,7 @@ describe("at the seated Ohbox the app is whole", () => {
     expect(entries, "History stands beside the registered rail").toBeGreaterThan(0);
 
     await visit("#/ohbox");
-    await waitFor(() => atTheOhbox() && within(s.el).queryAllByRole("option").length > 0, "the seated Ohbox");
+    await waitFor(() => atTheOhbox() && within(s.el).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).length > 0, "the seated Ohbox");
     await rounds(8);
     await act(async () => { release(); });
     await waitFor(saysSent, "the report of the send's ending, at the seated Ohbox");

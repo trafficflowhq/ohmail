@@ -127,9 +127,9 @@ async function press(key: string): Promise<void> {
 }
 
 function idsInGroup(label: string): string[] {
-  const box = host!.querySelector(`[role="listbox"][aria-label="${label}"]`);
+  const box = host!.querySelector(`[role=list][aria-label="${label}"]`);
   if (!box) return [];
-  return [...box.querySelectorAll("[role=option][data-id]")].map((r) => (r as HTMLElement).dataset.id!);
+  return [...box.querySelectorAll(".oh-row[data-id]")].map((r) => (r as HTMLElement).dataset.id!);
 }
 
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 400)); });

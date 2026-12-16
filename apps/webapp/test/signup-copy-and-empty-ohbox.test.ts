@@ -53,9 +53,9 @@ describe("an empty Ohbox says it is empty", () => {
     const c = await mountShell([mailbox({ lastSyncAt: null, createdAt: ISO })], { mailboxesNotices: true });
     await tick(0);
 
-    expect(c.querySelectorAll("[role=option][data-id]").length, "the premise: no mail").toBe(0);
+    expect(c.querySelectorAll(".oh-row[data-id]").length, "the premise: no mail").toBe(0);
     expect(headings(c)).toEqual([]);
-    expect(list(c).querySelectorAll("[role=listbox]").length, "an empty listbox to land in").toBe(0);
+    expect(list(c).querySelectorAll("[role=list]").length, "an empty listbox to land in").toBe(0);
     expect(textOf(c)).toContain(NOTHING);
 
     // One empty state, not two: no "Nothing open." beside "Nothing in your Ohbox.".
@@ -75,7 +75,7 @@ describe("an empty Ohbox says it is empty", () => {
     const c = await mountShell([mailbox({ lastSyncAt: ISO })]);
     await tick(0);
 
-    expect(c.querySelectorAll("[role=option][data-id]").length, "the premise: mail arrived").toBe(2);
+    expect(c.querySelectorAll(".oh-row[data-id]").length, "the premise: mail arrived").toBe(2);
     expect(headings(c)).toEqual(["New"]);
     expect(textOf(c)).not.toContain(NOTHING);
   });

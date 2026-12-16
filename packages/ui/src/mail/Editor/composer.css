@@ -297,6 +297,11 @@
     text-underline-offset: var(--oh-composer-word-offset);
   }
 
+  :root[data-touch="1"] .oh-composer-sigline > .oh-composer-word {
+    min-width: var(--h-s);
+    min-height: var(--h-s);
+  }
+
   .oh-composer-word:hover {
     text-decoration-color: currentColor;
   }
@@ -513,6 +518,11 @@
   .oh-composer[data-docked] .oh-composer-text,
   .oh-composer[data-docked] .oh-composer-text :is(.oh-lettertext, .oh-lettertext-plain) {
     min-height: 0;
+  }
+
+  /* A translated draft prompt can take two lines before the first attachment. */
+  :root[data-device="phone"] .oh-composer[data-docked] .oh-composer-text:has(> .oh-composer-placeholder) {
+    min-height: calc(2 * var(--oh-composer-lh));
   }
 
   .oh-composer[data-docked][data-expanded] .oh-composer-scroll {

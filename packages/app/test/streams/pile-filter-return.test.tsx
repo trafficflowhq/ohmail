@@ -34,12 +34,12 @@ it("hides an unmatched Later letter and restores the reader and list position on
   list().scrollTop = 85;
   body().scrollTop = 140;
   filter("clay");
-  expect(screen.queryAllByRole("option")).toHaveLength(1);
+  expect(screen.queryAllByRole("button").filter((button) => button.matches(".oh-row-open"))).toHaveLength(1);
   expect(reader()).not.toContain("Kiln");
   expect(reader()).not.toContain("Clay");
   filter("quartz");
   expect(reader()).toContain("No message is open");
-  expect(screen.queryAllByRole("option")).toHaveLength(0);
+  expect(screen.queryAllByRole("button").filter((button) => button.matches(".oh-row-open"))).toHaveLength(0);
   expect(reader()).not.toContain("Kiln");
   expect(screen.getByText(/quartz/, { selector: ".oh-listline-words" })).toBeTruthy();
   list().scrollTop = 0;

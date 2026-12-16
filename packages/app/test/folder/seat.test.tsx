@@ -82,10 +82,18 @@ const LETTERS = [
   at(13, { id: "d", subject: "Hello", folder: "INBOX" }),
 ];
 
-const rows = (): HTMLElement[] => screen.queryAllByRole("option");
+const rows = (): HTMLElement[] =>
+  screen
+    .queryAllByRole("button")
+    .filter((button) => button.matches(".oh-row-open"))
+    .map((button) => button.parentElement!);
 /** The row the list marks as its cursor's, by the letter it carries. */
 const cursorRow = (): string | null =>
-  screen.queryAllByRole("option", { selected: true }).map((r) => r.dataset.id ?? null)[0] ?? null;
+  screen
+    .queryAllByRole("button", { current: true })
+    .filter((button) => button.matches(".oh-row-open"))
+    .map((button) => button.parentElement!)
+    .map((r) => r.dataset.id ?? null)[0] ?? null;
 /**
  * The folder's rows listed, under the test's own clock (`readerTime`): the account's answer that it uses folders
  * arrives by itself, and no timer of the page is waited for.
@@ -512,10 +520,10 @@ describe("a folder's list, walked by key", () => {
   it("a keyboard that stands on a row goes with the cursor; one that stands elsewhere is left where it is", async () => {
     const { address } = folderAt("#/folder/f1/m/b");
     await waitFor(() => expect(rows().length).toBe(2));
-    rows()[0]!.focus();
+    rows()[0]!.querySelector<HTMLElement>(".oh-row-open")!.focus();
     press("j");
     expect(address.read()).toBe("#/folder/f1/m/a");
-    expect(document.activeElement).toBe(rows()[1]);
+    expect(document.activeElement).toBe(rows()[1]!.querySelector(".oh-row-open"));
     /* The keyboard on the rail: the cursor moves, the keyboard stays. */
     const rail = within(screen.getByRole("navigation", { name: "Places" })).getByRole("button", {
       name: "Archive",

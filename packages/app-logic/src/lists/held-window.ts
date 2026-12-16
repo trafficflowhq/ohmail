@@ -48,7 +48,10 @@ export const ANCHOR_TOLERANCE_PX = 2;
  * while the scroller is still there (`test/screener-latest-anchor.test.tsx` models the growth).
  */
 export function heldAnchorTop(
-  readTop: number, lastTop: number, scrollTop: number, pad = HELD_ANCHOR_PAD_PX,
+  readTop: number,
+  lastTop: number,
+  scrollTop: number,
+  pad = HELD_ANCHOR_PAD_PX,
 ): number {
   return Math.max(0, lastTop - readTop + scrollTop - pad);
 }
@@ -73,7 +76,8 @@ export function heldKeepTop(scrollTop: number, before: number, after: number): n
  * change and every change above it in the same batch.
  */
 export function heldHoldShift(
-  portTop: number, changes: ReadonlyArray<{ bottom: number; delta: number }>,
+  portTop: number,
+  changes: ReadonlyArray<{ bottom: number; delta: number }>,
 ): number {
   let above = 0;
   let shift = 0;
@@ -90,9 +94,17 @@ export function heldHoldShift(
  * column cannot scroll any higher. Before the reader scrolls, the anchor holds the newest letter
  * and nothing older is mounted unless the column has room for it.
  */
-export function heldWantsMore(
-  { sliceTop, port, scrollTop, scrolled }: { sliceTop: number; port: number; scrollTop: number; scrolled: boolean },
-): boolean {
+export function heldWantsMore({
+  sliceTop,
+  port,
+  scrollTop,
+  scrolled,
+}: {
+  sliceTop: number;
+  port: number;
+  scrollTop: number;
+  scrolled: boolean;
+}): boolean {
   if (!(port > 0)) return false;
   return sliceTop >= -port && (scrolled || scrollTop <= ANCHOR_TOLERANCE_PX);
 }
@@ -149,7 +161,9 @@ export function useHeldWindow({
   live.current = { from, resetKey };
   // Committed, not rendered: the bodies arrive in a transition, whose render may yield before it commits.
   const drawn = useRef(ready);
-  useLayoutEffect(() => { drawn.current = ready; }, [ready]);
+  useLayoutEffect(() => {
+    drawn.current = ready;
+  }, [ready]);
   const readRef = useRef(read);
   readRef.current = read;
   const reanchorRef = useRef(reanchor);
@@ -177,7 +191,10 @@ export function useHeldWindow({
   const frame = useRef(0);
   const schedule = useRef(() => {});
   schedule.current = () => {
-    if (typeof requestAnimationFrame !== "function") { sampleRef.current(); return; }
+    if (typeof requestAnimationFrame !== "function") {
+      sampleRef.current();
+      return;
+    }
     if (frame.current) return;
     frame.current = requestAnimationFrame(() => {
       frame.current = 0;
@@ -214,7 +231,10 @@ export function useHeldWindow({
   useEffect(() => {
     if (!cur.busy) return;
     const done = () => setWin((w) => (w.busy ? { ...w, busy: false } : w));
-    if (typeof requestAnimationFrame !== "function") { done(); return; }
+    if (typeof requestAnimationFrame !== "function") {
+      done();
+      return;
+    }
     const f = requestAnimationFrame(done);
     return () => cancelAnimationFrame(f);
   }, [cur.busy]);
@@ -237,8 +257,18 @@ export function useHeldWindow({
       schedule.current();
       const el = readRef.current();
       if (!el) return;
-      if (group.current && entries.some((entry) => entry.target === group.current)
-        && heldAnchored(anchoredAt.current, el.scrollTop)) reanchorRef.current();
+      // While the phone sheet opens it can gain height before its bodies arrive. The browser
+      // clamps the offset to the new end. Keep that anchor only while it is still at the end.
+      if (anchoredAt.current !== null && entries.some((entry) => entry.target === el)) {
+        const end = Math.max(0, el.scrollHeight - el.clientHeight);
+        if (anchoredAt.current > end && heldAnchored(end, el.scrollTop)) anchoredAt.current = el.scrollTop;
+      }
+      if (
+        group.current &&
+        entries.some((entry) => entry.target === group.current) &&
+        heldAnchored(anchoredAt.current, el.scrollTop)
+      )
+        reanchorRef.current();
       if (!(cssRect(el).height > 0)) return;
       const changes: Array<{ bottom: number; delta: number }> = [];
       for (const en of entries) {

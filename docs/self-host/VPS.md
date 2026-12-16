@@ -57,14 +57,16 @@ curl -fsSL https://get.docker.com | sh
 ```
 
 That is Docker's own convenience installer and includes the compose plugin.
-Check it: `docker compose version` should print a version, not an error.
+Check `docker compose version` and use a current release (tested with 2.40.3),
+as the health wait needs `--wait-timeout` from Compose 2.17.0 or later.
 
 ## 4. Get the stack and configure it
 
 ```sh
-git clone https://github.com/trafficflowhq/ohmail
+git clone --branch main https://github.com/trafficflowhq/ohmail
 cd ohmail/deploy/selfhost
 cp .env.example .env
+chmod 600 .env
 ```
 
 Open `.env` in an editor. Five values are required, and a public domain
@@ -182,15 +184,14 @@ Two optional blocks worth deciding now:
 ## 5. Start it
 
 ```sh
-docker compose up -d
+docker compose up -d --wait --wait-timeout 600
 ```
 
 The first start pulls the images, creates the database, and applies the
 schema. Watch it settle with `docker compose ps`. What a good boot looks
 like, within a couple of minutes:
 
-- `web`, `api`, `organizer`, `db`, `rustfs`, `mailpit` — `running (healthy)`
-- `proxy` — `running` (it carries no health check)
+- `web`, `api`, `organizer`, `db`, `rustfs`, `mailpit`, `proxy` — `running (healthy)`
 - `rustfs-init` — gone from `ps`, or `Exited (0)` in `docker compose ps -a`:
   it runs once to create the staging bucket and is supposed to exit.
 
@@ -343,14 +344,35 @@ backup on the same disk dies with the disk.
 
 ## 10. Updates
 
-For the one-time update from 1.x to 2.0, [back up your database](BACKUP.md) before following the update steps below.
-
-The compose file pulls the release it came with, so updating is taking the
-newer file and its images:
+[Back up the database](BACKUP.md) and save your `.env` before each update.
+Read the one-time steps below first if you have an older install. From
+`deploy/selfhost` on the release branch (`main`), with the stack running:
 
 ```sh
-git pull && docker compose pull && docker compose up -d
+git pull --ff-only && bash check-space.sh &&
+  docker compose pull && docker compose up -d --wait --wait-timeout 600
 ```
+
+Keep at least 5 GiB free on each data filesystem. This allows roughly
+3 GiB for image pulls and 2 GiB for database migrations on a shared disk.
+Large databases may need more. At 90% usage on disks up to 64 GiB, the
+check warns but lets you proceed if you have enough free space. Check
+the Docker host too if images live on another disk. To free space,
+run `docker image prune -a` to remove all images no container uses, including
+old release images. Never delete a data volume to make room.
+
+If the check cannot find a single data mount for each service, or you use
+external storage or still run MinIO, check space by hand before skipping
+the check and running the last line on its own.
+
+If the API logs say “OHMAIL_ORIGIN must be a bare origin”, remove any path,
+query or fragment from `OHMAIL_ORIGIN` in `.env` and repeat step 5.
+
+If startup fails or the ten-minute wait ends, check `docker compose ps -a`
+and the logs of the failed service. Fix the cause and repeat the startup
+command from step 5. The API checks migrations on each boot.
+Confirm sign-in and new mail before
+discarding the backup.
 
 To stay on a release, set `OHMAIL_IMAGE_TAG=<released tag>` in `.env`. Not
 `latest`: its three images can skew for a moment while a release publishes.
@@ -760,7 +782,9 @@ storage lives elsewhere:
   refusals name the exact variable to fix.
 - `https://mail.example.com/health` — answers only after the schema is
   verified and the key ring loads, so a 200 here means "migrated, keyed,
-  serving".
+  serving". If Postgres goes away, this check returns 503. Check
+  `docker compose ps -a db api` and restore database access first. The
+  organizer can still show healthy while the API cannot reach the database.
 - `https://mail.example.com/version` — which build this install is running.
   Dialled by its IP address, or by any name other than `OHMAIL_ORIGIN`, the box
   answers this one path and refuses the rest with a 421 naming the origin.

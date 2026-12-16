@@ -75,7 +75,7 @@ const notSentToast = (): boolean => /Not sent/.test(held()?.textContent ?? "");
 const reportWords = (sentence: string): string => sentence.replace(/\.$/, "");
 const toasts = (): string => [...document.querySelectorAll('.fr-report [role="status"]')].map((n) => n.textContent ?? "").join(" | ");
 const row = (el: HTMLElement, id: string): HTMLElement | null =>
-  el.querySelector<HTMLElement>(`section[aria-label="Messages"] [role=option][data-id='${id}']`);
+  el.querySelector<HTMLElement>(`section[aria-label="Messages"] .oh-row[data-id='${id}']`);
 const online = async (): Promise<void> => { await act(async () => { window.dispatchEvent(new Event("online")); }); };
 const rounds = async (n: number): Promise<void> => {
   for (let i = 0; i < n; i++) await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
@@ -107,7 +107,7 @@ const letter: EngineDraft = {
 describe("a send that ends Not sent", () => {
   it("1 — a letter whose composer was left says so, and Open brings the composer back", async () => {
     const s = await mountShell("#/drafts", [message("m1")], [letter]);
-    const draft = () => draftList(s)?.queryByRole("option", { name: /Plans for Friday/ }) ?? null;
+    const draft = () => (draftList(s)?.queryByRole("button", { name: /Plans for Friday/ })?.parentElement ?? null) ?? null;
     await waitFor(() => draft() !== null, "the letter in Drafts");
     await press(draft(), "open the letter");
     await waitFor(() => composeField("Subject")?.value === "Plans for Friday", "the composer");
@@ -202,11 +202,11 @@ const visibility = async (hidden: boolean): Promise<void> => {
   await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
 };
 const draftList = (s: DraftShell) => {
-  const list = within(s.el).queryByRole("listbox", { name: en.drafts.title });
+  const list = within(s.el).queryByRole("list", { name: en.drafts.title });
   return list ? within(list) : null;
 };
 const draftNotes = (s: DraftShell): string[] =>
-  (draftList(s)?.queryAllByRole("option") ?? []).map((row) => {
+  (draftList(s)?.queryAllByRole("button").filter((button) => button.matches(".oh-row-open")) ?? []).map((row) => {
     const said = row.getAttribute("aria-description") ?? "";
     const reply = `${en.drafts.isReply}, `;
     return said.startsWith(reply) ? said.slice(reply.length) : said;
@@ -609,8 +609,8 @@ const answerLater = (id: string) => message(id, {
 
 /** The Reply Run's first step answered with `words` and Done, and what the editor and report say meanwhile. */
 async function runStep(s: DraftShell, words: string): Promise<string[]> {
-  const later = () => within(s.el).queryByRole("listbox", { name: "Later" });
-  await waitFor(() => later() !== null && within(later()!).queryAllByRole("option").length > 0, "the Answer Later pile");
+  const later = () => within(s.el).queryByRole("list", { name: "Later" });
+  await waitFor(() => later() !== null && within(later()!).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).length > 0, "the Answer Later pile");
   await key("f");
   await waitFor(() => replySurface(s.el) !== null, "the Reply Run's reply editor");
   await act(async () => { typeInto(replySurface(s.el)!, words); });

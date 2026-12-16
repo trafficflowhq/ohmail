@@ -35,7 +35,7 @@ function mountQueue(waitingCount: number) {
       role: { mode: "pending", name: "Mac", reason: null, oauthOnly: false },
     }),
   );
-  const list = screen.getByRole("listbox", { name: "Screener" });
+  const list = screen.getByRole("list", { name: "Screener" });
   const scroller = list.closest<HTMLElement>(".sc-scroll")!;
   return { list, scroller, asked };
 }
@@ -53,14 +53,16 @@ it.each([COUNT, 100])("announces the full Screener set when %i senders are waiti
   const pending = COUNT - waitingCount;
   const heard = new Map<string, number>();
   const read = () => {
-    const options = within(list).getAllByRole("option");
+    const options = within(list)
+      .getAllByRole("button")
+      .filter((button) => button.matches(".oh-row-open"));
     expect(options.length).toBeLessThan(COUNT);
     for (const option of options) {
       const name = option.getAttribute("aria-label")!;
       const match = /^(Waiting|Pending) sender (\d+):/.exec(name)!;
       const position = Number(match[2]) + (match[1] === "Pending" ? waitingCount : 0);
-      expect(option.getAttribute("aria-setsize")).toBe(String(COUNT));
-      expect(option.getAttribute("aria-posinset")).toBe(String(position));
+      expect(option.closest("[role=listitem]")!.getAttribute("aria-setsize")).toBe(String(COUNT));
+      expect(option.closest("[role=listitem]")!.getAttribute("aria-posinset")).toBe(String(position));
       heard.set(name, position);
     }
   };
@@ -74,9 +76,9 @@ it.each([COUNT, 100])("announces the full Screener set when %i senders are waiti
   if (pending > 0) {
     await scrollTo(scroller, waitingCount - 4);
     const heading = within(list).getByRole("heading", { name: /^Waiting for / });
-    expect(heading.closest('[role="option"]')).toBeNull();
-    expect(screen.getAllByRole("listbox")).toEqual([list]);
-    fireEvent.click(within(list).getByRole("option", { name: /^Pending sender 1:/ }));
+    expect(heading.closest(".oh-row[data-listing]")).toBeNull();
+    expect(screen.getAllByRole("list")).toEqual([list]);
+    fireEvent.click(within(list).getByRole("button", { name: /^Pending sender 1:/ }));
     const panel = within(screen.getByRole("region", { name: "Reading" })).getByRole("toolbar", {
       name: "Actions",
     });
@@ -89,13 +91,33 @@ it.each([COUNT, 100])("announces the full Screener set when %i senders are waiti
 it("reveals the next sender when the keyboard moves a cursor outside the visible window", async () => {
   const { list, scroller } = mountQueue(COUNT);
   await scrollTo(scroller, 400);
-  expect(within(list).queryByRole("option", { name: /^Waiting sender 1:/ })).toBeNull();
+  expect(within(list).queryByRole("button", { name: /^Waiting sender 1:/ })).toBeNull();
   fireEvent.keyDown(document.body, { key: "j" });
   await waitFor(() => {
     expect(
       within(list)
-        .getByRole("option", { name: /^Waiting sender 2:/ })
-        .getAttribute("aria-selected"),
+        .getByRole("button", { name: /^Waiting sender 2:/ })
+        .getAttribute("aria-current"),
     ).toBe("true");
   });
+});
+
+it("keeps focus on the sender when clicking a Screener subject", () => {
+  const { list } = mountQueue(COUNT);
+  const sender = within(list).getByRole("button", { name: /^Waiting sender 2:/ });
+  fireEvent.click(sender.closest(".oh-row")!.querySelector(".oh-row-subject")!);
+  expect(document.activeElement).toBe(sender);
+});
+
+it("announces an open sender as current without a toggle", () => {
+  const { list } = mountQueue(COUNT);
+  const sender = within(list).getByRole("button", { name: /^Waiting sender 1:/ });
+  expect(sender.getAttribute("aria-current")).toBe("true");
+  expect(sender.hasAttribute("aria-pressed")).toBe(false);
+});
+
+it("names the pending heading group", () => {
+  const { list } = mountQueue(1);
+  const group = within(list).getByRole("group", { name: /^Waiting for / });
+  expect(within(group).getByRole("heading", { name: /^Waiting for / })).toBeTruthy();
 });

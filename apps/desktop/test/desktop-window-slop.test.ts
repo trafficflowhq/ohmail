@@ -134,7 +134,7 @@ const PAIRED_DOOR_KEYS = [
   /* The mark on that tile in 0.19.1 — the door refuses at step one and this is what it says.
      On this list because a key deleted with its last call site must read as a feature gone. */
   "doorHostUnavailable",
-  "hostAskLead", "hostLink", "hostLinkHint",
+  "hostTitle", "hostAskLead", "hostLink", "hostLinkHint",
   "hostCheck", "hostChecking", "hostReached", "hostReachedLanBefore", "hostReachedLanAfter",
   "hostReachedTs", "hostPairLead", "hostPair", "hostPairing",
   // every refusal, window-side and engine-side
@@ -156,7 +156,7 @@ const PAIRED_DOOR_KEYS = [
   "takeoverLabel", "takeoverAction", "takeoverWhy", "takeoverLead", "takeoverRoster",
   "takeoverRest", "takeoverRosterUnknown",
   // the wording that differs on this door
-  "installSwitchWhyHost", "installSignOutWhyHost", "installSignOutConfirmWhyHost",
+  "installSwitchWhyHost", "installSignOutConfirmWhyHost",
   // Settings -> About
   "aboutDoorHostValue", "aboutDoorHostWhy",
 ] as const;

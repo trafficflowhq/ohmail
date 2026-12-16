@@ -131,7 +131,7 @@ afterEach(async () => {
  * THE FRAME'S PROBES: a letter over the list stands in the reading overlay. A letter beside the list stays in the
  * reading region. The keyboard help and palette are the frame's own overlays.
  */
-const OPEN_ROW = 'section[aria-label="Messages"] [role=option][data-open][data-id]';
+const OPEN_ROW = 'section[aria-label="Messages"] .oh-row[data-listing][data-open][data-id]';
 const letterOver = (): Element | null => document.querySelector(".fr-frame[data-letter]");
 const readingOver = (): Element | null => document.querySelector(".fr-reading[data-over]");
 const letterOpen = (): Element | null => document.querySelector('[role="region"][aria-label="Open message"]');
@@ -544,8 +544,8 @@ describe("crossing 700 with a message open — the overlay and the column trade 
       window.location.hash = "#/triage";
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
-    const pile = within(await screen.findByRole("listbox", { name: "Later" }));
-    const rows = pile.getAllByRole("option");
+    const pile = within(await screen.findByRole("list", { name: "Later" }));
+    const rows = pile.getAllByRole("button").filter((button) => button.matches(".oh-row-open"));
     const chosen = rows[1]!;
     expect(chosen, "the pile needs a second letter to distinguish a fallback").toBeDefined();
     const name = chosen.getAttribute("aria-label")!;
@@ -560,7 +560,7 @@ describe("crossing 700 with a message open — the overlay and the column trade 
     expect(window.location.hash).toBe("#/triage");
     expect(letterOpen(), "Escape swapped another letter into the column").toBeNull();
 
-    await act(async () => { pile.getByRole("option", { name }).click(); });
+    await act(async () => { pile.getByRole("button", { name }).click(); });
     await tick();
     expect(letterOpen(), "selecting a row after Escape did not reopen it").not.toBeNull();
     expect(window.location.hash).toBe(before);

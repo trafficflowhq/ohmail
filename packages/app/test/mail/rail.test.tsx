@@ -8,12 +8,16 @@
  * its key while the mail's own `c` is bound, which is where the host hands the place that writes.
  */
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { userEvent } from "../../../testing/src/keyboard.js";
+import { EngineContext } from "@ohmail/app-logic/engine";
+import { SYNC_SETTLED, SYNC_FAILURE_STREAK, type SyncStatus } from "@ohmail/app-logic/session/sync-scheduler";
+import { SearchIndexProgress } from "../../src/frame/sync-activity.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OhmailEngine } from "@ohmail/client-engine";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 import type { FrameHost, FramePlaces, PlaceEntry } from "../../src/frame/contract.js";
 import { Frame } from "../../src/frame/Frame.js";
-import { NONE, type ConsentWire, type HostReads } from "../../src/host/index.js";
+import { NONE, type ConsentWire, type HostReads, type MailboxesWire } from "../../src/host/index.js";
 import { MailGround, mailSettings, NO_PANE_PARTS } from "../../src/mail/index.js";
 import { ListMenu } from "../../src/place-list/ListMenu.js";
 import { TextProvider } from "../../src/text/index.js";
@@ -22,8 +26,9 @@ import { fakeHost } from "../support/fake-host.js";
 import { fakeAddress, type FakeAddress } from "../support/fake-window.js";
 import frameEn from "../../messages/frame.en.json" with { type: "json" };
 import settingsEn from "../../messages/settings.en.json" with { type: "json" };
+import mailboxEn from "../../messages/mailboxes.en.json" with { type: "json" };
 
-const MESSAGES = { ...WORDS.en, ...frameEn, settings: settingsEn.settings } as never;
+const MESSAGES = { ...WORDS.en, ...frameEn, ...settingsEn, ...mailboxEn } as never;
 
 const stub = (id: PlaceEntry["id"], says: string): PlaceEntry => ({
   id,
@@ -77,6 +82,8 @@ function mount(o: {
   mailboxes: HostReads["mailboxes"];
   places?: Partial<FramePlaces>;
   ring?: ReturnType<typeof ringOf>;
+  readIndex?: () => Promise<number | null>;
+  sync?: SyncStatus;
   /** What the case's host answers beside the fake's own answers. */
   answers?: (host: FrameHost) => FrameHost;
 }): { address: FakeAddress } {
@@ -101,7 +108,13 @@ function mount(o: {
   });
   render(
     <TextProvider locale="en" messages={MESSAGES} timeZone="UTC">
-      <Frame host={o.answers ? o.answers(host as FrameHost) : (host as FrameHost)} />
+      <SearchIndexProgress.Provider value={o.readIndex ?? null}>
+        <EngineContext.Provider
+          value={{ engine, sync: o.sync ?? SYNC_SETTLED, demo: false, serverDemo: false }}
+        >
+          <Frame host={o.answers ? o.answers(host as FrameHost) : (host as FrameHost)} />
+        </EngineContext.Provider>
+      </SearchIndexProgress.Provider>
     </TextProvider>,
   );
   return { address };
@@ -314,5 +327,200 @@ describe("the rail's way to write", () => {
     mount({ mailboxes: async () => [] });
     await answered();
     expect(rail().getByRole("button", { name: /Write/ }).getAttribute("aria-keyshortcuts")).toBeNull();
+  });
+});
+describe("sync activity", () => {
+  const active = (id: string, more: Partial<MailboxFacts> = {}): MailboxFacts => ({
+    ...mailbox(id, id),
+    status: "connected",
+    createdAt: new Date().toISOString(),
+    ...more,
+  });
+  function show(rows: MailboxFacts[], percent?: number, pause?: "offline" | "stopped" | "failing") {
+    const list = vi.fn(async () => ({ ok: true, value: rows }));
+    const ring = ringOf();
+    const { address } = mount({
+      ring,
+      mailboxes: async () => rows,
+      readIndex: async () => percent ?? null,
+      sync: {
+        ...SYNC_SETTLED,
+        terminal: pause === "stopped",
+        failures: pause === "failing" ? SYNC_FAILURE_STREAK : 0,
+      },
+      answers: (host) => ({
+        ...host,
+        reads: {
+          ...host.reads,
+          copyAge:
+            pause === "offline"
+              ? async () => ({ state: "stale", asOf: new Date(Date.now() - 600000).toISOString() })
+              : NONE,
+        },
+        device: { ...host.device, build: { ...host.device.build, surface: "desktop" } },
+        wires: {
+          ...host.wires,
+          mailboxes: { list } as unknown as MailboxesWire,
+        },
+      }),
+    });
+    return { list, ring, address };
+  }
+  const trigger = () => rail().getByRole("button", { name: /Pull new mail|Loading mail/ });
+  const panel = () => within(screen.getByRole("dialog", { name: "Sync activity" }));
+
+  const formatCount = new Intl.NumberFormat("en").format;
+  const filing = (due: number, deferred = 0) => ({
+    due,
+    deferred,
+    oldestPendingAt: null,
+    nextAttemptAt: null,
+    attempts: 0,
+    lastRefusalClass: null,
+    asOf: new Date().toISOString(),
+    lastCycleAt: null,
+  });
+
+  it("lists only active mailboxes and shows the desktop index once", async () => {
+    const due = 38;
+    show(
+      [
+        active("Finished"),
+        active("Filing now", { filing: filing(due) }),
+        active("Removed", { status: "disabled", filing: filing(22) }),
+        active("On hold", { filing: filing(0, 10) }),
+      ],
+      62,
+    );
+    await answered();
+    fireEvent.click(trigger());
+    await answered();
+    expect(panel().getByText(`Filing ${due}`)).toBeTruthy();
+    expect(panel().getByText("Indexing 62%")).toBeTruthy();
+    expect(panel().queryByText(/Finished|Removed|On hold/)).toBeNull();
+  });
+
+  it("shows measured loads, never substitutes a missing count or total, and skips a finished copy", async () => {
+    const copy = { messageCount: 12400, hostedMessageCount: 31000 };
+    const soFar = 3846;
+    show([
+      active("Copy", copy),
+      active("New", { messageCount: soFar, initialImportCompletedAt: null }),
+      active("Starting", { initialImportCompletedAt: null }),
+      active("Done", { messageCount: 48, hostedMessageCount: 48 }),
+    ]);
+    await answered();
+    fireEvent.click(trigger());
+    await answered();
+    expect(
+      panel().getByText(`${formatCount(copy.messageCount)} of ${formatCount(copy.hostedMessageCount)}`),
+    ).toBeTruthy();
+    expect(panel().getByText(`${formatCount(soFar)} so far`)).toBeTruthy();
+    expect(panel().getByText("Starting")).toBeTruthy();
+    expect(panel().queryByText(/Done|^0 |%/)).toBeNull();
+  });
+
+  it.each(["offline", "stopped", "failing"] as const)(
+    "withholds frozen progress and motion while the desktop is %s",
+    async (pause) => {
+      const partial = { messageCount: 60, hostedMessageCount: 100, initialImportCompletedAt: null };
+      const rows = [active("Partial", partial)];
+      if (pause === "stopped") rows.push(active("Work", { status: "error", errorCode: "auth" }));
+      show(rows, undefined, pause);
+      await answered();
+      expect(trigger().textContent).toBe("Pull new mail");
+      expect(trigger().hasAttribute("data-pull-active")).toBe(false);
+      expect(trigger().querySelector(".oh-sync-meter")).toBeNull();
+      fireEvent.click(trigger());
+      await answered();
+      expect(panel().queryByText(/Partial|Loading mail/)).toBeNull();
+      const frozen = `${partial.messageCount} of ${partial.hostedMessageCount}`;
+      expect(panel().queryByText(frozen, { exact: false })).toBeNull();
+      if (pause === "stopped") expect(panel().getByRole("button", { name: "Sign in again" })).toBeTruthy();
+    },
+  );
+
+  it("keeps a settled window quiet even when older mail is on the server", async () => {
+    show([
+      active("Window", { lastSyncAt: new Date().toISOString(), messageCount: 50, hostedMessageCount: 100 }),
+    ]);
+    await answered();
+    expect(trigger().textContent).toBe("Pull new mail");
+    fireEvent.click(trigger());
+    await answered();
+    expect(panel().queryByText("Window")).toBeNull();
+    expect(panel().getByRole("menuitem", { name: "Pull new mail" })).toBeTruthy();
+  });
+
+  it("keeps the overall fraction in the pill while another mailbox is filing", async () => {
+    const first = { messageCount: 30, hostedMessageCount: 100, initialImportCompletedAt: null };
+    const second = { messageCount: 70, hostedMessageCount: 100, initialImportCompletedAt: null };
+    const filed = { messageCount: 50, hostedMessageCount: 50, filing: filing(3) };
+    const done = first.messageCount + second.messageCount + filed.messageCount;
+    const total = first.hostedMessageCount + second.hostedMessageCount + filed.hostedMessageCount;
+    show([active("First", first), active("Second", second), active("Filed", filed)]);
+    await answered();
+    expect(trigger().textContent).toBe("Loading mail60%");
+    expect(trigger().querySelector(".oh-sync-fill")?.getAttribute("style")).toContain("60%");
+    fireEvent.click(trigger());
+    await answered();
+    expect(panel().getByText(`${formatCount(done)} of ${formatCount(total)} messages`)).toBeTruthy();
+    expect(panel().getByText(`Filing ${filed.filing.due}`)).toBeTruthy();
+  });
+
+  it("opens the refused mailbox from the only problem action", async () => {
+    const { address } = show([
+      active("Work", { status: "error", errorCode: "auth", initialImportCompletedAt: null }),
+    ]);
+    await answered();
+    fireEvent.click(trigger());
+    await answered();
+    expect(panel().getByText("Sign-in refused")).toBeTruthy();
+    expect(panel().queryByText("Loading mail")).toBeNull();
+    fireEvent.click(panel().getByRole("button", { name: "Sign in again" }));
+    expect(address.read()).toContain("mailboxes");
+    expect(address.read()).toContain("Work");
+  });
+
+  it("requests counts only while open and returns the keys to the trigger on Escape", async () => {
+    vi.useFakeTimers();
+    try {
+      const { list, ring } = show([active("Quiet")]);
+      await answered();
+      await act(async () => vi.advanceTimersByTimeAsync(15000));
+      expect(list).not.toHaveBeenCalled();
+      const button = trigger();
+      button.focus();
+      fireEvent.click(button);
+      await answered();
+      expect(list).toHaveBeenCalledWith({ counts: true });
+      expect(ring.requestPull).not.toHaveBeenCalled();
+      const action = panel().getByRole("menuitem", { name: "Pull new mail" });
+      expect(document.activeElement).toBe(action);
+      expect(panel().queryByText("Quiet")).toBeNull();
+      await act(async () => vi.advanceTimersByTimeAsync(15000));
+      expect(list.mock.calls.length).toBeGreaterThan(1);
+      fireEvent.keyDown(action, { key: "Escape" });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.activeElement).toBe(button);
+      list.mockClear();
+      await act(async () => vi.advanceTimersByTimeAsync(30000));
+      expect(list).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("p pulls immediately with the card open too", async () => {
+    const { ring } = show([active("Quiet")]);
+    await answered();
+    const keyboard = userEvent.setup();
+    trigger().focus();
+    await keyboard.keyboard("{Enter}");
+    await answered();
+    fireEvent.keyDown(panel().getByRole("menuitem"), { key: "p" });
+    expect(ring.requestPull).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => ring.answer());
   });
 });

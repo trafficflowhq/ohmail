@@ -159,7 +159,7 @@ async function openFolder(facts = [mailbox()]): Promise<HTMLElement> {
   await tick(30_000);
   await goHash(`#/folder/${FOLDER_ID}`);
   await tick(1_000);
-  const row = within(el).getByRole("option", { name: /an old receipt/i });
+  const row = within(el).getByRole("button", { name: /an old receipt/i }).parentElement!;
   await act(async () => { row.click(); });
   return el;
 }

@@ -40,6 +40,12 @@
       "node": "./dist/suggestion-consent.js",
       "default": "./src/suggestion-consent.ts"
     },
+    "./ui-preferences": {
+      "types": "./src/ui-preferences.ts",
+      "ohmail-source": "./src/ui-preferences.ts",
+      "node": "./dist/ui-preferences.js",
+      "default": "./src/ui-preferences.ts"
+    },
     "./screener-acknowledgements": {
       "types": "./src/screener-acknowledgements.ts",
       "ohmail-source": "./src/screener-acknowledgements.ts",

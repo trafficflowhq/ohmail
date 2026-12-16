@@ -59,6 +59,7 @@ export interface ComposerProps {
    * cap its column hands (`--oh-dock-cap`), then scrolls inside. The app measures the column and writes both.
    */
   docked?: boolean;
+  onBlankPress?: () => void;
   /** Docked: the text takes the column but for a strip of the conversation (`--oh-dock-wide`). */
   expanded?: boolean;
   /** A new message alone in its column, the column a flex column: in mono its text fills the column down to the foot. */
@@ -159,6 +160,7 @@ export function Composer(props: ComposerProps) {
         {head}
       </div>
       <ComposerEditor
+        onBlankPress={props.onBlankPress}
         marks={marks}
         tabs={tabs}
         placeholder={props.placeholder}

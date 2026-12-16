@@ -44,6 +44,7 @@ import { mailboxesNotices, type MailboxesParts } from "../../../src/mailboxes/in
 import { TextProvider } from "../../../src/text/index.js";
 import accountEn from "../../../messages/account.en.json" with { type: "json" };
 import accountOwnEn from "../../../messages/account-account.en.json" with { type: "json" };
+import frameEn from "../../../messages/frame.en.json" with { type: "json" };
 import mailboxesEn from "../../../messages/mailboxes.en.json" with { type: "json" };
 import settingsEn from "../../../messages/settings.en.json" with { type: "json" };
 import menuEn from "../../../messages/settings-menu.en.json" with { type: "json" };
@@ -55,6 +56,7 @@ import { A, B, M, WINDOW_CLOSED, factorButtons, fakePane, id, ok, refusal, row }
 
 const MESSAGES = {
   ...MAIL_WORDS.en,
+  sync: frameEn.sync,
   ...accountEn,
   ...accountOwnEn,
   ...menuEn,
@@ -255,6 +257,42 @@ afterEach(() => {
 });
 
 describe("the section reads the account's mailboxes over the ground", () => {
+  it("keeps the filing summary above the device roster", async () => {
+    const pane = fakePane({ list: [ok(ROWS)], allowance: [ALLOWED] });
+    const settings = mailSettings({
+      ...NO_PANE_PARTS,
+      mailboxes: {
+        ...PARTS,
+        operations: ({ render }) => render({ invalid: [], row: () => ({ onComputer: true }) }, ROWS),
+      },
+    });
+    await seated({
+      managed: true,
+      settings,
+      pane: () => pane.wire,
+      facts: () => [
+        fact("garden", "garden@post.example", {
+          filing: {
+            due: 3,
+            stuck: 3,
+            stuckSince: new Date(Date.now() - 3600000).toISOString(),
+            deferred: 0,
+            oldestPendingAt: null,
+            nextAttemptAt: null,
+            attempts: 4,
+            lastRefusalClass: null,
+            asOf: new Date().toISOString(),
+            lastCycleAt: null,
+          },
+        }),
+      ],
+    });
+    await answered();
+    const roster = section().getByRole("button", { name: named(A) });
+    const summary = section().getByText(/messages have not been filed/);
+    expect(summary.compareDocumentPosition(roster) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("walks from the Settings rail into Mailboxes and Account where the host registers both", async () => {
     const pane = fakePane({ list: [ok(ROWS)], allowance: [ALLOWED] });
     const accountDoor = {

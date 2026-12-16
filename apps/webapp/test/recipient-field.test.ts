@@ -213,14 +213,16 @@ describe("a field seeded from stored addresses is ALL chips — CMP-F3", () => {
   /** Rendered: the seeded value produces N chips and an EMPTY input, not N-1 and a torso. */
   it("renders every seeded recipient as a chip with an empty tail input", async () => {
     // Seeded as the composition seeds it: a reopened draft (`openDraft`, `formatRecipientChips(d.to)`).
+    const saved = { name: "Lume, Tavi", address: "tavi@lume.example" };
     const row = {
       ...letter("d-seed", "Plans", "Shall we?"),
-      to: [{ name: null, address: "a@x.invalid" }, { name: null, address: "b@y.invalid" }],
+      to: [saved, { name: null, address: "a@x.invalid" }, { name: null, address: "b@y.invalid" }],
     };
     w = await mountWriting({ view: true, drafts: [row as never] });
     await act(async () => w.now().openDraft(row as never));
     await screen.findByRole("group", { name: W.to });
-    expect(chipEntries()).toEqual(["a@x.invalid", "b@y.invalid"]);
+    expect(chipEntries()).toEqual([`"Lume, Tavi" <${saved.address}>`, "a@x.invalid", "b@y.invalid"]);
+    expect(parseRecipients(wire()).addresses).toEqual(row.to);
     expect(input().value, "the last recipient is sitting in the input as text").toBe("");
   });
 
@@ -307,38 +309,25 @@ describe("the name a suggestion carries onto the chip", () => {
     ]);
   });
 
-  /**
-   * The second defect the same gesture had, found while reproducing the first.
-   *
-   * `splitRecipients` is blind to quoting — it splits the value on `[,;]` — so a display name
-   * containing a comma cannot survive being written into the field. "Ingold, Andreas" is the
-   * Exchange/Outlook default, so this is not an exotic shape: accepting that suggestion wrote
-   * `Ingold, Andreas <andi@…>`, which came back as TWO chips, `Ingold` was reported as not an
-   * address, and `composePlan`'s stated rule ("a typo blocks the whole send") emptied the
-   * envelope. Picking a contact out of your own address book disabled Send.
-   *
-   * `formatRecipientLine` (`compose-from.ts`) had already decided what to do about this for the
-   * reply prefill — drop the name, keep the bare address, because the envelope is the address
-   * and the name is sugar. There were two further copies of the formatting and neither carried
-   * the rule. Now there is one.
-   */
+  // Historical failure below. The suggestion must now keep the name and still send to one person.
   it("a display name the field's own splitter would tear is dropped, not written", async () => {
-    await render("", [wroteTo("i1", "andi@bergerweb.invalid", "Ingold, Andreas")]);
-    await type("andi");
+    const address = "tavi@lume.example";
+    await render("", [wroteTo("contact", address, "Lume, Tavi")]);
+    await type("tavi");
     await press("Enter");
 
     expect(chipEntries(), "the accepted suggestion tore into two chips")
-      .toEqual(["andi@bergerweb.invalid"]);
+      .toEqual([`"Lume, Tavi" <${address}>`]);
     const parsed = parseRecipients(wire());
     expect(parsed.invalid, "half a display name is being offered to SMTP as an address")
       .toEqual([]);
-    expect(parsed.addresses).toEqual([{ name: null, address: "andi@bergerweb.invalid" }]);
+    expect(parsed.addresses).toEqual([{ name: "Lume, Tavi", address }]);
     // The send is the thing that was broken: one invalid entry empties the whole envelope.
     const plan = composePlan(
       { to: wire(), cc: "", bcc: "", subject: "s", body: "b", html: "", fromMailboxId: null },
       "mb-1",
     );
-    expect(plan.mutation.to!.map((a) => a.address)).toEqual(["andi@bergerweb.invalid"]);
+    expect(plan.mutation.to!.map((a) => a.address)).toEqual([address]);
   });
 });
 
@@ -407,6 +396,14 @@ describe("chips: every settled recipient is one", () => {
     expect(input().value).toBe("");
     // …and the envelope really carries it — add must reach the wire, not the pixels.
     expect(parseRecipients(wire()).addresses.map((a) => a.address)).toEqual(["nadia@parc.invalid"]);
+
+    const quoted = '"Lume, Tavi" <tavi@post.example>';
+    await type('"Lume, ');
+    expect(input().value).toBe('"Lume, ');
+    await type(quoted);
+    await press("Enter");
+    expect(chipEntries().at(-1)).toBe(quoted);
+    expect(parseRecipients(wire()).addresses.at(-1)?.name).toBe("Lume, Tavi");
   });
 
   it("a comma commits too, exactly as it always did", async () => {
@@ -459,11 +456,33 @@ describe("chips: every settled recipient is one", () => {
     expect(parsed.invalid).toEqual([]);
     expect(parsed.addresses).toHaveLength(4);
 
+    const quoted = '"Lume, Tavi" <tavi@post.example>';
+    const escaped = '"Venn \\"Pip, Jr\\"; Neri" <neri@post.example>';
+    const plain = "min@post.example";
+    const other = "ziv@post.example";
+
     await type("replacefrag");
     input().setSelectionRange(0, "replace".length);
     await paste("b@y.invalid\r\ne@z.invalid\t");
     expect(chipEntries()).toEqual([...first, "b@y.invalid", "e@z.invalid"]);
     expect(input().value).toBe("frag");
+
+    input().select();
+    const before = chipEntries();
+    await paste([quoted + "; " + plain, other + "\t" + escaped].join(", "));
+    expect(chipEntries()).toEqual([...before, quoted, plain, other, escaped]);
+    expect(input().value).toBe("");
+    expect(parseRecipients(wire()).addresses.slice(-4).map((person) => person.name)).toEqual([
+      "Lume, Tavi", null, null, 'Venn "Pip, Jr"; Neri',
+    ]);
+
+    const broken = '"Lume, Tavi <tavi@post.example>';
+    await type(broken);
+    await press("Enter");
+    await type("siv@post.example;");
+    expect(chipEntries().slice(-2)).toEqual([broken, "siv@post.example"]);
+    expect(chipOf(broken).getAttribute("aria-invalid")).toBe("true");
+    expect(parseRecipients(wire()).invalid).toEqual([broken]);
   });
 
   it("an entry that does not parse is a chip too — styled as the error idiom, kept verbatim", async () => {

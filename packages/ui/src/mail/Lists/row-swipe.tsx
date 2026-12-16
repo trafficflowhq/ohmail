@@ -16,7 +16,13 @@ export interface RowSwipe {
   /** What a swipe to the right lands on, and one to the left. A side left out does not move. */
   tray?: {
     label: string;
-    choices: readonly { label: string; icon: IconName; press(at: HTMLElement): void }[];
+    choices: readonly {
+      label: string;
+      icon: IconName;
+      suggested?: boolean;
+      description?: string;
+      press(at: HTMLElement): void;
+    }[];
     threshold: number;
     open: boolean;
     show(): void;
@@ -62,6 +68,8 @@ export function rowSwipe(swipe: RowSwipe | undefined): Swiping {
             <button
               type="button"
               className="oh-row-tray-button"
+              data-suggested={choice.suggested ? "" : undefined}
+              aria-description={choice.description}
               key={choice.label}
               disabled={!tray.open}
               onClick={(event) => {
@@ -102,18 +110,21 @@ export function rowSwipe(swipe: RowSwipe | undefined): Swiping {
   };
 }
 
-export function SwipeActions({ swipe }: { swipe: RowSwipe }) {
-  if (!swipe.tray || swipe.tray.open) return null;
+export function SwipeActions({ swipe, places }: { swipe: RowSwipe; places?: boolean }) {
+  // A split button already exposes the right swipe and its menu to the keyboard.
+  if (!swipe.tray || swipe.tray.open || (places && !swipe.left?.press)) return null;
   return (
     <div className="oh-row-swipe-actions">
-      {swipe.right?.press && (
+      {!places && swipe.right?.press && (
         <button type="button" onClick={swipe.right.press}>
           {swipe.right.label}
         </button>
       )}
-      <button type="button" onClick={swipe.tray.show}>
-        {swipe.tray.label}
-      </button>
+      {!places && (
+        <button type="button" onClick={swipe.tray.show}>
+          {swipe.tray.label}
+        </button>
+      )}
       {swipe.left?.press && (
         <button type="button" onClick={swipe.left.press}>
           {swipe.left.label}

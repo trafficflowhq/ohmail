@@ -213,10 +213,10 @@ describe("the Screener's line for letters filed to Spam for claiming a company",
     await pull(engine);
     const segments = within(host).getByRole("group", { name: "Screener sections" });
     await press(within(segments).getByRole("button", { name: /^Spam/ }));
-    const spam = within(within(host).getByRole("listbox", { name: "Screener" }));
-    expect(spam.getByRole("option", { name: /Subject p1/ }).textContent).toContain("Auto-detected");
-    expect(spam.getByRole("option", { name: /Subject a1/ }).textContent).toContain("Auto-detected");
-    expect(spam.getByRole("option", { name: /Subject manual/ }).textContent).not.toContain("Auto-detected");
+    const spam = within(within(host).getByRole("list", { name: "Screener" }));
+    expect(spam.getByRole("button", { name: /Subject p1/ }).parentElement!.textContent).toContain("Auto-detected");
+    expect(spam.getByRole("button", { name: /Subject a1/ }).parentElement!.textContent).toContain("Auto-detected");
+    expect(spam.getByRole("button", { name: /Subject manual/ }).parentElement!.textContent).not.toContain("Auto-detected");
     await remount(engine);
     expect(lead(), "the same letters returned after the next visit").toBeNull();
     filed = [...filed, { ...PHISH, messageId: "p2", filedAt: earlier(0.25) }];

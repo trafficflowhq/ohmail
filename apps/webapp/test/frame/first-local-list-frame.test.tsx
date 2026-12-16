@@ -117,5 +117,5 @@ it("draws the stored waiting sender when Screener opens while derivation is stil
     </NextIntlClientProvider>,
   );
   await tick(1_000);
-  expect(screen.queryByRole("option", { name: /Waiting sender/ })).not.toBeNull();
+  expect((screen.queryByRole("button", { name: (name, node) => node.matches(".oh-row-open") && /Waiting sender/.test(name) })?.parentElement ?? null)).not.toBeNull();
 });

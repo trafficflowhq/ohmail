@@ -25,8 +25,10 @@ async function openAddress(answer: (direction: Direction) => Answer | Response |
   const asked: Direction[] = [];
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input), "https://harness.invalid");
-    if (!url.pathname.endsWith("/search") || !url.searchParams.has("address")) return original(input, init);
-    const direction = url.searchParams.get("direction") as Direction;
+    if (!url.pathname.endsWith("/search") || url.search || init?.method !== "POST") return original(input, init);
+    const params = new URLSearchParams(JSON.parse(String(init.body)).query);
+    if (!params.has("address")) return original(input, init);
+    const direction = params.get("direction") as Direction;
     asked.push(direction);
     const value = await answer(direction);
     return liveAccountResponse(value instanceof Response ? value : Response.json(value));
@@ -42,7 +44,7 @@ async function choose(host: HTMLElement, name: RegExp) {
   await tick(50);
 }
 const row = (host: HTMLElement, message: EngineMessage) =>
-  host.querySelector(`[role=option][data-id="${message.id}"]`);
+  host.querySelector(`.oh-row[data-id="${message.id}"]`);
 
 it("lists archive-only mail for the answered direction and uses the complete count", async () => {
   const { host, asked } = await openAddress((direction) => ({

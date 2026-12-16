@@ -17,6 +17,7 @@ export { RailEntry } from "./Shell/RailEntry.js";
 export type { RailEntryProps } from "./Shell/RailEntry.js";
 export { RailField } from "./Shell/RailField.js";
 export type { RailFieldProps } from "./Shell/RailField.js";
+export { SyncTrigger, SyncMeter } from "./Shell/SyncTrigger.js";
 export { RailFoot } from "./Shell/RailFoot.js";
 export type { RailFootProps, RailFootTool } from "./Shell/RailFoot.js";
 export { readingScroller, Sheet } from "./Shell/Sheet.js";

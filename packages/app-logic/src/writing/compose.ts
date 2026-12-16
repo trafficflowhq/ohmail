@@ -33,6 +33,7 @@ import {
   sourcesFromDraft,
   type ForwardSource,
 } from "./forward-selection.js";
+import { recipientParts } from "@trafficflow/core/mailto";
 import type { DraftVersions } from "./draft-reply-control.js";
 import { hasEditedQuotedHistory, isRichEmpty, type RichValue } from "./rich-text.js";
 
@@ -2011,18 +2012,18 @@ export function parseRecipients(raw: string): RecipientParse {
   const invalid: string[] = [];
   const seen = new Set<string>();
 
-  for (const part of raw.split(/[,;]/)) {
-    const entry = part.trim();
+  for (const part of recipientParts(raw)) {
+    const entry = part.text.trim();
     if (entry === "") continue;
     const angled = /^(.*?)<([^<>]*)>$/.exec(entry);
     const address = (angled ? angled[2]! : entry).trim();
     const name = angled
       ? angled[1]!
           .trim()
-          .replace(/^"(.*)"$/, "$1")
+          .replace(/^"(.*)"$/, (_, inner: string) => inner.replace(/\\(.)/g, "$1"))
           .trim()
       : "";
-    if (!isEmailAddress(address)) {
+    if (part.open || !isEmailAddress(address)) {
       invalid.push(entry);
       continue;
     }

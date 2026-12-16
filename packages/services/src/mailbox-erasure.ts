@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, lt, ne } from "drizzle-orm";
 import { mailboxes, type Tx } from "@trafficflow/db";
 import type { Dialect } from "@trafficflow/db/dialect";
 import { mailboxAddressKey } from "@trafficflow/core/mailbox-address";
+import { accountMailboxesProbe, refuseOverAccountMailboxes } from "./read-bounds.js";
 
 /**
  * The per-mailbox erasure lives in `@trafficflow/db` (`mailbox-erasure.ts`): the request stamps
@@ -33,7 +34,8 @@ export async function lockRetainedMailboxCopies(
   const matchesAddress = (row: { address: string }) => mailboxAddressKey(row.address) === key;
   const fields = { id: mailboxes.id, address: mailboxes.address };
   // scoped-by: scope above requires mailboxes.accountId to match the requesting account.
-  const candidates = await tx.select(fields).from(mailboxes).where(scope);
+  const candidates = await tx.select(fields).from(mailboxes).where(scope).limit(accountMailboxesProbe());
+  refuseOverAccountMailboxes(candidates, "Erasing this mailbox's earlier connections");
   const ids = candidates.filter(matchesAddress).map((row) => row.id);
   if (ids.length === 0) return [];
 

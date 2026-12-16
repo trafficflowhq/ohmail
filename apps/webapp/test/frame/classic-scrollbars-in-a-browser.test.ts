@@ -61,7 +61,7 @@ async function openMail(browser: Browser, width: number, face: string, css = ass
     });
   });
   await page.goto(`${origin}/demo#/ohbox`);
-  await page.locator(".ob-scroll [role=option]").first().waitFor();
+  await page.locator(".ob-scroll .oh-row[data-listing]").first().waitFor();
   await page.getByRole("separator", { name: /list width/i }).press("Home");
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   return page;
@@ -103,7 +103,7 @@ it.runIf(process.platform === "linux")(
       const page = await openMail(browser, 1440, "mono", css);
       const list = page.locator(".ob-scroll").filter({ visible: true });
       const { short, tall } = await list.evaluate((list) => {
-        const row = list.querySelector('[role="option"]')!;
+        const row = list.querySelector('.oh-row[data-listing]')!;
         const measure = () => ({
           right: row.getBoundingClientRect().right,
           gutter: (list as HTMLElement).offsetWidth - list.clientWidth,
@@ -146,7 +146,7 @@ for (const { name, engine } of [
           try {
             const page = await openMail(browser, width, face);
             const row = page
-              .getByRole("option", { name: /Giulia Ferrari.*Glaze order/ })
+              .getByRole("button", { name: /Giulia Ferrari.*Glaze order/ }).locator("xpath=parent::*[@data-listing]")
               .filter({ has: page.locator(".oh-readsquares[data-long]") });
             await row.locator(".oh-row-mailbox").waitFor({ state: "attached" });
             await row.locator(".oh-row-file").waitFor();
@@ -168,7 +168,7 @@ for (const { name, engine } of [
                 await page.screenshot({ path: join(capture, `${engine.name()}-${width}-expanded-date.png`) });
               }
               const geometry = await time.evaluate((time) => {
-                const row = time.closest('[role="option"]')!;
+                const row = time.closest('.oh-row[data-listing]')!;
                 const list = time.closest(".ob-scroll")!;
                 const range = document.createRange();
                 range.selectNodeContents(time);
@@ -199,7 +199,7 @@ for (const { name, engine } of [
           const browser = await engine.launch(engine === chromium ? classic : {});
           try {
             const page = await openMail(browser, width, face);
-            const row = page.getByRole("option", { name: /Giulia Ferrari.*Glaze order/ });
+            const row = page.getByRole("button", { name: /Giulia Ferrari.*Glaze order/ }).locator("xpath=parent::*[@data-listing]");
             await row.locator(".oh-readsquares[data-long]").waitFor({ timeout: 4000 });
             await row.locator(".oh-row-mailbox").waitFor({ state: "attached", timeout: 4000 });
             await row.locator(".oh-row-subject").click({ position: { x: 4, y: 4 } });

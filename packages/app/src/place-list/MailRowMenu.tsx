@@ -109,7 +109,8 @@ export function MailRow({
   const onMenu: RowProps["onMenu"] =
     props.onMenu ??
     (hasMenu
-      ? (at, row) => setTarget({ at, anchor: row.querySelector<HTMLElement>(".oh-row") ?? row })
+      ? (at, row) =>
+          setTarget({ at, anchor: row.querySelector<HTMLElement>(".oh-row-open, .oh-row[tabindex]") ?? row })
       : undefined);
   const hold = useRowHold((event) => {
     if (!touchMenu || !onMenu || (event.target as Element).closest("button, a, input, [data-press]")) return;

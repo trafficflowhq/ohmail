@@ -12,7 +12,7 @@ import type { EventEditSnapshot } from "./kept-event-edit.js";
 import { repeatRefusal } from "./repeat.js";
 import { editBase, editSchedule, editVersions, type EditableEvent } from "./editable-event.js";
 
-type Choice = "save" | "mine" | "theirs";
+type Choice = "save" | "mine" | "theirs" | "cancel";
 type Consent = {
   readonly choice: Choice;
   readonly update: GuestUpdate;
@@ -100,28 +100,70 @@ function refusedWriteId(details: unknown): string | null {
     : null;
 }
 
+function useEditSaveState(
+  port: CalendarPort,
+  current: () => EditableEvent | null,
+  conflictId: string | undefined,
+) {
+  const e = useText("event");
+  const [review] = useState(() => {
+    const selected = current();
+    return conflictId &&
+      (selected?.exception ?? selected?.record)?.writes.some(
+        (mark) => mark.id === conflictId && mark.reason === "version_stale" && mark.state === "refused",
+      )
+      ? conflictId
+      : null;
+  });
+  const [failure, fail] = useState<string | null>(review ? e("fault.stale") : null);
+  const [conflict, setConflict] = useState(review !== null);
+  const [busy, setBusy] = useState(false);
+  const ticket = useRef<symbol | null>(null);
+  const refusedId = useRef<string | null>(review);
+  const dismiss = async (request: symbol, writeId: string) => {
+    const dropped = await pressAndHear(port, {
+      kind: "calendar_write_dismiss",
+      writeId,
+    });
+    if (ticket.current !== request) return false;
+    if (dropped.verdict?.kind === "refused") {
+      fail(e(dropped.say!));
+      return false;
+    }
+    refusedId.current = null;
+    return true;
+  };
+  return { failure, fail, conflict, setConflict, busy, setBusy, ticket, refusedId, dismiss };
+}
+
+type EditActions = {
+  dirty: boolean;
+  finish: () => void;
+  onLeave: (queuedId: string | null) => void;
+  recovered: boolean;
+  conflictId?: string;
+};
+
 function useEventSave(
   port: CalendarPort,
   snapshot: EventEditSnapshot,
   current: () => EditableEvent | null,
   patch: Partial<CalendarEventFields> | null,
   occurrence: string | null,
-  recovered: boolean,
-  finish: () => void,
+  { recovered, conflictId, finish, onLeave }: EditActions,
 ) {
   const e = useText("event");
   const report = useReport();
   const sentLabel = useSentUpdateLabel();
   const recover = useRefusedDraft(port);
-  const [failure, fail] = useState<string | null>(null);
+  const { failure, fail, conflict, setConflict, busy, setBusy, ticket, refusedId, dismiss } =
+    useEditSaveState(port, current, conflictId);
   const { original, exception, shown } = snapshot;
   const initial = { record: original, exception };
   const questions = useEditQuestions(occurrence, fail, original.repeat ? editSchedule(initial) : null, shown);
-  const [conflict, setConflict] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const ticket = useRef<symbol | null>(null);
-  const refusedId = useRef<string | null>(null);
-  const shownException = initial.exception?.id;
+  const sameTarget = (event: EditableEvent) =>
+    event.exception?.id === exception?.id && !!event.record.repeat === !!original.repeat;
+  const displayed = conflict ? current() : null;
   const save = async (
     choice: Choice,
     approved?: GuestUpdate,
@@ -130,10 +172,15 @@ function useEventSave(
   ) => {
     if (ticket.current || (conflict && choice === "save")) return;
     const selected = current();
+    if (conflict && (!selected || !displayed || editVersions(selected) !== editVersions(displayed))) {
+      fail(e("fault.stale"));
+      return;
+    }
     const change = patch && patchOnScope(patch, scope, original, shown);
-    if (choice === "theirs") questions.clear();
+    const discard = choice === "theirs" || choice === "cancel";
+    if (discard) questions.clear();
     else {
-      if (!selected || !change || selected.exception?.id !== shownException) {
+      if (!selected || !change || !sameTarget(selected)) {
         fail(e(selected ? "refusal.invalid" : "refusal.readOnly"));
         return;
       }
@@ -143,30 +190,19 @@ function useEventSave(
     ticket.current = request;
     setBusy(true);
     try {
-      if (choice !== "save" && refusedId.current) {
-        const dropped = await pressAndHear(port, {
-          kind: "calendar_write_dismiss",
-          writeId: refusedId.current,
-        });
-        if (ticket.current !== request) return;
-        if (dropped.verdict?.kind === "refused") {
-          fail(e(dropped.say!));
-          return;
-        }
-        refusedId.current = null;
-      }
-      if (choice === "theirs") {
+      if (choice !== "save" && refusedId.current && !(await dismiss(request, refusedId.current))) return;
+      if (discard) {
+        if (choice === "cancel") onLeave(refusedId.current);
         finish();
         return;
       }
       const latest = current();
-      if (
-        !latest ||
-        !change ||
-        latest.exception?.id !== shownException ||
-        !!latest.record.repeat !== !!original.repeat
-      ) {
+      if (!latest || !change || !sameTarget(latest)) {
         fail(e("refusal.readOnly"));
+        return;
+      }
+      if (choice === "mine" && selected && editVersions(latest) !== editVersions(selected)) {
+        fail(e("fault.stale"));
         return;
       }
       if (!questions.review(latest, change, choice, approved, scope, scopeVersion)) return;
@@ -217,7 +253,7 @@ function useEventSave(
       }
     }
   };
-  return { busy, failure, conflict, ...questions, fail, ticket, save };
+  return { busy, failure, conflict, displayed, ...questions, fail, ticket, refusedId, save };
 }
 
 export function useEditLeave(
@@ -226,28 +262,12 @@ export function useEditLeave(
   current: () => EditableEvent | null,
   patch: Partial<CalendarEventFields> | null,
   occurrence: string | null,
-  {
-    dirty,
-    finish,
-    onLeave,
-    recovered,
-  }: {
-    dirty: boolean;
-    finish: () => void;
-    onLeave: () => void;
-    recovered: boolean;
-  },
+  actions: EditActions,
 ) {
+  const { dirty, finish, onLeave, conflictId } = actions;
   const { host, route } = useFrame();
-  const { busy, failure, conflict, scopeChoice, question, clear, fail, ticket, save } = useEventSave(
-    port,
-    snapshot,
-    current,
-    patch,
-    occurrence,
-    recovered,
-    finish,
-  );
+  const { busy, failure, conflict, displayed, scopeChoice, question, clear, fail, ticket, refusedId, save } =
+    useEventSave(port, snapshot, current, patch, occurrence, actions);
   const held = dirty || conflict || busy;
   const fragment = fragmentOf(route);
   const address = host.device.address;
@@ -257,10 +277,10 @@ export function useEditLeave(
     if (!held) return;
     return address.holdLeave((resume) => {
       if (ticket.current) return;
-      departure.current();
+      departure.current(refusedId.current);
       resume();
     }, fragment);
-  }, [address, held, fragment, ticket]);
+  }, [address, held, fragment, ticket, refusedId]);
   useLayoutEffect(
     () => () => {
       ticket.current = null;
@@ -275,6 +295,14 @@ export function useEditLeave(
     busy,
     failure,
     conflict,
+    displayed,
+    leave: () => {
+      if (conflict && !conflictId) void save("cancel");
+      else {
+        onLeave(refusedId.current);
+        finish();
+      }
+    },
     clear: () => {
       clear();
       if (!conflict) fail(null);

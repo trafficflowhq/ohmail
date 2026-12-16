@@ -11,7 +11,7 @@ const HEADS = [
   "#/screener", "#/screener/waiting", "#/screener/screened", "#/screener/spam", "#/screener/x", "#/triage",
   "#/triage/reply", "#/triage/aside", "#/triage/resurface", "#/triage/x", "#/tag/t-1", "#/tag/", "#/tag/a/b",
   "#/folder/f-1", "#/folder/", "#/address/lena%40example.com", "#/address/%E0%A4%A", "#/address/",
-  "#/settings", "#/settings/general", "#/settings/mailboxes", "#/settings/billing", "#/settings/nowhere",
+  "#/settings", "#/settings/general", "#/settings/needs-action", "#/settings/mailboxes", "#/settings/billing", "#/settings/nowhere",
   "#/first-run", "#/first-run/again", "#/first-run/add", "#/first-run/x", "#/nowhere", "ohbox", "#ohbox",
 ];
 const TAILS = ["", "/m/a1", "/m/", "?mailbox=mb-1", "?mailbox=%20", "/m/a1?mailbox=mb-1", "?x=1"];

@@ -135,6 +135,8 @@ export function loadSseListenUrl(env: NodeJS.ProcessEnv): string | null {
  * (`packages/api/src/routes/admin.ts` states the authorization model).
  */
 export interface AdminHostConfig {
+  recoverySecret?: string;
+  clientIpSecret?: string;
   /** `TF_ADMIN_SECRET`. A DIFFERENT value from `TF_ALERT_SECRET` — see {@link loadAdminConfig}. */
   secret: string;
   /**
@@ -424,7 +426,18 @@ export function loadStaffDbConfig(env: NodeJS.ProcessEnv): StaffDbLoad {
 export function loadAdminConfig(env: NodeJS.ProcessEnv): AdminLoad {
   const unarmed = (reason: string): AdminLoad => ({ admin: null, unarmed: reason });
 
+  const recoverySecret = env.TF_STAFF_RECOVERY_SECRET?.trim() || undefined;
+  if (recoverySecret) {
+    if (recoverySecret.length < 32) throw new Error("TF_STAFF_RECOVERY_SECRET must be at least 32 characters");
+    // Also catch credentials added later, regardless of how their variable is named.
+    if (Object.keys(env).some((name) => name !== "TF_STAFF_RECOVERY_SECRET" && env[name]?.trim() === recoverySecret)) {
+      throw new Error("TF_STAFF_RECOVERY_SECRET must be unique to staff recovery");
+    }
+  }
   const secret = env.TF_ADMIN_SECRET?.trim();
+  if (secret && secret === env.CRON_SECRET?.trim()) {
+    throw new Error("TF_ADMIN_SECRET and CRON_SECRET must differ");
+  }
   if (!secret) return unarmed("staff surface unarmed: TF_ADMIN_SECRET is not set");
   if (secret.length < 24) {
     return unarmed("staff surface unarmed: TF_ADMIN_SECRET is shorter than 24 characters");
@@ -442,9 +455,18 @@ export function loadAdminConfig(env: NodeJS.ProcessEnv): AdminLoad {
   const staff = loadStaffDbConfig(env);
   if (!staff.staffDb) return unarmed(staff.refusal!);
 
+  const client = env.TF_STAFF_CLIENT_IP_SECRET?.trim();
+  const recovery = env.TF_STAFF_RECOVERY_SECRET?.trim();
+  const independent = (value: string | undefined) => value && value.length >= 32 && value !== secret
+    && value !== env.TF_ALERT_SECRET?.trim() && value !== env.TF_WEB_CLIENT_IP_SECRET?.trim()
+    && value !== env.TF_HEALTH_SECRET?.trim() && value !== env.CRON_SECRET?.trim()
+    && value !== env.TF_WEB_CLIENT_IP_SECRET_PREVIOUS?.trim();
   return {
     admin: {
       secret,
+      ...(independent(client) ? { clientIpSecret: client } : {}),
+      // An invalid configured credential must never enable single-credential recovery.
+      ...(recovery ? { recoverySecret: independent(recovery) && recovery !== client ? recovery : "" } : {}),
       assertionKey: env.STAFF_ASSERTION_SIGNING_KEY?.trim() || undefined,
       assertionKid: env.STAFF_ASSERTION_KID?.trim() || undefined,
     },

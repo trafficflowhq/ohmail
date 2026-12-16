@@ -10,6 +10,7 @@
 import { useContext, useDeferredValue, useLayoutEffect, useMemo, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { isTypingTarget } from "@ohmail/app-logic/keys";
+import { ListMeetingContext } from "@ohmail/app-logic/reading";
 import { FrameContext } from "./commands.js";
 import { useFrameElement } from "./FrameRoot.js";
 import type { PaneProps } from "./contract.js";
@@ -41,12 +42,18 @@ export function DeferredReading({
 }) {
   const root = useFrameElement();
   const liveFrame = useContext(FrameContext);
-  const live = useMemo(() => ({ route: pane.route, frame: liveFrame }), [pane.route, liveFrame]);
+  // Keep a passed preview with its visit until the reader changes letters. Otherwise it briefly
+  // loses the list's rest timer and requests embedded pictures as though it had been opened.
+  const liveMeeting = useContext(ListMeetingContext);
+  const live = useMemo(
+    () => ({ route: pane.route, frame: liveFrame, meeting: liveMeeting }),
+    [pane.route, liveFrame, liveMeeting],
+  );
   const deferred = useDeferredValue(live);
   const [pressedRoute, setPressedRoute] = useState<PaneProps["route"] | null>(null);
   const caughtUp = live === deferred;
   if (pressedRoute !== null && (caughtUp || pressedRoute !== pane.route)) setPressedRoute(null);
-  const { route, frame } = pressedRoute === pane.route ? live : deferred;
+  const { route, frame, meeting } = pressedRoute === pane.route ? live : deferred;
   useLayoutEffect(() => {
     if (route === pane.route) return;
     const doc = root?.current?.ownerDocument;
@@ -64,5 +71,11 @@ export function DeferredReading({
     () => <Reading route={route} plan={plan} keysHere={keysHere} />,
     [Reading, route, plan, keysHere],
   );
-  return <FrameContext.Provider value={frame}>{reading}</FrameContext.Provider>;
+  return (
+    <FrameContext.Provider value={frame}>
+      <ListMeetingContext.Provider value={route === pane.route ? liveMeeting : meeting}>
+        {reading}
+      </ListMeetingContext.Provider>
+    </FrameContext.Provider>
+  );
 }

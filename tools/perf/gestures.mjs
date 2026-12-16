@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { measurePress, measureScroll, summarize } from "./gesture-probes.mjs";
 
-const OHBOX_ROWS = '.ob-scroll .oh-row[role="option"][data-id]';
+const OHBOX_ROWS = ".ob-scroll .oh-row[data-listing][data-id]";
 const NEWS_CONTENT =
-  '[role="listbox"][aria-label="News"] [role="option"], [data-stream-phone-list] [data-stream-item]';
+  '[role="list"][aria-label="News"] .oh-row[data-listing], [data-stream-phone-list] [data-stream-item]';
 const SEARCH_BOX = 'input[aria-label="Search"]';
 const SEARCH_RESULTS = 'section.fr-list [role="listitem"][data-hit]';
 const CALENDAR = 'section.cal-body[aria-label="Calendar"]';

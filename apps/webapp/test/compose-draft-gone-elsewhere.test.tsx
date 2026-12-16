@@ -6,13 +6,14 @@
  * this tab was closed: reopening cleared the words typed here that the row never held.
  */
 import type { EngineDraft, EngineMutation } from "@ohmail/wire";
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { within } from "@testing-library/react";
 import type { SyncChange } from "@ohmail/client-engine";
 import messages from "../messages/en.json";
 import { UNDO_MS } from "@ohmail/app-logic/press/undo-window";
 import { AUTOSAVE_DELAY_MS } from "@ohmail/app-logic/writing/compose-autosave";
-import { composeOrigin, composeSessionId, handOffComposer, readComposeDraft, readComposeRow, resetComposerForTest } from "@ohmail/app-logic/writing/compose";
+import { composerId, composeOrigin, composeSessionId, handOffComposer, readComposeDraft, readComposeRow, resetComposerForTest } from "@ohmail/app-logic/writing/compose";
 import {
   COMPOSE_SEND_KEY, composeBufferFingerprint, rememberQueuedSend, sentCopyNotesKey, setSendsInThreadForTest,
 } from "@ohmail/app-logic/writing/mail-send";
@@ -47,7 +48,7 @@ const text = (): string => shell.el.textContent ?? "";
 const subject = (): HTMLTextAreaElement | null =>
   q('[role="region"][aria-label="New message"] textarea[aria-label="Subject"]');
 const draftRow = (id: string): HTMLElement | null =>
-  q('[data-rail-id="drafts"] [aria-current="page"]') ? q(`[role="option"][data-id="${id}"]`) : null;
+  q('[data-rail-id="drafts"] [aria-current="page"]') ? q(`.oh-row[data-id="${id}"]`) : null;
 /**
  * BACK TO THE LETTER: from the press on a letter is the message of the column it started, and a send that was not
  * sent says so there with Edit, which puts the letter back as it was written. What the letter says of its own row
@@ -109,15 +110,21 @@ async function openThenDeletedElsewhere(): Promise<void> {
   await waitFor(() => shell.store.isTombstoned("draft", D), "the delete applied");
 }
 
-/** Close the tab as `pagehide` does, then reopen Compose in a new tab over a mirror where the row is sent. */
+/** A restored tab keeps its identity. A different tab finds closed letters in Drafts. */
+async function reloadEditor(): Promise<void> {
+  const tab = composerId();
+  handOffComposer();
+  await unmountAll();
+  resetComposerForTest();
+  stubDom();
+  expect(composerId()).toBe(tab);
+}
+
+/** Close the tab as `pagehide` does, then return to Compose over a mirror where the row is sent. */
 async function reopenSent(
   subject = "Plans for Friday", mirror: "sent" | "draft" | "empty" = "sent", ownRecord: "lock" | "receipt" | false = false,
 ): Promise<void> {
-  handOffComposer();
-  await unmountAll();
-  window.sessionStorage.clear();
-  resetComposerForTest();
-  stubDom();
+  await reloadEditor();
   const sent = letter({ subject, status: "sent" as never, body: null as never });
   shell = await mountShell("#/compose", [], mirror === "sent" ? [sent] : mirror === "draft" ? [letter()] : []);
   if (mirror === "sent") return;
@@ -141,6 +148,7 @@ async function reopenSent(
   await sync();
 }
 
+beforeEach(fullRailWindow);
 beforeEach(() => { window.localStorage.clear(); window.sessionStorage.clear(); resetComposerForTest(); setStorageOwner(OWNER); stubDom(); });
 afterEach(async () => { await unmountAll(); resetStorageOwnerForTest(); });
 
@@ -448,11 +456,7 @@ describe("this tab's Discard in Drafts of the letter the editor holds", () => {
 describe("a reload whose stored letter names a row deleted while the tab was closed", () => {
   const creates = (): Array<{ row: string | null; subject?: string }> => rows(saves()).filter((m) => m.row === null);
   async function reopenGone(): Promise<void> {
-    handOffComposer();
-    await unmountAll();
-    window.sessionStorage.clear();
-    resetComposerForTest();
-    stubDom();
+    await reloadEditor();
     shell = await mountShell("#/compose", [], [], { serverGone: [D] });
     await sync();
     await pause(AUTOSAVE_DELAY_MS + 400);
@@ -502,11 +506,7 @@ describe("a save that waited offline, then the row was deleted on another device
   }
   async function reload(hash: string): Promise<void> {
     shell.offline.on = true;
-    handOffComposer();
-    await unmountAll();
-    window.sessionStorage.clear();
-    resetComposerForTest();
-    stubDom();
+    await reloadEditor();
     shell = await mountShell(hash, [], [], { serverGone: [D] });
     await sync();
     await pause(AUTOSAVE_DELAY_MS + 400);
@@ -562,8 +562,13 @@ describe("a save that waited offline, then the row was deleted on another device
     await waitFor(() => restore() !== null, "Drafts offers local recovery after reload");
     shell.remote.push({ ...deletedElsewhere(), op: "create", id: "other", entity: letter({ id: "other", subject: "Another letter" }) });
     await sync();
-    await press(within(shell.el).getByRole("option", { name: /Another letter/ }), "open a different draft");
+    await press(within(shell.el).getByRole("button", { name: /Another letter/ }).parentElement!, "open a different draft");
     await waitFor(() => report().includes(drafts.reopenBlockedUnsaved!.replace(/\.$/, "")), "Drafts protects the local edits");
+    // The refusal takes the edits back on screen. Leave them once more and use
+    // the recovery button in Drafts, which must still bring back those words.
+    await waitFor(() => subject()?.value === "Plans for Friday, maybe saved", "the protected letter");
+    await press(within(shell.el).getByRole("button", { name: /^Drafts\b/ }), "Drafts after the refusal");
+    await waitFor(() => restore() !== null, "the recovery offer survives a blocked open");
     await press(restore(), "restore the draft after reloading");
     expect(subject()?.value).toBe("Plans for Friday, maybe saved");
     expect(creates()).toEqual([]);
@@ -797,6 +802,9 @@ describe("a save refused, then a draft opened from Drafts", () => {
 
   it("another row: not opened over them, and it says why", async () => {
     await refused();
+    // The fallback create is a save too. With no save accepted, the buffer
+    // must still hold the original words after trying to open another row.
+    shell.refuseSave.add(null);
     await openRow(B);
     const toast = report();
     expect({ buffer: readComposeDraft(OWNER).subject, said: toast.includes(drafts.reopenBlockedUnsaved!.replace(/\.$/, "")) }).toEqual({ buffer: TYPED, said: true });
@@ -811,6 +819,7 @@ describe("a save refused, then a draft opened from Drafts", () => {
       await typeSubject(TYPED);
       await pause(AUTOSAVE_DELAY_MS + 400);
       shell.refuseSave.add(D);
+      shell.refuseSave.add(null);
       shell.offline.on = false;
       await act(async () => { window.dispatchEvent(new Event("online")); await shell.engine.flushPending().catch(() => undefined); });
       await pause(300);

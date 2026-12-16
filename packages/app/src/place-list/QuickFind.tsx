@@ -58,7 +58,7 @@ const SETTLE_MS = 400;
 /** The list the field narrows: the nearest box around the head that holds the list's rows. */
 function listAround(el: HTMLElement | null): HTMLElement | null {
   let at = el?.parentElement ?? null;
-  while (at !== null && !at.querySelector("[role=option], [data-quick-rows]")) at = at.parentElement;
+  while (at !== null && !at.querySelector(".oh-row[data-listing], [data-quick-rows]")) at = at.parentElement;
   return at;
 }
 
@@ -77,7 +77,7 @@ function useMarks(field: { readonly current: HTMLElement | null }, words: string
     const paint = () => {
       frame = 0;
       const ranges: Range[] = [];
-      for (const row of root.querySelectorAll<HTMLElement>("[role=option], [data-quick-row]")) {
+      for (const row of root.querySelectorAll<HTMLElement>(".oh-row[data-listing], [data-quick-row]")) {
         const walker = row.ownerDocument.createTreeWalker(row, NodeFilter.SHOW_TEXT);
         for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
           const text = (node.nodeValue ?? "").toLowerCase();
@@ -200,13 +200,15 @@ export function QuickFind({
         box.current?.blur();
         const root = list();
         (
-          root?.querySelector<HTMLElement>("[role=option][aria-selected=true], [role=option]") ?? root
+          root?.querySelector<HTMLElement>(".oh-row-open:is([aria-current=true], [aria-pressed=true])") ??
+          root?.querySelector<HTMLElement>(".oh-row-open") ??
+          root
         )?.focus?.({
           preventScroll: true,
         });
       }
     } else if (event.key === "ArrowDown") {
-      const first = list()?.querySelector<HTMLElement>("[role=option], [data-quick-row] button");
+      const first = list()?.querySelector<HTMLElement>(".oh-row-open, [data-quick-row] button");
       if (first) {
         event.preventDefault();
         event.stopPropagation();
@@ -219,7 +221,7 @@ export function QuickFind({
     <div className="pl-quick" data-focused={focused ? "" : undefined}>
       <FindField
         ref={box}
-        size="m"
+        size={phone ? undefined : "m"}
         label={t(`label.${place}`)}
         placeholder={t(`label.${place}`)}
         value={shown}
@@ -227,7 +229,7 @@ export function QuickFind({
         onKeyDown={keys}
         enterKeyHint="search"
         keyShortcuts="/"
-        controls={listId}
+        controls={typed ? listId : undefined}
         onFocusChange={setFocused}
         clear={{
           label: t("clear"),

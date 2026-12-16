@@ -367,7 +367,7 @@ const settle = async (): Promise<void> => {
 };
 
 const rowIds = (el: HTMLElement): string[] =>
-  [...el.querySelectorAll(":is(.row, [role=option])[data-id]")].map((r) => r.getAttribute("data-id") ?? "");
+  [...el.querySelectorAll(":is(.row, .oh-row[data-listing])[data-id]")].map((r) => r.getAttribute("data-id") ?? "");
 /** What the press answered: the frame's report at a seated place (today's shell said it in its toast). */
 const toastText = (): string => reportSays();
 const endWords = (line: string): string => line.replace(/\.$/u, "");

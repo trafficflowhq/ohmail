@@ -218,8 +218,11 @@ afterEach(async () => {
 });
 
 beforeEach(() => {
+  const width = Object.getOwnPropertyDescriptor(window, "innerWidth")!;
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
   window.location.hash = "";
   localStorage.clear();
+  return () => { Object.defineProperty(window, "innerWidth", width); };
 });
 
 describe("the hosted auth gate", () => {

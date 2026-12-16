@@ -192,7 +192,7 @@ describe("tauri.conf.json", () => {
     // from the file it is asserting — an assertion that reads its own subject
     // asserts nothing — so it MUST be bumped by hand with the rest. Every
     // release.
-    expect(conf.version).toBe("2.1.25");
+    expect(conf.version).toBe("2.1.26");
     expect(conf.identifier).toBe("io.ohmail.desktop");
   });
 
@@ -924,6 +924,10 @@ describe("the Rust side", () => {
     expect(call, "main.rs must set the process-global pressure hint").toBeGreaterThan(-1);
     expect(call, "the hint must be set before the runtime is built").toBeLessThan(
       src.indexOf("tauri::generate_context!()"),
+    );
+    // The pressure hint starts GTK. Select shared buffers before it unless explicitly overridden.
+    expect(src.slice(src.indexOf("fn main()"), call)).toMatch(
+      /#\[cfg\(target_os = "linux"\)\]\s*if std::env::var_os\("WEBKIT_DMABUF_RENDERER_FORCE_SHM"\)\.is_none\(\)\s*\{\s*std::env::set_var\("WEBKIT_DMABUF_RENDERER_FORCE_SHM", "1"\);\s*\}/,
     );
     // And the kill threshold is never asked for: a mail window that vanishes to save memory is
     // a worse outcome than the memory it saved.

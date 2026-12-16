@@ -1,5 +1,6 @@
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { clippedShadows } from "./shadow-clearance";
 import { readerStatesPage } from "../../../packages/app/test/states/reader-states.mjs";
 
 let browser: Browser;
@@ -209,6 +210,7 @@ it("folds one more recipient when the German disclosure has less room", async ()
   }
 }, 60_000);
 
+// The original six-line preview now shows two and a half times as much.
 it("shows fitting letters whole and clips long letters at six fading lines in both streams", async () => {
   for (const place of ["News", "Receipts"] as const) {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: 900 }, reducedMotion: "reduce" });
@@ -243,7 +245,7 @@ it("shows fitting letters whole and clips long letters at six fading lines in bo
       });
       expect(clipped.overflowing).toBe(true);
       expect((await expand.boundingBox())!.y).toBeGreaterThanOrEqual(clipped.bottom - 0.5);
-      expect(clipped.lines).toBeCloseTo(6, 1);
+      expect(clipped.lines).toBeCloseTo(15, 1);
       expect(clipped.fade).toContain("linear-gradient");
     } finally {
       await page.close();
@@ -344,7 +346,7 @@ it("keeps a narrow News list free of filing copy and controls", async () => {
     await list.waitFor({ timeout: 4000 });
     await list.evaluate((element) => { element.style.inlineSize = "300px"; });
     expect((await list.boundingBox())!.width).toBeCloseTo(300, 0);
-    await list.getByRole("option").first().waitFor();
+    await list.locator(".oh-row[data-listing]").first().waitFor();
     expect(await list.getByText(/newsletter fingerprint/).count()).toBe(0);
     expect(await approve.count()).toBe(0);
     expect(await correct.count()).toBe(0);
@@ -608,3 +610,142 @@ it("keeps the narrow Mono stream in place when a thread opens", async () => {
     await page.close();
   }
 }, 20_000);
+
+let keyboardPage: Promise<string> | undefined;
+async function stream(place: string, width: number, height: number, scheme = "light") {
+  const html = await (keyboardPage ??= readerStatesPage("apps/webapp/test/stream-keyboard-page.tsx"));
+  const page = await browser.newPage({
+    viewport: { width, height }, reducedMotion: "reduce", hasTouch: width === 390,
+  });
+  page.setDefaultTimeout(5000);
+  await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: html }));
+  await page.goto(`${ORIGIN}/?older&tall&place=${place}${width === 390 ? "&first-long" : ""}`);
+  const card = (id: string) => page.locator(`[data-stream-item="${id}"]`);
+  const row = (id: string) => page.locator(`.oh-row[data-id="${id}"]`);
+  await card("long").waitFor();
+  if (width !== 1522) {
+    await page.locator("#root").evaluate((root) => {
+      root.style.height = "100%";
+      root.id = "app";
+    });
+  }
+  await page.evaluate(async (scheme) => {
+    document.documentElement.dataset.scheme = scheme;
+    await document.fonts.ready;
+  }, scheme);
+  return { page, card, row, port: page.locator("[data-reading-scroll]").last() };
+}
+
+it.each(["news", "receipts"])("keeps long %s headers near a third on list and keyboard moves", async (place) => {
+  const { page, port, card, row } = await stream(place, 1522, 1079);
+  try {
+    const landed = async (id: string) => {
+      await page.locator(`[data-stream-item="${id}"][data-marked]`).waitFor();
+      await expect.poll(() => card(id).evaluate((node) => {
+        const port = node.closest("[data-reading-scroll]")!;
+        const top = node.getBoundingClientRect().top - port.getBoundingClientRect().top;
+        return Math.abs(top - port.clientHeight / 3);
+      })).toBeLessThan(4);
+    };
+    await row("older-2").click();
+    await landed("older-2");
+    await port.focus();
+    for (const [key, id] of [["j", "older-3"], ["ArrowDown", "older-4"], ["k", "older-3"], ["ArrowUp", "older-2"]] as const) {
+      await page.keyboard.press(key);
+      await landed(id);
+    }
+    await row("older-4").locator(".oh-row-open").press("Enter");
+    await card("older-4").locator(".oh-message-clip:not([data-shut])").waitFor();
+    expect((await card("older-4").boundingBox())!.height).toBeGreaterThan(1079);
+    await landed("older-4");
+    await row("short").click();
+    await expect.poll(() => port.evaluate((el) => el.scrollTop)).toBeLessThan(2);
+  } finally {
+    await page.close();
+  }
+}, 30_000);
+
+it.each(["news", "receipts"])("keeps at least six lines of %s phone preview and shows the next heading", async (place) => {
+  const { page, card, port } = await stream(place, 390, 844);
+  try {
+    expect(await port.evaluate((el) => el.scrollTop)).toBe(0);
+    const preview = await card("long").locator(".oh-message-clip").evaluate((clip) => {
+      const line = parseFloat(getComputedStyle(clip.querySelector(".oh-message-body")!).lineHeight);
+      return { height: clip.getBoundingClientRect().height, sixLines: Math.floor(6 * line) };
+    });
+    expect(preview.height).toBeGreaterThanOrEqual(preview.sixLines);
+    const heading = await card("older-0").locator(".oh-message-subject").boundingBox();
+    const screen = await port.boundingBox();
+    expect(heading!.y).toBeGreaterThan(screen!.y);
+    expect(heading!.y + heading!.height).toBeLessThanOrEqual(screen!.y + screen!.height);
+  } finally {
+    await page.close();
+  }
+});
+
+it.each([[1440, 900], [1024, 768]])("keeps folded letters above the action bar at %i by %i", async (width, height) => {
+  for (const place of ["news", "receipts"]) {
+    const { page, card, row, port } = await stream(place, width, height);
+    try {
+      const bar = page.getByRole("toolbar", { name: "Actions", exact: true });
+      const aboveBar = async (id: string) => {
+        await page.locator(`[data-stream-item="${id}"][data-marked]`).waitFor();
+        await bar.waitFor();
+        const letter = card(id);
+        await letter.getByRole("button", { name: "Expand" }).waitFor();
+        await expect.poll(async () => {
+          const paper = await letter.boundingBox();
+          return paper!.y + paper!.height - (await bar.boundingBox())!.y;
+        }).toBeLessThanOrEqual(0);
+        expect((await letter.boundingBox())!.y).toBeGreaterThan((await port.boundingBox())!.y + 12);
+      };
+      await row("older-2").click();
+      await aboveBar("older-2");
+      await port.focus();
+      await page.keyboard.press("j");
+      await aboveBar("older-3");
+      await page.keyboard.press("k");
+      await aboveBar("older-2");
+      await row("older-4").locator(".oh-row-open").press("Enter");
+      await card("older-4").locator(".oh-message-clip:not([data-shut])").waitFor();
+      await expect.poll(async () => {
+        const screen = (await port.boundingBox())!;
+        return Math.abs((await card("older-4").boundingBox())!.y - screen.y - screen.height / 3);
+      }).toBeLessThan(4);
+    } finally {
+      await page.close();
+    }
+  }
+}, 30_000);
+
+it.each([[1522, 1079], [1440, 900], [1024, 768]])(
+  "keeps both edges of focused and resting stream shadows clear at %i by %i",
+  async (width, height) => {
+    for (const place of ["news", "receipts"]) {
+      for (const scheme of ["light", "dark"]) {
+        const { page, row, card } = await stream(place, width, height, scheme);
+        try {
+          await row("short").click();
+          await page.locator('[data-stream-item="short"][data-marked]').waitFor();
+          await page.waitForTimeout(400);
+          const first = await page.evaluate(clippedShadows, '[data-stream-item="short"], [data-stream-item="short"] > .oh-message');
+          expect.soft(first, place + " first " + scheme).toEqual([]);
+          await row("long").click();
+          await page.locator('[data-stream-item="long"][data-marked]').waitFor();
+          await page.waitForTimeout(400);
+          const raised = await card("long").evaluate((el) =>
+            [el, el.querySelector(".oh-message")!].some((node) =>
+              getComputedStyle(node).boxShadow.split(", ").some((part) => /\d+px -\d+px/.test(part)),
+            ),
+          );
+          expect(raised).toBe(true);
+          expect(await card("short").getAttribute("data-marked")).toBeNull();
+          const failures = await page.evaluate(clippedShadows, "[data-stream-item], [data-stream-item] > .oh-message");
+          expect.soft(failures, place + " " + scheme).toEqual([]);
+        } finally {
+          await page.close();
+        }
+      }
+    }
+  }, 45_000,
+);

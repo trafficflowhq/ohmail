@@ -1,11 +1,12 @@
-import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll } from "vitest";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { eq, sql } from "drizzle-orm";
 import { makeDb, alertPassRuns, alertState } from "@trafficflow/db/cloud";
 import { StaticKeyProvider, createLogger, type Logger } from "@trafficflow/core";
 import { startWorker } from "../src/index.js";
-import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
+import { startLockGround, PG_MAJORS, MIGRATED_DB_SETUP_BUDGET_MS, MIGRATOR_ROLE, type LockGround } from "@trafficflow/db/testing";
+import { truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
 
 /**
  * THE WORKER'S ALERT PASS READS THE BILLING PLANE'S OWN FAILURES, on shard 0 only. Driven through
@@ -83,16 +84,44 @@ const passesRecorded = async (db: ReturnType<typeof makeDb>): Promise<true | nul
   (await db.select().from(alertPassRuns).where(eq(alertPassRuns.driver, "worker"))).length > 0 ? true : null;
 
 describe("the plane's ops watch on the worker", () => {
-  beforeAll(async () => { DB = await prepareIsolatedDb("trafficflow_worker_plane_ops"); }, 60_000);
+  let ground: LockGround;
+  const name = "worker_plane_ops";
+  beforeAll(async () => {
+    ground = await startLockGround(PG_MAJORS[0]!, name, name);
+    await ground.setup(name);
+    await ground.makeRoles(name);
+    await ground.setup(name, MIGRATOR_ROLE, { lock: "apply" });
+    DB = ground.urlAs(name);
+  }, MIGRATED_DB_SETUP_BUDGET_MS);
+  afterAll(() => ground?.stop());
   beforeEach(async () => { await truncateAll(DB); }, ISOLATED_DB_RESET_BUDGET_MS);
   const closers: Array<() => Promise<void>> = [];
   afterEach(async () => { for (const c of closers.splice(0)) await c(); }, ISOLATED_DB_RESET_BUDGET_MS);
 
   const boot = (logger: Logger, extra: Record<string, unknown>) => startWorker({
-    databaseUrl: DB, pollIntervalMs: 60_000, sentDomain: "app.ohmail.app",
+    databaseUrl: ground.urlAs(name, "ohmail_worker"), pollIntervalMs: 60_000, sentDomain: "app.ohmail.app",
     keyProvider: KP, logger, environment: "test", alertIntervalMs: 150, mailboxRetryMs: 60_000,
     ...extra,
   });
+
+  it("releases leadership on the wrong login and boots the worker through a rolling catalog change", async () => {
+    const plane = await fakePlane();
+    closers.push(plane.close);
+    const { logger, lines } = collectingLogger();
+    const settings = { instanceId: "worker-roll", entitlements: { url: plane.url, secret: "w".repeat(24) } };
+    await expect(boot(logger, { ...settings, databaseUrl: ground.urlAs(name, MIGRATOR_ROLE) }))
+      .rejects.toThrow("The worker cannot verify database isolation.");
+    const catalog = ground.connectAs(name);
+    try {
+      await catalog.unsafe("create table public.extra_operation (id integer)");
+      const worker = await boot(logger, settings);
+      closers.push(() => worker.stop());
+      expect(lines().some((line) => line.event === "database_catalog_drift")).toBe(true);
+    } finally {
+      await catalog.unsafe("drop table if exists public.extra_operation");
+      await catalog.end({ timeout: 5 });
+    }
+  }, MIGRATED_DB_SETUP_BUDGET_MS);
 
   it("shard 0 with an entitlements program: the watch is on, each pass reads, and a stalled pass is on the board", async () => {
     const plane = await fakePlane();

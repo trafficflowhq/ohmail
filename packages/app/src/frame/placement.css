@@ -148,6 +148,11 @@
   min-height: 0;
 }
 
+/* The writing scrollport extends past the gap to let the shadow fade under the list. */
+:root[data-face="paper"] .fr-columns[data-columns="2"] .fr-list {
+  z-index: var(--oh-layer-raised);
+}
+
 :root[data-device="desktop"] .fr-list {
   container: mail-list / inline-size;
 }
@@ -191,6 +196,25 @@
 
 .fr-reading[data-backdrop] {
   background: transparent;
+}
+
+/* The rail takes the gutter itself while a notice stands in its foot. */
+.fr-calendar-switch:empty {
+  display: none;
+}
+
+@media screen and (hover: hover) and (pointer: fine) {
+  .fr-calendar-switch:has(~ * .fr-railnotice:empty) {
+    overflow: hidden;
+    scrollbar-gutter: stable;
+    scrollbar-width: var(--oh-scrollbar-width);
+  }
+}
+
+.fr-dock-progress {
+  position: absolute;
+  inset: auto 0 var(--fr-dock-clearance);
+  z-index: var(--oh-layer-over);
 }
 
 .fr-noticebar:empty {
@@ -335,6 +359,75 @@
   pointer-events: auto;
 }
 
+/*
+ * Anchored to its column (measureReport writes the column's edges on the report). At the foot of the list beside the
+ * reading column it is the list's measure, a gap in from each side, as the design draws it, and a long report takes a
+ * second line there rather than running past the list's edge. Over a wide pane, or over a list that is the only
+ * column, it keeps the list's measure in the middle of the column. The reading column's foot is not under the list's
+ * report, so it rises for the reading column's actions only where the letter stands over the list.
+ */
+.fr-frame:not([data-rail="dock"]) .fr-report[data-anchor] {
+  left: calc(var(--fr-report-left) + var(--s3));
+  right: calc(var(--fr-report-right) + var(--s3));
+}
+
+.fr-frame:not([data-rail="dock"]) .fr-report[data-anchor="list"] > * {
+  width: auto;
+}
+
+.fr-frame:not([data-rail="dock"]) .fr-report[data-anchor="wide"] {
+  justify-items: center;
+}
+
+.fr-frame:not([data-rail="dock"]) .fr-report[data-anchor="wide"] > * {
+  min-width: min(100%, calc(var(--fr-listw) - 2 * var(--s3)));
+}
+
+.fr-frame:not([data-rail="dock"]):has(.fr-reading) .fr-report[data-anchor] {
+  --fr-report-selection-clearance: inherit;
+}
+
+.fr-frame:not([data-rail="dock"]):has(.fr-reading[data-over]) .fr-report[data-anchor] {
+  --fr-report-selection-clearance: calc(var(--h-xl) + var(--s4));
+}
+
+/*
+ * While a report stands at the list's foot the list paints a band of its own ground under it (measureReport writes
+ * the band and the ground): over the rows, under the list's menus and the report, and no change to the layout, so no
+ * row moves when the report comes or goes. The keys' cursor keeps clear of the band as it moves, and the lists keep
+ * room at their end for it, so their last row can always come out from under the report.
+ */
+.fr-frame:not([data-rail="dock"]) {
+  --fr-report-room: calc(var(--h-xl) + 2 * var(--s3));
+}
+
+.fr-frame:not([data-rail="dock"]) .fr-list :is(.pl-scroll, .sc-scroll) {
+  padding-block-end: var(--fr-report-room);
+}
+
+.fr-frame:not([data-rail="dock"]) .fr-list .pl-list {
+  position: relative;
+}
+
+.fr-frame[data-report-band] .fr-list :is(.ob-list, .pl-list, .sc-work)::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: var(--fr-report-band);
+  z-index: var(--fr-layer-over);
+  background-color: var(--fr-report-band-ground);
+}
+
+.fr-frame[data-report-band] .fr-list :is(.ob-scroll, .pl-scroll, .sc-scroll) {
+  scroll-padding-block-end: var(--fr-report-band);
+}
+
+/* With the dock the report is one bar across its room above the dock, as wide as the room allows. */
+.fr-frame[data-rail="dock"] .fr-report > * {
+  width: auto;
+}
+
 .fr-frame[data-rail="dock"] .fr-report {
   left: var(--s4);
   right: var(--s4);
@@ -374,17 +467,13 @@
 
 /* The first setup's language choice: a quiet control at the end of each step's top line (`PageCorner`). */
 .fr-language-switch {
-  color: var(--ink3);
-  opacity: 0.72;
-  transition:
-    color var(--d-hover) var(--e-std),
-    opacity var(--d-hover) var(--e-std);
+  color: var(--ink2);
+  transition: color var(--d-hover) var(--e-std);
 }
 
 .fr-language-switch:hover,
 .fr-language-switch:focus-within {
   color: var(--ink);
-  opacity: 1;
 }
 
 /* Window feedback during boot and feedback inside the active setup dialog. */
@@ -395,6 +484,7 @@
   bottom: var(--s4);
   max-width: var(--measure);
   margin-inline: auto;
+  justify-items: center;
   pointer-events: none;
 }
 

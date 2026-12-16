@@ -105,8 +105,12 @@ describe("the third section with the mail server's Junk handed", () => {
     const { junk } = junkOf();
     mountJunk(junk);
     expect(screen.getByRole("button", { name: "Spam 2" }).getAttribute("aria-pressed")).toBe("true");
-    const rows = screen.getByRole("listbox", { name: "Junk" });
-    expect(within(rows).getAllByRole("option")).toHaveLength(2);
+    const rows = screen.getByRole("list", { name: "Junk" });
+    expect(
+      within(rows)
+        .getAllByRole("button")
+        .filter((button) => button.matches(".oh-row-open")),
+    ).toHaveLength(2);
     expect(rows.textContent).toContain("Your verdict");
     expect(rows.textContent).toContain("Mail server");
     expect(screen.queryByText("Spammy Sender")).toBeNull();
@@ -118,14 +122,18 @@ describe("the third section with the mail server's Junk handed", () => {
     expect(screen.getByRole("button", { name: "Spam", exact: true }).getAttribute("aria-pressed")).toBe(
       "true",
     );
-    const rows = screen.getByRole("listbox", { name: "Junk" });
-    expect(within(rows).getAllByRole("option")).toHaveLength(2);
+    const rows = screen.getByRole("list", { name: "Junk" });
+    expect(
+      within(rows)
+        .getAllByRole("button")
+        .filter((button) => button.matches(".oh-row-open")),
+    ).toHaveLength(2);
   });
 
   it("with no window handed, the third section is Spam with its senders", () => {
     mountPlace(modelOf(asked, { spam: SPAM as never }), { at: "#/screener/spam" });
-    expect(screen.getByRole("listbox", { name: "Screener" }).textContent).toContain("Spammy Sender");
-    expect(screen.queryByRole("listbox", { name: "Junk" })).toBeNull();
+    expect(screen.getByRole("list", { name: "Screener" }).textContent).toContain("Spammy Sender");
+    expect(screen.queryByRole("list", { name: "Junk" })).toBeNull();
   });
 
   it("the open letter's text is asked once when it opens, and walking on asks the next; nothing moves", () => {
@@ -229,7 +237,11 @@ describe("the third section with the mail server's Junk handed", () => {
       const refusedOne = item(2, "Deals", { rescue: "refused", rescueId: "r-2" });
       const { junk, got } = junkOf({ items: [refusedOne], visible: [refusedOne] });
       mountJunk(junk, { room: "phone" });
-      fireEvent.click(within(screen.getByRole("listbox", { name: "Junk" })).getAllByRole("option")[0]!);
+      fireEvent.click(
+        within(screen.getByRole("list", { name: "Junk" }))
+          .getAllByRole("button")
+          .filter((button) => button.matches(".oh-row-open"))[0]!,
+      );
       const panel = screen.getByRole("toolbar", { name: "Actions" });
       expect(within(panel).queryByRole("button", { name: "Leave it in Junk" })).toBeNull();
       fireEvent.click(within(panel).getByRole("button", { name: "More" }));
@@ -333,8 +345,12 @@ describe("Search Junk", () => {
       { query: "o", phase: "done", hits: [hit], localCount: 1 },
     );
     mountJunk(junk);
-    const found = screen.getByRole("listbox", { name: "Found on your mail server" });
-    expect(within(found).getAllByRole("option")).toHaveLength(1);
+    const found = screen.getByRole("list", { name: "Found on your mail server" });
+    expect(
+      within(found)
+        .getAllByRole("button")
+        .filter((button) => button.matches(".oh-row-open")),
+    ).toHaveLength(1);
     expect(found.textContent).toContain("Prize");
   });
 
@@ -351,17 +367,21 @@ describe("Junk on one column", () => {
     const { junk, got } = junkOf();
     mountJunk(junk, { room: "phone" });
     expect(got.bodies).toEqual([]);
-    fireEvent.click(within(screen.getByRole("listbox", { name: "Junk" })).getAllByRole("option")[1]!);
+    fireEvent.click(
+      within(screen.getByRole("list", { name: "Junk" }))
+        .getAllByRole("button")
+        .filter((button) => button.matches(".oh-row-open"))[1]!,
+    );
     expect(got.bodies).toEqual(["2"]);
     expect(screen.getByRole("button", { name: "Not junk" })).toBeTruthy();
     press("Escape");
-    expect(screen.getByRole("listbox", { name: "Junk" })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Junk" })).toBeTruthy();
   });
 
   it("speaks German", () => {
     const { junk } = junkOf();
     mountJunk(junk, { lang: "de" });
-    expect(screen.getByRole("listbox", { name: "Spam-Ordner" }).textContent).toContain("Mailserver");
+    expect(screen.getByRole("list", { name: "Spam-Ordner" }).textContent).toContain("Mailserver");
   });
 });
 

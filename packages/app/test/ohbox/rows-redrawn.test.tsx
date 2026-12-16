@@ -35,7 +35,12 @@ function counted() {
   };
 }
 
-const row = (id: string): HTMLElement => screen.getAllByRole("option").find((r) => r.dataset.id === id)!;
+const row = (id: string): HTMLElement =>
+  screen
+    .getAllByRole("button")
+    .filter((button) => button.matches(".oh-row-open"))
+    .map((button) => button.parentElement!)
+    .find((r) => r.dataset.id === id)!;
 
 describe("a step on the Ohbox's list", () => {
   it("redraws the row it opens and the row it leaves, and no other", () => {

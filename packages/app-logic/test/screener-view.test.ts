@@ -51,6 +51,8 @@ interface Calls {
   applied: number;
 }
 
+const fresh = (): Calls => ({ decide: [], allSpam: [], applied: 0 });
+
 function model(calls: Calls, over: Partial<ScreenerState> = {}): ScreenerState {
   return {
     waiting: [],
@@ -242,8 +244,6 @@ describe("the keys", () => {
 });
 
 describe("the view over the model", () => {
-  const fresh = (): Calls => ({ decide: [], allSpam: [], applied: 0 });
-
   it("a decision leaves once through the model and opens the next undecided sender below", () => {
     const calls = fresh();
     const v = view(model(calls, { waiting: [sender("a"), sender("b"), sender("c")] }), { selected: "b" });
@@ -441,3 +441,32 @@ describe("what the open sender's sentence says", () => {
     expect(words.lines).toEqual([]);
   });
 });
+
+it.each(["screened", "spam"] as const)(
+  "corrects the middle %s row with the same keys and advances",
+  (segment) => {
+    const people = ["first", "middle", "last"].map((id) => sender(id));
+    const corrections: string[] = [];
+    const state = model(fresh(), {
+      screenedOut: people,
+      spam: people.map((person) => ({ sender: person, pinned: false })),
+      allowScreened: (person, dest) => corrections.push(person.id + "/" + dest),
+      notSpamToPlace: (row, dest) => corrections.push(row.sender.id + "/" + dest),
+    });
+    const v = view(state, { segment, selected: "middle" });
+    const same = segment === "spam" ? "x" : "n";
+    expect(v.key(same).disabled).toBe(true);
+    expect(v.key("shift+r").disabled).toBe(true);
+    for (const key of ["o", "r", "c", segment === "spam" ? "n" : "x"]) {
+      expect(v.key(key).disabled).toBe(false);
+      press(v.key(key));
+      expect(v.selected()).toBe("last");
+    }
+    expect(corrections).toEqual([
+      "middle/ohbox",
+      "middle/reads",
+      "middle/receipts",
+      segment === "spam" ? "middle/screened" : "middle/spam",
+    ]);
+  },
+);

@@ -66,8 +66,8 @@ function world(folder: string): void {
 
 /** Open the mounted row, then try the same decision from the panel or its keyboard shortcut. */
 async function fileToOhbox(c: HTMLElement, keyboard = false): Promise<void> {
-  const list = within(c).getByRole("listbox", { name: "Screener" });
-  const row = within(list).getByRole("option", { name: /subject of m1/ });
+  const list = within(c).getByRole("list", { name: "Screener" });
+  const row = within(list).getByRole("button", { name: /subject of m1/ }).parentElement!;
   await act(async () => { row.click(); });
   await tick(0);
   const preview = within(c).getByRole("region", { name: "Reading" });

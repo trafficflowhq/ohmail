@@ -110,6 +110,16 @@ function baseOf(rule: RRule, customIntervals = false): RepeatBase | null {
   }
 }
 
+/** Spell out a date inherited from the start where a shorter month might otherwise move it. */
+export function explicitLateDate(rule: RRule, start: EventTime): RRule {
+  const day = startDay(start, true);
+  if (!day || day.day < 29 || rule.byMonthDay.length) return rule;
+  const base = baseOf(rule, true);
+  if (base === "monthly_by_date") return { ...rule, byMonthDay: [day.day] };
+  if (base !== "yearly_by_date" || day.month !== 2 || !inStep(rule, base, day)) return rule;
+  return { ...rule, byMonth: [day.month], byMonthDay: [day.day] };
+}
+
 function dateFrequency(rule: RRule) {
   const base = baseOf(rule, true);
   if (base === "yearly_by_date") return "year";

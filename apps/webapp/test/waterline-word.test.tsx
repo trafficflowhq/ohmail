@@ -44,6 +44,7 @@
  */
 import type { EngineMessage, Folder } from "@ohmail/wire";
 import { fireEvent, screen, within } from "@testing-library/react";
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import { describe, expect, it, onTestFinished } from "vitest";
 import * as live from "./fixtures/live-walk-shell.js";
 import fs from "node:fs";
@@ -188,6 +189,7 @@ describe("the surfaces read the shared sentence, not a copy of it", () => {
   });
 
   it("the rail's two stream badges read the tooltip that says the same thing", async () => {
+    onTestFinished(fullRailWindow());
     const el = await mountNews("en", true);
     for (const [name, count] of [["News", 12], ["Receipts", 1]] as const) {
       const badge = within(el).getByRole("button", { name: new RegExp(`^${name} ${count}$`) });

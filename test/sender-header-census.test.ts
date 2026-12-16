@@ -89,8 +89,7 @@ const CLASSES = new Set([
   "refused",
   // Looked for among the messages the server holds, where a match only KEEPS a row: removal also
   // needs the server's own locator gone, which no sender controls, so a forged id keeps a letter
-  // and never takes one. The same holds where a match only keeps a held letter out of automatic
-  // Spam filing: it stays in the Screener for the person, and nothing is admitted on it.
+  // and never takes one.
   "presence-keeps",
 ]);
 
@@ -155,9 +154,8 @@ const CLASSIFIED: Record<string, Row> = {
   },
   "packages/core/src/adapters/drizzle-repo.ts": {
     terms: ["ccAddresses", "in-reply-to", "messageIdHeader", "references", "toAddresses"],
-    classes: ["display", "dedup-content", "threading-corroborated", "presence-keeps"],
-    why: "the store: writes the columns, serves `findByMessageIdHeader` account- and mailbox-scoped with each row's Date and Sent instance, and hands `isCorrespondent`'s and `citesOwnWriting`'s ids to the one predicate; "
-      + "`readScreeningEvidence` reads a held letter's In-Reply-To and References only to look for a letter of this account (or an id at one of its own domains) they cite, and a match only sets `threadPeer`, which KEEPS the letter out of automatic Spam (`sender-check.ts`'s `protectedSender`) — it never admits, teaches a rule, groups or ranks, so a forged id keeps a letter in the Screener for the person and never takes one",
+    classes: ["display", "dedup-content", "threading-corroborated"],
+    why: "replays stored reply headers for conversation placement, writes the columns, serves `findByMessageIdHeader` account- and mailbox-scoped with each row's Date and Sent instance, and hands `isCorrespondent`'s and `citesOwnWriting`'s ids to the one predicate",
   },
   "packages/core/src/adapters/blank-rows.ts": {
     terms: ["messageIdHeader", "toAddresses"], classes: ["dedup-content"],
@@ -405,7 +403,8 @@ const RULE_NAMES = [
  * caller is argued for here, or this fails.
  */
 const CALL_SITES: Record<string, Record<string, number>> = {
-  findThreadParent: { "packages/core/src/threading.ts#resolveThread": 1 },
+  // One paged parent lookup and one same-id copy check. Both decide placement only.
+  findThreadParent: { "packages/core/src/threading.ts#resolveThread": 2 },
   // Sent copies use the Sent witness. A slim copy uses the header only to decide whether to read its files.
   findByMessageIdHeader: { "packages/core/src/pipeline.ts#resolveExisting": 1, "packages/core/src/pipeline.ts#planFromRaw": 1 },
   citesOwnWriting: { "packages/core/src/pipeline.ts#planFromRaw": 1 },

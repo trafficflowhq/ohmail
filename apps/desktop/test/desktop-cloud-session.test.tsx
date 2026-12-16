@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { SHEETS as frameSheets } from "../../../packages/app/test/support/browser-page.js";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -737,10 +738,8 @@ describe("the reuse sweeps a new sign-in is told of", () => {
  */
 describe("the refused card in the window", () => {
   const SHEETS = [
-    "packages/tokens/src/tokens.css", "packages/tokens/src/faces.css", "packages/tokens/src/mono.css",
-    "packages/ui/src/base.css", "packages/ui/src/primitives/button.css", "packages/ui/src/primitives/text-field.css",
-    "packages/ui/src/primitives/toast.css", "packages/ui/src/primitives/spinner.css",
-    "apps/webapp/app/app.css", "apps/webapp/app/zero-layout.css",
+    ...frameSheets, "packages/app/src/doors/stage/placement.css", "packages/app/src/doors/stage/form.css",
+    "apps/desktop/src/setup.css",
   ].map((p) => readFileSync(resolve(process.cwd(), p), "utf8")).join("\n");
   const WINDOWS = [[1440, 900], [1024, 768]] as const;
   type Reading = { card: { x: number; y: number; width: number; height: number }; button: { y: number; height: number }; alpha: number };
@@ -756,9 +755,9 @@ describe("the refused card in the window", () => {
   async function measure(html: string, width: number, height: number): Promise<Reading> {
     const page = await browser!.newPage({ viewport: { width, height } });
     try {
-      await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>${SHEETS}</style>
+      await page.setContent(`<!doctype html><html data-face="paper" data-device="desktop" data-scheme="light"><head><meta charset="utf-8"><style>${SHEETS}</style>
         <style>*{animation:none!important}</style></head><body class="mo-canvas app-body"><div id="root">${html}</div></body></html>`);
-      const card = page.locator(".gate-card").last();
+      const card = page.locator(".desktop-setup").last();
       const layer = await page.evaluate(() => {
         const at = document.querySelector(".session-end");
         return at ? getComputedStyle(at).backgroundColor : "none";

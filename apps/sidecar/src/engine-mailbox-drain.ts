@@ -73,6 +73,7 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
       const knownSet = new KnownSetCache(mb.id);
       /** The change-log mark this runtime's last drain left behind; `null` is an unknown. */
       box.knownSetMark = null;
+      let repairedThrough: string | null = null;
 
       /**
        * One drain's run of the agree's sweep: one settings-folder read, then up to the core's slice
@@ -507,9 +508,24 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
              pay per drain. After the name repair, before the stamp, so its change rows fold into
              the same checkpoint. A failure is CONTAINED like every pass above: threads stay
              split, mail keeps arriving, the next gated drain asks again. */
-          tail.phase("thread-join-heal");
-          await upkeep(() => repairThreadAnchors(scope.db as unknown as Tx, scope.world.accountId));
-          if (scope.passDue(scope.lastJoinHealAt, LOCAL_JOIN_HEAL_EVERY_MS)) {
+          const localThreads = scope.organizerKind === "local"
+            && repairThreadAnchors !== undefined && threadJoinHealPass !== undefined;
+          if (localThreads) {
+            tail.phase("thread-join-heal");
+            // A settled walk stays settled until ingest or another store write.
+            // A cut or failed page must resume even on an otherwise idle drain.
+            if (organizing) await scope.onceForTheAccount(async () => {
+              if (census.observed === 0 && markAtStart !== null && repairedThrough === markAtStart) return;
+              repairedThrough = null;
+              const until = scope.monotonic() + 100;
+              do {
+                const more = await upkeep(() => repairThreadAnchors(scope.db as unknown as Tx, scope.world.accountId));
+                if (more === false) repairedThrough = markAtStart;
+                if (!more) break;
+              } while (!scope.stopping && !box.stopped && !box.wakePending && scope.monotonic() < until);
+            });
+          }
+          if (localThreads && scope.passDue(scope.lastJoinHealAt, LOCAL_JOIN_HEAL_EVERY_MS)) {
             scope.lastJoinHealAt = stampNow(scope.cadenceClocks);
             try {
               const r = await threadJoinHealPass({

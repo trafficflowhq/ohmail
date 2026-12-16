@@ -28,7 +28,7 @@ it("asks for older mail before calling an empty mirror an empty folder and reset
     }),
   });
   await waitFor(() => expect(listOlder.mock.calls.length).toBe(1));
-  expect(await screen.findByRole("option", { name: /Prior note/ })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: /Prior note/ })).toBeTruthy();
   expect(screen.getByText("That is everything on your server.")).toBeTruthy();
   expect(screen.queryByText("Nothing here")).toBeNull();
 
@@ -37,7 +37,9 @@ it("asks for older mail before calling an empty mirror an empty folder and reset
   await waitFor(() => expect(listOlder.mock.calls.length).toBe(3));
 
   act(() => mail.add(old));
-  expect(screen.getAllByRole("option", { name: /Prior note/ })).toHaveLength(1);
+  expect(
+    screen.getAllByRole("button", { name: /Prior note/ }).filter((button) => button.matches(".oh-row-open")),
+  ).toHaveLength(1);
 });
 
 it("offers older mail explicitly when the mirror already has a row", async () => {

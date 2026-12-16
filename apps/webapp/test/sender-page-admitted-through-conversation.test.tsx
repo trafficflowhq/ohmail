@@ -53,7 +53,7 @@ async function cardOf(r: RuleDTO): Promise<ReturnType<typeof within>> {
   const host = await mountShell([mailbox({ id: "mb_1", address: ME, organizerRole: "organizer", lastSyncAt: ISO } as never)],
     { engine });
   await tick(50);
-  await act(async () => { within(host).getByRole("option", { name: /Diana/ }).click(); });
+  await act(async () => { within(host).getByRole("button", { name: (name, node) => node.matches(".oh-row-open") && /Diana/.test(name) }).click(); });
   await tick(50);
   const reading = within(screen.getByRole("region", { name: "Open message" }));
   const sender = reading.getAllByRole("button").find((button) => button.getAttribute("aria-haspopup") === "dialog");

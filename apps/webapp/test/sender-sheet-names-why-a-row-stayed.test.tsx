@@ -88,7 +88,7 @@ async function render(o: {
   const frame = within(await mountScreeningWeb(o.locale));
   await tick(4000);
   const reader = within(frame.getByRole("region", { name: words.frame.landmark.reading }));
-  await clickMounted(reader.getByRole("button", { name: (name) => name.startsWith(ADDR) }));
+  await clickMounted(reader.getByRole("button", { name: ADDR }));
   const page = within(document.body);
   const el = page.getByRole("dialog", { name: words.screening.aria.replace("{sender}", ADDR) });
   await tick(200);

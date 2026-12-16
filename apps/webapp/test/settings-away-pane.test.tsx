@@ -257,7 +257,7 @@ const switchOn = async (): Promise<void> => {
 };
 
 const press = async (label: string): Promise<void> => {
-  const name = label === messages.away.untilNone ? messages.away.untilPick : label;
+  const name = label === messages.away.untilNone ? `${label} · ${messages.away.untilPick}` : label;
   const button = within(host).getAllByRole("button", { name }).at(-1);
   if (!button) throw new Error(`no button labelled ${label}`);
   await act(async () => { button.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
@@ -277,8 +277,8 @@ const press = async (label: string): Promise<void> => {
    machine running the suite.
    ══════════════════════════════════════════════════════════════════════════════════════════ */
 
-const dateTrigger = (): HTMLButtonElement =>
-  within(host).getByRole<HTMLButtonElement>("button", { name: messages.away.untilPick });
+const dateTrigger = (value: string): HTMLButtonElement =>
+  within(host).getByRole<HTMLButtonElement>("button", { name: `${value} · ${messages.away.untilPick}` });
 
 const findButton = (label: string): HTMLButtonElement | undefined =>
   within(host).queryByRole<HTMLButtonElement>("button", { name: label }) ?? undefined;
@@ -289,8 +289,8 @@ describe("the away responder's end date", () => {
 
   it("rests on `No end date`, and says nothing about a date it does not have", async () => {
     await mountRow(async (next) => ({ ...next, updatedAt: null }), { enabled: true });
-    expect(dateTrigger(), "no end-date field on the pane").not.toBeNull();
-    expect(dateTrigger().textContent).toBe(messages.away.untilNone);
+    expect(dateTrigger(messages.away.untilNone), "no end-date field on the pane").not.toBeNull();
+    expect(dateTrigger(messages.away.untilNone).textContent).toBe(messages.away.untilNone);
     expect(host.textContent).not.toContain("On until");
     expect(findButton(messages.away.untilClear), "a clear button with nothing to clear")
       .toBeUndefined();
@@ -299,7 +299,7 @@ describe("the away responder's end date", () => {
   it("names a stored date and says the responder is on until it", async () => {
     await mountRow(async (next) => ({ ...next, updatedAt: null }),
       { enabled: true, endsAt: "2036-09-14T23:59:59.000Z" });
-    expect(dateTrigger().textContent).toBe("Sep 14, 2036");
+    expect(dateTrigger("Sep 14, 2036").textContent).toBe("Sep 14, 2036");
     expect(host.textContent).toContain("On until Sep 14, 2036.");
   });
 
@@ -342,7 +342,7 @@ describe("the away responder's end date", () => {
       { enabled: true, endsAt: "2036-09-14T23:59:59.000Z" },
     );
     await press(messages.away.untilClear);
-    expect(dateTrigger().textContent).toBe(messages.away.untilNone);
+    expect(dateTrigger(messages.away.untilNone).textContent).toBe(messages.away.untilNone);
     await press("Save");
     expect(sent!.endsAt).toBeNull();
   });
@@ -375,7 +375,7 @@ describe("the away responder's end date", () => {
     });
 
     // END of that day, in the zone this block pinned — the last instant a reply may go out on it.
-    expect(dateTrigger().textContent, "the trigger does not read the picked day back")
+    expect(dateTrigger(new Date(day).toLocaleDateString("en", { dateStyle: "medium", timeZone: "UTC" })).textContent, "the trigger does not read the picked day back")
       .toBe(new Date(`${day}${"T"}23:59:59.000Z`).toLocaleDateString("en", {
         dateStyle: "medium", timeZone: "UTC",
       }));

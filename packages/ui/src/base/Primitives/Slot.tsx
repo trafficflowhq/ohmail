@@ -8,6 +8,8 @@ export interface SlotProps {
   kind?: "fill" | "done" | "none";
   /** Names it where the word alone does not. */
   label?: string;
+  /** Include the current choice before the field name. */
+  nameValue?: boolean;
   popup?: "menu" | "dialog";
   /** Whether its popup stands open. */
   expanded?: boolean;
@@ -26,6 +28,7 @@ export function Slot({
   children,
   kind,
   label,
+  nameValue,
   popup = "menu",
   expanded,
   listed,
@@ -41,7 +44,7 @@ export function Slot({
       className="oh-control oh-slot"
       data-kind={kind}
       data-listed={listed ? "" : undefined}
-      aria-label={label}
+      aria-label={nameValue && label && label !== children ? `${children} · ${label}` : label}
       title={label}
       aria-haspopup={popup}
       aria-expanded={expanded ?? false}

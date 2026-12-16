@@ -24,6 +24,8 @@ export interface Way {
 export interface ListHeadProps {
   /** Where you are. */
   title: string;
+  /** Allow a long name or address to share the line with the tools. */
+  wrapTitle?: boolean;
   /** A panel nested beside the main view has a subordinate heading. */
   heading?: "h1" | "h2";
   /** Something there is open: the title ends in the hot dot. */
@@ -69,6 +71,7 @@ function fitWay(line: HTMLElement): void {
 /** Where you are, and the list's own tools. */
 export function ListHead({
   title,
+  wrapTitle = false,
   heading: Heading = "h1",
   hot,
   lead,
@@ -95,7 +98,11 @@ export function ListHead({
   return (
     <header className="oh-listhead" data-way={way ? "" : undefined} data-sections={sections ? "" : undefined}>
       {lead}
-      <Heading className="oh-text oh-display oh-listhead-title">
+      <Heading
+        className="oh-text oh-display oh-listhead-title"
+        data-wrap={wrapTitle ? "" : undefined}
+        aria-label={wrapTitle ? title : undefined}
+      >
         <EndDot kind={hot ? "hot" : "ink"}>{title}</EndDot>
       </Heading>
       {sections ? <div className="oh-listhead-sections">{sections}</div> : null}
@@ -143,19 +150,26 @@ function Run({ children }: { children: ReactNode }) {
     const el = run.current;
     if (!el) return;
     /* The line says which of its ends hides more: its sheet fades those. */
+    let initial = true;
     const ends = () => {
-      el.toggleAttribute("data-less", el.scrollLeft > 1);
-      el.toggleAttribute("data-more", el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+      const width = el.clientWidth;
+      const overflow = el.scrollWidth - width;
+      let left = el.scrollLeft;
+      const on = initial && overflow > 1 ? el.querySelector<HTMLElement>('[aria-pressed="true"]') : null;
+      initial = false;
+      if (on) {
+        const end = cssRect(on).right - cssRect(el).left + left;
+        left = Math.min(overflow, Math.max(0, end + PEEK - width));
+        el.scrollLeft = left;
+      }
+      el.toggleAttribute("data-less", left > 1);
+      el.toggleAttribute("data-more", left < overflow - 1);
     };
-    const on = el.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (on && el.scrollWidth > el.clientWidth + 1) {
-      const end = cssRect(on).right - cssRect(el).left + el.scrollLeft;
-      el.scrollLeft = Math.max(0, end + PEEK - el.clientWidth);
-    }
-    ends();
     el.addEventListener("scroll", ends, { passive: true });
+    // The initial resize arrives with layout complete, before the selected tab is painted.
     const watch = typeof ResizeObserver === "function" ? new ResizeObserver(ends) : null;
-    watch?.observe(el);
+    if (watch) watch.observe(el);
+    else ends();
     return () => {
       el.removeEventListener("scroll", ends);
       watch?.disconnect();

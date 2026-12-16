@@ -205,6 +205,7 @@ export class PlaywrightPerson implements Person {
       const alternate = say(c.alternateKey, found.args ?? {}, this.lang);
       return new RegExp(`^(?:${escapeRe(text)}|${escapeRe(alternate)})$`);
     }
+    if (c.wordmark) return `${c.wordmark} · ${text}`;
     if (c.nameSuffix) return `${text} ${say(c.nameSuffix, {}, this.lang)}`;
     return c.counted ? new RegExp(`^${escapeRe(text)}(?: [0-9][0-9.,'’]*\\+?)?$`) : text;
   }
@@ -251,7 +252,14 @@ export class PlaywrightPerson implements Person {
   }
 
   async act(act: ActId, id: ControlId, found: Found & { value?: string } = {}): Promise<void> {
-    await ACTS[act].web(await this.located(id, found), this.page, found.value);
+    const target = await this.located(id, found);
+    if ((act === "press" || act === "contextPress" || act === "doublePress") && (id === "conversation" || id === "trash-letter")) {
+      // The subject beside the named open button also takes a press on the list item.
+      const open = this.page.getByRole("button", { name: this.name(id, found) ?? undefined, exact: true });
+      const row = this.page.getByRole("listitem").filter({ has: open });
+      return ACTS[act].web(row);
+    }
+    await ACTS[act].web(target, this.page, found.value);
   }
 
   async usesNativeMenu(id: ControlId, found: Found = {}, selectText = false): Promise<boolean> {

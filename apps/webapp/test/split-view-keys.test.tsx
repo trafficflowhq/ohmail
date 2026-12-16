@@ -102,7 +102,7 @@ async function openLetter(view: (typeof VIEWS)[number]) {
   await tick(30_000);
   await goHash(view.hash);
   const queries = within(shell);
-  const row = queries.getByRole("option", { name: new RegExp(view.subject) });
+  const row = queries.getByRole("button", { name: new RegExp(view.subject) }).parentElement!;
   await act(async () => { fireEvent.click(row); });
   await tick(100);
   expect(queries.getByRole("region", { name: "Reading" }).textContent).toContain(view.subject);
@@ -188,6 +188,6 @@ describe("the borrowed delete gate with the folders switch OFF", () => {
     await goHash("#/folder/fd1");
     const queries = within(shell);
     expect(queries.queryByRole("button", { name: "Acme" })).toBeNull();
-    expect(queries.queryByRole("option", { name: /subject of sv-1/ })).toBeNull();
+    expect(queries.queryByRole("button", { name: /subject of sv-1/ })).toBeNull();
   }, 30_000);
 });

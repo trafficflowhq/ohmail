@@ -25,10 +25,11 @@ import * as React from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
 import { vi } from "vitest";
+import { setSessionCookie } from "./session-cookie";
 import { clearSessionCookies, csrfTokenFor, sessionCookies } from "@trafficflow/api";
 import { makeAuthConfig } from "@trafficflow/services/auth";
 import messages from "../../messages/en.json";
-import { readOwner } from "@ohmail/app-logic/storage/owner-cookie";
+import { readOwner, secureCookieContext } from "@ohmail/app-logic/storage/owner-cookie";
 import { resetResumeLaneForTests } from "@ohmail/app-logic/session/resume-lane";
 import { act as fencedAct, caseLive, endCase, tracked } from "../_case-fence";
 
@@ -148,12 +149,15 @@ function domJar(): DomJar {
   return jar;
 }
 
-/** Each answer's `Set-Cookie`, taken in as a browser takes it. The test origin is plain http: `Secure` alone is dropped there. */
+/** Each answer's `Set-Cookie`, taken in as a browser takes it. Adapt both name and attributes for plain http. */
 function takeCookies(url: string, res: Response): Response {
   const at = new URL(url, window.location.href).href;
-  const plain = window.location.protocol !== "https:";
+  const plain = !secureCookieContext();
   for (const line of res.headers.getSetCookie()) {
-    domJar().setCookieSync(plain ? line.replace(/;\s*Secure(?=\s*(?:;|$))/gi, "") : line, at, { http: true });
+    const cookie = plain ? line.replace(/^__Host-/, "").replace(/;\s*Secure(?=\s*(?:;|$))/gi, "") : line;
+    if (!domJar().setCookieSync(cookie, at, { http: true })) {
+      throw new Error("The browser discarded a session cookie response");
+    }
   }
   return res;
 }
@@ -389,7 +393,7 @@ export async function teardownConfirmEnv(): Promise<void> {
  * actually met: a mirror already painting while the confirm runs beside it.
  */
 export function rememberOwner(accountId = ACCOUNT): void {
-  document.cookie = `tf_owner=${accountId}; Path=/`;
+  setSessionCookie("tf_owner", accountId);
 }
 
 /** The modules a mount imports, in one place so the warm-up loads exactly these. */

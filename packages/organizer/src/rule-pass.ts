@@ -38,13 +38,16 @@ export interface RuleInputRow {
  * plain text, all on disk. No IMAP, no MIME re-parse. `htmlBody` stays empty because no rule reads
  * it; if one ever does, this is where that becomes a visible lie.
  */
-export function ruleInputOf(row: RuleInputRow): NormalizedMessage {
+export function ruleInputOf(
+  row: RuleInputRow,
+  recipients?: Pick<NormalizedMessage, "to" | "cc">,
+): NormalizedMessage {
   return {
     canonical: { messageIdHeader: null, bodyHash: "" },
     subject: row.subject,
     from: { name: row.fromName, address: row.fromAddress.toLowerCase() },
-    to: [],
-    cc: [],
+    to: recipients?.to ?? [],
+    cc: recipients?.cc ?? [],
     date: null,
     headers: row.headers,
     textBody: row.bodyText,
@@ -54,7 +57,10 @@ export function ruleInputOf(row: RuleInputRow): NormalizedMessage {
   };
 }
 
-export { writePlacementIntent as upsertDesired, type PlacementRow } from "@trafficflow/core/adapters/drizzle-repo";
+export {
+  writePlacementIntent as upsertDesired,
+  type PlacementRow,
+} from "@trafficflow/core/adapters/drizzle-repo";
 
 /**
  * Per-mailbox authserv trust, resolved at most once per mailbox per run. The value is
@@ -62,7 +68,8 @@ export { writePlacementIntent as upsertDesired, type PlacementRow } from "@traff
  * in a transaction can read on that connection without borrowing a second slot from the pool.
  */
 export function perMailboxAuthservTrust(
-  db: Tx, read: (db: Tx, mailboxId: string) => Promise<ReadonlySet<string>>,
+  db: Tx,
+  read: (db: Tx, mailboxId: string) => Promise<ReadonlySet<string>>,
 ): (mailboxId: string, connection?: Tx) => Promise<ReadonlySet<string>> {
   const cache = new Map<string, ReadonlySet<string>>();
   return async (mailboxId: string, connection = db): Promise<ReadonlySet<string>> => {

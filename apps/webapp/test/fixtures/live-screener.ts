@@ -4,7 +4,7 @@ import { act, tick } from "./live-walk-shell";
 
 const copy = messages.screener;
 const rows = (host: HTMLElement) => host.querySelectorAll<HTMLElement>(
-  `[role="listbox"][aria-label="${copy.title}"] [role="option"][data-id]`,
+  `[role=list][aria-label="${copy.title}"] .oh-row[data-id]`,
 );
 
 const destinations = {

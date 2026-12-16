@@ -144,8 +144,8 @@ const clickSend = async (el: HTMLElement): Promise<void> => {
 
 /** Rows under a named group, top to bottom. */
 const rowsUnder = (el: HTMLElement, name: string): HTMLElement[] => {
-  const group = within(el).queryByRole("listbox", { name });
-  return group === null ? [] : within(group).queryAllByRole("option");
+  const group = within(el).queryByRole("list", { name });
+  return group === null ? [] : within(group).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
 };
 
 const openLetter = (el: HTMLElement) => within(el).queryByRole("region", { name: "Open message" });

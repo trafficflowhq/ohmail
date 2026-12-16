@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMessage } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, message, mountShell, stubDom, unmountAll, type DraftShell } from "../_draft-shell.js";
 
 /**
@@ -61,9 +61,13 @@ const bulk = (): Array<{ action: string; ids: string[] }> =>
 async function mount(rows: EngineMessage[]): Promise<void> {
   shell = await mountShell("#/ohbox", rows);
   host = shell.el;
-  for (let i = 0; i < 60 && host!.querySelectorAll('[role="option"][data-id]').length !== rows.length; i++)
+  for (let i = 0; i < 60 && host!.querySelectorAll('.oh-row[data-id]').length !== rows.length; i++)
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
 }
+
+beforeAll(async () => {
+  await import("../_mail-shell.js");
+});
 
 beforeEach(() => {
   try { window.localStorage.clear(); window.sessionStorage.clear(); } catch { /* storage blocked */ }
@@ -82,8 +86,8 @@ const key = async (k: string, target: EventTarget = document.activeElement ?? do
   });
 };
 const cursor = (): string | null =>
-  host!.querySelector<HTMLElement>('[role="option"][data-id][data-open]')?.dataset.id ?? null;
-const row = (id: string): HTMLElement => host!.querySelector<HTMLElement>(`[role="option"][data-id="${id}"]`)!;
+  host!.querySelector<HTMLElement>('.oh-row[data-id][data-open]')?.dataset.id ?? null;
+const row = (id: string): HTMLElement => host!.querySelector<HTMLElement>(`.oh-row[data-id="${id}"] .oh-row-open`)!;
 
 /** The labels the Ohbox's model and its zone walk bind: the Ohbox's rows of the key table (PARITY K1 to K7, K24). */
 const OHBOX_LABELS = new Set([
@@ -104,6 +108,7 @@ const ZONE_REST = [
   "ArrowLeft|Back to the list|off", "h|Back to the list|off",
   "ArrowRight|Back to the list|off", "l|Back to the list|off", "ArrowUp|Up the menu|off", "ArrowDown|Down the menu|off",
   "Escape|Back to the list|off", "Escape|Focus the menu|on", "ArrowUp|Scroll the open message|off",
+  "PageDown|Scroll the open message|off", "PageUp|Scroll the open message|off",
   "ArrowDown|Scroll the open message|off", "ArrowLeft|Focus the menu|on", "h|Focus the menu|on",
 ];
 const EXTEND = [
@@ -189,7 +194,7 @@ describe("the seated Ohbox keeps the keyboard in its list", () => {
     await key("x");
     await key("e");
     expect(bulk().map((b) => b.action), "the pick's Park ran").toEqual(["aside"]);
-    expect(host!.querySelector('[role="option"][data-id="a"]'), "the parked row left the list").toBeNull();
+    expect(host!.querySelector('.oh-row[data-id="a"]'), "the parked row left the list").toBeNull();
     const now = document.activeElement as HTMLElement | null;
     expect(now === null || now === document.body, "the keyboard fell to the page").toBe(false);
     expect(now!.closest("section")?.contains(row("b")), "the keyboard is in the list's section").toBe(true);

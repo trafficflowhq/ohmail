@@ -67,7 +67,7 @@ export async function observeStartup(page) {
   // frame follows the paint opportunity for the frame in which we first saw it.
   await page.addInitScript(() => {
     function observe() {
-      for (const el of document.querySelectorAll('.fr-list [role="option"][data-id]')) {
+      for (const el of document.querySelectorAll(".fr-list .oh-row[data-listing][data-id]")) {
         const box = el.getBoundingClientRect();
         const x = Math.min(innerWidth - 1, Math.max(0, box.left + box.width / 2));
         const y = Math.min(innerHeight - 1, Math.max(0, box.top + box.height / 2));
@@ -118,8 +118,8 @@ export async function startup(page, url, timeoutMs) {
           firstPaintMs: paint("first-paint"),
           firstContentfulPaintMs: paint("first-contentful-paint"),
           usableMs: window.__perfUsable ?? null,
-          rowsMounted: document.querySelectorAll('.fr-list [role="option"][data-id]').length,
-          allMailRows: document.querySelectorAll('[role="option"][data-id]').length,
+          rowsMounted: document.querySelectorAll(".fr-list .oh-row[data-listing][data-id]").length,
+          allMailRows: document.querySelectorAll(".oh-row[data-listing][data-id]").length,
           buttons: document.querySelectorAll("button").length,
           listRegions: document.querySelectorAll(".fr-list").length,
           alerts: document.querySelectorAll('[role="alert"]').length,

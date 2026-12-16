@@ -491,7 +491,7 @@ describe("the press over the real filling", () => {
     };
     await mounted();
     await settle();
-    expect(screen.getByText("2,885 of 4,000 this month")).toBeTruthy();
+    expect(screen.getByText("2,885 of 4,000 left")).toBeTruthy();
     expect(screen.getByRole("group", { name: "Screening credits" }).textContent).toContain("16,000 left");
     expect(
       screen.getByText(`Spent on Screener suggestions before your plan’s budget. Usable until ${dayStamp(until)}.`),

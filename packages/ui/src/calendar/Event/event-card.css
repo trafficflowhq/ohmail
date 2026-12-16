@@ -405,6 +405,7 @@
   .oh-ecard[data-frame="sheet"] {
     --oh-ecard-pad: var(--s3) var(--s5) var(--s4);
     --oh-ecard-z: 9;
+    --oh-ecard-beside: calc(var(--h-s) + var(--s1));
     --oh-ecard-top: var(--r-sheet) var(--r-sheet) 0 0;
     --oh-ecard-grab-space: calc(var(--s3) + var(--s4) + var(--s1));
     top: auto;
@@ -554,6 +555,36 @@
     width: 20px;
     height: 20px;
   }
+  /* Only the fields scroll in a sheet or a floating editor. */
+  .oh-ecard[data-frame="sheet"][data-editing] {
+    max-height: 100%;
+  }
+  .oh-ecard[data-editing]:not([data-frame="inline"]) {
+    display: flex;
+    flex-direction: column;
+  }
+  .oh-ecard[data-editing]:not([data-frame="inline"]) > :is(.oh-ecard-grab, .oh-ecard-head, .oh-ecard-foot) {
+    flex: none;
+  }
+  .oh-ecard[data-editing]:not([data-frame="inline"]) > :has(.oh-evform),
+  .oh-ecard[data-editing]:not([data-frame="inline"]) .oh-evform {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .oh-ecard[data-editing]:not([data-frame="inline"]) .oh-evform-rows {
+    display: grid;
+    grid-auto-rows: max-content;
+    gap: inherit;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .oh-ecard[data-editing]:not([data-frame="inline"]) .oh-evform-last {
+    flex: none;
+    position: relative;
+    inset-block-end: 0;
+  }
+
   /* The event's verbs stay at the sheet's foot while its rows scroll. */
   .oh-ecard-foot {
     --oh-ecard-foot-out: var(--s5) calc(var(--s2) * -1) 0;

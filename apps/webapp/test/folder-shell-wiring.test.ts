@@ -22,7 +22,7 @@ describe("flag-off parity and the number keys — the structural claims, at the 
     const folder = source("packages/app/src/folder/place.ts");
     const chords = source("packages/app/src/frame/chords.tsx");
     expect(folder).toMatch(/rail: null,\s*railGroup: \{ group: "folders", Body: FolderRailSeat \}/);
-    expect(chords).toMatch(/if \(place === NONE \|\| place\.rail === null \|\| place\.rail\.group !== group\) continue;/);
+    expect(chords).toMatch(/if \(place === NONE \|\| place\.rail === null \|\| place\.rail\.group !== group \|\| place\.rail\.noDigit\) continue;/);
   });
 
   it("the folder entities themselves are gated on the consent answer, not only the group", () => {

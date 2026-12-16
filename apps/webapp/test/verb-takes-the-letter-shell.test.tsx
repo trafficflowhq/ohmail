@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import { screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -88,7 +89,7 @@ const TAG = create("tag", "tag_1", { id: "tag_1", name: "Keepme", hue: "blue", c
 const chips = (row: HTMLElement): string[] =>
   [...row.querySelectorAll(":is(.tagchip, .oh-tag)")].map((c) => (c.textContent ?? "").trim());
 const selRow = (host: HTMLElement): string | null =>
-  host.querySelector<HTMLElement>('[role="listbox"] [role="option"][data-open]')?.dataset.id ?? null;
+  host.querySelector<HTMLElement>('[role=list] .oh-row[data-listing][data-open]')?.dataset.id ?? null;
 const paletteOptions = () =>
   [...document.querySelectorAll<HTMLElement>('[role="listbox"][aria-label="Command palette"] [role="option"]')];
 const pileSwitch = (host: HTMLElement) => host.querySelector('[role="group"][aria-label="Piles"]');
@@ -102,7 +103,7 @@ const twoAnswered = () => [
   message("y2", "2026-08-03T07:00:00.000Z", { ...OURS, to: [KAI], threadId: "U", subject: "Re: Budget" }),
   thread("U", ["b1", "y2"]),
 ];
-const rows = (host: HTMLElement): HTMLElement[] => [...host.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"][data-id]')];
+const rows = (host: HTMLElement): HTMLElement[] => [...host.querySelectorAll<HTMLElement>('[role=list] .oh-row[data-id]')];
 const theRow = (host: HTMLElement): HTMLElement => {
   const r = rows(host)[0];
   expect(r, "the conversation's row").toBeTruthy();
@@ -144,6 +145,7 @@ beforeAll(async () => {
   await import("./_mail-shell.js");
   await import("@ohmail/ui");
 }, 120_000);
+beforeEach(fullRailWindow);
 beforeEach(() => { installShellEnv(); seq = 0; window.location.hash = "#/ohbox"; });
 afterEach(async () => {
   Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1024 });
@@ -169,7 +171,7 @@ describe("an answered conversation's row in the shipped shell", () => {
       window.dispatchEvent(new Event("hashchange"));
     });
     await settle();
-    const listed = [...host.querySelectorAll<HTMLElement>('[role="option"][data-id]')].map((r) => r.dataset.id);
+    const listed = [...host.querySelectorAll<HTMLElement>('.oh-row[data-id]')].map((r) => r.dataset.id);
     expect(listed).toContain("a1");
     expect(listed).not.toContain("x2");
   }, 60_000);
@@ -770,7 +772,7 @@ describe("Answer later, Parked and Resurface hold a conversation as one row", ()
     return b.state === "bubbled_up" && b.bubbleUpAt ? [b.bubbleUpAt] : [];
   }));
   const resurfacedRows = (host: HTMLElement): HTMLElement[] =>
-    [...host.querySelectorAll<HTMLElement>(`[role="listbox"][aria-label="${en.ohbox.resurfacedGroup}"] [role="option"][data-id]`)];
+    [...host.querySelectorAll<HTMLElement>(`[role=list][aria-label="${en.ohbox.resurfacedGroup}"] .oh-row[data-id]`)];
   /**
    * A Resurfaced row's Done: the new reader offers no Done beside a list's visit (a letter that came back reads as
    * its release, which the ROW offers: `reader/actions/use-verbs.ts`, `readSlot`), so the press is the row's own
@@ -941,9 +943,9 @@ describe("Answer later, Parked and Resurface hold a conversation as one row", ()
     expect(posted("resurfaced"), "every pin back").toEqual(all("resurfaced"));
     expect(resurfacedRows(host).map((r) => r.dataset.id)).toEqual(["m6"]);
   };
-  const openSender = async (host: HTMLElement, subject = /Q3 plan/) => {
-    const list = within(host).getByRole("listbox", { name: en.ohbox.resurfacedGroup });
-    const row = within(list).getByRole("option", { name: subject });
+  const openSender = async (host: HTMLElement, subject = /Q[3] plan/) => {
+    const list = within(host).getByRole("list", { name: en.ohbox.resurfacedGroup });
+    const row = within(list).getByRole("button", { name: subject }).parentElement!;
     await click(row);
     const senderName = within(row).getByRole("button", { name: en.screening.openFor.replace("{sender}", KAI.name) });
     await click(senderName);
@@ -1078,18 +1080,18 @@ describe("Answer later, Parked and Resurface hold a conversation as one row", ()
       );
       if (removedId === "u1") {
         await goTo("#/receipts");
-        expect(within(host).getByRole("option", { name: /Budget/ })).toBeTruthy();
+        expect(within(host).getByRole("button", { name: /Budget/ }).parentElement!).toBeTruthy();
         held.delete("message:u1");
         removed.push("u1");
         await click(screen.getByRole("button", { name: /Pull new mail/ }));
         await waitFor(
-          () => !within(host).queryByRole("option", { name: /Budget/ }) || null,
+          () => !(within(host).queryByRole("button", { name: /Budget/ })?.parentElement ?? null) || null,
           "the original letter left the mirror",
         );
       }
       if (removedId === "m2") {
-        const list = within(host).getByRole("listbox", { name: en.ohbox.resurfacedGroup });
-        const plan = () => within(list).getByRole("option", { name: /Q3 plan/ });
+        const list = within(host).getByRole("list", { name: en.ohbox.resurfacedGroup });
+        const plan = () => within(list).getByRole("button", { name: /Q[3] plan/ }).parentElement!;
         expect(plan().dataset.ids?.split(" ")).toContain("m2");
         held.delete("message:m2");
         removed.push("m2");

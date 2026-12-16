@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { autoUnsubscribeConfirms } from "@ohmail/client-engine";
-import { useConsent } from "@ohmail/app-logic/consent";
+import { useConsent, useSettingsStamp } from "@ohmail/app-logic/consent";
 import { useDemoMode } from "@ohmail/app-logic/engine";
 import { autoUnsubscribeDoor } from "@ohmail/app-logic/press/sender-screening";
 import { useFrame } from "@ohmail/app/frame";
@@ -39,6 +39,16 @@ import {
 } from "./local-screening.js";
 import { useWindowReturn } from "./window-return.js";
 
+export function ScreeningOffline() {
+  const t = useTranslations("desktopScreener");
+  const managed = useManagedService();
+  return (
+    <SettingsSheet title={t("offlineHead")}>
+      <SettingNote>{t(managed ? "offlineNote" : "offlineNoteServer")}</SettingNote>
+    </SettingsSheet>
+  );
+}
+
 export function DesktopScreening({
   /** Which door this install came in by. `null` while the shell has not answered yet. */
   door,
@@ -50,7 +60,6 @@ export function DesktopScreening({
   const postureNote = useId();
   const impersonationNote = useId();
   const readOnly = readerHolder(screenerMode(useMailboxFacts()));
-  const managed = useManagedService();
   const [read, setRead] = useState<ScreeningRead | null>(null);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -98,16 +107,17 @@ export function DesktopScreening({
     );
   }, [door]);
   useWindowReturn(reread);
+  const stamp = useSettingsStamp();
+  const previous = useRef(stamp);
+  useEffect(() => {
+    if (previous.current === stamp) return;
+    previous.current = stamp;
+    reread();
+  }, [stamp, reread]);
 
   if (read === null || read.state === "not-served") return null;
 
-  if (read.state === "offline") {
-    return (
-      <SettingsSheet title={t("offlineHead")}>
-        <SettingNote>{t(managed ? "offlineNote" : "offlineNoteServer")}</SettingNote>
-      </SettingsSheet>
-    );
-  }
+  if (read.state === "offline") return <ScreeningOffline />;
 
   const pref = read.pref;
 

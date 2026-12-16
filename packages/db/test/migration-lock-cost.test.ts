@@ -47,7 +47,7 @@ const MAIL_GROWTH_TABLES: readonly string[] = [
   "attachments", "audit_log", "away_replies", "away_sender_state",
   "change_log", "contacts", "flag_state", "folder_ops", "folder_state", "idempotency_keys",
   "junk_rescues", "learning_signals", "message_bodies", "message_failures", "message_instances",
-  "message_search", "message_states", "message_tags", "messages", "outbound_send_fingerprints", "outbound_sends",
+  "message_search", "message_states", "message_tags", "message_thread_citations", "messages", "outbound_send_fingerprints", "outbound_sends",
   "refresh_tokens", "routing_decisions", "sessions", "threads", "tracker_events",
   "unsubscribe_examined", "unsubscribe_records", "workflow_runs",
 ];

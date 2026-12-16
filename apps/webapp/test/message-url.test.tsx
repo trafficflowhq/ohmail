@@ -174,7 +174,7 @@ describe("the bar claims the reading, and the reading survives a reload", () => 
     await mountShell();
     await key("j"); // the cursor lands on the first row — at split width the column IS the open
 
-    const selId = host!.querySelector<HTMLElement>("[role=option][data-open][data-id]")?.dataset.id;
+    const selId = host!.querySelector<HTMLElement>(".oh-row[data-listing][data-open][data-id]")?.dataset.id;
     expect(selId, "a selected row").toBeTruthy();
     expect(window.location.hash, "the bar claims the reading").toBe(`#/ohbox/m/${selId}`);
 
@@ -182,7 +182,7 @@ describe("the bar claims the reading, and the reading survives a reload", () => 
     // come back without a click — the URL was the claim, the restore honors it.
     await unmountKeepHash();
     await mountShell();
-    expect(host!.querySelector<HTMLElement>("[role=option][data-open][data-id]")?.dataset.id, "the restored selection").toBe(selId);
+    expect(host!.querySelector<HTMLElement>(".oh-row[data-listing][data-open][data-id]")?.dataset.id, "the restored selection").toBe(selId);
     /* The reading column, by its section and the open letter's region: its heading is the letter's subject. */
     expect(
       openSubject(host!),
@@ -204,12 +204,12 @@ describe("the bar claims the reading, and the reading survives a reload", () => 
     window.location.hash = "#/ohbox";
     await mountShell();
     await key("j");
-    const selId = host!.querySelector<HTMLElement>("[role=option][data-open][data-id]")!.dataset.id!;
+    const selId = host!.querySelector<HTMLElement>(".oh-row[data-listing][data-open][data-id]")!.dataset.id!;
     seen.length = 0;
 
     await unmountKeepHash();
     await mountShell();
-    expect(host!.querySelector<HTMLElement>("[role=option][data-open][data-id]")?.dataset.id).toBe(selId);
+    expect(host!.querySelector<HTMLElement>(".oh-row[data-listing][data-open][data-id]")?.dataset.id).toBe(selId);
     // The restore selected and rendered — and wrote nothing. No mark_seen rides a reload.
     expect(seen.filter((m) => m.kind === "mark_seen")).toEqual([]);
   });
@@ -218,11 +218,11 @@ describe("the bar claims the reading, and the reading survives a reload", () => 
     window.location.hash = "#/ohbox";
     await mountShell();
     await key("j");
-    expect(host!.querySelector("[role=option][data-open][data-id]")).toBeTruthy();
+    expect(host!.querySelector(".oh-row[data-listing][data-open][data-id]")).toBeTruthy();
 
     // Back is a hash move to the entry before the open.
     await goHash("#/ohbox");
-    expect(host!.querySelector("[role=option][data-open][data-id]"), "the selection follows the URL out").toBeNull();
+    expect(host!.querySelector(".oh-row[data-listing][data-open][data-id]"), "the selection follows the URL out").toBeNull();
   });
 
   it("a card the reader expanded themselves survives the Back that closes the claimed one", async () => {
@@ -264,7 +264,7 @@ describe("the bar claims the reading, and the reading survives a reload", () => 
     // The stale claim is normalized away and the view stands — the fallback for a link from
     // another account's mirror, or a message deleted since the link was made.
     expect(window.location.hash).toBe("#/ohbox");
-    expect(host!.querySelector('[role="listbox"]'), "the Ohbox rendered").toBeTruthy();
+    expect(host!.querySelector('[role=list]'), "the Ohbox rendered").toBeTruthy();
   });
 
   it("a deep link on a view with no column of its own opens the reader overlay over that view", async () => {
@@ -272,7 +272,7 @@ describe("the bar claims the reading, and the reading survives a reload", () => 
     window.location.hash = "#/ohbox";
     await mountShell();
     await key("j");
-    const selId = host!.querySelector<HTMLElement>("[role=option][data-open][data-id]")!.dataset.id!;
+    const selId = host!.querySelector<HTMLElement>(".oh-row[data-listing][data-open][data-id]")!.dataset.id!;
 
     await goHash(`#/search/m/${selId}`, 390);
     const sheet = readingSheet();
@@ -288,7 +288,7 @@ describe("the bar claims the reading, and the reading survives a reload", () => 
     window.location.hash = "#/ohbox";
     await mountShell();
     await key("j");
-    const selId = host!.querySelector<HTMLElement>("[role=option][data-open][data-id]")!.dataset.id!;
+    const selId = host!.querySelector<HTMLElement>(".oh-row[data-listing][data-open][data-id]")!.dataset.id!;
     await goHash(`#/search/m/${selId}`, 390);
     expect(readingSheet(), "the overlay is up").toBeTruthy();
 
@@ -308,17 +308,17 @@ describe("the bar claims the reading, and the reading survives a reload", () => 
     window.location.hash = "#/ohbox";
     await mountShell();
     await key("j");
-    const heldId = host!.querySelector<HTMLElement>("[role=option][data-open][data-id]")!.dataset.id!;
+    const heldId = host!.querySelector<HTMLElement>(".oh-row[data-listing][data-open][data-id]")!.dataset.id!;
     const heldSubject = openSubject(host!);
     await key("j");
-    const other = host!.querySelector<HTMLElement>("[role=option][data-open][data-id]")!.dataset.id!;
+    const other = host!.querySelector<HTMLElement>(".oh-row[data-listing][data-open][data-id]")!.dataset.id!;
     expect(other).not.toBe(heldId);
     await goHash(`#/search/m/${other}`, 390);
     expect(readingSheet(), "the overlay is up").toBeTruthy();
 
     await goHash(`#/ohbox/m/${heldId}`, 1280);
     await settle();
-    expect(host!.querySelector<HTMLElement>("[role=option][data-open][data-id]")?.dataset.id, "the held selection").toBe(heldId);
+    expect(host!.querySelector<HTMLElement>(".oh-row[data-listing][data-open][data-id]")?.dataset.id, "the held selection").toBe(heldId);
     expect(openSubject(host!)).toBe(heldSubject);
     expect(readingSheet(), "no stale overlay over the column").toBeNull();
   });

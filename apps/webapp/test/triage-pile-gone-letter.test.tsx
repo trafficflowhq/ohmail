@@ -33,12 +33,12 @@ function expectPile(store: MemoryMirrorStore, count: number) {
       .map((row) => [`message_state:${row.messageId}`, row])),
   });
 
-  const rows = screen.getAllByRole("option");
+  const rows = screen.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
   expect(rows).toHaveLength(count);
   for (let index = 0; index < count; index++) {
-    expect(screen.getByRole("option", { name: new RegExp(`letter ${index}\\b`) })).toBeTruthy();
+    expect(screen.getByRole("button", { name: new RegExp(`letter ${index}\\b`) }).parentElement!).toBeTruthy();
   }
-  expect(rows.some((row) => row.textContent?.includes(GHOST) || row.getAttribute("aria-label")?.includes(GHOST)))
+  expect(rows.some((row) => row.textContent?.includes(GHOST) || row.querySelector(".oh-row-open")?.getAttribute("aria-label")?.includes(GHOST)))
     .toBe(false);
   const segments = within(screen.getByRole("group", { name: "Piles" }));
   expect(segments.getByRole("button", { name: `Later ${count}`, pressed: true })).toBeTruthy();

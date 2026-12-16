@@ -211,8 +211,8 @@ async function waitFor(predicate: () => boolean, what: string, timeout = 3000): 
 }
 
 /* The Ohbox's rows by role, each named by its letter's subject ("Subject m1"). */
-const idOf = (el: Element): string => /Subject (m\d)/.exec(el.getAttribute("aria-label") ?? "")?.[1] ?? "";
-const options = (el: ParentNode = document): HTMLElement[] => [...el.querySelectorAll<HTMLElement>('[role="option"]')];
+const idOf = (el: Element): string => /Subject (m\d)/.exec(el.querySelector(".oh-row-open")?.getAttribute("aria-label") ?? "")?.[1] ?? "";
+const options = (el: ParentNode = document): HTMLElement[] => [...el.querySelectorAll<HTMLElement>('.oh-row[data-listing]')];
 const rowIds = (_el: HTMLElement): string[] => options().map(idOf).filter((id) => id !== "");
 
 async function shell(): Promise<HTMLElement> {
@@ -271,17 +271,17 @@ const subjectIn = (region: HTMLElement | null): string | null => {
 const sheet = (_el: HTMLElement): Element | null => (width <= 699.98 ? readingRegion() : null);
 /** The row the list marks as the one the keys are on. */
 const selRow = (_el: HTMLElement): string | null => {
-  const marked = options().filter((o) => o.getAttribute("aria-selected") === "true");
+  const marked = options().filter((o) => o.querySelector(".oh-row-open")?.getAttribute("aria-current") === "true");
   return marked.length === 1 ? idOf(marked[0]!) : null;
 };
 const focusedRow = (): string | null => {
-  const row = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[role="option"]');
+  const row = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.oh-row[data-listing]');
   return row ? idOf(row) : null;
 };
 /** The subject the reading column shows, or null when it rests. */
 const columnSubject = (_el: HTMLElement): string | null => (width > 699.98 ? subjectIn(readingRegion()) : null);
 const earlierIds = (_el: HTMLElement): string[] => {
-  const group = document.querySelector<HTMLElement>(`[role="listbox"][aria-label="Earlier"]`);
+  const group = document.querySelector<HTMLElement>(`[role=list][aria-label="Earlier"]`);
   return group ? options(group).map(idOf) : [];
 };
 const settle = async (ms = 400): Promise<void> => {

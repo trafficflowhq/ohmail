@@ -1,7 +1,11 @@
 import { useRef, useState, type RefObject } from "react";
 import { formatRecipientLine } from "@ohmail/app-logic/writing/compose-from";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
-import { addressLabels, recipientAddressKey } from "@ohmail/app-logic/writing/recipient-lines";
+import {
+  addressLabels,
+  pastedRecipients,
+  recipientAddressKey,
+} from "@ohmail/app-logic/writing/recipient-lines";
 import { parseRecipients } from "@ohmail/app-logic/writing/compose";
 import { Menu, MenuItem, MenuRule } from "@ohmail/ui/base";
 import {
@@ -26,9 +30,10 @@ const personOf = (id: string): { row: RecipientRow; at: number; entry: string } 
 
 /** The address in a wire entry ("Name <a@b>" or "a@b"), and the name it wears. */
 function nameOf(entry: string): { name: string; address?: string } {
-  const angled = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(entry);
-  if (angled) return { name: angled[1]!.trim() || angled[2]!.trim(), address: angled[2]!.trim() };
-  return { name: entry.trim() };
+  const person = parseRecipients(entry).addresses[0];
+  return person && entry.endsWith(">")
+    ? { name: person.name ?? person.address, address: person.address }
+    : { name: entry.trim() };
 }
 
 /** The three lines of people, each the wire text of its line. */
@@ -82,8 +87,7 @@ function linesOf(
 
 /**
  * The people the account knows, offered while a line is typed in: none already on a line. A person taken is written
- * as every stored address is (`formatRecipientLine`): a name the line's own splitter would tear is left off, the
- * address kept.
+ * like any stored recipient, quoting separators in the display name.
  */
 function suggestOf(
   rows: PeopleRows,
@@ -352,12 +356,7 @@ export function People({
       onPaste={(line, value) => {
         const row = line as RecipientRow;
         const { chips } = beside.lines.split(rows[row]);
-        const entries = value
-          .split(/[,;\r\n\t]/)
-          .map((entry) => entry.trim())
-          .filter(Boolean);
-        const last = entries.at(-1);
-        const tail = last && parseRecipients(last).invalid.length > 0 ? entries.pop()! : "";
+        const { chips: entries, tail } = pastedRecipients(value);
         write(row, [...chips, ...entries], tail);
       }}
       onCommit={(line, value) => {

@@ -3,6 +3,7 @@ import { carryDialect } from "@trafficflow/db/dialect";
 import { eq } from "drizzle-orm";
 import { expect, it, vi } from "vitest";
 import { makeAnthropicClient, makeHaikuClassifier } from "@trafficflow/core";
+import { SCREENER_INPUT_LIMIT, screenerInputSize } from "@trafficflow/core/mail";
 import { accounts, accountSettings, folderState, messages, readScreenerLearning, screenerLearningContext, recordScreenerChoice, changeScreenerLearning, updateScreenerLearning, screenerAttemptKey, UNMETERED_ACCESS, type AccessPort } from "@trafficflow/db";
 import { makeDeclineMemory, screenerAutoSuggestPass } from "@ohmail/organizer/screener-auto-suggest";
 import { NOW, gateInto, held, obligationsInto, world } from "./_auto-suggest-world.js";
@@ -147,11 +148,18 @@ it("buys ordinary automatic advice once when the learned prompt would exceed the
   const sender = "long@fixture.test";
   await changeScreenerLearning(scope.db, scope, { kind: "notice" }, NOW);
   await priorReceipt(scope, sender);
-  expect(screenerLearningContext(await readScreenerLearning(scope.db, scope, NOW), {
+  const { learnedWords } = screenerLearningContext(await readScreenerLearning(scope.db, scope, NOW), {
     fromAddress: sender, topic: "receipt",
-  }).learnedWords).toBe("For similar receipt mail, the person chose ohmail/Receipts.");
+  });
+  expect(learnedWords).toBe("For similar receipt mail, the person chose ohmail/Receipts.");
   const messageId = await held(scope, sender, 1);
-  await scope.db.update(messages).set({ subject: "Receipt " + "界".repeat(1_789) }).where(eq(messages.id, messageId));
+  // Leave room for the ordinary question with an empty preview, but not the learned words.
+  const ordinary = { from: { name: null, address: sender }, subject: "Receipt ", snippet: "", headersDigest: "", fewShot: [] };
+  const room = SCREENER_INPUT_LIMIT - screenerInputSize(ordinary);
+  const subject = ordinary.subject + "界".repeat(Math.floor(room / Buffer.byteLength("界")));
+  expect(screenerInputSize({ ...ordinary, subject })).toBeLessThanOrEqual(SCREENER_INPUT_LIMIT);
+  expect(screenerInputSize({ ...ordinary, subject, learnedWords })).toBeGreaterThan(SCREENER_INPUT_LIMIT);
+  await scope.db.update(messages).set({ subject }).where(eq(messages.id, messageId));
   const credits = gateInto([]);
   const ask = vi.fn(async (_input: import("@trafficflow/core").ClassifierInput) => advice);
   const result = await screenerAutoSuggestPass(scope.db, {

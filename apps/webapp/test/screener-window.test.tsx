@@ -7,8 +7,8 @@ import { modelOf, mountPlace, sender } from "../../../packages/app/test/screener
 const SPAN = Math.floor(FALLBACK_VIEWPORT_PX / ESTIMATED_ROW_PX) + 1;
 const ROWS_AT_TOP = SPAN + 8;
 const ROWS_MOUNTED = SPAN + 16;
-const list = () => screen.getByRole("listbox", { name: "Screener" });
-const ids = () => within(list()).getAllByRole("option").map((option) => option.dataset.id);
+const list = () => screen.getByRole("list", { name: "Screener" });
+const ids = () => within(list()).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).map((option) => option.dataset.id);
 
 function mount(senders: number) {
   mountPlace(modelOf({ flushes: 0 }, {
@@ -66,6 +66,6 @@ describe("the Screener queue is a window", () => {
     fireEvent.keyDown(document.body, { key: "j" });
     await frames();
     expect(ids()).toContain("m1");
-    expect(within(list()).getByRole("option", { selected: true }).dataset.id).toBe("m1");
+    expect(within(list()).getByRole("button", { name: (_, node) => node.matches(".oh-row-open"), current: true }).parentElement!.dataset.id).toBe("m1");
   });
 });

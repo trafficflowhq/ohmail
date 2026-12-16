@@ -58,7 +58,7 @@ describe("the built-in budgets carry real use", () => {
     try {
       const read = dispatcher(builtIn());
       const seen = await statuses(30 * 50, (i) => read("/sync", "198.51.100.7", `person-${i % 30}`));
-      const ordinary = await statuses(30 * 80, (i) => read("/mailboxes", "198.51.100.7", undefined, `tf_session=person-${i % 30}`));
+      const ordinary = await statuses(30 * 80, (i) => read("/mailboxes", "198.51.100.7", undefined, `__Host-tf_session=person-${i % 30}`));
       expect(seen.get(429) ?? 0).toBe(0);
       expect(ordinary.get(429) ?? 0).toBe(0);
     } finally {
@@ -79,9 +79,9 @@ describe("one credential is bounded under its address", () => {
       const read = dispatcher(policy);
       for (let i = 0; i < 3; i++) expect(await read("/sync", "192.0.2.30", "runaway")).toBe(404);
       expect(await read("/sync", "192.0.2.30", "runaway")).toBe(429);
-      // The cookie and the bearer spelling of one credential share its budget.
-      expect(await read("/sync", "192.0.2.30", undefined, "tf_session=runaway")).toBe(429);
+      // Only the browser session shares the bearer budget. The old spelling is anonymous.
       expect(await read("/sync", "192.0.2.30", undefined, "__Host-tf_session=runaway")).toBe(429);
+      expect(await read("/sync", "192.0.2.30", undefined, "tf_session=runaway")).toBe(404);
       expect(await read("/sync", "192.0.2.30", "someone-else")).toBe(404);
       for (let i = 0; i < 4; i++) expect(await read("/mailboxes", "192.0.2.30", "runaway")).toBe(404);
       expect(await read("/mailboxes", "192.0.2.30", "runaway")).toBe(429);

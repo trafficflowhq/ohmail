@@ -109,6 +109,7 @@ describe("the paging query seam — the census", () => {
   });
 
   it("the pinned paging routes call pagingNumber, and nobody else does", () => {
+    expect(routeFiles().some((path) => path.endsWith("/approvals.ts"))).toBe(false);
     const calling = routeFiles()
       .filter((p) => callsPagingNumber(sourceOf(p)))
       .map((p) => p.split("/").pop()!)

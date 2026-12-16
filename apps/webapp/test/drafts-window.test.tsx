@@ -60,8 +60,8 @@ const items = (host: HTMLElement) =>
 
 /** The last row in its whole group, including the rows outside this screenful. */
 const groupEnds = (host: HTMLElement) =>
-  [...host.querySelectorAll<HTMLElement>('[role="option"]')].filter(row =>
-    row.hasAttribute("aria-setsize") && row.getAttribute("aria-posinset") === row.getAttribute("aria-setsize"));
+  [...host.querySelectorAll<HTMLElement>('.oh-row[data-listing]')].filter(row =>
+    row.closest("[role=listitem]")!.hasAttribute("aria-setsize") && row.closest("[role=listitem]")!.getAttribute("aria-posinset") === row.closest("[role=listitem]")!.getAttribute("aria-setsize"));
 
 describe("Drafts is a window over its scheduled sends and its drafts", () => {
   it("mounts a screenful of a long list, both headings in the index space", async () => {
@@ -69,7 +69,7 @@ describe("Drafts is a window over its scheduled sends and its drafts", () => {
     const first = items(host);
     expect(first.length, "every row was mounted — this list is not a window").toBeLessThan(60);
     expect(first[0]).toEqual({ slot: 0, what: "head:Scheduled" });
-    expect(host.querySelectorAll("[role=option]").length).toBe(first.length - 1);
+    expect(host.querySelectorAll(".oh-row[data-listing]").length).toBe(first.length - 1);
   });
 
   it("a walk to the end mounts every row once, in order, each at its slot", async () => {
@@ -132,9 +132,9 @@ describe("Drafts is a window over its scheduled sends and its drafts", () => {
       expect(groupEnds(host).length, `at slot ${slot}`).toBe(0);
     }
     await scrollTo(scroller, 119 * ESTIMATED_ROW_PX);
-    expect(groupEnds(host).map((row) => [row.dataset.id, row.getAttribute("aria-setsize")])).toEqual([["d10119", "120"]]);
+    expect(groupEnds(host).map((row) => [row.dataset.id, row.closest("[role=listitem]")!.getAttribute("aria-setsize")])).toEqual([["d10119", "120"]]);
     await scrollTo(scroller, 440 * ESTIMATED_ROW_PX);
-    expect(groupEnds(host)[0]?.getAttribute("aria-setsize")).toBe("300");
+    expect(groupEnds(host)[0]?.closest("[role=listitem]")?.getAttribute("aria-setsize")).toBe("300");
     const last = groupEnds(host).map((n) => n.dataset.id);
     expect(last).toEqual(["d299"]);
   });

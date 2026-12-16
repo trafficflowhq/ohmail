@@ -119,7 +119,7 @@ async function mount(segment: Segment, text: string) {
   fireEvent.click(view.getByRole("button", { name: new RegExp(`^${section}(?:$|[, ])`) }));
   await tick(500);
   if (segment === "Junk") {
-    const providerRow = view.getByRole("option", { name: /Think tank held/ });
+    const providerRow = view.getByRole("button", { name: /Think tank held/ }).parentElement!;
     fireEvent.click(providerRow);
     await tick(500);
   }

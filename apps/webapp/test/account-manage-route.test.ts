@@ -59,7 +59,7 @@ describe("no session: the sign-in continues here", () => {
   it("a token the API refuses (401) goes to the sign-in, which renews it when it can", async () => {
     answer = () => json({ error: { code: "unauthorized", message: "no" } }, 401);
     const { GET } = await route();
-    const res = await GET(get({ cookie: `tf_session=${TOKEN}` }));
+    const res = await GET(get({ cookie: `__Host-tf_session=${TOKEN}` }));
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toBe("/login?next=manage");
     expect(seen).toHaveLength(1);
@@ -69,7 +69,7 @@ describe("no session: the sign-in continues here", () => {
 describe("a session: the mint is asked once, and its answer is where the person goes", () => {
   it("POSTs the manage link as a Bearer with the page's language, and 302s to the answer", async () => {
     const { GET } = await route();
-    const res = await GET(get({ cookie: `ohmail.locale=de; tf_session=${TOKEN}` }));
+    const res = await GET(get({ cookie: `ohmail.locale=de; __Host-tf_session=${TOKEN}` }));
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe(PLANE);
     expect(seen).toEqual([{
@@ -80,15 +80,15 @@ describe("a session: the mint is asked once, and its answer is where the person 
 
   it("no language cookie names no language", async () => {
     const { GET } = await route();
-    await GET(get({ cookie: `tf_session=${TOKEN}` }));
+    await GET(get({ cookie: `__Host-tf_session=${TOKEN}` }));
     expect(seen[0]!.body).toBe("{}");
   });
 
   it("HEAD and a prefetch never mint", async () => {
     const { GET, HEAD } = await route();
-    expect(HEAD(get({ cookie: `tf_session=${TOKEN}` }, "HEAD")).status).toBe(204);
-    expect((await GET(get({ cookie: `tf_session=${TOKEN}`, "sec-purpose": "prefetch" }))).status).toBe(204);
-    expect((await GET(get({ cookie: `tf_session=${TOKEN}`, purpose: "prefetch" }))).status).toBe(204);
+    expect(HEAD(get({ cookie: `__Host-tf_session=${TOKEN}` }, "HEAD")).status).toBe(204);
+    expect((await GET(get({ cookie: `__Host-tf_session=${TOKEN}`, "sec-purpose": "prefetch" }))).status).toBe(204);
+    expect((await GET(get({ cookie: `__Host-tf_session=${TOKEN}`, purpose: "prefetch" }))).status).toBe(204);
     expect(seen).toEqual([]);
   });
 
@@ -102,7 +102,7 @@ describe("a session: the mint is asked once, and its answer is where the person 
       () => { throw new Error("network down"); },
     ]) {
       answer = make;
-      const res = await GET(get({ cookie: `tf_session=${TOKEN}` }));
+      const res = await GET(get({ cookie: `__Host-tf_session=${TOKEN}` }));
       expect(res.status).toBe(303);
       expect(res.headers.get("location")).toBe("/");
     }
@@ -110,7 +110,7 @@ describe("a session: the mint is asked once, and its answer is where the person 
 });
 
 describe("a sign-out the server has not confirmed: the jar's session is nobody's to use here", () => {
-  const PENDING = `tf_owner=signed_out_pending; tf_session=${TOKEN}`;
+  const PENDING = `__Host-tf_owner=signed_out_pending; __Host-tf_session=${TOKEN}`;
 
   it("GET is 307 to /login?next=manage and asks nobody, whatever token the jar still holds", async () => {
     const { GET } = await route();
@@ -129,7 +129,7 @@ describe("a sign-out the server has not confirmed: the jar's session is nobody's
 
   it("control: a marker naming an account still mints", async () => {
     const { GET } = await route();
-    const res = await GET(get({ cookie: `tf_owner=acct-1; tf_session=${TOKEN}` }));
+    const res = await GET(get({ cookie: `__Host-tf_owner=acct-1; __Host-tf_session=${TOKEN}` }));
     expect(res.status).toBe(302);
     expect(seen).toHaveLength(1);
   });
@@ -154,7 +154,7 @@ describe("never an open redirect", () => {
   it("a mint that answers a foreign host sends the person to the app, not there", async () => {
     answer = () => json({ url: "https://evil.example/manage?token=t" }, 200);
     const { GET } = await route();
-    const res = await GET(get({ cookie: `tf_session=${TOKEN}` }));
+    const res = await GET(get({ cookie: `__Host-tf_session=${TOKEN}` }));
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe("/");
   });

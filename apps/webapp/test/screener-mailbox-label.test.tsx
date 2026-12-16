@@ -77,8 +77,8 @@ async function mount(facts: MailboxFacts[] | null, select = false) {
 }
 
 function row(id: string): HTMLElement {
-  const list = within(host).getByRole("listbox", { name: "Screener" });
-  return within(list).getByRole("option", { name: new RegExp(`Subject ${id}$`) });
+  const list = within(host).getByRole("list", { name: "Screener" });
+  return within(list).getByRole("button", { name: new RegExp(`Subject ${id}$`) }).parentElement!;
 }
 
 function badges(): string[] {

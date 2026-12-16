@@ -67,6 +67,8 @@ interface MutateOptions {
    * {@link MutationResult.undoUntil}, and no road sends it before then. Read for a `mail_send` alone.
    */
   undoMs?: number;
+  /** The sending surface will start the clock after its first paint. */
+  undoAfterPaint?: boolean;
   /** An actual settled attempt, including a retry. Never called merely because a write queued. */
   onSettled?: (result: MutationResult, mutation: EngineMutation) => void;
 }
@@ -380,7 +382,10 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       // With the send's durable row, never in a surface's memory: the arm outlives the surface.
       ...andDoneOf({ mutation: enriched, andDone: opts.andDone }),
       ...(enriched.kind === "mail_send" && opts.undoMs !== undefined && opts.undoMs > 0
-        ? { undoUntil: this.now().getTime() + opts.undoMs } : {}),
+        ? {
+            undoUntil: this.now().getTime() + opts.undoMs,
+            ...(opts.undoAfterPaint ? { undoBeforePaintMs: opts.undoMs } : {}),
+          } : {}),
     };
     // A create waits its turn painted and in no collection: a take-back reaches it here.
     if (awaitsHold) this.awaitingTurn.set(key, pending);
@@ -2385,6 +2390,13 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         await this.dropOutbox(p.id);
         this.overlayRev++;
         this.notify();
+        // A fresh press still has a caller. A delete needs the mailbox's answer,
+        // and a decision or release needs to explain a sender returning to the list.
+        const answerCaller = p.mutation.kind === "message_delete" || p.mutation.kind === "move"
+          || p.mutation.kind === "screener_decide";
+        if (missingTarget && answerCaller && !p.told && !p.restored && p.supersededBy === undefined) {
+          return { id: p.id, key: p.key, status: "rolled_back", seq: null, error: rejection };
+        }
         return { id: p.id, key: p.key, status: "superseded", seq: null };
       }
       /* A SAVE OF A ROW ALREADY SENT: the send carried the message, so the save ends silent — no
@@ -3123,6 +3135,20 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
   }
 
   /**
+   * A live editor can take the receipt of this first save. Respect the queue's backoff
+   * and never end a hung write's hold on an automatic wake. Return the remaining delay
+   * if the connection recovered before the next attempt was due.
+   */
+  async retryDraftCreate(key: string): Promise<number | null> {
+    const p = this.queue.find((entry) => entry.key === key);
+    if (!p || p.restored || p.mutation.kind !== "draft_save" || p.mutation.draftId !== null) return null;
+    const wait = (p.nextAt ?? 0) - this.now().getTime();
+    if (wait > 0) return wait;
+    if (!this.outboxHold) await this.retryQueued(p.id);
+    return null;
+  }
+
+  /**
    * TRY AGAIN ON ONE QUEUED VERB — now, under its own key, through the gate like every other road.
    * Our own backoff yields to the press; a wait the SERVER named does not (`waitIsServerNamed`).
    * `null` = no longer queued (on the wire, settled or withdrawn), so there is nothing to press.
@@ -3626,16 +3652,28 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
    * (the flush, the drive's replay, Try again): such a send stays where Undo reaches it.
    */
   protected inUndoWindow(p: PendingMutation, now = this.now().getTime()): boolean {
-    return p.undoUntil !== undefined && p.undoUntil > now;
+    return p.undoUntil !== undefined && (p.undoBeforePaintMs !== undefined || p.undoUntil > now);
   }
 
   /** What a queued result says of a send inside its window: its end, and how long that is from now. */
   protected undoWindowOf(
     p: PendingMutation,
     now = this.now().getTime(),
-  ): Pick<MutationResult, "undoUntil" | "undoLeftMs"> {
+  ): Pick<MutationResult, "undoUntil" | "undoLeftMs" | "undoBeforePaintMs"> {
     const until = p.undoUntil ?? now;
+    if (p.undoBeforePaintMs !== undefined) {
+      return { undoUntil: until, undoLeftMs: p.undoBeforePaintMs, undoBeforePaintMs: p.undoBeforePaintMs };
+    }
     return { undoUntil: until, undoLeftMs: Math.max(0, until - now) };
+  }
+
+  /** Start this session's hold once. Recovery still treats the persisted stamp as ended. */
+  startUndoWindow(key: string): void {
+    for (const p of this.queue) {
+      if (p.key !== key || p.undoBeforePaintMs === undefined || p.undoUntil === undefined) continue;
+      p.undoUntil = this.now().getTime() + p.undoBeforePaintMs;
+      delete p.undoBeforePaintMs;
+    }
   }
 
   /**
@@ -3648,6 +3686,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     for (const p of this.queue) {
       if (p.key !== key || p.undoUntil === undefined) continue;
       // The stamp stays until the send is lifted: until then it has not left, and Undo is still exact.
+      delete p.undoBeforePaintMs;
       p.undoUntil = Math.min(p.undoUntil, this.now().getTime());
       ended = true;
     }
@@ -3682,6 +3721,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     for (const p of this.queue) {
       if (p.key !== key || p.asks !== true) continue;
       delete p.asks;
+      delete p.undoBeforePaintMs;
       delete p.undoUntil;
       // The row says so too: a restart before it has gone sends it without asking again.
       void this.putOutbox(p);

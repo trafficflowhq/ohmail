@@ -83,7 +83,7 @@ async function write(page: Page) {
 }
 
 async function reply(page: Page) {
-  await page.getByRole("option", { name: PETRA }).click();
+  await page.getByRole("button", { name: PETRA }).locator("xpath=parent::*[@data-listing]").click();
   await page.getByRole("button", { name: "Reply", exact: true }).first().click();
   const editor = page.getByRole("textbox", { name: /reply/i });
   await editor.waitFor();
@@ -92,12 +92,12 @@ async function reply(page: Page) {
 
 it("keeps a fresh Write blank beside Drafts and counts the same rows on the rail", async () => {
   const page = await open("drafts");
-  await page.getByRole("listbox", { name: "Drafts" }).waitFor();
+  await page.getByRole("list", { name: "Drafts" }).waitFor();
   const editor = await write(page);
   await capture(page, "blank-draft");
   expect((await editor.innerText()).trim()).toBe("");
   expect(await page.getByText(/AI draft.*not sent/i).count()).toBe(0);
-  const count = await page.getByRole("listbox", { name: "Drafts" }).getByRole("option").count();
+  const count = await page.getByRole("list", { name: "Drafts" }).locator(".oh-row[data-listing]").count();
   expect(
     await page
       .getByRole("button", { name: /^Drafts/ })
@@ -237,7 +237,7 @@ it("keeps the Send key beside the label at desktop width", async () => {
 
 it("shows Petra’s file in the thread", async () => {
   const page = await open("ohbox");
-  await page.getByRole("option", { name: PETRA }).click();
+  await page.getByRole("button", { name: PETRA }).locator("xpath=parent::*[@data-listing]").click();
   await page.getByText(/Speaker details attached/).waitFor();
   const file = page.getByText("Speaker_Info.pdf", { exact: true });
   await expect.poll(() => file.count()).toBe(1);
@@ -276,7 +276,7 @@ it("renders the newsletter figure where the marker stood", async () => {
         .evaluate((img: HTMLImageElement) => img.naturalWidth),
     )
     .toBeGreaterThan(0);
-  await page.getByRole("option", { name: /Ideen für kleine Räume/ }).click();
+  await page.getByRole("button", { name: /Ideen für kleine Räume/ }).locator("xpath=parent::*[@data-listing]").click();
   await figure.first().evaluate((element) => element.scrollIntoView({ block: "center" }));
   await capture(page, "newsletter-figure");
   expect(await page.getByText(/\[\[img\]\]/).count()).toBe(0);
@@ -363,7 +363,7 @@ it("moves a screened sender back to Waiting when asked again", async () => {
   const page = await open("screener");
   const screened = page.getByRole("button", { name: /^Screened out/ });
   await screened.click();
-  await page.getByRole("option").first().click();
+  await page.locator(".oh-row[data-listing]").first().click();
   await page.getByRole("button", { name: /^Ask me again/ }).click();
   expect(await screened.innerText()).toMatch(/1$/);
   expect(await page.getByRole("button", { name: /^Waiting\b/ }).innerText()).toMatch(/4$/);
@@ -371,7 +371,7 @@ it("moves a screened sender back to Waiting when asked again", async () => {
 
 it("says why the demo invitation cannot be answered", async () => {
   const page = await open("ohbox", true);
-  await page.getByRole("option", { name: /Invitation: Tech check/ }).tap();
+  await page.getByRole("button", { name: /Invitation: Tech check/ }).locator("xpath=parent::*[@data-listing]").tap();
   const card = page.locator(".rd-invitation .ics-card");
   await card.waitFor();
   await capture(page, "invitation");
@@ -380,7 +380,7 @@ it("says why the demo invitation cannot be answered", async () => {
 
 it("gives Undo to the batch while it is running after a single decision", async () => {
   const page = await open("screener");
-  await page.getByRole("option").first().locator(".oh-row-subject").click();
+  await page.locator(".oh-row[data-listing]").first().locator(".oh-row-subject").click();
   await page.keyboard.press("n");
   const undo = page.locator(".fr-report").getByRole("button", { name: /^Undo/ });
   await undo.waitFor();
@@ -412,7 +412,7 @@ it.each(["progress", "summary"])("undoes the whole batch from its %s after switc
 
 it("keeps the German invitation's last line above the phone actions", async () => {
   const page = await open("ohbox", true, true, "de");
-  await page.getByRole("option", { name: /Tech check/ }).first().tap();
+  await page.getByRole("button", { name: /Tech check/ }).locator("xpath=parent::*[@data-listing]").first().tap();
   const status = page.getByText("Du kannst Einladungen in deinem eigenen Postfach beantworten.", { exact: true });
   const pill = page.locator(".oh-actionpanel-bar").filter({ visible: true }).first();
   await status.waitFor();
@@ -430,7 +430,7 @@ it("keeps the German invitation's last line above the phone actions", async () =
 
 it("keeps Screener sender names legible and opens the place menu clear of scope", async () => {
   const page = await open("screener");
-  const names = page.getByRole("option", { name: /Lena Kaufmann|JackpotJodel Promo/ });
+  const names = page.getByRole("button", { name: /Lena Kaufmann|JackpotJodel Promo/ }).locator("xpath=parent::*[@data-listing]");
   await names.first().waitFor();
   const width = await names.locator(".oh-row-who").evaluateAll((nodes) =>
     nodes.map((name) => {
@@ -450,4 +450,18 @@ it("keeps Screener sender names legible and opens the place menu clear of scope"
   for (const [text, cell] of width) expect(text!).toBeLessThanOrEqual(cell! + 1);
   const [menuBox, scopeBox] = await Promise.all([menu.boundingBox(), scope.boundingBox()]);
   expect(menuBox!.y).toBeGreaterThanOrEqual(scopeBox!.y + scopeBox!.height - 1);
+}, 20_000);
+
+it("enables Send for a typed recipient with a comma in the quoted name", async () => {
+  const page = await open("ohbox");
+  const editor = await write(page);
+  await editor.fill("Here are the sketches.");
+  const to = page.getByRole("group", { name: "To", exact: true });
+  const input = to.locator("input");
+  const send = page.getByRole("button", { name: "Send", exact: true }).first();
+  expect(await send.isDisabled()).toBe(true);
+  await input.pressSequentially('"Lume, Tavi" <tavi@post.example>');
+  await input.press("Enter");
+  expect(await send.isEnabled()).toBe(true);
+  expect(await to.locator("[data-person]").count()).toBe(1);
 }, 20_000);

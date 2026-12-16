@@ -98,7 +98,11 @@ function seat(
   );
   return { mail, address };
 }
-const rows = (): HTMLElement[] => screen.getAllByRole("option");
+const rows = (): HTMLElement[] =>
+  screen
+    .getAllByRole("button")
+    .filter((button) => button.matches(".oh-row-open"))
+    .map((button) => button.parentElement!);
 const press = (key: string, more: KeyboardEventInit = {}): void => {
   fireEvent.keyDown(document.activeElement ?? document.body, { key, ...more });
 };
@@ -172,7 +176,7 @@ async function contextOnTrip() {
     },
   });
   await act(async () => undefined);
-  const trip = () => screen.getByRole("option", { name: /Trip/ });
+  const trip = () => screen.getByRole("button", { name: /Trip/ });
   fireEvent.click(trip());
   await act(async () => undefined);
   expect(address.read()).toBe("#/ohbox/t/trip-latest");
@@ -246,7 +250,7 @@ it("shares the Trash acknowledgement between the Ohbox row menu and the selectio
     seat({ consent });
   });
   const choose = (subject: string, action: string) => {
-    fireEvent.contextMenu(screen.getByRole("option", { name: new RegExp(subject) }));
+    fireEvent.contextMenu(screen.getByRole("button", { name: new RegExp(subject) }));
     fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: action }));
   };
   const trashQuestion = () => screen.queryByRole("dialog", { name: /to Trash\./i });
@@ -255,13 +259,18 @@ it("shares the Trash acknowledgement between the Ohbox row menu and the selectio
   await act(async () => {
     fireEvent.click(within(trashQuestion()!).getByRole("menuitem", { name: "Move" }));
   });
-  expect(screen.queryByRole("option", { name: /Studio keys/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Studio keys/ })).toBeNull();
 
   choose("Glaze order", "Select");
   choose("Kiln schedule", "Select");
   press("d");
   expect(trashQuestion()).toBeNull();
-  expect(screen.queryAllByRole("option")).toHaveLength(0);
+  expect(
+    screen
+      .queryAllByRole("button")
+      .filter((button) => button.matches(".oh-row-open"))
+      .map((button) => button.parentElement!),
+  ).toHaveLength(0);
   expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
   expect(remember).toHaveBeenCalledTimes(1);
 });
@@ -302,7 +311,12 @@ describe("the Ohbox's own seat, over the mail ground", () => {
       </TextProvider>,
     );
     expect(screen.getByText("History")).toBeTruthy();
-    expect(screen.queryAllByRole("option")).toEqual([]);
+    expect(
+      screen
+        .queryAllByRole("button")
+        .filter((button) => button.matches(".oh-row-open"))
+        .map((button) => button.parentElement!),
+    ).toEqual([]);
     expect(screen.getByRole("button", { name: "Ohbox 3" })).toBeTruthy();
   });
 

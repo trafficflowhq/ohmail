@@ -172,16 +172,21 @@ it.each([
         root: 'data-scheme="light"',
       }),
     );
+    if (surface === "chooser") {
+      for (const sheet of ["packages/app/src/doors/stage/placement.css", "apps/desktop/src/setup.css"]) {
+        await page.addStyleTag({ path: resolve(ROOT, sheet) });
+      }
+    }
     const folder = process.env.OHMAIL_LAYOUT_CAPTURES;
     if (folder) await page.screenshot({ path: resolve(folder, `gate-${surface}-${width}.png`) });
-    const card = page.locator(".gate-card");
+    const card = page.locator(surface === "chooser" ? ".oh-page" : ".gate-card");
     expect
       .soft(await card.evaluate((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius)))
       .toBeLessThan(36);
     const top = await card.boundingBox();
     expect.soft(top?.y).toBeGreaterThanOrEqual(0);
     if (height === 400) {
-      const last = card.locator(":scope > :last-child");
+      const last = card.locator(surface === "chooser" ? ".door-tile:last-child" : ":scope > :last-child");
       await last.scrollIntoViewIfNeeded();
       expect.soft(await last.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(height);
     }

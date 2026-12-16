@@ -33,9 +33,10 @@ export const SEATED: OhboxAt = {
 };
 
 const ROW = `${SEATED.list} .oh-row[data-id]`;
+const PRIMARY = `${ROW} > .oh-row-open`;
 const ROW_SLOT = `${SEATED.list} .oh-row-slot`;
 const SCROLLER = `${SEATED.list} .ob-scroll`;
-const OPEN_ROW = `${SEATED.list} .oh-row[data-open]`;
+const OPEN_ROW = `${SEATED.list} .oh-row[data-open] .oh-row-open`;
 
 /** A letter's row in the list, by the id it carries (read off the rows: an id is never spelled into a selector). */
 export function rowOf(doc: Document, id: string): HTMLElement | null {
@@ -82,7 +83,7 @@ function backTo(k: Kept, doc: Document): () => void {
   const was = k.last;
   const to = k.opener;
   const fromLayer = was !== null && !was.isConnected && was.closest(SEATED.layer) !== null;
-  if (fromLayer && to !== null && to.isConnected && !to.matches(ROW))
+  if (fromLayer && to !== null && to.isConnected && !to.matches(PRIMARY))
     return () => to.focus({ preventScroll: true });
   return () => focusTheList(doc);
 }
@@ -90,7 +91,7 @@ function backTo(k: Kept, doc: Document): () => void {
 function onFocusIn(k: Kept, doc: Document, event: FocusEvent): void {
   const el = event.target instanceof HTMLElement && event.target !== doc.body ? event.target : null;
   if (el === null) return;
-  if (!el.matches(ROW) && el.closest(ROW_SLOT) !== null) k.rowVerbs.add(el);
+  if (!el.matches(PRIMARY) && el.closest(ROW_SLOT) !== null) k.rowVerbs.add(el);
   if (owed(k) && !el.closest(SEATED.layer)) {
     const back = backTo(k, doc);
     const opened = k.opener;
@@ -214,9 +215,9 @@ export function useRowFocusFollow(openId: string | null, page: Page): void {
     const doc = page();
     if (openId === null || doc === null) return;
     const cur = doc.activeElement;
-    if (!(cur instanceof HTMLElement) || !(cur.matches(ROW) || cur.matches(SCROLLER))) return;
-    if (cur.dataset.id === openId) return;
+    if (!(cur instanceof HTMLElement) || !(cur.matches(PRIMARY) || cur.matches(SCROLLER))) return;
+    if (cur.parentElement?.dataset.id === openId) return;
     const next = rowOf(doc, openId);
-    if (next && next !== cur) next.focus({ preventScroll: true });
+    if (next && next !== cur) next.querySelector<HTMLElement>(".oh-row-open")?.focus({ preventScroll: true });
   }, [openId, page]);
 }

@@ -45,7 +45,7 @@ import { storageStatsPass } from "../storage-stats.js";
 import {
   type EnabledMailbox, loadEnabledMailboxes, organizedMailboxIdsOf, accountShardFilter, shardFilter, accountsOf,
 } from "../mailboxes.js";
-import { BUBBLE_UP_EVERY_MS, INBOUND_QUIET_EVERY_MS, AWAY_REPLY_REDELIVER_RETRY_MS } from "../index.js";
+import { BUBBLE_UP_EVERY_MS, INBOUND_QUIET_EVERY_MS, AWAY_REPLY_REDELIVER_RETRY_MS } from "./limits.js";
 import type { TailWalk, WorkerScope } from "./scope.js";
 
 /** The worker's start function, one section: the cycle's tail: the maintenance sections, walked in slices between cycles. */
@@ -534,13 +534,7 @@ export function cycleTailSection(scope: WorkerScope): void {
           await scope.runTailStage("cycle.threadJoinHealPass", "database", async () => {
             const db = forAccount(accountId);
             if (Date.now() >= anchorsReady) {
-              await repairThreadAnchors(db, accountId, async tx => {
-                for (let slot = 0; slot < 2; slot++) {
-                  const [row] = await tx.execute(sql`select pg_try_advisory_xact_lock(hashtext('thread_anchors'), ${slot}) as taken`);
-                  if (row?.taken) return true;
-                }
-                return false;
-              });
+              await stepCitations(accountId);
             }
             const now = Date.now();
             if (now - (countedAt.get(accountId) ?? 0) >= 60_000) {
@@ -971,7 +965,7 @@ export function cycleTailSection(scope: WorkerScope): void {
             await accountErasurePass(scope.roster as unknown as Tx, scope.log, {
               now: () => new Date(), forAccount: maintenanceAccount, shardKey: maintenanceShardKey,
               shard: accountShardFilter(scope.selection, accounts.id),
-              release: port ? (id) => port.releaseAccount(id) : undefined,
+              release: port ? (id, options) => port.releaseAccount(id, options) : undefined,
               throttleKeys: throttleKeysFor(scope.keyProvider),
               noteFault: scope.tailFaultNote("cycle.accountErasure"),
             });
@@ -1256,6 +1250,31 @@ export function cycleTailSection(scope: WorkerScope): void {
       const w = scope.tailWalk;
       if (w === null || w.section >= TAIL_SECTIONS.length) return null;
       return { section: TAIL_SECTIONS[w.section]!.name, account: w.index, of: (w.list ?? w.accounts).length };
+    }
+
+    // One outstanding turn per account, at the back of the same queue as live cycles.
+    // A lost slot, an error or a completed page with no successor ends the chain.
+    const continuing = new Set<string>();
+    async function stepCitations(accountId: string): Promise<void> {
+      if (scope.stopped || continuing.has(accountId)) return;
+      const more = await repairThreadAnchors(forAccount(accountId), accountId, async tx => {
+        for (let slot = 0; slot < 2; slot++) {
+          const [row] = await tx.execute(sql`select pg_try_advisory_xact_lock(hashtext('thread_anchors'), ${slot}) as taken`);
+          if (row?.taken) return true;
+        }
+        return false;
+      });
+      if (!more || scope.stopped) return;
+      continuing.add(accountId);
+      void scope.serialize(async () => {
+        continuing.delete(accountId);
+        if (!scope.dutyAccounts.includes(accountId)) return;
+        await scope.runTailStage("cycle.threadJoinHealPass", "database", () => stepCitations(accountId),
+          err => scope.log.error("thread_anchor_repair_failed", { accountId, err }));
+      }).catch((err: unknown) => {
+        continuing.delete(accountId);
+        scope.log.error("thread_anchor_repair_failed", { accountId, err });
+      });
     }
 
     // The thread backfill, behind the cycle and bounded. What the first version got wrong was

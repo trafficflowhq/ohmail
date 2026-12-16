@@ -280,7 +280,7 @@ it.each([false, true])("returns to the phone Ohbox from Calendar with reload=%s"
     const before = await position(list, ohboxRows);
     expect(before.top).toBe(416);
     expect(before.id).not.toBeNull();
-    await place(page, 390, "Calendar");
+    await place(page, 390, "ohcal · Calendar");
     await expect.poll(() => hash(page)).toBe("#/cal/agenda");
     if (reload) await page.reload();
     await page.getByRole("button", { name: "Mail", exact: true }).click();
@@ -313,12 +313,23 @@ it.each([390, 1440])("toggles the open letter's tag from Ohbox and a tag at %i p
 
 it.each([390, 1440])("names the receiving mailboxes on distinct and folded rows at %i px", (width) =>
   visit(width, "#/ohbox", async (page) => {
-    await byId(page, "inbox-0").getByText("Workshop Mail", { exact: true }).waitFor();
-    await byId(page, "inbox-1").getByText("Studio Mail", { exact: true }).waitFor();
+    for (const [id, name, word] of [
+      ["inbox-0", "Workshop Mail", "prim…"],
+      ["inbox-1", "Studio Mail", "seco…"],
+    ] as const) {
+      const row = byId(page, id);
+      const chip = row.locator(".oh-row-mailbox [title]");
+      await chip.waitFor();
+      expect(await chip.innerText()).toBe(word);
+      expect(await chip.getAttribute("title")).toContain(name);
+      expect(await row.locator(".oh-row-open").getAttribute("aria-description")).toContain(name);
+    }
     const folded = ohbox(page).locator(ohboxRows).filter({ hasText: "Daily dispatch" });
     expect(await folded.count()).toBe(1);
-    await folded.getByText("2 mailboxes", { exact: true }).waitFor();
-    const description = await folded.getAttribute("aria-description");
+    const pair = folded.locator(".oh-row-mailbox [title]");
+    await pair.waitFor();
+    expect((await pair.innerText()).split(" ").sort()).toEqual(["prim…", "seco…"].sort());
+    const description = await folded.locator(".oh-row-open").getAttribute("aria-description");
     expect(description).toContain("Workshop Mail");
     expect(description).toContain("Studio Mail");
   }),
@@ -329,6 +340,7 @@ it("leaves the mailbox label off when there is only one mailbox", () =>
     const row = byId(page, "inbox-0");
     await row.waitFor();
     expect(await row.getByText("Workshop Mail", { exact: true }).count()).toBe(0);
+    expect(await row.locator(".oh-row-mailbox").count()).toBe(0);
   }));
 
 it.each([390, 1440])("keeps receiving mailbox labels visible with a long sender at %i px", (width) =>
@@ -337,8 +349,9 @@ it.each([390, 1440])("keeps receiving mailbox labels visible with a long sender 
       ["inbox-0", "Workshop Mail"],
       ["inbox-1", "Studio Mail"],
     ]) {
-      const label = byId(page, id!).getByText(name!, { exact: true });
+      const label = byId(page, id!).locator(".oh-row-mailbox [title]");
       await label.waitFor();
+      expect(await label.getAttribute("title")).toContain(name);
       await expect
         .poll(() =>
           label.evaluate((el) => {

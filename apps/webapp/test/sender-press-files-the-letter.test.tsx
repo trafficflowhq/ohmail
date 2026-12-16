@@ -96,10 +96,10 @@ async function rig(rules: RuleDTO[], extra: EngineMessage[] = [], seed: Partial<
 /** The ids the Ohbox draws in New, and in the whole Ohbox. */
 const idsOf = (options: HTMLElement[]): string[] => options.flatMap((option) => option.dataset.id ?? []);
 const inNew = (): string[] => {
-  const list = screen.queryByRole("listbox", { name: en.ohbox.newForYou });
-  return list ? idsOf(within(list).queryAllByRole("option")) : [];
+  const list = screen.queryByRole("list", { name: en.ohbox.newForYou });
+  return list ? idsOf(within(list).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)) : [];
 };
-const inOhbox = (): string[] => idsOf(screen.queryAllByRole("option"));
+const inOhbox = (): string[] => idsOf(screen.queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!));
 const folderOf = (r: Rig, id = "seed"): string | undefined => r.engine.read().get<EngineMessage>("message", id)?.folder;
 const moves = (r: Rig) => r.wire.filter((m): m is Extract<EngineMutation, { kind: "move" }> => m.kind === "move");
 const ruleWrites = (r: Rig) => r.wire.filter((m) => m.kind.startsWith("rule_"));
@@ -114,12 +114,12 @@ async function press(r: Rig, o: { retroOff?: boolean; domain?: boolean } = {}): 
   }], { engine: r.engine, contactScreening: WebContactScreening });
   await tick(50);
   // Opened the way a person opens it: the click holds it in New and reads it.
-  const row = screen.getByRole("option", { name: /Login notice seed/ });
+  const row = screen.getByRole("button", { name: /Login notice seed/ }).parentElement!;
   await act(async () => { row.click(); });
   await tick(3000);
   expect(r.engine.openRowHeld(), "premise: the opened letter is held").toBe("seed");
   expect(inNew(), "premise: the opened letter is in New").toContain("seed");
-  const opened = screen.getByRole("option", { name: /Login notice seed/ });
+  const opened = screen.getByRole("button", { name: /Login notice seed/ }).parentElement!;
   const face = within(opened).getByRole("button", { name: /^Screening for / });
   await act(async () => { face.click(); });
   await tick(50);

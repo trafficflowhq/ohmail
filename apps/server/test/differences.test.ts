@@ -182,6 +182,13 @@ describe("each line, through the loaded settings or the built program", () => {
     expect(m.health!.alertsError).toBeNull();
   });
 
+  it("passes the operator credential only when configured", () => {
+    const reset = crypto.randomUUID();
+    expect(managedDeps(managed(STAFF)).admin?.recoverySecret).toBeUndefined();
+    const armed = managedDeps(managed({ ...STAFF, TF_STAFF_RECOVERY_SECRET: reset }));
+    expect(armed.admin?.recoverySecret === reset).toBe(true);
+  });
+
   it("staffDoor: with no blind connection the managed pager is dark and says so; nothing falls back to the runtime handle", () => {
     const m = managedDeps(managed({ ...ALERTS, TF_ADMIN_SECRET: "a".repeat(32) }));
     expect(m.admin).toBeUndefined();

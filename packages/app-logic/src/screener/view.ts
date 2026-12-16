@@ -24,7 +24,7 @@ import { defaultScopeOf } from "./reach.js";
 import type { ScreenerState } from "./screener-state.js";
 import type { SpamRow } from "./spam-row.js";
 import { firstOf, refused, useBulkAsk, useDecide, useShown, walk } from "./view-parts.js";
-import { acceptOf, useRetryBody } from "./view-conversation.js";
+import { useRetryBody } from "./view-conversation.js";
 
 export type ViewRow = ScreenerSenderDTO | SpamRow;
 
@@ -105,11 +105,8 @@ export interface ScreenerView {
   readonly decide: (dest: DecisionDestination, read: boolean, applyRetro?: boolean) => void;
   /** Where the open sender's accept files them; null with no real suggestion. */
   readonly accept: DecisionDestination | null;
-  /**
-   * A waiting row's own accept, by its id: the open sender's decision for the open one; for another the press alone,
-   * or first the unsubscribe question about that sender where one would go out.
-   */
-  readonly acceptRow: (id: string) => void;
+  /** One press on the displayed sender, including a row other than the one open. */
+  readonly choose: (row: ViewRow, dest: DecisionDestination) => void;
   readonly ask: ScreenerAsk;
   /** Mark all spam asks first: nothing leaves, and no unsubscribe is asked, before the yes. */
   readonly askAllSpam: () => void;
@@ -279,7 +276,7 @@ export function useScreenerView(input: ScreenerViewInput): ScreenerView {
     setUnpicked(id === null);
     selectAbove(id);
   };
-  const { decide, decideRow, answerUnsub, unsub, dropUnsub, decisionMotion } = useDecide({
+  const { decide, canCorrect, choose, answerUnsub, unsub, dropUnsub, decisionMotion } = useDecide({
     state,
     segment,
     openId,
@@ -308,8 +305,8 @@ export function useScreenerView(input: ScreenerViewInput): ScreenerView {
     words,
     segment,
     step,
-    decidable: openWaiting !== null,
-    decide,
+    decidable: openWaiting !== null || (canCorrect && open !== null),
+    decide: canCorrect && open ? (dest) => choose(open, dest) : decide,
     suggested: accept,
     applyAll: ask.bulk.suggestedCount > 0 ? () => ask.begin("applySuggestions") : null,
     card: refused(state.role) ? null : () => setShown((was) => (was === "card" ? null : "card")),
@@ -353,7 +350,7 @@ export function useScreenerView(input: ScreenerViewInput): ScreenerView {
     setScope,
     decide,
     accept,
-    acceptRow: (id) => acceptOf(rows, segment, decided, id, decideRow),
+    choose,
     ask: unsub ?? ask.question,
     askAllSpam: () => ask.begin("allSpam"),
     askApplySuggestions: () => ask.begin("applySuggestions"),

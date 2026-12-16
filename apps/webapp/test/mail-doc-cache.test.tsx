@@ -114,13 +114,20 @@ describe("a body shown again is read back, not sanitized again", () => {
 
   it("each input that changes the document is a new document", async () => {
     const engine = new OhmailEngine({ adapter: inertAdapter() });
-    await show(engine, base());
+    // Held picture bytes belong to the live frame and never enter a cached document.
+    const first = await show(engine, base());
+    expect(first.passes).toBeGreaterThan(0);
+    const bytes = "data:image/png;base64,AA==";
+    const held = await show(engine, base({ resolvedRemoteImages: new Map([[PICTURE, bytes]]) }));
+    expect(held.passes).toBe(0);
+    expect(held.doc).toBe(first.doc);
+    expect(held.doc).not.toContain(bytes);
+
     const changes: [string, Partial<BodyProps>][] = [
       ["the html", { html: DESIGNED(2) }],
       ["the reader's consent", { remoteLoaded: true }],
       ["the pixel switch", { remoteLoaded: true, loadTrackingPixels: true }],
       ["the letter's own pictures", { cidImages: new Map([["p@x", "data:image/png;base64,AA=="]]) }],
-      ["the fetched pictures", { resolvedRemoteImages: new Map([[PICTURE, "data:image/png;base64,AA=="]]) }],
       ["the text part", { text: "" }],
     ];
     for (const [what, over] of changes) {
@@ -207,7 +214,7 @@ describe("the documents are one engine's", () => {
 describe("the keep itself", () => {
   const inputs = (over: Partial<MailDocInputs> = {}): MailDocInputs => ({
     messageId: "m1", html: "<p>x</p>", proxied: false, imgSource: null, cidImages: undefined,
-    resolvedRemoteImages: undefined, loadPixels: false, hasText: true, darkWanted: false, forward: false, askInPage: false, ...over,
+    loadPixels: false, hasText: true, darkWanted: false, forward: false, askInPage: false, ...over,
   });
 
   it("a proxied document is served only while the window may read the account", () => {

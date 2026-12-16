@@ -51,8 +51,8 @@ describe("opening mail in the demo", () => {
   ])("opens the $pile message and its reader actions", async ({ pile, route, row, body }) => {
     await demo(1440, route);
     for (let visit = 0; visit < 2; visit++) {
-      const list = await screen.findByRole("listbox", { name: pile });
-      fireEvent.click(await within(list).findByRole("option", { name: row }));
+      const list = await screen.findByRole("list", { name: pile });
+      fireEvent.click((await within(list).findByRole("button", { name: (name, node) => node.matches(".oh-row-open") && row.test(name) })).parentElement!);
       await screen.findByText(new RegExp(body));
       expect(screen.getByRole("button", { name: "Reply" })).toBeTruthy();
       if (visit === 0) {
@@ -80,7 +80,7 @@ describe("recovering deleted demo mail", () => {
   it.each([1440, 390])("opens the moved letter in Trash at %i pixels", async (width) => {
     await demo(width, "ohbox");
     const subject = /Your talk is in!/;
-    fireEvent.click(await screen.findByRole("option", { name: subject }));
+    fireEvent.click((await screen.findByRole("button", { name: subject })).parentElement!);
     const reader = await screen.findByRole("region", { name: "Open message" });
     fireEvent.click(within(reader).getByRole("button", { name: "More" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
@@ -99,8 +99,8 @@ describe("recovering deleted demo mail", () => {
       fireEvent.click(trash);
     }
 
-    const trash = await screen.findByRole("listbox", { name: "Trash" });
-    fireEvent.click(await within(trash).findByRole("option", { name: subject }));
+    const trash = await screen.findByRole("list", { name: "Trash" });
+    fireEvent.click((await within(trash).findByRole("button", { name: subject })).parentElement!);
     const trashedLetter = await screen.findByRole("region", { name: subject });
     expect(within(trashedLetter).getByText(/made the final program/)).toBeTruthy();
     const restore = within(trashedLetter).getByRole("button", { name: "Restore" });
@@ -108,7 +108,7 @@ describe("recovering deleted demo mail", () => {
       fireEvent.click(restore);
       await waitFor(() => expect(reportSays()).toContain("Restoring to Ohbox"), { timeout: 12_000 });
       fireEvent.click(screen.getByRole("button", { name: /^Ohbox/ }));
-      expect(await screen.findByRole("option", { name: subject })).toBeTruthy();
+      expect((await screen.findByRole("button", { name: subject })).parentElement!).toBeTruthy();
     }
   }, 30_000);
 });
@@ -157,8 +157,8 @@ it("keeps the demo's narrow Write open until its latest words are in one draft",
   fireEvent.click(screen.getByRole("button", { name: "More" }));
   const more = await screen.findByRole("dialog", { name: "More" });
   fireEvent.click(within(more).getByText("Drafts", { exact: true }));
-  const list = await screen.findByRole("listbox", { name: "Drafts" });
-  const saved = await within(list).findByRole("option", { name: new RegExp(subject) });
+  const list = await screen.findByRole("list", { name: "Drafts" });
+  const saved = (await within(list).findByRole("button", { name: new RegExp(subject) })).parentElement!;
   fireEvent.click(saved);
   await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" }).textContent).toBe(body));
 }, 15_000);

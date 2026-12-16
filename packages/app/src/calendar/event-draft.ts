@@ -178,7 +178,7 @@ function draftInstants(time: CalendarTime, zone: string) {
   return read?.kind === "zoned" ? wallInstants(read.wall, zone, readerZones()) : [];
 }
 
-function clockAt(epoch: number, zone: string) {
+export function clockAt(epoch: number, zone: string) {
   const finish = nowIn(epoch, zone, readerZones());
   if (!finish) return null;
   const day = isoOfDay(finish.day);

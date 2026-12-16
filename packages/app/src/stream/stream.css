@@ -39,7 +39,8 @@
 
   .rd-stream-squares > [data-axis="column"] {
     position: sticky;
-    inset-block-start: var(--s3);
+    /* Sticky offsets start inside the scrollport's shadow padding. */
+    inset-block-start: calc(var(--s3) - var(--oh-stream-pad-top, 0px));
     pointer-events: auto;
   }
 }

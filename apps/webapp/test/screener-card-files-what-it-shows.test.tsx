@@ -220,7 +220,7 @@ describe("quick-adjust — the decision on the row", () => {
     expect(st.waiting).toHaveLength(1);
     expect(st.waiting[0]!.gatePhysical, "premise: this row is not at the gate").toBe(false);
 
-    const list = within(host!).getByRole("listbox", { name: "Screener" });
+    const list = within(host!).getByRole("list", { name: "Screener" });
     const accept = within(list).getByRole("button", { name: "News" });
     await act(async () => { accept.click(); });
     expect(latest().isExiting(st.waiting[0]!.id)).toBe(true);
@@ -249,14 +249,18 @@ describe("quick-adjust — the decision on the row", () => {
     ]));
     expect(latest().waiting.find((sender) => sender.id === "m1")?.ai?.dest).toBe("screener");
 
-    const list = within(host!).getByRole("listbox", { name: "Screener" });
+    const list = within(host!).getByRole("list", { name: "Screener" });
     for (const [who, id] of [[first, "m1"], [second, "m2"]]) {
-      const option = within(list).getByRole("option", { name: `${who}: Subject ${id}` });
+      const open = within(list).getByRole("button", { name: `${who}: Subject ${id}` });
+      const option = open.parentElement!;
       const row = within(option.closest<HTMLElement>(".oh-row-slot")!);
-      const choose = row.getByRole("button", { name: "Choose a place" });
+      const choose = row.getByRole("button", { name: who === first ? "AI: not sure" : "Choose a place" });
       const select = row.getByRole("button", { name: "Select the message" });
       const sender = row.getByRole("button", { name: `Options for ${who}` });
-      expect(row.getAllByRole("button"), `${who} was offered an accept`).toEqual([sender, select, choose]);
+      const pills = Array.from(option.closest(".oh-row-slot")!.querySelectorAll(".oh-row-place-options button"));
+      expect(pills.map(pill => pill.textContent)).toEqual(["Ohbox", "News", "Receipts", "Screen out", "Spam"]);
+      expect(option.closest(".oh-row-slot")!.querySelector("[data-kind=fill]")).toBeNull();
+      expect(row.getAllByRole("button").filter(button => !pills.includes(button))).toEqual([open, sender, select, choose]);
       await act(async () => { choose.click(); });
       const menu = within(document.body).getByRole("menu", { name: "Choose where this sender's mail goes" });
       const items = within(menu).getAllByRole("menuitem");
@@ -272,7 +276,7 @@ describe("quick-adjust — the decision on the row", () => {
     const engine = engineOver(await mirror([msg("m1", "ohmail/Screener")]));
     const latest = await mountWaitingRows(engine);
     const id = latest().waiting[0]!.id;
-    const list = within(host!).getByRole("listbox", { name: "Screener" });
+    const list = within(host!).getByRole("list", { name: "Screener" });
     await act(async () => { within(list).getByRole("button", { name: "Choose a place" }).click(); });
     const menu = within(document.body).getByRole("menu", { name: "Choose where this sender's mail goes" });
     await act(async () => { within(menu).getByRole("menuitem", { name: "Receipts" }).click(); });
@@ -298,7 +302,7 @@ async function mountKeyboardRows(mail: EngineMessage[], fixtures?: SyncChange[])
   const changes: SyncChange[] = [];
   const engine = engineOver(await mirror(mail, fixtures), () => changes.splice(0));
   const latest = await mountWaitingRows(engine);
-  const list = () => within(within(host!).getByRole("listbox", { name: "Screener" }));
+  const list = () => within(within(host!).getByRole("list", { name: "Screener" }));
   const sync = async (change: SyncChange) => {
     changes.push(change);
     await act(async () => { await engine.syncOnce(); });
@@ -308,10 +312,10 @@ async function mountKeyboardRows(mail: EngineMessage[], fixtures?: SyncChange[])
     engine,
     latest,
     pick: async (name: string) => {
-      await act(async () => { list().getByRole("option", { name }).click(); });
+      await act(async () => { list().getByRole("button", { name }).click(); });
     },
-    selected: () => list().queryByRole("option", { selected: true })?.getAttribute("data-id") ?? null,
-    order: () => list().getAllByRole("option").map((option) => option.getAttribute("data-id")),
+    selected: () => (list().queryByRole("button", { name: (_, node) => node.matches(".oh-row-open"), current: true })?.parentElement ?? null)?.getAttribute("data-id") ?? null,
+    order: () => list().getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).map((option) => option.getAttribute("data-id")),
     arrive: (letter: EngineMessage) => sync({
       type: "message", op: "create", id: letter.id, seq: ++seq, updatedAt: letter.updatedAt, entity: letter,
     }),
@@ -362,8 +366,8 @@ describe("a derived Screener row decides over the real wire vocabulary", () => {
 
   it("the queue is there at all — 2 senders, 3 held, from the mirror alone", async () => {
     const { latest, order } = await mountKeyboardRows(held());
-    expect(within(host!).getByRole("option", { name: `${lena}: Subject m2` })).toBeTruthy();
-    expect(within(host!).getByRole("option", { name: `${jackpot}: Subject m3` })).toBeTruthy();
+    expect(within(host!).getByRole("button", { name: `${lena}: Subject m2` }).parentElement!).toBeTruthy();
+    expect(within(host!).getByRole("button", { name: `${jackpot}: Subject m3` }).parentElement!).toBeTruthy();
     expect(order()).toEqual(["m3", "m2"]);
     expect(latest().waitingCount).toBe(2);
     expect(latest().waiting.every((sender) => sender.derived)).toBe(true);
@@ -393,7 +397,7 @@ describe("a derived Screener row decides over the real wire vocabulary", () => {
   async function openLena(engine: OhmailEngine) {
     const latest = await mountWaitingRows(engine);
     await act(async () => {
-      within(host!).getByRole("option", { name: `${lena}: Subject m2` }).click();
+      within(host!).getByRole("button", { name: `${lena}: Subject m2` }).click();
     });
     await settleFirstPaint();
     return latest;
@@ -469,7 +473,7 @@ describe("a derived Screener row decides over the real wire vocabulary", () => {
     expect(engine.store.get<EngineMessage>("message", "m3")?.folder).toBe("ohmail/Quarantine");
     const section = within(within(host!).getByRole("group", { name: "Screener sections" }));
     await act(async () => { section.getByRole("button", { name: /^Spam/ }).click(); });
-    const options = within(within(host!).getByRole("listbox", { name: "Screener" })).getAllByRole("option");
+    const options = within(within(host!).getByRole("list", { name: "Screener" })).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
     expect(options.map((row) => row.getAttribute("data-id"))).toEqual(["m3"]);
     expect(options[0]?.textContent).toContain(jackpot);
     expect(decidedSenders()).toEqual(["m3"]);
@@ -492,13 +496,14 @@ describe("the selection is the person's, not the arrival's", () => {
   const anna = "anna@letters.example";
   const bert = "bert@letters.example";
   const extra = "extra@letters.example";
-  const scopeButton = () => within(host!).getByRole("button", { name: "Decision scope" });
+  const scopeButton = (scope: "this sender" | "whole domain") =>
+    within(host!).getByRole("button", { name: `${scope} · Decision scope` });
 
   async function chooseDomain() {
-    await act(async () => { scopeButton().click(); });
+    await act(async () => { scopeButton("this sender").click(); });
     const menu = within(within(document.body).getByRole("menu", { name: "Decision scope" }));
     await act(async () => { menu.getByRole("menuitemradio", { name: /^Whole domain/i }).click(); });
-    expect(scopeButton().textContent).toBe("whole domain");
+    expect(scopeButton("whole domain").textContent).toBe("whole domain");
   }
 
   async function mountDuplicateRows() {
@@ -534,7 +539,7 @@ describe("the selection is the person's, not the arrival's", () => {
     await chooseDomain();
     await pick("Anna@letters.example: Local spam representative");
     expect(selected()).toBe(duplicateId);
-    expect(scopeButton().textContent).toBe("this sender");
+    expect(scopeButton("this sender").textContent).toBe("this sender");
     expect(sent).toEqual([]);
     await key("o");
     expect(sent).toEqual([]);
@@ -555,7 +560,7 @@ describe("the selection is the person's, not the arrival's", () => {
     await remove("a1");
     expect(order()).toEqual(["b1", duplicateId]);
     expect.soft(selected()).toBe("b1");
-    expect(scopeButton().textContent).toBe("this sender");
+    expect(scopeButton("this sender").textContent).toBe("this sender");
     expect(sent).toEqual([]);
     await key("o");
     expect(sent).toEqual([]);
@@ -575,11 +580,11 @@ describe("the selection is the person's, not the arrival's", () => {
     await arrive(heldLetter("a2", "Anna@letters.example", 10));
     expect(order()).toEqual(["b1", "a2"]);
     expect(selected()).toBe("a2");
-    expect(scopeButton().textContent).toBe("whole domain");
+    expect(scopeButton("whole domain").textContent).toBe("whole domain");
     await pick(`${bert}: Subject b1`);
-    expect(scopeButton().textContent).toBe("this sender");
+    expect(scopeButton("this sender").textContent).toBe("this sender");
     await pick("Anna@letters.example: Subject a2");
-    expect(scopeButton().textContent).toBe("whole domain");
+    expect(scopeButton("whole domain").textContent).toBe("whole domain");
     expect(sent).toEqual([]);
     await key("o");
     expect(sent).toEqual([]);
@@ -618,10 +623,10 @@ describe("the selection is the person's, not the arrival's", () => {
     await remove("a1");
     expect(order()).toEqual(["b1"]);
     expect(selected()).toBe("b1");
-    expect(scopeButton().textContent).toBe("this sender");
+    expect(scopeButton("this sender").textContent).toBe("this sender");
     await arrive(heldLetter("a2", anna, 10));
     await pick(`${anna}: Subject a2`);
-    expect(scopeButton().textContent).toBe("this sender");
+    expect(scopeButton("this sender").textContent).toBe("this sender");
     await pick(`${bert}: Subject b1`);
     expect(sent).toEqual([]);
     await key("o");

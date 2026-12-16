@@ -72,7 +72,11 @@ function seat(o: { letters?: readonly EngineMessage[]; room?: "desktop" | "phone
   );
   return { mail, address };
 }
-const rows = (): HTMLElement[] => screen.getAllByRole("option");
+const rows = (): HTMLElement[] =>
+  screen
+    .getAllByRole("button")
+    .filter((button) => button.matches(".oh-row-open"))
+    .map((button) => button.parentElement!);
 const press = (key: string, more: KeyboardEventInit = {}): void => {
   fireEvent.keyDown(document.activeElement ?? document.body, { key, ...more });
 };

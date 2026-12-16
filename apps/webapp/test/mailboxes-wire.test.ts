@@ -147,6 +147,17 @@ describe("the web app ships every word the mailboxes pane says", () => {
 });
 
 describe("each verb reaches the route the shipped pane called, with its body", () => {
+  it("keeps the time of a requested check and returns no receipt without check details", async () => {
+    const { wire } = await web();
+    const requestedAt = new Date(0).toISOString();
+    mockAnswer = { status: "queued", readOnlyCheck: true, requestedAt };
+    expect(await wire.resync(ID)).toEqual({ ok: true, value: { readOnlyCheck: true, requestedAt } });
+    mockAnswer = { status: "queued", requestedAt };
+    expect(await wire.resync(ID)).toEqual({ ok: true, value: { requestedAt } });
+    mockAnswer = { status: "queued", readOnlyCheck: false, requestedAt: null };
+    expect(await wire.resync(ID)).toEqual({ ok: true, value: null });
+  });
+
   it("shows a settled receipt for a read-only check in Settings", async () => {
     const { wire, toMailboxRow } = await web();
     const reader = toMailboxRow({ ...DTO, organizerRole: "reader" })!;

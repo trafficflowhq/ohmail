@@ -37,7 +37,7 @@ describe("the demo's day", () => {
         h(ThemeProvider as never, { storageKey: null } as never,
           h(ToastHost as never, null, h(DemoShell, { serverDemo: true, says: { service: "managed", sendCeiling: "strict" } })))));
     });
-    const first = (): Element | null => document.querySelector('[role="listbox"] [role="option"]');
+    const first = (): Element | null => document.querySelector('[role=list] .oh-row[data-listing]');
     await waitFor(() => first() !== null, "the demo's first row");
     const row = first()!.textContent ?? "";
     expect({ date: row.includes("29 Jul"), time: /\d{1,2}:\d{2}/.test(row) }, `the first row reads: ${row.slice(0, 80)}`)

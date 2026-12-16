@@ -1,7 +1,9 @@
+import { AI_NAMESPACE } from "../ai/namespace.js";
 import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   actionSettingsPresses,
   isActionSettings,
+  needsActionExclusionOf,
   setActionSwitch,
   useActionReturns,
   type ActionEdit,
@@ -12,9 +14,11 @@ import { Button, Field } from "@ohmail/ui/base";
 import { SettingActs, SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
 import { useSyncedActionSettings } from "../../action/wire.js";
 import { FrameContext } from "../../frame/commands.js";
+import type { FrameApi } from "../../frame/contract.js";
 import { usePressWhereOn } from "../../frame/room.js";
 import { usePlaceLabel } from "../../place-list/own.js";
-import { useLocale, useText } from "../../text/index.js";
+import { dayStamp } from "@ohmail/app-logic/text/format";
+import { useLocale, useText, useTimeZone } from "../../text/index.js";
 import type { ScreenerNeedsAction } from "../screener/model.js";
 import { SCREENER_NAMESPACE } from "../screener/namespace.js";
 import "../screener/learning-controls.css";
@@ -31,7 +35,13 @@ import "./needs-action.css";
  * and where, and its Undo turns the switch back on with every letter. An exclusion by hand sends that sender's
  * letters back the same way.
  */
-export function NeedsActionSheet({ needsAction }: { readonly needsAction: ScreenerNeedsAction }) {
+export function NeedsActionSheet({
+  needsAction,
+  usage,
+}: {
+  readonly needsAction: ScreenerNeedsAction;
+  usage?: import("@ohmail/wire").MonthlyAiUsage;
+}) {
   const t = useText(SCREENER_NAMESPACE);
   const descriptionId = useId();
   const screenedNoteId = useId();
@@ -43,17 +53,15 @@ export function NeedsActionSheet({ needsAction }: { readonly needsAction: Screen
   const where = usePlacesWord();
   const { view, busy, failed, change } = useActionSettings(needsAction, scope);
   const [typed, setTyped] = useState("");
-  /* Through the room's one undo door where a room is on (`z` takes it back), else the frame's report. */
-  const report = (said: string, undo?: () => void) => {
-    const options = undo ? { action: t("needsAction.undo"), onAction: undo, duration: UNDO_MS } : undefined;
-    if (press !== null) press.undoToast(said, options && { ...options, undo: true });
-    else frame?.report(said, options);
-  };
+  const [invalid, setInvalid] = useState(false);
+  const offReport = useRef<AbortController | null>(null);
+  const report = actionReport(t("needsAction.undo"), press, frame);
   const { turn, exclude, include } = actionSettingsPresses({
     change,
     settle,
     standing,
     report,
+    offReport,
     words: {
       off: (count, places) =>
         count === 0
@@ -67,7 +75,12 @@ export function NeedsActionSheet({ needsAction }: { readonly needsAction: Screen
   const on = view?.on === true && unavailable === null;
   const add = () => {
     const value = typed.trim();
-    if (value) exclude(value, () => setTyped(""));
+    if (!value || busy) return;
+    if (needsActionExclusionOf(value) === null) {
+      setInvalid(true);
+      return;
+    }
+    exclude(value, () => setTyped(""));
   };
   return (
     <>
@@ -92,7 +105,7 @@ export function NeedsActionSheet({ needsAction }: { readonly needsAction: Screen
                       : "needsAction.description",
               )}
             </SettingNote>
-            {unavailable === "disabled" && needsAction.openAiSettings ? (
+            {!usage && unavailable === "disabled" && needsAction.openAiSettings ? (
               <SettingActs>
                 <Button kind="quiet" size="s" onPress={needsAction.openAiSettings}>
                   {t("needsAction.openAiSettings")}
@@ -114,6 +127,9 @@ export function NeedsActionSheet({ needsAction }: { readonly needsAction: Screen
                 {needsAction.metered ? <SettingNote>{t("needsAction.price")}</SettingNote> : null}
               </>
             ) : null}
+            {usage && needsAction.openAiSettings ? (
+              <ActionUsage usage={usage} open={needsAction.openAiSettings} />
+            ) : null}
           </>
         ) : null}
       </SettingsSheet>
@@ -122,13 +138,51 @@ export function NeedsActionSheet({ needsAction }: { readonly needsAction: Screen
           view={view}
           busy={busy}
           typed={typed}
-          setTyped={setTyped}
+          invalid={invalid}
+          setTyped={(value) => {
+            setTyped(value);
+            setInvalid(false);
+          }}
           add={add}
           pick={(value) => exclude(value)}
           remove={include}
         />
       ) : null}
     </>
+  );
+}
+
+/** Through the room's one undo door where a room is on (`z` takes it back), else the frame's report. */
+function actionReport(
+  undoWord: string,
+  press: ReturnType<typeof usePressWhereOn>,
+  frame: Pick<FrameApi, "report"> | null,
+) {
+  return (said: string, undo?: () => void, signal?: AbortSignal) => {
+    const options =
+      undo || signal
+        ? { signal, ...(undo ? { action: undoWord, onAction: undo, duration: UNDO_MS } : {}) }
+        : undefined;
+    if (press !== null) press.undoToast(said, options && { ...options, undo: true });
+    else frame?.report(said, options);
+  };
+}
+
+/** The Action checks this period, as a press that opens the AI settings. */
+function ActionUsage({ usage, open }: { usage: import("@ohmail/wire").MonthlyAiUsage; open: () => void }) {
+  const ai = useText(AI_NAMESPACE);
+  const locale = useLocale();
+  const zone = useTimeZone();
+  const amounts = usage.amounts;
+  const count = (amounts?.action ?? 0) + (amounts?.actionStreams ?? 0) + (amounts?.actionScreened ?? 0);
+  return (
+    <SettingActs>
+      <Button wrap kind="quiet" size="s" onPress={open}>
+        {usage.metered && usage.since
+          ? ai("actionSince", { count, date: dayStamp(usage.since, locale, zone) })
+          : ai(usage.metered ? "actionSpent" : "actionCalls", { count })}
+      </Button>
+    </SettingActs>
   );
 }
 
@@ -235,6 +289,7 @@ function ExcludedList({
   view,
   busy,
   typed,
+  invalid,
   setTyped,
   add,
   pick,
@@ -243,6 +298,7 @@ function ExcludedList({
   readonly view: ActionSettings;
   readonly busy: boolean;
   readonly typed: string;
+  readonly invalid: boolean;
   readonly setTyped: (value: string) => void;
   readonly add: () => void;
   readonly pick: (value: string) => void;
@@ -285,6 +341,8 @@ function ExcludedList({
           label={t("needsAction.add")}
           placeholder={t("needsAction.addPlaceholder")}
           value={typed}
+          refusal={invalid ? t("needsAction.invalidSender") : undefined}
+          refusalAlert
           onChange={setTyped}
           onEnter={add}
           name="needs-action-exclude"

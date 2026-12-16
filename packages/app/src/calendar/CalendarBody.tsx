@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import { RefusalLine } from "@ohmail/ui/base";
-import { ListLine } from "@ohmail/ui/mail";
 import { addDays, readerZones, type CalendarPort } from "@ohmail/app-logic/calendar";
 import { useInvitationAnswer } from "../invitations/EventAnswers.js";
 import { useAgendaPanel } from "./use-agenda-panel.js";
@@ -10,7 +9,7 @@ import { CurrentView } from "./CalendarCurrentView.js";
 import { CalendarFrameHead } from "./CalendarFrameHead.js";
 import { useCompactInvitation } from "./compact-invitation.js";
 import { CalendarPanels } from "./CalendarPanels.js";
-import { useCalendarInvitation, useFrame } from "../frame/commands.js";
+import { useCalendarInvitation, useFrame, useNotice } from "../frame/commands.js";
 import type { PaneProps } from "../frame/contract.js";
 import { NONE } from "../host/index.js";
 import { useText, useTimeZone } from "../text/index.js";
@@ -42,14 +41,13 @@ export function CalendarBody(pane: PaneProps) {
   const port = host.wires.calendar;
   const sources = useSources(port);
   const empty = useCalendarFirstStep();
-  const loading = useCalendarLoading();
   const disabled = useSharedCalendarSettings()?.said?.enabledAt === null;
   const firstStep = empty || disabled;
-  useCalendarConnectionNotice(sources, !firstStep && !loading);
+  useCalendarConnectionNotice(sources, !firstStep);
   const create = useNewEvent();
   useNewEventKey(
     create,
-    !firstStep && !loading && pane.keysHere && pane.route.open === null && pane.route.words.panel !== "new",
+    !firstStep && pane.keysHere && pane.route.open === null && pane.route.words.panel !== "new",
   );
   if (port === NONE)
     return (
@@ -63,12 +61,6 @@ export function CalendarBody(pane: PaneProps) {
         plan={pane.plan}
         recovery={port.recoveredProposals && <RecoveredProposals port={port} />}
       />
-    );
-  if (loading)
-    return (
-      <CalendarLanding plan={pane.plan}>
-        <ListLine busy>{t("loading")}</ListLine>
-      </CalendarLanding>
     );
   return <CalendarOn port={port} sources={sources} create={create} {...pane} />;
 }
@@ -197,6 +189,19 @@ export interface CalendarSurfaceProps extends Pick<PaneProps, "route" | "plan" |
   openAgendaRow: (id: string, day: string) => void;
 }
 
+function CalendarProgress() {
+  const t = useText("calendar");
+  const loading = useCalendarLoading();
+  useNotice(loading ? { kind: "firstSync", id: "calendar", title: t("loadingEvents") } : null);
+  if (!loading) return null;
+  const label = t("loading");
+  return (
+    <div className="oh-vh cal-loading" role="progressbar" aria-label={label}>
+      {label}
+    </div>
+  );
+}
+
 function CalendarSurface(props: CalendarSurfaceProps) {
   const {
     route,
@@ -263,6 +268,7 @@ function CalendarSurface(props: CalendarSurfaceProps) {
       >
         <div className="cal-body-views">
           <div ref={view} className="cal-body-view" {...canvas.handlers}>
+            <CalendarProgress />
             <CurrentView
               key={monthRun ? undefined : todayVisit?.id}
               where={where}

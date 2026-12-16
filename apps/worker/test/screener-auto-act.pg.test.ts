@@ -12,7 +12,7 @@ import {
 } from "@trafficflow/db";
 import { schema } from "@trafficflow/db/cloud";
 import {
-  ScreenerService, autoFiledSummary, materialize, setAutoAct, setAutoSuggest, type ServiceContext,
+  ScreenerService, autoFiledSummary, SyncService, setAutoAct, setAutoSuggest, type ServiceContext,
 } from "@trafficflow/services";
 import {
   screenerActConsentFrom, screenerAutoActPass, type ScreenerActConsent,
@@ -308,7 +308,10 @@ describe.skipIf(!AVAILABLE)("screener auto-act — the act and the press write o
     const [row] = await db.select({ at: routingDecisions.actRefusedAt, why: routingDecisions.actRefusal })
       .from(routingDecisions).where(eq(routingDecisions.id, sug!.id));
     expect(row).toEqual({ at: NOW, why: "store_fault" });
-    const entity = await materialize(db as never, w.accountId, "screener_suggestion", sug!.id);
+    const sync = new SyncService();
+    const ctx = ctxOf(w.accountId);
+    const refused = await sync.getChanges(ctx, { types: ["screener_suggestion"] });
+    const entity = refused.changes.updates.find((change) => change.id === sug!.id)?.entity;
     expect(entity).toMatchObject({ actRefusal: "store_fault", actRefusedAt: NOW.toISOString() });
     const changes = await db.select({ op: changeLog.op }).from(changeLog).where(and(
       eq(changeLog.accountId, w.accountId), eq(changeLog.entityType, "screener_suggestion"),
@@ -322,7 +325,9 @@ describe.skipIf(!AVAILABLE)("screener auto-act — the act and the press write o
     const [cleared] = await db.select({ at: routingDecisions.actRefusedAt, why: routingDecisions.actRefusal })
       .from(routingDecisions).where(eq(routingDecisions.id, sug!.id));
     expect(cleared).toEqual({ at: null, why: null });
-    expect(await materialize(db as never, w.accountId, "screener_suggestion", sug!.id)).toBeNull();
+    const filed = await sync.getChanges(ctx, { since: refused.cursor, types: ["screener_suggestion"] });
+    expect(filed.changes.deletes).toContainEqual(expect.objectContaining({ id: sug!.id, type: "screener_suggestion" }));
+    expect([...filed.changes.updates, ...filed.changes.creates].some((change) => change.id === sug!.id)).toBe(false);
   }, 60_000);
 
   /** One waiting sender at a brand's own domain, its provider's verdict `verdict`, advised to the Ohbox. */

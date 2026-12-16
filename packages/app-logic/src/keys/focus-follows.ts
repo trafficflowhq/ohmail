@@ -18,11 +18,8 @@ import { queryAllVisible, queryVisible } from "../lists/visible-dom.js";
 const useCommitEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /** A message row (today's, or the Ohbox's own list's), and any list item a verb can take away. */
-const ITEM = '.row[data-id], .oh-row[data-id], [role="listitem"]';
-/**
- * A list's own stop, where the keyboard stands when no row holds it: today's scroller, the Ohbox's, in a view of
- * today's or in a seated place's list (the frame's list section).
- */
+const ITEM = '.row[data-id], .oh-row[data-id], [role="listitem"]:not(.oh-row-slot)';
+/** The scroller takes focus when no row holds it. */
 const LIST_STOP = ".view .scroller, .view .ob-scroll, section.fr-list .ob-scroll";
 /** What a place draws: a view of today's, or a seated place's list. The page's last fallback asks it before the body. */
 const PLACE = ".view, section.fr-list";
@@ -71,6 +68,10 @@ let watching = 0;
 let waiting: { place: Place; timer: ReturnType<typeof setTimeout> } | null = null;
 const LIST_WAIT_MS = 1000;
 
+function primaryOf(row: HTMLElement | null): HTMLElement | null {
+  return row?.querySelector<HTMLElement>(":scope > .oh-row-open") ?? row;
+}
+
 function rowOf(el: HTMLElement): HTMLElement | null {
   return (
     el.closest<HTMLElement>(ITEM) ??
@@ -81,10 +82,8 @@ function rowOf(el: HTMLElement): HTMLElement | null {
 
 function rowById(id: string | null): HTMLElement | null {
   if (id === null) return null;
-  for (const row of queryAllVisible<HTMLElement>(".row[data-id], .oh-row[data-id]")) {
-    if (row.dataset.id === id) return row;
-  }
-  return null;
+  const rows = queryAllVisible<HTMLElement>(".row[data-id], .oh-row[data-id]");
+  return rows.find((row) => row.dataset.id === id) ?? null;
 }
 
 /** The row the list's cursor is on: in a view of today's, or in a seated place's list. */
@@ -104,7 +103,7 @@ function holderOf(el: HTMLElement | null): Surface | null {
 function placeOf(target: Element | null): Place {
   const el = target instanceof HTMLElement && target !== document.body ? target : null;
   const row = el ? rowOf(el) : null;
-  const list = row?.closest<HTMLElement>('.scroller, .ob-scroll, [role="list"]') ?? null;
+  const list = row?.closest<HTMLElement>('.scroller, .ob-scroll, [role="list"]:not(.oh-rows)') ?? null;
   let next: HTMLElement | null = null;
   let prev: HTMLElement | null = null;
   if (row && list) {
@@ -171,14 +170,15 @@ function land(p: Place, returnTo: boolean, wait = false): boolean {
     el != null &&
     el.isConnected &&
     (modal === null || modal.contains(el)) &&
-    (tryFocus(el) || tryFocus(tabbables(el)[0]));
+    (tryFocus(primaryOf(el)!) || tryFocus(tabbables(el)[0]));
   const chain = chainOf(p);
   if (returnTo) {
     for (const q of chain) {
       // A list drawn again after leaving the place returns to the original row by id.
       if (q.row !== null && !q.row.isConnected && take(rowById(q.id))) return true;
       const cursor = cursorRow();
-      if (q.el !== null && q.el === q.row && cursor !== null && cursor !== q.el && take(cursor)) return true;
+      if (q.el !== null && q.el === primaryOf(q.row) && cursor !== null && cursor !== q.row && take(cursor))
+        return true;
       if (take(q.el) || take(rowById(q.id))) return true;
     }
   } else if (
@@ -190,7 +190,7 @@ function land(p: Place, returnTo: boolean, wait = false): boolean {
     return true;
   } else if (p.layer?.isConnected && (modal === null || modal.contains(p.layer))) {
     return enterInto(p.layer);
-  } else if (p.el !== null && p.el === p.row && p.el.hasAttribute("tabindex")) {
+  } else if (p.el !== null && p.el === primaryOf(p.row) && p.el.hasAttribute("tabindex")) {
     /* A CURSOR ROW TAKEN AWAY (moved under New, or filed): the ring goes where the cursor is, or
        to the list's own stop. A neighbour would wear the ring while the verbs act elsewhere. */
     if (take(cursorRow()) || take(p.list?.closest<HTMLElement>(".scroller, .ob-scroll") ?? null)) return true;
@@ -222,8 +222,9 @@ function land(p: Place, returnTo: boolean, wait = false): boolean {
 }
 
 function focusIsLost(): boolean {
-  const now = document.activeElement;
-  return now === null || now === document.body;
+  // A window torn down with records still queued has no document left to ask.
+  const now = document?.activeElement;
+  return now === null || (now !== undefined && now === document.body);
 }
 
 export interface FocusFollowsOptions {

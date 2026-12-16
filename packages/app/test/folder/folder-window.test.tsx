@@ -19,7 +19,7 @@ const mail = Array.from({ length: 120 }, (_, i) =>
     unread: false,
   }),
 );
-const selected = { name: /Project note 119$/, selected: true } as const;
+const selected = { name: /Project note 119$/, current: true } as const;
 
 it("renders a window over a large folder and reveals a linked letter when it arrives", async () => {
   const { mail: mirror } = listSeat({
@@ -29,12 +29,18 @@ it("renders a window over a large folder and reveals a linked letter when it arr
     consent: FOLDERS_ON,
     more: { "folder:projects": { id: "projects", name: path, mailboxId: mail[0]!.mailboxId } },
   });
-  const list = await screen.findByRole("listbox", { name: "Projects" });
-  expect(within(list).getAllByRole("option").length).toBeLessThan(119);
-  expect(within(list).queryByRole("option", selected)).toBeNull();
+  const list = await screen.findByRole("list", { name: "Projects" });
+  expect(
+    within(list)
+      .getAllByRole("button")
+      .filter((button) => button.matches(".oh-row-open")).length,
+  ).toBeLessThan(119);
+  expect(within(list).queryByRole("button", selected)).toBeNull();
   act(() => mirror.add(mail.at(-1)!));
-  await waitFor(() => expect(screen.getByRole("option", selected)).toBeTruthy());
-  expect(screen.getAllByRole("option").length).toBeLessThan(120);
+  await waitFor(() => expect(screen.getByRole("button", selected)).toBeTruthy());
+  expect(
+    screen.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).length,
+  ).toBeLessThan(120);
 });
 
 it.each(["folder", "trash"] as const)("ArrowDown reaches the next row off the %s window", async (place) => {
@@ -56,7 +62,7 @@ it.each(["folder", "trash"] as const)("ArrowDown reaches the next row off the %s
     </TextProvider>,
   );
 
-  const row = await screen.findByRole("option", { name: /Project note 0$/, selected: true });
+  const row = await screen.findByRole("button", { name: /Project note 0$/, current: true });
   const next = { name: /Project note 1$/ };
   const scroller = row.parentElement!.closest<HTMLElement>('[tabindex="-1"]')!;
   act(() => {
@@ -64,7 +70,7 @@ it.each(["folder", "trash"] as const)("ArrowDown reaches the next row off the %s
   });
   scroller.scrollTop = 90 * ESTIMATED_ROW_PX;
   fireEvent.scroll(scroller);
-  await waitFor(() => expect(screen.queryByRole("option", next)).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("button", next)).toBeNull());
   fireEvent.keyDown(scroller, { key: "ArrowDown" });
-  expect(await screen.findByRole("option", { ...next, selected: true })).toBeTruthy();
+  expect(await screen.findByRole("button", { ...next, current: true })).toBeTruthy();
 });

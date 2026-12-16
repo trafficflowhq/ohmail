@@ -133,18 +133,16 @@ async function mount(mail: EngineMessage[], opts: { advice?: ScreenerSuggestionE
   };
 }
 
-const list = () => within(host).getByRole("listbox", { name: "Screener" });
-const pendingGroup = () => within(list()).queryByRole("group", { name: /^Waiting for / });
+const list = () => within(host).getByRole("list", { name: "Screener" });
+const queueRows = () => within(list()).getAllByRole("button").filter((node) => node.matches(".oh-row-open"));
+const pendingRows = () => queueRows().filter((node) => node.getAttribute("aria-description")?.includes("Waiting for "));
 const rowIds = () => {
-  const pending = pendingGroup();
-  return within(list()).queryAllByRole("option").filter((row) => !pending?.contains(row)).map((row) => row.dataset.id!);
+  const pending = pendingRows();
+  return queueRows().filter((row) => !pending.includes(row)).map((row) => row.parentElement!.dataset.id!);
 };
-const pendingIds = () => {
-  const pending = pendingGroup();
-  return pending ? within(pending).queryAllByRole("option").map((row) => row.dataset.id!) : [];
-};
-const selId = () => within(host).queryByRole("option", { selected: true })?.dataset.id ?? null;
-const row = (id: string) => host.querySelector<HTMLElement>(`[role="option"][data-id="${id}"]`);
+const pendingIds = () => pendingRows().map((row) => row.parentElement!.dataset.id!);
+const selId = () => (within(host).queryByRole("button", { name: (_, node) => node.matches(".oh-row-open"), current: true })?.parentElement ?? null)?.dataset.id ?? null;
+const row = (id: string) => host.querySelector<HTMLElement>(`.oh-row[data-id="${id}"]`);
 const leaving = (id: string) => row(id)?.closest("[data-leaving]") != null;
 const decided = () => sent.filter((m) => m.kind === "screener_decide").map((m) => m.senderId);
 const click = async (control: HTMLElement) => {

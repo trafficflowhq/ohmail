@@ -1,5 +1,13 @@
-import { useEffect, useState } from "react";
-import { readChannels, storedCalendarChoices, useNoticesVersion, writeCalendarNotice, writeChannels } from "@ohmail/app-logic/notices/browser-channels";
+import { ConsentContext } from "@ohmail/app-logic/consent";
+import { CalendarPreferences } from "@ohmail/app/calsettings";
+import { useContext, useEffect, useState } from "react";
+import {
+  readChannels,
+  storedCalendarChoices,
+  useNoticesVersion,
+  writeCalendarNotice,
+  writeChannels,
+} from "@ohmail/app-logic/notices/browser-channels";
 import { isTextSize, readTextSize, setTextSize, TEXT_SIZES } from "@ohmail/app-logic/text/text-size";
 import { useEngine } from "@ohmail/app-logic/engine";
 import { useMailState } from "@ohmail/app-logic/mail-state";
@@ -31,7 +39,11 @@ const textSize = {
   },
 };
 
-export function phoneGeneralPane(bridge: Bridge, { scope, setting }: Pick<ShellConfig, "scope" | "setting">, calendar = false) {
+export function phoneGeneralPane(
+  bridge: Bridge,
+  { scope, setting }: Pick<ShellConfig, "scope" | "setting">,
+  calendar = false,
+) {
   const YourName = setting === "standalone" ? phoneYourNamePane(bridge, scope) : null;
   return function PhoneGeneralPane() {
     const language = usePhoneLanguage();
@@ -40,7 +52,9 @@ export function phoneGeneralPane(bridge: Bridge, { scope, setting }: Pick<ShellC
         <BrowserGeneralPane
           language={language}
           showMessages={!calendar}
-          captureOwner={setting !== "standalone" ? (owner) => () => owner === scope && ownsStorage(scope) : undefined}
+          captureOwner={
+            setting !== "standalone" ? (owner) => () => owner === scope && ownsStorage(scope) : undefined
+          }
           textSize={textSize}
         />
         {YourName ? <YourName /> : null}
@@ -77,11 +91,25 @@ export function phoneDevicesPane(bridge: Bridge, compact = false) {
     const t = useText("servers");
     const refusal = useText("viewError");
     const [failed, setFailed] = useState(false);
-    const button = <Button kind={compact ? "quiet" : "two"} size="s" onPress={() => {
-      setFailed(false);
-      void bridge.request("act", { act: "openServers" }).catch(() => setFailed(true));
-    }}>{t("title")}</Button>;
-    if (compact) return <SettingActs>{button}{failed ? <SettingNote warn>{refusal("loadFailed")}</SettingNote> : null}</SettingActs>;
+    const button = (
+      <Button
+        kind={compact ? "quiet" : "two"}
+        size="s"
+        onPress={() => {
+          setFailed(false);
+          void bridge.request("act", { act: "openServers" }).catch(() => setFailed(true));
+        }}
+      >
+        {t("title")}
+      </Button>
+    );
+    if (compact)
+      return (
+        <SettingActs>
+          {button}
+          {failed ? <SettingNote warn>{refusal("loadFailed")}</SettingNote> : null}
+        </SettingActs>
+      );
     return (
       <SettingsSheet sign="phone">
         <SettingLine label={t("title")}>{button}</SettingLine>
@@ -98,7 +126,10 @@ export function usePhoneCalendarNotificationsSummary() {
   const { scope } = host.session;
   const door = host.device.notifications;
   if (scope === null || door === NONE) return null;
-  const on = door.permission() === "granted" && readChannels(scope).master && storedCalendarChoices(scope, true).cal_alert;
+  const on =
+    door.permission() === "granted" &&
+    readChannels(scope).master &&
+    storedCalendarChoices(scope, true).cal_alert;
   return { value: t(on ? "calendarOn" : "calendarOff"), detail: on ? t("alert") : undefined };
 }
 
@@ -109,7 +140,8 @@ export function PhoneCalendarNotifications() {
   const t = useText("settingsNotifications");
   const s = useText("settings");
   const ref = useText("viewError");
-  const [permission, setPermission] = useState(() => door === NONE ? "unsupported" : door.permission());
+  const preferences = useContext(CalendarPreferences);
+  const [permission, setPermission] = useState(() => (door === NONE ? "unsupported" : door.permission()));
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   useNoticesVersion(0);
@@ -124,7 +156,10 @@ export function PhoneCalendarNotifications() {
     try {
       const allowed = on && permission === "default" ? await door.request() : permission;
       setPermission(allowed);
-      if ((!on || allowed === "granted") && ownsStorage(scope)) writeCalendarNotice("cal_alert", on, scope);
+      if ((!on || allowed === "granted") && ownsStorage(scope)) {
+        preferences?.change({ member: "cal_alert", mode: "edit", action: "set", value: on });
+        writeCalendarNotice("cal_alert", on, scope);
+      }
     } catch {
       setFailed(true);
     } finally {
@@ -134,19 +169,34 @@ export function PhoneCalendarNotifications() {
   return (
     <>
       <SettingsSheet title={t("about")}>
-        <SettingLine label={t("calendarOnDevice")} toggle={{ on: channels.master, onChange: (on) => {
-          if (ownsStorage(scope)) writeChannels({ ...channels, master: on }, scope);
-        } }} />
-        <SettingLine label={t("alert")} off={pending || blocked || !channels.master}
-          toggle={{ on: choices.cal_alert && permission === "granted", onChange: (on) => void alerts(on) }} />
+        <SettingLine
+          label={t("calendarOnDevice")}
+          toggle={{
+            on: channels.master,
+            onChange: (on) => {
+              if (ownsStorage(scope)) writeChannels({ ...channels, master: on }, scope);
+            },
+          }}
+        />
+        <SettingLine
+          label={t("alert")}
+          off={pending || blocked || !channels.master}
+          toggle={{ on: choices.cal_alert && permission === "granted", onChange: (on) => void alerts(on) }}
+        />
         {permission === "denied" ? <SettingNote>{s("notifyDenied")}</SettingNote> : null}
         {failed ? <SettingNote warn>{ref("loadFailed")}</SettingNote> : null}
         <SettingNote>{t("calendarPhoneNoticeKinds")}</SettingNote>
       </SettingsSheet>
       <SettingsSheet>
-        <SettingLine label={t("widgetTitles")} toggle={{ on: storedWidgetChoices(localStorage, scope).widgetTitles, onChange: (on) => {
-          if (ownsStorage(scope)) writeCalendarNotice("widgetTitles", on, scope);
-        } }} />
+        <SettingLine
+          label={t("widgetTitles")}
+          toggle={{
+            on: storedWidgetChoices(localStorage, scope).widgetTitles,
+            onChange: (on) => {
+              if (ownsStorage(scope)) writeCalendarNotice("widgetTitles", on, scope);
+            },
+          }}
+        />
         <SettingNote>{t("calendarPhonePrivacy")}</SettingNote>
       </SettingsSheet>
     </>
@@ -229,6 +279,17 @@ export function phoneNewMailPane(bridge: Bridge, scope: string, showsDetails: bo
     const t = useText("settingsNotifications");
     useNoticesVersion(0);
     const channels = storedNoticeChoices(localStorage, false, scope);
+    const settings = useText("settings");
+    const general = useText("settingsGeneral");
+    const preferences = useContext(ConsentContext)?.preferences;
+    const toggle = (name: "master" | "ohbox" | "showMailDetails") => ({
+      on: channels[name] === true,
+      onChange: (value: boolean) => {
+        if (!ownsStorage(scope)) return;
+        if (name === "ohbox") preferences?.change({ member: name, mode: "edit", action: "set", value });
+        writeChannels({ ...storedNoticeChoices(localStorage, false, scope), [name]: value }, scope);
+      },
+    });
     const [wake, setWake] = useState<WakePaneState | null>(null);
 
     useEffect(() => {
@@ -251,22 +312,27 @@ export function phoneNewMailPane(bridge: Bridge, scope: string, showsDetails: bo
       };
     }, []);
 
-    if (wake === null) return null;
     return (
       <>
-      <NewMailPane
-        model={{
-          ...wake,
-          choose: (distributor) => void bridge.request("phone.wake", { do: "choose", distributor }).catch(() => {}),
-          turnOff: () => void bridge.request("phone.wake", { do: "off" }).catch(() => {}),
-        }}
-      />
-      {showsDetails ? <SettingsSheet>
-        <SettingLine label={t("showMailDetails")} toggle={{
-          on: channels.showMailDetails === true,
-          onChange: (on) => writeChannels({ ...channels, showMailDetails: on }, scope),
-        }} />
-      </SettingsSheet> : null}
+        <SettingsSheet>
+          <SettingLine label={settings("notifyMaster")} tag={t("thisDevice")} toggle={toggle("master")} />
+          <SettingLine label={settings("notifyOhbox")} tag={general("allDevices")} toggle={toggle("ohbox")} />
+        </SettingsSheet>
+        {wake && (
+          <NewMailPane
+            model={{
+              ...wake,
+              choose: (distributor) =>
+                void bridge.request("phone.wake", { do: "choose", distributor }).catch(() => {}),
+              turnOff: () => void bridge.request("phone.wake", { do: "off" }).catch(() => {}),
+            }}
+          />
+        )}
+        {showsDetails ? (
+          <SettingsSheet>
+            <SettingLine label={t("showMailDetails")} toggle={toggle("showMailDetails")} />
+          </SettingsSheet>
+        ) : null}
       </>
     );
   };

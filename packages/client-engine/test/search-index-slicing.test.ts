@@ -1,6 +1,7 @@
+import { CursorExpiredError } from "../src/types.js";
 import { performance, PerformanceObserver, type PerformanceEntry } from "node:perf_hooks";
 import type { EngineMessage, MessageBodyWire, MutationOutcome } from "@ohmail/wire";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BUILD_SLICE_MS, SearchIndex } from "../src/search.js";
 import { OhmailEngine } from "../src/engine.js";
 import { MemoryMirrorStore } from "../src/store.js";
@@ -408,5 +409,99 @@ describe("a version bump costs the messages that moved", () => {
     await addOne(store, "fresh", "Kingfisher arrives");
     // No clock movement, no warm-up, no await: the same call that used to answer, answering.
     expect(engine.search("kingfisher").items.map((h) => h.message.id)).toEqual(["fresh"]);
+  });
+
+  function pauseNextWalk() {
+    const build = SearchIndex.buildSliced;
+    let resume!: () => void;
+    const paused = new Promise<void>((resolve) => { resume = resolve; });
+    const spy = vi.spyOn(SearchIndex, "buildSliced").mockImplementationOnce((reader, options) =>
+      build(reader, { ...options, sliceMs: 0, yieldTo: () => paused }),
+    );
+    return { resume, spy };
+  }
+
+  it("does no build at boot and lets a failed warm retry immediately", async () => {
+    const store = await mirrorOf(24, false);
+    const engine = new OhmailEngine({ adapter: adapterOf(), store, now: () => NOW });
+    const build = vi.spyOn(SearchIndex, "buildSliced");
+    try {
+      await engine.start();
+      expect(build).not.toHaveBeenCalled();
+      const revision = engine.searchIndexRevision();
+      const notified = vi.fn();
+      engine.subscribe(notified);
+      build.mockRejectedValueOnce(new Error("interrupted walk"));
+      await engine.warmSearchIndex();
+      expect(engine.searchIndexRevision()).toBe(revision);
+      expect(notified).not.toHaveBeenCalled();
+      await engine.warmSearchIndex();
+      expect(build).toHaveBeenCalledTimes(2);
+      expect(engine.searchIndexRevision()).toBe(revision + 1);
+      expect(notified).toHaveBeenCalledTimes(1);
+      expect(engine.search("kiln").items.map((hit) => hit.message.id)).toEqual(["m-0", "m-10", "m-20"]);
+    } finally {
+      build.mockRestore();
+    }
+  });
+
+  it("joins a stale build even when a query catches up before the second warm", async () => {
+    const store = await mirrorOf(600, false);
+    const { engine } = await engineOn(store);
+    await engine.warmSearchIndex();
+    await addOne(store, "first", "Kingfisher");
+    const revision = engine.searchIndexRevision();
+    const { resume, spy } = pauseNextWalk();
+    try {
+      const first = engine.warmSearchIndex();
+      expect(engine.search("kingfisher").indexing).toBe(true);
+      let joined = false;
+      const second = engine.warmSearchIndex().then(() => { joined = true; });
+      await store.applyChanges([
+        { type: "message", op: "delete", id: "first", seq: ++seq, updatedAt: NOW.toISOString(), entity: null },
+      ]);
+      await addOne(store, "second", "Kingfisher");
+      expect(joined).toBe(false);
+      resume();
+      await Promise.all([first, second]);
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(engine.searchIndexRevision()).toBe(revision + 1);
+      const answer = engine.search("kingfisher");
+      expect(answer.indexing).toBe(false);
+      expect(answer.coverage).toEqual({ messages: 601, full: 0 });
+      expect(answer.items.map((hit) => hit.message.id)).toEqual(["second"]);
+    } finally {
+      resume();
+      spy.mockRestore();
+    }
+  });
+
+  it("discards the old account walk when an expired cursor resets the mirror", async () => {
+    const store = await mirrorOf(600, false);
+    store.forceCursor("stale");
+    const adapter = adapterOf();
+    vi.spyOn(adapter, "sync").mockRejectedValueOnce(new CursorExpiredError());
+    const engine = new OhmailEngine({ adapter, store, now: () => NOW });
+    const { resume, spy } = pauseNextWalk();
+    try {
+      const old = engine.warmSearchIndex();
+      await engine.syncOnce();
+      const replacement = { ...msg(0), accountId: "other", subject: "Kingfisher" };
+      await store.applyChanges([
+        { type: "message", op: "create", id: replacement.id, seq: ++seq, updatedAt: replacement.updatedAt, entity: replacement },
+      ]);
+      const fresh = engine.warmSearchIndex();
+      resume();
+      await Promise.all([old, fresh]);
+      expect(spy).toHaveBeenCalledTimes(2);
+      expect(engine.search("kiln").items).toEqual([]);
+      const answer = engine.search("kingfisher");
+      expect(answer.items.map((hit) => hit.message)).toEqual([replacement]);
+      expect(answer.coverage).toEqual({ messages: 1, full: 0 });
+      expect(answer.indexing).toBe(false);
+    } finally {
+      resume();
+      spy.mockRestore();
+    }
   });
 });

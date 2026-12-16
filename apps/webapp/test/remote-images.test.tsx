@@ -1,5 +1,7 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadLetterFrames } from "../../../test/support/letter-frame.js";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -248,7 +250,7 @@ describe("a consented image is fetched through our proxy, never from the sender"
    *
    * A weaker test — "the src changed" or "the src contains the proxy path" — would pass for
    * `https://images.newsletter.example/hero.png?via=/api/img`. What matters is that the url
-   * the browser will connect to is OURS: the sender's host may appear only inside the query,
+   * the browser will connect to is OURS: the sender's host may appear only inside the fragment,
    * as data we hand our own server.
    */
   it("after consent the picture is on OUR origin, with the sender's url as a parameter", async () => {
@@ -262,18 +264,19 @@ describe("a consented image is fetched through our proxy, never from the sender"
 
     for (const u of urls) {
       const parsed = new URL(u);
+      expect(parsed.search).toBe("");
       expect(parsed.origin, `${u} is fetched from a host we do not control`)
         .toBe(window.location.origin);
       expect(parsed.pathname).toBe("/api/img");
       // `mid` is the AUTHORISATION, not decoration: the service refuses a message the
       // caller's account does not own before it spends a DNS lookup.
-      expect(parsed.searchParams.get("mid")).toBe("msg-1");
-      expect(parsed.searchParams.get("u")).toMatch(/^https:\/\//);
+      expect(new URLSearchParams(parsed.hash.slice(1)).get("mid")).toBe("msg-1");
+      expect(new URLSearchParams(parsed.hash.slice(1)).get("u")).toMatch(/^https:\/\//);
     }
 
     // The picture and the CSS background both go through it…
-    expect(urls.some((u) => new URL(u).searchParams.get("u") === PICTURE)).toBe(true);
-    expect(urls.some((u) => new URL(u).searchParams.get("u") === `https://${SENDER}/bg.png`)).toBe(true);
+    expect(urls.some((u) => new URLSearchParams(new URL(u).hash.slice(1)).get("u") === PICTURE)).toBe(true);
+    expect(urls.some((u) => new URLSearchParams(new URL(u).hash.slice(1)).get("u") === `https://${SENDER}/bg.png`)).toBe(true);
     // …and no fetching position is the sender's url DIRECTLY.
     //
     // Deliberately NOT `not.toContain(SENDER)`: the sender's host is supposed to appear, as
@@ -304,7 +307,7 @@ describe("a consented image is fetched through our proxy, never from the sender"
     const el = await mount();
     await click(showButton(el)!);
 
-    const proxied = fetchedOnOpen(el).map((u) => new URL(u).searchParams.get("u"));
+    const proxied = fetchedOnOpen(el).map((u) => new URLSearchParams(new URL(u).hash.slice(1)).get("u"));
     expect(proxied, "the open-tracking beacon was fetched after consent").not.toContain(BEACON);
     expect(proxied, "consent did not load the picture it was given for").toContain(PICTURE);
   });
@@ -384,7 +387,7 @@ describe("mail 0048 — images by default, and the pixel that is still never fet
       expect(new URL(u).origin, "a remote image was named on the SENDER's origin")
         .toBe(window.location.origin);
     }
-    const proxied = fetched.map((u) => new URL(u).searchParams.get("u"));
+    const proxied = fetched.map((u) => new URLSearchParams(new URL(u).hash.slice(1)).get("u"));
     expect(proxied, "auto mode did not load the message's picture").toContain(PICTURE);
     // And nothing was recorded per message: the account already answered this question once.
     expect(mockLoadRemoteCalls, "auto mode wrote a per-message consent row").toEqual([]);
@@ -450,7 +453,7 @@ describe("mail 0048 — images by default, and the pixel that is still never fet
     for (const mode of ["auto", "manual"] as const) {
       const el = await mount(`msg-pixel-${mode}`, HTML, mode);
       if (mode === "manual") await click(showButton(el)!);
-      const proxied = fetchedOnOpen(el).map((u) => new URL(u).searchParams.get("u"));
+      const proxied = fetchedOnOpen(el).map((u) => new URLSearchParams(new URL(u).hash.slice(1)).get("u"));
       expect(proxied, `${mode} mode fetched the open-tracking beacon`).not.toContain(BEACON);
       expect(proxied, `${mode} mode did not load the picture`).toContain(PICTURE);
     }
@@ -483,7 +486,7 @@ describe("mail 0048 — images by default, and the pixel that is still never fet
         `<img src="${PICTURE}" width="600" height="200"></td></tr></table>`,
       "auto",
     );
-    const named = fetchedOnOpen(el).map((u) => new URL(u).searchParams.get("u") ?? u);
+    const named = fetchedOnOpen(el).map((u) => new URLSearchParams(new URL(u).hash.slice(1)).get("u") ?? u);
     expect(named, "auto mode fetched a remote stylesheet, which no proxy can make private")
       .not.toContain(sheet);
   });
@@ -548,7 +551,7 @@ describe("mail 0072 — the pixel switch", () => {
     for (const u of fetched) {
       expect(new URL(u).origin, "a pixel bypassed the proxy").toBe(window.location.origin);
     }
-    const proxied = fetched.map((u) => new URL(u).searchParams.get("u"));
+    const proxied = fetched.map((u) => new URLSearchParams(new URL(u).hash.slice(1)).get("u"));
     expect(proxied, "the pixel switch did not load the beacon").toContain(BEACON);
     expect(proxied, "the switch loaded the beacon and lost the picture").toContain(PICTURE);
   });
@@ -785,7 +788,7 @@ describe("a window that is not this account's loads no pictures for it", () => {
 
     /** Open the card the way a reader does, and hand back the document the frame was given. */
     const openTheMessage = async (): Promise<string> => {
-      const row = host!.querySelector<HTMLElement>(":is(button.srow, [role=option])");
+      const row = host!.querySelector<HTMLElement>(":is(button.srow, .oh-row[data-listing])");
       expect(row, "no card to open — the message never reached a pile, so this proves nothing")
         .not.toBeNull();
       await act(async () => { row!.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
@@ -796,7 +799,7 @@ describe("a window that is not this account's loads no pictures for it", () => {
     };
 
     try {
-      document.cookie = `${OWNER_COOKIE}=${ACCOUNT}; path=/`;
+      document.cookie = `__Host-${OWNER_COOKIE}=${ACCOUNT}; path=/; Secure`;
       const gate = createSyncGate(ACCOUNT);
       gate.confirm(ACCOUNT);
       const engine = new OhmailEngine({
@@ -808,11 +811,11 @@ describe("a window that is not this account's loads no pictures for it", () => {
       await mountShell(engine);
       const held = await openTheMessage();
       expect(held, "the shell never minted a proxy url — the walk cannot show a refusal")
-        .toContain("/api/img?mid=m-shell");
+        .toContain("/api/img#mid=m-shell");
       expect(held, "the reader's browser was pointed straight at the sender").not.toContain(`src="${PICTURE}"`);
 
       // ── Another account signs in on this origin. Nothing about this window changed but the jar.
-      document.cookie = `${OWNER_COOKIE}=${OTHER}; path=/`;
+      document.cookie = `__Host-${OWNER_COOKIE}=${OTHER}; path=/; Secure`;
       expect(gate.identity(), "the premise failed: the gate does not consider this window foreign")
         .toBe("contradicted");
 
@@ -822,11 +825,11 @@ describe("a window that is not this account's loads no pictures for it", () => {
       expect(foreign, "the body did not render, so the absence below is not a refusal")
         .toContain("hello");
       expect(foreign, "another account's picture was fetched through our proxy")
-        .not.toContain("/api/img?");
+        .not.toContain("/api/img#");
       expect(foreign, "…and the sender's host is not named anywhere in the frame either")
         .not.toContain(SENDER);
     } finally {
-      document.cookie = `${OWNER_COOKIE}=; path=/; max-age=0`;
+      document.cookie = `__Host-${OWNER_COOKIE}=; path=/; Secure; max-age=0`;
     }
   });
 });
@@ -905,7 +908,7 @@ describe("the pane is the consumer, not just the harness", () => {
  * The first two cases each hold one half alone; the third is the loop; the fourth the per-message proxy; the fifth the probe.
  */
 describe("a picture the desktop fetched is never fetched again", () => {
-  const PNG_1X1 =
+  const pictureBytes =
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   const ICONS = [1, 2, 3, 4, 5].map((n) => `https://${SENDER}/icon-${n}.png`);
   const canvas = (urls: string[]): string =>
@@ -922,7 +925,7 @@ describe("a picture the desktop fetched is never fetched again", () => {
   const fixtureFetcher = () =>
     vi.fn(async (_messageId: string, _url: string): Promise<string | null> => {
       await new Promise((r) => setTimeout(r, 0));
-      return PNG_1X1;
+      return pictureBytes;
     });
 
   async function render(node: React.ReactElement): Promise<void> {
@@ -965,7 +968,7 @@ describe("a picture the desktop fetched is never fetched again", () => {
     await act(async () => { chrome.current!.needRemote!("m1", [ICONS[0]!]); });
     await rounds(1);
     expect(chrome.current!.resolvedFor("m1").get(ICONS[0]!), "control: the picture never arrived")
-      .toBe(PNG_1X1);
+      .toBe(pictureBytes);
     await act(async () => { chrome.current!.needRemote!("m1", [ICONS[0]!]); });
     await rounds(1);
     expect(fetchImage, "a picture already held was fetched a second time").toHaveBeenCalledTimes(1);
@@ -976,12 +979,13 @@ describe("a picture the desktop fetched is never fetched again", () => {
   });
 
   it("the frame asks only for the pictures it does not hold", async () => {
+    loadLetterFrames();
     const asked: string[][] = [];
     const three = ICONS.slice(0, 3);
-    const body = (held: string[]) => h(MessageBody, {
+    const body = (held: string[], urls = three, allowed = true) => h(MessageBody, {
       owner: null,
-      text: "plain", html: canvas(three), remoteLoaded: true, imageProxy: null,
-      resolvedRemoteImages: new Map(held.map((u) => [u, PNG_1X1] as const)),
+      text: "plain", html: canvas(urls), remoteLoaded: allowed, imageProxy: null,
+      resolvedRemoteImages: new Map(held.map((u) => [u, pictureBytes] as const)),
       onRemoteImages: (urls: string[]) => { asked.push(urls); },
     });
     await render(body(three.slice(0, 2)));
@@ -992,9 +996,35 @@ describe("a picture the desktop fetched is never fetched again", () => {
     await render(body(three));
     await settle();
     expect(asked, "every picture is held, and the frame still asked").toEqual([]);
+    await unmount();
+
+    // Deliver one at a time, including a repeated logo. Only the missing picture is asked for.
+    asked.length = 0;
+    const repeated = [ICONS[0]!, ICONS[1]!, ICONS[0]!];
+    const draw = (held: string[], allowed = true) => render(body(held, repeated, allowed));
+    await draw([]);
+    const frame = host!.querySelector("iframe")!;
+    const doc = frame.contentDocument!;
+    expect(doc.images).toHaveLength(4);
+    const parse = vi.spyOn(DOMParser.prototype, "parseFromString");
+    const count = () => [...doc.images].filter(img => img.src === pictureBytes).length;
+    try {
+      await draw([ICONS[0]!, BEACON]);
+      expect(host!.querySelector("iframe") === frame).toBe(true);
+      expect(count()).toBe(2);
+      await draw([ICONS[0]!, ICONS[1]!, BEACON]);
+      expect(count()).toBe(3);
+      expect(asked).toEqual([[ICONS[0], ICONS[1]], [ICONS[1]]]);
+      expect(parse).not.toHaveBeenCalled();
+      await draw([ICONS[0]!], false);
+      expect(count()).toBe(0);
+    } finally {
+      parse.mockRestore();
+    }
   });
 
   it("five pictures are fetched five times, and the count stays there", async () => {
+    loadLetterFrames();
     const fetchImage = fixtureFetcher();
     await render(h(Harness, { messageId: "msg-1", html: canvas(ICONS), mode: "auto", fetchImage }));
     await rounds(10);
@@ -1004,7 +1034,7 @@ describe("a picture the desktop fetched is never fetched again", () => {
     expect({ atTen, atFifty }, "a picture already held was asked for again").toEqual({ atTen: 5, atFifty: 5 });
     expect(fetchImage.mock.calls.map(([, u]) => u).sort(), "the beacon was asked for")
       .toEqual([...ICONS].sort());
-    const shown = [...frameDoc(host!).querySelectorAll("img")].filter((i) => i.src === PNG_1X1);
+    const shown = [...host!.querySelector("iframe")!.contentDocument!.images].filter((i) => i.src === pictureBytes);
     expect(shown.length, "control: the fetched pictures never reached the frame").toBe(5);
   });
 
@@ -1017,7 +1047,7 @@ describe("a picture the desktop fetched is never fetched again", () => {
       .toBe(c.proxyFor("m1"));
     expect(c.proxyFor("m2")).not.toBe(c.proxyFor("m1"));
     const kept = c.proxyFor("m1");
-    expect(kept(ICONS[0]!)).toContain("/api/img?");
+    expect(kept(ICONS[0]!)).toContain("/api/img#");
     allowed = false;
     // The answer is taken once per task (the next test); the next task asks again. The function a
     // body already holds is asked: `proxyFor` hands a new one once the answer has moved.
@@ -1027,7 +1057,7 @@ describe("a picture the desktop fetched is never fetched again", () => {
     await Promise.resolve();
     for (let i = 0; i < 300; i += 1) c.proxyFor(`other-${i}`);
     expect(c.proxyFor("m1")(ICONS[0]!), "the bounded cache lost a working proxy")
-      .toContain("/api/img?");
+      .toContain("/api/img#");
   });
 
   /**
@@ -1061,7 +1091,7 @@ describe("a picture the desktop fetched is never fetched again", () => {
     fetchedOnOpen(el).some((u) => {
       const p = new URL(u);
       return p.origin === window.location.origin && p.pathname === "/api/img" &&
-        p.searchParams.get("mid") === "m1" && p.searchParams.get("u") === PICTURE;
+        new URLSearchParams(p.hash.slice(1)).get("mid") === "m1" && new URLSearchParams(p.hash.slice(1)).get("u") === PICTURE;
     });
 
   it("a letter first drawn while the window may not read shows its pictures on a press once the gate holds", async () => {
@@ -1108,7 +1138,7 @@ describe("a picture the desktop fetched is never fetched again", () => {
     await render(h(chrome.Probe));
     const c = chrome.current!;
     asked = 0;
-    for (let i = 0; i < 30; i += 1) expect(c.proxyFor(`m${i % 3}`)(`${ICONS[0]!}?n=${i}`)).toContain("/api/img?");
+    for (let i = 0; i < 30; i += 1) expect(c.proxyFor(`m${i % 3}`)(`${ICONS[0]!}?n=${i}`)).toContain("/api/img#");
     expect(asked, "the predicate was asked per picture").toBe(1);
     allowed = false;
     await Promise.resolve();
@@ -1133,7 +1163,7 @@ describe("a picture the desktop fetched is never fetched again", () => {
     seen.observe(host, {
       subtree: true, attributes: true, attributeFilter: ["style"], attributeOldValue: true,
     });
-    const held = () => new Map(ICONS.map((u) => [u, PNG_1X1] as const));
+    const held = () => new Map(ICONS.map((u) => [u, pictureBytes] as const));
     const body = () => h(MessageBody, {
       owner: null,
       text: "plain", html: canvas(ICONS), remoteLoaded: true, imageProxy: null,
@@ -1208,11 +1238,42 @@ describe("a measurement whose inputs have not moved writes nothing", () => {
  * picture draws, at most six asked at once) is `thread-read-browser.test.ts`.
  */
 describe("proxied pictures are asked for a few at a time", () => {
+  async function checkQueuedSources() {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    const img = document.createElement("img");
+    const address = "/api/img#picture";
+    img.setAttribute(DEFERRED_SRC_ATTR, address);
+    el.setAttribute(DEFERRED_STYLE_ATTR, `background:url("${address}")`);
+    el.setAttribute(DEFERRED_URLS_ATTR, JSON.stringify([address]));
+    el.appendChild(img);
+    const queue = createProxiedImageQueue();
+    const smallPicture = "data:image/png;base64," + btoa("picture");
+    const load = vi.fn(async () => smallPicture);
+    const complete = vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    const width = vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(10);
+    try {
+      queue.admit(document, undefined, load);
+      expect(img.getAttribute("src")).toBeNull();
+      await new Promise((done) => setTimeout(done, 120));
+      expect(load.mock.calls).toEqual([[address], [address]]);
+      expect(img.getAttribute("src")).toBe(smallPicture);
+      expect(el.getAttribute("style")).toContain(smallPicture);
+      expect(el.getAttribute("style")).not.toContain(address);
+      expect(queue.inFlight()).toBe(0);
+    } finally {
+      complete.mockRestore();
+      width.mockRestore();
+      el.remove();
+    }
+  }
+
   it("a consented picture is parked over a blank, never in a fetching src, until its frame loads", async () => {
+    await checkQueuedSources();
     const el = await mount("msg-1", HTML, "auto");
     const pic = [...frameDoc(el).querySelectorAll("img")].find((i) => i.hasAttribute(DEFERRED_SRC_ATTR));
     expect(pic, "the picture was not parked").toBeTruthy();
-    expect(new URL(pic!.getAttribute(DEFERRED_SRC_ATTR)!).searchParams.get("u")).toBe(PICTURE);
+    expect(new URLSearchParams(new URL(pic!.getAttribute(DEFERRED_SRC_ATTR)!).hash.slice(1)).get("u")).toBe(PICTURE);
     expect(pic!.getAttribute("src"), "the parked picture is fetched at parse").toMatch(/^data:image\/gif;/);
   });
 
@@ -1366,7 +1427,7 @@ describe("proxied pictures are asked for a few at a time", () => {
     const proxy = chrome.box.current!.proxyFor("m1");
     const fits = `https://${SENDER}/${"a".repeat(PROXY_URL_MAX_CHARS - SENDER.length - 9)}`;
     expect(fits.length).toBe(PROXY_URL_MAX_CHARS);
-    expect(proxy(fits), "control: the longest url the proxy takes").toContain("/api/img?");
+    expect(proxy(fits), "control: the longest url the proxy takes").toContain("/api/img#");
     expect(proxy(`${fits}a`), "an over-long url was asked for").toBe("");
     expect(proxy("ftp://images.example/a.png")).toBe("");
     expect(proxy("//images.example/a.png")).toBe("");

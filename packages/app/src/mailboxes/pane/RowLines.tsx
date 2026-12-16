@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Button, EndDot } from "@ohmail/ui/base";
-import { SettingLine, SettingNote } from "@ohmail/ui/mail";
+import { Gloss } from "@ohmail/ui/body-parts";
+import { SettingActs, SettingLine, SettingNote } from "@ohmail/ui/mail";
 import { filerKey } from "@ohmail/app-logic/mail-state/mail-state";
 import { mailboxCheckedAt } from "@ohmail/app-logic/mailboxes/pane/rows";
 import {
@@ -14,7 +15,7 @@ import { useText } from "../../text/index.js";
 import { NONE } from "../../host/index.js";
 import { ConnectForm } from "../connect/index.js";
 import type { ConnectResult, ConnectSubject } from "../connect/contract.js";
-import { Checks, RowActs } from "./Checks.js";
+import { Checks, RowActs, WaitingFilings } from "./Checks.js";
 import { Organizing, StandDown } from "./Organizer.js";
 import { formOf, type RowProps } from "./Row.js";
 import { useFigure, useSay, useStamps } from "./say.js";
@@ -64,8 +65,20 @@ function Status(props: Opened): ReactNode {
       : troubled
         ? ("title" in state && state.title) || ""
         : state.text;
-  const word = troubled ? stateWord : state.kind === "ok" && ours === null ? say({ key: "upToDate" }) : null;
-  const when = state.kind === "ok" && ours !== null ? `${said} · ${say({ key: ours })}` : said;
+  const reach = props.actions?.reach;
+  const word = reach
+    ? null
+    : troubled
+      ? stateWord
+      : state.kind === "ok" && ours === null
+        ? say({ key: "upToDate" })
+        : null;
+  const when =
+    reach && state.kind === "wait"
+      ? ""
+      : state.kind === "ok" && ours !== null
+        ? `${said} · ${say({ key: ours })}`
+        : said;
   const fix = fixLabel !== null && (!full || canSync);
   const act = fix ? (
     <Button
@@ -90,19 +103,32 @@ function Status(props: Opened): ReactNode {
       {say({ key: "syncNow" })}
     </Button>
   ) : null;
-  if (word === null && when === "" && act === null) return null;
+  if (!reach && word === null && when === "" && act === null) return null;
   return (
     <div className="mbx-status" data-fix={fix ? "" : undefined}>
       <p className="mbx-status-said">
+        {reach ? (
+          <>
+            <span data-reach="" role="status">
+              {reach.said}
+            </span>
+            {reach.when ? (
+              <>
+                {" "}
+                · <span role="note">{reach.when}</span>
+              </>
+            ) : null}
+          </>
+        ) : null}
         {word !== null ? (
-          <b className="mbx-status-word">
+          <b className="mbx-status-word" data-reach="" role="status">
             <EndDot kind={state.kind === "bad" ? "hot" : "ink"}>{word}</EndDot>
           </b>
         ) : null}
         {when !== "" ? <span className="mbx-status-when">{when}</span> : null}
       </p>
       {act !== null ? <span className="mbx-status-act">{act}</span> : null}
-      {troubled ? <p className="mbx-status-line">{state.text}</p> : null}
+      {troubled && !reach ? <p className="mbx-status-line">{state.text}</p> : null}
     </div>
   );
 }
@@ -113,8 +139,31 @@ function Presses(props: Opened): ReactNode {
   const say = useSay();
   const [editing, setEditing] = props.editing;
   const live = m.status !== "disabled" && !m.erasure;
+  const local = live ? props.actions : undefined;
+  const organize = props.actions?.organize;
   const edit =
-    live && formOf(m, verbs, props.connect) === "edit" && editing !== m.id ? (
+    local?.signIn || local?.setup || organize ? (
+      <>
+        {local?.signIn ? (
+          <Button kind="two" size="s" onPress={local.signIn}>
+            {say({ key: "signInAgainAction" })}
+          </Button>
+        ) : null}
+        {local?.setup ? (
+          <Button kind="two" size="s" onPress={local.setup}>
+            {say({ key: "setupAgainAction" })}
+          </Button>
+        ) : null}
+        {organize ? (
+          <SettingActs>
+            <Button kind="quiet" size="s" onPress={organize.press}>
+              {organize.label}
+            </Button>
+            {organize.hint ? <Gloss placement="chip" text={organize.hint} /> : null}
+          </SettingActs>
+        ) : null}
+      </>
+    ) : live && formOf(m, verbs, props.connect) === "edit" && editing !== m.id ? (
       <Button
         kind="two"
         size="s"
@@ -127,19 +176,22 @@ function Presses(props: Opened): ReactNode {
         {say({ key: "edit" })}
       </Button>
     ) : null;
-  const remove =
-    live && verbs.remove && model.removal.removing?.id !== m.id ? (
-      <Button
-        kind="quiet"
-        size="s"
-        onPress={() => {
-          setEditing(null);
-          model.removal.open(m);
-        }}
-      >
-        {say({ key: "remove" })}
-      </Button>
-    ) : null;
+  const remove = local?.remove ? (
+    <Button kind="quiet" size="s" onPress={(event) => local.remove?.(event.currentTarget)}>
+      {say({ key: "remove" })}
+    </Button>
+  ) : live && verbs.remove && model.removal.removing?.id !== m.id ? (
+    <Button
+      kind="quiet"
+      size="s"
+      onPress={() => {
+        setEditing(null);
+        model.removal.open(m);
+      }}
+    >
+      {say({ key: "remove" })}
+    </Button>
+  ) : null;
   return verbs.check && live ? (
     <Checks {...props} edit={edit} remove={remove} />
   ) : (
@@ -167,7 +219,7 @@ export function RowLines(props: Opened): ReactNode {
   const form = formOf(m, verbs, props.connect);
   const erasing = Boolean(m.erasure);
   return (
-    <div className="mbx-row-lines">
+    <div className="mbx-row-lines" data-mailbox="" role="group" aria-label={m.address}>
       <Status {...props} />
       <p className="mbx-section-label">{say({ key: "details" })}</p>
       <SettingLine label={say({ key: "lineProvider" })} value={providerName(m) ?? picker("otherLabel")} />
@@ -175,8 +227,25 @@ export function RowLines(props: Opened): ReactNode {
         <SettingLine label={say({ key: "lineMessages" })} value={figure(m.messageCount)} />
       ) : null}
       {props.superseded > 0 ? <SettingNote>{say({ key: "superseded" })}</SettingNote> : null}
-      <StandDown {...props} />
-      {standing.organizerBlock ? <Organizing {...props} /> : null}
+      {props.actions?.sender
+        ? (props.actions.sender.form ?? (
+            <SettingLine
+              label={say({ key: "senderNameLabel" })}
+              description={m.displayName ?? say({ key: "senderNameUnset" })}
+            >
+              <Button kind="quiet" size="s" onPress={props.actions.sender.edit}>
+                {say({ key: "edit" })}
+              </Button>
+            </SettingLine>
+          ))
+        : null}
+      {props.actions?.delivery}
+      {props.actions?.organizer ?? (
+        <>
+          <StandDown {...props} />
+          {standing.organizerBlock ? <Organizing {...props} /> : null}
+        </>
+      )}
       {quiet !== null ? (
         <div className="mbx-pane-acts">
           <SettingNote>{say(quiet)}</SettingNote>
@@ -190,11 +259,13 @@ export function RowLines(props: Opened): ReactNode {
           </Button>
         </div>
       ) : null}
-      {late.on ? (
+      {late.on && !props.actions?.onComputer ? (
         <SettingNote>{say({ key: filerKey("notChecked", filer), values: late.values })}</SettingNote>
       ) : null}
       {(m.setAside ?? 0) > 0 ? (
-        <SettingNote>{say({ key: "desktopSetAside", values: { n: m.setAside! } })}</SettingNote>
+        <div data-set-aside="" role="note">
+          <SettingNote>{say({ key: "desktopSetAside", values: { n: m.setAside! } })}</SettingNote>
+        </div>
       ) : null}
       {m.status === "disabled" && !erasing && props.canAdd ? (
         <SettingNote>{say({ key: "reconnectWithSameAddress" })}</SettingNote>
@@ -212,6 +283,8 @@ export function RowLines(props: Opened): ReactNode {
           factor={props.factor}
         />
       ) : null}
+      {props.actions?.confirmation}
+      {verbs.filings ? <WaitingFilings {...props} /> : null}
       {props.calendar !== NONE ? props.calendar({ mailboxId: m.id, provider: m.provider }) : null}
     </div>
   );

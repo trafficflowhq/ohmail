@@ -65,11 +65,13 @@ function accountSearch(url: URL): unknown {
 type Mode = "up" | "503" | "slow" | "down";
 const state: { mode: Mode; searches: string[] } = { mode: "up", searches: [] };
 
-const hostedFetch = (async (input: string | URL | Request): Promise<Response> => {
+const hostedFetch = (async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
   const send = (v: unknown, status = 200): Response =>
     new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json" } });
   if (url.pathname === "/search") {
+    if (url.search || init?.method !== "POST") throw new Error("Expected a search in the request body");
+    url.search = JSON.parse(String(init.body)).query;
     state.searches.push(url.searchParams.has("address") ? "address" : url.searchParams.has("cursor") ? "cursor" : url.searchParams.get("parts") ?? "both");
     if (state.mode === "down") throw new TypeError("fetch failed");
     if (state.mode === "503") return send({ error: { code: "unavailable", message: "down for a moment" } }, 503);

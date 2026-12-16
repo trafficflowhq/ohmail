@@ -234,7 +234,7 @@ export async function openPage({ dist, engine = "chromium", viewport = "1440x900
   await page.goto(`http://127.0.0.1:${srv.address().port}/?n=${messages}&bodyMs=${bodyMs}#/ohbox`);
   try {
     /* A row of the Ohbox: today's `button.row`, the new list's option. */
-    await page.waitForSelector(inOhbox(":is(button.row, [role=option])[data-id]"), { timeout: 180000 });
+    await page.waitForSelector(inOhbox(":is(button.row, .oh-row[data-listing])[data-id]"), { timeout: 180000 });
   } catch {
     await browser.close();
     srv.close();

@@ -295,6 +295,21 @@ jobs:
             npx playwright install --with-deps chromium
           fi
 
+      - name: Install WebKit for the layout tests
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/playwright install --with-deps webkit
+          node --input-type=module <<'JS'
+          import { webkit } from "playwright";
+          const browser = await webkit.launch();
+          try {
+            const page = await browser.newPage();
+            await page.setContent("<title>WebKit startup</title>");
+          } finally {
+            await browser.close();
+          }
+          JS
+
       # Paper's UI face names Inter, and the geometry arms that sit near a threshold were measured in it
       # (apps/webapp/test/_measured-font.ts); without it they skip by name instead of measuring.
       - name: The font the layout tests were measured in
@@ -679,6 +694,10 @@ jobs:
       - name: Install the locked dependency tree
         run: bash "$GITHUB_WORKSPACE/.github/scripts/retry-infra.sh" npm-network -- npm ci --ignore-scripts --no-audit --no-fund
 
+      - name: The desktop app's own dependency tree
+        working-directory: apps/desktop
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/retry-infra.sh" npm-network -- npm ci --ignore-scripts --no-audit --no-fund
+
       - name: Apply the patches this repository carries
         run: node scripts/apply-patches.mjs apply
 
@@ -715,6 +734,22 @@ jobs:
       # next start over that build: /demo (fixtures, no account) at the Ohbox, News and Receipts.
       - name: Production smoke
         run: node .github/scripts/webapp-build-check.mjs smoke apps/webapp
+
+      - name: Build the desktop window for the visual tour
+        run: cd apps/desktop && npm run ui:build:engine
+
+      - name: Visual tour of the web app and desktop window
+        timeout-minutes: 12
+        run: node test/visual/run.mjs
+
+      - name: Keep visual tour screenshots and findings
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: visual-tour
+          path: build/visual/
+          retention-days: 1
+          if-no-files-found: error
 
   # The required check's name is this job's name, "typecheck": it is read by the repository's ruleset.
   typecheck:

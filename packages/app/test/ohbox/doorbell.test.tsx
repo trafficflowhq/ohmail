@@ -103,3 +103,12 @@ describe("the doorbell in the head", () => {
     expect(shownNotice(title)).toBeUndefined();
   });
 });
+
+it("keeps an earlier dismissal when the organizer starts reporting event times", () => {
+  const mailbox = { id: "quiet-upgrade", address: "quiet" };
+  const first = ohbox({}, { side: { notOrganizing: { every: true, mailboxes: [mailbox] } } });
+  fireEvent.click(within(shownNotice(/Not organizing yet/)!).getByRole("button", { name: "Not now" }));
+  first.view.unmount();
+  ohbox({}, { side: { notOrganizing: { every: true, mailboxes: [{ ...mailbox, event: 123 }] } } });
+  expect(shownNotice(/Not organizing yet/)).toBeUndefined();
+});

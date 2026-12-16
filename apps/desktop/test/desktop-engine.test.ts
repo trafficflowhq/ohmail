@@ -347,6 +347,6 @@ describe("the window against a serving engine", () => {
     expect(text).not.toMatch(/invented mail/i);
     // The chooser's own question is on screen — the surface a fresh install lands on.
     expect(text).toMatch(/Which mailbox is this\?/);
-    expect(el.querySelector(".gate-card")).not.toBeNull();
+    expect(el.querySelector(".way-stage .oh-page .door-grid")).not.toBeNull();
   });
 });

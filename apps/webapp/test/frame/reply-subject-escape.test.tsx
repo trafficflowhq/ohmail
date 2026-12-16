@@ -26,7 +26,7 @@ const replyBody = (): HTMLElement | null =>
 const subject = (): HTMLInputElement | null =>
   openRegion()?.querySelector<HTMLInputElement>('input[aria-label="Subject"]') ?? null;
 const row = (el: HTMLElement, id: string): HTMLElement | null =>
-  el.querySelector<HTMLElement>(`section[aria-label="Messages"] [role=option][data-id='${id}']`);
+  el.querySelector<HTMLElement>(`section[aria-label="Messages"] .oh-row[data-id='${id}']`);
 
 async function replyOpen(s: DraftShell): Promise<void> {
   await waitFor(() => row(s.el, "m1") != null, "the row");

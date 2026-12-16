@@ -1,0 +1,18 @@
+import { MESSAGE_PREVIEW_LIMIT } from "./ai-credential-redaction.js";
+import { htmlWords } from "./html-text.js";
+
+// A document or a leading HTML block, never an angle bracket in prose or source code.
+export function looksLikeHtmlPreview(text: string): boolean {
+  return /^\s*<(?:!doctype\s+html\b|!--|\?xml\b|(?:html|head|body|meta|link|title|style|script|table|tr|td|o:p|h[1-6]|div|p|center|section|article|span|font|br|img|a|strong|b|ul|ol|blockquote)(?=[\s/>]))/i.test(text);
+}
+
+/** Extract words before truncation. The head alone can fill the entire preview. */
+export function snippetOfText(text: string, html?: string | null): string {
+  const source = looksLikeHtmlPreview(text) ? text : !text.trim() ? html : null;
+  let words = source ? htmlWords(source) : text;
+  // A discussion of a tag can start with an unclosed comment, title or style element.
+  if (!words.trim() && source === text && !/<(?:!doctype\s+html\b|\?xml\b|(?:html|head|body)(?=[\s/>]))/i.test(text)) {
+    words = text;
+  }
+  return words.replace(/\s+/g, " ").trim().slice(0, MESSAGE_PREVIEW_LIMIT);
+}

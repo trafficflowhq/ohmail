@@ -13,6 +13,7 @@ import { runWorkerSupervised } from "../src/supervisor.js";
 import { runBubbleUpCron } from "../src/bubble-up-cron.js";
 import { runReconcileCron } from "../src/reconcile-cron.js";
 import type { WorkerConfig } from "../src/config.js";
+import { workerDatabase } from "./_worker-db.js";
 import { fakePlane } from "./_account-fixture.js";
 import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
 import { FakeAdapterFleet } from "../../../packages/organizer/test/_fakeadapter.js";
@@ -82,6 +83,7 @@ function cfgFor(fleet: FakeAdapterFleet, extra: Partial<WorkerConfig>): WorkerCo
 }
 
 describe("shard seam", () => {
+  const managed = workerDatabase("worker_shard");
   beforeAll(async () => { DB = await prepareIsolatedDb("trafficflow_worker_shard"); }, 60000);
   beforeEach(async () => { await truncateAll(DB); }, ISOLATED_DB_RESET_BUDGET_MS);
 
@@ -189,7 +191,8 @@ describe("shard seam", () => {
     const plane = fakePlane();
     await new Promise<void>((resolve) => plane.server.listen(0, "127.0.0.1", resolve));
     closers.push(plane.close);
-    const db = makeDb(DB);
+    await truncateAll(managed.seed);
+    const db = makeDb(managed.seed);
     const account = randomUUID();
     for (let index = 0; index < 59; index++) await seedMailbox(db, account);
 
@@ -204,6 +207,7 @@ describe("shard seam", () => {
     const fleet = new FakeAdapterFleet();
     const worker = await startWorker(
       cfgFor(fleet, {
+        databaseUrl: managed.worker,
         entitlements: { url: plane.url(), secret: "fixture".repeat(4) },
         logger,
         rosterIntervalMs: 100,
@@ -233,7 +237,8 @@ describe("shard seam", () => {
     const plane = fakePlane();
     await new Promise<void>((resolve) => plane.server.listen(0, "127.0.0.1", resolve));
     closers.push(plane.close);
-    const db = makeDb(DB);
+    await truncateAll(managed.seed);
+    const db = makeDb(managed.seed);
     const account = randomUUID();
     const ids = await Promise.all(Array.from({ length: 16 }, () => seedMailbox(db, account)));
     const fleet = new FakeAdapterFleet();
@@ -250,6 +255,7 @@ describe("shard seam", () => {
     const failures: string[] = [];
     const supervisor = await runWorkerSupervised(
       cfgFor(fleet, {
+        databaseUrl: managed.worker,
         entitlements: { url: plane.url(), secret: "fixture".repeat(4) },
         adapterFactory,
         maxMailboxes: 2,

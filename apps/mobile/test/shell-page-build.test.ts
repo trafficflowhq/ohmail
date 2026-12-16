@@ -241,6 +241,11 @@ describe("the shell's page in the iOS app", () => {
  * files under `/shell/`, the policy as a header, 403 for anything else), with the bridge object the platform injects.
  * The page reads its words and its setting, mounts the frame, says it has drawn, and asks nothing of any address.
  */
+function letterRow(page: import("@playwright/test").Page, options: { name: string | RegExp; exact?: boolean }) {
+  const open = page.getByRole("button", options).and(page.locator(".oh-row-open"));
+  return page.locator(".oh-row[data-listing]").filter({ has: open });
+}
+
 describe("the built page in a browser", () => {
   const CONFIG: Omit<ShellConfig, "language"> = {
     app: "ohmail", other: "here",
@@ -605,7 +610,7 @@ describe("the built page in a browser", () => {
       });
       try {
         await browserExpect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
-        await page.getByRole("option", { name: /Fixture sender/ }).click();
+        await letterRow(page, { name: /Fixture sender/ }).click();
         const more = language === "en" ? "More" : "Mehr";
         await page.getByRole("button", { name: more, exact: true }).last().click({ timeout: 4000 });
         await page.getByText(done, { exact: true }).last().click({ timeout: 4000 });
@@ -678,7 +683,7 @@ describe("the built page in a browser", () => {
       await page.reload();
       await browserExpect(page.getByText("Own From", { exact: true })).toBeVisible({ timeout: 5_000 });
       await page.evaluate(() => { window.location.hash = "#/ohbox"; });
-      await browserExpect(page.getByRole("option", { name: new RegExp(mail.subject) })).toBeVisible({ timeout: 5_000 });
+      await browserExpect(letterRow(page, { name: new RegExp(mail.subject) })).toBeVisible({ timeout: 5_000 });
       await browserExpect(page.getByText("Foreign letter", { exact: true })).toHaveCount(0);
     } finally {
       await close();
@@ -773,9 +778,9 @@ describe("the built page in a browser", () => {
       snapshot: [mail, { ...mail, subject: "Another letter for this phone" }],
     });
     try {
-      const row = page.getByRole("option", { name: `Fixture sender: ${mail.subject}`, exact: true });
+      const row = letterRow(page, { name: `Fixture sender: ${mail.subject}`, exact: true });
       await browserExpect(row).toBeVisible({ timeout: 4_000 });
-      await browserExpect(page.getByRole("option", { name: /Another letter for this phone/ })).toBeVisible();
+      await browserExpect(letterRow(page, { name: /Another letter for this phone/ })).toBeVisible();
       await row.click();
       await browserExpect(page.getByText("The fixture letter body", { exact: true })).toBeVisible();
       const actions = page.getByRole("toolbar", { name: "Actions", exact: true });
@@ -864,7 +869,7 @@ describe("the built page in a browser", () => {
       },
     );
     try {
-      await page.getByRole("option", { name: /A letter for this phone/ }).click();
+      await letterRow(page, { name: /A letter for this phone/ }).click();
       await browserExpect(page.getByRole("button", { name: "Download Field map.pdf", exact: true }).first()).toBeVisible();
       await page.getByRole("button", { name: "Forward", exact: true }).click();
       const composer = page.locator(".oh-composer").filter({ hasText: "Field map.pdf" });
@@ -894,7 +899,7 @@ describe("the built page in a browser", () => {
     });
     try {
       for (const subject of [mail.subject, second.subject]) {
-        const row = page.getByRole("option", { name: `Fixture sender: ${subject}`, exact: true });
+        const row = letterRow(page, { name: `Fixture sender: ${subject}`, exact: true });
         await browserExpect(row).toBeVisible();
         await page.locator(".oh-row-slot").filter({ has: row }).getByRole("button", { name: "Select the message" }).click();
       }
@@ -921,7 +926,7 @@ describe("the built page in a browser", () => {
         { width: 390, height: 844 }, { rememberKeptWords: true }, { snapshot: letters });
       try {
         for (const { subject } of letters) {
-          const row = page.getByRole("option", { name: new RegExp(subject) });
+          const row = letterRow(page, { name: new RegExp(subject) });
           await browserExpect(row).toBeVisible();
           await page.locator(".oh-row-slot").filter({ has: row }).getByRole("button", { name: "Select the message" }).click();
         }
@@ -969,7 +974,7 @@ describe("the built page in a browser", () => {
       return native.asked.flatMap(({ path }) => path ? [path.split("?")[0]] : []);
     });
     try {
-      const row = page.getByRole("option", { name: /Workshop plans/ });
+      const row = letterRow(page, { name: /Workshop plans/ });
       await browserExpect(row).toBeVisible();
       await page.locator(".oh-row-slot").filter({ has: row }).getByRole("button", { name: "Select the message" }).click();
       await forward.click();
@@ -1001,7 +1006,7 @@ describe("the built page in a browser", () => {
         const native = (window as unknown as { __native: { asked: { path?: string }[] } }).__native;
         return native.asked.some(({ path }) => path?.startsWith("/sync?"));
       }, undefined, { timeout: 4_000 });
-      await browserExpect(page.getByRole("option", { name: new RegExp(mail.subject) })).toBeVisible({ timeout: 4_000 });
+      await browserExpect(letterRow(page, { name: new RegExp(mail.subject) })).toBeVisible({ timeout: 4_000 });
       await browserExpect(page.getByText(foreign.subject, { exact: true })).toHaveCount(0);
     } finally {
       await close();
@@ -1265,16 +1270,16 @@ describe("the built page in a browser", () => {
   it("keeps device Calendar view choices when moving between Settings pages", async () => {
     const { page, close } = await drawn({ ...CONFIG, app: "ohcal", language: "en", place: "#/cal/calendars/calview" });
     try {
-      const opener = page.getByRole("button", { name: "Opens in", exact: true });
-      await opener.click({ timeout: 1400 });
+      const opener = (view: string) => page.getByRole("button", { name: `${view} · Opens in`, exact: true });
+      await opener("Agenda").click({ timeout: 1400 });
       await page.getByRole("menu").getByText("Month", { exact: true }).click();
-      await browserExpect(opener).toContainText("Month");
+      await browserExpect(opener("Month")).toContainText("Month");
       const weekends = page.getByRole("switch", { name: "Weekends", exact: true });
       await weekends.click();
       await browserExpect(weekends).toHaveAttribute("aria-checked", "false");
       await page.evaluate(() => { location.hash = "#/cal/calendars"; });
       await page.evaluate(() => { location.hash = "#/cal/calendars/calview"; });
-      await browserExpect(opener).toContainText("Month");
+      await browserExpect(opener("Month")).toContainText("Month");
       await browserExpect(weekends).toHaveAttribute("aria-checked", "false");
     } finally { await close(); }
   }, 120_000);
@@ -1674,11 +1679,17 @@ describe("the built page in a browser", () => {
     try {
       await browserExpect(page.getByRole("button", { name: "Servers", exact: true })).toBeVisible();
       await browserExpect(page.getByRole("switch", { name: "Use AI for suggestions and drafts" })).toHaveCount(0);
-      const next = await page.evaluate(() => {
-        const { asked } = (window as unknown as { __native: { asked: { kind: string; path?: string }[] } }).__native;
-        return asked.some((ask) => ask.kind === "phone.account" || ask.path?.startsWith("/account/"));
+      const requests = await page.evaluate(() => {
+        const { asked } = (window as unknown as { __native: { asked: { kind: string; method?: string; path?: string }[] } }).__native;
+        return {
+          hosted: asked.some((ask) => ask.kind === "phone.account"),
+          paths: asked.filter((ask) => ask.path?.startsWith("/account/"))
+            .map(({ kind, method, path }) => ({ kind, method, path })),
+        };
       });
-      expect(next).toBe(false);
+      expect(requests.hosted).toBe(false);
+      // The local engine mounts screening. Its Action preference is the only read under this prefix.
+      expect(requests.paths).toEqual([{ kind: "http", method: "GET", path: "/account/screening?needsAction=1" }]);
       const back = page.getByRole("button", { name: "Back to Settings", exact: true });
       await browserExpect(back).toBeVisible({ timeout: 1400 });
       await browserExpect(page.getByRole("heading", { name: "Devices", exact: true })).toBeVisible();
@@ -2022,7 +2033,7 @@ describe("the built page in a browser", () => {
     const { page, close } = await drawn({ ...CONFIG, language: "en", place: "#/trash" }, [], undefined,
       { width: 390, height: 664 }, {}, undefined, http);
     try {
-      const row = page.getByRole("option", { name: new RegExp(subject) });
+      const row = letterRow(page, { name: new RegExp(subject) });
       const reader = page.getByRole("region", { name: subject });
       await row.getByText(subject, { exact: true }).tap();
       await browserExpect(page).toHaveURL(/#\/trash\/m\/deleted$/);

@@ -332,6 +332,33 @@ function collapseTwins(members: EngineMessage[], openId: string): EngineMessage[
   });
 }
 
+// Keep each reader's own projection, including held messages and every physical twin.
+// Filtering below always makes a new array before sorting for the opened message.
+const threadCandidates = new WeakMap<
+  EntityReader,
+  { version: number; byThread: Map<string, EngineMessage[]> }
+>();
+
+function candidatesFor(reader: EntityReader, threadId: string): readonly EngineMessage[] {
+  const version = typeof reader.version === "function" ? reader.version() : null;
+  if (version === null || !Number.isFinite(version)) {
+    threadCandidates.delete(reader);
+    return reader.list<EngineMessage>("message");
+  }
+  const cached = threadCandidates.get(reader);
+  if (cached?.version === version) return cached.byThread.get(threadId) ?? [];
+
+  const byThread = new Map<string, EngineMessage[]>();
+  for (const message of reader.list<EngineMessage>("message")) {
+    if (!message.threadId) continue;
+    const members = byThread.get(message.threadId);
+    if (members) members.push(message);
+    else byThread.set(message.threadId, [message]);
+  }
+  threadCandidates.set(reader, { version, byThread });
+  return byThread.get(threadId) ?? [];
+}
+
 /**
  * The conversation a message belongs to, oldest first — the one place the grouping is computed.
  * The empty array is a contract: no `threadId` and sole-member threads both answer `[]`, so a
@@ -339,8 +366,8 @@ function collapseTwins(members: EngineMessage[], openId: string): EngineMessage[
  * checks `length > 0`). A conversation spans folders (the Ohbox, Sent under the server's name, a
  * pinned gate row) but a HELD member stands in it by a header another sender wrote, so it is left
  * out ({@link standsHeld}) of the conversation a placed message opens. Opened at a held message
- * (the Screener's reader) it is the whole thread, held siblings included. O(n) over the mirror;
- * never call per row for list badges — that is O(n²).
+ * (the Screener's reader) it is the whole thread, held siblings included. The first lookup in a version
+ * groups the mirror. Later lookups inspect only that thread.
  */
 export function threadOf(reader: EntityReader, messageId: string): EngineMessage[] {
   const self = reader.get<EngineMessage>("message", messageId);
@@ -348,8 +375,7 @@ export function threadOf(reader: EntityReader, messageId: string): EngineMessage
   const claims = winningStates(reader);
   const all = standsHeld(self, claims);
   const members = collapseTwins(
-    reader
-      .list<EngineMessage>("message")
+    candidatesFor(reader, self.threadId)
       .filter((m) => m.threadId === self.threadId && (all || !standsHeld(m, claims)))
       .sort(byDateAsc),
     messageId,

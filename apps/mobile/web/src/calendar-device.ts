@@ -38,15 +38,25 @@ export function readCalendarDevice(scope: string | null): CalendarDeviceSettings
   }
 }
 
+function legacy(scope: string): Record<string, unknown> {
+  if (!ownsStorage(scope)) return {};
+  try {
+    return JSON.parse(storage.get(keyOf(scope)) ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+}
+
 export function usePhoneCalendarDevice(scope: string | null) {
   const [settings, setSettings] = useState(() => readCalendarDevice(scope));
   const current = useRef(settings);
   return {
     settings,
+    legacy,
     change(patch: Partial<CalendarDeviceSettings>) {
       if (scope === null || !ownsStorage(scope)) return false;
       const next = { ...current.current, ...patch };
-      if (storage.set(keyOf(scope), JSON.stringify(next)) === "lost") return false;
+      if (storage.set(keyOf(scope), JSON.stringify({ ...legacy(scope), ...patch })) === "lost") return false;
       current.current = next;
       setSettings(next);
       return true;

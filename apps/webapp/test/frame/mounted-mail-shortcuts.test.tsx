@@ -58,7 +58,7 @@ function sized(w: number, hgt: number): void {
   });
 }
 
-const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
+const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[role=list] .oh-row[data-listing]')];
 const letter = (): Element | null => document.querySelector('[role="region"][aria-label="Open message"] article');
 
 beforeEach(() => {

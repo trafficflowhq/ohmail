@@ -22,39 +22,31 @@ export const seatedList = (root: ParentNode): HTMLElement | null => root.querySe
 
 /** A row of the Ohbox's list by its letter, wherever it stands. */
 export const ohboxRow = (root: ParentNode, id: string): HTMLElement | null =>
-  root.querySelector<HTMLElement>(`[role="option"][data-id="${id}"]`);
+  root.querySelector<HTMLElement>(`.oh-row[data-id="${id}"]`);
 
 /** Every row of the Ohbox's list, top to bottom. */
-export const ohboxRows = (root: ParentNode): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('[role="option"][data-id]')];
+export const ohboxRows = (root: ParentNode): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('.oh-row[data-id]')];
 
 /** The ids of the rows a group's listbox holds ("New", "Earlier", "Resurfaced"). */
 export const groupIds = (root: ParentNode, name: string): string[] => {
-  const box = root.querySelector(`[role="listbox"][aria-label="${name}"]`);
-  return box ? [...box.querySelectorAll<HTMLElement>('[role="option"][data-id]')].map((r) => r.dataset.id!) : [];
+  const box = root.querySelector(`[role=list][aria-label="${name}"]`);
+  return box ? [...box.querySelectorAll<HTMLElement>('.oh-row[data-id]')].map((r) => r.dataset.id!) : [];
 };
 
 /** The open row: the row of the letter the address names, or null. */
-export const openRow = (root: ParentNode): HTMLElement | null => root.querySelector<HTMLElement>('[role="option"][data-open]');
+export const openRow = (root: ParentNode): HTMLElement | null => root.querySelector<HTMLElement>('.oh-row[data-listing][data-open]');
 
 /** The cursor row: the row the keys are on. Where the list marks none of its own, it is the open row. */
 export const cursorRow = (root: ParentNode): HTMLElement | null =>
-  root.querySelector<HTMLElement>('[role="option"][data-cursor]') ?? openRow(root);
+  root.querySelector<HTMLElement>('.oh-row[data-listing][data-cursor]') ?? openRow(root);
 
 /** The rows picked for a set, top to bottom. */
-export const pickedRows = (root: ParentNode): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('[role="option"][data-picked]')];
+export const pickedRows = (root: ParentNode): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('.oh-row[data-listing][data-picked]')];
 
 /** The selection's count, as its clearing control says it ("3 selected — clear the selection"); null with no pick. */
 export const pickedCount = (root: ParentNode): string | null => {
   const said = [...root.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? "").find((l) => / selected — /.test(l));
   return said ? (/^(\d+) selected/.exec(said)?.[1] ?? null) : null;
-};
-
-/** The unread count the list's head states (Mark all read names it); null where the head states none. */
-export const headCount = (root: ParentNode): string | null => {
-  const said = [...root.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? "")
-    .find((l) => /^Mark (all \d+ unread messages|the 1 unread message) read$/.test(l));
-  if (!said) return null;
-  return /^Mark the 1 /.test(said) ? "1" : (/all (\d+) unread/.exec(said)?.[1] ?? null);
 };
 
 /** The reading column: the frame's reading section, with a letter in it or none; null where one column shows the list. */

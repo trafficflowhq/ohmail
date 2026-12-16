@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { fullRailWindow } from "./fixtures/full-rail-window";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -6,7 +7,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 import messages from "../messages/en.json";
 import { stubThreadLayout, type ThreadLayout } from "./fixtures/thread-layout.js";
-import { headCount } from "./ohbox/_finders.js";
+import { headCount } from "./ohbox/_list-actions.js";
 
 /**
  * THE WHOLE SHELL KEEPS THE ROW BEING READ IN "NEW" — the view reports its armed read, the shell
@@ -36,7 +37,7 @@ function setViewport(): void {
 }
 
 const ids = (label: string): string[] =>
-  [...host!.querySelectorAll(`[role="listbox"][aria-label="${label}"] [role="option"][data-id]`)]
+  [...host!.querySelectorAll(`[role=list][aria-label="${label}"] .oh-row[data-id]`)]
     .map((e) => (e as HTMLElement).dataset.id!);
 /** The unread count the list's head states. */
 const unreadCount = (): string | null => headCount(host!);
@@ -50,11 +51,12 @@ async function tick(ms: number): Promise<void> {
   await act(async () => { vi.advanceTimersByTime(ms); await Promise.resolve(); });
 }
 async function click(id: string): Promise<void> {
-  const el = host!.querySelector<HTMLElement>(`[role="option"][data-id="${id}"]`)!;
+  const el = host!.querySelector<HTMLElement>(`.oh-row[data-id="${id}"]`)!;
   await act(async () => { el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); });
 }
 
 let layout: ThreadLayout;
+beforeEach(fullRailWindow);
 beforeEach(async () => {
   vi.useFakeTimers();
   layout = stubThreadLayout();

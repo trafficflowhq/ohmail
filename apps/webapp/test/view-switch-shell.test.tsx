@@ -5,6 +5,7 @@
  */
 import { within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -48,6 +49,7 @@ async function mountShell(engine: OhmailEngine): Promise<void> {
   await settle(12);
 }
 
+beforeEach(fullRailWindow);
 beforeEach(() => {
   window.history.replaceState(null, "", "#/ohbox");
   Object.defineProperty(window, "matchMedia", {
@@ -116,7 +118,7 @@ describe("the Screener's first open", () => {
     const watch = new MutationObserver((ms) => {
       for (const m of ms) for (const n of m.addedNodes) {
         if (!(n instanceof HTMLElement) || !n.matches(".sc-primer")) continue;
-        drawn.push(within(n).queryAllByRole("option", { hidden: true })[0]?.getAttribute("aria-label") ?? null);
+        drawn.push(within(n).queryAllByRole("button", { hidden: true }).filter((button) => button.matches(".oh-row-open"))[0]?.getAttribute("aria-label") ?? null);
       }
     });
     const engine = new OhmailEngine({ adapter: new FixturesAdapter({ fixtures: getFixtures() }) });

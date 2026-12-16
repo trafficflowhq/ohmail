@@ -1,18 +1,29 @@
 import type { MouseEvent } from "react";
 import { rowButtonKey } from "./row-clicks.js";
+import type { IconName } from "../../icons/Icon.js";
 import { Tag } from "../../base/index.js";
 import "./row-place.css";
 
 /**
  * Where a waiting sender's mail would go, at the end of the row's last line. A suggestion is the place's word
- * with its dot: one press accepts it, and with a pointer a second control beside it chooses another place.
+ * with its dot: one press accepts it, and the arrow beside it offers all the choices.
  * Where nobody has a suggestion the word itself chooses. With neither press it is a plain label.
  */
 export interface RowPlace {
   /** The place as its word ("News"); where nobody has a suggestion, what a press does ("Choose"). */
   word: string;
-  /** A suggestion: one press accepts it. `label` says the press whole ("News and unsubscribe"). */
-  accept?: { label: string; onPress?: () => void };
+  /** A phone status with no result leaves the domain and subject their full width. */
+  byName?: boolean;
+  /** Shared with the swipe tray. The suggested choice already has its own button. */
+  choices?: readonly {
+    word: string;
+    shortcut: string;
+    icon: IconName;
+    label: string;
+    suggested: boolean;
+    onPress(): void;
+  }[];
+  accept?: { label: string; shortcut?: string; onPress?: () => void };
   /** The way to another place, named ("Choose a place"). It hands the pressed control: the menu opens there. */
   choose?: { label: string; expanded?: boolean; onPress?: (at: HTMLElement) => void };
 }
@@ -64,6 +75,7 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
           type="button"
           className="oh-control oh-row-place-word"
           data-kind="fill"
+          aria-keyshortcuts={accept.shortcut}
           aria-label={accept.label}
           title={accept.label}
           onClick={(event) => (quiet(event), accept.onPress?.())}
@@ -82,7 +94,7 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
           onClick={open}
           onKeyDown={rowButtonKey}
         >
-          {word}
+          <span className="oh-row-place-status">{word}</span>
           <i className="oh-row-place-arrow" aria-hidden="true" />
         </button>
       )}
@@ -100,6 +112,25 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
           <span className="oh-vh">{choose.label}</span>
           <i className="oh-row-place-arrow" aria-hidden="true" />
         </button>
+      ) : null}
+      {place.choices ? (
+        <span className="oh-row-place-options">
+          {place.choices
+            .filter((choice) => !choice.suggested)
+            .map((choice) => (
+              <button
+                key={choice.shortcut}
+                type="button"
+                className="oh-control oh-row-place-option"
+                aria-label={choice.label}
+                aria-keyshortcuts={choice.shortcut}
+                onClick={(event) => (quiet(event), choice.onPress())}
+                onKeyDown={rowButtonKey}
+              >
+                {choice.word}
+              </button>
+            ))}
+        </span>
       ) : null}
     </span>
   );

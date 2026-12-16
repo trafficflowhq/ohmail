@@ -4,7 +4,8 @@ import {
   click as clickRow, columnHidden, frame, setViewport, heldAtSave, host as seatHost, idsInGroup, key as press, marked, mountSeated,
   openInAddress, rowEl, seatDown, seatEnv, serverSays, wait as pass, type SeatedRow,
 } from "../_ohbox-2-seated.js";
-import { headCount, pickedCount, readSlotSays } from "./_finders.js";
+import { headCount } from "./_list-actions.js";
+import { pickedCount, readSlotSays } from "./_finders.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -108,6 +109,8 @@ let seated = true;
 /** The first two describes: the new shell's door over a served page. */
 function seatedEnv(): void {
   seatEnv();
+  // Each case starts in a fresh tab. Selections persist across views within the same tab.
+  window.sessionStorage.clear();
   seated = true;
   layout = stubThreadLayout({ columnHidden });
   host = null;
@@ -236,7 +239,7 @@ describe("the order after a read is the order before it", () => {
   });
 
   const T = [1, 2, 3, 4, 5].map((n) => ({ id: `t${n}`, unread: true, date: `2026-08-02T09:0${9 - n}:00.000Z` }));
-  const pickedNow = (): string[] => [...host!.querySelectorAll<HTMLElement>("[role=option][data-picked][data-id]")].map((r) => r.dataset.id!).sort();
+  const pickedNow = (): string[] => [...host!.querySelectorAll<HTMLElement>(".oh-row[data-listing][data-picked][data-id]")].map((r) => r.dataset.id!).sort();
   const barCount = (): string | null => pickedCount(host!);
   async function readFirstThen(id: string): Promise<void> {
     await mount([...T, C]);
@@ -338,7 +341,7 @@ function spyWire(): void {
 }
 
 const firstUnreadRow = (): HTMLElement => {
-  const row = host!.querySelector<HTMLElement>('[role=option][data-unseen="1"][data-id]');
+  const row = host!.querySelector<HTMLElement>('.oh-row[data-listing][data-unseen="1"][data-id]');
   if (!row) throw new Error("the fixture Ohbox shows no unread row");
   return row;
 };
@@ -397,7 +400,7 @@ describe("through the whole shell: the read survives a reload", () => {
 });
 
 function firstRow(id: string): HTMLElement {
-  const el = host!.querySelector<HTMLElement>(`[role=option][data-id="${id}"]`);
+  const el = host!.querySelector<HTMLElement>(`.oh-row[data-id="${id}"]`);
   if (!el) throw new Error(`no row for ${id}`);
   return el;
 }

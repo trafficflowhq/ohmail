@@ -34,16 +34,18 @@ The folders ohmail creates are a small, frozen set:
 
 ```
 Inbox                    mail from people you've said yes to
-Junk                     your provider's own — your spam verdicts file into it
+Junk                     mail you mark as spam, if your provider has a Junk folder
 Sent                     your replies, left where your provider already keeps them
 ohmail/
 ├── Screener             new senders wait here until you decide where they go
 ├── News                 newsletters and things you read when you have a minute
 ├── Receipts             receipts, confirmations, orders
 ├── Screened             senders you keep, but out of the Inbox
-├── Quarantine           spam the automatic patterns set aside, held for review
+├── Quarantine           spam set aside automatically, or marked by you if there’s no Junk folder
 └── _meta                a small bookkeeping folder; some mail apps show it
 ```
+
+Action is a place in ohmail, not a folder. Letters in Action stay where they’re filed. Other mail apps don’t show Action.
 
 `_meta` also holds your ohmail settings for this mailbox — the senders you've
 screened in, your rules and which ones you removed, notification choices, away
@@ -54,10 +56,7 @@ above). The format is specified in
 `packages/core/src/adapters/organizer-profile.ts`; deleting the message only
 resets ohmail's settings, never your mail.
 
-There is no folder called "Spam". Your own spam verdicts ride to the
-provider's native Junk folder; what ohmail's automatic patterns set aside on
-their own lands in `ohmail/Quarantine`, held for review — "Spam" is only ever
-a friendly label the app shows.
+ohmail uses “Spam” as a label. It doesn’t create a folder called Spam.
 
 **Real moves, crash-safe.** Filing a message is a real IMAP move into one of
 those folders. ohmail first records where the message should be, then the one
@@ -78,14 +77,10 @@ rename and delete them from ohmail and the same IMAP operations happen in your
 mailbox; deleting a folder files its mail to your provider's Trash first,
 never an expunge. (Not yet in the standalone desktop app.)
 
-**Spam and deletion use your provider's own folders.** A spam verdict files the
-message into the mailbox's native Junk folder — where its filter and your other
-clients expect spam — and "Not junk" moves it back out; the sender rule, stored
-with your settings, is the durable memory either way. Delete moves to native
-Trash, never expunges. Beyond those user-commanded acts — and the Spam filing
-"Act on confident suggestions for me" does once you switch it on, the same move
-your press would make — ohmail never acts in Junk or Trash on its own: no rule,
-no other automatic pass and no AI proposal may name them.
+**Spam and deletion.** Mail you mark as spam goes to Junk if your provider
+has that folder. Otherwise it goes to `ohmail/Quarantine`. Mail the AI marks
+as spam stays in Quarantine for review. “Not junk” moves mail back out.
+Delete moves mail to your provider’s Trash without expunging it.
 
 **What travels, and what stays.** Not a slogan — the architecture. ohmail's desktop app, the hosted service and
 a server you run never share a database; the only medium they all read is the

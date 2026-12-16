@@ -4,6 +4,7 @@
  * inside the row, nothing is drawn over anything else, and the sender's name is what gives way first.
  * Drawn in Chromium with the mail entry's own sheets and faces.
  */
+import { build } from "esbuild";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -13,7 +14,7 @@ import { ReadSquares, Row, Rows, type RowProps } from "../../src/mail/index.js";
 import { DEVICES, entryCss, fontsCss, type Device } from "../compare/harness.js";
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
-const { chromium } = require_("@playwright/test") as typeof import("@playwright/test");
+const { chromium, webkit } = require_("@playwright/test") as typeof import("@playwright/test");
 let browser: Awaited<ReturnType<typeof launch>> | null = null;
 beforeAll(async () => {
   browser = await launch(chromium);
@@ -177,3 +178,126 @@ describe("a row's first line at every width", () => {
     }
   }, 120_000);
 });
+
+async function mountList(contents: string) {
+  const bundle = await build({
+    stdin: { resolveDir: process.cwd(), loader: "tsx", contents },
+    loader: { ".woff2": "dataurl" },
+    outdir: "out",
+    bundle: true,
+    write: false,
+    jsx: "automatic",
+    conditions: ["ohmail-source"],
+    define: { "process.env.NODE_ENV": '"production"' },
+  });
+  return bundle.outputFiles[0]!.text;
+}
+
+for (const engine of [chromium, webkit]) {
+  it(`opens the letter across the text and acts only inside a visible button in ${engine.name()}`, async () => {
+    const script = await mountList(`
+          import { createRoot } from "react-dom/client";
+          import { Row, Rows } from "./packages/ui/src/mail/index.js";
+          const record = action => document.body.dataset.actions += action;
+          const places = ["Screen out", "News", "Receipts"].map(id => ({
+            id, label: id, icon: "check", onPress: () => record("move")
+          }));
+          createRoot(document.querySelector("main")).render(<><Rows label="Mail">
+            {["Done", "Erledigt", "quick", null].map(label => <Row key={label ?? "plain"}
+              people={[]} who="Alex" subject="A long subject across the list column" when="Wednesday"
+              onOpen={() => record("open")} places={places}
+              quick={label === "quick" ? { label: "Erledigt", icon:"check", onPress: () => record("done") } : undefined}
+              own={label && label !== "quick" ? { label, icon: "check", onPress: () => record("done") } : undefined}
+            />)}
+          </Rows>
+          <Row people={[]} who="Alex" subject="A suggestion" preview="A preview"
+            place={{word:"News",accept:{label:"News",onPress:()=>record("accept")}}}
+            onOpen={()=>record("open")} />
+          </>);
+        `);
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ hasTouch: true, viewport: { width: 1440, height: 900 } });
+      await page.setContent(
+        `<!doctype html><html class="oh-root" data-device="desktop" data-touch="0" data-face="paper" data-scheme="light" data-icons="1"><style>${await entryCss("mail")}</style><body data-actions=""><main style="width:420px"></main></body></html>`,
+      );
+      await page.addScriptTag({ content: script });
+      const rows = page.locator(".oh-row-slot:has(.oh-row-quick) > .oh-row");
+      await rows.first().waitFor();
+      expect(await rows.count()).toBe(4);
+      for (const row of await rows.all()) {
+        const box = (await row.boundingBox())!;
+        const y = box.y + box.height / 2;
+        for (const fraction of [0.25, 0.5, 0.62]) {
+          const x = box.x + fraction * box.width;
+          await page.mouse.move(x, y);
+          await page.mouse.click(x, y);
+        }
+        const button = row.locator("..").locator("button.oh-row-verb").filter({ visible: true }).first();
+        const control = (await button.boundingBox())!;
+        await page.mouse.click(box.x + box.width / 2, control.y + control.height / 2);
+        await page.mouse.click(control.x - 2, control.y + control.height / 2);
+        expect.soft(await page.locator("body").getAttribute("data-actions")).toBe("open".repeat(5));
+        await page.evaluate(() => (document.body.dataset.actions = ""));
+      }
+      await page.locator("button[data-own]").first().click();
+      await rows.last().hover();
+      await page.locator("button[data-place-verb]").last().click();
+      expect(await page.locator("body").getAttribute("data-actions")).toBe("donemove");
+      await page.evaluate(() => {
+        document.documentElement.dataset.device = "phone";
+        document.documentElement.dataset.touch = "1";
+      });
+      await page.setViewportSize({ width: 390, height: 844 });
+      const chip = page.locator("button.oh-row-place-word");
+      const bounds = (await chip.boundingBox())!;
+      await page.touchscreen.tap(bounds.x - 4, bounds.y + bounds.height / 2);
+      await chip.tap();
+      expect(await page.locator("body").getAttribute("data-actions")).toBe("donemoveopenaccept");
+    } finally {
+      await browser.close();
+    }
+  }, 30000);
+}
+
+for (const engine of [chromium, webkit]) {
+  it(`mounts the list without forcing overflow layout and reveals the selected tab in ${engine.name()}`, async () => {
+    const script = await mountList(`
+          import { createRoot } from "react-dom/client";
+          import { flushSync } from "react-dom";
+          import { ListHead } from "./packages/ui/src/mail/Lists/ListHead.js";
+          const width = Object.getOwnPropertyDescriptor(Element.prototype, "scrollWidth");
+          Object.defineProperty(Element.prototype, "scrollWidth", {get() {
+            if (this.classList.contains("oh-listhead-run")) document.body.dataset.measured = "yes";
+            return width.get.call(this);
+          }});
+          const tabs = <div style={{display:"flex",minWidth:800,justifyContent:"space-between"}}>
+            <button>First</button><button aria-pressed="true">Selected</button>
+          </div>;
+          flushSync(()=>createRoot(document.querySelector("main")).render(<ListHead title="Mail" below={tabs}/>));
+          document.body.dataset.duringMount = document.body.dataset.measured ?? "no";
+        `);
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      await page.setContent(
+        `<!doctype html><html class="oh-root" data-device="phone" data-touch="1" data-face="paper" data-scheme="light"><style>${await entryCss("mail")}</style><body><main></main></body></html>`,
+      );
+      await page.addScriptTag({ content: script });
+      expect.soft(await page.locator("body").getAttribute("data-during-mount")).toBe("no");
+      const run = page.locator(".oh-listhead-run[data-less]");
+      await run.waitFor({ timeout: 3000 });
+      expect(
+        await run.evaluate(
+          (el) =>
+            el.querySelector("button[aria-pressed]")!.getBoundingClientRect().right <=
+            el.getBoundingClientRect().right + 1,
+        ),
+      ).toBe(true);
+      await run.evaluate((el) => (el.scrollLeft = 0));
+      await page.locator(".oh-listhead-run[data-more]:not([data-less])").waitFor({ timeout: 3000 });
+    } finally {
+      await browser.close();
+    }
+  }, 30000);
+}

@@ -194,7 +194,7 @@ describe("the dark toggle stands in the host's header when the host offers a slo
     const checks = readFileSync("packages/app/src/mailboxes/pane/Checks.tsx", "utf8");
     expect(checks).toMatch(/<RowActs remove=\{props\.remove\}>[\s\S]*?\{props\.edit\}\s*<\/RowActs>/);
     expect(checks).toMatch(/className="mbx-acts">[\s\S]*?className="mbx-acts-do">\{children\}[\s\S]*?className="mbx-acts-remove">\{remove\}/);
-    const row = src.slice(src.indexOf('<div className="mbx-row-lines">'));
+    const row = src.slice(src.indexOf('<div className="mbx-row-lines" data-mailbox="" role="group" aria-label={m.address}>'));
     expect(row).toMatch(/<Status \{\.\.\.props\} \/>[\s\S]*?<Presses \{\.\.\.props\} \/>/);
   });
 

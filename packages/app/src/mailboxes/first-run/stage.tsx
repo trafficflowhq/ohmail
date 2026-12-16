@@ -5,7 +5,7 @@
  * `/add`, the mailbox it names) and the ground's facts, which its registration's `ground` stands: on the mail ground
  * that is the stage's own seat (`Seat.ts`), named by the mail's stages. It holds no value of a shell.
  */
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { OnboardingDoor, OnboardingStep } from "@ohmail/app-logic/doors/onboarding";
 import type { FirstRunGround, FirstRunVerbs } from "@ohmail/app-logic/mailboxes/first-run/ground";
 import { useSeedOfferHere } from "@ohmail/app-logic/mailboxes/first-run/seed-offer";
@@ -95,6 +95,16 @@ interface RunProps {
 function Run(p: RunProps): ReactNode {
   const ground = p.slots.ground();
   const { host } = useFrame();
+  // Naming the new mailbox remounts Walk while the original roster read is still running.
+  const [reads, setReads] = useState(0);
+  const refresh = async () => {
+    setReads((n) => n + 1);
+    try {
+      await ground.refresh();
+    } finally {
+      setReads((n) => n - 1);
+    }
+  };
   if (ground.rows === null) return null;
   const { how, word, list, fromChooser } = runWordsOf(p.route);
   const implicitMailbox =
@@ -104,12 +114,13 @@ function Run(p: RunProps): ReactNode {
     <Walk
       key={JSON.stringify([host.session.scope, how, word, list, fromChooser, implicitMailbox?.id])}
       {...p}
-      ground={ground}
+      ground={{ ...ground, refresh }}
+      refreshing={reads > 0}
     />
   );
 }
 
-function Walk(p: RunProps & { ground: FirstRunGround }): ReactNode {
+function Walk(p: RunProps & { ground: FirstRunGround; refreshing: boolean }): ReactNode {
   const { route, slots, verbs, door, say, ground } = p;
   const { host, commands } = useFrame();
   const { how, word, list, fromChooser } = runWordsOf(route);
@@ -176,6 +187,7 @@ function Walk(p: RunProps & { ground: FirstRunGround }): ReactNode {
   const Step = STEPS[step];
   const props: StepProps = {
     run,
+    refreshing: p.refreshing,
     say,
     door,
     service: host.capabilities.service,

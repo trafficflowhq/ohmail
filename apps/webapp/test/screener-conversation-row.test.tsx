@@ -111,8 +111,8 @@ async function mount(locale: "en" | "de" = "en"): Promise<void> {
 }
 
 const screen = () => within(host!);
-const options = () => screen().getAllByRole("option");
-const conversationRow = () => options().find((o) => /Gerrit, Martina, Diana/.test(o.getAttribute("aria-label") ?? o.textContent ?? ""));
+const options = () => screen().getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
+const conversationRow = () => options().find((o) => /Gerrit, Martina, Diana/.test(o.querySelector(".oh-row-open")?.getAttribute("aria-label") ?? o.textContent ?? ""));
 const reading = () => within(screen().getByRole("region", { name: /^(Reading|Lesen)$/ }));
 
 describe("waiting people answering one conversation", () => {

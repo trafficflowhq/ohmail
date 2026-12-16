@@ -8,7 +8,9 @@
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
-import type { Page } from "@playwright/test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { CalendarHead, EventChip } from "@ohmail/ui/calendar";
+import { webkit, type Page } from "@playwright/test";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DayView } from "../../src/day/index.js";
@@ -287,7 +289,7 @@ it.each(["header", "all-day lane", "below the grid"])(
       const { day, x, y, editor } = await dayHours(page, "week");
       const hours = (await hoursViewport(day).boundingBox())!;
       const header = (await page
-        .getByRole("button", { name: "Tuesday, November 10, 2026", exact: true })
+        .getByRole("button", { name: "Tue 10 November 2026", exact: true })
         .boundingBox())!;
       const allDay = (await page.locator("[data-cal-all-day-lane]").boundingBox())!;
       const exits = {
@@ -445,7 +447,9 @@ describe("calendar arrival motion", () => {
         Promise.all(element.getAnimations().map((animation) => animation.finished)),
       );
       const start = (await chip.boundingBox())!;
-      const next = (await page.getByRole("button", { name: /Wednesday, November 11/ }).boundingBox())!;
+      const next = (await page
+        .getByRole("button", { name: "Wed 11 November 2026", exact: true })
+        .boundingBox())!;
       await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
       await page.mouse.down();
       await page.mouse.move(next.x + next.width / 2, start.y + start.height / 2, { steps: 8 });
@@ -877,3 +881,84 @@ it("paints each week divider as a one-pixel dash pattern through scrolling", asy
     await page.close();
   }
 }, 60_000);
+
+const tapTargets = renderToStaticMarkup(
+  <div>
+    <CalendarHead
+      title="9 – 15 November"
+      shortTitle="9 – 15 Nov"
+      hot
+      goTo={{ label: "Choose a date" }}
+      before={{ label: "Before" }}
+      after={{ label: "After" }}
+      today={{ label: "Today", alwaysOnPhone: true }}
+      more={{ label: "More" }}
+    />
+    <div className="oh-tg-col" style={{ height: 260 }}>
+      <div className="oh-tg-in">
+        {[40, 62, 160, 212].map((top, index) => (
+          <EventChip
+            key={top}
+            size="block"
+            tone={243}
+            title={["Review", "Lunch", "Call", "Coffee"][index]!}
+            place={{ top, height: [16, 16, 26, 40][index]! }}
+          />
+        ))}
+      </div>
+    </div>
+  </div>,
+);
+for (const engine of [chromium, webkit]) {
+  it(
+    engine.name() + " keeps Calendar taps clear of adjacent events and controls",
+    async () => {
+      const browser = await engine.launch();
+      try {
+        for (const [device, width] of [
+          ["phone", 390],
+          ["phone", 344],
+          ["fold", 719],
+        ] as const) {
+          const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true });
+          await page.setContent(pageOf({ html: tapTargets, root: `data-device="${device}" data-touch="1"` }));
+          const hits = await page.locator(".oh-calhead-part button, .oh-ev").evaluateAll((buttons) =>
+            buttons.map((button) => {
+              const r = button.getBoundingClientRect();
+              const x = Math.floor(r.x + r.width / 2),
+                y = Math.floor(r.y + r.height / 2);
+              const hit = (x: number, y: number) => button.contains(document.elementFromPoint(x, y));
+              const span = (dx: number, dy: number) => {
+                let count = 0;
+                for (const direction of [-1, 1])
+                  for (
+                    let i = direction === 1 ? 0 : 1;
+                    i < 80 && hit(x + i * dx * direction, y + i * dy * direction);
+                    i++
+                  )
+                    count++;
+                return count;
+              };
+              return {
+                width: span(1, 0),
+                height: span(0, 1),
+                drawn: r.height,
+                intact: hit(x, r.top + 1) && hit(x, r.bottom - 1),
+              };
+            }),
+          );
+          expect(hits.slice(-4).map((h) => h.drawn)).toEqual([20, 20, 24, 38]);
+          expect(hits.length).toBeGreaterThanOrEqual(8);
+          for (const h of hits) {
+            expect.soft(h.intact).toBe(true);
+            expect.soft(Math.min(h.width, h.height), String(width)).toBeGreaterThanOrEqual(40);
+          }
+          await page.close();
+        }
+      } finally {
+        await browser.close();
+      }
+    },
+    30000,
+  );
+}

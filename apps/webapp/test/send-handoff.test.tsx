@@ -63,7 +63,7 @@ const actionNamed = (name: string): HTMLButtonElement | undefined =>
 /** The line under the reply's editor. */
 const lineUnder = (): HTMLElement | null => openRegion()?.querySelector<HTMLElement>('p[role="status"]') ?? null;
 const row = (el: HTMLElement, id: string): HTMLElement | null =>
-  el.querySelector<HTMLElement>(`section[aria-label="Messages"] [role=option][data-id='${id}']`);
+  el.querySelector<HTMLElement>(`section[aria-label="Messages"] .oh-row[data-id='${id}']`);
 const replySend = (_el?: HTMLElement): HTMLButtonElement | undefined => actionNamed("Send");
 const gate = (s: DraftShell): (() => void) => {
   let release!: () => void;
@@ -117,7 +117,7 @@ const letter: EngineDraft = {
 } as unknown as EngineDraft;
 
 const draftsOpen = (s: DraftShell): boolean =>
-  queryByRole(s.el, "listbox", { name: en.drafts.title }) !== null;
+  queryByRole(s.el, "list", { name: en.drafts.title }) !== null;
 
 async function composerWith(s: DraftShell, id = "d-letter", subject = "Plans for Friday"): Promise<void> {
   await waitFor(() => draftsOpen(s), "the active Drafts destination");

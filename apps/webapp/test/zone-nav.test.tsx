@@ -99,7 +99,7 @@ const wait = async (ms: number): Promise<void> => {
 const cursor = (): string | null => cursorRow(host!)?.dataset.id ?? null;
 
 const focused = (): Element | null => document.activeElement;
-const focusedId = (): string | null => (focused() as HTMLElement | null)?.getAttribute?.("data-id") ?? null;
+const focusedId = (): string | null => focused()?.closest("[data-id]")?.getAttribute("data-id") ?? null;
 
 /** The frame's rail at the side: its landmark, and the buttons the walk steps through. */
 const theRail = (): HTMLElement | null => document.querySelector<HTMLElement>('nav[aria-label="Places"]');
@@ -458,7 +458,7 @@ describe("the zone walk: rail ← list → open message", () => {
 
     await key("ArrowLeft");
     expect(inRail(), "← reached the rail behind the open reader").toBe(false);
-    expect((focused() as HTMLElement | null)?.matches?.('[role="option"]'),
+    expect((focused() as HTMLElement | null)?.matches?.('.oh-row-open'),
       "← landed focus on a list row behind the open reader").toBeFalsy();
 
     // Focus INSIDE the sheet scrolls it exactly the same — one zone, however it was entered.
@@ -553,7 +553,7 @@ describe("the zone walk: rail ← list → open message", () => {
     await key("ArrowDown");
     // The shell's part that reads the registry: the rail, which says Write's key from it.
     expect(railButtons()[0]?.getAttribute("aria-keyshortcuts"), "fixture: the shell reads a live key").toBe("c");
-    const row = ohboxRow(host!, "m1")!;
+    const row = ohboxRow(host!, "m1")!.querySelector<HTMLElement>(".oh-row-open")!;
     const col = readingBox()!;
     const items = railButtons();
     const at = items.indexOf(railCurrent()!);

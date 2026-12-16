@@ -205,7 +205,7 @@ export function CloudShell({ demo, drawMail, edgeOwner, settingsAccount, wakeSes
   useEffect(() => {
     if (resolvedDemo) return;
     return startBuildWatch({
-      token: buildToken(process.env.NEXT_PUBLIC_APP_VERSION, process.env.NEXT_PUBLIC_BUILD),
+      token: process.env.NEXT_PUBLIC_RELEASE_DIGEST ?? buildToken(process.env.NEXT_PUBLIC_APP_VERSION, "dev"),
     });
   }, [resolvedDemo]);
 
@@ -340,7 +340,7 @@ export function CloudShell({ demo, drawMail, edgeOwner, settingsAccount, wakeSes
    * so the ladder may only consult the fields it names — enforceable rather than aspirational.
    */
   const mailboxFacts = useCallback<MailboxProbe>(async (opts) => {
-    const { items, service } = await mailboxApi.list({ firstRead: opts?.firstRead });
+    const { items, service } = await mailboxApi.list({ firstRead: opts?.firstRead, poll: opts?.poll });
     // The narrowing itself is `toMailboxFacts`, in its own module and tested directly. It used to
     // be inline here, which is what kept its absent-field defaults — including the one that
     // decides whether a claim banner appears at all — out of reach of every test in this app.
@@ -426,10 +426,14 @@ function SignedInFrame({ words }: { words: WebWords }) {
   const frame = useBrowserMail(webRecover, WEB_MAIL_PARTS);
   const { address } = frame;
   const localCopyPending = useLocalCopyPending();
-  const fragment = useSyncExternalStore(localCopyPending ? address.subscribe : noSubscription, address.read, address.read);
   const host = useCloudMailHost(engine, words, frame);
   const { account } = host.session;
   const scope = mirrorOwnerOf(engine);
+  const calendarPending = words.server.calendar === null ||
+    (words.server.calendar === true && (scope === null || account === null));
+  const fragment = useSyncExternalStore(
+    localCopyPending || calendarPending ? address.subscribe : noSubscription, address.read, address.read,
+  );
   useEffect(() => {
     if (scope === null || scope !== account || !apiConfigured()) return;
     // The adapter and API client put these background reads through the same startup lane.
@@ -437,8 +441,7 @@ function SignedInFrame({ words }: { words: WebWords }) {
     engine.waitingOnOrganizer();
   }, [engine, account, scope]);
   // Keep an incoming Calendar link while the handshake and this mirror's sign-in are being confirmed.
-  if (isCalendarFragment(fragment) &&
-      (words.server.calendar === null || (words.server.calendar === true && words.account === null))) return <MailboxOpening />;
+  if (calendarPending && isCalendarFragment(fragment)) return <MailboxOpening />;
   if (localCopyPending) {
     const { place, stage } = routeOf(fragment);
     if (stage === null && LOCAL_LISTS.has(place)) return <MailboxOpening network={false} />;

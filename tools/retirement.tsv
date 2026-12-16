@@ -656,6 +656,7 @@ apps/sidecar/test/restart-keeps-the-claim.test.ts	data	through apps/sidecar/test
 apps/sidecar/test/restored-door-reads-the-lease.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/resurface-drain.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/resurface-launch-window.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
+apps/sidecar/test/routing-expiry-offline.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/rule-retro-drain.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/scheduled-send-not-on-a-phone.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/scheduled-send-stand-down.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
@@ -1259,6 +1260,7 @@ packages/api/test/selfhost-external-tls-cookie-secure.test.ts	source-text	reads 
 packages/api/test/session-door-busy.test.ts	source-text	reads source as text (mjs, ts)	layer 1	services-proof	
 packages/api/test/session-end-clears-cache.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/api/test/session-jar-one-writer.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
+packages/api/test/staff-surface-boundary.test.ts	source-text	reads staff authority, dependencies and table access in API and database source (ts)	layer 1	services-proof	
 packages/api/test/staff-token-one-door-census.test.ts	source-text	reads source as text (js, ts)	layer 1	services-proof	
 packages/api/test/staleness-coverage.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/api/test/step-up-doors-census.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
@@ -1287,6 +1289,7 @@ packages/app/test/frame/touch-key-hints-in-a-browser.test.ts	source-text	reads s
 packages/app/test/mailboxes/first-run/seed-review-press-in-sight-in-a-browser.test.tsx	source-text	reads source as text (css): every sheet the product page loads and the first run's own, laid out in Chromium	layer 2	mailboxes	
 packages/app/test/mailboxes/first-run/window-in-the-middle-in-a-browser.test.tsx	source-text	reads source as text (css): every sheet the product page loads and the first run's own, laid out in Chromium	layer 2	mailboxes	
 packages/app/test/month/range-fit-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts and the views' own sheets: laid out in Chromium	layer 2	cal-views	
+packages/app/test/ohbox/pull.test.tsx	source-text	through test/support/browser-page.ts and the Ohbox sheets, phone search and list positions in Chromium	layer 2	ohbox	
 packages/app/test/reader/away-answer.test.tsx	source-text	reads the kit stylesheet through the browser fixture to check visible and announced Away time at phone width	layer 2	reader	
 packages/app/test/settings/acting/rule-revoke-address.test.tsx	artifact	loads the UI styles and measures the full address inside the revoke confirmation at phone width	none	rules	
 packages/app/test/settings/frame/place.test.tsx	artifact	loads the product styles through test/support/browser-page.ts to measure the Action settings pane in Chromium	none	frame	
@@ -1661,6 +1664,7 @@ test/imapflow-upstream-outside-the-phone.test.ts	source-text	reads source as tex
 test/import-hold-census.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
 test/invariant-table.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
 test/journeys/guards.test.ts	source-text	reads the journeys' own files as text: a control is found by role and name, and nothing waits for time	lint rule: a journey finds a control by role and name	journeys	
+test/journeys/journeys/action.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
 test/journeys/journeys/calendar.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
 test/journeys/journeys/calendar.windows.journeys.test.ts	data	through test/journeys/bench/web.ts: reads the built application and message catalogue	none	journeys	
 test/journeys/journeys/compose.hostile.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
@@ -1694,6 +1698,7 @@ test/journeys/journeys/settings-general.journeys.test.ts	data	through test/journ
 test/journeys/journeys/settings-help.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
 test/journeys/journeys/settings-invites.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
 test/journeys/journeys/settings-mailboxes.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
+test/journeys/journeys/settings-needs-action.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
 test/journeys/journeys/settings-notifications.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
 test/journeys/journeys/settings-rules.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
 test/journeys/journeys/settings-screener.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	

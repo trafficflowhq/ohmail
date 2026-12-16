@@ -184,7 +184,7 @@ describe("Retry is a new attempt, and the preview shows that attempt", () => {
 
 describe("the waiting row says whether its held mail was read", () => {
   const rowDesc = (): string =>
-    within(host!).getByRole("option", { name: /^A Stranger:/ }).getAttribute("aria-description") ?? "";
+    within(host!).getByRole("button", { name: /^A Stranger:/ }).getAttribute("aria-description") ?? "";
 
   it("unread held mail is spoken Unread; read held mail is spoken Read", async () => {
     const { engine } = await engineWith([held("h1", 6)], async (id) => answer(id));
@@ -297,7 +297,7 @@ describe("a sender's held letters open on the newest three", () => {
     expect(subjects()).toEqual(ids(10, 12).map((id) => `Subject ${id}`));
     expect(wire.batches.flat().sort(), "bodies asked for letters nobody can see").toEqual(ids(10, 12));
     expect([...wire.lists].sort(), "attachment lists read for letters nobody can see").toEqual(ids(10, 12));
-    const countSurface = segment === "screened" ? region() : within(host!).getByRole("listbox", { name: messages.screener.title });
+    const countSurface = segment === "screened" ? region() : within(host!).getByRole("list", { name: messages.screener.title });
     expect(within(countSurface).getByText("12 held", { exact: true })).toBeTruthy();
     expect(articles().map((article) => article.getAttribute("aria-setsize"))).toEqual(["12", "12", "12"]);
   });
@@ -368,7 +368,7 @@ describe("a sender's held letters open on the newest three", () => {
     boxColumn();
     const sanitize = vi.spyOn(DOMPurify, "sanitize");
     await act(async () => { switchTo(segment); });
-    expect(within(host!).getAllByRole("option", { name: /^A Stranger:/ }), "the rows missed the click's commit").toHaveLength(1);
+    expect(within(host!).getAllByRole("button", { name: /^A Stranger:/ }).filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!), "the rows missed the click's commit").toHaveLength(1);
     expect(subjects(), "the letters' heads missed the click's commit").toEqual(ids(1, 3).map((id) => `Subject ${id}`));
     expect(sanitize, "a letter was sanitized before the rows painted").not.toHaveBeenCalled();
     await frames(3);
@@ -404,12 +404,12 @@ describe("a sender's held letters open on the newest three", () => {
     const p = prime();
     expect(p, "the other segments were never drawn ahead of their click").not.toBeNull();
     expect([p!.hasAttribute("inert"), p!.getAttribute("aria-hidden")]).toEqual([true, "true"]);
-    expect(p!.querySelectorAll('[role="option"]')).toHaveLength(2);
+    expect(p!.querySelectorAll('.oh-row[data-listing]')).toHaveLength(2);
     expect([...p!.querySelectorAll("article h2")].map((x) => x.textContent)).toEqual(
       ["Subject m01", "Subject m02", "Subject m03", "Spam q1", "Spam q2"]);
     expect(p!.querySelector(".mb")?.childElementCount ?? 0, "a primed letter drew its body").toBe(0);
-    const list = within(host!).queryByRole("listbox", { name: messages.screener.title });
-    expect(list ? within(list).queryAllByRole("option") : [], "a primed row joined the list").toHaveLength(0);
+    const list = within(host!).queryByRole("list", { name: messages.screener.title });
+    expect(list ? within(list).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!) : [], "a primed row joined the list").toHaveLength(0);
     await frames(1);
     expect(prime(), "the primed segments outlived their frame").toBeNull();
     expect([wire.batches, wire.lists], "something was asked for a primed letter").toEqual([[], []]);
@@ -448,7 +448,7 @@ describe("a sender's held letters open on the newest three", () => {
   const piece = () => {
     const p = primed();
     if (!p) return null;
-    const row = p.querySelector('[role="option"]')?.getAttribute("data-id") ?? null;
+    const row = p.querySelector('.oh-row[data-listing]')?.getAttribute("data-id") ?? null;
     const heads = [...p.querySelectorAll("article h2")].map((x) => x.textContent);
     return { row, heads };
   };
@@ -469,7 +469,7 @@ describe("a sender's held letters open on the newest three", () => {
       const p = primed();
       expect(p, `piece ${i + 1} was never drawn`).not.toBeNull();
       expect([p!.hasAttribute("inert"), p!.getAttribute("aria-hidden")]).toEqual([true, "true"]);
-      expect(within(p!).queryAllByRole("option")).toEqual([]);
+      expect(within(p!).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toEqual([]);
       expect(within(p!).queryAllByRole("article")).toEqual([]);
       expect(p!.querySelector(".mb")?.childElementCount ?? 0, "a primed letter drew its body").toBe(0);
       await paint();
@@ -530,7 +530,7 @@ describe("a sender's held letters open on the newest three", () => {
       await settle();
     };
     return {
-      tap: () => press(within(host!).getByRole("option", { name: /^A Stranger:/ })),
+      tap: () => press(within(host!).getByRole("button", { name: /^A Stranger:/ }).parentElement!),
       back: () => press(within(region()).getByRole("button", { name: messages.screener.title })),
       scrollTo: async (top: number) => {
         const read = readingColumn();
@@ -595,8 +595,8 @@ describe("the held preview and the reader call one door", () => {
     );
     window.location.hash = "#/screener";
     const mounted = within(await mountShell([mailbox({ id: "mb", lastSyncAt: NOW.toISOString() })], { engine }));
-    const waiting = mounted.getByRole("listbox", { name: "Screener" });
-    await act(async () => { within(waiting).getByRole("option", { name: /A Stranger: Subject shared-letter/ }).click(); });
+    const waiting = mounted.getByRole("list", { name: "Screener" });
+    await act(async () => { within(waiting).getByRole("button", { name: /A Stranger: Subject shared-letter/ }).click(); });
     await tick(300);
     const reading = () => within(mounted.getByRole("region", { name: "Reading" }));
     expect(reading().getByText("the whole of shared-letter")).toBeTruthy();

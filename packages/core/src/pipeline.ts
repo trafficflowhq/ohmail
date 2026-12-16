@@ -11,6 +11,8 @@ import {
   verifiesLegacyIdentity,
 } from "./identity.js";
 import { classifySensitivity, type SensitivityResult } from "./sensitive.js";
+import { snippetOfText } from "./message-preview.js";
+export { looksLikeHtmlPreview, snippetOfText } from "./message-preview.js";
 import { MESSAGE_PREVIEW_LIMIT, redactAiMail } from "./ai-credential-redaction.js";
 import {
   NO_TRUSTED_AUTHSERV_IDS, DEFAULT_OHBOX_POLICY, authVerdictFromHeaders, autoReplySuppression, automaticQuarantineAdmits,
@@ -1067,12 +1069,7 @@ export function dedupKeysOf(normalized: NormalizedMessage): { fp: string; prior:
 
 /** A short preview of the body for the stored snippet. */
 function bodySnippet(normalized: NormalizedMessage): string {
-  return snippetOfText(normalized.textBody);
-}
-
-/** The list preview of a stored text: whitespace folded, the first 200 characters. */
-export function snippetOfText(text: string): string {
-  return text.replace(/\s+/g, " ").trim().slice(0, MESSAGE_PREVIEW_LIMIT);
+  return snippetOfText(normalized.textBody, normalized.htmlBody);
 }
 
 /**
@@ -2292,7 +2289,9 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
     // This message's client-visible deltas, collected as the rows are written and appended ONCE
     // at the end of the branch — see the block at the bottom. Order is seq order.
     const deltas: RepoChangeInput[] = [];
-    const stored = await repo.insertMessage(newMessageInsertOf(p, accountId, mailboxId, deps.mailboxMustBeLive));
+    const input = newMessageInsertOf(p, accountId, mailboxId, deps.mailboxMustBeLive);
+    input.threadCitations = threadKeyOf(input.canonical.messageIdHeader, p.normalized.headers, "thread").candidates;
+    const stored = await repo.insertMessage(input);
 
     // The winner owns the tail. A loser writes NOTHING (measured on real Postgres).
     // `insertMessage` is an upsert, so two ingests that both planned `new` both arrive here, and
@@ -2606,7 +2605,7 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
     // A letter back from the server: what its expunge emptied besides the text, from these bytes.
     if (resurrected) {
       await repo.refillGone?.(e.messageId, {
-        snippet: snippetOfText(e.body.text), searchBody: searchBodyOf(e.body.text, e.body.html), headers: e.body.headers,
+        snippet: snippetOfText(e.body.text, e.body.html), searchBody: searchBodyOf(e.body.text, e.body.html), headers: e.body.headers,
       }, accountId);
     }
   }

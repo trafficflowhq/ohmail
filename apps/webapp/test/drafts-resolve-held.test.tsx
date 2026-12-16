@@ -86,8 +86,8 @@ function mountDrafts(drafts: EngineDraft[]): void {
   );
 }
 
-const heldRow = () => screen.getByRole("option", { name: /Invoice for the paper order/ });
-const ordinaryRow = () => screen.getByRole("option", { name: /An ordinary draft/ });
+const heldRow = () => screen.getByRole("button", { name: /Invoice for the paper order/ }).parentElement!;
+const ordinaryRow = () => screen.getByRole("button", { name: /An ordinary draft/ }).parentElement!;
 const heldActions = () => screen.queryByRole("toolbar", { name: messages.drafts.heldActs });
 
 function verb(name: string): HTMLElement {
@@ -135,7 +135,7 @@ describe("a held row offers the two answers a reader can actually give", () => {
       draft({ id: "p1", updatedAt: "2026-08-07T13:00:00.000Z" }),
     ]);
 
-    expect(heldRow().getAttribute("aria-description"), "the interrupted row stopped saying what happened")
+    expect(heldRow().querySelector(".oh-row-open")?.getAttribute("aria-description"), "the interrupted row stopped saying what happened")
       .toContain("the send was interrupted");
     fireEvent.click(ordinaryRow());
     expect(heldActions(), "an ordinary draft is asked whether it arrived").toBeNull();
@@ -157,7 +157,7 @@ describe("a held row offers the two answers a reader can actually give", () => {
 
   it("the held row still carries its own Discard trigger", () => {
     mountDrafts([draft({ id: "u1", status: "unverified" })]);
-    const list = screen.getByRole("listbox", { name: messages.drafts.title });
+    const list = screen.getByRole("list", { name: messages.drafts.title });
     expect(within(list).queryByRole("button", { name: "Discard" }), "the held row lost its Discard trigger")
       .not.toBeNull();
   });

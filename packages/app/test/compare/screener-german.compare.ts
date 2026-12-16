@@ -140,7 +140,7 @@ async function faultsOf(
           faults.push({ at: `key ${placeOf(el)}`, said: `key shown: "${words}"` });
       }
       for (const el of document.body.querySelectorAll<HTMLElement>(
-        'button, [role="menuitem"], [role="menuitemradio"], [role="option"]',
+        'button, [role="button"], [role="menuitem"], [role="menuitemradio"], [role="option"]',
       )) {
         if (rail?.contains(el) || !el.checkVisibility()) continue;
         const name = (el.getAttribute("aria-label") ?? el.textContent ?? "").trim();

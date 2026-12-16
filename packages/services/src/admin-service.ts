@@ -722,7 +722,7 @@ async function loadStaffEvents(
 /**
  * `GET /admin/accounts/:id` — the account page. Every figure is a count, a timestamp, an id or
  * a closed-set word; the holder's display name, a session's tokens and a spend's provenance are
- * never read. Sequential reads on the `max: 1` blind pool, like every admin read group.
+ * never read. Sequential reads on the blind pool, like every admin read group.
  */
 export async function adminAccountDetail(
   db: AdminDb, now: Date, id: string, reader: AdminReader,
@@ -969,12 +969,12 @@ const RELEASED_NO_HOLDER = sql`${mailboxes.organizerRole} = 'reader' and ${mailb
  * `nextCursor` is the last id when the page was full, else null.
  */
 export async function adminSyncRoster(
-  db: AdminDb, now: Date, cursor: string | null, limit: number,
+  db: AdminDb, now: Date, cursor: string | null, limit: number, reader: AdminReader = { roles: [] },
 ): Promise<SyncRosterPage> {
   const size = Math.min(ADMIN_SYNC_ROSTER_MAX, Math.max(1, Math.trunc(limit) || ADMIN_SYNC_ROSTER_MAX));
   const after = cursor && UUID_RE.test(cursor) ? cursor.toLowerCase() : null;
   const accountRows = await db
-    .select({ id: accounts.id, erasedAt: accounts.erasedAt, createdAt: accounts.createdAt })
+    .select({ id: accounts.id, name: accounts.name, erasedAt: accounts.erasedAt, createdAt: accounts.createdAt })
     .from(accounts)
     .where(after ? sql`${accounts.id} > ${after}::uuid` : undefined)
     .orderBy(accounts.id)
@@ -982,7 +982,12 @@ export async function adminSyncRoster(
   const pageIds = accountRows.map((r) => r.id);
   // The earliest verification over the account's logins: when it first had a verified one.
   const verifiedRows = pageIds.length === 0 ? [] : await db
-    .select({ accountId: users.accountId, at: sql<string | null>`min(${users.emailVerifiedAt})` })
+    .select({
+      accountId: users.accountId,
+      at: sql<string | null>`min(${users.emailVerifiedAt})`,
+      // The oldest login owns the account, as in the batch lookup.
+      email: sql<string>`(array_agg(${users.email} order by ${users.createdAt}))[1]`,
+    })
     .from(users).where(inArray(users.accountId, pageIds)).groupBy(users.accountId);
   const facts = pageIds.length === 0 ? [] : await db
     .select({
@@ -1007,9 +1012,13 @@ export async function adminSyncRoster(
     .groupBy(accountLifecycleNotices.accountId);
   const factBy = new Map(facts.map((f) => [f.accountId, f]));
   const noticeBy = new Map(notices.map((n) => [n.accountId, n]));
-  const verifiedBy = new Map(verifiedRows.map((v) => [v.accountId, v.at]));
+  const loginBy = new Map(verifiedRows.map((v) => [v.accountId, v]));
+  const address = addressFor(reader);
   return {
     now: now.toISOString(),
+    names: accountRows.map(({ id, name }) => ({
+      id, name, ownerEmail: address(loginBy.get(id)?.email ?? ""),
+    })),
     rows: accountRows.map((a): OpenSyncFacts => {
       const f = factBy.get(a.id);
       const n = noticeBy.get(a.id);
@@ -1026,7 +1035,7 @@ export async function adminSyncRoster(
         lastReopenedNoticeAnchor: iso(n?.reopened ?? null),
         erasedAt: iso(a.erasedAt),
         createdAt: asDate(a.createdAt).toISOString(),
-        emailVerifiedAt: iso(verifiedBy.get(a.id) ?? null),
+        emailVerifiedAt: iso(loginBy.get(a.id)?.at ?? null),
         firstMailboxAt: iso(f?.firstMailboxAt ?? null),
       };
     }),
@@ -1040,10 +1049,7 @@ export async function adminSyncRoster(
  * The signup funnel, as counts. Every figure is a COUNT and nothing is joined to a person: the
  * top reads the DATE columns granted for the funnel (`staff-grants.ts`: `invites`
  * created/consumed/revoked, `waitlist` created/invited — no address); the stages read columns the
- * role already held. The stages are monotonic subsets — signed up ⊇ verified ⊇ connected —
- * computed as `count(distinct account_id)`, so an account with two verified users still counts
- * once and a drop-off is a true conversion. Sequential reads on the `max: 1` blind pool, like
- * every other admin read group.
+ * role already held. Each account contributes once, even with multiple logins or mailboxes.
  */
 export async function adminFunnel(
   db: AdminDb, now: Date, window: { from: Date; to: Date } | null = null,
@@ -1063,17 +1069,8 @@ export async function adminFunnel(
     })
     .from(waitlist);
 
-  const [signupRow] = await db.select({ n: sql<number>`count(*)::int` }).from(accounts);
-  const [verifiedRow] = await db
-    .select({ n: sql<number>`count(distinct ${users.accountId})::int` })
-    .from(users)
-    .where(sql`${users.emailVerifiedAt} is not null`);
-  const [connectedRow] = await db
-    .select({ n: sql<number>`count(distinct ${mailboxes.accountId})::int` })
-    .from(mailboxes);
-  const signup = int(signupRow?.n);
-  const verified = int(verifiedRow?.n);
-  const connected = int(connectedRow?.n);
+  const population = await funnelPopulation(db, now, window);
+  const { signup, verified, connected } = population;
 
   // Conversion from the previous stage. `null` on the first; guarded against divide-by-zero —
   // a downstream count is a subset, so a zero upstream means a zero downstream, i.e. 0/0 ⇒ null.
@@ -1090,18 +1087,6 @@ export async function adminFunnel(
   const accepted = int(inviteRow?.accepted);
   const revoked = int(inviteRow?.revoked);
 
-  // Signups per ISO week (Monday-anchored), last 8 weeks including the current one, oldest
-  // first. `date_trunc('week', …)` is Monday-anchored in Postgres. `created_at` only.
-  const weekRows = await db
-    .select({
-      weekStart: sql<string>`to_char(date_trunc('week', ${accounts.createdAt}), 'YYYY-MM-DD')`,
-      count: sql<number>`count(*)::int`,
-    })
-    .from(accounts)
-    .where(sql`${accounts.createdAt} >= date_trunc('week', ${now.toISOString()}::timestamptz) - interval '7 weeks'`)
-    .groupBy(sql`date_trunc('week', ${accounts.createdAt})`)
-    .orderBy(sql`date_trunc('week', ${accounts.createdAt})`);
-
   return {
     now: now.toISOString(),
     invites: {
@@ -1115,42 +1100,63 @@ export async function adminFunnel(
     },
     waitlist: { waiting: int(waitRow?.waiting), invited: int(waitRow?.invited) },
     stages,
-    signupsByWeek: weekRows.map((r) => ({ weekStart: r.weekStart, count: int(r.count) })),
-    window: window === null ? null : await funnelWindow(db, window),
+    signupsByWeek: population.signupsByWeek,
+    window: population.window,
   };
 }
 
 /** The longest window the funnel counts, in days; the route clamps a longer one to its end. */
 export const ADMIN_FUNNEL_WINDOW_MAX_DAYS = 400;
 
-/**
- * The accounts created in `[from, to)`, by ISO week, and of those the ones with a verified login
- * and with a mailbox NOW. One statement; the two EXISTS are separate fragments so their columns
- * stay qualified (a single-table select strips the table name only from top-level columns).
- */
-async function funnelWindow(db: AdminDb, w: { from: Date; to: Date }): Promise<FunnelWindow> {
-  const week = sql`date_trunc('week', ${accounts.createdAt})`;
+/** Count each population once. Split a week at the window edges and fold it back for the
+ * eight-week chart. Older accounts outside both ranges share one bucket. */
+async function funnelPopulation(db: AdminDb, now: Date, window: { from: Date; to: Date } | null) {
+  const recent = sql`${accounts.createdAt} >= date_trunc('week', ${now.toISOString()}::timestamptz) - interval '7 weeks'`;
+  const inside = window ? and(gte(accounts.createdAt, window.from), lt(accounts.createdAt, window.to)) : sql`false`;
   const verified = sql`exists (select 1 from ${users} where ${users.accountId} = ${accounts.id} and ${users.emailVerifiedAt} is not null)`;
   const connected = sql`exists (select 1 from ${mailboxes} where ${mailboxes.accountId} = ${accounts.id})`;
-  const rows = await db
+  const groups = db
     .select({
-      weekStart: sql<string>`to_char(${week}, 'YYYY-MM-DD')`,
-      signedUp: sql<number>`count(*)::int`,
-      verified: sql<number>`count(*) filter (where ${verified})::int`,
-      connected: sql<number>`count(*) filter (where ${connected})::int`,
+      week: sql`case when ${recent} or ${inside} then date_trunc('week', ${accounts.createdAt}) end`.as("signup_week"),
+      recent: sql<boolean>`${recent}`.as("recent"),
+      inside: sql<boolean>`${inside}`.as("in_window"),
+      signedUp: sql<number>`count(*)::int`.as("signed_up"),
+      verified: sql<number>`count(*) filter (where ${verified})::int`.as("verified"),
+      connected: sql<number>`count(*) filter (where ${connected})::int`.as("connected"),
     })
     .from(accounts)
-    .where(and(gte(accounts.createdAt, w.from), lt(accounts.createdAt, w.to)))
-    .groupBy(week)
-    .orderBy(week);
-  const byWeek = rows.map((r) => ({
-    weekStart: r.weekStart, signedUp: int(r.signedUp), verified: int(r.verified), connected: int(r.connected),
-  }));
-  const total = (k: "signedUp" | "verified" | "connected"): number => byWeek.reduce((n, r) => n + r[k], 0);
-  return {
-    from: w.from.toISOString(), to: w.to.toISOString(),
-    signedUp: total("signedUp"), verified: total("verified"), connected: total("connected"), byWeek,
+    .groupBy(sql`signup_week, recent, in_window`)
+    .as("cohorts");
+  const rows = await db
+    .select({
+      week: sql<string | null>`to_char(${groups.week}, 'YYYY-MM-DD')`,
+      recent: groups.recent, inside: groups.inside,
+      signedUp: groups.signedUp, verified: groups.verified, connected: groups.connected,
+    })
+    .from(groups)
+    .orderBy(groups.week);
+
+  const weeks = new Map<string, number>();
+  const selected: FunnelWindow | null = window && {
+    from: window.from.toISOString(), to: window.to.toISOString(),
+    signedUp: 0, verified: 0, connected: 0, byWeek: [],
   };
+  const counts = { signup: 0, verified: 0, connected: 0 };
+  for (const row of rows) {
+    counts.signup += row.signedUp;
+    counts.verified += row.verified;
+    counts.connected += row.connected;
+    if (row.week && row.recent) weeks.set(row.week, (weeks.get(row.week) ?? 0) + row.signedUp);
+    if (row.week && row.inside && selected) {
+      const { signedUp, verified, connected } = row;
+      selected.byWeek.push({ weekStart: row.week, signedUp, verified, connected });
+      selected.signedUp += signedUp;
+      selected.verified += verified;
+      selected.connected += connected;
+    }
+  }
+  const signupsByWeek = Array.from(weeks, ([weekStart, count]) => ({ weekStart, count }));
+  return { ...counts, signupsByWeek, window: selected };
 }
 
 /* ════════════════════════════════════════════════════════════════════════════════════════
@@ -1330,7 +1336,7 @@ export interface ConnectAttemptsQuery {
 /**
  * `GET /admin/connect-attempts` — how connecting a mailbox ended (cloud 0054) in `[from, to)`, read
  * from the seven granted columns only: the counts, each account's totals keyset by account id, and
- * with an account named its newest rows. Sequential reads on the `max: 1` blind pool.
+ * with an account named its newest rows. Sequential reads on the blind pool.
  */
 export async function adminConnectAttempts(
   db: AdminDb, now: Date, q: ConnectAttemptsQuery,

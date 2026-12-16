@@ -39,7 +39,7 @@ const LETTERS = [
 ];
 
 const rail = () => within(screen.getByRole("navigation", { name: "Places" }));
-const option = (subject: string) => screen.getByRole("option", { name: new RegExp(subject) });
+const option = (subject: string) => screen.getByRole("button", { name: new RegExp(subject) });
 const reading = () => within(screen.getByRole("region", { name: "Reading" }));
 const settled = async () => {
   await act(async () => undefined);
@@ -54,7 +54,7 @@ afterEach(() => cleanup());
 
 describe("the three triage piles in the shared mail frame", () => {
   it.each([
-    ["Answer Later", "#/triage/m/reply", "Reply to the kiln"],
+    ["Later", "#/triage/m/reply", "Reply to the kiln"],
     ["Parked", "#/triage/aside/m/park_second", "Save the studio plans"],
     ["Resurface", "#/triage/resurface/m/booked", "Remember the market"],
   ])("opens %s and its own first letter from the sidebar", async (name, hash, subject) => {
@@ -63,7 +63,7 @@ describe("the three triage piles in the shared mail frame", () => {
     await settled();
     expect(address.read()).toBe(hash);
     expect(
-      within(screen.getByRole("listbox", { name })).getByRole("option", { name: new RegExp(subject) }),
+      within(screen.getByRole("list", { name })).getByRole("button", { name: new RegExp(subject) }),
     ).toBeTruthy();
     expect(reading().getByRole("heading", { name: subject })).toBeTruthy();
     expect(sent(mail)).toEqual([]);
@@ -77,7 +77,7 @@ describe("the three triage piles in the shared mail frame", () => {
     const { address, mail } = listSeat({ letters: LETTERS, first: hash });
     await settled();
     expect(address.read()).toBe(hash);
-    expect(option(subject).getAttribute("aria-selected")).toBe("false");
+    expect(option(subject).getAttribute("aria-current")).toBe("false");
     expect(reading().queryByRole("heading", { name: subject })).toBeNull();
     expect(reading().getByRole("paragraph").textContent).toBe(summary);
     expect(sent(mail)).toEqual([]);
@@ -144,9 +144,11 @@ describe("the three triage piles in the shared mail frame", () => {
       },
     });
     await act(async () => undefined);
-    const rows = within(screen.getByRole("listbox", { name: "Parked" })).getAllByRole("option");
+    const rows = within(screen.getByRole("list", { name: "Parked" }))
+      .getAllByRole("button")
+      .filter((button) => button.matches(".oh-row-open"));
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.getAttribute("aria-selected")).toBe("true");
+    expect(rows[0]!.getAttribute("aria-current")).toBe("true");
     expect(address.read()).toBe("#/triage/aside/m/newest");
   });
 
@@ -182,7 +184,7 @@ describe("the three triage piles in the shared mail frame", () => {
     await act(async () => {
       editor.commands.setContent("<p>Keep these reply words</p>");
     });
-    fireEvent.click(reader().getByRole("button", { name: /^Back$|^Answer Later$/ }));
+    fireEvent.click(reader().getByRole("button", { name: /^Back$|^Later$/ }));
     await settled();
     expect(address.read()).toBe("#/triage");
     fireEvent.click(start());

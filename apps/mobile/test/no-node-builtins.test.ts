@@ -180,7 +180,7 @@ describe("the phone engine bundle contains no door and no desktop store", () => 
     expect(substitutes.sort()).toEqual([
       "ai-provider.ts", "attachment-file-route.ts", "blank-repair.ts", "blank-rows.ts", "calendar-erasure.ts", "cloud-probe.ts", "db.ts", "desktop-host.ts", "dialect-pg.ts",
       "events.ts", "folder-ops.ts", "health-markers.ts", "host-lan-tls.ts", "host-lan.ts", "host-listener.ts", "host-pair-routes.ts",
-      "host-pin-probe.ts", "host-static.ts", "lan-routes.ts", "store-copies.ts", "store-lanes.ts",
+      "host-pin-probe.ts", "host-static.ts", "lan-routes.ts", "store-copies.ts", "store-lanes.ts", "store-passes.ts",
     ]);
   });
 

@@ -117,13 +117,13 @@ async function press(key: string, shift = false): Promise<void> {
 }
 
 /** The row the cursor stands on at one column (the list marks it open: no letter is named), or null. */
-const cursorRow = (): string | null => host?.querySelector<HTMLElement>("[role=option][data-open]")?.dataset.id ?? null;
+const cursorRow = (): string | null => host?.querySelector<HTMLElement>(".oh-row[data-listing][data-open]")?.dataset.id ?? null;
 
 /** The data-ids of the rows in the group with this aria-label ("New", "Earlier"). */
 function idsInGroup(label: string): string[] {
-  const box = host!.querySelector(`[role="listbox"][aria-label="${label}"]`);
+  const box = host!.querySelector(`[role=list][aria-label="${label}"]`);
   if (!box) return [];
-  return [...box.querySelectorAll("[role=option][data-id]")].map((r) => (r as HTMLElement).dataset.id!);
+  return [...box.querySelectorAll(".oh-row[data-id]")].map((r) => (r as HTMLElement).dataset.id!);
 }
 
 afterEach(() => {

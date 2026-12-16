@@ -1074,6 +1074,18 @@ export const threads = sqliteTable("threads", {
   uqRoot: uniqueIndex("threads_account_root_header_uq").on(t.accountId, t.rootMessageIdHeader),
 }));
 
+/** A citation follows its message through conversation moves. The cited letter can arrive later. */
+export const messageThreadCitations = sqliteTable("message_thread_citations", {
+  accountId: text("account_id").notNull(),
+  messageId: text("message_id").notNull().references(() => messages.id, { onDelete: "cascade" }),
+  citedId: text("cited_id").notNull(),
+  priority: integer("priority").notNull(),
+}, (t) => ({
+  pk: primaryKey({ name: "message_thread_citations_pk", columns: [t.accountId, t.citedId, t.messageId] }),
+  order: uniqueIndex("message_thread_citations_order_uq").on(t.messageId, t.priority),
+  length: check("message_thread_citations_length", sql`length(cast(${t.citedId} as blob)) between 1 and 998`),
+}));
+
 export const messageBodies = sqliteTable("message_bodies", {
   id: text("id").default(UUID_V4).primaryKey(),
   messageId: text("message_id").notNull().references(() => messages.id),  // 1:1
@@ -2360,6 +2372,7 @@ export const accountSettings = sqliteTable("account_settings", {
   /** Mail 0250 — "Also check Screened out" on since, or NULL for off. See the server twin. LAST. */
   needsActionScreenedAt: integer("needs_action_screened_at", { mode: "timestamp_ms" }),
   needsActionOff: text("needs_action_off", { mode: "json" }).$type<{ settledAt: string; since: string; screenedSince: string | null }>(),
+  uiPreferences: text("ui_preferences", { mode: "json" }),
 });
 
 /** Mail 0249 — one row per letter the needs-action check judged. See the server twin. */
@@ -2502,5 +2515,5 @@ export const scheduledSendFiles = sqliteTable("scheduled_send_files", {
  * install passes THIS one and nothing else — see `apps/sidecar/src/db.ts`.
  */
 export const mailSchema = {
-  mailboxes, mailboxCredentials, mailboxFolders, messages, messageInstances, messageFailures, folderState, flagState, rules, contacts, auditLog, accountSyncState, changeLog, threads, messageBodies, routingDecisions, approvals, messageStates, graduations, learningSignals, accounts, users, devices, sessions, refreshTokens, pairingTokens, idempotencyKeys, trackerEvents, contactNotes, threadNotes, snippets, notifyRules, awayResponders, attachments, kbEntries, drafts, outboundSends, workflows, workflowRuns, workflowProposals, tags, messageTags, unsubscribeRecords, unsubscribeExamined, unsubscribeDrainState, passProgress, messageInvitations, accountSettings, messageSearch,
+  mailboxes, mailboxCredentials, mailboxFolders, messages, messageInstances, messageFailures, folderState, flagState, rules, contacts, auditLog, accountSyncState, changeLog, threads, messageThreadCitations, messageBodies, routingDecisions, approvals, messageStates, graduations, learningSignals, accounts, users, devices, sessions, refreshTokens, pairingTokens, idempotencyKeys, trackerEvents, contactNotes, threadNotes, snippets, notifyRules, awayResponders, attachments, kbEntries, drafts, outboundSends, workflows, workflowRuns, workflowProposals, tags, messageTags, unsubscribeRecords, unsubscribeExamined, unsubscribeDrainState, passProgress, messageInvitations, accountSettings, messageSearch,
 };

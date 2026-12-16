@@ -35,7 +35,7 @@ function shortNews(format: "plain" | "html" = "plain") {
   region.querySelector<HTMLElement>(".oh-sheet-scroll")!.scrollTo = vi.fn();
   const reading = within(region);
   expect(reading.queryByRole("button", { name: "Expand" })).toBeNull();
-  return { address, reading, row: within(list).getByRole("option", { name: /Issue 20/ }) };
+  return { address, reading, row: within(list).getByRole("button", { name: /Issue 20/ }) };
 }
 
 const preview = () => (
@@ -124,7 +124,7 @@ describe("ListPane says its scroller's edges on the column", () => {
     stubDom();
     onTestFinished(unmountAll);
     const { el } = await mountShell("#/history", [message("older")]);
-    const list = within(el).getByRole("listbox", { name: "History" });
+    const list = within(el).getByRole("list", { name: "History" });
     const scroller = list.closest<HTMLElement>(".pl-scroll")!;
     const column = scroller.parentElement!;
     Object.defineProperty(scroller, "clientHeight", { value: 400 });

@@ -121,7 +121,7 @@ const closeBrowser = () => context?.close().catch(() => {});
 controller.signal.addEventListener("abort", () => {
   void closeBrowser();
 });
-const OHBOX = '.ob-scroll .oh-row[role="option"][data-id]';
+const OHBOX = ".ob-scroll .oh-row[data-listing][data-id]";
 const SEARCH = 'input[aria-label="Search"]';
 const RESULTS = 'section.fr-list [role="listitem"][data-hit]';
 const CAL = 'section.cal-body[aria-label="Calendar"]';
@@ -413,7 +413,7 @@ try {
         await page.evaluate(() => history.replaceState(null, "", location.pathname));
         await page.reload({ waitUntil: "domcontentloaded" });
         await page
-          .locator('.ob-scroll [role="option"][data-id]:not([aria-disabled="true"])')
+          .locator('.ob-scroll .oh-row[data-listing][data-id]:not([aria-disabled="true"])')
           .first()
           .waitFor({ timeout: 45_000 });
       }

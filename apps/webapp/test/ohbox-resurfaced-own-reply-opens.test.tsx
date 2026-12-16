@@ -93,7 +93,7 @@ function ownerShapePage(): Response {
 /** The rows of the Ohbox's Resurfaced group, by its listbox's name; a row names its letter by the kit's `data-id`
     and every letter of a folded conversation by its `data-ids` (`Row.tsx`). */
 const resurfacedRows = (host: HTMLElement): HTMLElement[] =>
-  [...host.querySelectorAll<HTMLElement>('[role="listbox"][aria-label="Resurfaced"] [role="option"][data-id]')];
+  [...host.querySelectorAll<HTMLElement>('[role=list][aria-label="Resurfaced"] .oh-row[data-id]')];
 
 /** What the resting reading column says, or null while a letter is open (or nothing is said). PARITY L19, DECLARED
     (RULING-JOIN J-3): the resting column says the list's blank ("All read" here), not today's "Nothing open.":

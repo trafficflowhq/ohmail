@@ -38,13 +38,13 @@ describe("a pinned row is drawn the same way wherever it is listed", () => {
 
     const { el } = await mountShell("#/reads", rows, [], { store });
     const news = within(within(el).getByRole("region", { name: "News" }));
-    expect.soft(news.getByRole("option", { name: /Subject issue-pinned/ }).hasAttribute("data-unread")).toBe(true);
-    expect(news.getByRole("option", { name: /Subject issue-read/ }).hasAttribute("data-unread")).toBe(false);
+    expect.soft(news.getByRole("button", { name: /Subject issue-pinned/ }).parentElement!.hasAttribute("data-unread")).toBe(true);
+    expect(news.getByRole("button", { name: /Subject issue-read/ }).parentElement!.hasAttribute("data-unread")).toBe(false);
 
     await act(async () => {
       fireEvent.click(within(el).getByRole("button", { name: /^Ohbox/ }));
     });
-    expect(within(el).getByRole("option", { name: /Subject issue-pinned/ }).hasAttribute("data-unread")).toBe(true);
+    expect(within(el).getByRole("button", { name: /Subject issue-pinned/ }).parentElement!.hasAttribute("data-unread")).toBe(true);
   });
 });
 
@@ -117,7 +117,7 @@ describe("the shell binds the position and the badge to different props", () => 
     expect(within(el).getByRole("button", { name: "Receipts, 1" })).toBeTruthy();
 
     const ids = (name: string) =>
-      within(list.getByRole("listbox", { name })).getAllByRole("option").map((row) => row.dataset.id);
+      within(list.getByRole("list", { name })).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).map((row) => row.dataset.id);
     expect(ids(place)).toEqual(["n0", "r0", "r1"]);
     expect(ids("Seen up to here")).toEqual(["r2", "r3"]);
   });

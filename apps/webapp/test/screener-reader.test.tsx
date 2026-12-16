@@ -305,7 +305,7 @@ function mountView(role: ScreenerRole) {
     applyAll,
   });
   const { view } = mountPlace(model);
-  expect(view.getByRole("option", { name: /Terrace Review/ })).toBeTruthy();
+  expect(view.getByRole("button", { name: /^Terrace Review:/ })).toBeTruthy();
   const bar = within(view.getByRole("toolbar", { name: copy.place.panel }));
   const tools = within(view.getByRole("group", { name: copy.bulkAria }));
   return { view, bar, tools, applyAll };

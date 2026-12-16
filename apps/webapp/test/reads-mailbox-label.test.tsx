@@ -49,7 +49,7 @@ async function mountReads(m: EngineMessage, facts: MailboxLabelFact[] | null, lo
 
 afterEach(() => { host = null; });
 
-const rowButton = (): HTMLElement => screen.getByRole("option", { name: /The weekly note/ });
+const rowButton = (): HTMLElement => screen.getByRole("button", { name: /The weekly note/ }).parentElement!;
 const card = (): HTMLElement => {
   const el = screen.getByRole("heading", { name: "The weekly note" }).closest<HTMLElement>("article");
   expect(el, "no News card rendered").toBeTruthy();
@@ -96,7 +96,7 @@ describe("a two-mailbox account is told which of its addresses received the mess
 
   it("the row omits the delivery from its spoken description", async () => {
     await mountReads(message("mb-work"), TWO);
-    const said = rowButton().getAttribute("aria-description") ?? "";
+    const said = rowButton().querySelector(".oh-row-open")?.getAttribute("aria-description") ?? "";
     expect(said).not.toContain("Work");
     expect(said).not.toContain("Delivered to Work");
   });
@@ -104,7 +104,7 @@ describe("a two-mailbox account is told which of its addresses received the mess
   it("the German window says it in German", async () => {
     await mountReads(message("mb-work"), TWO, "de");
     expect(rowBadges()).toEqual([]);
-    expect(rowButton().getAttribute("aria-description") ?? "").not.toContain("Zugestellt an Work");
+    expect(rowButton().querySelector(".oh-row-open")?.getAttribute("aria-description") ?? "").not.toContain("Zugestellt an Work");
     expect(card().querySelector<HTMLElement>(".oh-messagehead .delivery-label")!.getAttribute("title"))
       .toBe("Zugestellt an Work");
   });
@@ -126,7 +126,7 @@ describe("an account with nothing to disambiguate is told nothing", () => {
     await mountReads(message("mb-work"), ONE);
     expect(rowBadges(), "a one-mailbox account grew a delivery badge on its row").toEqual([]);
     expect(cardBadges(), "a one-mailbox account grew a delivery badge on its card").toEqual([]);
-    expect(rowButton().getAttribute("aria-description") ?? "").not.toContain("Delivered to");
+    expect(rowButton().querySelector(".oh-row-open")?.getAttribute("aria-description") ?? "").not.toContain("Delivered to");
   });
 
   it("NO FACTS at all (the demo, a shell with no mailbox probe): no label", async () => {

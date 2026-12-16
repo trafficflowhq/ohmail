@@ -416,9 +416,9 @@ describe("the door chooser", () => {
   it("the local door asks the address first, and the address's own domain chooses its tile", async () => {
     const it = install();
     const el = await render("local");
-    const order = [...el.querySelectorAll('#door-address, [role="radiogroup"]')].map((n) => n.id || "tiles");
-    expect(order).toEqual(["door-address", "tiles"]);
-    const checked = () => [...el.querySelectorAll('[role="radio"][aria-checked="true"] .pvp-name')].map((n) => n.textContent);
+    const order = [...el.querySelectorAll('#door-address, .oh-choicetiles, #door-password')].map((n) => n.id || "tiles");
+    expect(order).toEqual(["door-address", "tiles", "door-password"]);
+    const checked = () => [...el.querySelectorAll('.oh-choicetiles button[aria-pressed="true"]')].map((n) => n.textContent);
     expect(checked()).toEqual([]);
     await type(el, "door-address", personalAt("fixture.mila", "gmx.ch"));
     expect(checked()).toEqual(["GMX"]);
@@ -447,7 +447,10 @@ describe("the door chooser", () => {
   it("the mailbox password field asks autofill for nothing; the account's keeps current-password", async () => {
     install();
     const local = await render("local");
+    const hint = local.querySelector("#door-password")?.getAttribute("aria-describedby");
+    expect(local.querySelector(`#${hint}`)?.textContent).toBe(en.desktopDoor.localPasswordHint);
     await press(local, "Gmail");
+    expect(local.textContent).not.toContain(en.desktopDoor.localPasswordHint);
     expect(local.querySelector("#door-password")?.getAttribute("autocomplete")).toBe("off");
     expect(local.querySelector("#door-address")?.getAttribute("autocomplete")).toBe("username");
     await act(async () => root!.unmount());

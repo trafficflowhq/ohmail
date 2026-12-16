@@ -67,8 +67,8 @@ describe("the Suggest panel", () => {
   it("names the failed suggestion and lets the list retry it quietly", () => {
     const openRetry = vi.fn();
     mount({ phase: "closed", retryable: 1, openRetry }, "en", true);
-    const row = screen.getByRole("option", { name: /Lena Hart/ });
-    expect(row.getAttribute("aria-description")).toContain("Could not suggest");
+    const row = screen.getByRole("button", { name: (name, node) => node.matches(".oh-row-open") && /Lena Hart/.test(name) }).parentElement!;
+    expect(row.querySelector(".oh-row-open")?.getAttribute("aria-description")).toContain("Could not suggest");
     fireEvent.click(screen.getByRole("button", { name: "List" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Retry suggestions…" }));
     expect(openRetry).toHaveBeenCalledTimes(1);

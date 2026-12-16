@@ -87,7 +87,7 @@ async function demo(...args: Parameters<typeof openDemo>): Promise<Page> {
 /** A finger held on the row until the selection stands, then lifted. */
 async function hold(page: Page): Promise<void> {
   /* On the row's subject line, as a thumb holds a letter. */
-  const subject = page.getByRole("option", { name: ROW }).getByText(ROW);
+  const subject = page.getByRole("button", { name: ROW }).locator("xpath=parent::*[@data-listing]").getByText(ROW);
   await subject.waitFor();
   const at = (await subject.boundingBox())!;
   const touch = await page.context().newCDPSession(page);
@@ -175,7 +175,7 @@ describe("today's Ohbox selection bar on a phone, 390 by 844, under a finger", (
     for (const name of CONTROLS) {
       const page = await demo("#/ohbox");
       /* The held row's own mark of unseen mail: said the same by today's list and by the Ohbox's own. */
-      const unread = () => page.getByRole("option", { name: ROW }).first().getAttribute("data-unseen");
+      const unread = () => page.getByRole("button", { name: ROW }).locator("xpath=parent::*[@data-listing]").first().getAttribute("data-unseen");
       const before = await unread();
       await hold(page);
       const control = (await underItsMiddle(page, name))[0]!;
@@ -224,7 +224,7 @@ it.each([["desktop", false], ["phone", true]] as const)(
       const region = await page.locator('[aria-live="polite"][aria-atomic="true"]').elementHandle();
       expect(await region?.textContent()).toBe("");
       const isSeparate = await circle.evaluate(
-        (button) => button.parentElement?.closest('[role="option"], [role="button"], button') === null,
+        (button) => button.parentElement?.closest('.oh-row[data-listing], [role="button"], button') === null,
       );
       expect(isSeparate).toBe(true);
       await circle.focus();
@@ -253,8 +253,8 @@ it.each([["desktop", false], ["phone", true]] as const)(
   async (_device, phone) => {
     const page = await demo("#/ohbox", phone);
     try {
-      const first = page.getByRole("option", { name: ROW });
-      const other = page.getByRole("option", { name: /Re: Glaze order/ });
+      const first = page.getByRole("button", { name: ROW }).locator("xpath=parent::*[@data-listing]");
+      const other = page.getByRole("button", { name: /Re: Glaze order/ }).locator("xpath=parent::*[@data-listing]");
       const circleFor = (row: ReturnType<Page["getByRole"]>) =>
         row.locator("..").getByRole("button", { name: "Select the message", exact: true });
       const avatar = other.getByText("G", { exact: true });
@@ -297,10 +297,10 @@ const looks = (["paper", "mono"] as const).flatMap((face) =>
 it.each(looks)("shows the keyboard's indicator in $face $colorScheme (phone: $phone)", async (look) => {
   const page = await demo("#/ohbox", look.phone, look);
   try {
-    const rows = page.getByRole("option");
+    const rows = page.locator(".oh-row[data-listing]");
     const start = rows.filter({ hasText: /Your talk is in/ });
-    await start.focus();
-    const focused = rows.and(page.locator(":focus-visible"));
+    await start.locator(".oh-row-open").focus();
+    const focused = rows.filter({ has: page.locator(".oh-row-open:focus-visible") });
     const paint = () => focused.evaluate((option) => {
       const css = getComputedStyle(option);
       const sample = document.createElement("canvas").getContext("2d")!;
@@ -358,7 +358,7 @@ it.each(looks)("shows the keyboard's indicator in $face $colorScheme (phone: $ph
     await checkQuiet();
 
     for (let step = 1; step <= 20; step++) {
-      const old = await focused.elementHandle();
+      const old = await focused.locator(".oh-row-open").elementHandle();
       await page.keyboard.press("ArrowDown");
       await expect.poll(() => old!.evaluate((row) => row === document.activeElement)).toBe(false);
       expect(await focused.count()).toBe(1);
@@ -379,19 +379,21 @@ it.each(looks)("shows the keyboard's indicator in $face $colorScheme (phone: $ph
     expect((await paint()).scrolled).toBe(true);
 
     await page.emulateMedia({ reducedMotion: "reduce" });
-    const previous = await focused.elementHandle();
+    const previous = await focused.locator(".oh-row-open").elementHandle();
     await page.keyboard.press("ArrowUp");
     await expect.poll(() => previous!.evaluate((row) => row === document.activeElement)).toBe(false);
     expect((await paint()).transition).toBe("none");
+    // A non-navigation key commits the staged arrow step before we focus a closed row.
+    await page.keyboard.press("Shift");
 
     const scroller = page.locator(".ob-scroll");
     await scroller.evaluate((list) => {
       const view = list.getBoundingClientRect();
-      const closed = [...list.querySelectorAll<HTMLElement>('[role="option"]:not([data-open])')].find((row) => {
+      const closed = [...list.querySelectorAll<HTMLElement>('.oh-row[data-listing]:not([data-open])')].find((row) => {
         const box = row.getBoundingClientRect();
         return box.top >= view.top && box.bottom <= view.bottom;
       });
-      closed?.focus({ preventScroll: true });
+      closed?.querySelector<HTMLElement>(".oh-row-open")!.focus({ preventScroll: true });
     });
     expect((await paint()).scrolled).toBe(true);
     await checkQuiet();
@@ -445,9 +447,9 @@ describe("phone notification choices and letter reading", () => {
     const page = await demo("#/screener", phone);
     try {
       if (phone) {
-        await page.getByRole("option", { name: /Lena Kaufmann/ }).getByText("Kleine Ergänzung").tap();
+        await page.getByRole("button", { name: /Lena Kaufmann/ }).locator("xpath=parent::*[@data-listing]").getByText("Kleine Ergänzung").tap();
       } else {
-        await page.getByRole("option", { name: /Lena Kaufmann/ }).getByText("Kleine Ergänzung").click();
+        await page.getByRole("button", { name: /Lena Kaufmann/ }).locator("xpath=parent::*[@data-listing]").getByText("Kleine Ergänzung").click();
       }
       const letters = page.getByRole("feed", { name: "Lena Kaufmann" });
       await letters.getByRole("heading", { name: "Kleine Ergänzung" }).waitFor();
@@ -465,8 +467,8 @@ describe("phone notification choices and letter reading", () => {
     try {
       const nav = page.getByRole("navigation", { name: "Places" });
       await nav.getByRole("button", { name: /^Screener/ }).tap();
-      const list = page.getByRole("listbox", { name: "Screener" });
-      await list.getByRole("option", { name: /Paperbird/ }).getByText(/Welcome to Paperbird/).tap();
+      const list = page.getByRole("list", { name: "Screener" });
+      await list.getByRole("button", { name: /Paperbird/ }).locator("xpath=parent::*[@data-listing]").getByText(/Welcome to Paperbird/).tap();
       const sender = page.getByRole("feed", { name: "Paperbird" });
       await sender.waitFor();
       await page.goBack();
@@ -486,7 +488,7 @@ describe("phone notification choices and letter reading", () => {
   it.each([true, false])("fits the sender name and a single address line in a phone reader (touch: %s)", async (touch) => {
     const page = await demo("#/ohbox", true, { face: "paper", colorScheme: "light" }, touch);
     try {
-      await page.getByRole("option", { name: /Giulia Ferrari.*Glaze order/ }).getByText(/Glaze order/).click();
+      await page.getByRole("button", { name: /Giulia Ferrari.*Glaze order/ }).locator("xpath=parent::*[@data-listing]").getByText(/Glaze order/).click();
       const name = page.getByRole("button", { name: /^Giulia Ferrari / }).getByText("Giulia Ferrari", { exact: true });
       await name.waitFor();
       const geometry = await name.evaluate((element) => {
@@ -523,7 +525,7 @@ it.each(["Later", "Parked"])("closes More on browser Back from %s", async (place
     await page.goForward();
     expect(page.url()).toBe(visited);
     await page.goBack();
-    await page.getByRole("listbox").getByRole("option").first().tap();
+    await page.getByRole("list").locator(".oh-row[data-listing]").first().tap();
   } finally {
     await page.context().close();
   }

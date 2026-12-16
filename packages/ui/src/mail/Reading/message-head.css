@@ -10,7 +10,8 @@
     --oh-messagehead-short: 2ch;
     --oh-messagehead-few: 4ch;
     --oh-messagehead-least: calc(var(--t-ui) * 2.5);
-    --oh-messagehead-reach: -7px -3px -18px;
+    --oh-messagehead-below: 18px;
+    --oh-messagehead-reach: -7px -3px calc(-1 * var(--oh-messagehead-below));
     --oh-messagehead-touch: 44px;
     --oh-messagehead-row-gap: 2px;
     --oh-messagehead-beside: 84px;
@@ -414,6 +415,20 @@
     inset: var(--oh-messagehead-reach);
   }
 
+  /* A folded name clips its ellipsis, so keep its touch area inside the clip and clear of the next name. */
+  :root[data-touch="1"] .oh-messagehead-to[data-folded] .oh-control.oh-messagehead-person {
+    /* All of the reach lies below the name: the header's tools sit right above it on a phone. */
+    --oh-messagehead-below: 22px;
+    --oh-messagehead-pull-below: calc(-1 * var(--oh-messagehead-below));
+
+    padding-block: 0 var(--oh-messagehead-below);
+    margin-block: 0 var(--oh-messagehead-pull-below);
+
+    &::after {
+      content: none;
+    }
+  }
+
   /* The last one's press area ends at the line's end: it reaches past its letters, never past the line's track. */
   :root[data-touch="1"] .oh-messagehead-to > :last-child::after {
     inset-inline-end: 0;
@@ -450,6 +465,11 @@
 
   :root[data-device="phone"] .oh-messagehead[data-noted] > .oh-messagehead-to {
     max-width: calc(100% - var(--oh-messagehead-beside-shield));
+  }
+
+  :root[data-device="phone"]
+    .oh-messagehead:not([data-preview], [data-stream-window] *):has(> .oh-messagehead-to[data-folded]) {
+    column-gap: var(--s2);
   }
 
   /* The stamp shares the name's row. The address can use the whole line beside the avatar below it. */
@@ -803,6 +823,21 @@
 
   [data-stream-phone-list] [data-stream-window]:not([data-receipts]) .oh-messagehead[data-noted] {
     grid-template-columns: var(--av) minmax(0, 1fr) auto;
+  }
+
+  /* Keep the recipient buttons’ extra reach in their own row above the date. */
+  :root[data-touch="1"]
+    [data-stream-phone-list]
+    [data-stream-window]:not([data-receipts])
+    .oh-messagehead:is([data-noted], :has(.oh-messagehead-person[data-own], > .oh-messagehead-delivery)) {
+    > .oh-messagehead-to {
+      padding-block-end: var(--oh-messagehead-below);
+    }
+
+    .oh-messagehead-stamp {
+      min-height: var(--oh-messagehead-touch);
+      --oh-messagehead-reach-stamp: 0 -4px;
+    }
   }
 
   /* A mailbox address needs the whole recipients line. The shield and date share the next line. */

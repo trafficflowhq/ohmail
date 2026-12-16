@@ -250,14 +250,13 @@ export function useLetterDraftOffer(): DraftOffer | null {
       : { control: null, notice: setup ?? null, tabs, drafting: false };
   }
   const fromText = !drafting && !waiting && !untouched;
-  const word = drafting
+  const label = drafting
     ? t("draft.running")
     : waiting
       ? t("draft.waiting")
       : untouched
         ? t("draft.again")
         : t("draft.fromText");
-  const label = fromText && !words ? t("draft.letterVerb") : word;
   const cost = priced && words ? t("draft.cost", { cost: control.cost }) : undefined;
   const press = (): void => {
     if (!words) {
@@ -279,7 +278,6 @@ export function useLetterDraftOffer(): DraftOffer | null {
     control: (
       <DraftControl
         label={label}
-        word={word}
         short={fromText ? t("draft.fromTextShort") : undefined}
         title={
           waiting || drafting

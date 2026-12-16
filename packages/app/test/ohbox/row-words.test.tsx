@@ -16,7 +16,7 @@ describe("what a row says", () => {
         msg({ id: "c1", threadId: "t", from: "Ada Lund", subject: "Kiln", date: at(10) }),
       ],
     });
-    const row = screen.getByRole("option", { name: "Bo Ek, Ada Lund: Kiln" });
+    const row = screen.getByRole("button", { name: "Bo Ek, Ada Lund: Kiln" }).parentElement!;
     expect(row.textContent).toContain("Bo, Ada");
     expect(row.textContent).not.toContain("@ex.example");
   });
@@ -116,14 +116,14 @@ describe("what a row says", () => {
 
   it("a letter alone on its row wears one circle, its sender's, and names no people", () => {
     ohbox({ newForYou: [msg({ id: "a", from: "Ada Lund", subject: "Kiln" })] });
-    const row = screen.getByRole("option", { name: "Ada Lund: Kiln" });
+    const row = screen.getByRole("button", { name: "Ada Lund: Kiln" }).parentElement!;
     expect(within(row).getByText("A")).toBeTruthy();
     expect(within(row).queryByRole("img"), "a lone letter is named as a conversation's people").toBeNull();
   });
 
   it("one voice is named whole, with its address", () => {
     ohbox({ newForYou: [msg({ id: "a", from: "Ada Lund", subject: "Kiln" })] });
-    const row = screen.getByRole("option", { name: "Ada Lund: Kiln" });
+    const row = screen.getByRole("button", { name: "Ada Lund: Kiln" }).parentElement!;
     expect(row.textContent).toContain("Ada Lund");
     expect(row.textContent).toContain("ada.lund@ex.example");
   });
@@ -138,11 +138,14 @@ describe("what a row says", () => {
     });
     /* A row's verbs stand beside its option, in its listbox: its Done is the one after it, before the next row. */
     const done = (name: RegExp) => {
-      const option = screen.getByRole("option", { name });
-      const box = option.closest<HTMLElement>("[role=listbox]")!;
+      const option = screen.getByRole("button", { name });
+      const box = option.closest<HTMLElement>("[role=list]")!;
       const after = (el: Element) =>
         (option.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-      const next = within(box).queryAllByRole("option").find(after);
+      const next = within(box)
+        .queryAllByRole("button")
+        .filter((button) => button.matches(".oh-row-open"))
+        .find(after);
       const before = (el: Element) =>
         !next || (el.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
       return (
@@ -160,7 +163,7 @@ describe("what a row says", () => {
 
   it("names the file a row carries after its state", () => {
     ohbox({ newForYou: [msg({ id: "a", subject: "Plans", file: true })] });
-    expect(screen.getByRole("option", { name: "a: Plans" }).getAttribute("aria-description")).toBe(
+    expect(screen.getByRole("button", { name: "a: Plans" }).getAttribute("aria-description")).toBe(
       "Unread · Has an attachment",
     );
   });

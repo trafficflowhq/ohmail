@@ -3,8 +3,8 @@
  * and whether its first run can open. One table, and no branch by a platform's name:
  *
  *   here           every verb the wires hand
- *   resyncAndOut   the re-sync, and the way out the shell hands (it changes mailboxes elsewhere)
- *   resyncOnly     the re-sync
+ *   resyncAndOut   the supplied filing actions, the re-sync, and the way out the shell hands (it changes mailboxes elsewhere)
+ *   resyncOnly     the supplied filing actions, the re-sync
  *   none           the pane is not listed
  *
  * A withheld verb is absent, never disabled. The capability is necessary and never sufficient: the server gates.
@@ -74,7 +74,7 @@ export const NO_VERBS: PaneVerbs = Object.freeze({
 export function verbsOf(f: VerbFacts): PaneVerbs {
   const { capability, wire, connect, stage } = f;
   if (capability === "none" || wire === NONE) return NO_VERBS;
-  const listed = { ...NO_VERBS, listed: true, resync: true };
+  const listed = { ...NO_VERBS, listed: true, resync: true, filings: wire.filings !== NONE };
   if (capability === "resyncOnly") return listed;
   if (capability === "resyncAndOut") return { ...listed, out: wire.out !== NONE };
   const connects = connect !== NONE;
@@ -92,6 +92,5 @@ export function verbsOf(f: VerbFacts): PaneVerbs {
     stop: wire.stopOrganizing !== NONE,
     dismissQuiet: wire.dismissForwardingNotice !== NONE,
     check: wire.selfCheck !== NONE,
-    filings: wire.filings !== NONE,
   };
 }

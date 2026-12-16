@@ -225,6 +225,7 @@ export function calendarEditDraftPrefix(scope: StorageScope): string {
 }
 
 /** Reader preferences under this prefix are stored per account on this device. */
+export const PREFERENCES_PREFIX = "ohmail.boot.pendingPreferences.";
 export const SUBJECT_DISPLAY_PREFIX = "ohmail.ui.reader.subject:";
 
 export function subjectDisplayKey(owner: StorageScope): string {

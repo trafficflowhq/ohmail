@@ -127,3 +127,10 @@ describe("when the account's sent mail was last complete", () => {
     expect(historyThroughOf([row({ createdAt: IMPORTED_AFTER })])).toBe(IMPORTED_AFTER);
   });
 });
+
+it("keeps Not now through an import in this tab", async () => {
+  const h = await load(AGAIN);
+  act(() => h.result.current.later());
+  h.rerender({ ...AGAIN, historyThrough: IMPORTED_LATER_STILL });
+  expect(h.result.current.owed).toBe(false);
+});

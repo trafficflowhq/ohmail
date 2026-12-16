@@ -1170,7 +1170,7 @@ describe("the open row's pressable time", () => {
           { entry: "mail", scheme, hover: q },
         );
       const onTime = await at(".oh-row-when");
-      const onAddress = await at(".oh-row-address");
+      const onAddress = await at(".oh-row-address-words");
       expect(onAddress.address).toBe(onAddress.ink);
       expect(onTime.time).toBe(onTime.ink);
     },
@@ -1850,7 +1850,7 @@ describe("a row's verbs, beside its option", () => {
       const r = document.querySelector(q)?.getBoundingClientRect();
       return r ? { left: r.left, right: r.right, middle: r.top + r.height / 2 } : null;
     };
-    const row = document.querySelector("[role='option']")!;
+    const row = document.querySelector(".oh-row[data-listing]")!;
     const quick = document.querySelector(".oh-row-quick");
     const fade = quick?.querySelector(".oh-row-quick-fade");
     return {
@@ -1907,7 +1907,7 @@ describe("a row's verbs, beside its option", () => {
         const verb = document.querySelector(".oh-row-quick > button")!.getBoundingClientRect();
         const at = (x: number, y: number) => {
           const el = document.elementFromPoint(x, y);
-          return el?.closest("[role='option']") ? "row" : el?.closest("button") ? "verb" : "neither";
+          return el?.closest(".oh-row[data-listing]") ? "row" : el?.closest("button") ? "verb" : "neither";
         };
         const y = fade.top + fade.height / 2;
         return {
@@ -2709,7 +2709,16 @@ describe("a tag's line", () => {
               ],
               pulled: rest!.left - box(colour).left,
               s2: probe("var(--s2)"),
-              together: word("Delete").left - word("Rename").right,
+              buttonGap: word("Delete").left - word("Rename").right,
+              labelGap: (() => {
+                const labels = [...document.querySelectorAll(".oh-tagline-acts button")].map((button) => {
+                  const range = document.createRange();
+                  range.selectNodeContents(button);
+                  return range.getBoundingClientRect();
+                });
+                return labels[1]!.left - labels[0]!.right;
+              })(),
+              quietPad: probe("var(--cap-q)"),
               edge: rest!.right - word("Delete").right,
               beside: touch
                 ? [word("Rename").top >= box(colour).bottom - 0.5, count.left - rest!.left]
@@ -2761,7 +2770,8 @@ describe("a tag's line", () => {
         expect(seen.middle[2], at).toBeCloseTo(12 * zoom, 0);
         expect(seen.pulled, at).toBeCloseTo(seen.s2, 0);
         /* The two words stand a step closer than separate buttons, with the last aligned to the line's edge. */
-        expect(seen.together, at).toBeCloseTo(-seen.s2, 0);
+        expect(seen.buttonGap, at).toBe(0);
+        expect(seen.labelGap, at).toBeCloseTo(2 * seen.quietPad - seen.s2, 0);
         expect(seen.edge, at).toBeCloseTo(0, 0);
         /* On a desktop the count and the words beside the name; under a finger under it, the count set in by the colour. */
         if (device === "desktop") expect(seen.beside, at).toEqual([true, true]);
@@ -3952,7 +3962,7 @@ describe("words that are pressed, under a finger at Text size 1.5", () => {
           range.selectNodeContents(chip.firstChild!);
           const words = [...range.getClientRects()].filter((r) => r.width > 0);
           const slot = document.querySelector(".oh-row-slot")!.getBoundingClientRect();
-          const list = document.querySelector("[role='listbox']")!;
+          const list = document.querySelector("[role='list']")!;
           return {
             wordsInside: words.every((r) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5),
             oneLine: new Set(words.map((r) => Math.round(r.top))).size === 1,

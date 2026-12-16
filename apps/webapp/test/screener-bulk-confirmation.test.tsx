@@ -212,7 +212,7 @@ it("warns about irreversible requests inside the Mark all spam confirmation", as
 it("sends from the single-sender confirmation for the displayed IDs only", async () => {
   const from = "news" + "@" + "sender.example";
   const { arrive } = await mount([msg("shown", from, 9)]);
-  await click(within(host!).getByRole("option"));
+  await click(within(host!).getByRole("listitem").querySelector<HTMLElement>(".oh-row")!);
   await press("x");
   const ask = () => within(document.body).getByRole("dialog", { name: "Spam and unsubscribe if offered" });
   expect(ask().textContent).toContain("one-click");

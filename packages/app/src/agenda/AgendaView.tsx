@@ -5,6 +5,7 @@
  * of, and asks for more at its foot as it is scrolled: the body works out the occurrences of exactly those days.
  * Where the list reaches past what this device holds, it says so.
  */
+import { usePendingEvents } from "../calendar/CalendarFirstStep.js";
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject, type UIEvent } from "react";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
 import { Button, RefusalLine } from "@ohmail/ui/base";
@@ -76,6 +77,7 @@ export function AgendaView({
   onRow,
   keysHere,
 }: AgendaViewProps) {
+  const pending = usePendingEvents();
   const t = useText("agenda");
   const locale = useLocale();
   const first = from ?? input.anchor;
@@ -119,7 +121,7 @@ export function AgendaView({
       {keysHere ? <AgendaTop scroller={scroller} /> : null}
       <HeldNotice edge={edge} first={first} today={input.today} className="cal-ag-note" />
       {unplaced > 0 ? <RefusalLine>{t("unplaced", { count: unplaced })}</RefusalLine> : null}
-      {agendaGroups({ groups, input, acts, onRow, openRow, t, locale })}
+      {agendaGroups({ pending, groups, input, acts, onRow, openRow, t, locale })}
     </>
   );
   if (onClose)
@@ -169,6 +171,7 @@ export function AgendaView({
 }
 
 function agendaGroups({
+  pending,
   groups,
   input,
   acts,
@@ -177,6 +180,7 @@ function agendaGroups({
   t,
   locale,
 }: Pick<AgendaViewProps, "input" | "acts" | "onRow"> & {
+  pending: string | null;
   groups: ReturnType<typeof agendaDays<ViewEvent>>["days"];
   openRow: RefObject<HTMLDivElement | null>;
   t: ReturnType<typeof useText>;
@@ -213,7 +217,7 @@ function agendaGroups({
             ))}
           </div>
         ) : (
-          <p className="cal-ag-none">{g.today ? t("nothingToday") : t("nothing")}</p>
+          <p className="cal-ag-none">{pending ?? (g.today ? t("nothingToday") : t("nothing"))}</p>
         )}
         {g.today && <AnswerLaterGroup zone={input.zone} />}
       </section>

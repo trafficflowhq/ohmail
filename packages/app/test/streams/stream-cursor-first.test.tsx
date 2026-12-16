@@ -83,7 +83,7 @@ describe("the cursor first in a stream", () => {
     const letters = ["a", "b", "c", "d"].map((id, i) => makeLetter(id, 10 + i));
     const { page, address } = mountStreamFrame({ at: `#/${place}`, letters });
     const list = page.container.querySelector<HTMLDivElement>(".pl-scroll")!;
-    const rows = [...list.querySelectorAll<HTMLElement>("[role=option][data-id]")];
+    const rows = [...list.querySelectorAll<HTMLElement>(".oh-row[data-listing][data-id]")];
     expect(rows).toHaveLength(4);
     Object.defineProperty(list, "clientHeight", { value: 80 });
     list.getBoundingClientRect = () => new DOMRect(0, 0, 200, 80);
@@ -94,7 +94,7 @@ describe("the cursor first in a stream", () => {
     act(paint);
     const first = address.read();
     expect(first).toContain(`/m/${rows[0]!.dataset.id}`);
-    rows[0]!.focus();
+    rows[0]!.querySelector<HTMLElement>(".oh-row-open")!.focus();
     const scrolls: number[] = [];
     const focused: (Element | null)[] = [];
     for (const [i, row] of rows.entries()) {
@@ -102,7 +102,7 @@ describe("the cursor first in a stream", () => {
       fireEvent.keyDown(document.activeElement!, { key: "ArrowDown", repeat: true });
       expect(row.hasAttribute("data-open")).toBe(true);
       scrolls.push(list.scrollTop);
-      focused.push(document.activeElement);
+      focused.push(document.activeElement?.parentElement ?? null);
       expect(address.read()).toBe(first);
     }
     expect(scrolls, "each highlighted row stays in view").toEqual([0, 40, 80]);

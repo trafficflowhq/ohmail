@@ -61,7 +61,7 @@ it.each(places)("%s discards earlier openings and resets the shared action targe
   go(name);
   expect(within(reading(name)).queryByRole("button", { name: "Collapse" })).toBeNull();
   expect(screen.getAllByRole("toolbar", { name: "Actions" })).toHaveLength(1);
-  expect(screen.getByRole("option", { name: new RegExp(`${subject} 20`), selected: true })).toBeTruthy();
+  expect(screen.getByRole("button", { name: new RegExp(`${subject} 20`), current: true }).parentElement!).toBeTruthy();
   go(other);
   expect(mail.mutations).toEqual(writes);
 });
@@ -219,19 +219,19 @@ it.each(places)("%s starts keyboard steps from the new top and then honors a lin
     };
     track(reading(name));
     for (let i = 0; i < 3; i++) press();
-    expect(screen.getByRole("option", { name: new RegExp(`${subject} 17`), selected: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: new RegExp(`${subject} 17`), current: true }).parentElement!).toBeTruthy();
     go(other);
     act(() => mail.add(letter("just-in", 21, { subject: "New while away" })));
     go(name);
     track(reading(name));
-    expect(screen.getByRole("option", { name: /New while away/, selected: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /New while away/, current: true }).parentElement!).toBeTruthy();
     press();
-    expect(screen.getByRole("option", { name: new RegExp(`${subject} 20`), selected: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: new RegExp(`${subject} 20`), current: true }).parentElement!).toBeTruthy();
     go(other);
     act(() => address.visit(`#/${route}/m/${route}-6`));
     track(reading(name));
     frame();
-    expect(screen.getByRole("option", { name: new RegExp(`${subject} 14`), selected: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: new RegExp(`${subject} 14`), current: true }).parentElement!).toBeTruthy();
   });
 
 for (const [name, route, letter, other, subject] of places) {

@@ -190,7 +190,7 @@ it("browser Back closes the preview after walking several results", () => inBrow
   await expect.poll(() => hash(page)).toMatch(/^#\/search(?:\?|$)/);
   expect(await field(page).inputValue()).toBe("glaze");
   await page.locator('[data-hit="sample-3"][aria-posinset]').waitFor();
-  await expect.poll(() => row(page, 3).evaluate((el) => el === document.activeElement)).toBe(true);
+  await expect.poll(() => row(page, 3).locator(".oh-row-open").evaluate((el) => el === document.activeElement)).toBe(true);
 }));
 
 it("Escape closes the reader and returns focus to the hit", () => inBrowser(async (page) => {
@@ -201,7 +201,7 @@ it("Escape closes the reader and returns focus to the hit", () => inBrowser(asyn
   await expect.poll(() => hash(page)).toMatch(/^#\/search(?:\?|$)/);
   expect(await field(page).inputValue()).toBe("glaze");
   await page.locator('[data-hit="sample-2"][aria-posinset]').waitFor();
-  await expect.poll(() => row(page, 2).evaluate((el) => el === document.activeElement)).toBe(true);
+  await expect.poll(() => row(page, 2).locator(".oh-row-open").evaluate((el) => el === document.activeElement)).toBe(true);
 }));
 
 it("Escape unwinds a pushed preview and the next Back leaves Search", () => inBrowser(async (page) => {
@@ -406,7 +406,7 @@ it("Back on a phone returns to the query and focuses the opened result", () => i
   await expect.poll(() => hash(page)).toMatch(/^#\/search(?:\?|$)/);
   expect(await field(page).inputValue()).toBe("glaze");
   await page.locator('[data-hit="sample-2"][aria-posinset]').waitFor();
-  await expect.poll(() => row(page, 2).evaluate((el) => el === document.activeElement)).toBe(true);
+  await expect.poll(() => row(page, 2).locator(".oh-row-open").evaluate((el) => el === document.activeElement)).toBe(true);
 }, "#/search", 390));
 
 it.each([1440, 390])("opens older Receipts in Search at %i px", (width) => inBrowser(async (page) => {
@@ -434,6 +434,32 @@ it("keeps the exact older Receipts cutoff on a host with basic Search", () => in
   await row(page, 6).waitFor();
   for (const id of [1, 3, 4, 5]) expect(await row(page, id).count()).toBe(0);
 }, "?older=words#/receipts"));
+
+for (const width of [1440, 390]) {
+  it.each(["Since", "Until"])(`Enter in %s keeps the same range as Apply at ${width} pixels`, (fieldName) =>
+    inBrowser(async (page) => {
+      await search(page);
+      const fillRange = async () => {
+        await page.getByRole("button", { name: "Date", exact: true }).click();
+        await page.getByLabel("Since", { exact: true }).fill("2026-11-19");
+        await page.getByLabel("Until", { exact: true }).fill("2026-11-21");
+      };
+      await fillRange();
+      await page.getByRole("menuitem", { name: "Apply" }).click();
+      const range = page.getByRole("button", { name: "19 Nov – 21 Nov", pressed: true });
+      await range.click();
+      await fillRange();
+      const input = page.getByLabel(fieldName, { exact: true });
+      const keydown = await input.evaluateHandle((el) => {
+        const events: Event[] = [];
+        el.addEventListener("keydown", (event) => events.push(event), { once: true });
+        return events;
+      });
+      await input.press("Enter");
+      expect(await range.isVisible()).toBe(true);
+      expect(await keydown.evaluate(([event]) => event?.defaultPrevented)).toBe(true);
+    }, "?date=1#/search", width));
+}
 
 it("closes the open letter when the date range excludes it", () => inBrowser(async (page) => {
   await search(page);

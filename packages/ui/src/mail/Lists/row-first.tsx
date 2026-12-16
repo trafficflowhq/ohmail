@@ -24,7 +24,11 @@ function fitFirstLine(line: HTMLElement) {
   if (!clipped()) return;
 
   if (words > room) line.dataset.foldAddress = "";
-  if (clipped()) line.dataset.foldTag = "";
+  if (clipped()) {
+    line.dataset.foldTag = "";
+    // Once the tag has left, its room belongs to the address again.
+    delete line.dataset.foldAddress;
+  }
 }
 
 function useFirstLineFit(enabled: boolean) {
@@ -103,7 +107,7 @@ function rowName(
 
 /** Line one: who, the address, and at its end the marks and the time. */
 export function RowFirst(
-  props: RowProps & { contact?: (event: MouseEvent<HTMLElement>) => void; twin?: boolean },
+  props: RowProps & { contact?: (event: MouseEvent<HTMLElement>) => void; twin?: boolean; lineId?: string },
 ) {
   const { who, address, contact, onWhen, keepAddressDomain } = props;
   const href = props.twin ? undefined : props.contactHref;
@@ -193,7 +197,9 @@ export function RowFirst(
       )}
       <FirstLineMarks {...props} />
       {props.amount ? <RowAmount figure={props.amount} said={props.amountSaid} /> : expanded ? null : time}
-      {props.senderLayout && props.place ? <RowPlaceFace place={props.place} room={!props.twin} /> : null}
+      {props.senderLayout && props.place?.byName ? (
+        <RowPlaceFace place={props.place} room={!props.twin} />
+      ) : null}
     </>
   );
   return (
@@ -201,6 +207,7 @@ export function RowFirst(
       {expanded ? time : null}
       <span
         ref={line}
+        id={props.lineId}
         className="oh-row-first"
         aria-hidden={props.twin && !props.senderLayout ? true : undefined}
       >

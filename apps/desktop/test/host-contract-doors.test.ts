@@ -31,6 +31,7 @@ const has: DesktopSupplies = {
   reads: { mailboxes: named("mailboxes"), copyAge: named("copyAge"), access: named("access") },
   wires: {
     ...(Object.fromEntries(WIRES.map((wire) => [wire, named(wire)])) as Omit<DesktopSupplies["wires"], "consent">),
+    seedReview: named("review"),
     consent: { account: named("consent of the account"), standalone: named("consent of an install on its own") },
   },
   features: Object.fromEntries(FEATURE_NAMES.map((feature) => [feature, named(feature)])) as DesktopSupplies["features"],
@@ -186,6 +187,9 @@ describe("the desktop signed in to the managed service", () => {
       ...identity,
       status: { ...managed.status, accountId: "local-copy", mailboxId: managed.scope! },
     };
+    expect(desktopHost(engine, signedIn, has).wires.seedReview).toBe(has.wires.seedReview);
+    expect(desktopHost(engine, { ...signedIn, sessionRefused: true }, has).wires.seedReview).toBe(NONE);
+    expect(desktopHost(engine, { ...signedIn, scope: "previous-mailbox" }, has).wires.seedReview).toBe(NONE);
     expect(desktopHost(engine, signedIn, has).session).toMatchObject({
       ...identity,
       mirrorAccount: "local-copy",

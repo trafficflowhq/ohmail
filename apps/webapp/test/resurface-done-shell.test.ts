@@ -147,14 +147,14 @@ const doneBeside = (rowEl: Element | null | undefined): HTMLButtonElement | null
   const slot = rowEl?.parentElement;
   if (!slot) return null;
   return slot.querySelector<HTMLButtonElement>(".rsf-done") ??
-    (slot.getAttribute("role") !== "listbox"
+    (slot.getAttribute("role") !== "list"
       ? [...slot.querySelectorAll<HTMLButtonElement>("button")].find((b) => (b.textContent ?? "").trim() === "Done") ?? null
       : null);
 };
 /** The Done the row of a letter still offers beside it, wherever the row stands (the new list's other rows offer
  *  their own quick Done, so the spent pin's row is read by its letter). */
 const doneBesideRowOf = (id: string): HTMLButtonElement | null =>
-  doneBeside(host!.querySelector(`:is(.row, [role=option])[data-id="${id}"]`));
+  doneBeside(host!.querySelector(`:is(.row, .oh-row[data-listing])[data-id="${id}"]`));
 
 /** What the toasts say, and the one that says `needle` — the report region, never the page. */
 const toastTexts = (): string[] =>
@@ -164,9 +164,9 @@ const toastSaying = (needle: string): HTMLElement | null =>
 
 /** The ids rendered in a labelled listbox, top to bottom. */
 function idsInGroup(label: string): string[] {
-  const box = host!.querySelector(`[role="listbox"][aria-label="${label}"]`);
+  const box = host!.querySelector(`[role=list][aria-label="${label}"]`);
   if (!box) return [];
-  return [...box.querySelectorAll(":is(.row, [role=option])[data-id]")].map((r) => (r as HTMLElement).dataset.id!);
+  return [...box.querySelectorAll(":is(.row, .oh-row[data-listing])[data-id]")].map((r) => (r as HTMLElement).dataset.id!);
 }
 
 /**
@@ -176,7 +176,7 @@ function idsInGroup(label: string): string[] {
 async function cursorOnOlderEarlierRow(): Promise<string[]> {
   const before = idsInGroup("Earlier");
   expect(before.length, "the demo's Earlier needs two rows").toBeGreaterThan(1);
-  await click(host!.querySelector(`[role="listbox"][aria-label="Earlier"] :is(.row, [role=option])[data-id="${before[1]}"]`));
+  await click(host!.querySelector(`[role=list][aria-label="Earlier"] :is(.row, .oh-row[data-listing])[data-id="${before[1]}"]`));
   expect(cursorRow(host!)?.dataset.id).toBe(before[1]);
   return before;
 }
@@ -298,7 +298,7 @@ describe("Done on the Resurfaced ROW — the batched release, at the adapter", (
     const id = await pinSelected();
 
     sent = [];
-    const rowEl = host!.querySelector<HTMLElement>(`[role="listbox"][aria-label="Resurfaced"] :is(.row, [role=option])[data-id="${id}"]`);
+    const rowEl = host!.querySelector<HTMLElement>(`[role=list][aria-label="Resurfaced"] :is(.row, .oh-row[data-listing])[data-id="${id}"]`);
     expect(rowEl, "the pinned row is not under Resurfaced").toBeTruthy();
     await click(doneBeside(rowEl));
 
@@ -317,7 +317,7 @@ describe("Done on the Resurfaced ROW — the batched release, at the adapter", (
     await mountShell();
     const before = await cursorOnOlderEarlierRow();
     const id = await pinSelected();
-    const rowEl = host!.querySelector<HTMLElement>(`[role="listbox"][aria-label="Resurfaced"] :is(.row, [role=option])[data-id="${id}"]`);
+    const rowEl = host!.querySelector<HTMLElement>(`[role=list][aria-label="Resurfaced"] :is(.row, .oh-row[data-listing])[data-id="${id}"]`);
     await click(doneBeside(rowEl));
 
     await act(async () => { vi.advanceTimersByTime(400); });
@@ -347,7 +347,7 @@ describe("Done on a SCHEDULED row — the same release, plus the cancelled booki
     });
 
     const bookedRow = () => host!.querySelector<HTMLElement>(
-      `[role="listbox"][aria-label="Resurface"] [role="option"][data-id="${id}"]`,
+      `[role=list][aria-label="Resurface"] .oh-row[data-id="${id}"]`,
     );
     expect(bookedRow(), "the booked message is not in the Resurface pile").toBeTruthy();
     const done = doneBeside(bookedRow());
@@ -378,7 +378,7 @@ describe("a focused Done the press takes away gives the keyboard to the list (th
   it("the keyboard lands on the row that stood after the pinned row", async () => {
     await mountShell();
     const id = await pinSelected();
-    const rowEl = host!.querySelector<HTMLElement>(`[role="listbox"][aria-label="Resurfaced"] :is(.row, [role=option])[data-id="${id}"]`);
+    const rowEl = host!.querySelector<HTMLElement>(`[role=list][aria-label="Resurfaced"] :is(.row, .oh-row[data-listing])[data-id="${id}"]`);
     const done = doneBeside(rowEl);
     expect(done, "the premise: the pinned row offers Done").toBeTruthy();
     const rows = ohboxRows(host!);
@@ -391,6 +391,6 @@ describe("a focused Done the press takes away gives the keyboard to the list (th
     expect(done!.isConnected, "the premise: the press took Done away").toBe(false);
     const at = document.activeElement as HTMLElement | null;
     const where = at === null || at === document.body ? "the page" : at.outerHTML.slice(0, 120);
-    expect(at?.closest(":is(.row, [role=option])")?.getAttribute("data-id"), `after Done the keyboard is on ${where}`).toBe(after);
+    expect(at?.closest(":is(.row, .oh-row[data-listing])")?.getAttribute("data-id"), `after Done the keyboard is on ${where}`).toBe(after);
   });
 });

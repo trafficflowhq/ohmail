@@ -3,6 +3,7 @@ import { ownerCookieValue } from "./cookies.js";
 import type { ApiDeps } from "./deps.js";
 import { draftStream } from "./draft-stream.js";
 import { errorResponse } from "./responses.js";
+import { readBodyWithin } from "./body-ceiling.js";
 import { firstMisshapenQuery } from "./query-bounds.js";
 import { matchRoute, type Handler, type Route, type RouteParams } from "./router.js";
 import {
@@ -196,6 +197,8 @@ function nameTheAccount(res: Response, deps: ApiDeps, route: Route | null): Resp
     : deps.session?.accountId);
   const account = ownerCookieValue(subject);
   if (!account) return res;
+  // History navigation can otherwise replay a previous account after a session switch.
+  if (!res.headers.has("Cache-Control")) res = withHeader(res, "Cache-Control", "private, no-store");
   /* Through {@link withHeader}, for its reason: this was the site that emptied every
      session-authenticated response on the phone's own door. */
   return withHeader(res, ACCOUNT_HEADER, account);
@@ -238,6 +241,22 @@ async function dispatch(
       route: null,
     };
   }
+  const bodyRead = req.method === "POST" && m.route.method === "GET" && m.route.options?.queryBody;
+  if (bodyRead) {
+    // Only the in-process request has a query. Keep the actual method for origin and CSRF checks.
+    try {
+      if (url.search || req.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
+        throw new Error();
+      }
+      const bytes = await readBodyWithin(req, 64 * 1024);
+      const { query } = JSON.parse(new TextDecoder().decode(bytes));
+      if (typeof query !== "string" || /[#\r\n]/.test(query)) throw new Error();
+      url.search = query;
+      req = new Request(url, { method: req.method, headers: req.headers, signal: req.signal });
+    } catch {
+      return { res: errorResponse("validation_failed", 400, "expected a JSON query"), route: m.route };
+    }
+  }
   const badParam = firstMisshapenParam(m.route, m.params);
   if (badParam) {
     return {
@@ -257,7 +276,8 @@ async function dispatch(
       route: m.route,
     };
   }
-  const composed = pipelineFor(m.route)
+  const pipeline = pipelineFor(m.route);
+  const composed = (bodyRead && !pipeline.includes(withCsrf) ? [...pipeline, withCsrf] : pipeline)
     .reduceRight<Handler>((next, mw) => mw(next, m.route), m.route.handler);
   const run = () => composed(req, deps, m.params);
   const streamDraft = (m.route.pattern === "/messages/:id/draft" || m.route.pattern === "/drafts/from-text") &&

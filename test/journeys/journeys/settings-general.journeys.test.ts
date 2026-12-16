@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 import { paneGuards, paneJourneys, openPane } from "../bench/panes.js";
-import { EVERY_WEB, WEB, journey, journeysOf, signedIn, type Guard } from "../bench/web.js";
+import { EVERY_WEB, WEB, sharedPreferences, journey, journeysOf, signedIn, type Guard } from "../bench/web.js";
 
 const PANE = paneGuards("settings-general");
 export const GUARDS: Guard[] = [
@@ -8,6 +8,8 @@ export const GUARDS: Guard[] = [
   { title: "Choosing the dark theme leaves Dark as the pressed choice", rows: [], surfaces: EVERY_WEB, needs: [] },
   { title: "The language row offers both languages, and one is the pressed one", rows: [], surfaces: EVERY_WEB, needs: [] },
   { title: "A reader can change the theme from the rail and return to the saved choice", rows: [], surfaces: WEB, needs: [] },
+  { title: "Two browsers share tags, conversation order and folders after reconnecting", rows: [], surfaces: ["W-s"], needs: [],
+    tolerates: [/^console: Failed to load resource: net::ERR_INTERNET_DISCONNECTED$/] },
 ];
 
 journeysOf("settings-general", () => {
@@ -41,3 +43,10 @@ journeysOf("settings-general", () => {
     expect((await person.spoken("theme-dark")).pressed).toBe("true");
   });
 });
+journeysOf(
+  "settings-general",
+  () => {
+    journey(GUARDS[PANE.length + 3]!, sharedPreferences);
+  },
+  { calendar: true },
+);

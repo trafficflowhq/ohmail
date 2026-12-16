@@ -33,10 +33,10 @@ function sized(w: number, hgt: number): void {
 /** The open letter's region and its scroller, as a person meets them. */
 const letter = (): HTMLElement | null => document.querySelector<HTMLElement>('[role="region"][aria-label="Open message"]');
 const scroller = (): HTMLElement | null => letter()?.querySelector<HTMLElement>("[data-reading-scroll]") ?? null;
-const list = (): HTMLElement | null => document.querySelector<HTMLElement>('[role="listbox"]');
+const list = (): HTMLElement | null => document.querySelector<HTMLElement>('[role=list]');
 const marked = (): string =>
-  [...(list()?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])]
-    .map((r) => `${r.getAttribute("aria-selected")}|${r.hasAttribute("data-open")}|${r.hasAttribute("data-cursor")}`)
+  [...(list()?.querySelectorAll<HTMLElement>('.oh-row[data-listing]') ?? [])]
+    .map((r) => `${r.querySelector(".oh-row-open")?.getAttribute("aria-current")}|${r.hasAttribute("data-open")}|${r.hasAttribute("data-cursor")}`)
     .join(",");
 const down = async (from: Element): Promise<void> => {
   await act(async () => {
@@ -136,8 +136,8 @@ it.each([
   expect(saves()[1]).not.toMatchObject({ draftId: null });
 
   await navigate("#/drafts");
-  const list = within(await within(shell.el).findByRole("listbox", { name: "Drafts" }));
-  await press(list.getByRole("option", { name: new RegExp(subject) }), "the saved draft");
+  const list = within(await within(shell.el).findByRole("list", { name: "Drafts" }));
+  await press(list.getByRole("button", { name: new RegExp(subject) }).parentElement!, "the saved draft");
   await waitFor(() => letterText(shell.el)?.textContent === body, "all the saved words");
 }, 15_000);
 
@@ -171,9 +171,9 @@ it.each([
     expect.objectContaining({ draftId: null, body: "First words." }),
     expect.objectContaining({ draftId: expect.any(String), body }),
   ]);
-  const list = within(await within(shell.el).findByRole("listbox", { name: "Drafts" }));
-  expect(list.getAllByRole("option")).toHaveLength(1);
-  await press(list.getByRole("option", { name: new RegExp(subject) }), "the saved draft");
+  const list = within(await within(shell.el).findByRole("list", { name: "Drafts" }));
+  expect(list.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(1);
+  await press(list.getByRole("button", { name: new RegExp(subject) }).parentElement!, "the saved draft");
   await waitFor(() => letterText(shell.el)?.textContent === body, "all the saved words");
 }, 15_000);
 
@@ -192,9 +192,9 @@ it("leaving Write while the first save is queued keeps later edits on the same d
   shell.offline.on = false;
   await act(async () => { await shell.engine.flushPending(); });
   await waitFor(() => shell.sent.some((save) => save.kind === "draft_save" && save.body === body), "the later edits to save");
-  const list = within(await within(shell.el).findByRole("listbox", { name: "Drafts" }));
-  expect(list.getAllByRole("option")).toHaveLength(1);
-  await press(list.getByRole("option", { name: new RegExp(subject) }), "the saved draft");
+  const list = within(await within(shell.el).findByRole("list", { name: "Drafts" }));
+  expect(list.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(1);
+  await press(list.getByRole("button", { name: new RegExp(subject) }).parentElement!, "the saved draft");
   await waitFor(() => letterText(shell.el)?.textContent === body, "all the saved words");
 }, 15_000);
 
@@ -203,8 +203,8 @@ it("the narrow reader's Back returns to Drafts and keeps the saved reply", async
   const text = "Thursday works, I will bring the samples.";
   const shell = await mountShell("#/drafts", [message(parent)], [replyDraft("saved-reply", parent, text)]);
   const open = async () => {
-    const list = within(await within(shell.el).findByRole("listbox", { name: "Drafts" }));
-    await press(list.getByRole("option"), "the saved reply");
+    const list = within(await within(shell.el).findByRole("list", { name: "Drafts" }));
+    await press(list.getByRole("listitem").querySelector<HTMLElement>(".oh-row")!, "the saved reply");
     await waitFor(() => replySurface(shell.el) !== null, "the opened reply");
   };
   await open();

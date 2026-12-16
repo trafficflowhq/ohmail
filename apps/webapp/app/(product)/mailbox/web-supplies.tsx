@@ -15,7 +15,7 @@ import { calendarSetupPortOf } from "@ohmail/app-logic/calendar/setup";
 import { startCalendarOAuth } from "./calendar-oauth";
 import { readMicrosoftApproval } from "./microsoft-door";
 import { calendarPortOf, type CalendarPort } from "@ohmail/app-logic/calendar";
-import { useFrame, type FrameNotice } from "@ohmail/app/frame";
+import { routeOf, useFrame, type FrameNotice } from "@ohmail/app/frame";
 import { useText } from "@ohmail/app/text";
 import type { FirstRunHost } from "@ohmail/app-logic/doors/first-run-host";
 import { liveBodyLoaded, liveBodyPath, liveBodyRefused, type LiveBodyWire } from "@ohmail/app-logic/reading/live-body";
@@ -202,7 +202,12 @@ export function useWebHost(
       : null,
     [scope, confirmed],
   );
-  useEffect(() => awayFeed?.start(), [awayFeed]);
+  // The Away pane reads the saved row itself, even when it mounts after the feed is ready.
+  useEffect(() => {
+    if (!awayFeed) return;
+    const route = routeOf(frame.address.read());
+    if (route.place !== "settings" || route.sub !== "away") awayFeed.start();
+  }, [awayFeed, frame.address]);
   const features = useMemo((): WebSupplies["features"] => ({
     ...cards,
     mailboxes: {

@@ -1,4 +1,12 @@
-import { useId, useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  type CSSProperties,
+  type MouseEvent,
+  type Ref,
+  type ReactNode,
+} from "react";
 import { KeyHint } from "../../base/index.js";
 import { tagDot } from "../../base/Primitives/hue.js";
 import { isContextMenuKey } from "../../base/Overlays/menu-place.js";
@@ -50,6 +58,8 @@ export interface RailEntryProps {
   current?: boolean;
   /** A line that shuts and opens what is under it: whether that is open. A `fold` always has it; a `sub` may. */
   expanded?: boolean;
+  /** A tool that opens a card retains its own sign. */
+  popup?: { trigger: Ref<HTMLButtonElement>; open: boolean };
   /**
    * What a line that folds says while it is open and nothing is under it ("No tags yet."): a quiet line under
    * the entry that is read, never pressed, and no stop for the keys.
@@ -87,9 +97,7 @@ export interface RailEntryProps {
 }
 
 /** One place: its sign, its name, its count. */
-export function RailEntry(props: RailEntryProps) {
-  const { kind, children, icon, sign, hue, count, keyHint, digit, current, expanded, depth, onPress } = props;
-  const descriptionId = useId();
+function useCountTick(count: string | undefined) {
   const counted = useRef<HTMLSpanElement>(null);
   const before = useRef(count);
   /* A count that changed ticks once. */
@@ -104,6 +112,13 @@ export function RailEntry(props: RailEntryProps) {
     }
     before.current = count;
   }, [count]);
+  return counted;
+}
+
+export function RailEntry(props: RailEntryProps) {
+  const { kind, children, icon, sign, hue, count, keyHint, digit, current, expanded, depth, onPress } = props;
+  const descriptionId = useId();
+  const counted = useCountTick(count);
   const style = {
     ...(hue === undefined ? {} : { "--oh-railentry-dot": tagDot(hue) }),
     ...(depth ? { "--oh-railentry-depth": depth } : {}),
@@ -132,7 +147,9 @@ export function RailEntry(props: RailEntryProps) {
       aria-current={current ? "page" : undefined}
       data-current-mark={props.currentMark ? "" : undefined}
       aria-describedby={props.status?.description ? descriptionId : undefined}
-      aria-expanded={folds ? Boolean(expanded) : undefined}
+      ref={props.popup?.trigger}
+      aria-haspopup={props.popup ? "dialog" : undefined}
+      aria-expanded={props.popup?.open ?? (folds ? Boolean(expanded) : undefined)}
       aria-busy={props.busy ? true : undefined}
       data-pull-active={icon === "pull" && (props.busy || props.syncing) ? "" : undefined}
       aria-label={props.label}

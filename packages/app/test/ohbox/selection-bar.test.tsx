@@ -9,7 +9,7 @@ afterEach(cleanup);
 
 const three = () =>
   ["a", "b", "c", "d"].map((id, i) => msg({ id, subject: id.toUpperCase(), date: at(10 - i) }));
-const pick = (name: string) => fireEvent.click(screen.getByRole("option", { name }), { metaKey: true });
+const pick = (name: string) => fireEvent.click(screen.getByRole("button", { name }), { metaKey: true });
 
 describe("the selection's bar", () => {
   it("says how many are picked, and its count lets them go", () => {
@@ -22,7 +22,7 @@ describe("the selection's bar", () => {
     const count = within(bar).getByRole("button", { name: "3 selected — clear the selection" });
     fireEvent.click(count);
     expect(screen.queryByRole("toolbar")).toBeNull();
-    expect(screen.getByRole("option", { name: "a: A" }).getAttribute("aria-selected")).toBe("false");
+    expect(screen.getByRole("button", { name: "a: A" }).getAttribute("aria-current")).toBe("false");
   });
 
   it("Delete asks first, and only the answer deletes", () => {

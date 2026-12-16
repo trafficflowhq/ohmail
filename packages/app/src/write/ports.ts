@@ -42,7 +42,7 @@ export interface EditorHandle {
    * The keys to the text. It never scrolls what the editor stands in (the reading column counts a scroll under a
    * resting pointer as the person's reading), and every call says so.
    */
-  focus(how: { readonly preventScroll: true }): void;
+  focus(how: { readonly preventScroll: true; readonly atEnd?: boolean }): void;
 }
 
 export interface EditorProps {

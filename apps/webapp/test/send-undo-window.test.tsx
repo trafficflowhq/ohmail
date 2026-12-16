@@ -93,17 +93,19 @@ interface Api {
 async function world(clock?: { now: number }, held?: Map<string, () => void>, disk?: MemoryMirrorStore) {
   const store = disk ?? new MemoryMirrorStore();
   if (disk === undefined) await store.load();
-  if (disk === undefined) await store.applyChanges(
-    ["m-1", "m-2"].map((id, at) => ({
-      type: "message",
-      op: "create",
-      id,
-      seq: at + 1,
-      updatedAt: NOW.toISOString(),
-      entity: { ...PARENT, id, messageIdHeader: `<${id}@fake.test>` },
-    })) as never,
-  );
+  if (disk === undefined)
+    await store.applyChanges(
+      ["m-1", "m-2"].map((id, at) => ({
+        type: "message",
+        op: "create",
+        id,
+        seq: at + 1,
+        updatedAt: NOW.toISOString(),
+        entity: { ...PARENT, id, messageIdHeader: `<${id}@fake.test>` },
+      })) as never,
+    );
   const delivered: string[] = [];
+  const submissions: string[] = [];
   const withdrawAsked: string[] = [];
   const refused = new Set<string>();
   const engine = new OhmailEngine({
@@ -118,6 +120,7 @@ async function world(clock?: { now: number }, held?: Map<string, () => void>, di
       }),
       fetchBody: async () => null,
       mutate: async (m: EngineMutation, opts: { idempotencyKey: string }) => {
+        if (m.kind === "mail_send") submissions.push(opts.idempotencyKey);
         const letter = m.kind === "mail_send" ? (m.inReplyTo ?? "") : "";
         if (held?.has(letter)) {
           await new Promise<void>((answer) => {
@@ -146,10 +149,10 @@ async function world(clock?: { now: number }, held?: Map<string, () => void>, di
   });
   // As in the running app: the engine has read its outbox, so it can say which send keys are settled.
   engine.restoreOutbox();
-  return { engine, delivered, withdrawAsked, store };
+  return { engine, delivered, withdrawAsked, store, submissions };
 }
 
-async function mount(engine: OhmailEngine): Promise<() => Api> {
+async function mount(engine: OhmailEngine, doc?: Document): Promise<() => Api> {
   const { useMailSend } = await import("@ohmail/app-logic/writing/mail-send");
   let api!: Api;
   const Probe = (): null => {
@@ -164,7 +167,10 @@ async function mount(engine: OhmailEngine): Promise<() => Api> {
     );
     api = {
       send: (undoMs, lane = "m-1") =>
-        mail.send(replyTo(lane) as never, undoMs === undefined ? undefined : { undoMs }),
+        mail.send(
+          replyTo(lane) as never,
+          undoMs === undefined ? undefined : { undoMs, undoAfterPaint: !!doc },
+        ),
       undo: (lane = "m-1") => mail.undo(lane),
       takeBack: (lane = "m-1") => mail.takeBack(lane),
       leave: (lane = "m-1") => mail.sendNow(lane),
@@ -173,6 +179,10 @@ async function mount(engine: OhmailEngine): Promise<() => Api> {
       takeBackKey: (key) => mail.withdrawKey(key, true),
       onTheLine: () => mail.line().map((item) => item.state),
     };
+    const { undoMounted } = mail.stateOf("m-1");
+    React.useLayoutEffect(() => {
+      if (doc) undoMounted?.(doc);
+    }, [undoMounted]);
     return null;
   };
   const host = document.createElement("div");
@@ -208,6 +218,111 @@ afterEach(async () => {
   root = null;
   document.body.innerHTML = "";
   vi.useRealTimers();
+});
+
+describe("paint and expiry of queued sends", () => {
+  async function queued() {
+    const frames: FrameRequestCallback[] = [];
+    const doc = Object.assign(new EventTarget(), {
+      hidden: false,
+      defaultView: {
+        requestAnimationFrame: (fn: FrameRequestCallback) => frames.push(fn),
+        // Keep callbacks available to simulate a frame already dispatched.
+        cancelAnimationFrame: () => {},
+      },
+    }) as unknown as Document;
+    const w = await world();
+    const api = await mount(w.engine, doc);
+    await act(async () => {
+      expect(api().send(UNDO_SEND_MS)).toBe(true);
+    });
+    await pass(20);
+    expect(api().state().undoBeforePaintMs).toBe(UNDO_SEND_MS);
+    const frame = () =>
+      act(async () => {
+        frames.shift()!(performance.now());
+      });
+    return { ...w, api, frame, doc };
+  }
+
+  it.each(["silent", "first only", "late second"])(
+    "releases a visible send once with frames %s",
+    async (mode) => {
+      const { api, frame, delivered, engine, submissions } = await queued();
+      if (mode !== "silent") await frame();
+      await pass(9_100);
+      expect(api().state().undoBeforePaintMs).toBeUndefined();
+      const deadline = api().state().undoUntil!;
+      expect(deadline - Date.now()).toBeGreaterThanOrEqual(UNDO_SEND_MS - 20);
+      expect(deadline - Date.now()).toBeLessThanOrEqual(UNDO_SEND_MS);
+      await pass(deadline - Date.now() - 1);
+      if (mode === "late second") await frame();
+      expect(delivered).toHaveLength(0);
+      await pass(1);
+      expect(delivered).toHaveLength(1);
+      await pass(601_000);
+      await engine.flushPending();
+      expect(engine.waitingSends()).toHaveLength(0);
+      expect(submissions).toHaveLength(1);
+    },
+  );
+
+  it("keeps five seconds after a slow paint even when the fallback would fire", async () => {
+    const { api, frame, delivered, engine } = await queued();
+    await pass(9_000);
+    await frame();
+    await pass(16);
+    await frame();
+    await pass(UNDO_SEND_MS - 1);
+    await act(async () => {
+      expect(await api().undo()).toBe("close");
+    });
+    await pass(15_000);
+    await engine.flushPending();
+    expect(engine.waitingSends()).toHaveLength(0);
+    expect(delivered).toHaveLength(0);
+  });
+
+  it.each(["withdraw", "leave", "hide"])("ignores late frames after %s", async (action) => {
+    const { api, frame, doc, submissions, engine } = await queued();
+    await frame();
+    await act(async () => {
+      if (action === "withdraw") expect(await api().undo()).toBe("close");
+      else if (action === "leave") api().leave();
+      else doc.dispatchEvent(new Event("visibilitychange"));
+    });
+    await pass(4_999);
+    await frame();
+    await pass(1);
+    const expected = action === "withdraw" ? 0 : 1;
+    expect(submissions).toHaveLength(expected);
+    await pass(15_000);
+    await engine.flushPending();
+    expect(engine.waitingSends()).toHaveLength(0);
+    expect(submissions).toHaveLength(expected);
+  });
+
+  it("rejects a press after expiry while the timer callback is delayed", async () => {
+    const { api, frame, submissions } = await queued();
+    await frame();
+    const schedule = globalThis.setTimeout;
+    const timer = vi
+      .spyOn(globalThis, "setTimeout")
+      .mockImplementation(((fn: () => void, ms?: number, ...args: unknown[]) =>
+        schedule(fn, ms === UNDO_SEND_MS ? 6_000 : ms, ...args)) as typeof setTimeout);
+    try {
+      await frame();
+    } finally {
+      timer.mockRestore();
+    }
+    await pass(5_200);
+    expect(Date.now() - api().state().undoUntil!).toBe(200);
+    await act(async () => {
+      expect(await api().undo()).toBe("already_sent");
+    });
+    await pass(2_000);
+    expect(submissions).toHaveLength(1);
+  });
 });
 
 describe("undo send in the send machine", () => {

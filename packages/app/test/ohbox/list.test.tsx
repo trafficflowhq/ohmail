@@ -38,7 +38,7 @@ describe("the Ohbox's list", () => {
       previouslySeen: [msg({ id: "r", from: "Bo Ek", subject: "Glaze", unread: false, date: at(6) })],
     });
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Ohbox"]);
-    expect(screen.getAllByRole("listbox").map((b) => b.getAttribute("aria-label"))).toEqual([
+    expect(screen.getAllByRole("list").map((b) => b.getAttribute("aria-label"))).toEqual([
       "Resurfaced",
       "New",
       "Earlier",
@@ -47,7 +47,7 @@ describe("the Ohbox's list", () => {
 
   it("draws no heading over nothing", () => {
     ohbox({ newForYou: [msg({ id: "a" })] });
-    expect(screen.getAllByRole("listbox").map((b) => b.getAttribute("aria-label"))).toEqual(["New"]);
+    expect(screen.getAllByRole("list").map((b) => b.getAttribute("aria-label"))).toEqual(["New"]);
     expect(screen.queryByText("Earlier")).toBeNull();
     expect(screen.queryByText("Resurfaced")).toBeNull();
   });
@@ -57,11 +57,11 @@ describe("the Ohbox's list", () => {
       newForYou: [msg({ id: "a", from: "Ada Lund", subject: "Kiln is fixed", date: at(10) })],
       previouslySeen: [msg({ id: "r", from: "Bo Ek", subject: "Glaze", unread: false, date: at(6) })],
     });
-    const fresh = within(screen.getByRole("listbox", { name: "New" })).getByRole("option", {
+    const fresh = within(screen.getByRole("list", { name: "New" })).getByRole("button", {
       name: "Ada Lund: Kiln is fixed",
     });
     expect(fresh.getAttribute("aria-description")).toContain("Unread");
-    const read = within(screen.getByRole("listbox", { name: "Earlier" })).getByRole("option", {
+    const read = within(screen.getByRole("list", { name: "Earlier" })).getByRole("button", {
       name: "Bo Ek: Glaze",
     });
     expect(read.getAttribute("aria-description")).toContain("Read");
@@ -80,7 +80,7 @@ describe("the Ohbox's list", () => {
         },
       },
     );
-    expect(screen.getByRole("option", { name: "Ada Lund: Kiln" }).getAttribute("aria-description")).toBe(
+    expect(screen.getByRole("button", { name: "Ada Lund: Kiln" }).getAttribute("aria-description")).toBe(
       "Saturday 14 November 2026, 10:00 · Unread",
     );
   });
@@ -94,16 +94,24 @@ describe("the Ohbox's list", () => {
       ],
       selectedId: "b",
     });
-    const stops = screen.getAllByRole("option").filter((r) => r.getAttribute("tabindex") === "0");
-    expect(stops.map((r) => r.dataset.id)).toEqual(["b"]);
+    const stops = screen
+      .getAllByRole("button")
+      .filter((button) => button.matches(".oh-row-open"))
+      .filter((r) => r.getAttribute("tabindex") === "0");
+    expect(stops.map((r) => r.parentElement!.dataset.id)).toEqual(["b"]);
   });
 
   it("lists New and Earlier as many-selectable, each row its place in its group", () => {
     ohbox({ newForYou: [msg({ id: "a", date: at(10) }), msg({ id: "b", date: at(9) })] });
-    const box = screen.getByRole("listbox", { name: "New" });
-    expect(box.getAttribute("aria-multiselectable")).toBe("true");
-    const second = within(box).getAllByRole("option")[1]!;
-    expect([second.getAttribute("aria-posinset"), second.getAttribute("aria-setsize")]).toEqual(["2", "2"]);
+    const box = screen.getByRole("list", { name: "New" });
+    expect(within(box).getAllByRole("button", { current: false }).length).toBeGreaterThan(0);
+    const second = within(box)
+      .getAllByRole("button")
+      .filter((button) => button.matches(".oh-row-open"))[1]!;
+    expect([
+      second.closest("[role=listitem]")!.getAttribute("aria-posinset"),
+      second.closest("[role=listitem]")!.getAttribute("aria-setsize"),
+    ]).toEqual(["2", "2"]);
   });
 
   it("turns every time to its other form from a press on a row's time, and opens nothing", () => {
@@ -113,11 +121,11 @@ describe("the Ohbox's list", () => {
       { newForYou: [msg({ id: "a" }), msg({ id: "b" })] },
       { side: { flipTime: () => (flipped += 1), words: { ...beside(said0()).words, stamp } } },
     );
-    const time = within(screen.getByRole("option", { name: /^a:/ })).getByText("09:00");
+    const time = within(screen.getByRole("button", { name: /^a:/ }).parentElement!).getByText("09:00");
     expect(time.getAttribute("title")).toBe("Sunday 2 August 2026, 09:00");
     fireEvent.click(time);
     expect(flipped).toBe(1);
-    expect(screen.getByRole("option", { name: /^a:/ }).getAttribute("aria-selected")).toBe("false");
+    expect(screen.getByRole("button", { name: /^a:/ }).getAttribute("aria-current")).toBe("false");
     expect(world.said.marked).toEqual([]);
   });
 
@@ -126,9 +134,13 @@ describe("the Ohbox's list", () => {
       { newForYou: [msg({ id: "a" }), msg({ id: "b1", threadId: "t" }), msg({ id: "b2", threadId: "t" })] },
       { side: { located: "b2" } },
     );
-    const marked = () => screen.getAllByRole("option").filter((o) => o.hasAttribute("data-located"));
+    const marked = () =>
+      screen
+        .getAllByRole("button")
+        .filter((button) => button.matches(".oh-row-open"))
+        .filter((o) => o.parentElement!.hasAttribute("data-located"));
     expect(
-      marked().map((o) => o.getAttribute("data-id")),
+      marked().map((o) => o.parentElement!.getAttribute("data-id")),
       "the conversation's one row, led by b1",
     ).toEqual(["b1"]);
     world.again({}, { located: null });
@@ -148,7 +160,7 @@ describe("the Ohbox's list", () => {
     const over = screen.getByRole("complementary", { name: "An offer" });
     const first = screen.getByRole("note");
     const head = screen.getByRole("heading", { level: 1, name: "Ohbox" });
-    const rows = screen.getAllByRole("listbox")[0]!;
+    const rows = screen.getAllByRole("list")[0]!;
     const before = (a: Node, b: Node) =>
       (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
     const scroller = first.parentElement!;
@@ -169,8 +181,8 @@ describe("the Ohbox's list", () => {
 
   it("speaks German where the person reads German", () => {
     ohbox({ newForYou: [msg({ id: "a", from: "Ada Lund", subject: "Ofen" })] }, { lang: "de" });
-    expect(screen.getByRole("listbox", { name: "Neu" })).toBeTruthy();
-    expect(screen.getByRole("option", { name: "Ada Lund: Ofen" }).getAttribute("aria-description")).toContain(
+    expect(screen.getByRole("list", { name: "Neu" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ada Lund: Ofen" }).getAttribute("aria-description")).toContain(
       "Ungelesen",
     );
   });
@@ -194,7 +206,7 @@ describe("a row's people cost a conversation each, once", () => {
     const letters = twenty();
     const { asked, conversationOf } = counted(letters);
     const world = ohbox({ newForYou: letters, conversationOf });
-    expect(screen.getAllByRole("option")).toHaveLength(20);
+    expect(screen.getAllByRole("button").filter((button) => button.matches(".oh-row-open"))).toHaveLength(20);
     expect(asked.n, "one read a conversation shown").toBeLessThanOrEqual(20);
     const drawn = asked.n;
     world.again({ now: new Date(at(12, 1)) });

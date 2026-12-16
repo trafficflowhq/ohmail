@@ -140,7 +140,7 @@ async function mount(
 const screen = () => within(host!);
 const reading = () => within(screen().getByRole("region", { name: /^(Reading|Lesen)$/ }));
 function rowOf(address: string): HTMLElement {
-  const row = screen().getAllByRole("option").find((node) => addressesById.get(node.dataset.id ?? "") === address);
+  const row = screen().getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).find((node) => addressesById.get(node.dataset.id ?? "") === address);
   expect(row, "the sender has a Screener row").toBeTruthy();
   return row!;
 }
@@ -263,7 +263,7 @@ describe("the identity fact, outside the AI advice", () => {
     const row = within(rowOf(PHISH));
     expect(row.getByText("This sender is not PostFinance.")).toBeTruthy();
     expect(row.getByRole("img", { name: en.screener.place.lookalike })).toBeTruthy();
-    expect(rowOf(PHISH).getAttribute("aria-description")).toContain(sentence);
+    expect(rowOf(PHISH).querySelector(".oh-row-open")?.getAttribute("aria-description")).toContain(sentence);
   });
 
   it("says the other sentence for an address that is no shared provider's, in German too", async () => {
@@ -272,7 +272,7 @@ describe("the identity fact, outside the AI advice", () => {
     const sentence = "Diese Nachricht gibt sich als PostFinance aus, aber postfinance-sicherheit.example ist keine Adresse von PostFinance.";
     expect(reading().getByText("Dieser Absender ist nicht PostFinance.", { exact: true })).toBeTruthy();
     expect(reading().queryByText(sentence)).toBeNull();
-    expect(rowOf("kunden@postfinance-sicherheit.example").getAttribute("aria-description")).toContain(sentence);
+    expect(rowOf("kunden@postfinance-sicherheit.example").querySelector(".oh-row-open")?.getAttribute("aria-description")).toContain(sentence);
   });
 
   /* A LIST ADDRESS (mail 0150): the mirrored fact says a mailing list posts as it, and the row says
@@ -411,7 +411,7 @@ describe("the sender card lists the mail covered by the decision", () => {
     const row = rowOf(stranger);
     expect(row.textContent).toContain(chip);
     expect(row.textContent).not.toContain(heldLabel);
-    expect(row.getAttribute("aria-description")).toBe(`${readState} · ${chip}`);
+    expect(row.querySelector(".oh-row-open")?.getAttribute("aria-description")).toBe(`${readState} · ${chip}`);
     expect(reading().queryByText(chip, { exact: true })).toBeNull();
   });
 });

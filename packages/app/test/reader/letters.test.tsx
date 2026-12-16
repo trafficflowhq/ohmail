@@ -614,7 +614,9 @@ describe("the head", () => {
       host: { mailboxes: async () => TWO },
     });
     await screen.findAllByText("Studio");
-    fireEvent.click(screen.getByRole("button", { name: "Show the exact date and where this message sits" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "details · Show the exact date and where this message sits" }),
+    );
     const terms = [...document.querySelectorAll("dt")].map((d) => d.textContent);
     expect(terms).toEqual(["Sent", "From", "To", "Cc", "In"]);
     const values = [...document.querySelectorAll("dd")].map((d) => d.textContent ?? "");

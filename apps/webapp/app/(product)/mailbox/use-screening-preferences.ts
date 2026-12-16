@@ -1,10 +1,19 @@
+import { useSettingsStamp } from "@ohmail/app-logic/consent";
 import { useEffect, useRef, useState } from "react";
 import type { ScreenerOhbox } from "@ohmail/app/settings/screener";
 import { NONE, type HostWires, type Payloads } from "@ohmail/app/host";
 import { useTravelledChange } from "../../shell/travelled-change";
 
 export function useOhboxPreference(wire: HostWires["screening"]): ScreenerOhbox | null {
+  return useScreeningPreference(wire).ohbox;
+}
+
+export function useScreeningPreference(wire: HostWires["screening"]) {
+  const [offline, setOffline] = useState(false);
+  const pending = useRef(false);
+  const revision = useRef(0);
   const [preference, setPreference] = useState<Payloads.ScreeningPreference | null>(null);
+  const stamp = useSettingsStamp();
   const alive = useRef(false);
   const { heard, note, clear } = useTravelledChange({
     reread: () => wire === NONE ? Promise.reject(new Error("Screening is unavailable")) : wire.read(),
@@ -13,15 +22,41 @@ export function useOhboxPreference(wire: HostWires["screening"]): ScreenerOhbox 
   useEffect(() => {
     alive.current = true;
     let current = true;
-    if (wire !== NONE) void wire.read().then((row) => {
-      if (current) { setPreference(row); heard(row, false); }
-    }).catch(() => { if (current) setPreference(null); });
-    return () => { current = false; alive.current = false; };
-  }, [wire, heard]);
+    if (wire !== NONE)
+      void wire
+        .read()
+        .then((row) => {
+          if (current) {
+            setPreference(row);
+            heard(row, false);
+          }
+        })
+        .catch((failure) => {
+          if (current) {
+            setPreference(null);
+            setOffline(failure?.status === 503);
+          }
+        });
+    return () => {
+      current = false;
+      alive.current = false;
+    };
+  }, [wire, heard, stamp]);
 
-  if (wire === NONE || !preference) return null;
+  const refresh = () => {
+    if (wire === NONE || pending.current) return;
+    const request = ++revision.current;
+    void wire.read().then((row) => {
+      if (!alive.current || request !== revision.current) return;
+      setOffline(false);
+      setPreference(row);
+    }, () => undefined);
+  };
+  if (wire === NONE || !preference) return { ohbox: null, refresh, offline };
   const write = async (next: Payloads.ScreeningChange) => {
     try {
+      pending.current = true;
+      revision.current++;
       const row = await wire.change(next);
       if (!alive.current) return { bar: row.ohboxBar, travelled: false };
       setPreference(row);
@@ -29,9 +64,11 @@ export function useOhboxPreference(wire: HostWires["screening"]): ScreenerOhbox 
     } catch (err) {
       if (alive.current) clear();
       throw err;
+    } finally {
+      pending.current = false;
     }
   };
-  return {
+  const ohbox: ScreenerOhbox = {
     relevant: preference.ohboxPolicy === "people_only",
     impersonation: preference.impersonationFiling ?? null,
     bar: preference.ohboxBar, defaultBar: preference.defaultBar, note,
@@ -41,6 +78,7 @@ export function useOhboxPreference(wire: HostWires["screening"]): ScreenerOhbox 
     })).travelled,
     saveBar: (ohboxBar) => write({ ohboxBar }),
   };
+  return { ohbox, refresh, offline };
 }
 
 export { useFiledLetters } from "@ohmail/app/settings/screener";

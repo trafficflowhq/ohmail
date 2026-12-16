@@ -120,13 +120,13 @@ async function waitFor(predicate: () => boolean, what: string, timeout = 3000): 
 
 const segment = (label: string) =>
   within(screen.getByRole("group", { name: "Piles" })).queryByRole("button", { name: label });
-const laterRows = () => within(screen.getByRole("listbox", { name: "Later" })).getAllByRole("option");
+const laterRows = () => within(screen.getByRole("list", { name: "Later" })).getAllByRole("button").filter((button) => button.matches(".oh-row-open"));
 const reading = () => within(screen.getByRole("region", { name: "Reading" }));
 const forwardEditor = () => screen.queryByRole("textbox", { name: "Forward body" });
 
 async function openLater(): Promise<void> {
   await shell();
-  await screen.findByRole("listbox", { name: "Later" });
+  await screen.findByRole("list", { name: "Later" });
   fireEvent.click(laterRows()[0]!);
   await screen.findByRole("region", { name: "Open message" });
 }
@@ -217,7 +217,7 @@ describe("the NARROW reader and the view's cursor are the same message", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
     try {
       await shell();
-      await screen.findByRole("listbox", { name: "Later" });
+      await screen.findByRole("list", { name: "Later" });
       const [first, second] = laterRows();
       expect(second, "the fixture pile needs a second row").toBeDefined();
       expect(second!.getAttribute("aria-label")).not.toBe(first!.getAttribute("aria-label"));
@@ -268,12 +268,12 @@ describe("TRI-F11 — `b` matches the picker and is reversible", () => {
   it("books, states the day, leaves the Ohbox, and `b` in the pile opens the chooser whose Now brings it back", async () => {
     await shell("#/ohbox");
     await screen.findByRole("heading", { name: "Ohbox" });
-    await screen.findAllByRole("option");
+    await screen.findAllByRole("button", { name: (_, node) => node.matches(".oh-row-open") });
     await key("j");
     await act(async () => { window.dispatchEvent(new HashChangeEvent("hashchange")); });
     const id = window.location.hash.split("/m/")[1];
     expect(id, "`j` put the cursor on no row").toBeTruthy();
-    const booked = screen.getAllByRole("option").find((row) => row.dataset.id === id)
+    const booked = screen.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).find((row) => row.parentElement!.dataset.id === id)
       ?.getAttribute("aria-label");
     expect(booked).toBeTruthy();
     await key("b");
@@ -283,15 +283,15 @@ describe("TRI-F11 — `b` matches the picker and is reversible", () => {
     );
     // ONE PILE: the booked row is gone from the Ohbox the moment it is booked.
     await waitFor(
-      () => screen.queryByRole("option", { name: booked! }) === null,
+      () => screen.queryByRole("button", { name: booked! }) === null,
       "the booked row left the Ohbox",
     );
 
     // The way out TRI-F6 names, taken in the pile the row moved to.
     window.location.hash = "#/triage/resurface";
     await act(async () => { window.dispatchEvent(new HashChangeEvent("hashchange")); });
-    const pile = await screen.findByRole("listbox", { name: "Resurface" });
-    const moved = within(pile).getAllByRole("option").find((row) => row.dataset.id === id);
+    const pile = await screen.findByRole("list", { name: "Resurface" });
+    const moved = within(pile).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).find((row) => row.dataset.id === id);
     expect(moved, "the booking did not reach the Resurface pile").toBeDefined();
     await act(async () => { moved!.click(); });
     await act(async () => { window.dispatchEvent(new HashChangeEvent("hashchange")); });
@@ -312,7 +312,7 @@ describe("the empty Parked list", () => {
   it("says the pile is empty once", async () => {
     listSeat({ letters: [], first: "#/triage/aside" });
     await screen.findByRole("heading", { name: "Triage" });
-    expect(screen.queryAllByRole("option")).toHaveLength(0);
+    expect(screen.queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(0);
     expect(screen.getAllByText((_, element) =>
       element?.tagName === "P" && element.textContent === messages.parked.empty,
     )).toHaveLength(1);

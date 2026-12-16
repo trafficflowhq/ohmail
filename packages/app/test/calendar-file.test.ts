@@ -88,3 +88,44 @@ it("closes the chooser for a calendar file with several events on Escape", async
   expect(screen.queryByRole("dialog", { name: "Choose an event" })).toBeNull();
   expect(press).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["America/New_York", "20261208", "203000", "20261209", "023000", "zoned"],
+  ["UTC", "20261025", "013000", "20261025", "013000Z", "instant"],
+])(
+  "keeps the arrival instant for a trip ending in %s when adding a calendar file",
+  async (zone, day, time, endDay, endTime, kind) => {
+    const world = mirror();
+    world.put("calendar_connection", "conn-1", connectionRecord());
+    world.put("calendar", "cal-1", calendarRecord());
+    const press = vi.fn(async () => ({ key: "create" }));
+    world.port.press = press;
+    mountFrame("#/cal/week/2026-12-08", world, NONE);
+    const stamp = (date: string, clock: string) => [date, clock].join("T");
+    const departure = zone === "UTC" ? stamp(day, "003000") : stamp(day, "170000");
+    const arrival =
+      zone === "UTC" ? "DTEND:" + stamp(day, time) + "Z" : "DTEND;TZID=" + zone + ":" + stamp(day, time);
+    const detail = [
+      "BEGIN:VCALENDAR",
+      "BEGIN:VEVENT",
+      "SUMMARY:Trip",
+      "DTSTART;TZID=Europe/Zurich:" + departure,
+      arrival,
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+    window.dispatchEvent(new CustomEvent("ohmail:calendar-file", { detail }));
+    await screen.findByRole("dialog", { name: "New event" });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await vi.waitFor(() => expect(press).toHaveBeenCalled());
+    expect(press.mock.calls[0]).toMatchObject([
+      {
+        kind: "calendar_event_create",
+        event: {
+          start: { kind: "zoned", value: departure, zone: "Europe/Zurich" },
+          end: { kind, value: stamp(endDay, endTime), ...(kind === "zoned" && { zone: "Europe/Zurich" }) },
+        },
+      },
+    ]);
+  },
+);

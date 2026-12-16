@@ -225,7 +225,7 @@ it.each(["phone", "fold"] as const)("files into a chosen destination from the %s
     },
   });
   drawn(<Frame host={host} />);
-  const slot = screen.getByRole("button", { name: r("facetLabel") });
+  const slot = screen.getByRole("button", { name: `All · ${r("facetLabel")}` });
   expect(screen.getByText("Files into")).toBeTruthy();
   expect(slot.textContent).toBe("All");
   fireEvent.click(slot);

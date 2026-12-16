@@ -5,7 +5,7 @@ import { selfHostRoutes } from "@trafficflow/api/self-host";
 import { refreshTokens, sessions } from "@trafficflow/db";
 import { authEvents } from "@trafficflow/db/cloud";
 import { generateToken, hashToken, type Db } from "@trafficflow/services";
-import { makeDeps, seedSession, req, setCookieMap, FIXED_NOW } from "./helpers.js";
+import { browserRefreshJar, makeDeps, seedSession, req, setCookieMap, FIXED_NOW } from "./helpers.js";
 
 /**
  * A BROWSER NAMES ITS ROTATION. The cookie branch of `POST /auth/refresh` reads the body's `attemptId`,
@@ -31,7 +31,7 @@ async function jarFor(db: Db, now: Date): Promise<{ refresh: string; accountId: 
 }
 
 const refresh = (deps: ApiDeps, token: string, body?: string): Promise<Response> =>
-  H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${token}`, ...(body === undefined ? {} : { body }) }), deps);
+  H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(token), ...(body === undefined ? {} : { body }) }), deps);
 const named = (attemptId: unknown): string => JSON.stringify({ attemptId });
 
 async function codeOf(res: Response): Promise<string | undefined> {
@@ -146,7 +146,7 @@ async function liveTails(db: Db, familyId: string): Promise<number> {
 describe.each(TIERS)("POST /auth/refresh on %s: a browser killed before it stored the renewed cookie", (_tier, table) => {
   const app = createApp(table);
   const post = (deps: ApiDeps, token: string, body: string): Promise<Response> =>
-    app.handle(req("POST", "/auth/refresh", { cookie: `tf_refresh=${token}`, body }), { ...deps, session: null, idempotency: null });
+    app.handle(req("POST", "/auth/refresh", { cookie: browserRefreshJar(token), body }), { ...deps, session: null, idempotency: null });
 
   it("the spent token back 76 s later under the name it went out with gets one live successor", async () => {
     const { db, deps, clock } = await makeDeps(FIXED_NOW);

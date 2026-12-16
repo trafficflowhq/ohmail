@@ -31,6 +31,8 @@ export interface TimeGridDay {
   id: string;
   /** The head: the weekday in short, the date's number, and the day named in full. */
   weekday: string;
+  /** Complete the visible weekday and date for a week heading. */
+  monthAndYear?: string;
   date: string;
   label: string;
   today?: boolean;
@@ -113,11 +115,11 @@ function Heads({
           data-today={d.today ? "" : undefined}
           data-weekend={d.weekend ? "" : undefined}
           data-picked={d.picked && !d.today ? "" : undefined}
-          aria-label={d.label}
+          aria-label={d.monthAndYear ? `${d.weekday} ${d.date} ${d.monthAndYear}` : d.label}
           aria-current={d.today ? "date" : undefined}
           onClick={onDayPress ? () => onDayPress(d.id) : undefined}
         >
-          <span className="oh-tg-wd">{d.weekday}</span>
+          <span className="oh-tg-wd">{d.weekday}</span>{" "}
           <span className="oh-tg-dn" data-today-pulse-target={d.today ? "badge" : undefined}>
             {d.date}
           </span>

@@ -3,6 +3,7 @@
  * in a word is forgiven and said as what it was read as; the span searched is said. A press on a hit
  * takes the calendar to its day with the event open. The field sends nothing by itself: there is no form.
  */
+import { usePendingEvents } from "../calendar/CalendarFirstStep.js";
 import { useMemo, useState, type KeyboardEvent } from "react";
 import { Button, Empty, Icon, KeyHint, RefusalLine, Tag } from "@ohmail/ui/base";
 import { GroupHeading } from "@ohmail/ui/mail";
@@ -46,6 +47,7 @@ function useFound(query: string, { events, today, zone, zones }: RangeInput) {
 }
 
 export function SearchView({ input, acts, query, onQuery, held }: SearchViewProps) {
+  const pending = usePendingEvents();
   const t = useText("calsearch");
   const locale = useLocale();
   const found = useFound(query, input);
@@ -145,7 +147,11 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
           </section>
         ))}
         {found.any && !date && !found.hits.length && found.unplaced === 0 ? (
-          <Empty label={t("nothing")} />
+          pending ? (
+            <p className="oh-text">{pending}</p>
+          ) : (
+            <Empty label={t("nothing")} />
+          )
         ) : null}
         {found.unplaced > 0 ? <RefusalLine>{t("unplaced", { count: found.unplaced })}</RefusalLine> : null}
         {found.any && held ? (

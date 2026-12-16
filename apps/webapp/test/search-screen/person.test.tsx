@@ -389,6 +389,21 @@ describe("the filters beside the words", () => {
     await settle(100);
     expect(pages(world.asked).at(-1)?.opts.filters).toBeUndefined();
   });
+  for (const lang of ["en", "de"] as const) {
+    it.each([14, 15])(`shows both years for a range starting on %i December in ${lang}`, async (day) => {
+      await search([BEN], { store: page([BEN]), side: people, searchBy: "people", lang });
+      const german = lang === "de";
+      fireEvent.change(screen.getByRole("textbox", { name: german ? "Suche" : "Search" }), { target: { value: "kiln" } });
+      await settle();
+      await press(german ? "Datum" : "Date");
+      fireEvent.change(screen.getByLabelText(german ? "Seit" : "Since"), { target: { value: `2023-12-${day}` } });
+      fireEvent.change(screen.getByLabelText(german ? "Bis" : "Until"), { target: { value: "2026-12-14" } });
+      await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: german ? /^Anwenden/ : /^Apply/ })));
+      const name = german ? `${day}. Dez. 2023 – 14. Dez. 2026` : `${day} Dec 2023 – 14 Dec 2026`;
+      expect(screen.queryByRole("button", { name, pressed: true })).toBeTruthy();
+    });
+  }
+
   it("applies custom dates in order and says which days were picked", async () => {
     const world = await search([BEN], { store: page([BEN]), side: people, searchBy: "people" });
     await type("kiln");
@@ -461,7 +476,7 @@ describe.each(["desktop", "phone"] as const)("resting Search on %s", (device) =>
     });
     await settle();
     expect(pages(world.asked).at(-1)).toMatchObject({ q: "", opts: { filters: { folder: remote.folder } } });
-    expect(screen.getByRole("button", { name: "Reports", pressed: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Place: Reports", pressed: true })).toBeTruthy();
     expect(results().map((li) => li.getAttribute("data-hit"))).toEqual([remote.id]);
   });
 
@@ -483,7 +498,7 @@ describe.each(["desktop", "phone"] as const)("resting Search on %s", (device) =>
     expect(pages(world.asked).at(-1)).toMatchObject({
       q: "", opts: { filters: { folder: "Archive", hasAttachments: true } },
     });
-    await press("Archive");
+    await press("Place: Archive");
     await settle();
     expect(pages(world.asked).at(-1)).toMatchObject({ q: "", opts: { filters: { hasAttachments: true } } });
     expect(screen.getByRole("button", { name: "Has attachment", pressed: true })).not.toBeNull();

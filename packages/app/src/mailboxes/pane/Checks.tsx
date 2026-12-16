@@ -41,7 +41,7 @@ export function RowActs({
 export function Checks(
   props: RowProps & { readonly edit: ReactNode; readonly remove: ReactNode },
 ): ReactNode {
-  const { m, model, verbs } = props;
+  const { m, model } = props;
   const t = useText("mailboxes");
   const checks = useSelfChecks(model.wire.selfCheck);
   const press = checks.press(m.id);
@@ -65,12 +65,6 @@ export function Checks(
     : press.k === "rest"
       ? t("checkFreshView")
       : selfCheckPressSentence((key, values) => t(key, values), press, waiting);
-  // A block shown in this visit stays to say what its press did, after its filings have cleared.
-  const waits = filingWaits(m);
-  const [kept, setKept] = useState(false);
-  useEffect(() => {
-    if (waits) setKept(true);
-  }, [waits]);
   return (
     <>
       {value !== undefined ? <SettingLine label={t("lastServerCheck")} value={value} valueStatus /> : null}
@@ -85,9 +79,19 @@ export function Checks(
         </Button>
         {props.edit}
       </RowActs>
-      {verbs.filings && model.wire.filings !== NONE && (waits || kept) ? <Filings {...props} /> : null}
     </>
   );
+}
+
+export function WaitingFilings(props: RowProps): ReactNode {
+  const { m, model } = props;
+  // A block shown in this visit stays to say what its press did, after its filings have cleared.
+  const waits = filingWaits(m);
+  const [kept, setKept] = useState(false);
+  useEffect(() => {
+    if (waits) setKept(true);
+  }, [waits]);
+  return model.wire.filings !== NONE && (waits || kept) ? <Filings {...props} /> : null;
 }
 
 function Filings(props: RowProps): ReactNode {
@@ -145,7 +149,7 @@ function Filings(props: RowProps): ReactNode {
                 : null,
             ].filter((x): x is string => x !== null);
             return (
-              <div key={g.folder} className="mbx-row-lines">
+              <div key={g.folder} className="mbx-filing-group" role="group" aria-label={t("waiting")}>
                 <SettingLine
                   label={t("group", {
                     count: g.count,

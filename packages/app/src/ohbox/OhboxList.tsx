@@ -13,6 +13,7 @@ import {
 } from "@ohmail/app-logic/engine/context";
 import { useOhboxModel } from "@ohmail/app-logic/ohbox";
 import { quickTerms, useQuickState } from "@ohmail/app-logic/lists/quick-find";
+import { useFirstScreen } from "./first-screen.js";
 import { useQuickElsewhere } from "@ohmail/app-logic/lists/quick-elsewhere";
 import { JumpBack } from "@ohmail/ui/base";
 import { ListTail, Sheet } from "@ohmail/ui/mail";
@@ -225,7 +226,7 @@ function OhboxPresentation({
   const scroller = model.listScrollerRef;
   const far = useJumpBack(scroller);
   useMovingRows(scroller, held ? "" : rowVersion(model));
-  useListPosition({
+  const returning = useListPosition({
     name: "ohbox",
     scroller,
     rowSelector: ".oh-row[data-id]",
@@ -242,7 +243,8 @@ function OhboxPresentation({
   });
   const room = useSquaresRoom(scroller);
   const elsewhere = useQuickElsewhere("ohbox");
-  const rows = <OhboxRows {...{ model, beside, replacing, counts, elsewhere }} />;
+  const coldPhone = plan.device === "phone" && !returning && !restored && !model.selected;
+  const rows = <OhboxRows {...{ model, beside, replacing, counts, elsewhere, coldPhone }} />;
   const waiting = held && !preparing;
   return (
     <div
@@ -324,12 +326,15 @@ function OhboxRows({
   replacing,
   counts,
   elsewhere,
+  coldPhone,
 }: ReturnType<typeof useListPresentation> & {
   counts: boolean;
   elsewhere: ReturnType<typeof useQuickElsewhere>;
+  coldPhone: boolean;
 }) {
   const t = useText("ohbox");
   const quick = quickTerms(useQuickState("ohbox").words).length > 0;
+  const { end, below } = useFirstScreen(model, coldPhone);
   return (
     <>
       {model.groupedResurfaced.length > 0 ? (
@@ -355,7 +360,7 @@ function OhboxRows({
           name={t("newForYou")}
           rows={model.groupedNew}
           from={model.newFrom}
-          to={model.newTo}
+          to={Math.min(model.newTo, Math.max(0, end - model.newBase))}
           heading={model.showNewLabel}
           headingIndex={0}
           rowBase={model.newBase}
@@ -370,13 +375,13 @@ function OhboxRows({
           name={t("previouslySeen")}
           rows={model.groupedPrev}
           from={model.prevFrom}
-          to={model.prevTo}
-          heading={model.showPrevLabel}
+          to={Math.min(model.prevTo, Math.max(0, end - model.prevBase))}
+          heading={model.showPrevLabel && end > model.prevLabelAt}
           headingIndex={model.prevLabelAt}
           rowBase={model.prevBase}
         />
       ) : null}
-      {model.win.padBottom > 0 ? <div aria-hidden style={{ height: model.win.padBottom }} /> : null}
+      {below > 0 ? <div aria-hidden style={{ height: below }} /> : null}
       <QuickNone place="ohbox" matched={model.navRows.length} />
       <QuickElsewhere place="ohbox" rest={elsewhere} />
       {model.all.length === 0 && !quick ? (

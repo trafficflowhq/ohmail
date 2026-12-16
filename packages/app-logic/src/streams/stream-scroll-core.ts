@@ -5,6 +5,7 @@
  * is `read-rule.ts`'s.
  */
 import { cssRect } from "../geometry/index.js";
+import type { StreamAnchor } from "./stream-scroll-hold.js";
 
 /** The reading line: the scroll-spy's current card is the last one whose top is at or above it. */
 export const READING_LINE_PX = 90;
@@ -93,7 +94,7 @@ export class StreamScrollCore {
   /** The screen the last measure saw, by id: a move that neither overlaps nor touches it skipped cards. */
   shown: Screen | null = null;
   /** The anchor hold's card, its offset and the `scrollTop` it was read at. */
-  holdAt: { sid: string; offset: number; scrollTop: number } | null = null;
+  holdAt: StreamAnchor | null = null;
   holdRaf = 0;
   /** Drift too small to be worth a `scrollTop` write yet. */
   holdAcc = 0;

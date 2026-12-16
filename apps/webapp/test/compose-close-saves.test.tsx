@@ -330,7 +330,7 @@ describe("words typed in To alone are typed words", () => {
     await escape();
     expect(subjectsSaved()).toEqual(["Friday"]);
     await goHash("#/drafts");
-    const draft = () => queryByRole(document.body, "option", { name: /Friday/ });
+    const draft = () => queryByRole(document.body, "button", { name: /Friday/ });
     await waitFor(() => draft() !== null, "the draft in Drafts");
     await act(async () => { draft()!.click(); });
     await settle();

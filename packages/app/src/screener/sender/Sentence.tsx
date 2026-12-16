@@ -110,6 +110,7 @@ export function Sentence({
         slot: (chunks: unknown) =>
           choosing ? (
             <Slot
+              nameValue
               ref={slotAt}
               kind={words.dest === null ? "none" : "fill"}
               label={t("rowMoreAria")}
@@ -143,6 +144,7 @@ export function Sentence({
         {identity ? <b>{identity.label}</b> : null}
         {choosing && !shared && !sender.conversation ? (
           <Slot
+            nameValue
             ref={scopeAt}
             label={t("barScopeAria")}
             expanded={view.shown === "scope"}

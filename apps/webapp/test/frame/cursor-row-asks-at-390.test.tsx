@@ -26,7 +26,7 @@ function sized(w: number, hgt: number): void {
   });
 }
 
-const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
+const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[role=list] .oh-row[data-listing]')];
 const key = async (k: string): Promise<void> => {
   await act(async () => {
     (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));

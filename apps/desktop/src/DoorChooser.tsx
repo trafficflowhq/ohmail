@@ -9,22 +9,25 @@
  * provider table is the shared one, so the sentences that matter are written down once.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Button } from "@ohmail/ui";
-import { LanguageSwitch } from "@ohmail/app/doors/stage";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Button, ChoiceTiles, EndDot, Field, FieldPair, FieldStack, Icon, Page, Sentence } from "@ohmail/ui/base";
+import { ColdMark, DoorStage } from "@ohmail/app/doors/stage";
 import type { HostLanguage } from "@ohmail/app/host";
+import { useWebDoorDevice } from "../../webapp/app/(product)/door-device";
+import "./setup.css";
+import { useAppLocale } from "./DesktopLocale.js";
 import { useText } from "@ohmail/app/text";
 /* `shortPin` moved to core when the phone grew the third end of the key comparison; this file
    still both USES it (the client door) and re-exports it (DesktopDevices imports it from here). */
 import { shortPin, updateAnswerOf } from "@ohmail/client-engine";
 
-import { ProviderHelpLinks, ProviderPicker } from "../../webapp/app/shell/ProviderPicker";
+import { ProviderHelpLinks, ProviderNote } from "../../webapp/app/shell/ProviderPicker";
 import { PlaintextConsent, plaintextClaims, sameServerHost } from "../../webapp/app/shell/PlaintextConsent";
 import {
   CertificateTrust, certificateOfferOf, trustClaims, type TrustOffer,
 } from "../../webapp/app/shell/CertificateTrust";
 import { useAddressFirst } from "../../webapp/app/shell/address-first";
-import { authHintPreset, authHintWantsLinks, hostsFor, providerById, type AuthHint } from "../../webapp/app/shell/providers";
+import { authHintPreset, authHintWantsLinks, hostsFor, providerById, providerLabel, PROVIDERS, PROTON, type AuthHint } from "@ohmail/app-logic/mailboxes/moved";
 import { refusalAuthHint } from "@ohmail/app-logic/doors/local-server-host";
 import {
   EMPTY_LOCAL,
@@ -63,12 +66,12 @@ import {
 } from "./self-host.js";
 import { DOOR_COPY, machineWord } from "./door-copy.js";
 import { signInLead, type SignInCause } from "./cloud-session.js";
-import { DoorProblem, HostedDoorProblem } from "./DoorProblem.js";
+import { DoorProblem, DoorRefusal, HostedDoorProblem } from "./DoorProblem.js";
 import { updateAnswerSentence } from "../../webapp/app/shell/update-answer";
 import { linksOutToBilling } from "./distribution.js";
 import { localPlaintextOffer } from "./local-first-run.js";
 import { offLinkCode, onLinkCode, openApprovalPage, openServerPasswordReset, openWeb } from "./native.js";
-import { useAppLocale } from "./DesktopLocale.js";
+
 
 /**
  * Which card is on screen. `doors` is where a fresh install starts.
@@ -161,6 +164,7 @@ export function DoorChooser({
   notice?: string | null;
   server?: { base: string; address: string } | null;
 }) {
+  const device = useWebDoorDevice();
   const controls = useAppLocale();
   const settings = useText("settings");
   const language: HostLanguage | null = controls === null ? null : {
@@ -327,7 +331,7 @@ export function DoorChooser({
    * last poll's reason when the server is busy or unreachable. A generation stops stale
    * loops and browser launches from updating a chooser after it leaves the flow.
    */
-  const [approvalWait, setApprovalWait] = useState<{ note: "busy" | "unreachable" | null } | null>(null);
+  const [approvalWait, setApprovalWait] = useState<ApprovalWait | null>(null);
   /** False once the hosted service answered that it has no approval door: the code path shows. */
   const [approvalOffered, setApprovalOffered] = useState(true);
   /** A pending door's claim was adopted and the engine is being relaunched: "Signing in…". */
@@ -421,13 +425,13 @@ export function DoorChooser({
         return;
       }
       const ends = Date.now() + begun.expiresIn * 1000;
+      setApprovalWait({ note: null, ...(begun.deviceCode ? { deviceCode: begun.deviceCode } : {}) });
       try {
         await openApprovalPage(begun.approvalId);
       } catch {
         if (run === approvalRun.current) setProblem(DOOR_COPY.noBrowser(machineWord()));
       }
       if (run !== approvalRun.current) return;
-      setApprovalWait({ note: null });
       await awaitApproval(run, ends);
     } finally {
       if (run === approvalRun.current) holdApproval(false);
@@ -441,6 +445,12 @@ export function DoorChooser({
    */
   const awaitApproval = async (run: number, ends: number): Promise<void> => {
     let wait = 2_000;
+    let queuedCode: string | undefined;
+    const enterCode = (code: string) => {
+      if (run !== approvalRun.current || queuedCode) return;
+      queuedCode = code;
+      setApprovalWait({ note: null });
+    };
     while (run === approvalRun.current) {
       await new Promise<void>((resolve) => { setTimeout(resolve, wait); });
       if (run !== approvalRun.current) return;
@@ -449,11 +459,21 @@ export function DoorChooser({
         setProblem(DOOR_COPY.cloudApproveExpired);
         return;
       }
-      const step = await pollBrowserApproval();
+      const sent = queuedCode;
+      queuedCode = undefined;
+      const step = await pollBrowserApproval(sent);
       if (run !== approvalRun.current) return;
       if (step.kind === "pending") {
         wait = step.retryAfterMs;
-        setApprovalWait({ note: step.note });
+        if (queuedCode) continue;
+        if (sent && !step.browserCodeRequired) {
+          queuedCode = sent;
+          setApprovalWait({ note: step.note });
+          continue;
+        }
+        if (step.browserCodeRequired) {
+          setApprovalWait({ note: null, enterCode, incorrect: !!sent });
+        } else setApprovalWait((previous) => ({ ...previous, note: step.note }));
         continue;
       }
       setApprovalWait(null);
@@ -499,13 +519,8 @@ export function DoorChooser({
   }, []);
 
   return (
-    <div className="gate">
-      <div className="gate-card join-card">
-        <span className="wordmark">
-          <b>ohmail</b>
-          <em>.</em>
-        </span>
-        <LanguageSwitch language={language} />
+    <DoorStage device={device} language={language}>
+      <div className="desktop-setup">
         {step === "doors" ? (
           <Doors onPick={setStep} onCancel={onCancel} notice={notice} />
         ) : step === "server" ? (
@@ -764,7 +779,7 @@ export function DoorChooser({
           />
         )}
       </div>
-    </div>
+    </DoorStage>
   );
 }
 
@@ -784,70 +799,121 @@ function approvalRefusal(code: string | null, fallback: string | null): string |
   }
 }
 
-/**
- * THE THREE DOORS, as three things rather than as a dropdown. Each names a DIFFERENT MACHINE
- * as the thing that organizes — this computer, a server the person runs, or ours. THE ORDER
- * IS "WHO HOLDS IT", NEAREST FIRST: a product whose claim is that you can leave
- * should not lead with the door hardest to leave from. Two load-bearing claims: "Nothing is
- * sent anywhere." on the local door is structurally true (a CSP whose `connect-src` names one
- * source, the app's in-process command scheme, `offline-guard.ts`, an engine dialling only the user's own
- * IMAP server), pinned in
- * `desktop-door-chooser.test.tsx`; the travel sentence under all three states the invariant —
- * rules and settings live on the MAILBOX (`ohmail/_meta`; `local-profile-import.ts` reads them).
- */
+function Details({ children }: { children: React.ReactNode }) {
+  const mailboxes = useText("mailboxes");
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="setup-details">
+      <Button kind="quiet" size="s" mark={open ? "down" : "fwd"} expanded={open} controls={id} onPress={() => setOpen(!open)}>
+        {mailboxes("details")}
+      </Button>
+      <div id={id} hidden={!open}>{children}</div>
+    </div>
+  );
+}
+
+function Back({
+  onBack,
+  disabled,
+  label = DOOR_COPY.back,
+}: {
+  onBack: () => void;
+  disabled: boolean;
+  label?: string;
+}) {
+  return (
+    <Button icon="back" kind="quiet" disabled={disabled} onPress={onBack}>
+      {label}
+    </Button>
+  );
+}
+
+/** Nearest first. The buttons open their steps directly, with no separate selection to confirm. */
 function Doors(
   { onPick, onCancel, notice = null }: { onPick: (step: Step) => void; onCancel?: () => void; notice?: string | null },
 ) {
   return (
-    <>
-      <h1>{DOOR_COPY.chooserTitle}</h1>
-      {notice ? <div className="join-note" role="status">{notice}</div> : null}
-      <div className="door-grid" role="group" aria-label={DOOR_COPY.chooserGroupAria}>
-        {/* Focused on mount so a keyboard reaches the choice without tabbing through the chrome
-            above it. Native buttons: Tab moves between the three, Enter and Space open one, and
+    <Page
+      back={
+        <span className="way-mark">
+          <EndDot kind="hot">ohmail</EndDot>
+        </span>
+      }
+      columns={2}
+      high
+      material={
+        <div className="door-grid" role="group" aria-label={DOOR_COPY.chooserGroupAria}>
+          {/* Focused on mount so a keyboard reaches the choice without tabbing through the chrome
+            above it. Native buttons: Tab moves between the four, Enter and Space open one, and
             nothing here claims a chord the shared keymap has spoken for. */}
-        <button type="button" className="door-tile" autoFocus onClick={() => onPick("local")}>
-          <span className="door-name">{DOOR_COPY.doorLocalName(machineWord())}</span>
-          <span className="door-say">{DOOR_COPY.doorLocalSay}</span>
-        </button>
-        {/* SECOND, and the order is still "nearest first": this computer, then another of yours,
+          <button
+            type="button"
+            className="door-tile oh-control oh-menu-item"
+            autoFocus
+            onClick={() => onPick("local")}
+          >
+            <span className="door-name">{DOOR_COPY.doorLocalName(machineWord())}</span>
+            <span className="door-say">{DOOR_COPY.doorLocalSay}</span>
+            <Icon name="fwd" size={16} />
+          </button>
+          {/* SECOND, and the order is still "nearest first": this computer, then another of yours,
             then a server you run, then ours. A paired desktop is nearer than a server — it is a
             machine in the same house — and it is the door somebody arrives at holding a link. */}
-        {/* LISTED, AND WALKABLE SINCE 0.19.2 — `PAIRED_DOOR_AVAILABLE` in `doors.ts` carries what
+          {/* LISTED, AND WALKABLE SINCE 0.19.2 — `PAIRED_DOOR_AVAILABLE` in `doors.ts` carries what
             each of the three readings that blocked it answers with. The mark and the disabled
             state stay wired to that one line rather than being deleted with it: a door that
             cannot be walked says so at step one instead of at the third, and it would have to be
             rebuilt from nothing the next time that is true. */}
-        <button
-          type="button"
-          className="door-tile"
-          disabled={!PAIRED_DOOR_AVAILABLE}
-          onClick={() => onPick("host")}
-        >
-          <span className="door-name">{DOOR_COPY.doorHostName}</span>
-          <span className="door-say">{DOOR_COPY.doorHostSay(machineWord())}</span>
-          {PAIRED_DOOR_AVAILABLE ? null : (
-            <span className="door-unavailable">{DOOR_COPY.doorHostUnavailable}</span>
-          )}
-        </button>
-        <button type="button" className="door-tile" onClick={() => onPick("server")}>
-          <span className="door-name">{DOOR_COPY.doorServerName}</span>
-          <span className="door-say">
-            <em>{DOOR_COPY.doorServerLead}</em> {DOOR_COPY.doorServerSay}
-          </span>
-        </button>
-        <button type="button" className="door-tile" onClick={() => onPick("cloud")}>
-          <span className="door-name">{DOOR_COPY.doorCloudName}</span>
-          <span className="door-say">{DOOR_COPY.doorCloudSay}</span>
-        </button>
-      </div>
-      <p className="door-travel">{DOOR_COPY.doorsTravel}</p>
-      {onCancel ? (
-        <div className="join-actions">
-          <Button variant="ghost" onClick={onCancel}>{DOOR_COPY.cancel}</Button>
+          <button
+            type="button"
+            className="door-tile oh-control oh-menu-item"
+            disabled={!PAIRED_DOOR_AVAILABLE}
+            onClick={() => onPick("host")}
+          >
+            <span className="door-name">{DOOR_COPY.doorHostName}</span>
+            <span className="door-say">{DOOR_COPY.doorHostSay(machineWord())}</span>
+            {PAIRED_DOOR_AVAILABLE ? null : (
+              <span className="door-unavailable">{DOOR_COPY.doorHostUnavailable}</span>
+            )}
+            <Icon name="fwd" size={16} />
+          </button>
+          <button
+            type="button"
+            className="door-tile oh-control oh-menu-item"
+            onClick={() => onPick("server")}
+          >
+            <span className="door-name">{DOOR_COPY.doorServerName}</span>
+            <span className="door-say">
+              <em>{DOOR_COPY.doorServerLead}</em> {DOOR_COPY.doorServerSay}
+            </span>
+            <Icon name="fwd" size={16} />
+          </button>
+          <button type="button" className="door-tile oh-control oh-menu-item" onClick={() => onPick("cloud")}>
+            <span className="door-name">{DOOR_COPY.doorCloudName}</span>
+            <span className="door-say">{DOOR_COPY.doorCloudSay}</span>
+            <Icon name="fwd" size={16} />
+          </button>
         </div>
-      ) : null}
-    </>
+      }
+      acts={
+        onCancel && (
+          <Button kind="quiet" onPress={onCancel}>
+            {DOOR_COPY.cancel}
+          </Button>
+        )
+      }
+      afterLine={
+        <Details>
+          <p className="door-travel">{DOOR_COPY.doorsTravel}</p>
+        </Details>
+      }
+    >
+      <Sentence size="xl" level={1} end="hot">
+        {DOOR_COPY.chooserTitle}
+      </Sentence>
+      {notice && <p role="status">{notice}</p>}
+    </Page>
   );
 }
 
@@ -875,8 +941,25 @@ function TakeoverCard({
   const machine = machineWord();
   const named = host ?? DOOR_COPY.doorHostName;
   return (
-    <>
-      <h1>{DOOR_COPY.takeoverLabel(machine)}</h1>
+    <Page
+      back={<ColdMark />}
+      high
+      acts={
+        <>
+          <Button kind="ink" size="l" onPress={onContinue}>
+            {DOOR_COPY.serverContinue}
+          </Button>
+          {onCancel ? (
+            <Button kind="quiet" size="l" onPress={onCancel}>
+              {DOOR_COPY.cancel}
+            </Button>
+          ) : null}
+        </>
+      }
+    >
+      <Sentence size="xl" level={1} end="hot">
+        {DOOR_COPY.takeoverLabel(machine)}
+      </Sentence>
       <p>{DOOR_COPY.takeoverLead(machine, named)}</p>
 
       <h2 className="join-subhead">{DOOR_COPY.takeoverRoster(named)}</h2>
@@ -885,7 +968,7 @@ function TakeoverCard({
       ) : roster === null ? (
         /* THE READ FAILED. Its own sentence, and it points at the way forward rather than at the
            failure: the server can still be entered by hand, which is the next screen anyway. */
-        <p className="join-error">{DOOR_COPY.takeoverRosterUnknown(named)}</p>
+        <DoorRefusal>{DOOR_COPY.takeoverRosterUnknown(named)}</DoorRefusal>
       ) : (
         <>
           <ul className="join-roster">
@@ -901,14 +984,7 @@ function TakeoverCard({
           ) : null}
         </>
       )}
-
-      <div className="join-actions">
-        <Button variant="primary" onClick={onContinue}>{DOOR_COPY.serverContinue}</Button>
-        {onCancel ? (
-          <Button variant="ghost" onClick={onCancel}>{DOOR_COPY.cancel}</Button>
-        ) : null}
-      </div>
-    </>
+    </Page>
   );
 }
 
@@ -1002,145 +1078,184 @@ function LocalDoor({
   const microsoft = addressFirst.guess?.preset?.id === "microsoft" || preset?.id === "microsoft";
   const manual = preset?.manual === true;
 
+  const picker = useText("providerPicker");
+  const [bridge, setBridge] = useState(false);
+  const proton = addressFirst.guess?.proton === true;
+  useEffect(() => { setBridge(proton && !preset); }, [proton, preset]);
+
   /* One host on both legs: the one line covers both servers' consent. */
   const sameHost = sameServerHost(fields.imapHost, fields.smtpHost);
 
   return (
     <form
+      className="way-door-form"
       onSubmit={(e) => {
         e.preventDefault();
         if (microsoft) return;
-        onSubmit(fields, { ...plaintextClaims(offer, plain, sameHost), trust: trustClaims(trustOffer, trusted, sameHost) });
+        onSubmit(fields, {
+          ...plaintextClaims(offer, plain, sameHost),
+          trust: trustClaims(trustOffer, trusted, sameHost),
+        });
       }}
     >
-      <h1>{DOOR_COPY.localTitle}</h1>
-      <p>{DOOR_COPY.localLead(machineWord())}</p>
+      <Page
+        high
+        back={<Back onBack={onBack} disabled={busy} />}
+        acts={
+          <>
+            {microsoft ? null : (
+              <Button kind="ink" size="l" type="submit" disabled={busy}>
+                {busy ? DOOR_COPY.localOpening : DOOR_COPY.localOpen}
+              </Button>
+            )}
 
-      {/* THE ADDRESS FIRST: an address at a preset's own domain chooses its tile. This door asks
+            {onCancel ? (
+              <Button kind="quiet" size="l" type="button" onPress={onCancel} disabled={busy}>
+                {DOOR_COPY.cancel}
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        <Sentence size="xl" level={1} end="hot">
+          {DOOR_COPY.localTitle}
+        </Sentence>
+        <div className="setup-fields">
+          <FieldStack>
+            {/* THE ADDRESS FIRST: an address at a preset's own domain chooses its tile. This door asks
           no server, so the table is the whole guess. */}
-      <label className="join-label" htmlFor="door-address">{DOOR_COPY.localAddress}</label>
-      <input
-        id="door-address"
-        className="join-input"
-        type="email"
-        autoComplete="username"
-        spellCheck={false}
-        value={fields.address}
-        onChange={(e) => set("address", e.target.value)}
-      />
-
-      <ProviderPicker
-        value={fields.providerId || null}
-        onChange={(id) => { addressFirst.pick(id); chooseProvider(id); }}
-        proton={addressFirst.guess?.proton === true}
-        note={microsoft ? mailboxes("microsoftUnavailable") : undefined}
-        showHelp={!microsoft}
-        bridgeHere
-      />
-
-      {microsoft ? null : (
-        <>
-          <label className="join-label" htmlFor="door-password">{DOOR_COPY.localPassword}</label>
-          {/* The MAILBOX's password, often an app password: never the saved ohmail account password. */}
-          <input
-            id="door-password"
-            className="join-input"
-            type="password"
-            autoComplete="off"
-            value={fields.password}
-            onChange={(e) => set("password", e.target.value)}
+            <Field
+              label={DOOR_COPY.localAddress}
+              id="door-address"
+              type="email"
+              autoComplete="username"
+              value={fields.address}
+              onChange={(value) => set("address", value)}
+            />
+          </FieldStack>
+          <ChoiceTiles
+            label={picker("label")}
+            options={[
+              ...PROVIDERS.map((provider) => ({ value: provider.id, label: providerLabel(provider, picker) })),
+              { value: "bridge", label: PROTON.label },
+            ]}
+            value={bridge && !proton ? "bridge" : (preset?.id ?? null)}
+            onChange={(id) => {
+              if (id === "bridge") {
+                setBridge(!bridge);
+                return;
+              }
+              setBridge(false);
+              if (id === preset?.id) return;
+              addressFirst.pick(id);
+              chooseProvider(id);
+            }}
           />
-          {preset?.id !== "gmail" ? <p className="join-hint">{DOOR_COPY.localPasswordHint}</p> : null}
+          <FieldStack>
+            {bridge ? (
+              <p className="join-hint">{picker("protonNoteDesktop", { other: picker("otherLabel") })}</p>
+            ) : preset ? (
+              <ProviderNote
+                preset={preset}
+                note={microsoft ? mailboxes("microsoftUnavailable") : undefined}
+                showHelp={!microsoft}
+              />
+            ) : null}
+            {microsoft ? null : (
+              <>
+                {/* The MAILBOX's password, often an app password: never the saved ohmail account password. */}
+                <Field
+                  label={DOOR_COPY.localPassword}
+                  hint={preset?.id === "gmail" ? undefined : DOOR_COPY.localPasswordHint}
+                  id="door-password"
+                  type="password"
+                  autoComplete="off"
+                  value={fields.password}
+                  onChange={(value) => set("password", value)}
+                />
+                <Details>
+                  <p>{DOOR_COPY.localLead(machineWord())}</p>
+                </Details>
 
-          {manual ? (
-            <>
-              <label className="join-label" htmlFor="door-imap-host">{DOOR_COPY.localImapHost}</label>
-              <input
-                id="door-imap-host"
-                className="join-input"
-                spellCheck={false}
-                value={fields.imapHost}
-                onChange={(e) => setServer("imapHost", e.target.value)}
-              />
-              <label className="join-label" htmlFor="door-imap-port">{DOOR_COPY.localImapPort}</label>
-              <input
-                id="door-imap-port"
-                className="join-input join-code"
-                inputMode="numeric"
-                value={fields.imapPort}
-                onChange={(e) => setServer("imapPort", e.target.value)}
-              />
-              <label className="join-label" htmlFor="door-smtp-host">{DOOR_COPY.localSmtpHost}</label>
-              <input
-                id="door-smtp-host"
-                className="join-input"
-                spellCheck={false}
-                value={fields.smtpHost}
-                onChange={(e) => setServer("smtpHost", e.target.value)}
-              />
-              <label className="join-label" htmlFor="door-smtp-port">{DOOR_COPY.localSmtpPort}</label>
-              <input
-                id="door-smtp-port"
-                className="join-input join-code"
-                inputMode="numeric"
-                value={fields.smtpPort}
-                onChange={(e) => setServer("smtpPort", e.target.value)}
-              />
-              <label className="join-label" htmlFor="door-user">{DOOR_COPY.localUser}</label>
-              <input
-                id="door-user"
-                className="join-input"
-                spellCheck={false}
-                autoComplete="off"
-                value={fields.user}
-                onChange={(e) => set("user", e.target.value)}
-              />
-            </>
-          ) : null}
+                {manual ? (
+                  <>
+                    <FieldPair>
+                      <Field
+                        label={DOOR_COPY.localImapHost}
+                        id="door-imap-host"
+                        value={fields.imapHost}
+                        onChange={(value) => setServer("imapHost", value)}
+                      />
+                      <Field
+                        label={DOOR_COPY.localImapPort}
+                        id="door-imap-port"
+                        inputMode="numeric"
+                        value={fields.imapPort}
+                        onChange={(value) => setServer("imapPort", value)}
+                      />
+                    </FieldPair>
+                    <FieldPair>
+                      <Field
+                        label={DOOR_COPY.localSmtpHost}
+                        id="door-smtp-host"
+                        value={fields.smtpHost}
+                        onChange={(value) => setServer("smtpHost", value)}
+                      />
+                      <Field
+                        label={DOOR_COPY.localSmtpPort}
+                        id="door-smtp-port"
+                        inputMode="numeric"
+                        value={fields.smtpPort}
+                        onChange={(value) => setServer("smtpPort", value)}
+                      />
+                    </FieldPair>
+                    <Field
+                      label={DOOR_COPY.localUser}
+                      id="door-user"
+                      autoComplete="off"
+                      value={fields.user}
+                      onChange={(value) => set("user", value)}
+                    />
+                  </>
+                ) : null}
 
-          {/* THE ADD FORM'S CONSENT, one line per transport the refusal offered it for, and its warning. */}
-          <PlaintextConsent
-            id="door-plaintext" offer={offer} checked={plain} sameHost={sameHost}
-            onChange={(k, on) => setPlain((v) => ({ ...v, [k]: on }))}
-          />
-          {/* A SERVER ON THIS COMPUTER WITH ITS OWN CERTIFICATE (Proton Mail Bridge): trusted by its fingerprint. */}
-          <CertificateTrust
-            id="door-trust" offer={trustOffer} ticked={trusted} sameHost={sameHost}
-            onChange={(k, sha256) => setTrusted((v) => ({ ...v, [k]: sha256 }))}
-          />
-          {/* ── THE REFUSAL, AND THE HOST IT NAMED, BESIDE THE BUTTON THAT WAS PRESSED ────────────
+                {/* THE ADD FORM'S CONSENT, one line per transport the refusal offered it for, and its warning. */}
+                <PlaintextConsent
+                  id="door-plaintext"
+                  offer={offer}
+                  checked={plain}
+                  sameHost={sameHost}
+                  onChange={(k, on) => setPlain((v) => ({ ...v, [k]: on }))}
+                />
+                {/* A SERVER ON THIS COMPUTER WITH ITS OWN CERTIFICATE (Proton Mail Bridge): trusted by its fingerprint. */}
+                <CertificateTrust
+                  id="door-trust"
+                  offer={trustOffer}
+                  ticked={trusted}
+                  sameHost={sameHost}
+                  onChange={(k, sha256) => setTrusted((v) => ({ ...v, [k]: sha256 }))}
+                />
+                {/* ── THE REFUSAL, AND THE HOST IT NAMED, BESIDE THE BUTTON THAT WAS PRESSED ────────────
               `onUse` is passed ONLY while the host fields are on screen. Behind a named provider the
               host is this app's own fact and there is no field to fill, so the sentence names the
               host (as it did before this control existed) and no control presses into nothing. */}
-          <DoorProblem
-            problem={problem}
-            suggestion={suggestion}
-            atPress
-            {...(manual
-              ? {
-                  onUse: (named: HostSuggestion) =>
-                    setServer(named.transport === "smtp" ? "smtpHost" : "imapHost", named.host),
-                }
-              : {})}
-          />
-          {problem && authLinks ? <ProviderHelpLinks preset={authHintPreset()} /> : null}
-        </>
-      )}
-      <div className="join-actions">
-        {microsoft ? null : (
-          <Button variant="primary" type="submit" disabled={busy}>
-            {busy ? DOOR_COPY.localOpening : DOOR_COPY.localOpen}
-          </Button>
-        )}
-        <Button variant="ghost" type="button" onClick={onBack} disabled={busy}>
-          {DOOR_COPY.back}
-        </Button>
-        {onCancel ? (
-          <Button variant="ghost" type="button" onClick={onCancel} disabled={busy}>
-            {DOOR_COPY.cancel}
-          </Button>
-        ) : null}
-      </div>
+                <DoorProblem
+                  problem={problem}
+                  suggestion={suggestion}
+                  atPress
+                  {...(manual
+                    ? {
+                        onUse: (named: HostSuggestion) =>
+                          setServer(named.transport === "smtp" ? "smtpHost" : "imapHost", named.host),
+                      }
+                    : {})}
+                />
+                {problem && authLinks ? <ProviderHelpLinks preset={authHintPreset()} /> : null}
+              </>
+            )}
+          </FieldStack>
+        </div>
+      </Page>
     </form>
   );
 }
@@ -1203,135 +1318,152 @@ function ServerDoor({
 
   return (
     <form
+      className="way-door-form"
       onSubmit={(e) => {
         e.preventDefault();
         if (reached === null) onProve(origin, address);
         else onSubmit(address, password, totp);
       }}
     >
-      <h1>{DOOR_COPY.doorServerName}</h1>
-      <p>
-        {reached === null
-          ? DOOR_COPY.serverAskLead
-          : signInCause !== null ? signInLead(signInCause) : DOOR_COPY.serverSignInLead(machineWord())}
-      </p>
-      {notice ? <div className="join-note" role="status">{notice}</div> : null}
+      <Page
+        high={reached !== null}
+        back={<Back onBack={onBack} disabled={busy} />}
+        acts={
+          <>
+            <Button kind="ink" size="l" type="submit" disabled={busy}>
+              {busy
+                ? reached === null
+                  ? DOOR_COPY.serverChecking
+                  : DOOR_COPY.signingIn
+                : reached === null
+                  ? DOOR_COPY.serverContinue
+                  : DOOR_COPY.signIn}
+            </Button>
+            {reached !== null && (
+              <Button
+                kind="quiet"
+                size="l"
+                type="button"
+                disabled={busy}
+                onPress={() => {
+                  setResetProblem(false);
+                  void openServerPasswordReset(reached).catch(() => setResetProblem(true));
+                }}
+              >
+                {DOOR_COPY.forgotPassword}
+              </Button>
+            )}
 
-      <DoorProblem problem={problem} suggestion={suggestion} />
-      {resetProblem && <p className="join-error" role="alert">{DOOR_COPY.resetBrowserFailed}</p>}
+            {onCancel ? (
+              <Button kind="quiet" size="l" type="button" onPress={onCancel} disabled={busy}>
+                {DOOR_COPY.cancel}
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        <Sentence size="xl" level={1} end="hot">
+          {DOOR_COPY.doorServerName}
+        </Sentence>
+        <div className="setup-fields">
+          <FieldStack>
+            {reached !== null && signInCause !== null && <p>{signInLead(signInCause)}</p>}
+            {notice ? (
+              <div className="join-note" role="status">
+                {notice}
+              </div>
+            ) : null}
 
-      <label className="join-label" htmlFor="server-origin">{DOOR_COPY.serverOrigin}</label>
-      {/* `type="text"` WITH `inputMode="url"`, and the pair is deliberate — this was `type="url"`
+            <DoorProblem problem={problem} suggestion={suggestion} />
+            {resetProblem && (
+              <DoorRefusal>{DOOR_COPY.resetBrowserFailed}</DoorRefusal>
+            )}
+
+            {/* `type="text"` WITH `inputMode="url"`, and the pair is deliberate — this was `type="url"`
           and that was wrong twice over. A url-typed field is constraint-validated by the browser,
           which BLOCKS the submit and shows its own bubble ("Please enter a URL") in place of the
           sentence this door wrote, on exactly the inputs the sentence was written for. And its
           notion of a URL requires a scheme, so it refuses `ohmail.example.com` — the bare host this
           door goes out of its way to accept and complete to `https://`. The mode gives the same
           keyboard without either. Caught by the typo case below, which could not submit at all. */}
-      <input
-        id="server-origin"
-        className="join-input"
-        type="text"
-        inputMode="url"
-        spellCheck={false}
-        autoComplete="off"
-        placeholder={DOOR_COPY.serverOriginPlaceholder}
-        /* LOCKED once the server has answered. The engine is now configured for this address and
+            <Field
+              label={DOOR_COPY.serverOrigin}
+              id="server-origin"
+              type="text"
+              inputMode="url"
+              autoComplete="off"
+              placeholder={DOOR_COPY.serverOriginPlaceholder}
+              /* LOCKED once the server has answered. The engine is now configured for this address and
            the sign-in below goes to it; a field that could still be edited would let somebody type
            one server, prove it, then sign in believing they had reached another. Changing it is
            "Use a different server", which starts the address step again. */
-        readOnly={reached !== null}
-        value={origin}
-        onChange={(e) => setOrigin(e.target.value)}
-      />
+              value={origin}
+              onChange={reached === null ? setOrigin : undefined}
+            />
 
-      {reached === null ? (
-        <>
-          <label className="join-label" htmlFor="server-address">{DOOR_COPY.serverAddress}</label>
-          {/* Text, not `type="email"`, for the reason the address field above is text: this door's
+            {reached === null ? (
+              <>
+                {/* Text, not `type="email"`, for the reason the address field above is text: this door's
               own refusals are the ones worth reading, and a constraint-validated field preempts
               them with a bubble. `inputMode` and `autoComplete` carry the keyboard and the
               autofill, which is what the type was doing that was worth keeping. */}
-          <input
-            id="server-address"
-            className="join-input"
-            type="text"
-            inputMode="email"
-            autoComplete="username"
-            spellCheck={false}
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-          />
-          {/* SAID BEFORE THE REFUSAL, not only after it. A self-hoster on a private name is
+                <Field
+                  label={DOOR_COPY.serverAddress}
+                  id="server-address"
+                  type="text"
+                  inputMode="email"
+                  autoComplete="username"
+                  value={address}
+                  onChange={setAddress}
+                />
+                {/* SAID BEFORE THE REFUSAL, not only after it. A self-hoster on a private name is
               GOING to hit this — their stack issues its own certificates, correctly — and a
               person who has already read what to do recognises the refusal instead of
               debugging it. The path is the shell's own, the file its launch composes and the
               engine's probe loads, so the hint and the refusal name one file. */}
-          {/* TWO KEYS AROUND ONE CONSTANT. The file name is rendered as code and is not a word,
+                {/* TWO KEYS AROUND ONE CONSTANT. The file name is rendered as code and is not a word,
               so it is not a placeholder in a sentence — the sentence is split around it, and each
               half is translated on its own. */}
-          <p className="join-hint">
-            {caFile === null ? (
-              <>
-                {DOOR_COPY.serverCaHintBefore}{" "}
-                <code>{OPERATOR_CA_FILE}</code> {DOOR_COPY.serverCaHintAfter}
+                <Details>
+                  <p className="join-hint">
+                    {caFile === null ? (
+                      <>
+                        {DOOR_COPY.serverCaHintBefore} <code>{OPERATOR_CA_FILE}</code>{" "}
+                        {DOOR_COPY.serverCaHintAfter}
+                      </>
+                    ) : (
+                      <>
+                        {DOOR_COPY.serverCaPathBefore} <code>{caFile}</code> {DOOR_COPY.serverCaPathAfter}
+                      </>
+                    )}
+                  </p>
+                </Details>
               </>
             ) : (
               <>
-                {DOOR_COPY.serverCaPathBefore}{" "}
-                <code>{caFile}</code> {DOOR_COPY.serverCaPathAfter}
+                <p className="join-hint">{DOOR_COPY.serverReached(reached, address)}</p>
+                <Field
+                  label={DOOR_COPY.password}
+                  id="server-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={setPassword}
+                />
+                <Field
+                  label={DOOR_COPY.totpLabel}
+                  id="server-totp"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={totp}
+                  onChange={setTotp}
+                />
               </>
             )}
-          </p>
-        </>
-      ) : (
-        <>
-          <p className="join-hint">{DOOR_COPY.serverReached(reached, address)}</p>
-          <label className="join-label" htmlFor="server-password">{DOOR_COPY.password}</label>
-          <input
-            id="server-password"
-            className="join-input"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <label className="join-label" htmlFor="server-totp">{DOOR_COPY.totpLabel}</label>
-          <input
-            id="server-totp"
-            className="join-input join-code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            value={totp}
-            onChange={(e) => setTotp(e.target.value)}
-          />
-        </>
-      )}
-
-      <div className="join-actions">
-        <Button variant="primary" type="submit" disabled={busy}>
-          {busy
-            ? reached === null ? DOOR_COPY.serverChecking : DOOR_COPY.signingIn
-            : reached === null ? DOOR_COPY.serverContinue : DOOR_COPY.signIn}
-        </Button>
-        {reached !== null && (
-          <Button variant="ghost" type="button" disabled={busy} onClick={() => {
-            setResetProblem(false);
-            void openServerPasswordReset(reached).catch(() => setResetProblem(true));
-          }}>
-            {DOOR_COPY.forgotPassword}
-          </Button>
-        )}
-        <Button variant="ghost" type="button" onClick={onBack} disabled={busy}>
-          {DOOR_COPY.back}
-        </Button>
-        {onCancel ? (
-          <Button variant="ghost" type="button" onClick={onCancel} disabled={busy}>
-            {DOOR_COPY.cancel}
-          </Button>
-        ) : null}
-      </div>
+          </FieldStack>
+        </div>
+      </Page>
     </form>
   );
 }
@@ -1381,6 +1513,7 @@ function HostDoor({
 
   return (
     <form
+      className="way-door-form"
       onSubmit={(e) => {
         e.preventDefault();
         if (refused) onRetry();
@@ -1388,54 +1521,67 @@ function HostDoor({
         else onSubmit(false);
       }}
     >
-      <h1>{DOOR_COPY.doorHostName}</h1>
-      <p>{proved === null ? DOOR_COPY.hostAskLead : DOOR_COPY.hostPairLead(machineWord())}</p>
+      <Page
+        columns={proved ? 2 : 1}
+        high={proved !== null}
+        material={
+          <FieldStack>
+            {/* A text field lets the engine explain malformed links. Once proved, the link must
+                stay fixed to the identity being compared until the person goes back. */}
+            <Field
+              label={DOOR_COPY.hostLink}
+              hint={proved === null ? DOOR_COPY.hostLinkHint : undefined}
+              id="host-link"
+              type="text"
+              autoComplete="off"
+              placeholder={DOOR_COPY.hostLinkPlaceholder}
+              value={text}
+              onChange={proved === null ? setText : undefined}
+            />
 
-      <HostedDoorProblem problem={problem} />
-
-      <label className="join-label" htmlFor="host-link">{DOOR_COPY.hostLink}</label>
-      {/* `type="text"`, for `ServerDoor`'s reason exactly: a url-typed field is
-          constraint-validated by the browser, which BLOCKS the submit and replaces this card's own
-          sentence with a bubble — on precisely the inputs the sentences were written for. */}
-      <input
-        id="host-link"
-        className="join-input join-code"
-        type="text"
-        spellCheck={false}
-        autoComplete="off"
-        placeholder={DOOR_COPY.hostLinkPlaceholder}
-        /* LOCKED once the link has been proved. What is on screen from that moment — the origin,
-           the key — describes THAT link, and a field that could still be edited would let somebody
-           read one computer's fingerprint while pairing with another. Changing it is Back. */
-        readOnly={proved !== null}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-      />
-
-      {proved === null ? (
-        <p className="join-hint">{DOOR_COPY.hostLinkHint}</p>
-      ) : (
-        <p className="join-hint">
-          {DOOR_COPY.hostReached(proved.host ?? "")}{" "}
-          {proved.link?.pin
-            ? (
-              <>
-                {DOOR_COPY.hostReachedLanBefore}{" "}
-                <span className="host-key">{shortPin(proved.link.pin)}</span>{" "}
-                {DOOR_COPY.hostReachedLanAfter}
-              </>
-            )
-            : DOOR_COPY.hostReachedTs(machineWord())}
-        </p>
-      )}
-
-      <div className="join-actions">
-        <Button variant="primary" type="submit" disabled={busy}>
-          {busy
-            ? proved === null ? DOOR_COPY.hostChecking : DOOR_COPY.hostPairing
-            : refused ? DOOR_COPY.gateTryAgain : proved === null ? DOOR_COPY.hostCheck : DOOR_COPY.hostPair}
-        </Button>
-        {/* ── THE WAY OUT OF THE ONE REFUSAL THAT HAS ONE ──────────────────────────────────
+            {(!proved || problem) && <p className="join-hint">{DOOR_COPY.hostAskLead}</p>}
+            {proved && (
+              <p className="join-hint">
+                {DOOR_COPY.hostReached(proved.host ?? "")}{" "}
+                {proved.link?.pin ? (
+                  <>
+                    {DOOR_COPY.hostReachedLanBefore}{" "}
+                    <span className="host-key">{shortPin(proved.link.pin)}</span>{" "}
+                    {DOOR_COPY.hostReachedLanAfter}
+                  </>
+                ) : (
+                  DOOR_COPY.hostReachedTs(machineWord())
+                )}
+              </p>
+            )}
+            {proved && !problem && (
+              <Details>
+                <p>{DOOR_COPY.hostPairLead(machineWord())}</p>
+              </Details>
+            )}
+          </FieldStack>
+        }
+        back={
+          <Back
+            onBack={onBack}
+            disabled={busy}
+            label={refused ? DOOR_COPY.hostChooseAnother : DOOR_COPY.back}
+          />
+        }
+        acts={
+          <>
+            <Button kind="ink" size="l" type="submit" disabled={busy}>
+              {busy
+                ? proved === null
+                  ? DOOR_COPY.hostChecking
+                  : DOOR_COPY.hostPairing
+                : refused
+                  ? DOOR_COPY.gateTryAgain
+                  : proved === null
+                    ? DOOR_COPY.hostCheck
+                    : DOOR_COPY.hostPair}
+            </Button>
+            {/* ── THE WAY OUT OF THE ONE REFUSAL THAT HAS ONE ──────────────────────────────────
             Offered only after that refusal, and it is a GHOST rather than a second primary: it
             discards the mail this machine holds for the other account, so it must not read as
             the obvious next press. The sentence above it has already said what it costs and that
@@ -1443,25 +1589,25 @@ function HostDoor({
 
             `type="button"`, so the form's own submit — Pair, the ordinary path — cannot be what
             fires it. That distinction is the whole safety of this control. */}
-        {mismatch ? (
-          <Button
-            variant="ghost"
-            type="button"
-            disabled={busy}
-            onClick={() => onSubmit(true)}
-          >
-            {busy ? DOOR_COPY.hostStartingOver : DOOR_COPY.hostStartOver}
-          </Button>
-        ) : null}
-        <Button variant="ghost" type="button" onClick={onBack} disabled={busy}>
-          {refused ? DOOR_COPY.hostChooseAnother : DOOR_COPY.back}
-        </Button>
-        {onCancel ? (
-          <Button variant="ghost" type="button" onClick={onCancel} disabled={busy}>
-            {DOOR_COPY.cancel}
-          </Button>
-        ) : null}
-      </div>
+            {mismatch ? (
+              <Button kind="quiet" size="l" type="button" disabled={busy} onPress={() => onSubmit(true)}>
+                {busy ? DOOR_COPY.hostStartingOver : DOOR_COPY.hostStartOver}
+              </Button>
+            ) : null}
+
+            {onCancel ? (
+              <Button kind="quiet" size="l" type="button" onPress={onCancel} disabled={busy}>
+                {DOOR_COPY.cancel}
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        <Sentence size="xl" level={1} end="hot">
+          {DOOR_COPY.hostTitle}
+        </Sentence>
+        <HostedDoorProblem problem={problem} />
+      </Page>
     </form>
   );
 }
@@ -1555,6 +1701,13 @@ export { shortPin };
  * may claim and which authenticates nobody. THE FIELD STAYS: a scheme handler can be missing
  * or silent, and the page shows the code as well as the button — both paths reach one request.
  */
+type ApprovalWait = {
+  note: "busy" | "unreachable" | null;
+  deviceCode?: string;
+  enterCode?: (code: string) => void;
+  incorrect?: boolean;
+};
+
 function CloudDoor({
   busy,
   problem,
@@ -1596,7 +1749,7 @@ function CloudDoor({
   /** A browser approval is starting, waiting, or being cancelled. */
   approvalActive?: boolean;
   /** The approval's wait, or null when none is in flight. */
-  approvalWait?: { note: "busy" | "unreachable" | null } | null;
+  approvalWait?: ApprovalWait | null;
   /** False once the hosted service has no approval door: the browser path is the code path. */
   approvalOffered?: boolean;
   onApprove?: (address: string) => void;
@@ -1611,6 +1764,9 @@ function CloudDoor({
   const [password, setPassword] = useState("");
   const [totp, setTotp] = useState("");
   const [handoff, setHandoff] = useState("");
+  const [browserCode, setBrowserCode] = useState("");
+  const enterCode = approvalWait?.enterCode;
+  useEffect(() => { if (!enterCode) setBrowserCode(""); }, [enterCode]);
   /** The sign-up press could not open a browser: said with the page's address. */
   const [joinProblem, setJoinProblem] = useState<string | null>(null);
   /* The first-run door opens ON the browser path; every other door opens on the password form. */
@@ -1669,196 +1825,265 @@ function CloudDoor({
 
   return (
     <form
+      className="way-door-form"
       ref={form}
       onSubmit={(e) => {
         e.preventDefault();
         if (byApproval) {
-          if (!busy && !adopting && !approvalActive) onApprove?.(address);
+          if (enterCode && browserCode.length === 6) enterCode(browserCode);
+          else if (!busy && !adopting && !approvalActive) onApprove?.(address);
         }
         else if (viaBrowser) onSubmitCode(address, handoff);
         else onSubmit(address, password, totp);
       }}
     >
-      <h1>{DOOR_COPY.cloudTitle}</h1>
-      <p id={causeId}>{signInOnly ? signInLead(signInCause) : DOOR_COPY.cloudLead}</p>
-      {notice ? <div className="join-note" role="status">{notice}</div> : null}
+      <Page
+        high={!byApproval || signInOnly}
+        line={
+          byApproval &&
+          !signInOnly &&
+          !problem &&
+          !joinProblem &&
+          !approvalWait &&
+          !adopting &&
+          canCreateAccount
+            ? DOOR_COPY.cloudApproveHint(machineWord())
+            : undefined
+        }
+        back={<Back onBack={onBack} disabled={busy || adopting} />}
+        acts={
+          <>
+            {byApproval ? (
+              <>
+                {enterCode ? (
+                  <Button kind="ink" size="l" type="submit" disabled={browserCode.length !== 6}>
+                    {DOOR_COPY.cloudBrowserVerify}
+                  </Button>
+                ) : (
+                  <Button
+                    kind="ink"
+                    size="l"
+                    type="button"
+                    onPress={() => onApprove?.(address)}
+                    disabled={busy || adopting || approvalActive}
+                  >
+                    {addressless ? DOOR_COPY.cloudUseBrowser : DOOR_COPY.cloudOpenBrowser}
+                  </Button>
+                )}
 
-      <HostedDoorProblem problem={problem} />
-      {joinProblem ? <p className="join-error" role="alert">{joinProblem}</p> : null}
-
-      {/* THE BROWSER APPROVAL READS NO ADDRESS on a door already chosen or on the first-run door,
-          whose claim names the account; the overlay's fresh door still names the mailbox it will
-          hold, labelled as that and never as a sign-in field. */}
-      {byApproval && (!needsAddress || addressless) ? null : (
-        <>
-          <label className="join-label" htmlFor="cloud-address">
-            {byApproval ? DOOR_COPY.cloudAddressForDoor(machineWord()) : DOOR_COPY.cloudAddress}
-          </label>
-          <input
-            id="cloud-address"
-            className="join-input"
-            type="email"
-            autoComplete="username"
-            spellCheck={false}
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-          />
-        </>
-      )}
-
-      {byApproval ? (
-        <>
-          <p className="join-hint">{DOOR_COPY.cloudApproveHint(machineWord())}</p>
-          {/* From the adopted claim until the relaunched engine serves, one line and no press:
-              the gate holds this screen, so the relaunch shows as the sign-in finishing. */}
-          {adopting ? (
-            <p className="join-hint" role="status">{DOOR_COPY.signingIn}</p>
-          ) : approvalWait ? (
-            <p className="join-hint" role="status">
-              {approvalWait.note === "busy"
-                ? DOOR_COPY.cloudApproveBusy
-                : approvalWait.note === "unreachable"
-                  ? DOOR_COPY.cloudApproveUnreachable
-                  : DOOR_COPY.cloudApproveWaiting}
-            </p>
-          ) : null}
-          <div className="join-actions">
-            <Button
-              variant="primary"
-              type="button"
-              onClick={() => onApprove?.(address)}
-              disabled={busy || adopting || approvalActive}
-            >
-              {addressless ? DOOR_COPY.cloudUseBrowser : DOOR_COPY.cloudOpenBrowser}
-            </Button>
-          </div>
-          <button
-            type="button"
-            className="join-alt"
-            disabled={adopting}
-            onClick={() => { onStopApproval?.(); setWantsCode(true); }}
-          >
-            {addressless ? DOOR_COPY.cloudSignInWithCode : DOOR_COPY.cloudTypeCodeInstead}
-          </button>
-        </>
-      ) : viaBrowser ? (
-        <>
-          <p className="join-hint">{DOOR_COPY.cloudBrowserHint}</p>
-          <div className="join-actions">
-            <Button type="button" onClick={() => onOpenBrowser(address)} disabled={busy}>
-              {DOOR_COPY.cloudOpenBrowser}
-            </Button>
-          </div>
-
-          {/* THE FALLBACK STAYS ON SCREEN. See this component's header: a scheme handler can be
-              missing or claimed by something that does nothing visible, and the page shows the
-              code beside the button for exactly this. Nothing about typing it in has changed. */}
-          <label className="join-label" htmlFor="cloud-handoff">
-            {DOOR_COPY.cloudHandoffLabel}
-          </label>
-          <input
-            id="cloud-handoff"
-            className="join-input join-code"
-            /* NOT `one-time-code`: that is the authenticator field's autofill and offering an
-               SMS or TOTP value here is a suggestion that cannot be right. */
-            autoComplete="off"
-            spellCheck={false}
-            value={handoff}
-            onChange={(e) => setHandoff(e.target.value)}
-          />
-          <p className="join-hint">{DOOR_COPY.cloudHandoffHint}</p>
-          {approvalOffered && onApprove ? (
-            <button type="button" className="join-alt" onClick={() => setWantsCode(false)}>
-              {DOOR_COPY.cloudApproveInstead}
-            </button>
-          ) : null}
-        </>
-      ) : (
-        <>
-          <label className="join-label" htmlFor="cloud-password">{DOOR_COPY.password}</label>
-          <input
-            id="cloud-password"
-            className="join-input"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-
-          <label className="join-label" htmlFor="cloud-totp">{DOOR_COPY.totpLabel}</label>
-          <input
-            id="cloud-totp"
-            className="join-input join-code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            value={totp}
-            onChange={(e) => setTotp(e.target.value)}
-          />
-        </>
-      )}
-
-      <div className="join-actions">
-        {/* The approval's one action is the browser button above; a second starter here would
-            open a second request beside the first. */}
-        {byApproval ? null : (
-          <Button variant="primary" type="submit" disabled={busy}>
-            {busy ? DOOR_COPY.signingIn : DOOR_COPY.signIn}
-          </Button>
-        )}
-        {/* The switch CLEARS the fields of the form being left. Otherwise a password typed and
+                <Button
+                  kind="quiet"
+                  size="l"
+                  type="button"
+                  disabled={adopting}
+                  onPress={() => {
+                    onStopApproval?.();
+                    setWantsCode(true);
+                  }}
+                >
+                  {addressless ? DOOR_COPY.cloudSignInWithCode : DOOR_COPY.cloudTypeCodeInstead}
+                </Button>
+              </>
+            ) : (
+              <Button kind="ink" size="l" type="submit" disabled={busy}>
+                {busy ? DOOR_COPY.signingIn : DOOR_COPY.signIn}
+              </Button>
+            )}
+            {viaBrowser && !byApproval && (
+              <>
+                <Button kind="two" size="l" onPress={() => onOpenBrowser(address)} disabled={busy}>
+                  {DOOR_COPY.cloudOpenBrowser}
+                </Button>
+                {approvalOffered && onApprove ? (
+                  <Button kind="quiet" size="l" type="button" onPress={() => setWantsCode(false)}>
+                    {DOOR_COPY.cloudApproveInstead}
+                  </Button>
+                ) : null}
+              </>
+            )}
+            {/* The switch CLEARS the fields of the form being left. Otherwise a password typed and
             then abandoned sits in this component's state for as long as the window is open, and
             the whole argument for the browser path is that it never holds one. */}
-        <Button
-          variant="ghost"
-          type="button"
-          disabled={busy || adopting}
-          onClick={() => {
-            setPassword("");
-            setTotp("");
-            setHandoff("");
-            if (onBrowserPath) onStopApproval?.();
-            setViaBrowser(!onBrowserPath);
-          }}
-        >
-          {onBrowserPath ? DOOR_COPY.cloudUsePassword : DOOR_COPY.cloudUseBrowser}
-        </Button>
-        <Button variant="ghost" type="button" onClick={onBack} disabled={busy || adopting}>
-          {DOOR_COPY.back}
-        </Button>
-        {onCancel ? (
-          <Button variant="ghost" type="button" onClick={onCancel} disabled={busy}>
-            {DOOR_COPY.cancel}
-          </Button>
-        ) : null}
-      </div>
+            <Button
+              kind="quiet"
+              size="l"
+              type="button"
+              disabled={busy || adopting}
+              onPress={() => {
+                setPassword("");
+                setTotp("");
+                setHandoff("");
+                if (onBrowserPath) onStopApproval?.();
+                setViaBrowser(!onBrowserPath);
+              }}
+            >
+              {onBrowserPath ? DOOR_COPY.cloudUsePassword : DOOR_COPY.cloudUseBrowser}
+            </Button>
 
-      {/* A NEW PERSON'S WAY TO AN ACCOUNT, on a door being chosen and never on a sign-in again.
+            {onCancel ? (
+              <Button kind="quiet" size="l" type="button" onPress={onCancel} disabled={busy}>
+                {DOOR_COPY.cancel}
+              </Button>
+            ) : null}
+
+            {/* A NEW PERSON'S WAY TO AN ACCOUNT, on a door being chosen and never on a sign-in again.
           The page holds the purchase step, so a store build says where setup happens instead. */}
-      {!signInOnly && !canCreateAccount && <p className="join-hint">{DOOR_COPY.cloudSetupOnWeb}</p>}
-      {(canCreateAccount || !onBrowserPath) && (
-        <p className="join-hint">
-          {canCreateAccount && (
-            <>
-              {DOOR_COPY.cloudNoAccount}{" "}
-              <button type="button" className="join-alt" onClick={() => {
-                setJoinProblem(null);
-                void openWeb("join").catch(() => setJoinProblem(DOOR_COPY.cloudJoinNoBrowser(machineWord())));
-              }}>
-                {DOOR_COPY.cloudCreateAccount}
-              </button>{" "}
-            </>
-          )}
-          {!onBrowserPath && (
-            <button type="button" className="join-alt" disabled={busy} onClick={() => {
-              setJoinProblem(null);
-              void openWeb("forgot-password").catch(() => setJoinProblem(DOOR_COPY.resetBrowserFailed));
-            }}>
-              {DOOR_COPY.forgotPassword}
-            </button>
-          )}
-        </p>
-      )}
+            {!signInOnly && !canCreateAccount && <p className="join-hint">{DOOR_COPY.cloudSetupOnWeb}</p>}
+            {(canCreateAccount || !onBrowserPath) && (
+              <>
+                {canCreateAccount && (
+                  <>
+                    {!addressless && DOOR_COPY.cloudNoAccount}
+                    <Button
+                      kind="quiet"
+                      size="l"
+                      type="button"
+                      onPress={() => {
+                        setJoinProblem(null);
+                        void openWeb("join").catch(() =>
+                          setJoinProblem(DOOR_COPY.cloudJoinNoBrowser(machineWord())),
+                        );
+                      }}
+                    >
+                      {DOOR_COPY.cloudCreateAccount}
+                    </Button>{" "}
+                  </>
+                )}
+                {!onBrowserPath && (
+                  <Button
+                    kind="quiet"
+                    size="l"
+                    type="button"
+                    disabled={busy}
+                    onPress={() => {
+                      setJoinProblem(null);
+                      void openWeb("forgot-password").catch(() =>
+                        setJoinProblem(DOOR_COPY.resetBrowserFailed),
+                      );
+                    }}
+                  >
+                    {DOOR_COPY.forgotPassword}
+                  </Button>
+                )}
+              </>
+            )}
+          </>
+        }
+      >
+        <Sentence size="xl" level={1} end="hot">
+          {DOOR_COPY.cloudTitle}
+        </Sentence>
+        <div className="setup-fields">
+          <FieldStack>
+            {signInOnly && <p id={causeId}>{signInLead(signInCause)}</p>}
+            {notice ? (
+              <div className="join-note" role="status">
+                {notice}
+              </div>
+            ) : null}
+
+            <HostedDoorProblem problem={problem} />
+            {joinProblem ? (
+              <DoorRefusal>{joinProblem}</DoorRefusal>
+            ) : null}
+
+            {/* THE BROWSER APPROVAL READS NO ADDRESS on a door already chosen or on the first-run door,
+          whose claim names the account; the overlay's fresh door still names the mailbox it will
+          hold, labelled as that and never as a sign-in field. */}
+            {byApproval && (!needsAddress || addressless) ? null : (
+              <>
+                <Field
+                  label={byApproval ? DOOR_COPY.cloudAddressForDoor(machineWord()) : DOOR_COPY.cloudAddress}
+                  id="cloud-address"
+                  type="email"
+                  autoComplete="username"
+                  value={address}
+                  onChange={setAddress}
+                />
+              </>
+            )}
+
+            {byApproval ? (
+              <>
+                {/* From the adopted claim until the relaunched engine serves, one line and no press:
+              the gate holds this screen, so the relaunch shows as the sign-in finishing. */}
+                {adopting ? (
+                  <p className="join-hint" role="status">
+                    {DOOR_COPY.signingIn}
+                  </p>
+                ) : enterCode ? (
+                  <>
+                    <Field
+                      label={DOOR_COPY.cloudBrowserCode}
+                      id="cloud-browser-code"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      maxLength={6}
+                      value={browserCode}
+                      onChange={(value) => setBrowserCode(value.replace(/\D/g, ""))}
+                    />
+                    {approvalWait?.incorrect && <DoorRefusal>{DOOR_COPY.cloudBrowserRetry}</DoorRefusal>}
+                  </>
+                ) : approvalWait ? (
+                  <p className="join-hint" role="status">
+                    {approvalWait.deviceCode && (
+                      <>
+                        {DOOR_COPY.cloudApproveCode} <strong>{approvalWait.deviceCode}</strong>
+                        <br />
+                      </>
+                    )}
+                    {approvalWait.note === "busy"
+                      ? DOOR_COPY.cloudApproveBusy
+                      : approvalWait.note === "unreachable"
+                        ? DOOR_COPY.cloudApproveUnreachable
+                        : DOOR_COPY.cloudApproveWaiting}
+                  </p>
+                ) : null}
+              </>
+            ) : viaBrowser ? (
+              <>
+                {/* THE FALLBACK STAYS ON SCREEN. See this component's header: a scheme handler can be
+              missing or claimed by something that does nothing visible, and the page shows the
+              code beside the button for exactly this. Nothing about typing it in has changed. */}
+                <Field
+                  label={DOOR_COPY.cloudHandoffLabel}
+                  id="cloud-handoff"
+                  /* NOT `one-time-code`: that is the authenticator field's autofill and offering an
+               SMS or TOTP value here is a suggestion that cannot be right. */
+                  autoComplete="off"
+                  value={handoff}
+                  onChange={setHandoff}
+                />
+                <p className="join-hint">{DOOR_COPY.cloudHandoffHint}</p>
+                <Details>
+                  <p>{DOOR_COPY.cloudBrowserHint}</p>
+                </Details>
+              </>
+            ) : (
+              <>
+                <Field
+                  label={DOOR_COPY.password}
+                  id="cloud-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={setPassword}
+                />
+
+                <Field
+                  label={DOOR_COPY.totpLabel}
+                  id="cloud-totp"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={totp}
+                  onChange={setTotp}
+                />
+              </>
+            )}
+          </FieldStack>
+        </div>
+      </Page>
     </form>
   );
 }

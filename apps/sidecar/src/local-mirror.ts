@@ -16,7 +16,7 @@ import {
   approvals, attachments, auditLog, awayReplies, screenerLearning,
   drafts, flagState, folderOps, folderState, junkRescues, mailboxCredentials, mailboxFolders, passProgress,
   mailboxProfileMirror, messageBodies, messageSearch, messageFailures, messageInstances, messageInvitations, messageStates, needsActionLetters,
-  messageTags, messages, organizerRequests, outboundSendFingerprints, outboundSentCopies, outboundSends,
+  messageThreadCitations, messageTags, messages, organizerRequests, outboundSendFingerprints, outboundSentCopies, outboundSends,
   orphanedSettingsHashRows, recordChanges, recordMailboxRemoved, routingDecisions, scheduledSendFiles, settingsHashRows,
   threadNotes, threads,
   trackerEvents,
@@ -41,6 +41,7 @@ export const WIPED_TABLES: readonly string[] = [
   "outbound_send_fingerprints",
   "outbound_sends",
   "drafts",
+  "message_thread_citations",
   "message_tags",
   "away_replies",
   "screener_learning",
@@ -218,6 +219,7 @@ export async function deleteMailboxRows(
     .where(and(isNotNull(drafts.forwardOfMessageId), inArray(drafts.forwardOfMessageId, ownMessages)));
 
   // ── THE MESSAGES' OWN CHILDREN ────────────────────────────────────────────────────────────
+  await db.delete(messageThreadCitations).where(inArray(messageThreadCitations.messageId, ownMessages));
   await db.delete(messageTags).where(inArray(messageTags.messageId, ownMessages));
   /* THE AWAY LEDGER, before the messages it names. It carries a CORRESPONDENT's address, held
      because this mailbox answered them, so a removed mailbox's ledger leaves with it — the

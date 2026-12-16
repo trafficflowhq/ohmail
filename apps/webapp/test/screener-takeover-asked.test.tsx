@@ -13,6 +13,8 @@ import {
   type SyncChange,
 } from "@ohmail/client-engine";
 import en from "../messages/en.json";
+import { mountStage, stageRow } from "./_first-run-stage.js";
+import { id } from "../../../packages/app/test/mailboxes/connect/support.js";
 import { settleFirstPaint } from "./_first-paint.js";
 import de from "../messages/de.json";
 import { screenerMode, type ScreenerRole } from "@ohmail/app-logic/mail-state/mail-state";
@@ -45,6 +47,7 @@ let seq = 0;
 let sent: EngineMutation[] = [];
 /** Every sentence the state raised, in order — the refusal is the only thing that may appear. */
 let toasts: string[] = [];
+let undo: (() => void) | undefined;
 
 function msg(id: string, from: string, folder: Folder): EngineMessage {
   return {
@@ -125,7 +128,10 @@ async function mountState(
     latest = useScreenerState(
       engine,
       null, v,
-      ((message: string) => { toasts.push(message); }) as never,
+      ((message: string, offer?: { onAction?: () => void }) => {
+        toasts.push(message);
+        if (offer?.onAction) undo = offer.onAction;
+      }) as never,
       useScreenerWords(), undefined,
       undefined,
       true,
@@ -163,6 +169,7 @@ beforeEach(() => {
   seq = 0;
   sent = [];
   toasts = [];
+  undo = undefined;
   window.localStorage.clear();
 });
 
@@ -232,4 +239,78 @@ describe("the Screener's wall lets a requested takeover's decision reach the doo
     expect(toasts[0]).not.toContain("another ohmail organizer");
     expect(de.ohbox.whyRefused.nobody).toBeTruthy();
   });
+});
+
+async function guided(waiting: boolean) {
+  const store = await freshStore();
+  const second = { ...HELD, id: "other-letter", mailboxId: "other" };
+  await store.applyChanges([{
+    type: "message", op: "create", id: second.id, seq: ++seq, updatedAt: second.updatedAt, entity: second,
+  }]);
+  const role = screenerMode([READER, READER]);
+  if (!waiting) Object.assign(role, { takeoverAsked: true });
+  const screen = await mountState(engineOver(store), role);
+  const sender = screen.get().waiting[0]!;
+  expect(sender.held).toHaveLength(2);
+  const rows = [HELD, second].map((letter) => stageRow({
+    id: id(letter.mailboxId), organizeConsentedAt: STAMP, initialImportCompletedAt: STAMP, importOver: true,
+  }));
+  const refresh = vi.fn(async () => {
+    Object.assign(role, ORGANIZES);
+    await screen.bump();
+  });
+  const stage = await mountStage({
+    at: "#/first-run?mailbox=mb", rows, door: "cloud", refresh, live: () => rows,
+    verbs: { ai: "off", complete: async () => {} },
+    about: {
+      queuedSenders: 1,
+      get screenerRole() { return screen.get().role; },
+      sender: {
+        name: "Sam", address: sender.from.address, held: 2, waiting: 1, many: true, since: "",
+        decide: (to, opts) => screen.get().decide(sender, to, { read: opts.markRead, scope: opts.scope }),
+      },
+    },
+  });
+  return { stage, screen, refresh, store };
+}
+
+async function advance(ms: number) {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+}
+
+function pressOhbox(el: HTMLElement) {
+  const button = [...el.querySelectorAll("button")].find((b) => b.textContent === "Ohbox" && !b.hasAttribute("aria-haspopup"));
+  expect(button).toBeTruthy();
+  return act(async () => { button!.click(); });
+}
+
+it.each([1000, 10000])("waits for the organizer and files once across setup exit at %i ms", async (exit) => {
+  const { stage, refresh, store } = await guided(true);
+  expect(stage.el.textContent).toContain(en.onboarding.windowCheckingHolder);
+  expect(stage.el.querySelector('[role="group"]')).toBeNull();
+  await advance(2000);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  await pressOhbox(stage.el);
+  expect(undo).toBeTypeOf("function");
+  await advance(exit);
+  expect(sent.filter((m) => m.kind === "screener_decide")).toHaveLength(exit < 8000 ? 0 : 1);
+  stage.unmount();
+  await advance(10000);
+  expect(sent.filter((m) => m.kind === "screener_decide")).toHaveLength(1);
+  for (const letter of [HELD.id, "other-letter"]) {
+    expect(store.get<EngineMessage>("message", letter)?.folder).toBe("INBOX");
+  }
+});
+
+it("keeps Undo available across setup exit during a requested takeover", async () => {
+  const { stage, screen } = await guided(false);
+  await pressOhbox(stage.el);
+  await advance(1000);
+  stage.unmount();
+  await advance(6900);
+  expect(undo).toBeTypeOf("function");
+  await act(async () => { undo!(); });
+  await advance(10000);
+  expect(sent).toHaveLength(0);
+  expect(screen.get().waiting[0]?.held).toHaveLength(2);
 });

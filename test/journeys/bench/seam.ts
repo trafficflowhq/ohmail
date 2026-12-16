@@ -209,8 +209,8 @@ export interface Bench {
    * browser (its server still keeps its letters); refused on a bench that cannot make one.
    */
   ask(a: Account, method: string, path: string, o?: { session?: "fresh"; body?: unknown }): Promise<{ status: number; body: unknown }>;
-  /** A new account with a live session. Not on the demo. */
-  account(): Promise<Account>;
+  /** A new account or, on the web bench, another session on an existing account. */
+  account(existing?: Account): Promise<Account>;
   /**
    * A new window for a person; signed in when an account is given. `door` is the demo's second way in; `host` the
    * name the account's cookies are put under (the stack's foreign name), the install's own when not given.

@@ -115,13 +115,21 @@ describe("AI can process mail carrying any sensitivity flag", () => {
     expect(plan.outcome).toBe("new");
     expect(plan.new!.sensitivity.flags.no_ai).toBe(true);
     expect(plan.new!.ai).toBeDefined();
+    expect(plan.new!.ai).toMatchObject({
+      result: { destination: "ohmail/News", confidence: 0.9, rationale: "service notice", spam: false },
+      autoApplied: false, review: false,
+    });
 
     const res = await commitChange(plan, {
     storageCap: UNMETERED_STORAGE_CAP,
       repo: d.repo, accountId: d.accountId, mailboxId: d.mailboxId, routing: d.routing,
     });
-    expect(d.routing.decisions, `${c.id}: routing decision`).toHaveLength(1);
-    expect(d.routing.approvals, `${c.id}: approval`).toHaveLength(1);
+    // A classification is still charged. Sensitive mail stays put without a filing decision or review.
+    expect(res.action, `${c.id}: placement`).toEqual({ type: "none" });
+    expect(d.routing.decisions, `${c.id}: routing decision`).toEqual([]);
+    expect(d.repo.changes.map(({ entityType, op }) => `${entityType}:${op}`), `${c.id}: published changes`).toEqual([
+      "thread:create", "message:create",
+    ]);
     expect(res.messageId).toBeTruthy();
   });
 

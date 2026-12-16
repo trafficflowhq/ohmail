@@ -1,3 +1,4 @@
+import { requireActiveThread } from "./active-thread.js";
 import type { ContactDTO, NoteDTO, Page } from "@ohmail/wire";
 import { and, asc, eq, gt, ilike } from "drizzle-orm";
 import { contacts, contactNotes, threadNotes, threads } from "@trafficflow/db";
@@ -174,6 +175,7 @@ export class ContactsService {
       const [created] = await tx.insert(threadNotes).values({
         accountId: ctx.accountId, threadId, body: validBody, createdAt: now, updatedAt: now,
       }).returning();
+      await requireActiveThread(tx, ctx.accountId, threadId);
       await claimOrLose(tx, ctx, opts.idempotency, {
         status: 201, json: noteDTO(created!, { kind: "thread", threadId }),
       });

@@ -1,3 +1,4 @@
+import { useAccountDisplay } from "../../mail/account-display.js";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { useText } from "../../text/index.js";
@@ -48,6 +49,7 @@ export function useNotificationSettings(
   { applyWakeIntent, onReturn, readChannels, subscriptionWanted, writeChannels }: NotificationPreferences,
 ): NotificationsModel {
   const t = useText("settings");
+  const preferencesRow = useAccountDisplay();
   const [channels, setChannels] = useState(() => readChannels(scope));
   const [permission, setPermission] = useState<NoticePermission>(() =>
     door === NONE ? "unsupported" : door.permission(),
@@ -115,6 +117,7 @@ export function useNotificationSettings(
     if (door === NONE || !alive.current || !owns()) return;
     const { stored, channels: current } = readCurrent();
     const next = update(current);
+    shareChannels(preferencesRow, current, next);
     setChannels(next);
     setPermission(at);
     unwritten.current = writeChannels(next, scope) === "lost" ? { scope, stored, channels: next } : null;
@@ -158,4 +161,15 @@ export function useNotificationSettings(
         door === NONE ? "unsupported" : door.permission(),
       ),
   };
+}
+
+function shareChannels(
+  preferencesRow: ReturnType<typeof useAccountDisplay>,
+  current: NotificationChannels,
+  next: NotificationChannels,
+) {
+  for (const member of ["ohbox", "screener", "scheduled", "pairing"] as const) {
+    if (next[member] !== current[member])
+      preferencesRow?.change({ member, value: next[member], action: "set", mode: "edit" });
+  }
 }

@@ -142,7 +142,7 @@ describe("Discard, pressed in the composer on a message whose send is not confir
     expect(notices(), "the composer closed over a kept draft without a word").toContain(compose.discardHeld.replace(/\.$/, ""));
     expect(sent.filter((m) => m.kind === "draft_discard"), "a held draft was deleted").toEqual([]);
     await goto("#/drafts");
-    const kept = within(host!).getByRole("option", { name: /Bis Montag/ });
+    const kept = within(host!).getByRole("button", { name: /Bis Montag/ }).parentElement!;
     expect(kept.getAttribute("data-id"), "the original held draft is gone from Drafts").toBe(id);
   }, 30_000);
 

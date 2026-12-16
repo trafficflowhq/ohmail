@@ -49,7 +49,9 @@ describe("factsReadAt", () => {
       } as never,
     });
     let calls = 0;
-    const probe = async () => { calls++; return structuredClone([row()]); };
+    const polls: boolean[] = [];
+    let refresh!: () => Promise<void>;
+    const probe = async (opts?: { poll?: boolean }) => { polls.push(opts?.poll === true); calls++; return structuredClone([row()]); };
     let readAt: (() => number | null) | null = null;
     const facts: unknown[] = [];
 
@@ -59,6 +61,7 @@ describe("factsReadAt", () => {
     function Watch(): React.ReactElement {
       const b = useMailState();
       readAt = b.factsReadAt;
+      refresh = b.refresh;
       facts.push(b.mailboxes);
       return h("i", null, "x");
     }
@@ -79,6 +82,7 @@ describe("factsReadAt", () => {
     };
     await settle();
     expect(calls).toBeGreaterThanOrEqual(1);
+    expect(polls).not.toContain(true);
     expect(readAt).toBeTypeOf("function");
     const first = readAt!();
     expect(first).toBe(NOW.getTime());
@@ -93,6 +97,10 @@ describe("factsReadAt", () => {
     expect(after[after.length - 1]).toBe(identity);
     // … and still the read is recorded.
     expect(readAt!()).toBeGreaterThanOrEqual(first! + FACTS_POLL_MS);
+
+    expect(polls.at(-1)).toBe(true);
+    await act(async () => { await refresh(); });
+    expect(polls.at(-1)).toBe(false);
 
     // No poll while the tab is hidden: the stamp holds.
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });

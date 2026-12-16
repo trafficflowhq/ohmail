@@ -163,7 +163,8 @@ describe("DELETE /account", () => {
       async spend() { return { verdict: "fault" }; },
       async release(): Promise<"settled"> { /* nothing to release in these cases */ return "settled"; },
       async manageLink() { return null; },
-      async releaseAccount(accountId: string) {
+      async releaseAccount(accountId: string, options) {
+        expect(options?.requestedErasure).toBe(true);
         log.push(`release:${accountId.length === 36 ? "uuid" : accountId}`);
         if (outcome === "throw") throw new Error("the entitlements program is unreachable");
         return outcome;

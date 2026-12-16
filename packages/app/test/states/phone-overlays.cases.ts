@@ -66,7 +66,7 @@ export function phoneOverlayCases(fixtures: () => { browser: Browser; ohbox: str
       const page = await open("ohbox", `trash-refusal&lang=${lang}`, phone);
       try {
         await page.clock.install();
-        const row = page.locator('[role="option"][data-id="petra-talk"]');
+        const row = page.locator('.oh-row[data-listing][data-id="petra-talk"]');
         const pick = page
           .locator(".oh-row-slot")
           .filter({ has: row })
@@ -136,7 +136,7 @@ export function phoneOverlayCases(fixtures: () => { browser: Browser; ohbox: str
     try {
       const ids = ["hostwerk-renewal", "petra-talk"];
       for (const id of ids) {
-        const row = page.locator(`[role="option"][data-id="${id}"]`);
+        const row = page.locator(`.oh-row[data-listing][data-id="${id}"]`);
         const button = page
           .locator(".oh-row-slot")
           .filter({ has: row })
@@ -163,9 +163,12 @@ export function phoneOverlayCases(fixtures: () => { browser: Browser; ohbox: str
       await selected(page, 2).waitFor({ timeout: 2000 });
       expect(await picker.count()).toBe(0);
       for (const id of ids)
-        expect(await page.locator(`[role="option"][data-id="${id}"]`).getAttribute("aria-selected")).toBe(
-          "true",
-        );
+        expect(
+          await page
+            .locator(`.oh-row[data-listing][data-id="${id}"]`)
+            .locator(".oh-row-open")
+            .getAttribute("aria-pressed"),
+        ).toBe("true");
       const fresh = await page.context().newPage();
       try {
         await fresh.route(`${origin}/**`, (route) =>
@@ -181,9 +184,12 @@ export function phoneOverlayCases(fixtures: () => { browser: Browser; ohbox: str
       await page.reload();
       await selected(page, 1).waitFor({ timeout: 2000 });
       expect(
-        await page.locator('[role="option"][data-id="hostwerk-renewal"]').getAttribute("aria-selected"),
+        await page
+          .locator('.oh-row[data-listing][data-id="hostwerk-renewal"]')
+          .locator(".oh-row-open")
+          .getAttribute("aria-pressed"),
       ).toBe("true");
-      expect(await page.locator('[role="option"][data-id="petra-talk"]').count()).toBe(0);
+      expect(await page.locator('.oh-row[data-listing][data-id="petra-talk"]').count()).toBe(0);
     } finally {
       await page.context().close();
     }

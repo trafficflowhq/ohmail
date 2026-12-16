@@ -12,6 +12,8 @@ import {
   calendarOf,
   changedOccurrence,
   dayNumber,
+  escapeText,
+  explicitLateDate,
   eventOf,
   formatInstant,
   formatRRule,
@@ -58,7 +60,8 @@ import {
   type ZoneSource,
 } from "@ohmail/cal-core";
 import { VTIMEZONE_SPAN_MAX_DAYS } from "@ohmail/cal-core/limits";
-import type { EventChange, EventDraft, EventInvitee } from "../port.js";
+import { ICLOUD_CALDAV_PLACE, proofPlaceOf } from "../repeat-shapes.js";
+import type { Connection, EventChange, EventDraft, EventInvitee } from "../port.js";
 import { cancelledDaysOf, carriedExclusions, clockOf, endBefore, endsBeforeDay } from "../series.js";
 import { alreadyHolds } from "../write-compare.js";
 
@@ -120,8 +123,10 @@ function applied(c: Component, f: EventChange): Component | "field_unwritable" {
     next = withProperty(next, "TRANSP", plain("TRANSP", f.busy ? "OPAQUE" : "TRANSPARENT"));
   if (f.private !== undefined)
     next = withProperty(next, "CLASS", plain("CLASS", f.private ? "PRIVATE" : "PUBLIC"));
-  if (f.rule !== undefined)
+  if (f.rule !== undefined) {
+    next = withLines(next, ORIGINAL_RULE, []);
     next = withLines(next, "RRULE", f.rule === null ? [] : [plain("RRULE", formatRRule(f.rule))]);
+  }
   if (f.attendees !== undefined) {
     next = withLines(next, "ATTENDEE", f.attendees.map(attendeeLine));
     if (f.organizer !== undefined)
@@ -161,13 +166,37 @@ function zonesFor(
   return out;
 }
 
-const written = (cal: CalObject): Edited => {
-  const text = writeCalendar(cal);
+const ORIGINAL_RULE = "X-OHCAL-ORIGINAL-RRULE";
+
+/** iCloud carries a shorter month's last day forward when the date is implicit.
+ * Name the same date the expander uses and retain the incoming rule as text. */
+function explicitDates(cal: CalObject): CalObject {
+  const master = cal.events.find((e) => e.recurrenceId === null);
+  if (!master?.start || master.rules.length !== 1) return cal;
+  const { rule, text } = master.rules[0]!;
+  if (!rule) return cal;
+  const explicit = explicitLateDate(rule, master.start);
+  if (explicit === rule) return cal;
+  const line = propertyOf(master.component, "RRULE")!;
+  const next = withPropertyAt(master.component, line, { ...line, value: formatRRule(explicit) });
+  const source = plain(ORIGINAL_RULE, escapeText(text));
+  return withEvent(cal, master, eventOf(withLines(next, ORIGINAL_RULE, [source])));
+}
+
+const written = (cal: CalObject, connection?: Connection): Edited => {
+  const apple = connection && proofPlaceOf(connection.provider, connection.start) === ICLOUD_CALDAV_PLACE;
+  const text = writeCalendar(apple ? explicitDates(cal) : cal);
   return text.ok ? { ok: true, text: text.text } : { ok: false, reason: "field_unwritable" };
 };
 
 /** A new object of one event, under `uid`, stamped `nowMs`. */
-export function newObjectText(draft: EventDraft, uid: string, nowMs: number, zones: ZoneSource): Edited {
+export function newObjectText(
+  draft: EventDraft,
+  uid: string,
+  nowMs: number,
+  zones: ZoneSource,
+  connection?: Connection,
+): Edited {
   const base = newEventComponent({
     uid,
     dtstamp: instant(Math.floor(nowMs / 1000) * 1000),
@@ -180,7 +209,7 @@ export function newObjectText(draft: EventDraft, uid: string, nowMs: number, zon
   const shell = newCalendar({ prodid: PRODID, events: [event] });
   const tz = zonesFor(shell, [draft.start, draft.end], draft.rule !== null, zones);
   if (tz === "field_unwritable") return { ok: false, reason: tz };
-  return written(newCalendar({ prodid: PRODID, timezones: tz, events: [event] }));
+  return written(newCalendar({ prodid: PRODID, timezones: tz, events: [event] }), connection);
 }
 
 /** The stored object read as the core reads it, or the word that keeps it from being written back. */
@@ -204,6 +233,10 @@ export function heldEvent(text: string): CalEvent | null {
   return stored.ok ? stored.master : null;
 }
 
+/** Does a change name nothing but the account's own reminders, which no invitee is ever told of? */
+export const remindersOnly = (change: EventChange): boolean =>
+  Object.keys(change).length > 0 && Object.keys(change).every((k) => k === "alarms");
+
 const stamped = (c: Component, nowMs: number): Component => {
   const at = formatInstant(Math.floor(nowMs / 1000) * 1000);
   return withProperty(
@@ -213,19 +246,26 @@ const stamped = (c: Component, nowMs: number): Component => {
   );
 };
 
-/** The stored object with the change written into its event, its sequence moved on and its stamps now. */
+// A private alarm must not advance the invitation revision.
+function revised(next: Component, change: EventChange, nowMs: number, previous: CalEvent) {
+  return remindersOnly(change)
+    ? eventOf(next)
+    : withSequence(eventOf(stamped(next, nowMs)), (previous.sequence ?? 0) + 1);
+}
+
 export function changedObjectText(
   text: string,
   change: EventChange,
   nowMs: number,
   zones: ZoneSource,
   reviewed?: EventTime,
+  connection?: Connection,
 ): Edited {
   const stored = storedOf(text);
   if (!stored.ok) return stored;
   const next = applied(stored.master.component, change);
   if (next === "field_unwritable") return { ok: false, reason: next };
-  const sequenced = withSequence(eventOf(stamped(next, nowMs)), (stored.master.sequence ?? 0) + 1);
+  const sequenced = revised(next, change, nowMs, stored.master);
   let cal = withEvent(stored.cal, stored.master, sequenced);
   if (reviewed !== undefined) {
     const found = dayOf(stored, reviewed, zones);
@@ -240,7 +280,7 @@ export function changedObjectText(
   const tz = zonesFor(cal, times, series, zones);
   if (tz === "field_unwritable") return { ok: false, reason: tz };
   if (tz.length > 0) cal = calendarOf({ ...cal.tree, components: [...tz, ...cal.tree.components] });
-  return written(cal);
+  return written(cal, connection);
 }
 
 /**
@@ -359,7 +399,7 @@ function changedWithSeries(
   } else if (rule !== undefined && !generatedDay(master, id, zones)) {
     return null;
   }
-  return withSequence(eventOf(stamped(next.component, nowMs)), (day.event.sequence ?? 0) + 1);
+  return revised(next.component, change, nowMs, day.event);
 }
 
 /** Compare an all-series retry including the selected occurrence, after discarding generated stamps. */
@@ -405,6 +445,7 @@ export function dayChangedText(
   nowMs: number,
   platform: ZoneSource,
   requireOverride = false,
+  connection?: Connection,
 ): Edited {
   const stored = storedOf(text);
   if (!stored.ok) return stored;
@@ -416,9 +457,18 @@ export function dayChangedText(
   )
     return { ok: false, reason: "not_found" };
   const own = ownComponent(found.day, found.zones);
-  const next = applied(own.event.component, change);
+  // A new exception normally resets replies. A reminder leaves the invitation alone.
+  const component =
+    own.made && remindersOnly(change)
+      ? withLines(
+          own.event.component,
+          "ATTENDEE",
+          found.day.event.component.properties.filter((p) => sameName(p.name, "ATTENDEE")),
+        )
+      : own.event.component;
+  const next = applied(component, change);
   if (next === "field_unwritable") return { ok: false, reason: next };
-  const day = withSequence(eventOf(stamped(next, nowMs)), (own.event.sequence ?? 0) + 1);
+  const day = revised(next, change, nowMs, own.event);
   let cal = own.made ? withNewEvent(stored.cal, day) : withEvent(stored.cal, own.event, day);
   const tz = zonesFor(
     cal,
@@ -428,7 +478,7 @@ export function dayChangedText(
   );
   if (tz === "field_unwritable") return { ok: false, reason: tz };
   if (tz.length > 0) cal = calendarOf({ ...cal.tree, components: [...tz, ...cal.tree.components] });
-  return written(cal);
+  return written(cal, connection);
 }
 
 /** Is one day of the stored object's series as a change wants it? Asked after a refused precondition. */
@@ -453,6 +503,7 @@ export function dayCancelledText(
   text: string,
   was: EventTime,
   platform: ZoneSource,
+  connection?: Connection,
 ): Edited | { readonly ok: true; readonly absent: true } {
   const stored = storedOf(text);
   if (!stored.ok) return stored;
@@ -479,7 +530,7 @@ export function dayCancelledText(
   ) {
     cal = withEvent(cal, found.day.event, null);
   }
-  return written(cal);
+  return written(cal, connection);
 }
 
 /**
@@ -555,6 +606,7 @@ export function seriesEndedText(
     readonly rejectFutureOverrides?: boolean;
     readonly replaceReviewedOverride?: boolean;
   } = { keepCancelled: false },
+  connection?: Connection,
 ): Edited {
   const stored = storedOf(text);
   if (!stored.ok) return stored;
@@ -604,7 +656,7 @@ export function seriesEndedText(
     )
       cal = withEvent(cal, day, null);
   }
-  return written(cal);
+  return written(cal, connection);
 }
 
 /**
@@ -689,6 +741,7 @@ export function continuedObjectText(
   change: EventChange,
   nowMs: number,
   platform: ZoneSource,
+  connection?: Connection,
 ): Edited {
   const stored = storedOf(text);
   if (!stored.ok) return stored;
@@ -709,7 +762,7 @@ export function continuedObjectText(
     if (sameName(p.name, "RRULE"))
       lines.push(plain("RRULE", formatRRule(rule)), ...excluded.map((e) => timeProperty("EXDATE", e)));
     else if (sameName(p.name, "UID")) lines.push(plain("UID", uid));
-    else if (!NOT_CARRIED.some((n) => sameName(p.name, n))) lines.push(p);
+    else if (!sameName(p.name, ORIGINAL_RULE) && !NOT_CARRIED.some((n) => sameName(p.name, n))) lines.push(p);
   }
   let event = withTimes(eventOf({ ...master.component, properties: lines }), start, end);
   // The fields the person named for those days, each in its one place.
@@ -745,7 +798,7 @@ export function continuedObjectText(
     if (made === null) return { ok: false, reason: "field_unwritable" };
     timezones.push(made);
   }
-  return written(newCalendar({ prodid: PRODID, timezones, events: [event.component] }));
+  return written(newCalendar({ prodid: PRODID, timezones, events: [event.component] }), connection);
 }
 
 /** The stored object with one invitee's answer on its own line, nothing else moved. */

@@ -1,8 +1,9 @@
+import { requireActiveThread } from "./active-thread.js";
 import type { ThreadDTO } from "@ohmail/wire";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, notExists, sql } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 import {
-  lockThreadStructure, mergeLockedThreads, threads, claimIdempotencyKey, recordChange, type Tx,
+  lockThreadStructure, mergeLockedThreads, onPass, passProgress, threads, claimIdempotencyKey, recordChange, type Tx,
 } from "@trafficflow/db";
 import { bridgeDb, bridgeTx, withAccountTx, type Db, type ServiceContext } from "./context.js";
 import { ServiceError, IdempotencyRaceLost } from "./errors.js";
@@ -52,6 +53,7 @@ export interface ThreadMergeBody {
  */
 export class ThreadService {
   async get(ctx: ServiceContext, id: string): Promise<ThreadDTO> {
+    await requireActiveThread(asTx(ctx), ctx.accountId, id);
     const dto = await materializeThread(ctx.db, ctx.accountId, id);
     if (!dto) throw new ServiceError("not_found", 404, "thread not found");
     return dto;
@@ -68,6 +70,7 @@ export class ThreadService {
         .where(and(eq(threads.id, id), eq(threads.accountId, ctx.accountId)))
         .returning({ id: threads.id });
       if (updated.length === 0) throw new ServiceError("not_found", 404, "thread not found");
+      await requireActiveThread(tx, ctx.accountId, id);
       await recordChange(tx, { accountId: ctx.accountId, entityType: "thread", entityId: id, op: "update", meta: null });
     });
     return this.reload(ctx, id);
@@ -82,6 +85,7 @@ export class ThreadService {
         .where(and(eq(threads.id, id), eq(threads.accountId, ctx.accountId)))
         .returning({ id: threads.id });
       if (updated.length === 0) throw new ServiceError("not_found", 404, "thread not found");
+      await requireActiveThread(tx, ctx.accountId, id);
       await recordChange(tx, { accountId: ctx.accountId, entityType: "thread", entityId: id, op: "update", meta: null });
     });
     return this.reload(ctx, id);
@@ -91,6 +95,7 @@ export class ThreadService {
     ctx: ServiceContext, body: ThreadMergeBody,
     opts: { idempotency?: ThreadIdempotency | null } = {},
   ): Promise<ThreadDTO> {
+    if (!mergeLockedThreads) throw new ServiceError("not_found", 404, "thread merge is unavailable on this device");
     const threadIds = body.threadIds;
     if (!Array.isArray(threadIds) || threadIds.length < 2) {
       throw new ServiceError("validation_failed", 400, "threadIds must contain at least two thread ids");
@@ -132,7 +137,8 @@ export class ThreadService {
       // ORDER BY id under the row lock: two merges overlapping in two threads would otherwise
       // lock them in whatever order their plans scan, and deadlock each other thread-to-thread.
       const owned = await dialect(ctx.db).forUpdate(tx.select({ id: threads.id }).from(threads)
-        .where(and(eq(threads.accountId, ctx.accountId), inArray(threads.id, threadIds)))
+        .where(and(eq(threads.accountId, ctx.accountId), inArray(threads.id, threadIds),
+          notExists(tx.select({ one: sql`1` }).from(passProgress).where(onPass("thread_cleanup", ctx.accountId, threads.id)))))
         .orderBy(asc(threads.id)));
       if (owned.length !== new Set(threadIds).size) {
         throw new ServiceError("not_found", 404, "thread not found");

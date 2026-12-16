@@ -13,6 +13,7 @@ import { mailboxCheckedAt, TICK_MS, WRITE_SETTLE_MS, useLatestWins, type LatestW
 import type { ConnectAllowance, MailboxRow } from "./types.js";
 
 export interface MailboxesInput {
+  readonly roster?: readonly MailboxRow[] | undefined;
   readonly wire: Pick<PaneCalls, "list" | "allowance">;
   /** Nobody is looking: the tick reads nothing (the clock still moves). */
   readonly hidden: () => boolean;
@@ -157,6 +158,7 @@ export function useMailboxes(input: MailboxesInput): MailboxesList {
 
   const read = useCallback(
     async function read(counts: boolean): Promise<boolean> {
+      if (latest.current.roster) return true;
       const mine = wins();
       const epoch = writes.current;
       const answer = await latest.current.wire.list({ counts });
@@ -239,7 +241,7 @@ export function useMailboxes(input: MailboxesInput): MailboxesList {
   }, [read]);
 
   return {
-    rows,
+    rows: input.roster ?? rows,
     refused,
     behind,
     now,

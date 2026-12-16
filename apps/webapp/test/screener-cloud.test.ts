@@ -298,8 +298,8 @@ async function mountWeb(
     await tick(1000);
   }
   const copy = messages.screener;
-  const list = () => within(frame.getByRole("listbox", { name: copy.title }));
-  const rows = () => list().getAllByRole("option");
+  const list = () => within(frame.getByRole("list", { name: copy.title }));
+  const rows = () => list().getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
   const panel = () => within(frame.getByRole("toolbar", { name: copy.place.panel }));
   const open = async (address?: string) => {
     const row = rows().find((node) => !address || (node.textContent ?? "").includes(address));
@@ -419,7 +419,13 @@ describe("the Screener may not offer a suggestion it does not have", () => {
     await click(tools.getByRole("button", { name: copy.place.listMenu }));
     expect(page().getByRole("menuitem", { name: copy.markAllSpam })).toBeTruthy();
     expect(s.frame.getByText(copy.place.nowhere, { exact: true })).toBeTruthy();
-    expect(s.frame.queryByText(/No suggestion/)).toBeNull();
+    const statuses = s.frame.getAllByText(/No suggestion/);
+    expect(statuses.every(status => status.closest(".oh-row-slot"))).toBe(true);
+    for (const row of s.rows()) {
+      const choice = within(row.parentElement!).getByRole("button", { name: copy.place.choose });
+      expect(choice.textContent).toBe("No suggestion");
+      expect(choice.getAttribute("aria-haspopup")).toBe("menu");
+    }
     expect(s.shell.textContent).not.toContain("accept suggestion");
   });
 
@@ -514,11 +520,11 @@ describe("#116 — an active-undecided INBOX sender commits a rule, not a dead d
     const s = await mountWeb(CAROLINE);
     await pressOhbox(s, address);
     expect(s.writes.filter(({ path }) => path.endsWith("/move"))).toEqual([]);
-    expect(s.frame.queryAllByRole("option").map((row) => row.textContent).join(" ")).not.toContain(address);
+    expect(s.frame.queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).map((row) => row.textContent).join(" ")).not.toContain(address);
     const rail = within(s.frame.getByRole("navigation", { name: "Places" }));
     await click(rail.getByRole("button", { name: /^Ohbox/ }));
-    expect(s.frame.getByRole("option", { name: /Subject c1/ })).toBeTruthy();
-    expect(s.frame.getByRole("option", { name: /Subject c2/ })).toBeTruthy();
+    expect(s.frame.getByRole("button", { name: /Subject c1/ }).parentElement!).toBeTruthy();
+    expect(s.frame.getByRole("button", { name: /Subject c2/ }).parentElement!).toBeTruthy();
   });
 
   it("a refused rule says the rule couldn't be made — never 'Ruled' over nothing", async () => {
@@ -635,7 +641,13 @@ describe("the Screener sheet says what it does", () => {
     const s = await mountWeb(HELD);
     await s.open();
     expect(s.frame.getByText(copy.place.nowhere, { exact: true })).toBeTruthy();
-    expect(s.frame.queryByText(/No suggestion/)).toBeNull();
+    const statuses = s.frame.getAllByText(/No suggestion/);
+    expect(statuses.every(status => status.closest(".oh-row-slot"))).toBe(true);
+    for (const row of s.rows()) {
+      const choice = within(row.parentElement!).getByRole("button", { name: copy.place.choose });
+      expect(choice.textContent).toBe("No suggestion");
+      expect(choice.getAttribute("aria-haspopup")).toBe("menu");
+    }
     expect(s.shell.textContent).not.toMatch(/\bdoor\b/i);
   });
 

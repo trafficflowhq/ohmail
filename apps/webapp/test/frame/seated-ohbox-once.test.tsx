@@ -6,6 +6,7 @@
  * rail said. (What every web host was handed through today's adapter left with it: the mail's own supplies say what a
  * browser host hands, in `packages/app/test/mail/supplies.test.tsx`.)
  */
+import { fullRailWindow } from "../fixtures/full-rail-window.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { within } from "@testing-library/dom";
 import type { EngineMessage } from "@ohmail/wire";
@@ -44,13 +45,14 @@ async function rounds(n: number): Promise<void> {
 }
 /** Today's Ohbox view, by the one name its section had; the seated place draws none. */
 const todaysOhbox = (): Element | null => document.querySelector(".view-ohbox");
-const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
+const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[role=list] .oh-row[data-listing]')];
 const newsFeed = (): HTMLElement | null =>
   within(document.body).queryByRole("region", { name: messages.reads.streamAria })
     ?.querySelector<HTMLElement>(".oh-sheet-scroll") ?? null;
 /** The rail's entry for the Ohbox, as the frame draws the fed model. */
 const railOhbox = (): HTMLElement | null => document.querySelector<HTMLElement>('nav [data-rail-id="ohbox"] button');
 
+beforeEach(fullRailWindow);
 beforeEach(() => {
   try { window.localStorage.clear(); window.sessionStorage.clear(); } catch { /* storage blocked */ }
   stubDom();

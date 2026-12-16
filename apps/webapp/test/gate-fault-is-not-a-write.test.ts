@@ -122,7 +122,7 @@ describe("(e) a browser over the burst cap keeps its session", () => {
       const load = () => middleware(new NextRequest("https://ohmail.app/", {
         headers: {
           host: "ohmail.app", "x-forwarded-for": "203.0.113.31",
-          cookie: `tf_session=${TOKEN}; tf_resume=1; tf_owner=acct_1`,
+          cookie: `__Host-tf_session=${TOKEN}; __Host-tf_resume=1; __Host-tf_owner=acct_1`,
         },
       }));
       const rewrites: string[] = [];

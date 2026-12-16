@@ -191,6 +191,8 @@ export interface StoredMessage {
 }
 
 export interface InsertMessageInput {
+  /** Ordered, distinct parent ids for a single new letter. Longer chains use the paged indexer. */
+  threadCitations?: string[];
   accountId: string; mailboxId: string;
   canonical: NormalizedMessage["canonical"];
   dedupKey: string; subject: string; fromAddress: string; date: Date | null;
@@ -372,6 +374,8 @@ export interface RepoChangeInput {
 
 /** An already-ingested ancestor named by a header candidate. */
 export interface ThreadParent {
+  /** A conflicting header cannot be used as a fallback root either. */
+  disputed?: boolean;
   messageId: string;
   /**
    * Null for mail ingested before threading existed and not yet backfilled. The resolver does NOT write to it —
@@ -682,7 +686,7 @@ export interface RepoPort {
    * chosen by whoever sent the mail, so an unscoped lookup would let a stranger name another
    * account's header and have their message adopt that account's thread — the account-isolation boundary.
    */
-  findThreadParent(accountId: string, candidates: readonly string[]): Promise<ThreadParent | null>;
+  findThreadParent(accountId: string, candidates: readonly string[], copyOf?: string): Promise<ThreadParent | null>;
   /**
    * Is one of `candidates` the Message-ID this account's AWAY RESPONDER minted for a reply it
    * sent? Account-scoped, for {@link findThreadParent}'s reason. The answer must be a fact a

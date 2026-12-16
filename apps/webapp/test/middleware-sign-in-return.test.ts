@@ -21,7 +21,13 @@ describe("the sign-in return's document", () => {
     "/?settings=mailboxes&oauth=pending&state=a-state&code=a-code",
   ])("is answered with no referrer: %s", async (path) => {
     expect(await policy(path)).toBe("no-referrer");
-    expect(await policy(path, "tf_owner=acct-1")).toBe("no-referrer");
+    expect(await policy(path, "__Host-tf_owner=acct-1")).toBe("no-referrer");
+  });
+
+  it("keeps a sign-in return out of caches even on a first visit", async () => {
+    const response = await answer("/?oauth=pending");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect((await answer("/")).headers.get("cache-control") ?? "").not.toContain("no-store");
   });
 
   it("no other document at the root is touched: the policy there stays the app's own", async () => {
@@ -41,7 +47,7 @@ describe("the internal route's redirect to the root", () => {
   const RETURN = "?settings=mailboxes&oauth=pending&state=a-state&code=a-code&provider=google";
 
   it("keeps the whole query of a sign-in's return, and is neither stored nor a referrer", async () => {
-    const res = await answer(`/resume${RETURN}`, "tf_resume=marker");
+    const res = await answer(`/resume${RETURN}`, "__Host-tf_resume=marker");
     expect(res.status).toBe(308);
     const to = new URL(res.headers.get("location")!);
     expect(`${to.origin}${to.pathname}${to.search}`).toBe(`${ORIGIN}/${RETURN}`);

@@ -105,7 +105,7 @@ async function open(refused: boolean) {
 
 const page = () => within(host);
 const count = (n: number) => page().getByRole("button", { name: `Waiting ${n}` });
-const laterSender = () => page().queryByRole("option", { name: /Far.*An old note/ });
+const laterSender = () => (page().queryByRole("button", { name: /Far.*An old note/ })?.parentElement ?? null);
 const click = async (element: HTMLElement) => {
   await act(async () => { element.click(); });
   await tick(100);

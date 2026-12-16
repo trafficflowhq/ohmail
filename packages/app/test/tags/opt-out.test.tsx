@@ -111,7 +111,7 @@ it.each(["desktop", "phone"] as const)(
     expect(document.querySelector(".oh-tag")?.textContent).toBe("Invoices");
     visit("#/ohbox");
     expectRailTags(room, true, visit);
-    const paidRow = () => screen.findByRole("option", { name: /Paid invoice/ });
+    const paidRow = async () => (await screen.findByRole("button", { name: /Paid invoice/ })).parentElement!;
     expect(within(await paidRow()).getByText("Invoices")).toBeTruthy();
 
     visit("#/settings/tags");
@@ -128,7 +128,7 @@ it.each(["desktop", "phone"] as const)(
     fireEvent.keyDown(screen.getByRole("toolbar", { name: "Actions" }), { key: "t" });
     expect(screen.queryByRole("menu", { name: "Tag" })).toBeNull();
     visit("#/history");
-    const row = await screen.findByRole("option", { name: /Monthly bill/ });
+    const row = await screen.findByRole("button", { name: /Monthly bill/ });
     fireEvent.contextMenu(row);
     expect(screen.queryByRole("menuitem", { name: "Tag" })).toBeNull();
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });

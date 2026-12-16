@@ -1,3 +1,4 @@
+import { meteredPort } from "./_staff-metered.js";
 import { UNWRITTEN_TABLES } from "../../db/test/_unwritten-tables.js";
 import { accountOfUser } from "@trafficflow/db";
 import { accountOfMailbox, accountOfMessage } from "@trafficflow/db";
@@ -55,6 +56,7 @@ import {
   accountSyncState,
   tags,
   messageTags,
+  messageThreadCitations,
   unsubscribeRecords,
   mailboxFolders,
   folderOps,
@@ -189,7 +191,7 @@ const H = (r: Request, d: ApiDeps): Promise<Response> =>
  * What the sweeps send to each `/admin/*` route, checked against the route table in both
  * directions: a route the table mounts and this census does not name fails, and so does a name
  * the table no longer mounts. A `read` is sent by the taint sweep, as an owner-role session, and
- * by the ops sweep; a `write` by the ops sweep alone, which reads what the write answers ops; `ops`
+ * by the ops sweep; a `write` by both sweeps, which reads what the write answers ops; `ops`
  * is the status an ops-only session gets. An `exempt` route says why it can answer no account's data.
  */
 type RouteSweep =
@@ -216,7 +218,7 @@ const ADMIN_ROUTE_SWEEP: Readonly<Record<string, RouteSweep>> = {
   // POST reads: the session rides in the header (the staff list) or the body (the registration).
   "POST /admin/staff/list": { send: "read", ops: 403 },
   "POST /admin/oauth/microsoft": { send: "read", ops: 200 },
-  // Writes ops may call or is refused; sent last, as ops only.
+  // Writes ops may call or is refused; sent last.
   "POST /admin/mailboxes/resync": { send: "write", ops: 200 },
   "POST /admin/accounts/:id/billing-link": { send: "write", ops: 403 },
   "POST /admin/staff/session": { send: "exempt", why: STAFF_IDENTITY },
@@ -272,6 +274,7 @@ const QUERY_FORMS: Readonly<Record<string, (t: SweepTerms) => string[]>> = {
 
 /** What a POST the sweeps send carries beside the session token. */
 const POST_BODY: Readonly<Record<string, (t: SweepTerms) => Record<string, unknown>>> = {
+  "POST /admin/accounts/:id/billing-link": () => ({ reasonCode: "customer_request" }),
   "POST /admin/mailboxes/resync": (t) => ({ mailboxId: t.mailboxId, note: "ops sweep: release the backoff" }),
 };
 
@@ -290,7 +293,7 @@ interface Answer { path: string; status: number; text: string }
  * Every census route as one staff session: each GET form, then the POST reads, then (as ops) the
  * writes. An answer is held to its status: the census's `ops` one for an ops session, else 200.
  */
-async function sweepRoutes(d: ApiDeps, token: string, t: SweepTerms, o: { ops: boolean }): Promise<Answer[]> {
+async function sweepRoutes(d: ApiDeps, token: string, t: SweepTerms, o: { ops: boolean; writes?: boolean }): Promise<Answer[]> {
   const status = (key: string): number => {
     const c = ADMIN_ROUTE_SWEEP[key];
     return o.ops && c !== undefined && c.send !== "exempt" ? c.ops : 200;
@@ -304,7 +307,7 @@ async function sweepRoutes(d: ApiDeps, token: string, t: SweepTerms, o: { ops: b
     await keep(key, path, await H(req("GET", path, { bearer: ADMIN_SECRET, headers: { [STAFF_SESSION_HEADER]: token } }), d));
   }
   for (const send of ["read", "write"] as const) {
-    if (send === "write" && !o.ops) continue;
+    if (send === "write" && !o.ops && !o.writes) continue;
     for (const r of adminRoutesInTable.filter((x) => x.method === "POST" && ADMIN_ROUTE_SWEEP[keyOf(x)]?.send === send)) {
       const path = fill(r.pattern, { id: t.accountId });
       const body = JSON.stringify({ sessionToken: token, ...(POST_BODY[keyOf(r)]?.(t) ?? {}) });
@@ -422,6 +425,9 @@ const PREDICATE_COLUMNS: ReadonlySet<string> = new Set([
  * values it may hold was chosen by us and is enumerated in a migration.
  */
 const REFUSED_BY_CONSTRAINT: readonly string[] = [
+  // Both are closed vocabularies. The free-text reason, place and deadline carry markers.
+  "needs_action_letters.verdict",
+  "needs_action_letters.outcome",
   "sessions.scope",   // CHECK scope in ('full','enrollment')
   // mail 0205: a connection's three growing lists are held to one lower-case word by a CHECK, and an
   // event's kinds of time are a closed set; a zone, an end and an occurrence key stand only beside
@@ -712,7 +718,10 @@ const REFUSED_BY_CONSTRAINT: readonly string[] = [
  * only on an `app-handoff` row, where it is free text held to 43 base64url characters by its writer alone, so the
  * seeded invitation refuses the sweep's UPDATE and the marker goes in at INSERT on a seeded handoff row.
  */
-const INSERT_TAINTED: ReadonlySet<string> = new Set<string>(["pairing_tokens.challenge_hash"]);
+const INSERT_TAINTED: ReadonlySet<string> = new Set<string>([
+  "pairing_tokens.challenge_hash",
+  "needs_action_letters.deadline", // Ten characters leave no room for the row suffix.
+]);
 
 /**
  * Tables this file plants no row in, so nothing in them can be tainted.
@@ -1488,6 +1497,7 @@ const taintedColumnCount = (s: SweepResult): number =>
 
 /** `ZZB1_MESSAGES__SUBJECT_ZZ` — greppable, JSON-safe, and unique per column. */
 const markerFor = (table: string, column: string): string =>
+  table === "needs_action_letters" && column === "deadline" ? "zzdeadline" :
   `ZZB1_${table.toUpperCase()}__${column.toUpperCase()}_ZZ`;
 
 interface SchemaColumn { table: string; column: string; jsonb: boolean }
@@ -1663,6 +1673,11 @@ async function seedWorld(db: Db, tag: string): Promise<World> {
     subject: `subject ${tag}`, fromAddress: `sender-${tag}@example.com`, snippet: `snippet ${tag}`,
     folder: "ohmail/News", observedFolder: "INBOX", reconcileStatus: "pending",
   });
+  await db.insert(dbMail_.needsActionLetters).values({
+    accountId, messageId: message.id, domain: tag, verdict: "yes",
+    deadline: markerFor("needs_action_letters", "deadline"),
+  });
+  await db.insert(dbMail_.needsActionExclusions).values({ accountId, value: tag });
   await seedBody(db, {
     messageId: message.id, text: `body ${tag}`, html: `<p>body ${tag}</p>`,
     headers: { "message-id": `<${tag}@mail.example.com>` },
@@ -1686,6 +1701,9 @@ async function seedWorld(db: Db, tag: string): Promise<World> {
     accountId, name: `tag name ${tag}`, hue: `hue ${tag}`,
   }).returning();
   await db.insert(messageTags).values({ accountId, messageId: message.id, tagId: tagRow!.id });
+  await db.insert(messageThreadCitations).values({
+    accountId, messageId: message.id, citedId: "earlier", priority: 0,
+  });
   // AUTO-UNSUBSCRIBE'S RECORD (mail 0032). SEEDED rather than exempted, and `list_key` is
   // the reason: it is the RFC 2919 `List-ID` of a list the user left, or failing that the
   // sender's address — so this table is a list of WHO THIS PERSON UNSUBSCRIBED FROM. That is a
@@ -1694,10 +1712,12 @@ async function seedWorld(db: Db, tag: string): Promise<World> {
   // Seeding it means the sweep taints `list_key`, `state` and `refusal` and every staff response
   // is then checked for the marker — which PROVES the absence rather than asserting it, and would
   // fail the day an admin panel grows an "unsubscribe activity" view.
-  await db.insert(unsubscribeRecords).values({
+  const [record] = await db.insert(unsubscribeRecords).values({
     accountId, mailboxId, messageId: message.id,
     listKey: `list key ${tag}`, state: "sent", refusal: null, httpStatus: 200,
-  });
+  }).returning({ id: unsubscribeRecords.id });
+  await db.insert(dbMail_.unsubscribeExamined).values({ accountId, messageId: message.id, recordId: record!.id });
+  await db.insert(dbMail_.accountStorage).values({ accountId });
   // A FOLDER COMMAND AT REST (mail 0074). SEEDED rather than exempted, and `to_folder` is the
   // reason: it is the user's OWN WORDS about their own mail — a rename target like
   // "lawyer — divorce/2026" is exactly the "Account isolation is absolute, and it binds staff too" invariant's shape — and a FAILED command persists at
@@ -2006,7 +2026,7 @@ async function staffResponses(
   deps: ApiDeps, t: SweepTerms,
 ): Promise<Array<{ path: string; text: string }>> {
   const d = { ...deps, admin: ADMIN, alerts: ALERTS };
-  const out = (await sweepRoutes(d, STAFF_TOKEN, t, { ops: false })).map(({ path, text }) => ({ path, text }));
+  const out = (await sweepRoutes(d, STAFF_TOKEN, t, { ops: false, writes: true })).map(({ path, text }) => ({ path, text }));
   // The OTHER staff credential: the alert observer. `GET /internal/alerts` is the runbook's
   // documented curl and it whole-row-selects `alert_state`.
   const open = await H(req("GET", "/internal/alerts", { bearer: ALERT_SECRET }), d);
@@ -2025,7 +2045,8 @@ async function staffResponses(
 
 describe("no staff surface carries a marker from ANY column of the schema", () => {
   async function taintedWorld() {
-    const { db, deps } = await makeDeps();
+    const { db, deps: base, mail } = await makeDeps();
+    const deps = { ...base, services: { ...base.services, customerMail: mail, entitlementsPort: meteredPort() } } as ApiDeps;
     const world = await seedWorld(db, "alpha");
     await seedInfrastructure(db);
     const sweep = await taintSchema(db);
@@ -2037,6 +2058,15 @@ describe("no staff surface carries a marker from ANY column of the schema", () =
 
   it("the sweep is not vacuous: it reached the whole schema and every write landed", async () => {
     const { db, sweep } = await taintedWorld();
+
+    // Include mail tables even when no column accepts a text marker.
+    const missing: string[] = [];
+    for (const value of Object.values(dbMail_)) {
+      if (!is(value, PgTable)) continue;
+      const name = getTableName(value);
+      if (!UNSEEDED_TABLES.includes(name) && !(await countRows(db, name))) missing.push(name);
+    }
+    expect(missing.sort(), "seed every mail table in seedWorld").toEqual([]);
 
     // A NEW TABLE arrives in `emptyTables` and fails this equality until it is seeded or
     // pinned with a reason. Same mechanism as the console's SEAM_FIELDS census.
