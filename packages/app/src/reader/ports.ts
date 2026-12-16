@@ -175,6 +175,8 @@ export interface ReaderReply {
     readonly keysHere?: boolean;
     /** At the foot of a reading column, the conversation scrolling above it; left out: in the order of its place. */
     readonly docked?: boolean;
+    /** The order the reading column shows: the newest letter at the top. */
+    readonly newestFirst?: boolean;
   }>;
   /**
    * The messages these letters have on their way (a send that waits, goes, went a moment ago or was not delivered),

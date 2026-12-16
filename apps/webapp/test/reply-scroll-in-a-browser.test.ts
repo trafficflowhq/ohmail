@@ -559,6 +559,119 @@ for (const [name, engine] of ENGINES) {
   });
 }
 
+/**
+ * A LONG CONVERSATION KEEPS ITS NEWEST LETTER IN VIEW AFTER REPLY, whichever owns the order: the account's preference
+ * alone (the device keeps none), the device's own, or the default, the newest at the bottom.
+ */
+const ORDERS = [
+  { name: "the account's top order", query: "account=top", order: "top" },
+  { name: "the device's top order", query: "order=top", order: "top" },
+  { name: "the bottom order", query: "", order: "bottom" },
+] as const;
+const MOMENTS = [200, 700, 1500, 2700];
+
+for (const [name, engine] of ENGINES) {
+  describe.runIf(existsSync(engine.executablePath()))(`${name}: Reply in a long conversation`, () => {
+    let browser: Browser;
+    beforeAll(async () => {
+      browser = await engine.launch();
+    });
+    afterAll(async () => {
+      await browser?.close();
+    });
+
+    for (const width of [1440, 390]) {
+      for (const { name: owner, query, order } of ORDERS) {
+        it(`keeps the newest letter in view at ${width} px with ${owner}`, async () => {
+          const page = await browser.newPage({
+            viewport: { width, height: 844 },
+            hasTouch: width < 600,
+            isMobile: width < 600,
+            reducedMotion: width < 600 ? "reduce" : "no-preference",
+          });
+          page.setDefaultTimeout(10000);
+          try {
+            await page.goto(`${base}?long${query ? `&${query}` : ""}#/ohbox`);
+            await page.waitForFunction(() => window.__sf?.ready === true);
+            await page.getByRole("button", { name: SUBJECT }).locator("xpath=parent::*[@data-listing]").first().click();
+            await page.locator(newest + "[data-body-ready]").waitFor();
+            await page.evaluate(() => document.fonts.ready);
+            await page.waitForFunction(
+              (top) => {
+                const letters = document.querySelectorAll(".rd-column [data-conv-id]");
+                const first = letters[0]?.getAttribute("data-conv-id");
+                return letters.length >= 40 && (first === "g3") === top;
+              },
+              order === "top",
+            );
+            const stored = await page.evaluate(() =>
+              Object.keys(localStorage).filter((key) => key.endsWith(":thread-order")),
+            );
+            expect(stored.length, "the device keeps an order").toBe(query === "order=top" ? 1 : 0);
+            /* The letters stand still before Reply: the newest letter's place is the one to keep. */
+            await page.evaluate(
+              () =>
+                new Promise<void>((done) => {
+                  const port = document.querySelector(".rd-column [data-reading-scroll]")!;
+                  const letter = port.querySelector('[data-conv-id="g3"]')!;
+                  let last = "";
+                  let still = 0;
+                  const look = () => {
+                    const at = `${port.scrollTop}/${letter.getBoundingClientRect().top}/${port.scrollHeight}`;
+                    still = at === last ? still + 1 : 0;
+                    last = at;
+                    if (still >= 12) done();
+                    else requestAnimationFrame(look);
+                  };
+                  requestAnimationFrame(look);
+                }),
+            );
+            const before = (await page.locator(newest).boundingBox())!.y;
+            await page.getByRole("button", { name: readerEn.reader.verb.reply, exact: true }).first().click();
+            const samples = await page.evaluate(
+              ({ moments, id }) =>
+                Promise.all(
+                  moments.map(
+                    (ms) =>
+                      new Promise<{ ms: number; scroll: number; room: number; y: number; seen: boolean }>((done) =>
+                        setTimeout(() => {
+                          const port = document.querySelector<HTMLElement>(".rd-column [data-reading-scroll]")!;
+                          const letter = port.querySelector(`[data-conv-id="${id}"]`)!.getBoundingClientRect();
+                          const view = port.getBoundingClientRect();
+                          const dock = document.querySelector(".oh-sheet-dock .oh-composer")?.getBoundingClientRect();
+                          done({
+                            ms,
+                            scroll: Math.round(port.scrollTop),
+                            room: port.scrollHeight - port.clientHeight,
+                            y: Math.round(letter.top),
+                            seen: letter.bottom > view.top && letter.top < (dock?.top ?? view.bottom),
+                          });
+                        }, ms),
+                      ),
+                  ),
+                ),
+              { moments: MOMENTS, id: "g3" },
+            );
+            await page.locator(dock).waitFor();
+            for (const at of samples) {
+              expect(at.seen, `the newest letter is out of view ${at.ms} ms after Reply`).toBe(true);
+              expect(at.room, "the conversation runs past the column").toBeGreaterThan(1000);
+              if (order === "top") {
+                expect(at.scroll, `the letters moved ${at.ms} ms after Reply`).toBeLessThanOrEqual(1);
+                expect(Math.abs(at.y - before), `the newest letter moved ${at.ms} ms after Reply`).toBeLessThanOrEqual(1);
+              } else {
+                expect(at.room - at.scroll, `the letters left the bottom ${at.ms} ms after Reply`).toBeLessThanOrEqual(1);
+              }
+            }
+          } finally {
+            await page.close();
+          }
+        }, 30_000);
+      }
+    }
+  });
+}
+
 describe.each(ENGINES)("%s: touch layouts", (_, engine) => {
   let browser: Browser;
   beforeAll(async () => {
