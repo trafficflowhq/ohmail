@@ -472,6 +472,40 @@ describe("a date picker", () => {
 });
 
 describe("an information card", () => {
+  it.each([390, 884, 1280])("keeps help inside a shifted pane at %i pixels", async (width) => {
+    const page = await mount("gloss", { window: [width, 844], phone: true });
+    try {
+      await page.locator("#host").evaluate((host) => {
+        host.parentElement!.classList.add("oh-sheet-run");
+        host.style.cssText = "margin-left:50%;text-align:right";
+      });
+      // Exercise the filled transform even in engines without a view timeline.
+      await page.addStyleTag({
+        content: `
+        @layer oh {
+          @keyframes shifted { to { transform: translateX(0); } }
+          .oh-sheet-run > .moving { animation: shifted 0s both; }
+        }
+      `,
+      });
+      for (const motion of [true, false]) {
+        await page
+          .locator("#host")
+          .evaluate((host, animate) => host.classList.toggle("moving", animate), motion);
+        const trigger = page.getByRole("button", { name: "Details" });
+        await trigger.tap();
+        const card = page.getByRole("tooltip");
+        const box = await card.boundingBox();
+        expect(box!.x + box!.width).toBeLessThanOrEqual(width - 7);
+        expect(box!.x).toBeGreaterThanOrEqual(7);
+        await trigger.tap();
+        await card.waitFor({ state: "hidden" });
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
   it("has a surface and the kit's text face", async () => {
     const page = await mount("gloss");
     try {

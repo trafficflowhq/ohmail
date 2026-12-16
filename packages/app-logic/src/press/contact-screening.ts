@@ -2,7 +2,7 @@ import type { EngineMessage, EngineMutation } from "@ohmail/wire";
 import {
   consentPartition,
   inverseMutations,
-  pressVerdict,
+  PRESS_THREW,
   unsubscribeLetterOf,
   pressForecast,
   rulesInPlay,
@@ -12,6 +12,9 @@ import {
   type MutationResult,
 } from "@ohmail/client-engine";
 import { shellConsentOptions, type FirstImports, type ShellConsentFacts } from "./consent-options.js";
+import { filingVerdict, moveRetry } from "../engine/filing-report.js";
+import { reportMove } from "./move-to-place.js";
+import { UNDO_MS } from "./undo-window.js";
 import type { ToastFn } from "./report.js";
 import {
   dispatchScreeningChange,
@@ -159,7 +162,11 @@ export function screenContact(input: ContactChoice): void {
   const inverses = moves.map((move) => inverseMutations(reader, move));
   const reservation = input.quick ? press.reserveUndo() : null;
   const id = crypto.randomUUID();
-  const receipts = moves.map(send);
+  const deadline = Date.now() + UNDO_MS;
+  const { retry, onSettled } = moveRetry(!!input.quick && moves.length === 1);
+  const receipts = moves.map((move) =>
+    onSettled ? press.fileAndRefresh(engine.mutate(move, { onSettled })) : send(move),
+  );
   const opened = press.routing.holdScreen({
     id,
     seedId,
@@ -184,27 +191,22 @@ export function screenContact(input: ContactChoice): void {
     offerContactMoves(input, sender.address, id, receipts, inverses, existing, opened.held);
     return;
   }
-  const sentence = input.quick.sentence;
-  if (opened.held) {
-    const cancel = {
-      cancel: () => press.routing.undo(press.routing.subjectOf(sender.address), id),
-      undone: input.quick.restore ?? (() => {}),
-    };
-    if (reservation) {
-      const undo = settledMoves(receipts, inverses, moves, reservation.signal, (retained) =>
-        press.routing.retainMessages(press.routing.subjectOf(sender.address), id, retained),
-      );
-      press.toastWithUndo(sentence, undo.reverse, cancel, reservation.claim, {
-        engine,
-        signal: reservation.signal,
-        ready: () => undo.settled,
-      });
-    } else press.toastWithUndo(sentence, inverses.flat(), cancel);
-  } else {
-    reservation?.drop();
-    toast(`${sentence} ${t("session.noUndoHere")}`);
-  }
-  input.quick?.advance?.();
+  const quick = input.quick;
+  const subjects = new Map<string, string>();
+  if (opened.held) subjects.set(press.routing.subjectOf(sender.address), id);
+  reportMove(input, {
+    confirmed: () => quick.sentence,
+    retry,
+    view: dest,
+    undone: quick.restore ?? (() => {}),
+    mail: moves,
+    inverses,
+    answers: receipts.map((receipt) => receipt.then(filingVerdict, () => PRESS_THREW)),
+    held: { subjects, lost: !opened.held },
+    reservation,
+    deadline,
+  });
+  quick.advance?.();
 }
 
 function offerContactMoves(
@@ -238,28 +240,4 @@ function offerContactMoves(
     t("screening.toastRoutingUndone"),
     held ? undefined : (line) => toast(`${line} ${t("session.noUndoHere")}`),
   );
-}
-
-function settledMoves(
-  receipts: Promise<MutationResult>[],
-  inverses: EngineMutation[][],
-  moves: readonly { messageId: string }[],
-  signal: AbortSignal,
-  retain: (ids: Set<string>) => void,
-) {
-  let reverse: EngineMutation[] = [];
-  const settled = Promise.allSettled(receipts).then((results) => {
-    if (signal.aborted) return false;
-    const retained = new Set<string>();
-    reverse = results.flatMap((answer, index) => {
-      if (answer.status !== "fulfilled") return [];
-      const outcome = pressVerdict(answer.value);
-      if (outcome.kind !== "applied" && !(outcome.kind === "queued" && outcome.wait === "retry")) return [];
-      retained.add(moves[index]!.messageId);
-      return inverses[index]!;
-    });
-    retain(retained);
-    return true;
-  });
-  return { settled, reverse: () => reverse };
 }

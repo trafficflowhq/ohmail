@@ -22,6 +22,7 @@ import { useDeleteUndo } from "@ohmail/app-logic/press/delete-undo";
 import { DEFAULT_AFTER_VERB } from "@ohmail/app-logic/press/after-verb";
 import { PresentedMirrorContext } from "@ohmail/app-logic/reading";
 import { Frame } from "../../src/frame/Frame.js";
+import { fragmentAddress } from "../../src/host/browser/address.js";
 import { useRailModel, useReport, useSelectionBar } from "../../src/frame/commands.js";
 import type { PaneProps, PlaceEntry, RailModel } from "../../src/frame/contract.js";
 import { OhboxAbove, OhboxList, ohboxPlace, type OhboxBeside } from "../../src/ohbox/index.js";
@@ -73,7 +74,9 @@ const room = device === "foldl" ? ROOMS.land : (ROOMS[device as keyof typeof ROO
 const show = q.get("show");
 const clear = q.get("state") === "clear";
 const open = q.get("open") === "none" ? null : q.get("open");
-const address = fakeAddress(open ? `#/ohbox/m/${open}` : "#/ohbox");
+const address = q.has("browserHistory")
+  ? fragmentAddress(window)
+  : fakeAddress(open ? `#/ohbox/m/${open}` : "#/ohbox");
 /* The read rule held: the open letter stays unread as the world has it. */
 const hold = q.get("hold") === "1";
 /* The product's own states (no reference draws them): an empty Ohbox, one still loading, no mailbox, and a mailbox

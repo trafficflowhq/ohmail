@@ -200,20 +200,23 @@ function OutgoingMessage(props: {
               <div className="write-out-history">{out.history}</div>
             </LetterHistory>
           ) : undefined,
-          status: lined ? (
-            <div className="write-out-says">
-              {waitNote !== null ? <SendStatus place="start">{waitNote}</SendStatus> : null}
-              <Status
-                at="one"
-                send={send}
-                held={held}
-                locked={null}
-                onResolve={w.resolveHeldSend}
-                onRetry={retry}
-                onEdit={send.phase === "unverified" ? undefined : () => w.editOutgoing(lane)}
-              />
-            </div>
-          ) : undefined,
+          status:
+            lined || waitNote !== null ? (
+              <div className="write-out-says">
+                {waitNote !== null ? <SendStatus place="start">{waitNote}</SendStatus> : null}
+                {lined ? (
+                  <Status
+                    at="one"
+                    send={send}
+                    held={held}
+                    locked={null}
+                    onResolve={w.resolveHeldSend}
+                    onRetry={retry}
+                    onEdit={send.phase === "unverified" ? undefined : () => w.editOutgoing(lane)}
+                  />
+                ) : null}
+              </div>
+            ) : undefined,
         }}
         opened={false}
         current
