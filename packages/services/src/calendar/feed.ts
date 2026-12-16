@@ -22,6 +22,7 @@ import { eventTimeOf, parseRRule } from "@ohmail/cal-core";
 import { intlZones } from "@ohmail/cal-core/time/zones";
 import { personalSeriesOf, cloudDeleteMembers, seriesDeleteMembers, storedObjectFacts } from "@ohmail/cal-providers/series";
 import { availabilityOf, zoneForAvailability } from "./availability.js";
+import { hostedSeriesOf } from "./hosted-series.js";
 import { writeMarksOf } from "./write-marks.js";
 
 type Builders = {
@@ -211,8 +212,10 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
     .where(and(eq(calEvents.accountId, accountId), inArray(calEvents.id, [...ids])));
   const detailed = rows.filter((r) => r.access !== "busy");
   const candidates = detailed.filter((r) => (r.access === "owner" || r.access === "writer") && !r.heldBack && r.recurrenceId === "" && r.repeatRule).map((r) => r.id);
-  const sources = candidates.length === 0 ? [] : await db.select({
+  const stored = candidates.length === 0 ? [] : await db.select({
     id: calEvents.id, original: calEvents.original, provider: calConnections.provider, partial: calEvents.partial,
+    mirrored: sql<boolean>`${calEvents.versionTag} is null and ${calEvents.providerId} = ${calEvents.id}::text
+      and ${calCalendars.providerId} = ${calCalendars.id}::text`,
     hasOverrides: sql<boolean>`exists (
       select 1 from cal_events as changed
       where changed.account_id = ${calEvents.accountId} and changed.calendar_id = ${calEvents.calendarId}
@@ -223,6 +226,13 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
     .innerJoin(calCalendars, and(eq(calEvents.calendarId, calCalendars.id), eq(calCalendars.accountId, accountId)))
     .innerJoin(calConnections, and(eq(calCalendars.connectionId, calConnections.id), eq(calConnections.accountId, accountId)))
     .where(and(eq(calEvents.accountId, accountId), inArray(calEvents.id, candidates)));
+  // On the desktop the source of a Cloud event is the hosted projection. It has
+  // no provider data from which to infer organizer authority or off-screen guests.
+  const hosted = new Map(stored.flatMap((row) => {
+    const copy = row.mirrored && !row.partial && hostedSeriesOf(row.original, row.organizer);
+    return copy ? [[row.id, copy] as const] : [];
+  }));
+  const sources = stored.filter((row) => !hosted.has(row.id));
   const editable = new Set(sources.filter((r) =>
     !r.partial && canEditPersonalSeries(r.provider, r.serverUrl, proven) && personalSeriesOf(r.original)).map((r) => r.id));
   const organized = new Set(sources.filter((r) =>
@@ -255,7 +265,7 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
       invitees.set(p.eventId, list);
     }
   }
-  const dav = detailed.filter((row) => row.provider === "caldav" &&
+  const dav = detailed.filter((row) => row.provider === "caldav" && !hosted.has(row.id) &&
     (row.organizer !== null || row.myAnswer !== null || invitees.has(row.id)));
   const originals = dav.length === 0 ? [] : await db.select({
     id: calEvents.id, original: calendarOriginalOf(),
@@ -283,6 +293,7 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
     const added = times(r.addedDates);
     const provider = sourcesById.get(r.id);
     const cloud = provider && (provider.provider === "google" || provider.provider === "microsoft") ? provider.provider : null;
+    const copy = hosted.get(r.id);
     const unchangedCloudSeries = cloud && provider && mayDeleteCloudSeries(r) && !provider.partial && !provider.hasOverrides && !excluded.length
       ? cloudDeleteMembers(cloud, {
         organizer: r.organizer, deleteGuests: invitees.get(r.id) ?? [], unchangedSeries: true,
@@ -300,7 +311,7 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
     const first = eventTimeOf(start);
     const rule = rules.length === 1 && !added.length ? parseRRule(rules[0]!) : null;
     const deleteScopes = source && first
-      ? repeatDeleteScopes(source.place, provider && storedObjectFacts(provider.original, null).excludesByRule ? null : rule, first, ZONES, Date.now(), proven, true).filter((scope) => !changedDays || scope === "record") : [];
+      ? repeatDeleteScopes(source.place, provider && storedObjectFacts(provider.original, null).excludesByRule ? null : rule, first, ZONES, Date.now(), proven, true).filter((scope) => !changedDays || scope === "record" || (scope === "occurrence" && !changedDays.overrides.length)) : [];
     const guests = invitees.get(r.id) ?? [];
     const text = textById.get(r.id);
     const projected = text == null
@@ -308,8 +319,8 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
       : storedObjectFacts(text, null).organizer;
     const organizer = addressKey(projected);
     const connectionAddress = organizerPrincipalAddress(r.principal);
-    const ownOrganizer = r.access !== "busy" && !!organizer && !r.partial &&
-      (verifiedOrganizer(organizer, own) || connectionAddress === organizer || r.organizerAddresses?.includes(organizer) === true);
+    const ownOrganizer = !!copy || (r.access !== "busy" && !!organizer && !r.partial &&
+      (verifiedOrganizer(organizer, own) || connectionAddress === organizer || r.organizerAddresses?.includes(organizer) === true));
     const sharedWithoutOrganizer = r.provider === "caldav" && r.access === "writer" && r.myAnswer === null &&
       !r.partial && !!r.versionTag && text != null && projected === null && !r.repeatRule && !r.recurrenceId;
     const identityAmbiguous = oauthIdentityAmbiguous(r.provider, r.organizerAddresses);
@@ -339,9 +350,10 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
       endsAt: iso(r.endsAt),
       occurrenceAt: iso(r.occurrenceAt),
       repeat: rules.length > 0 || excluded.length > 0 || added.length > 0 ? { rules, excluded, added } : null,
-      ...((organized.has(r.id) || (editable.has(r.id) && !invitees.has(r.id) && r.myAnswer === null)) &&
+      ...((copy?.personalSeries || organized.has(r.id) || (editable.has(r.id) && !invitees.has(r.id) && r.myAnswer === null)) &&
         { personalSeries: true as const }),
-      ...(source && { deleteMembers: source.members, ...(deleteScopes.length > 0 && { deleteScopes }) }),
+      ...(copy ? { deleteMembers: copy.deleteMembers, deleteScopes: copy.deleteScopes }
+        : source && { deleteMembers: source.members, ...(deleteScopes.length > 0 && { deleteScopes }) }),
       busy: r.busy,
       private: r.private,
       organizer: organizer ? { address: projected!, name: organizer === addressKey(r.organizer) ? r.organizerName : null } : null,

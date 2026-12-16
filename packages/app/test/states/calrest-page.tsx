@@ -30,6 +30,7 @@ import { fakeHost } from "../support/fake-host.js";
 import { fakeAddress, fakeAppearance, fakeWindow, ROOMS } from "../support/fake-window.js";
 import { FRAME_WORDS } from "../support/frame-words.js";
 import { NOW_MS, worldOf, ZONE } from "./calrest-world.js";
+import { withWeeklyOutbox } from "../../../../test/support/weekly-outbox.js";
 import agendaDe from "../../messages/agenda.de.json" with { type: "json" };
 import agendaEn from "../../messages/agenda.en.json" with { type: "json" };
 import calendarDe from "../../messages/calendar.de.json" with { type: "json" };
@@ -169,7 +170,7 @@ const calendarSettings = settingsPlace(settingsPanes, function useBeside() {
   return { go: (sub) => commands.go({ place: "calsettings", sub }), startAt: "calaccounts" };
 });
 
-const world = worldOf({
+const initial = worldOf({
   state,
   recordWrites: q.has("record-times"),
   signedOut: state === "signin",
@@ -179,6 +180,7 @@ const world = worldOf({
   extraAccounts:
     screen === "mail-settings" || (screen === "calendar-settings" && state !== "unconfigured") ? 20 : 0,
 });
+const world = state === "weekly-meeting" ? await withWeeklyOutbox(initial) : initial;
 if (q.has("record-times") || state === "garden-guests") {
   Object.assign(world.engine.store, {
     get: (kind: string, id: string) =>

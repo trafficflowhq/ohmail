@@ -16,7 +16,7 @@ export async function commitAction(
   updated?: (act: Extract<CalendarAct, { kind: "calendar_event_update" }>) => void,
   destination?: string,
 ) {
-  if (act.kind === "calendar_event_delete" && guests.length === 0 && port.holdDelete) {
+  if (act.kind === "calendar_event_delete" && port.holdDelete) {
     const held = await port.holdDelete(act, UNDO_MS);
     if (!current()) return;
     const remaining = held.remainingMs();

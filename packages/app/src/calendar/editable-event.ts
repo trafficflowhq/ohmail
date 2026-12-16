@@ -1,5 +1,6 @@
 import {
   deleteAudienceOf,
+  parseRRule,
   viewOnlyOf,
   recordAtOccurrence,
   type ZoneSource,
@@ -186,7 +187,6 @@ export function removableEvent(
   const current = writableEvent(host, port, face.ref.event, own);
   if (!current) return null;
   const { record } = current;
-  if (record.repeat && (!record.deleteMembers || !record.deleteScopes?.length)) return null;
   if (record.repeat) {
     const key = face.ref.occurrence;
     if (!key) return null;
@@ -202,6 +202,43 @@ export function removableEvent(
       !writableRecord(changed, own, current.calendar.access, current.connection)
     )
       return null;
+    if (!record.deleteMembers || !record.deleteScopes?.length) {
+      // Older cached organizer copies lack both optional fields. Only a plain series can
+      // use its own guest list. The server rechecks the stored resource before enqueue.
+      if (
+        record.deleteMembers !== undefined ||
+        record.deleteScopes !== undefined ||
+        !current.verifiedOrganizer ||
+        current.calendar.access !== "owner" ||
+        !record.organizer ||
+        record.repeat.rules.length !== 1 ||
+        !parseRRule(record.repeat.rules[0]!) ||
+        record.repeat.added.length ||
+        !editableSeries(record, current.connection) ||
+        port
+          .events()
+          .some(
+            ({ record: day }) =>
+              day.calendarId === record.calendarId && day.uid === record.uid && day.recurrenceId,
+          )
+      )
+        return null;
+      const organizer = record.organizer.address.trim().toLowerCase();
+      // The cloud writers can remove another occurrence, but cannot shorten a changed series.
+      const cloud = current.connection?.provider === "google" || current.connection?.provider === "microsoft";
+      const scopes: NonNullable<CalendarEventRecord["deleteScopes"]> =
+        cloud && record.repeat.excluded.length
+          ? ["occurrence", "record"]
+          : ["occurrence", "following", "record"];
+      return {
+        ...current,
+        record: {
+          ...record,
+          deleteScopes: scopes,
+          deleteMembers: [{ at: null, range: false, organizer, guests: record.invitees }],
+        },
+      };
+    }
   } else if (face.recordId !== record.id || face.ref.occurrence !== null) return null;
   return current;
 }

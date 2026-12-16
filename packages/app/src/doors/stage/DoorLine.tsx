@@ -35,8 +35,12 @@ export function Heavy({ children }: { children: string }): ReactNode {
 }
 
 /** The plain part that explains it. */
-export function Note({ children }: { children: string }): ReactNode {
-  return <span className="way-note">{children}</span>;
+export function Note({ children, id }: { children: string; id?: string }): ReactNode {
+  return (
+    <span id={id} className="way-note">
+      {children}
+    </span>
+  );
 }
 
 /** What follows starts a row of its own. */

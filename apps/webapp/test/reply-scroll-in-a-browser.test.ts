@@ -67,8 +67,7 @@ afterAll(async () => {
   if (out) rmSync(out, { recursive: true, force: true });
 });
 
-/** The conversation open with a long reply written under it, the letters scrolled halfway. */
-async function writing(browser: Browser, width: number, height: number, touch = false): Promise<Page> {
+async function conversation(browser: Browser, width: number, height: number, touch = false): Promise<Page> {
   const context = await browser.newContext({
     viewport: { width, height },
     hasTouch: touch,
@@ -80,6 +79,12 @@ async function writing(browser: Browser, width: number, height: number, touch = 
   await page.goto(`${base}?lang=en#/ohbox`);
   await page.waitForFunction(() => (window as unknown as { __sf?: { ready?: boolean } }).__sf?.ready === true);
   await page.getByRole("button", { name: SUBJECT }).locator("xpath=parent::*[@data-listing]").first().click();
+  return page;
+}
+
+/** The conversation open with a long reply written under it, the letters scrolled halfway. */
+async function writing(browser: Browser, width: number, height: number, touch = false): Promise<Page> {
+  const page = await conversation(browser, width, height, touch);
   await page.getByRole("button", { name: readerEn.reader.verb.reply, exact: true }).first().click();
   const editor = page.locator('.oh-sheet-dock .oh-composer [contenteditable="true"][role="textbox"]');
   await editor.click();
@@ -164,6 +169,36 @@ for (const [name, engine] of ENGINES) {
     afterAll(async () => {
       await browser?.close();
     });
+
+    it("rings the reply body on keyboard entry and Tab, but not on a click", async () => {
+      const page = await conversation(browser!, 1440, 900);
+      try {
+        const reply = page.getByRole("button", { name: readerEn.reader.verb.reply, exact: true }).first();
+        await reply.focus();
+        await page.keyboard.press("Enter");
+        const editor = page.locator(".oh-sheet-dock .oh-composer-editor");
+        const body = editor.locator('[contenteditable="true"][role="textbox"]');
+        const focused = () => body.evaluate(el => el === document.activeElement);
+        const ring = () => editor.evaluate(el => {
+          const style = getComputedStyle(el, "::after");
+          return style.outlineStyle === "solid" && parseFloat(style.outlineWidth) > 0;
+        });
+        await expect.poll(focused).toBe(true);
+        expect(await ring()).toBe(true);
+        await page.keyboard.press("Shift+Tab");
+        expect(await focused()).toBe(false);
+        expect(await ring()).toBe(false);
+        await page.keyboard.press("Tab");
+        expect(await focused()).toBe(true);
+        expect(await ring()).toBe(true);
+        await page.keyboard.press("Shift+Tab");
+        await body.click();
+        expect(await focused()).toBe(true);
+        expect(await ring()).toBe(false);
+      } finally {
+        await page.context().close();
+      }
+    }, 45_000);
 
     for (const [width, height] of [
       [1440, 900],

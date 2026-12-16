@@ -952,7 +952,7 @@ it("asks about an invited mailbox even when the same account owns it", async () 
 });
 
 it.each([
-  ["caldav", "This event", "occurrence"],
+  ["caldav", "Only this event", "occurrence"],
   ["google", "This and following", "following"],
   ["microsoft", "All events", "record"],
 ] as const)("asks before saving an owned timed series with guests on %s", async (provider, label, scope) => {
@@ -1010,7 +1010,7 @@ it.each([
 });
 
 it.each([
-  ["caldav", "This event", "occurrence"],
+  ["caldav", "Only this event", "occurrence"],
   ["google", "This and following", "following"],
   ["microsoft", "All events", "record"],
 ] as const)("edits a changed occurrence with guests on %s", async (provider, label, kind) => {
@@ -1218,7 +1218,7 @@ it.each(["google", "microsoft"] as const)(
   },
 );
 
-it.each(["This event", "This and following", "All events"])(
+it.each(["Only this event", "This and following", "All events"])(
   "asks which dates to change and honors %s",
   async (label) => {
     const at = String(Date.UTC(2026, 10, 17));
@@ -1251,7 +1251,7 @@ it.each(["This event", "This and following", "All events"])(
     const scope =
       label === "All events"
         ? { kind: "record" }
-        : label === "This event"
+        : label === "Only this event"
           ? { kind: "occurrence", at }
           : { kind: "following", at, newEventId: "new" };
     expect(press).toHaveBeenCalledTimes(1);
@@ -1853,7 +1853,7 @@ it.each([
 });
 
 it.each([
-  ["This event", (at: string) => ({ kind: "occurrence", at })],
+  ["Only this event", (at: string) => ({ kind: "occurrence", at })],
   ["All events", () => ({ kind: "record" })],
 ] as const)(
   "edits %s of a weekly series another member organized on a writable shared calendar",
@@ -2052,7 +2052,7 @@ it.each(["week", "day", "guest confirmation", "invitee", "escape", "changed occu
       if (changed) {
         expect(press).not.toHaveBeenCalled();
         const ask = within(await screen.findByRole("dialog", { name: /^Move to / }));
-        fireEvent.click(ask.getByRole("menuitem", { name: /This event/ }));
+        fireEvent.click(ask.getByRole("menuitem", { name: /Only this event/ }));
       }
       if (invited || changed) {
         const ask = within(await screen.findByRole("dialog", { name: "Tell Morgan Glass" }));
@@ -2233,7 +2233,7 @@ it.each(["single", "repeating", "cancelled"] as const)(
       expect(press).not.toHaveBeenCalled();
       if (kind === "repeating") {
         const prompt = within(screen.getByRole("dialog", { name: /Move to/ }));
-        fireEvent.click(prompt.getByRole("menuitem", { name: "This event" }));
+        fireEvent.click(prompt.getByRole("menuitem", { name: "Only this event" }));
       }
 
       const message = eventEn.event.refusal.invalid.replace(/\.$/, "");
@@ -2281,7 +2281,7 @@ it("asks which dates to delete when the open occurrence has been changed", async
   fireEvent.keyDown(close, { key: "Delete" });
   const choice = within(screen.getByRole("dialog", { name: /^Delete / }));
   expect(press).not.toHaveBeenCalled();
-  fireEvent.click(choice.getByRole("menuitem", { name: /This event/ }));
+  fireEvent.click(choice.getByRole("menuitem", { name: /Only this event/ }));
   await act(async () => {});
   expect(press.mock.calls).toEqual([
     [
@@ -2365,7 +2365,7 @@ it("withdraws a guest cancellation when the calendar becomes busy-only", async (
 });
 
 it.each([
-  ["This event", "occurrence"],
+  ["Only this event", "occurrence"],
   ["This and following", "following"],
 ])("deletes %s from the later date governed by a range override", async (label, kind) => {
   const at = String(Date.UTC(2026, 10, 18));
@@ -2575,7 +2575,7 @@ it("names the series and its repeat in the Delete scope prompt", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
   const prompt = within(screen.getByRole("dialog", { name: "Delete Kiln check" }));
   expect(prompt.getByText("Daily, 4 times")).toBeTruthy();
-  for (const label of ["This event", "This and following", "All events"]) {
+  for (const label of ["Only this event", "This and following", "All events"]) {
     expect(prompt.getByRole("menuitem", { name: new RegExp(label) })).toBeTruthy();
   }
 });
@@ -2631,7 +2631,7 @@ it("withholds only the single-date deletion at a range override's anchor", async
   mountFrame(`#/cal/week/2026-11-17/e/firing@${at}`, world, NONE, { words: calmail });
   fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
   const menu = within(screen.getByRole("dialog", { name: "Delete Changed kiln check" }));
-  expect(menu.queryByRole("menuitem", { name: /This event/ })).toBeNull();
+  expect(menu.queryByRole("menuitem", { name: /Only this event/ })).toBeNull();
   fireEvent.keyDown(menu.getByRole("menuitem", { name: /All events/ }), { key: "1" });
   expect(press).not.toHaveBeenCalled();
   expect(menu.getByRole("menuitem", { name: /This and following/ })).toBeTruthy();
@@ -3802,42 +3802,45 @@ it("hides an active invitation from the Day menu and offers Undo", async () => {
   expect(press).not.toHaveBeenCalled();
 });
 
-it.each(["This event", "All events"] as const)("holds Hide for %s from the Day event menu", async (label) => {
-  const record = meeting({
-    organizer,
-    invitees: [guest],
-    myAnswer: "accepted",
-    hideAttendee: guest.address,
-    repeat: { rules: ["FREQ=DAILY;COUNT=3"], added: [], excluded: [] },
-  });
-  const world = openWithMailboxes(record, async () => [mailbox(guest.address)], "#/cal/day/2026-11-16");
-  const hold = vi.fn(async () => ({
-    key: "held",
-    deadline: Date.now() + 4000,
-    remainingMs: () => 4000,
-    undo: async () => true,
-  }));
-  world.port.holdDelete = hold;
-  fireEvent.contextMenu(dayGrid().getByRole("button", { name: /Kiln check/ }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from my calendar" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: "Hide in ohcal" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: label }));
-  expect(hold).toHaveBeenCalledOnce();
-  expect(hold).toHaveBeenCalledWith(
-    expect.objectContaining({
-      kind: "calendar_event_delete",
-      eventId: record.id,
-      copy: { calendarId: record.calendarId, attendee: guest.address },
-      scope:
-        label === "All events"
-          ? { kind: "record" }
-          : { kind: "occurrence", at: String(Date.UTC(2026, 10, 16, 8)) },
-    }),
-    expect.any(Number),
-  );
-  const undo = await screen.findByRole("button", { name: "Undo" });
-  expect(undo.closest(".oh-report")?.textContent).toContain("Event hidden");
-});
+it.each(["Only this event", "All events"] as const)(
+  "holds Hide for %s from the Day event menu",
+  async (label) => {
+    const record = meeting({
+      organizer,
+      invitees: [guest],
+      myAnswer: "accepted",
+      hideAttendee: guest.address,
+      repeat: { rules: ["FREQ=DAILY;COUNT=3"], added: [], excluded: [] },
+    });
+    const world = openWithMailboxes(record, async () => [mailbox(guest.address)], "#/cal/day/2026-11-16");
+    const hold = vi.fn(async () => ({
+      key: "held",
+      deadline: Date.now() + 4000,
+      remainingMs: () => 4000,
+      undo: async () => true,
+    }));
+    world.port.holdDelete = hold;
+    fireEvent.contextMenu(dayGrid().getByRole("button", { name: /Kiln check/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from my calendar" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Hide in ohcal" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: label }));
+    expect(hold).toHaveBeenCalledOnce();
+    expect(hold).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "calendar_event_delete",
+        eventId: record.id,
+        copy: { calendarId: record.calendarId, attendee: guest.address },
+        scope:
+          label === "All events"
+            ? { kind: "record" }
+            : { kind: "occurrence", at: String(Date.UTC(2026, 10, 16, 8)) },
+      }),
+      expect.any(Number),
+    );
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    expect(undo.closest(".oh-report")?.textContent).toContain("Event hidden");
+  },
+);
 
 it("offers removal after a decline is confirmed by the calendar mirror", async () => {
   const record = meeting({ organizer, invitees: [guest], myAnswer: "accepted", hideAttendee: guest.address });
@@ -3901,7 +3904,7 @@ it("chooses a recurring invitation’s scope before changing an earlier answer",
   world.port.press = press;
   fireEvent.click(await screen.findByRole("button", { name: "Maybe" }));
   expect(press).not.toHaveBeenCalled();
-  fireEvent.click(await screen.findByRole("menuitem", { name: "This event" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Only this event" }));
   await waitFor(() =>
     expect(press).toHaveBeenCalledWith({
       kind: "calendar_event_answer",
@@ -3972,7 +3975,7 @@ describe("an invitation already answered", () => {
     expect((await screen.findByRole("button", { name: "Yes" })).getAttribute("aria-pressed")).toBe("true");
     world.port.press = vi.fn(async () => ({ key: "answer" }));
     fireEvent.click(screen.getByRole("button", { name: "Maybe" }));
-    const scope = (await screen.findByRole("menuitem", { name: "This event" })).closest(
+    const scope = (await screen.findByRole("menuitem", { name: "Only this event" })).closest(
       "[role=menu],[role=dialog]",
     );
     expect(scope?.textContent).toContain("Change your answer to Maybe");
@@ -3999,7 +4002,7 @@ describe("an invitation already answered", () => {
     const press = vi.fn(async () => ({ key: "answer" }));
     world.port.press = press;
     fireEvent.click(await screen.findByRole("button", { name: answer }));
-    const thisEvent = await screen.findByRole("menuitem", { name: "This event" });
+    const thisEvent = await screen.findByRole("menuitem", { name: "Only this event" });
     expect(thisEvent).toBeTruthy();
     expect(await screen.findByRole("menuitem", { name: "All events" })).toBeTruthy();
     fireEvent.click(thisEvent);
@@ -4030,7 +4033,7 @@ describe("an invitation already answered", () => {
     const press = vi.fn(async () => ({ key: "series-reply" }));
     world.port.press = press;
     fireEvent.click(no);
-    expect(screen.queryByRole("menuitem", { name: "This event" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Only this event" })).toBeNull();
     fireEvent.click(await screen.findByRole("menuitem", { name: "All events" }));
     expect(press).toHaveBeenCalledWith({
       kind: "calendar_event_answer",
@@ -4221,7 +4224,7 @@ describe("an invitation already answered", () => {
       const press = vi.fn(async () => ({ key: "new-answer" }));
       world.port.press = press;
       fireEvent.click(yes);
-      fireEvent.click(await screen.findByRole("menuitem", { name: "This event" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Only this event" }));
       expect(press).toHaveBeenCalledWith(expect.objectContaining({ eventId: day.id, answer: "accepted" }));
     }
   });
@@ -4540,7 +4543,7 @@ it("reopens the refused edit of a generated occurrence with the changed words an
   fireEvent.change(form.getByRole("textbox", { name: "Event title" }), { target: { value: "Glaze check" } });
   fireEvent.change(form.getByRole("textbox", { name: "Start time" }), { target: { value: "09:15" } });
   fireEvent.click(form.getByRole("button", { name: "Save" }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: /This event/ }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Only this event/ }));
   await vi.waitFor(() => expect(watch).toHaveBeenCalledTimes(1));
   const refuse = watch.mock.calls[0]![2];
   act(() => refuse({ kind: "refused", word: "read_only", details: null }, "write-id"));
@@ -4684,7 +4687,7 @@ it("reopens the refused edit of a generated occurrence with the changed words an
   fireEvent.change(form.getByRole("textbox", { name: "Event title" }), { target: { value: "Glaze check" } });
   fireEvent.change(form.getByRole("textbox", { name: "Start time" }), { target: { value: "09:15" } });
   fireEvent.click(form.getByRole("button", { name: "Save" }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: /This event/ }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Only this event/ }));
   await vi.waitFor(() => expect(watch).toHaveBeenCalledTimes(1));
   const refuse = watch.mock.calls[0]![2];
   act(() => refuse({ kind: "refused", word: "read_only", details: null }, "write-id"));
@@ -5088,7 +5091,7 @@ it("keeps extra dates when renaming a birthday", async () => {
   fireEvent.click(editor.getByRole("button", { name: "Save" }));
   await screen.findByRole("menuitem", { name: /All events/ });
   expect(screen.queryByRole("menuitem", { name: /This and following/ })).toBeNull();
-  expect(screen.queryByRole("menuitem", { name: /^This event/ })).toBeNull();
+  expect(screen.queryByRole("menuitem", { name: /^Only this event/ })).toBeNull();
   fireEvent.click(await screen.findByRole("menuitem", { name: /All events/ }));
   await vi.waitFor(() =>
     expect(press).toHaveBeenCalledWith(
@@ -5268,3 +5271,75 @@ it("explains an empty time zone search and clears the message on a match", async
   fireEvent.change(field, { target: { value: "London" } });
   expect(picker.queryByRole("status")).toBeNull();
 });
+
+it("keeps Delete on an attendee's open occurrence local and offers to decline", async () => {
+  const record = meeting({
+    organizer,
+    invitees: [guest],
+    myAnswer: "accepted",
+    hideAttendee: guest.address,
+    repeat: { rules: ["FREQ=WEEKLY;COUNT=3"], added: [], excluded: [] },
+  });
+  const at = String(Date.UTC(2026, 10, 16, 8));
+  const world = openWithMailboxes(
+    record,
+    async () => [mailbox(guest.address)],
+    "#/cal/week/2026-11-16/e/firing@" + at,
+  );
+  const hold = vi.fn(async () => ({
+    key: "held",
+    deadline: Date.now() + 4000,
+    remainingMs: () => 4000,
+    undo: async () => true,
+  }));
+  world.port.holdDelete = hold;
+  world.port.press = vi.fn();
+  const card = within(await screen.findByRole("dialog", { name: record.title }));
+  fireEvent.click(card.getByRole("button", { name: "Event actions" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+  expect(screen.getByRole("menuitem", { name: "Decline and notify organizer" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("menuitem", { name: "Hide in ohcal" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Only this event" }));
+  expect(hold).toHaveBeenCalledWith(
+    expect.objectContaining({
+      localOnly: true,
+      hide: true,
+      scope: { kind: "occurrence", at },
+      copy: { calendarId: record.calendarId, attendee: guest.address },
+    }),
+    expect.any(Number),
+  );
+  expect(world.port.press).not.toHaveBeenCalled();
+});
+
+it.each(["google", "microsoft"] as const)(
+  "offers only supported scopes on a cached %s meeting with a skipped date",
+  async (provider) => {
+    const at = Date.UTC(2026, 10, 17);
+    const record = meeting({
+      organizer,
+      ownOrganizer: true,
+      invitees: [guest],
+      start: { kind: "date", value: "20261116" },
+      end: { kind: "date", value: "20261117" },
+      startsAt: new Date(Date.UTC(2026, 10, 16)).toISOString(),
+      repeat: {
+        rules: ["FREQ=DAILY;COUNT=4"],
+        added: [],
+        excluded: [{ kind: "date", value: "20261116" }],
+      },
+      deleteMembers: undefined,
+      deleteScopes: undefined,
+    });
+    const world = eventWorld(record);
+    world.put("calendar_connection", "conn-1", connectionRecord({ provider }));
+    mountFrame(`#/cal/week/2026-11-17/e/firing@${at}`, world, NONE, { words: calmail });
+    const card = within(await screen.findByRole("dialog", { name: record.title }));
+    fireEvent.click(card.getByRole("button", { name: "Event actions" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    const choices = within(await screen.findByRole("dialog", { name: /^Delete / }));
+    expect(choices.getByRole("menuitem", { name: "Only this event" })).toBeTruthy();
+    expect(choices.getByRole("menuitem", { name: "All events" })).toBeTruthy();
+    expect(choices.queryByRole("menuitem", { name: "This and following" })).toBeNull();
+  },
+);

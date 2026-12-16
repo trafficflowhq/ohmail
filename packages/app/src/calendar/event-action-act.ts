@@ -24,9 +24,10 @@ export function reviewedEventAct(
       kind: "calendar_event_delete",
       ...stamped,
       scope,
-      ...(scope.kind === "record" &&
+      ...(scope.kind !== "following" &&
         current.connection?.provider === "microsoft" &&
-        record.deleteMembers?.some((member) => member.at !== null) &&
+        record.repeat &&
+        audience.guests.length > 0 &&
         cancellationMessage && { cancellationMessage }),
       ...((record.repeat || audience.guests.length > 0) && { audience }),
     };

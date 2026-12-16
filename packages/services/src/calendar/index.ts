@@ -5,6 +5,7 @@
  * imports this and hands `calendarFeed` to the sync feed's reader as its port.
  */
 export { setCalendarSuggestionDismissed } from "./suggestions.js";
+export { hostedSeriesSource } from "./hosted-series.js";
 export { calendarFeed } from "./port.js";
 export { calendarEnabledAt, CALENDAR_BUILDERS, cutToFit } from "./feed.js";
 export {

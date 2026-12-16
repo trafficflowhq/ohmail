@@ -20,12 +20,14 @@
  */
 import { cookieFromJar } from "@ohmail/app-logic/storage/cookie-jar";
 import { isOwnerShaped } from "@ohmail/app-logic/storage/owner-cookie";
+import { isAppLocale, type AppLocale } from "@ohmail/app-logic/text/locale";
 import { isDemoBuild, isDemoRequested } from "./demo-mode";
 
 /** The access-token cookie. Set by the API, host-only, `SameSite=Strict`. */
 export const SESSION_COOKIE = "tf_session";
 
 /** Written only by middleware after a full session probe. */
+export const FIRST_PAGE_LOCALE_HEADER = "x-ohmail-first-page-locale";
 export const FIRST_PAGE_OWNER_HEADER = "x-ohmail-first-page-owner";
 
 /**
@@ -182,6 +184,7 @@ export interface GateInput {
  * drift again — the same discipline the rewrite guard uses for `REFRESH_PATH`.
  */
 interface SessionBody {
+  locale?: unknown;
   scope?: unknown;
   user?: { userId?: unknown; accountId?: unknown } | null;
 }
@@ -194,7 +197,8 @@ export async function resolveSurface(input: GateInput): Promise<Surface> {
   return typeof answer === "string" ? answer : "app";
 }
 
-export type FirstPageAnswer = Surface | { account: string };
+export type FirstPageSession = { account: string; locale?: AppLocale };
+export type FirstPageAnswer = Surface | FirstPageSession;
 
 export async function resolveFirstPage(input: GateInput): Promise<FirstPageAnswer> {
   const env = input.env ?? {};
@@ -300,7 +304,9 @@ export async function resolveFirstPage(input: GateInput): Promise<FirstPageAnswe
   if (body?.scope !== "full") return anonymous;
   if (typeof body?.user?.userId !== "string") return anonymous;
   const account = body.user.accountId;
-  return typeof account === "string" && isOwnerShaped(account) ? { account } : "app";
+  if (typeof account !== "string" || !isOwnerShaped(account)) return "app";
+  const locale = body.locale;
+  return isAppLocale(locale) ? { account, locale } : { account };
 }
 
 /** Did this 401 come from OUR envelope (`{error: {code}}`) rather than from a platform? */

@@ -10,8 +10,8 @@ import { cookieFromJar, cookieFromStore } from "@ohmail/app-logic/storage/cookie
 import { OWNER_COOKIE, OWNER_SIGNED_OUT, pendingSignOutCookie } from "@ohmail/app-logic/storage/owner-cookie";
 import {
   APP_ROUTE, DOOR_ROUTE, RESUME_COOKIE, RESUME_ROUTE, SESSION_COOKIE, SIGNED_OUT_COOKIE, firstPageUnasked,
-  FIRST_PAGE_OWNER_HEADER,
-  resolveFirstPage, type Surface,
+  FIRST_PAGE_LOCALE_HEADER, FIRST_PAGE_OWNER_HEADER,
+  resolveFirstPage, type FirstPageSession, type Surface,
 } from "./app/session-gate";
 
 /**
@@ -377,7 +377,7 @@ async function routeRequest(request: NextRequest): Promise<NextResponse> {
   });
 
   const surface = typeof answer === "string" ? answer : "app";
-  const owner = typeof answer === "string" ? null : answer.account;
+  const session = typeof answer === "string" ? null : answer;
 
   // A SIGN-OUT THE SERVER NEVER CONFIRMED goes to the sign-in page, on both builds: it paints at once
   // and finishes the sign-out behind its form (the splash did it behind a blank page). Nothing is
@@ -413,13 +413,13 @@ async function routeRequest(request: NextRequest): Promise<NextResponse> {
     return response;
   }
 
-  const rewrite = (target: string, word?: "now" | "wait" | "resume", account?: string): NextResponse =>
-    strict(request, (init) => NextResponse.rewrite(withPathname(request, target), init), word, account);
+  const rewrite = (target: string, word?: "now" | "wait" | "resume", confirmed?: FirstPageSession): NextResponse =>
+    strict(request, (init) => NextResponse.rewrite(withPathname(request, target), init), word, confirmed);
   const response = answerFor(surface, {
     marketing: () => (zone !== null ? zoneRewrite(request, zone, bypass, "/") : nextWithScrubbedHeaders(request)),
     resume: () => rewrite(RESUME_ROUTE, "resume"),
     demo: () => rewrite(APP_ROUTE),
-    app: () => owner === null ? rewrite(APP_ROUTE, "wait") : rewrite(APP_ROUTE, "now", owner),
+    app: () => session === null ? rewrite(APP_ROUTE, "wait") : rewrite(APP_ROUTE, "now", session),
     "app-unasked": () => rewrite(APP_ROUTE, "wait"),
   });
 
@@ -498,15 +498,19 @@ function strict(
   request: NextRequest,
   make: (init: { request: { headers: Headers } }) => NextResponse,
   firstPage?: "now" | "wait" | "resume",
-  account?: string,
+  session?: FirstPageSession,
 ): NextResponse {
   const nonce = newNonce();
   const csp = nonceCsp(nonce);
   const headers = new Headers(request.headers);
   headers.delete(FIRST_PAGE_HEADER);
   headers.delete(FIRST_PAGE_OWNER_HEADER);
+  headers.delete(FIRST_PAGE_LOCALE_HEADER);
   headers.delete(WEB_CLIENT_IP);
-  if (account !== undefined) headers.set(FIRST_PAGE_OWNER_HEADER, account);
+  if (session) {
+    headers.set(FIRST_PAGE_OWNER_HEADER, session.account);
+    if (session.locale) headers.set(FIRST_PAGE_LOCALE_HEADER, session.locale);
+  }
   if (firstPage !== undefined) headers.set(FIRST_PAGE_HEADER, firstPage);
   headers.set("x-nonce", nonce);
   headers.set("content-security-policy", csp);
@@ -517,9 +521,11 @@ function strict(
 
 /** Strip internal headers from requests that pass through without a rewrite or a nonce. */
 function nextWithScrubbedHeaders(request: NextRequest): NextResponse {
-  if (!request.headers.has(FIRST_PAGE_OWNER_HEADER) && !request.headers.has(WEB_CLIENT_IP)) return NextResponse.next();
+  if (!request.headers.has(FIRST_PAGE_OWNER_HEADER) && !request.headers.has(FIRST_PAGE_LOCALE_HEADER) &&
+      !request.headers.has(WEB_CLIENT_IP)) return NextResponse.next();
   const headers = new Headers(request.headers);
   headers.delete(FIRST_PAGE_OWNER_HEADER);
+  headers.delete(FIRST_PAGE_LOCALE_HEADER);
   headers.delete(WEB_CLIENT_IP);
   return NextResponse.next({ request: { headers } });
 }
