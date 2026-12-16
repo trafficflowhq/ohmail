@@ -17,7 +17,7 @@ import type {
 } from "./entitlements-port.js";
 import {
   DIGEST_INTERVAL_MS, DIGEST_POLICY_KEY, MAIL_CLOCK_SKEW_MS, MAIL_POLICY_ROW_KIND,
-  SYNC_LAG_PAGE_ACCOUNTS, mailCooldownMs, mailVerdictOf,
+  SYNC_LAG_PAGE_ACCOUNTS, mailCooldownMs, mailVerdictOf, productionMailDelayMs,
   policyKeyOf, renderDigestInput, severityRankOf, storedRankOf,
   type AlertDigest, type MailVerdict,
 } from "./alert-mail-policy.js";
@@ -592,6 +592,7 @@ export interface EvaluationScope {
   shards: readonly number[];
   /** Degradation incidents awaiting a new worker report after a graceful stop. */
   stoppingWorkerDegradations?: ReadonlySet<string>;
+  drainMuted?: ReadonlySet<string>;
   /** `<provider>:<project>` of every 5xx window this evaluation judged whole. */
   measuredWindows: ReadonlySet<string>;
   /** Kinds this evaluation did not read: a refused read (42501), or an input nobody stated. */
@@ -1016,27 +1017,40 @@ export async function evaluateAlertsWithScope(
   const stoppingWorkerDegradations = new Set(beats
     .filter((beat) => beat.stoppingAt !== null)
     .map((beat) => `worker_degraded:${beat.shardIndex}`));
+  // A graceful drain marks the shard before surrender. A new claim clears the marker.
+  // Bound the silence even if the replacement never starts. A lost lock alone is no drain.
+  const drainMuted = new Set<string>();
+  for (const beat of beats) {
+    if (!beat.stoppingAt) continue;
+    const age = now.getTime() - new Date(beat.stoppingAt).getTime();
+    if (age < 0 || age >= 30 * 60_000) continue;
+    drainMuted.add(`worker_down:${beat.shardIndex}`);
+    drainMuted.add(`worker_degraded:${beat.shardIndex}`);
+    if (beat.shardIndex === 0) drainMuted.add("alert_driver_dark:worker");
+  }
+  if (shards.length && shards.every((shard) => drainMuted.has(`worker_down:${shard}`))) {
+    drainMuted.add("sync_lag:critical");
+  }
   for (const shard of shards) {
     const beat = bySh.get(shard);
     const staleSeconds = beat ? secondsBetween(now, beat.beatAt) : null;
-    const stale = !beat || !beat.leader || (staleSeconds ?? Infinity) * 1000 > t.leaderStaleMs;
-    if (!stale) continue;
+    const stale = !beat || (staleSeconds ?? Infinity) * 1000 > t.leaderStaleMs;
+    if (!stale && beat.leader) continue;
+    // A surrender stamps beat_at itself. Until the grace period passes it is a handover.
     alerts.push({
       key: `worker_down:${shard}`,
       kind: "worker_down",
-      severity: "critical",
-      title: `Sync worker (shard ${shard}) is not running`,
-      detail: beat
-        ? `Last leader heartbeat from ${beat.instanceId} was ${humanAge(staleSeconds)} ago ` +
-          `(threshold ${humanAge(Math.round(t.leaderStaleMs / 1000))}). No mailbox is syncing.`
-        : `No leader has ever written a heartbeat for shard ${shard}. No mailbox is syncing.`,
+      severity: stale ? "critical" : "warning",
+      title: stale ? `Sync worker (shard ${shard}) is not running.` : `Shard ${shard} is waiting for a leader.`,
+      detail: !beat
+        ? `No leader has ever written a heartbeat for shard ${shard}.`
+        : !beat.leader
+          ? `The worker handed back shard ${shard} ${humanAge(staleSeconds)} ago. No successor has claimed it yet.`
+          : `The last leader heartbeat from ${beat.instanceId} was ${humanAge(staleSeconds)} ago ` +
+            `(threshold ${humanAge(Math.round(t.leaderStaleMs / 1000))}). No mailbox is syncing on shard ${shard}.`,
       count: 1,
       oldestSeconds: staleSeconds,
-      // The archetypal incident: nothing is syncing for anybody.
-      cls: "incident",
-      // `null`, not a count — a dead worker is ONE deployment-wide fact. Every account is
-      // affected, so a number here would either be the whole roster (a scan this rule refuses to
-      // do while the deployment is on fire) or a misleading `1`.
+      cls: stale ? "incident" : "signal",
       affectedAccounts: null,
       fixHref: "/worker",
     });
@@ -1153,6 +1167,14 @@ export async function evaluateAlertsWithScope(
   // one of our ceilings before any completed (`sync_progress_at`, mail 0130), else its creation.
   // A first import that keeps reading is alive; one that stops reading pages as before.
   const lastAlive = sql`coalesce(${mailboxes.lastSyncAt}, ${mailboxes.syncProgressAt}, ${mailboxes.createdAt})`;
+  // Match the worker's authRetryDeadline. Once retries end the mailbox needs sign-in.
+  // Other failures and undated rejections remain on duty.
+  const signInCut = new Date(now.getTime() - 24 * 60 * 60_000);
+  const syncDuty = and(
+    ne(mailboxes.status, "disabled"),
+    or(ne(mailboxes.status, "error"), isNull(mailboxes.errorCode), ne(mailboxes.errorCode, "auth"),
+      isNull(mailboxes.failedAt), gt(mailboxes.failedAt, signInCut)),
+  );
   const laggingByAccount = await db
     .select({
       accountId: mailboxes.accountId,
@@ -1168,7 +1190,7 @@ export async function evaluateAlertsWithScope(
     })
     .from(mailboxes)
     .where(and(
-      ne(mailboxes.status, "disabled"),
+      syncDuty,
       // AN ISO STRING WITH AN EXPLICIT CAST, NOT A `Date` — the rule `mail-service.ts`
       // states at length, and this is the second place it has bitten. The left side is a
       // raw `coalesce(...)` fragment, so drizzle cannot infer a column type for the
@@ -1230,7 +1252,7 @@ export async function evaluateAlertsWithScope(
     const [dutyRow] = await db
       .select({ n: sql<number>`count(distinct ${mailboxes.accountId})::int` })
       .from(mailboxes)
-      .where(ne(mailboxes.status, "disabled"));
+      .where(syncDuty);
     const dutyAccountsRaw = Number(dutyRow?.n ?? 0);
     // The parked set is only known for the LAGGING accounts (that is what was asked about), so the
     // denominator can only be corrected by the parked accounts we actually measured. That
@@ -2374,7 +2396,7 @@ export async function evaluateAlertsWithScope(
   return {
     alerts,
     scope: {
-      driver: opts.driver, shards, stoppingWorkerDegradations, measuredWindows, unread, unreadReasons, withheld, selfPagerRefusing,
+      driver: opts.driver, shards, stoppingWorkerDegradations, drainMuted, measuredWindows, unread, unreadReasons, withheld, selfPagerRefusing,
       planeOps, planeOpsFault,
     },
   };
@@ -2894,6 +2916,9 @@ export const DEFAULT_SINK_FAILURE_ESCALATION = 3;
  * cannot forget to store it back.
  */
 export interface DeliveryStreak {
+  /** Per driver while schema skew prevents using the normal mail policy rows. */
+  schemaBehindSince?: number;
+  schemaMailedAt?: number;
   /**
    * Consecutive delivery ATTEMPTS that asked every usable arm and not one accepted. An attempt
    * that asked only some arms (a re-page the mail window held from the mail arm, an incident whose
@@ -3616,6 +3641,7 @@ export async function runAlertPass(db: Tx, opts: AlertPassOptions = {}): Promise
   const renotifyUnchangedMs = opts.renotifyUnchangedMs ?? DEFAULT_ALERT_RENOTIFY_UNCHANGED_MS;
   const claimTtlMs = opts.claimTtlMs ?? DEFAULT_CLAIM_TTL_MS;
   const sinks = opts.sinks ?? [];
+  const delay = productionMailDelayMs(opts.environment);
   const t: AlertThresholds = { ...DEFAULT_ALERT_THRESHOLDS, ...opts.thresholds };
   const usable = sinks.filter((s) => !s.unusable);
   // `alert_sink_degraded` reads this driver's own arms, as the last delivery left them; an arm
@@ -3645,17 +3671,23 @@ export async function runAlertPass(db: Tx, opts: AlertPassOptions = {}): Promise
   // tables the older schema lacks columns for — the preflight's marker IS a column this function
   // writes on every observation — so the ordinary path would raise 42703 while recording the
   // finding that explains the outage. This path hands the alert straight to the sinks and touches
-  // no table. The costs are stated: no dedup and no cooldown, so a host left in this state pages
-  // once per pass — deliberate: the condition is a half-finished deploy, resolved by running the
-  // migrations, self-clearing on the next pass. A quiet version of this alert would be worth
-  // nothing.
+  // no table. The long-lived driver keeps the confirmation clock until a healthy read.
+  const memory = opts.deliveryStreak;
   if (isSchemaBehind(firing)) {
+    if (memory) memory.schemaBehindSince ??= now.getTime();
+    const since = memory?.schemaBehindSince ?? now.getTime();
+    const mailDue = !delay || (now.getTime() - since >= delay &&
+      now.getTime() - (memory?.schemaMailedAt ?? -Infinity) >= mailCooldownMs("schema_behind"));
+    const arms = sinks.filter((sink) => sink.channel !== "mail" || mailDue);
     const ctx: AlertNotifyContext = {
       source: opts.source ?? "api",
       environment: opts.environment ?? "production",
       now,
     };
-    const { delivered, failed, errors, outcomes } = await deliver(sinks, firing, ctx);
+    const { delivered, failed, errors, outcomes } = await deliver(arms, firing, ctx);
+    if (memory && arms.some((sink) => sink.channel === "mail" && delivered.includes(sink.name))) {
+      memory.schemaMailedAt = now.getTime();
+    }
     // The SAME accounting the ordinary path runs — only the database write is skipped here.
     const behindStreak = opts.deliveryStreak;
     const behindAcct = accountDelivery(
@@ -3672,7 +3704,7 @@ export async function runAlertPass(db: Tx, opts: AlertPassOptions = {}): Promise
     return {
       now: now.toISOString(),
       firing,
-      notified: firing,
+      notified: arms.length ? firing : [],
       // NOTHING IS RESOLVED FROM HERE, and that is not an omission. This pass could not read
       // `alert_state` at all, so it knows nothing about what was open — and "I could not look"
       // must never be spelled as "it cleared", which is the same rule the scoped-kind exemption
@@ -3707,6 +3739,7 @@ export async function runAlertPass(db: Tx, opts: AlertPassOptions = {}): Promise
     };
   }
 
+  if (memory) delete memory.schemaBehindSince;
   const firingKeys = new Set(firing.map((a) => a.key));
 
   const existing = await selectOpenAlerts(db, {
@@ -3757,6 +3790,15 @@ export async function runAlertPass(db: Tx, opts: AlertPassOptions = {}): Promise
   const observed = [...new Map(firing.map((a) => [a.key, a])).values()];
   const incoming = (c: string) => sql.raw(`excluded.${c}`);
   const demoted = sql`(${alertState.cls} = 'incident' and ${incoming("cls")} = 'signal')`;
+  // A brief recovery keeps the original confirmation clock. Only a still-firing
+  // critical incident can mail, and a full delay in the clear starts a new episode.
+  const clearedBy = new Date(now.getTime() - delay);
+  const restartClock = delay ? sql`(${reopenedAfterFloor} or
+    (${incoming("severity")} = 'critical' and ${incoming("cls")} = 'incident' and
+      ((${alertState.resolvedAt} is not null and ${alertState.resolvedAt} <= ${clearedBy.toISOString()}::timestamptz) or
+       ${alertState.severity} <> 'critical' or ${alertState.cls} <> 'incident' or
+       (${incoming("kind")} = 'sync_lag' and coalesce(${alertState.affectedAccounts}, 0) < ${SYNC_LAG_PAGE_ACCOUNTS}
+        and ${incoming("affected_accounts")} >= ${SYNC_LAG_PAGE_ACCOUNTS}))))` : reopenedAfterFloor;
   if (observed.length > 0) {
     await db
       .insert(alertState)
@@ -3785,9 +3827,6 @@ export async function runAlertPass(db: Tx, opts: AlertPassOptions = {}): Promise
       })))
       .onConflictDoUpdate({
         target: alertState.alertKey,
-        // `opened_at` is NOT in the update set: it is when the fault STARTED, and an
-        // operator asking "how long has this been broken" is asking about that value.
-        //
         // `cls` IS, and it has to be: the promoting rules (`sync_lag`, `storage_at_cap`) compute
         // their class from a population that moves between passes, so a condition that spreads
         // from two accounts to twenty must become an incident on the row a human is looking at
@@ -3811,8 +3850,8 @@ export async function runAlertPass(db: Tx, opts: AlertPassOptions = {}): Promise
           // is a first observation the claim pages at once — kept, a key that paged, dropped to a
           // signal and came back compared equal and the second outage paged nobody for a day.
           // A re-open past the flap floor ends it too (new `opened_at`, no history). A re-open
-          // INSIDE the floor continues it: wiping the history there paged every flap at once.
-          openedAt: sql`case when ${reopenedAfterFloor}
+          // INSIDE the floor keeps push history even if critical mail needs a new clock.
+          openedAt: sql`case when ${restartClock}
             then ${now.toISOString()}::timestamptz else ${alertState.openedAt} end`,
           notifiedAt: sql`case when ${reopenedAfterFloor} or ${demoted}
             then null else ${alertState.notifiedAt} end`,
@@ -3885,20 +3924,23 @@ export async function runAlertPass(db: Tx, opts: AlertPassOptions = {}): Promise
   /** Due keys whose window is another pass's in-flight mail: left unclaimed this pass. */
   const waiting: Array<{ alertKey: string; kind: string; retryAt: string | null }> = [];
   /** Each claimed alert with the peak its confirm will record and what its mail does. */
-  const claimed: Array<{ alert: Alert; peak: string; mail: "page" | "hold" | "none"; retryAt: Date | null }> = [];
+  const claimed: Array<{ alert: Alert; mailOnly: boolean; peak: string; mail: "page" | "hold" | "none"; retryAt: Date | null }> = [];
   for (const alert of claimable) {
     if (alertClass(alert) !== "incident") continue;
     // The stale-evaluation floor for the escalation arm — see the header bullet.
     const changeBefore = new Date(now.getTime() - claimTtlMs);
     const probing = probeKeys.has(alert.key);
     const verdict: MailVerdict | null = mailSinks.length > 0 ? mailVerdictOf(alert) : null;
-    const pkey = verdict === "page" && !probing ? policyKeyOf(alert) : null;
-    type Won = { peak: string; mail: "page" | "hold" | "none"; retryAt: Date | null };
+    const eligible = !delay || (alert.severity === "critical" && firingKeys.has(alert.key)
+      && !scope.drainMuted?.has(alert.key));
+    const pkey = verdict === "page" && eligible && (!probing || delay > 0) ? policyKeyOf(alert) : null;
+    type Won = { mailOnly: boolean; peak: string; mail: "page" | "hold" | "none"; retryAt: Date | null };
     /** Due, but the window is another pass's in-flight mail: not claimed, asked again next pass. */
     let waitingUntil: Date | null = null;
     const won = await db.transaction(async (tx): Promise<Won | null> => {
       const [policy] = pkey ? await selectMailPolicyRow(tx, pkey).limit(1).for("update") : [];
       const [cur] = await selectOpenAlerts(tx, {
+        openedAt: alertState.openedAt,
         notifiedAt: alertState.notifiedAt,
         notifiedSignature: alertState.notifiedSignature,
         claimedUntil: alertState.claimedUntil,
@@ -3943,12 +3985,17 @@ export async function runAlertPass(db: Tx, opts: AlertPassOptions = {}): Promise
         notifiedAt === null ||
         notifiedAt.getTime() <= dueBefore.getTime() ||
         (escalates(cur.notifiedSignature, alert) && notifiedAt.getTime() <= changeBefore.getTime());
-      if (!due) return null;
+      const confirmAt = new Date(cur.openedAt.getTime() + delay);
+      const confirmed = !delay || (eligible && confirmAt <= now);
+      // Push can already have succeeded. The mail window still comes due independently.
+      if (!due && !(delay && confirmed && pkey)) return null;
       // The mail verdict, under the policy row's lock: a page when no other lease is live and
       // the window is empty or expired, or the severity rose past what it mailed.
-      let mail: Won["mail"] = verdict === "page" ? (probing ? "page" : "hold") : "none";
+      let mail: Won["mail"] = verdict === "page" ? (probing && !delay ? "page" : "hold") : "none";
       let retryAt: Date | null = null;
-      if (pkey !== null && (wonPolicy.has(pkey) || !policy)) {
+      if (!confirmed) {
+        retryAt = eligible ? confirmAt : null;
+      } else if (pkey !== null && (wonPolicy.has(pkey) || !policy)) {
         mail = "page";
         wonPolicy.set(pkey, Math.max(wonPolicy.get(pkey) ?? 0, severityRankOf(alert.severity)));
       } else if (pkey !== null && policy) {
@@ -3969,12 +4016,16 @@ export async function runAlertPass(db: Tx, opts: AlertPassOptions = {}): Promise
         } else if (expired || rose) {
           // Held ONLY by another pass's in-flight mail: no claim, so if that mail fails this key
           // is due again at the lease's end rather than after its whole repeat interval.
-          waitingUntil = lease;
-          return null;
+          if (delay && due) retryAt = lease;
+          else {
+            waitingUntil = lease;
+            return null;
+          }
         } else {
           retryAt = new Date(last!.getTime() + cooldown);
         }
       }
+      if (!due && mail !== "page") return null;
       // THE LEASE AND NOTHING ELSE — see the peak bullet above: a claim that wrote the peak
       // would suppress a crashed escalation page for the whole tier interval. `notified_at` and
       // `notified_signature` move only on the guarded confirm.
@@ -3985,7 +4036,7 @@ export async function runAlertPass(db: Tx, opts: AlertPassOptions = {}): Promise
           eq(alertState.alertKey, alert.key),
           notWrittenByANewerPass(now),
         ));
-      return { peak: raisedPeak(cur.notifiedSignature, alert), mail, retryAt };
+      return { mailOnly: !due, peak: raisedPeak(cur.notifiedSignature, alert), mail, retryAt };
     });
     if (won !== null) claimed.push({ alert, ...won });
     if (won !== null && probing) opts.deliveryStreak!.probedAt = now.toISOString();
@@ -3999,7 +4050,7 @@ export async function runAlertPass(db: Tx, opts: AlertPassOptions = {}): Promise
   /** What each sink is handed: a pager everything claimed, a mail sink its pages only. */
   const listFor = new Map<AlertSink, Alert[]>(sinks.map((s) => [s, s.channel === "mail"
     ? claimed.filter((c) => c.mail === "page").map((c) => c.alert)
-    : claimed.map((c) => c.alert)]));
+    : claimed.filter((c) => !c.mailOnly).map((c) => c.alert)]));
   const attempted = sinks.filter((s) => (listFor.get(s) ?? []).length > 0);
   const toNotify = claimed.map((c) => c.alert)
     .filter((a) => attempted.some((s) => listFor.get(s)!.includes(a)));
@@ -4152,14 +4203,14 @@ export async function runAlertPass(db: Tx, opts: AlertPassOptions = {}): Promise
   // and nothing else: the claim wrote nothing else, so the row is byte-identical to before and
   // the retry re-fires by construction — the exact state an expired lease (a crashed pass)
   // leaves, which makes the crash path and the failed-delivery path one case.
-  for (const { alert, peak } of claimed) {
+  for (const { alert, peak, mailOnly } of claimed) {
     // CONFIRM only when a sink that was handed this alert accepted it. A mail the policy held,
     // with no pager asked, is RELEASED: confirmed, it read as told with nothing sent, and the row
     // was not due again for the other driver's pager. Released, it is due next pass and mails
     // when the window opens.
     const asked = attempted.filter((s) => listFor.get(s)!.includes(alert));
     const confirmed = asked.some((s) => accepted.has(s));
-    const settle = confirmed
+    const settle = confirmed && !mailOnly
       ? {
         notifiedAt: now,
         notifiedSignature: peak,

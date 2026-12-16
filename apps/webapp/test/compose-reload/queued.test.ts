@@ -461,3 +461,67 @@ walk("scheduled subjects remain visible beside Cancel", async (page, desktop) =>
     expect(await row.evaluate((node) => node.scrollHeight <= node.clientHeight + 1)).toBe(true);
   }
 });
+
+it.each([
+  ["Chromium", 11],
+  ["WebKit", 30],
+  ["Chromium", 30],
+  ["WebKit", 11],
+  ["Chromium", 2],
+  ["WebKit", 2],
+] as const)(
+  "recovers a closed window’s send after reopening in %s after %i minutes",
+  async (name, minutes) => {
+    const client = name === "WebKit" ? await webkit.launch() : browser;
+    const { page, context } = await open(client);
+    const sends: string[] = [];
+    const submit = (m: EngineMutation, id: string) => {
+      if (m.kind === "mail_send") sends.push(id);
+      return { changes: [], seq: null, entityId: "saved", sentDraftId: "delivered" };
+    };
+    try {
+      await context.exposeFunction("submit", submit);
+      await press(page);
+      const original = await page.evaluate(
+        () => (window as unknown as { engine: OhmailEngine }).engine.waitingSends()[0]!.key,
+      );
+      await page.close();
+      const storageState = await context.storageState({ indexedDB: true });
+      await context.close();
+      const next = await client.newContext({
+        storageState,
+        ...(minutes === 11 ? { viewport: { width: 390, height: 840 }, hasTouch: true } : {}),
+        reducedMotion: "reduce",
+      });
+      try {
+        await next.route(origin + "**", (route) => route.fulfill({ contentType: "text/html", body: html }));
+        await next.exposeFunction("submit", submit);
+        await next.addInitScript((ms) => sessionStorage.setItem("elapsed", String(ms)), minutes * 60000);
+        const tab = await next.newPage();
+        await tab.goto(origin + "#/ohbox");
+        tab.setDefaultTimeout(4500);
+        if (minutes !== 2) {
+          await tab.getByText("A message was not sent").first().waitFor();
+          expect(sends).toHaveLength(0);
+          await tab.getByRole("button", { name: "Show it", exact: true }).click();
+          const dialog = tab.getByRole("dialog");
+          await dialog.getByRole("button", { name: "Edit", exact: true }).waitFor();
+          await dialog.getByRole("button", { name: "Discard", exact: true }).waitFor();
+          await dialog.getByRole("button", { name: "Send", exact: true }).click();
+        }
+        await expect.poll(() => sends.length, { timeout: 4500 }).toBe(1);
+        expect(sends[0] === original).toBe(true);
+        await tab.goto(origin + "#/drafts");
+        await tab.locator('.drafts-empty, [role="list"][aria-label="Drafts"]').first().waitFor();
+        expect(await tab.getByText(subject, { exact: true }).count()).toBe(0);
+        expect(sends).toHaveLength(1);
+      } finally {
+        await next.close();
+      }
+    } finally {
+      await context.close();
+      if (client !== browser) await client.close();
+    }
+  },
+  30000,
+);

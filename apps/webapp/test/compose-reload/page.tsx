@@ -25,7 +25,25 @@ const scope = "mail";
 const date = new Date().toISOString();
 const store = new IndexedDbMirrorStore({ owner: scope });
 const creates = (window as unknown as { seed?: SyncResponse["changes"]["creates"] }).seed ?? [];
+const elapsed = Number(sessionStorage.getItem("elapsed"));
+// Let the first sync finish before the browser grants this window its outbox lock.
+let grant!: () => void;
+const afterStart = new Promise<void>((resolve) => {
+  grant = resolve;
+});
 const engine = new OhmailEngine({
+  ...(elapsed
+    ? {
+        locks: {
+          query: () => navigator.locks.query(),
+          async request(name, options, callback) {
+            await afterStart;
+            return navigator.locks.request(name, options, callback);
+          },
+        },
+      }
+    : {}),
+  now: () => new Date(Date.now() + elapsed),
   store,
   adapter: {
     sync: async () => ({
@@ -87,7 +105,7 @@ engine.flushPending = async () => {
   return flush();
 };
 Object.assign(window, { collect });
-const boot = engine.start();
+const boot = engine.start().finally(grant);
 // Force the retry to finish before the shell can observe its confirmation.
 if (sessionStorage.getItem("bootBeforeFrame")) await boot;
 Object.assign(window, { engine });

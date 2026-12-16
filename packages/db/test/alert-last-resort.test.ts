@@ -311,3 +311,14 @@ describe("the kind is known everywhere a kind must be", () => {
     expect(mailVerdictOf(dbUnreadableAlert("worker"))).toBe("page");
   });
 });
+
+it("confirms a production database outage separately from the immediate push", async () => {
+  const w = world();
+  const fail = (ms: number) => lastResortFailed(w.state, DOWN, { ...w.ctx(at(ms)), environment: "production" });
+  await fail(0);
+  expect(pagesOf(w.webhook)).toBe(1);
+  expect(pagesOf(w.mail)).toBe(0);
+  await fail(10 * MIN);
+  expect(pagesOf(w.mail)).toBe(1);
+  expect(pagesOf(w.webhook)).toBe(1);
+});
