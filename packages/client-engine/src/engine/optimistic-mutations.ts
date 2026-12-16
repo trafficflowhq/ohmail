@@ -91,6 +91,10 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
   private composeKey: string | null = null;
   private composeReceipt = { press: 0, header: null as string | null };
 
+  protected isImmediateCompose(m: EngineMutation): boolean {
+    return m.kind === "mail_send" && m.inReplyTo === null && !m.forwardOf && !m.sendAt;
+  }
+
   /** The latest immediate new letter pressed on this engine. Replays and sends from another window cannot replace it. */
   localComposeReceipt(): Readonly<{ press: number; header: string | null }> {
     return this.composeReceipt;
@@ -364,7 +368,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
      */
     // A press under a key whose send just confirmed sends the row that send made, never a second one.
     const confirmedRow = enriched.kind === "mail_send" && opts.key !== undefined ? this.confirmedRows.get(key)?.saved : undefined;
-    if (enriched.kind === "mail_send" && enriched.inReplyTo === null && !enriched.forwardOf && !enriched.sendAt && !opts.restored) {
+    if (this.isImmediateCompose(enriched) && !opts.restored) {
       this.composeKey = key;
       this.composeReceipt = { press: this.composeReceipt.press + 1, header: null };
     }
@@ -526,7 +530,11 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     /* THE UNDO WINDOW: the send is on disk and waits on the queue, where Undo reaches it. It has not
        left and no road lifts it before its instant ({@link inUndoWindow}). A send whose row the disk
        refused never comes here: it was answered above, with nothing kept and nothing sent. */
-    if (pending.undoUntil !== undefined) return { ...queued(), ...this.undoWindowOf(pending) };
+    if (pending.undoUntil !== undefined) {
+      const result = { ...queued(), ...this.undoWindowOf(pending) };
+      if (pending.restored) this.notify();
+      return result;
+    }
 
     for (;;) {
       // The create that must not be orphaned waits the hold out BEFORE joining the chain, never
@@ -1725,7 +1733,20 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     return p.mutation.kind === "mail_send" ? await this.oneSpeaker(p, r) : r;
   }
 
+  private readonly composeObservers = new Set<(key: string) => void>();
+
+  /** Retire compose recovery copies before a confirmed outbox row becomes visible to other tabs. */
+  onComposeConfirmed(observer: (key: string) => void): () => void {
+    this.composeObservers.add(observer);
+    return () => { this.composeObservers.delete(observer); };
+  }
+
   private async rememberConfirmedSend(p: PendingMutation, outcome: MutationOutcome): Promise<boolean> {
+    if (this.isImmediateCompose(p.mutation)) {
+      for (const observe of this.composeObservers) {
+        try { observe(p.key); } catch { /* a local cleanup failure cannot undo delivery */ }
+      }
+    }
     if (!p.createdRow && !outcome.sentDraftId) return false;
     const prior = this.confirmedRows.get(p.key);
     const through = outcome.seq ?? outcome.sentDraftThrough;
@@ -2788,7 +2809,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
   }
 
   /** The verbs on the queue, a running flush's batch included until each one's own turn. */
-  pendingMutations(): ReadonlyArray<{ id: string; key: string; mutation: EngineMutation; andDone?: SendAndDonePlan; confirmed?: true }> {
+  pendingMutations(): ReadonlyArray<{ id: string; key: string; mutation: EngineMutation; andDone?: SendAndDonePlan; confirmed?: true; restored?: boolean; undoUntil?: number }> {
     return [...this.queue];
   }
 
@@ -3218,9 +3239,9 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
   }
 
   /** The key of every answer waiting to be collected: a send record is owed per KEY, never globally. */
-  lateResultKeys(): ReadonlySet<string> {
+  lateResultKeys(status?: MutationResult["status"]): ReadonlySet<string> {
     const out = new Set<string>();
-    for (const r of this.lateResults.values()) out.add(r.key);
+    for (const r of this.lateResults.values()) if (status === undefined || r.status === status) out.add(r.key);
     return out;
   }
 
@@ -3667,12 +3688,13 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     return { undoUntil: until, undoLeftMs: Math.max(0, until - now) };
   }
 
-  /** Start this session's hold once. Recovery still treats the persisted stamp as ended. */
+  /** Keep the painted compose deadline through a reload, without starting a second window. */
   startUndoWindow(key: string): void {
     for (const p of this.queue) {
       if (p.key !== key || p.undoBeforePaintMs === undefined || p.undoUntil === undefined) continue;
       p.undoUntil = this.now().getTime() + p.undoBeforePaintMs;
       delete p.undoBeforePaintMs;
+      if (this.isImmediateCompose(p.mutation)) void this.putOutbox(p);
     }
   }
 

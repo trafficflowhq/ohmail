@@ -67,9 +67,11 @@ import {
   moveComposeWindow,
   recoverClosedComposeRow,
   composeSessionId,
+  readComposeSession,
   EMPTY_COMPOSE,
   hasLocalDeletedDraftEdits,
   markComposeRowHolds,
+  hasRecoverableLetter,
   missingComposeFiles,
   onComposeStorageChanged,
   parseRecipients,
@@ -169,6 +171,7 @@ import {
   replyLanesOf,
   SEND_IN_FLIGHT_PHASES,
   sendKeyOf,
+  pressedWordsOwed,
   sendLockOwed,
   sendNeedsContent,
   sendPendingInDurableOutbox,
@@ -1005,6 +1008,11 @@ export function useShellCompose({
   const openedLocal = useRef<ComposeFields | null>(null);
   const [localLetters, setLocalLetters] = useState<ClosedLetter[]>([]);
 
+  const pressedCopy = useCallback(
+    (session: string | null, fields: ComposeFields) => pressedWordsOwed(engine, session, fields, scope),
+    [engine, scope],
+  );
+
   const attempted = useRef(new Set<string>());
   const [bodyChecks, setBodyChecks] = useState(0);
   const checkedBody = useRef<ReadSavedDraftBody | null>(null);
@@ -1091,9 +1099,10 @@ export function useShellCompose({
         !(saved.recipientsTyped && hasUnfinishedRecipient(saved)) &&
         !readComposeCreates(scope).length &&
         !sendCarriesThis &&
+        !pressedCopy(readComposeSession(scope), saved) &&
         worthSaving(saved)
       ) {
-        if (!saved.subject.trim() && !saved.body.trim() && !saved.draftVersions) clearComposeDraft(scope);
+        if (!hasRecoverableLetter(saved)) clearComposeDraft(scope);
         else if (!parkLocalLetter(scope)) fillComposeFromStorage(saved);
       } else {
         fillComposeFromStorage(saved);
@@ -3611,6 +3620,7 @@ export function useShellCompose({
       // Never recreate a possibly spent revision while the mirror is still catching up.
       if (
         letter.pending ||
+        pressedCopy(letter.session, letter.fields) ||
         letter.creates.some((key) => createLive(engine, key)) ||
         (letter.row && !letter.edited) ||
         (letter.row && !base && !engine.store.isTombstoned?.("draft", letter.row)) ||
@@ -3713,11 +3723,22 @@ export function useShellCompose({
         refreshLetters();
       }
     }
-  }, [bodyChecks, composerReady, localLetters, recoveredRows, engine, drafts, scope, refreshLetters]);
+  }, [
+    bodyChecks,
+    composerReady,
+    localLetters,
+    recoveredRows,
+    engine,
+    drafts,
+    scope,
+    refreshLetters,
+    pressedCopy,
+  ]);
   // The local id names storage only. A send still belongs to the original row and session.
   // Leave its edits on disk until the normal held row has been resolved.
   const allowLetter = useCallback(
     (letter: ClosedLetter, action: "list" | "open" | "discard") => {
+      if (!letter.available() || pressedCopy(letter.session, letter.fields)) return false;
       const hold = holdOf(
         engine,
         { lane: COMPOSE_SEND_KEY, draftId: letter.row, session: letter.session },
@@ -3735,20 +3756,8 @@ export function useShellCompose({
         !sendRecordNames(COMPOSE_SEND_KEY, letter.row, letter.session, scope)
       );
     },
-    [engine, scope],
+    [engine, scope, pressedCopy],
   );
-  const listedDrafts = useMemo(
-    () => [
-      ...recoveredRows.filter(
-        (_, index) =>
-          allowLetter(localLetters[index]!, "list") &&
-          !drafts.some((d) => d.pendingCreate === localLetters[index]!.mutation),
-      ),
-      ...drafts,
-    ],
-    [drafts, recoveredRows, localLetters, allowLetter],
-  );
-
   /**
    * THE COMPOSE LANE'S LAST PRESS LET GO OF ITS COMPOSER (`sendCompose`'s hand-off): the person was
    * sent on at the press, and wherever they are when it settles is theirs — the composer opened on it
@@ -3823,6 +3832,20 @@ export function useShellCompose({
       setComposeResumed(false);
     },
   });
+  // Write already shows the editor as a selected row until its first save is adopted.
+  const pendingCreate = onComposeView && autosave.draftId === null ? autosave.firstSave()?.key : undefined;
+  const listedDrafts = useMemo(
+    () => [
+      ...recoveredRows.filter(
+        (_, index) =>
+          allowLetter(localLetters[index]!, "list") &&
+          !drafts.some((d) => d.pendingCreate === localLetters[index]!.mutation),
+      ),
+      ...(pendingCreate ? drafts.filter((draft) => draft.pendingCreate !== pendingCreate) : drafts),
+    ],
+    [drafts, recoveredRows, localLetters, allowLetter, pendingCreate],
+  );
+
   rebaselineCompose.current = autosave.adopt;
   const restoreDeletedDraft = useStableCallback(() => go("compose"));
   settleComposeRef.current = autosave.settleCompose;

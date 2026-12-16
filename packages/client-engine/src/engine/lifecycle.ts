@@ -30,6 +30,9 @@ import {
 } from "./outbox-record.js";
 import { EngineTrash } from "./trash.js";
 
+/** The longest offered Undo window, even if the clock was turned back before restart. */
+const MAX_UNDO_MS = 5_000;
+
 export abstract class EngineLifecycle extends EngineTrash {
   // ── lifecycle ────────────────────────────────────────────────────────────
 
@@ -571,17 +574,16 @@ export abstract class EngineLifecycle extends EngineTrash {
       if (effects.length > 0) this.overlays.set(e.id, effects);
       else this.unpaintedRestored.add(e.id);
     } catch { /* a malformed or out-of-vocabulary mutation paints nothing; the wire decides */ }
-    /* A SEND LEFT INSIDE ITS UNDO WINDOW IS A WAITING SEND: the session that offered Undo is gone,
-       so its window is not carried over, only the fact that the send never left its hold
-       ({@link PersistedOutboxEntry.undoUntil}), as a stamp already ended. The row replays under its
-       own key like every restored send, once and never lost, while its press is recent. One pressed
-       longer ago than {@link SEND_ASKS_AFTER_MS} does not go by itself: it asks ({@link holdAsking}). */
+    // The composer can offer the remaining window on reload. A reply's window ends with its reader.
     const restoredAt = this.now().getTime();
     const held = neverLifted(e) && !persistedWired(e);
+    const windowMs = held && this.isImmediateCompose(e.mutation)
+      ? Math.min(MAX_UNDO_MS, Math.max(0, e.undoUntil! - e.at))
+      : 0;
     this.queue.push({
       id: e.id, key: e.key, mutation: filingMutation(e.mutation), at: e.at, n: e.n, restored: true,
       ...(e.background === true ? { background: true } : {}),
-      ...(held ? { undoUntil: Math.min(e.undoUntil!, restoredAt) } : {}),
+      ...(held ? { undoUntil: Math.min(e.undoUntil!, restoredAt + windowMs) } : {}),
       ...(held && restoredAt - e.at > SEND_ASKS_AFTER_MS ? { asks: true as const } : {}),
       // A `v: 1` record carries none of these; `?? 0` is what makes it a valid `v: 2` in memory
       // and gives it the full ceiling rather than retiring it on arrival.

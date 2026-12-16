@@ -33,7 +33,7 @@
  * lane's durable claim and clearing on the row's `sent` transition — ledgered, not smuggled in here.
  */
 import type { DraftReplyAlternate, EmailAddress, EngineDraft, EngineMessage } from "@ohmail/wire";
-import { afterUndoPaint, UNDO_PAINT_LIMIT_MS } from "./undo-window.js";
+import { afterUndoPaint, UNDO_PAINT_LIMIT_MS, UNDO_SEND_MS } from "./undo-window.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   OUTBOX_TYPE,
@@ -64,6 +64,7 @@ import {
   recoverComposePress,
   whenComposerReady,
   type ComposeDraftRecovery,
+  type ComposeFields,
   type ComposeHeld,
   type MailSend,
 } from "./compose.js";
@@ -83,12 +84,14 @@ import {
   SEND_LOCK_TTL_MS,
   sendFingerprint,
   sendIdentity,
+  sendRecordsNaming,
   sendSubject,
   sendSubjects,
   unverifiedSendIntents,
   writeBeforeOutbox,
   type Hold,
   type SendIntent,
+  type SendLock,
   type SendLockOwed,
 } from "./send-lock.js";
 import { scopeSuffix, usePinnedScope, type StorageScope } from "../storage/scope.js";
@@ -105,6 +108,9 @@ import {
   takeQueuedSendNotices,
 } from "./queued-send-notices.js";
 export { finishQueuedSend, queuedSendNoticePrefix, rememberQueuedSend } from "./queued-send-notices.js";
+
+/** Only a new letter can restore Undo from the receipt left before the outbox commit. */
+type ComposePress = NonNullable<SendLock["beforeOutbox"]> & { undoUntil?: number };
 
 export type SendPhase = "idle" | "sending" | "sent" | "queued" | "unverified" | "failed" | "duplicate";
 
@@ -289,6 +295,7 @@ export interface SendLineItem {
   key: string;
   state: "sending" | "queued" | "sent" | "ended";
   recovered?: "sent" | "earlier";
+  undoKey?: string;
   onPresented?: () => void;
   /** The first recipient, as a name or the address; `null` when the press cannot name one. */
   to: string | null;
@@ -1024,6 +1031,23 @@ export function sendLockOwed(engine: OhmailEngine): SendLockOwed {
   const settled = sendSettledIn(engine);
   const late = typeof engine.lateResultKeys === "function" ? engine.lateResultKeys() : new Set<string>();
   return (key) => late.has(key) || !settled(key);
+}
+
+/** The outbox can be unread, or gone with its answer still waiting for collection. */
+export function pressedWordsOwed(
+  engine: OhmailEngine,
+  session: string | null,
+  fields: ComposeFields,
+  scope: StorageScope,
+): boolean {
+  if (!session) return false;
+  const records = sendRecordsNaming(COMPOSE_SEND_KEY, null, session, scope);
+  if (!records.length) return false;
+  const fp = composeWordsFingerprint(fields);
+  const owed = sendLockOwed(engine);
+  return records.some(
+    (r) => r.bfp === fp && (owed(r.key) || recordForEndedSend(r.key, scope)?.beforeOutbox !== undefined),
+  );
 }
 
 /** What the composer's hold reads off the engine: which keys are settled, and which are owed. */
@@ -2626,6 +2650,22 @@ export function useMailSend(
    * until it takes. Scoped to the key that ended, so a later press of the same words keeps its own.
    */
   const pendingRelease = useRef(new Map<string, { lane: string; fp: string }>());
+  useEffect(() => {
+    const retire = (key: string) => {
+      const record = recordForEndedSend(key, owner.current);
+      if (record?.lane !== COMPOSE_SEND_KEY) return;
+      clearEndedComposeCopies(
+        { draftId: record.draftId, session: record.session ?? null },
+        owner.current,
+        record.savedDraft,
+        record.bfp,
+      );
+    };
+    const off = engine.onComposeConfirmed?.(retire);
+    // Boot can finish before this subscription. Leave the answers for the normal collector.
+    for (const key of engine.lateResultKeys?.("confirmed") ?? []) retire(key);
+    return off;
+  }, [engine]);
   const releaseEnded = useCallback(
     (lane: string, fp: string, key: string): void => {
       if (releaseSendLock(lane, fp, sendLockOwed(engine), owner.current, key))
@@ -2814,11 +2854,8 @@ export function useMailSend(
         // have been delivered — see `releaseSendLock`.
         const fp = sendFingerprint(m);
         if (res.status === "confirmed" && key === COMPOSE_SEND_KEY) {
-          clearEndedComposeCopies(
-            held,
-            owner.current,
-            recordForEndedSend(res.key, owner.current)?.savedDraft,
-          );
+          const record = recordForEndedSend(res.key, owner.current);
+          clearEndedComposeCopies(held, owner.current, record?.savedDraft, record?.bfp);
         }
         if (next.phase !== "unverified") releaseEnded(key, fp, res.key);
         // DURABLY, because the phase below is component state: reopening the draft, a reload or
@@ -3012,9 +3049,14 @@ export function useMailSend(
   }, []);
   const endUndo = useCallback(
     (sendKey: string): void => {
-      if (closeWindow(sendKey)) void flushNow();
+      if (!closeWindow(sendKey)) return;
+      if (queued.current.has(sendKey)) void flushNow();
+      else {
+        bumpLine();
+        void pullLate.current();
+      }
     },
-    [closeWindow, flushNow],
+    [closeWindow, flushNow, bumpLine],
   );
   armUndoRef.current = (lane, sendKey, until, beforePaint) => {
     if (beforePaint !== undefined) {
@@ -3168,7 +3210,12 @@ export function useMailSend(
     if (res.status === "confirmed") {
       const row = record.draftId ?? res.sentDraftId ?? res.entityId ?? null;
       if (recordHeld !== undefined) {
-        clearEndedComposeCopies({ ...recordHeld, draftId: row }, owner.current, record.savedDraft);
+        clearEndedComposeCopies(
+          { ...recordHeld, draftId: row },
+          owner.current,
+          record.savedDraft,
+          record.bfp,
+        );
       }
       /* THE INTENT IT WAS PRESSED WITH, from the send's own row: the door reads the release now,
          whichever surface is on screen, because the release is about the source, not the composer. */
@@ -3467,7 +3514,23 @@ export function useMailSend(
       }
       const held = new Set<string>();
       const wire = typeof engine.inFlightMutations === "function" ? engine.inFlightMutations() : [];
-      for (const p of [...engine.pendingMutations(), ...wire]) held.add(p.key);
+      // A restored compose keeps only the remainder of its original window.
+      for (const p of engine.pendingMutations()) {
+        held.add(p.key);
+        if (
+          p.restored &&
+          p.undoUntil &&
+          p.undoUntil > Date.now() &&
+          p.mutation.kind === "mail_send" &&
+          p.mutation.inReplyTo === null &&
+          !p.mutation.forwardOf &&
+          !undoTimers.current.has(p.key)
+        ) {
+          armUndoRef.current(COMPOSE_SEND_KEY, p.key, p.undoUntil);
+          bumpLine();
+        }
+      }
+      for (const p of wire) held.add(p.key);
       for (const [key, lane] of watched) {
         if (pending.has(key) || held.has(key) || !endedAsSent(engine, key)) continue;
         if (lane !== COMPOSE_SEND_KEY) {
@@ -3483,7 +3546,7 @@ export function useMailSend(
     };
     look();
     return engine.subscribe(look);
-  }, [engine]);
+  }, [engine, bumpLine]);
 
   /** A reply's or an inline forward's send that went from another window: the lane ends as `settle` ends it. */
   const endedElsewhere = useRef<(lane: string) => void>(() => {});
@@ -3514,7 +3577,12 @@ export function useMailSend(
         timer.current = null;
       }
       attempt.current = 0;
-      void flushRef.current();
+      if (
+        queued.current.size === 0 &&
+        engine.pendingMutations().some((p) => p.restored && p.mutation.kind === "mail_send")
+      )
+        void pullLate.current();
+      else void flushRef.current();
     };
     window.addEventListener("online", onOnline);
     return () => {
@@ -3522,7 +3590,7 @@ export function useMailSend(
       if (timer.current !== null) clearTimeout(timer.current);
       timer.current = null;
     };
-  }, []);
+  }, [engine]);
 
   /**
    * WHAT THIS LANE'S STATE IS, ONCE, FOR EVERY READER: `stateOf` and the refusal inside `send` are the same question,
@@ -3589,7 +3657,10 @@ export function useMailSend(
             continue;
           await recoverComposePress(record.beforeOutbox.composer, async () => {
             if (!live) return;
-            const receipt = recordForEndedSend(record.key, owner.current)?.beforeOutbox;
+            const receipt: ComposePress | undefined = recordForEndedSend(
+              record.key,
+              owner.current,
+            )?.beforeOutbox;
             const m = receipt?.mutation;
             if (m?.kind !== "mail_send" || m.inReplyTo !== null || sendFingerprint(m) !== record.fp) return;
             const owed = sendLockOwed(engine);
@@ -3597,9 +3668,14 @@ export function useMailSend(
               writeBeforeOutbox(record.key, undefined, owed, owner.current);
               return;
             }
+            const remaining =
+              typeof receipt?.undoUntil === "number"
+                ? Math.min(UNDO_SEND_MS, receipt.undoUntil - Math.max(record.at, Date.now()))
+                : 0;
             const result = await engine.mutate(m, {
               key: record.key,
               restored: true,
+              ...(remaining > 0 ? { undoMs: remaining } : {}),
               onDurable: () => writeBeforeOutbox(record.key, undefined, sendLockOwed(engine), owner.current),
             });
             if (live && result.status !== "queued") adoptForeign.current(result);
@@ -3803,9 +3879,15 @@ export function useMailSend(
           owner.current,
         );
       }
+      const undoMs = !m.sendAt && opts?.undoMs !== undefined && opts.undoMs > 0 ? opts.undoMs : undefined;
       // Closing can interrupt the IndexedDB transaction. Keep the sealed press until it commits.
       if (key === COMPOSE_SEND_KEY) {
-        writeBeforeOutbox(sendKey, { composer: composeOrigin(), mutation: m }, owed, owner.current);
+        const receipt: ComposePress = {
+          composer: composeOrigin(),
+          mutation: m,
+          ...(undoMs && !m.forwardOf ? { undoUntil: now + undoMs } : {}),
+        };
+        writeBeforeOutbox(sendKey, receipt, owed, owner.current);
       }
 
       ownKeys.current.add(sendKey);
@@ -3824,7 +3906,6 @@ export function useMailSend(
       // ACKNOWLEDGE FIRST, WORK SECOND — see {@link afterPaint}. The lock and the durable claim
       // above are synchronous and stay that way: they are what make a second press impossible,
       // and a yield in front of either would open the window they exist to close.
-      const undoMs = !m.sendAt && opts?.undoMs !== undefined && opts.undoMs > 0 ? opts.undoMs : undefined;
       const persist = () =>
         engine.mutate(m, {
           key: sendKey,
@@ -3922,10 +4003,13 @@ export function useMailSend(
   const withdrawSend = useCallback(
     async (key: string) => {
       const outcome = await engine.withdrawQueued(key);
-      if (outcome === "withdrawn") finishQueuedSend(sentCopyNotesKey(owner.current), key, "withdrawn");
+      if (outcome === "withdrawn") {
+        dropUndo(key);
+        finishQueuedSend(sentCopyNotesKey(owner.current), key, "withdrawn");
+      }
       return outcome;
     },
-    [engine],
+    [engine, dropUndo],
   );
 
   /**
@@ -4178,6 +4262,9 @@ export function useMailSend(
         if (lanes.has(r.lane) || shownNow(r.lane) || r.m.sendAt) continue;
         add({
           id: `out:${r.key}`,
+          ...(r.lane === COMPOSE_SEND_KEY && (undoTimers.current.get(r.key)?.until ?? 0) > Date.now()
+            ? { undoKey: r.key }
+            : {}),
           key: r.lane,
           state: "sending",
           to: firstRecipient(engine, r.m),

@@ -134,17 +134,12 @@ function OutgoingMessage(props: {
   const said = useSaid(out);
   /* While it stands, this is where the send's ending is said: not in the sidebar, and not in a report. */
   const { showSend } = w;
+  const compose = lane === COMPOSE_SEND_KEY;
   useEffect(
-    () =>
-      showSend(
-        lane,
-        lane === COMPOSE_SEND_KEY ? () => card.current?.isConnected === true : undefined,
-        "ending",
-      ),
-    [showSend, lane],
+    () => showSend(lane, compose ? () => card.current?.isConnected === true : undefined, "ending"),
+    [showSend, lane, compose],
   );
   useOutgoingLanding(card, lane, out.at, inPlace, newestFirst);
-  const compose = lane === COMPOSE_SEND_KEY;
   const undo = (): void => {
     if (compose) {
       captureComposeUndo(card.current?.querySelector("[data-reader-card]") ?? null);
@@ -156,7 +151,8 @@ function OutgoingMessage(props: {
   useLayoutEffect(() => {
     if (waits && card.current) undoMounted?.(card.current.ownerDocument);
   }, [waits, undoMounted]);
-  useUndoWindow(card, waits, undo, () => w.sendOutgoingNow(lane));
+  const sendOnPageHide = !compose || host.device.build.surface === "desktop";
+  useUndoWindow(card, waits, undo, () => w.sendOutgoingNow(lane), sendOnPageHide);
   /* Send again, with the words as they stand in the editor behind it; with no editor open, back to the words. */
   const retry = (): void => {
     if (compose) w.sendCompose();
@@ -268,14 +264,14 @@ function UndoControl({ left, onUndo }: { left: number; onUndo: () => void }) {
 
 /**
  * WHILE THE SEND WAITS OUT ITS WINDOW: `z` and Mod+Z take it back from anywhere but a field, as the Undo beside it
- * does; and leaving ends the window, since the person has passed on Undo: the page going away, or on a phone the app
- * going to the background, where timers stop. The message then goes as a plain Send would.
+ * does. A reply leaves with the reader. A new letter keeps its deadline through a reload.
  */
 function useUndoWindow(
   card: RefObject<HTMLElement | null>,
   waits: boolean,
   undo: () => void,
   sendNow: () => void,
+  sendOnPageHide: boolean,
 ): void {
   const t = useText("write");
   useOptionalKeyBindings(
@@ -302,13 +298,13 @@ function useUndoWindow(
       if (doc.visibilityState === "hidden" && win.matchMedia?.("(pointer: coarse)").matches === true)
         leaving();
     };
-    win.addEventListener("pagehide", leaving);
+    if (sendOnPageHide) win.addEventListener("pagehide", leaving);
     doc.addEventListener("visibilitychange", hidden);
     return () => {
       win.removeEventListener("pagehide", leaving);
       doc.removeEventListener("visibilitychange", hidden);
     };
-  }, [card, waits]);
+  }, [card, waits, sendOnPageHide]);
 }
 
 /** The content captured by Send, available before the reader can fetch the filed copy. */
