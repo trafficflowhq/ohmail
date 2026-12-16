@@ -220,7 +220,7 @@ function typedKey(
   const last = line.people[line.people.length - 1];
   const input = e.currentTarget;
   const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
-  if ((e.key === "Enter" || e.key === "Tab") && plain && input.value.trim()) {
+  if ((e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) && plain && input.value.trim()) {
     e.preventDefault();
     to.onCommit?.(line.id, input.value);
   } else if (e.key === "Backspace" && !input.value && last) {

@@ -93,7 +93,7 @@ export function updateNotice(t: Text, offer: UpdateOffer, hold: RestartHold): Fr
   const later = {
     label: t(compact ? "lineDesktopLater" : "lineLater"),
     onPress: putUpdateAway,
-    kind: compact ? ("quiet" as const) : undefined,
+    kind: compact ? ("two" as const) : undefined,
   };
   const act = offer.act;
   /* An open editor's unsaved words are written first; a hold that began meanwhile stops the press. */

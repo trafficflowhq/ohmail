@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { chromium, type Browser, type Page } from "@playwright/test";
+import { chromium, webkit, type Browser, type Page } from "@playwright/test";
 import { build } from "esbuild";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 
@@ -99,9 +99,9 @@ beforeEach(async () => {
 afterEach(async () => page?.close());
 afterAll(async () => browser?.close());
 
-async function open(locale = "en") {
-  await page.setContent(`<!doctype html><html lang="${locale}" data-device="desktop" data-face="mono">
-    <style>${css}</style><body class="today oh-root"><main id="root" style="width:var(--rail); margin:24px"></main></body>`);
+async function open(locale = "en", face = "mono", scheme = "light", width = "var(--rail)") {
+  await page.setContent(`<!doctype html><html lang="${locale}" data-device="desktop" data-face="${face}" data-scheme="${scheme}">
+    <style>${css}</style><body class="today oh-root"><main id="root" style="width:${width}; margin:24px"></main></body>`);
   await page.addScriptTag({ content: js });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
@@ -223,3 +223,51 @@ it("keeps a stale Update click from restarting and saves the draft on explicit R
   await page.getByRole("button", { name: "Restart to update", exact: true }).click();
   await expect.poll(restarts).toEqual(["saved", "restart"]);
 });
+
+for (const engine of [chromium, webkit]) {
+  it(`keeps both ready actions together in keyboard order in the narrowest rail in ${engine.name()}`, async () => {
+    const target = engine === chromium ? browser : await engine.launch();
+    try {
+      for (const locale of ["en", "de"]) {
+        for (const face of ["oh", "mono"]) {
+          for (const scheme of ["light", "dark"]) {
+            await page.close();
+            page = await target.newPage();
+            await open(locale, face, scheme, "200px");
+            await report({ state: "ready", canInstall: true });
+            const card = page.getByRole("status");
+            const restart = card.getByRole("button", {
+              name: locale === "en" ? "Restart to update" : "Neu starten",
+            });
+            const later = card.getByRole("button", { name: locale === "en" ? "Later" : "Später" });
+            await restart.waitFor({ timeout: 2000 });
+            await page.evaluate(() => document.fonts.ready.then(() => undefined));
+            await capture([engine.name(), locale, face, scheme].join("-"));
+            const first = (await restart.boundingBox())!;
+            const second = (await later.boundingBox())!;
+            const box = (await card.boundingBox())!;
+            const title = card.locator("b");
+            const rail = (await page.locator(".oh-rail").boundingBox())!;
+            expect(rail.width).toBe(200);
+            expect(box.x).toBeGreaterThan(rail.x);
+            expect(box.x + box.width).toBeLessThan(rail.x + rail.width);
+            expect(first.y).toBe(second.y);
+            expect(first.x + first.width).toBeLessThan(second.x);
+            expect(second.x + second.width).toBeLessThan(box.x + box.width);
+            expect(first.x).toBeGreaterThan(box.x);
+            expect(await title.evaluate((el) => el.getClientRects().length)).toBe(1);
+            const heading = (await title.boundingBox())!;
+            expect(heading.y + heading.height).toBeLessThan(first.y);
+            expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+            expect(await later.getAttribute("data-kind")).toBe("two");
+            await restart.focus();
+            await page.keyboard.press("Tab");
+            expect(await later.evaluate((el) => document.activeElement === el)).toBe(true);
+          }
+        }
+      }
+    } finally {
+      if (target !== browser) await target.close();
+    }
+  }, 30000);
+}

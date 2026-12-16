@@ -77,13 +77,14 @@
   .oh-notice[data-compact],
   :root[data-face="mono"] .oh-notice[data-place="rail"][data-compact] {
     --oh-notice-pad: var(--s1) var(--s2);
+    --oh-notice-size: var(--t-meta);
   }
   .oh-notice[data-compact] .oh-notice-say {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     gap: var(--s1);
-    font-size: var(--t-meta);
+    font-size: var(--oh-notice-size);
   }
   .oh-notice[data-compact="inline"] {
     display: flex;
@@ -101,7 +102,35 @@
     margin-top: 0;
   }
   .oh-notice[data-compact] .oh-notice-acts .oh-button {
-    font-size: var(--t-meta);
+    font-size: var(--oh-notice-size);
+  }
+  .oh-notice[data-compact="true"] .oh-notice-say {
+    line-height: 1.15;
+  }
+  .oh-notice[data-compact="true"]:not([data-progress]) .oh-notice-say + .oh-notice-acts {
+    margin-top: var(--s1);
+  }
+  .oh-notice[data-compact="true"] .oh-notice-title {
+    font-weight: var(--w-mid);
+  }
+  .oh-notice[data-compact="true"] .oh-notice-acts .oh-button {
+    --oh-button-pad: 0 6px;
+  }
+  .oh-notice[data-place="rail"][data-compact="true"] {
+    container-type: inline-size;
+    margin-inline: var(--s1);
+  }
+  :root[data-face="mono"] .oh-notice[data-place="rail"][data-compact="true"] {
+    margin-inline: 0;
+    --oh-notice-pad: var(--s1);
+    --oh-button-padding: 0 var(--s1);
+  }
+  /* The narrowest mono rail also reserves a scrollbar gutter. */
+  @container (width < 182px) {
+    :root[data-face="mono"] .oh-notice[data-compact="true"] :is(.oh-notice-say, .oh-button) {
+      --oh-notice-size: calc(var(--t-meta) - 1px);
+      letter-spacing: -0.06em;
+    }
   }
   .oh-notice-percent {
     color: var(--ink2);
