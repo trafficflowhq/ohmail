@@ -14,6 +14,10 @@
     color: var(--ink2);
   }
 
+  .oh-dialog-body > .oh-settingnote:first-child {
+    margin-top: 0;
+  }
+
   .oh-settingnote[data-after-action] {
     margin-top: var(--s2);
   }

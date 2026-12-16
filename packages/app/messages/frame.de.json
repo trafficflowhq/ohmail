@@ -357,6 +357,7 @@
       "counted": "{place} {count}"
     },
     "columns": {
+      "skip": "Zur Liste springen.",
       "railWidth": "Breite der Seitenleiste",
       "listWidth": "Breite der Liste"
     },

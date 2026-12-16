@@ -11,6 +11,8 @@ import { resolve } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openCalRestPage } from "./calrest-page-open.js";
+import "../calendar/new-event-shortcut.cases.js";
+import "../mailboxes/pane/removal-layout.cases.js";
 import { openPlacesPage, placesStatesPage } from "./places-pages.js";
 import { comparedKeys, PLACE_SCREENS } from "./places-states.mjs";
 
