@@ -1107,7 +1107,9 @@ async function recordOnEvent(
       }
     }
     if (!event.versionTag || Date.parse(act.base) !== ms(event.updatedAt) ||
-      !(seriesCancellation || confirmedDeleteAudience(d.place, { ...event, deleteGuests, unchangedSeries: days === 0 }, series,
+      !(seriesCancellation || confirmedDeleteAudience(d.place, { ...event, deleteGuests,
+        unchangedSeries: days === 0 || (act.kind === "calendar_event_delete" && act.scope.kind === "occurrence" &&
+          days === excludedOf(event).length) }, series,
         act.kind === "calendar_event_delete" ? act.scope : { kind: "record" }, act.audience, ZONES) ||
         (act.kind === "calendar_event_delete" && act.audience === undefined &&
           sharedCalDavCalendar(cal.access, cal.provider) && wholeSingleEvent(event.original)))) {

@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { BENCH_CALDAV_PLACE, BENCH_PROVEN_REPEATS } from "../../cal-providers/test/support/bench-proven-repeats.js";
 import { beforeAll, expect, it } from "vitest";
 import { accounts, calAttendees, calCalendars, calConnections, calEvents, calSettings, mailboxes } from "@trafficflow/db";
@@ -199,4 +200,15 @@ it("splits a yearly all-day event with an implicit one-day duration", async () =
     audience: { organizer: null, guests: [] }, change: { title: "Birthday" },
   });
   expect(answer.write?.state).toBe("pending");
+});
+
+it.each(["google", "microsoft"] as const)("can cancel another %s meeting after excluding one date", async (provider) => {
+  const remove = await mounted(null, true, { provider, guests: [guest] }, { rule: "FREQ=WEEKLY;COUNT=4" });
+  const [event] = await db.update(calEvents).set({ excludedDates: [{ kind: "date", value: "20261123" }] })
+    .where(eq(calEvents.id, remove.event.id)).returning();
+  const record = (await buildEvents(db, remove.ctx.accountId, [event!.id])).get(event!.id)!;
+  expect(record.deleteScopes).toContain("occurrence");
+  const scope = { kind: "occurrence", at: String(Date.UTC(2026, 10, 30)) } as const;
+  expect((await remove("missing", scope, { organizer, guests: [] })).answer.write?.state).toBe("refused");
+  expect((await remove("another", scope, { organizer, guests: [guest] })).answer.write?.state).toBe("pending");
 });

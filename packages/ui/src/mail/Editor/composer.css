@@ -87,6 +87,13 @@
     box-shadow: var(--oh-composer-line-on);
   }
 
+  .oh-root[data-keyboard]
+    .oh-composer[data-reply]
+    .oh-composer-editor:has(.oh-composer-text [role="textbox"]:focus)::after {
+    outline: var(--oh-focus) solid var(--focus);
+    outline-offset: calc(-1 * var(--oh-focus));
+  }
+
   .oh-composer-marks {
     display: flex;
     align-items: center;

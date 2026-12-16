@@ -501,3 +501,27 @@ it("reschedules a yearly all-day event with an implicit one-day duration", () =>
   });
   expect(call).toMatchObject({ kind: "change", change: { start: { kind: "date", day: 17 } } });
 });
+
+it.each(["google", "microsoft"])(
+  "binds another %s cancellation to the remaining meeting and guests",
+  (place) => {
+    const event = {
+      ...series(false),
+      original: null,
+      organizer,
+      repeatRule: "FREQ=WEEKLY;COUNT=4",
+      changedDays: 1,
+      excludedDates: [{ kind: "date", value: "20261123" }],
+      deleteGuests: [{ address: guest, name: null }],
+    };
+    const audience = { organizer, guests: [guest] };
+    const scope = { kind: "occurrence" as const, at: String(Date.UTC(2026, 10, 30)) };
+    expect(remove(event, scope, audience, event.versionTag, place)).toMatchObject({
+      kind: "remove",
+      target: { audience },
+    });
+    expect(remove({ ...event, changedDays: 2 }, scope, audience, event.versionTag, place)).toMatchObject({
+      kind: "refuse",
+    });
+  },
+);

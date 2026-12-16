@@ -446,6 +446,15 @@ describe("AuthService — the enrollment-scoped session", () => {
       .rejects.toMatchObject({ code: "credential_refused", httpStatus: 401 });
   });
 
+  it("includes the saved language only in a full session", async () => {
+    const h = await harness();
+    const reg = await h.svc.register(h.ctxFor(), { ...REG, locale: "de" });
+    const enrolling = await ctxOf(h, reg.user, reg.enrollmentToken);
+    expect(await h.svc.getSession(enrolling)).not.toHaveProperty("locale");
+    const signedIn = await stepUppedCtx(h, reg.user);
+    expect(await h.svc.getSession(signedIn)).toHaveProperty("locale", "de");
+  });
+
   it("getSession reports the scope so a resuming client can route itself", async () => {
     const h = await harness();
     const reg = await h.svc.register(h.ctxFor(), REG);

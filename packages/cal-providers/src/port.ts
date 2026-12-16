@@ -388,6 +388,7 @@ export interface WriteTarget {
   readonly writeKey?: WriteKey;
   /** A cancellation may be checked against the provider after an unanswered attempt. Never send it again on this version. */
   readonly caldavReadOnly?: true;
+  readonly cancellationMessage?: string;
   readonly seriesCancellation?: {
     readonly overrides: readonly { id: string; version: string }[];
     readonly message: string;

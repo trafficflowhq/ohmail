@@ -161,7 +161,7 @@ export function EventActionQuestion({ actions }: { readonly actions: EventAction
         ? t("edit.now", { when })
         : face.title;
   const options = [
-    { id: "occurrence" as const, label: t("edit.thisEvent"), keyHint: "1" },
+    { id: "occurrence" as const, label: t("edit.onlyThisEvent"), keyHint: "1" },
     { id: "following" as const, label: t("edit.following"), keyHint: "2" },
     { id: "record" as const, label: t("edit.allEvents"), keyHint: "3" },
   ];
@@ -260,7 +260,7 @@ export function CalendarRecordScope({
       onClose={onClose}
       scopes={[
         ...(occurrence
-          ? [{ id: "occurrence", label: t("edit.thisEvent"), onPress: () => onChoose("occurrence") }]
+          ? [{ id: "occurrence", label: t("edit.onlyThisEvent"), onPress: () => onChoose("occurrence") }]
           : []),
         ...(record ? [{ id: "record", label: t("edit.allEvents"), onPress: () => onChoose("record") }] : []),
       ]}

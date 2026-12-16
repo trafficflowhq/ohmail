@@ -63,7 +63,17 @@ export function FrameSurface({ drawn, attributes, held, children }: FrameRootPro
   }, [drawn, attributes]);
   return (
     <FrameElement.Provider value={drawn}>
-      <div ref={drawn} className="oh-root fr-root" data-held={held ? "" : undefined}>
+      <div
+        ref={drawn}
+        className="oh-root fr-root"
+        data-held={held ? "" : undefined}
+        onPointerDownCapture={(event) => event.currentTarget.removeAttribute("data-keyboard")}
+        onKeyDownCapture={(event) => {
+          // An editable body matches focus-visible even on a click. Typing there keeps the way it was entered.
+          if (event.key === "Tab" || !(event.target as HTMLElement).isContentEditable)
+            event.currentTarget.toggleAttribute("data-keyboard", true);
+        }}
+      >
         {children}
       </div>
     </FrameElement.Provider>

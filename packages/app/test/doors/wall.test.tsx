@@ -112,6 +112,7 @@ describe("the wall says what happened, and that the mailbox is untouched", () =>
     expect(page()).toContain(W.neverLine);
     expect(page()).toContain(W.neverNote);
     expect(press(W.startTrial)).toBeTruthy();
+    expect(page()).toContain(W.startTrialHint);
     expect(page()).toContain(W.deleteHintNeverStarted);
     expect(screen.queryByRole("button", { name: new RegExp(`^${W.moveOut}`) })).toBeNull();
     expect(wallStateOf(door.state)).toBe("never");
@@ -148,6 +149,7 @@ describe("every way out is the door's, with the line that says what it does", ()
     cleanup();
     draw(refused({ wayBack: { label: "manage", hint: null, minting: false, refusal: null } }));
     expect(press(W.manage)).toBeTruthy();
+    expect(press(W.manage).hasAttribute("aria-describedby")).toBe(false);
   });
 
   it("a press in flight is off; each refusal is said", () => {

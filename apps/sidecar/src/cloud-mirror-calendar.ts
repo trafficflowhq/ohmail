@@ -28,6 +28,7 @@ import type {
   CalendarConnectionRecord, CalendarEventAct, CalendarEventRecord, CalendarRecord, CalendarRecordKind, CalendarRecords,
   CalendarSuggestionRecord, CalendarWriteMark, SyncChange,
 } from "@ohmail/wire";
+import { hostedSeriesSource } from "@trafficflow/services/calendar";
 import type { LocalWorld } from "./identity.js";
 
 export const CALENDAR_RETRY_MS = 60_000;
@@ -173,6 +174,8 @@ const event: KindStore<"calendar_event"> = {
       busy: r.busy, private: r.private,
       organizer: r.organizer?.address ?? null, organizerName: r.organizer?.name ?? null,
       myAnswer: r.myAnswer, mailAnswer: r.mailAnswer ?? null, heldBack: r.heldBack, partial: r.cut,
+      // Always replace the previous source, including when a new record withdraws permission.
+      original: hostedSeriesSource(r),
       googleDefaultEvent: r.googleDefaultEvent === true, calendarOrganizer: r.sharedOrganizer === true, updatedAt: asDate(r.updatedAt) ?? now,
     };
     await tx.insert(calEvents).values({ id: r.id, accountId: world.accountId, ...body })

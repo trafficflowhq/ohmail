@@ -342,7 +342,7 @@ export function parseCalendarAct(v: unknown): CalendarEventAct | null {
         ? { kind: v.kind, ...b, scope, localOnly: true, ...(copy && { hide: true, copy }), ...(typeof cancelledBy === "string" && { cancelledBy }) } : null;
       const message = v.cancellationMessage;
       if (Object.hasOwn(v, "cancellationMessage") &&
-        (scope.kind !== "record" || typeof message !== "string" || !message.trim() || message.length > CALENDAR_WRITE_LIMITS.titleChars ||
+        (scope.kind === "following" || typeof message !== "string" || !message.trim() || message.length > CALENDAR_WRITE_LIMITS.titleChars ||
           !Object.hasOwn(v, "audience"))) return null;
       if (!Object.hasOwn(v, "audience")) return { kind: v.kind, ...b, scope };
       const audience = audienceOf(v.audience);

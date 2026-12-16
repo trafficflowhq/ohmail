@@ -1,3 +1,4 @@
+import { liveMailboxes } from "@ohmail/app-logic/mail-state/mail-state";
 import { useMailboxFacts } from "@ohmail/app-logic/mail-state";
 import { useDemoMode } from "@ohmail/app-logic/engine";
 import { useFrame } from "../../frame/commands.js";
@@ -7,7 +8,7 @@ import { useActionWire } from "../../action/wire.js";
 
 export function useScreenerLearningSettings(): ScreenerLearner | null {
   const { host, commands } = useFrame();
-  const mailboxes = useMailboxFacts();
+  const mailboxes = liveMailboxes(useMailboxFacts());
   const demo = useDemoMode();
   const wire = host.wires.screening;
   if (demo || wire === NONE || !wire.readLearning || !wire.changeLearning) return null;
