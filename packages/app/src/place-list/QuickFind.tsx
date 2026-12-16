@@ -6,7 +6,7 @@
  */
 import { usePresentedMirror } from "@ohmail/app-logic/reading";
 import { useActionIds } from "@ohmail/app-logic/action";
-import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useContext, useEffect, useId, useReducer, useRef, useState, type KeyboardEvent } from "react";
 import {
   useQuickStore,
   quickTerms,
@@ -106,6 +106,19 @@ function useMarks(field: { readonly current: HTMLElement | null }, words: string
   }, [field, words]);
 }
 
+/** The field shows each keystroke immediately. The list follows in a transition. */
+function useQuickInput(place: QuickPlace, words: string, box: { readonly current: HTMLInputElement | null }) {
+  const shown = useQuickTyped(place);
+  const update = useQuickReturn(place, words, box);
+  const [, redraw] = useReducer((version: number) => version + 1, 0);
+  const change = (next: string) => {
+    update(next);
+    // Read the new value in this input event even if the store subscription is still starting.
+    redraw();
+  };
+  return { shown, change };
+}
+
 /** `/` reaches this list's field while it stands. */
 function useQuickReach(place: QuickPlace, box: { readonly current: HTMLInputElement | null }) {
   useEffect(() => {
@@ -160,15 +173,13 @@ export function QuickFind({
 }) {
   const t = useText("quickFind");
   const frame = useContext(FrameContext)?.api;
-  /* The field shows the keys at once; the list's own words follow them (see quick-find). */
-  const shown = useQuickTyped(place);
   const { words, widened: listWidened } = useQuickState(place);
-  const widened = listWidened && shown === words;
   const box = useRef<HTMLInputElement>(null);
+  const { shown, change } = useQuickInput(place, words, box);
+  const widened = listWidened && shown === words;
   const [focused, setFocused] = useState(false);
   const listId = useId();
   const typed = quickTerms(shown).length > 0;
-  const change = useQuickReturn(place, words, box);
   const { widenQuick } = useQuickStore();
   useQuickReach(place, box);
   useMarks(box, words);
