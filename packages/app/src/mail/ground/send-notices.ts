@@ -111,6 +111,12 @@ function rowNotice(t: T, row: LineRow, open: (row: readonly SendLineItem[]) => v
         : one.subject !== null
           ? t("sendingLine.sentToAbout", { name: one.to, subject: one.subject })
           : t("sendingLine.sentTo", { name: one.to });
+  if (one?.undoKey)
+    return {
+      kind: "sending",
+      title,
+      acts: [{ label: t("write.undo.word"), onPress: () => open(row.items) }],
+    };
   return { kind: "sending", title };
 }
 
@@ -235,7 +241,7 @@ export function useSendingNotices(): readonly FrameNotice[] {
   const { commands, host } = useFrame();
   const mailboxes = useMailboxFacts();
   const draftsAvailable = host.features.places.drafts !== NONE;
-  const { mailSend, openNotSent } = useComposer();
+  const { mailSend, openNotSent, editAsking } = useComposer();
   const line: SendLine = mailSend;
   /* The slot says a send's ending where today's two lines were seen (the rail's foot, or the narrow-width pill), by
      today's own rule; where neither was, the ending is a report, as today. */
@@ -248,6 +254,11 @@ export function useSendingNotices(): readonly FrameNotice[] {
       if (!draftsAvailable) return;
       commands.go({ place: "drafts" });
       for (const item of items) if (item.state === "ended") line.dismissLine(item.id);
+      return;
+    }
+    if (one.undoKey) {
+      const waiting = host.engine.waitingSends().find((w) => w.key === one.undoKey);
+      if (waiting) editAsking(waiting);
       return;
     }
     if (one.key === COMPOSE_SEND_KEY && one.state === "ended" && one.ended?.phase === "unverified") {

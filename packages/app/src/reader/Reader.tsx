@@ -1,4 +1,3 @@
-import { useFrame } from "../frame/index.js";
 /**
  * THE READING COLUMN: the open conversation on the kit's reading sheet, its letters oldest first, the squares beside
  * them (in the bar over the column on a phone, where they stay while the letters scroll), the action panel at its
@@ -44,7 +43,7 @@ import { Letter } from "./Letter.js";
 import { InlineReply, SentReplies, useParts, useSentCopies } from "./parts.js";
 import { useLetterKeys } from "./keys.js";
 import { Squares, useSquaresPlace } from "./Squares.js";
-import { useWritingIfMounted } from "../write/above.js";
+import { usePendingLetter } from "../write/send/pending-letter.js";
 import { useOpenMessageDraft } from "../write/open-message-draft.js";
 import { useEachSubject } from "./subject-display.js";
 import { useHeadTags } from "./Tags.js";
@@ -58,24 +57,19 @@ export function Reader({ route, plan, keysHere }: PaneProps) {
   const search = useText("search");
   const drafts = useText("drafts");
   const readerOpen = useReaderOpen();
-  const writing = useWritingIfMounted();
+  const { landing, expired } = usePendingLetter(route);
   const detached = useWindowHost()?.current?.kind === "reader";
   /* The keyboard stood on the column's scroller when the letter it showed left: the next letter's takes it. */
   const keyboard = useRef(false);
   const meeting = useContext(ListMeetingContext);
   const filtering = useFiltering(route.place);
   const blank =
+    expired ||
     route.open === null ||
     (!detached && filtering && meeting !== null && meeting.visit?.openId !== route.open);
   useEffect(() => {
     if (blank) keyboard.current = false;
   }, [blank]);
-  const landing = writing?.composeLanding;
-  const { commands } = useFrame();
-  useEffect(() => {
-    if (landing && !landing.message.local && route.open === landing.id)
-      commands.go({ place: "ohbox", open: landing.message.id }, { replace: true });
-  }, [commands, landing, route.open]);
   if (blank) return <RestingReader />;
   const landingHere = landing?.id === route.open;
   const composeLanding = landing && (landingHere || landing.storedId === route.open) ? landing : null;

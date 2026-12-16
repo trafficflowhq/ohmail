@@ -206,3 +206,14 @@ describe("Write where the letter is on screen", () => {
     expect(subjectOf(s.el)?.value).toBe("Notes from the meeting");
   }, 60_000);
 });
+
+it("keeps the files picked before typing when returning to Drafts", async () => {
+  writeComposeDraft({
+    ...EMPTY_COMPOSE,
+    attachments: [{ filename: "notes.csv", contentType: "text/csv", contentBase64: "YWJj" }],
+  }, storageOwner());
+  const s = await mountShell("#/drafts", [], []);
+  await rounds(25);
+  expect(s.store.list<EngineDraft>("draft").map(row => row.attachmentNames)).toEqual([["notes.csv"]]);
+  await writeOpensBlank(s);
+});
