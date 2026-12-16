@@ -1,6 +1,6 @@
 import type { EngineMessage } from "@ohmail/wire";
 import { useId, useState, type ReactNode } from "react";
-import { Icon, type Point } from "@ohmail/ui/base";
+import { type Point } from "@ohmail/ui/base";
 import { BlockedImages, type MessageHeadProps } from "@ohmail/ui/mail";
 import {
   awayAnswerStamp,
@@ -13,8 +13,10 @@ import {
 } from "@ohmail/app-logic/reader";
 import { sharedFileService, senderCheckFact } from "@ohmail/app-logic/screener";
 import { headSenderCheck } from "./head-sender-check.js";
+import { protectionMark } from "./head-protection-mark.js";
 import { forwardedToNames, recipientRows, type RecipientRows } from "@ohmail/app-logic/text/format";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
+import { useFrame } from "../frame/commands.js";
 import { useMailboxName, useMailboxWord, useOwnAddresses } from "../frame/room.js";
 import { DeliveryLabel } from "../place-list/DeliveryLabel.js";
 import { useLocale, useText, useTimeZone, type Text } from "../text/index.js";
@@ -212,7 +214,8 @@ function useLetterHead(props: LetterHeadProps) {
     });
   };
   const forwardTo = isForwardedByUs(message) ? forwardedToNames(message) : null;
-  const groups = recipientGroups(message, recipients, { t, card, preview, pending, name, person });
+  const compact = useFrame().plan.device !== "desktop" && !preview && !streamCard && !details;
+  const groups = recipientGroups(message, recipients, { t, card, preview, pending, name, person, compact });
   const now = new Date();
   const stamp = headStamp(letterStampInstant(message), now, readerZone(), locale, {
     yesterday: (time) => t("head.yesterday", { time }),
@@ -287,44 +290,22 @@ function useLetterHead(props: LetterHeadProps) {
   };
 }
 
-function protectionMark(
-  sensitivity: EngineMessage["sensitivity"],
-  t: Text,
-): NonNullable<MessageHeadProps["marks"]>[number] | null {
-  if (!sensitivity?.sensitive) return null;
-  const key = `head.sensitivity.${sensitivity.category ?? "unknown"}`;
-  const label = t.has(key) ? t(key) : t("head.sensitivity.unknown");
-  return {
-    text: label,
-    content: (
-      <>
-        <Icon name="shield" size={16} /> {label}
-      </>
-    ),
-  };
-}
-
 type Person = EngineMessage["from"];
 
 function recipientGroups(
   message: EngineMessage,
   recipients: RecipientRows,
-  {
-    t,
-    card,
-    preview,
-    pending,
-    name,
-    person,
-  }: {
+  options: {
     t: Text;
     card: string | null;
     preview: boolean;
+    compact: boolean;
     pending?: boolean;
     name: (person: Person) => string | null;
     person: (person: Person, slot: string) => (anchor: HTMLElement) => void;
   },
 ) {
+  const { t, card, preview, pending, name, person, compact } = options;
   // A folded preview can name its own mailbox without exposing an unrelated lone list address.
   const recipientCount = recipients.to.length + recipients.cc.length + recipients.bcc.length;
   const showRecipients =
@@ -345,7 +326,11 @@ function recipientGroups(
         const slot = `${message.id} ${g.slot} ${i}`;
         const address = displayAddress(p.address);
         const displayName = name(p);
-        const label = p.me ? t("head.youAt", { address }) : (displayName ?? address);
+        const label = p.me
+          ? compact
+            ? t("head.you")
+            : t("head.youAt", { address })
+          : ((compact ? displayName?.split(/\s+/, 1)[0] : displayName) ?? address);
         if (pending || (preview && recipientCount === 1 && p.me))
           return { name: label, own: p.me, textOnly: true };
         return {
@@ -357,6 +342,13 @@ function recipientGroups(
         };
       }),
     }));
+  // Keep the field order and contact actions. Details restores the separate delivery fields.
+  if (compact && groups[0]) {
+    const people = groups.flatMap((group) => group.people);
+    const own = people.findIndex((person) => person.own);
+    if (own >= 3) people.splice(2, 0, ...people.splice(own, 1));
+    return [{ word: groups[0].word, people }];
+  }
   return showRecipients ? groups : undefined;
 }
 

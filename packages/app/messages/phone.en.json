@@ -66,7 +66,7 @@
       "say": "Organize on this phone.",
       "while": {
         "android": "It organizes while its notification is shown. Dismiss the notification to stop.",
-        "ios": "It organizes while ohmail is open. When you leave the app, it hands the mailbox back."
+        "ios": "This phone organizes mail only while the app is open."
       },
       "oneMailbox": "One mailbox on this phone.",
       "serverKeeps": "Your mail server keeps everything. Nothing here is a copy you could lose.",
@@ -117,7 +117,7 @@
     },
     "confirm": {
       "say": "Pair this phone.",
-      "line": "A code cannot be read by eye, so check what answered before it is spent.",
+      "line": "Check the device before pairing.",
       "whatAnswered": "What answered",
       "address": "Address",
       "key": "Its key",
@@ -127,8 +127,8 @@
         "server": "An ohmail server",
         "hosted": "The hosted ohmail service"
       },
-      "keyFine": "The same characters stand under Settings › Devices on that computer. If they differ, something else is answering for it, so do not pair.",
-      "noKeyFine": "This address carries a certificate your phone checks on its own, so there is no key to compare by eye.",
+      "keyFine": "Pair only if the characters match those in Settings → Devices.",
+      "noKeyFine": "This phone checks the certificate automatically.",
       "pair": "Pair",
       "pairing": "Pairing",
       "dontPair": "Do not pair"
@@ -170,7 +170,7 @@
     "forget": "Forget",
     "stopAndRemove": "Stop and remove",
     "forgetNote": "Forgetting deletes the pairing and the mail this phone had copied.",
-    "removeNote": "Removing it hands the mailbox back, stops ohmail from filing it here, and deletes the mail this phone had copied.",
+    "removeNote": "Removing this mailbox stops filing and deletes the local copy.",
     "empty": "No pairings yet",
     "connectTo": "Connect to",
     "ways": {
@@ -204,11 +204,11 @@
     "remove": {
       "title": "Stop and remove.",
       "keep": "Keep the mailbox",
-      "drafts": "{count, plural, one {Removing it deletes the unsent draft on this phone. No mail server has it.} other {Removing it deletes the # unsent drafts on this phone. No mail server has them.}}",
-      "draftsUnknown": "Removing it deletes any unsent drafts on this phone. No mail server has them.",
-      "settingsAnswer": "Settings you changed on this phone are not in the mailbox yet. They wait for your answer to the settings question above your mail. Answer it first, or removing deletes them.",
-      "settingsNewer": "Settings you changed on this phone are not in the mailbox, because a newer ohmail saved the mailbox’s settings. Update ohmail first, or removing deletes them.",
-      "settingsUnsaved": "Nothing removed. Removing now deletes settings stored only on this phone.",
+      "drafts": "{count, plural, one {Removing this mailbox deletes the only copy of your draft.} other {Removing this mailbox deletes the only copies of your # drafts.}}",
+      "draftsUnknown": "Removing this mailbox deletes any drafts saved only on this phone.",
+      "settingsAnswer": "Answer the settings question above your mail first or lose your local changes.",
+      "settingsNewer": "Update ohmail before removing this mailbox or lose your local settings.",
+      "settingsUnsaved": "Removing this mailbox deletes settings saved only on this phone.",
       "settingsUnknown": "Removing it may delete settings you changed on this phone that are not in the mailbox yet.",
       "removeDrafts": "Remove and delete drafts",
       "removeAnyway": "Remove anyway"
@@ -261,31 +261,31 @@
       "openNotifications": "Open notification settings",
       "note": {
         "stopPending": "A stop is already pending, and it waits for the mailbox.",
-        "sibling": "Another copy of this phone still holds the mailbox’s claim. The stop finishes when that claim lapses.",
+        "sibling": "Organizing stops when the other copy releases the mailbox.",
         "handedBack": "Another computer can take this mailbox now.",
         "paused": "Organizing paused while the account was closed, and it resumes on its own.",
-        "none": "Nothing organizes this mailbox now. Organize it from this phone while ohmail is running on it?",
-        "readerUnnamed": "Another install organizes this mailbox. This phone reads it, and it moves nothing and screens nothing.",
-        "server": "The server you paired with organizes this mailbox, whether or not ohmail is open on this phone. This phone reads it, and it moves nothing and screens nothing.",
-        "ios": "It organizes while ohmail is open. When you leave the app, it hands the mailbox back.",
-        "battery": "Battery saver does not let ohmail organize in the background on this phone. It organizes while the app is open, and hands the mailbox back when you leave.",
+        "none": "Organize this mailbox while the app is open?",
+        "readerUnnamed": "Another device organizes this mailbox.",
+        "server": "The server keeps organizing mail when the app is closed.",
+        "ios": "This phone organizes mail only while the app is open.",
+        "battery": "Battery saver pauses organizing when you leave the app.",
         "notificationsOff": "Notifications are off, so organizing runs only while the app is open.",
         "late": "When ohmail last left the screen, it could not hand the mailbox back in time, so another machine could not take it for up to {minutes, plural, one {# minute} other {# minutes}}.",
-        "unsynced": "This mailbox’s settings cannot be saved to or read from the mail server, and ohmail keeps trying.",
+        "unsynced": "Mailbox settings are still waiting to sync.",
         "startFailed": "This phone could not start organizing that mailbox and nothing changed, so try again in a moment.",
         "unreadable": "This phone could not read whether another computer organizes this mailbox. Nothing changed, so try again.",
         "stopFailed": "This phone could not hand that mailbox back and is still organizing it, so try again in a moment."
       },
       "stopAsk": {
         "title": "Stop organizing here.",
-        "what": "This phone stops filing this mailbox and goes on reading it. Your folders and everything in them stay where they are.",
+        "what": "This phone will read mail without filing it.",
         "after": "Any install can take it over afterwards, including this one.",
         "confirm": "Hand the mailbox back",
         "cancel": "Keep organizing"
       },
       "background": {
         "title": "Organizing in the background.",
-        "why": "ohmail shows a notification while it organizes your mailbox in the background. Without it, organizing stops when you leave the app.",
+        "why": "Background organizing requires a notification.",
         "continue": "Continue",
         "notNow": "Not now"
       }
@@ -295,20 +295,20 @@
       "on": "On",
       "off": "Off",
       "say": {
-        "on": "While ohmail is running, your server tells this phone that something changed, and the app fetches your mail directly. If you close the app, a plain “New mail” notice arrives instead, and tapping it opens ohmail. Either way the signal carries no subject, no sender and no count.",
-        "noDistributor": "No push distributor is chosen on this phone, so nothing wakes this app between visits. A distributor is a separate app you choose yourself, and no Google or Apple push service is involved either way. Mail arrives when you open the app or pull to refresh.",
-        "ios": "Nothing wakes this app between visits on this phone. Mail arrives when you open the app or pull to refresh.",
-        "desktopHost": "Wake notifications need a hosted server. Paired with a desktop, this app syncs when you open it and when you pull to refresh.",
-        "noKey": "This server has not set up a signing key, so it cannot send wake notifications this phone would accept. Whoever runs it can generate one. Mail still arrives when you open the app or pull to refresh.",
-        "refused": "Your distributor’s address was refused by the server, so wake notifications are off. Mail still arrives when you open the app or pull to refresh.",
-        "failed": "Wake notifications could not be set up. Mail still arrives when you open the app or pull to refresh.",
-        "switchedOff": "Notifications for new mail are switched off on this phone, so nothing wakes ohmail while it is closed. Mail still arrives when you open the app or pull to refresh.",
-        "rowRemains": "Wake notifications are off on this phone. Your server would not remove the registration, so it may keep trying the old address for a while. Try again, or revoke this device from the server’s Devices list."
+        "on": "New mail alerts show no sender, subject or count.",
+        "noDistributor": "Choose a push distributor to receive notifications.",
+        "ios": "Open the app or pull to refresh to get new mail.",
+        "desktopHost": "When paired with a computer, open the app or pull to refresh.",
+        "noKey": "This server needs a signing key to send notifications.",
+        "refused": "The server rejected the push distributor’s address.",
+        "failed": "Open the app to check for mail until notifications are set up.",
+        "switchedOff": "New mail notifications are off on this phone.",
+        "rowRemains": "Revoke this phone under Devices to stop the server sending alerts."
       },
       "distributor": "Push distributor",
       "none": "None",
       "noneNote": "Turning this off stops wake notifications and removes the registration from your server.",
-      "distributorNote": "The app that carries the wake signal to this phone. You choose it, you can change it, and it is the only thing in the path besides your own server."
+      "distributorNote": "Choose the app that delivers notifications."
     },
     "yourName": {
       "title": "Your name",
@@ -316,31 +316,31 @@
       "save": "Save",
       "saved": "Saved",
       "failed": "That did not save, so try again.",
-      "note": "It stands beside your address on the mail you send from this phone. Leave it empty to send with the address alone."
+      "note": "Leave blank to send without a name."
     },
     "onThisPhone": {
       "title": "On this phone",
-      "forgetting": "Forgetting a server deletes its pairing and the mail this phone had copied. Deleting the app takes the copied mail with it, and the pairing is never included in a backup.",
-      "keychainIos": "On an iPhone the pairing stays in the keychain until ohmail is opened again, which discards it before opening anything. To end it straight away, revoke this device from the server’s Devices list.",
+      "forgetting": "Forgetting a server removes its pairing and local mail.",
+      "keychainIos": "After uninstall, pairing lasts until relaunch unless revoked under Devices.",
       "backup": {
-        "out": "The copied mail is not in a backup either. This app’s stored mail is marked to stay out of the phone’s cloud and computer backups, and this build read that mark back.",
-        "in": "The copied mail is in a backup. It lives in this app’s stored files, which the phone’s cloud and computer backups include.",
-        "unknown": "Whether the copied mail is included in a backup could not be read on this build, so nothing here claims it either way."
+        "out": "Backups exclude local mail.",
+        "in": "The copied mail is in a backup.",
+        "unknown": "Backup status is unknown."
       },
       "supportPage": "Support page",
       "deleteAccount": "Delete account",
       "open": "Open",
-      "deleteNote": "Deleting an account needs your second factor, so it happens on your account page in a browser."
+      "deleteNote": "Confirm deletion in your browser with your second factor."
     },
     "diagnostics": {
       "title": "Diagnostic file",
       "write": "Write file",
       "writing": "Writing",
-      "about": "One file about how ohmail is running on this phone: versions, counts, error codes and recent log events, never addresses, subjects or folder names. Nothing is sent.",
-      "written": "Written to {file}, beside this phone’s copied mail, and nothing was sent. Share it with us yourself if you want us to look.",
+      "about": "The file contains versions, counts and logs without mail content.",
+      "written": "Saved {file} on this phone.",
       "failed": "The file could not be written, so nothing was sent.",
       "share": "Share file",
-      "shareFailed": "This phone could not open the share sheet. The file is still where it was written, and nothing was sent."
+      "shareFailed": "The file stayed on this phone because sharing failed."
     }
   },
   "phoneRefusal": {

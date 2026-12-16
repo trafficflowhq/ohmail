@@ -12,3 +12,21 @@ it.each([
     calsettings: { view: { weekNumbers, off } },
   });
 });
+
+it.each(["en", "de"] as const)("keeps %s device notes to one short sentence", async (locale) => {
+  const words = await loadWholeCatalog(locale);
+  const { mailboxes, phoneSettings } = words as typeof import("../messages/en.json");
+  const phone = phoneSettings.onThisPhone;
+  for (const line of [
+    mailboxes.desktopManageOnWebWhy,
+    mailboxes.desktopManageOnServerWhy,
+    mailboxes.desktopManageOnHostWhy,
+    mailboxes.desktopCopyIsACopy,
+    phoneSettings.thisPhone.note.server,
+    phone.forgetting,
+    phone.keychainIos,
+    ...Object.values(phone.backup),
+  ]) {
+    expect(line).toMatch(/^[^.!?]{1,85}\.$/);
+  }
+});
