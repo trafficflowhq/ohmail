@@ -1406,8 +1406,7 @@
   }
 
   :root[data-face="mono"][data-touch="1"] .oh-row-verb[data-own] {
-    bottom: 10px;
-    height: 22px;
+    bottom: 8px;
   }
 
   /* The open row in oh: its circles stand on the sheet's white, the dot in the row's own tone. */
@@ -1487,8 +1486,22 @@
     color: inherit;
   }
 
-  /* Quick verbs over line one (Action's Done and Not action): never over what line two asks. */
-  .oh-row-quick[data-head] {
+  /* Keep the clickable time clear at the end of the sender line. */
+  .oh-row-quick[data-time]::after {
+    content: attr(data-time);
+    visibility: hidden;
+    white-space: nowrap;
+    font-size: var(--t-meta);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .oh-row-slot:has(> .oh-row-quick[data-time]) .oh-row-when[data-press] {
+    position: relative;
+    z-index: var(--oh-row-layer-up);
+  }
+
+  /* Quick verbs over line one leave the subject free to open the letter. */
+  .oh-row-quick[data-head]:not(:has(> [data-place-verb])) {
     gap: var(--s2);
   }
 
@@ -1502,6 +1515,8 @@
     .oh-row-slot:has(> .oh-row > .oh-row-when):has(> .oh-row-quick[data-head])
     > .oh-row-quick {
     grid-row: sender;
+    top: auto;
+    bottom: 0;
   }
 }
 

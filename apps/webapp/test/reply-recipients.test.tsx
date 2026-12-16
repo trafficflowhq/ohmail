@@ -547,7 +547,8 @@ describe("the reply head opens into editable recipients", () => {
     const press = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
     await act(async () => { head.dispatchEvent(press); });
     if (!press.defaultPrevented) await act(async () => { head.click(); });
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    // A queued editor focus would take the keys back on the next frame.
+    await act(async () => { await new Promise<void>((done) => requestAnimationFrame(() => done())); });
     expect(rowInput("To"), "the rows did not open").not.toBeNull();
     expect(document.activeElement).toBe(rowInput("To"));
     expect(document.activeElement?.closest(".oh-row[data-id]")).toBeNull();

@@ -6,7 +6,7 @@ import { classifierHeaderFacts } from "../classify-prompt.js";
 import { customMailDomain, type ScreeningEvidence } from "../sender-check.js";
 import { and, asc, desc, eq, exists, getTableColumns, gt, gte, inArray, isNotNull, isNull, lte, ne, notExists, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { AnyPgColumn, PgInsertValue } from "drizzle-orm/pg-core";
-import { lockSettingsStamp, readAccountSettings, accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, knownOrDecidedCorrespondents, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, threadAnchorResolver, lockThreadStructure, assertThreadStructure, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, readHistoricalOwnAddresses, messageInResolvedSentSql, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upsertPersonContacts, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite, keepNeedsActionSignature } from "@trafficflow/db";
+import { lockSettingsStamp, readAccountSettings, accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, knownOrDecidedCorrespondents, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, threadAnchorResolver, lockThreadStructure, assertThreadStructure, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, readHistoricalOwnAddresses, messageInResolvedSentSql, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upsertPersonContacts, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite, keepNeedsActionSignature, onServerPool, inTransactionHandle } from "@trafficflow/db";
 import type {
   RepoPort, RoutingPort, ExternalOverrideInput, ExternalOverrideOutcome,
   StoredMessage, MessageIdCandidate, InsertedMessage, InsertMessageInput, FolderStateRow, FlagStateRow,
@@ -4868,7 +4868,7 @@ async function exactSentRecipients(db: Tx, accountId: string, senders: string[])
   // the indexed recipient probe ahead of the Sent-instance test on Postgres.
   const addresses = new Set([...wanted, ...senders.map(sender => sender.trim().toLowerCase())]);
   const candidates = d.jsonArrayElements(d.castJsonb(sql`${JSON.stringify([...addresses])}`), "screening_recipient");
-  const exact = await db.select({ address: sql<string>`${candidates.text}`.as("screening_address") })
+  const probe = (on: Tx) => on.select({ address: sql<string>`${candidates.text}`.as("screening_address") })
     .from(candidates.from).where(sql`exists (
       select 1 from ${messages} m where m.account_id = ${accountId}
         and ${d.search.recipient({ accountId, address: candidates.text })}
@@ -4880,13 +4880,26 @@ async function exactSentRecipients(db: Tx, accountId: string, senders: string[])
         )
       limit 1 offset 0
     )`);
+  // The planner prices each address's probe on the GIN's default containment estimate, so a page of
+  // fifty strangers costs past JIT's threshold, and a stock Postgres then compiles for longer than
+  // the probes run (measured 7 of 11 ms on 330k letters). On the pool's own handle the probe runs in
+  // a read-only transaction of its own with JIT off; a caller's transaction is left as it is.
+  const exact = onServerPool(db) && !inTransactionHandle(db)
+    ? await db.transaction(async (tx) => {
+      await d.disableLocalJit(tx);
+      return probe(tx as unknown as Tx);
+    }, { accessMode: "read only" })
+    : await probe(db);
   return new Set(exact.map(row => screeningAddress(row.address)));
 }
 
-async function taggedSentRecipients(db: Tx, accountId: string, senders: string[]): Promise<Set<string>> {
-  const wanted = new Set(senders.map(screeningAddress));
+/**
+ * Every tagged recipient (`name+tag@…`, read without its tag) of the account's latest Sent copies.
+ * It asks nothing of the letters being judged, so it starts beside their own read; the caller keeps
+ * only the senders that still need a Sent veto.
+ */
+async function taggedSentRecipients(db: Tx, accountId: string): Promise<Set<string>> {
   const found = new Set<string>();
-  if (!wanted.size) return found;
   // Use the physical folder and descending IMAP UIDs so the locator index can stop after
   // the latest copies. A tag is meaningful only in the local part of an address.
   const boxes = await db.select({ id: mailboxes.id, recorded: mailboxes.sentFolder, path: mailboxFolders.folder })
@@ -4904,8 +4917,7 @@ async function taggedSentRecipients(db: Tx, accountId: string, senders: string[]
         sql`(cast(${messages.toAddresses} as text) like '%+%' or cast(${messages.ccAddresses} as text) like '%+%')`));
     for (const copy of tagged) {
       for (const address of [...addressesOf(copy.to), ...addressesOf(copy.cc)]) {
-        const peer = screeningAddress(address);
-        if (wanted.has(peer)) found.add(peer);
+        found.add(screeningAddress(address));
       }
     }
   }
@@ -4921,6 +4933,10 @@ export async function readScreeningEvidence(
 ): Promise<Map<string, ScreeningEvidence>> {
   if (messageIds.length === 0) return new Map();
   const d = dialect(db);
+  // The tagged Sent recipients depend on no letter here: read beside the letters themselves.
+  const taggedRead = opts.includeWriting ? taggedSentRecipients(db, accountId) : Promise.resolve(new Set<string>());
+  // Settled on every path, so a failure of the letters' read leaves no rejection unhandled.
+  taggedRead.catch(() => undefined);
   const rows = await db
     .select({
       id: messages.id,
@@ -5030,13 +5046,15 @@ export async function readScreeningEvidence(
     return { references, cited, writtenDomains, readDomains };
   }
 
-  // At most three queries in flight, all on the caller's handle regardless of page size.
+  // At most three queries in flight (the tagged read may still be), all on the caller's handle
+  // regardless of page size.
   const [exact, tagged, history] = await Promise.all([
     exactSentRecipients(db, accountId, senders),
-    taggedSentRecipients(db, accountId, senders),
+    taggedRead,
     readThreadAndDomainHistory(),
   ]);
   const { references, cited, writtenDomains, readDomains } = history;
+  const wanted = new Set(senders.map(screeningAddress));
 
   return new Map(
     letters.map((row) => [
@@ -5047,7 +5065,7 @@ export async function readScreeningEvidence(
         providerSpam: row.junkFolder !== null && row.junkFolder === row.observedFolder,
         previouslyRead: Boolean(row.previouslyRead),
         senderHistory: Boolean(row.senderHistory) || exact.has(screeningAddress(row.fromAddress)) ||
-          tagged.has(screeningAddress(row.fromAddress)),
+          (wanted.has(screeningAddress(row.fromAddress)) && tagged.has(screeningAddress(row.fromAddress))),
         listPost: headerLines(row.listPost).length > 0,
         calendar: Boolean(row.calendar) || headerLines(row.contentType).some(value => /text\/calendar|\.ics\b/iu.test(value)),
         domainInOhbox: Boolean(row.domainHistory) && !!customMailDomain(row.fromAddress),

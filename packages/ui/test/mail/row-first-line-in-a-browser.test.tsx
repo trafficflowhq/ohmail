@@ -194,6 +194,77 @@ async function mountList(contents: string) {
 }
 
 for (const engine of [chromium, webkit]) {
+  it(`opens hovered Ohbox and Screener subjects without filing mail in ${engine.name()}`, async () => {
+    const script = await mountList(`
+      import { createRoot } from "react-dom/client";
+      import { Row, Rows } from "./packages/ui/src/mail/index.js";
+      const record = action => document.body.dataset.actions += action;
+      const choices = ["Ohbox", "News", "Belege", "Aussortieren", "Spam"].map(word => ({
+        word, id: word, shortcut: word[0], label: word, icon: "check", suggested: false,
+        onPress: () => record("move")
+      }));
+      const common = {
+        people: [], who: "Alex", when: "Mittwoch", preview: "Weitere Informationen",
+        subject: "Unser gemeinsamer Ausflug am nächsten Wochenende",
+        onOpen: () => record("open")
+      };
+      const quick = {label: "Erledigt", icon: "check", onPress: () => record("done")};
+      const place = {word: "Unsicher", choices, choose: {label: "Auswählen"}};
+      createRoot(document.querySelector("main")).render(<Rows label="Mail">
+        <Row {...common} listing={{name:"Unread"}} onWhen={() => record("time")} unread places={choices.slice(1)} quick={quick} />
+        <Row {...common} listing={{name:"Read"}} whenExpanded onWhen={() => record("time")} places={choices.slice(1)} />
+        <Row {...common} listing={{name:"Waiting"}} place={place} />
+      </Rows>);
+    `);
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await page.setContent(
+        `<!doctype html><html lang="de" class="oh-root" data-device="desktop" data-touch="0" data-face="paper" data-scheme="light" data-icons="1"><style>${await entryCss("mail")}</style><body data-actions=""><main style="width:420px"></main></body></html>`,
+      );
+      await page.addScriptTag({ content: script });
+      const rows = page.locator(".oh-row-slot");
+      await rows.first().waitFor();
+      expect(await rows.count()).toBe(3);
+      for (const face of ["paper", "mono"]) {
+        await page.evaluate((face) => (document.documentElement.dataset.face = face), face);
+        for (const row of await rows.all()) {
+          const box = (await row.boundingBox())!;
+          if (face === "paper") expect(box.width).toBe(404);
+          const subject = (await row.locator(".oh-row .oh-row-subject").boundingBox())!;
+          const y = subject.y + subject.height / 2;
+          for (const x of [box.x + box.width * 0.6, subject.x + subject.width - 12]) {
+            expect(x).toBeLessThan(subject.x + subject.width);
+            await page.mouse.move(x, y);
+            await page.mouse.click(x, y);
+          }
+          const actions = page.locator("body");
+          expect.soft(await actions.getAttribute("data-actions")).toBe("openopen");
+          expect((await row.boundingBox())!.height).toBe(box.height);
+          const time = row.locator(".oh-row-when[data-press]");
+          if (await time.count()) {
+            await time.click({ timeout: 3000 });
+            expect.soft(await actions.getAttribute("data-actions")).toBe("openopentime");
+          }
+          await row.hover();
+          const buttons = row.locator("button.oh-row-verb, button.oh-row-place-option");
+          expect(await buttons.count()).toBeGreaterThanOrEqual(4);
+          for (const button of await buttons.all()) {
+            await page.evaluate(() => (document.body.dataset.actions = ""));
+            const bounds = (await button.boundingBox())!;
+            expect.soft(bounds.y + bounds.height).toBeLessThanOrEqual(subject.y);
+            await button.click({ timeout: 3000 });
+            const done = (await button.textContent()) === "Erledigt";
+            expect(await actions.getAttribute("data-actions")).toBe(done ? "done" : "move");
+          }
+          await page.evaluate(() => (document.body.dataset.actions = ""));
+        }
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 30000);
+
   it(`opens the letter across the text and acts only inside a visible button in ${engine.name()}`, async () => {
     const script = await mountList(`
           import { createRoot } from "react-dom/client";

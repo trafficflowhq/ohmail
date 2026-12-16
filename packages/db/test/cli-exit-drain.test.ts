@@ -149,8 +149,7 @@ const EXIT_MARK = "___EXIT=";
  * buffering: the first version of this file spawned directly and passed with a bare
  * `process.exit` restored — the mutation came back GREEN once and red the next run, i.e. the
  * assertion was measuring scheduling, not the defect. Under `/bin/sh -c '… | cat'` the CLI
- * writes into a kernel pipe with a 64 KiB buffer, which is the thing the drain fix is about, and the
- * bare-exit shape truncates at exactly 65536 every time.
+ * writes into a kernel pipe. Its capacity varies with the host's pipe usage.
  */
 function run(entry: string, env: NodeJS.ProcessEnv): Promise<Ran> {
   const cmd =
@@ -244,7 +243,7 @@ describe("a piped operator CLI keeps its last line", () => {
       "Restore the conditions — do not relax the cases.";
     // The body ran at all…
     expect(out, WHY_RED).toContain(SENTINEL);
-    // …the oversized line STARTED arriving (a prefix that fits inside the pipe buffer)…
+    // …the oversized line STARTED arriving (the prefix drained before the probe's final write)…
     expect(out, WHY_RED).toContain(PAD.slice(0, 40_000));
     // …and its tail was thrown away. A small part of it in every run measured here; the length
     // bound is loose on purpose — the claim is "most of it was lost", not a pipe-buffer size.

@@ -52,6 +52,7 @@ function mount(
   Editor: WriteEditor,
   initial: RichValue = { text: "", html: "" },
   quotedHistory?: import("../../src/write/ports.js").EditorProps["quotedHistory"],
+  focusAtMount = false,
 ): Mounted {
   const said: RichValue[] = [];
   const keys: string[] = [];
@@ -84,7 +85,7 @@ function mount(
             label={W.text}
             placeholder={W.placeholder}
             editable={editable}
-            focusAtMount={false}
+            focusAtMount={focusAtMount}
             onSendKey={() => keys.push("send")}
             onLeaveKey={() => keys.push("leave")}
             onHandle={setHeld}
@@ -135,6 +136,22 @@ const type = (m: Mounted, text: string): void =>
   });
 
 describe("the rich editor", () => {
+  it("keeps focus in a recipient field chosen before the first frame", async () => {
+    const recipient = document.createElement("input");
+    document.body.append(recipient);
+    try {
+      mount(rich, { text: "Reply", html: "" }, undefined, true);
+      expect(document.activeElement).toBe(surface());
+      act(() => recipient.focus());
+      await act(async () => {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      });
+      expect(document.activeElement).toBe(recipient);
+    } finally {
+      recipient.remove();
+    }
+  });
+
   it("advertises the editor's actual shortcuts before loading it", () => {
     expect(Object.entries(formatHelpShortcuts)).toEqual(Object.entries(editorShortcuts));
     expect(historyHelpShortcuts).toEqual(historyChords());

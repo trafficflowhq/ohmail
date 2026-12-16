@@ -83,7 +83,6 @@ it("keeps the German loading label and percentage above the rail progress bar", 
         loading
         busy={false}
         syncing
-        issue={false}
         percent={60}
         open={false}
         toggle={() => {}}
