@@ -75,7 +75,7 @@ export async function loadEsbuild(root = ROOT) {
  */
 export function buildOptionsFor(root = ROOT) {
   return {
-    entryPoints: [join(root, "apps", "sidecar", "src", "main.ts")],
+    entryPoints: [join(root, "apps", "sidecar", "src", "desktop-entry.ts")],
     bundle: true,
     platform: "node",
     // The workspace's own packages from SOURCE, as `scripts/bundle-host.mjs` takes them: a
