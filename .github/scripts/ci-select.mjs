@@ -1,7 +1,8 @@
 /**
  * WHAT A PULL REQUEST'S ci.yml RUN TESTS. A maintainer's pull request runs the files its diff can reach;
- * everything else runs the whole suite: the nightly, dispatch, a batch branch (pr/batch-*), a fork's or a
- * bot's pull request, a pull request into any branch but main and next, and any diff that touches the harness
+ * batches into next and pinned dispatches compare uncapped reach plus mail smoke against the whole suite.
+ * Other dispatches, the nightly, a fork's or a bot's pull request, pull requests into any branch but
+ * main and next, and changes to the test harness run whole
  * (into next, only what decides which files run: THE JUDGE below). Verbs:
  *
  *   scope    whole, selected or build-only, from the event and the diff (git diff HEAD^1 HEAD on the merge commit).
@@ -139,11 +140,43 @@ const git = (root, args) => execFileSync("git", args, { cwd: root, encoding: "ut
 /** The github context of this run, from the runner's environment. */
 export function ciContext(env = process.env) {
   const event = env.GITHUB_EVENT_PATH && existsSync(env.GITHUB_EVENT_PATH) ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8")) : {};
-  return { event_name: env.GITHUB_EVENT_NAME ?? "", actor: env.GITHUB_ACTOR ?? "", triggering_actor: env.GITHUB_TRIGGERING_ACTOR ?? "", repository: env.GITHUB_REPOSITORY ?? "", event };
+  return { candidateMode: env.CI_CANDIDATE_MODE, ref: env.GITHUB_REF, event_name: env.GITHUB_EVENT_NAME ?? "", actor: env.GITHUB_ACTOR ?? "", triggering_actor: env.GITHUB_TRIGGERING_ACTOR ?? "", repository: env.GITHUB_REPOSITORY ?? "", event };
 }
+
+// A dispatch compares one joined commit with its pinned parent. Unpinned runs
+// (including the nightly and release checks) retain the complete matrices.
+function candidate(ctx) {
+  if (!["shadow", "reach"].includes(ctx.candidateMode) || ctx.repository !== "trafficflowhq/ohmail") return false;
+  if ([ctx.actor, ctx.triggering_actor].some((a) => !a || a.endsWith("[bot]"))) return false;
+  const pr = ctx.event?.pull_request;
+  if (ctx.event_name === "pull_request") {
+    return pr?.base?.ref === "next" && pr.head?.ref?.startsWith("pr/batch-")
+      && pr.head.repo?.full_name === ctx.repository && pr.user?.type === "User" && MAINTAINER.includes(pr.author_association);
+  }
+  return ctx.event_name === "workflow_dispatch" && ctx.ref?.startsWith("refs/heads/pr/")
+    && /^[a-f0-9]{40}$/.test(ctx.event?.inputs?.base_sha);
+}
+
+const SQLITE_SMOKE = [
+  "apps/sidecar/test/phone-engine-boot.test.ts",
+  "apps/worker/test/bounce-cites-own-sent.test.ts",
+  "packages/services/test/search-budget-phone.test.ts",
+  "packages/services/test/send-service.test.ts",
+];
+export const MAIL_SMOKE = [
+  ...SQLITE_SMOKE,
+  "apps/mobile/test/engine-bundle-loads.test.ts",
+  "apps/mobile/test/engine-packaging.test.ts",
+  "apps/sidecar/test/slow/cloud-signin.test.ts",
+  "packages/api/test/message-bodies.pg.test.ts",
+  "packages/api/test/send-duplicate-guard.pg.test.ts",
+  "packages/client-engine/test/draft-outbox-recovery.test.ts",
+  "packages/db/test/account-isolation-is-a-constraint.pg.test.ts",
+];
 
 /** Why this event runs the whole suite, or null for a maintainer's pull request. */
 export function eventWhole(ctx) {
+  if (candidate(ctx)) return null;
   if (ctx.event_name !== "pull_request") return `a ${ctx.event_name || "unnamed"} run is whole`;
   const pr = ctx.event?.pull_request;
   if (!pr) return "the event carries no pull request";
@@ -162,7 +195,7 @@ export function eventWhole(ctx) {
  *  read from the event alone. main merged across (pr/merge-main-*) keeps the reach set: its diff is main's
  *  whole delta, met by the line's own code for the first time. */
 export function directBase(ctx) {
-  if (eventWhole(ctx) !== null) return null;
+  if (eventWhole(ctx) !== null || candidate(ctx)) return null;
   const pr = ctx.event.pull_request;
   return DIRECT_BASES.includes(pr.base.ref) && !String(pr.head.ref).startsWith("pr/merge-main-") ? pr.base.ref : null;
 }
@@ -185,6 +218,11 @@ export function parseNameStatus(text) {
 
 /** The pull request's changes: the merge commit against its first parent, its second parent the head. */
 export function readDiff(root, ctx) {
+  if (candidate(ctx) && ctx.event_name === "workflow_dispatch") {
+    if (baseOf(root) !== ctx.event.inputs.base_sha || git(root, ["rev-list", "--parents", "-1", "HEAD"]).trim().split(" ").length !== 2)
+      throw new Error("the candidate needs one pinned parent");
+    return parseNameStatus(git(root, ["diff", "--name-status", "--no-renames", "-z", "HEAD^1", "HEAD"]));
+  }
   const head = git(root, ["rev-parse", "--verify", "--quiet", "HEAD^2"]).trim();
   const want = ctx.event?.pull_request?.head?.sha;
   if (want && head !== want) throw new Error("the checkout is not the pull request's merge commit");
@@ -798,12 +836,20 @@ export function decideScope({ root = ROOT, ctx, changes = null, base = null, hea
   const ev = eventWhole(ctx);
   if (ev) return { scope: "whole", why: ev };
   const pr = ctx.event.pull_request;
-  if (pr.base.ref === "next" && String(pr.head.ref).startsWith("pr/round-")) {
+  if (pr?.base.ref === "next" && String(pr.head.ref).startsWith("pr/round-")) {
     return { scope: "build-only", why: "The round lands on the batch build. The whole suite runs after landing." };
   }
   let list = changes;
   if (!list) {
     try { list = readDiff(root, ctx); } catch { return { scope: "whole", why: "the diff cannot be read" }; }
+  }
+  if (candidate(ctx)) {
+    const judge = judgeOf(new Set(setupClosure(root)));
+    if (list.some(({ p }) => judge(p) || p.startsWith(".github/workflows/"))) return { scope: "whole", why: "the test harness changed" };
+    // The shared engine and service entry points reach clients across process
+    // boundaries. A module graph alone cannot follow those calls.
+    const runtime = /^(?:packages\/client-engine\/src\/engine\/|apps\/(?:server|sidecar|worker)\/src\/(?:index\.ts$|start\/))/;
+    if (list.some(({ p }) => runtime.test(p))) return { scope: "whole", why: "the shared engine or service startup changed" };
   }
   const line = directBase(ctx);
   const t = pathTriggers(root, list, line === null ? {} : { direct: true, base: base ?? (changes ? null : baseSide(root)), head });
@@ -1123,7 +1169,7 @@ export function importersOfDeleted(root, files, deleted) {
  * second listing of vitest's own walks every test file's imports again, one file at a time: minutes on this
  * tree), or null when that reading fails.
  */
-export async function vitestGraph(root, related, { config, overrides = {}, defaultTriggers = false, entries = [], list = true, roots = [] } = {}) {
+export async function vitestGraph(root, related, { config, overrides = {}, defaultTriggers = false, entries = [], list = true, roots = [], sharedWalk = false } = {}) {
   const { createVitest } = await import("vitest/node");
   const options = {
     root, watch: false, run: true, passWithNoTests: true, related: related.map((p) => resolve(root, p)),
@@ -1135,6 +1181,12 @@ export async function vitestGraph(root, related, { config, overrides = {}, defau
   const rel = (spec) => relative(root, spec.moduleId).split("\\").join("/");
   try {
     const all = [...new Set((await ctx.globTestSpecs()).map(rel))].sort();
+    // Walk shared imports once for the whole candidate, including the modules
+    // read by path. A transform error retains every test that reaches it.
+    if (sharedWalk && related.length) {
+      const reached = new Set(await entriesReaching(ctx, root, [...new Set([...all, ...entries])], related));
+      return { all, related: all.filter((f) => reached.has(f)), reached: entries.filter((f) => reached.has(f)) };
+    }
     const hit = related.length && list ? (await ctx.listFiles()).map(rel) : [];
     const reached = related.length && entries.length ? await entriesReaching(ctx, root, entries, related) : [];
     const rootsRelated = roots.length ? await entriesReaching(ctx, root, all, roots).catch(() => null) : null;
@@ -1375,7 +1427,15 @@ export async function select({ root = ROOT, ctx, changes = null, graph = vitestG
   const deleted = scope.changes.filter((x) => x.s === "D").map((x) => x.p);
   // The direct set reads root test/ as well, in a map of its own: a root reader claims no path from the rest.
   const line = directBase(ctx);
-  const everyReader = readersOf(root, files, { code: stripComments, relativeImports, deleted, includeRoot: line !== null });
+  const joined = candidate(ctx);
+  const everyReader = readersOf(root, files, { code: stripComments, relativeImports, deleted, includeRoot: joined || line !== null });
+  if (joined) {
+    for (const f of MAIL_SMOKE) {
+      if (!fileSet.has(f)) throw new Error(`missing smoke test: ${f}`);
+      add(f, "always");
+    }
+    for (const f of floorOf(files, everyReader, scope.changes)) add(f, "always");
+  }
   const underRoot = ([t]) => t.startsWith("test/");
   const readers = line === null ? everyReader : new Map([...everyReader].filter((e) => !underRoot(e)));
   // A deferred list file of the root (the root manifest, the lockfile, a root tsconfig, vitest.config.ts, a shard
@@ -1387,7 +1447,7 @@ export async function select({ root = ROOT, ctx, changes = null, graph = vitestG
   // failed, keep the whole reach. Into main the border is not read.
   const roots = line === null ? [] : near.filter(rootModule);
   const apart = roots.length > 0 && near.some((p) => !TEST_FILE.test(p) && !rootModule(p));
-  const main = await graph(root, related, { config: "vitest.config.ts", entries: sourceEntries(everyReader), ...(apart ? { roots } : {}) });
+  const main = await graph(root, related, { config: "vitest.config.ts", entries: sourceEntries(everyReader), ...(joined ? { sharedWalk: true } : {}), ...(apart ? { roots } : {}) });
   // A deferred vitest.config.ts is the config this plan was collected under: every test file the tree holds
   // must be in its collection (the desktop's config importers need the desktop's own install), or the run is
   // whole. A file that stops being collected would be green for ever.
@@ -1451,7 +1511,7 @@ export async function select({ root = ROOT, ctx, changes = null, graph = vitestG
   const sqliteLeft = [];
   let sqliteSetMs = 0;
   if (!scope.sqliteWhole) {
-    const sq = await graph(root, related, { config: "test/vitest.sqlite.config.ts" });
+    const sq = await graph(root, related, { config: "test/vitest.sqlite.config.ts", ...(joined ? { sharedWalk: true } : {}) });
     sqliteAll = sq.all;
     const inProject = new Set(sq.all);
     const ofProject = (graphed, selected) => [...new Set([...graphed, ...selected.filter((f) => inProject.has(f))])].filter((f) => inProject.has(f)).sort();
@@ -1661,12 +1721,25 @@ async function main(argv) {
     const at = flag(rest, "--plan");
     let plan = null;
     try { plan = at ? JSON.parse(readFileSync(at, "utf8")) : null; } catch { plan = null; }
-    const out = composeOutputs({
+    const args = {
       indexes: JSON.parse(flag(rest, "--indexes") ?? "null"),
       sqliteIndexes: JSON.parse(flag(rest, "--sqlite-indexes") ?? "null"),
       alone: JSON.parse(flag(rest, "--alone") ?? "null"),
       scope: flag(rest, "--scope") ?? "", scopeWhy: flag(rest, "--scope-why") ?? "", selectOutcome: flag(rest, "--select-outcome") ?? "", plan,
-    });
+    };
+    let out = composeOutputs(args);
+    const event = ctx();
+    if (candidate(event) && out.scope === "selected") {
+      const files = [...out.shards.flatMap((s) => s.files.split("\n")), ...out.alone];
+      const sqlite = plan.sqlite?.flatMap((s) => s.files.split("\n")) ?? null;
+      if (MAIL_SMOKE.some((f) => !files.includes(f)) || (sqlite && SQLITE_SMOKE.some((f) => !sqlite.includes(f)))) {
+        out = composeOutputs({ ...args, scope: "whole", scopeWhy: "incomplete mail smoke set" });
+      } else if (event.candidateMode === "shadow") {
+        for (const f of files) process.stderr.write(`SHADOW suite ${f}\n`);
+        for (const f of sqlite ?? ["*"]) process.stderr.write(`SHADOW sqlite ${f}\n`);
+        out = composeOutputs({ ...args, scope: "whole", scopeWhy: `shadow selected ${files.length} files and ${sqlite?.length ?? "all"} on SQLite` });
+      }
+    }
     await say([
       `scope=${out.scope}`, `why=${oneLine(out.why)}`,
       `shards=${JSON.stringify(out.shards)}`, `alone=${JSON.stringify(out.alone)}`, `sqlite=${JSON.stringify(out.sqlite)}`,

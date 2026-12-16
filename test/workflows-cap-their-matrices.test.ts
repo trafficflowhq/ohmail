@@ -383,7 +383,9 @@ describe("the judged search budget", () => {
     const cronOf = (wf: unknown) => [(wf as { on: { schedule: unknown } }).on.schedule].flat().map((c) => (c as { cron: string }).cron);
     expect(cronOf(budget)).toEqual(cronOf(WFS["ci.yml"]));
     /* ci.yml's dispatch asks nothing of the budget any more. */
-    expect((WFS["ci.yml"] as { on: { workflow_dispatch: unknown } }).on.workflow_dispatch ?? null).toBeNull();
+    const { inputs } = (WFS["ci.yml"] as { on: { workflow_dispatch: { inputs: Record<string, unknown> } } }).on.workflow_dispatch;
+    expect(Object.keys(inputs).sort()).toEqual(["base_sha"]);
+    expect(inputs.base_sha).toMatchObject({ type: "string", required: false });
   });
 
   it("each finding is watched failing", () => {

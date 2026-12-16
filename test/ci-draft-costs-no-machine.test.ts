@@ -90,6 +90,21 @@ describe("a draft's push starts no test job in ci.yml", () => {
     }
   });
 
+  it("direct desktop evidence creates exactly one distinct check and cannot skip a required CI check", () => {
+    const direct = load(readFileSync(publicPath("github/workflows/desktop-evidence.yml"), "utf8"));
+    expect(direct.on).toEqual({ workflow_dispatch: null });
+    expect(jobsOn(direct, prEvent("synchronize", false))).toBe("no run");
+    expect(jobsOn(direct, { event: "workflow_dispatch", ref: "refs/heads/pr/example", ctx: ctxOf(null) }))
+      .toEqual({ evidence: "success" });
+    const { name, steps } = direct.jobs.evidence as JobShape & { name: string; steps: unknown[] };
+    expect(name).toBe("desktop · evidence");
+    const normal = (ci.jobs.desktop as JobShape & { steps: { name?: string }[] }).steps;
+    const end = normal.findIndex(step => step.name === "Every desktop file ran");
+    expect(end).toBeGreaterThan(0);
+    expect(steps).toEqual(normal.slice(0, end + 1));
+    expect(CI).not.toContain("desktop_only");
+  });
+
   it("a build-only plan starts only the required checks", () => {
     const ev = prEvent("ready_for_review", false, {
       "github.head_ref": "pr/round-example",
@@ -134,7 +149,7 @@ describe("a draft's push starts no test job in ci.yml", () => {
     // The one job that needs nothing, unguarded: it alone starts.
     expect(startsOnADraft(planted(`    name: typecheck\n${GUARD_LINE}`, "    name: typecheck\n"))).toEqual(["typecheck: starts on a draft"]);
     // The plan unguarded: everything below it starts.
-    expect(startsOnADraft(planted(new RegExp(`(    name: suite · plan\\n(?: *#.*\\n)*)${GUARD_LINE}`), "$1")))
+    expect(startsOnADraft(planted(new RegExp(`(    name: suite · plan\\n    env:\\n      CI_CANDIDATE_MODE: [a-z]+\\n(?: *#.*\\n)*)${GUARD_LINE}`), "$1")))
       .toEqual(JOBS.filter((j) => j !== "typecheck").map((j) => `${j}: starts on a draft`));
     // A status function lets a job past a skipped plan.
     expect(startsOnADraft(planted(

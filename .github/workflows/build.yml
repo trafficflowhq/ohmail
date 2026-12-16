@@ -2807,6 +2807,7 @@ jobs:
             1) exit 1 ;;                # a verdict, over a budget: always red
             5)                          # over a timing ceiling, inside the runner band
               echo "::warning title=perf smoke CLASSIFY-ASK RUNNER::$(grep -a '^PERF_SMOKE: ' perf-smoke/verdict.txt | tail -1)"
+              echo "Repeat this job once against a matched control."
               ;;
             3)                          # a refusal: the rig produced no measurement
               if [ "$PERF_SMOKE_REQUIRED" = "1" ]; then exit 1; fi
@@ -4494,6 +4495,9 @@ jobs:
           echo "engine bundle sha256: $(sha256sum build/engine/bin/ohmail-engine.mjs | cut -d' ' -f1)"
 
       # ======================================================================
+      - name: Boot the bundled engine and verify the migration journal
+        run: node scripts/verify-engine-boot.mjs
+
       # THE REPRODUCIBILITY GATE.
       #
       # This repository offers a claim anyone is invited to check: the engine

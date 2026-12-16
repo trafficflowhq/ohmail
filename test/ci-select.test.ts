@@ -274,6 +274,8 @@ describe("the graph: vitest's own related set", () => {
     const a = await vitestGraph(dir, ["src/a.ts"], opts);
     expect(a.related).toEqual(["test/a.test.ts", "test/barrel.test.ts", "test/dyn.test.ts"]);
     expect(a.all).toHaveLength(5);
+    expect(await vitestGraph(dir, ["src/a.ts"], { ...opts, sharedWalk: true })).toEqual(a);
+    expect((await vitestGraph(dir, ["package.json"], { ...opts, sharedWalk: true })).related).toEqual(["test/pkg.test.ts"]);
     expect((await vitestGraph(dir, ["package.json"], opts)).related).toEqual(["test/pkg.test.ts"]);
     // The control: vitest's default triggers turn a package.json into every file.
     expect((await vitestGraph(dir, ["package.json"], { ...opts, defaultTriggers: true })).related).toHaveLength(5);

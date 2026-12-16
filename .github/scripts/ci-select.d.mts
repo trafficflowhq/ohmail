@@ -15,7 +15,8 @@ export const PATH_OK: RegExp;
 export const TREE_PATH_OK: RegExp;
 export const DIRECT_BASES: string[];
 
-export interface Ctx { event_name: string; actor: string; triggering_actor: string; repository: string; event: Record<string, any> }
+export const MAIL_SMOKE: string[];
+export interface Ctx { candidateMode?: string; ref?: string; event_name: string; actor: string; triggering_actor: string; repository: string; event: Record<string, any> }
 export interface Change { s: string; p: string }
 /** One side of a pull request, as the harness admission reads it: a path's text or null, whether it holds a folder, and
  *  whether a file of it names a text (a side without this answer, or that cannot answer, names it). */
@@ -28,7 +29,7 @@ export interface Scope { scope: "whole" | "selected" | "build-only"; why: string
 export interface Reader { paths: string[]; loads: string[]; git: boolean; bundle: boolean; sweep: boolean }
 /** `rootsRelated`: the test files the graph relates to `roots` alone, asked for with them; null when that reading failed. */
 export interface Graph { related: string[]; all: string[]; reached?: string[]; rootsRelated?: string[] | null }
-export interface GraphOptions { config?: string | false; overrides?: Record<string, unknown>; defaultTriggers?: boolean; entries?: string[]; list?: boolean; roots?: string[] }
+export interface GraphOptions { sharedWalk?: boolean; config?: string | false; overrides?: Record<string, unknown>; defaultTriggers?: boolean; entries?: string[]; list?: boolean; roots?: string[] }
 export interface Costs { measuredAt?: string; suite?: Record<string, number>; sqlite?: Record<string, number> }
 export interface Deferred { file: string; rule: string }
 export interface Plan {
