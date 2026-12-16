@@ -232,6 +232,15 @@ export function bodyOf(f: EventChange, series: boolean): Json | "field_unwritabl
   return body;
 }
 
+/** Google merges each endpoint on PATCH. Clear the alternative or both formats survive. */
+function patchTimes(body: Json): Json {
+  const endpoint = (time: Json) =>
+    time.date !== undefined ? { ...time, dateTime: null, timeZone: null } : { ...time, date: null };
+  return isRecord(body.start) && isRecord(body.end)
+    ? { ...body, start: endpoint(body.start), end: endpoint(body.end) }
+    : body;
+}
+
 function errorReasons(body: Uint8Array): string[] {
   const error = jsonOf(body)?.error;
   const listed = isRecord(error) && Array.isArray(error.errors) ? error.errors : [];
@@ -269,7 +278,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
         body === null
           ? { accept: "application/json" }
           : { accept: "application/json", "content-type": "application/json" },
-      body: body === null ? null : JSON.stringify(body),
+      body: body === null ? null : JSON.stringify(method === "PATCH" ? patchTimes(body) : body),
       auth: googleAuthorization(token),
       validators: null,
       ...(precondition === undefined ? {} : { precondition }),

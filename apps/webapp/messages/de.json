@@ -4489,6 +4489,8 @@
     "toastRoutingUndone": "Die Mails sind wieder da, wo sie waren, und es wurde keine Regel angelegt.",
     "toastRuleSeedGone": "Die Mail fehlt. Wähle eine andere für die Regel.",
     "toastRuleExpired": "{count, plural, one {1 Regel ist} other {# Regeln sind}} abgelaufen. Sortiere die Mails erneut ein.",
+    "toastAskAgain": "Noch einmal fragen — {sender} steht wieder unter „Wartend“.",
+    "toastAskAgainDomain": "Ändere zuerst die Regel für {domain} in den Einstellungen.",
     "toastAlready": "{sender} ist schon in {place}.",
     "bulkTo": "screenen nach",
     "bulkCommit": "Screenen",

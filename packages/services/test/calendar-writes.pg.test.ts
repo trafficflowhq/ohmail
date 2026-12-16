@@ -300,6 +300,119 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     expect((await pollOf(w)).getTime()).toBe(before.getTime());
   });
 
+  it.each(["event", "account"])("excludes every replaced edit from the %s limit", async (scope) => {
+    const w = await world();
+    const c = ctx(w.accountId);
+    await recordCalendarWrite(c, "first", update(w, { title: "First" }));
+    await recordCalendarWrite(c, "second", update(w, { title: "Second" }, w.updatedAt, "first"));
+    await db.update(calWrites).set({ state: "refused", refusal: "field_unwritable" }).where(eq(calWrites.accountId, w.accountId));
+    await db.update(calWrites).set({ refusal: "earlier_refused" }).where(and(eq(calWrites.accountId, w.accountId), eq(calWrites.idempotencyKey, "second")));
+
+    // With a backlog one over the limit, replacing two rows with one fits exactly.
+    const limit = scope === "event" ? CALENDAR_WRITE_LIMITS.openPerEvent : CALENDAR_WRITE_LIMITS.openPerAccount;
+    await db.insert(calWrites).values(Array.from({ length: limit - 1 }, (_, i) => ({
+      accountId: w.accountId, calendarId: w.calendarId, eventId: scope === "event" ? w.eventId : null,
+      op: "update", state: "pending", idempotencyKey: `waiting-${i}`, payload: {},
+    })));
+
+    const fresh = await recordCalendarWrite(c, "latest", update(w, { title: "Latest" }, w.updatedAt, "second"));
+    expect(fresh.answer.write?.state).toBe("pending");
+    expect((await rowsOf(w.accountId)).filter(row => row.state !== "applied")).toHaveLength(limit);
+    expect(await refusal(recordCalendarWrite(c, "extra", update(w, { place: "Hall" })))).toBe("409 calendar_writes_full");
+  });
+
+  it("keeps a refused title visible when the same session saves only new hours", async () => {
+    const w = await world();
+    const c = ctx(w.accountId);
+    const title = update(w, { title: "Afternoon" });
+    const first = await recordCalendarWrite(c, "title", title);
+    const id = first.answer.write!.id;
+    await db.update(calWrites).set({ state: "refused", refusal: "field_unwritable", attempts: 1 }).where(eq(calWrites.id, id));
+
+    const hours = update(w, { start: FIELDS.start, end: FIELDS.end }, w.updatedAt, "title");
+    const saved = await recordCalendarWrite(c, "hours", hours);
+    expect(saved.answer.write).toMatchObject({ state: "pending", reason: null });
+    expect(saved.answer.events[0]!.writes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id, state: "refused", reason: "field_unwritable", act: title }),
+    ]));
+    expect((await rowsOf(w.accountId)).find(row => row.key === "hours")!.payload).toMatchObject({ after: null, act: hours });
+    await dismissCalendarWrite(c, id);
+    expect((await rowsOf(w.accountId)).map(row => row.key)).toEqual(["hours"]);
+  });
+
+  it.each([true, false])("keeps uncovered fields at the head of a refused chain with a session predecessor: %s", async (linked) => {
+    const w = await world();
+    const c = ctx(w.accountId);
+    const first = await recordCalendarWrite(c, "title", update(w, { title: "Afternoon" }));
+    const second = await recordCalendarWrite(c, "place", update(w, { place: "Hall" }, w.updatedAt, "title"));
+    await db.update(calWrites).set({ state: "refused", refusal: "field_unwritable", attempts: 1 }).where(eq(calWrites.id, first.answer.write!.id));
+    await db.update(calWrites).set({ state: "refused", refusal: "earlier_refused" }).where(eq(calWrites.id, second.answer.write!.id));
+
+    const fresh = await recordCalendarWrite(c, "new-place", update(w, { place: "Gallery" }, w.updatedAt, linked ? "place" : undefined));
+    expect(fresh.answer.write?.state).toBe("pending");
+    expect(fresh.answer.events[0]!.writes.map(mark => mark.key).sort()).toEqual(["new-place", "title"]);
+    expect((await retryCalendarWrite(c, first.answer.write!.id)).answer.write?.state).toBe("pending");
+  });
+
+  it("keeps rapid edits retryable while the provider is still processing this event", async () => {
+    const w = await world();
+    const c = ctx(w.accountId);
+    let previous: string | undefined;
+    for (let i = 0; i < CALENDAR_WRITE_LIMITS.openPerEvent; i++) {
+      const key = `queued-${i}`;
+      await recordCalendarWrite(c, key, update(w, { title: key }, w.updatedAt, previous));
+      previous = key;
+    }
+    const last = update(w, { title: "Latest" }, w.updatedAt, previous);
+    await expect(recordCalendarWrite(c, "last", last)).rejects.toMatchObject({ retryable: true });
+    await db.update(calWrites).set({ state: "applied" }).where(eq(calWrites.accountId, w.accountId));
+    expect((await recordCalendarWrite(c, "last", last)).answer.write?.state).toBe("pending");
+  });
+
+  it("saves Saturday afternoon after a refused all-day edit without filling the queue", async () => {
+    const w = await world();
+    const c = ctx(w.accountId);
+    await db.update(calEvents).set({
+      startKind: "date", startLocal: "20261121", endKind: "date", endLocal: "20261122",
+      startsAt: new Date(Date.UTC(2026, 10, 21)), endsAt: new Date(Date.UTC(2026, 10, 22)),
+    }).where(eq(calEvents.id, w.eventId));
+    const time = (hour: number) => ({ kind: "zoned" as const, value: ["20261121", hour + "0000"].join("T"), zone: "Europe/Zurich" });
+    const hours = { start: time(12), end: time(18) };
+    const first = update(w, hours);
+    let result = await recordCalendarWrite(c, "first", first);
+    let previous = "first";
+    for (let i = 0; i <= CALENDAR_WRITE_LIMITS.openPerEvent; i++) {
+      await db.update(calWrites).set({ state: "refused", refusal: "content_refused", attempts: 1 })
+        .where(eq(calWrites.id, result.answer.write!.id));
+      const key = `save-${i}`;
+      result = await recordCalendarWrite(c, key, update(w, { ...hours, title: "Afternoon" }, w.updatedAt, previous));
+      expect(result.answer.write).toMatchObject({ state: "pending", reason: null });
+      expect(result.answer.events[0]!.writes.map(m => m.key)).toEqual([key]);
+      previous = key;
+    }
+    expect((await recordCalendarWrite(c, "first", first)).answer.write)
+      .toMatchObject({ state: "refused", reason: "content_refused" });
+    expect(await refusal(recordCalendarWrite(c, "first", update(w, { title: "Different" })))).toBe("409 idempotency_replay");
+  });
+
+  it("recovers a full chain of refused edits on the current copy after reopening the calendar", async () => {
+    const w = await world();
+    const c = ctx(w.accountId);
+    let previous: string | undefined;
+    for (let i = 0; i < CALENDAR_WRITE_LIMITS.openPerEvent; i++) {
+      const key = `old-${i}`;
+      await recordCalendarWrite(c, key, update(w, { title: "Old" }, w.updatedAt, previous));
+      previous = key;
+    }
+    const rows = await rowsOf(w.accountId);
+    await db.update(calWrites).set({ state: "refused", refusal: "earlier_refused" }).where(eq(calWrites.eventId, w.eventId));
+    await db.update(calWrites).set({ refusal: "content_refused", attempts: 1 }).where(eq(calWrites.id, rows[0]!.id));
+    const fresh = await recordCalendarWrite(c, "fresh", update(w, { title: "New" }));
+    expect(fresh.answer.events[0]!.writes.map(m => m.key)).toEqual(["fresh"]);
+    expect(fresh.answer.write?.state).toBe("pending");
+    expect(await refusal(retryCalendarWrite(c, rows[0]!.id))).toBe("409 calendar_write_left");
+  });
+
   it("chains a change behind the device's own write still owed, and refuses one behind a refused write", async () => {
     const w = await world();
     await recordCalendarWrite(ctx(w.accountId), "press-a", update(w, { title: "One" }));

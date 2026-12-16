@@ -2772,3 +2772,30 @@ describe("Google's writer on another person's calendar the account may write", (
     });
   });
 });
+
+it.each([1, 3])("changes a Saturday all-day event spanning %i days to local hours", async (days) => {
+  const g = google();
+  const event = draft({ start: plainDate(2026, 11, 21), end: plainDate(2026, 11, 21 + days) });
+  const created = await g.writer.create(connection, calendar, { key: { hex: KEY }, event }, never);
+  const item = created.ok && created.items[0];
+  if (!item || item.kind !== "upsert") throw new Error("missing event");
+  const change = {
+    start: zoned(wall(2026, 11, 21, 12), "Europe/Zurich"),
+    end: zoned(wall(2026, 11, 20 + days, 18), "Europe/Zurich"),
+  };
+  const saved = await g.writer.change(connection, calendar, target(item), change, never);
+  expect(word(saved)).toBe("ok");
+  expect(saved.ok && saved.items[0]).toMatchObject({ kind: "upsert", event: change });
+  expect(g.sent.find((request) => request.method === "PATCH")?.ifMatch).toBe(item.version);
+});
+
+it("clears both clocks when making a timed event all day", async () => {
+  const g = google();
+  const created = await g.writer.create(connection, calendar, { key: { hex: KEY }, event: draft() }, never);
+  const item = created.ok && created.items[0];
+  if (!item || item.kind !== "upsert") throw new Error("missing event");
+  const change = { start: plainDate(2026, 11, 17), end: plainDate(2026, 11, 18) };
+  const saved = await g.writer.change(connection, calendar, target(item), change, never);
+  expect(word(saved)).toBe("ok");
+  expect(saved.ok && saved.items[0]).toMatchObject({ kind: "upsert", event: change });
+});

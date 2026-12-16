@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import wt, { Worker } from "node:worker_threads";
 import { PGDATA } from "@electric-sql/pglite/basefs";
+import { readEmptyStore, unpackEmptyStore } from "./empty-store.js";
 import { PGLITE_TRANSPORT_NAMES, syncDirectory } from "./pglite-transport.js";
 
 /**
@@ -72,6 +73,14 @@ export async function makeStoreInMemory(
   pgDataDir: string,
   boundMs: number = FRESH_STORE_BOUND_MS,
 ): Promise<WebAssembly.Module> {
+  const packed = readEmptyStore();
+  if (packed) {
+    const [wasm, unpacked] = await Promise.all([
+      WebAssembly.compile(fs.readFileSync(new URL("postgres.wasm", pgliteModuleUrl()))),
+      unpackEmptyStore(pgDataDir, packed),
+    ]);
+    if (unpacked) return wasm;
+  }
   const worker = new Worker(MAKER, {
     eval: true,
     workerData: { pglite: pgliteModuleUrl(), pgdata: PGDATA, to: pgDataDir, skip: [...PGLITE_TRANSPORT_NAMES] },
