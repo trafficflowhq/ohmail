@@ -526,6 +526,42 @@ describe("sync activity", () => {
     expect(panel().getByText(`Filing ${filed.filing.due}`)).toBeTruthy();
   });
 
+  it("keeps every known total when a mailbox without one is added mid-sync", async () => {
+    vi.useFakeTimers();
+    try {
+      const first = { messageCount: 1200, hostedMessageCount: 3000, initialImportCompletedAt: null };
+      const second = { messageCount: 2400, hostedMessageCount: 4800, initialImportCompletedAt: null };
+      const rows = [active("First", first), active("Second", second)];
+      show(rows);
+      await answered();
+      fireEvent.click(trigger());
+      await answered();
+      const done = first.messageCount + second.messageCount;
+      const total = first.hostedMessageCount + second.hostedMessageCount;
+      const percent = Math.floor((done * 100) / total);
+      const whole = `${formatCount(done)} of ${formatCount(total)} messages`;
+      expect(panel().getByText(whole)).toBeTruthy();
+
+      rows.push(active("Added", { messageCount: 7, initialImportCompletedAt: null }));
+      await act(async () => vi.advanceTimersByTimeAsync(5000));
+      await answered();
+      expect(panel().getByText("7 so far")).toBeTruthy();
+      expect(document.querySelector(".sync-total")?.textContent).toContain(whole + " · 1 mailbox counting");
+      expect(panel().getByText("· 1 mailbox counting")).toBeTruthy();
+      expect(trigger().textContent).toBe(`Loading mail${percent}%`);
+      expect(trigger().querySelector(".oh-sync-fill")?.getAttribute("style")).toContain(`${percent}%`);
+      for (const box of [first, second]) {
+        expect(
+          panel().getByText(`${formatCount(box.messageCount)} of ${formatCount(box.hostedMessageCount)}`),
+        ).toBeTruthy();
+      }
+      expect(document.querySelectorAll(".sync-entry .oh-sync-meter")).toHaveLength(2);
+      expect(document.querySelectorAll(".sync-total .oh-sync-meter")).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("opens the refused mailbox from the only problem action", async () => {
     const { address } = show([
       active("Work", { status: "error", errorCode: "auth", initialImportCompletedAt: null }),

@@ -4308,6 +4308,7 @@
     "importing": "Deine Mails werden synchronisiert.",
     "importingCount": "{count, plural, one {1 Nachricht bisher} other {# Nachrichten bisher}}",
     "importingOf": "{count, number} von {total, number} Nachrichten",
+    "mailboxesCounting": "{count, plural, one {1 Postfach wird gezählt} other {# Postfächer werden gezählt}}",
     "importingContinuesAt": "erste Synchronisierung läuft bei {folder} weiter",
     "awaiting": "Verbunden. Die erste Synchronisierung ist noch nicht durch.",
     "awaitingSlow": "Verbunden. Die erste Synchronisierung ist immer noch nicht durch.",

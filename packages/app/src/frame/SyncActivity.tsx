@@ -159,7 +159,18 @@ function SyncDetails({
           <div className="sync-line">
             <strong className="sync-heading">{t("loadingMail")}</strong>
             {percent !== null && total.total !== null ? (
-              <span>{t("importingOf", { count: total.count, total: total.total })}</span>
+              <span>
+                {t("importingOf", { count: total.count, total: total.total })}
+                {total.counting > 0 ? (
+                  <>
+                    {" "}
+                    <span className="sync-counting">
+                      {"· "}
+                      {t("mailboxesCounting", { count: total.counting })}
+                    </span>
+                  </>
+                ) : null}
+              </span>
             ) : total.count > 0 ? (
               <span>{t("importingCount", { count: total.count })}</span>
             ) : null}

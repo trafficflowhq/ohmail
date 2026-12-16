@@ -26,7 +26,7 @@ export function TagsList({ plan }: PaneProps) {
 function TagsColumn({ plan, model }: { plan: PaneProps["plan"]; model: TagsModel }) {
   const scroller = useRef<HTMLDivElement>(null);
   const { rows, cursor } = model.list;
-  const selection = useRowSelection(rows);
+  const selection = useRowSelection(rows, undefined, cursor);
   const find = useListFind("tags", rows.length, plan.device === "phone");
   const contact = useRowContact();
   const win = useListWindow({

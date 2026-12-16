@@ -1,11 +1,16 @@
-import { useLayoutEffect, useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { useOptionalKeyBindings } from "@ohmail/app-logic/keys";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { usePickSet } from "@ohmail/app-logic/ohbox";
 import type { RowProps } from "@ohmail/ui/mail";
 import { useText } from "../text/index.js";
 
-export function useRowSelection(order: readonly { readonly id: string }[], scope?: string) {
+/** `cursor`: the row the list stands on (its open letter or keyboard cursor), where a Shift-click's range starts. */
+export function useRowSelection(
+  order: readonly { readonly id: string }[],
+  scope?: string,
+  cursor: string | null = null,
+) {
   const t = useText("ohbox");
   const label = t("keyPick");
   const { rows, indices } = useMemo(
@@ -16,7 +21,13 @@ export function useRowSelection(order: readonly { readonly id: string }[], scope
     [order],
   );
   const indexOf = (id: string | null) => (id === null ? -1 : (indices.get(id) ?? -1));
-  const { picked, setPicked, anchor, clearPicked, togglePick, pickRangeTo } = usePickSet(rows, indexOf);
+  const standing = useRef(cursor);
+  standing.current = cursor;
+  const { picked, setPicked, anchor, clearPicked, togglePick, extendPickTo } = usePickSet(
+    rows,
+    indexOf,
+    () => standing.current,
+  );
   const reset = useStableCallback(clearPicked);
   useLayoutEffect(reset, [scope, reset]);
   // A row hidden by a filter must not rejoin a later bulk action when the filter clears.
@@ -51,7 +62,7 @@ export function useRowSelection(order: readonly { readonly id: string }[], scope
         ? {}
         : {
             picked: picked.has(id),
-            selection: { label, active, onPress: (extend) => (extend ? pickRangeTo : togglePick)(id) },
+            selection: { label, active, onPress: (extend) => (extend ? extendPickTo : togglePick)(id) },
           };
     },
   };
