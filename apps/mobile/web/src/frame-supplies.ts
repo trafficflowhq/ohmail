@@ -5,11 +5,11 @@
  * page is built for (`mounted.<app>.ts`, chosen by the page's build).
  */
 import { PLACE_IDS, STAGE_IDS, type FramePlaces, type FrameStages } from "@ohmail/app/frame/contract";
-import type { Appearance, FrameSupplies, HostAddress, HostContract, Signal } from "@ohmail/app/host";
+import type { FrameSupplies, HostAddress, HostContract } from "@ohmail/app/host";
 import { NONE } from "@ohmail/app/host/contract";
 import { browserWindowFacts, fragmentAddress } from "@ohmail/app/host/browser";
-import type { Bridge } from "./bridge";
-import type { DoorBridge } from "./door/bridge";
+import { systemAppearance } from "./appearance";
+export { systemAppearance } from "./appearance";
 
 /** What an app mounts. One file per app answers it (`./mounted`, the page's build picks it). */
 export interface Mounted {
@@ -41,41 +41,6 @@ export function keptAddress(inner: HostAddress, kept: (fragment: string) => void
     kept(now);
   });
   return inner;
-}
-
-const DARK = "(prefers-color-scheme: dark)";
-
-/** Android reports its configuration even when the WebView's media query stays light. */
-export function systemAppearance(
-  win: Window = window,
-  bridge?: Pick<Bridge, "on"> | Pick<DoorBridge, "on">,
-): Signal<Appearance> {
-  const query = win.matchMedia?.(DARK) ?? null;
-  const listeners = new Set<() => void>();
-  let native: "light" | "dark" | undefined;
-  let held: Appearance = { face: "paper", scheme: query?.matches ? "dark" : "light" };
-  const read = () => {
-    const scheme = native ?? (query?.matches ? "dark" : "light");
-    if (scheme !== held.scheme) held = { face: "paper", scheme };
-    return held;
-  };
-  const announce = () => {
-    const previous = held;
-    if (read() !== previous) for (const changed of listeners) changed();
-  };
-  bridge?.on((event) => {
-    if (event.type !== "appearance" || (event.scheme !== "light" && event.scheme !== "dark")) return;
-    native = event.scheme;
-    announce();
-  });
-  query?.addEventListener("change", announce);
-  return {
-    read,
-    subscribe(changed) {
-      listeners.add(changed);
-      return () => { listeners.delete(changed); };
-    },
-  };
 }
 
 /**

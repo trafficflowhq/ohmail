@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useAccountDisplay } from "../mail/account-display.js";
+import { useAccountDisplay } from "../mail-state/account-display.js";
 import { localStorageDoor } from "@ohmail/app-logic/storage/durable";
 import { threadOrderKey } from "@ohmail/app-logic/storage/persisted-ui";
 import type { StorageScope } from "@ohmail/app-logic/storage/scope";

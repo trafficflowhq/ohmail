@@ -628,8 +628,15 @@ describe.skipIf(!AVAILABLE)("calendar recovery from the device through writable 
         expect(card.getByText("changed elsewhere")).toBeTruthy();
         expect(card.queryByRole("button", { name: "Try again" })).toBeNull();
         fireEvent.click(card.getByRole("button", { name: "Edit" }));
-        expect(within(await screen.findByRole("dialog", { name: "Edit event" })).getByDisplayValue("Remote edit"))
-          .toBeTruthy();
+        const editor = within(await screen.findByRole("dialog", { name: "Edit event" }));
+        // Opening a refused offline edit keeps both copies for an explicit choice.
+        expect(editor.getByDisplayValue("Local edit")).toBeTruthy();
+        expect(editor.getByText("Changed elsewhere")).toBeTruthy();
+        expect(editor.getByText("Mine").nextElementSibling?.textContent).toMatch(/^Local edit · /);
+        expect(editor.getByText("Theirs").nextElementSibling?.textContent).toMatch(/^Remote edit · /);
+        expect(editor.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
+        expect(editor.getByRole("button", { name: "Keep mine" })).toBeTruthy();
+        expect(editor.getByRole("button", { name: "Keep theirs" })).toBeTruthy();
       } finally {
         stop?.();
         await f.close();

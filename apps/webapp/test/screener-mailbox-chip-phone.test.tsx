@@ -316,7 +316,7 @@ for (const engine of [chromium, webkit]) {
       if (engine === webkit) await touchBrowser?.close();
     });
 
-    for (const width of [390, 360]) {
+    for (const width of [390, 360, 412]) {
       for (const lang of ["en", "de"]) {
         it(`keeps the subject readable and both sender controls tappable at ${width} in ${lang}`, async () => {
           const page = await touchBrowser.newPage({
@@ -337,6 +337,37 @@ for (const engine of [chromium, webkit]) {
             const row = page.locator(".oh-row[data-listing]").filter({ hasText: "Visitor" });
             await row.waitFor();
             await page.evaluate(() => document.fonts.ready);
+            const contacts = [row.locator("button.oh-row-contact-name"), row.locator("button.oh-row-address")];
+            for (const button of contacts) {
+              const hits = await button.evaluate((el) => {
+                const rect = el.getBoundingClientRect();
+                return [0.3, 0.5, 0.7].map((part) => {
+                  const x = rect.x + rect.width * part;
+                  let count = 0;
+                  for (let i = 0; i < 44; i++) {
+                    if (el.contains(document.elementFromPoint(x, rect.y + rect.height / 2 - 21.5 + i))) count++;
+                  }
+                  return count;
+                });
+              });
+              expect.soft(hits, button.toString()).toEqual([44, 44, 44]);
+            }
+            for (const button of contacts) {
+              const box = (await button.boundingBox())!;
+              const center = box.y + box.height / 2;
+              for (const offset of [-21, 21]) {
+                // Record the tap before the sheet opens so the next tap can use the same row.
+                await button.evaluate((el) => {
+                  el.removeAttribute("data-tapped");
+                  document.addEventListener("click", (event) => {
+                    event.stopPropagation();
+                    if (el.contains(event.target as Node)) el.setAttribute("data-tapped", "");
+                  }, { once: true, capture: true });
+                });
+                await page.touchscreen.tap(box.x + box.width / 2, center + offset);
+                await expect.poll(() => button.getAttribute("data-tapped"), { timeout: 1500 }).toBe("");
+              }
+            }
             const subject = row.locator(".oh-row-subject");
             const preview = row.locator(".oh-row-preview");
             const size = await subject.evaluate((el) => el.clientWidth);
@@ -348,7 +379,9 @@ for (const engine of [chromium, webkit]) {
               el.textContent = "Hi";
             });
             expect.soft(await subject.evaluate((el) => el.clientWidth)).toBe(size);
-            await subject.click();
+            // Press where the subject is drawn. On a touch layout the row's open control takes the press.
+            const drawn = (await subject.boundingBox())!;
+            await page.mouse.click(drawn.x + Math.min(8, drawn.width / 2), drawn.y + drawn.height / 2);
             const scope = page.locator(".sc-sentence-tools .oh-slot");
             await scope.waitFor({ timeout: 5000 });
             const destination = page.locator("h2 .oh-slot");

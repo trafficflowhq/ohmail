@@ -24,7 +24,7 @@ import { settleFirstPaint } from "./_first-paint.js";
 import type { SuggestBatchControl } from "@ohmail/app-logic/screener/screener-suggest";
 import type { ScreenerState } from "@ohmail/app-logic/screener/screener-state";
 import { answerConsentWith, goTo, installShellEnv, LIVE_ACCOUNT, liveAccountResponse, mailbox, teardownShellEnv, tick } from "./fixtures/live-walk-shell";
-import { screenerReport, screenerRowIds, selectScreenerRow } from "./fixtures/live-screener";
+import { screenerReport, screenerRow, screenerRowIds, selectScreenerRow } from "./fixtures/live-screener";
 
 /**
  * BUYING SUGGESTIONS FOR THE SCREENER — the trigger, its price, and its bounds.
@@ -364,6 +364,11 @@ function storedSuggestions(rows: EngineMessage[], destinations: Folder[]) {
     nextCursor: null,
   });
 }
+
+// Load the shell after setting the API base, before the first timed interaction.
+await import("../app/(product)/mailbox/mail-parts.js");
+await import("../app/(product)/mailbox/CloudShell.js");
+await import("../app/shell/browser-mail.js");
 
 beforeEach(() => {
   calls = [];
@@ -1021,7 +1026,7 @@ describe("APPLY-ALL FINISHES THE QUEUE — spam included", () => {
       await act(async () => { mounted.applyAll(); });
       await tick(4 * 240 + 160);
       expect(text()).not.toContain("Applying ");
-      expect(screenerReport()).toContain("The Screener applied 4 decisions");
+      expect(screenerReport()).toContain("4 decisions applied (1 to Ohbox · 1 to News · 1 screened out · 1 to Spam)");
       await drain(4);
 
       // EVERY row was dispatched — the refusal is a failure of one write, not of the run.
@@ -1029,7 +1034,8 @@ describe("APPLY-ALL FINISHES THE QUEUE — spam included", () => {
       // The three the server took are gone from the queue; the one it refused is still there, and
       // still carries its suggestion, so the next press can try it again.
       expect(screenerRowIds(host!), "a refused row took the others with it").toEqual(["m03"]);
-      expect(within(host!).getByRole("button", { name: /junk@ex\.example/ }).parentElement!).toBeTruthy();
+      const refused = within(screenerRow(host!, "m03")!);
+      expect(refused.getByRole("button", { name: `${MIXED[3]!.from.address}: Subject m03` })).toBeTruthy();
       expect(mounted.suggestedCount()).toBe(1);
     } finally {
       vi.useRealTimers();
@@ -1851,7 +1857,7 @@ describe("APPLY-PROGRESS — a staged bulk publishes how far it has got", () => 
       // disagreeing about whether the work is over.
       await act(async () => { await vi.advanceTimersByTimeAsync(400); });
       expect(text()).not.toContain("Applying ");
-      expect(screenerReport()).toContain("The Screener applied 3 decisions");
+      expect(screenerReport()).toContain("3 decisions applied (3 to News)");
 
       // Drain the commit timers so nothing is left pending on the fake clock.
       await act(async () => { await vi.advanceTimersByTimeAsync(COMMIT_MS + 100); });

@@ -161,7 +161,7 @@ it("an acknowledged tag's Undo cannot write through the replacement engine", asy
   });
   tag();
   await act(async () => {});
-  expect(report().trim()).toBe("Studio");
+  expect(report().trim()).toBe("Tagged “Studio”");
   const oldUndo = screen.getByRole("button", { name: "Undo" });
   replace();
   fireEvent.click(oldUndo);
@@ -200,7 +200,7 @@ it("keeps z for a later Park press when the earlier Tag acknowledges first", asy
   expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
 
   await act(async () => finishTag(ack));
-  expect(report().trim()).toBe("Studio");
+  expect(report().trim()).toBe("Tagged “Studio”");
   await act(async () => fireEvent.keyDown(document.body, { key: "z" }));
   expect(writes()).toEqual([assignment, park]);
 

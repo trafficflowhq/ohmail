@@ -45,8 +45,6 @@ function moveToPlace(cx: MoveContext, m: EngineMessage, view: OhmailView, subjec
   /* NO EMPTY-PLAN SHORTCUT: a plan with nothing in it dispatches nothing and `screeningToast` answers "already ruled"
      off the rule's state alone, so the one path already speaks for the press that changes nothing. */
   const place = PLACE_LABEL[view] ?? view;
-  const said = screeningToast(planned.plan, null, planned.moves.length);
-  const sentence = t(`screening.${said}`, { sender: planned.who, place, count: planned.plan.moved });
   /* A DECIDE KEEPS ITS OWN PATH (`fileThroughRouting`'s note): its sentence is the one the server earned, awaited. */
   if (decidesAtGate(planned.plan)) {
     void dispatchScreeningChange(planned.plan, planned.moves, (mu) =>
@@ -57,7 +55,13 @@ function moveToPlace(cx: MoveContext, m: EngineMessage, view: OhmailView, subjec
     });
     return;
   }
-  fileThroughRouting(cx, { plans: [planned], view, sentence, undone: t("screening.toastRoutingUndone") });
+  fileThroughRouting(cx, {
+    plans: [planned],
+    view,
+    confirmed: (count) =>
+      t(`screening.${screeningToast(planned.plan, null, count)}`, { sender: planned.who, place, count }),
+    undone: t("screening.toastRoutingUndone"),
+  });
 }
 
 /** Resurface on a message; on a pile row, or in the Ohbox on its row, every message of the row, as one press. */

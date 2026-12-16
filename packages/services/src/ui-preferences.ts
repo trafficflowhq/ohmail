@@ -46,8 +46,8 @@ async function commitPreference(ctx: ServiceContext, operation: unknown, claim: 
   return withAccountTx(ctx, async (tx) => {
     const now = ctx.now();
     await lockSettingsStamp(tx, ctx.accountId, now);
-    const db = bridgeTx(tx);
-    const row = await readAccountSettings(db, ctx.accountId);
+    const accountDb = bridgeTx(tx);
+    const row = await readAccountSettings(accountDb, ctx.accountId);
     const stored = row?.uiPreferences;
     if (
       stored &&
@@ -93,7 +93,7 @@ async function commitPreference(ctx: ServiceContext, operation: unknown, claim: 
     let next = preferenceValue(current, operation);
     const boxes = preferenceMailboxes(operation);
     if (boxes.length) {
-      const found = await db
+      const found = await accountDb
         .select({ id: mailboxes.id, erasedAt: mailboxes.erasedAt })
         .from(mailboxes)
         .where(and(eq(mailboxes.accountId, ctx.accountId), inArray(mailboxes.id, boxes)));
@@ -120,7 +120,7 @@ async function commitPreference(ctx: ServiceContext, operation: unknown, claim: 
       new TextEncoder().encode(JSON.stringify(document)).length > PREFERENCE_BYTES
     )
       throw new ServiceError("validation_failed", 413, "Preference storage limit reached");
-    await db
+    await accountDb
       .update(accountSettings)
       .set({ uiPreferences: document, updatedAt: now })
       .where(eq(accountSettings.accountId, ctx.accountId));

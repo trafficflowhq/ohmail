@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { within } from "@testing-library/react";
 import type { EngineMessage, Folder, RuleEntity as RuleDTO } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   MemoryMirrorStore, OhmailEngine,
   type SyncChange,
@@ -76,10 +76,10 @@ interface Rig {
 /**
  * @param routedTo  where the sender's rule sends their mail
  * @param physical  where the message actually sits on the server
- * @param refuse    a server that declines every write — the arm that proves the sentence follows
+ * @param refuse    a server that declines the rule write — the arm that proves the sentence follows
  *                  the answer rather than the press
  */
-async function rig(routedTo: string, physical: Folder, refuse = false): Promise<Rig> {
+async function rig(routedTo: string, physical: Folder, refuse?: "both" | "rule"): Promise<Rig> {
   const store = new MemoryMirrorStore();
   await store.load();
   const ruleRow = rule(NEWS, routedTo);
@@ -102,7 +102,9 @@ async function rig(routedTo: string, physical: Folder, refuse = false): Promise<
       /** The server: it records the verb and echoes the row it changed. */
       mutate: async (m: { kind: string; [k: string]: unknown }) => {
         wire.push(m);
-        if (refuse) throw Object.assign(new Error("refused"), { status: 403, code: "forbidden" });
+        if (refuse === "both" || (refuse === "rule" && m.kind === "rule_update")) {
+          throw Object.assign(new Error("refused"), { status: 403, code: "forbidden" });
+        }
         if (m.kind === "rule_update") {
           return { changes: [{ type: "rule", op: "update", id: String(m.ruleId), seq: ++seq, updatedAt: ISO,
             entity: { ...ruleRow, destination: String(m.destination), updatedAt: ISO } }], seq: null };
@@ -162,6 +164,9 @@ async function pressMoveToOhbox(c: HTMLElement): Promise<string[]> {
 }
 
 describe("Move → Ohbox, from a pile the router owns", () => {
+  // Load the view tree before starting the fake clock for a press.
+  beforeAll(async () => { await import("./_mail-shell.js"); }, 120_000);
+
   beforeEach(() => {
     installShellEnv();
     // The desktop's answer to `apiConfigured()`, reproduced through the real module.
@@ -193,10 +198,10 @@ describe("Move → Ohbox, from a pile the router owns", () => {
     await tick(0);
     expect(ids(c), "the newsletter never arrived in the Ohbox").toContain("nl1");
 
-    // ONE sentence, and it states both halves: this mail, and the mail still to come.
+    // The report covers the move. The rule is still held for Undo.
     const said = toasts().join(" ");
-    expect(said).toContain("Ohbox");
-    expect(said, "the sentence says nothing about future mail").toMatch(/future mail/i);
+    expect(said).toContain("1 message is now in Ohbox. Future mail goes there too");
+    expect(said).toContain("Undo");
 
     /* THE FIX, once the window closes: the routing is what decides the place, so the routing is
        what the press writes. Before it this array was EMPTY for ever — the folder move was
@@ -216,8 +221,8 @@ describe("Move → Ohbox, from a pile the router owns", () => {
     expect(ids(c)).toContain("nl1");
   });
 
-  it("says what the server answered, never what the press hoped", async () => {
-    const { engine, wire } = await rig(READS, READS, true);
+  it.each(["both", "rule"] as const)("says what the server answered, never what the press hoped", async (refuse) => {
+    const { engine, wire } = await rig(READS, READS, refuse);
     const c = await open(engine, "reads");
     await pressMoveToOhbox(c);
     /* THE REFUSAL IS THE WINDOW'S TO REPORT: the press said what it did, and only the server's
@@ -228,7 +233,10 @@ describe("Move → Ohbox, from a pile the router owns", () => {
     const said = toasts().join(" ");
     // The shipped defect's sentence, over a write the server refused.
     expect(said, "a refused press still claims the message moved").not.toContain("Moved to Ohbox.");
-    expect(said, "a refused press does not say the rule failed").toMatch(/couldn't be made|unchanged/i);
+    const moved = refuse === "rule";
+    expect(engine.read().get<EngineMessage>("message", "nl1")?.folder).toBe(moved ? INBOX : READS);
+    expect(said).toContain(`${moved ? 1 : 0} in Ohbox. The rule for Weekly Dispatch couldn't be made. Try again`);
+    expect(engine.read().get<RuleDTO>("rule", rule(NEWS, READS).id)?.destination).toBe(READS);
   });
 
   it("moves the mail too when it really is filed elsewhere, and counts what moved", async () => {
@@ -259,7 +267,7 @@ describe("Move → Ohbox, from a pile the router owns", () => {
     await tick(0);
     expect(ids(c), "the newsletter never arrived in the Ohbox").toContain("nl1");
 
-    expect(said, "the sentence does not count the message it moved").toMatch(/1 message/);
-    expect(said).toMatch(/future mail/i);
+    expect(said).toContain("1 message is now in Ohbox. Future mail goes there too");
+    expect(engine.read().get<RuleDTO>("rule", rule(NEWS, READS).id)?.destination).toBe(INBOX);
   });
 });

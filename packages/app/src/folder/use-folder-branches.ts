@@ -3,7 +3,7 @@ import { folderParentOf } from "@ohmail/app-logic/lists/folders";
 import { foldersOpenedKey, usePersistedIdSet } from "@ohmail/app-logic/storage/persisted-ui";
 import type { StorageScope } from "@ohmail/app-logic/storage/scope";
 import { localStorageDoor } from "@ohmail/app-logic/storage/durable";
-import { useAccountDisplay } from "../mail/account-display.js";
+import { useAccountDisplay } from "../mail-state/account-display.js";
 
 export const ALL_FOLDERS_KEY = "all";
 const storage = localStorageDoor("ui.idset");

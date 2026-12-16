@@ -1,5 +1,5 @@
 /**
- * The CONTROL for `cli-exit-drain.test.ts`: the defect, on purpose, in four lines.
+ * The CONTROL for `cli-exit-drain.test.ts`: the defect, on purpose.
  *
  * The two behavioural cases in that file assert that a CLI's last line SURVIVES a pipe. An
  * assertion like that is only evidence if the harness could have seen it fail — and this file's
@@ -39,5 +39,11 @@ const PROBE_SENTINEL = "___PROBE_RAN";
 const PROBE_EXIT = 3;
 
 console.error(PROBE_SENTINEL);
-console.error(process.env.TF_PROD_DB_HOST ?? "");
-process.exit(PROBE_EXIT);
+// A busy Linux host may give this pipe just two pages. Drain the prefix the
+// control checks, then leave the much larger remainder pending at exit.
+const line = process.env.TF_PROD_DB_HOST ?? "";
+const prefix = 40_000;
+process.stderr.write(line.slice(0, prefix), () => {
+  console.error(line.slice(prefix));
+  process.exit(PROBE_EXIT);
+});

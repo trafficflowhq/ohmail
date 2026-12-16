@@ -88,11 +88,10 @@ export function Sentence({
       : words.dest === null
         ? t("place.nowhere")
         : t(PILE_KEY[words.dest]);
-  const checked = sender.checked;
   const brand = lookalikeBrand(sender);
   const identity = brand
     ? { icon: "warn" as const, label: t("senderCheck.chip", { brand }) }
-    : checked?.reason === "unverified"
+    : sender.checked?.reason === "unverified"
       ? { icon: "ask" as const, label: t("place.notConfirmed") }
       : null;
   const detection =
@@ -105,6 +104,7 @@ export function Sentence({
   const lead = pending
     ? t("pendingSender", { who })
     : t.rich("place.goes", {
+        count: sender.conversation?.members.length ?? 1,
         who,
         place,
         slot: (chunks: unknown) =>

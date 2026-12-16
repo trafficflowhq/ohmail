@@ -15,11 +15,7 @@ export function Rows({
   group?: boolean;
 }) {
   return (
-    <div
-      className="oh-rows"
-      role={group ? undefined : "list"}
-      aria-label={group ? undefined : (label ?? listLabel)}
-    >
+    <div className="oh-rows" role={group ? "group" : "list"} aria-label={label ?? listLabel}>
       {children}
     </div>
   );

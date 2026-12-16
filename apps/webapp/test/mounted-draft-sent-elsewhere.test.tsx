@@ -113,6 +113,23 @@ it("keeps the typing position when the draft is deleted just as a new line start
   expect(saves()[0]).toMatchObject({ draftId: null, body: continued });
 }, 30_000);
 
+it("does not adopt a local invitation answer as an editable reply during sync", async () => {
+  const original = message("invitation");
+  shell = await mountShell("#/ohbox/m/invitation", [original]);
+  const answer = { ...letter({ inReplyToMessageId: original.id }), invitationReply: true };
+  for (const status of ["draft", "sent"] as const) {
+    shell.remote.push({
+      type: "draft", op: status === "draft" ? "create" : "update", id: D, seq: 0, updatedAt: NOW.toISOString(),
+      entity: { ...answer, status },
+    } as SyncChange);
+    await act(async () => { await shell.engine.syncOnce(); });
+    await waitFor(() => shell.engine.read().get<EngineDraft>("draft", D)?.status === status, "answer synced");
+    await pause(300);
+    expect(replyText(shell.el)).toBeNull();
+    expect(text().includes(messages.reply.sentElsewhere)).toBe(false);
+  }
+}, 30000);
+
 describe("a draft sent from another device while it is open here", () => {
   it("says so at once, and stops promising to save", async () => {
     await openThenSentElsewhere();

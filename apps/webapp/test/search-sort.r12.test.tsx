@@ -24,7 +24,7 @@ import type { SearchHit } from "@ohmail/client-engine";
 /**
  * THE ORDER CONTROL, AND THE HALF OF IT THAT IS NOT THE PARAMETER.
  *
- * Passing `sort` to `GET /search` is the easy half and the service tests already own it. What
+ * Passing `sort` to `POST /search` is the easy half and the service tests already own it. What
  * this file watches is the thing a server-side test cannot see: this view renders TWO arms
  * merged — the device's own index first, the archive's extras appended — so a build that
  * forwarded the parameter faithfully and left the merge alone would put twelve
@@ -139,9 +139,12 @@ type Sort = typeof SERVER_SEARCH_SORTS[number];
 const control = () => within(host).queryByRole("button", { name: /^Sorted by / });
 const sortMenu = () => within(host).getByRole("menu", { name: messages.search.sortLabel });
 const resultRows = () => within(host).queryAllByRole("listitem");
-const hits = () => resultRows().map((row) =>
-  within(row).getByRole("button", { name: /Heron / }).textContent?.match(/Heron (?:one|two|three)/)?.[0],
-);
+const hits = () => resultRows().map((row) => {
+  const subject = row.querySelector(".oh-row-subject")!.textContent!;
+  expect(subject).toMatch(/^Heron (one|two|three)$/);
+  expect(within(row).getByRole("button", { name: new RegExp(subject) })).toBeTruthy();
+  return subject;
+});
 const orderLabel = (value: Sort) => messages.search[`sort_${value}`];
 const announcedOrder = (value: Sort) => messages.search.sortedBy.replace("{order}", orderLabel(value));
 

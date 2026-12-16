@@ -26,7 +26,7 @@ import {
 import { editorHelp } from "../../write/format-help.js";
 import { useEnabledBinding, useKeyBindings, useKeyPress, type KeyBinding } from "@ohmail/app-logic/keys";
 import { listWalkHelp } from "@ohmail/app-logic/place-list";
-import { useAccountDisplay } from "../account-display.js";
+import { useAccountDisplay } from "../../mail-state/account-display.js";
 import { useOptionalTheme } from "@ohmail/ui/theme";
 import { useFrame, usePaletteOffers, useSignal } from "../../frame/index.js";
 import { canCycleMailLayout } from "../../frame/layout-plan.js";

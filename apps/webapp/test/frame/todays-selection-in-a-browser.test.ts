@@ -449,7 +449,8 @@ describe("phone notification choices and letter reading", () => {
       if (phone) {
         await page.getByRole("button", { name: /Lena Kaufmann/ }).locator("xpath=parent::*[@data-listing]").getByText("Kleine Ergänzung").tap();
       } else {
-        await page.getByRole("button", { name: /Lena Kaufmann/ }).locator("xpath=parent::*[@data-listing]").getByText("Kleine Ergänzung").click();
+        // The subject line offers the destinations under a pointer. Open the letter from its sender line.
+        await page.getByRole("button", { name: /Lena Kaufmann/ }).locator("xpath=parent::*[@data-listing]").click({ position: { x: 80, y: 5 } });
       }
       const letters = page.getByRole("feed", { name: "Lena Kaufmann" });
       await letters.getByRole("heading", { name: "Kleine Ergänzung" }).waitFor();
@@ -488,7 +489,9 @@ describe("phone notification choices and letter reading", () => {
   it.each([true, false])("fits the sender name and a single address line in a phone reader (touch: %s)", async (touch) => {
     const page = await demo("#/ohbox", true, { face: "paper", colorScheme: "light" }, touch);
     try {
-      await page.getByRole("button", { name: /Giulia Ferrari.*Glaze order/ }).locator("xpath=parent::*[@data-listing]").getByText(/Glaze order/).click();
+      // Press where the subject is drawn. On a touch layout the row's open control takes the press.
+      const drawn = (await page.getByRole("button", { name: /Giulia Ferrari.*Glaze order/ }).locator("xpath=parent::*[@data-listing]").getByText(/Glaze order/).boundingBox())!;
+      await page.mouse.click(drawn.x + Math.min(8, drawn.width / 2), drawn.y + drawn.height / 2);
       const name = page.getByRole("button", { name: /^Giulia Ferrari / }).getByText("Giulia Ferrari", { exact: true });
       await name.waitFor();
       const geometry = await name.evaluate((element) => {

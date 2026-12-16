@@ -6,7 +6,7 @@
 import { useRef, useState } from "react";
 import type { OhboxListModel } from "@ohmail/app-logic/ohbox";
 import { sharedNotOrganizedWhy } from "@ohmail/app-logic/mail-state/mail-state";
-import { useAccountDisplay } from "../mail/account-display.js";
+import { useAccountDisplay } from "../mail-state/account-display.js";
 import { organizingNoticeKey, usePersistedIdSet } from "@ohmail/app-logic/storage/persisted-ui";
 import { Button, guardRepeatPress, Menu, MenuItem } from "@ohmail/ui/base";
 import { PhoneActivity } from "../frame/SyncActivity.js";

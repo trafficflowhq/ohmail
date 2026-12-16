@@ -101,8 +101,8 @@ describe("the Send-later strings are the webapp catalogue's, word for word", () 
     expect(Copy.sendLaterPast).toBe(en.compose.sendLaterPast);
     expect(Copy.sendLaterZone("Europe/Zurich")).toBe(en.compose.sendLaterZone!.replace("{zone}", "Europe/Zurich"));
     expect(Copy.sendLaterUnavailable).toBe(en.compose.sendLaterUnavailable);
-    expect(Copy.scheduledFor("Fri 18:00")).toBe("It’s scheduled for Fri 18:00.");
-    expect(DE.scheduledFor("Fr. 18:00")).toBe("Der Versand ist für Fr. 18:00 geplant.");
+    expect(Copy.scheduledFor("Fri 18:00")).toBe("Scheduled for Fri 18:00.");
+    expect(DE.scheduledFor("Fr. 18:00")).toBe("Versand für Fr. 18:00 geplant.");
     expect(Copy.scheduledFor("Fri 18:00")).toBe(en.compose.toastScheduled!.replace("{when}", "Fri 18:00"));
   });
 

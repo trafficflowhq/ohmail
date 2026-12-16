@@ -133,6 +133,20 @@ it.each([
   },
 );
 
+it.each(["en", "de"] as const)("explains a rejected change of hours on the %s event card", (locale) => {
+  const world = eventWorld(meeting());
+  const events = world.port.events();
+  world.port.events = () =>
+    events.map((event) => ({ ...event, refusal: "field_unwritable", refusedWriteId: "hours" }));
+  const words = locale === "de" ? eventDe : eventEn;
+  mountFrame("#/cal/week/2026-11-16/e/firing", world, NONE, {
+    locale,
+    words: { ...(locale === "de" ? invitationsDe : invitationsEn), ...words },
+  });
+  const card = within(screen.getByRole("dialog", { name: "Kiln check" }));
+  expect(card.getByText(words.event.fault.notKept.replace(/\.$/, ""), { exact: false })).toBeTruthy();
+});
+
 it.each(["version_stale", "expired", "read_only"] as const)(
   "uses the read layout for a %s write",
   async (refusal) => {

@@ -375,7 +375,7 @@ export function CloudShell({ demo, drawMail, edgeOwner, settingsAccount, wakeSes
   }
 
   // The server's opening frame offers Reload if the scripts never run. Hydration starts the verdict check.
-  if (firstPaint === "hydrating") return <MailboxOpening serverFrame immediate={showOpening} />;
+  if (firstPaint === "hydrating") return <MailboxOpening serverFrame immediate />;
   if (firstPaint === "asking") return <MailboxOpening immediate={showOpening} />;
 
   /* THE DEMO, booted by `?demo=1`: the invented world's host, never the hosted wires (`demo/host.ts`). */

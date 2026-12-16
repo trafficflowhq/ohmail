@@ -19,6 +19,7 @@
     --oh-messagehead-pull: calc(var(--s2) * -1);
     --oh-messagehead-reach-stamp: -12px -4px;
     --oh-messagehead-layer: 1;
+    --oh-messagehead-stamp-layer: 2;
 
     display: grid;
     grid-template-columns: var(--av) minmax(0, 1fr) auto;
@@ -416,9 +417,12 @@
   }
 
   /* A folded name clips its ellipsis, so keep its touch area inside the clip and clear of the next name. */
+  :root[data-touch="1"] .oh-messagehead-to[data-folded] {
+    --oh-messagehead-below: 22px;
+  }
+
   :root[data-touch="1"] .oh-messagehead-to[data-folded] .oh-control.oh-messagehead-person {
     /* All of the reach lies below the name: the header's tools sit right above it on a phone. */
-    --oh-messagehead-below: 22px;
     --oh-messagehead-pull-below: calc(-1 * var(--oh-messagehead-below));
 
     padding-block: 0 var(--oh-messagehead-below);
@@ -831,10 +835,13 @@
     [data-stream-window]:not([data-receipts])
     .oh-messagehead:is([data-noted], :has(.oh-messagehead-person[data-own], > .oh-messagehead-delivery)) {
     > .oh-messagehead-to {
-      padding-block-end: var(--oh-messagehead-below);
+      --oh-messagehead-recipient-space: calc(var(--oh-messagehead-below) + var(--s1));
+
+      padding-block-end: var(--oh-messagehead-recipient-space);
     }
 
     .oh-messagehead-stamp {
+      z-index: var(--oh-messagehead-stamp-layer);
       min-height: var(--oh-messagehead-touch);
       --oh-messagehead-reach-stamp: 0 -4px;
     }

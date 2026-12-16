@@ -105,7 +105,7 @@ export function fitDarkPaint(doc: Document, scrollAncestors: (frame: Element) =>
     releaseDarkPaint(doc);
     return;
   }
-  const width = view.innerWidth;
+  const width = root.clientWidth;
   if (restore.get(doc)?.width === width) return;
   releaseDarkPaint(doc);
   const inverted = palette(doc);

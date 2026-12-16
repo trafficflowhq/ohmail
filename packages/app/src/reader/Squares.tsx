@@ -8,7 +8,7 @@
 import type { EngineMessage } from "@ohmail/wire";
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ReadSquares, type SquaresRun } from "@ohmail/ui/mail";
-import { squaresWindow } from "@ohmail/ui/squares-window";
+import { squaresWindow, SQUARES_TAPER } from "@ohmail/ui/squares-window";
 import { squareKindsOf, squareStamp, type ThreadWalk } from "@ohmail/app-logic/reader";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 
@@ -16,6 +16,7 @@ interface Fit {
   readonly room: number;
   readonly pitch: number;
   readonly count: number;
+  readonly fixedSlots?: boolean;
 }
 
 /** The room the squares have, read off the tokens and the column; null where nothing is laid out. */
@@ -42,11 +43,19 @@ function useFit(
          handed that room, so the run fitted to it stands inside it. */
       const pitchY = px("--sq-y") + px("--sq-y-gap");
       const countY = px("--sq-more-y");
-      const headPitch = px("--sq-head-size") + px("--sq-head-gap");
+      const target = px("--oh-square-target");
+      const headPitch = target || px("--sq-head-size") + px("--sq-head-gap");
       const headCount = px("--sq-head-more");
       const tall = box.clientHeight;
       const desktop = box.ownerDocument.documentElement.dataset.device === "desktop";
-      const next =
+      const available =
+        (top?.clientWidth ?? 0) -
+        (back?.clientWidth ?? 0) -
+        2 * px("--sq-head-pad") -
+        px("--s3") -
+        4 * px("--s2");
+      const titled = top?.hasAttribute("data-titled") && top.querySelector(".oh-sheet-title")?.clientWidth;
+      const next: Fit =
         capsule && line
           ? fitInHeading(win.getComputedStyle(capsule), line.clientWidth)
           : axis === "column"
@@ -59,19 +68,9 @@ function useFit(
                 count: countY,
               }
             : {
-                /* Beside a title the squares keep four slots and a count, so the subject has the row. */
-                room: top?.clientWidth
-                  ? top.hasAttribute("data-titled") && top.querySelector(".oh-sheet-title")?.clientWidth
-                    ? 4 * headPitch + headCount
-                    : Math.max(
-                        3 * headPitch + headCount,
-                        top.clientWidth -
-                          (back?.clientWidth ?? 0) -
-                          2 * px("--sq-head-pad") -
-                          px("--s3") -
-                          3 * px("--s2"),
-                      )
-                  : 0,
+                // Keep a neighbour on either side of the current letter, plus both counts.
+                room: titled ? Math.min(available, 3 * headPitch + 2 * headCount) : available,
+                fixedSlots: Boolean(target),
                 pitch: headPitch,
                 count: headCount,
               };
@@ -105,6 +104,28 @@ function fitInHeading(styles: CSSStyleDeclaration, width: number): Fit {
     pitch: px("--sq-head-size") + px("--sq-head-gap"),
     count: px("--sq-head-more"),
   };
+}
+
+// Each visible mark takes a whole tap target, even when the face tapers toward a count.
+function phoneWindow(n: number, at: number, { room, pitch, count }: Fit) {
+  const slots = (ends: number) => Math.max(1, Math.floor((room - ends * count) / pitch));
+  const middle = slots(2);
+  const edge = slots(1);
+  let from = Math.max(0, at - Math.floor(middle / 2));
+  let to = from + middle;
+  if (from === 0) to = edge;
+  else if (to >= n) {
+    from = n - edge;
+    to = n;
+  }
+  const scale = Array<number>(n).fill(0);
+  scale.fill(1, from, to);
+  const depth = Math.min(SQUARES_TAPER.length, Math.floor((to - from - 1) / 2));
+  for (let i = 0; i < depth; i++) {
+    if (from > 0) scale[from + i] = SQUARES_TAPER[i]!;
+    if (to < n) scale[to - i - 1] = SQUARES_TAPER[i]!;
+  }
+  return { from, to, scale };
 }
 
 // A single letter opens at full width. Keep new replies in the heading during
@@ -186,7 +207,9 @@ export function Squares({
   }, [messages, kinds, locale, zone, tm]);
   const run: SquaresRun | undefined = useMemo(() => {
     if (!fit || n * fit.pitch <= fit.room) return undefined;
-    const w = squaresWindow({ n, current, focus, room: fit.room, pitch: fit.pitch, count: fit.count });
+    const w = fit.fixedSlots
+      ? phoneWindow(n, focus ?? current, fit)
+      : squaresWindow({ n, current, focus, room: fit.room, pitch: fit.pitch, count: fit.count });
     return {
       from: w.from,
       to: w.to,

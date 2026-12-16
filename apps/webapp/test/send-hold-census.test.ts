@@ -232,7 +232,9 @@ describe("the send hold is answered in one place, and every write site asks", ()
     const shell = SHELL("../../../../packages/app-logic/src/writing/shell-compose.ts");
     expect(shell).toMatch(/const sentElsewhere =\s*hold !== null && hold.kind === "parked" && hold.by === "status" && hold.status === "sent";/);
     expect(shell).toMatch(/if \(\s*row\?\.status === "draft" &&\s*\(!shared\.revision \|\| shared\.revision === row\.contentRevision\)/);
-    expect(shell).toMatch(/drafts\.find\(\s*\(d\) =>\s*d\.inReplyToMessageId === messageId &&\s*d\.status !== "draft"/);
+    // Both recovery paths share one parent check; the first asks for a row that is no longer a plain draft.
+    expect(shell).toMatch(/const findReply = \(held: \(draft: EngineDraft\) => boolean\) =>\s*drafts\.find\(\(d\) => d\.inReplyToMessageId === messageId && held\(d\)\)/);
+    expect(shell).toMatch(/findReply\(\s*\(d\) =>\s*d\.status !== "draft"/);
     expect(SHELL("../../../../packages/app-logic/src/writing/send-lock.ts"), "the predicate stopped being defined in one place")
       .toMatch(/export function holdOf\(/);
   });

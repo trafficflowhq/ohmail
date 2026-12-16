@@ -8,6 +8,7 @@ import { composeLandingMessage, landingFor } from "@ohmail/app-logic/writing/wri
 import { useFrame } from "../../frame/index.js";
 import { useWindowHost } from "../../frame/windows.js";
 import type { Writing } from "../../write/ports.js";
+import { PENDING_LETTER } from "../../write/send/pending-letter.js";
 import { outgoingBody } from "../../write/send/Outgoing.js";
 
 interface Letter {
@@ -107,7 +108,7 @@ export function useSentLetter(
         requested.current = null;
         if (inThread && !detached && !at && !writing.compose.forwardOf) {
           requested.current = {
-            id: route.open && route.open === landing?.id ? route.open : crypto.randomUUID(),
+            id: route.open && route.open === landing?.id ? route.open : PENDING_LETTER + crypto.randomUUID(),
             previous: out?.at,
             press: engine.localComposeReceipt().press + 1,
           };

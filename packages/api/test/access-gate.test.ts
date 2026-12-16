@@ -58,7 +58,7 @@ function stubPort(over: Partial<EntitlementsPort> & { access?: EntitlementsPort[
   }));
   return {
     access,
-    accessOrFault: over.accessOrFault ?? access,
+    accessOrFault: over.accessOrFault ?? ((accountId) => access(accountId)),
     spend: over.spend ?? (async (_a, _b, key) => ({ verdict: "ok", charged: true, attempt: key })),
     release: over.release ?? (async () => "settled" as const),
     manageLink: over.manageLink ?? (async () => null),
@@ -538,6 +538,7 @@ describe("GET /account/access tells what the mail needs and what the plan keeps"
     const body = await (await H(req("GET", "/account/access", { bearer: s.token }), deps)).json();
     expect(asked).toEqual({
       fresh: true,
+      aiUsage: false,
       storageNeed: { expectedBytes: 12.5 * GB, expectedLetters: 500_000, importing: true },
       onFault: expect.any(Function),
     });

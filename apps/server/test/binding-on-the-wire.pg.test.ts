@@ -832,6 +832,24 @@ describe.skipIf(!PG_UP)("the binding at every door of the API, on the wire (the 
           const r = await through(arm(), arm().forA, "GET", "/internal/alerts/run", { bearer: CLOCK_WORD });
           expect(r.status, r.text).toBe(200);
           expect(r.flights.filter((f) => f.account !== null)).toEqual([]);
+
+          // Only a stale candidate requires mailbox evidence. Read it under that account alone.
+          const a = A();
+          const [prior] = await seed.select({ id: sessions.id, synced: sessions.lastSyncedAt, seen: sessions.lastSeenAt })
+            .from(sessions).where(eq(sessions.accessTokenHash, a.digest));
+          await seed.update(sessions).set({ lastSyncedAt: new Date(Date.now() - 7 * 86400000), lastSeenAt: new Date() })
+            .where(eq(sessions.id, prior!.id));
+          try {
+            const stale = await through(arm(), arm().forA, "GET", "/internal/alerts/run", { bearer: CLOCK_WORD });
+            expect(stale.status, stale.text).toBe(200);
+            const evidence = stale.flights.filter((f) => f.account !== null);
+            expect(evidence.map((f) => f.account)).toEqual([a.accountId]);
+            expect(evidence[0]!.keyed).toBe(false);
+            expect(evidence[0]!.statements.filter((q) => q.includes('from "mailboxes"'))).toHaveLength(1);
+          } finally {
+            await seed.update(sessions).set({ lastSyncedAt: prior!.synced, lastSeenAt: prior!.seen })
+              .where(eq(sessions.id, prior!.id));
+          }
         }
         walked.add(title);
       }, 120_000);

@@ -460,7 +460,10 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
         scope={scope}
         onEpoch={(e) => host.begin(e.nativeEvent.epoch)}
         onMessage={(e) => host.receive(e.nativeEvent)}
-        onLinkAsk={({ nativeEvent: { url, token } }) => {
+        onLinkAsk={(event) => {
+          // The confirmation can outlive the native event. Keep only its two values.
+          const url = event.nativeEvent.url;
+          const token = event.nativeEvent.token;
           Alert.alert(Copy.mailOpenLinkTitle, url, [
             { text: Copy.mailOpenLinkCancel, style: "cancel" },
             { text: Copy.mailOpenLinkOpen, onPress: () => host.send({ type: "linkAsk", token, url }) },

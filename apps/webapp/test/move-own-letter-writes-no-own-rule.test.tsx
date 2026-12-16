@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
+import { UNDO_MS } from "@ohmail/app-logic/screener/screener-state";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  ISO, act, answerSyncWith, installShellEnv, mailbox, mountShell, teardownShellEnv, tick,
+  ISO, act, answerSyncWith, installShellEnv, liveAccountResponse, mailbox, mountShell, teardownShellEnv, tick,
 } from "./fixtures/live-walk-shell.js";
 import { barVerb, letterShown, lettersShown, menuItem, reportPress, reportSays } from "./ohbox/_finders.js";
 
@@ -79,7 +80,7 @@ const toasts = (): string[] => [reportSays()].filter(Boolean);
 function expectNewsMove(said: string): void {
   const undo = reportPress();
   expect(undo?.textContent).toContain("Undo");
-  expect(said).toBe("1 message is now in News" + undo!.textContent);
+  expect(said).toBe("1 message is now in News. Future mail goes there too" + undo!.textContent);
 }
 
 /** Every write the shell sent, as `METHOD path body`. */
@@ -139,6 +140,136 @@ const named = (w: string[], needle: string): string[] => w.filter((x) => x.inclu
 
 /* A Move that writes its sender's rule marks its moves `pressRule` (no override of the route it
    rewrites); a Move that writes no rule sends the plain body. */
+describe("Move waits for the filing reply", () => {
+  for (const status of [200, 403]) {
+    it(`waits for the sender shortcut filing reply of ${status}`, async () => {
+      const host = await MOUNT();
+      await settle();
+      const reply = Promise.withResolvers<Response>();
+      const serve = globalThis.fetch;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+        String(input).endsWith("/messages/fr/move") ? reply.promise : serve(input, init),
+      ) as typeof fetch;
+      const route = row(host, "fr").parentElement!.querySelector<HTMLElement>('[aria-label^="Move sender to News"]');
+      expect(route).toBeTruthy();
+      await click(route!);
+      expect(named(writes(), "/messages/fr/move")).toHaveLength(1);
+      expect(host.querySelector('.oh-row[data-id="fr"]')).toBeNull();
+      expect.soft(reportSays().includes("News")).toBe(false);
+      expect.soft(reportSays()).not.toContain("Your mail is being moved");
+      await tick(150);
+      expect.soft(reportSays().includes("Your mail is being moved")).toBe(true);
+      expect(reportPress()?.textContent).toContain("Undo");
+      reply.resolve(liveAccountResponse(Response.json(status === 200 ? {} : {
+        error: { code: "forbidden", message: "Filing refused" },
+      }, { status })));
+      await settle();
+      if (status === 403) {
+        expect.soft(reportSays().includes("The server refused the move")).toBe(true);
+        expect.soft(document.body.textContent?.includes("Review changes")).toBe(false);
+        expect.soft(host.querySelector('.oh-row[data-id="fr"]') !== null).toBe(true);
+      } else {
+        expect(reportSays().includes("· News")).toBe(true);
+      }
+      expect(reportPress()?.textContent).toContain("Undo");
+      await click(reportPress()!);
+      await windowCloses();
+      expect(named(writes(), "/messages/fr/move")).toHaveLength(status === 403 ? 1 : 2);
+      expect(named(writes(), "/rules/")).toEqual([]);
+    });
+  }
+
+  it("does not restart Undo when a move is accepted after the routing window", async () => {
+    const host = await MOUNT();
+    await settle();
+    const reply = Promise.withResolvers<Response>();
+    const serve = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).endsWith("/messages/fr/move") ? reply.promise : serve(input, init),
+    ) as typeof fetch;
+    await moveTo(host, "fr", "News");
+    expect(named(writes(), "/move")).toHaveLength(1);
+    expect.soft(reportSays()).not.toContain("Your mail is being moved");
+    await tick(150);
+    expect.soft(reportSays()).toContain("Your mail is being moved");
+    await tick(UNDO_MS + 500);
+    expect(reportPress()).toBeNull();
+    reply.resolve(liveAccountResponse(Response.json({})));
+    await settle();
+    expect(named(writes(), "/rules/rule_friend")).toHaveLength(1);
+    expect(reportSays()).toContain("1 message is now in News");
+    expect(reportPress()).toBeNull();
+  });
+
+  for (const status of [200, 403, 503]) {
+    it(`reports the result of a held move answered with ${status}`, async () => {
+      const { createEngine } = await import("../app/shell/engine-config.js");
+      const engine = createEngine(false, { NEXT_PUBLIC_API_BASE: "/api" });
+      const host = await mountShell([mailbox({ id: "mb_1", address: ME, lastSyncAt: ISO } as never)], { engine });
+      await settle();
+      const reply = Promise.withResolvers<Response>();
+      const serve = globalThis.fetch;
+      let attempts = 0;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith("/messages/fr/move") && ++attempts === 1) return reply.promise;
+        return serve(input, init);
+      }) as typeof fetch;
+      await moveTo(host, "fr", "News");
+      expect(attempts).toBe(1);
+      expect.soft(reportSays()).not.toContain("is now in News");
+      expect.soft(reportSays()).not.toContain("Your mail is being moved");
+      await tick(150);
+      expect.soft(reportSays()).toContain("Your mail is being moved");
+      expect(reportPress()?.textContent).toContain("Undo");
+      let repeated = false;
+      const observe = new MutationObserver(() => {
+        if (document.body.textContent?.includes("Review changes")) repeated = true;
+      });
+      observe.observe(document.body, { childList: true, subtree: true });
+      reply.resolve(liveAccountResponse(Response.json(status === 200 ? {} : {
+        error: { code: status === 403 ? "forbidden" : "unavailable", message: "Filing refused" },
+      }, { status })));
+      await settle();
+      observe.disconnect();
+      if (status === 200) {
+        expectNewsMove(reportSays());
+      } else if (status === 403) {
+        expect(repeated).toBe(false);
+        expect(document.body.textContent?.includes("Review changes")).toBe(false);
+        expect(engine.abandoned().some(change => change.mutation.kind === "move")).toBe(true);
+        expect(reportSays()).toContain("The server refused the move");
+        expect(reportSays()).toContain("Future mail from this sender may still go to News");
+        expect(reportPress()?.textContent).toContain("Undo");
+        await click(reportPress()!);
+        await windowCloses();
+        expect(named(writes(), "/move")).toHaveLength(1);
+        expect(named(writes(), "/rules/")).toEqual([]);
+        // An unrelated refusal without a live press must still reach the recovery list.
+        globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+          String(input).endsWith("/messages/g_b/move")
+            ? liveAccountResponse(Response.json({ error: { code: "forbidden", message: "Filing refused" } }, { status: 403 }))
+            : serve(input, init),
+        ) as typeof fetch;
+        await act(async () => {
+          await engine.mutate({ kind: "move", messageId: "g_b", folder: "ohmail/News" });
+        });
+        await settle();
+        expect(document.body.textContent?.includes("Review changes")).toBe(true);
+      } else {
+        expect(reportSays()).toContain("waiting to be retried");
+        expect(reportSays()).not.toContain("is now in News");
+        await act(async () => {
+          window.dispatchEvent(new Event("online"));
+          await engine.flushPending();
+        });
+        await settle();
+        expect(attempts).toBe(2);
+        expectNewsMove(reportSays());
+      }
+    });
+  }
+});
+
 describe("Move on our own letter", () => {
   it("a conversation whose newest letter is ours moves the reply and leaves our Sent copies in Sent", async () => {
     const host = await MOUNT();

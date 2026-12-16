@@ -355,7 +355,7 @@ async function checkPictureAfterSaveRefusal(reload = false): Promise<void> {
   await composerOn(s, otherDraft.id, otherDraft.subject);
   await act(async () => { release(); });
   await waitFor(
-    () => document.body.textContent?.includes("could not be saved first") === true,
+    () => document.body.textContent?.includes(en.compose.statusNotSavedFirst) === true,
     "the send refusal and instruction to try again",
   );
   expect(server.delivered.size).toBe(0);

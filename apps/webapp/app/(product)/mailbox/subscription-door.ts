@@ -9,7 +9,8 @@ import {
 } from "../../api-client";
 import { SELF_HOST_BUILD } from "../../hello";
 import { dayStamp } from "../../shell/format";
-import { activeFormatZone, normalizeLocale, type AppLocale } from "../../shell/locale";
+import { activeFormatZone } from "@ohmail/app-logic/text";
+import { normalizeLocale, type AppLocale } from "../../shell/locale";
 import { formatStorageBytes, formatStoragePrice, type StorageOffer } from "../../shell/storage-state";
 import { leaveForManagePage } from "./manage-navigation";
 

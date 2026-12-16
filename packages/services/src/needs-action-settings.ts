@@ -156,19 +156,19 @@ export async function needsActionSettings(
 ): Promise<NeedsActionView> {
   const change = edit === undefined ? null : checkedEdit(edit);
   return withAccountTx(ctx, async (tx) => {
-    const db = bridgeTx(tx);
+    const accountDb = bridgeTx(tx);
     const claim = change && options.idempotency;
     // A simultaneous retry can pass the first lookup before the first press commits.
-    if (claim && await readIdempotencyKey(db, ctx.accountId, claim.key, ctx.now())) {
+    if (claim && await readIdempotencyKey(accountDb, ctx.accountId, claim.key, ctx.now())) {
       throw new IdempotencyRaceLost(ctx.accountId, claim.key);
     }
-    const said = change === null ? {} : await applyEdit(db, ctx, change, options.compact === true);
-    const [account] = await db.select({ aiEnabled: accounts.aiEnabled }).from(accounts).where(eq(accounts.id, ctx.accountId));
-    const settings = await readNeedsActionSettings(db, ctx.accountId);
+    const said = change === null ? {} : await applyEdit(accountDb, ctx, change, options.compact === true);
+    const [account] = await accountDb.select({ aiEnabled: accounts.aiEnabled }).from(accounts).where(eq(accounts.id, ctx.accountId));
+    const settings = await readNeedsActionSettings(accountDb, ctx.accountId);
     // Suggestions are optional on a press and its replay. Isolate a failed statement from its transaction.
     const recent = change === null && !options.replay
-      ? await recentNeedsActionDomains(db, ctx.accountId)
-      : await db.transaction((sp) => recentNeedsActionDomains(bridgeTx(sp), ctx.accountId)).catch(() => []);
+      ? await recentNeedsActionDomains(accountDb, ctx.accountId)
+      : await accountDb.transaction((sp) => recentNeedsActionDomains(bridgeTx(sp), ctx.accountId)).catch(() => []);
     await claimOrLose(tx, ctx, claim, { status: 200, json: said });
     return {
       on: settings.since !== null, screened: settings.screenedSince !== null, aiEnabled: account?.aiEnabled === true,

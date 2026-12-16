@@ -45,7 +45,7 @@ export const FAULT_KEYS = {
   version_stale: "fault.stale",
   version_unknown: "fault.versionUnknown",
   earlier_refused: "fault.earlier",
-  content_refused: "fault.chained",
+  content_refused: "fault.notKept",
   expired: "fault.expired",
   answer_unconfirmed: "fault.answerUnconfirmed",
   answer_not_kept: "fault.answerNotKept",

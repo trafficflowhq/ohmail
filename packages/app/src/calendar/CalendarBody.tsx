@@ -44,10 +44,11 @@ export function CalendarBody(pane: PaneProps) {
   const disabled = useSharedCalendarSettings()?.said?.enabledAt === null;
   const firstStep = empty || disabled;
   useCalendarConnectionNotice(sources, !firstStep);
-  const create = useNewEvent();
+  const loading = useCalendarLoading();
+  const open = useNewEvent(undefined, true);
   useNewEventKey(
-    create,
-    !firstStep && pane.keysHere && pane.route.open === null && pane.route.words.panel !== "new",
+    open,
+    !loading && pane.keysHere && pane.route.open === null && pane.route.words.panel !== "new",
   );
   if (port === NONE)
     return (
@@ -62,7 +63,7 @@ export function CalendarBody(pane: PaneProps) {
         recovery={port.recoveredProposals && <RecoveredProposals port={port} />}
       />
     );
-  return <CalendarOn port={port} sources={sources} create={create} {...pane} />;
+  return <CalendarOn port={port} sources={sources} {...pane} />;
 }
 function CalendarOn({
   port,
@@ -70,12 +71,11 @@ function CalendarOn({
   plan,
   keysHere,
   sources,
-  create,
 }: PaneProps & {
   readonly port: CalendarPort;
   readonly sources: ReturnType<typeof useSources>;
-  readonly create: ReturnType<typeof useNewEvent>;
 }) {
+  const create = useNewEvent();
   const { commands } = useFrame();
   const t = useText("calendar");
   const zone = useTimeZone();

@@ -67,7 +67,7 @@ function adapterWith(over: Partial<EngineAdapter> = {}): EngineAdapter {
         const id = m.draftId ?? `srv-${++minted}`;
         const entity = {
           id, mailboxId: "mb-1", status: "draft", to: m.to, cc: m.cc, bcc: m.bcc,
-          subject: m.subject, body: m.body, html: m.html,
+          subject: m.subject, body: m.body, html: m.html, attachmentNames: m.attachmentNames,
         };
         return {
           changes: [{
@@ -248,7 +248,7 @@ it("only the writing tab retries a first save and later saves update its row", a
   }
 });
 
-it.each(["online", "sync", "closed"])("recovers one first save after %s", async (wake) => {
+it.each(["online", "sync", "closed", "reconnecting with only a file"])("recovers one first save after %s", async (wake) => {
   const attempts: string[] = [];
   const server = adapterWith();
   let down = true;
@@ -270,9 +270,11 @@ it.each(["online", "sync", "closed"])("recovers one first save after %s", async 
       },
     }),
   });
-  const fields = typed({
-    attachments: [{ filename: "note.txt", contentType: "text/plain", contentBase64: "YQ==" }],
-  });
+  const onlyFile = wake === "reconnecting with only a file";
+  const fields = {
+    ...(onlyFile ? EMPTY_COMPOSE : typed()),
+    attachments: [{ filename: "note.txt", contentType: "text/plain", contentBase64: "YWJj" }],
+  };
   await mount(engine, fields);
   await settle();
   expect(engine.pendingMutations()).toHaveLength(1);
@@ -292,11 +294,34 @@ it.each(["online", "sync", "closed"])("recovers one first save after %s", async 
   expect(attempts).toHaveLength(2);
   expect(new Set(attempts).size).toBe(1);
   expect(sent[0]).toMatchObject({ draftId: null, attachmentNames: ["note.txt"] });
+  expect(sent[0]).not.toHaveProperty("attachments");
   await rerender(engine, { ...fields, body: "More words" });
   await settle();
   expect(sent[1]).toMatchObject({ draftId: "srv-1", body: "More words" });
+  if (onlyFile) {
+    await rerender(engine, fields);
+    await settle();
+    await rerender(engine, EMPTY_COMPOSE);
+    await settle();
+    expect(sent[3]).toMatchObject({ draftId: "srv-1", attachmentNames: [] });
+  }
   expect(minted).toBe(1);
   expect(engine.pendingMutations()).toHaveLength(0);
+  if (onlyFile) {
+    // A second letter is emptied and closed before the first save can reach the account.
+    await act(async () => { seen.release(); });
+    down = true;
+    await rerender(engine, fields);
+    await settle();
+    expect(engine.pendingMutations()).toHaveLength(1);
+    await rerender(engine, EMPTY_COMPOSE);
+    await act(async () => { await seen.flush(); });
+    await settle();
+    expect(engine.pendingMutations()).toHaveLength(0);
+    down = false;
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    expect(minted).toBe(1);
+  }
 });
 
 describe("what counts as a draft at all", () => {
@@ -2137,6 +2162,22 @@ describe("the close's flush, at the hook", () => {
       sent.map((m) => (m as unknown as { subject: string }).subject),
       "a message written after the release was thrown away on the way out",
     ).toEqual(["Friday", "Saturday"]);
+
+    // An earlier empty close must not suppress a later removal on a newly created draft.
+    await rerender(engine, EMPTY_COMPOSE);
+    await act(async () => { seen.release(); });
+    await rerender(engine, {
+      ...EMPTY_COMPOSE,
+      attachments: [{ filename: "notes.csv", contentType: "text/csv", contentBase64: "YWJj" }],
+    });
+    await settle();
+    expect(sent[2]).toMatchObject({ draftId: null, attachmentNames: ["notes.csv"] });
+    await rerender(engine, EMPTY_COMPOSE);
+    await settle();
+    expect.soft(sent[3]).toMatchObject({ draftId: "srv-3", attachmentNames: [] });
+    await act(async () => { await seen.flush(); });
+    expect(sent.at(-1)).toMatchObject({ kind: "draft_discard", draftId: "srv-3" });
+    expect(seen.draftId).toBeNull();
   });
 });
 

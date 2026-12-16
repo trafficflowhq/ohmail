@@ -30,10 +30,14 @@ import {
 } from "./outbox-record.js";
 import { EngineTrash } from "./trash.js";
 
+/** The longest offered Undo window, even if the clock was turned back before restart. */
+const MAX_UNDO_MS = 5_000;
+
 export abstract class EngineLifecycle extends EngineTrash {
   // ── lifecycle ────────────────────────────────────────────────────────────
 
   private localReadFinished = false;
+  private adoptionWaitingForLock = false;
   private deliveryReceipts: { stamp: number; rows: { id: string; receipt: DraftDeliveryReceipt }[] } | null = null;
 
   /** The first local read has published its rows or reported a storage failure. */
@@ -537,7 +541,7 @@ export abstract class EngineLifecycle extends EngineTrash {
     if (this.overlays.has(e.id) || this.queue.some((q) => q.id === e.id)) return false;
     // A missing route or dependency says nothing about delivery. Never submit this send on startup.
     if (!receipt && !e.confirmed && e.mutation.kind === "mail_send" &&
-      (missingSendAnswer(e.lastError, e.mutation.kind) || e.lastError?.code === "send_unverified")) {
+      (missingSendAnswer(e.lastError, e.mutation) || e.lastError?.code === "send_unverified")) {
       void this.retireAtRestore(e, true);
       return false;
     }
@@ -571,17 +575,16 @@ export abstract class EngineLifecycle extends EngineTrash {
       if (effects.length > 0) this.overlays.set(e.id, effects);
       else this.unpaintedRestored.add(e.id);
     } catch { /* a malformed or out-of-vocabulary mutation paints nothing; the wire decides */ }
-    /* A SEND LEFT INSIDE ITS UNDO WINDOW IS A WAITING SEND: the session that offered Undo is gone,
-       so its window is not carried over, only the fact that the send never left its hold
-       ({@link PersistedOutboxEntry.undoUntil}), as a stamp already ended. The row replays under its
-       own key like every restored send, once and never lost, while its press is recent. One pressed
-       longer ago than {@link SEND_ASKS_AFTER_MS} does not go by itself: it asks ({@link holdAsking}). */
+    // The composer can offer the remaining window on reload. A reply's window ends with its reader.
     const restoredAt = this.now().getTime();
     const held = neverLifted(e) && !persistedWired(e);
+    const windowMs = held && this.isImmediateCompose(e.mutation)
+      ? Math.min(MAX_UNDO_MS, Math.max(0, e.undoUntil! - e.at))
+      : 0;
     this.queue.push({
       id: e.id, key: e.key, mutation: filingMutation(e.mutation), at: e.at, n: e.n, restored: true,
       ...(e.background === true ? { background: true } : {}),
-      ...(held ? { undoUntil: Math.min(e.undoUntil!, restoredAt) } : {}),
+      ...(held ? { undoUntil: Math.min(e.undoUntil!, restoredAt + windowMs) } : {}),
       ...(held && restoredAt - e.at > SEND_ASKS_AFTER_MS ? { asks: true as const } : {}),
       // A `v: 1` record carries none of these; `?? 0` is what makes it a valid `v: 2` in memory
       // and gives it the full ceiling rather than retiring it on arrival.
@@ -626,6 +629,12 @@ export abstract class EngineLifecycle extends EngineTrash {
     void this.locks.request(name, { mode: "exclusive" }, () => {
       if (this.disposed) return Promise.resolve();
       this.ownerName = name;
+      // The first drive can finish before the browser grants this lock. Revisit the
+      // skipped rows through the usual ownership check and replay, even without a poll.
+      if (this.adoptionWaitingForLock) {
+        this.adoptionWaitingForLock = false;
+        void this.syncFresh().catch(() => { /* the next scheduled drive retries */ });
+      }
       // Held until the tab goes, or until this engine is disposed inside a live page.
       return new Promise<void>((release) => { this.releaseOwnerLock = release; });
     }).catch(() => { this.ownerName = null; });
@@ -767,7 +776,12 @@ export abstract class EngineLifecycle extends EngineTrash {
    */
   protected async adoptOrphanedOutbox(): Promise<void> {
     const me = this.ownerName;
-    if (me === null || !this.outboxLoadable() || typeof this.store.adoptOrphanedOutbox !== "function") return;
+    if (!this.outboxLoadable() || typeof this.store.adoptOrphanedOutbox !== "function") return;
+    if (me === null) {
+      this.adoptionWaitingForLock = this.ownershipOn() && this.store.entries<unknown>(OUTBOX_TYPE)
+        .some(({ entity }) => isPersistedOutboxEntry(entity) && typeof entity.owner === "string");
+      return;
+    }
     const live = await this.liveOutboxOwners();
     if (live === null) return;
     const mine = new Set<string>([...this.overlays.keys(), ...this.queue.map((q) => q.id), ...this.inFlight.keys()]);

@@ -35,6 +35,8 @@ export {
 export { DEFAULT_AUTH_CONFIG, makeAuthConfig, surfaceTtls, type SurfaceTtls } from "./auth/config.js";
 export type { AuthConfig, SessionSurface } from "./auth/config-types.js";
 export { resolveSession, type ResolvedSessionCore, type SessionScope } from "./auth/resolve-session.js";
+// The network unit a staff throttle counts by: a leaf with no service graph behind it.
+export { addressUnitOf } from "./auth/ip-class.js";
 export { ServiceError } from "./errors.js";
 export type { ServiceContext, Db } from "./context.js";
 export type {

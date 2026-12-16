@@ -14,7 +14,8 @@ it("keeps the German release actions accessible without splitting the introducto
     await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body }));
     await page.goto("https://screener.states.invalid/?lang=de");
     const panel = page.getByRole("toolbar").filter({ hasText: "Zulassen" });
-    await panel.getByRole("button", { name: "Noch einmal fragen" }).waitFor();
+    const more = panel.getByRole("button", { name: "Mehr", exact: true });
+    await more.waitFor();
     await page.evaluate(() => document.fonts.ready);
     const lines = await panel.getByText("Zulassen", { exact: true }).evaluate((node) => {
       const range = document.createRange();
@@ -25,10 +26,22 @@ it("keeps the German release actions accessible without splitting the introducto
     for (const name of ["Ohbox", "News", "Belege"]) {
       expect(await panel.getByRole("button", { name }).isVisible()).toBe(true);
     }
+    await more.click();
+    await page.getByRole("menuitem", { name: "Noch einmal fragen", exact: true }).waitFor();
   } finally {
     await browser.close();
   }
 }, 90000);
+
+/** A press where the first row's subject is drawn. On a touch screen the row's open control takes it. */
+async function pressSubject(page: import("@playwright/test").Page, how: "click" | "tap") {
+  const subject = page.locator(".oh-row[data-listing]").first().locator(".oh-row-subject").first();
+  await subject.waitFor();
+  const box = (await subject.boundingBox())!;
+  const [x, y] = [box.x + Math.min(8, box.width / 2), box.y + box.height / 2];
+  if (how === "tap") await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+}
 
 it("keeps Receipts reachable from a screened sender on a phone", async () => {
   const body = await readerStatesPage("apps/webapp/test/screener-geometry-page.tsx");
@@ -37,17 +50,16 @@ it("keeps Receipts reachable from a screened sender on a phone", async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body }));
     await page.goto("https://screener.states.invalid/?lang=de");
-    await page.locator(".oh-row[data-listing]").first().locator(".oh-row-subject").first().click();
+    await pressSubject(page, "click");
     const bar = page.getByRole("toolbar").filter({ hasText: "Zulassen" });
-    await bar.getByRole("button", { name: "Noch einmal fragen" }).waitFor();
     await page.evaluate(() => document.fonts.ready);
-    const more = bar.getByRole("button", { name: "Mehr" });
-    if (await more.isVisible()) await more.click();
-    const receipts = page
-      .getByRole("menuitem", { name: "Belege" })
-      .or(bar.getByRole("button", { name: "Belege" }));
+    await bar.getByRole("button", { name: "Mehr", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Noch einmal fragen", exact: true }).waitFor();
+    const receipts = page.getByRole("menuitem", { name: "Belege", exact: true });
+    await receipts.click({ trial: true });
     const box = await receipts.boundingBox();
     expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(390);
   } finally {
     await browser.close();
@@ -101,7 +113,7 @@ it.each([
   "fits the %s actions within the %s phone bar at %i",
   async (section, lang, width) => {
     await onPhone(section, lang, width, async (page) => {
-      await page.locator(".oh-row[data-listing]").first().locator(".oh-row-subject").first().tap();
+      await pressSubject(page, "tap");
       const bar = page.locator(".oh-actionpanel-bar").last();
       await bar.waitFor();
       await page.evaluate(() => document.fonts.ready);

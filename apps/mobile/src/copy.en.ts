@@ -2799,13 +2799,13 @@ const TABLE = {
   /** A server that keeps no files for a later send (an older one), and how far ahead one that does keeps them. */
   sendLaterFilesNotHere: "This server can't keep files for a later send, so this message can't be scheduled with them. Send it now, or remove the files to schedule it.",
   sendLaterFilesDays: (days: number) => `A message with files can be scheduled up to ${days} ${days === 1 ? "day" : "days"} ahead.`,
-  scheduledFor: (when: string) => `It’s scheduled for ${when}.`,
+  scheduledFor: (when: string) => `Scheduled for ${when}.`,
   /** The Scheduled surface — the More tab's row, its screen, and the one verb on a row. */
   scheduled: "Scheduled",
   scheduledWhen: (when: string) => `Sends ${when}`,
   scheduledCancel: "Cancel send",
   scheduledNoSubject: "(no subject)",
-  scheduledNoRecipient: "No recipient yet",
+  scheduledNoRecipient: "Who is it for?",
   scheduleFailedNote: (reason: string) =>
     `This message wasn't sent at its scheduled time: ${reason}`,
   scheduleCancelled: "Scheduled send cancelled. The message is in Drafts.",

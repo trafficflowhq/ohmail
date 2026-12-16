@@ -21,6 +21,197 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.27] — 2026-12-16
+
+### Action keeps excluded senders visible
+
+If the AI model becomes unavailable while Action is on, you can still see and remove excluded senders in Settings.
+
+### Reloading a blank letter keeps a reminder of its attachments
+
+If you attach files before typing, the draft remembers their names. After a reload, Write tells you which files to attach again before sending.
+
+Removing the last file from an otherwise empty new letter and closing it leaves no draft behind.
+
+### Away reply help stays on screen
+
+The explanation beside the away reply audience now stays inside the window when Settings opens in a second column.
+
+### You can save a corrected calendar event after a failed edit
+
+A new edit replaces a failed change when it covers the same fields. If you change only the hours, a failed title change stays visible so you can retry or discard it. If several saves are still on their way, the next edit waits on your device until there is room to send it.
+
+### An unsaved event shows why the change failed
+
+The event card shows the reason for the failed change. Retry and discard act on that change even if you pressed Save again.
+
+### Google Calendar events can switch between all day and specific hours
+
+Changing an all-day event to a time slot or making a timed event last all day now clears the old time format when saving to Google Calendar.
+
+### Show in calendar keeps the invitation through setup
+
+If you haven’t connected a calendar yet, you can see the invitation and its time alongside setup. When you finish, the calendar opens the invitation on its day.
+
+### Calendar remembers which mail to use on your phone
+
+In the standalone calendar app, you can turn off invitations or dates from structured mail independently. These choices and your selection of mailboxes stay on the phone when you reopen the app.
+
+### The New event shortcut works before you connect a calendar
+
+Pressing C opens Calendar accounts when you have no writable calendar, just like clicking New event.
+
+### Conversation squares are easier to tap on phones
+
+Each visible square has a full tap target, even at the ends of a long conversation. You can still drag across the squares to move between messages.
+
+### The desktop app opens faster the first time
+
+The desktop app now starts with an empty mail database prepared during the build. This shortens the wait before you can set up your first account.
+
+### The desktop app uses less memory after syncing mail
+
+The desktop app now loads its mail processing tools only once, so it can keep your mailbox up to date with less memory.
+
+### The desktop update buttons fit side by side
+
+When an update is ready, Restart to update and Later stay on one row even at the narrowest sidebar width.
+
+### Discard is easier to tap on narrow screens
+
+In Mono, tapping near the lower edge of Discard now reaches the button instead of opening the draft.
+
+### Your choice of look stays on this device if the account refuses it
+
+If you pick a look while your account settings are still loading and the server immediately declines the change, ohmail keeps your choice on this device and tells you the account setting stayed the same.
+
+### The German filing setting says “Mails sortieren”
+
+The AI settings use the same German word for mail as the rest of the app.
+
+### Compare the three ways to run ohmail
+
+The README now shows what you need to use ohmail Cloud, run your own server or host mail on your desktop. Each option links to the trial, setup guide or downloads.
+
+### Answering an invitation no longer opens a reply draft
+
+When you answer an invitation here, ohmail no longer says another device sent the reply. A separate reply you write stays yours to edit.
+
+### Skip the sidebar and go straight to the list
+
+On the web and desktop, press Tab and then Enter to reach the list. Screen readers can now count the items in each Settings group.
+
+The desktop app remembers the main window’s size and position when you quit. If you disconnect a display, the window reopens on an available screen.
+
+### Later and Resurface show progress on slow connections
+
+When you choose Later or schedule a message to resurface, you can press Undo straight away. If the server takes a moment, a progress notice appears until the result arrives. The Undo timer starts when you make the change.
+
+### Clearer outcomes for scheduled mail and Screener decisions
+
+If the server lacks Send later or the draft has been deleted, ohmail now tells you why scheduling failed. When you return to an unfinished message, the editor explains how to keep the draft and start another.
+
+The Screener tells you what happens to future mail and when a one-click unsubscribe is final. On desktop, the pull arrow moves while your local copy catches up.
+
+We corrected the German sign-in warning in Desktop settings. You stay signed in while this computer tries to save your sign-in again.
+
+### Mail sorting in Settings
+
+The German monthly usage breakdown now labels mail sorting “Mails sortieren”.
+
+### Clicking a subject opens the letter in Ohbox and the Screener
+
+On the web and desktop, the actions that appear when you hover over a row now sit above the subject. You can still file mail with one click.
+
+In News and Receipts, the filing buttons leave room to click the sender and see the time or amount.
+
+### The mailbox shows its opening message right away
+
+When you open your mailbox in a browser on a slow connection, the opening message appears while the app downloads. Reload still appears only if the wait continues.
+
+### The Remove mailbox dialog shows the full first line
+
+The first sentence stays visible when you choose whether to erase the copy of your mail in ohmail.
+
+### Move waits for confirmation
+
+Move and the sender shortcut now show the result when the server answers. On a slow connection, a progress notice appears after a short wait. You can undo the change straight away. If filing fails, you get one explanation and can still undo the sender rule.
+
+### Back closes the Ohbox sender sheet first
+
+On phones, Back returns you to the sender in the Ohbox list. Press Back again to leave the list.
+
+### A new draft appears once beside the editor
+
+While the first save waits for a connection, the list keeps one selected row for the letter you are writing.
+
+### Production alert mail waits for a confirmed outage
+
+A sync worker handing its shard to a replacement no longer triggers an immediate outage email.
+Production servers wait ten minutes before emailing about a critical incident. Warnings and
+short-lived incidents appear in the daily summary.
+Mailboxes that need a new sign-in after a day of retries no longer trigger a sync delay alert.
+
+### Reloading during a send keeps one copy of your letter
+
+If you reload the web app while a new letter is waiting to send, you can still undo it for the rest of the countdown. When the letter goes out, it no longer reappears in Drafts.
+
+If you put the phone app in the background or close the desktop window during the countdown, the letter sends right away.
+
+### Quick Find keeps the first letters you type
+
+You can start typing as soon as the search field appears on your phone. Quick Find keeps the whole query while the mailbox finishes opening.
+
+### Shift+Tab moves back from a recipient field
+
+When you type an address and press Shift+Tab, ohmail adds the recipient and moves focus to the previous control.
+
+### See unsent messages when you reopen ohmail
+
+If you close the browser during Undo and come back more than ten minutes later, ohmail asks whether to send, edit or discard the message even when the browser takes longer to open the queue.
+
+### Reply recipients keep keyboard focus
+
+When you open the recipient fields just after starting a reply, you can type in To without the message body taking focus back.
+
+### Scheduled letters show their subjects beside the send time
+
+In Drafts, you can tell scheduled letters apart even when they go to the same person at the same time.
+
+### Screener contacts are easier to tap on a phone
+
+In the waiting list, the sender’s name and email address each have a full 44-pixel touch target. Tapping near the edge still reaches the contact.
+
+### The Screener uses the plural for conversations with several senders
+
+When you open a conversation in the Screener, the heading now uses the right verb for the number of people
+it names in German and English.
+
+### Ask again shows a translated confirmation in the sender sheet
+
+On the web, Ask again confirms in English or German that the sender is back in Waiting.
+If a domain rule prevents the change, the message tells you which rule to edit in Settings.
+
+### Tap the subject to open a letter in Trash
+
+On a touch screen, tapping the subject of a letter without a preview opens the letter. The sender’s name and address still have room for a tap to open their contact card.
+
+### The mail rail describes sync errors
+
+When a mailbox cannot sync, the sync button explains the warning dot to screen readers and on hover. The warning clears when syncing recovers.
+
+### Reloading during Undo Send returns to the Ohbox
+
+Reloading while a new letter waits to go out no longer opens a blank message. You can still undo the send during the countdown.
+
+### Empty Waiting shows one message
+
+When no one is waiting in the Screener, the reading pane no longer repeats the list’s message. After you make decisions, it still shows how many you made.
+
+### Write explains when you can start another letter
+
+If you choose Write while an unsaved letter is waiting to go out, you can now see why it stays on screen and when to choose Write again. You can still undo the send.
+
 ## [2.1.26] — 2026-12-15
 
 ### Tags, conversation order and folders follow your account
@@ -23961,7 +24152,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.26...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.27...HEAD
+[2.1.27]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.27
 [2.1.26]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.26
 [2.1.25]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.25
 [2.1.24]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.24

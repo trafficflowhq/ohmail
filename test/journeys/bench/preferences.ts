@@ -134,7 +134,7 @@ export async function sharedPreferences(bench: Bench) {
         () =>
           person.page.evaluate((wanted) => {
             const key = Object.keys(localStorage).find(
-              (k) => k.startsWith("ohmail.boot.preferences.") && !k.endsWith(".second-window"),
+              (k) => k.startsWith("ohmail.boot.preferences.") && k !== "ohmail.boot.preferences.second-window",
             );
             const entries = JSON.parse((key && localStorage.getItem(key)) || "{}").entries ?? {};
             return Object.keys(wanted).filter(

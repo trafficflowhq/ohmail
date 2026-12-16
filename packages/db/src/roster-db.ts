@@ -1,6 +1,7 @@
-import { sql, type SQL } from "drizzle-orm";
+import { and, eq, exists, gt, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import type { schema } from "./schema.js";
+import { devices, mailboxes, sessions, type schema } from "./schema.js";
+import type { Tx } from "./change-log.js";
 import { assertBinding, bindDb, executePassRosterRead, onServerPool, type NothingBound } from "./bound.js";
 import { makeOwnedDb, makePooledDb } from "./client.js";
 import { PASS_ROSTERS, type PassRosterTable } from "./row-security/policies.js";
@@ -54,6 +55,44 @@ type Execute = Pick<PostgresJsDatabase<typeof schema>, "execute">;
 
 export type PassRosterRow = { readonly accountId: string; readonly id: string };
 export type PassRoster = (limit: number, offset?: number, priority?: "recovery") => Promise<PassRosterRow[]>;
+
+/**
+ * A staff role can check the account's progress in the session query. On a single-role
+ * pool, use the candidate rows as a roster and read mailbox evidence once per account.
+ * Recheck eligibility in that flight, in case the session has caught up in the meantime.
+ */
+export async function staleBrowserSessions(db: Tx, deviceStaleCut: Date) {
+  const scoped = onServerPool(db);
+  const readSessions = (handle: Tx, accountId?: string) => handle
+    .select({
+      id: sessions.id,
+      accountId: sessions.accountId,
+      lastSyncedAt: sessions.lastSyncedAt,
+      deviceKind: devices.kind,
+    })
+    .from(sessions)
+    .leftJoin(devices, eq(sessions.deviceId, devices.id))
+    .where(and(
+      isNull(sessions.revokedAt),
+      eq(sessions.scope, "full"),
+      isNotNull(sessions.lastSyncedAt),
+      lt(sessions.lastSyncedAt, deviceStaleCut),
+      gt(sessions.lastSeenAt, deviceStaleCut),
+      or(isNull(sessions.deviceId), eq(devices.kind, "web")),
+      accountId === undefined ? undefined : eq(sessions.accountId, accountId),
+      scoped && accountId === undefined ? undefined : exists(handle.select({ one: sql`1` }).from(mailboxes).where(and(
+        eq(mailboxes.accountId, sessions.accountId), gt(mailboxes.lastSyncAt, sessions.lastSyncedAt),
+      ))),
+    ));
+  const candidates = await readSessions(db);
+  if (!scoped) return candidates;
+  const verified: typeof candidates = [];
+  for (const account of new Set(candidates.map((s) => s.accountId))) {
+    const rows = await readSessions(bindDb(db, { account }), account);
+    for (const session of rows) verified.push(session);
+  }
+  return verified;
+}
 
 /** Use the ID roster only on a store that applies its policy to the connected role. */
 export async function passRosterFor(db: object, table: PassRosterTable): Promise<PassRoster | undefined> {

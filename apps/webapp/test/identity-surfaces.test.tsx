@@ -64,7 +64,7 @@ describe("the identity fact on the web", () => {
     const chip = chipOf(row, "This sender is not PostFinance.");
     expect(chip?.textContent).toBe("This sender is not PostFinance.");
     expect(chip?.getAttribute("title")).toContain("This message claims to be from PostFinance");
-    expect(row.getAttribute("aria-description")).toContain("This message claims to be from PostFinance");
+    expect(row.querySelector(".oh-row-open")!.getAttribute("aria-description")).toContain("This message claims to be from PostFinance");
   });
 
   it("the chip sits on the sender line after the name, before the address; the subject's line keeps its room", async () => {
@@ -86,7 +86,7 @@ describe("the identity fact on the web", () => {
   it("CONTROL: a row with no fact draws no chip", async () => {
     const row = await ohboxWith({ from: { name: "Anna", address: LET_IN }, subject: "Hi" } as Partial<EngineMessage>);
     expect(within(row).queryByText(/^Not /)).toBeNull();
-    expect(row.getAttribute("aria-description") ?? "").not.toMatch(/claims to be from|did not confirm|the check failed/);
+    expect(row.querySelector(".oh-row-open")!.getAttribute("aria-description") ?? "").not.toMatch(/claims to be from|did not confirm|the check failed/);
   });
 
   it("the open message says the sentence under the sender's address; an unmarked one says nothing", async () => {

@@ -25,6 +25,16 @@ describe("the people line's keys", () => {
     expect(onCommit).not.toHaveBeenCalled();
   });
 
+  it("leaves Shift+Tab to the browser and commits once on blur", () => {
+    const commit = vi.fn();
+    typedIn(commit);
+    const to = screen.getByRole("textbox", { name: "To" });
+    expect(fireEvent.keyDown(to, { key: "Tab", shiftKey: true })).toBe(true);
+    expect(commit).not.toHaveBeenCalled();
+    fireEvent.blur(to);
+    expect(commit.mock.calls).toEqual([["to", "le"]]);
+  });
+
   it("leaves Enter to the input method until composition finishes", () => {
     const onCommit = vi.fn();
     typedIn(onCommit);

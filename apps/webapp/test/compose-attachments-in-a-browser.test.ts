@@ -3,7 +3,7 @@ import { createReadStream, mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
-import { chromium, type Browser, type Locator, type Page } from "@playwright/test";
+import { chromium, webkit, type Browser, type Locator, type Page } from "@playwright/test";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import en from "../messages/en.json";
 import de from "../messages/de.json";
@@ -279,3 +279,73 @@ it.each([
     await page.close();
   }
 }, 30_000);
+
+it.each(["chromium", "webkit"])("recovers files picked before typing in %s", async (name) => {
+  const client = name === "webkit" ? await webkit.launch() : browser;
+  const page = await client.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: "en" });
+  try {
+    await page.goto(`${base}/?lang=en#/ohbox`);
+    await page.locator("[data-listing]").first().waitFor();
+    const write = page.getByRole("button", { name: en.frame.dock.write }).first();
+    await write.click();
+    const composer = page.locator(".oh-composer:visible").last();
+    const input = composer.locator('input[type="file"]');
+    const small = { name: "notes.csv", mimeType: "text/csv", buffer: Buffer.from("a,b") };
+    await input.setInputFiles([
+      small,
+      { name: "archive.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(2750 * 1024) },
+    ]);
+    await composer.locator(".oh-file").nth(1).waitFor({ state: "attached", timeout: 8000 });
+    // Exercise both sides of the autosave pause.
+    if (name === "webkit") await page.waitForFunction(() => window.__sf.draftSaved, undefined, { timeout: 8000 });
+    const reopen = async () => {
+      await page.reload();
+      await composer.waitFor();
+    };
+    const warning = composer.getByText("Attach notes.csv, archive.bin again before sending.");
+    await reopen();
+    await warning.waitFor({ timeout: 3000 });
+    await reopen();
+    await warning.waitFor({ timeout: 3000 });
+    await input.setInputFiles(small);
+    await composer.getByText("Attach archive.bin again before sending.").waitFor({ timeout: 3000 });
+    await composer.getByRole("button", { name: "Remove missing attachments" }).click();
+    await reopen();
+    await composer.getByText("Attach notes.csv again before sending.").waitFor({ timeout: 3000 });
+  } finally {
+    await page.close();
+    if (client !== browser) await client.close();
+  }
+}, 45000);
+
+it.each(["chromium", "webkit"])("leaves no draft after removing the only file in %s", async (name) => {
+  const client = name === "webkit" ? await webkit.launch() : browser;
+  const page = await client.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: "en" });
+  try {
+    await page.goto(`${base}/?lang=en#/ohbox`);
+    await page.locator("[data-listing]").first().waitFor();
+    const write = page.getByRole("button", { name: en.frame.dock.write }).first();
+    const composer = page.locator(".oh-composer:visible").last();
+    const close = async () => {
+      await page.keyboard.press("Escape");
+      await composer.waitFor({ state: "hidden", timeout: 5000 });
+    };
+    await write.click();
+    await composer.waitFor();
+    await close();
+    await write.click();
+    await composer.locator('input[type="file"]').setInputFiles({
+      name: "notes.csv", mimeType: "text/csv", buffer: Buffer.from("a,b"),
+    });
+    await page.waitForFunction(() => window.__sf.draftSaved, undefined, { timeout: 8000 });
+    expect(await page.evaluate(() => window.__sf.draftFiles())).toEqual([["notes.csv"]]);
+    await composer.getByRole("button", { name: "Remove notes.csv" }).click({ timeout: 5000 });
+    await close();
+    const remaining = await page.evaluate(() => window.__sf.draftFiles());
+    expect.soft(remaining.flat()).toEqual([]);
+    expect(remaining).toEqual([]);
+  } finally {
+    await page.close();
+    if (client !== browser) await client.close();
+  }
+}, 45000);

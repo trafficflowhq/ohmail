@@ -218,7 +218,7 @@ export function contextOfState(state: ConnectStateRow): SaidContext {
 }
 
 /** The sentence a state draws; `null` where it draws none (a ticked line stands calm). */
-export function saidOfState(state: ConnectStateRow): Said | null {
+export function saidOfState(state: ConnectStateRow, manualPorts = false): Said | null {
   switch (state.own) {
     case "port":
       return PORT_INVALID;
@@ -230,6 +230,8 @@ export function saidOfState(state: ConnectStateRow): Said | null {
     case "trustTicked":
       return null;
     default:
-      return state.refusal === null ? null : saidOf(state.refusal, contextOfState(state));
+      if (state.refusal === null) return null;
+      const context = contextOfState(state);
+      return saidOf(state.refusal, manualPorts && context.manual ? { ...context, ports: true } : context);
   }
 }

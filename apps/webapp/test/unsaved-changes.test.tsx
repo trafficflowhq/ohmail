@@ -179,7 +179,7 @@ describe("the changes-that-did-not-land strip", () => {
     await act(async () => { within(dialog()!).getByRole("button", { name: messages.sync.unsavedRetry }).click(); });
     render();
 
-    expect(host!.textContent).toContain("Sent folder");
+    expect(host!.textContent).toContain("We couldn’t confirm whether this message was sent. Check Sent before sending it again.");
     expect(dialog()).not.toBeNull();
   });
 

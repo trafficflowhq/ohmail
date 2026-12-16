@@ -257,7 +257,10 @@ describe("the shell hands both notes the door's own fact", () => {
     expect(desktop).toContain('unsubscribeFrom: fromComputer ? "computer" : "service"');
     expect(source("packages/app/src/screener/asks/Unsubscribe.tsx")).toContain("const from = host.capabilities.unsubscribeFrom");
     expect(source("packages/app/src/settings/screener/model.ts")).toContain("capabilities.unsubscribeFrom");
-    expect(source("apps/webapp/app/(product)/mailbox/WebScreenerPane.tsx")).toContain("const unsubscribe = useUnsubscribeSetting()");
+    expect(source("apps/webapp/app/(product)/mailbox/WebScreenerPane.tsx")).toContain("<HostedScreenerPane ohbox={ohbox} />");
+    const hosted = source("apps/webapp/app/screening/hosted-screener.tsx");
+    expect(hosted).toContain("const unsubscribe = useUnsubscribeSetting()");
+    expect(hosted).toMatch(/<ScreenerPane model=\{\{[^]*?\bunsubscribe,/);
     expect(source("packages/app/src/settings/browser/ScreenerSettings.tsx")).toContain("const from = screenerOffers(host).unsubscribe");
     expect(source("packages/app/src/settings/browser/GeneralSettings.tsx")).toContain('const fromComputer = host.capabilities.imagesFrom === "computer"');
   });

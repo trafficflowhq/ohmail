@@ -1,9 +1,7 @@
 /**
  * UNDO SEND: how long a pressed send waits on this device before it is handed to the mail server.
- * Inside the window Undo takes it back with nothing sent. The window ends early when the page that
- * shows the send is left (the message then goes as a plain Send does), and a send a session left
- * inside it is sent by the next start, once, under its key: a press on Send is never lost and never
- * delivered twice.
+ * Undo takes it back with nothing sent. A new letter keeps its remaining window on reload.
+ * A reply leaves with the reader. Both resume under the original key.
  *
  * This file imports nothing, so a suite's setup can name the window without loading the send machine.
  */

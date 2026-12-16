@@ -9,10 +9,12 @@
 }
 .cal-first-step {
   display: grid;
+  justify-items: center;
   align-content: center;
   flex: 1;
 }
 .cal-recovered-proposals {
+  justify-self: stretch;
   flex: 0 0 auto;
   max-height: 30%;
   overflow: auto;

@@ -133,7 +133,7 @@ export function NeedsActionSheet({
           </>
         ) : null}
       </SettingsSheet>
-      {view && on ? (
+      {view?.on ? (
         <ExcludedList
           view={view}
           busy={busy}

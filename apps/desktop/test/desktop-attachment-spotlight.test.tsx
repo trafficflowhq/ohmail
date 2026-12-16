@@ -324,7 +324,7 @@ describe("a save from the preview leaves what it shows alone, as the web's downl
     expect(pageLine()).toBe("3 / 3");
     expect(pdfLoads).toHaveBeenCalledTimes(1);
     expect(fetched, "the refusal fetched bytes the window holds again").toEqual([PDF]);
-    expect(await report("The file could not be saved.")).toBeTruthy();
+    expect(await report("1 file wasn’t saved. Check folder permissions and try again.")).toBeTruthy();
     expect(saveReports).toEqual([{ refused: ["not-saved", 1] }]);
   });
 
@@ -359,7 +359,7 @@ describe("a save from the preview leaves what it shows alone, as the web's downl
     await settle();
     expect(picture()?.getAttribute("src")).toBe(`attachment-preview://localhost/${STAGED}`);
     expect(invoked.filter((i) => i.command === "stage_attachment_preview"), "the picture was staged again").toHaveLength(1);
-    expect(await report("The file could not be saved.")).toBeTruthy();
+    expect(await report("1 file wasn’t saved. Check folder permissions and try again.")).toBeTruthy();
     expect(saveReports).toEqual([{ saved: 1 }, { refused: ["not-saved", 1] }]);
   });
 

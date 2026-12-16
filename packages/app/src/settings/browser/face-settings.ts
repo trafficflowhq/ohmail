@@ -1,6 +1,6 @@
 "use client";
 
-import { useAccountDisplay } from "../../mail/account-display.js";
+import { useAccountDisplay } from "../../mail-state/account-display.js";
 import { useState } from "react";
 import { newFaceEdits, type ApplyFaceAllDevices, type FaceEdits } from "../general/boot-face.js";
 import type { GeneralModel } from "../general/index.js";

@@ -352,7 +352,12 @@ async function admit(
             senderCheck: null,
             senderCheckBrand: null,
           },
-          { to: addressListOf(letter.to), cc: addressListOf(letter.cc) },
+          {
+            // A held letter supplies recipients for rule matching, never proof of identity.
+            canonical: { messageIdHeader: null, bodyHash: "" },
+            to: addressListOf(letter.to),
+            cc: addressListOf(letter.cc),
+          },
         ),
         rules: otherRules,
         knownSenders: known,

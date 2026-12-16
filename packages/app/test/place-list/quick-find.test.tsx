@@ -1,9 +1,11 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { forgetQuick } from "@ohmail/app-logic/lists/quick-find";
+import { createQuickStore, forgetQuick, QuickScope } from "@ohmail/app-logic/lists/quick-find";
 import { displayTime } from "@ohmail/app-logic/text/format";
-import { focusQuickField } from "../../src/place-list/QuickFind.js";
+import { TextProvider } from "../../src/text/index.js";
+import shared from "../../messages/shared.en.json" with { type: "json" };
+import { focusQuickField, QuickFind } from "../../src/place-list/QuickFind.js";
 import { at, msg, ohbox, PHONE } from "../ohbox/ohbox-world.js";
 import { wideWindow } from "../ohbox/setup.js";
 
@@ -96,6 +98,41 @@ async function keystroke(words: string) {
 }
 
 describe("typing in a list's own field stays instant", () => {
+  it("keeps each phone keystroke before the field subscription is live, then follows clears and account changes", async () => {
+    const store = createQuickStore();
+    let ready = false;
+    const starting = {
+      ...store,
+      subscribeField: (follow: () => void) =>
+        store.subscribeField(() => {
+          if (ready) follow();
+        }),
+    };
+    const search = (account: typeof store) => (
+      <TextProvider locale="en" timeZone="UTC" messages={shared}>
+        <QuickScope.Provider value={account}>
+          <QuickFind place="ohbox" phone matched={0} elsewhere={0} />
+        </QuickScope.Provider>
+      </TextProvider>
+    );
+    const view = render(search(starting));
+    const input = () => field() as HTMLInputElement;
+    for (const letter of "Größe") {
+      const next = input().value + letter;
+      const seen = await keystroke(next);
+      expect(store.quickTypedOf("ohbox")).toBe(next);
+      expect(seen.value).toBe(next);
+    }
+    ready = true;
+    await waitFor(() => expect(store.quickStateOf("ohbox").words).toBe("Größe"));
+    act(() => store.forgetQuick());
+    expect(input().value).toBe("");
+    type("winter");
+    expect(input().value).toBe("winter");
+    view.rerender(search(createQuickStore()));
+    expect(input().value).toBe("");
+  });
+
   it("the key shows in the field before the list narrows: the list follows, the keystroke never waits for it", async () => {
     ohbox(rows());
     const seen = await keystroke("petra");

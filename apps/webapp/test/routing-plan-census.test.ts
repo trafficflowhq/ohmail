@@ -129,9 +129,11 @@ describe("every screening plan is held, or pinned with the reason it cannot be",
     expect(body, "the door does not open a window").toContain("routing.hold(");
     /* THE MAIL IS DISPATCHED AND THE RULES ARE NOT — both halves named, so a door that sent
        everything and one that sent nothing are each refused. */
-    expect(body).toContain("for (const mu of mail)");
+    // Each sender's mail is sent on its own so the held rule counts only the moves the server took.
+    expect(body).toContain("split.mail.map(async (mu) =>");
+    expect(body).toContain("await send(mu)");
     expect(body, "the door dispatched the rules it is supposed to be holding")
-      .not.toContain("for (const mu of rules)");
+      .not.toMatch(/split\.routing\.(?:map|forEach)\(|for \(const mu of (?:rules|split\.routing)\)/);
 
     const web = readFileSync(join(APP, "(product)/mailbox/WebContactScreening.tsx"), "utf8");
     const shared = readFileSync(join(LOGIC, "press/contact-screening.ts"), "utf8");

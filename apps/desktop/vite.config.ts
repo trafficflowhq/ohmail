@@ -898,6 +898,7 @@ export default defineConfig({
       // The kit's doors and its squares window, ABOVE the old kit's bare name.
       { find: "@ohmail/ui/body-parts", replacement: r("../../packages/ui/src/body-parts.ts") },
       { find: "@ohmail/ui/file-size", replacement: r("../../packages/ui/src/format/file-size.ts") },
+      { find: "@ohmail/ui/sync-trigger", replacement: r("../../packages/ui/src/mail/Shell/SyncTrigger.tsx") },
       { find: "@ohmail/ui/sender-sheet", replacement: r("../../packages/ui/src/sender-sheet.ts") },
       { find: "@ohmail/ui/viewport", replacement: r("../../packages/ui/src/ui-zoom.ts") },
       { find: "@ohmail/ui/text-field", replacement: r("../../packages/ui/src/primitives/TextField.tsx") },

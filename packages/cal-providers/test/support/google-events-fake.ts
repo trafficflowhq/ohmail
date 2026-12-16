@@ -151,6 +151,14 @@ export function google(
       return reply(412, { error: { code: 412, message: "Precondition Failed" } });
     if (s.method === "PATCH") {
       const patch = stored(s.body!);
+      // A patch merges nested fields. Only an explicit null removes the previous time format.
+      for (const field of ["start", "end"]) {
+        if (!patch[field]) continue;
+        const time = { ...(held[field] as object), ...(patch[field] as object) } as Record<string, unknown>;
+        for (const name of Object.keys(time)) if (time[name] === null) delete time[name];
+        if (time.date && time.dateTime) return reply(400, { error: { code: 400, message: "Invalid time" } });
+        patch[field] = time;
+      }
       if (
         patch.attendeesOmitted === true &&
         Array.isArray(patch.attendees) &&

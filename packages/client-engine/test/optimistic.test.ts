@@ -295,11 +295,18 @@ describe("failure semantics (user-always-wins until a hard verdict)", () => {
     expect(engine.pendingMutations()).toHaveLength(0);
   });
 
-  it("a move whose target is gone clears quietly without a retry", async () => {
-    const engine = await demoEngine();
+  it("a fresh move reports a missing target to its caller and clears without a retry", async () => {
+    const inner = new FixturesAdapter();
+    const engine = await demoEngine({
+      sync: (p) => inner.sync(p),
+      mutate: async () => {
+        // The service names the missing target. A router's generic 404 cannot prove it is gone.
+        throw new MutationRejectedError("message not found", { status: 404, code: "not_found", retryable: false });
+      },
+    });
     const res = await engine.mutate({ kind: "move", messageId: "no-such-id", folder: "ohmail/News" });
-    expect(res.status).toBe("superseded");
-    expect(res.error).toBeUndefined();
+    expect(res.status).toBe("rolled_back");
+    expect(res.error).toMatchObject({ status: 404, code: "not_found" });
     expect(engine.read().get<EngineMessage>("message", "no-such-id")).toBeUndefined();
     expect(engine.pendingMutations()).toEqual([]);
     expect(engine.abandoned()).toEqual([]);

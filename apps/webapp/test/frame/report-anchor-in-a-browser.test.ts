@@ -263,7 +263,10 @@ it.each([
   ["receipts", 1440, 900, false],
 ] as const)("stays clear of the open letter's actions in %s at %i x %i px, German: %s", async (at, width, height, german) => {
   const page = await open(at, width, height, { german, dark: german });
-  await page.locator(".fr-list .oh-row[data-listing] .oh-row-subject").first().click();
+  const firstRow = page.locator(".fr-list .oh-row[data-listing]").first();
+  // The Screener's subject line offers the destinations under a pointer. Open its letter from the sender line.
+  if (at === "screener") await firstRow.click({ position: { x: 80, y: 5 } });
+  else await firstRow.locator(".oh-row-subject").click();
   if (at !== "receipts") await page.locator(".fr-reading .oh-actionpanel-bar").first().waitFor();
   // Another row's verb: the Screener's rows carry the place and its menu, the other lists three quick verbs.
   await press(page, at === "screener" ? 2 : 3);
@@ -416,7 +419,9 @@ it.each([false, true])("keeps rows clear of the report in the zero layout's lone
   await capture(page, `ohbox-700-zero${safari ? "-webkit" : ""}`);
   expectAnchored(first, "ohbox 700");
   // A letter opened over the list and closed again leaves the report and its band where they were.
-  await page.locator(".fr-list .oh-row[data-listing] .oh-row-subject").nth(1).click();
+  // Press where the subject is drawn. On a touch layout the row's open control takes the press.
+  const drawn = (await page.locator(".fr-list .oh-row[data-listing] .oh-row-subject").nth(1).boundingBox())!;
+  await page.mouse.click(drawn.x + Math.min(8, drawn.width / 2), drawn.y + drawn.height / 2);
   await page.locator(".fr-reading[data-over]").waitFor({ state: "attached" });
   await page.waitForTimeout(250);
   await page.keyboard.press("Escape");

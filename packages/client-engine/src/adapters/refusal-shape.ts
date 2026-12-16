@@ -94,9 +94,10 @@ export const STAGING_UNREACHABLE_CODE = "staging_unreachable";
 /** A missing send route or dependency tells us nothing about delivery, even with a retry hint. */
 export function missingSendAnswer(
   error: { status: number | null; code: string | null } | undefined,
-  kind: EngineMutation["kind"],
+  mutation: EngineMutation,
 ): boolean {
-  return kind === "mail_send" && (error?.status === 404 || error?.code === "not_found" || error?.code === "no_such_folder");
+  // Scheduling only saves a draft. A missing route or draft cannot mean delivery.
+  return mutation.kind === "mail_send" && !mutation.sendAt && (error?.status === 404 || error?.code === "not_found" || error?.code === "no_such_folder");
 }
 
 /** Only retire a change when the missing object is its target. Creates and sends can name missing dependencies. */

@@ -305,6 +305,28 @@ for (const disk of DISKS) {
       store.close();
     });
 
+    it.each([WINDOW_MS, WINDOW_MS / 2])("a clock moved back cannot extend the original %i ms Undo window", async (duration) => {
+      const d = disk();
+      const srv = server();
+      const clock = { now: START_AT };
+      const first = await start(d, srv, clock);
+      if (SEND.kind !== "mail_send") throw new Error("Expected a send");
+      await first.engine.mutate({ ...SEND, inReplyTo: null }, { key: "clock", undoMs: duration });
+      first.store.close();
+
+      clock.now -= 60_000;
+      const next = await start(d, srv, clock);
+      try {
+        expect(srv.delivered).toEqual([]);
+        expect(next.engine.pendingMutations()[0]?.undoUntil).toBe(clock.now + duration);
+        clock.now += duration;
+        await next.engine.flushPending();
+        expect(srv.delivered).toEqual(["clock"]);
+      } finally {
+        next.store.close();
+      }
+    });
+
     it("a restart inside the window keeps the message and the next start sends it once", async () => {
       const d = disk();
       const srv = server();

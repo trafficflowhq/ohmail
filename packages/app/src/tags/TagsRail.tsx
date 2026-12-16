@@ -10,7 +10,7 @@
  */
 import { useState } from "react";
 import { deleteTag, judgeTagName, renameTag, useTagsRailLive } from "@ohmail/app-logic/tags";
-import { useRailDisclosure } from "../mail/account-display.js";
+import { useRailDisclosure } from "../mail-state/account-display.js";
 import { RailEntry, RailField } from "@ohmail/ui/mail";
 import type { TagDTO } from "@ohmail/wire";
 import { usePress } from "../frame/room.js";
