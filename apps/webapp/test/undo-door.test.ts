@@ -44,12 +44,22 @@ describe("the undo door", () => {
   });
 
   it("the newest offer holds the door", () => {
-    const { door } = rig();
+    const { door, shown, button } = rig();
     const taken: string[] = [];
     door.toast("First.", { action: "Undo", duration: 8000, undo: true, onAction: () => { taken.push("first"); } });
     door.toast("Second.", { action: "Undo", duration: 8000, undo: true, onAction: () => { taken.push("second"); } });
     door.press();
     expect(taken).toEqual(["second"]);
+
+    // While progress waits, the previous button must not undo a different press than the keyboard.
+    door.toast("Third.", { action: "Undo", undo: true, onAction: () => { taken.push("third"); } });
+    const claim = door.expect();
+    door.toast("Filing.", { action: "Undo", undo: true, claim, progress: true, onAction: () => { taken.push("filing"); } });
+    expect(shown).toHaveLength(3);
+    expect.soft(shown[2]?.options?.signal?.aborted).toBe(true);
+    button(2);
+    expect(door.press()).toBe(true);
+    expect(taken).toEqual(["second", "filing"]);
   });
 
   it("the door closes with the offer's duration, and with its caller's signal", () => {

@@ -14,7 +14,7 @@ export interface UndoClaim { asked: boolean }
 
 /** `undo: true` on an action is what arms `z`; any other action (a verdict's own press) does not.
  *  `claim` names the press the offer answers, so a `z` that came first takes it at once. */
-export type UndoToastOptions = ToastOptions & { undo?: boolean; claim?: UndoClaim };
+export type UndoToastOptions = ToastOptions & { undo?: boolean; claim?: UndoClaim; progress?: boolean };
 export type UndoToastFn = (message: string, options?: UndoToastOptions) => void;
 
 export interface UndoDoor {
@@ -42,12 +42,19 @@ const PENDING_MS = 8000;
 /** Undo was pressed, so an answer can still follow in this call. */
 export const UNDO_PRESSED = Symbol("Undo pressed");
 
+/** A quick reply replaces the pending offer before its sentence ever reaches the screen. */
+export function showIfPending(signal: AbortSignal, show: () => void): void {
+  if (signal.aborted) return;
+  const timer = setTimeout(show, 400);
+  signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+}
+
 export function createUndoDoor(show: ToastFn, now: () => number = () => Date.now()): UndoDoor {
   let live: { take: () => boolean; cancel: () => void; until: number; claim: UndoClaim | undefined } | null = null;
   let owed: { claim: UndoClaim; since: number } | null = null;
   const settle = (claim: UndoClaim | undefined): void => { if (claim && owed?.claim === claim) owed = null; };
   const toast: UndoToastFn = (message, options) => {
-    const { undo, claim, ...plain } = options ?? {};
+    const { undo, claim, progress, ...plain } = options ?? {};
     const onAction = plain.onAction;
     settle(claim);
     // An offer raised at its press (a held Delete, a Screener decision) is newer than any owed press.
@@ -61,7 +68,7 @@ export function createUndoDoor(show: ToastFn, now: () => number = () => Date.now
       show(message, options === undefined ? undefined : plain);
       return;
     }
-    if (claim !== undefined && live?.claim === claim) live.cancel();
+    if (progress || (claim !== undefined && live?.claim === claim)) live?.cancel();
     const ends = new AbortController();
     let taken = false;
     const close = () => { if (live?.take === take) live = null; };
@@ -74,7 +81,7 @@ export function createUndoDoor(show: ToastFn, now: () => number = () => Date.now
       return true;
     };
     const take = (): boolean => {
-      if (plain.actionDeadline !== undefined && now() >= plain.actionDeadline) {
+      if (!plain.undoDuringFade && plain.actionDeadline !== undefined && now() >= plain.actionDeadline) {
         end();
         return false;
       }
@@ -86,7 +93,20 @@ export function createUndoDoor(show: ToastFn, now: () => number = () => Date.now
     plain.signal?.addEventListener("abort", cancel, { once: true });
     const until = plain.actionDeadline ?? (plain.actionUntilPressed ? Infinity : now() + (plain.duration ?? TOAST_DEFAULT_MS));
     live = { take, cancel, until, claim };
-    show(message, { ...plain, actionKey: UNDO_KEY, onAction: () => { take(); }, signal: ends.signal });
+    const display = () => {
+      if (progress && (live?.take !== take || owed || now() >= until)) return;
+      show(message, {
+        ...plain,
+        ...(progress ? { duration: until - now() } : {}),
+        actionKey: UNDO_KEY,
+        onAction: () => {
+          take();
+        },
+        signal: ends.signal,
+      });
+    };
+    if (progress) showIfPending(ends.signal, display);
+    else display();
   };
   return {
     toast,

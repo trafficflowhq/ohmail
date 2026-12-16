@@ -916,6 +916,54 @@ it.each(["later", "place"])(
 );
 
 for (const engine of [chromium, webkit]) {
+  it.each([390, 1280])(
+    `returns from the sender sheet in ${engine.name()} at %i pixels`,
+    async (width) => {
+      const phone = width === 390;
+      const browser = await engine.launch();
+      const page = await browser.newPage({
+        viewport: { width, height: 844 },
+        hasTouch: true,
+        reducedMotion: "reduce",
+      });
+      page.setDefaultTimeout(4000);
+      try {
+        await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: html }));
+        await page.goto(
+          `https://ohbox.invalid/?browserHistory&routeSender&open=none&device=${phone ? "phone" : "desktop"}#/ohbox`,
+        );
+        const sender = page.locator(".oh-row-contact-name").first();
+        await sender.waitFor();
+        const dialog = page.getByRole("dialog");
+        for (const prior of ["#/ohbox", "#/history"]) {
+          await page.evaluate((previous) => {
+            history.replaceState({ previous: true }, "", previous);
+            history.pushState({ list: true }, "", "#/ohbox");
+          }, prior);
+          await sender.tap();
+          await dialog.waitFor();
+          if (phone) {
+            await page.goBack();
+            await expect.poll(() => dialog.isVisible()).toBe(false);
+            expect(await page.evaluate(() => history.state?.list)).toBe(true);
+            expect(await sender.evaluate((el) => el === document.activeElement)).toBe(true);
+            await sender.tap();
+            await dialog.waitFor();
+          }
+          await page.keyboard.press("Escape");
+          await dialog.waitFor({ state: "hidden" });
+          await expect
+            .poll(() => page.evaluate(() => history.state?.list && !history.state?.ohmailOverlay))
+            .toBe(true);
+          await page.goBack();
+          expect(await page.evaluate(() => history.state?.previous)).toBe(true);
+        }
+      } finally {
+        await browser.close();
+      }
+    },
+    30000,
+  );
   it(`paints a phone screen of letters before mounting the rest in ${engine.name()}`, async () => {
     const browser = await engine.launch();
     try {

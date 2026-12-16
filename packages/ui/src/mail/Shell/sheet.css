@@ -233,6 +233,11 @@
     }
   }
 
+  /* A filled transform would count the pane offset twice for a viewport-positioned help card. */
+  :root .oh-sheet-run > :has(.oh-gloss-pop:not([hidden])) {
+    animation-name: none;
+  }
+
   /* Room for a raised sheet's shadow: a stream's column (News, Receipts) reaches a gap further on each side, and its
      sheets stand where they stood, so the shadow of the one the panel holds is never cut at the column's
      sides. */

@@ -97,6 +97,31 @@ describe("Settings › Needs action", () => {
     expect(screen.queryByRole("switch", { name: words("en", "screened") })).toBeNull();
   });
 
+  it.each(["no_model", "no_model_here", "disabled"] as const)(
+    "keeps learned exclusions removable while Action is unavailable (%s)",
+    async (aiUnavailable) => {
+      const { needsAction, edits } = server({
+        on: true,
+        aiEnabled: aiUnavailable !== "disabled",
+        aiUnavailable,
+        excluded: [{ value: "paperbird.example", learned: true }],
+      });
+      drawn(<NeedsActionSheet needsAction={needsAction} />);
+      await settle();
+      expect(screen.getByRole("switch", { name: words("en", "switch") }).getAttribute("aria-checked")).toBe(
+        "true",
+      );
+      expect(screen.queryByRole("switch", { name: words("en", "screened") })).toBeNull();
+      expect(seen(words("en", "learned"))).toBe(true);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Remove paperbird.example from the exclusion list." }),
+      );
+      await settle();
+      expect(edits).toEqual([{ kind: "include", value: "paperbird.example" }]);
+      expect(seen("paperbird.example")).toBe(false);
+    },
+  );
+
   it("adds a typed sender, adds a recent one with one press, and takes one off with ×", async () => {
     const { needsAction, edits } = server({
       on: true,

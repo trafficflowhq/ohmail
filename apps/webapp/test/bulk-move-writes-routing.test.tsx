@@ -278,7 +278,7 @@ describe("the selection's Move", () => {
     await mountShell();
     const { ids, senders } = await moveSelectionTo("News", 2, "hold");
     await vi.waitFor(() => expect(acceptedHeldMove).toBe(true));
-    expect(buttonStarting("Undo")).toBeTruthy();
+    await vi.waitFor(() => expect(buttonStarting("Undo")).toBeTruthy());
     await afterTheWindow();
     await act(async () => { releaseMoveReply.resolve(); });
     await vi.waitFor(() => {
@@ -370,6 +370,8 @@ describe("the selection's Move", () => {
     await mountShell();
     const { ids: earlyIds } = await moveSelectionTo("News", 2, "hold");
     await vi.waitFor(() => expect(acceptedHeldMove).toBe(true));
+    expect(toastText()).not.toContain("Moving selected messages");
+    await vi.waitFor(() => expect(buttonStarting("Undo")).toBeTruthy());
     expect(toastText()).not.toContain(`${earlyIds.length} · News`);
     await click(buttonStarting("Undo"));
 

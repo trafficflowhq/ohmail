@@ -81,6 +81,18 @@
     min-height: var(--row-l1);
   }
 
+  /* Stacked contacts each keep their own line, clear of the subject below. */
+  :root[data-touch="1"] .oh-row[data-sender-layout] {
+    height: auto;
+    min-height: var(--row);
+  }
+
+  :root[data-touch="1"] .oh-row-sender-line .oh-row-contact-name,
+  :root[data-touch="1"] .oh-row-sender-address > .oh-row-address[data-press] {
+    min-height: var(--h-s);
+    pointer-events: auto;
+  }
+
   .oh-row-sender-line .oh-row-contact-name:focus-visible {
     outline-offset: calc(-1 * var(--oh-focus));
   }
