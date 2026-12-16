@@ -357,6 +357,7 @@
       "counted": "{place} {count}"
     },
     "columns": {
+      "skip": "Skip to the list.",
       "railWidth": "Sidebar width",
       "listWidth": "List width"
     },

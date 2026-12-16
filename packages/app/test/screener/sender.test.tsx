@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { consentVia, type ConsentTransport } from "@ohmail/app-logic/consent";
-import { NO_RUN } from "@ohmail/app-logic/screener";
+import { NO_RUN, type ScreenerState } from "@ohmail/app-logic/screener";
 import type { ScreenerBeside, ScreenerSuggestControl } from "../../src/screener/index.js";
 import { BESIDE, modelOf, mountPlace, sender, type Asked } from "./screener-world.js";
 
@@ -32,6 +32,32 @@ const press = (key: string, shiftKey = false) =>
   act(() => {
     fireEvent.keyDown(document.body, { key, shiftKey });
   });
+
+it.each([
+  ["de", "landet in", "landen in"],
+  ["en", "goes to", "go to"],
+] as const)("the place heading agrees with the number of senders in %s", (lang, singular, plural) => {
+  const solo = sender("lena", "Hart, Lena");
+  const group = sender("lena", "Lena Hart", {
+    conversation: {
+      key: "thread:plans",
+      threadId: "plans",
+      subject: "Plans",
+      members: QUEUE,
+      letters: { lena: ["lena-1"], marco: ["marco-1"] },
+    },
+  });
+  const heading = (row: ScreenerState["waiting"][number], names: string) => {
+    const world = mountPlace(modelOf(asked, { waiting: [row], waitingCount: 1 }), { lang });
+    const head = screen.getByRole("heading", { name: new RegExp(`^${names}`) });
+    expect(within(head).getByRole("button").textContent).toBeTruthy();
+    const text = head.textContent;
+    world.view.unmount();
+    return text;
+  };
+  expect(heading(solo, "Hart, Lena")).toContain(`Hart, Lena ${singular}`);
+  expect(heading(group, "Lena Hart, Marco Pine")).toContain(`Lena Hart, Marco Pine ${plural}`);
+});
 
 describe("the sentence", () => {
   it("says where a real suggestion files the sender, as a word to press, how sure, and why", () => {

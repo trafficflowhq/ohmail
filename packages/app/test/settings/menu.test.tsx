@@ -4,6 +4,7 @@
  * own rows: it is hot when Notifications is blocked — the flag the notifications row already wears — and
  * stays ink when nothing stands open.
  */
+import { userEvent } from "../../../testing/src/keyboard.js";
 import { ThemeProvider } from "@ohmail/ui/theme";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, renderHook, screen, within } from "@testing-library/react";
@@ -58,7 +59,7 @@ it("groups the settings buttons under their visible headings", () => {
       <SettingsMenu menu={MENU} current="general" go={() => {}} />
     </TextProvider>,
   );
-  const mail = screen.getByRole("group", { name: "Mail" });
+  const mail = screen.getByRole("list", { name: "Mail" });
   expect(within(mail).getByRole("button", { name: "General" })).toBeTruthy();
 });
 
@@ -492,4 +493,33 @@ it.each([
   const row = screen.getByRole("button", { name: "Rules" });
   expect(within(row).getByText(count)).toBeTruthy();
   expect(within(row).getByText(detail)).toBeTruthy();
+});
+
+it.each(["en", "de"] as const)("gives each Settings button its own list item in %s", async (locale) => {
+  const user = userEvent.setup();
+  const go = vi.fn();
+  const messages =
+    locale === "en"
+      ? WORDS
+      : {
+          settings: settingsDe.settings,
+          settingsNotifications: notifyDe.settingsNotifications,
+          settingsMenu: menuDe.settingsMenu,
+        };
+  render(
+    <TextProvider locale={locale} messages={messages}>
+      <SettingsMenu menu={MENU} current={null} go={go} />
+    </TextProvider>,
+  );
+  const lists = screen.getAllByRole("list");
+  expect(lists.length).toBeGreaterThan(0);
+  for (const list of lists) {
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(list.childElementCount);
+    for (const item of items) expect(within(item).getByRole("button").tabIndex).toBe(0);
+  }
+  const first = within(lists[0]).getAllByRole("button")[0];
+  first.focus();
+  await user.keyboard("{Enter}");
+  expect(go).toHaveBeenCalledOnce();
 });

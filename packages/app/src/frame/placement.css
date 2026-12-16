@@ -73,6 +73,20 @@
   min-height: 0;
 }
 
+.fr-skip {
+  position: absolute;
+  inset: var(--s3) auto auto var(--s3);
+  z-index: var(--oh-layer-top);
+  padding: var(--s2) var(--s3);
+  background: var(--sheet);
+  color: var(--ink);
+}
+
+.fr-skip:not(:focus) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
 /* The rail handle uses the frame's rail width. */
 .fr-handle {
   --rail: var(--fr-rail);

@@ -168,6 +168,8 @@ mod allocator_arenas;
 // Settings → Text size as the webview's zoom everywhere, and the text DPI pin held for the run on
 // Linux. Always compiled: every build opens the same window (issue #14).
 mod text_scale;
+mod main_window;
+mod window_bounds;
 
 // Every sentence this process draws (menu, tray, update item and dialogs, the relaunch question),
 // in English and German. Always compiled and Tauri-free: every build draws a bar.
@@ -338,7 +340,9 @@ fn main() {
 
     #[cfg(feature = "local-engine")]
     let quitting = std::sync::Arc::clone(&shell);
+    let mut last_bounds = None;
     let on_event = move |_app: &tauri::AppHandle, _event: tauri::RunEvent| {
+        main_window::track(_app, &_event, &mut last_bounds);
         // THE INSTALL FENCE, in every build (`updater.rs`): an exit this app did not ask for waits
         // for an install still writing, as a quit does, and the loop's last event lets no install
         // start under the exit.
