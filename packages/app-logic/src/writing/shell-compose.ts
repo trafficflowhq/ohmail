@@ -2407,6 +2407,7 @@ export function useShellCompose({
     const bound = under === undefined ? null : laneRowOf(lane);
     let best: EngineDraft | null = null;
     for (const d of drafts) {
+      if (d.invitationReply) continue;
       // `holdOf` parks every row past `draft`, so a free row is an ordinary draft.
       if (
         fwd === null

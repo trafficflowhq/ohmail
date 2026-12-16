@@ -278,6 +278,39 @@ it("answers a mail invitation, saves it in the chosen calendar and shows the ans
   expect(card.getByRole("button", { name: "Maybe" }).getAttribute("aria-pressed")).toBe("true");
 });
 
+it("keeps the invitation visible through calendar setup and returns to its day", async () => {
+  const result = await reader({ selfhost: true, connected: false });
+  fireEvent.click(result.card.getByRole("button", { name: "Yes" }));
+  await tick(1200);
+  fireEvent.click(result.card.getByRole("button", { name: "Show in calendar" }));
+  await tick(500);
+  const day = location.hash;
+  const calendar = within(screen.getByRole("region", { name: "Calendar" }));
+  expect(calendar.getByText("Quarterly planning")).toBeTruthy();
+  expect(calendar.queryByRole("button", { name: "Add to calendar" })).toBeNull();
+  fireEvent.click(calendar.getByRole("button", { name: "Connect a calendar" }));
+  await tick(500);
+  await act(() => vi.dynamicImportSettled());
+  await tick(500);
+  fireEvent.click(screen.getByRole("button", { name: "Add a calendar account" }));
+  await tick(500);
+  const setup = location.hash.split("?")[0];
+  const words = new URLSearchParams(location.hash.split("?")[1]);
+  expect(words.get("invitation")).toBe(new URLSearchParams(day.split("?")[1]).get("invitation"));
+  words.set("step", "wait");
+  words.set("connection", "personal");
+  await act(async () => {
+    location.hash = setup + "?" + words;
+    window.dispatchEvent(new Event("hashchange"));
+  });
+  await tick(500);
+  fireEvent.click(screen.getByRole("button", { name: "Open the calendar" }));
+  await tick(500);
+  expect(location.hash).toBe(day);
+  expect(result.writes).toEqual([]);
+  expect(result.replies).toHaveLength(1);
+});
+
 it("opens a pending invitation on its day and shows an overlapping event", async () => {
   const { card } = await reader({ collision: true });
   expect(card.getByText("overlaps")).toBeTruthy();

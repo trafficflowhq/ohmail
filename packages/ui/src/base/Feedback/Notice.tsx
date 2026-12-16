@@ -16,7 +16,7 @@ export interface NoticeAct {
    */
   busy?: boolean;
   /** A quiet act stays a word even when it is the only answer. */
-  kind?: "quiet";
+  kind?: "quiet" | "two";
 }
 
 type NoticeButton = Omit<NoticeAct, "onPress"> & {
@@ -38,7 +38,7 @@ export interface NoticeProps {
   progressPercent?: number | null;
   /** At most one line of detail or a progress count. */
   line?: ReactNode;
-  /** Up to two answers: the first a small capsule, the second a word. Left out where nothing can be done: it stands calm. */
+  /** Up to two answers: the first a small capsule, the second quiet by default. Left out where nothing can be done: it stands calm. */
   acts?: readonly [NoticeButton] | readonly [NoticeButton, NoticeButton];
   /** Related controls when the notice must keep existing ways to act. */
   related?: ReactNode;
