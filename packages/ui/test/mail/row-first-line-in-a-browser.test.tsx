@@ -206,7 +206,6 @@ for (const engine of [chromium, webkit]) {
         {["News", "Receipts"].map((name, index) =>
           <Row key={name} listing={{name}} stream cursor={!index} people={[]} places={places}
             who="A long sender name across the entire message list"
-            nameAction={{label: "Contact", onPress: () => record("contact")}}
             when="14:35" amount={index ? "CHF 123.45" : undefined}
             subject="Open this letter" onOpen={() => record("open")} />)}
       </Rows>);
@@ -226,8 +225,7 @@ for (const engine of [chromium, webkit]) {
         await page.mouse.move(0, 0);
         for (const [index, row] of (await rows.all()).entries()) {
           if (index) await row.hover();
-          const contact = row.getByRole("button", { name: "Contact" });
-          const sender = (await contact.boundingBox())!;
+          const sender = (await row.locator(".oh-row-who").boundingBox())!;
           const buttons = row.locator("button[data-place-verb]");
           expect(await buttons.count()).toBe(3);
           const edge = (await buttons.first().boundingBox())!.x;
@@ -235,7 +233,7 @@ for (const engine of [chromium, webkit]) {
           const stamp = (await row.locator(".oh-row-when, .oh-row-amount").boundingBox())!;
           expect(stamp.x + stamp.width).toBeLessThan(edge);
           await page.mouse.click(sender.x + sender.width - 2, sender.y + sender.height / 2);
-          expect(await page.locator("body").getAttribute("data-action")).toBe("contact");
+          expect(await page.locator("body").getAttribute("data-action")).toBe("open");
           for (const button of await buttons.all()) {
             await button.click({ timeout: 3000 });
             expect(await page.locator("body").getAttribute("data-action")).toBe(

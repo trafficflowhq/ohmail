@@ -947,8 +947,8 @@ describe("Answer later, Parked and Resurface hold a conversation as one row", ()
     const list = within(host).getByRole("list", { name: en.ohbox.resurfacedGroup });
     const row = within(list).getByRole("button", { name: subject }).parentElement!;
     await click(row);
-    const senderName = within(row).getByRole("button", { name: en.screening.openFor.replace("{sender}", KAI.name) });
-    await click(senderName);
+    await act(async () => { row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
+    await click(screen.getByRole("menuitem", { name: en.screening.action }));
     return within(screen.getByRole("dialog", { name: en.screening.aria.replace("{sender}", KAI.address) }));
   };
 

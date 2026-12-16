@@ -146,7 +146,6 @@ function useOwn(
     cursor: useText("cursor"),
     zone: useTimeZone(),
     rowSelector: "[data-id]",
-    avatarSelector: ".oh-row-face",
     anchors,
     readColRef,
     at: { reading: SEATED.reading, openRow: `${SEATED.list} .oh-row[data-open] .oh-row-open` },

@@ -97,7 +97,6 @@ function ItemRow({
       places={route?.places}
       swipe={route ? swipe : undefined}
       {...pick}
-      {...(sent ? {} : contact.rowProps(m.from, m.id))}
       who={byline}
       address={sent ? sentAddress : who.address}
       {...rowPeople(m, recipient ?? who)}

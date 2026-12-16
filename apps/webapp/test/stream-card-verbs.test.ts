@@ -173,6 +173,7 @@ describe("a letter answered in place", () => {
   });
 });
 
+// The checklist retains the original titles. Sender actions are now in the reader and the row menu.
 describe("a sender's address is the handle on the sender, on cards as on rows", () => {
   const contact = (letter: EngineMessage) =>
     screen.getByRole("dialog", { name: `Options for ${letter.from.name ?? letter.from.address}` });
@@ -202,12 +203,17 @@ describe("a sender's address is the handle on the sender, on cards as on rows", 
       window.location.hash = "#/ohbox";
       await mountThread([threadMessage("m2", 0, { subject: "The second issue" })], { webContactScreening: true });
       const row = screen.getByRole("button", { name: /The second issue/ }).parentElement!;
-      for (const name of [messages.screening.openFor.replace("{sender}", LENA.name), LENA.address]) {
-        const handle = within(row).getByRole("button", { name });
+      await click(within(row).getByText(LENA.name), LENA.name);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(row.dataset.id).toBe("m2");
+      for (const name of [LENA.name, LENA.address]) {
+        const sender = screen.getByRole("button", { name: `${LENA.name} ${LENA.address}` });
+        const handle = sender.querySelector<HTMLElement>(name === LENA.name ? ".oh-messagehead-name" : ".oh-messagehead-address")!;
+        expect(handle.textContent).toBe(name);
         await click(handle, name);
         const dialog = screen.getByRole("dialog", { name: messages.screening.aria.replace("{sender}", LENA.address) });
         expect(dialog.textContent).toContain(LENA.name);
-        expect(handle.closest("[data-id]")?.getAttribute("data-id")).toBe("m2");
+        expect(window.location.hash).toContain("/m/m2");
         await act(async () => { fireEvent.keyDown(dialog, { key: "Escape" }); });
         expect(screen.queryByRole("dialog")).toBeNull();
       }
