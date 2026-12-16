@@ -238,8 +238,8 @@ function rowActions(
       label: t("keyPick"),
       active: picked !== undefined,
       onPress: (extend) => {
-        const { pickRangeTo, togglePick } = model.current;
-        (extend ? pickRangeTo : togglePick)(row.openTarget.id);
+        const { extendPickTo, togglePick } = model.current;
+        (extend ? extendPickTo : togglePick)(row.openTarget.id);
       },
     },
   };

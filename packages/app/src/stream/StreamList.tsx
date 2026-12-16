@@ -138,7 +138,7 @@ export function StreamList({ plan, keysHere }: PaneProps) {
   useZoneNav(useText("shortcuts"), {
     listFocusSelector: '.pl-list .oh-row-open:is([aria-current="true"], [aria-pressed="true"])',
   });
-  const selection = useRowSelection(model.items, model.place);
+  const selection = useRowSelection(model.items, model.place, model.openId ?? model.standingId);
   const elsewhere = useQuickElsewhere(model.place);
   const head = (
     <StreamHead

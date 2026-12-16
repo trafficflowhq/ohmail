@@ -110,9 +110,13 @@ export function PilesList({ plan }: PaneProps) {
   return <PileColumn key={model.pile} plan={plan} model={model} />;
 }
 
+/** The rows a pick can hold: those with a letter. */
+const pickable = (rows: PilesModel["rows"]) =>
+  rows.flatMap(({ key, message }) => (message ? [{ id: key }] : []));
+
 function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesModel }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const selection = useRowSelection(model.rows.flatMap(({ key, message }) => (message ? [{ id: key }] : [])));
+  const selection = useRowSelection(pickable(model.rows), undefined, model.cursor);
   const contact = useRowContact();
   const { cursor } = model;
   const selected = model.rows.find((row) => row.key === cursor)?.message;

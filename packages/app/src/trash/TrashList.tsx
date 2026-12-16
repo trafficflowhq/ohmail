@@ -21,7 +21,7 @@ export function TrashList({ plan }: PaneProps) {
   const model = useTrashModel();
   const t = useText("trash");
   const { page } = model;
-  const selection = useRowSelection(page.items);
+  const selection = useRowSelection(page.items, undefined, model.cursor);
   const contact = useRowContact();
   const restore = () => {
     const ids = new Set(selection.ids);

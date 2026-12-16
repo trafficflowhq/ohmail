@@ -37,6 +37,9 @@
 .sync-kind {
   flex: none;
 }
+.sync-counting {
+  white-space: nowrap;
+}
 .sync-issue {
   color: var(--hot-ink);
 }
