@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { launch } from "../../../../test/compare/render.mjs";
 import { ActivityLine } from "../../src/base/Feedback/ActivityLine.js";
-import { Rail, RailFoot, SyncTrigger } from "../../src/mail/index.js";
+import { Rail, RailFoot } from "../../src/mail/index.js";
+import { SyncTrigger } from "../../src/mail/Shell/SyncTrigger.js";
 import { entryCss, fontsCss } from "../compare/harness.js";
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));

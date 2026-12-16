@@ -1,4 +1,4 @@
-import { presentsSecret } from "../secret-auth.js";
+import { mayReadHealthDetails } from "../secret-auth.js";
 import { sql } from "drizzle-orm";
 /* THE SEAM THAT DECIDES WHETHER THE SCHEMA CENSUS BELOW CAN BE ASKED AT ALL. Branched on the
    handle's own brand rather than on a `typeof` probe or an environment variable — the same rule
@@ -175,8 +175,7 @@ export const healthRoutes: Route[] = [
     options: { public: true, raw: true, anonymous: true },
     handler: async (req, deps) => {
       const injected = deps.health;
-      const secret = injected?.detailSecret;
-      const detailed = secret && secret.length >= 24 && presentsSecret(req, secret);
+      const detailed = mayReadHealthDetails(req, injected);
       const healthResponse = (status: number, body: Record<string, unknown>) =>
         renderHealth(status, detailed ? body : { ok: status === 200 });
       const version = injected?.version ?? API_VERSION;

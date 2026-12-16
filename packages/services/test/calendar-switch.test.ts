@@ -56,7 +56,9 @@ describe("the account's calendar switch", () => {
   it("answers the defaults before anything was written", async () => {
     const w = await world();
     expect(await calendarSettings(w.ctx)).toEqual({
+      uiPreferences: { version: 1, entries: {} },
       unconfigured: true, enabledAt: null, secondZone: null, weekNumbers: false, dayFromMinute: null, dayToMinute: null, newEventsCalendarId: null,
+      uiPreferences: { version: 1, entries: {} },
     });
     expect(await calendarFeed.enabledAt(w.db, w.accountId)).toBeNull();
   });

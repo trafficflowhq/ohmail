@@ -4,6 +4,7 @@ import { useSharedCalendarSettings } from "./settings-read.js";
 import { DisplayZone } from "../text/reader.js";
 import { adoptNoticeChoices } from "@ohmail/app-logic/notices/browser-channels";
 import {
+  calendarMember,
   preferenceValues,
   usePreferences,
   readUiPreferences,
@@ -29,6 +30,7 @@ export function CalendarDisplay({
   const opening = useContext(FrameContext)?.openingView;
   const { host, product } = useFrame();
   const device = useCalendarDevice();
+  const restricted = host.capabilities.products === "calendar";
   const save = setup === "none" ? "none" : setup.saveSettings;
   const send = useCallback(
     async (preference: PreferenceOperation, retryId: string) => {
@@ -45,7 +47,7 @@ export function CalendarDisplay({
     save === "none" ? undefined : send,
     true,
     device?.legacy,
-    host.capabilities.products === "calendar",
+    restricted,
   );
   useEffect(() => {
     if (view)
@@ -67,17 +69,24 @@ export function CalendarDisplay({
   const settings = useMemo(() => {
     const settings = { ...(device?.settings ?? CALENDAR_DEVICE_START) };
     for (const key of Object.keys(settings) as (keyof CalendarDeviceSettings)[]) {
+      if (!calendarMember(key, restricted)) continue;
       const value = values[key];
       if (value !== undefined) Object.assign(settings, { [key]: key === "zone" && !value ? null : value });
     }
     return settings;
-  }, [device, values]);
+  }, [device, values, restricted]);
   const account = view
     ? {
         settings,
         change(patch: Partial<CalendarDeviceSettings>) {
+          const local: Partial<CalendarDeviceSettings> = {};
           for (const member of Object.keys(patch) as (keyof CalendarDeviceSettings)[]) {
             const value = patch[member];
+            // A calendar-only account cannot store mail choices. Keep those on this device.
+            if (!calendarMember(member, restricted)) {
+              Object.assign(local, { [member]: value });
+              continue;
+            }
             if ((member === "mailEvidenceOff" || member === "calendarMailboxesOff") && Array.isArray(value)) {
               const before = settings[member];
               for (const id of new Set([...before, ...value])) {
@@ -94,7 +103,7 @@ export function CalendarDisplay({
                 value: typeof value === "object" ? [...value] : value,
               });
           }
-          return true;
+          return Object.keys(local).length === 0 || !!device?.change(local);
         },
       }
     : doc

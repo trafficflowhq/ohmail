@@ -14,7 +14,13 @@ import {
   type CitationAttempt,
 } from "./thread-citations.js";
 import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
-import { accountPass, hasThreadCleanup, readPassProgress, writePassProgress } from "./pass-progress.js";
+import {
+  accountPass,
+  hasThreadCleanup,
+  readPassProgress,
+  threadRepairSettled,
+  writePassProgress,
+} from "./pass-progress.js";
 import {
   assertThreadStructure,
   cleanupRetiredThreads,
@@ -643,6 +649,7 @@ export function threadAnchorResolver({
     const paused: string | undefined =
       typeof process === "undefined" ? undefined : process.env?.OHMAIL_PAUSE_THREAD_REPAIR;
     if (paused?.split(",").some((entry) => entry.trim() === "*" || entry.trim() === accountId)) return false;
+    if (dialect(db).name === "pg" && (await threadRepairSettled(db, accountId))) return false;
     const more = await repairPage(db, accountId, takeSlot);
     const pending = await cleanupThreadSources(db, accountId, takeSlot);
     return pending === undefined ? undefined : pending || more;

@@ -9,7 +9,7 @@
     "actionSince": "{count, plural, one {# Credit} other {# Credits}} seit {date} · KI-Nutzung",
     "actionChecks": "Action-Prüfungen",
     "suggestions": "Screener-Vorschläge",
-    "filing": "Post sortieren",
+    "filing": "Mails sortieren",
     "drafting": "Entwürfe",
     "workflows": "Entwürfe aus Workflows",
     "proposals": "Workflow-Vorschläge",

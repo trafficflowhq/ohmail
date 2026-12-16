@@ -18,7 +18,7 @@ import mailboxesDe from "../../messages/mailboxes.de.json" with { type: "json" }
 import mailboxesEn from "../../messages/mailboxes.en.json" with { type: "json" };
 import generalDe from "../../messages/settings-general.de.json" with { type: "json" };
 import tagsDe from "../../messages/settings-tags.de.json" with { type: "json" };
-import { away, settings } from "../../messages/settings.de.json" with { type: "json" };
+import settingsDe from "../../messages/settings.de.json" with { type: "json" };
 import { Button, Seg } from "@ohmail/ui/base";
 import { AccountRow, ActionPanel, BlankColumn, SettingLine, TagLine } from "@ohmail/ui/mail";
 import { Frame } from "../../src/frame/Frame.js";
@@ -29,6 +29,8 @@ import { fakeHost, NO_ENGINE, type FakeHostInput } from "../support/fake-host.js
 import { fakeAddress, fakeWindow, ROOMS } from "../support/fake-window.js";
 import { FRAME_WORDS } from "../support/frame-words.js";
 import { letter, mountReader } from "../reader/support/mail.js";
+
+const { away, settings } = settingsDe;
 
 function List(_: PaneProps) {
   return <div style={{ height: 3000 }}>the list</div>;
@@ -686,12 +688,26 @@ describe.each(["general", "away", "tags"])("narrow German %s pane", (pane) => {
           });
         expect(excess).toBeLessThanOrEqual(1);
       } else {
-        const choices = page.locator(".oh-settingline .oh-seg-item");
+        const choices = page.locator(
+          pane === "away" ? ".oh-settingline button[aria-pressed]" : ".oh-settingline .oh-seg-item",
+        );
+        if (pane === "away") {
+          expect(await choices.allTextContents()).toEqual(
+            expect.arrayContaining([away.screenedIn, away.everyone]),
+          );
+        }
         expect(await choices.count()).toBeGreaterThan(1);
         for (const button of await choices.all()) {
           const fits = await button.evaluate((el) => {
             const line = el.closest(".oh-settingline")!.getBoundingClientRect();
-            return el.getBoundingClientRect().right <= line.right + 1 && el.scrollWidth <= el.clientWidth + 1;
+            const box = el.getBoundingClientRect();
+            return (
+              box.width > 0 &&
+              box.left >= line.left - 1 &&
+              box.right <= line.right + 1 &&
+              el.scrollWidth <= el.clientWidth + 1 &&
+              el.scrollHeight <= el.clientHeight + 1
+            );
           });
           expect(fits).toBe(true);
         }

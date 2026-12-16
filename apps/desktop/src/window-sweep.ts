@@ -20,7 +20,7 @@ import {
 } from "@ohmail/app-logic/writing/mail-send";
 import { isOwnerShaped } from "@ohmail/app-logic/storage/owner-cookie";
 import {
-  PREFERENCES_PREFIX,
+  pendingPreferencesKey,
   calendarEventDraftOwner,
   RETIRED_ID_SETS,
 } from "@ohmail/app-logic/storage/persisted-ui";
@@ -91,9 +91,8 @@ export function rememberedCloudDisclosureOwner(): string | null {
  * a reply buffer the mailbox typed, `<p><scope>:<lane>`, and the mailbox's calendar drafts.
  */
 function scopedTo(key: string, scope: string): boolean {
-  const preference = PREFERENCES_PREFIX + scope;
   return (
-    [preference, preference + ":calendar"].some(
+    [pendingPreferencesKey(scope), pendingPreferencesKey(scope, true)].some(
       (prefix) =>
         key.startsWith(prefix + ":pending:") ||
         key === prefix + ":rejected" ||

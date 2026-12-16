@@ -1,5 +1,6 @@
+import { verifiedClientIp } from "@trafficflow/core/adapters/http-host";
 import { assertBinding, bindDb, bindingOf, BindingRefusedError } from "@trafficflow/db";
-import type { SessionLifecycle } from "@trafficflow/services/auth";
+import { addressUnitOf, type SessionLifecycle } from "@trafficflow/services/auth";
 import { hashToken, type BoundDb, type ServiceContext, type UnboundDb } from "@trafficflow/services/mail";
 import type { ApiDeps } from "./deps.js";
 
@@ -11,13 +12,21 @@ const hopsOf = (raw: string | null): string[] =>
  * namespace and writes the authenticated web address or the trusted proxy walk's result
  * into the last hop of x-forwarded-for. An empty value means the client is unknown.
  */
-export function clientIp(req: Request): string {
+function forwardedIp(req: Request): string {
   if (process.env.VERCEL === "1") {
     const hop = hopsOf(req.headers.get("x-vercel-forwarded-for"))[0];
     if (hop) return hop;
   }
   const hops = hopsOf(req.headers.get("x-forwarded-for"));
   return hops.length > 0 ? hops[hops.length - 1]! : "";
+}
+
+/** Only staff throttling trusts the signed console address and groups it by network. */
+export function clientIp(req: Request, staffThrottle?: { secret?: string | undefined; now: Date }): string {
+  if (!staffThrottle) return forwardedIp(req);
+  const signed = verifiedClientIp(req.headers.get("x-ohmail-staff-client-ip"), staffThrottle.secret, staffThrottle.now.getTime());
+  const ip = signed || forwardedIp(req);
+  return addressUnitOf(ip) || ip;
 }
 
 /**

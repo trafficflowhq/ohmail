@@ -115,7 +115,7 @@ const MAIL = [
 ].join("\n");
 
 describe("a mail cannot name the command scheme", () => {
-  it("blanks every ipc: use and every fetching use of http://ipc.localhost; the link left is the shell's to ignore", async () => {
+  it("blanks every ipc: use and every fetching use of http://ipc.localhost; including links in a letter", async () => {
     const { sanitizeMailHtml } = await import("../../../packages/letter-body/src/MessageBody.js");
     const out = sanitizeMailHtml(MAIL, {});
     expect(out.html).not.toMatch(/ipc:/i);
@@ -123,8 +123,9 @@ describe("a mail cannot name the command scheme", () => {
     const naming = [...doc.querySelectorAll("*")].flatMap((el) =>
       [...el.attributes].filter((a) => /ipc\.localhost/i.test(a.value)).map((a) => `${el.tagName.toLowerCase()}[${a.name}]`),
     );
-    // The link's href and the two labels that show the reader its host; no src, srcset, style or background.
-    expect(naming.sort()).toEqual(["a[data-ohmail-host]", "a[href]", "a[title]"]);
+    // Local command hosts are stripped even from links and their labels.
+    expect(naming).toEqual([]);
+    expect(doc.body.textContent).toContain("a b");
     expect(doc.querySelector("style")?.textContent ?? "").not.toMatch(/ipc/i);
     // What would have fetched is on the blocked list, reachable (if ever) only through the image proxy.
     expect(out.blocked.length).toBeGreaterThan(0);

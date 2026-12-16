@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
+import { brandDialect } from "@trafficflow/db/dialect";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { readMigrationFiles, type MigrationMeta, type MigrationConfig } from "drizzle-orm/migrator";
 import { it, expect, describe } from "vitest";
@@ -36,7 +37,7 @@ describe.skipIf(!ownServersAvailable("preferences-upgrade.pg.test.ts"))("prefere
         if (from === "upgrade") {
           const client = ground.connectAs("mail");
           try {
-            const db = drizzle(client);
+            const db = brandDialect(drizzle(client), "pg");
             const runner = db as unknown as {
               dialect: {
                 migrate(entries: MigrationMeta[], session: unknown, config: MigrationConfig): Promise<void>;

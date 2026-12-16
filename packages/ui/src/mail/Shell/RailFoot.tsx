@@ -3,6 +3,7 @@ import { Avatar, Button, Spinner, mailContextTrigger, type Point } from "../../b
 import type { IconName } from "../../icons/Icon.js";
 import { RailEntry } from "./RailEntry.js";
 import "./rail-foot.css";
+import "./sync-trigger.css";
 
 /** A quiet icon at the end of the account's line: the command palette, the light and dark switch. */
 export interface RailFootTool {

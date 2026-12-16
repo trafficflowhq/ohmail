@@ -628,9 +628,13 @@ describe("the sync strip over a refused session", () => {
     expect(await within(2_000, () => shell.snapshots() > 0)).not.toBeNull();
     expect(text(el)).not.toContain(RETRYING);
     shell.refuseReads(503);
-    await act(async () => window.dispatchEvent(new Event("online")));
-    expect(await within(10_000, () => shell.refusedReads() >= 3 && pulling())).not.toBeNull();
-    expect(shell.refusedReads()).toBeGreaterThanOrEqual(3);
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    expect(await within(2_000, () => shell.refusedReads() > 0 && pulling())).not.toBeNull();
+    // The arrow stops claiming progress after three failures. The live session keeps retrying.
+    expect(await within(10_000, () => shell.refusedReads() >= 3 && !pulling())).not.toBeNull();
+    expect(el.querySelector(".oh-sync-rail .oh-railentry")?.textContent).toBe("Pull new mail");
+    expect(await within(5_000, () => shell.refusedReads() >= 4)).not.toBeNull();
+    expect(pulling()).toBe(false);
     expect(mounted(el)).toBe(true);
     expect(dialog(el)).toBe(false);
     expect(text(el)).not.toContain(RETRYING);

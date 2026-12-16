@@ -27,7 +27,7 @@ import {
   LEGACY_LEVEL_MIGRATION,
 } from "../write/image-quality.js";
 import {
-  PREFERENCES_PREFIX,
+  pendingPreferencesKey,
   subjectDisplayKey,
   mailboxChipKey,
   searchSortKey,
@@ -259,7 +259,7 @@ export function preferenceSession(
   legacy?: CalendarImport,
   restricted = true,
 ) {
-  const key = PREFERENCES_PREFIX + scope + (calendar ? ":calendar" : "");
+  const key = pendingPreferencesKey(scope, calendar);
   const bucket = calendar ? "calendarPreferences" : cache;
   const prefix = key + ":pending:";
   const read = (raw: unknown) =>

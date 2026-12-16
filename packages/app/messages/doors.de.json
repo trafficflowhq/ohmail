@@ -191,8 +191,8 @@
     "expired": "Melde dich mit der E-Mail-Adresse und dem Passwort an, die du gerade gewählt hast. Die Einrichtung geht dort weiter, wo du aufgehört hast.",
     "signIn": "Anmelden",
     "openDemo": "Demo öffnen",
-    "planLoading": "Account-Seite wird ge\u00f6ffnet\u2026",
-    "planContinue": "Account-Seite \u00f6ffnen",
+    "planLoading": "Account-Seite wird geöffnet…",
+    "planContinue": "Account-Seite öffnen",
     "planUnavailable": "Die Account-Seite ist gerade nicht verfügbar. Versuche es später erneut.",
     "planPending": "ohmail hat noch nicht bestätigt, dass dein Account aktiv ist. Lade die Seite gleich neu.",
     "stepUpExpired": "Zu deiner Sicherheit braucht das Verbinden eines Postfachs einen zweiten Faktor, den du in den letzten Minuten benutzt hast, und dieses Fenster ist zu. Melde dich neu an, dann geht die Einrichtung beim Postfach-Schritt weiter.",
@@ -354,7 +354,7 @@
     "unavailableBody": "Diese ohmail-Installation hat keinen Server, also gibt es keinen Account zum Anmelden.",
     "footer": "Es wird nichts angemeldet, bevor du auf den Button klickst.",
     "client": {
-      "tf-macos": "ohmail f\u00fcr Mac"
+      "tf-macos": "ohmail für Mac"
     }
   },
   "approve": {
@@ -372,7 +372,11 @@
     "deviceCode": "Gib die sechs Ziffern aus deiner ohmail-App ein. Gib nie einen Code ein, den dir jemand geschickt hat.",
     "checkDeviceCode": "Prüfe den Code in deiner App und versuch es nochmal.",
     "networkUnknown": "Wir konnten das Netzwerk nicht prüfen. Starte die Anmeldung in der App erneut.",
+    "bindingCode": "Gib die sechs Ziffern aus deiner App ein. Den nächsten Code gibst du wieder in der App ein. Verwende nie einen Code, den dir jemand geschickt hat.",
     "browserCodeOffer": "Bestätige, um einen Code für dein anderes Gerät zu erhalten. Fahre nur fort, wenn du die Anmeldung selbst gestartet hast.",
+    "copyCode": "Code kopieren",
+    "pasteCode": "Kehre zur App zurück, tippe auf „Code einfügen“ und prüfe die Ziffern vor dem Bestätigen.",
+    "copyFailed": "Der Code konnte nicht kopiert werden. Merke dir die Ziffern und gib sie in der App ein.",
     "browserCodeInstructions": "Gehe zurück zur App und gib diesen Code auf dem Gerät ein, das du anmeldest. Gib ihn nie weiter.",
     "sameNetworkRequired": "Öffne diese Seite im selben Netzwerk wie das Gerät, das du anmelden möchtest. Am Computer kannst du auch einen Anmeldecode verwenden.",
     "otherNetwork": "Diese Anfrage kam von einer anderen Netzwerkadresse als dieser Browser.",

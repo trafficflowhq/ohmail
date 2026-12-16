@@ -12,7 +12,7 @@ import {
 import { makeOwnedDb, writeHeartbeat, type OwnedDb } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
-import { dbFor, makeMailboxService, userFoldersByIds } from "@trafficflow/services";
+import { accountServices } from "../../../packages/services/test/helpers/account-services.js";
 import { readUiPreferences } from "@trafficflow/core/ui-preferences";
 import { seedMailbox, seedSession, FIXED_NOW } from "../../../packages/api/test/helpers.js";
 import { makeSyncWriteFence } from "../src/mailboxes.js";
@@ -32,6 +32,7 @@ describe.skipIf(!(await realPgAvailable()))("folder changes under the mailbox fe
       accounts: 1,
       quarantined: 0,
       degraded: false,
+      aiCircuitOpenSince: null,
       lastCycleAt: null,
       startedAt: new Date(),
     });
@@ -68,14 +69,13 @@ describe.skipIf(!(await realPgAvailable()))("folder changes under the mailbox fe
       expect(entries.folderPins?.value).toEqual(value);
     };
     const fence = makeSyncWriteFence(worker.db as never, mailboxId, leader);
-    const ctx = {
-      db: dbFor(db, accountId),
+    const services = accountServices(db, {
       accountId,
       userId,
       now: () => FIXED_NOW,
       requestId: randomUUID(),
-    };
-    return { ctx, accountId, mailboxId, work, keep, check, fence, address: mailbox!.address };
+    });
+    return { services, accountId, mailboxId, work, keep, check, fence, address: mailbox!.address };
   }
 
   it("allows concurrent account readers while locking existing settings", async () => {
@@ -102,9 +102,9 @@ describe.skipIf(!(await realPgAvailable()))("folder changes under the mailbox fe
   });
 
   it.each(["delete", "rename", "create", "erase"])("retires pins and open branches on %s", async (kind) => {
-    const { accountId, mailboxId, work, keep, check, fence, ctx, address } = await fixture();
+    const { accountId, mailboxId, work, keep, check, fence, services, address } = await fixture();
     if (kind === "erase") {
-      await makeMailboxService({ allowance: async () => {} }).delete(ctx, mailboxId, {
+      await services.mailbox.delete(services.ctx, mailboxId, {
         erase: { confirmAddress: address },
       });
       await check([]);
@@ -122,17 +122,17 @@ describe.skipIf(!(await realPgAvailable()))("folder changes under the mailbox fe
   });
 
   it("keeps delta lookup aligned with the folder snapshot during erasure", async () => {
-    const { accountId, mailboxId, work } = await fixture();
+    const { services, mailboxId, work } = await fixture();
     await api.db.update(mailboxes).set({ erasedAt: FIXED_NOW }).where(eq(mailboxes.id, mailboxId));
-    expect((await userFoldersByIds(api.db, accountId, [work])).has(work)).toBe(true);
-    expect((await userFoldersByIds(api.db, accountId, [work], "preference")).has(work)).toBe(false);
+    expect((await services.folders([work])).has(work)).toBe(true);
+    expect((await services.folders([work], "preference")).has(work)).toBe(false);
   });
 
   it.each(["organize", "erase"])(
     "commits cleanup concurrently with %s",
     async (kind) => {
-      const { accountId, mailboxId, work, keep, check, fence, ctx, address } = await fixture();
-      const svc = makeMailboxService({ allowance: async () => {} });
+      const { accountId, mailboxId, work, keep, check, fence, services, address } = await fixture();
+      const { mailbox: svc, ctx } = services;
       let entered!: () => void;
       const ready = new Promise<void>((resolve) => {
         entered = resolve;

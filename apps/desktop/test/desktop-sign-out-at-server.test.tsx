@@ -240,8 +240,9 @@ describe("Settings → Desktop → Sign out, read where it lands", () => {
     await signOutFromSettings("en");
     expect(shell.deletes(), "the press never asked the engine to end the session").toBe(1);
     expect(shell.asked.indexOf("DELETE /cloud/session")).toBeLessThan(shell.asked.indexOf("engine_logout"));
-    const line = el!.querySelector(".door-grid")?.parentElement?.querySelector("[role=status]");
-    expect(line?.textContent).toBe(DOOR_COPY.signedOutStillListed(machineWord(), "ohmail.app"));
+    const choices = within(el!).getByRole("group", { name: DOOR_COPY.chooserGroupAria });
+    const line = within(choices.closest<HTMLElement>(".desktop-setup")!).getByRole("status");
+    expect(line.textContent).toBe(DOOR_COPY.signedOutStillListed(machineWord(), "ohmail.app"));
     expect(text()).not.toContain("api.ohmail.app");
   });
 

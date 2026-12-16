@@ -20,6 +20,9 @@ import {
 } from "./_handoff-steps.js";
 import { resetStorageOwnerForTest, setStorageOwner, storageOwner } from "@ohmail/app-logic/storage/storage-owner";
 
+// Load the shared shell before timing the first draft interaction.
+await import("./_mail-shell.js");
+
 /** Whose keys the shell keeps and this file reads: one account, named before the shell mounts. */
 const OWNER = "acc-handoff-other";
 
@@ -52,7 +55,7 @@ const draftListOpen = (el: HTMLElement): boolean =>
   el.querySelector('[data-rail-id="drafts"] [aria-current="page"]') !== null;
 const rowMark = (el: HTMLElement, id: string): string => {
   const row = draftListOpen(el) ? el.querySelector(`.oh-row[data-id="${id}"]`) : null;
-  return row?.getAttribute("aria-description") ?? "";
+  return row?.querySelector(".oh-row-open")?.getAttribute("aria-description") ?? "";
 };
 const sendButtonText = (el: HTMLElement): string => {
   const button = composeSend(el);
@@ -173,12 +176,16 @@ describe("a compose send handed off, then another message opened in the composer
     const release = await sendAThenOpenB(s);
     await act(async () => { release(); });
     const labels = new Set<string>();
+    // The foot clears its confirmation on a timer. Observe it throughout the button check.
+    let sent = false;
     for (let i = 0; i < 30; i++) {
+      sent ||= footLine().includes(en.sendingLine.sent);
+      expect(toasts()).not.toContain(en.compose.toastSent);
       labels.add(sendButtonText(s.el));
       await rounds(1);
     }
     expect([...labels].filter((l) => /^Sen(t|ding)/.test(l)), "B's button spoke for A").toEqual([]);
-    await waitFor(() => footLine().includes(en.sendingLine.sent), "Sent on the foot line");
+    await waitFor(() => sent || footLine().includes(en.sendingLine.sent), "Sent on the foot line");
     expect(toasts()).not.toContain(en.compose.toastSent);
     expect(composeSubject(s.el)).toBe("Budget review");
   }, 60_000);

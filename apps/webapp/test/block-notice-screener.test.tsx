@@ -152,8 +152,12 @@ describe("a sender not let in", () => {
     await tick(50);
     expect(recorded).toEqual(["m1"]);
     expect(fetched).toEqual([`m1 https://${SENDER}/hero.png`]);
-    const drawn = [...new DOMParser().parseFromString(card.querySelector("iframe")?.getAttribute("srcdoc") ?? "", "text/html")
-      .querySelectorAll("img")].filter((img) => img.getAttribute("src") === PNG);
+    // jsdom leaves srcdoc unloaded. The viewer applies the fetched bytes to the live document on load.
+    const frame = card.querySelector("iframe")!;
+    const body = new DOMParser().parseFromString(frame.srcdoc, "text/html").body;
+    frame.contentDocument!.body.replaceChildren(...body.childNodes);
+    await act(async () => { frame.dispatchEvent(new Event("load")); });
+    const drawn = [...card.querySelector("iframe")!.contentDocument!.images].filter((img) => img.src === PNG);
     expect(drawn.length, "the fetched picture never reached the card").toBe(1);
   });
 });

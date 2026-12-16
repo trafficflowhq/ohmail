@@ -66,9 +66,14 @@ describe("opened for a phone's own mailbox", () => {
     fill();
     type(F.nameLabel, "  Ada   Lovelace ");
     expect(screen.getByText(F.nameHint)).toBeTruthy();
+    for (const name of [F.imapPort, F.smtpPort]) {
+      expect(screen.getByRole<HTMLInputElement>("textbox", { name }).inputMode).toBe("numeric");
+    }
     // The login is the address: this mount has no field for another, and no test of its own.
     expect([...document.querySelectorAll("input")].map((field) => field.getAttribute("type"))).toEqual([
       "email",
+      "text",
+      "text",
       "text",
       "text",
       "password",

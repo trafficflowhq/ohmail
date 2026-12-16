@@ -444,7 +444,7 @@ describe("choosing a provider", () => {
       answered(no(refusal("mailbox_probe_failed", { reason: "connect" }))),
     ]);
     expect(unreachable.state.offerHosts).toBe(true);
-    expect(keyOf(unreachable.state)).toBe("mailboxes.probe_connect_noport");
+    expect(keyOf(unreachable.state)).toBe("mailboxes.probe_connect");
     const taken = walk(
       ADD,
       [{ kind: "hostsTaken", imap: "imap.lichtgrat.example", smtp: "smtp.lichtgrat.example:2525" }],

@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { Blob } from "node:buffer";
 import { fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import type { CalendarAccess, CalendarEventAct, CalendarEventRecord, MessageInvitationDTO } from "@ohmail/wire";
 import { GOOGLE } from "../../../packages/core/test/fixtures/invite-shapes";
 import { calendarOf, connection, event } from "../../../packages/app-logic/test/calendar/invitations/fixtures";
@@ -26,6 +26,10 @@ const nativeEvent = {
   invitees: [{ address: MAILBOX.address, name: null, role: "required", answer: "none" }] as const,
 } satisfies CalendarEventRecord;
 Element.prototype.animate ??= () => ({ cancel() {} }) as Animation;
+// Load the same two modules as mountMailPage before timing the first interaction.
+beforeAll(async () => {
+  await Promise.all([import("../app/(product)/mailbox/CloudShell"), import("../app/(product)/providers")]);
+}, 120_000);
 afterEach(closeMailPage);
 
 async function reader({ plain = false, invitation = asks, native = false, nativeSequence, nativeAccess = "owner", nativeAnswer = "none", nativeShown = true, writablePersonal = true, collision = false, duplicate = false, metadataOnly = false, selfhost = false, connected = true, calendarEnabled = true, copy, refuseUpdate = false, refuseWrite = false, keepWrite = false, text = GOOGLE.text, place, title, calendarBytesReady }:
@@ -592,7 +596,9 @@ it("retries a refused change to free time after reopening the reader, without re
     selfhost: true, metadataOnly: true, copy: result.savedCopy,
     invitation: { ...asks, answer: "declined", answeredAt: ISO },
   });
-  expect(reopened.card.getByText(/The change could not be saved to your calendar/)).toBeTruthy();
+  expect(reopened.card.getByText(
+    "Reply sent. Check your calendar before trying the update again. Choose a calendar you can edit, or ask for permission to edit this one.",
+  )).toBeTruthy();
   fireEvent.click(reopened.card.getByRole("button", { name: "Retry calendar update" }));
   await tick(1_200);
   expect(reopened.replies).toEqual([]);
@@ -692,7 +698,9 @@ it.each(["version_stale", "earlier_refused"] as const)("explains a %s filing ref
       id: "refused-update", key: "update-key", state: "refused", reason, act, part: null, at: ISO,
     }] },
   });
-  expect(result.card.getByText(/The change could not be saved to your calendar/)).toBeTruthy();
+  expect(result.card.getByText(
+    "Reply sent. Check your calendar before trying the update again. Open your calendar to see the latest version before trying again.",
+  )).toBeTruthy();
   expect(result.card.queryByRole("button", { name: "Retry calendar update" })).toBeNull();
 });
 

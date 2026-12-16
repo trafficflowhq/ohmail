@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 
 const ORIGIN = "https://mail.browser.test";
+const batchSummary = "3 decisions applied (1 to Ohbox · 1 to News · 1 screened out)";
 const PETRA = /Your talk is in!/;
 let browser: Browser;
 let page: Page | undefined;
@@ -61,6 +62,7 @@ async function open(at: string, phone = false, touch = phone, lang = "en"): Prom
         <div id="app" style="display:contents"></div><script src="/page.js"></script></body></html>`,
     });
   });
+  if (at === "screener") await page.clock.install();
   await page.goto(`${ORIGIN}/demo?lang=${lang}#/${at}`);
   return page;
 }
@@ -313,7 +315,7 @@ it("shows the entire Screener batch report with Undo in the list pane", async ()
   const said = page.locator(".fr-report .oh-report-said");
   const undo = page.locator(".fr-report").getByRole("button", { name: /^Undo/ });
   await undo.waitFor();
-  await page.waitForFunction(() => document.querySelector(".fr-report")?.textContent?.includes("The Screener applied"));
+  await page.locator(".fr-report .oh-report-said").filter({ hasText: batchSummary }).waitFor();
   expect(await undo.isVisible()).toBe(true);
   await capture(page, "screener-apply");
   expect(await said.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -337,7 +339,7 @@ it("keeps complete palette rows above the footer and reaches the last command", 
 
 it("adds a batch screen-out to its badge and restores the waiting counts on Undo", async () => {
   const page = await open("screener");
-  const screened = page.getByRole("button", { name: /^Screened out/ });
+  const screened = page.getByRole("button", { name: /^Screened out \d+$/ });
   await screened.waitFor();
   const waiting = page.getByRole("button", { name: /^Waiting\b/ });
   const railCount = async (label: RegExp) => Number(await page
@@ -349,7 +351,7 @@ it("adds a batch screen-out to its badge and restores the waiting counts on Undo
   await page.getByRole("button", { name: /^Apply/ }).click();
   const undo = page.locator(".fr-report").getByRole("button", { name: /^Undo/ });
   await undo.waitFor();
-  await page.waitForFunction(() => document.querySelector(".fr-report")?.textContent?.includes("The Screener applied"));
+  await page.locator(".fr-report .oh-report-said").filter({ hasText: batchSummary }).waitFor();
   expect(await screened.innerText()).toMatch(/3$/);
   expect(await railCount(/^Ohbox\b/)).toBeGreaterThan(before[0]!);
   expect(await railCount(/^News\b/)).toBeGreaterThan(before[1]!);
@@ -361,9 +363,10 @@ it("adds a batch screen-out to its badge and restores the waiting counts on Undo
 
 it("moves a screened sender back to Waiting when asked again", async () => {
   const page = await open("screener");
-  const screened = page.getByRole("button", { name: /^Screened out/ });
+  const screened = page.getByRole("button", { name: /^Screened out \d+$/ });
   await screened.click();
-  await page.locator(".oh-row[data-listing]").first().click();
+  // The subject line offers the destinations under a pointer. Open the letter from its sender line.
+  await page.locator(".oh-row[data-listing]").first().click({ position: { x: 80, y: 5 } });
   await page.getByRole("button", { name: /^Ask me again/ }).click();
   expect(await screened.innerText()).toMatch(/1$/);
   expect(await page.getByRole("button", { name: /^Waiting\b/ }).innerText()).toMatch(/4$/);
@@ -371,7 +374,7 @@ it("moves a screened sender back to Waiting when asked again", async () => {
 
 it("says why the demo invitation cannot be answered", async () => {
   const page = await open("ohbox", true);
-  await page.getByRole("button", { name: /Invitation: Tech check/ }).locator("xpath=parent::*[@data-listing]").tap();
+  await page.getByRole("button", { name: /Invitation: Tech check/ }).press("Enter");
   const card = page.locator(".rd-invitation .ics-card");
   await card.waitFor();
   await capture(page, "invitation");
@@ -380,7 +383,8 @@ it("says why the demo invitation cannot be answered", async () => {
 
 it("gives Undo to the batch while it is running after a single decision", async () => {
   const page = await open("screener");
-  await page.locator(".oh-row[data-listing]").first().locator(".oh-row-subject").click();
+  // The subject line offers the destinations under a pointer. Open the letter from its sender line.
+  await page.locator(".oh-row[data-listing]").first().click({ position: { x: 80, y: 5 } });
   await page.keyboard.press("n");
   const undo = page.locator(".fr-report").getByRole("button", { name: /^Undo/ });
   await undo.waitFor();
@@ -393,18 +397,26 @@ it("gives Undo to the batch while it is running after a single decision", async 
 it.each(["progress", "summary"])("undoes the whole batch from its %s after switching sections", async (when) => {
   const page = await open("screener", when === "summary");
   const waiting = page.getByRole("button", { name: /^Waiting\b/ });
-  const screened = page.getByRole("button", { name: /^Screened out/ });
+  const screened = page.getByRole("button", { name: /^Screened out \d+$/ });
   await expect.poll(() => waiting.innerText()).toMatch(/3$/);
   await expect.poll(() => screened.innerText()).toMatch(/2$/);
   const before = await waiting.innerText();
   const beforeScreened = await screened.innerText();
+  // Stop between decisions so the section switch always happens during the batch.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
   await page.getByRole("button", { name: /^Apply/ }).click();
+  await page.clock.runFor(100);
   await expect.poll(() => waiting.innerText()).toMatch(/2$/);
   await screened.click();
   const report = page.locator(".fr-report");
-  if (when === "summary") await expect.poll(() => report.innerText()).toMatch(/The Screener applied/);
-  else await expect.poll(() => report.innerText()).toMatch(/applying/i);
+  if (when === "summary") {
+    await page.clock.runFor(700);
+    await expect.poll(() => report.innerText()).toContain(batchSummary);
+  } else {
+    await expect.poll(() => report.innerText()).toMatch(/applying/i);
+  }
   await report.getByRole("button", { name: /^Undo/ }).click();
+  await page.clock.resume();
   await expect.poll(() => waiting.innerText()).toBe(before);
   expect(await screened.innerText()).toBe(beforeScreened);
   await capture(page, `apply-after-section-${when}`);
@@ -412,7 +424,7 @@ it.each(["progress", "summary"])("undoes the whole batch from its %s after switc
 
 it("keeps the German invitation's last line above the phone actions", async () => {
   const page = await open("ohbox", true, true, "de");
-  await page.getByRole("button", { name: /Tech check/ }).locator("xpath=parent::*[@data-listing]").first().tap();
+  await page.getByRole("button", { name: /Tech check/ }).first().press("Enter");
   const status = page.getByText("Du kannst Einladungen in deinem eigenen Postfach beantworten.", { exact: true });
   const pill = page.locator(".oh-actionpanel-bar").filter({ visible: true }).first();
   await status.waitFor();
@@ -439,7 +451,8 @@ it("keeps Screener sender names legible and opens the place menu clear of scope"
       return [range.getBoundingClientRect().width, name.clientWidth];
     }),
   );
-  await names.first().locator(".oh-row-subject").click();
+  // The subject line offers the destinations under a pointer. Open the letter from its sender line.
+  await names.first().click({ position: { x: 80, y: 5 } });
   const place = page.locator(".fr-reading h2 button[aria-haspopup=menu]");
   await place.click();
   const scope = page.locator(".sc-sentence-tools button[aria-haspopup=menu]");

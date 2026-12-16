@@ -40,6 +40,12 @@
       "node": "./dist/primitives/DatePicker.js",
       "default": "./src/primitives/DatePicker.tsx"
     },
+    "./sync-trigger": {
+      "types": "./src/mail/Shell/SyncTrigger.tsx",
+      "ohmail-source": "./src/mail/Shell/SyncTrigger.tsx",
+      "node": "./dist/mail/Shell/SyncTrigger.js",
+      "default": "./src/mail/Shell/SyncTrigger.tsx"
+    },
     "./sender-sheet": {
       "types": "./src/sender-sheet.ts",
       "ohmail-source": "./src/sender-sheet.ts",

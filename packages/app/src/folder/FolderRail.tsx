@@ -16,7 +16,7 @@ import {
   shelfInPlace,
   shelfKeyOf,
 } from "@ohmail/app-logic/folder";
-import { useRailDisclosure } from "../mail/account-display.js";
+import { useRailDisclosure } from "../mail-state/account-display.js";
 import {
   folderLeafOf,
   folderParentOf,

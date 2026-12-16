@@ -112,9 +112,11 @@ describe("the seam inside a transaction", () => {
      * this case independent of the inheritance above — there is no transaction in it to inherit
      * from.
      */
-    const repo = makeDrizzleRepo({} as never);
+    const bare = {};
+    const repo = makeDrizzleRepo(bare as never);
+    expect(() => dialectOf(bare)).toThrow(/carries no dialect brand/);
     expect(typeof repo, "an unbranded handle still yields an object").toBe("object");
     await expect(repo.lockAccountThreadStructure("11111111-1111-4111-8111-111111111111"))
-      .rejects.toThrow(/carries no dialect brand/);
+      .rejects.toThrow("Thread structure lock requires a transaction");
   });
 });

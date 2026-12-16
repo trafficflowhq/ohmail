@@ -136,7 +136,7 @@
     "cancelUnreachable": "Abbruch läuft noch. Es wird keine zweite Kopie gesendet.",
     "discardHeld": "Nicht gelöscht: Ihr Versand ist nicht bestätigt, darum bleibt die Nachricht in den Entwürfen.",
     "discardUnknown": "Nicht gelöscht: Dieser Browser kann nicht erkennen, ob ihr Versand noch läuft, darum bleibt die Nachricht in den Entwürfen.",
-    "resumedNote": "Diese Nachricht war noch offen. Schließe sie für eine neue Nachricht.",
+    "resumedNote": "Diese Nachricht war noch offen. Schließe sie, um den Entwurf zu behalten. Wähle dann Schreiben für eine neue Nachricht. Mit Verwerfen löschst du den Entwurf.",
     "closeNotSaved": "Der Entwurf konnte nicht gespeichert werden. Versuche erneut, ihn zu schließen.",
     "closeNotSavedReason": "Speichern fehlgeschlagen ({reason}). Versuche erneut, den Entwurf zu schließen.",
     "recoveredFromClosedTab": "Eine Nachricht aus einem unerwartet geschlossenen Tab ist wieder da, unter Schreiben.",

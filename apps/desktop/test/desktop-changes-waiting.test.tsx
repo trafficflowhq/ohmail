@@ -193,6 +193,7 @@ describe("where the person reads it", () => {
     let polls = 0;
     let replacementRosters = 0;
     const logoutTargets: string[] = [];
+    if (!MANAGED.address || !SELF_HOSTED.address) throw new Error("Both fixture mailboxes need an address");
     const sourceRow = { id: "row-first", address: MANAGED.address, displayName: "First fixture mailbox", status: "connected", lastSyncAt: null };
     const nextRow = { ...sourceRow, id: "row-second", address: SELF_HOSTED.address, displayName: "Replacement fixture mailbox" };
     let release!: () => void;
@@ -227,8 +228,16 @@ describe("where the person reads it", () => {
       }
       return base(command, payload);
     };
+    async function openMailbox(address: string): Promise<void> {
+      const row = await within(el!).findByRole("button", {
+        name: (name) => name.includes(address), expanded: false,
+      });
+      await act(async () => row.click());
+      expect(row.getAttribute("aria-expanded")).toBe("true");
+      expect(within(el!).getByRole("group", { name: address })).toBeTruthy();
+    }
     await mount("en", "#/settings/mailboxes");
-    await until("first native roster", () => buttons("Remove").length === 1);
+    await openMailbox(sourceRow.address);
     await press("Remove");
     const confirm = within(el!).getByRole("alertdialog", {
       name: en.mailboxes.removeTitle.replace("{address}", sourceRow.address),
@@ -245,12 +254,15 @@ describe("where the person reads it", () => {
       return;
     }
     current = second;
-    await until("replacement native door drawn", () => keyKind === "same local"
-      ? !!nextRow.address && text().includes(nextRow.address) && buttons("Remove").length === 1
-      : buttons("Remove").length === 0 && text().includes("Mailboxes are managed in ohmail on the web"));
+    await until("replacement mailbox", () => text().includes(nextRow.address));
+    await openMailbox(nextRow.address);
     if (keyKind === "same local") {
+      expect(buttons("Remove")).toHaveLength(1);
       expect(replacementRosters).toBeGreaterThan(0);
       expect(text()).not.toContain(sourceRow.address);
+    } else {
+      await until("replacement native door drawn", () =>
+        buttons("Remove").length === 0 && text().includes("Mailboxes are managed in ohmail on the web"));
     }
     const before = { drawer: !!el!.querySelector('[role="region"][aria-label="Mailboxes"]'), chooser: text().includes("Which mailbox is this?") };
     expect(before).toEqual({drawer: true, chooser: false});
@@ -282,8 +294,10 @@ describe("where the person reads it", () => {
     await press(DOOR_COPY.signOut);
     await until("the doors the press lands on", () => (el?.querySelectorAll(".door-tile").length ?? 0) > 0);
   }
-  const chooserLine = (): string | null =>
-    el!.querySelector(".door-grid")?.parentElement?.querySelector("[role=status]")?.textContent ?? null;
+  const chooserLine = (): string | null => {
+    const choices = within(el!).getByRole("group", { name: DOOR_COPY.chooserGroupAria });
+    return within(choices.closest<HTMLElement>(".desktop-setup")!).getByRole("status").textContent;
+  };
 
   it("(9) the press: one change for the account, said where the press lands", { timeout: 30_000 }, async () => {
     fakeShell(MANAGED, { del: { status: "signed_out", revokedAtHost: true, queued: 1 } });

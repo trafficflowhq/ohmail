@@ -1970,12 +1970,16 @@ describe("a row's verbs, beside its option", () => {
           button.getBoundingClientRect(),
         );
         const first = controls[0]!;
-        const hit = document.elementFromPoint(first.x - 2, first.y + first.height / 2);
+        const at = (x: number) => document.elementFromPoint(x, first.y + first.height / 2);
+        const beside = at(first.left - 2);
+        const gap = at(first.right + 2);
         return {
           sender: sender.toJSON(),
           subject: subject.toJSON(),
           controls: controls.map((box) => box.toJSON()),
-          enlargedTarget: hit?.closest("button") === quick.querySelector("button"),
+          firstHit: at(first.left + 2)?.closest("button") === quick.querySelector("button"),
+          besideRow: !!beside?.closest(".oh-row"),
+          gapRow: !!gap?.closest(".oh-row"),
           shown: first.width > 0 && getComputedStyle(quick).opacity === "1",
           backdrop: getComputedStyle(quick).backgroundImage,
           fade: fade && {
@@ -2008,7 +2012,9 @@ describe("a row's verbs, beside its option", () => {
       expect(active.controls[0].width).toBe(26);
       expect(active.controls[0].height).toBe(26);
       expect(active.controls[1].left - active.controls[0].right).toBe(4);
-      expect(active.enlargedTarget).toBe(true);
+      expect(active.firstHit).toBe(true);
+      expect(active.besideRow).toBe(true);
+      expect(active.gapRow).toBe(true);
       const subjectMiddle = (active.subject.top + active.subject.bottom) / 2;
       expect(active.controls[0].top, "control starts by the subject midpoint").toBeLessThanOrEqual(
         subjectMiddle,
@@ -4212,7 +4218,7 @@ describe("the lists and streams of the other places", () => {
   );
 
   it.each(ASK_LOOKS)(
-    "in %s on a %s at Text size %s: a stream's letter is cut after a few lines, its last line fading, and is whole once opened, its control inside the sheet",
+    "in %s on a %s at Text size %s: a stream's letter is cut after fifteen lines, its last line fading, and is whole once opened, its control inside the sheet",
     async (face, device, zoom) => {
       const long = Array.from({ length: 30 }, (_, i) => `Zeile ${i + 1} eines langen Briefes.`).join("\n");
       const got = await opened(
@@ -4248,8 +4254,8 @@ describe("the lists and streams of the other places", () => {
       );
       const [shut, open] = got;
       expect(shut).toMatchObject({ more: true, fades: true, control: "Aufklappen", inside: true });
-      expect(shut!.lines).toBeLessThanOrEqual(6.2);
-      expect(shut!.lines).toBeGreaterThan(5);
+      expect(shut!.lines).toBeLessThanOrEqual(15.2);
+      expect(shut!.lines).toBeGreaterThan(14.8);
       expect(open).toMatchObject({ more: false, fades: false, control: "Zuklappen", inside: true });
       expect(open!.lines).toBeGreaterThan(29);
     },

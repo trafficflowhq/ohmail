@@ -91,10 +91,9 @@ function syncsAfterClose(fleet: FakeAdapterFleet, mailboxId: string): number {
 }
 
 /**
- * C (and D) SHARE B'S ACCOUNT in the cases below. The rotation runs three lanes, so on three
- * accounts A, B and C are admitted in one fill and C can still be before its `changesSince` when
- * B parks: "C has not had its turn" was then a race (FIX-026-A). One cycle per ACCOUNT keeps a
- * mailbox of B's account out of every lane while B is parked, so its turn comes after B's.
+ * Two mailboxes of the same account can now sync concurrently. Where the order of B and C
+ * matters, give the rotation one slot so C cannot start while B is parked. The roster must
+ * still run while every available slot is occupied.
  */
 
 /** Production-shaped config: no account filter, fake adapters, timers scaled down. */
@@ -160,11 +159,12 @@ describe("the roster pass is not starved by the cycle it shares a queue with", (
     const b = await seedMailbox(db);
     const c = await seedMailbox(db, b.accountId);
 
-    const worker: RunningWorker = await startWorker(cfgFor(fleet));
+    const worker: RunningWorker = await startWorker({ ...cfgFor(fleet), cycleLanes: 1 });
     closers.push(() => worker.stop());
     await waitFor(() => worker.stats().mailboxes === 3, 8000, "A, B and C served");
 
     const release = parkSync(fleet, b.mailboxId);
+    releases.push(release);
     await waitFor(() => fleet.syncInFlight === 1, 8000, "a cycle parked inside B's changesSince");
     // Captured while the cycle is parked at B, so C has demonstrably not synced in it yet:
     // the next entry at this index IS this cycle's visit to C.
@@ -187,7 +187,7 @@ describe("the roster pass is not starved by the cycle it shares a queue with", (
     // Per-mailbox lanes buy that concurrency and do NOT pay that price, because the danger was never
     // "attach runs while a cycle runs" — it was "two things organize ONE mailbox". D has no
     // runtime and therefore no lane, so its attach touches no adapter the rotation is holding;
-    // the rotation's own per-ACCOUNT key and the roster pass's `laneBusy` skip are what keep that
+    // the roster pass's `laneBusy` skip keeps that
     // true for every other mailbox. So the bound is now the ROSTER INTERVAL, which is what the
     // customer pressing Connect is actually waiting for, and the claim below is the strong form
     // of the one this line used to make.
@@ -234,11 +234,12 @@ describe("the roster pass is not starved by the cycle it shares a queue with", (
     const b = await seedMailbox(db);
     const c = await seedMailbox(db, b.accountId);
 
-    const worker = await startWorker(cfgFor(fleet));
+    const worker = await startWorker({ ...cfgFor(fleet), cycleLanes: 1 });
     closers.push(() => worker.stop());
     await waitFor(() => worker.stats().mailboxes === 3, 8000, "A, B and C served");
 
     const release = parkSync(fleet, b.mailboxId);
+    releases.push(release);
     await waitFor(() => fleet.syncInFlight === 1, 8000, "a cycle parked inside B's changesSince");
     const cSyncsBefore = fleet.indicesOf(c.mailboxId, "sync_start").length;
 

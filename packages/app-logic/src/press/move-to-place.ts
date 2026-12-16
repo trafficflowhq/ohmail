@@ -187,7 +187,9 @@ export function fileThroughRouting(
 ): void {
   const { engine } = cx;
   const { fileAndRefresh, reserveUndo, routing } = cx.press;
+  const place = PLACE_LABEL[input.view] ?? input.view;
   const groups = input.plans.map((planned) => ({
+    note: { sender: planned.who, place, count: 0 },
     planned,
     split: splitRoutingPlan(planned.plan, planned.moves),
   }));
@@ -197,15 +199,20 @@ export function fileThroughRouting(
   const inverses = mail.map((mu) => inverseMutations(pre, mu));
   const reservation = "extraMoves" in input ? reserveUndo() : null;
   const deadline = Date.now() + UNDO_MS;
-  const answers: Promise<PressVerdict>[] = [];
-  for (const mu of mail) {
-    answers.push(fileAndRefresh(engine.mutate(mu)).then(pressVerdict, () => PRESS_THREW));
-  }
+  const send = (mu: PressMove) => fileAndRefresh(engine.mutate(mu)).then(pressVerdict, () => PRESS_THREW);
+  // A later rule correction can only count moves the server accepted for this sender.
+  const answers = groups.flatMap(({ split, note }) =>
+    split.mail.map(async (mu) => {
+      const answer = await send(mu);
+      if (answer.kind === "applied") note.count++;
+      return answer;
+    }),
+  );
+  if ("extraMoves" in input) answers.push(...input.extraMoves.map(send));
 
   // Pagehide and the journal must already own the rule change while the filing replies are in flight.
-  const place = PLACE_LABEL[input.view] ?? input.view;
   const held: HeldFiling = { subjects: new Map(), lost: false };
-  for (const { planned, split } of groups) {
+  for (const { planned, split, note } of groups) {
     if (split.routing.length === 0) continue;
     const id = crypto.randomUUID();
     const opened = routing.hold({
@@ -214,7 +221,7 @@ export function fileThroughRouting(
       address: planned.address,
       dest: input.view as ScreeningDest,
       messageIds: planned.named,
-      note: { sender: planned.who, place, count: planned.plan.moved },
+      note,
     });
     if (opened.held) held.subjects.set(routing.subjectOf(planned.address), id);
     else held.lost = true;

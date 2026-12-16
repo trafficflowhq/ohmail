@@ -274,7 +274,7 @@ it("keeps the Search filters above the keyboard on an Android cover screen", asy
 
 it("keeps a landscape conversation readable above its reply", async () => {
   const page = await open("ohbox", 842, 522);
-  await page.getByRole("button", { name: /Giulia Ferrari.*Glaze order/ }).locator("xpath=parent::*[@data-listing]").first().tap();
+  await page.getByRole("button", { name: /Giulia Ferrari.*Glaze order/ }).first().press("Enter");
   const composer = page.locator(".oh-sheet-dock .oh-composer");
   const reply = page.getByRole("button", { name: /^Reply/ }).first();
   // The sheet may open with the composer already present. Wait for its first render before deciding.

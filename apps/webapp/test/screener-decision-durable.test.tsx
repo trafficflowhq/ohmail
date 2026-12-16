@@ -38,7 +38,7 @@ import { hostedMailbox, mailboxList } from "../../sidecar/test/fixtures/hosted-m
  *
  * ## THE SEQUENCE THIS FILE CLOSES
  *
- *   1. press `n` on a stranger → the toast says "Screened out — …", the row leaves the queue;
+ *   1. press `n` on a stranger → the toast says "Screened out …", the row leaves the queue;
  *   2. inside the undo window, the tab dies (closed, navigated, reclaimed);
  *   3. the reader comes back → the sender is in the queue again, undecided, and the product has
  *      no record that anything was ever pressed.
@@ -478,7 +478,7 @@ describe("a Screener decision is durable at the moment it is taken", () => {
         said,
         "the restore raised a sentence of its own over a decision it carried out",
       ).toHaveLength(1);
-      expect(said[0]!.startsWith("Screened out — "), said[0]).toBe(true);
+      expect(said[0]).toBe(`Screened out ${HELD.from.address}.`);
       expect(
         warned.mock.calls.some((c) => c[0] === "ohmail: screener intents expired"),
         "a live decision was counted as an expiry",
@@ -562,11 +562,7 @@ describe("a Screener decision is durable at the moment it is taken", () => {
       kind: "screener_decide", senderId: "h1", decision: "no", dest: "screened",
     });
     expect(undoAction, "an undo was offered over a write that failed").toBeNull();
-    /* The sentence by its two ends rather than by re-running ICU here: the decision it reports is
-       unchanged, and what is added is the clause saying the undo is not on offer. */
-    const sentence = said[said.length - 1] ?? "";
-    expect(sentence.startsWith("Screened out — news@bulk.example."), sentence).toBe(true);
-    expect(sentence.endsWith(en.session.noUndoHere), sentence).toBe(true);
+    expect(said.at(-1)).toBe(`Screened out ${HELD.from.address}. ${en.session.noUndoHere}`);
   });
 
   it("a COLD mirror neither sends nor loses the decision, and lands it once the row arrives", async () => {

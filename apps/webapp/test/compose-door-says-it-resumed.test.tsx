@@ -183,7 +183,7 @@ describe("the plain compose door, over a message left unfinished", () => {
     expect(subjectField().value, "the reload did not restore the message").toBe("Bis Montag");
     expect(notes(), "the restored message was not said as resumed").toContain(compose.resumedNote);
     expect(notes()).toContain(
-      "You left this message open. Close it to start another.",
+      "You left this message open. Close it to keep the draft, then choose Write to start a new message. Discard deletes the draft.",
     );
   }, 30_000);
 

@@ -34,6 +34,7 @@ it.each([390, 1100])("at %ipx keeps the newest letter below the stationary sende
       expect(line.y).toBeGreaterThanOrEqual(bar.y + bar.height - 0.5);
       expect(subject.y + subject.height).toBeLessThanOrEqual(column.y + column.height + 0.5);
     };
+    await Promise.all([head.waitFor(), senderLine.waitFor(), letter.waitFor()]);
     await expectClear();
 
     const scroller = reading.locator("[data-reading-scroll]");

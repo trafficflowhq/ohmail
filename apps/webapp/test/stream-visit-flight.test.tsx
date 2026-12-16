@@ -210,7 +210,7 @@ describe("a far jump ends the tracked run: nothing the visit never displayed is 
   });
 
   const drags = [
-    { to: "mid-pile", path: [1200, 2400, 3600, 4800, 4840, 4880, 4900], after: { curs: ["r6", "r12", "r18", "r24", "r25"], top: 4986, marked: [] } },
+    { to: "mid-pile", path: [1200, 2400, 3600, 4800, 4840, 4880, 4900], after: { curs: ["r6", "r12", "r18", "r24", "r25"], top: 25 * CARD - (VIEW - CARD) / 2, marked: [] } },
     { to: "the end", path: [2400, 4800, 7000, 7300, END], after: { curs: ["r12", "r39"], top: END, marked: [] } },
   ];
   for (const { to, path, after } of drags) {
@@ -223,7 +223,7 @@ describe("a far jump ends the tracked run: nothing the visit never displayed is 
       visitAt.key("j");
       visitAt.rest(10);
       expect({ curs: visitAt.cursors, top: visitAt.scroller.scrollTop, marked: visitAt.marked() })
-        .toEqual(place === "News" && to === "mid-pile" ? { ...after, top: 25 * CARD - (VIEW - CARD) / 2 } : after);
+        .toEqual(after);
     });
   }
 
@@ -354,9 +354,10 @@ it.each(["News", "Receipts"] as const)("%s: a row press reads the displayed dest
   const visitAt = visit(place);
   fireEvent.click(visitAt.row("r4"));
   visitAt.rest(25);
+  expect(visitAt.scroller.scrollTop).toBe(4 * CARD - (VIEW - CARD) / 2);
   expect(observedGlances).toEqual([]);
   visitAt.rest(25);
-  expect(observedGlances).toEqual(place === "News" ? ["r3", "r4", "r5"] : ["r4", "r5", "r6"]);
+  expect(observedGlances).toEqual(["r3", "r4", "r5"]);
 });
 
 it.each(["News", "Receipts"] as const)("%s: after a wheel, quick cursor steps read just the final displayed screen", (place) => {
@@ -371,8 +372,8 @@ it.each(["News", "Receipts"] as const)("%s: after a wheel, quick cursor steps re
   }
   expect(observedGlances).toEqual([]);
   visitAt.rest(45);
-  // The centred News screen also shows the already read last card of the first screen.
-  expect(observedGlances).toEqual(place === "News" ? ["r3", "r4"] : ["r3", "r4", "r5"]);
+  // The centred screen also shows the already read last card of the first screen.
+  expect(observedGlances).toEqual(["r3", "r4"]);
 });
 
 it("a key step onto a snippet earns no live glance until the next wheel lifts it", () => {

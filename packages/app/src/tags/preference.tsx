@@ -1,4 +1,4 @@
-import { useAccountDisplay } from "../mail/account-display.js";
+import { useAccountDisplay } from "../mail-state/account-display.js";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { tagsEnabledKey, usePersistedChoice } from "@ohmail/app-logic/storage/persisted-ui";
 import type { StorageScope } from "@ohmail/app-logic/storage/scope";

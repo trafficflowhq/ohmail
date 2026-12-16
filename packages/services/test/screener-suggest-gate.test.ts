@@ -3,7 +3,7 @@ import { fakeSpendPort } from "./helpers/spend-port-fake.js";
 import { randomUUID } from "node:crypto";
 import { accounts, changeScreenerLearning, readScreenerLearning, screenerLearningContext, recordScreenerChoice, routingDecisions, updateScreenerLearning, type LedgerTx, type Tx } from "@trafficflow/db";
 import { carryDialect } from "@trafficflow/db/dialect";
-import { CAP_CONFIDENCE, CLASSIFY_DESTINATIONS } from "@trafficflow/core/mail";
+import { CAP_CONFIDENCE, CLASSIFY_DESTINATIONS, SCREENER_INPUT_LIMIT, screenerInputSize } from "@trafficflow/core/mail";
 import type { ClassifierPort, ClassifierInput, ClassifierResult, Destination } from "@trafficflow/core";
 import { ScreenerService, screenerLearningSettings, setScreeningPreference } from "../src/index.js";
 import { makeSuggestionCtx, seedMessage, seedProviderJunk, FakeAdapter } from "./helpers.js";
@@ -529,11 +529,18 @@ it("quotes and charges one credit when the learned context would exceed the prom
   const from = "long@fixture.test";
   await changeScreenerLearning(w.db, w, { kind: "notice" }, NOW);
   await priorChoice(w, from, "Previous receipt", "ohmail/Receipts");
-  expect(screenerLearningContext(await readScreenerLearning(w.db, w, NOW), {
+  const lesson = screenerLearningContext(await readScreenerLearning(w.db, w, NOW), {
     fromAddress: from, topic: "receipt",
-  }).learnedWords).toBe("For similar receipt mail, the person chose ohmail/Receipts.");
-  // The ordinary question fits with this multibyte subject. Adding the matching lesson exceeds the limit.
-  await seedMessage(w.db, w.accountId, w.mailboxId, { from, subject: "Receipt " + "界".repeat(1_789) });
+  });
+  expect(lesson.learnedWords).toBe("For similar receipt mail, the person chose ohmail/Receipts.");
+  // Fill the remaining UTF-8 budget after the current instructions and schema.
+  const ordinary: ClassifierInput = {
+    from: { name: null, address: from }, subject: "Receipt ", snippet: "", headersDigest: "", fewShot: [],
+  };
+  ordinary.subject += "界".repeat(Math.floor((SCREENER_INPUT_LIMIT - screenerInputSize(ordinary)) / 3));
+  expect(screenerInputSize(ordinary)).toBeLessThanOrEqual(SCREENER_INPUT_LIMIT);
+  expect(screenerInputSize({ ...ordinary, ...lesson })).toBeGreaterThan(SCREENER_INPUT_LIMIT);
+  await seedMessage(w.db, w.accountId, w.mailboxId, { from, subject: ordinary.subject, snippet: "" });
   const classifier = new Stub({ destination: "ohmail/News", confidence: 0.9, spam: false, rationale: "" });
   const svc = new ScreenerService({
     classifier, adapter: new FakeAdapter(), credits: w.gate, pricing: PLANE_PRICING,

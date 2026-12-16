@@ -248,6 +248,7 @@ export default defineConfig({
       { find: "@ohmail/ui/body-parts", replacement: r("./packages/ui/src/body-parts.ts") },
       // The body page bound as a leaf, ABOVE the bare name (the prefix-match reason above): the phone links it.
       { find: "@ohmail/ui/file-size", replacement: r("./packages/ui/src/format/file-size.ts") },
+      { find: "@ohmail/ui/sync-trigger", replacement: r("./packages/ui/src/mail/Shell/SyncTrigger.tsx") },
       { find: "@ohmail/ui/sender-sheet", replacement: r("./packages/ui/src/sender-sheet.ts") },
       { find: "@ohmail/ui/viewport", replacement: r("./packages/ui/src/ui-zoom.ts") },
       { find: "@ohmail/ui/text-field", replacement: r("./packages/ui/src/primitives/TextField.tsx") },
