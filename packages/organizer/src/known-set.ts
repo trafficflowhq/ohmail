@@ -304,8 +304,8 @@ export const KNOWN_SET_NEUTRAL: ReadonlySet<string> = new Set([
   // Prior reads and sent mail are queried only. No instance, header or flag is changed.
   "hasCampaignSenderHistory",
   "isCorrespondent", "citesOwnWriting", "correspondenceSince", "correspondenceScope",
-  // Campaign history only reads prior letters and Sent recipients. No locator or flag changes.
-  "hasCampaignSenderHistory",
+  // A share checks recipients on a Sent copy without changing its locator or flags.
+  "hasWrittenTo",
   // Reads the identity of stored attachment parts without changing the locator projection.
   "listStoredPartIdentity",
   // The thread arm's read: letters of one conversation, rules, list and own addresses — nothing projected.

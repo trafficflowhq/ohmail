@@ -253,11 +253,6 @@ function OhboxPresentation({
       data-restored-viewport={restored ? "" : undefined}
       inert={(replacing && !held) || undefined}
       onClickCapture={held ? undefined : model.pointer.onClickCapture}
-      onPointerDownCapture={held ? undefined : model.pointer.onPointerDownCapture}
-      onPointerMoveCapture={held ? undefined : model.pointer.onPointerMoveCapture}
-      onPointerUpCapture={held ? undefined : model.pointer.onPointerUpCapture}
-      onPointerCancelCapture={held ? undefined : model.pointer.onPointerCancelCapture}
-      onContextMenuCapture={held ? undefined : model.pointer.onContextMenuCapture}
     >
       {held ? <div className="ob-held">{held}</div> : null}
       {waiting ? null : <MailboxProfileOffer />}

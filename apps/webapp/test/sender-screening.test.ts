@@ -359,6 +359,16 @@ describe("making the rule from past the gate", () => {
     expect(kinds(plan, "rule_create")).toEqual([]);
     expect(plan.ruleState).toBe("promoted");
     expect(plan.ruleMutations).toEqual([]);
+
+    const address = ["notify", "adobe.com"].join("@");
+    const relayStore = await mirror(["a", "b"].map(id => ({
+      ...msg(id, address, "ohmail/Screener"), from: { name: "Alex via Adobe Acrobat", address },
+    })));
+    const sharePlan = planScreeningChange(senderScreening(relayStore, "b")!, "screened");
+    expect(screeningToast(sharePlan, "confirmed", 1)).toBe("toastShare");
+    expect(sharePlan.moved).toBe(1);
+    expect(sharePlan.unsubscribes).toBe(false);
+    expect(kinds(sharePlan, "screener_decide")).toEqual([expect.objectContaining({ senderId: "b" })]);
   });
 
   /**

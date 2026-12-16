@@ -1,18 +1,19 @@
 /**
  * TODAY'S OHBOX SELECTION ON A PHONE, IN A REAL BROWSER. The demo's page (`demo-page/entry.tsx`: the product's
  * providers, today's views in the frame, the product's stylesheets) bundled and run in Chromium at 390 by 844 under a
- * finger. A row held stands the selection's bar at the list's foot, where the dock stands at rest: by the frame's rule
+ * finger. Selecting a row from its menu stands the selection's bar at the list's foot, where the dock stands at rest: by the frame's rule
  * no dock is drawn while it stands, so each control of the bar is the control under its middle and a touch on it does
  * the bar's own act, never a place's. The dock is back once the selection is cleared, and once the place is left.
  */
 import { createRequire } from "node:module";
+import type { Locator } from "@playwright/test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
-const { chromium } = require_("@playwright/test") as typeof import("@playwright/test");
+const { chromium, webkit } = require_("@playwright/test") as typeof import("@playwright/test");
 type Browser = Awaited<ReturnType<typeof chromium.launch>>;
 type Page = Awaited<ReturnType<Browser["newPage"]>>;
 const ROOT = process.cwd();
@@ -49,9 +50,9 @@ afterAll(async () => {
 });
 
 /** The demo at an address, on a phone under a finger. The page's body is the product layout's. */
-async function openDemo(at: string, phone = true, look?: { face: string; colorScheme: "light" | "dark" }, touch = phone): Promise<Page> {
-  const context = await browser!.newContext({
-    viewport: phone ? PHONE : { width: 1440, height: 900 },
+async function openDemo(at: string, phone = true, look?: { face: string; colorScheme: "light" | "dark" }, touch = phone, instance = browser!, width = 1440): Promise<Page> {
+  const context = await instance.newContext({
+    viewport: phone ? PHONE : { width, height: 900 },
     hasTouch: touch,
     isMobile: phone,
     colorScheme: look?.colorScheme,
@@ -84,7 +85,7 @@ async function demo(...args: Parameters<typeof openDemo>): Promise<Page> {
   return page;
 }
 
-/** A finger held on the row until the selection stands, then lifted. */
+/** A finger held on the row gets its actions. Only Select starts a selection. */
 async function hold(page: Page): Promise<void> {
   /* On the row's subject line, as a thumb holds a letter. */
   const subject = page.getByRole("button", { name: ROW }).locator("xpath=parent::*[@data-listing]").getByText(ROW);
@@ -97,7 +98,11 @@ async function hold(page: Page): Promise<void> {
   });
   await page.waitForTimeout(900);
   await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await expect.poll(() => picked(page), { message: "the hold picked no row", timeout: 5000 }).toBe(1);
+  const menu = page.getByRole("menu");
+  await menu.getByRole("menuitem", { name: "Screening" }).waitFor({ timeout: 5000 });
+  expect(await picked(page)).toBe(0);
+  await menu.getByRole("menuitem", { name: "Select", exact: true }).tap();
+  await expect.poll(() => picked(page), { timeout: 5000 }).toBe(1);
   await page.waitForTimeout(400);
 }
 
@@ -533,3 +538,154 @@ it.each(["Later", "Parked"])("closes More on browser Back from %s", async (place
     await page.context().close();
   }
 });
+
+for (const engine of [chromium, webkit]) {
+  it.each([1280, 390])(`opens the letter from sender text and Screening from actions in ${engine.name()} at %i`, async (width) => {
+    const phone = width === 390;
+    const instance = engine === chromium ? browser! : await engine.launch();
+    try {
+      for (const action of ["circle", "right", "hold", "name", "address"] as const) {
+        const page = await demo("#/ohbox", phone, undefined, true, instance, width);
+        page.setDefaultTimeout(5000);
+        const row = page.locator(".oh-row[data-listing]").filter({ hasText: ROW }).first();
+        const name = row.locator(".oh-row-who");
+        const sheet = page.getByRole("dialog", { name: /^(Screening for |Options for )/ });
+        const press = (el: Locator) => phone ? el.tap() : el.click();
+        await name.waitFor();
+        if (action === "circle") {
+          await press(row.locator("..").getByRole("button", { name: "Select the message" }));
+          await expect.poll(() => picked(page)).toBe(1);
+          expect(await sheet.count()).toBe(0);
+          expect(await page.evaluate(() => location.hash)).toBe("#/ohbox");
+        } else if (action === "right" || action === "hold") {
+          if (action === "right") await name.click({ button: "right" });
+          else {
+            // Exercise the touch pointer sequence and the release click even on engines without CDP.
+            const box = (await name.boundingBox())!;
+            const touch = { pointerType: "touch", pointerId: 3, isPrimary: true,
+              clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+            await name.dispatchEvent("pointerdown", touch);
+            await page.waitForTimeout(650);
+            await name.dispatchEvent("pointerup", touch);
+            await name.dispatchEvent("click");
+          }
+          await press(page.getByRole("menuitem", { name: "Screening", exact: true }));
+          await sheet.waitFor();
+          expect(await page.evaluate(() => location.hash)).toBe("#/ohbox");
+        } else {
+          await press(action === "name" ? name : row.locator(".oh-row-address"));
+          const sender = page.locator(`.oh-messagehead-sender:visible .oh-messagehead-${action}`).first();
+          await sender.waitFor();
+          expect(await sheet.count()).toBe(0);
+          expect(await page.evaluate(() => location.hash)).toContain("#/ohbox/m/");
+          await press(sender);
+          await sheet.waitFor();
+        }
+        await page.context().close();
+      }
+    } finally {
+      if (engine === webkit) await instance.close();
+    }
+  }, 60_000);
+}
+
+it.each(["reads", "receipts"])("opens a phone %s preview from the sender and offers Screening on right click", async (place) => {
+  const page = await demo(`#/${place}`);
+  page.setDefaultTimeout(5000);
+  try {
+    const card = page.locator("[data-stream-item]").first();
+    const sender = card.locator(".oh-messagehead-name").first();
+    await sender.waitFor();
+    expect(await sender.evaluate(el => el.closest("button") === null)).toBe(true);
+    await sender.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Screening" }).waitFor();
+    await page.keyboard.press("Escape");
+    await sender.tap();
+    await page.locator("button.oh-messagehead-sender:visible").first().waitFor();
+    expect(await page.evaluate(() => location.hash)).toContain(`#/${place}/m/`);
+  } finally {
+    await page.context().close();
+  }
+});
+
+for (const engine of [chromium, webkit]) {
+  it.each(["ohbox", "screener"])("opens the visible address without filing in %s on " + engine.name(), async (place) => {
+    const instance = engine === chromium ? browser! : await engine.launch();
+    const page = await demo("#/" + place, false, undefined, false, instance, 1280);
+    page.setDefaultTimeout(5000);
+    try {
+      // Ohbox can fold the first address for its personal tag. Waiting already previews its first sender.
+      const slots = page.locator(".oh-row-slot:has(.oh-selection-circle)");
+      const slot = place === "ohbox" ? slots.filter({ hasText: ROW }).first() : slots.nth(1);
+      const row = slot.locator(".oh-row").first();
+      const sender = row.locator(".oh-row-who");
+      const address = row.locator(".oh-row-address-words");
+      await address.waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const id = await row.getAttribute("data-id");
+      expect(id).toBeTruthy();
+      expect(await row.getAttribute("data-open")).toBeNull();
+      const before = (await address.boundingBox())!;
+      expect(before.width).toBeGreaterThan(20);
+      // Aim before the controls appear, then press the same spot once they are visible.
+      const x = before.x + before.width / 2;
+      const y = before.y + before.height / 2;
+      await page.mouse.move(x, y);
+      const actions = slot.locator("button.oh-row-place-option, .oh-row-quick > button");
+      await actions.first().waitFor();
+      const edge = (await actions.first().boundingBox())!;
+      for (const part of [sender, address]) {
+        const box = (await part.boundingBox())!;
+        if (place === "screener") {
+          // The choices share the subject line. The whole sender line must stay above them.
+          expect.soft(box.y + box.height).toBeLessThanOrEqual(edge.y);
+        } else {
+          expect.soft(box.x + box.width).toBeLessThanOrEqual(edge.x);
+        }
+      }
+      if (place === "screener") {
+        const after = (await address.boundingBox())!;
+        for (const axis of ["x", "y", "width", "height"] as const) {
+          expect(after[axis]).toBeCloseTo(before[axis], 0);
+        }
+        expect(before.x + before.width).toBeGreaterThan(edge.x);
+        expect(await address.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const target = document.elementFromPoint(box.right - 2, box.top + box.height / 2);
+          return target?.closest(".oh-row") === el.closest(".oh-row");
+        })).toBe(true);
+      }
+      await page.mouse.click(x, y);
+      await expect.poll(() => row.getAttribute("data-open"), { timeout: 5000 }).toBe("");
+      expect(await row.getAttribute("data-id")).toBe(id);
+      expect(await page.getByRole("button", { name: "Undo", exact: true }).count()).toBe(0);
+      expect(await row.locator(".oh-row-open").getAttribute("aria-description")).toContain("Screening in the menu");
+    } finally {
+      await page.context().close();
+      if (engine === webkit) await instance.close();
+    }
+  }, 30_000);
+}
+
+it.each(["triage", "triage/aside", "triage/resurface", "tag"])(
+  "offers Screening for the last letter after Escape in %s",
+  async (place) => {
+    const page = await demo("#/" + place, false, undefined, false, browser!, 1280);
+    page.setDefaultTimeout(5000);
+    try {
+      const row = page.locator(".oh-row-slot:has(.oh-selection-circle) .oh-row").first();
+      await row.locator(".oh-row-who").click();
+      await page.locator("button.oh-messagehead-sender:visible").first().waitFor();
+      const address = await row.locator(".oh-row-address-words").textContent();
+      await page.keyboard.press("Escape");
+      await page.waitForURL(url => url.hash === "#/" + place);
+      await page.keyboard.press("s");
+      const item = page.getByRole("menuitem", { name: /^Screening for / });
+      await item.waitFor({ timeout: 2500 });
+      expect(await item.textContent()).toContain(address);
+      expect(await row.locator(".oh-row-open").getAttribute("aria-description")).toContain("Screening in the menu");
+    } finally {
+      await page.context().close();
+    }
+  },
+);

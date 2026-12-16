@@ -154,7 +154,6 @@ export async function mount(
     /* No shell stands over the probe: the after-verb choice is the default, as for a list drawn in no shell. */
     afterVerb: () => DEFAULT_AFTER_VERB,
     rowSelector: "[data-id]",
-    avatarSelector: null,
     anchors: { pickTag: () => null, row: () => null },
     readColRef,
     senderName: (m) => m.from.name ?? m.from.address,

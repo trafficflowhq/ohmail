@@ -226,6 +226,13 @@ describe("the closed set and its words", () => {
       // Every code but the identity fact, which has its own sentence, has a plain line too.
       expect(Object.keys(ns.aiReasonLine ?? {}).sort(), name).toEqual(REASON_CODES.filter((c) => c !== "impersonation").sort());
     }
+    const sender = ["new", "fixture.example"].join("@");
+    await mount("en", [held("share", sender, 9)], [], true, [], (address) => address === sender ? {
+      decision: "yes", destination: "INBOX", confidence: 0.5, rationale: "", reasonCode: "share_link",
+    } : undefined);
+    await open(sender);
+    expect(reading().getByText("This message contains a shared document link.", { exact: true })).toBeTruthy();
+    expect(reading().getByText("Someone you haven’t written to sent you just a link to a shared document.", { exact: true })).toBeTruthy();
   });
 
   it("drops a code it does not know rather than printing the token", () => {
@@ -429,6 +436,8 @@ describe("the new keys are du-form German, and only du-form", () => {
     path.reduce((o: unknown, k) => (o as Record<string, unknown>)[k], cat) as string;
 
   it("no added German key addresses the reader as Sie", () => {
+    expect(en.screening.footShare).toBe("Only this letter moves. No rule is created.");
+    expect(de.screening.footShare).toBe("Nur diese Mail wird verschoben. Es entsteht keine Regel.");
     const sie = ADDED.filter((p) => SIE.test(at(de, p)));
     expect(sie).toEqual([]);
     // Every added key exists in both catalogues.

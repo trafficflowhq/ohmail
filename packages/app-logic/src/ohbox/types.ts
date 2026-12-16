@@ -158,8 +158,6 @@ export interface OhboxListInput {
   afterVerb: () => AfterVerbChoice;
   /** A row in the list's scroller, carrying `data-id` (and `data-ids` for a folded row). */
   rowSelector: string;
-  /** A row's sender circle, whose press is its own; `null` where a row draws none. */
-  avatarSelector: string | null;
   anchors: { pickTag(): HTMLElement | null; row(id: string): HTMLElement | null };
   readColRef: RefObject<HTMLDivElement | null>;
   /** A sender's name as the row says it, and an own-sent letter's label: the drag's ghost wears the row's words. */
@@ -167,14 +165,9 @@ export interface OhboxListInput {
   sentLabelOf: (m: EngineMessage) => { label: string } | null;
 }
 
-/** The pointer handlers the list's section takes in the capture phase: the long press and the modifier clicks. */
+/** The pointer handlers the list's section takes in the capture phase: the modifier clicks. */
 export interface OhboxPointer {
   onClickCapture: (e: ReactMouseEvent<HTMLElement>) => void;
-  onPointerDownCapture: (e: React.PointerEvent<HTMLElement>) => void;
-  onPointerMoveCapture: (e: React.PointerEvent<HTMLElement>) => void;
-  onPointerUpCapture: () => void;
-  onPointerCancelCapture: () => void;
-  onContextMenuCapture: (e: ReactMouseEvent<HTMLElement>) => void;
 }
 
 /** A walk step: the same pair j/k and the arrows dispatch. */

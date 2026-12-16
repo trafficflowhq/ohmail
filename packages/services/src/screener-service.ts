@@ -1,3 +1,4 @@
+import { relayShareSql } from "./relay-share.js";
 import { SCREENER_WEBINAR_REASON } from "@trafficflow/core/mail";
 import type { ScreenerTopic } from "@ohmail/wire";
 import { and, desc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
@@ -46,7 +47,7 @@ import {
   applyReconcileAction, askScreeningQuestion, prepareScreeningQuestion, sendScreeningQuestion, screenerLearnedReason, canonicalDestination, capSuggestion, createLogger,
   DESTINATIONS, effectForDestination, isDecidedDestination, ModelDeclinedError,
   resolveOhboxPolicy, senderCheckAll, senderDomainOf, senderFacts, storedSuggestionReason, SCREENING_AUTH_VERDICTS,
-  asAuthVerdict, ownedSenderName, isHeldSpamAnswer, recheckScreenerSnapshot, screenerAdviceSnapshot, displayedScreenerAdvice, suggestionAdvice, type ScreeningEvidence,
+  isRelayShare, asAuthVerdict, ownedSenderName, isHeldSpamAnswer, recheckScreenerSnapshot, screenerAdviceSnapshot, displayedScreenerAdvice, suggestionAdvice, type ScreeningEvidence,
 } from "@trafficflow/core/mail";
 /* The verdict derivation moved to its own leaf when `materializeScreenerSuggestion` became its
    third reader — one reading for the page, the purchase and the `/sync` entity. */
@@ -1049,7 +1050,7 @@ export class ScreenerReadService {
 
   private async validateScreenerDecision(ctx: ServiceContext, id: string, b: ScreenBody): Promise<{
     scope: "sender" | "domain"; decision: "yes" | "no"; dest: Destination | undefined;
-    target: AppliedScreenerRow; address: string; domain: string; appliedFolder: Destination;
+    target: AppliedScreenerRow; shareOnly: boolean; address: string; domain: string; appliedFolder: Destination;
     applyRetro: boolean; confirmedIds?: string[]; unsubscribeIds?: string[]; shownSuggestionId?: string;
   }> {
     // ── THE ROUTE HANDS THIS BODY OVER UNVALIDATED ──────────────────────────────────────────
@@ -1067,7 +1068,7 @@ export class ScreenerReadService {
     if (parsed.confirmedIds && !parsed.confirmedIds.includes(id)) {
       throw new ServiceError("validation_failed", 400, "the confirmed set must contain the screener item");
     }
-    const { scope, confirmedIds } = parsed;
+    const { confirmedIds } = parsed;
     // ── `decision` IS CHECKED NOW, AND IT WAS NOT ───────────────────────────────────────────
     //
     // This used to be a bare `b.decision === "yes" ? … : …`, so EVERY other value — `"Yes"`, a
@@ -1126,6 +1127,8 @@ export class ScreenerReadService {
     const target = await heldRowById(asTx(ctx), ctx.accountId, id);
     if (!target) throw new ServiceError("not_found", 404, "screener item not found");
 
+    const relay = isRelayShare(target.fromAddress, target.fromName, target.subject);
+    const scope = relay ? "sender" : parsed.scope;
     const address = target.fromAddress.toLowerCase();
     const domain = domainOf(address);
     // ONE expression, read by the promoted rule, by every `folder_state` upsert and by the
@@ -1158,7 +1161,8 @@ export class ScreenerReadService {
 
     const shownSuggestionId = typeof b.shownSuggestionId === "string" && UUID_RE.test(b.shownSuggestionId)
       ? b.shownSuggestionId : null;
-    return { ...parsed, decision, dest, target, address, domain, appliedFolder, applyRetro,
+    return { ...parsed, scope, decision, dest, target, address, domain, appliedFolder, applyRetro: !relay && applyRetro,
+      shareOnly: relay,
       ...(shownSuggestionId ? { shownSuggestionId } : {}) };
   }
 
@@ -1238,7 +1242,7 @@ export class ScreenerReadService {
     ctx: ServiceContext, id: string,
     v: {
       scope: "sender" | "domain"; decision: "yes" | "no"; address: string; domain: string;
-      appliedFolder: Destination; target: AppliedScreenerRow; applyRetro: boolean; confirmedIds?: string[]; unsubscribeIds?: string[]; shownSuggestionId?: string;
+      appliedFolder: Destination; target: AppliedScreenerRow; shareOnly: boolean; applyRetro: boolean; confirmedIds?: string[]; unsubscribeIds?: string[]; shownSuggestionId?: string;
     },
     fanOut: AccountFanOut,
     opts: { idempotency?: ScreenIdempotency | null },
@@ -1271,6 +1275,8 @@ export class ScreenerReadService {
           triggeringActionId: `screener:${id}`, now: ctx.now(), applyRetro,
           learning: { messageId: id, ...(v.shownSuggestionId ? { shownSuggestionId: v.shownSuggestionId } : {}),
             ...(ctx.pressFloor === undefined || ctx.pressFloor === null ? {} : { pressedAt: ctx.pressFloor }) },
+          ...(v.shareOnly ? { onlyMessageId: id } : {}),
+          isRelayShare,
           ...(confirmedIds ? { within: confirmedScreenerRows(confirmedIds) } : {}),
           // A press: the decision is the person's, so a `no` licenses the unsubscribe pass, and it
           // converges the sender's existing rule rather than adding one beside it.
@@ -1337,7 +1343,7 @@ export class ScreenerReadService {
       // so a 409 never leaves dead configuration behind.
       if (filed.length === 0 && requested.length === 0 && awaiting.length === 0
         && applied.heldElsewhere.length > 0) {
-        throw await refusalAt(tx, ctx.accountId, applied.heldElsewhere[0]!.mailboxId, "screener.decide");
+        throw await refusalAt(tx, ctx.accountId, applied.heldElsewhere[0]!.mailboxId, claimsOnly ? "message.move" : "screener.decide");
       }
 
       // Read INSIDE the tx, so the stored replay and the live answer carry the rows as written.
@@ -1490,7 +1496,7 @@ export class ScreenerReadService {
     ctx: ServiceContext, id: string,
     v: {
       scope: "sender" | "domain"; decision: "yes" | "no"; address: string; domain: string;
-      appliedFolder: Destination; target: AppliedScreenerRow; applyRetro: boolean; confirmedIds?: string[]; unsubscribeIds?: string[];
+      appliedFolder: Destination; target: AppliedScreenerRow; shareOnly: boolean; applyRetro: boolean; confirmedIds?: string[]; unsubscribeIds?: string[];
     },
     eligibility: RequestEligibility,
     fanOut: AccountFanOut,
@@ -1513,7 +1519,10 @@ export class ScreenerReadService {
            unsubscribe): one `message.move` per claim goes to the install holding it, as from the
            organizer's door, and nothing else is asked. Fenced first, as their check writes. */
         let claims: AppliedScreenerRow[] = [];
-        if (decision === "no" && scope === "sender") {
+        if (v.shareOnly) {
+          if (await readAccountErasedAt(tx, dialect(ctx.db), ctx.accountId) != null) throw new AccountErasedError(ctx.accountId);
+          claims = [v.target];
+        } else if (decision === "no" && scope === "sender") {
           if (await readAccountErasedAt(tx, dialect(ctx.db), ctx.accountId) != null) throw new AccountErasedError(ctx.accountId);
           claims = await readListClaimsFiledAlone(tx, ctx.accountId, address, checkUncheckedById,
             confirmedIds ? confirmedScreenerRows(confirmedIds) : undefined);
@@ -1617,7 +1626,10 @@ export class ScreenerReadService {
   protected heldSenderReps(ctx: ServiceContext, extra: SQL | undefined, gone: readonly string[]) {
     const { d, sortKey, filters, window } = this.heldWindow(ctx, extra, undefined, gone);
     // scoped-by: `filters` leads with eq(messages.accountId, ctx.accountId)
-    const reps = ctx.db.select({ ...HELD_COLUMNS, ...window }).from(messages)
+    const reps = ctx.db.select({
+      ...HELD_COLUMNS, ...window,
+      relay: sql<number>`case when ${relayShareSql()} then 1 else 0 end`.as("relay_share"),
+    }).from(messages)
       .innerJoin(folderState, eq(folderState.messageId, messages.id))
       .where(and(...filters))
       .as("reps");
@@ -1683,7 +1695,7 @@ export class ScreenerReadService {
       senderMarked: sql<number>`max(case when ${heldForIdentitySql({ senderCheck: messages.senderCheck, unconfirmed: messages.unconfirmedHold })} then 1 else 0 end) over (
         partition by ${sender}
       )`.as("sender_marked"),
-      reviewHeld: sql<number>`max(case when ${hasScreenerReview(messages.accountId, messages.id)} then 1 else 0 end)
+      reviewHeld: sql<number>`max(case when ${relayShareSql()} or ${hasScreenerReview(messages.accountId, messages.id)} then 1 else 0 end)
         over (partition by ${sender})`.as("review_held"),
       senderHeld: sql<number>`max(case when ${messages.unconfirmedHold} is true then 1 else 0 end) over (
         partition by ${sender}
@@ -1801,7 +1813,7 @@ export class ScreenerReadService {
       return db.select({
         ...HELD_COLUMNS, sortKey: page.sortKey, senderMarked: page.senderMarked,
         senderMarkedBrand: page.senderMarkedBrand, senderHeld: page.senderHeld, waitingTotal: page.waitingTotal,
-        decided: sql<boolean | number>`${senderIsDecidedSql(d, ctx.accountId, sql`lower(${messages.fromAddress})`)}`,
+        decided: sql<boolean | number>`not ${relayShareSql()} and ${senderIsDecidedSql(d, ctx.accountId, sql`lower(${messages.fromAddress})`)}`,
       }).from(page)
         .innerJoin(messages, eq(messages.id, page.messageId))
         .innerJoin(folderState, eq(folderState.messageId, messages.id))
@@ -2140,7 +2152,7 @@ export class ScreenerService extends ScreenerReadService {
     // scoped-by: `heldSenderReps` leads its predicate with eq(messages.accountId, ctx.accountId)
     const rows = (await ctx.db.select().from(reps).where(and(
       eq(reps.rank, 1),
-      sql`not ${senderIsDecidedSql(d, ctx.accountId, senderKey)}`,
+      sql`(${reps.relay} = 1 or not ${senderIsDecidedSql(d, ctx.accountId, senderKey)})`,
       sql`not ${senderIsOwnSql(d, ctx.accountId, senderKey)}`,
     ))).map(toScreenerRow);
     const rep = new Map<string, ScreenerRow>(
@@ -2837,7 +2849,7 @@ export class ScreenerService extends ScreenerReadService {
         inArray(messages.id, rows.map((r) => r.messageId)),
         sql`not ${screenerSuggestionExhausted(ctx.accountId, sql`${messages.id}`)}`,
         sql`not ${screenerSuggestedSenderExists(d, ctx.accountId, sender)}`,
-        sql`not ${senderIsDecidedSql(d, ctx.accountId, sender)}`,
+        sql`(${reps.relay} = 1 or not ${senderIsDecidedSql(d, ctx.accountId, sender)})`,
         sql`not ${senderIsOwnSql(d, ctx.accountId, sender)}`,
         sql`(${senderHasHeldArrivalSql(d, ctx.accountId, sender, cutline, gone)}
           or ${senderIsActiveSql(d, ctx.accountId, sender, cutline, gone)})`,
@@ -3074,6 +3086,7 @@ function checkedOfSender(
 ): ScreenerItem["checked"] {
   const brand = r.markedBrand ?? signals?.impersonation?.brand ?? null;
   if (brand === null) {
+    if (isRelayShare(r.fromAddress, r.fromName, r.subject)) return undefined;
     const owned = !r.held && asAuthVerdict(r.authVerdict) === "pass" ? undefined : ownedSenderName(r.fromAddress);
     return owned === undefined ? undefined : {
       reason: "unverified", brand: owned, domainShared: false, ...(isList ? { list: true as const } : {}),
@@ -3165,7 +3178,7 @@ export function makeScreenerService(deps: ScreenerSuggestDeps): ScreenerService 
 export async function markCorrespondents(
   db: Tx,
   accountId: string,
-  rows: readonly { messageId: string; fromAddress: string; markedBrand?: string | null }[],
+  rows: readonly { messageId: string; fromAddress: string; fromName?: string | null; subject?: string; markedBrand?: string | null }[],
   checked: ReadonlyMap<string, SenderSignals>,
 ): Promise<ReadonlySet<string>> {
   if (rows.length === 0) return new Set();
@@ -3174,6 +3187,7 @@ export async function markCorrespondents(
   const lists = new Set((await readListAddresses(db, accountId, senders)).keys());
   for (const row of rows) {
     const sender = row.fromAddress.trim().toLowerCase();
+    if (isRelayShare(row.fromAddress, row.fromName, row.subject)) continue;
     const evidence = found.get(sender);
     const signals = checked.get(row.messageId);
     if (!evidence || !signals || signals.auth === "fail") continue;

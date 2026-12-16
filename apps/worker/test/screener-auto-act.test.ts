@@ -130,6 +130,22 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
   const rulesFor = async (w: World, match: string) => db.select().from(rules)
     .where(and(eq(rules.accountId, w.accountId), eq(rules.match, match)));
 
+  it("leaves shared document advice alone even beside actionable Spam", async () => {
+    const w = await newWorld();
+    await settingsRow(w);
+    const from = ["shared", "fixture.test"].join("@");
+    const share = await held(w, from);
+    await suggest(w, share, SPAM, 0.99, "share_link");
+    const run = () => screenerAutoActPass(db, { accountId: w.accountId, consent: GIVEN });
+    await run();
+    expect(await desiredOf(share)).toBe(SCREENER);
+    const other = await held(w, from);
+    await suggest(w, other, SPAM, 0.99);
+    await run();
+    expect(await desiredOf(share)).toBe(SCREENER);
+    expect(await rulesFor(w, from)).toHaveLength(0);
+  });
+
   it("does not file on learned advice and can still use the ordinary verdict", async () => {
     const w = await newWorld();
     await settingsRow(w);
@@ -866,6 +882,24 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     screenerAutoSuggestPass(db, { accountId: w.accountId, classifier: model, unmetered: true });
   const storedFor = async (id: string) =>
     (await db.select().from(routingDecisions).where(eq(routingDecisions.messageId, id)))[0]!;
+
+  it("automatically files mass-mailed document lures as Spam", async () => {
+    const w = await newWorld();
+    await suggestOn(w);
+    const ids: string[] = [];
+    for (const domain of ["one.example", "two.example", "three.example"]) {
+      const id = await heldAbout(w, ["share", domain].join("@"), SHIPPED);
+      await db.update(messages).set({ snippet: "Open https://" + "drive.google.com/file/d/notice" }).where(eq(messages.id, id));
+      ids.push(id);
+    }
+    await buy(w, answering({ ...RECEIPTS_095, destination: "INBOX" }));
+    await act(w);
+    for (const id of ids) {
+      expect(await desiredOf(id)).toBe(SPAM);
+      expect(readScreenerAdvice((await storedFor(id)).senderReason).senderReason).toBe("campaign");
+    }
+    expect(await accountRules(w)).toEqual([]);
+  });
 
   it("MUTATION-WATCH (k): three confirmed shops, one subject, a receipts answer: each advised letter is filed alone, no rule, later mail waits", async () => {
     const w = await newWorld();

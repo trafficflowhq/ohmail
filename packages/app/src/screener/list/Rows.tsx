@@ -106,6 +106,7 @@ export function SenderRow({
   /* `held` is oldest first: the row speaks for the newest letter, the one its time is. */
   const t = useText("screener");
   const ohbox = useText("ohbox");
+  const screening = useText("screening");
   const { plan } = useFrame();
   const { mailboxWord } = useScreenerBeside();
   const mailbox = sender.mailboxId ? mailboxWord(sender.mailboxId, "short") : null;
@@ -123,7 +124,6 @@ export function SenderRow({
       swipe={swipe}
       messageId={newest?.id}
       {...pick}
-      {...contact?.rowProps(sender.from, newest?.id ?? sender.id)}
       who={who}
       address={name && !sender.conversation ? sender.from.address : undefined}
       keepAddressDomain={plan.device !== "phone" || sender.segment !== "screened_out"}
@@ -157,6 +157,7 @@ export function SenderRow({
       mark={{ id: sender.id, index: slot?.index }}
       onOpen={onOpen}
       onMenu={onMenu}
+      menuHint={onMenu ? screening("rowMenuHint") : undefined}
     />
   );
 }
@@ -289,13 +290,12 @@ export function Rows({
   /* A right click opens that sender with its menu where the pointer is; only a sender this install may decide. */
   const [menuAt, setMenuAt] = useState<Point | RefObject<Element | null> | null>(null);
   const deciding = !refused(model.role) && (waiting || model.role.mode === "organizer");
-  const menuFor =
-    waiting && deciding
-      ? (id: string) => (at: Point) => {
-          setMenuAt(at);
-          view.select(id, "row");
-        }
-      : null;
+  const menuFor = deciding
+    ? (id: string) => (at: Point) => {
+        setMenuAt(at);
+        view.select(id, "row");
+      }
+    : null;
   const open = view.open === null ? null : viewSender(view.open);
   /*
    * The place at the row's end: the suggestion accepted in one press, another chosen from the row's menu. Where the

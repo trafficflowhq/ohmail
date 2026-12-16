@@ -196,7 +196,7 @@ const pointer = async (
  * A COMPLETE TOUCH GESTURE, because the halves are not interchangeable.
  *
  * `hold` is pointerdown → 450ms → pointerup → click, and that last click is the hold's OWN and
- * must be swallowed: without it the reader would open over the selection that has just
+ * must be swallowed: without it the reader would open over the menu that has just
  * appeared. `tap` is pointerdown → pointerup → click. Firing a bare `click` for a tap is what
  * these tests did first, and it was correctly eaten by the swallow — the gesture had never
  * started, so nothing cleared the flag the hold had set. A test that skips half a gesture is
@@ -207,6 +207,8 @@ const hold = async (row: Element): Promise<void> => {
   await act(async () => { vi.advanceTimersByTime(500); });
   await pointer(row, "pointerup", { pointerType: "touch" });
   await click(row);
+  expect(pickedRows()).toHaveLength(0);
+  await click(screen.getByRole("menuitem", { name: "Select" }));
 };
 const tap = async (row: Element): Promise<void> => {
   await pointer(row, "pointerdown", { pointerType: "touch" });
@@ -878,27 +880,24 @@ describe("the shortcut sheet teaches the state the reader is actually in", () =>
 
 /* ══ the phone's way in ══════════════════════════════════════════════════════════════════ */
 
+// The checklist retains the original titles. A hold now offers Select in the row menu.
 describe("a long press starts a selection on a phone", () => {
-  /**
-   * WITHOUT THIS THE PILL NEVER MOUNTS ON A PHONE — `x` needs a keyboard and ⇧-click needs a
-   * modifier, so every verb the selection bar offers was desktop-only. That is why this lands
-   * as its own commit: the bar itself is width-agnostic and ships with the desktop path, and
-   * if this gesture had slipped, a phone would simply never have seen the bar rather than
-   * seeing a dead one.
-   */
   it("450ms of touch on a row picks it and mounts the pill", async () => {
     vi.useFakeTimers();
     await mountShell("phone");
     const row = rows()[1]!;
+    const before = window.location.hash;
     await pointer(row, "pointerdown", { pointerType: "touch" });
-    expect(pickedRows(), "the hold picked before its timer ran").toHaveLength(0);
+    expect(pickedRows()).toHaveLength(0);
     await act(async () => { vi.advanceTimersByTime(500); });
-    expect(pickedRows(), "a 450ms touch hold did not pick the row").toHaveLength(1);
-    // …and the click closing the hold's own press does NOT then open the reader.
+    expect(pickedRows()).toHaveLength(0);
     await pointer(row, "pointerup", { pointerType: "touch" });
     await click(row);
-    expect(pickedRows(), "the hold's own click was read as a tap").toHaveLength(1);
-    expect(pill(), "the hold did not bring the selection's bar").toBeTruthy();
+    expect(window.location.hash).toBe(before);
+    expect(pickedRows()).toHaveLength(0);
+    await click(screen.getByRole("menuitem", { name: "Select" }));
+    expect(pickedRows()).toEqual([row]);
+    expect(pill()).toBeTruthy();
   });
 
   it("a MOUSE hold does nothing — the desktop has `x` and ⌘-click", async () => {
@@ -974,7 +973,7 @@ describe("a long press starts a selection on a phone", () => {
     expect(pickedRows()).toHaveLength(1);
 
     /* THE LIST-SELECTION CONTRACT. Without it the only way to build a set on a phone is one
-       long press per row, and the first tap after entering the mode leaves it — opening the
+       menu per row, and the first tap after entering the mode leaves it — opening the
        reader over the selection that has just appeared. */
     /* The letter on screen and the address that names it: a tap that opened the row would change both. */
     const shown = (): [string | null, string] => [openLetter(host!)?.getAttribute("aria-label") ?? null, window.location.hash];

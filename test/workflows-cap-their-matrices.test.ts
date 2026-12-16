@@ -29,7 +29,7 @@ type Workflow = {
 /** The pools a run's plan job can report, the last one unread. */
 const POOLS = ["self-hosted", "github-hosted", ""];
 const DIR = publicPath("github/workflows");
-const FILES = readdirSync(DIR).filter((f) => f.endsWith(".yml")).sort();
+const FILES = readdirSync(DIR).filter((f) => /\.ya?ml$/i.test(f)).sort();
 const text = (f: string) => readFileSync(`${DIR}/${f}`, "utf8");
 
 /** Does this `on:` run on every pull request, merge group or push to main? */
@@ -408,5 +408,73 @@ describe("the judged search budget", () => {
       .toEqual([`search-budget.yml: search-budget runs no ${JUDGED}`]);
     expect(budgetFindings(load((f, t) => (f === "search-budget.yml" ? t.replace('OHMAIL_BUDGET_MUST_JUDGE: "1"', 'OHMAIL_BUDGET_MUST_JUDGE: "0"') : t))), "not judged")
       .toEqual(["the budget is judged by 0 jobs: none"]);
+  });
+});
+
+// Artifact storage is shared across the same repositories as the hosted runners.
+type Step = { uses?: string; if?: string; with?: { name?: string; "retention-days"?: unknown } };
+const tag = "startsWith(github.ref, 'refs/tags/v')";
+const shared = "${{ startsWith(github.ref, 'refs/tags/v') && 7 || 1 }}";
+
+function uploads(file: string) {
+  const workflow = yaml.load(text(file)) as { jobs: Record<string, { steps?: Step[] }> };
+  return Object.entries(workflow.jobs).flatMap(([job, { steps }]) =>
+    (steps ?? [])
+      .filter((step) => /^actions\/upload-artifact@/i.test(step.uses ?? ""))
+      .map((step) => ({ job, step })),
+  );
+}
+
+it("bounds every artifact's lifetime and reserves week-long builds for releases", () => {
+  const problems: string[] = [];
+  let count = 0;
+  for (const file of FILES) {
+    for (const { job, step } of uploads(file)) {
+      count++;
+      const days = step.with?.["retention-days"];
+      const android = file === "android.yml" && ["build", "sign"].includes(job);
+      const desktop = file === "build.yml" && step.if === tag;
+      if (days === 1 || (days === 7 && (android || desktop)) || (file === "build.yml" && days === shared))
+        continue;
+      problems.push(`${file} / ${job} / ${step.with?.name ?? "unnamed"}: retention-days ${days ?? "missing"}`);
+    }
+  }
+  expect(count).toBeGreaterThan(0);
+  expect(problems).toEqual([]);
+});
+
+it("passes only the two packages needed by other desktop jobs on a pull request", () => {
+  const handoffs: string[] = [];
+  const installers: string[] = [];
+  for (const { step } of uploads("build.yml")) {
+    const name = step.with?.name?.split("-$")[0] ?? "";
+    if (name === "visual-tour" || /^(perf-smoke|launch-check)-/.test(name)) continue;
+    if (step.if === tag) {
+      expect(step.with?.["retention-days"]).toBe(7);
+      installers.push(name);
+    } else {
+      handoffs.push(name);
+      expect(step.if).toBeUndefined();
+      expect(step.with?.["retention-days"]).toBe(shared);
+    }
+  }
+  expect(handoffs.sort()).toEqual(["ohmail-macos-unsigned", "ohmail-rpm"]);
+  expect(installers).toHaveLength(8);
+});
+
+it("keeps visual evidence on failure and offers the debug phone download on request", () => {
+  const conditions: Record<string, string | undefined> = {};
+  for (const file of ["build.yml", "ci.yml", "android.yml"]) {
+    for (const { step } of uploads(file)) {
+      const name = step.with?.name;
+      if (name === "visual-tour" || name?.startsWith("ohmail-android-debug-"))
+        conditions[file + "/" + name] = step.if;
+    }
+  }
+  expect(conditions).toEqual({
+    "build.yml/visual-tour": "failure()",
+    "ci.yml/visual-tour": "failure()",
+    "android.yml/ohmail-android-debug-signed": "github.event_name == 'workflow_dispatch'",
+    "android.yml/ohmail-android-debug-mapping": "github.event_name == 'workflow_dispatch'",
   });
 });

@@ -120,7 +120,6 @@ function ActionRow({
   ];
   return (
     <MailRow
-      {...contact.rowProps(m.from, m.id)}
       who={name}
       address={m.from.address}
       {...rowPeople(m, { name, address: m.from.address })}

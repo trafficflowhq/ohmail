@@ -783,7 +783,7 @@ jobs:
         run: node test/visual/run.mjs
 
       - name: Keep visual tour screenshots and findings
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: visual-tour

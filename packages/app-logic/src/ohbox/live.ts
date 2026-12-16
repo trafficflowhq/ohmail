@@ -82,9 +82,8 @@ export interface OhboxLiveOwn {
   readonly cursor: Translator;
   /** The zone the reader's clock runs in. */
   readonly zone: string;
-  /** How a row and its sender's circle are found under the list's scroller, and where a picker opens. */
+  /** How a row is found under the list's scroller, and where a picker opens. */
   readonly rowSelector: string;
-  readonly avatarSelector: string | null;
   readonly anchors: OhboxListInput["anchors"];
   /** The reading column's scroller, read when it is asked. */
   readonly readColRef: RefObject<HTMLDivElement | null>;
@@ -324,7 +323,6 @@ export function useOhboxLive(
     onMarkAllRead: markAllRead,
     t: own.t,
     rowSelector: own.rowSelector,
-    avatarSelector: own.avatarSelector,
     anchors: own.anchors,
     readColRef: own.readColRef,
     senderName,
