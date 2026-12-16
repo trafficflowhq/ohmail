@@ -18,7 +18,7 @@ import { linkAtCaret, nextMarks } from "./marks.js";
 import { EXTENSIONS, escapeUnlessTaken, linksIn } from "./schema.js";
 import { LETTER_TEXT, LetterNames } from "./letter-names.js";
 import { QuotedHistory, appendHistory, historyIn, historyValue } from "./quoted-history.js";
-import { HistorySelection } from "./history-selection.js";
+import { focusAuthoredEnd, HistorySelection } from "./history-selection.js";
 import { HistoryEditorContent } from "./HistoryEditorContent.js";
 import { UnlinkedText } from "./unlinked-text.js";
 import { openEditorLink } from "./edit-link.js";
@@ -256,7 +256,7 @@ export function RichEditor({
   }, [editor, editable]);
 
   useEffect(() => {
-    if (editor && focusAtMount) focusEditor(editor, true);
+    if (editor && focusAtMount) focusAuthoredEnd(editor);
   }, [editor, focusAtMount]);
 
   const handle = useEditorHandle(editor, asks);

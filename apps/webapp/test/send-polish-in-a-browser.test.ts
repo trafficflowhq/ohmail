@@ -349,7 +349,8 @@ describe("fresh letter landing", () => {
       try {
         await sendFresh(page, false, NEW_BODY, lang);
         const pending = page.locator("[data-outgoing] [data-reader-card]");
-        expect(await pending.getByRole("group", { name: WORDS[lang].write.out.text }).innerText()).toContain(NEW_BODY);
+        const text = pending.getByRole("group", { name: WORDS[lang].write.out.text });
+        await expect.poll(() => text.innerText()).toContain(NEW_BODY);
         await pending.locator('button[data-details=""]').click();
         expect(await pending.locator(".oh-messagehead-lines").isVisible()).toBe(true);
 
@@ -389,6 +390,7 @@ describe("fresh letter landing", () => {
       const body = Array.from({ length: 40 }, (_, i) => `Please keep test tile number ${i + 1}.`).join("\n\n");
       await sendFresh(page, false, body);
       const pending = page.locator("[data-outgoing] [data-reader-card]");
+      await pending.getByText("Please keep test tile number 40.", { exact: true }).waitFor();
       const port = await pending.locator("xpath=ancestor::*[@data-reading-scroll]").elementHandle({ timeout: 5000 });
       const position = await pending.evaluate((card) => {
         const port = card.closest<HTMLElement>("[data-reading-scroll]")!;
@@ -442,7 +444,7 @@ describe("fresh letter landing", () => {
         monitor.observe(document.body, { childList: true, subtree: true });
       }, NEW_SUBJECT);
       await freshFrame(page, "03-selected");
-      expect(await page.locator("[data-outgoing-text]").innerText()).toContain(NEW_BODY);
+      await expect.poll(() => page.locator("[data-outgoing-text]").innerText()).toContain(NEW_BODY);
       await page.waitForFunction(() => window.__sf.delivered.length === 1);
       await page.evaluate(() => window.__sf.fileSent());
       await page.waitForFunction(() => location.hash.endsWith("/m/filed-letter"));

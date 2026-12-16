@@ -878,7 +878,13 @@ it.each([
         .locator(`[data-here][data-square="${mailCount - 1}"]`)
         .waitFor({ state: "visible", timeout: 15_000 });
       expect(await here()).toBe(mailCount - 1);
-      // The reader opens on the newest letter. Scroll to the interior before exercising the drag.
+      // The newest body draws first. Wait for the older text and fonts before measuring
+      // the interior, or the letters above it can still change height under the finger.
+      await page.waitForFunction((count) => {
+        const bodies = document.querySelectorAll("[data-reading-scroll] [data-conv-id] [data-read-body]");
+        return bodies.length === count && [...bodies].every((body) => body.textContent?.trim());
+      }, mailCount);
+      await page.evaluate(() => document.fonts.ready);
       await page.locator("[data-reading-scroll]").evaluate((port, start) => {
         const top = port.getBoundingClientRect().top;
         const stop = port.closest("[data-read-column]")?.querySelector("[data-read-stop]");
@@ -886,7 +892,9 @@ it.each([
         const letter = port.querySelector(`[data-conv-id="w${start}"]`)!;
         const line = top + (bottom - top) * 0.3;
         port.dispatchEvent(new WheelEvent("wheel", { deltaY: -1 }));
-        port.scrollTop += letter.getBoundingClientRect().top - line + 2;
+        // Put the reading line inside this letter, clear of both boundaries.
+        const box = letter.getBoundingClientRect();
+        port.scrollTop += box.top + box.height / 2 - line;
       }, start);
       await expect.poll(here).toBe(start);
       expect(await page.locator("html").getAttribute("data-touch")).toBe(pointer === "coarse" ? "1" : "0");

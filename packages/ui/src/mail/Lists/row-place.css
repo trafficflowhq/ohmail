@@ -203,9 +203,15 @@
     background: var(--sheet);
   }
 
+  /* Anchor the alternatives to the row, leaving the subject and the standing choice in place. */
+  .oh-row-beside .oh-row-place:has(> .oh-row-place-options) {
+    position: static;
+  }
+
   .oh-row-place-options {
     position: absolute;
-    right: calc(100% - var(--s2));
+    top: var(--s2);
+    right: var(--oh-row-end);
     display: none;
     align-items: center;
     gap: var(--oh-pick-gap);
@@ -222,30 +228,6 @@
   :root[data-touch="0"] .oh-row-slot:is(:hover, :focus-within) {
     .oh-row-place-options {
       display: flex;
-    }
-
-    /* The arrow stays put. The status takes the time's place to make room for all five actions. */
-    .oh-row-beside .oh-row-place-word[data-kind="none"] {
-      width: var(--oh-pick-h);
-      padding: 0;
-    }
-
-    .oh-row-place-status {
-      position: absolute;
-      right: 0;
-      bottom: 100%;
-      background: var(--oh-under);
-      color: var(--ink2);
-      line-height: 1.5;
-      pointer-events: none;
-    }
-
-    &[data-open] .oh-row-place-status {
-      color: var(--on-row-open2);
-    }
-
-    &:has(.oh-row-place-word[data-kind="none"]) .oh-row-when {
-      visibility: hidden;
     }
   }
 

@@ -56,12 +56,14 @@ export function ScreenerReading({ route }: PaneProps) {
         <Sender view={view} />
       </div>
     );
-  if (allDecided)
+  if (allDecided) {
+    if (!model.decidedThisSession) return null;
     return (
       <div className="sc-all-decided">
         <AllDecided />
       </div>
     );
+  }
   if (segmentOf(route.sub) !== "waiting") return null;
   if (!model.queueSettled) return <BlankColumn>{t("place.loading")}</BlankColumn>;
   const count = model.waitingCount;
