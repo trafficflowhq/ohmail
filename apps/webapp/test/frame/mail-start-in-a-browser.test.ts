@@ -2,6 +2,10 @@ import { chromium, webkit, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { build } from "esbuild";
 import { beforeAll, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import { NextIntlClientProvider } from "next-intl";
+import { CloudShell } from "../../app/(product)/mailbox/CloudShell";
 import en from "../../messages/en.json";
 
 let js: string;
@@ -34,10 +38,15 @@ beforeAll(async () => {
   css = bundle.outputFiles.find((file) => file.path.endsWith(".css"))!.text;
 });
 
-async function open(page: Page, hello?: Promise<void>) {
+async function visit(page: Page, hello?: Promise<void>, cold?: { html: string; script: Promise<void> }) {
   const accountId = "reader",
     iso = new Date().toISOString(),
     address = ["reader", "example.invalid"].join("@");
+  const letter = {
+    id: "first", accountId, mailboxId: "mail", folder: "INBOX", placeDecided: true,
+    from: { name: "Ada", address }, to: [], cc: [], subject: "Winter plans",
+    date: iso, updatedAt: iso, unread: true, snippet: "", threadId: null,
+  };
   const replies: Record<string, unknown> = {
     "/hello": {
       product: "ohmail",
@@ -74,7 +83,9 @@ async function open(page: Page, hello?: Promise<void>) {
     "/calendar/settings": { enabledAt: null, unconfigured: true },
     "/sync/snapshot": { asOfSeq: 0, nextCursor: null, changes: [] },
     "/sync": {
-      changes: { creates: [], updates: [], moves: [], deletes: [] },
+      changes: { creates: cold ? [
+        { type: "message", op: "create", id: letter.id, seq: 1, updatedAt: iso, entity: letter },
+      ] : [], updates: [], moves: [], deletes: [] },
       cursor: "start",
       hasMore: false,
       serverTime: iso,
@@ -85,19 +96,57 @@ async function open(page: Page, hello?: Promise<void>) {
     if (path === "/")
       return route.fulfill({
         contentType: "text/html",
-        body: '<!doctype html><link rel="stylesheet" href="/page.css"><div id="app"></div><script type="module" src="/page.js"></script>',
+        body: `<!doctype html><link rel="stylesheet" href="/page.css"><div id="app">${cold?.html ?? ""}</div><script type="module" src="/page.js"></script>`,
       });
-    if (path === "/page.js") return route.fulfill({ contentType: "application/javascript", body: js });
+    if (path === "/page.js") {
+      await cold?.script;
+      return route.fulfill({ contentType: "application/javascript", body: js });
+    }
     if (path === "/page.css") return route.fulfill({ contentType: "text/css", body: css });
     if (path === "/auth/refresh") return route.fulfill({ status: 204 });
     if (path === "/hello") await hello;
     return route.fulfill({ json: replies[path] ?? {}, headers: { "X-Ohmail-Account": accountId } });
   });
   await page.goto("https://mail.invalid/");
+}
+
+async function open(page: Page, hello?: Promise<void>) {
+  await visit(page, hello);
   const account = page.getByRole("button", { name: /Mail Reader/ }).first();
   await account.waitFor({ timeout: 8000 });
   return account;
 }
+
+function openingFrame() {
+  return renderToString(createElement(NextIntlClientProvider, {
+    locale: "en", messages: en, timeZone: "UTC",
+    children: createElement(CloudShell, { demo: false, drawMail: "now" }),
+  }));
+}
+
+it.each([360, 390, 412])("shows the opening sentence before the mailbox script arrives at %i px", async (width) => {
+  const browser = await chromium.launch();
+  const script = Promise.withResolvers<void>();
+  try {
+    const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true });
+    const loading = visit(page, undefined, { html: openingFrame(), script: script.promise });
+    try {
+      const status = page.getByText(en.session.opening, { exact: true });
+      await status.waitFor({ state: "attached", timeout: 5000 });
+      expect(await status.isVisible()).toBe(true);
+      const reload = page.getByText(en.appError.reload, { exact: true });
+      expect(await reload.count()).toBe(1);
+      expect(await reload.isVisible()).toBe(false);
+    } finally {
+      script.resolve();
+      await loading;
+    }
+    await page.getByText("Winter plans", { exact: true }).first().waitFor({ timeout: 8000 });
+    expect(await page.getByText(en.session.opening).count()).toBe(0);
+  } finally {
+    await browser.close();
+  }
+}, 30000);
 
 for (const engine of [chromium, webkit]) {
   it(
