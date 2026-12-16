@@ -992,3 +992,39 @@ for (const engine of [chromium, webkit]) {
     }
   }, 30000);
 }
+
+it("fits the offline refresh notice and its icon on a phone", async () => {
+  const page = await browser!.newPage({ hasTouch: true });
+  try {
+    await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+    for (const lang of ["de", "en"])
+      for (const width of [390, 344]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto(`${ORIGIN}/?open=none&device=phone&show=offline&lang=${lang}`);
+        const button = page.locator(".tc-pull-notice button");
+        await button.waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        expect((await button.innerText()).length).toBeGreaterThan(25);
+        const fits = await button.evaluate((el) => {
+          const strip = el.parentElement!.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return [
+            el.getBoundingClientRect(),
+            el.querySelector("svg")!.getBoundingClientRect(),
+            ...range.getClientRects(),
+          ].every(
+            (r) =>
+              r.left >= strip.left - 0.5 &&
+              r.right <= strip.right + 0.5 &&
+              r.top >= strip.top - 0.5 &&
+              r.bottom <= strip.bottom + 0.5,
+          );
+        });
+        expect.soft(fits, `${lang} at ${width}`).toBe(true);
+        expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+      }
+  } finally {
+    await page.close();
+  }
+}, 30000);

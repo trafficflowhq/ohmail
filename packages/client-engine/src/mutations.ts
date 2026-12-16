@@ -15,7 +15,7 @@ import type {
 import { canonicalDestination } from "@trafficflow/core/folder-name";
 import { isOrganizedFolder } from "@trafficflow/core/destinations";
 import { replySubject } from "@trafficflow/core/reply-subject";
-import { heldMovesOnPress } from "@trafficflow/core/sender-headers";
+import { heldMovesOnPress, isRelayShare } from "@trafficflow/core/sender-headers";
 import { outrankCoveringDomains } from "./address-rank.js";
 import { heldCheckOf } from "./held-check.js";
 import { domainOfAddress } from "./consent-cutline.js";
@@ -369,7 +369,11 @@ function derivedScreenerEffects(
   const confirmed = m.confirmedIds === undefined ? null : new Set(m.confirmedIds);
   const gate = reader.list<EngineMessage>("message")
     .filter((x) => x.folder === FOLDER_OF_VIEW.screener && inScope(x.from.address) && !gone.has(x.mailboxId) && (confirmed === null || confirmed.has(x.id)));
-  const moves = (x: EngineMessage): boolean => heldMovesOnPress({
+  // Both decisions move only the selected share and create no rule.
+  const waiting = stored?.kind === "sender" ? stored : undefined;
+  const share = !!waiting?.share || isRelayShare(rep.from.address, rep.from.name,
+    mirrored?.subject ?? waiting?.subject, mirrored?.snippet ?? waiting?.snippet);
+  const moves = (x: EngineMessage): boolean => !isRelayShare(x.from.address, x.from.name, x.subject, x.snippet) && heldMovesOnPress({
     check: heldCheckOf(x.senderCheck), from: x.from.address, auth: x.authVerdict,
   }, key);
   const moveOf = (msg: EngineMessage): MutationEffect => ({
@@ -383,12 +387,12 @@ function derivedScreenerEffects(
      list's own held mail waits. */
   const alone = reader.list<ScreenerWaitingDTO>(SCREENER_WAITING_TYPE)
     .some((r) => r.kind === "sender" && r.claimsOnly === true && senderKey(r.address) === key);
-  const listClaims = alone && m.decision === "no" && scope === "sender"
+  const individual = share ? gate.filter(x => x.id === m.senderId) : alone && m.decision === "no" && scope === "sender"
     ? gate.filter((x) => x.senderCheck?.reason === "impersonation" && moves(x))
     : [];
-  if (listClaims.length > 0) {
-    const effects = listClaims.map(moveOf);
-    if (gate.length === listClaims.length) {
+  if (share || individual.length > 0) {
+    const effects = individual.map(moveOf);
+    if (gate.length === individual.length) {
       for (const row of reader.list<ScreenerWaitingDTO>(SCREENER_WAITING_TYPE)) {
         if (row.kind === "sender" && senderKey(row.address) === key) effects.push({ type: SCREENER_WAITING_TYPE, id: row.id, entity: null });
       }
@@ -437,7 +441,7 @@ function derivedScreenerEffects(
   for (const row of reader.list<ScreenerWaitingDTO>(SCREENER_WAITING_TYPE)) {
     if (row.kind !== "sender") continue;
     const rowKey = senderKey(row.address);
-    const leaves = rowKey === key || (scope === "domain" && domainOfAddress(rowKey) === match
+    const leaves = (rowKey === key && !kept.has(rowKey)) || (scope === "domain" && domainOfAddress(rowKey) === match
       && row.marked !== true && !kept.has(rowKey));
     if (leaves) effects.push({ type: SCREENER_WAITING_TYPE, id: row.id, entity: null });
   }

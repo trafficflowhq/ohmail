@@ -9,7 +9,10 @@ afterEach(cleanup);
 
 describe("the end of the list, and the way back", () => {
   it("the list ends in one line that leads to History", () => {
-    const world = ohbox({ previouslySeen: [msg({ id: "r", unread: false, date: at(6) })] });
+    const world = ohbox({
+      hasOlderHistory: true,
+      previouslySeen: [msg({ id: "r", unread: false, date: at(6) })],
+    });
     expect(screen.getByText(/Older mail/).textContent).toContain("Older mail");
     fireEvent.click(screen.getByRole("button", { name: "History" }));
     expect(world.said.went).toEqual(["history"]);

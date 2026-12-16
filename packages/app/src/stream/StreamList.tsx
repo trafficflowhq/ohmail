@@ -317,7 +317,7 @@ function StreamRowsList({ plan, model, head, empty, keysHere, selection, elsewhe
         </Rows>
       ) : null}
       {win.padBottom > 0 ? <div aria-hidden style={{ height: win.padBottom }} /> : null}
-      {model.place === "receipts" && win.end === model.items.length + line ? (
+      {model.hasOlderReceipts && win.end === model.items.length + line ? (
         <OlderReceipts oldest={model.items.at(-1)} />
       ) : null}
       <QuickNone place={model.place} matched={model.items.length} />

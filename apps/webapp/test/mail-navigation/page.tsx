@@ -3,7 +3,7 @@ import "@ohmail/tokens/faces.css";
 import "@ohmail/tokens/mono.css";
 import "@ohmail/tokens/design/fonts.css";
 import { createRoot } from "react-dom/client";
-import { MemoryMirrorStore, OhmailEngine, type EngineAdapter } from "@ohmail/client-engine";
+import { MemoryMirrorStore, OhmailEngine, type EngineAdapter, type ListOlderFn } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
 import { calendar } from "@ohmail/app/calendar";
 import { paletteOver } from "@ohmail/app/palette";
@@ -109,7 +109,18 @@ await mirror.applyChanges([
     updatedAt: date,
   })),
 ]);
-const adapter: EngineAdapter = {
+const archivedReceipt = letter("archive", {
+  date: new Date(Date.UTC(2026, 10, 18)).toISOString(),
+  subject: "Workshop receipt",
+  folder: "ohmail/Receipts",
+});
+const adapter: EngineAdapter & { listMessages: ListOlderFn } = {
+  listMessages: async (view, { startBelow }) => {
+    const archive = [archivedReceipt];
+    const items = archive.filter((m) => view === "receipts" && m.folder === "ohmail/Receipts" &&
+      m.date && startBelow?.date && m.date < startBelow.date);
+    return { items, nextCursor: null };
+  },
   sync: async () => ({
     changes: { creates: [], updates: [], moves: [], deletes: [] },
     cursor: "0",
@@ -146,8 +157,7 @@ const adapter: EngineAdapter = {
   }),
   withdrawSend: async () => ({ outcome: "unsupported" }),
   searchServer: async (query) => {
-    const items = mirror
-      .list<EngineMessage>("message")
+    const items = [...mirror.list<EngineMessage>("message"), archivedReceipt]
       .filter((m) => m.subject.toLowerCase().includes(query.toLowerCase()));
     return { items, total: items.length, totalExact: true, ms: 1, tier: "exact" };
   },

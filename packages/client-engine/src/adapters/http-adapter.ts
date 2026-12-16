@@ -1844,6 +1844,7 @@ export class HttpAdapter implements EngineAdapter {
     const text = (v: unknown) => (typeof v === "string" ? v : "");
     return {
       messageId, address,
+      ...(r.share ? { share: r.share as ScreenerWaitingItemWire["share"] } : {}),
       name: typeof sender.name === "string" && sender.name !== "" ? sender.name : null,
       receivedAt: text(r.receivedAt), subject: text(r.subject), snippet: text(r.snippet),
       mailboxId: typeof r.mailboxId === "string" && r.mailboxId !== "" ? r.mailboxId : null,
@@ -2174,6 +2175,7 @@ export class HttpAdapter implements EngineAdapter {
           params: { id: m.senderId },
           body: {
             decision: m.decision,
+            ...(m.alwaysFrom ? { alwaysFrom: m.alwaysFrom } : {}),
             ...(m.shownSuggestionId ? { shownSuggestionId: m.shownSuggestionId } : {}),
             // THE DESTINATION, TRANSLATED TO THE SERVER'S VOCABULARY: `dest` is a VIEW on this side (`reads`) and a
             // FOLDER on the wire (`ohmail/Reads`), because every other endpoint that names a place already takes a
@@ -4021,7 +4023,7 @@ async function sha256Hex(bytes: Uint8Array): Promise<string | null> {
 function isRuleRow(r: unknown): r is RuleDTO {
   const x = r as Partial<RuleDTO> | null;
   return typeof x === "object" && x !== null && typeof x.id === "string" && x.id !== ""
-    && (x.kind === "sender" || x.kind === "domain" || x.kind === "header")
+    && (x.kind === "sender" || x.kind === "domain" || x.kind === "header" || x.kind === "share")
     && typeof x.match === "string" && typeof x.destination === "string"
     && typeof x.enabled === "boolean" && typeof x.priority === "number" && typeof x.updatedAt === "string";
 }

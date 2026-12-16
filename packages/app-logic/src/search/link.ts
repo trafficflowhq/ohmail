@@ -75,7 +75,12 @@ export function searchLink(query: string, pressed: Pressed, narrowing: SearchNar
 
 /** A filter change updates a shareable question without adding an entry to Back. */
 export function useSearchFilterLink(
-  { query, openId, linkWords, onRefine }: SearchListInput,
+  {
+    query,
+    openId,
+    linkWords,
+    onRefine,
+  }: Pick<SearchListInput, "query" | "openId" | "linkWords" | "onRefine">,
   pressed: Pressed,
   narrowing: SearchNarrowing,
 ): void {
@@ -86,7 +91,7 @@ export function useSearchFilterLink(
     previous.current = { pressed, narrowing, linkedTag };
     // A tag read from a new address already has a link.
     if (prior.linkedTag !== linkedTag || (prior.pressed === pressed && prior.narrowing === narrowing)) return;
-    if (query.trim() || openId != null || Object.keys(linkWords ?? {}).length > 0) {
+    if (narrowing.date || query.trim() || openId != null || Object.keys(linkWords ?? {}).length > 0) {
       onRefine?.(searchLink(query, pressed, narrowing));
     }
   }, [pressed, narrowing, query, openId, linkWords, linkedTag, onRefine]);

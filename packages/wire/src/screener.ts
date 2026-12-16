@@ -7,7 +7,14 @@ import type { BodyState, WithheldMarker } from "./bodies.js";
 import type { SenderCheckDTO } from "./mail.js";
 import type { OhmailView } from "./mirror.js";
 
+export interface ShareNotice {
+  service: string;
+  address?: string;
+  written?: boolean;
+}
+
 export interface ScreenerItem {
+  share?: ShareNotice;
   id: string; // the screener entry id (the representative message id when derived)
   messageId: string;
   /**
@@ -249,6 +256,7 @@ export interface FailedAtGateDTO {
 }
 
 export interface ScreenerSenderDTO {
+  share?: ShareNotice;
   id: string;
   segment: ScreenerSegment;
   from: EmailAddress;
@@ -322,8 +330,7 @@ export interface ScreenerSenderDTO {
      * row renders one sentence per code out of its own catalogue rather than a server string.
      * Absent on every ordinary suggestion, on a fixture row, and from any server that predates it.
      */
-    reasonCode?:
-      "impersonation" | "campaign" | "auth_fail" | "brand_mismatch" | "correspondent" | "conversation";
+    reasonCode?: SenderReasonCode;
     /** The brand named for `impersonation` — ohmail's own dictionary word, never the sender's. */
     reasonBrand?: string;
     /** How many unrelated senders carried this subject, for `campaign`. */

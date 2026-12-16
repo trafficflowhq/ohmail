@@ -2976,6 +2976,10 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     return releaseOwnMailAtGate(this.db as LedgerTx, this.d, { accountId, mailboxId, limit });
   }
 
+  hasWrittenTo(accountId: string, recipient: string): Promise<boolean> {
+    return hasWrittenTo(this.db as unknown as Tx, accountId, recipient);
+  }
+
   async hasCampaignSenderHistory(accountId: string, sender: string): Promise<boolean> {
     const db = this.db as unknown as Tx;
     const [prior] = await db.select({ read: priorReadLetter(accountId, sql`${sender}`) })

@@ -82,6 +82,7 @@ function waitingRow(item: ScreenerWaitingItemWire, order: number, total: number)
     id: `sender:${senderKey(item.address)}`, kind: "sender", order, messageId: item.messageId,
     address: item.address, name: item.name, receivedAt: item.receivedAt, subject: item.subject,
     snippet: item.snippet, mailboxId: item.mailboxId, total, ...(item.marked ? { marked: true } : {}),
+    ...(item.share ? { share: item.share } : {}),
     ...(item.claimsOnly ? { claimsOnly: true } : {}),
     ...(item.threadId ? { threadId: item.threadId } : {}),
   };

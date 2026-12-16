@@ -154,6 +154,7 @@ export function ListTouch({
       {(touch || compact) && pull !== NONE && feedback !== null && !quietFeedback ? (
         <div className="tc-pull-notice" aria-live={touchPull ? undefined : "polite"}>
           <Button
+            wrap
             kind="quiet"
             size="s"
             icon="pull"

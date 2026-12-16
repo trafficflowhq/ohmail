@@ -2167,3 +2167,34 @@ it("continues from Cc after opening the copy rows with Enter on a phone", async 
     expect(await focused(input(page, "Bcc"))).toBe(true);
   });
 }, 30_000);
+
+it("hits both edges of the From selector on a phone", async () => {
+  const page = await browser!.newPage({ hasTouch: true });
+  try {
+    await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+    for (const [width, height] of [
+      [390, 844],
+      [390, 420],
+      [844, 390],
+      [344, 882],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`${ORIGIN}/?state=draft&device=phone`);
+      await ready(page);
+      const from = page.locator('[data-line="from"] .oh-slot');
+      const size = await from.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = (y: number) => el.contains(document.elementFromPoint(r.x + r.width / 2, y));
+        return {
+          height: r.height,
+          edges: hit(r.top + 2) && hit(r.bottom - 2),
+          clear: !hit(r.bottom + 3) && !hit(r.top - 3),
+        };
+      });
+      expect.soft(size.height).toBeGreaterThanOrEqual(40);
+      expect(size.edges && size.clear).toBe(true);
+    }
+  } finally {
+    await page.close();
+  }
+}, 30000);

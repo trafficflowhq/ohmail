@@ -21,7 +21,7 @@ function joinable(row: ScreenerSenderDTO): boolean {
   // An identity claim, a list's claims and an unconfirmed company are decided on their own row,
   // where their sentence stands: a conversation's one press never carries them. A row only the store's
   // page backs joins by the thread its page named, like a mirrored one.
-  return row.segment === "waiting" && row.checked === undefined && row.conversation === undefined
+  return row.segment === "waiting" && !row.share && row.checked === undefined && row.conversation === undefined
     && row.conversationRest === undefined;
 }
 

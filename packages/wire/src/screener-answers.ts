@@ -96,6 +96,7 @@ export interface ScreenerWaitingPageDTO {
 }
 
 export interface ScreenerWaitingSenderDTO {
+  share?: import("./screener.js").ShareNotice;
   id: string;
   kind: "sender";
   /** The position on the page, from 0. */
@@ -247,6 +248,7 @@ export interface UnscreenedWire {
 
 /** One waiting sender as `GET /screener` lists it: the representative held message and its author. */
 export interface ScreenerWaitingItemWire {
+  share?: import("./screener.js").ShareNotice;
   messageId: string;
   address: string;
   name: string | null;

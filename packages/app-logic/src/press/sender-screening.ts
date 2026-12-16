@@ -10,6 +10,7 @@
  * server (`applyRetro` → the worker's resumable `ruleRetroPass`), which alone moves a rule's
  * backlog; the client moves mail only where the move IS the instruction. Pure: returns mutations.
  */
+import { isRelayShare } from "@trafficflow/core/sender-headers";
 import { isOrganizedFolder } from "@trafficflow/core/destinations";
 import type { UnsubscribeClaim } from "@ohmail/client-engine";
 import type { EngineMessage, EngineMutation, Folder, RuleEntity as RuleDTO } from "@ohmail/wire";
@@ -134,6 +135,7 @@ export interface ScreeningSubject {
 }
 
 export interface SenderScreening {
+  relay?: true;
   /** The address, case-folded — the same key the selectors and the server group by. */
   key: string;
   address: string;
@@ -268,7 +270,10 @@ export function senderScreening(
   if (!seed) return null;
   const subjectAddress = address ?? seed.from.address;
   const key = senderKey(subjectAddress);
-  const domain = domainOf(subjectAddress);
+  const relay =
+    key === senderKey(seed.from.address) &&
+    isRelayShare(seed.from.address, seed.from.name, seed.subject, seed.snippet);
+  const domain = relay ? "" : domainOf(subjectAddress);
 
   // One pass for both scopes. The sheet reads the mirror, and a letter Move supplies its selection.
   const mine: EngineMessage[] = [];
@@ -282,6 +287,7 @@ export function senderScreening(
           (options?.mailbox === "rule-covered" && !isOrganizedFolder(m.physicalFolder ?? m.folder))))
     )
       continue;
+    if (relay ? m.id !== seed.id : isRelayShare(m.from.address, m.from.name, m.subject, m.snippet)) continue;
     const k = senderKey(m.from.address);
     if (k === key) mine.push(m);
     // `domain !== ""` guards the malformed-address case: without it every address with no `@`
@@ -291,7 +297,9 @@ export function senderScreening(
   mine.sort(byDateDesc);
   theirs.sort(byDateDesc);
 
-  const rules = (over ?? rulesList(reader)).filter((r) => r.enabled && ruleMatchesSender(r, subjectAddress));
+  const rules = relay
+    ? []
+    : (over ?? rulesList(reader)).filter((r) => r.enabled && ruleMatchesSender(r, subjectAddress));
   // Per mailbox, as the lists judge it: a mailbox this install reads is decided by its organizer.
   const index = consentIndex(rulesList(reader), mailboxProfiles(reader));
   // A sibling's held mail contributes to the card's counts. Only the open mailbox can supply its decision.
@@ -299,7 +307,7 @@ export function senderScreening(
   const sender = subjectOf(
     mine,
     placeOf,
-    decidedDestination(index, subjectAddress, seed.mailboxId),
+    relay ? null : decidedDestination(index, subjectAddress, seed.mailboxId),
     gateMailbox,
   );
   // The chip's display name, from the seed message's own entries: the sender's when the
@@ -318,6 +326,7 @@ export function senderScreening(
   return {
     key,
     address: subjectAddress,
+    ...(relay ? { relay: true } : {}),
     domain,
     name,
     messages: sender.messages,
@@ -479,6 +488,7 @@ export type PlanMutation = Exclude<EngineMutation, { kind: "move" }>;
 export type PressMove = Extract<EngineMutation, { kind: "move" }>;
 
 export interface ScreeningPlan {
+  relay?: true;
   /**
    * The ladder and the decide, in dispatch order — never a `move`: the type refuses one. A
    * press's moves are asked of its forecast through {@link movesAtLanding}, so no path can move a
@@ -565,11 +575,12 @@ export interface ScreeningPlan {
 export function planScreeningChange(
   s: SenderScreening,
   dest: ScreeningDest,
-  scope: ScreeningScope = "sender",
+  requestedScope: ScreeningScope = "sender",
   makeRule = true,
   applyRetro = RETRO_DEFAULT_ON,
   gate: "decide" | "leave" = "decide",
 ): ScreeningPlan {
+  const scope = s.relay ? "sender" : requestedScope;
   const wanted = FOLDER_OF_VIEW[dest];
   const subject = s.scopes[scope];
   const mutations: PlanMutation[] = [];
@@ -591,7 +602,7 @@ export function planScreeningChange(
   let claimed = false;
   if (promoted) {
     ruleState = "promoted";
-  } else if (makeRule) {
+  } else if (makeRule && !s.relay) {
     const press = pressOverTwins(s.rules, scope, ruleMatchOf(s, scope), wanted, applyRetro);
     ruleState = press.state;
     claimed = press.claimed;
@@ -610,7 +621,7 @@ export function planScreeningChange(
       // The past-mail answer travels with the decision, because the rule the decide promotes is
       // the only rule this press writes: without it a decided sender's mail that has already left
       // the gate is never reconsidered, and the sheet has no control that could ask.
-      applyRetro,
+      applyRetro: !s.relay && applyRetro,
       // ── THE BUTTON THE USER PRESSED, AND IT USED TO BE THE LITERAL `"ohbox"` ─────────────
       //
       // This read `...(decision === "yes" ? { dest: "ohbox" as const } : {})` — the sheet's
@@ -650,7 +661,7 @@ export function planScreeningChange(
   // Every state that leaves a rule in force can now be asked for the backlog: `created` and
   // `retargeted` as before, `already` through the re-arm above, and `promoted` through the decide.
   // `none` writes no rule, so there is nothing to apply.
-  const retro = applyRetro && ruleState !== "none";
+  const retro = !s.relay && applyRetro && ruleState !== "none";
   // With a rule in force the count is the walk's own set (a decided place is never its to move).
   const walked =
     ruleState === "none"
@@ -658,11 +669,12 @@ export function planScreeningChange(
       : subject.messages.filter((m) => retroWalkWouldMove(m, wanted) && !movedByDecide.has(m.id));
   return {
     mutations,
+    ...(s.relay ? { relay: true } : {}),
     ruleMutations,
     ruleState,
     claimed,
-    rule: ruleState !== "none",
-    ruleScope: ruleState !== "none" ? scope : null,
+    rule: !s.relay && ruleState !== "none",
+    ruleScope: !s.relay && ruleState !== "none" ? scope : null,
     wanted,
     outOfPlace: ruleState === "none" ? outOfPlace : [],
     moved: movedByDecide.size,
@@ -673,7 +685,10 @@ export function planScreeningChange(
     retro,
     // A screen-out that files a list's claims alone sends nothing (`screener-apply.ts`).
     unsubscribes:
-      promoted && DECISION_OF_DEST[dest] === "no" && !(scope === "sender" && s.listClaims !== undefined),
+      !s.relay &&
+      promoted &&
+      DECISION_OF_DEST[dest] === "no" &&
+      !(scope === "sender" && s.listClaims !== undefined),
   };
 }
 
@@ -798,6 +813,7 @@ export type ScreeningToastKey =
   | "toastRuleFailing"
   | "toastRuleUnsent"
   | "toastRuleFailed"
+  | "toastShare"
   | "toastMoved"
   | "toastRuleOrganizer"
   | "toastDecideRefused"
@@ -839,7 +855,7 @@ export function screeningToast(
       if (ruleStatus === "rolled_back") return "toastDecideRefused";
       if (ruleStatus === "awaiting_organizer") return "toastRuleOrganizer";
       if (ruleStatus === "queued") return queuedKey;
-      return "toastRuled";
+      return plan.relay ? "toastShare" : "toastRuled";
     default:
       if (ruleStatus === "rolled_back") return "toastRuleFailed";
       // THE SERVER'S WAIT, NOT THIS CLIENT'S. `POST /rules` answers 202 on an account whose live
