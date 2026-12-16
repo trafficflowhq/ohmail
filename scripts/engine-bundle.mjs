@@ -9,6 +9,7 @@
  * journal (the db package composes it from `import.meta.url`, which the bundler rewrites to the OUTPUT URL,
  * so it sits at `<dirname(bundle)>/../drizzle` — the reason the output has a `bin/`; only the MAIL journal
  * is copied) and the database engine's WebAssembly (loaded relative to its module, vendored beside the bundle). A banner defines `require` for the MIME parser's runtime charset lookups. `.mjs` makes the ESM module type a fact when handed to a runtime by name; the shebang/execute bit are now a convenience, since the shell spawns `<node> <bundle>` (the only shape that works on Windows). */
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -146,6 +147,14 @@ export async function buildEngine({ root = ROOT, outRoot } = {}) {
 
   rmSync(out, { recursive: true, force: true });
   mkdirSync(binDir, { recursive: true });
+
+  // Pin the exact empty cluster next to the engine. Keep the builder's clock out of this process.
+  const image = join(binDir, "empty-store.gz");
+  const made = spawnSync(process.execPath, [join(root, "scripts", "empty-store.mjs"), root, image], {
+    encoding: "utf8",
+  });
+  if (made.status !== 0) throw new Error(`Cannot prepare the empty mail store: ${made.error ?? made.stderr}`);
+  buildOptions.define.__OHMAIL_EMPTY_STORE__ = JSON.stringify(createHash("sha256").update(readFileSync(image)).digest("hex"));
 
   const result = await build({ ...buildOptions, outfile: bundlePath, metafile: true });
   /* BESIDE the layout rather than inside it. `out` is copied WHOLESALE into the app's resources, so

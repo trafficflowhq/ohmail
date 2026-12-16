@@ -239,6 +239,16 @@ describe("the selector", () => {
       .toMatchObject({ record: { myAnswer: "declined" }, refusal: null, refusedWriteId: null });
   });
 
+  it("offers recovery on the failed edit instead of its last unsent follower", () => {
+    const event = record("shared");
+    const first = mark(update(event.id, "First"), { state: "refused", reason: "field_unwritable" });
+    const next = mark({ ...update(event.id, "Second"), after: first.key } as CalendarEventAct, {
+      id: "later", key: "later", state: "refused", reason: "earlier_refused",
+    });
+    expect(eventsWithWrites([{ ...event, writes: [first, next] }], [])[0])
+      .toMatchObject({ refusal: "field_unwritable", refusedWriteId: first.id });
+  });
+
   it("restores an event and exposes the refusal when the provider rejects a queued edit", () => {
     const event = record("shared");
     const write = mark(update(event.id, "Changed title"));

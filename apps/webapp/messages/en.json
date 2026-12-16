@@ -4489,6 +4489,8 @@
     "toastRoutingUndone": "The mail is back where it was, and no rule was made.",
     "toastRuleSeedGone": "The letter is gone. Choose another to create the rule.",
     "toastRuleExpired": "{count, plural, one {1 rule expired} other {# rules expired}} before saving. File the mail again.",
+    "toastAskAgain": "Ask me again — {sender} is back in Waiting.",
+    "toastAskAgainDomain": "Edit the rule for {domain} in Settings before resetting this sender.",
     "toastAlready": "{sender} is already in {place}.",
     "bulkTo": "screen to",
     "bulkCommit": "Screen them",

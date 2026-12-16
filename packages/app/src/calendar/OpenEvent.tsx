@@ -240,6 +240,8 @@ function useReadEventContent({
         ? "fault.answerStale"
         : calendarRefusalSentence(event.answerRefusal);
     rows.unshift({ label: "", note: e(reason) });
+  } else if (event.editRefusal) {
+    rows.unshift({ label: "", note: e(calendarRefusalSentence(event.editRefusal)) });
   }
   const proposal = proposalDetails(actions, event, letters, today, current !== null, t);
   if (proposal.row) rows.push(proposal.row);

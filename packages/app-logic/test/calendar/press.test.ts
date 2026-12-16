@@ -557,3 +557,7 @@ it("draws only the changed occurrence while a generated occurrence edit is pendi
   expect(listeners.size).toBe(0);
   port.suspendWrites();
 });
+
+it("reports rejected event contents without suggesting another change is pending", () => {
+  expect(calendarRefusalSentence("content_refused")).toBe("fault.notKept");
+});

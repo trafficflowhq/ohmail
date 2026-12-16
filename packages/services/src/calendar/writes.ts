@@ -17,7 +17,7 @@ import { repeatDeleteScopes } from "@ohmail/cal-providers/repeat-shapes";
  * reaches every device the way any write does, and nothing is sent.
  */
 import { createHash } from "node:crypto";
-import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import { calAlarms, calAttendees, calCalendars, calConnections, calEvents, calWrites, changeLog, messageInvitations, messages } from "@trafficflow/db/mail";
 import { fenceErased, fencedAccountOf, recordCalendarChanges, invitationCalendarId, invitationStanding, readOwnAddresses, sameAddress, storedAuthScreens, type CalendarChange, type LedgerTx, type Tx } from "@trafficflow/db";
 import {
@@ -177,6 +177,11 @@ function dismissedReply(payload: unknown): boolean {
   return payload !== null && typeof payload === "object" && "dismissedReply" in payload && payload.dismissedReply === true;
 }
 
+function supersededEdit(payload: unknown): string | null {
+  return payload && typeof payload === "object" && "supersededEdit" in payload && typeof payload.supersededEdit === "string"
+    ? payload.supersededEdit : null;
+}
+
 function supersededReply(payload: unknown): boolean {
   return payload !== null && typeof payload === "object" && "replySuperseded" in payload && payload.replySuperseded === true;
 }
@@ -244,7 +249,9 @@ async function recorded(tx: Tx, accountId: string, key: string, act: CalendarEve
   if (fingerprint !== calendarActFingerprint(act)) {
     throw new ServiceError("idempotency_replay", 409, "this key was used for another calendar act");
   }
-  const outcome = row.id !== identity.id && row.state === "refused" && parseWritePayload(row.payload)?.resendsReply
+  const archived = supersededEdit(row.payload);
+  const outcome = archived !== null ? { ...row, state: "refused", refusal: archived }
+    : row.id !== identity.id && row.state === "refused" && parseWritePayload(row.payload)?.resendsReply
     ? { ...row, refusal: "answer_unconfirmed" } : row;
   return { receipt: receiptOf(key, outcome), calendarId: row.calendarId };
 }
@@ -313,20 +320,60 @@ function assertProven(d: DoorShapes, rule: import("@ohmail/cal-core").RRule | nu
   }
 }
 
-async function openCount(tx: Tx, accountId: string, eventId: string | null, replacing?: string): Promise<number> {
+/** A current copy can be edited independently of a refused ordinary edit. Retire
+ * only changes fully covered by this save, leaving unrelated failures recoverable. */
+async function planFreshEdit(
+  tx: Tx, accountId: string, act: Extract<CalendarEventAct, { kind: "calendar_event_update" }>,
+  predecessor: string | null,
+) {
+  const rows = await dialect(tx).forUpdate(tx.select(writeKeyFields()).from(calWrites).where(and(
+    eq(calWrites.accountId, accountId), eq(calWrites.eventId, act.eventId), eq(calWrites.state, "refused"),
+  )), { mode: "update" });
+  const edits = rows.flatMap(row => {
+    const payload = parseWritePayload(row.payload);
+    const old = payload?.act;
+    return payload && !payload.part && !payload.exception && !payload.draftSession &&
+      old?.kind === "calendar_event_update" && old.scope.kind === "record" &&
+      old.eventId === act.eventId && !old.invitationMessageId
+      ? [{ row, old, after: payload.after }] : [];
+  });
+  if (predecessor !== null && !edits.some(edit => edit.row.id === predecessor)) return null;
+  const covered = edits.filter(({ old }) => Object.keys(old.change).every(field => Object.hasOwn(act.change, field)));
+  const replace = new Set<string>();
+  if (predecessor === null) {
+    for (const { row } of covered) replace.add(row.id);
+  } else {
+    let id: string | null = predecessor;
+    while (id && !replace.has(id)) {
+      const edit = covered.find(candidate => candidate.row.id === id);
+      if (!edit) break;
+      replace.add(id);
+      id = edit.row.refusal === "earlier_refused" ? edit.after : null;
+    }
+  }
+  if (!replace.size) return { replaced: [] };
+  const dependents = await tx.select({ id: calWrites.id }).from(calWrites).where(and(
+    eq(calWrites.accountId, accountId), inArray(calWrites.state, ["pending", "refused"]),
+    inArray(sql<string>`${calWrites.payload}->>'after'`, [...replace]),
+  ));
+  if (dependents.some(({ id }) => !replace.has(id))) return { replaced: [] };
+  return { replaced: covered.filter(({ row }) => replace.has(row.id)) };
+}
+
+async function openCount(tx: Tx, accountId: string, eventId: string | null, replacing: string[] = []): Promise<number> {
   const [row] = await tx.select({ n: sql<number>`count(*)::int` }).from(calWrites).where(and(
     eq(calWrites.accountId, accountId), inArray(calWrites.state, ["pending", "refused"]),
     sql`${calWrites.payload}->>'replySuperseded' is distinct from 'true'`,
     ...(eventId === null ? [] : [eq(calWrites.eventId, eventId)]),
-    ...(replacing === undefined ? [] : [ne(calWrites.id, replacing)]),
+    replacing.length ? notInArray(calWrites.id, replacing) : undefined,
   ));
   return Number(row?.n ?? 0);
 }
 
-async function assertRoom(tx: Tx, accountId: string, eventId: string | null, replacing?: string): Promise<void> {
+async function assertRoom(tx: Tx, accountId: string, eventId: string | null, replacing: string[] = [], waitingForEdit = false): Promise<void> {
   if (await openCount(tx, accountId, null, replacing) >= L.openPerAccount
     || (eventId !== null && await openCount(tx, accountId, eventId, replacing) >= L.openPerEvent)) {
-    throw new ServiceError("calendar_writes_full", 409, "too many calendar writes are waiting");
+    throw new ServiceError("calendar_writes_full", 409, "too many calendar writes are waiting", undefined, waitingForEdit);
   }
 }
 
@@ -382,7 +429,7 @@ async function standing(
             replyResentAs(prev.payload) !== null)) return { after: null, refusal: null };
         return { after: prev.id, refusal: "earlier_refused" };
       }
-      if (ms(prev.updatedAt) === ms(event.updatedAt)) return { after: null, refusal: null };
+      if (ms(prev.updatedAt) === ms(event.updatedAt) && supersededEdit(prev.payload) === null) return { after: null, refusal: null };
     }
     if (current) return { after: null, refusal: null };
   }
@@ -1018,15 +1065,24 @@ async function recordOnEvent(
   if (reshapes && rule !== null && first !== null && await halfCarriedOut(tx, accountId, event, rule, first)) {
     throw new ServiceError("calendar_write_left", 409, "a change of the days from a day on is half done on this series: it is tried again or let go first");
   }
-  await assertRoom(tx, accountId, event.id, o.resendOf);
   const deletion = act.kind === "calendar_event_delete" ? predecessor : null;
   const standingWrite = deletion ? { after: deletion.after, refusal: null }
     : exception
       ? { after: null, refusal: (Date.parse(paired?.[0] ?? act.base) !== ms(selected.updatedAt) ||
         (paired && Date.parse(paired[1]) !== ms(event.updatedAt))) ? "version_stale" as const : null }
       : await standing(tx, accountId, event, act, seriesEdit, cal.provider === "microsoft" && act.kind === "calendar_event_answer");
-  const { after } = standingWrite;
-  let refusal = standingWrite.refusal;
+  const fresh = !series && !exception && event.versionTag && act.kind === "calendar_event_update" &&
+    act.scope.kind === "record" && !act.invitationMessageId && Date.parse(act.base) === ms(event.updatedAt) &&
+    (standingWrite.after === null || standingWrite.refusal === "earlier_refused")
+    ? await planFreshEdit(tx, accountId, act, standingWrite.after) : null;
+  const replaced = fresh?.replaced ?? [];
+  const after = fresh ? null : standingWrite.after;
+  let refusal = fresh ? null : standingWrite.refusal;
+  // A rapid series of edits can fill every slot before the worker returns. Leave the next
+  // press durable on the device until its pending predecessor frees a slot.
+  const retiring = o.resendOf === undefined ? replaced.map(({ row }) => row.id) : [o.resendOf];
+  await assertRoom(tx, accountId, event.id, retiring,
+    act.kind === "calendar_event_update" && after !== null && refusal === null);
   if (series && act.kind === "calendar_event_update" &&
       !(event.versionTag && (exception && cal.provider !== "caldav"
         ? await confirmedSeriesEdit(tx, accountId, cal, selected, act, d) &&
@@ -1077,6 +1133,13 @@ async function recordOnEvent(
   if (made === null) {
     if (o.resendOf !== undefined) throw new ServiceError("idempotency_replay", 409, "this key was used for another calendar act");
     return (await replayed(tx, accountId, key, act))!;
+  }
+  // Keep the original refusal for replays, without keeping a retryable write or its contents.
+  for (const { row, old } of replaced) {
+    await tx.update(calWrites).set({
+      state: "applied", refusal: null, updatedAt: sql`now()`,
+      payload: { fingerprint: calendarActFingerprint(old), supersededEdit: row.refusal },
+    }).where(and(eq(calWrites.accountId, accountId), eq(calWrites.id, row.id)));
   }
   return {
     receipt: { id: made.id, key, state: refusal === null ? "pending" : "refused", reason: refusal },
