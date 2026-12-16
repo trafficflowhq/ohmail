@@ -665,6 +665,7 @@ export function collect({ samples, log, uiInBundle, uiFields, expectMessages, fi
 
   const rssBytes = lastField(log, "engine_vitals", "rss");
   if (rssBytes === null) {
+    if (expectMessages > 0) return { refused: "the measured import lacks engine_vitals memory evidence" };
     add("engine_rss", "DECIDES", "UNREAD", "<the log carries no engine_vitals line>", "");
   } else {
     const { kb: engineKb, why: unitWhy } = engineRssKbFromBytes(rssBytes);
@@ -684,7 +685,8 @@ export function collect({ samples, log, uiInBundle, uiFields, expectMessages, fi
     if (imported < expectMessages) {
       return { refused: `the engine imported ${imported} messages of the ${expectMessages} this run required` };
     }
-    add("mailbox", "DECIDES", "PASS", `${imported} messages imported`, "");
+    // The fixed mailbox is generated once. Duplicate work is independent of runner speed.
+    add("mailbox", "DECIDES", imported === expectMessages ? "PASS" : "FAIL", `${imported} messages imported`, "");
     if (importMs && importMs > 0) {
       const rate = Math.round((imported / importMs) * 1000);
       add("sync_rate", "RECORDED", rate >= BUDGETS.syncMsgPerS ? "PASS" : "FAIL",

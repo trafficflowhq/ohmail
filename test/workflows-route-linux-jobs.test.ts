@@ -22,8 +22,8 @@ import { evalIf, evalValue, type IfContext } from "./support/workflow-if.js";
  * flatpak-builder unzips with a tool that image does not carry.
  *
  * What must hold, read off the files and evaluated as written:
- *   · exactly the thirteen jobs carry the expression, with their names (and so the required contexts) unchanged; no other
- *     job does, and no file under .github/ but ci.yml, build.yml, preview.yml and journeys.yml names the runners or the variable;
+ *   · exactly the fourteen jobs carry the expression, with their names (and so the required contexts) unchanged; no other
+ *     job does, and no file under .github/ but ci.yml, desktop-evidence.yml, build.yml, preview.yml and journeys.yml names the runners or the variable;
  *   · preview.yml's job, which builds the desktop app, and journeys.yml's two, are never to run on GitHub's runners and
  *     refuse one in their first step: the expression's other end is `ubuntu-24.04`, and the job must build nothing there;
  *   · no job runs on the floating `ubuntu-latest`;
@@ -41,6 +41,7 @@ export const ROUTED: Record<string, Record<string, string>> = {
     sqlite: "suite · sqlite (${{ matrix.shard }})", "proxy-e2e": "suite · proxy e2e", "webapp-build": "suite · webapp next build",
     typecheck: "typecheck", desktop: "suite · desktop",
   },
+  "desktop-evidence.yml": { evidence: "desktop · evidence" },
   "build.yml": { engine: "engine · typecheck · build", "engine-ui-smoke": "engine-bearing UI · scan · smoke" },
   "preview.yml": { "desktop-preview-linux": "preview · Linux desktop · AppImage" },
   "journeys.yml": { web: "journeys · web · W-s, W-d, W-m, H", stack: "journeys · self-hosted stack · W-i" },
@@ -86,7 +87,7 @@ export function routeFindings(files: Record<string, string>): string[] {
         out.push(`${file}: ${j.name} routes to the self-hosted runners`);
       }
     }
-    /* Outside the thirteen runs-on lines, the routed files name the runners in comments only; any other file not at all. */
+    /* Outside the fourteen runs-on lines, the routed files name the runners in comments only; any other file not at all. */
     const routedLines = new Set(Object.keys(routed).length ? [`    runs-on: ${ROUTE}`] : []);
     const pattern = file in ROUTED ? ROUTING : NAMING;
     executed(text).forEach((l) => {
@@ -229,7 +230,7 @@ describe("the value evaluator (test/support/workflow-if.ts)", () => {
 describe("the Linux test jobs and the switch to the self-hosted runners", () => {
   const files = githubFiles();
 
-  it("exactly the thirteen jobs carry the routing expression byte for byte, their names kept; no other job or file names the runners", () => {
+  it("exactly the fourteen jobs carry the routing expression byte for byte, their names kept; no other job or file names the runners", () => {
     expect(Object.keys(files)).toEqual(expect.arrayContaining(["ci.yml", "build.yml", "android.yml", "guard.yml", "dco.yml", "assert-pr-guard.sh"]));
     expect(routeFindings(files)).toEqual([]);
     const carrying = Object.entries(files).flatMap(([f, t]) => jobsOf(t).filter((j) => field(j.body, "runs-on") === ROUTE).map((j) => `${f}:${j.name}`));

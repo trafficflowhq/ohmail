@@ -1,0 +1,51 @@
+# Direct evidence on a single ref. This workflow creates no pull request checks.
+name: Desktop evidence
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-evidence-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CI: "true"
+
+jobs:
+  evidence:
+    name: desktop · evidence
+    runs-on: ${{ vars.OHMAIL_LINUX_RUNNER == 'zorin' && github.repository == 'trafficflowhq/ohmail' && !endsWith(github.actor, '[bot]') && !endsWith(github.triggering_actor, '[bot]') && (github.event_name == 'schedule' || github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next') || github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next' || startsWith(github.ref, 'refs/heads/pr/')) || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'pr/') && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)) && fromJSON('["self-hosted","ohmail-zorin"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22.23.4
+
+      - name: Install the locked dependency tree
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/retry-infra.sh" npm-network -- npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: The desktop app's own dependency tree
+        run: cd apps/desktop && bash "$GITHUB_WORKSPACE/.github/scripts/retry-infra.sh" npm-network -- npm ci --ignore-scripts --no-audit --no-fund
+
+      # After both installs: it patches every installed copy, the desktop tree's among them.
+      - name: Apply the patches this repository carries
+        run: node scripts/apply-patches.mjs apply
+
+      # The files read from their import, so a new one moves here on its own; none dials a database.
+      - name: The desktop files
+        run: |
+          set -euo pipefail
+          list=$(node test/support/ci-shards.mjs --desktop)
+          mapfile -t files <<< "$list"
+          echo "the desktop job runs ${#files[@]} file(s)"
+          mkdir -p build
+          npx vitest run --reporter=default --reporter=json --outputFile=build/ci-desktop.json "${files[@]}"
+
+      - name: Every desktop file ran
+        if: always()
+        run: node test/support/ci-shards.mjs --verify-report desktop build/ci-desktop.json

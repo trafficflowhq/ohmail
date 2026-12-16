@@ -11,7 +11,9 @@ name: ci
 # empty, because it reads state its own seeding does not own. A new test file needs no edit here: a
 # file the shard map does not name runs in the shard its path hashes to.
 #
-# What runs. The nightly, dispatch (the second line's nightly is a dispatch on `next`: a schedule fires on the default
+# On batches into next and pr/ dispatches pinned to their parent, shadow mode logs uncapped reach plus
+# the fixed mail checks and keeps the whole matrices for comparison.
+# What runs. The nightly, ordinary dispatch (the second line's nightly is a dispatch on `next`: a schedule fires on the default
 # branch alone), a batch branch (pr/batch-*), a fork's or a bot's pull request, a pull request into any branch but
 # `main` and `next`, and a pull request into `main` that touches the harness (dependencies, patches, tsconfigs,
 # vitest.config.ts, a vitest workspace file, test/setup, the shard maps, this file, migrations, a deleted module) run the
@@ -57,6 +59,11 @@ on:
     # starts its run.
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+    inputs:
+      base_sha:
+        type: string
+        description: Parent commit for a single-commit pr/ branch
+        required: false
   schedule:
     - cron: "23 2 * * *"
 
@@ -73,7 +80,8 @@ env:
 jobs:
   plan:
     name: suite · plan
-    # This job and typecheck carry the one condition; every other job needs this one and is skipped with it.
+    env:
+      CI_CANDIDATE_MODE: shadow
     # A boolean comparison: the field is null on a dispatch and a schedule, which run. Marking the PR ready starts them.
     if: github.event.pull_request.draft != true
     runs-on: ${{ vars.OHMAIL_LINUX_RUNNER == 'zorin' && github.repository == 'trafficflowhq/ohmail' && !endsWith(github.actor, '[bot]') && !endsWith(github.triggering_actor, '[bot]') && (github.event_name == 'schedule' || github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next') || github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next' || startsWith(github.ref, 'refs/heads/pr/')) || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'pr/') && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)) && fromJSON('["self-hosted","ohmail-zorin"]') || 'ubuntu-24.04' }}
@@ -216,6 +224,10 @@ jobs:
           cat "$RUNNER_TEMP/plan.out" >> "$GITHUB_OUTPUT"
           grep -E '^(scope|why)=' "$RUNNER_TEMP/plan.out"
 
+      - name: Record plan results
+        if: always() && github.event_name == 'workflow_dispatch'
+        run: node .github/scripts/case-report.mjs plan "$RUNNER_TEMP/plan.out"
+
   suite:
     name: suite (${{ matrix.shard }})
     needs: plan
@@ -333,6 +345,10 @@ jobs:
           test -s build/host-server.meta.json
           test -s build/host-worker.meta.json
 
+      - name: Check the phone engine dialect, size and reproducibility
+        if: matrix.shard == 0
+        run: node apps/mobile/scripts/verify-phone-engine-repro.mjs
+
       # A service container cannot publish a port on loopback only, so RustFS starts by `docker run`.
       - name: Start RustFS
         env:
@@ -434,6 +450,10 @@ jobs:
           retention-days: 1
           if-no-files-found: warn
 
+      - name: Record postgres results
+        if: always() && (github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request')
+        run: node .github/scripts/case-report.mjs postgres "build/ci-suite-$SHARD${SHARD_PART:-}.json"
+
   alone:
     name: suite alone (${{ matrix.file }})
     needs: plan
@@ -507,6 +527,10 @@ jobs:
           mkdir -p build
           npx vitest run --reporter=default --reporter=json --outputFile=build/ci-alone.json "$FILE"
           node -e 'const n=require("./build/ci-alone.json").testResults.length;if(n!==1){console.error("expected the one file, the report holds "+n);process.exit(1)}'
+
+      - name: Record alone results
+        if: always() && (github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request')
+        run: node .github/scripts/case-report.mjs alone "build/ci-alone.json"
 
   # The second store's run, in measured shards of its own (test/support/ci-shards-sqlite.json): as one
   # job it was 2811 s of serial file time and outran this bound; five shards of about 560 s each.
@@ -618,6 +642,10 @@ jobs:
           retention-days: 1
           if-no-files-found: warn
 
+      - name: Record sqlite results
+        if: always() && (github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request')
+        run: node .github/scripts/case-report.mjs sqlite "build/ci-sqlite-$SHARD.json"
+
   proxy-e2e:
     name: suite · proxy e2e
     needs: plan
@@ -673,7 +701,11 @@ jobs:
       - name: Middleware e2e
         env:
           TF_PROXY_E2E: "1"
-        run: npx vitest run apps/webapp/test/proxy.e2e.test.ts
+        run: npx vitest run apps/webapp/test/proxy.e2e.test.ts --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/ci-proxy.json"
+
+      - name: Record proxy results
+        if: always() && (github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request')
+        run: node .github/scripts/case-report.mjs proxy "$RUNNER_TEMP/ci-proxy.json"
 
   webapp-build:
     name: suite · webapp next build
@@ -738,7 +770,15 @@ jobs:
       - name: Build the desktop window for the visual tour
         run: cd apps/desktop && npm run ui:build:engine
 
+      # On the same PR merge build.yml tours the web app and the standalone
+      # window. This window also sees the root installation and its patches.
+      - name: Visual tour of the desktop window with both installs
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 12
+        run: node test/visual/run.mjs desktop
+
       - name: Visual tour of the web app and desktop window
+        if: github.event_name != 'pull_request'
         timeout-minutes: 12
         run: node test/visual/run.mjs
 
@@ -850,3 +890,7 @@ jobs:
       - name: Every desktop file ran
         if: always()
         run: node test/support/ci-shards.mjs --verify-report desktop build/ci-desktop.json
+
+      - name: Record desktop results
+        if: always() && github.event_name == 'workflow_dispatch'
+        run: node .github/scripts/case-report.mjs desktop "build/ci-desktop.json"
