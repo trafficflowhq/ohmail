@@ -1,3 +1,4 @@
+import { googleShareRecipient } from "./document-share.js";
 import { campaignMail } from "./campaign-mail.js";
 import { classifierHeaderDigest, classifierHeaderFacts } from "./classify-prompt.js";
 import type { AuthVerdict } from "@ohmail/wire";
@@ -1547,6 +1548,15 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
       msg: normalized, rules, knownSenders: known, auth: authVerdict, ohboxPolicy, ownAddresses,
       identity: senderCheck, ownedUnconfirmed,
     });
+    // A share needs the account's own Sent copy. Names, rules, contacts and cited threads cannot vouch for it.
+    if (decision.source === "screener" && decision.unconfirmed && !decision.identity && authVerdict === "pass") {
+      const service = gateAuthor(normalized);
+      const sharer = service && googleShareRecipient(service, normalized.headers["reply-to"]);
+      if (sharer && !known.lists.has(sharer) && ![...ownAddresses].some(own => domainOf(own) === domainOf(sharer))
+          && await repo.hasWrittenTo?.(accountId, sharer)) {
+        decision = { destination: "INBOX", matchedRuleId: null, source: "unclear" };
+      }
+    }
     const billingFiling = billingFilingPolicy({
       fromAddress: normalized.from.address, fromName: normalized.from.name, subject: normalized.subject,
     });

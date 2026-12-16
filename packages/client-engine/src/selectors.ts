@@ -1690,7 +1690,7 @@ function suggestionAi(s: ScreenerSuggestionEntity | undefined, representative?: 
     ? ("screener" as const)
     : named ?? (s.decision === "yes" ? ("ohbox" as const) : ("screened" as const));
   const code = s.reasonCode === "impersonation" || s.reasonCode === "campaign"
-    || s.reasonCode === "auth_fail" || s.reasonCode === "brand_mismatch"
+    || s.reasonCode === "auth_fail" || s.reasonCode === "brand_mismatch" || s.reasonCode === "share_link"
     || s.reasonCode === "correspondent" || s.reasonCode === "conversation" ? s.reasonCode : undefined;
   return {
     dest,

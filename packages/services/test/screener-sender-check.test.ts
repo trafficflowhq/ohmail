@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { eq } from "drizzle-orm";
-import { accounts, readScreenerAdvice, routingDecisions } from "@trafficflow/db";
+import { accounts, contacts, readScreenerAdvice, routingDecisions, rules } from "@trafficflow/db";
 import type { ClassifierPort, ClassifierInput, ClassifierResult } from "@trafficflow/core";
 import { fakeSpendPort } from "./helpers/spend-port-fake.js";
 import { ScreenerService } from "../src/index.js";
@@ -35,11 +35,11 @@ class SpyClassifier implements ClassifierPort {
   }
 }
 
-async function wired() {
+async function wired(answer = READS) {
   const w = await makeSuggestionCtx(NOW);
   await w.db.insert(accounts).values({ id: w.accountId, name: "screener" });
   const credits = fakeSpendPort({ verdict: "ok", charged: true, attempt: "1" });
-  const classifier = new SpyClassifier();
+  const classifier = new SpyClassifier(answer);
   return {
     ...w, credits, classifier,
     svc: new ScreenerService({ adapter: new FakeAdapter(), classifier, credits, pricing: PLANE_PRICING }),
@@ -226,4 +226,35 @@ describe("the positive control — no signal, and nothing about the row moves", 
       confidence: 0.95, rationale: READS.rationale, id: stored!.id,
     });
   });
+});
+
+it("offers advice for a new share even when the service already has a rule", async () => {
+  const w = await wired();
+  const from = ["notifications", "adobe.com"].join("@");
+  await w.db.insert(rules).values({
+    accountId: w.accountId, kind: "sender", match: from, destination: "INBOX", provenance: "promoted",
+  });
+  const id = await seedMessage(w.db, w.accountId, w.mailboxId, {
+    from, fromName: "Sam (via Adobe Acrobat)", authVerdict: "pass", snippet: "Open the document",
+  });
+  const suggestion = await w.svc.suggest(w.ctx, { senders: [from] });
+  expect(suggestion.suggestions[0]).toMatchObject({ messageId: id, reasonCode: "share_link", confidence: 0.5 });
+  expect(w.classifier.seen[0]?.senderFacts).toContain("shared document");
+  const page = await w.svc.list(w.ctx);
+  expect(page.items[0]?.aiSuggestion).toMatchObject({ reasonCode: "share_link", confidence: 0.5 });
+});
+
+it("keeps Spam advice for a stranger using a contact’s display name via Adobe", async () => {
+  const w = await wired({ destination: "ohmail/Quarantine", confidence: 0.97, spam: true, rationale: "Unexpected document" });
+  const from = ["message", "adobe.com"].join("@");
+  await w.db.insert(contacts).values({
+    accountId: w.accountId, address: ["jane", "client.example"].join("@"), name: "Jane Doe", source: "person",
+  });
+  const id = await seedMessage(w.db, w.accountId, w.mailboxId, {
+    from, fromName: "Jane Doe via Adobe Acrobat", authVerdict: "pass", snippet: "Open the document",
+  });
+  const expected = { destination: "ohmail/Quarantine", spam: true, confidence: 0.5, reasonCode: "share_link" };
+  const suggestion = await w.svc.suggest(w.ctx, { senders: [from] });
+  expect(suggestion.suggestions[0]).toMatchObject({ ...expected, messageId: id });
+  expect((await w.svc.list(w.ctx)).items[0]?.aiSuggestion).toMatchObject(expected);
 });

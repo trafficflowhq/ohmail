@@ -96,6 +96,7 @@ export function mountStreamFrame(o: {
   phone?: boolean;
   mailboxes?: Parameters<typeof fakeHost>[0]["mailboxes"];
   letters?: readonly EngineMessage[];
+  olderReceipt?: EngineMessage;
   bodies?: Readonly<Record<string, unknown>>;
   consent?: NonNullable<Parameters<typeof fakeHost>[0]["wires"]>["consent"];
   scope?: string;
@@ -113,6 +114,13 @@ export function mountStreamFrame(o: {
   const freshMail = (letters: readonly EngineMessage[] = o.letters ?? [...NEWS, ...RECEIPTS]) =>
     fakeMail(letters, [], o.bodies, { ...RULES, ...o.rows });
   const mail = freshMail();
+  if (o.olderReceipt) {
+    const row = o.olderReceipt;
+    mail.engine.listOlderAvailable = () => true;
+    mail.engine.storeCoverage = () => ({ state: "unknown" });
+    mail.engine.listOlder = async () => ({ state: "ready", items: [row], nextCursor: null });
+    mail.engine.storePageRow = (message) => message;
+  }
   if (o.onPull) {
     const { onPull } = o;
     mail.engine.pullAvailable = () => true;

@@ -130,6 +130,7 @@ export function useOhboxList(whole: OhboxListInput): OhboxListModel {
   const { picked, pickPanel, setPickPanel, clearPicked, togglePick } = pickSet;
   return {
     ...groups.model,
+    hasOlderHistory: input.hasOlderHistory ?? false,
     ...view.model,
     ...pickVerbs,
     ...marks,

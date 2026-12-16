@@ -386,7 +386,7 @@ function OhboxRows({
       <QuickElsewhere place="ohbox" rest={elsewhere} />
       {model.all.length === 0 && !quick ? (
         <OhboxEmpty model={model} beside={beside} />
-      ) : quick ? null : (
+      ) : quick || !model.hasOlderHistory ? null : (
         <ListTail way={{ label: t("end.history"), onPress: beside.go.history }}>{t("end.older")}</ListTail>
       )}
     </>

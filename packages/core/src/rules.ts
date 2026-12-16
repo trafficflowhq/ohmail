@@ -1,3 +1,4 @@
+import { isRelayShare } from "./document-share.js";
 import { parseMessageIds } from "./threading.js";
 import { authScreens } from "./sender-headers.js";
 import { billingFilingPolicy, hasBillingPressure, type IdentityFact } from "./sender-check.js";
@@ -1230,10 +1231,12 @@ export function evaluateRules(input: EvaluateRulesInput): RuleDecision {
   const advisory = !hold && author !== null && !ownMail && knownSenders.inferred.has(author)
     && !addressLevelConsent(author, rules, knownSenders, identity?.brand ?? null)
     && billingFilingPolicy({ fromAddress: author, fromName: msg.from.name, subject: msg.subject }) === "advisory";
-  const held: RuleDecision | null = advisory || unconfirmed ? { ...screened, ...rides, unconfirmed: true }
+  const relay = !ownMail && isRelayShare(msg.from.address, msg.from.name, msg.subject);
+  const held: RuleDecision | null = relay || advisory || unconfirmed ? { ...screened, ...rides, unconfirmed: true }
     : hold ? { ...screened, ...rides } : null;
 
   const deny = (rule: Rule): RuleDecision => {
+    if (relay && rule.byOhmail) return held!;
     if (rule.byOhmail && author && billingFilingPolicy({
       fromAddress: author, fromName: msg.from.name, subject: msg.subject,
     })) {

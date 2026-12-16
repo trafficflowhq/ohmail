@@ -1,3 +1,4 @@
+import { pressShare, pressSharer } from "./helpers/relay-share-press.js";
 import type { ScreenDecisionResult } from "@ohmail/wire";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
@@ -103,6 +104,34 @@ describe.skipIf(!PG_UP)("decide covers the sender account-wide", () => {
     db = brandDialect(drizzle(client, { schema }), "pg");
   }, 120_000);
   afterAll(async () => { await client?.end({ timeout: 5 }); });
+
+  it.each([["yes", "Adobe"], ["no", "Adobe"], ["yes", "Drive"], ["no", "Drive"]] as const)(
+    "choosing %s on a share from %s with Reply-To moves only this letter", async (decision, provider) => {
+    const w = await world("organizer");
+    await pressSharer(ctx(w.accountId), w.m1, decision, provider);
+  });
+
+  it("Let in admits just the chosen share without trusting the service", async () => {
+    const w = await world("organizer");
+    await pressShare(ctx(w.accountId), w.m1);
+  });
+
+  it("sends only the chosen document move to the other organizer", async () => {
+    const w = await world("reader");
+    const id = w.held.m2[0]!;
+    const [share] = await db.update(messages).set({
+      fromAddress: ["notify", "adobe.com"].join("@"), fromName: "Alex via Adobe Acrobat",
+    }).where(eq(messages.id, id)).returning();
+    const press = () => new ScreenerService({}).decide(ctx(w.accountId), id, { decision: "yes" });
+    await expect(press()).rejects.toMatchObject({ code: "organized_elsewhere", mailboxId: w.m2 });
+    expect(await db.select().from(organizerRequests).where(eq(organizerRequests.accountId, w.accountId))).toHaveLength(0);
+    await db.update(mailboxes).set({ organizedByCapabilities: "requests,moves" }).where(eq(mailboxes.id, w.m2));
+    await press();
+    const requests = await db.select().from(organizerRequests).where(eq(organizerRequests.accountId, w.accountId));
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({ kind: "message.move", payload: { dedupKey: share!.dedupKey } });
+    expect(await db.select().from(rules).where(eq(rules.accountId, w.accountId))).toHaveLength(0);
+  });
 
   it("one decision re-routes the sender's held bag in BOTH organized mailboxes, one move per message", async () => {
     const w = await world("organizer");

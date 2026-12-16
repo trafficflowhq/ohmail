@@ -22,7 +22,8 @@ import { useMirrorReplacing } from "../engine/context.js";
  * and so drawn over the list, only once its row is entered (Enter, a press).
  */
 import { organizingNoticeOf } from "./organizing-notice.js";
-import { arrivalMs, awaitsReplyCopy } from "@ohmail/client-engine";
+import { useOlderDestination } from "../lists/older-destination.js";
+import { arrivalMs, awaitsReplyCopy, storeInstantOf } from "@ohmail/client-engine";
 import type { EngineMessage, TagEntity as TagDTO } from "@ohmail/wire";
 import { useMemo, useState, type RefObject } from "react";
 import { useDemoMode, useEngine } from "../engine/context.js";
@@ -239,6 +240,14 @@ function useOhboxListCallbacks({ commands, plan, scope }: PlaceLiveArgs, own: Oh
   };
 }
 
+function oldestMessage(messages: readonly EngineMessage[]): EngineMessage | undefined {
+  let oldest: EngineMessage | undefined;
+  for (const message of messages) {
+    if (!oldest || storeInstantOf(message) < storeInstantOf(oldest)) oldest = message;
+  }
+  return oldest;
+}
+
 export function useOhboxLive(
   args: PlaceLiveArgs,
   own: OhboxLiveOwn,
@@ -275,7 +284,9 @@ export function useOhboxLive(
   });
 
   const acknowledgements = useScreenerAcknowledgements();
+  const oldest = useMemo(() => oldestMessage(mirror.surface), [mirror.surface]);
   const model = useOhboxList({
+    hasOlderHistory: useOlderDestination("history", oldest, press.deleting.held),
     demo,
     pickScope: demo ? null : scope,
     replyStore: engine.store,
