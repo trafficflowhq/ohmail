@@ -69,7 +69,6 @@ function PileItem({
       places={route?.places}
       swipe={route ? swipe : undefined}
       {...pick}
-      {...(m ? contact.rowProps(m.from, m.id) : {})}
       who={name}
       address={who?.address}
       {...(m && who ? rowPeople(m, who) : { people: [] })}
@@ -119,7 +118,7 @@ function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesMode
   const selection = useRowSelection(pickable(model.rows), undefined, model.cursor);
   const contact = useRowContact();
   const { cursor } = model;
-  const selected = model.rows.find((row) => row.key === cursor)?.message;
+  const selected = model.rows.find((row) => row.key === model.walk.menuTarget)?.message;
   const win = useListWindow({
     scrollerRef: scroller,
     count: model.rows.length,

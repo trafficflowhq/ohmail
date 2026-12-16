@@ -932,7 +932,11 @@ for (const engine of [chromium, webkit]) {
         await page.goto(
           `https://ohbox.invalid/?browserHistory&routeSender&open=none&device=${phone ? "phone" : "desktop"}#/ohbox`,
         );
-        const sender = page.locator(".oh-row-contact-name").first();
+        const sender = page.locator(".oh-row-who").first();
+        const screen = async () => {
+          await sender.click({ button: "right" });
+          await menuItem(page, "Screening").tap();
+        };
         await sender.waitFor();
         const dialog = page.getByRole("dialog");
         for (const prior of ["#/ohbox", "#/history"]) {
@@ -940,14 +944,16 @@ for (const engine of [chromium, webkit]) {
             history.replaceState({ previous: true }, "", previous);
             history.pushState({ list: true }, "", "#/ohbox");
           }, prior);
-          await sender.tap();
+          await screen();
           await dialog.waitFor();
           if (phone) {
             await page.goBack();
             await expect.poll(() => dialog.isVisible()).toBe(false);
             expect(await page.evaluate(() => history.state?.list)).toBe(true);
-            expect(await sender.evaluate((el) => el === document.activeElement)).toBe(true);
-            await sender.tap();
+            expect(
+              await sender.evaluate((el) => el.closest(".oh-row")!.contains(document.activeElement)),
+            ).toBe(true);
+            await screen();
             await dialog.waitFor();
           }
           await page.keyboard.press("Escape");

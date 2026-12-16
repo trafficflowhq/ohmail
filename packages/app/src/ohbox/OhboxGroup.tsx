@@ -77,7 +77,8 @@ export function OhboxGroup({
     anchor: HTMLElement;
   } | null>(null);
   const onMenu: OhboxRowItemProps["onMenu"] = useCallback(
-    (row, at, anchor) => setMenu({ row, at, anchor }),
+    (row, at, anchor) =>
+      setMenu({ row, at, anchor: anchor.querySelector<HTMLElement>(".oh-row-open") ?? anchor }),
     [],
   );
   const squaresBelow = frame?.plan.device === "fold";
@@ -124,7 +125,7 @@ export function OhboxGroup({
           model={model}
           row={menu.row}
           at={menu.at}
-          anchor={menu.anchor.querySelector<HTMLElement>(".oh-row-open") ?? menu.anchor}
+          anchor={menu.anchor}
           onClose={() => setMenu(null)}
           onScreen={
             canScreen && model.picked.size === 0 && !beside.words.sentTo(menu.row.openTarget)

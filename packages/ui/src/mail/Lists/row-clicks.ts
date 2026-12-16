@@ -70,7 +70,7 @@ export function rowContextMenu(onMenu: RowProps["onMenu"]) {
 }
 
 export function rowEvents(props: RowProps, press: RowProps["onOpen"]) {
-  const { onContact, onMenu } = props;
+  const { onMenu } = props;
   const { menu, openKeyMenu } = rowContextMenu(onMenu);
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
     if (props.swipe?.tray?.open && ["Escape", "Enter", " "].includes(event.key)) {
@@ -86,18 +86,5 @@ export function rowEvents(props: RowProps, press: RowProps["onOpen"]) {
     event.preventDefault();
     if (press) (props.onKeyboardOpen ?? press)();
   };
-  const contact =
-    onContact || props.contactHref
-      ? (event: MouseEvent<HTMLElement>) => {
-          event.stopPropagation();
-          if (!onContact) return;
-          if (props.contactHref) {
-            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)
-              return;
-            event.preventDefault();
-          }
-          onContact(event.currentTarget);
-        }
-      : undefined;
-  return { menu, key, contact, openKeyMenu };
+  return { menu, key, openKeyMenu };
 }

@@ -96,7 +96,7 @@ describe("the one list", () => {
     expect(items[0]!.getAttribute("aria-setsize")).toBe("2");
   });
 
-  it("a result pressed is opened; its address leads to everything from and to that person", async () => {
+  it("a result opens from its address and its main button", async () => {
     const world = await search([KILN], { store: page([KILN]) });
     await type("kiln");
     await settle();
@@ -104,12 +104,12 @@ describe("the one list", () => {
     await act(async () => {
       fireEvent.click(within(kiln!).getByText("ben@kiln.example"));
     });
-    expect(world.said.went).toEqual(["ben@kiln.example"]);
-    expect(world.said.opened).toEqual([]);
+    expect(world.said.went).toEqual([]);
+    expect(world.said.opened).toEqual(["kiln"]);
     await act(async () => {
       fireEvent.click(within(kiln!).getByRole("button"));
     });
-    expect(world.said.opened).toEqual(["kiln"]);
+    expect(world.said.opened).toEqual(["kiln", "kiln"]);
   });
 
   it("the arrows move the cursor down the results, and Enter opens the one under it", async () => {
