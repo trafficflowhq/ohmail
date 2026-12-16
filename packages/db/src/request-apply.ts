@@ -761,8 +761,8 @@ export async function applyProfileUpdate(
  * refused: the router's order picks the acting one, a delete takes all, an edit collapses them.
  */
 
-/** `rules.kind` — the three the routing engine switches over. */
-const RULE_KINDS: ReadonlySet<string> = new Set(["sender", "domain", "header"]);
+/** `rules.kind` — kinds carried between organisers. */
+const RULE_KINDS: ReadonlySet<string> = new Set(["sender", "domain", "header", "share"]);
 /** `rules_subject_contains_nonempty` / `rules_body_contains_nonempty` — 200 chars, non-blank. */
 export const RULE_TERM_MAX = 200;
 /** `rules.match` — bounded so a pathological value cannot reach a `WHERE` clause. */
@@ -936,7 +936,7 @@ export function validateRulePayload(kind: string, payload: unknown): ValidatedRu
     const f = ruleCreateFields(o);
     if (f === null) return null;
     const destination = asRuleDestination(f.destination);
-    if (destination === null) return null;
+    if (destination === null || (key.kind === "share" && (destination !== "INBOX" || applyRetro))) return null;
     // ABSENT IS UNSTATED, never 0: a create over a raised rule must not lower it.
     const priority = f.priority;
     if (priority !== undefined
@@ -950,6 +950,7 @@ export function validateRulePayload(kind: string, payload: unknown): ValidatedRu
   }
 
   if (kind === "rule.update") {
+    if (key.kind === "share") return null;
     const raw = o.set;
     if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
     const r = raw as Record<string, unknown>;

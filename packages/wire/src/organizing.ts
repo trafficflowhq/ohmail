@@ -132,7 +132,7 @@ export interface MailboxProfileDTO {
 
 export interface RuleDTO {
   id: string;
-  kind: "sender" | "domain" | "header";
+  kind: "sender" | "domain" | "header" | "share";
   match: string;
   destination: Folder;
   priority: number;
@@ -198,7 +198,7 @@ export interface MailboxProfileEntity {
 
 export interface RuleEntity {
   id: string;
-  kind: "sender" | "domain" | "header";
+  kind: "sender" | "domain" | "header" | "share";
   match: string;
   destination: Folder;
   priority: number;

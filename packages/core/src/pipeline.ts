@@ -1,3 +1,4 @@
+import { shareVerdict } from "./document-share.js";
 import { campaignMail } from "./campaign-mail.js";
 import { classifierHeaderDigest, classifierHeaderFacts } from "./classify-prompt.js";
 import type { AuthVerdict } from "@ohmail/wire";
@@ -15,7 +16,7 @@ import { snippetOfText } from "./message-preview.js";
 export { looksLikeHtmlPreview, snippetOfText } from "./message-preview.js";
 import { MESSAGE_PREVIEW_LIMIT, redactAiMail } from "./ai-credential-redaction.js";
 import {
-  NO_TRUSTED_AUTHSERV_IDS, DEFAULT_OHBOX_POLICY, authVerdictFromHeaders, autoReplySuppression, automaticQuarantineAdmits,
+  NO_TRUSTED_AUTHSERV_IDS, DEFAULT_OHBOX_POLICY, authVerdictFromHeaders, trustedAuthResults, autoReplySuppression, automaticQuarantineAdmits,
   dsnVerdict, effectForDestination, evaluateRules, gateAuthor, isDaemonAddress, isDeliveryReportShape, isListOrBulkMail, screenerAdmits,
   unsubscribeHeaderState, type KnownSenders, type OhboxPolicy, type Rule,
 } from "./rules.js";
@@ -1547,6 +1548,29 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
       msg: normalized, rules, knownSenders: known, auth: authVerdict, ohboxPolicy, ownAddresses,
       identity: senderCheck, ownedUnconfirmed,
     });
+    const share = shareVerdict(normalized.from.address, normalized.from.name, normalized.subject,
+      normalized.headers["reply-to"], trustedAuthResults(normalized.headers, trustedAuthservIds), () => bodySnippet(normalized));
+    const claimed = normalized.from.address.trim().toLowerCase();
+    // Only a stranger at the gate can be demoted. A service address's own rule never admits a relay.
+    const forgedShare = share.forged && decision.source === "screener" &&
+      !known.addresses.has(claimed) && !known.lists.has(claimed) &&
+      !rules.some(rule => rule.enabled && rule.effect === "allow" && namesAuthor(rule, claimed)) &&
+      ![...ownAddresses].some(own => domainOf(own) === domainOf(claimed)) &&
+      !await repo.hasWrittenTo?.(accountId, claimed);
+    if (forgedShare) {
+      decision = { destination: "ohmail/Quarantine", matchedRuleId: null, source: "screener", unconfirmed: true };
+    } else if (decision.source === "screener" && decision.unconfirmed && !decision.identity &&
+        authVerdict === "pass" && gateAuthor(normalized)) {
+      const sharer = share.google;
+      if (sharer && !known.lists.has(sharer) && ![...ownAddresses].some(own => domainOf(own) === domainOf(sharer))
+          && await repo.hasWrittenTo?.(accountId, sharer)) {
+        decision = { destination: "INBOX", matchedRuleId: null, source: "unclear" };
+      }
+      const pair = share.pair;
+      const learned = pair && rules.find(r => r.kind === "share" && r.enabled && r.match === pair.match &&
+        r.destination === "INBOX" && !r.byOhmail);
+      if (learned) decision = { destination: "INBOX", matchedRuleId: learned.id, source: "rule" };
+    }
     const billingFiling = billingFilingPolicy({
       fromAddress: normalized.from.address, fromName: normalized.from.name, subject: normalized.subject,
     });
@@ -1630,7 +1654,7 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
        but for the daemon of the person's own hoster: their report of the person's letter reaches them. */
     const hostersReport = ownBounce && decision.unconfirmed === true
       && await fromOwnHostersDaemon(repo, mailboxId, normalized.from.address);
-    const liftable = !authScreens(authVerdict) && (decision.unconfirmed !== true || hostersReport)
+    const liftable = !forgedShare && !authScreens(authVerdict) && (decision.unconfirmed !== true || hostersReport)
       && (decision.identity === undefined || ownProvidersReport || ownOrganisationReport);
     /** A corroborated bounce the account has expressed no opinion about. */
     const admitBounce = ownBounce && decision.matchedRuleId === null

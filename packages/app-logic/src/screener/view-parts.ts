@@ -270,13 +270,20 @@ export function useDecide(input: DecideInput) {
     stay = false,
     applyRetro?: boolean,
     unsubscribeIds?: readonly string[],
+    alwaysFrom?: string,
   ) => {
     const next = nextAfterDecision(input.ids, sender.id, (id) => input.isRow(id) && !state.isExiting(id));
     input.closeShown();
     // The derived card's existing branch applies no retro pass and still moves the Inbox mail it shows.
     // An explicit false would select the separate sheet branch and leave those messages behind.
-    const retro = applyRetro === false && sender.derived === true ? undefined : applyRetro;
-    decideOne(state, sender, dest, { read, scope, applyRetro: retro, unsubscribeIds });
+    const retro = applyRetro === false && sender.derived === true && !sender.share ? undefined : applyRetro;
+    decideOne(state, sender, dest, {
+      read,
+      scope,
+      applyRetro: retro,
+      unsubscribeIds,
+      ...(alwaysFrom ? { alwaysFrom } : {}),
+    });
     if (refused(state.role) || stay) return;
     input.left(next);
     if (next !== null) setDecisionMotion((n) => n + 1);
@@ -298,17 +305,7 @@ export function useDecide(input: DecideInput) {
       leave(sender, dest, read, scope, stay, applyRetro);
       return;
     }
-    const domain = domainOfAddress(senderKey(sender.from.address));
-    const rows = [
-      sender,
-      ...state.waiting.filter(
-        (row) =>
-          scope === "domain" &&
-          row.id !== sender.id &&
-          domainOfAddress(senderKey(row.from.address)) === domain &&
-          !state.isExiting(row.id),
-      ),
-    ];
+    const rows = decisionRows(state, sender, scope);
     const ids = [...new Set(rows.flatMap((row) => row.held.map((letter) => letter.id)))];
     const unsubscribeIds = state.bulkUnsubscribeIds?.(sender, scope, ids) ?? ids;
     if (acknowledgements.has(unsubscribeKind(dest))) {
@@ -332,8 +329,13 @@ export function useDecide(input: DecideInput) {
       },
     });
   };
-  const decide = (dest: DecisionDestination, read: boolean, applyRetro?: boolean) => {
+  const decide = (dest: DecisionDestination, read: boolean, applyRetro?: boolean, alwaysFrom?: string) => {
     if (openWaiting === null) return;
+    if (openWaiting.share) {
+      const learn = dest === "ohbox" && openWaiting.share.address === alwaysFrom ? alwaysFrom : undefined;
+      leave(openWaiting, dest, read, "sender", false, false, undefined, learn);
+      return;
+    }
     const scope = scopeOf(openWaiting);
     decideOrAsk(openWaiting, dest, read, scope, false, applyRetro);
   };
@@ -360,6 +362,20 @@ export function useDecide(input: DecideInput) {
   };
   const actions = rowChoices(input, decideRow);
   return { decide, ...actions, answerUnsub, unsub, dropUnsub: () => setUnsub(null), decisionMotion };
+}
+
+function decisionRows(state: DecideInput["state"], sender: ScreenerSenderDTO, scope: DecisionScope) {
+  const domain = domainOfAddress(senderKey(sender.from.address));
+  return [
+    sender,
+    ...state.waiting.filter(
+      (row) =>
+        scope === "domain" &&
+        row.id !== sender.id &&
+        domainOfAddress(senderKey(row.from.address)) === domain &&
+        !state.isExiting(row.id),
+    ),
+  ];
 }
 
 /** The first of the closers that stands, or null where nothing is open. */

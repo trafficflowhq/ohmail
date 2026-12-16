@@ -282,7 +282,7 @@ function removedOf(
   const removedRules: ProfileRemovedRule[] = [];
   for (const r of rows) {
     if (held.has(r.ruleKey) || r.removedAt.getTime() < oldest) continue;
-    if (r.kind !== "sender" && r.kind !== "domain" && r.kind !== "header") continue;
+    if (r.kind !== "sender" && r.kind !== "domain" && r.kind !== "header" && r.kind !== "share") continue;
     removedRules.push({
       kind: r.kind, match: r.match,
       ...(r.subjectContains === null ? {} : { subjectContains: r.subjectContains }),

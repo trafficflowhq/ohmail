@@ -1,5 +1,9 @@
 import type { EngineMessage } from "@ohmail/wire";
-import { authScreens } from "@trafficflow/core/sender-headers";
+import { authScreens, shareRelay } from "@trafficflow/core/sender-headers";
+
+export function sharedFileService(message: Pick<EngineMessage, "from" | "subject"> & { snippet?: string }) {
+  return shareRelay(message.from.address, message.from.name, message.subject, message.snippet)?.service;
+}
 
 /**
  * THE IDENTITY FACT AS THE APP RENDERS IT — off the mirror's copy of `MessageDTO.senderCheck`,

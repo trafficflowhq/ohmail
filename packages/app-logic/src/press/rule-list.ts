@@ -1,3 +1,4 @@
+import { shareLabel } from "@trafficflow/core/sender-headers";
 import type { Folder, RuleEntity as RuleDTO } from "@ohmail/wire";
 import { FOLDER_OF_VIEW, zonedFields } from "@ohmail/client-engine";
 import { canonicalDestination } from "@trafficflow/core/folder-name";
@@ -27,6 +28,7 @@ export const RULE_DESTINATIONS: readonly Folder[] = [
  * mailbox's own) is listed first, marked, so the row being changed always names where it files.
  */
 export function changePlaces(rule: RuleDTO): Array<{ folder: Folder; current: boolean }> {
+  if (rule.kind === "share") return [];
   const here = canonicalDestination(rule.destination);
   const five = SCREENING_DESTS.map((d) => FOLDER_OF_VIEW[d]);
   const places = five.map((folder) => ({ folder, current: folder === here }));
@@ -140,7 +142,9 @@ export function splitByDecider(rules: readonly RuleDTO[]): { yours: RuleDTO[]; o
 }
 
 export function ruleSentence(rule: RuleDTO, t: RuleWords): string {
-  const base = t(`what.${rule.kind}`, { match: displayRuleMatch(rule.match) });
+  const base = t(`what.${rule.kind}`, {
+    match: rule.kind === "share" ? shareLabel(rule.match) : displayRuleMatch(rule.match),
+  });
   const term = subjectTermOf(rule);
   const body = bodyTermOf(rule);
   // A rule may carry either term or both; every carried term is spelled out, because

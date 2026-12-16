@@ -3,7 +3,7 @@ import "@ohmail/tokens/faces.css";
 import "@ohmail/tokens/mono.css";
 import "@ohmail/tokens/design/fonts.css";
 import { createRoot } from "react-dom/client";
-import { MemoryMirrorStore, OhmailEngine, type EngineAdapter } from "@ohmail/client-engine";
+import { MemoryMirrorStore, OhmailEngine, type EngineAdapter, type ListOlderFn } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
 import { Frame } from "@ohmail/app/frame";
 import { MailGround, mailPlaces, mailReader } from "@ohmail/app/mail";
@@ -46,7 +46,13 @@ await mirror.applyChanges([{
   },
 }]);
 let seq = 49;
-const adapter: EngineAdapter = {
+const adapter: EngineAdapter & { listMessages: ListOlderFn } = {
+  listMessages: async (view, { startBelow }) => {
+    const archive = olderCase ? letters : [];
+    const items = archive.filter((m) => view === "receipts" && m.folder === "ohmail/Receipts" &&
+      m.date && startBelow?.date && m.date < startBelow.date);
+    return { items, nextCursor: null };
+  },
   sync: async () => ({
     changes: { creates: [], updates: [], moves: [], deletes: [] },
     cursor: "0", hasMore: false, serverTime: letters[0]!.date!,

@@ -1,3 +1,4 @@
+import { pressShare, pressSharer, rememberShare, refuseShare, shareActions } from "./helpers/relay-share-press.js";
 import type { ScreenDecisionResult } from "@ohmail/wire";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
@@ -8,7 +9,7 @@ import { and, eq } from "drizzle-orm";
 import {
   accounts, mailboxes, messages, folderState, changeLog, organizerRequests, rules, screenerMessageRef,
 } from "@trafficflow/db";
-import { schema } from "@trafficflow/db/cloud";
+import { makeOwnedDb, schema } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import {
@@ -97,12 +98,89 @@ const desiredOf = async (id: string) => {
 };
 
 describe.skipIf(!PG_UP)("decide covers the sender account-wide", () => {
+  async function remember(accountId: string, mailboxId: string, service: "Dropbox" | "WeTransfer") {
+    const pool = makeOwnedDb(PG_TEST_URL);
+    try {
+      await rememberShare({ ...ctx(accountId), db: pool.db as unknown as ServiceContext["db"] }, mailboxId, service);
+    } finally {
+      await pool.close();
+    }
+  }
+
+  it.each(["Dropbox", "WeTransfer"] as const)("remembers and revokes just one sharer on %s", async service => {
+    const w = await world("organizer");
+    await remember(w.accountId, w.m1, service);
+  });
+
+  it("does not send a share rule to an older organizer advertising only ordinary rules", async () => {
+    const w = await world("reader");
+    await db.update(mailboxes).set({ organizedByCapabilities: "rules,moves,requests" }).where(eq(mailboxes.id, w.m2));
+    await remember(w.accountId, w.m1, "Dropbox");
+    const requests = await db.select().from(organizerRequests).where(eq(organizerRequests.accountId, w.accountId));
+    expect(requests).toEqual([]);
+  });
+
+  it("sends the choice only to an organizer that accepts rules", async () => {
+    const w = await world("reader");
+    await db.update(mailboxes).set({ organizedByCapabilities: "rules,share_rules" }).where(eq(mailboxes.id, w.m2));
+    await remember(w.accountId, w.m1, "Dropbox");
+    const requests = await db.select().from(organizerRequests).where(eq(organizerRequests.accountId, w.accountId));
+    expect(requests).toHaveLength(2);
+    const match = "dropbox:" + ["alex", "work.example"].join("@");
+    expect(requests).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "rule.create", payload: expect.objectContaining({
+        key: expect.objectContaining({ kind: "share", match }), destination: "inbox", applyRetro: false,
+      }) }),
+      expect.objectContaining({ kind: "rule.delete", payload: expect.objectContaining({
+        key: expect.objectContaining({ kind: "share", match }),
+      }) }),
+    ]));
+  });
+
+  it("screens out or files just the selected share as Spam and keeps account mail separate", async () => {
+    const w = await world("organizer");
+    await shareActions(ctx(w.accountId), w.m1);
+  });
+
+  it("refuses to remember an Adobe share even after letting one in", async () => {
+    const w = await world("organizer");
+    await refuseShare(ctx(w.accountId), w.m1);
+  });
+
   beforeAll(async () => {
     await runMigrations(PG_TEST_URL);
     client = postgres(PG_TEST_URL, { max: 4, onnotice: () => {} });
     db = brandDialect(drizzle(client, { schema }), "pg");
   }, 120_000);
   afterAll(async () => { await client?.end({ timeout: 5 }); });
+
+  it.each([["yes", "Adobe"], ["no", "Adobe"], ["yes", "Drive"], ["no", "Drive"]] as const)(
+    "choosing %s on a share from %s with Reply-To moves only this letter", async (decision, provider) => {
+    const w = await world("organizer");
+    await pressSharer(ctx(w.accountId), w.m1, decision, provider);
+  });
+
+  it("Let in admits just the chosen share without trusting the service", async () => {
+    const w = await world("organizer");
+    await pressShare(ctx(w.accountId), w.m1);
+  });
+
+  it("sends only the chosen document move to the other organizer", async () => {
+    const w = await world("reader");
+    const id = w.held.m2[0]!;
+    const [share] = await db.update(messages).set({
+      fromAddress: ["notify", "adobe.com"].join("@"), fromName: "Alex via Adobe Acrobat",
+    }).where(eq(messages.id, id)).returning();
+    const press = () => new ScreenerService({}).decide(ctx(w.accountId), id, { decision: "yes" });
+    await expect(press()).rejects.toMatchObject({ code: "organized_elsewhere", mailboxId: w.m2 });
+    expect(await db.select().from(organizerRequests).where(eq(organizerRequests.accountId, w.accountId))).toHaveLength(0);
+    await db.update(mailboxes).set({ organizedByCapabilities: "requests,moves" }).where(eq(mailboxes.id, w.m2));
+    await press();
+    const requests = await db.select().from(organizerRequests).where(eq(organizerRequests.accountId, w.accountId));
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({ kind: "message.move", payload: { dedupKey: share!.dedupKey } });
+    expect(await db.select().from(rules).where(eq(rules.accountId, w.accountId))).toHaveLength(0);
+  });
 
   it("one decision re-routes the sender's held bag in BOTH organized mailboxes, one move per message", async () => {
     const w = await world("organizer");

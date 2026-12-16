@@ -672,6 +672,19 @@ function installShellStub(window) {
         if (url.startsWith("/screener?") && (payload?.method ?? "GET") === "GET") {
           return Promise.resolve(frame(200, "OK", { items: [], nextCursor: null, total: 0, pendingDecisions: [] }));
         }
+        /* History can probe below the oldest row before the timeline confirms coverage.
+           The mirror holds every served message. Only this one-row read has an empty page. */
+        const queryAt = url.indexOf("?");
+        if ((payload?.method ?? "GET") === "GET" && queryAt > 0 && url.slice(0, queryAt) === "/messages") {
+          const query = new URLSearchParams(url.slice(queryAt + 1));
+          if (
+            query.size === 4 && query.get("view") === "all" && query.get("limit") === "1" &&
+            query.get("beforeId") === "00000000-0000-0000-0000-000000000000" &&
+            Number.isFinite(Date.parse(query.get("beforeDate")))
+          ) {
+            return Promise.resolve(frame(200, "OK", { items: [], nextCursor: null }));
+          }
+        }
         /* THE STORE'S TIMELINE — `GET /messages/timeline?zone=…`, read at boot to learn what the store
            holds beyond the window. The served mail, counted per month in the asked zone, newest first:
            the mirror holds all of it, so no older mail is offered. Added after the check named it red. */

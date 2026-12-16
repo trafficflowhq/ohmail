@@ -94,10 +94,11 @@ it.each([true, false])("opens older receipts from a narrowed feed, phone %s", as
     phone,
     at: "#/receipts",
     hit: hitAt("receipts", "clay"),
+    olderReceipt: receipt("older", 18, { subject: "Pottery supplies" }),
     letters: [receipt("clay", 21, { subject: "Pottery" }), receipt("wood", 19, { subject: "Woodwork" })],
   });
   const older = () => screen.getByRole("button", { name: "Older in Search" });
-  expect(older()).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Older in Search" })).toBeTruthy();
   fireEvent.change(screen.getByRole("textbox", { name: "Search Receipts" }), {
     target: { value: "pottery" },
   });

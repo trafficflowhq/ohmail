@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, render, waitFor } from "@testing-library/react";
+import { act, render, renderHook, waitFor } from "@testing-library/react";
 import React, { useLayoutEffect } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MemoryMirrorStore, MutationRejectedError, OhmailEngine, type EngineAdapter } from "@ohmail/client-engine";
@@ -12,6 +12,13 @@ import {
 } from "@ohmail/app-logic/writing/compose";
 import { COMPOSE_SEND_KEY, composeBufferFingerprint, finishQueuedSend, rememberQueuedSend, sentCopyNotesKey, useMailSend, type MailSendApi } from "@ohmail/app-logic/writing/mail-send";
 import { queuedSendForDraft } from "../../../packages/app-logic/src/writing/queued-send-notices.js";
+import { ComposerContext } from "@ohmail/app-logic/writing/composer-record";
+import type { ShellCompose } from "@ohmail/app-logic/writing/shell-compose";
+import { FrameContext, type FrameInner } from "../../../packages/app/src/frame/commands";
+import { useSentLetter } from "../../../packages/app/src/mail/ground/use-sent-letter";
+import type { Writing } from "../../../packages/app/src/write/ports";
+import { restoredId } from "../../../packages/app/src/write/send/pending-letter";
+import { sendNotices } from "../../../packages/app/src/mail/ground/send-notices";
 import messages from "../messages/en.json";
 
 const BODY = "See you tomorrow.";
@@ -43,6 +50,7 @@ function openTab(engine: OhmailEngine, duringStartup = false, lineVisible = fals
   const tab = render(<Probe />);
   return {
     ...tab, notices,
+    machine: () => api!,
     send: (message = letter) => api?.send(message),
     withdraw: () => api?.withdraw(COMPOSE_SEND_KEY),
     withdrawKey: (key: string) => api?.withdrawKey(key),
@@ -243,4 +251,69 @@ it("keeps an already confirmed delivery through a stale cancellation result", ()
   finishQueuedSend(notesKey, "queued-letter", "withdrawn");
   const engine = new OhmailEngine({ store: new MemoryMirrorStore(), adapter: {} as EngineAdapter });
   expect(openTab(engine, true).line()?.some((item) => item.state === "sent")).toBe(true);
+});
+
+it("reopens a refused letter after reload and delivers it once on reconnect", async () => {
+  let offline = true;
+  const deliveries: string[] = [];
+  const adapter: EngineAdapter = {
+    sync: async () => ({
+      changes: { creates: [], updates: [], moves: [], deletes: [] },
+      cursor: "0", hasMore: false, serverTime: new Date().toISOString(),
+    }),
+    fetchBody: async () => null,
+    withdrawSend: async () => ({ outcome: "unsupported" }),
+    mutate: async (mutation) => {
+      if (offline) throw new MutationRejectedError("Unavailable", { status: 424, code: "send_unreachable", retryable: true });
+      if (mutation.kind !== "mail_send") throw new Error("Expected a letter");
+      deliveries.push(mutation.body);
+      return { changes: [], seq: null, sentDraftId: "delivered-draft" };
+    },
+  };
+  setComposerScope("sending-tab");
+  const store = new MemoryMirrorStore();
+  const first = new OhmailEngine({ store, adapter });
+  const source = openTab(first);
+  await act(async () => { await first.start(); });
+  await act(async () => { expect(source.send()).toBe(true); });
+  await waitFor(() => expect(first.waitingSends()).toHaveLength(1));
+  source.unmount();
+  const engine = new OhmailEngine({ store, adapter });
+  const tab = openTab(engine, true, true);
+  await act(async () => { await engine.start(); });
+  await waitFor(() => expect(engine.waitingSends()[0]?.wire).toBe(false));
+  const items = tab.line()!;
+  expect(items[0]?.state).toBe("queued");
+  const route = { place: "ohbox", open: null as string | null };
+  const machine = tab.machine();
+  const writing = {
+    compose: EMPTY_COMPOSE, composeFrom: { choices: [] }, composeSend: { phase: "idle" },
+    outgoing: () => null,
+  } as unknown as Writing;
+  const card = renderHook(() => useSentLetter(writing, engine.read(), engine, "sending-tab", true,
+    machine.stateOf(COMPOSE_SEND_KEY), () => {}), {
+    wrapper: ({ children }) => (
+      <FrameContext.Provider value={{ api: { route, commands: {} } } as FrameInner}>
+        <ComposerContext.Provider value={{ mailSend: machine } as ShellCompose}>{children}</ComposerContext.Provider>
+      </FrameContext.Provider>
+    ),
+  });
+  expect(card.result.current.composeLanding?.message.subject).toBe(letter.subject);
+  const open = vi.fn((row: typeof items) => { route.open = restoredId(row[0]!.restored!); });
+  const notice = sendNotices(text.t, items, open, () => {})[0]!;
+  expect(notice.acts?.[0]?.label).toBe("sendingLine.open");
+  notice.acts![0]!.onPress();
+  expect(open).toHaveBeenCalledWith(items);
+  card.rerender();
+  expect(card.result.current.composeLanding?.id).toBe(route.open);
+  expect(card.result.current.outgoing(COMPOSE_SEND_KEY)).toMatchObject({ body: BODY, send: { phase: "queued" } });
+  expect(engine.pendingMutations()).toHaveLength(1);
+  offline = false;
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+  await waitFor(() => expect(engine.pendingMutations()).toHaveLength(0));
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+  expect(deliveries).toEqual([BODY]);
+  expect(card.result.current.composeLanding).toBeNull();
+  card.unmount();
+  tab.unmount();
 });

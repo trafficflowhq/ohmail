@@ -78,3 +78,21 @@ describe("the letter's head", () => {
     expect(ada.getAttribute("aria-expanded")).toBe("false");
   });
 });
+
+it.each([
+  ["no-reply", "dropbox.com"],
+  ["noreply", "wetransfer.com"],
+])("keeps the link and file warning on admitted files from %s at %s", (local, host) => {
+  mountReader({
+    letters: [
+      letter("shared", {
+        from: { name: "Alex", address: [local, host].join("@") },
+        authVerdict: "pass",
+        subject: "Alex shared a folder with you",
+        folder: "INBOX",
+      }),
+    ],
+    open: "shared",
+  });
+  expect(screen.getByText(/Check the links and files before you open them/)).toBeTruthy();
+});

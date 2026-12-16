@@ -1157,7 +1157,7 @@ export interface MailboxProfileRow {
   since: Date | null;
 }
 
-const RULE_KINDS: ReadonlySet<string> = new Set(["sender", "domain", "header"]);
+const RULE_KINDS: ReadonlySet<string> = new Set(["sender", "domain", "header", "share"]);
 
 /** One document rule as a `RuleDTO`, or `null` for an entry that does not say what a rule says. */
 function profileRuleToDTO(mailboxId: string, at: number, e: unknown, asOf: string): RuleDTO | null {

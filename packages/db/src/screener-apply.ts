@@ -221,6 +221,7 @@ export interface AppliedScreenerRow {
   mailboxId: string;
   threadId: string | null;
   fromAddress: string;
+  fromName: string | null;
   subject: string;
   snippet: string;
   date: Date | null;
@@ -254,14 +255,14 @@ const HELD_COLUMNS = {
 } as const;
 
 function toAppliedScreenerRow(r: {
-  messageId: string; mailboxId: string; threadId: string | null; fromAddress: string; subject: string;
+  messageId: string; mailboxId: string; threadId: string | null; fromAddress: string; fromName: string | null; subject: string;
   snippet: string; date: Date | null; nativeLocator: unknown; observedFolder: string;
   updatedAt: Date; unread: boolean; senderCheck: string | null; authVerdict: string | null;
   senderCheckBrand: string | null; dedupKey: string; unconfirmedHold: boolean | null;
 }): AppliedScreenerRow {
   return {
     messageId: r.messageId, mailboxId: r.mailboxId, threadId: r.threadId ?? null, fromAddress: r.fromAddress,
-    subject: r.subject, snippet: r.snippet, date: r.date, observedFolder: r.observedFolder,
+    fromName: r.fromName, subject: r.subject, snippet: r.snippet, date: r.date, observedFolder: r.observedFolder,
     // `?? null`, not a bare pass-through — `unknown` accepts `undefined` too, and
     // `screener-service.ts`'s own opportunistic reconcile pass casts this field straight to
     // `NativeLocator` (`m.nativeLocator as NativeLocator`) before handing it to the adapter. A
@@ -302,7 +303,7 @@ async function heldRows(
   if (extra) filters.push(extra);
   const rows = await tx.select({
     ...HELD_COLUMNS,
-    fromName: billingPolicy ? messages.fromName : sql<null>`null`.as("filing_from_name"),
+    fromName: messages.fromName,
     legacyImpersonation: (billingPolicy ? hasScreenerReason("impersonation") : sql<boolean>`false`).as("legacy_impersonation"),
     billingAdvisory: (billingPolicy ? hasAdvisoryHoldReason() : sql<boolean>`false`).as("billing_advisory"),
     independentEvidence: (billingPolicy
@@ -774,9 +775,13 @@ export interface ApplyScreenerDecisionInput {
   /** Already validated by the caller: a member of {@link DECIDABLE_FOLDERS} that agrees with `decision`. */
   appliedFolder: string;
   decision: "yes" | "no";
-  /** Dedup key for the learning signal — `screener:<message id>` on the HTTP door, `screener:<request id>` on the drain. */
+  /** A press on a shared document moves only this letter, without teaching the address. */
+  onlyMessageId?: string;
+  /** Both a local decision and a forwarded one leave the service’s other shares waiting. */
+  isRelayShare?: (address: string, name: string | null, subject: string, snippet: string) => boolean;
   /** The representative of a direct press. A pass sends no learning input. */
   learning?: { messageId: string; shownSuggestionId?: string; pressedAt?: Date };
+  /** Dedup key for the learning signal — `screener:<message id>` on the HTTP door, `screener:<request id>` on the drain. */
   triggeringActionId: string;
   now: Date;
   billingPolicy?: BillingFilingPolicy;
@@ -894,7 +899,7 @@ export interface ApplyScreenerDecisionResult {
    */
   heldElsewhere: HeldElsewhereMailbox[];
   /**
-   * A PERSON'S NO ON A LIST ADDRESS THEY LET IN filed its claims alone (mail 0150): no rule, contact
+   * A press filed individual shared documents or list claims alone. No rule, contact
    * or learning signal was written, so no address decision may travel for it. `elsewhere`: the
    * claims held in mailboxes this install does not organize; nothing was written there.
    */
@@ -983,6 +988,14 @@ export async function applyScreenerDecision(
       ? heldRowsForDomain(tx, accountId, domain, undefined, held)
       : heldRowsForSender(tx, accountId, address, undefined, held);
   };
+  if (!automatic && input.onlyMessageId) {
+    const letter = await readHeld(and(input.within, eq(messages.id, input.onlyMessageId)));
+    const filed = await rerouteHeldBag(tx, accountId, letter, appliedFolder, now);
+    return {
+      createdRuleId: null, retargetedRuleIds: [], ...filed,
+      claimsOnly: { elsewhere: filed.heldElsewhere.length ? letter : [] },
+    };
+  }
   const passAdmits = automatic && decision === "yes";
   if (passAdmits) {
     const bag = await readHeld();
@@ -1038,7 +1051,10 @@ export async function applyScreenerDecision(
   }
 
   const readBag = async () => {
-    if (!automatic) return readHeld(input.within);
+    if (!automatic) {
+      const bag = await readHeld(input.within);
+      return bag.filter(r => !input.isRelayShare?.(r.fromAddress, r.fromName, r.subject, r.snippet));
+    }
     const bag = await readHeld(and(input.within, automaticFilingAdmits(appliedFolder)), input.billingPolicy);
     return bag.filter((r) => !r.billingFiling);
   };

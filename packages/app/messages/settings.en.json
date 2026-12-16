@@ -449,6 +449,7 @@
     "what": {
       "sender": "Mail from {match}",
       "domain": "Mail from anyone at {match}",
+      "share": "Files from {match}",
       "header": "Mail matching the header {match}"
     },
     "origin": {

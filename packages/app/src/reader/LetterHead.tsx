@@ -11,7 +11,7 @@ import {
   placeOfFolder,
   readerZone,
 } from "@ohmail/app-logic/reader";
-import { senderCheckFact, senderCheckSentence } from "@ohmail/app-logic/screener";
+import { sharedFileService, senderCheckFact, senderCheckSentence } from "@ohmail/app-logic/screener";
 import { forwardedToNames, recipientRows, type RecipientRows } from "@ohmail/app-logic/text/format";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { useMailboxName, useMailboxWord, useOwnAddresses } from "../frame/room.js";
@@ -79,6 +79,7 @@ export function useLetterHeadPresentation(props: LetterHeadProps) {
     recipientName,
     lines,
   } = useLetterHead(props);
+  const service = sharedFileService(message);
   const hasMenu = !preview || props.markUnread !== undefined;
   const head: Omit<MessageHeadProps, "stamp"> = {
     preview: preview,
@@ -96,7 +97,11 @@ export function useLetterHeadPresentation(props: LetterHeadProps) {
     },
     audience: forwardTo === null ? undefined : tm("forwardedTo", { name: forwardTo }),
     unread: unread,
-    senderCheck: identity ? senderCheckSentence(screener, identity) : undefined,
+    senderCheck: identity
+      ? senderCheckSentence(screener, identity)
+      : service
+        ? screener("shareWarning", { service })
+        : undefined,
     amount: streamCard || (preview && (place !== "receipts" || message.subject)) ? undefined : message.amount,
     delivery: delivery ? (
       <DeliveryLabel title={tm("deliveredToTitle", { label: delivery })}>

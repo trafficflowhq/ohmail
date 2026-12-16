@@ -3,6 +3,7 @@
  * decision itself, through the view's `decide`, with the reach the card shows; it moves no mail before that press.
  * An install that may not decide shows who it is and nothing to choose.
  */
+import { waitingShare, ShareNotice, ShareChoices } from "./Share.js";
 import type { ScreenerSenderDTO } from "@ohmail/wire";
 import { useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { RETRO_DEFAULT_ON } from "@ohmail/app-logic/press/sender-screening";
@@ -43,7 +44,42 @@ interface CardProps {
 }
 
 export function Card(props: CardProps) {
-  return props.view.shown === "card" ? <OpenCard key={props.sender.id} {...props} /> : null;
+  if (props.view.shown !== "card") return null;
+  const share = props.view.segment === "waiting" && waitingShare(props.sender);
+  return share ? (
+    <ShareCard key={props.sender.id} {...props} share={share} />
+  ) : (
+    <OpenCard key={props.sender.id} {...props} />
+  );
+}
+
+function ShareCard({
+  view,
+  sender,
+  anchor,
+  choosing,
+  share,
+}: CardProps & { share: NonNullable<ScreenerSenderDTO["share"]> }) {
+  const t = useText("screener");
+  const screening = useText("screening");
+  const { role } = useScreener();
+  const may = choosing && !refused(role);
+  const address = sender.from.address;
+  const close = () => view.show(null);
+  return (
+    <ContactCard
+      open
+      portal
+      onClose={close}
+      anchor={anchor}
+      label={t("place.keyCard")}
+      closeWhenFull={screening("auditClose")}
+      person={{ name: share.service, address: displayAddress(address) }}
+      notice={<ShareNotice share={share} />}
+    >
+      {may ? <ShareChoices share={share} view={view} /> : null}
+    </ContactCard>
+  );
 }
 
 function OpenCard({ view, sender, anchor, choosing, actions }: CardProps) {

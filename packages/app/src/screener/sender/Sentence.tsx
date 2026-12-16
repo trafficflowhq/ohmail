@@ -1,4 +1,5 @@
 /** A sender’s place, identity, scope and advice. */
+import { ShareNotice, waitingShare } from "./Share.js";
 import type { ScreenerSenderDTO } from "@ohmail/wire";
 import type { RefObject } from "react";
 import {
@@ -20,7 +21,7 @@ import {
   Slot,
   Tag,
 } from "@ohmail/ui/base";
-import { useText } from "../../text/index.js";
+import { useText, type Text } from "../../text/index.js";
 import { DeliveryLabel } from "../../place-list/DeliveryLabel.js";
 import { useNoAdvice, useScreener, useScreenerBeside } from "../contract.js";
 import "./sentence.css";
@@ -50,6 +51,20 @@ export function lookalikeBrand(sender: ScreenerSenderDTO): string | undefined {
   if (sender.checked?.reason === "impersonation") return sender.checked.brand;
   if (sender.checked?.reason === "unverified") return undefined;
   return sender.ai?.reasonCode === "impersonation" ? sender.ai.reasonBrand : undefined;
+}
+
+function placeKey(segment: ScreenerView["segment"], dest: keyof typeof PILE_KEY | null) {
+  if (segment !== "waiting") return segment === "screened" ? "pileScreened" : "pileSpam";
+  return dest === null ? "place.nowhere" : PILE_KEY[dest];
+}
+
+function identityOf(sender: ScreenerSenderDTO, t: Text) {
+  const brand = lookalikeBrand(sender);
+  return brand
+    ? { icon: "warn" as const, label: t("senderCheck.chip", { brand }) }
+    : sender.checked?.reason === "unverified"
+      ? { icon: "ask" as const, label: t("place.notConfirmed") }
+      : null;
 }
 
 export function Sentence({
@@ -82,18 +97,8 @@ export function Sentence({
   const { mailboxWord } = useScreenerBeside();
   const mailbox = sender.mailboxId ? mailboxWord(sender.mailboxId) : null;
   const waiting = view.segment === "waiting";
-  const place =
-    view.segment !== "waiting"
-      ? t(view.segment === "screened" ? "pileScreened" : "pileSpam")
-      : words.dest === null
-        ? t("place.nowhere")
-        : t(PILE_KEY[words.dest]);
-  const brand = lookalikeBrand(sender);
-  const identity = brand
-    ? { icon: "warn" as const, label: t("senderCheck.chip", { brand }) }
-    : sender.checked?.reason === "unverified"
-      ? { icon: "ask" as const, label: t("place.notConfirmed") }
-      : null;
+  const place = t(placeKey(view.segment, words.dest));
+  const identity = identityOf(sender, t);
   const detection =
     view.segment === "spam" && view.open && "pinned" in view.open && !view.open.pinned
       ? sender.detection
@@ -101,6 +106,16 @@ export function Sentence({
   const claim = waiting ? model.unsubClaimOf(sender, scope) : "none";
   const who = participantsOf(sender) ?? whoOf(sender);
   const pending = waiting && view.decided.some((row) => row.sender.id === sender.id);
+  const share = waiting && waitingShare(sender);
+  if (share)
+    return (
+      <div>
+        <ShareNotice share={share} />
+        <Button kind="quiet" size="s" opens="dialog" ref={cardAt} onPress={onCard}>
+          {displayAddress(sender.from.address)}
+        </Button>
+      </div>
+    );
   const lead = pending
     ? t("pendingSender", { who })
     : t.rich("place.goes", {
@@ -211,6 +226,7 @@ export function DecisionLines({ sender }: { sender: ScreenerSenderDTO }) {
   const rules = useText("rules");
   const words = suggestionWords(sender, useNoAdvice());
   const learned = sender.ai?.learnedReason === "webinar" && sender.ai.reasonCode === undefined;
+  if (waitingShare(sender) && sender.ai?.reasonCode === "share_link") return null;
   const advice = learned || words.badge !== null || words.sure !== null || words.reason !== null;
   return (
     <>

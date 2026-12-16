@@ -93,6 +93,7 @@ export interface OhboxReplyDone {
  * scroller.
  */
 export interface OhboxListInput {
+  hasOlderHistory?: boolean;
   /** Account scope for keeping selected IDs in this browser tab. */
   pickScope?: string | null;
   replyStore?: EntityReader;
@@ -186,6 +187,7 @@ export interface OhboxStep {
 
 /** The locals the list and its reading column draw, under their names of today. */
 export interface OhboxListModel {
+  hasOlderHistory: boolean;
   all: EngineMessage[];
   shown: EngineMessage[];
   unreadIds: string[];

@@ -172,11 +172,16 @@ describe("an organizer that HOLDS a key offers the channel, and a decision queue
        exist yet. This literal is what makes the order reviewable. `folder_moves` joined in the
        commit that gave `message.file` its applier. */
     expect([...ORGANIZER_CAPABILITIES]).toEqual([
-      CAPABILITY_REQUESTS, CAPABILITY_MOVES, CAPABILITY_PROFILE, CAPABILITY_RULES, CAPABILITY_FOLDER_MOVES,
+      CAPABILITY_REQUESTS, CAPABILITY_MOVES, CAPABILITY_PROFILE, CAPABILITY_RULES, CAPABILITY_FOLDER_MOVES, "share_rules",
     ]);
     expect([...organizerCapabilitiesFor({ hasRequestKey: true })]).toEqual([
-      CAPABILITY_REQUESTS, CAPABILITY_MOVES, CAPABILITY_PROFILE, CAPABILITY_RULES, CAPABILITY_FOLDER_MOVES,
+      CAPABILITY_REQUESTS, CAPABILITY_MOVES, CAPABILITY_PROFILE, CAPABILITY_RULES, CAPABILITY_FOLDER_MOVES, "share_rules",
     ]);
+  });
+
+  it("only organizers that understand share rules advertise them", () => {
+    expect(organizerCapabilitiesFor({ hasRequestKey: true })).toContain("share_rules");
+    expect(organizerCapabilitiesFor({ hasRequestKey: false })).not.toContain("share_rules");
   });
 
   it("THE SET IS COMPLETE — every request kind this build admits has a capability", () => {
@@ -187,9 +192,14 @@ describe("an organizer that HOLDS a key offers the channel, and a decision queue
 
        `screener.decide` maps to `requests`, the three `rule.*` kinds share `rules` (one applier,
        one table), `message.move` to `moves`, `profile.update` to `profile`, `message.file` to
-       `folder_moves`. Five capabilities for seven kinds, and `capabilityForKind` is the map both
+       `folder_moves`. Pairs need a newer rule reader. `capabilityForKind` is the map both
        sides read. */
     const needed = new Set(REQUEST_KINDS.map((k) => capabilityForKind(k)));
+    for (const kind of ["rule.create", "rule.delete"] as const) {
+      expect(capabilityForKind(kind)).toBe(CAPABILITY_RULES);
+      expect(capabilityForKind(kind, "share")).toBe("share_rules");
+      needed.add(capabilityForKind(kind, "share"));
+    }
     expect([...needed].sort(), "a request kind needs a capability this organizer does not advertise")
       .toEqual([...ORGANIZER_CAPABILITIES].sort());
   });

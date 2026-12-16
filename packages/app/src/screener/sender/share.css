@@ -1,0 +1,12 @@
+.sc-share-notice {
+  overflow-wrap: anywhere;
+}
+
+.sc-share-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s2);
+  padding: var(--s2);
+  overflow-wrap: anywhere;
+}

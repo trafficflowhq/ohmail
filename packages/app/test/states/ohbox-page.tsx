@@ -34,6 +34,8 @@ import { fillOver, TextProvider, type Messages } from "../../src/text/index.js";
 import { fakeHost } from "../support/fake-host.js";
 import { fakeAddress, fakeAppearance, fakeWindow, ROOMS } from "../support/fake-window.js";
 import { FRAME_WORDS } from "../support/frame-words.js";
+import frameEn from "../../messages/frame.en.json" with { type: "json" };
+import frameDe from "../../messages/frame.de.json" with { type: "json" };
 import ohboxDe from "../../messages/ohbox.de.json" with { type: "json" };
 import ohboxEn from "../../messages/ohbox.en.json" with { type: "json" };
 import sharedDe from "../../messages/shared.de.json" with { type: "json" };
@@ -320,6 +322,7 @@ const words: Messages = fillOver(
   /* The reader's words, and the namespaces its parts read (a sender's screening, the way to Trash, the session's). */
   {
     ...FRAME_WORDS.en,
+    sync: frameEn.sync,
     ...(ohboxEn as Messages),
     ...(sharedEn as Messages),
     ...(readerEn as Messages),
@@ -330,6 +333,7 @@ const words: Messages = fillOver(
   lang === "de"
     ? {
         ...FRAME_WORDS.de,
+        sync: frameDe.sync,
         ...(ohboxDe as Messages),
         ...(sharedDe as Messages),
         ...(readerDe as Messages),
@@ -450,6 +454,7 @@ const beside: OhboxBeside = {
       : null,
   pull: {
     busy: show === "pull",
+    ...(show === "offline" ? { result: { key: "pullPaused" as const } } : {}),
     run: () => {
       document.body.dataset.mailCheck = "started";
     },

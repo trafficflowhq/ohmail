@@ -36,6 +36,7 @@ import type { DraftReplyAlternate, EmailAddress, EngineDraft, EngineMessage } fr
 import { afterUndoPaint, UNDO_PAINT_LIMIT_MS, UNDO_SEND_MS } from "./undo-window.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  type WaitingSend,
   OUTBOX_TYPE,
   OUTBOX_WITHDRAWN_CODE,
   hasSendRecipients,
@@ -296,6 +297,7 @@ export interface SendLineItem {
   state: "sending" | "queued" | "sent" | "ended";
   recovered?: "sent" | "earlier";
   undoKey?: string;
+  restored?: WaitingSend;
   onPresented?: () => void;
   /** The first recipient, as a name or the address; `null` when the press cannot name one. */
   to: string | null;
@@ -485,7 +487,7 @@ export interface MailSendApi {
    */
   waits: () => boolean;
   /** The sends the sidebar's foot shows now — see {@link SendLineItem}. */
-  line: () => readonly SendLineItem[];
+  line: (includeShown?: boolean) => readonly SendLineItem[];
   /** Subscribe to changes of {@link line}; `lineVersion` is its snapshot. */
   subscribeLine: (cb: () => void) => () => void;
   lineVersion: () => number;
@@ -804,6 +806,7 @@ const outboxLanesCache = new WeakMap<EntityReader, { at: number } & DurableSends
  */
 type OutboxRow = {
   mutation?: { kind?: string };
+  lastError?: { code?: string | null };
   withdrawn?: boolean;
   withdrawOwed?: boolean;
   wired?: boolean;
@@ -888,21 +891,21 @@ function laneAsks(engine: OhmailEngine, queued: ReadonlyMap<string, string>, lan
   return keys.size > 0 && engine.waitingSends().some((w) => w.asks === true && keys.has(w.key));
 }
 
+type PendingSend = { key: string; lane: string; m: MailSend; retry: boolean };
+
 /** The durable outbox's pending sends with their lane and mutation, per (reader, outbox stamp). */
-const outboxRowsCache = new WeakMap<
-  EntityReader,
-  { at: number; rows: Array<{ key: string; lane: string; m: MailSend }> }
->();
-function pendingSendRows(reader: EntityReader): Array<{ key: string; lane: string; m: MailSend }> {
+const outboxRowsCache = new WeakMap<EntityReader, { at: number; rows: PendingSend[] }>();
+function pendingSendRows(reader: EntityReader): PendingSend[] {
   const at = typeof reader.stampOf === "function" ? reader.stampOf(OUTBOX_TYPE) : NaN;
   const hit = outboxRowsCache.get(reader);
   if (hit !== undefined && hit.at === at && !Number.isNaN(at)) return hit.rows;
-  const rows: Array<{ key: string; lane: string; m: MailSend }> = [];
+  const rows: PendingSend[] = [];
   for (const r of reader.list(OUTBOX_TYPE) as ReadonlyArray<OutboxRow>) {
     if (!isPendingOutboxSend(r) || typeof r.key !== "string") continue;
     const m = r.mutation as unknown as MailSend;
     rows.push({
       key: r.key,
+      retry: !!r.lastError && r.lastError.code !== "send_queued" && r.lastError.code !== "send_in_flight",
       lane: m.inReplyTo === null && m.forwardOf != null ? inlineForwardKey(m.forwardOf) : sendKeyOf(m),
       m,
     });
@@ -4180,101 +4183,111 @@ export function useMailSend(
    * shows is the editor's to say — for the compose lane, only while the composer holds that message.
    * A letter's copy note is its own and stands whatever shows its lane, hiding nothing else.
    */
-  const line = useCallback((): readonly SendLineItem[] => {
-    const copyNotes = notes.current ?? [];
-    const out: SendLineItem[] = [...recovered.current]
-      .filter(([key]) => !copyNotes.some((note) => note.key === key))
-      .map(([, item]) => item);
-    const lanes = new Set<string>();
-    const add = (item: SendLineItem): void => {
-      lanes.add(item.key);
-      out.push(item);
-    };
-    for (const n of copyNotes) {
-      const mailboxId = noteMailboxes.current.get(n.key);
-      // When the warning also shows delivery, its presentation acknowledges the recovered send.
-      const onPresented = recovered.current.get(n.key)?.onPresented;
-      out.push({
-        id: `note:${n.key}`,
-        key: n.lane,
-        state: "sent",
-        to: n.to,
-        subject: n.subject,
-        copy: n.note,
-        ...(mailboxId ? { mailboxId } : {}),
-        ...(onPresented ? { onPresented } : {}),
-      });
-    }
-    for (const [id, e] of endedLine.current) {
-      if (shownHolding(e.lane, e.held)) continue;
-      add({
-        id,
-        key: e.lane,
-        state: "ended",
-        to: firstRecipient(engine, e.m),
-        subject: pressSubject(engine, e.m),
-        ended: e.ended,
-        ...(e.left ? { left: e.left } : {}),
-        ...(e.m ? { m: e.m } : {}),
-      });
-    }
-    for (const [key, st] of Object.entries(statesRef.current)) {
-      if (!handedOff.current.has(key) || shownHolding(key, pressedHeld.current.get(key))) continue;
-      const m = pressed.current.get(key);
-      if (m?.sendAt) continue;
-      const named = { to: firstRecipient(engine, m), subject: pressSubject(engine, m), ...(m ? { m } : {}) };
-      if (st.phase === "sending")
-        add({
-          id: `live:${key}`,
-          key,
-          state: "sending",
-          ...named,
-          ...(st.since !== undefined ? { since: st.since } : {}),
-        });
-      else if (st.phase === "queued")
-        add({ id: `live:${key}`, key, state: st.accepted === true ? "sending" : "queued", ...named });
-    }
-    for (const [key, s] of sentLine.current) {
-      if (shownHolding(key, s.held)) continue;
-      add({
-        id: `sent:${key}`,
-        key,
-        state: "sent",
-        to: firstRecipient(engine, s.m),
-        subject: pressSubject(engine, s.m),
-      });
-    }
-    // A send restored from the last session (or another window's): the outbox carries it.
-    if (typeof engine.read === "function") {
-      const abandoned =
-        typeof engine.abandoned === "function"
-          ? new Set(engine.abandoned().map((a) => a.key))
-          : new Set<string>();
-      /* A send that asks before it goes is not on its way: its own notice says it, with its answers, and it
-         holds no restart (it is on the disk, and asks again after one). */
-      const asking = new Set<string>();
-      for (const w of typeof engine.waitingSends === "function" ? engine.waitingSends() : [])
-        if (w.asks === true) asking.add(w.key);
-      for (const r of pendingSendRows(engine.read())) {
-        if (ownKeys.current.has(r.key) || abandoned.has(r.key)) continue;
-        restoredPress.current.set(r.key, r.m);
-        if (asking.has(r.key)) continue;
-        if (lanes.has(r.lane) || shownNow(r.lane) || r.m.sendAt) continue;
-        add({
-          id: `out:${r.key}`,
-          ...(r.lane === COMPOSE_SEND_KEY && (undoTimers.current.get(r.key)?.until ?? 0) > Date.now()
-            ? { undoKey: r.key }
-            : {}),
-          key: r.lane,
-          state: "sending",
-          to: firstRecipient(engine, r.m),
-          subject: pressSubject(engine, r.m),
-          m: r.m,
+  const line = useCallback(
+    (includeShown = false) => {
+      const copyNotes = notes.current ?? [];
+      const out: SendLineItem[] = [...recovered.current]
+        .filter(([key]) => !copyNotes.some((note) => note.key === key))
+        .map(([, item]) => item);
+      const lanes = new Set<string>();
+      const add = (item: SendLineItem): void => {
+        lanes.add(item.key);
+        out.push(item);
+      };
+      for (const n of copyNotes) {
+        const mailboxId = noteMailboxes.current.get(n.key);
+        // When the warning also shows delivery, its presentation acknowledges the recovered send.
+        const onPresented = recovered.current.get(n.key)?.onPresented;
+        out.push({
+          id: `note:${n.key}`,
+          key: n.lane,
+          state: "sent",
+          to: n.to,
+          subject: n.subject,
+          copy: n.note,
+          ...(mailboxId ? { mailboxId } : {}),
+          ...(onPresented ? { onPresented } : {}),
         });
       }
-    }
-    return out;
-  }, [engine, shownNow, shownHolding]);
+      for (const [id, e] of endedLine.current) {
+        if (shownHolding(e.lane, e.held)) continue;
+        add({
+          id,
+          key: e.lane,
+          state: "ended",
+          to: firstRecipient(engine, e.m),
+          subject: pressSubject(engine, e.m),
+          ended: e.ended,
+          ...(e.left ? { left: e.left } : {}),
+          ...(e.m ? { m: e.m } : {}),
+        });
+      }
+      for (const [key, st] of Object.entries(statesRef.current)) {
+        if (!handedOff.current.has(key) || shownHolding(key, pressedHeld.current.get(key))) continue;
+        const m = pressed.current.get(key);
+        if (m?.sendAt) continue;
+        const named = {
+          to: firstRecipient(engine, m),
+          subject: pressSubject(engine, m),
+          ...(m ? { m } : {}),
+        };
+        if (st.phase === "sending")
+          add({
+            id: `live:${key}`,
+            key,
+            state: "sending",
+            ...named,
+            ...(st.since !== undefined ? { since: st.since } : {}),
+          });
+        else if (st.phase === "queued")
+          add({ id: `live:${key}`, key, state: st.accepted === true ? "sending" : "queued", ...named });
+      }
+      for (const [key, s] of sentLine.current) {
+        if (shownHolding(key, s.held)) continue;
+        add({
+          id: `sent:${key}`,
+          key,
+          state: "sent",
+          to: firstRecipient(engine, s.m),
+          subject: pressSubject(engine, s.m),
+        });
+      }
+      // A send restored from the last session (or another window's): the outbox carries it.
+      if (typeof engine.read === "function") {
+        const abandoned =
+          typeof engine.abandoned === "function"
+            ? new Set(engine.abandoned().map((a) => a.key))
+            : new Set<string>();
+        /* A send that asks before it goes is not on its way: its own notice says it, with its answers, and it
+         holds no restart (it is on the disk, and asks again after one). */
+        const waiting = new Map<string, WaitingSend>();
+        for (const w of typeof engine.waitingSends === "function" ? engine.waitingSends() : [])
+          waiting.set(w.key, w);
+        for (const r of pendingSendRows(engine.read())) {
+          if (ownKeys.current.has(r.key) || abandoned.has(r.key)) continue;
+          restoredPress.current.set(r.key, r.m);
+          if (lanes.has(r.lane) || (!includeShown && shownNow(r.lane)) || r.m.sendAt) continue;
+          const send = waiting.get(r.key);
+          if (send?.asks) continue;
+          const undo =
+            r.lane === COMPOSE_SEND_KEY && (undoTimers.current.get(r.key)?.until ?? 0) > Date.now();
+          const retry = r.lane === COMPOSE_SEND_KEY && r.retry && send && !undo;
+          add({
+            id: `out:${r.key}`,
+            ...(undo ? { undoKey: r.key } : {}),
+            ...(retry ? { restored: send } : {}),
+            key: r.lane,
+            state: retry ? "queued" : "sending",
+            to: firstRecipient(engine, r.m),
+            subject: pressSubject(engine, r.m),
+            m: r.m,
+          });
+        }
+      }
+      return out;
+    },
+    [engine, shownNow, shownHolding],
+  );
   /** See {@link MailSendApi.waits}. */
   const waits = useCallback(
     (): boolean => pressing.current.size > 0 || durableSends(engine).keys.size > 0,

@@ -66,6 +66,7 @@ export type MessageAct =
     }
   | {
       kind: "screener_decide";
+      alwaysFrom?: string;
       senderId: string;
       shownSuggestionId?: string;
       decision: "yes" | "no";

@@ -69,6 +69,7 @@ async function mount(
   advised = true,
   claimsOnly: readonly string[] = [],
   adviceFor: (address: string) => Record<string, unknown> | undefined = () => undefined,
+  share?: { service: string; address?: string; written?: boolean },
 ): Promise<void> {
   installConfirmEnv();
   mounted = true;
@@ -102,6 +103,7 @@ async function mount(
       const items = mail.filter((item) => item.folder === "ohmail/Screener").map((item) => ({
         id: item.id, messageId: item.id, mailboxId: item.mailboxId, sender: item.from,
         subject: item.subject, snippet: item.snippet, receivedAt: item.date, updatedAt: ISO,
+        ...(share && item.id === "folder" ? { share } : {}),
         ...(item.senderCheck && { checked: { ...item.senderCheck, claimsOnly: claimsOnly.includes(item.from.address) } }),
         aiSuggestion: !advised ? null : adviceFor(item.from.address) ?? (item.from.address === FORGED ? {
           decision: "no", destination: "ohmail/Quarantine", confidence: 0.95,
@@ -226,6 +228,23 @@ describe("the closed set and its words", () => {
       // Every code but the identity fact, which has its own sentence, has a plain line too.
       expect(Object.keys(ns.aiReasonLine ?? {}).sort(), name).toEqual(REASON_CODES.filter((c) => c !== "impersonation").sort());
     }
+    const sender = ["new", "fixture.example"].join("@");
+    const from = ["no-reply", "dropbox.com"].join("@");
+    const address = ["alex","studio.example"].join("@");
+    const item = { ...held("folder", from, 10), subject: "Alex shared a folder with you" };
+    await mount("en", [held("share", sender, 9), item], [], true, [], (address) => address === sender || address === from ? {
+      decision: "yes", destination: "INBOX", confidence: 0.5, rationale: "", reasonCode: "share_link",
+    } : undefined, { service: "Dropbox", address, written: true });
+    await open(sender);
+    expect(reading().getByText("This message contains a shared document link.", { exact: true })).toBeTruthy();
+    expect(reading().getByText("Someone you haven’t written to sent you just a link to a shared document.", { exact: true })).toBeTruthy();
+    await open(from);
+    await click(screen().getByRole("button", { name: "Always from " + address + " (Dropbox)" }));
+    expect(writes).toEqual([]);
+    await tick(COMMIT_MS + 800);
+    expect(writes).toEqual([{ path: "/api/screener/folder", body: expect.objectContaining({
+      decision: "yes", dest: "INBOX", scope: "sender", alwaysFrom: address, applyRetro: false,
+    }) }]);
   });
 
   it("drops a code it does not know rather than printing the token", () => {
@@ -429,6 +448,8 @@ describe("the new keys are du-form German, and only du-form", () => {
     path.reduce((o: unknown, k) => (o as Record<string, unknown>)[k], cat) as string;
 
   it("no added German key addresses the reader as Sie", () => {
+    expect(en.screening.footShare).toBe("Only this letter moves. No rule is created.");
+    expect(de.screening.footShare).toBe("Nur diese Mail wird verschoben. Es entsteht keine Regel.");
     const sie = ADDED.filter((p) => SIE.test(at(de, p)));
     expect(sie).toEqual([]);
     // Every added key exists in both catalogues.

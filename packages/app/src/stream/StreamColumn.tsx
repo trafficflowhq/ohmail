@@ -194,7 +194,7 @@ function backToTop(model: StreamModel): void {
 }
 
 function olderReceiptsLink(model: StreamModel, { armed, end }: ReturnType<typeof useStreamViewport>) {
-  return armed && model.place === "receipts" && end === model.items.length ? (
+  return armed && model.hasOlderReceipts && end === model.items.length ? (
     <OlderReceipts oldest={model.items.at(-1)} />
   ) : null;
 }
