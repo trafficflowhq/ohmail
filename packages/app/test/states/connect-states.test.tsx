@@ -116,7 +116,7 @@ describe("each state comes to itself by the steps the subjects walk", () => {
     for (const row of CONNECT_STATES) {
       const key = keyOfRow(row);
       await page(key, lang);
-      const said = saidOfState(row);
+      const said = saidOfState(row, true);
       if (row.own === "serversFound") {
         expect(
           screen.getByRole("button", { name: say(lang, { ns: "providerPicker", key: "discoveredUse" }) }),

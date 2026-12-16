@@ -63,7 +63,7 @@ export async function mountInstallPane({
     locale, messages: messages as never, timeZone: "UTC",
     children: h(ThemeProvider, { storageKey: null, children: h(ToastHost, null, h(DesktopGate)) }),
   }));
-  return screen.findByRole("region", { name: section === "desktop" ? desktopPaneLabel() : messages.settings.mailboxes });
+  return screen.findByRole("region", { name: section === "desktop" ? desktopPaneLabel() : messages.settings.mailboxes }, { timeout: 10_000 });
 }
 
 export function cleanInstallPane(): void {

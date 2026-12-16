@@ -1,6 +1,6 @@
-import { ConsentContext } from "@ohmail/app-logic/consent";
+import { useSettingsStamp } from "@ohmail/app-logic/consent";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
-import { useContext, useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { useFrameElement } from "../../frame/FrameRoot.js";
 import { useFrame } from "../../frame/index.js";
 import { sameRow, type AwayEvent, type AwayRow, type AwayState } from "./model.js";
@@ -15,9 +15,7 @@ export function useAwayRefresh(
 ) {
   const { engine } = useFrame().host;
   const frame = useFrameElement();
-  const consent = useContext(ConsentContext);
-  const stamp = consent && "settingsStamp" in consent ? consent.settingsStamp : undefined;
-  const previous = useRef(stamp);
+  const stamp = useSettingsStamp();
   const serial = useRef(0);
   const invalidate = useStableCallback(() => ++serial.current);
   const refresh = useStableCallback(() => {
@@ -35,10 +33,6 @@ export function useAwayRefresh(
     );
   });
   useEffect(() => {
-    if (stamp !== previous.current) refresh();
-    previous.current = stamp;
-  }, [stamp, refresh]);
-  useEffect(() => {
     const doc = frame?.current?.ownerDocument;
     if (!wire || !doc) return;
     doc.defaultView?.addEventListener("focus", refresh);
@@ -50,8 +44,9 @@ export function useAwayRefresh(
     };
   }, [wire, refresh, frame, invalidate]);
   useEffect(() => {
-    // Hosts without a settings stamp still publish successful account syncs.
-    if (!wire || stamp != null || !("drainsCompleted" in engine)) return;
+    // Both Away panes already watch the settings stamp. Null is a mirror with
+    // no changes yet. Only hosts without that signal need the sync fallback.
+    if (!wire || stamp !== undefined || !("drainsCompleted" in engine)) return;
     let drains = engine.drainsCompleted();
     const sequence = () => engine.read().entries("settings")[0]?.seq;
     let settings = sequence();

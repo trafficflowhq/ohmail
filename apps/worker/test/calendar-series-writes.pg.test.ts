@@ -540,7 +540,7 @@ describe.skipIf(!AVAILABLE)("a series written through the worker's turn, at the 
       const records = await CALENDAR_BUILDERS.calendar_event(ctx.db, ctx.accountId, [eventId]);
       const event = records.get(eventId);
       expect(event?.repeat?.rules).toEqual(["FREQ=WEEKLY;INTERVAL=3;COUNT=5;BYDAY=WE,FR"]);
-      expect(event?.deleteScopes).toEqual(["record"]);
+      expect(event?.deleteScopes).toEqual(["record", "occurrence", "following"]);
       const removed = await recordCalendarWrite(ctx, "remove-repeat", {
         kind: "calendar_event_delete", eventId, base: event!.updatedAt,
         scope: { kind: "record" }, audience: { organizer: null, guests: [] },

@@ -31,7 +31,7 @@
 .rd-column .rd-letter > [data-reader-card] {
   width: 100%;
   max-width: 100%;
-  min-width: 0;
+  min-width: 100%;
 }
 
 .rd-column [data-read-body] {

@@ -12,7 +12,7 @@ import { readChannels, writeChannels, subscriptionWanted } from "@ohmail/app-log
 vi.mock("../../../packages/app/src/text/index.js", () => ({ useText: () => () => "" }));
 
 let display: PreferenceView | null;
-vi.mock("../../../packages/app/src/mail/account-display.js", () => ({ useAccountDisplay: () => display }));
+vi.mock("../../../packages/app/src/mail-state/account-display.js", () => ({ useAccountDisplay: () => display }));
 const scope = "first-account";
 const blank = { version: 1, entries: {} };
 const tags = { member: "tagsEnabled", mode: "edit", action: "set", value: false } as const;

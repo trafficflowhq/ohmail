@@ -129,6 +129,8 @@ function useFaceFollowsAccount(
       setFace(null);
       if (owed === themeFace) return;
       const owner = whose.current;
+      // A fast refusal can arrive before the provider renders this optimistic choice.
+      latestAccount.current = owed;
       adoptAccountFace(owed);
       apply(owed).catch(() => {
         // A sign-out or a newer press since makes this refusal stale.

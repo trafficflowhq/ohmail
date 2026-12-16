@@ -1,6 +1,6 @@
 /** The host contract and the supplies a shell can build from its own transports. */
 export { mailboxRosterOver } from "./roster-wire.js";
-export { connectWireOver } from "../mailboxes/connect/from-thrown.js";
+export { connectWireOver } from "./connect-wire.js";
 export { NONE } from "./contract.js";
 export type { HostContract, None } from "./contract.js";
 export { CANNOT } from "./capabilities.js";

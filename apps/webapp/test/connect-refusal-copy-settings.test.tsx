@@ -9,14 +9,8 @@ import { addressField, openSettingsConnect, secretField, serverField as server }
 import { within } from "@testing-library/react";
 import { personalAt } from "../../../test/support/fixture-credentials.js";
 
-/**
- * SETTINGS > MAILBOXES > CONNECT HAS NO PORT FIELD, so its refusals name none; a port goes after the
- * server name (`name:port`, R23-03) and the connect and timeout sentences say so. The form sends no
- * port for a bare generic entry (the probe walks 993, then 143) and a fixed pair behind a preset. Both
- * places the form says a refusal are driven: the Test verdict, and the refusal the connect itself
- * hands back to the form. The edit form keeps its port-naming sentence — it has the field
- * (`mailbox-edit.imapedit.test.tsx`).
- */
+/** Both the test and the connect refusal should point at the fields on the form.
+ * Generic servers have optional ports. Presets keep their servers hidden. */
 
 (globalThis as unknown as { React: unknown }).React = React;
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -125,6 +119,9 @@ async function typedForm(locale: "en" | "de" = "en"): Promise<HTMLDivElement> {
   const said = locale === "de" ? deMessages : messages;
   await click(press(host, said.providerPicker.otherShort));
   await typeInto(addressField(host), "person@example.test");
+  for (const name of [said.mailboxes.imapPortLabel, said.mailboxes.smtpPortLabel]) {
+    expect(within(host).getByRole<HTMLInputElement>("textbox", { name }).value).toBe("");
+  }
   await typeInto(server(host, "imap"), "mail.example.test");
   await typeInto(server(host, "smtp"), "smtp.example.test");
   await typeInto(secretField(host), "app-password-fixture");
@@ -147,16 +144,15 @@ afterEach(async () => {
   host = null;
 });
 
-describe("Settings > Connect names no port field", () => {
-  for (const reason of ["connect", "timeout", "tls"]) {
+describe("Settings > Connect names the fields on the form", () => {
+  for (const reason of ["connect", "timeout", "tls"] as const) {
     it(`the Test verdict for ${reason}`, async () => {
       mockProbeThrows = refused(reason, reason === "tls" ? { tls: { kind: "self_signed" } } : {});
       const el = await typedForm();
       await click(press(el, onb.test!));
       const said = within(el).queryByRole("alert")?.textContent ?? "";
-      expect(said).toContain("IMAP server name");
-      // No port FIELD is named; the connect and timeout sentences say a port goes after the name.
-      expect(said).not.toMatch(/host and port|whether the port/i);
+      expect(said).toBe(reason === "tls" ? copy.probe_tls_self_signed : copy[`probe_${reason}`]);
+      if (reason !== "tls") expect(said).toContain("IMAP host and port");
     });
   }
 
@@ -166,9 +162,8 @@ describe("Settings > Connect names no port field", () => {
     await ceremony(el);
     expect(addressField(el), "the refusal did not return to the form").toBeTruthy();
     const said = within(el).queryByRole("alert")?.textContent ?? "";
-    expect(said).toContain("IMAP server name");
-    expect(said).toContain("goes after the name, as mail.example.com:1143");
-    expect(said).not.toMatch(/host and port/i);
+    expect(said).toBe(copy.probe_connect);
+    expect(said).toContain("IMAP host and port");
   });
 
   it("a named certificate kind keeps its own sentence there", async () => {

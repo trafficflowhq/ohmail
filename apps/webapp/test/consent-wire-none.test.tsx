@@ -35,6 +35,7 @@ type Wire = ConsentTransport | "none";
 
 /** The row a mounted shell holds while nobody has answered: what `none` presents for good. */
 const AT_REST = {
+  preferences: null,
   seedConfirmedAt: null,
   dormancyDays: DEFAULT_DORMANCY_DAYS,
   screeningBaselineAt: null,

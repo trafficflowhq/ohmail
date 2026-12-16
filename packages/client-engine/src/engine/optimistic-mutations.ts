@@ -1090,7 +1090,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     for (const row of this.abandonedRows()) {
       const e = row.entry;
       if (isMissingOutboxTarget(e.lastError, e.mutation.kind)) continue;
-      const parked = missingSendAnswer(e.lastError, e.mutation.kind);
+      const parked = missingSendAnswer(e.lastError, e.mutation);
       out.push({
         id: e.id, key: e.key, mutation: e.mutation, at: e.at,
         attempts: e.attempts ?? OUTBOX_MAX_SERVER_FAILURES,
@@ -2264,7 +2264,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       const cause = err instanceof MutationRejectedError
         ? err
         : new MutationRejectedError(String(err), { retryable: false });
-      const missingSend = missingSendAnswer(cause, p.mutation.kind);
+      const missingSend = missingSendAnswer(cause, p.mutation);
       const rejection = missingSend ? new MutationRejectedError("Check Sent before sending again.", {
         code: "send_unverified", status: cause.status, retryable: false, entityId: cause.entityId ?? p.createdRow?.id,
       }) : cause;

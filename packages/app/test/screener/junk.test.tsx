@@ -280,7 +280,7 @@ describe("what Junk says of its folder", () => {
   it("a read that failed says so and offers Try again, never that Junk is empty", () => {
     const { junk, got } = junkOf({ phase: "failed", items: [], visible: [] });
     mountJunk(junk);
-    expect(screen.getByText(/Junk couldn't be read just now/)).toBeTruthy();
+    expect(screen.getByText("Your mail server didn’t respond. Open Junk again shortly.")).toBeTruthy();
     expect(document.body.textContent).not.toContain("Junk is empty");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(got.reloads).toBe(1);

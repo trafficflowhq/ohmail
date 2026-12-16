@@ -121,6 +121,8 @@ const DECLARED: Record<string, string> = {
     "the kit's letter row gives way on the sender's address, with an ellipsis, so that the longer German stamp stands whole",
   'cut: "flurina@haldenlicht.example"':
     "the kit's letter row gives way on the sender's address, with an ellipsis, so that the longer German stamp stands whole",
+  'cut: "← Ohbox"':
+    "Trash's row gives way on the place a letter came from, with an ellipsis, so that the longer German stamp stands whole",
 };
 
 describe("the places' states, each drawn", () => {

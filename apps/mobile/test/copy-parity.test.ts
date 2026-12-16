@@ -711,8 +711,8 @@ describe("the phone's two copy decks", () => {
   it.each(["Monday, 9:05 AM", "Montag, 09:05 Uhr"])(
     "keeps the already-localized scheduled time %s unchanged in both copy decks",
     (stamp) => {
-      expect(EN.scheduledFor(stamp)).toBe(`It’s scheduled for ${stamp}.`);
-      expect(DE.scheduledFor(stamp)).toBe(`Der Versand ist für ${stamp} geplant.`);
+      expect(EN.scheduledFor(stamp)).toBe(`Scheduled for ${stamp}.`);
+      expect(DE.scheduledFor(stamp)).toBe(`Versand für ${stamp} geplant.`);
     },
   );
 

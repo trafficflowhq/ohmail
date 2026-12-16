@@ -176,12 +176,16 @@ describe("first sync at the notice slot", () => {
         const notice = page.getByRole("status").filter({ hasText: "First sync" });
         const count = notice.getByText("3,846 so far", { exact: true });
         expect(await count.evaluate((el) => getComputedStyle(el).fontVariantNumeric)).toBe("tabular-nums");
-        const animations = () => notice.evaluate((el) => el.getAnimations({ subtree: true }).length);
-        expect(await animations()).toBe(1);
+        const animations = () =>
+          notice.evaluate((el) =>
+            el.getAnimations({ subtree: true }).map((a) => (a as CSSAnimation).animationName),
+          );
+        expect(await animations()).toEqual(["oh-activity-pass"]);
         await page.emulateMedia({ reducedMotion: "reduce" });
-        expect(await animations()).toBe(0);
+        // The media change itself starts a brief scrollbar colour transition on desktop.
+        await expect.poll(animations).toEqual([]);
         await page.emulateMedia({ reducedMotion: "no-preference" });
-        expect(await animations()).toBe(1);
+        await expect.poll(animations).toEqual(["oh-activity-pass"]);
         const shown = await notice.elementHandle();
         await page.getByRole("button", { name: "Finish first sync" }).click();
         await notice.waitFor({ state: "detached" });

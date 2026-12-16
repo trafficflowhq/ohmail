@@ -231,7 +231,8 @@ describe("the Screening sheet (R21-04)", () => {
     expect(within(sheet).getByRole("radiogroup", { name: messages.screening.sectionWhere })).toBeTruthy();
     expect(sheet.getAttribute("aria-modal")).toBe("true");
     expect(sheet.contains(focused())).toBe(true);
-    expect(opener.getAttribute("aria-expanded")).toBe("false");
+    expect(screening.isConnected).toBe(false);
+    expect(opener.getAttribute("aria-expanded")).toBe("true");
     for (let i = 0; i < 14; i += 1) {
       await tab();
       expect(sheet.contains(focused()), `Tab ${i + 1} left the sheet for ${where()}`).toBe(true);

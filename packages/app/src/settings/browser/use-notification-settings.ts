@@ -1,4 +1,4 @@
-import { useAccountDisplay } from "../../mail/account-display.js";
+import { useAccountDisplay } from "../../mail-state/account-display.js";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { useText } from "../../text/index.js";

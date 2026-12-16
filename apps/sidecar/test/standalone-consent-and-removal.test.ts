@@ -13,7 +13,7 @@ import { formatClaim, isMalformed, parseClaim } from "@trafficflow/core/adapters
 import { ProfileUnavailableError } from "@trafficflow/core/adapters/organizer-profile";
 import {
   accountSettings, approvals, attachments, auditLog, awayReplies, changeLog, drafts, flagState, folderOps, folderState,
-  junkRescues, mailboxCredentials, mailboxFolders, mailboxProfileMirror, mailboxes, messageBodies,
+  junkRescues, mailboxCredentials, mailboxFolders, mailboxProfileMirror, mailboxes, messageBodies, messageThreadCitations,
   messageFailures, messageInstances, messageStates, messageTags, messages, organizerRequests,
   outboundSendFingerprints, outboundSentCopies, outboundSends, REMOVED_MAILBOX_SEND_SENTENCE, routingDecisions,
   needsActionLetters, scheduledSendFiles, screenerLearning, sessions, tags,
@@ -1932,6 +1932,7 @@ async function seedEveryOwedTable(s: Sidecar): Promise<void> {
   const db = s.db;
   const [thread] = await db.insert(threads).values({ accountId }).returning();
   const messageId = await plantMessage(s, mailboxId, thread!.id);
+  await db.insert(messageThreadCitations).values({ accountId, messageId, citedId: "earlier-letter", priority: 0 });
   await db.insert(needsActionLetters).values({ accountId, messageId, domain: "example.invalid", verdict: "pending" });
   const [folder] = await db.insert(mailboxFolders).values({ mailboxId, accountId, folder: "ohmail/Fixture" }).returning();
   await db.insert(messageBodies).values({ messageId, accountId, text: "the whole letter" }).onConflictDoNothing();

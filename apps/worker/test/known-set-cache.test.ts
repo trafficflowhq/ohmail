@@ -129,6 +129,15 @@ describe("known-set memo: what it serves and what drops it", () => {
     expect(cache.census().bytesSaved).toBeGreaterThan(0);
   });
 
+  it("keeps the locator memo warm across a campaign history read", async () => {
+    const { repo, calls } = stubRepo([loc("INBOX", 1)]);
+    const watched = watchKnownSet({ ...repo, async hasCampaignSenderHistory() { return true; } }, new KnownSetCache("mb-1"));
+    await watched.listKnownLocators("mb-1");
+    expect(await watched.hasCampaignSenderHistory()).toBe(true);
+    await watched.listKnownLocators("mb-1");
+    expect(calls.listKnownLocators).toBe(1);
+  });
+
   it("answers with the same rows the database would have — byte-identical, not merely the same length", async () => {
     const rows = [loc("INBOX", 1, "<a@x>"), loc("ohmail/Screener", 9, null)];
     const { repo } = stubRepo(rows);

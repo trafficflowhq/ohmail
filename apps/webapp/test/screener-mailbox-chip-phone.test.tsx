@@ -348,7 +348,9 @@ for (const engine of [chromium, webkit]) {
               el.textContent = "Hi";
             });
             expect.soft(await subject.evaluate((el) => el.clientWidth)).toBe(size);
-            await subject.click();
+            // Press where the subject is drawn. On a touch layout the row's open control takes the press.
+            const drawn = (await subject.boundingBox())!;
+            await page.mouse.click(drawn.x + Math.min(8, drawn.width / 2), drawn.y + drawn.height / 2);
             const scope = page.locator(".sc-sentence-tools .oh-slot");
             await scope.waitFor({ timeout: 5000 });
             const destination = page.locator("h2 .oh-slot");

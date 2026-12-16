@@ -65,6 +65,12 @@
     position: relative;
   }
 
+  /* Give a tap on the subject or preview to the open control below the text.
+     Otherwise touch adjustment can redirect it to the nearby sender address. */
+  :root[data-touch="1"] .oh-row-open ~ .oh-row-second:has(.oh-row-preview) {
+    pointer-events: none;
+  }
+
   .oh-row:focus,
   .oh-row-open:focus {
     outline: none;
@@ -372,6 +378,15 @@
     }
   }
 
+  /* Without a preview there is room above the sender. Keep the same contact target
+     while leaving the subject clear for a tap that opens the letter. */
+  :root[data-touch="1"]
+    .oh-row:has(> .oh-row-second > .oh-row-subject):not(:has(.oh-row-preview))
+    > .oh-row-first {
+    --oh-contact-pad-top: 16px;
+    --oh-contact-pad: 4px;
+  }
+
   .oh-row-contact {
     color: inherit;
     text-decoration: none;
@@ -486,7 +501,9 @@
 
   /* Leave room for both the place and the sender when text is enlarged. */
   .oh-row-first:has(> .oh-where) {
-    column-gap: var(--s1);
+    --oh-row-place-gap: max(0px, calc(var(--s1) - 0.15em));
+
+    column-gap: var(--oh-row-place-gap);
   }
 
   .oh-row .oh-where {

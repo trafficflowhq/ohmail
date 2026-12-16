@@ -40,14 +40,18 @@ export interface RuleInputRow {
  */
 export function ruleInputOf(
   row: RuleInputRow,
-  recipients?: Pick<NormalizedMessage, "to" | "cc">,
+  envelope: Pick<NormalizedMessage, "canonical" | "to" | "cc"> = {
+    canonical: { messageIdHeader: null, bodyHash: "" },
+    to: [],
+    cc: [],
+  },
 ): NormalizedMessage {
   return {
-    canonical: { messageIdHeader: null, bodyHash: "" },
+    canonical: envelope.canonical,
     subject: row.subject,
     from: { name: row.fromName, address: row.fromAddress.toLowerCase() },
-    to: recipients?.to ?? [],
-    cc: recipients?.cc ?? [],
+    to: envelope.to,
+    cc: envelope.cc,
     date: null,
     headers: row.headers,
     textBody: row.bodyText,

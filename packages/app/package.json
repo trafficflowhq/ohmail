@@ -274,6 +274,12 @@
       "node": "./dist/host/contract.js",
       "default": "./src/host/contract.ts"
     },
+    "./host/browser/window-facts": {
+      "types": "./src/host/browser/window-facts.ts",
+      "ohmail-source": "./src/host/browser/window-facts.ts",
+      "node": "./dist/host/browser/window-facts.js",
+      "default": "./src/host/browser/window-facts.ts"
+    },
     "./host/browser": {
       "types": "./src/host/browser/index.ts",
       "ohmail-source": "./src/host/browser/index.ts",

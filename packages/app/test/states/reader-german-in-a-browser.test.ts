@@ -41,7 +41,12 @@ async function faultsOf(row: Row, lang: "de" | "en"): Promise<Fault[]> {
       route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
     );
     await page.goto(`${ORIGIN}/?${row.key}&lang=${lang}`);
-    await page.waitForTimeout(600);
+    // Compare the same loaded face in both languages, after the header has measured its controls.
+    await page.locator("#root > *").first().waitFor({ state: "attached" });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+    });
     return await page.evaluate(() => {
       const faults: Fault[] = [];
       const column = document.querySelector("[data-read-column]");

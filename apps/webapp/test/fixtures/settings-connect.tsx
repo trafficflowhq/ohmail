@@ -66,6 +66,6 @@ export const addressField = (el: HTMLElement) => within(el).queryByRole<HTMLInpu
   name: (name) => [messages.onboarding.address, deMessages.onboarding.address].includes(name),
 });
 export const serverField = (el: HTMLElement, kind: "imap" | "smtp") => within(el).queryByRole<HTMLInputElement>("textbox", {
-  name: (name) => name.toLowerCase().includes(kind),
+  name: (name) => [messages, deMessages].some((words) => words.onboarding[`${kind}Host`] === name),
 });
 export const secretField = (el: HTMLElement) => within(el).queryByLabelText<HTMLInputElement>(/password|passwort/i);

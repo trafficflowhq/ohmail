@@ -237,7 +237,8 @@ describe("the Search arrival wash in the mounted Ohbox", () => {
     let asked = false;
     globalThis.fetch = (input, init) => {
       const url = new URL(String(input), window.location.href);
-      if (url.pathname.endsWith("/search") && (init?.method ?? "GET") === "GET" && url.searchParams.get("q") === "invoice") {
+      if (url.pathname.endsWith("/search") && !url.search && init?.method === "POST" &&
+        new URLSearchParams(JSON.parse(String(init.body)).query).get("q") === "invoice") {
         asked = true;
         return Promise.resolve(liveAccountResponse(Response.json({ items: [first.entity, second.entity], total: 2, totalExact: true, ms: 4 })));
       }

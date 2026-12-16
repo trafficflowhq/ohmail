@@ -3667,52 +3667,51 @@ export function useShellCompose({
           holdMissingAttachments: f.holdMissingAttachments,
         },
       };
-      void engine
-        .mutate(
-          {
-            kind: "draft_save",
-            draftId: update ? base.id : null,
-            ifContentRevision: update ? letter.revision : undefined,
-            mailboxId,
-            subject,
-            body: body ?? "",
-            html: html ?? null,
-            to,
-            cc,
-            bcc,
-            attachmentNames,
-            forwardSources,
-            forwardParts: forwardParts ?? undefined,
-            forwardOfMessageId: f.forwardOf ?? undefined,
-            replyAlternate: replyAlternate ?? undefined,
-          },
-          {
-            key: letter.mutation,
-            onSettled: (result) => {
-              if (draftFrame.current !== frame || !letter.available()) return;
-              const savedId = update ? base.id : result.entityId;
-              if (result.status !== "confirmed" || !savedId) {
-                fail();
-                return;
-              }
-              const lane = "draft:" + savedId;
-              if (
-                (f.sig ||
-                  meta.recipientText ||
-                  f.draftVersions ||
-                  f.missingAttachmentNames?.length ||
-                  f.aiDraft) &&
-                !writeReplyMeta(lane, { ...readReplyMeta(lane, scope), ...meta }, scope)
-              ) {
-                fail();
-                return;
-              }
-              letter.remove();
-              refreshLetters();
-            },
-          },
-        )
-        .catch(fail);
+      // Early refusals can return before the engine registers onSettled. A queued
+      // save keeps the local copy until its eventual receipt arrives.
+      let settled = false;
+      const save = engine.mutate(
+        {
+          kind: "draft_save",
+          draftId: update ? base.id : null,
+          ifContentRevision: update ? letter.revision : undefined,
+          mailboxId,
+          subject,
+          body: body ?? "",
+          html: html ?? null,
+          to,
+          cc,
+          bcc,
+          attachmentNames,
+          forwardSources,
+          forwardParts: forwardParts ?? undefined,
+          forwardOfMessageId: f.forwardOf ?? undefined,
+          replyAlternate: replyAlternate ?? undefined,
+        },
+        { key: letter.mutation, onSettled: settle },
+      );
+      void save.then(settle).catch(fail);
+      // Declared after the call so its status reads sit in the press reader census; hoisted for onSettled.
+      function settle(result: MutationResult) {
+        if (settled || result.status === "queued") return;
+        settled = true;
+        if (draftFrame.current !== frame || !letter.available()) return;
+        const savedId = update ? base.id : result.entityId;
+        if (result.status !== "confirmed" || !savedId) {
+          fail();
+          return;
+        }
+        const lane = "draft:" + savedId;
+        if (
+          (f.sig || meta.recipientText || f.draftVersions || f.missingAttachmentNames?.length || f.aiDraft) &&
+          !writeReplyMeta(lane, { ...readReplyMeta(lane, scope), ...meta }, scope)
+        ) {
+          fail();
+          return;
+        }
+        letter.remove();
+        refreshLetters();
+      }
     }
   }, [bodyChecks, composerReady, localLetters, recoveredRows, engine, drafts, scope, refreshLetters]);
   // The local id names storage only. A send still belongs to the original row and session.
@@ -4154,23 +4153,21 @@ export function useShellCompose({
    * A stale sending row whose own delivery was confirmed belongs to the previous reply.
    * A new local record still holds it while the next attempt waits for an answer.
    */
-  const heldReplyRow = useStableCallback(
-    (messageId: string): string | null =>
-      drafts.find(
+  const heldReplyRow = useStableCallback((messageId: string): string | null => {
+    const findReply = (held: (draft: EngineDraft) => boolean) =>
+      drafts.find((d) => d.inReplyToMessageId === messageId && held(d))?.id;
+    return (
+      findReply(
         (d) =>
-          d.inReplyToMessageId === messageId &&
           d.status !== "draft" &&
           (!engine.confirmedReplyDraft?.(d) || sendRecordNames(messageId, d.id, null, scope)),
-      )?.id ??
+      ) ??
       // A missing response can leave the mirror behind the local hold. Only a recorded
       // unverified press on this very row can make a plain draft answerable.
-      drafts.find(
-        (d) =>
-          d.inReplyToMessageId === messageId &&
-          sendRecordsNaming(messageId, d.id, null, scope).some((record) => record.unverified),
-      )?.id ??
-      null,
-  );
+      findReply((d) => sendRecordsNaming(messageId, d.id, null, scope).some((record) => record.unverified)) ??
+      null
+    );
+  });
   const replyParentOf = useStableCallback((draft: EngineDraft): EngineMessage | null => {
     const parent = draft.inReplyToMessageId;
     return parent ? (reader.get<EngineMessage>("message", parent) ?? null) : null;

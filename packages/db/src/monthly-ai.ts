@@ -1,5 +1,6 @@
 import { and, count, eq, gte, lt, or, sql } from "drizzle-orm";
 import type { AiFunction, MonthlyAiUsage } from "@ohmail/wire";
+import { fencedAccountWrite } from "./erasure-fence.js";
 import { auditLog } from "./schema-mail.js";
 import { auditAction } from "./staff-channels.js";
 import { dialectOf } from "./dialect/index.js";
@@ -14,7 +15,9 @@ const functions = {
 export async function recordAiUse(db: Tx, accountId: string, feature: AiFunction): Promise<void> {
   try {
     if (dialectOf(db) !== "pg") return;
-    await db.insert(auditLog).values({ accountId, action: auditAction("ai_use"), payload: { feature } });
+    await fencedAccountWrite(db, { accountId }, async (tx) => {
+      await tx.insert(auditLog).values({ accountId, action: auditAction("ai_use"), payload: { feature } });
+    });
   } catch {
     // A missing statistic must never turn a completed model call into a retry.
   }

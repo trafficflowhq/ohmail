@@ -187,6 +187,14 @@ describe.each([
   const late = (over: Partial<MailboxDTO> = {}): MailboxDTO =>
     organizing({ lastSyncAt: SINCE, fetching: { behind: true, since: SINCE }, ...over } as Partial<MailboxDTO>);
   const summary = (pane: HTMLElement): string => within(pane).getByRole("button", { expanded: true }).textContent ?? "";
+  async function checkSummary(pane: HTMLElement, waiting: string): Promise<void> {
+    const toggle = within(pane).getByRole("button", { expanded: true });
+    expect(toggle.textContent).not.toContain(waiting);
+    expect(pane.querySelector(".mbx-status")?.textContent).toContain(waiting);
+    await press(toggle, "collapse the mailbox");
+    expect(within(pane).getByRole("button", { expanded: false }).textContent).toContain(waiting);
+    await press(toggle);
+  }
   /** The healthy summary’s own words, whatever time follows them. */
   const synced = (locale: "en" | "de"): string => said[locale]("syncedAgo", { when: "" }).trim();
 
@@ -195,7 +203,7 @@ describe.each([
   it("the summary leads with not checked while the opened row keeps the last sync time", async () => {
     const el = await mount("en", late());
     const waiting = said.en("notChecked", { hasSince: "yes", since: stamp() });
-    expect(summary(el)).toContain(waiting);
+    await checkSummary(el, waiting);
     expect(summary(el), "the summary still reads as healthy").not.toContain(synced("en"));
     const status = el.querySelectorAll(".mbx-status");
     expect(status).toHaveLength(1);
@@ -215,7 +223,7 @@ describe.each([
   it("with no time on record both say so without one", async () => {
     const el = await mount("en", late({ fetching: { behind: true, since: null } } as Partial<MailboxDTO>));
     const text = el.textContent ?? "";
-    expect(summary(el)).toContain(said.en("notChecked", { hasSince: "no", since: "" }));
+    await checkSummary(el, said.en("notChecked", { hasSince: "no", since: "" }));
     expect(text).toContain(said.en(`notCheckedNote${arm}`, { hasSince: "no", since: "" }));
     expect(summary(el)).not.toContain(synced("en"));
   });
@@ -284,7 +292,7 @@ describe.each([
     const el = await mount("de", late());
     const text = el.textContent ?? "";
     const when = stamp("de");
-    expect(summary(el)).toContain(said.de("notChecked", { hasSince: "yes", since: when }));
+    await checkSummary(el, said.de("notChecked", { hasSince: "yes", since: when }));
     expect(text).toContain(said.de(`notCheckedNote${arm}`, { hasSince: "yes", since: when }));
     expect(summary(el)).not.toContain(synced("de"));
     if (selfHost) expect(text).not.toMatch(/Cloud/);

@@ -1061,7 +1061,8 @@ describe("a mail server on this computer — the wait's own line and the server'
     const { el } = await pressTest("127.0.0.1", refusal({ reason: "timeout", transport: "smtp", localServer: true }));
     const said = within(el).getByRole("alert").textContent;
     expect(said).toContain("That outgoing (SMTP) mail server did not answer in time.");
-    expect(said).toContain("Check the SMTP server name and try again.");
+    expect(within(el).getByRole("textbox", { name: en.mailboxes.smtpPortLabel })).toBeTruthy();
+    expect(said).toContain("Check the SMTP host and port, and try again.");
     expect(said).not.toContain(en.mailboxes.probe_timeout_local);
   });
 });

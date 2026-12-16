@@ -1096,13 +1096,16 @@ describe("the read rule over every card on screen, after the reader's own scroll
     pileSize = 10;
     await mountReceipts(TEN, { full: true });
     marked = [];
+    const el = streamEl();
     const row = host!.querySelector<HTMLElement>('.oh-row[data-id="r2"]');
     expect(row, "control: the row is mounted").not.toBeNull();
     await act(async () => { row!.click(); });
     for (let i = 0; i < 10; i += 1) await act(async () => { vi.advanceTimersByTime(20); });
+    expect(scrollTops.get(el), "Receipts centres the selected card between its neighbours")
+      .toBe(2 * CARD_H - (VIEW_H - CARD_H) / 2);
     expect(marked, "a click reads nothing by itself").toEqual([]);
     await rest(900);
-    expect(marked).toEqual(["r2", "r3", "r4"]);
+    expect(marked).toEqual(["r1", "r2", "r3"]);
   });
 
   it("the card a wheel settles on, its first lines on screen, is read by its dwell after 0.6s", async () => {

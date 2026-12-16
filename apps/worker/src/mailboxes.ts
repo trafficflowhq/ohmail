@@ -1007,15 +1007,18 @@ export function makeSyncWriteFence(
       return asDatabaseFault("fence.transaction", () => db.transaction(async (tx) => {
         const w = tx as unknown as WorkerDb;
         const bound = carryDialect(db, tx) as unknown as Tx;
-        if (folderAccountId !== undefined) {
+        // Ingest may take the rule-key lock. Folder retirement needs settings instead.
+        if (ingestAccount !== undefined) {
+          if (folderAccountId !== undefined) throw new Error("Cannot retire a folder during message ingest");
+          await lockThreadStructure(bound, ingestAccount, incoming);
+        } else if (folderAccountId !== undefined) {
           await lockSettingsStamp(
-            carryDialect(db, tx) as unknown as LedgerTx,
+            bound as unknown as LedgerTx,
             folderAccountId,
             new Date(),
             "existing",
           );
         }
-        if (ingestAccount) await lockThreadStructure(bound, ingestAccount, incoming);
         // `status` rides the statement that was already taking this row — the whole of the third
         // outcome's cost. Under EvalPlanQual the value is the one the row carries AFTER any lock
         // wait this statement absorbed, which is why a removal that held the row first is read as

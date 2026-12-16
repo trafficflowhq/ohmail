@@ -9,6 +9,7 @@ import {
   apiFaultWindow, poolerRefusalsInWindow, ENTITLEMENTS_FAULT_GRAIN, ENTITLEMENTS_FAULT_ROUTE_PREFIX,
   type ApiFaultArm, type ApiFaultRouteCount,
 } from "./api-faults.js";
+import { staleBrowserSessions } from "./roster-db.js";
 import type { Tx } from "./change-log.js";
 import type { Alert, AlertClass, AlertKind, AlertSeverity } from "./alert-types.js";
 import type {
@@ -1516,27 +1517,7 @@ export async function evaluateAlertsWithScope(
   // the account moved on — the same `mailboxes.last_sync_at` evidence as rule 8. Same isolation
   // posture: only 42501 is swallowed.
   try {
-    const staleSessions = await db
-      .select({
-        id: sessions.id,
-        accountId: sessions.accountId,
-        lastSyncedAt: sessions.lastSyncedAt,
-        deviceKind: devices.kind,
-      })
-      .from(sessions)
-      .leftJoin(devices, eq(sessions.deviceId, devices.id))
-      .where(and(
-        isNull(sessions.revokedAt),
-        eq(sessions.scope, "full"),
-        isNotNull(sessions.lastSyncedAt),
-        lt(sessions.lastSyncedAt, deviceStaleCut),
-        gt(sessions.lastSeenAt, deviceStaleCut),
-        or(isNull(sessions.deviceId), eq(devices.kind, "web")),
-        // Check every candidate in this statement, including accounts with several mailboxes.
-        exists(db.select({ one: sql`1` }).from(mailboxes).where(and(
-          eq(mailboxes.accountId, sessions.accountId), gt(mailboxes.lastSyncAt, sessions.lastSyncedAt),
-        ))),
-      ));
+    const staleSessions = await staleBrowserSessions(db, deviceStaleCut);
     for (const s of staleSessions) {
       if (s.lastSyncedAt == null) continue; // isNotNull above; narrows the type
       const staleSeconds = secondsBetween(now, s.lastSyncedAt);

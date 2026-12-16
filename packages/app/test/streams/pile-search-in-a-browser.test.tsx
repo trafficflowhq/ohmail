@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Row } from "@ohmail/ui/mail";
 import { afterEach, expect, it, vi } from "vitest";
+import { prepareWriting } from "../../src/write/rich-entry.js";
 import { listSeat } from "../places/list-seat.js";
 import { chromium, pageOf } from "../support/browser-page.js";
 import { fakeWindow } from "../support/fake-window.js";
@@ -55,13 +56,26 @@ it("keeps Done clear of the sender actions when hovering a Resurface row", async
         places={[{ id: "news", label: "News", icon: "news", onPress() {} }]}
       />,
     );
-    await page.setContent(
-      pageOf({ root: 'data-device="desktop" data-touch="0"', html: `<div style="width:380px">${row}</div>` }),
-    );
-    await page.locator(".oh-row").hover();
-    const done = await page.getByRole("button", { name: "Erledigt" }).boundingBox();
-    const move = await page.getByRole("button", { name: "News" }).boundingBox();
-    expect(move!.x + move!.width).toBeLessThanOrEqual(done!.x);
+    for (const width of [380, 539, 540, 720]) {
+      await page.setContent(
+        pageOf({
+          root: 'data-device="desktop" data-touch="0"',
+          html: `<div style="width:${width}px">${row}</div>`,
+        }),
+      );
+      await page.locator(".oh-row").hover();
+      const done = await page.getByRole("button", { name: "Erledigt" }).boundingBox();
+      expect(done!.width).toBeGreaterThan(0);
+      expect(done!.x + done!.width).toBeLessThanOrEqual(width);
+      // Narrow lists leave the destinations to the row menu.
+      if (width < 540) {
+        expect(await page.locator("[data-place-verb]").isVisible()).toBe(false);
+        continue;
+      }
+      const move = await page.getByRole("button", { name: "News" }).boundingBox();
+      expect(move!.width).toBeGreaterThan(0);
+      expect(move!.x + move!.width).toBeLessThanOrEqual(done!.x);
+    }
   } finally {
     await browser.close();
   }
@@ -77,6 +91,7 @@ it("keeps Skip and Exit visible while answering on a phone", async () => {
   localStorage.clear();
   Element.prototype.animate ??= () => ({ cancel() {}, finished: Promise.resolve() }) as unknown as Animation;
   Element.prototype.scrollIntoView ??= () => undefined;
+  await prepareWriting();
   const browser = await chromium.launch();
   const height = vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
   try {
