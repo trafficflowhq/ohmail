@@ -138,6 +138,23 @@ if (q.has("single")) {
   rows.splice(0, 2);
   BODIES.g3 = BODIES.g3!.repeat(4);
 }
+if (q.has("long")) {
+  /* A conversation of forty letters: the newest stays g3, the others came before it through November. */
+  for (let index = 0; index < 37; index++) {
+    const id = `gl${index}`;
+    const mine = index % 2 === 1;
+    BODIES[id] = `Letter ${index + 1} about the glaze order.\n\n${LOREM}`;
+    rows.push(
+      msg(id, {
+        threadId: "t-glaze",
+        subject: `Re: ${GLAZE}`,
+        ...(mine ? { from: MILA, to: [GIULIA], folder: "Sent" as EngineMessage["folder"] } : {}),
+        date: new Date(Date.UTC(2026, 10, 1 + Math.floor(index * 0.8), 9, index)).toISOString(),
+        snippet: BODIES[id]!.slice(0, 120),
+      }),
+    );
+  }
+}
 if (q.has("group")) {
   const latest = rows.findIndex((message) => message.id === "g3");
   rows[latest] = { ...rows[latest]!, cc: [rows.find((message) => message.id === "s1")!.from] };
@@ -289,9 +306,23 @@ const engine = new OhmailEngine({
 } as never);
 
 const SIGNATURE = "Mila Arnold\nLichtgrat Atelier · Tössfeldstrasse 14 · Winterthur";
+/* `?account=top`: the conversation order is the account's own preference; the device keeps none. */
+const accountOrder = q.get("account");
+const preferenceEntries: Record<string, { value: unknown; stamp: number }> =
+  accountOrder === "top" || accountOrder === "bottom" ? { threadOrder: { value: accountOrder, stamp: 2 } } : {};
 const consentTransport = {
   foldersStorable: true,
+  ...(accountOrder
+    ? {
+        changePreference: async (operation: { member: string; value?: unknown }) => {
+          const entry = { value: operation.value, stamp: Date.now() };
+          preferenceEntries[operation.member] = entry;
+          return entry;
+        },
+      }
+    : {}),
   state: async () => ({
+    ...(accountOrder ? { uiPreferences: { version: 1, entries: preferenceEntries } } : {}),
     seedConfirmedAt: "2026-09-01T00:00:00.000Z",
     screeningResetAt: null,
     dormancyDays: 90,

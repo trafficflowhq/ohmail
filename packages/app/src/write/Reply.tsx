@@ -40,11 +40,14 @@ export function ReplySheet({
   letters,
   keysHere = false,
   docked = false,
+  newestFirst = false,
 }: {
   readonly letters: readonly string[];
   readonly keysHere?: boolean;
   /** At the foot of a reading column. Left out (a stream's card): in the card's own place, where its message stands too. */
   readonly docked?: boolean;
+  /** The order the reading column shows its letters in: the newest at the top. */
+  readonly newestFirst?: boolean;
 }) {
   const w = useWriting();
   const reply = w.reply;
@@ -55,7 +58,13 @@ export function ReplySheet({
     return docked ? null : <Outgoing lane={laneOf(reply)} messageId={reply.messageId} inPlace />;
   }
   return (
-    <ReplyLetter key={`${reply.mode} ${reply.messageId}`} reply={reply} keysHere={keysHere} docked={docked} />
+    <ReplyLetter
+      key={`${reply.mode} ${reply.messageId}`}
+      reply={reply}
+      keysHere={keysHere}
+      docked={docked}
+      newestFirst={newestFirst}
+    />
   );
 }
 
@@ -111,7 +120,7 @@ function useReplyActions(
  * What the reply's sheet is drawn from: its files, gate, signature, dock, marks and drafter, and the one press its
  * Send, its chord and its signature's order go through.
  */
-function useReplyLetter(reply: WriteReply, keysHere: boolean, docked: boolean) {
+function useReplyLetter(reply: WriteReply, keysHere: boolean, docked: boolean, newestFirst: boolean) {
   const t = useText("write");
   const w = useWriting();
   const beside = useWriteBeside();
@@ -138,7 +147,7 @@ function useReplyLetter(reply: WriteReply, keysHere: boolean, docked: boolean) {
     go,
   );
   const sheet = useRef<HTMLElement | null>(null);
-  const dock = useReplyDock(sheet, handle, docked, reply.focusOnOpen !== false);
+  const dock = useReplyDock(sheet, handle, docked, reply.focusOnOpen !== false, newestFirst);
   const then = (going: "send" | "leave"): void => {
     if (going === "leave" && dock.expanded) return dock.setExpanded(false);
     signed.then(going);
@@ -199,14 +208,16 @@ function ReplyLetter({
   reply,
   keysHere,
   docked,
+  newestFirst,
 }: {
   readonly reply: WriteReply;
   readonly keysHere: boolean;
   readonly docked: boolean;
+  readonly newestFirst: boolean;
 }) {
   const { editor: Editor } = useWriteParts();
   const quotedHistory = useQuotedHistory(reply.messageId, reply.mode === "forward");
-  const m = useReplyLetter(reply, keysHere, docked);
+  const m = useReplyLetter(reply, keysHere, docked, newestFirst);
   const { t, w, forward, going, handle, files, forwarded, gate, sheet, dock, then, marks, drafted, emoji } =
     m;
   const send = (): void => then("send");

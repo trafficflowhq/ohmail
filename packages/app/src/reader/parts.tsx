@@ -45,16 +45,19 @@ export function InlineReply({
   letters,
   keysHere,
   docked,
+  newestFirst,
 }: {
   reply: ReaderParts["reply"];
   letters: readonly string[];
   keysHere: boolean;
   /** At the reading column's foot (the conversation's reader); left out: in the order of its place (a stream's card). */
   docked?: boolean;
+  /** The column's resolved order (`useThreadOrder`): the newest letter at the top. */
+  newestFirst?: boolean;
 }) {
   return reply === "none" ? null : (
     <div className="rd-reply" {...{ [KEY_WRITING]: "" }}>
-      <reply.Sheet letters={letters} keysHere={keysHere} docked={docked} />
+      <reply.Sheet letters={letters} keysHere={keysHere} docked={docked} newestFirst={newestFirst} />
     </div>
   );
 }

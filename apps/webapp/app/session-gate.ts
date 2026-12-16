@@ -168,6 +168,15 @@ export interface GateInput {
   firstPageUnasked?: boolean;
   /** {@link SIGNED_OUT_COOKIE} is in the jar: a jar with no session is sent to the sign-in page (`door`). */
   signedOutJustNow?: boolean;
+  /**
+   * `tf_owner` names an account (shaped, not `signed_out_pending`): this browser WAS signed in. The
+   * landing reads the same cookie and offers "Open ohmail" (a link to `/`) instead of "Sign in", so a
+   * jar that kept the marker but lost every way back in — no usable access cookie and no resume
+   * marker — must not be answered with the landing: its one button leads here again, for ever
+   * (measured on ohmail.app, 16 Dec). Such a jar is sent to the sign-in page (`door`), and
+   * `middleware.ts` expires the marker on that answer so the next visit to `/` is a plain landing.
+   */
+  accountMarker?: boolean;
   /** Injectable so the tests can assert the ZERO-fetch branches by counting calls. */
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
@@ -223,8 +232,11 @@ export async function resolveFirstPage(input: GateInput): Promise<FirstPageAnswe
   //    `Lax`, so it arrives, and such a visitor resumes instead of being shown marketing.
   const token = input.sessionToken?.trim();
   const resumable = input.resumeMarker === true && input.apiOrigin !== null;
-  const noSession = (): Surface =>
-    resumable ? "resume" : input.signedOutJustNow === true && input.apiOrigin !== null ? "door" : anonymous;
+  // A jar with no way back in: the sign-in page for a browser that just signed out or that still
+  // names an account (see `accountMarker`), the landing for a stranger.
+  const lapsed = (): Surface =>
+    (input.signedOutJustNow === true || input.accountMarker === true) && input.apiOrigin !== null ? "door" : anonymous;
+  const noSession = (): Surface => resumable ? "resume" : lapsed();
 
   // 2a. A SIGN-OUT THIS BROWSER ASKED FOR AND THE SERVER NEVER CONFIRMED: the sign-in page finishes
   //     it. Before the probe and the throttle, because the answer does not depend on the session.
@@ -283,7 +295,9 @@ export async function resolveFirstPage(input: GateInput): Promise<FirstPageAnswe
   // session, so the app (see the catch). Other refusals (400, 403, 404) are answers a refresh does
   // not fix, and land on the landing.
   if (response.status === 401) {
-    if (!resumable) return anonymous;
+    // The API refused the token BY NAME and nothing in the jar can renew it: no session here any
+    // more. An uncoded 401 learned nothing about the session, and keeps today's answer.
+    if (!resumable) return (await codedRefusal(response)) ? lapsed() : anonymous;
     return (await codedRefusal(response)) ? "resume" : "app";
   }
   if ((response.status >= 500 || response.status === 429) && resumable) return "app";

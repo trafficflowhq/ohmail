@@ -7,7 +7,7 @@ import { HANDLER_PATHS, REFRESH_SCOPED_PATHS, routedPath, zoneCaseVariantOf, zon
 import { armedZone, resolveLandingZone, zoneRequestHeaders, zoneTarget } from "./landing-zone.mjs";
 import { newNonce, nonceCsp } from "./app/security-headers";
 import { cookieFromJar, cookieFromStore } from "@ohmail/app-logic/storage/cookie-jar";
-import { OWNER_COOKIE, OWNER_SIGNED_OUT, pendingSignOutCookie } from "@ohmail/app-logic/storage/owner-cookie";
+import { isOwnerShaped, OWNER_COOKIE, OWNER_SIGNED_OUT, pendingSignOutCookie } from "@ohmail/app-logic/storage/owner-cookie";
 import {
   APP_ROUTE, DOOR_ROUTE, RESUME_COOKIE, RESUME_ROUTE, SESSION_COOKIE, SIGNED_OUT_COOKIE, firstPageUnasked,
   FIRST_PAGE_LOCALE_HEADER, FIRST_PAGE_OWNER_HEADER,
@@ -363,6 +363,8 @@ async function routeRequest(request: NextRequest): Promise<NextResponse> {
 
   // The client's own word for a sign-out the server never confirmed (`owner-cookie.ts`).
   const signOutPending = cookieFromStore(request.cookies, OWNER_COOKIE) === OWNER_SIGNED_OUT;
+  // Otherwise the account this browser was signed in to: the cookie the landing reads to offer "Open ohmail".
+  const accountMarker = !signOutPending && isOwnerShaped(cookieFromStore(request.cookies, OWNER_COOKIE) ?? "");
 
   const answer = await resolveFirstPage({
     sessionToken: token,
@@ -370,6 +372,7 @@ async function routeRequest(request: NextRequest): Promise<NextResponse> {
     resumeMarker: marker,
     signOutPending,
     signedOutJustNow,
+    accountMarker,
     search,
     apiOrigin: API_ORIGIN,
     env: { NEXT_PUBLIC_DEMO: process.env.NEXT_PUBLIC_DEMO },
@@ -389,6 +392,10 @@ async function routeRequest(request: NextRequest): Promise<NextResponse> {
     door.search = "";
     const response = NextResponse.redirect(door, 307);
     response.headers.set("Cache-Control", "private, no-store");
+    // A jar that still names an account but holds no way back in (`accountMarker` in the gate): the
+    // marker goes with this answer, so the landing offers "Sign in" again instead of "Open ohmail",
+    // and the next `/` is the landing rather than this redirect for the marker's ninety days.
+    if (surface === "door" && accountMarker && !marker) expireAccountMarker(response);
     return holdPendingSignOut(request, response);
   }
 
@@ -466,6 +473,17 @@ function credentialPage(request: NextRequest): NextResponse {
   response.headers.set("Referrer-Policy", "no-referrer");
   response.headers.set("Cache-Control", "private, no-store");
   return holdPendingSignOut(request, response);
+}
+
+/**
+ * Expire the account marker (`tf_owner`) at the attributes it is written with (`owner-cookie.ts`), the
+ * `__Host-` spelling the edge reads and the pre-upgrade one beside it. It carries no authority; this only
+ * stops the landing from calling a browser with no session "signed in".
+ */
+function expireAccountMarker(response: NextResponse): void {
+  const expired = `${OWNER_COOKIE}=; Path=/; Max-Age=0; SameSite=Strict; Secure`;
+  response.headers.append("Set-Cookie", `__Host-${expired}`);
+  response.headers.append("Set-Cookie", expired);
 }
 
 /**
