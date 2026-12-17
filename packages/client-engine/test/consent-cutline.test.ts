@@ -1305,3 +1305,83 @@ describe("a held letter that failed its sender check presents at the gate", () =
     expect(forged.counts).toEqual(blind.counts);
   });
 });
+
+it("a fresh share never brings the relay's historical letters into its Waiting card", async () => {
+  const from = ["dse", "docusign.net"].join("@");
+  const folder = "ohmail/Screener";
+  const old = msg({ id: "old", from, folder, date: OLD, arrivedAt: OLD });
+  const filed = msg({ id: "filed", from, folder: "INBOX", date: OLD, arrivedAt: OLD });
+  const fresh = { ...msg({ id: "fresh", from, folder, date: OLD, arrivedAt: RECENT }), unconfirmedHold: true };
+  const store = await mirrorOf([old, filed, fresh]);
+  const part = consentPartition(store, opts);
+  expect(screenerSegments(presentationReader(store, part), NOW).waiting.map(row => row.held.map(m => m.id)))
+    .toEqual([["fresh"]]);
+  expect(historyView(part).map(m => m.id).sort()).toEqual(["filed", "old"]);
+});
+
+it("keeps an admitted share in the Ohbox when the same service delivers another notice", async () => {
+  const from = ["dse", "docusign.net"].join("@");
+  const admitted = { ...msg({ id: "admitted", from, folder: "INBOX", date: RECENT }), placeDecided: true };
+  const held = { ...msg({ id: "held", from, folder: "ohmail/Screener", date: RECENT }), unconfirmedHold: true };
+  const store = await mirrorOf([admitted, held]);
+  const part = consentPartition(store, opts);
+  expect(part.placeOf.get(admitted.id)).toBe("INBOX");
+  expect(screenerSegments(presentationReader(store, part), NOW).waiting.map(row => row.held.map(m => m.id)))
+    .toEqual([["held"]]);
+});
+
+it("a service rule cannot hide a newly held backdated share or revive a decided one", async () => {
+  const from = ["message", "adobe.com"].join("@");
+  const notice = (id: string) => ({
+    ...msg({ id, from, folder: "ohmail/Screener", date: OLD, arrivedAt: RECENT, sortAt: RECENT }),
+    from: { name: "Sam via Adobe Acrobat", address: from }, unconfirmedHold: true,
+  });
+  const store = await mirrorOf(
+    [{ ...notice("decided"), placeDecided: true }, notice("held")],
+    [rule({ id: "service", kind: "sender", match: from, destination: "INBOX", provenance: "manual" })],
+  );
+  const part = consentPartition(store, opts);
+  expect(screenerSegments(presentationReader(store, part), NOW).waiting.map(row => row.held.map(m => m.id)))
+    .toEqual([["held"]]);
+});
+
+it("only undecided letters inside the window join a fresh share from a mixed service", async () => {
+  const from = ["message", "adobe.com"].join("@");
+  const folder = "ohmail/Screener";
+  const oldInvoice = msg({ id: "oldInvoice", from, folder, date: OLD, arrivedAt: OLD });
+  const recent = msg({ id: "recent", from, folder, date: RECENT });
+  const decided = { ...recent, id: "decided", placeDecided: true };
+  const fresh = {
+    ...msg({ id: "fresh", from, folder, date: RECENT, arrivedAt: RECENT }),
+    from: { name: "Sam via Adobe Acrobat", address: from }, unconfirmedHold: true,
+  };
+  const store = await mirrorOf([oldInvoice, fresh, decided, recent]);
+  const part = consentPartition(store, opts);
+  expect(screenerSegments(presentationReader(store, part), NOW).waiting.map(row => row.held.map(m => m.id).sort()))
+    .toEqual([["fresh", "recent"]]);
+  expect(historyView(part).map(m => m.id)).toContain("oldInvoice");
+});
+
+it("an undecided inbox share waits until an admission is recorded", async () => {
+  const from = ["dse", "docusign.net"].join("@");
+  const incoming = msg({ id: "incoming", from, folder: "INBOX", date: RECENT });
+  const store = await mirrorOf([incoming]);
+  const part = consentPartition(store, opts);
+  expect(part.placeOf.get(incoming.id)).toBe("ohmail/Screener");
+  expect(screenerSegments(presentationReader(store, part), NOW).waiting.map(row => row.held.map(m => m.id)))
+    .toEqual([["incoming"]]);
+});
+
+it("admitting a share does not uncover a retired invoice from its service", async () => {
+  const from = ["message", "adobe.com"].join("@");
+  const invoice = msg({ id: "invoice", from, folder: "ohmail/Screener", date: OLD, arrivedAt: OLD });
+  const admitted = {
+    ...msg({ id: "admitted", from, folder: "INBOX", date: RECENT, arrivedAt: RECENT }),
+    from: { name: "Sam via Adobe Acrobat", address: from }, placeDecided: true,
+  };
+  const store = await mirrorOf([admitted, invoice]);
+  const part = consentPartition(store, opts);
+  expect(screenerSegments(presentationReader(store, part), NOW).waiting).toEqual([]);
+  expect(part.placeOf.get(admitted.id)).toBe("INBOX");
+  expect(historyView(part).map(m => m.id)).toEqual(["invoice"]);
+});

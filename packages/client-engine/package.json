@@ -61,6 +61,7 @@
   },
   "dependencies": {
     "@ohmail/imap-admission-policy": "*",
+    "entities": "8.0.0",
     "parse5": "7.3.0",
     "@ohmail/wire": "*",
     "@trafficflow/core": "*"

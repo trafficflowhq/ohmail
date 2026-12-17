@@ -697,3 +697,20 @@ describe("Row preview", () => {
     expect(preview()).toBe("Card **** 1234");
   });
 });
+
+it("shows escaped characters in the preview as text, never markup", () => {
+  const { container } = render(
+    <Row {...base} messageId="notice" preview={"Sch&#246;n &amp; &lt;b&gt; &amp;lt;"} />,
+  );
+  const preview = container.querySelector(".oh-row-preview");
+  expect(preview?.textContent).toBe("Schön & <b> &lt;");
+  expect(preview?.querySelector("b")).toBeNull();
+});
+
+it("keeps literal draft text and settings details intact", () => {
+  const preview = "Type &amp;amp; or &#246; here";
+  const { container, rerender } = render(<Row {...base} sign="drafts" preview={preview} />);
+  expect.soft(container.querySelector(".oh-row-preview")?.textContent).toBe(preview);
+  rerender(<Row {...base} entry subject="" preview={preview} />);
+  expect(container.querySelector(".oh-row-preview")?.textContent).toBe(preview);
+});

@@ -44,6 +44,7 @@
     "@tiptap/react": "^3.29.2",
     "@tiptap/starter-kit": "^3.29.2",
     "dompurify": "^3.4.13",
+    "entities": "8.0.0",
     "parse5": "7.3.0",
     "pdfjs-dist": "6.2.108",
     "react": "19.2.3",
