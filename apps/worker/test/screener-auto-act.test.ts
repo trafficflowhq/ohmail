@@ -130,6 +130,24 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
   const rulesFor = async (w: World, match: string) => db.select().from(rules)
     .where(and(eq(rules.accountId, w.accountId), eq(rules.match, match)));
 
+  it.each(["Please confirm who this is.", "First-time stranger. Please confirm whether you know them.", "There is no earlier exchange. Leave this in the Screener."])(
+    "leaves conflicting stored screen-out advice for review even above the deny bar: %s", async rationale => {
+      const w = await newWorld();
+      await settingsRow(w);
+      const sender = ["brook.wren", "loom.example"].join("@");
+      const messageId = await held(w, sender);
+      const old = { destination: "ohmail/Screened", confidence: 0.99, spam: false } as const;
+      await storeScreenerSuggestion(db, {
+        accountId: w.accountId, messageId, ...old, rationale, senderReason: "none",
+        snapshot: { ...old, decision: "no" },
+      });
+      const run = await screenerAutoActPass(db, { accountId: w.accountId, consent: GIVEN });
+      expect(run.filed).toBe(0);
+      expect(await desiredOf(messageId)).toBe(SCREENER);
+      expect(await rulesFor(w, sender)).toHaveLength(0);
+    },
+  );
+
   it("leaves shared document advice alone even beside actionable Spam", async () => {
     const w = await newWorld();
     await settingsRow(w);
@@ -882,6 +900,56 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     screenerAutoSuggestPass(db, { accountId: w.accountId, classifier: model, unmetered: true });
   const storedFor = async (id: string) =>
     (await db.select().from(routingDecisions).where(eq(routingDecisions.messageId, id)))[0]!;
+
+  it.each(["Unsolicited business outreach.", "First-time stranger.", "There is no earlier exchange."])(
+    "files an existing screened decline with a plain snapshot: %s", async rationale => {
+      const w = await newWorld();
+      await settingsRow(w);
+      const from = ["rowan.fern", "agency.example"].join("@");
+      const messageId = await held(w, from);
+      const old = { destination: "ohmail/Screened", confidence: 0.99, spam: false } as const;
+      await storeScreenerSuggestion(db, {
+        accountId: w.accountId, messageId, ...old, rationale, senderReason: "none",
+        snapshot: { ...old, decision: "no" },
+      });
+      expect((await act(w)).filed).toBe(1);
+      expect(await desiredOf(messageId)).toBe(old.destination);
+      expect(await rulesFor(w, from)).toHaveLength(1);
+    },
+  );
+
+  it.each(["screened", "spam", "reply", "bar"])("files a firm %s verdict after automatic purchase", async kind => {
+    const w = await newWorld();
+    await suggestOn(w);
+    await db.update(accountSettings).set({ screenerAutoActAt: new Date() }).where(eq(accountSettings.accountId, w.accountId));
+    const from = ["rowan.fern", "agency.example"].join("@");
+    const id = await held(w, from);
+    const reader = ["reader", "studio.example"].join("@");
+    await db.update(mailboxes).set({ address: reader }).where(eq(mailboxes.id, w.mailboxId));
+    const bar = kind === "bar";
+    const spam = kind === "spam" || kind === "reply";
+    const subject = bar ? "Re: Team workshop" : kind === "reply" ? "Re: Deliverability" : "Quick question";
+    const snippet = bar ? "Hello team, I have our meeting notes." : kind === "reply"
+      ? "Hi, following up on my note about growing your audience." : "Hi, we help studios grow. Worth a quick chat?";
+    await db.update(messages).set({
+      subject, snippet, toAddresses: [{ name: null, address: reader }],
+      ccAddresses: bar ? [{ name: null, address: ["team", "studio.example"].join("@") }] : [],
+    }).where(eq(messages.id, id));
+    const destination = spam ? "ohmail/Quarantine" : "ohmail/Screened";
+    const classifier = answering({
+      destination, spam, topic: kind === "spam" ? "promotion" : "work", confidence: 0.98, rationale: "Unsolicited outreach.",
+    });
+    const result = await screenerAutoSuggestPass(db, {
+      accountId: w.accountId, classifier, unmetered: true, ...(bar ? { ohboxBar: "Admit only people I wrote to." } : {}),
+    });
+    expect(result.bought).toBe(1);
+    expect(await storedFor(id)).toMatchObject({ destination, confidence: 0.98, spam });
+    const run = await act(w);
+    expect(await desiredOf(id)).toBe(destination);
+    // A promotion alone files this letter. Only a standing rule counts as a filed sender.
+    expect(run).toMatchObject({ filed: kind === "spam" ? 0 : 1, crowdDenies: kind === "spam" ? 1 : 0, failed: 0 });
+    expect(await rulesFor(w, from)).toHaveLength(kind === "spam" ? 0 : 1);
+  });
 
   it("automatically files mass-mailed document lures as Spam", async () => {
     const w = await newWorld();

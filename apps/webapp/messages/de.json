@@ -1174,7 +1174,7 @@
     "aiActRefused": "Dieser Absender wartet noch. Wähle {accept}, um die Mails einzusortieren.",
     "aiSpamChip": "Die KI sagt Spam. Bitte bestätige das.",
     "aiHoldChip": "Braucht dich",
-    "aiReviewLine": "Die KI hat diesen Brief zur Prüfung offen gelassen. Wähle, wohin er gehen soll.",
+    "aiReviewLine": "Der Screener überlässt dir die Entscheidung über diese Nachricht.",
     "conversationPeople": "{count} Personen warten in diesem Gespräch.",
     "conversationLine": "{names} warten in einem Gespräch. Eine Entscheidung hier gilt für jede dieser Personen, nur für die Nachrichten dieses Gesprächs.",
     "conversationSplit": "Entscheide für jede Person einzeln.",
@@ -1185,6 +1185,7 @@
       "auth_fail": "Die Authentifizierung des Absenders ist fehlgeschlagen.",
       "brand_mismatch": "Der Name passt nicht zur Absenderdomain.",
       "share_link": "Diese Nachricht enthält einen Link zu einem freigegebenen Dokument.",
+      "personal_letter": "Das sieht nach einer persönlichen Nachricht aus.",
       "correspondent": "Du hast zuerst geschrieben.",
       "conversation": "Diese Person hat in einem Gespräch geantwortet."
     },
@@ -1193,6 +1194,7 @@
       "auth_fail": "Der Anbieter des Absenders konnte nicht bestätigen, dass diese Nachricht von ihm kommt.",
       "brand_mismatch": "Der Name, mit dem diese Nachricht beginnt, passt nicht zur Adresse, von der sie kommt.",
       "share_link": "Jemand, dem du noch nicht geschrieben hast, hat dir nur einen Link zu einem freigegebenen Dokument geschickt.",
+      "personal_letter": "Der Screener schlägt die Ohbox vor, weil das wie eine persönliche Nachricht wirkt.",
       "correspondent": "Du hast diesem Absender geschrieben, oder er hat auf eine Nachricht von dir geantwortet.",
       "conversation": "Diese Person hat in einem Gespräch geantwortet, das du in deine Ohbox aufgenommen hast."
     },
@@ -2423,6 +2425,8 @@
     "keyboardLabel": "Tastatur",
     "accountHeaderLabel": "Account-Angabe",
     "accountHeaderMissing": "Dieser Server gibt nicht an, für welchen Account er antwortet. Dieses Fenster kann eine Antwort für dich deshalb nicht von einer für jemand anderen unterscheiden, der eben noch in diesem Browser angemeldet war. Alles andere gilt weiterhin; nur diese eine Prüfung ist nicht möglich. Bitte den Betreiber um ein Update.",
+    "publisherCountry": "Schweiz",
+    "publisherRegister": "Handelsregister des Kantons Zürich",
     "publishedBy": "Herausgeber",
     "yourMail": "Was mit deinen Mails passiert"
   },
@@ -4380,7 +4384,7 @@
     "filingReason_no_such_folder": "der Ordner ist nicht da",
     "filingReason_read_only": "der Ordner nimmt es nicht an",
     "filingReason_over_quota": "das Postfach ist voll",
-    "filingReason_stale_locator": "ohmail findet es auf deinem Mailserver nicht wieder",
+    "filingReason_stale_locator": "{count, plural, one {ohmail findet es auf deinem Mailserver nicht wieder} other {ohmail findet sie auf deinem Mailserver nicht wieder}}",
     "filingReason_unconfirmed": "ohmail konnte das Verschieben nicht bestätigen",
     "filingReason_unknown": "der letzte Versuch ging nicht durch",
     "filingReason_none": "keine Ablehnung verzeichnet",

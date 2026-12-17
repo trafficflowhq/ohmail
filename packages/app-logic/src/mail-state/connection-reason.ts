@@ -185,7 +185,9 @@ function filingReason(
       : f.first
         ? f.first.displayName?.trim() || displayAddress(f.first.address)
         : null;
-  const why = f.reasonsDiffer ? t("filingReasonsDiffer") : t(`filingReason_${f.reason ?? "none"}`);
+  const why = f.reasonsDiffer
+    ? t("filingReasonsDiffer")
+    : t(`filingReason_${f.reason ?? "none"}`, { count: f.count });
   const href = f.first ? `${MAILBOXES}?mailbox=${encodeURIComponent(f.first.id)}` : MAILBOXES;
   if (f.arm === "stuck") {
     const minutes = f.waitedMinutes ?? 0;

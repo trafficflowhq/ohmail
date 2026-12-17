@@ -369,7 +369,7 @@ describe("About tells a live account the truth, wherever it is rendered", () => 
     // cycle. Saying "just now" there would be the same class of lie this panel was fixed for.
     expect(messages.about!.neverSynced).toBeTruthy();
     expect(read(ABOUT))
-      .toMatch(/mailboxes\.lastSyncAt \? absolute\(mailboxes\.lastSyncAt\) : null/);
+      .toMatch(/mailboxes\.lastSyncAt \? absolute\(mailboxes\.lastSyncAt, locale\) : null/);
   });
 
   it("NO AI SLOP, and no developer vocabulary, in any of the new copy", () => {

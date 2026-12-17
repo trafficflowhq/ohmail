@@ -4,7 +4,7 @@ import { useContext } from "react";
 import { Button, Sentence } from "@ohmail/ui/base";
 import { SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
 import { FrameContext } from "../../frame/commands.js";
-import { useText, type Text } from "../../text/index.js";
+import { useLocale, useText, type Text } from "../../text/index.js";
 import type { AboutMailboxes, AboutModel } from "./model.js";
 import { ABOUT_NAMESPACE } from "./namespace.js";
 
@@ -14,6 +14,7 @@ import { ABOUT_NAMESPACE } from "./namespace.js";
  * where they govern this install.
  */
 export function AboutPane(props: { readonly model: AboutModel } | { readonly demo: true }) {
+  const locale = useLocale();
   const t = useText("about");
   const own = useText(ABOUT_NAMESPACE);
   const frame = useContext(FrameContext);
@@ -47,7 +48,7 @@ export function AboutPane(props: { readonly model: AboutModel } | { readonly dem
         />
         <SettingLine
           label={t("mailboxesLabel")}
-          value={mailboxes.kind === "failed" ? undefined : mailboxLine(mailboxes, t)}
+          value={mailboxes.kind === "failed" ? undefined : mailboxLine(mailboxes, t, locale)}
         />
         {frame?.api.plan.device === "desktop" && help ? (
           <SettingLine label={t("keyboardLabel")}>
@@ -99,10 +100,14 @@ export function AboutPane(props: { readonly model: AboutModel } | { readonly dem
 }
 
 /** The mailbox line's sentence, one per state, as the shipped pane says it. */
-function mailboxLine(mailboxes: Exclude<AboutMailboxes, { kind: "failed" }>, t: Text): string {
+function mailboxLine(
+  mailboxes: Exclude<AboutMailboxes, { kind: "failed" }>,
+  t: Text,
+  locale: string,
+): string {
   if (mailboxes.kind === "reading") return t("loading");
   if (mailboxes.kind === "none") return t("noMailbox");
-  const when = mailboxes.lastSyncAt ? absolute(mailboxes.lastSyncAt) : null;
+  const when = mailboxes.lastSyncAt ? absolute(mailboxes.lastSyncAt, locale) : null;
   const synced = when === null ? t("neverSynced") : t("syncedAt", { when });
   return mailboxes.others === 0
     ? t("oneMailbox", { address: mailboxes.first, synced })
@@ -110,8 +115,8 @@ function mailboxLine(mailboxes: Exclude<AboutMailboxes, { kind: "failed" }>, t: 
 }
 
 /** The viewer's own locale and zone, as the shipped pane writes it; not a relative stamp, which would go stale unpainted. */
-function absolute(iso: string): string {
+function absolute(iso: string, locale: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return d.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 }

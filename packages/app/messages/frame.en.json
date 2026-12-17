@@ -174,7 +174,7 @@
     "filingReason_no_such_folder": "the folder is not there",
     "filingReason_read_only": "the folder will not take it",
     "filingReason_over_quota": "the mailbox is full",
-    "filingReason_stale_locator": "ohmail lost track of it on your mail server",
+    "filingReason_stale_locator": "{count, plural, one {ohmail lost track of it on your mail server} other {ohmail lost track of them on your mail server}}",
     "filingReason_unconfirmed": "ohmail could not confirm the move",
     "filingReason_unknown": "the last try did not go through",
     "filingReason_none": "no refusal is recorded",
