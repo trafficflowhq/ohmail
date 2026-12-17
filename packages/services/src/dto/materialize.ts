@@ -1,3 +1,4 @@
+import { cleanDisplayName, cleanPeople } from "@trafficflow/core/mailbox-address";
 import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, or, sql, type SQL, type Table } from "drizzle-orm";
 import { foldersEnabled, userFolderById, type UserFolderRow } from "../folders.js";
 import { ownSentReaderCopy } from "../sent-reader-audience.js";
@@ -136,9 +137,9 @@ export function draftRowToDTO(d: typeof drafts.$inferSelect): DraftDTO {
     subject: d.subject,
     body: d.body,
     html: d.html ?? null,
-    to: (d.to as EmailAddress[]) ?? [],
-    cc: (d.cc as EmailAddress[]) ?? [],
-    bcc: (d.bcc as EmailAddress[]) ?? [],
+    to: cleanPeople((d.to as EmailAddress[]) ?? []),
+    cc: cleanPeople((d.cc as EmailAddress[]) ?? []),
+    bcc: cleanPeople((d.bcc as EmailAddress[]) ?? []),
     rationale: d.rationale ?? null,
     status: d.status as DraftStatus,
     // The appointment (mail 0077). `send_key` deliberately stays OFF the DTO: it is the send's
@@ -379,9 +380,9 @@ export function messageRowToDTO(
     // back to the address, exactly as it rendered before the column existed. This literal was
     // `name: null` for every message for its whole life; the name was parsed at ingest and
     // dropped for want of a column.
-    from: { name: m.fromName ?? null, address: m.fromAddress },
-    to: (m.toAddresses as EmailAddress[]) ?? [],
-    cc: (m.ccAddresses as EmailAddress[]) ?? [],
+    from: { name: cleanDisplayName(m.fromName) || null, address: m.fromAddress },
+    to: cleanPeople((m.toAddresses as EmailAddress[]) ?? []),
+    cc: cleanPeople((m.ccAddresses as EmailAddress[]) ?? []),
     date: iso(m.date),
     // Spread-in so a row with no recorded arrival yields a DTO with the key ABSENT, not
     // present-and-undefined — the `autoReplyByUs` rule: absent reads "the header decides".
@@ -676,7 +677,7 @@ async function materializeRows(
         },
     );
     out.push({
-      dto: r.sentBcc?.length ? { ...dto, sentBcc: r.sentBcc } : dto,
+      dto: r.sentBcc?.length ? { ...dto, sentBcc: cleanPeople(r.sentBcc) } : dto,
       keys: (source?.keys ?? []).map((_, i) => r[`k${i}`]),
     });
   }
@@ -914,7 +915,7 @@ export function threadRowsToDTO(
     accountId: t.accountId,
     subject: t.subject,
     messageIds: msgs.map((m) => m.id),
-    participants: (t.participants as EmailAddress[]) ?? [],
+    participants: cleanPeople((t.participants as EmailAddress[]) ?? []),
     lastMessageAt: (iso(t.lastMessageAt) ?? t.updatedAt.toISOString()),
     unreadCount: msgs.filter((m) => m.unread).length,
     muted: t.muted,

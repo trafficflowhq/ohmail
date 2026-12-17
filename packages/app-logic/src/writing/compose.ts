@@ -6,6 +6,7 @@
  * and `canSend` — so the parsing is testable one row at a time and cannot drift into a second copy
  * of the send rule.
  */
+import { cleanDisplayName } from "@trafficflow/core/mailbox-address";
 import type {
   ComposeAttachment,
   DraftReplyAlternate,
@@ -2033,12 +2034,13 @@ export function parseRecipients(raw: string): RecipientParse {
     if (entry === "") continue;
     const angled = /^(.*?)<([^<>]*)>$/.exec(entry);
     const address = (angled ? angled[2]! : entry).trim();
-    const name = angled
+    const display = angled
       ? angled[1]!
           .trim()
           .replace(/^"(.*)"$/, (_, inner: string) => inner.replace(/\\(.)/g, "$1"))
           .trim()
       : "";
+    const name = cleanDisplayName(display);
     if (part.open || !isEmailAddress(address)) {
       invalid.push(entry);
       continue;
