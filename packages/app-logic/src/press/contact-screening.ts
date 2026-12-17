@@ -165,7 +165,9 @@ export function screenContact(input: ContactChoice): void {
   const deadline = Date.now() + UNDO_MS;
   const { retry, onSettled } = moveRetry(!!input.quick && moves.length === 1);
   const receipts = moves.map((move) =>
-    onSettled ? press.fileAndRefresh(engine.mutate(move, { onSettled })) : send(move),
+    moves.length === 1
+      ? press.fileAndRefresh(engine.mutate(move, { key: id, ...(onSettled ? { onSettled } : {}) }))
+      : send(move),
   );
   const opened = press.routing.holdScreen({
     id,
@@ -179,7 +181,9 @@ export function screenContact(input: ContactChoice): void {
     resolution: "keep",
     shown: [],
     moves: receipts,
+    ...(moves.length === 1 ? { moveMessageId: moves[0]!.messageId } : {}),
     after: ({ worst, results, moved }) => {
+      if (input.quick && moves.length === 1 && !moved) return;
       if (reservation?.signal.aborted || worst === null || worst === "confirmed" || worst === "superseded")
         return;
       const key = screeningToast(plan, worst, moves.length, queuedWaitOf(results, browserOffline()));
@@ -202,7 +206,7 @@ export function screenContact(input: ContactChoice): void {
     mail: moves,
     inverses,
     answers: receipts.map((receipt) => receipt.then(filingVerdict, () => PRESS_THREW)),
-    held: { subjects, lost: !opened.held },
+    held: { subjects, lost: !opened.held, requiresMove: moves.length === 1 },
     reservation,
     deadline,
   });

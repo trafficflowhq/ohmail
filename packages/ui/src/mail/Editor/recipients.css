@@ -51,7 +51,7 @@
     gap: 0 var(--s2);
   }
 
-  .oh-recipients-line[data-line="from"]:has(> .oh-recipients-stamp) {
+  .oh-recipients-line[data-line="from"]:has(> .oh-recipients-stamp, > .oh-recipients-state) {
     flex-wrap: wrap;
   }
 
@@ -87,6 +87,11 @@
   .oh-recipients-sender > .oh-tag {
     flex: 0 1 auto;
     min-width: 0;
+  }
+
+  .oh-recipients-sender:has(+ .oh-recipients-state) > .oh-tag {
+    flex-shrink: 0;
+    max-width: 50%;
   }
 
   .oh-recipients-state,

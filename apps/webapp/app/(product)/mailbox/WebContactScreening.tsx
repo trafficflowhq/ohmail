@@ -238,14 +238,16 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
 
     const moving = new Set(moves.map((move) => move.messageId));
     const inverses = moves.map((move) => inverseMutations(current.read, move));
-    const receipts = moves.map(send);
     const id = crypto.randomUUID();
+    const receipts = moves.map((move) => moves.length === 1
+      ? press.fileAndRefresh(engine.mutate(move, { key: id })) : send(move));
     const opened = press.routing.holdScreen({
       id, seedId: current.message.id, address: current.sender.address, dest,
       messageIds: latest[resolution].landing.filter((id) => !moving.has(id)).slice(0, PRESS_VISIBLE_ROWS),
       note: { sender: who, place, count: moves.length }, makeRule, applyRetro, resolution,
       shown: (answer?.shown ?? []).map((rule) => ({ id: rule.id, fp: ruleFingerprint(rule) })),
       moves: receipts,
+      ...(moves.length === 1 ? { moveMessageId: moves[0]!.messageId } : {}),
       after: ({ worst, results, mutations, changed, moved }) => {
         if (!ownsEngine() || worst === "superseded") return;
         if (worst === "rolled_back" || worst === "awaiting_organizer" || worst === "queued") {

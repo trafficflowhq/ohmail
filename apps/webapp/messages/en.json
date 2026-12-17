@@ -4515,6 +4515,7 @@
     "toastShare": "This message moved to {place}.",
     "toastMoved": "{count, plural, =0 {Nothing moved} one {1 letter from {sender} moved to {place}} other {# letters from {sender} moved to {place}}}. No rule was made.",
     "toastRoutingUndone": "The mail is back where it was, and no rule was made.",
+    "toastRuleNotSaved": "The sender rule was not saved.",
     "toastRuleSeedGone": "The letter is gone. Choose another to create the rule.",
     "toastRuleExpired": "{count, plural, one {1 rule expired} other {# rules expired}} before saving. File the mail again.",
     "toastAskAgain": "Ask me again — {sender} is back in Waiting.",
@@ -7494,6 +7495,8 @@
   },
   "event": {
     "movePending": "Moving event",
+    "deleteRefused": "The event was not deleted. It is back on your calendar.",
+    "deletePending": "The deletion is pending.",
     "undoDelete": "Undo",
     "deleteUndone": "Event restored",
     "undoLate": "Too late to undo",

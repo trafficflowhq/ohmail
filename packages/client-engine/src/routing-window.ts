@@ -2,11 +2,13 @@ import type { EngineMutation } from "@ohmail/wire";
 import type { StorageDoor } from "./durable.js";
 import {
   armRoutingIntent,
+  confirmScreenMove,
   disarmRoutingIntent,
   routingSubject,
   takeRoutingIntents,
   type AnyRoutingIntent,
   type JarIntent,
+  type ScreenIntent,
 } from "./routing-intents.js";
 
 /**
@@ -71,6 +73,9 @@ export interface RoutingWindowDeps<I extends JarIntent = AnyRoutingIntent> {
   plan: (intent: I) => readonly EngineMutation[];
   /** What the routing half is committed THROUGH. The surface's own filing dispatch. */
   dispatch: (mutations: readonly EngineMutation[], intent: I) => Promise<void>;
+  /** Rejoin a restored move before reading the rules for its sender. */
+  recoverMove?: (intent: ScreenIntent) => Promise<boolean>;
+  moveRefused?: (intent: ScreenIntent) => void;
   /** The cross-tab coordinator, where there is more than one window. */
   windows?: TabWindows | undefined;
   /** Called whenever the open set changes, with the intents still held. */
@@ -83,7 +88,7 @@ export interface RoutingWindowDeps<I extends JarIntent = AnyRoutingIntent> {
 
 export interface RoutingWindow<I extends JarIntent = AnyRoutingIntent> {
   /** One press. Opens a window, or commits at once when the jar refused the record. */
-  open: (intent: I) => RoutingOpen;
+  open: (intent: I, moveConfirmed?: Promise<boolean>) => RoutingOpen;
   /** Take the press on this subject back. `true` ONLY when a window was open. */
   undo: (subject: string, pressId?: string) => boolean;
   /** Narrow the displayed rows once this press's own filing replies arrive. */
@@ -128,7 +133,7 @@ export function createRoutingWindow<I extends JarIntent = AnyRoutingIntent>(deps
    * leaves: the engine persists a verb to its outbox ahead of the wire, so between here and that
    * write this journal is the only durable copy of the press.
    */
-  const send = (intent: I): void => {
+  const commit = (intent: I): void => {
     const done = (): void => {
       disarmRoutingIntent(deps.door, deps.key, intent.id);
       /* AND NO OTHER TAB MAY REPLAY IT — resolved means resolved, whichever tab boots next. */
@@ -143,6 +148,33 @@ export function createRoutingWindow<I extends JarIntent = AnyRoutingIntent>(deps
       return;
     }
     void deps.dispatch(mutations, intent).then(done, done);
+  };
+
+  // The Undo deadline can pass before reconnect. A newer press still replaces this decision.
+  const waiting = new Map<string, { id: string; accepted: Promise<boolean> }>();
+  const follow = (intent: ScreenIntent, accepted: Promise<boolean>): void => {
+    const subject = routingSubject(intent);
+    const move = { id: intent.id, accepted };
+    waiting.set(subject, move);
+    void accepted.then((ok) => {
+      if (waiting.get(subject) !== move) return;
+      if (ok) confirmScreenMove(deps.door, deps.key, intent.id);
+      else disarmRoutingIntent(deps.door, deps.key, intent.id);
+    });
+  };
+  const send = (intent: I): void => {
+    const subject = routingSubject(intent);
+    const move = waiting.get(subject);
+    if (intent.v !== 2 || !move || move.id !== intent.id) return commit(intent);
+    void move.accepted.then((ok) => {
+      if (waiting.get(subject) !== move) return;
+      waiting.delete(subject);
+      if (ok) commit(intent);
+      else {
+        deps.windows?.release([intent.id]);
+        deps.moveRefused?.(intent);
+      }
+    });
   };
 
   const close = (subject: string): void => {
@@ -162,20 +194,23 @@ export function createRoutingWindow<I extends JarIntent = AnyRoutingIntent>(deps
   };
 
   return {
-    open(intent) {
+    open(intent, moveConfirmed) {
       const subject = routingSubject(intent);
       /* THE EARLIER PRESS ON THIS SUBJECT IS DROPPED, TIMER AND ROW TOGETHER — not committed.
          Committing it would write the rule the reader has just replaced and then the later one
          over the top: two rules on the wire for one change of mind. The mail the earlier press
          moved is NOT moved back: mail a press did not name never moves, and the later press
          moved what it named itself. */
+      waiting.delete(subject);
       const prior = open.get(subject);
       if (prior) {
         disarm(prior.timer);
         open.delete(subject);
         deps.windows?.release([prior.intent.id]);
       }
-      const written = armRoutingIntent(deps.door, deps.key, intent);
+      const journal = intent.v === 2 && moveConfirmed ? { ...intent, movePending: true as const, moveKey: intent.id } : intent;
+      const written = armRoutingIntent(deps.door, deps.key, journal);
+      if (intent.v === 2 && moveConfirmed) follow(intent, moveConfirmed);
       if (written === "lost") {
         /* A REFUSED JAR TAKES THE UNDO AWAY, NOT THE ROUTING. With no record a kill inside the
            window loses a change the toast has already reported — the very defect the journal
@@ -198,6 +233,7 @@ export function createRoutingWindow<I extends JarIntent = AnyRoutingIntent>(deps
       if (!entry || (pressId !== undefined && entry.intent.id !== pressId)) return false;
       disarm(entry.timer);
       open.delete(subject);
+      waiting.delete(subject);
       disarmRoutingIntent(deps.door, deps.key, entry.intent.id);
       deps.windows?.release([entry.intent.id]);
       publish();
@@ -248,10 +284,13 @@ export function createRoutingWindow<I extends JarIntent = AnyRoutingIntent>(deps
       const settledElsewhere = deps.windows?.resolved() ?? new Set<string>();
       for (const intent of live) {
         /* Already open in THIS session — a second replay, or a press made since the read. */
-        if (open.has(routingSubject(intent))) continue;
+        if (open.has(routingSubject(intent)) || waiting.has(routingSubject(intent))) continue;
         if (heldElsewhere.has(intent.id) || settledElsewhere.has(intent.id)) {
           foreign.push(intent);
           continue;
+        }
+        if (intent.v === 2 && intent.movePending) {
+          follow(intent, deps.recoverMove?.(intent) ?? Promise.resolve(false));
         }
         if (nowMs - intent.at >= deps.windowMs) committed.push(intent);
         else resumed.push(intent);

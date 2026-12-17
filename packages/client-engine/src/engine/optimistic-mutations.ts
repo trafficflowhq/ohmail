@@ -487,6 +487,14 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       };
     }
     settleMarks();
+    if (persisted) {
+      for (const { entry } of superseded.undo) {
+        if (entry.mutation.kind !== "move") continue;
+        this.finishMove(entry, "superseded");
+        const { id, key } = entry;
+        try { entry.onSettled?.({ id, key, status: "superseded", seq: null }, entry.mutation); } catch { /* already replaced */ }
+      }
+    }
     if (!persisted && enriched.kind === "mail_send") {
       this.overlays.delete(id);
       this.overlayRev++;
@@ -746,6 +754,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       this.notifySyncActivity();
     };
     void attempt.then((result) => {
+      this.finishMove(p, result.status);
       ended();
       if (result.status !== "queued" && p.onSettled) {
         const notify = p.onSettled;
@@ -2806,6 +2815,31 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     for (const [messageId, seed] of this.sentAttachmentSeeds) {
       if (nowMs >= seed.expiresAtMs) this.forceReleaseAttachments(messageId);
     }
+  }
+
+  // A retry may finish between boot and the routing journal's read. Keep only recent verdicts.
+  private readonly moveAnswers = new Map<string, MutationResult["status"]>();
+
+  private finishMove(entry: PendingMutation, status: MutationResult["status"]): void {
+    if (entry.mutation.kind !== "move" || status === "queued") return;
+    this.moveAnswers.set(entry.key, status);
+    if (this.moveAnswers.size > 128) this.moveAnswers.delete(this.moveAnswers.keys().next().value!);
+  }
+
+  /** Join the original outbox attempt, including a restored or timed-out one. Never resend it. */
+  followMove(key: string): Promise<MutationResult["status"]> | undefined {
+    const entry = [...this.queue, ...this.inFlight.values()].find((p) => p.key === key && p.mutation.kind === "move");
+    if (!entry) {
+      const status = this.moveAnswers.get(key);
+      return status ? Promise.resolve(status) : undefined;
+    }
+    return new Promise((resolve) => {
+      const original = entry.onSettled;
+      entry.onSettled = (receipt, mutation) => {
+        resolve(receipt.status);
+        original?.(receipt, mutation);
+      };
+    });
   }
 
   /** The verbs on the queue, a running flush's batch included until each one's own turn. */

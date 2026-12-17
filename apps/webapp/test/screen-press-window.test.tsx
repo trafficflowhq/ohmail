@@ -50,16 +50,17 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-async function windowOver(read: EntityReader) {
+async function windowOver(read: EntityReader, followMove?: (key: string) => Promise<"confirmed" | "rolled_back"> | undefined) {
   const out: EngineMutation[] = [];
   const toasts: string[] = [];
   let latest: ReturnType<typeof useRoutingUndo> | null = null;
   function Probe(): null {
     latest = useRoutingUndo({
       read: () => read,
+      ...(followMove ? { followMove } : {}),
       send: async (m) => { out.push(m); return { status: "confirmed" as const }; },
       toast: (s) => { toasts.push(s); },
-      copy: { gone: "gone", expired: () => "expired", correction: () => "correction" },
+      copy: { notSaved: "unsaved", gone: "gone", expired: () => "expired", correction: () => "correction" },
       scope: OWNER, windowMs: 1_000, now: () => Date.now(),
     });
     return null;
@@ -101,6 +102,62 @@ describe("the press is held, and its answer is what commits", () => {
   });
 });
 
+it.each(["rolled_back", "thrown", "superseded"] as const)(
+  "keeps the sender rule when a receipt move is %s at the end of Undo",
+  async (status) => {
+    const w = await windowOver(await mirror([rule({ id: "receipts", destination: "ohmail/Receipts" })]));
+    const told: ScreenCommitOutcome[] = [];
+    let settle!: () => void;
+    const move = new Promise<{ status: Exclude<typeof status, "thrown"> }>((resolve, reject) => {
+      settle = () => status === "thrown" ? reject(new Error("move refused")) : resolve({ status });
+    });
+    w.get().holdScreen({
+      id: "press", seedId: "receipt", address: ADDR, dest: "screened", messageIds: ["receipt"],
+      note: { sender: ADDR, place: "Screened out", count: 1 }, makeRule: true, applyRetro: true,
+      resolution: "keep", shown: [], moves: [move], after: (outcome) => told.push(outcome),
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    expect(w.out).toEqual([]);
+    await act(async () => settle());
+    expect(w.out).toEqual([]);
+    expect(told).toMatchObject([{ moved: 0, mutations: [], worst: status === "thrown" ? "rolled_back" : status }]);
+    expect(w.get().places.size).toBe(0);
+    expect(window.localStorage.getItem(screenIntentsKey(routingIntentsKey(OWNER)))).toBeNull();
+  },
+);
+
+it.each(["confirmed", "rolled_back", "awaiting_organizer"] as const)(
+  "honours the final receipt when the selected move ends as %s",
+  async (status) => {
+    let answer!: () => void;
+    const pending = new Promise<"confirmed" | "rolled_back">((resolve) => {
+      answer = () => resolve(status === "rolled_back" ? status : "confirmed");
+    });
+    const follow = vi.fn(() => pending);
+    const w = await windowOver(await mirror([rule({ id: "receipts", destination: "ohmail/Receipts" })]), follow);
+    const told: ScreenCommitOutcome[] = [];
+    const first = status === "awaiting_organizer" ? status : "queued";
+    w.get().holdScreen({
+      id: "press", seedId: "receipt", address: ADDR, dest: "screened", messageIds: ["receipt"],
+      note: { sender: ADDR, place: "Screened out", count: 1 }, makeRule: true, applyRetro: true,
+      resolution: "keep", shown: [], moves: [Promise.resolve({ status: first })], after: (o) => told.push(o),
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    if (first === "queued") {
+      expect(w.out).toEqual([]);
+      expect(told).toEqual([]);
+      expect(follow).toHaveBeenCalledWith("press");
+      const journal = window.localStorage.getItem(screenIntentsKey(routingIntentsKey(OWNER)));
+      expect(JSON.parse(journal!)).toMatchObject([{ moveKey: "press" }]);
+      await act(async () => answer());
+    }
+    if (status === "rolled_back") expect(w.out).toEqual([]);
+    else expect(w.out).toMatchObject([{ kind: "rule_update", destination: "ohmail/Screened", applyRetro: true }]);
+    expect(told).toHaveLength(1);
+    expect(window.localStorage.getItem(screenIntentsKey(routingIntentsKey(OWNER)))).toBeNull();
+  },
+);
+
 describe("a press stranded by a closed tab replays with its resolution", () => {
   function strand(o: Partial<ScreenIntent> = {}): void {
     const row: ScreenIntent = {
@@ -110,6 +167,26 @@ describe("a press stranded by a closed tab replays with its resolution", () => {
     };
     window.localStorage.setItem(screenIntentsKey(routingIntentsKey(OWNER)), JSON.stringify([row]));
   }
+
+  it.each(["confirmed", "rolled_back", "unknown"] as const)("follows a restored move through %s", async (status) => {
+    strand({ movePending: true, moveKey: "original" });
+    let answer!: () => void;
+    const retry = new Promise<"confirmed" | "rolled_back">((resolve) => {
+      answer = () => resolve(status === "confirmed" ? status : "rolled_back");
+    });
+    const follow = vi.fn(() => status === "unknown" ? undefined : retry);
+    const w = await windowOver(await mirror([bare, term]), follow);
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    expect(follow).toHaveBeenCalledWith("original");
+    expect(w.out).toEqual([]);
+    if (status !== "unknown") {
+      expect(window.localStorage.getItem(screenIntentsKey(routingIntentsKey(OWNER)))).toBeTruthy();
+      await act(async () => answer());
+    }
+    expect(w.out).toEqual(status === "confirmed" ? [{ kind: "rule_delete", ruleId: "term" }] : []);
+    expect(w.toasts).toEqual(status === "confirmed" ? [] : ["unsaved"]);
+    expect(window.localStorage.getItem(screenIntentsKey(routingIntentsKey(OWNER)))).toBeNull();
+  });
 
   it("the rule the step showed is removed at the next launch", async () => {
     strand();
