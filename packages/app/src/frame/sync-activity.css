@@ -35,8 +35,18 @@
 .sync-heading {
   font-weight: var(--w-bold);
 }
+.sync-kind,
+.sync-pull > :not([aria-hidden]),
+.sync-more,
+.sync-feedback {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .sync-kind {
-  flex: none;
+  flex: 0 0 auto;
+  max-width: 65%;
 }
 .sync-counting {
   white-space: nowrap;
@@ -51,22 +61,23 @@
 
 .sync-feedback {
   color: var(--ink);
-  overflow-wrap: anywhere;
 }
 .sync-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: var(--s2);
   padding-inline-end: var(--s2);
 }
 .sync-pull {
+  min-width: 0;
   width: auto;
   gap: var(--s2);
   font-size: var(--t-meta);
 }
 .sync-more {
+  flex: none;
   display: flex;
   align-items: center;
   min-height: var(--h-m);

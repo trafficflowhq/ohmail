@@ -578,6 +578,8 @@ export interface MailboxRuntime {
    * `changesSince`, and clearing on completion would swallow it.
    */
   wokenAt: number | null;
+  /** The first visit already serves the request read before connecting. */
+  attachedRequest?: string | null;
   /**
    * `Date.now()` when this mailbox's last visit ENDED, or `null` before its first. A mailbox
    * with no unserved wake is due its poll again once `pollIntervalMs` has passed since then, and may take a
@@ -1666,13 +1668,18 @@ export async function startWorkerWithLock(
         const scanned = await syncKickPass({
           db: db as unknown as Tx,
           rosterDb: binding.roster,
+          forAccount: (accountId) => binding.forAccount(accountId).db as unknown as Tx,
           served: () => runtimes.keys(),
           // The SAME two halves the IDLE callback uses: name the mailbox that is owed a
           // visit, then ask for a cycle. `syncKickPass` already knows which mailbox it is
           // hastening — before this the kick discarded that and asked for an undifferentiated
           // rotation, so the mailbox whose Sent copy the user is watching for waited behind every
           // other mailbox on the shard exactly as an IDLE-woken one did.
-          kick: (mailboxId) => { scope.noteWake(mailboxId); kickCycle(); },
+          kick: (mailboxId, stamp) => {
+            if (runtimes.get(mailboxId)?.attachedRequest === stamp) return;
+            scope.noteWake(mailboxId);
+            kickCycle();
+          },
           // A stamped mailbox nobody here serves yet — a new one — asks for its roster pass now.
           requestRoster: scope.requestRoster, askedFor: syncKickAskedFor,
           selection: scope.selection, unservedCursor, freshSignal: by === "signal",

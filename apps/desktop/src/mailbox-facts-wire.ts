@@ -247,6 +247,7 @@ function mailboxFactsOf(m: MailboxWire): MailboxFacts & FirstReadProjection {
     status: m.status,
     errorCode: m.errorCode ?? null,
     errorDetail: m.errorDetail ?? null,
+    ...(typeof m.retryCount === "number" ? { retryCount: m.retryCount } : {}),
     ...(typeof m.failedAt === "string" || m.failedAt === null ? { failedAt: m.failedAt } : {}),
     ...(m.errorLocalServer === true ? { errorLocalServer: true } : {}),
     // Forwarded only in its whole shape: a partial one would state a count nobody measured.

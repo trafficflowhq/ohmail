@@ -116,11 +116,11 @@ function facts(lastSyncAt: string | null): MailboxFacts[] {
 }
 
 let posts: string[];
-let requestedMailboxes: { id: string; requestedAt: string }[];
+let requestedMailboxes: { id: string; requestedAt: string; retryCount?: number }[];
 /** The ring's word on fetching: `undefined` leaves the key off, as an older server does. */
 let ringFetching: { behind: boolean; since: string | null } | null | undefined;
 /** What the probe answers next (a queue; the LAST entry repeats). */
-let probeAnswers: Array<MailboxFacts[]>;
+let probeAnswers: Array<(MailboxFacts & { retryCount?: number })[]>;
 let probeAsks: number;
 /** Whether the /sync page carries the arrival. */
 let deliverArrival: boolean;
@@ -385,6 +385,28 @@ describe("the press, end to end", () => {
     await advance(3_000);
     expect(busy(railButton(container))).toBe("false");
     expectInline(container, "Checking continues");
+  });
+
+  it("waits for the manual retry instead of reporting the old connection failure", async () => {
+    requestedMailboxes[0]!.retryCount = 3;
+    probeAnswers = [
+      [{ ...facts(STAMP_BEFORE)[0]!, status: "error", errorCode: "connect", retryCount: 3 }],
+      facts(STAMP_AFTER),
+    ];
+    const { container } = await mount();
+    await press(container);
+    await advance(2_000);
+    expect(busy(railButton(container))).toBe("true");
+    await advance(2_000);
+    expectInline(container, "Up to date");
+  });
+
+  it("reports a fresh timeout on the requested mailbox", async () => {
+    probeAnswers = [[{ ...facts(STAMP_BEFORE)[0]!, status: "error", errorCode: "timeout", failedAt: STAMP_AFTER }]];
+    const { container } = await mount();
+    await press(container);
+    await advance(2_000);
+    expectInline(container, "Open Mailboxes");
   });
 
   it("accepts the INBOX check during a full walk, even on a paired desktop", async () => {

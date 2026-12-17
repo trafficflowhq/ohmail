@@ -104,7 +104,7 @@ export interface PullRing {
    * this call's, so a settle that compares per mailbox never waits on a bar an already-owed
    * visit could not have aimed at.
    */
-  mailboxes: Array<{ id: string; requestedAt: string }>;
+  mailboxes: Array<{ id: string; requestedAt: string; retryCount?: number }>;
   /**
    * The server's word on fetching at the ring. `null`: this server does not say. Absent: an older
    * server, or an answer this build cannot read. Neither is "not behind".

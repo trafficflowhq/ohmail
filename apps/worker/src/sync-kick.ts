@@ -24,6 +24,8 @@ export interface SyncKickDeps {
   db: Tx;
   /** The worker's account-free roster handle for finding newly stamped mailboxes. */
   rosterDb?: Pick<Tx, "select" | "execute">;
+  /** A worker can read the whole roster, but may only acknowledge a request as its account. */
+  forAccount?: (accountId: string) => Tx;
   /** The mailbox ids this process currently serves (the worker's live runtime keys). */
   served: () => Iterable<string>;
   /**
@@ -32,7 +34,7 @@ export interface SyncKickDeps {
    * only run once the kick has been issued, which is what makes a stamp that changes mid-kick
    * observable — and testable — rather than a race. Called at most once per stamped mailbox per pass.
    */
-  kick: (mailboxId: string) => void | Promise<void>;
+  kick: (mailboxId: string, stamp: string) => void | Promise<void>;
   /**
    * Ask for a roster pass, for a stamped mailbox this process does not serve — a mailbox created a
    * moment ago waits for the roster otherwise. Called once per OBSERVED stamp value per mailbox
@@ -104,6 +106,7 @@ export async function syncKickPass(deps: SyncKickDeps): Promise<SyncKickResult> 
   const rows = await deps.db
     .select({
       id: mailboxes.id,
+      accountId: mailboxes.accountId,
       requestedAtText: sql<string | null>`${mailboxes.syncRequestedAt}::text`,
       pressed: mailboxes.takeoverAuthorizedAt,
       released: mailboxes.releaseRequestedAt,
@@ -120,7 +123,7 @@ export async function syncKickPass(deps: SyncKickDeps): Promise<SyncKickResult> 
     // request for a cycle, so it is safe to issue before the clear even if the clear then misses.
     try {
       if (row.pressed !== null || row.released !== null) deps.leasePressed?.(row.id);
-      await deps.kick(row.id);
+      await deps.kick(row.id, row.requestedAtText);
       kicked.push(row.id);
       accepted.push(row);
     } catch (err) {
@@ -132,10 +135,11 @@ export async function syncKickPass(deps: SyncKickDeps): Promise<SyncKickResult> 
   for (const row of accepted) {
     // Compare-and-clear on the observed instant, at the SERVER's precision. A stamp that changed
     // since the read (a second send) does not match and is preserved for the next pass.
-    const done = await deps.db
+    const done = await (deps.forAccount?.(row.accountId) ?? deps.db)
       .update(mailboxes)
       .set({ syncRequestedAt: null })
       .where(and(
+        eq(mailboxes.accountId, row.accountId),
         eq(mailboxes.id, row.id),
         sql`${mailboxes.syncRequestedAt} = ${row.requestedAtText}::timestamptz`,
       ))

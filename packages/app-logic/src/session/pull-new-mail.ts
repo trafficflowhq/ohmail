@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { mailboxCheckedAt } from "@ohmail/client-engine";
 import { useDemoMode, useEngine } from "../engine/context.js";
-import { mailboxErrorNeedsAction, serverUnreachable } from "../mail-state/mail-state.js";
+import { mailboxErrorNeedsAction, serverUnreachable, type MailboxFacts } from "../mail-state/mail-state.js";
 import type { MailboxProbe } from "../mail-state/mail-state-binding.js";
 
 const SETTLE_POLL_MS = 2_000;
@@ -11,11 +11,22 @@ const SETTLE_POLL_MS = 2_000;
 const SETTLE_CAP_MS = 5_000;
 export const PULL_KEY = "p";
 
+interface PullCheck {
+  since: number;
+  retryCount?: number;
+  answer?: MailboxFacts;
+}
+
+export function pullChecked(row: MailboxFacts, since: number) {
+  return [row.inboxCheckedAt, mailboxCheckedAt(row)].some((at) => at && Date.parse(at) >= since);
+}
+
 export interface PullBinding {
   available: boolean;
   pulling: boolean;
   pull: () => void;
   checking?: number;
+  checks?: ReadonlyMap<string, PullCheck>;
   result?: { key: string; mailboxId?: string; waitingFor?: string };
   /** Newly mirrored messages, only after a successful check. */
   arrived?: number;
@@ -81,7 +92,7 @@ async function pullOnce(
   engine: Engine,
   probe: MailboxProbe | undefined,
   alive: { readonly current: boolean },
-  checking: (count: number) => void,
+  checking: (count: number, checks: ReadonlyMap<string, PullCheck>) => void,
 ): Promise<Result> {
   let expired = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -106,10 +117,14 @@ async function pullOnce(
     if (!active()) return;
     if (!rang) return { key: "pullFailed" };
     if (rang.fetching?.behind === true) return { key: "pullPaused" };
-    const requested = new Map(rang.mailboxes.map((m) => [m.id, Date.parse(m.requestedAt)]));
+    const requested = new Map<string, PullCheck>();
+    for (const { id, requestedAt, retryCount } of rang.mailboxes) {
+      const since = Date.parse(requestedAt);
+      requested.set(id, { since, retryCount });
+    }
     // A truncated or repeated row leaves at least one check unaccounted for.
     const incomplete = requested.size < rang.requested;
-    checking(incomplete ? rang.requested : requested.size);
+    checking(incomplete ? rang.requested : requested.size, new Map(requested));
     if (!probe) return;
     let failure: PullBinding["result"];
     while (active()) {
@@ -120,21 +135,30 @@ async function pullOnce(
       if (!active()) return;
       const remaining = new Set(requested.keys());
       for (const row of facts) {
+        const check = requested.get(row.id);
+        if (row.status === "disabled") continue;
+        // An existing outage stays visible until a successful scan. Only a new
+        // failure counts as the answer to this retry.
+        const retrying =
+          row.status === "error" &&
+          check?.retryCount !== undefined &&
+          "retryCount" in row &&
+          row.retryCount === check.retryCount &&
+          !mailboxErrorNeedsAction(row);
         const failed =
-          row.status !== "disabled" &&
+          !retrying &&
           (serverUnreachable(row) ||
-            (row.status === "error" && (!requested.has(row.id) || mailboxErrorNeedsAction(row))));
+            row.status === "error" ||
+            row.syncBlockedReason === "awaiting_credentials" ||
+            row.syncBlockedReason === "provider_unavailable");
         if (failed) failure ??= { key: "pullMailboxFailed", mailboxId: row.id };
-        // Paired desktops stamp local pulls separately. Only the hosted scan
-        // and the worker request share a clock. A missing row proves nothing.
-        const since = requested.get(row.id) ?? Infinity;
-        const checked = [row.inboxCheckedAt, mailboxCheckedAt(row)].some(
-          (at) => at && Date.parse(at) >= since,
-        );
-        if (failed || checked) {
+        // A paired desktop's local pull cannot settle a hosted request.
+        if (check && (failed || (!retrying && pullChecked(row, check.since)))) {
+          requested.set(row.id, { ...check, answer: row });
           remaining.delete(row.id);
         }
       }
+      checking(remaining.size, new Map(requested));
       const waitingFor =
         !incomplete && remaining.size === 1 ? facts.find((row) => remaining.has(row.id))?.id : undefined;
       pending = failure ?? { key: "pullPending", waitingFor };
@@ -174,16 +198,19 @@ async function pullOnce(
 export function usePullNewMail(probe: MailboxProbe | undefined): PullBinding {
   const engine = useEngine();
   const demo = useDemoMode();
+  const [checks, setChecks] = useState<PullBinding["checks"]>();
   const [checking, setChecking] = useState<number>();
   const [pulling, setPulling] = useState(false);
   const [result, setResult] = useState<Result>();
   const alive = useRef(true);
+  const forget = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const dismiss = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
       clearTimeout(dismiss.current);
+      clearTimeout(forget.current);
     };
   }, []);
   const inFlight = useRef(false);
@@ -192,14 +219,22 @@ export function usePullNewMail(probe: MailboxProbe | undefined): PullBinding {
     if (inFlight.current) return;
     inFlight.current = true;
     clearTimeout(dismiss.current);
+    clearTimeout(forget.current);
     setResult(undefined);
     setChecking(undefined);
+    setChecks(undefined);
     setPulling(true);
     void (async () => {
       try {
-        const next = await pullOnce(engine, probe, alive, setChecking);
+        const next = await pullOnce(engine, probe, alive, (count, progress) => {
+          setChecking(count);
+          setChecks(progress);
+        });
         if (!alive.current) return;
         setResult(next);
+        // The open card can see later checks on its own refresh without keeping
+        // the button busy or starting another polling loop.
+        forget.current = setTimeout(() => setChecks(undefined), 60_000);
         if (next) {
           // Expire from the answer, even if a busy tab delays the next render.
           dismiss.current = setTimeout(
@@ -219,6 +254,7 @@ export function usePullNewMail(probe: MailboxProbe | undefined): PullBinding {
     pulling,
     pull,
     checking,
+    checks,
     ...(result && "arrived" in result ? result : { result }),
   };
 }
