@@ -1,3 +1,4 @@
+import { cleanDisplayName } from "@trafficflow/core/mailbox-address";
 import { relayShareOfRowSql, relayShareSql, shareNotices } from "./relay-share.js";
 import { sharePairMatch, SCREENER_WEBINAR_REASON } from "@trafficflow/core/mail";
 import type { ScreenerTopic } from "@ohmail/wire";
@@ -3195,7 +3196,7 @@ function toItem(
     messageId: r.messageId,
     mailboxId: r.mailboxId,
     threadId: r.threadId,
-    sender: { name: r.fromName, address: r.fromAddress },
+    sender: { name: cleanDisplayName(r.fromName) || null, address: r.fromAddress },
     subject: r.subject,
     snippet: r.snippet,
     // The instant the row sorted by: an undated message says when it arrived, never its write time.

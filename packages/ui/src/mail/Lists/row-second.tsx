@@ -13,7 +13,6 @@ export function RowSecond({
   entry,
   tick,
   place,
-  senderLayout,
   ask,
   id,
 }: RowProps & { id?: string }) {
@@ -38,7 +37,7 @@ export function RowSecond({
     <span
       className="oh-row-second"
       id={id}
-      data-place={place && !senderLayout ? "" : undefined}
+      data-place={place ? "" : undefined}
       data-ask={ask ? "" : undefined}
     >
       {subject === "" ? null : <span className="oh-row-subject">{subject}</span>}
@@ -53,7 +52,7 @@ export function RowSecond({
           {snippet}
         </>
       )}
-      {place && !senderLayout ? <RowPlaceFace place={place} room /> : null}
+      {place ? <RowPlaceFace place={place} room /> : null}
     </span>
   );
 }

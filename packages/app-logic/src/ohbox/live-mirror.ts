@@ -65,7 +65,7 @@ export function useThreadFacts(): Pick<
     for (const [threadId, list] of at(derived, threadParticipantsIndex(presented)))
       out.set(
         threadId,
-        list.map((a) => ({ initials: initialsOf(a.name || a.address), hue: avatarHue(a.address) })),
+        list.map((a) => ({ initials: initialsOf(a.name, a.address), hue: avatarHue(a.address) })),
       );
     return out;
   }, [presented, derived]);

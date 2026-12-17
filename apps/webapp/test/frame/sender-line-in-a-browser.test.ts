@@ -127,9 +127,8 @@ for (const safari of [false, true]) {
   for (const width of [1280, 1440, 900, 390]) {
     it(`keeps the name and the address on one line in every list at ${width}, WebKit ${safari}`, async () => {
       for (const place of PLACES) {
-        // On the phone News and Receipts are cards with a reader head, not rows, and the Screener row keeps its own
-        // layout of 2.1.27: the address beside the choices, under the name.
-        if (width < 500 && (place === "reads" || place === "receipts" || place === "screener")) continue;
+        // On the phone News and Receipts use cards with a reader head.
+        if (width < 500 && (place === "reads" || place === "receipts")) continue;
         const p = await visit(safari, place, width);
         const rows = await senderLines(p);
         const lined = rows.filter((row) => row.apart !== null);

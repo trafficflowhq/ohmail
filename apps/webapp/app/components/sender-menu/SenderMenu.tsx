@@ -435,7 +435,7 @@ export function SenderMenu({
 
   const head = (
     <div className="sm-head">
-      <Avatar initials={initialsOf(label)} hue={avatarHue(sender.address)} size="s" />
+      <Avatar initials={initialsOf(label, sender.address)} hue={avatarHue(sender.address)} size="s" />
       <span className="sm-who">
         <b>{label}</b>
         {sender.name ? <small>{who}</small> : null}

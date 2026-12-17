@@ -1,3 +1,4 @@
+import { cleanDisplayName } from "@trafficflow/core/mailbox-address";
 import type { DraftForwardSource, EmailAddress } from "@ohmail/wire";
 import { FORWARD_MAX_RAW_BYTES } from "@trafficflow/core/attachment-limits";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, notExists, or, sql } from "drizzle-orm";
@@ -958,7 +959,7 @@ const OUTBOUND_NAME_MAX = 100;
  */
 export function outboundAddress(a: { name?: string | null; address: string }): OutboundAddress {
   // eslint-disable-next-line no-control-regex
-  const name = Array.from((a.name ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ").trim())
+  const name = Array.from(cleanDisplayName((a.name ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ")))
     .slice(0, OUTBOUND_NAME_MAX).join("").trim();
   return name === "" ? a.address : { name, address: a.address };
 }

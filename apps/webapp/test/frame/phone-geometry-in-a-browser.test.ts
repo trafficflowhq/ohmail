@@ -210,7 +210,7 @@ it.each([
   [466, 678, true],
   [1032, 1268, true],
   [842, 522, false],
-] as const)("gives the Screener destination its place beside the sender at %i px", async (width, height, safari) => {
+] as const)("keeps the Screener destination beside the subject below the sender at %i px", async (width, height, safari) => {
   const page = await open("screener", width, height, { safari });
   const row = page.getByRole("button", { name: /Lena Kaufmann/ }).locator("xpath=parent::*[@data-listing]").first();
   await row.waitFor();
@@ -229,11 +229,20 @@ it.each([
         for (const rect of words.getClientRects()) lines.add(Math.round(rect.top));
       }
     }
-    const preview = el.querySelector(".oh-row-second")!.getBoundingClientRect();
-    return { below: slot.top >= who.bottom - 1, beside: slot.left >= preview.right - 1,
-      inside: slot.bottom <= el.getBoundingClientRect().bottom, height: slot.height, lines: lines.size };
+    const subject = el.querySelector(".oh-row-subject")!.getBoundingClientRect();
+    const preview = el.querySelector(".oh-row-preview")?.getBoundingClientRect();
+    const sender = address!.getBoundingClientRect();
+    return {
+      sameLine: Math.abs(who.top + who.height / 2 - sender.top - sender.height / 2) <= 3,
+      below: slot.top >= Math.max(who.bottom, sender.bottom) - 1,
+      beside: slot.left >= Math.max(subject.right, preview?.right ?? 0) - 1,
+      aligned: slot.top <= subject.top && slot.bottom >= subject.bottom,
+      inside: slot.bottom <= el.getBoundingClientRect().bottom,
+      height: slot.height,
+      lines: lines.size,
+    };
   });
-  expect(geometry).toMatchObject({ below: true, beside: true, inside: true });
+  expect(geometry).toMatchObject({ sameLine: true, below: true, beside: true, aligned: true, inside: true });
   expect(geometry.height).toBeGreaterThanOrEqual(44);
   expect(await row.locator("..").getByRole("button", { name: /Ohbox/ }).count()).toBeGreaterThan(0);
   expect(geometry.lines).toBeLessThanOrEqual(1);

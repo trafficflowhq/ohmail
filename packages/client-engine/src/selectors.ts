@@ -1,3 +1,4 @@
+import { avatarLetter, cleanDisplayName } from "@trafficflow/core/mailbox-address";
 import type {
   EmailAddress,
   EngineDraft,
@@ -1907,13 +1908,13 @@ export function screenerWaitingNames(reader: EntityReader, messageId: string): b
 function storeRow(
   s: ScreenerWaitingSenderDTO, now: Date, locale: string, zone: string, ai: ScreenerSenderDTO["ai"],
 ): ScreenerSenderDTO {
-  const name = s.name || s.address;
+  const name = cleanDisplayName(s.name) || null;
   const time = messageDisplayTime({ date: s.receivedAt === "" ? null : s.receivedAt } as EngineMessage, now, zone, locale);
   return {
     ...(s.share ? { share: s.share } : {}),
-    id: s.messageId, segment: "waiting", from: { name: s.name, address: s.address },
+    id: s.messageId, segment: "waiting", from: { name, address: s.address },
     ...(s.mailboxId ? { mailboxId: s.mailboxId } : {}),
-    initial: (name.trim()[0] ?? "?").toUpperCase(), time, scope: "sender", ai,
+    initial: avatarLetter(name, s.address), time, scope: "sender", ai,
     held: [{
       id: s.messageId, subject: s.subject, time, body: s.snippet, snippet: s.snippet, bodyState: "snippet",
       // Its conversation, so the row joins that conversation's row like a mirrored one.
@@ -2147,18 +2148,18 @@ export function screenerSegments(
       const rep = segment === "waiting" ? (gateRep ?? newestFirst[0]) : newestFirst[0];
       if (!rep) continue;
       const gatePhysical = (rep.physicalFolder ?? rep.folder) === FOLDER_OF_VIEW.screener;
-      const name = rep.from.name || rep.from.address;
+      const name = cleanDisplayName(rep.from.name) || null;
       const screened = segment === "screened_out" ? messageStampWithBand(rep, now, zone, locale) : null;
       const dto: ScreenerSenderDTO = {
         id: rep.id,
         segment,
-        from: rep.from,
+        from: { name, address: rep.from.address },
         /* WHICH OF THE ACCOUNT'S MAILBOXES THE STRANGER WROTE TO — the representative's own, the
            same fact `ScreenerItem.mailboxId` puts on the wire. Off the message and never its
            To/Cc: a header answer is absent on a Bcc, names the list on list mail, and misses a
            plus or catch-all address (`shell/mailbox-label.ts`, which resolves it). */
         mailboxId: rep.mailboxId,
-        initial: (name.trim()[0] ?? "?").toUpperCase(),
+        initial: avatarLetter(name, rep.from.address),
         time: screened?.text ?? messageDisplayTime(rep, now, zone, locale),
         scope: "sender",
         // The advice on record, off the mirror's `screener_suggestion` rows — `/sync` carries

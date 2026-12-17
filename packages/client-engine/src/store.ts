@@ -1,3 +1,4 @@
+import { cleanPeople, cleanPerson } from "@trafficflow/core/mailbox-address";
 import { calendarSettlementExpiry, type CalendarSettlement } from "./calendar-receipts.js";
 import type { Cursor, EngineMessage } from "@ohmail/wire";
 import { applyToRecords, flattenResponse, maxSeqOf, recordKey, type MirrorRecord } from "./apply.js";
@@ -412,6 +413,18 @@ export abstract class BaseMirrorStore implements MirrorStore {
    */
   async load(): Promise<void> {
     await this.readPersisted();
+    // Older mirrors still carry quoted header names. Only the in-memory view changes.
+    for (const record of this.records.values()) {
+      if (record.type !== "message" || !record.entity) continue;
+      const message = record.entity as EngineMessage;
+      const from = message.from && cleanPerson(message.from);
+      const to = message.to && cleanPeople(message.to);
+      const cc = message.cc && cleanPeople(message.cc);
+      const sentBcc = message.sentBcc && cleanPeople(message.sentBcc);
+      if (from !== message.from || to !== message.to || cc !== message.cc || sentBcc !== message.sentBcc) {
+        record.entity = { ...message, from, to, cc, ...(sentBcc && { sentBcc }) };
+      }
+    }
     // HYDRATION REPLACED THE RECORDS WHOLESALE, so EVERY type moved — the wipe's own stamp rule.
     // `readPersisted` bumps `ver` without naming types, and every stamp-keyed derivation (the
     // shell's `useDerivedVersion`, the selectors' date-order cache) then reads a full mirror as

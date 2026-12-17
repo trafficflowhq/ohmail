@@ -1,3 +1,4 @@
+import { cleanDisplayName } from "../mailbox-address.js";
 import { createHash, randomUUID } from "node:crypto";
 import { Transform, type Readable, type Writable } from "node:stream";
 import {
@@ -41,7 +42,7 @@ export const INGEST_DISPLAY_NAME_MAX_CHARS = 100;
 /** A received display name, clamped. `null` stays `null` — absent is not the same as empty. */
 export function ingestDisplayName(v: string | null | undefined): string | null {
   if (v === null || v === undefined) return null;
-  return v.length > INGEST_DISPLAY_NAME_MAX_CHARS ? v.slice(0, INGEST_DISPLAY_NAME_MAX_CHARS) : v;
+  return cleanDisplayName(v).slice(0, INGEST_DISPLAY_NAME_MAX_CHARS);
 }
 // The connection class `SMTPTransport.verify()` drives internally. Imported directly for the one
 // thing `verify()` cannot do — see {@link verifySmtpLogin}.

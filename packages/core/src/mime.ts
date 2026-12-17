@@ -1,3 +1,4 @@
+import { cleanDisplayName } from "./mailbox-address.js";
 import type { EmailAddress } from "@ohmail/wire";
 import { createHash } from "node:crypto";
 import type { AddressObject, Attachment, ParsedMail } from "mailparser";
@@ -55,7 +56,7 @@ export function textFromHtml(ownText: string, storedHtml: string | null): string
 
 function toAddr(a: { name?: string; address?: string }): EmailAddress {
   return {
-    name: scrubNul(a.name?.trim() ?? "") || null,
+    name: cleanDisplayName(scrubNul(a.name ?? "")) || null,
     address: scrubNul((a.address ?? "").toLowerCase()),
   };
 }
