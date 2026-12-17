@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as viteBuild, defineConfig, type Plugin } from "vite";
@@ -822,6 +823,7 @@ export default defineConfig({
       // The quoted history's Restore closes the undo group through the history subpath; same proxy-dir rule.
       { find: "@tiptap/pm/history", replacement: r("./node_modules/@tiptap/pm/history") },
       { find: "dompurify", replacement: r("./node_modules/dompurify") },
+      { find: "entities/decode", replacement: createRequire(import.meta.url).resolve("entities/decode") },
       { find: "parse5", replacement: r("./node_modules/parse5") },
       /* Each host loads the emitted pdf.js library and worker on the first PDF. tsconfig still
          resolves the real library's types. */

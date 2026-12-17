@@ -3,6 +3,7 @@
  * prototype's display time verbatim (`m.time`); rows minted by
  * mutations fall back to a clock/weekday derived from the ISO date.
  */
+import { avatarLetter, cleanDisplayName } from "@trafficflow/core/mailbox-address";
 import type { EmailAddress, EngineMessage, TagEntity as TagDTO, WithheldMarker } from "@ohmail/wire";
 import {
   appointmentStamp,
@@ -458,7 +459,7 @@ export function dayValue(iso: string, zone = activeFormatZone()): string {
  * untouched, which is why THIS function is safe to decode inside and that field is not.
  */
 export function senderName(m: EngineMessage): string {
-  return m.from.name || displayAddress(m.from.address);
+  return cleanDisplayName(m.from.name) || displayAddress(m.from.address);
 }
 
 /**
@@ -468,7 +469,9 @@ export function senderName(m: EngineMessage): string {
  * sentence that ends in nothing.
  */
 export function forwardedToNames(m: Pick<EngineMessage, "to">): string | null {
-  const names = m.to.map((a) => a.name || displayAddress(a.address)).filter((n) => n.length > 0);
+  const names = m.to
+    .map((a) => cleanDisplayName(a.name) || displayAddress(a.address))
+    .filter((n) => n.length > 0);
   return names.length > 0 ? names.join(", ") : null;
 }
 
@@ -501,9 +504,7 @@ export function avatarHue(address: string): number {
 }
 
 /** The letter in the circle: the display name's first, else the address's. */
-export function initialsOf(nameOrAddress: string): string {
-  return (nameOrAddress.trim()[0] ?? "?").toUpperCase();
-}
+export const initialsOf = avatarLetter;
 
 /**
  * The address, ONLY when it says something the name did not.
@@ -521,7 +522,7 @@ export function rowAddress(m: EngineMessage): string | undefined {
 /** The circle for a message row, in one call. */
 export function avatarOf(m: EngineMessage): { avatarInitial: string; avatarHue: number } {
   return {
-    avatarInitial: initialsOf(senderName(m)),
+    avatarInitial: initialsOf(senderName(m), m.from.address),
     avatarHue: avatarHue(m.from.address),
   };
 }
@@ -559,7 +560,7 @@ export function sentRowRecipient(m: EngineMessage): SentRowRecipient | null {
   if (!isOwnSent(m)) return null;
   const to = m.to ?? [];
   const first = to[0];
-  const name = first ? first.name || displayAddress(first.address) : "";
+  const name = first ? cleanDisplayName(first.name) || displayAddress(first.address) : "";
   if (!name) return null;
   return { name, address: first!.address, extra: to.length - 1 };
 }
@@ -571,7 +572,7 @@ export function sentRowRecipient(m: EngineMessage): SentRowRecipient | null {
  * (the one rule, {@link avatarHue}), falling back to the name for a recipient stored without one.
  */
 export function sentAvatarOf(r: SentRowRecipient): { avatarInitial: string; avatarHue: number } {
-  return { avatarInitial: initialsOf(r.name), avatarHue: avatarHue(r.address || r.name) };
+  return { avatarInitial: initialsOf(r.name, r.address), avatarHue: avatarHue(r.address || r.name) };
 }
 
 export function firstName(m: EngineMessage): string {
@@ -708,7 +709,7 @@ export function recipientRows(m: EngineMessage, ownAddresses: readonly string[])
   const own = new Set(ownAddresses.map((a) => a.trim().toLowerCase()));
   const chip = (r: EmailAddress): RecipientRowChip => ({
     me: own.has(r.address.trim().toLowerCase()),
-    name: r.name || null,
+    name: cleanDisplayName(r.name) || null,
     address: r.address,
   });
   // The reader first in its field, everyone else in header order.

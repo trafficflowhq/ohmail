@@ -1,3 +1,5 @@
+import type { EmailAddress } from "@ohmail/wire";
+
 /** Address grouping for Settings and its erase scope. Preserve stored whitespace. */
 export function mailboxAddressKey(address: string): string {
   return address.toLowerCase();
@@ -38,4 +40,39 @@ export function needsActionExclusionOf(typed: string): string | null {
   if (at >= 0) return at === 0 || v.indexOf("@", at + 1) >= 0 ? null : senderAddressOf(v);
   const host = needsActionHost(v.replace(/^www\./, ""));
   return host === "" ? null : host;
+}
+
+/** Remove one matching wrapper, leaving apostrophes inside a name alone. */
+export function cleanDisplayName(raw: string | null | undefined): string {
+  const name = raw?.trim() ?? "";
+  const first = name[0];
+  const last = name.at(-1);
+  if (name.length >= 2 && (
+    ((first === "'" || first === '"') && first === last) ||
+    (first === "‘" && last === "’") || (first === "“" && last === "”")
+  )) return name.slice(1, -1).trim();
+  return name;
+}
+
+export function avatarLetter(name: string | null | undefined, address = ""): string {
+  const letter = /[\p{L}\p{N}]/u;
+  return (name?.match(letter)?.[0] ?? address.match(letter)?.[0] ?? "").toUpperCase();
+}
+
+/** Reuse the stored objects unless a name actually needs cleaning. */
+export function cleanPerson(person: EmailAddress): EmailAddress {
+  const name = cleanDisplayName(person.name) || null;
+  return name === person.name ? person : { ...person, name };
+}
+
+export function cleanPeople(people: EmailAddress[]): EmailAddress[] {
+  let result = people;
+  for (let i = 0; i < people.length; i++) {
+    const person = people[i]!;
+    const clean = cleanPerson(person);
+    if (person === clean) continue;
+    if (result === people) result = people.slice();
+    result[i] = clean;
+  }
+  return result;
 }

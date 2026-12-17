@@ -126,8 +126,9 @@ export function SenderRow({
       {...pick}
       who={who}
       address={name && !sender.conversation ? sender.from.address : undefined}
-      keepAddressDomain={plan.device !== "phone" || sender.segment !== "screened_out"}
-      senderLayout={plan.pointer === "coarse"}
+      keepAddressDomain={
+        Boolean(place || !name) && (plan.device !== "phone" || sender.segment !== "screened_out")
+      }
       people={peopleOf(sender, who)}
       subject={subject}
       preview={newest?.snippet}

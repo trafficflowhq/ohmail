@@ -1,7 +1,7 @@
 import type { MouseEvent } from "react";
 import { reserveActions } from "./row-room.js";
 import { rowButtonKey } from "./row-clicks.js";
-import type { IconName } from "../../icons/Icon.js";
+import { Icon, type IconName } from "../../icons/Icon.js";
 import { cssRect } from "../../base/ui-zoom.js";
 import { Tag } from "../../base/index.js";
 import "./row-place.css";
@@ -14,8 +14,6 @@ import "./row-place.css";
 export interface RowPlace {
   /** The place as its word ("News"); where nobody has a suggestion, what a press does ("Choose"). */
   word: string;
-  /** A phone status with no result leaves the domain and subject their full width. */
-  byName?: boolean;
   /** Shared with the swipe tray. The suggested choice already has its own button. */
   choices?: readonly {
     word: string;
@@ -46,7 +44,7 @@ function fitChoices(options: HTMLSpanElement | null) {
     const gap = parseFloat(style.columnGap);
     const width = (el: Element) => cssRect(el).width;
     // Keep the start of the subject readable beside a suggestion. A standalone status stays below.
-    const text = parseFloat(style.fontSize) * (split ? 5 : 2.5);
+    const text = parseFloat(style.fontSize) * (split ? 15 : 2.5);
     let room = width(line) - text - gap;
     for (const part of fixed) room -= width(part);
     const sizes = pills.map(width);
@@ -80,6 +78,15 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
       </span>
     );
   }
+  const icon = place.choices?.find((choice) => choice.suggested)?.icon;
+  const suggestion = icon ? (
+    <>
+      <Icon name={icon} size={18} />
+      <span>{word}</span>
+    </>
+  ) : (
+    word
+  );
   if (room) {
     return (
       <span
@@ -89,7 +96,7 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
         aria-hidden="true"
       >
         <span className="oh-row-place-word" data-kind={accept ? "fill" : "none"}>
-          {word}
+          {accept ? suggestion : word}
           {accept ? null : <i className="oh-row-place-arrow" />}
         </span>
         {accept && choose ? (
@@ -118,7 +125,7 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
           onClick={(event) => (quiet(event), accept.onPress?.())}
           onKeyDown={rowButtonKey}
         >
-          {word}
+          {suggestion}
         </button>
       ) : (
         <button
@@ -152,6 +159,7 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
       ) : null}
       {place.choices ? (
         <span key={accept?.shortcut ?? word} ref={fitChoices} className="oh-row-place-options">
+          {/* Start folded so unmeasured alternatives cannot push the suggestion past the row. */}
           {place.choices
             .filter((choice) => !choice.suggested)
             .map((choice) => (
@@ -159,6 +167,7 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
                 key={choice.shortcut}
                 type="button"
                 className="oh-control oh-row-place-option"
+                data-overflow={accept ? "" : undefined}
                 aria-label={choice.label}
                 aria-keyshortcuts={choice.shortcut}
                 onClick={(event) => (quiet(event), choice.onPress())}

@@ -19,7 +19,10 @@ export interface DiscardRefusal {
 export type DiscardResult =
   PressVerdict | { kind: "blocked"; why: DiscardRefusalWhy } | { kind: "changed" } | { kind: "settled" };
 
-export type DraftDiscardTarget = Pick<EngineDraft, "id" | "contentRevision" | "updatedAt" | "pendingCreate">;
+export type DraftDiscardTarget = Pick<
+  EngineDraft,
+  "id" | "contentRevision" | "updatedAt" | "pendingCreate"
+> & { readonly saveTicket?: string };
 
 export function draftChanged(shown: DraftDiscardTarget, current: EngineDraft): boolean {
   return shown.contentRevision !== current.contentRevision || shown.updatedAt !== current.updatedAt;
@@ -31,6 +34,9 @@ export function draftWasSent(row: EngineDraft | undefined): boolean {
 export type WithdrawResult = "none" | "withdrawn" | "placeholder-withdrawn" | "already_sent" | "unknown";
 
 export interface DraftsDoor {
+  listKey?(id: string): string;
+  createdDraftId?(create: string): string | undefined;
+  discardInReview?(row: EngineDraft): boolean;
   /** Opens a row: a reply as that reply where its letter is on this device, else in the composer. */
   open(d: EngineDraft): void;
   /** The hold's answer for a Discard: a running send or a store this browser cannot read refuses. */
@@ -38,6 +44,8 @@ export interface DraftsDoor {
   /** Takes back a send waiting on the row. `none`: nothing waited. */
   withdrawWaiting(draftId: string): Promise<WithdrawResult>;
   /** The delete, with every editor holding the row emptied and its send record released on a confirmed answer. */
+  saving?(row: EngineDraft): string | undefined;
+  saved?(id: string, ticket: string): EngineDraft | undefined;
   discard(draftId: string, shown?: DraftDiscardTarget): Promise<DiscardResult>;
   cancelSchedule(id: string): void;
   editScheduled(d: EngineDraft): void;

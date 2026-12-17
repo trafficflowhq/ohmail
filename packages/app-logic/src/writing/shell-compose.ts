@@ -243,6 +243,7 @@ import {
 import { useStableCallback } from "../press/stable-callback.js";
 import type { ShellDispatch } from "../press/shell-dispatch.js";
 import { UNDO_MS } from "../press/index.js";
+import { DraftUpdates } from "./draft-updates.js";
 import {
   draftChanged,
   draftWasSent,
@@ -315,6 +316,33 @@ export async function openDraftDecision(
 
 /** No queued edit kept as a new draft, as one stable value. */
 const NO_KEPT: readonly KeptAsNewDraft[] = [];
+function discardTarget(
+  engine: OhmailEngine,
+  updates: DraftUpdates,
+  draftId: string,
+  row: EngineDraft | undefined,
+  shown: DraftDiscardTarget | undefined,
+) {
+  // A first save can land during Undo. Its original revision belongs to the press, even if
+  // a later save now owns the server row.
+  const stored = engine.confirmedDraft?.(draftId);
+  const confirmedRow = stored && updates.latestRow(stored);
+  const revision =
+    shown?.pendingCreate === undefined
+      ? (shown?.contentRevision ?? (shown ? undefined : confirmedRow?.contentRevision))
+      : landedOf(engine, shown.pendingCreate)?.revision;
+  if (shown?.pendingCreate !== undefined && (!revision || row?.contentRevision !== revision)) {
+    return null;
+  }
+  // Resolving a held send changes the row's timestamp even when its content revision stays the same.
+  const updatedAt = shown?.pendingCreate === undefined ? shown?.updatedAt : row?.updatedAt;
+  const version = {
+    ...(revision ? { ifContentRevision: revision } : {}),
+    ...(updatedAt ? { ifUpdatedAt: updatedAt } : {}),
+  };
+  return { version, revision, confirmedRow };
+}
+
 /**
  * The engine's own subscribe, one function per engine, so the kept-as-new list's store keeps its
  * subscription across renders without a memoized closure in this frame (the render-scope census).
@@ -556,6 +584,7 @@ export function useShellCompose({
   scope,
 }: ShellComposeInput) {
   prepareDraftRecovery(scope);
+  const updates = useMemo(() => new DraftUpdates(engine, scope), [engine, scope]);
   // Draft replies can outlive this frame. A replaced engine gets a new owner even in the same account.
   const draftFrame = useRef<{
     readonly engine: OhmailEngine;
@@ -1141,11 +1170,14 @@ export function useShellCompose({
     const follow = async (): Promise<void> => {
       const id = readComposeRow(scope);
       if (id === null) return;
-      const row = engine.confirmedDraft?.(id);
+      const confirmed = engine.confirmedDraft?.(id);
+      const row = confirmed && updates.latestRow(confirmed);
       if (row?.status !== "draft" || !row.contentRevision) return;
       const holds = readComposeRowHolds(scope);
       if (holds?.row !== id) return;
-      if (holds.rev === row.contentRevision) return;
+      if (holds.rev === row.contentRevision || updates.get(id)) return;
+      const sequence = engine.store?.record?.("draft", id)?.seq;
+      if (holds.seq && sequence && sequence < holds.seq) return;
       const fields = composeRef.current;
       const startedSignature = signatureOf(fields);
       const baseline = composeBaseline.current;
@@ -1160,10 +1192,24 @@ export function useShellCompose({
         typeof row.body === "string"
           ? { body: row.body, html: row.html ?? null }
           : await engine.readDraftBody(id);
-      if (!live) return;
+      if (
+        !live ||
+        readComposeRow(scope) !== id ||
+        updates.get(id) ||
+        engine.confirmedDraft?.(id)?.contentRevision !== confirmed?.contentRevision
+      )
+        return;
+      if (
+        body &&
+        typeof body !== "string" &&
+        "contentRevision" in body &&
+        body.contentRevision &&
+        body.contentRevision !== row.contentRevision
+      )
+        return;
       // This tab's own save answered while the body was read: the row holds these words already.
       const now = readComposeRowHolds(scope);
-      if (now?.row !== id || now.rev === row.contentRevision) return;
+      if (now?.row !== id || now.rev !== holds.rev || now.rev === row.contentRevision) return;
       if (body === null) {
         markComposeRowHolds({ ...holds, row: id, rev: row.contentRevision }, scope);
         return;
@@ -1211,10 +1257,14 @@ export function useShellCompose({
       setCompose(next);
     };
     void follow();
-    return engine.subscribe(() => {
+    const unsubscribe = engine.subscribe(() => {
       void follow();
     });
-  }, [composerReady, composeResumed, engine, route.view, scope, t, toast]);
+    return () => {
+      live = false;
+      unsubscribe();
+    };
+  }, [composerReady, composeResumed, engine, route.view, scope, t, toast, updates]);
   /**
    * THE INLINE REPLY.
    *
@@ -3785,9 +3835,27 @@ export function useShellCompose({
    * words after any save already on the wire. Every edit also reaches the local reload buffer.
    */
   const autosave = useComposeAutosave({
+    updates,
     engine,
     scope,
     onRestoredSent: mailSend.reportRestoredSent,
+    onDiscardRefused: (id, result) => {
+      const current = engine.confirmedDraft?.(id);
+      if (current && updates.refusedTwice(current)) toast(t("drafts.discardReview"));
+      else if (result.error?.code === "draft_changed") toast(t("drafts.discardChanged"));
+      else {
+        const reason = result.error?.message.trim();
+        toast(reason ? t("drafts.discardRefused", { reason }) : t("drafts.discardRefusedUnnamed"));
+      }
+    },
+    onSwitchRefused: ({ localId }) => {
+      // A refused background update stays reachable alongside the account version.
+      const copy = closedLetters(scope).find((letter) => letter.id === localId);
+      if (!copy) return;
+      attempted.current.add(localId);
+      setLocalLetters((previous) => [copy, ...previous.filter((letter) => letter.id !== localId)]);
+      toast(t("compose.draftNotSaved"));
+    },
     fields: compose,
     mailboxId: composeMailbox,
     /* A reopened draft whose mailbox cannot send resolves to a substitute; autosave leaves the
@@ -3835,6 +3903,9 @@ export function useShellCompose({
   });
   // Write already shows the editor as a selected row until its first save is adopted.
   const pendingCreate = onComposeView && autosave.draftId === null ? autosave.firstSave()?.key : undefined;
+  const activeDraft = onComposeView ? autosave.draftId : null;
+  const updatesVersion = useSyncExternalStore(updates.subscribe, updates.snapshot, updates.snapshot);
+  useEffect(() => updates.reconcile(), [updates, drafts]);
   const listedDrafts = useMemo(
     () => [
       ...recoveredRows.filter(
@@ -3842,9 +3913,26 @@ export function useShellCompose({
           allowLetter(localLetters[index]!, "list") &&
           !drafts.some((d) => d.pendingCreate === localLetters[index]!.mutation),
       ),
-      ...(pendingCreate ? drafts.filter((draft) => draft.pendingCreate !== pendingCreate) : drafts),
+      ...drafts
+        .filter(
+          (draft) =>
+            (!pendingCreate || draft.pendingCreate !== pendingCreate) &&
+            !updates.hidden(draft, updatesVersion),
+        )
+        .map((draft) => updates.visible(draft, draft.id === activeDraft ? compose : undefined))
+        .sort((a, b) => updates.editTime(b) - updates.editTime(a)),
     ],
-    [drafts, recoveredRows, localLetters, allowLetter, pendingCreate],
+    [
+      drafts,
+      recoveredRows,
+      localLetters,
+      allowLetter,
+      pendingCreate,
+      activeDraft,
+      compose,
+      updates,
+      updatesVersion,
+    ],
   );
 
   rebaselineCompose.current = autosave.adopt;
@@ -4225,8 +4313,14 @@ export function useShellCompose({
         });
         return;
       }
+      d = updates.visible(engine.read().get<EngineDraft>("draft", d.id) ?? d);
       void openDraftDecision(d, {
-        readDraftBody: (id) => engine.readDraftBody(id),
+        readDraftBody: async (id) => {
+          const content = await engine.readDraftBody(id);
+          if (content && typeof content !== "string" && content.contentRevision === d.contentRevision)
+            updates.remember(d, { ...d, replyAlternate: undefined, ...content });
+          return content;
+        },
         openWithBody: (row, body) => {
           if (!current()) return;
           bindLandedUndoCopies(engine, scope);
@@ -4408,7 +4502,8 @@ export function useShellCompose({
               files.filter((file) => forwardSourceOf(file) === undefined),
             );
       const forwardSources = d.forwardSources ?? (live ?? editorMeta).forwardSources;
-      const seeded: ComposeFields = {
+      const local = !parked && handle.kind === "row" ? updates.get(handle.id) : undefined;
+      const seeded: ComposeFields = local?.fields ?? {
         ...(forwardSources !== undefined
           ? withForwardFiles(forwardSources, files)
           : files.length > 0
@@ -4563,8 +4658,10 @@ export function useShellCompose({
               clearReplyLane(fwdLane, scope);
           }
         }
-        composeSeeded.current = true;
-        go("compose");
+        if (!composeVisible()) {
+          composeSeeded.current = true;
+          go("compose");
+        } else setComposeResumed(false);
       };
       const openKept = (): void => {
         const outgoing = composeRef.current;
@@ -4579,9 +4676,15 @@ export function useShellCompose({
         // Only a moved editor hands its edits back through Drafts. Other tabs leave theirs for Restore in Write.
         else recoverClosedComposeRow(scope, d.id, current, openSeeded, "detached");
       };
+      // Compare with this row's own saved version, even when both drafts have identical words.
+      const switching = !waiting && !parked && heldRow !== null && heldRow !== d.id && handle.kind === "row";
+      if (switching && autosave.switchAway(composeRef.current)) {
+        openKept();
+        return;
+      }
       /* WORDS ON SCREEN NO SAVE HOLDS (a refused save): the composer's own save goes first. Still unheld,
          the row they are bound to opens with them on screen, and another row is not opened over them. */
-      if (!waiting && !parked && reopenWouldOverwrite(composeRef.current, seeded)) {
+      if (switching || (!waiting && !parked && reopenWouldOverwrite(composeRef.current, seeded))) {
         void autosave.flush().then(() => {
           if (draftFrame.current !== openedBy || stillCurrent?.() === false) return;
           if (autosave.holdsOnScreen()) openKept();
@@ -4856,6 +4959,11 @@ export function useShellCompose({
     (id: string, result: MutationResult, frame: typeof draftFrame.current) => {
       if (draftFrame.current !== frame) return;
       const code = result.error?.code;
+      const current = engine.confirmedDraft?.(id);
+      if (current && updates.refusedTwice(current)) {
+        toast(t("drafts.discardReview"));
+        return;
+      }
       if (code === "draft_changed" || code === "not_found") {
         void discardConflict(id, code).then((outcome) => {
           if (draftFrame.current === frame)
@@ -4869,19 +4977,25 @@ export function useShellCompose({
     },
   );
 
+  const discardLocalLetter = useStableCallback((listed: string): DiscardResult => {
+    const letter = localLetters.find((item) => item.id === listed);
+    if (!letter || !allowLetter(letter, "discard") || !letter.remove()) return { kind: "changed" };
+    refreshLetters();
+    return { kind: "applied" };
+  });
+
   /** The same final check and delete for an editor's immediate Discard and a list's expiring Undo. */
   const discardDraftRow = useStableCallback(
     async (listed: string, original?: DraftDiscardTarget, guardRevision = false): Promise<DiscardResult> => {
-      if (listed.startsWith("local-compose:")) {
-        const letter = localLetters.find((item) => item.id === listed);
-        if (!letter || !allowLetter(letter, "discard") || !letter.remove()) return { kind: "changed" };
-        refreshLetters();
-        return { kind: "applied" };
-      }
+      if (listed.startsWith("local-compose:")) return discardLocalLetter(listed);
       if (guardRevision && !original) return { kind: "refused", refusal: undefined };
       const discardingBy = draftFrame.current;
-      const current = engine.read().get<EngineDraft>("draft", listed);
-      const shown = guardRevision ? original : undefined;
+      const saving = updates.get(listed);
+      if (saving) await saving.done;
+      if (draftFrame.current !== discardingBy) return { kind: "silent" };
+      const mirror = engine.read().get<EngineDraft>("draft", listed);
+      const current = mirror && updates.latestRow(mirror);
+      const shown = guardRevision ? (updates.afterSave(listed, original?.saveTicket) ?? original) : undefined;
       if (shown && draftWasSent(current)) return { kind: "settled" };
       if (shown && current && draftChanged(shown, current)) return { kind: "changed" };
       const listedRow = current ?? original;
@@ -4910,22 +5024,9 @@ export function useShellCompose({
       }
       if (shown && draftFrame.current !== discardingBy) return { kind: "silent" };
       const row = engine.read().get<EngineDraft>("draft", draftId);
-      // A first save can land during Undo. Its original revision belongs to the press, even if
-      // a later save now owns the server row.
-      const confirmedRow = engine.confirmedDraft?.(draftId);
-      const revision =
-        shown?.pendingCreate === undefined
-          ? (shown?.contentRevision ?? (shown ? undefined : confirmedRow?.contentRevision))
-          : landedOf(engine, shown.pendingCreate)?.revision;
-      if (shown?.pendingCreate !== undefined && (!revision || row?.contentRevision !== revision)) {
-        return { kind: "changed" };
-      }
-      // Resolving a held send changes the row's timestamp even when its content revision stays the same.
-      const updatedAt = shown?.pendingCreate === undefined ? shown?.updatedAt : row?.updatedAt;
-      const version = {
-        ...(revision ? { ifContentRevision: revision } : {}),
-        ...(updatedAt ? { ifUpdatedAt: updatedAt } : {}),
-      };
+      const target = discardTarget(engine, updates, draftId, row, shown);
+      if (!target) return { kind: "changed" };
+      const { version, revision, confirmedRow } = target;
       // A send may have started while a create was finishing. Check the actual row at deletion.
       const decision = decideDraftDiscard(draftId);
       if (decision.kind === "refuse") return { kind: "blocked", why: decision.why };
@@ -4958,23 +5059,36 @@ export function useShellCompose({
           writeReplyMeta(`draft:${draftId}`, {}, scope);
           discardingBy?.undoFiles.delete(draftId);
         };
-        const res = await engine.mutate(
-          { kind: "draft_discard", draftId, ...version },
-          {
-            onSettled: (result) => {
-              if (!queued) return;
-              ownDraftDiscard(draftId, false);
-              if (result.status === "confirmed") confirmed();
-              if (!shown) return;
-              if (result.error?.code === "send_recorded") releaseRefusedCompose();
-              reportQueuedDiscard(draftId, result, discardingBy);
-            },
+        const res = await updates.discard(
+          draftId,
+          version,
+          async (version, onSettled) => {
+            const res = await engine.mutate({ kind: "draft_discard", draftId, ...version }, { onSettled });
+            // Only this client's retry holds the press open for a later callback.
+            queued = res.status !== "awaiting_organizer" && pressVerdict(res).kind === "queued";
+            return res;
           },
+          () =>
+            draftFrame.current === discardingBy &&
+            decideDraftDiscard(draftId).kind === "go" &&
+            !waitingForDiscard(draftId).length,
+          (result) => {
+            ownDraftDiscard(draftId, false);
+            if (result.status === "confirmed") confirmed();
+            if (!shown) return;
+            if (result.error?.code === "send_recorded") releaseRefusedCompose();
+            reportQueuedDiscard(draftId, result, discardingBy);
+          },
+          original?.saveTicket,
         );
-        queued = res.status === "queued";
         if (res.status === "rolled_back" && res.error?.code === "send_recorded") {
           releaseRefusedCompose();
           return { kind: "blocked", why: "still-sending" };
+        }
+        const refused = engine.confirmedDraft?.(draftId);
+        if (res.error?.code === "draft_changed" && refused && updates.refusedTwice(refused)) {
+          toast(t("drafts.discardReview"));
+          return { kind: "silent" };
         }
         if (res.error?.code === "draft_changed" || (shown && res.error?.code === "not_found")) {
           const kind = await discardConflict(draftId, res.error.code);
@@ -5122,6 +5236,7 @@ export function useShellCompose({
       });
     }
     if (openedLocal.current === composeRef.current) openedLocal.current = next;
+    composeRef.current = next;
     setCompose(next);
     writeComposeDraft(next, scope);
     if (
@@ -5892,6 +6007,10 @@ export function useShellCompose({
     removeReplySig,
     discardDraft,
     decideDraftDiscard,
+    createdDraftId: (create: string) => engine.createdDraftOf?.(create)?.id,
+    discardInReview: (row: EngineDraft) => updates.inReview(row),
+    savingDraft: (row: EngineDraft) => updates.painted.get(row),
+    savedDraft: (id: string, ticket: string) => updates.afterSave(id, ticket),
     withdrawDraftWaiting,
     discardDraftRow,
     discardReply,

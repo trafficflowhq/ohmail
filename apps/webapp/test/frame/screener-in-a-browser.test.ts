@@ -1,4 +1,4 @@
-import { chromium, webkit, type Browser, type Page } from "@playwright/test";
+import { chromium, webkit, type Browser, type Locator, type Page } from "@playwright/test";
 import { build } from "esbuild";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
@@ -39,7 +39,7 @@ afterAll(async () => {
 });
 
 async function visit(safari: boolean, at: string, width = 1280, options = "") {
-  const touch = width < 500;
+  const touch = width < 500 || options.includes("fold");
   if (safari) webkitBrowser ??= await webkit.launch();
   page = await (safari ? webkitBrowser : chromiumBrowser).newPage({
     viewport: { width, height: 850 }, colorScheme: safari ? "dark" : "light", hasTouch: touch, isMobile: touch, reducedMotion: "reduce",
@@ -58,34 +58,24 @@ async function visit(safari: boolean, at: string, width = 1280, options = "") {
     });
   });
   await page.goto(`${origin}/demo#/ohbox`);
+  const device = width < 500 ? "phone" : width <= 1024 ? "fold" : "desktop";
+  const ready = page.locator(`html[data-device="${device}"][data-touch="${touch ? 1 : 0}"]`);
+  await ready.waitFor();
   const standard = page.locator(".fr-list .oh-row[data-listing]").first();
   await standard.waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  const standardHeight = await standard.evaluate(el => (el as HTMLElement).offsetHeight);
+  const metrics = (row: Locator) => row.evaluate(el => ({
+    height: (el as HTMLElement).offsetHeight,
+    sender: getComputedStyle(el.querySelector(".oh-row-who")!).fontSize,
+    subject: getComputedStyle(el.querySelector(".oh-row-subject")!).fontSize,
+  }));
+  const standardRow = await metrics(standard);
   await page.goto(`${origin}/demo?list=screener&${options}#/${at}`);
-  await page.locator(".fr-frame").waitFor();
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await ready.waitFor();
   await page.locator(".sc-scroll .oh-row[data-listing]").first().waitFor();
-  // The two sender lines take one standard phone row. The subject and two gaps follow.
-  const height = touch ? standardHeight + 26 : standardHeight;
-  if (touch) {
-    const layout = await rows(page).first().evaluate((row) => {
-      const box = (selector: string) => row.querySelector(selector)!.getBoundingClientRect();
-      const name = box(".oh-row-sender-line");
-      const address = box(".oh-row-sender-address");
-      const subject = box(".oh-row-subject");
-      return {
-        name: name.height,
-        address: address.height,
-        contacts: name.height + address.height,
-        separate: name.bottom <= address.top && address.bottom <= subject.top,
-        inside: name.top >= row.getBoundingClientRect().top && subject.bottom <= row.getBoundingClientRect().bottom,
-      };
-    });
-    expect(layout).toEqual({ name: 44, address: 44, contacts: standardHeight, separate: true, inside: true });
-  }
-  expect(await rows(page).first().evaluate(el => (el as HTMLElement).offsetHeight)).toBe(height);
-  return { p:page, height };
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  expect(await metrics(rows(page).first())).toEqual(standardRow);
+  return { p: page, height: standardRow.height };
 }
 const choices = ["o", "r", "c", "n", "x"];
 const destinations = ["ohbox", "reads", "receipts", "screened", "spam"];
@@ -106,12 +96,19 @@ const undo = (p: Page) => p.getByRole("button", { name: "Undo", exact: true }).f
 const ids = (p: Page) => rows(p).evaluateAll(els => els.map(el => el.getAttribute("data-id")));
 
 const split = (p: Page) => slot(p).locator(".oh-row-beside .oh-row-place");
+async function listWidth(p: Page, width: number) {
+  await p.locator(".fr-main").evaluate((el, size) => {
+    el.style.gridTemplateColumns = size + "px minmax(0, 1fr)";
+  }, width);
+}
 const alternatives = (p: Page) => split(p).locator(".oh-row-place-options button");
 
 for (const safari of [false, true]) {
   for (const language of ["en", "de"]) {
     it(`keeps one line of spaced choices clear of the sender in ${language}, WebKit ${safari}`, async () => {
       const { p, height } = await visit(safari, "screener", 1280, language);
+      // Exercise multiple whole alternatives at every viewport with room for the subject too.
+      await listWidth(p, 540);
       const waiting = rows(p).nth(1).locator("..");
       for (const width of [900, 1024, 1280, 1440, 1600]) {
         await p.setViewportSize({ width, height: 850 });
@@ -180,6 +177,7 @@ for (const safari of [false, true]) {
   for (const section of ["waiting", "screened", "spam"]) {
     it(`names the result and files each alternative by click and key in ${section}, WebKit ${safari}`, async () => {
       const { p, height } = await visit(safari, section === "waiting" ? "screener" : "screener/" + section);
+      await listWidth(p, 540);
       const [original, next] = await ids(p);
       const available = choices.filter((_, i) => destinations[i] !== section);
       const name = section === "waiting" ? "Ohbox" : section === "spam" ? "Spam" : "Screened out";
@@ -216,7 +214,7 @@ for (const safari of [false, true]) {
             const button = split(p).locator(`[aria-keyshortcuts="${key}"]`);
             // Widen the list for direct presses that usually live in the menu.
             if (!(await button.isVisible())) {
-              await p.locator(".fr-main").evaluate((el) => el.style.setProperty("--split-user", "600px minmax(0, 1fr)"));
+              await listWidth(p, 760);
               await button.waitFor();
             }
             expect(await button.textContent()).toBe(words[choices.indexOf(key)]);
@@ -379,3 +377,96 @@ it("picks just the endpoint when no sender is open", async () => {
   await circle(p, 2).click({ modifiers: ["Shift"] });
   expect(await pickedRows(p)).toEqual([2]);
 });
+
+for (const language of ["en", "de"]) {
+  it.each([900, 950, 1024, 1280, 1440, 390])(
+    `keeps the waiting sender together and files a readable subject in one click in ${language} at %i`,
+    async (width) => {
+      const touch = width === 390 || width === 900;
+      const { p, height } = await visit(false, "screener", width, language + "&longSubject" + (width === 900 ? "&fold" : ""));
+      const [original] = await ids(p);
+      const accept = split(p).locator(".oh-row-place-word");
+      const check = async () => {
+        const layout = await rows(p).first().evaluate((el) => {
+          const rect = (selector: string) => el.querySelector(selector)!.getBoundingClientRect();
+          const name = rect(".oh-row-who");
+          const address = rect(".oh-row-address-words");
+          const subject = el.querySelector(".oh-row-subject")!;
+          const line = subject.getBoundingClientRect();
+          const range = document.createRange();
+          range.setStart(subject.firstChild!, 0);
+          range.setEnd(subject.firstChild!, 24);
+          const canvas = document.createElement("canvas").getContext("2d")!;
+          canvas.font = getComputedStyle(subject).font;
+          const first = Math.min(...[...el.parentElement!.querySelectorAll(".oh-row-beside button")]
+            .filter(button => getComputedStyle(button).visibility === "visible" && button.getClientRects().length)
+            .map(button => button.getBoundingClientRect().left));
+          return {
+            sender: name.width > 0 && address.width > 0 && name.right <= address.left,
+            offset: Math.abs(name.top + name.height / 2 - address.top - address.height / 2),
+            separate: Math.max(name.bottom, address.bottom) <= line.top && line.bottom <= el.getBoundingClientRect().bottom,
+            room: Math.min(first - line.left, subject.clientWidth) - range.getBoundingClientRect().width - canvas.measureText("…").width,
+          };
+        });
+        expect(layout.sender).toBe(true);
+        expect(layout.offset).toBeLessThanOrEqual(3);
+        expect(layout.separate).toBe(true);
+        if (width >= 900) expect(layout.room).toBeGreaterThanOrEqual(0);
+        expect((await slot(p).boundingBox())!.height).toBe(height);
+      };
+      await check();
+      if (!touch) {
+        const before = await accept.boundingBox();
+        await slot(p).hover({ position: { x: 80, y: 6 } });
+        await check();
+        expect(await accept.boundingBox()).toEqual(before);
+        if (width === 1440) {
+          await listWidth(p, 950);
+          await expect.poll(async () => (await slot(p).boundingBox())!.width).toBeGreaterThan(900);
+          await expect.poll(() => split(p).locator(".oh-row-place-option:visible").count()).toBeGreaterThan(0);
+          await check();
+        }
+        await accept.click();
+      } else await accept.tap();
+      await expect.poll(() => ids(p)).not.toContain(original);
+    }, 30000,
+  );
+}
+
+it.each(["plain", "designed"])("scrolls to the last paragraph of a %s waiting letter outside the local window", async (kind) => {
+  const { p } = await visit(false, "screener", 1280, "letter=" + kind);
+  const article = p.locator(".sc-held-letters article").first();
+  await article.getByText("Notes from the meeting", { exact: true }).waitFor();
+  const end = "End of the minutes.";
+  const last = kind === "designed" ? article.frameLocator("iframe").getByText(end) : article.getByText(end);
+  await last.waitFor();
+  const column = p.locator("[data-reading-scroll]").filter({ has: article });
+  const bottom = (await column.boundingBox())!;
+  expect((await last.boundingBox())!.y).toBeGreaterThan(bottom.y + bottom.height);
+  await last.scrollIntoViewIfNeeded();
+  const line = (await last.boundingBox())!;
+  expect(line.y).toBeGreaterThanOrEqual(bottom.y);
+  expect(line.y + line.height).toBeLessThanOrEqual(bottom.y + bottom.height + 1);
+  await article.getByText("agenda.pdf", { exact: true }).first().waitFor();
+}, 15000);
+
+it("offers the mail server copy when storage holds only a preview", async () => {
+  const { p } = await visit(false, "screener", 1280, "letter=emptied");
+  const article = p.locator(".sc-held-letters article").first();
+  await article.getByText("Notes from the meeting", { exact: true }).waitFor();
+  const load = article.getByRole("button", { name: "Load it now" });
+  await load.waitFor();
+  expect(await article.textContent()).not.toContain("Here are the notes from the meet");
+  await load.click();
+  await article.getByText("The complete minutes.").waitFor();
+}, 15000);
+
+it("retries a failed read outside the local window without filing the sender", async () => {
+  const { p } = await visit(false, "screener", 1280, "letter=retry");
+  const article = p.locator(".sc-held-letters article").first();
+  await article.getByText("Notes from the meeting", { exact: true }).waitFor();
+  const waiting = await ids(p);
+  await article.getByRole("button", { name: "Retry" }).click();
+  await article.getByText("End of the minutes.").waitFor();
+  expect(await ids(p)).toEqual(waiting);
+}, 15000);

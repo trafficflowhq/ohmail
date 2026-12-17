@@ -726,3 +726,22 @@ describe("a body cached before the html renderer is re-fetched, exactly once", (
     expect(adapter.bodyCalls).toEqual([]);
   });
 });
+
+it("decodes escaped characters once in previews and plain bodies without interpreting markup", async () => {
+  const raw = "Sch&#246;n &amp; k&#xFC;hl &lt;b&gt; &amp;lt; &unknown; &copy";
+  const shown = "Schön & kühl <b> &lt; &unknown; &copy";
+  const letter = msg({ id: "notice", snippet: raw });
+  const { store, engine } = await engineWith([letter], async () => ({ text: raw, html: "<p>&amp;</p>" }));
+  expect.soft(bodyOf(store, letter).text).toBe(shown);
+  await engine.hydrateBody(letter.id);
+  expect(bodyOf(store, letter)).toMatchObject({ text: shown, html: "<p>&amp;</p>", state: "full" });
+  expect(store.get("message_body", letter.id)).toMatchObject({ text: raw });
+});
+
+it("preserves literal character references in a plain text letter and its quote", async () => {
+  const text = "Type &amp;amp; or &#246; here";
+  const letter = msg({ id: "plain" });
+  const { store, engine } = await engineWith([letter], async () => ({ text }));
+  await engine.hydrateBody(letter.id);
+  expect(bodyOf(store, letter).text).toBe(text);
+});

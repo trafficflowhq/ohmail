@@ -653,3 +653,8 @@ describe("what gets written into the field", () => {
     })).toBe("Bootsvermietung Enge GmbH - Andreas Ingold <andi@x.invalid>");
   });
 });
+
+it("reads a stored sender name without its wrapping quotes", () => {
+  const book = addressBook(readerOf([msg({ from: who("x@example.com", "'Anna Beispiel'") })]));
+  expect(book[0]?.name).toBe("Anna Beispiel");
+});

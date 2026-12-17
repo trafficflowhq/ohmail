@@ -4,7 +4,6 @@ import { useMeasuredMark } from "../../base/measured-mark.js";
 import { cssRect } from "../../base/ui-zoom.js";
 import { Icon } from "../../icons/Icon.js";
 import { AddressText } from "../AddressText.js";
-import { RowPlaceFace } from "./row-place.js";
 import type { RowProps } from "./Row.js";
 import { RowAmount } from "./row-tick.js";
 
@@ -67,7 +66,8 @@ export function RowFirst(props: RowProps & { twin?: boolean }) {
         onWhen();
       }
     : undefined;
-  const groupSender = keepAddressDomain && address && !props.flag && !props.senderCheck;
+  const reserve = Boolean(props.place?.choices);
+  const groupSender = !reserve && keepAddressDomain && address && !props.flag && !props.senderCheck;
   const sender = (
     <b className="oh-row-who" data-domain={keepAddressDomain && !address ? "" : undefined}>
       {groupSender ? <span className="oh-row-who-words">{name}</span> : name}
@@ -100,57 +100,39 @@ export function RowFirst(props: RowProps & { twin?: boolean }) {
       {props.when}
     </time>
   ) : null;
-  const identity =
-    groupSender && !props.senderLayout ? (
-      <span className="oh-row-sender">
-        {sender}
-        {addressLine}
-      </span>
-    ) : (
-      <>
-        {sender}
-        {props.senderCheck ? <Tag title={props.senderCheck.title}>{props.senderCheck.label}</Tag> : null}
-        {props.flag ? (
-          <span className="oh-row-flag">
-            <span className="oh-row-flag-sign" role="img" aria-label={props.flag.label}>
-              <Icon name="warn" size={18} />
-            </span>
-            <Tag>{props.flag.word}</Tag>
+  const identity = groupSender ? (
+    <span className="oh-row-sender">
+      {sender}
+      {addressLine}
+    </span>
+  ) : (
+    <>
+      {sender}
+      {props.senderCheck ? <Tag title={props.senderCheck.title}>{props.senderCheck.label}</Tag> : null}
+      {props.flag ? (
+        <span className="oh-row-flag">
+          <span className="oh-row-flag-sign" role="img" aria-label={props.flag.label}>
+            <Icon name="warn" size={18} />
           </span>
-        ) : props.senderLayout ? null : (
-          (addressLine ?? placeByName)
-        )}
-      </>
-    );
-  /* The Screener's choices stand over the end of line one: there the name and address keep a box that ends where
-     they begin, on one line. Elsewhere the line is 2.1.27's: the address runs to the time and gives way first. */
-  const reserve = !props.senderLayout && Boolean(props.place?.choices);
+          <Tag>{props.flag.word}</Tag>
+        </span>
+      ) : (
+        (addressLine ?? placeByName)
+      )}
+    </>
+  );
   const contents = (
     <>
       {reserve ? <span className="oh-row-identity">{identity}</span> : identity}
       <FirstLineMarks {...props} />
       {props.amount ? <RowAmount figure={props.amount} said={props.amountSaid} /> : expanded ? null : time}
-      {props.senderLayout && props.place?.byName ? (
-        <RowPlaceFace place={props.place} room={!props.twin} />
-      ) : null}
     </>
   );
   return (
     <>
       {expanded ? time : null}
-      <span
-        ref={line}
-        className="oh-row-first"
-        aria-hidden={props.twin && !props.senderLayout ? true : undefined}
-      >
-        {props.senderLayout ? (
-          <>
-            <span className="oh-row-sender-line">{contents}</span>
-            <span className="oh-row-sender-address">{addressLine}</span>
-          </>
-        ) : (
-          contents
-        )}
+      <span ref={line} className="oh-row-first" aria-hidden={props.twin ? true : undefined}>
+        {contents}
       </span>
     </>
   );

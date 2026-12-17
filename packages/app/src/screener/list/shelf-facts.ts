@@ -92,6 +92,6 @@ export function rowPlace(
               ? "place.reviewAi"
               : "place.chooseWord",
       );
-    return { word, accept, choose, choices, byName: waiting && !accept && !review };
+    return { word, accept, choose, choices };
   };
 }

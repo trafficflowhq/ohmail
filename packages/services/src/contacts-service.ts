@@ -1,3 +1,4 @@
+import { cleanDisplayName } from "@trafficflow/core/mailbox-address";
 import { requireActiveThread } from "./active-thread.js";
 import type { ContactDTO, NoteDTO, Page } from "@ohmail/wire";
 import { and, asc, eq, gt, ilike } from "drizzle-orm";
@@ -40,7 +41,7 @@ interface NoteRow {
 function contactToDTO(row: typeof contacts.$inferSelect): ContactDTO {
   return {
     id: row.id,
-    name: row.name ?? null,
+    name: cleanDisplayName(row.name) || null,
     addresses: [row.address],
     // Screener-outcome derivation is out of scope for this slice; default "unknown".
     screened: "unknown",

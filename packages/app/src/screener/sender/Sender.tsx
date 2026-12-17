@@ -127,6 +127,9 @@ export function Sender({
             letter={letter}
             position={{ at: from + index + 1, total: held.length }}
             showBody={ready}
+            stored={(sender.conversation?.members ?? [sender]).find(
+              (member) => member.stored && member.id === letter.id,
+            )}
             from={letter.from ?? sender.from}
             checked={sender.checked}
             segment={view.segment}

@@ -4958,6 +4958,7 @@
     "discardRefused": "Not discarded: {reason}",
     "discardChanged": "This draft changed and was kept",
     "discardUnsupported": "This server cannot safely discard this draft yet",
+    "discardReview": "Your account refused to discard this draft. It reported a different version.",
     "discardRefusedUnnamed": "The draft is still here. Try discarding it again.",
     "discardQueued": "Not discarded yet — this browser could not reach your account. We will keep trying.",
     "discardAwaitingOrganizer": "Asked for. The install that organizes this mailbox discards it on its next pass.",

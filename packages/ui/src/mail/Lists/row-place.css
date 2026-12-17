@@ -3,7 +3,8 @@
 @layer oh {
   /* The place a waiting sender's mail would go: one chip at the end of the row's last line. On two lines the
      first words give way to it, then the subject. */
-  .oh-row-second[data-place] {
+  .oh-row-second[data-place],
+  :root:is([data-touch="1"], [data-face="mono"]) .oh-row-second[data-place] {
     display: flex;
     align-items: center;
     column-gap: var(--s1);
@@ -18,7 +19,6 @@
     text-overflow: ellipsis;
   }
 
-  :root[data-touch="1"] [data-sender-layout] > .oh-row-second > .oh-row-preview,
   .oh-row-second[data-place] > .oh-row-preview {
     flex: 1 1 0;
     overflow: hidden;
@@ -64,76 +64,6 @@
     font-size: var(--oh-pick-size);
     font-weight: var(--w-mid);
     line-height: 1.2;
-  }
-
-  [data-sender-layout] > .oh-row-first {
-    display: grid;
-    grid-row: 1;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--oh-row-between);
-  }
-
-  .oh-row-sender-line {
-    display: flex;
-    align-items: center;
-    gap: var(--s1);
-    min-width: 0;
-    min-height: var(--row-l1);
-  }
-
-  /* Keep the two sender lines aligned with the place controls and clear of the subject. */
-  :root[data-touch="1"] .oh-row[data-sender-layout] {
-    height: auto;
-    min-height: var(--row);
-  }
-
-  :root[data-touch="1"] .oh-row-sender-line,
-  :root[data-touch="1"] .oh-row-sender-address {
-    min-height: var(--h-s);
-  }
-
-  :root[data-touch="1"] .oh-row-sender-address {
-    display: grid;
-    align-items: center;
-  }
-
-  :root[data-touch="1"] [data-sender-layout] > .oh-row-second {
-    grid-row: 2;
-    display: flex;
-    gap: var(--s1);
-  }
-
-  [data-sender-layout] > .oh-row-second > .oh-row-subject {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .oh-row-sender-address {
-    min-width: 0;
-    overflow: hidden;
-  }
-
-  .oh-row-sender-address > .oh-row-address {
-    display: block;
-    max-inline-size: 100%;
-    margin-inline-start: 0;
-  }
-
-  .oh-row-sender-address > .oh-row-address:not([data-domain])::before {
-    display: none;
-  }
-
-  .oh-row-sender-address > .oh-row-address:not([data-domain]) > .oh-row-address-words {
-    display: block;
-    margin-inline-start: 0;
-    max-width: 100%;
-  }
-
-  :root:not([data-device="phone"]) .oh-row-sender-address .oh-address-domain {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
 
   .oh-row-place-word[data-kind="fill"] {
@@ -214,11 +144,6 @@
     }
   }
 
-  /* Keep the split control and the choices on one line, including the space they take before hover. */
-  :root[data-touch="0"] .oh-row-place[data-room][data-two] {
-    min-width: calc(var(--oh-row-actions, 0px) + var(--s2));
-  }
-
   .oh-row-place-options {
     display: flex;
     order: -1;
@@ -266,8 +191,21 @@
     box-shadow: var(--oh-row-verb-ring);
   }
 
-  :root[data-touch="0"] .oh-row-slot:is(:hover, :focus-within) {
-    .oh-row-place-options {
+  /* A standalone status keeps its alternatives above the subject. */
+  :root[data-touch="0"]
+    .oh-row-slot:is(:hover, :focus-within)
+    .oh-row-place:not([data-two])
+    > .oh-row-place-options {
+    visibility: visible;
+  }
+
+  /* At rest only the split button needs room. Keep the text clickable when entered from below. */
+  :root[data-touch="0"] .oh-row-slot:is(:focus-within, :hover:not(:has(> .oh-row > .oh-row-second:hover))) {
+    .oh-row-place[data-room][data-two] {
+      min-width: calc(var(--oh-row-actions, 0px) + var(--s2));
+    }
+
+    .oh-row-place[data-two] > .oh-row-place-options {
       visibility: visible;
     }
   }
@@ -310,7 +248,23 @@
     }
   }
 
-  /* On touch the two targets share the address and subject lines, leaving the sender line whole. */
+  /* On a fold, use the outer insets before taking space from the subject. */
+  :root[data-device="fold"] .oh-rows:has(.oh-row-place) {
+    padding-inline: 0;
+  }
+
+  :root[data-device="fold"] :is(.oh-row:has(.oh-row-place), .oh-row-beside) {
+    padding-inline-end: var(--s1);
+  }
+
+  /* Give the second line both full touch targets inside the standard row. */
+  :root[data-touch="1"] :is(.oh-row:has(.oh-row-place), .oh-row-beside) {
+    --oh-row-actions: 0px;
+
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    row-gap: 0;
+  }
+
   :root[data-touch="1"] .oh-row-beside {
     overflow: clip;
   }
@@ -319,59 +273,12 @@
     --oh-pick-h: 44px;
   }
 
-  .oh-row-sender-line > .oh-row-place {
-    margin-inline-start: 0;
-    padding-inline-start: 0;
-  }
-
-  :root[data-touch="1"] .oh-row-sender-line .oh-row-place {
-    height: var(--h-s);
-    --oh-pick-h: var(--h-s);
-    --oh-pick-start: var(--s2);
-  }
-
-  :root[data-touch="1"] .oh-row-sender-line .oh-row-place > .oh-control::after {
-    height: 44px;
-    top: 50%;
-    transform: translateY(-50%);
-  }
-
   :root[data-touch="1"] .oh-row-place > .oh-control::after {
     content: "";
     position: absolute;
     inset: 0;
     height: auto;
     transform: none;
-  }
-
-  :root[data-touch="1"] [data-sender-layout]:has(> .oh-row-place) {
-    grid-template-columns: var(--gutter) minmax(0, 1fr) auto;
-
-    > .oh-row-first {
-      grid-column: 2 / -1;
-      grid-row: 1 / span 2;
-      grid-template-columns: subgrid;
-      grid-template-rows: subgrid;
-      column-gap: 0;
-    }
-
-    .oh-row-sender-line {
-      grid-column: 1 / -1;
-    }
-
-    .oh-row-sender-address {
-      grid-column: 1;
-      grid-row: 2;
-    }
-
-    > .oh-row-place {
-      grid-column: 3;
-      grid-row: 2 / span 2;
-    }
-
-    > .oh-row-second {
-      grid-row: 3;
-    }
   }
 
   /* Leave room for the longer fourth label and keep the icons aligned if a word wraps. */
@@ -409,32 +316,29 @@
     }
   }
 
-  /* On touch the visible control spans both text lines. */
-  :root[data-touch="1"] .oh-row-second[data-place],
-  :root[data-face="mono"] .oh-row-second[data-place] {
-    --oh-row-place-out: -2px 0;
-
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: var(--s2);
-    align-items: initial;
+  .oh-row-place-word > .oh-icon {
+    display: none;
   }
 
-  :root[data-face="mono"][data-touch="0"] .oh-row-second[data-place] > .oh-row-subject {
-    grid-column: 1 / -1;
-  }
+  /* The menu icon keeps the suggested destination one press away in a narrow column. */
+  @container (width < 360px) {
+    .oh-row-second[data-place] > .oh-row-place {
+      padding-left: 0;
+    }
 
-  :root[data-touch="1"] .oh-row-second[data-place] > .oh-row-place,
-  :root[data-face="mono"] .oh-row-second[data-place] > .oh-row-place {
-    grid-row: 2;
-    grid-column: 2;
-    align-self: center;
-    margin: var(--oh-row-place-out);
-    padding-left: 0;
-  }
+    .oh-row-place-word[data-kind="fill"]:has(> .oh-icon) {
+      min-width: var(--oh-pick-h);
+      padding: 0;
+      justify-content: center;
 
-  :root[data-touch="1"] .oh-row-second[data-place] > .oh-row-place {
-    grid-row: 1 / span 2;
-    margin: 0;
+      &::before,
+      > :not(.oh-icon) {
+        display: none;
+      }
+
+      > .oh-icon {
+        display: block;
+      }
+    }
   }
 }

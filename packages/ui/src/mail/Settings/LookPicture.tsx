@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { avatarHue, design, hueStyle } from "../../base/index.js";
+import { avatarLetter } from "../../base/Primitives/Avatar.js";
 import "./look-picture.css";
 
 export type LookFace = keyof typeof design.faces;
@@ -49,7 +50,7 @@ export function LookPicture({ face, scheme, title, rows }: LookPictureProps) {
         {rows.map((row, index) => (
           <span key={index} className="oh-lookpic-row" data-open={index === 0 ? "" : undefined}>
             <span className="oh-lookpic-circle" style={hueStyle(avatarHue(row.address))}>
-              {[...(row.who.trim() || row.address.trim() || "?")][0]!.toUpperCase()}
+              {avatarLetter(row.who, row.address)}
               <i className="oh-lookpic-dot" />
             </span>
             <span className="oh-lookpic-line">

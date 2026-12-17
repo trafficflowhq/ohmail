@@ -15,9 +15,14 @@ export interface AvatarProps {
   unread?: boolean;
 }
 
+export function avatarLetter(name: string, address: string): string {
+  const letter = /[\p{L}\p{N}]/u;
+  return (name.match(letter)?.[0] ?? address.match(letter)?.[0] ?? "").toUpperCase();
+}
+
 /** Who it is: one letter in one of eight hues. Hidden from a screen reader: the name stands beside it. */
 export function Avatar({ name, address, size, unread }: AvatarProps) {
-  const letter = [...(name.trim() || address.trim() || "?")][0]!.toUpperCase();
+  const letter = avatarLetter(name, address);
   return (
     <span className="oh-avatar" data-size={size} style={hueStyle(avatarHue(address))} aria-hidden="true">
       {letter}

@@ -4958,6 +4958,7 @@
     "discardRefused": "Nicht verworfen: {reason}",
     "discardChanged": "Dieser Entwurf wurde geändert und bleibt erhalten",
     "discardUnsupported": "Dieser Server kann diesen Entwurf noch nicht sicher verwerfen",
+    "discardReview": "Der Entwurf wurde nicht verworfen. Es wurde eine andere Version gemeldet.",
     "discardRefusedUnnamed": "Der Entwurf ist noch da. Verwirf ihn erneut.",
     "discardQueued": "Noch nicht verworfen: Dieser Browser konnte deinen Account nicht erreichen. Wir versuchen es weiter.",
     "discardAwaitingOrganizer": "Angefragt. Die Installation, die dieses Postfach organisiert, verwirft ihn beim nächsten Durchlauf.",

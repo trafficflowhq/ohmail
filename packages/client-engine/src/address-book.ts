@@ -24,6 +24,7 @@
  * Being derived per render, the rule also covers every name an earlier rule
  * took from such a letter.
  */
+import { cleanDisplayName } from "@trafficflow/core/mailbox-address";
 import type { EmailAddress, EngineDraft, EngineMessage, SearchSender } from "@ohmail/wire";
 import { counterpartyEvidence, type CounterpartyEvidence } from "@trafficflow/core/sender-headers";
 import { isOwnSent } from "./selectors.js";
@@ -169,7 +170,7 @@ function addTo(
   if (!raw || !raw.includes("@")) return;
   const address = raw.toLowerCase();
 
-  const name = (who?.name ?? "").trim();
+  const name = cleanDisplayName(who?.name);
   const nameAt = evidenceAt(dated, now);
   const prev = into.get(address);
   if (!prev) {

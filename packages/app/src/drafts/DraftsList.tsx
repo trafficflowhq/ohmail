@@ -29,13 +29,18 @@ function focusRefusal(line: HTMLParagraphElement | null): void {
   if (line?.parentElement?.contains(line.ownerDocument.activeElement)) line.focus();
 }
 
-/** Walk the filtered rows without entering an editor. */
-function useDraftWalk(scroller: React.RefObject<HTMLDivElement | null>, filtering: boolean) {
+/** Filtered rows move focus only. Beside Write, j and k open the adjacent draft. */
+function useDraftWalk(
+  scroller: React.RefObject<HTMLDivElement | null>,
+  filtering: boolean,
+  writing: boolean,
+) {
   useEffect(() => {
     const list = scroller.current;
-    if (!list || !filtering) return;
+    if (!list || (!filtering && !writing)) return;
     const move = (event: KeyboardEvent) => {
       if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.defaultPrevented) return;
+      if (!filtering && event.key !== "j" && event.key !== "k") return;
       const by =
         event.key === "ArrowDown" || event.key === "j"
           ? 1
@@ -43,16 +48,19 @@ function useDraftWalk(scroller: React.RefObject<HTMLDivElement | null>, filterin
             ? -1
             : 0;
       if (!by) return;
-      const rows = Array.from(list.querySelectorAll<HTMLElement>(".oh-row-open"));
+      const rows = Array.from(
+        list.querySelectorAll<HTMLElement>(filtering ? ".oh-row-open" : ".dr-row .oh-row-open"),
+      );
       const at = rows.findIndex((row) => row === event.target);
       if (at < 0) return;
       event.preventDefault();
       event.stopPropagation();
       rows[at + by]?.focus();
+      if (!filtering) rows[at + by]?.click();
     };
     list.addEventListener("keydown", move);
     return () => list.removeEventListener("keydown", move);
-  }, [filtering, scroller]);
+  }, [filtering, scroller, writing]);
 }
 
 export function DraftsList({ route, plan }: PaneProps) {
@@ -76,7 +84,7 @@ export function DraftsList({ route, plan }: PaneProps) {
   const count = draftCount + model.scheduled.length;
   const scroller = useRef<HTMLDivElement>(null);
   const find = useListFind("drafts", count, plan.device === "phone", route.place === "drafts");
-  useDraftWalk(scroller, find.filtering);
+  useDraftWalk(scroller, find.filtering, writing !== null);
   const appointments = model.scheduled.length;
   // Each heading that is drawn takes one window slot.
   const hasDraftsHeading = appointments > 0 && draftCount > 0;
@@ -134,7 +142,7 @@ export function DraftsList({ route, plan }: PaneProps) {
             ) : null}
             {drafts.map((d, i) => (
               <DraftRow
-                key={d.id}
+                key={model.door.listKey?.(d.id) ?? d.id}
                 d={d}
                 model={model}
                 t={t}
@@ -378,6 +386,8 @@ function DraftRow({
         <RefusalLine key={refused.at} alert ref={focusRefusal}>
           {t(refusalKey(refused.why))}
         </RefusalLine>
+      ) : model.door.discardInReview?.(d) ? (
+        <RefusalLine alert>{t("discardReview")}</RefusalLine>
       ) : null}
     </div>
   );
