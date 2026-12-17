@@ -27,8 +27,24 @@ beforeAll(async () => {
   dirs.push(out);
   await build({
     stdin: {
-      contents: `import { holdLetterFocusWatch } from "./letter-focus"; import { FRAME_SANDBOX } from "./MessageBody";
-        window.rig = { FRAME_SANDBOX, hold: () => holdLetterFocusWatch(window) };`,
+      contents: `import { holdLetterFocusWatch } from "./letter-focus"; import { FRAME_SANDBOX, MessageBody } from "./MessageBody";
+        import { createRoot } from "react-dom/client";
+        import { createElement } from "react";
+        import { Message } from "../../ui/src/mail/Reading/Message";
+        import { CopyCode } from "../../app/src/reader/CopyCode";
+        import { browserClipboard } from "../../app/src/host/browser/clipboard";
+        import { TextProvider } from "../../app/src/text";
+        import messages from "../../app/messages/reader.en.json";
+        function draw(open) {
+          const text = "012345";
+          const html = '<table width="600"><tr><td><strong>' + text + '</strong></td></tr></table>';
+          const head = createElement(TextProvider, { messages, locale: "en", timeZone: "UTC" },
+            createElement(CopyCode, { text, copy: browserClipboard(window) }));
+          createRoot(document.getElementById("reader")).render(createElement(Message,
+            { head, clip: { open, word: open ? "Collapse" : "Expand" } },
+            createElement(MessageBody, { owner: null, html, text, look: "reader", fitDesign: true })));
+        }
+        window.rig = { draw, FRAME_SANDBOX, hold: () => holdLetterFocusWatch(window) };`,
       resolveDir: join(ROOT, "packages/letter-body/src"), loader: "ts", sourcefile: "rig.ts",
     },
     bundle: true, format: "iife", platform: "browser", target: ["es2020"], jsx: "automatic", outfile: join(out, "rig.js"),
@@ -44,7 +60,7 @@ afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
-async function open(browser: Browser, content = LETTER): Promise<Page> {
+async function open(browser: Browser, content: string | boolean = LETTER): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: 900, height: 700 } });
   const page = await context.newPage();
   await page.route(`${ORIGIN}/**`, (route) => {
@@ -58,6 +74,10 @@ async function open(browser: Browser, content = LETTER): Promise<Page> {
   await page.goto(`${ORIGIN}/index.html`);
   await page.waitForFunction(() => typeof (window as unknown as { rig?: unknown }).rig === "object");
   await page.evaluate((letter) => {
+    if (typeof letter === "boolean") {
+      (window as unknown as { rig: { draw(open: boolean): void } }).rig.draw(letter);
+      return;
+    }
     const w = window as unknown as { rig: { FRAME_SANDBOX: string; hold: () => void }; keys: string[] };
     w.keys = [];
     document.addEventListener("keydown", (e) => w.keys.push(e.key));
@@ -71,7 +91,9 @@ async function open(browser: Browser, content = LETTER): Promise<Page> {
     document.getElementById("reader")!.append(f);
     w.rig.hold();
   }, content);
-  await page.waitForFunction(() => document.querySelector("iframe")?.contentDocument?.getElementById("code") != null);
+  if (typeof content === "string") {
+    await page.waitForFunction(() => document.querySelector("iframe")?.contentDocument?.getElementById("code") != null);
+  }
   return page;
 }
 
@@ -197,6 +219,51 @@ for (const [name, engine] of ENGINES) {
         if (copies) expect(s.appSelection).toBeGreaterThan(0);
       } finally {
         await page.context().close();
+      }
+    }, 60_000);
+  });
+}
+
+for (const [name, engine] of [...ENGINES, ["firefox", pw.firefox] as const]) {
+  describe.runIf(existsSync(engine.executablePath()))(`${name}: reading a verification code`, () => {
+    it("keeps the selection for copying and keyboard adjustment in a folded and open letter", async () => {
+      const browser = await engine.launch();
+      try {
+        for (const expanded of [false, true]) {
+          const page = await open(browser, expanded);
+          const code = page.frameLocator("iframe").getByText("012345", { exact: true });
+          await code.waitFor({ timeout: 5000 });
+          const box = (await code.boundingBox())!;
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          await page.mouse.down({ clickCount: 2 });
+          const highlight = await code.screenshot();
+          await page.mouse.up({ clickCount: 2 });
+          await code.dblclick();
+          const selected = () => code.evaluate((el) => el.ownerDocument.getSelection()?.toString());
+          expect(await selected()).toBe("012345");
+          await page.waitForTimeout(3000);
+          expect.soft((await code.screenshot()).equals(highlight), "the highlight faded after release").toBe(true);
+          // The shortcut handoff can also happen later, when the window returns to the front.
+          await page.evaluate(() => window.focus());
+          expect.soft((await code.screenshot()).equals(highlight), "the highlight faded on handoff").toBe(true);
+          expect(await selected()).toBe("012345");
+          await page.keyboard.press("Shift+ArrowLeft");
+          expect(await selected()).toBe("01234");
+          await page.keyboard.press("Shift+ArrowRight");
+          expect(await selected()).toBe("012345");
+          await page.keyboard.press("ControlOrMeta+c");
+          expect(await pasted(page)).toBe("012345");
+          if (name === "chromium") {
+            await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+            await page.evaluate(() => navigator.clipboard.writeText(""));
+            await page.getByRole("button", { name: "Copy code" }).click({ timeout: 3000 });
+            await page.getByRole("button", { name: "Copied" }).waitFor({ timeout: 3000 });
+            expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("012345");
+          }
+          await page.context().close();
+        }
+      } finally {
+        await browser.close();
       }
     }, 60_000);
   });

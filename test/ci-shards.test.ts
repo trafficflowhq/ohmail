@@ -494,6 +494,45 @@ describe("a pull request's selected run", () => {
     }
   });
 
+  it.each([
+    [JSON.stringify({ suite: { "test/zero.test.ts": 0 }, sqlite: { "test/new.test.ts": 1 } }),
+      ["UNMEASURED suite test/new.test.ts", "UNMEASURED suite test/zero.test.ts"]],
+    ["{", ["timing data is unreadable"]],
+  ] as const)("keeps timing warnings advisory for %s", (data, warnings) => {
+    const root = mkdtempSync(join(tmpdir(), "ci-costs-"));
+    try {
+      const put = (path: string, text: string) => {
+        mkdirSync(dirname(join(root, path)), { recursive: true });
+        writeFileSync(join(root, path), text);
+      };
+      const script = "test/support/ci-shards.mjs";
+      put(script, readFileSync(join(ROOT, script), "utf8"));
+      put("test/support/ci-shards.json", JSON.stringify({ shards: Array.from({ length: SHARDS }, () => []) }));
+      put("test/support/ci-shards-sqlite.json", JSON.stringify({
+        shards: Array.from({ length: SQLITE_SHARDS }, () => []), seconds: Array(SQLITE_SHARDS).fill(0),
+      }));
+      put("test/new.test.ts", "");
+      put("test/zero.test.ts", "");
+      put("packages/p/test/alone.test.ts", ALONE_MARKER);
+      put("apps/desktop/test/install.test.ts", DESKTOP_INSTALL_MARKER);
+      put("test/support/ci-costs.json", data);
+      const check = spawnSync(process.execPath, [join(root, script), "--check"], { encoding: "utf8" });
+      expect(check.status).toBe(0);
+      expect(check.stderr.trim().split("\n")).toEqual(warnings.map((warning) => `ci-shards: ${warning}`));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("omits costs that round to zero so the selector uses its fallback", () => {
+    const name = join(ROOT, "test/ci-shards.test.ts");
+    for (const endTime of [-1, 0, 0.4]) {
+      const report = { testResults: [{ name, startTime: 0, endTime }] };
+      const named = ["ci-suite-a.json", "ci-sqlite-a.json"].map((path) => ({ path, report }));
+      expect(costsFrom(ROOT, named, "run")).toEqual({ measuredAt: "run", suite: {}, sqlite: {} });
+    }
+  });
+
   it("reads a selected report back against the handed list, and writes costs from a whole run's reports", () => {
     const dir = mkdtempSync(join(tmpdir(), "ci-shards-list-"));
     try {

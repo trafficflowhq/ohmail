@@ -3,15 +3,14 @@
  * Earlier (read), one row a letter at the Ohbox's own height. A row says where the letter came from as a muted word
  * on its first line, and what to do in the preview's place, one line, the date it is due whole at its end. Under the
  * pointer or the keys a row offers Done (under New) and Not action over its first line; under a finger it is swiped:
- * the read side Done, the other Not action. The list ends with "Older mail · History"; empty, it says so.
+ * the read side Done, the other Not action.
  */
 import { useListFind } from "../place-list/QuickFind.js";
 import { Fragment, useRef } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import { useActionModel, type ActionModel } from "@ohmail/app-logic/action";
 import { Empty } from "@ohmail/ui/base";
-import { GroupHeading, ListHead, ListTail, Rows } from "@ohmail/ui/mail";
-import { useFrame } from "../frame/commands.js";
+import { GroupHeading, ListHead, Rows } from "@ohmail/ui/mail";
 import type { PaneProps } from "../frame/contract.js";
 import { ListColumn, ListMenu } from "../place-list/index.js";
 import { MailRow } from "../place-list/MailRowMenu.js";
@@ -25,7 +24,6 @@ import { dueDay } from "./due.js";
 export function ActionList({ plan }: PaneProps) {
   const model = useActionModel();
   const t = useText("action");
-  const { commands } = useFrame();
   const contact = useRowContact();
   const groups = [
     { id: "new", rows: model.fresh },
@@ -76,11 +74,6 @@ export function ActionList({ plan }: PaneProps) {
         ),
       )}
       {find.tail}
-      {!find.filtering && total > 0 ? (
-        <ListTail way={{ label: t("end.history"), onPress: () => commands.go({ place: "history" }) }}>
-          {t("end.older")}
-        </ListTail>
-      ) : null}
       {!find.filtering && model.empty ? <Empty label={t("empty")} /> : null}
       {contact.card}
     </ListColumn>
@@ -120,7 +113,6 @@ function ActionRow({
   ];
   return (
     <MailRow
-      {...contact.rowProps(m.from, m.id)}
       who={name}
       address={m.from.address}
       {...rowPeople(m, { name, address: m.from.address })}

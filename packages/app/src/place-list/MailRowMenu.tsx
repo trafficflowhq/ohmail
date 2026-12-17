@@ -91,18 +91,30 @@ interface RowMenuActions {
   folderMove?: boolean;
 }
 
+/** A long press on the letter opens the same actions as a right click. */
+export function useRowMenuHold(onMenu: RowProps["onMenu"]) {
+  return useRowHold((event) => {
+    if (!onMenu || (event.target as Element).closest("button, a, input, textarea, select, [data-press]"))
+      return;
+    const row = event.currentTarget as HTMLDivElement;
+    const at = cssPoint(event);
+    return () => {
+      if (row.isConnected) onMenu(at, row);
+    };
+  }, true);
+}
+
 /** The callbacks belong to the place. This component adds a door to them on its row. */
 export function MailRow({
   actions,
   menuItems,
-  touchMenu = false,
   ...props
 }: RowProps & {
   actions?: RowMenuActions;
-  touchMenu?: boolean;
   menuItems?: (target: MenuTarget) => readonly ListMenuItem[];
 }) {
   const [target, setTarget] = useState<MenuTarget | null>(null);
+  const screening = useText("screening");
   const hasMenu = Boolean(props.onOpen || menuItems || actions);
   const messageId = actions?.message.id ?? props.messageId;
   const windows = useMessageWindow(messageId);
@@ -112,14 +124,7 @@ export function MailRow({
       ? (at, row) =>
           setTarget({ at, anchor: row.querySelector<HTMLElement>(".oh-row-open, .oh-row[tabindex]") ?? row })
       : undefined);
-  const hold = useRowHold((event) => {
-    if (!touchMenu || !onMenu || (event.target as Element).closest("button, a, input, [data-press]")) return;
-    const row = event.currentTarget as HTMLDivElement;
-    const at = cssPoint(event);
-    return () => {
-      if (row.isConnected) onMenu(at, row);
-    };
-  }, true);
+  const hold = useRowMenuHold(onMenu);
   return (
     <>
       <Row
@@ -127,7 +132,8 @@ export function MailRow({
         messageId={messageId}
         onDoubleOpen={windows?.onPress}
         onMenu={onMenu}
-        hold={touchMenu && onMenu ? hold : undefined}
+        menuHint={actions?.screen ? screening("rowMenuHint") : props.menuHint}
+        hold={onMenu ? hold : undefined}
       />
       {target?.anchor.isConnected ? (
         <LetterRowMenu
@@ -145,7 +151,7 @@ export function MailRow({
   );
 }
 
-function LetterRowMenu({
+export function LetterRowMenu({
   target,
   actions,
   items,

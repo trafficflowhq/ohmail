@@ -46,7 +46,7 @@ export interface CalendarPort {
   newId(): string;
   /** Makes the act durable on this device under a new key. It says nothing of our server's answer. */
   press(act: CalendarAct): Promise<{ readonly key: string }>;
-  /** A guest-free delete stays on this device until its Undo window expires. */
+  /** A delete stays on this device until its Undo window expires. */
   holdDelete?(
     act: Extract<CalendarAct, { kind: "calendar_event_delete" }>,
     delay: number,

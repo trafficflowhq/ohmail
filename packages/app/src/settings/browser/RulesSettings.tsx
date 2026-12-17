@@ -133,7 +133,7 @@ function ruleItem(
   placeName: (folder: Folder) => string,
 ): RuleItem {
   const { what, meta, waits, q, queuedLine, rank, inert, twinNote } = facts;
-  const who = displayRuleMatch(rule.match);
+  const who = rule.kind === "share" ? what : displayRuleMatch(rule.match);
   const folder = canonicalDestination(rule.destination) as Folder;
   const narrow = subjectTermOf(rule) !== "" || bodyTermOf(rule) !== "";
   const notes = [

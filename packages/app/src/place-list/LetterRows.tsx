@@ -99,7 +99,6 @@ export function LetterRows({
           <MailRow
             key={m.id}
             {...pick}
-            {...contact?.rowProps(m.from, m.id)}
             who={name}
             address={m.from.address}
             {...rowPeople(m, { name: m.from.name ?? m.from.address, address: m.from.address })}

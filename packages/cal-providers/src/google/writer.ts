@@ -1355,7 +1355,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     },
 
     async remove(c, cal, target, signal) {
-      // One day of a series is not written by this writer yet, and is never written as the series whole.
+      // Never let an occurrence without its series context fall through to a whole-event deletion.
       if (target.occurrence !== null && !target.recurringSeries) return refused("repeat_unsupported");
       const events = eventsOf(cal);
       let id = segment(target.id);
@@ -1540,9 +1540,14 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
           return this.remove(c, cal, { ...target, occurrence: null }, signal);
         }
         if (split.trimmed) return req.mayBeDone ? answered([master.item]) : refused("version_stale");
-        if (req.late) return refused("version_stale");
+        if (req.late || master.item.version !== target.version) return refused("version_stale");
         if (!split.hasDay) return refused("version_stale");
         if (!sendableTag(master.item.version)) return refused("version_unknown");
+        // An exception can gain its own guests without changing the master's version.
+        if (!target.exception) {
+          const safe = await checkExceptions(token, events, target, { metadataOnly: false }, signal);
+          if (safe !== true) return safe;
+        }
         const reviewed = target.exception
           ? await readReviewedException(token, events, master, target, signal)
           : null;

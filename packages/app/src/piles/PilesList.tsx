@@ -69,7 +69,6 @@ function PileItem({
       places={route?.places}
       swipe={route ? swipe : undefined}
       {...pick}
-      {...(m ? contact.rowProps(m.from, m.id) : {})}
       who={name}
       address={who?.address}
       {...(m && who ? rowPeople(m, who) : { people: [] })}
@@ -110,12 +109,16 @@ export function PilesList({ plan }: PaneProps) {
   return <PileColumn key={model.pile} plan={plan} model={model} />;
 }
 
+/** The rows a pick can hold: those with a letter. */
+const pickable = (rows: PilesModel["rows"]) =>
+  rows.flatMap(({ key, message }) => (message ? [{ id: key }] : []));
+
 function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesModel }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const selection = useRowSelection(model.rows.flatMap(({ key, message }) => (message ? [{ id: key }] : [])));
+  const selection = useRowSelection(pickable(model.rows), undefined, model.cursor);
   const contact = useRowContact();
   const { cursor } = model;
-  const selected = model.rows.find((row) => row.key === cursor)?.message;
+  const selected = model.rows.find((row) => row.key === model.walk.menuTarget)?.message;
   const win = useListWindow({
     scrollerRef: scroller,
     count: model.rows.length,

@@ -18,8 +18,23 @@
   flex-direction: column;
 }
 
-/* The squares sit outside the paper, inside the gutter the News scrollport always reserves. */
-:root:not([data-device="phone"]) .st-window[data-stream-window="news"] {
+/* A narrow pane uses its full width for the paper, with navigation above a conversation. */
+:root[data-device="fold"] .st-window {
+  position: relative;
+
+  .rd-stream-conversation[data-thread] {
+    display: block;
+  }
+
+  .rd-stream-conversation[data-thread] > .rd-stream-squares {
+    display: flex;
+    justify-content: center;
+    margin-block-end: var(--s2);
+  }
+}
+
+/* The desktop has room beside the paper for a column of squares. */
+:root[data-device="desktop"] .st-window[data-stream-window="news"] {
   position: relative;
 
   .rd-stream-conversation[data-thread] {

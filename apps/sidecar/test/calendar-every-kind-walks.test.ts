@@ -273,6 +273,53 @@ describe("every calendar kind walks from a row to two devices", () => {
     }
   }, 120_000);
 
+  it.each(["google", "microsoft", "caldav"] as const)(
+    "serves the organizer's %s cancellation choices on the first read, the feed and the desktop copy",
+    async (provider) => {
+      const srv = await server();
+      const id = srv.ids.events[0]!;
+      const address = (name: string) => name + String.fromCharCode(64) + "example.test";
+      const organizer = address("host");
+      const guest = address("guest");
+      const rule = "FREQ=WEEKLY;COUNT=4";
+      await srv.db.update(calConnections).set({ provider, principal: organizer })
+        .where(eq(calConnections.id, srv.ids.connection));
+      const stamp = FIXED_NOW.toISOString().replace(/[-:]|\.\d{3}/g, "");
+      const original = [
+        "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Calendar fixture//EN", "BEGIN:VEVENT",
+        "UID:workshop", `DTSTAMP:${stamp}`, "DTSTART;VALUE=DATE:20260728", "DTEND;VALUE=DATE:20260729",
+        `RRULE:${rule}`, `ORGANIZER:mailto:${organizer}`, `ATTENDEE:mailto:${guest}`,
+        "END:VEVENT", "END:VCALENDAR", "",
+      ].join("\r\n");
+      await srv.db.update(calEvents).set({
+        uid: "workshop", organizer, myAnswer: null, repeatRule: rule, excludedDates: null,
+        startKind: "date", startLocal: "20260728", startZone: null,
+        endKind: "date", endLocal: "20260729", endZone: null,
+        startsAt: new Date(Date.UTC(2026, 6, 28)), endsAt: new Date(Date.UTC(2026, 7, 19)),
+        original: provider === "caldav" ? original : null,
+      }).where(eq(calEvents.id, id));
+      await srv.db.delete(calAttendees).where(eq(calAttendees.eventId, id));
+      await srv.db.insert(calAttendees).values({ accountId: srv.s.accountId, eventId: id, address: guest });
+      const capabilities = {
+        ownOrganizer: true, personalSeries: true, invitees: [{ address: guest, answer: "none" }],
+        deleteScopes: ["record", "occurrence", "following"],
+        deleteMembers: [{ at: null, range: false, organizer, guests: [{ address: guest }] }],
+      };
+      const page = await srv.route(`/sync/snapshot?phase=calendar&${TYPES}`);
+      expect(page.status).toBe(200);
+      const first = await page.json() as { changes: SyncChange[] };
+      expect(first.changes.find((change) => change.id === id)?.entity, "first read").toMatchObject(capabilities);
+      const { store } = await drain(srv.route);
+      const [fresh] = held(store, "calendar_event");
+      expect(fresh, "hosted feed").toMatchObject(capabilities);
+      const desk = await desktopCopy(srv.route, srv.mailboxId);
+      const [cached] = held(desk.second, "calendar_event");
+      expect(cached, "desktop feed").toMatchObject(capabilities);
+      expect(cached?.deleteMembers).toEqual(fresh?.deleteMembers);
+    },
+    120_000,
+  );
+
   it("keeps a CalDAV calendar's native move capability through the desktop copy", async () => {
     const srv = await server();
     await srv.db.update(calCalendars).set({ nativeMove: true }).where(eq(calCalendars.id, srv.ids.calendar));
@@ -670,7 +717,7 @@ describe("the desktop's door serves its copy's calendar by the switch it copied"
     expect(asks).toEqual([0, 60_000]);
   });
 
-  it("reads the calendar once on a warm resume with the old calendar completion key", { timeout: 120_000 }, async () => {
+  it.each(["calendarLoadedFor", "calendarSnapshotFor"])("reads the calendar once on a warm resume with the old %s completion key", { timeout: 120_000 }, async (completion) => {
     const srv = await server(1, { logCalendarChanges: false });
     const page = await (await srv.route("/sync?since=0")).json() as SyncResponse;
     const replay = Promise.withResolvers<void>();
@@ -688,7 +735,7 @@ describe("the desktop's door serves its copy's calendar by the switch it copied"
         }
         writeFileSync(join(dataDir, "cloud-cursor.json"), JSON.stringify({
           version: 2, sync: page.cursor, bootstrapping: false, window: { phase: "complete" },
-          bodies: { phase: "complete" }, lastDrainAt: FIXED_NOW.toISOString(), calendarLoadedFor: FIXED_NOW.toISOString(),
+          bodies: { phase: "complete" }, lastDrainAt: FIXED_NOW.toISOString(), [completion]: FIXED_NOW.toISOString(),
         }));
         writeFileSync(join(dataDir, MIRROR_OWNER_FILE), encodeMirrorRecord(OWN, cloudUrl));
       },

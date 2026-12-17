@@ -123,10 +123,10 @@ describe("the sentence, in both languages", () => {
     for (const [locale, deck] of Object.entries(DECKS)) {
       const said = Object.fromEntries(states.map((s) => [s, deck.aboutOnDeviceBackup(s)]));
       // Positive control: the measured-true sentence is the one that states the exclusion.
-      expect(said.excluded, locale).toMatch(/herausbleibt|stay out of/);
+      expect(said.excluded, locale).toMatch(/Backups enthalten keine lokalen Mails|Backups exclude local mail/);
       // And the other two never do — which is the half that goes red if the copy is unconditional.
-      expect(said.included, locale).not.toMatch(/herausbleibt|stay out of/);
-      expect(said.unknown, locale).not.toMatch(/herausbleibt|stay out of/);
+      expect(said.included, locale).not.toMatch(/Backups enthalten keine lokalen Mails|Backups exclude local mail/);
+      expect(said.unknown, locale).not.toMatch(/Backups enthalten keine lokalen Mails|Backups exclude local mail/);
       // Three distinct sentences: a deck that answered one string for every state would state
       // the same claim under a reading that contradicts it.
       expect(new Set(Object.values(said)).size, locale).toBe(3);
@@ -136,9 +136,9 @@ describe("the sentence, in both languages", () => {
   it("states the opposite where the reading was false, and claims nothing where there was none", () => {
     for (const [locale, deck] of Object.entries(DECKS)) {
       expect(deck.aboutOnDeviceBackup("included"), locale)
-        .toMatch(/backups include|Backups des Handys schließen sie ein/);
+        .toMatch(/The copied mail is in a backup|Die lokalen Mails sind im Backup enthalten/);
       expect(deck.aboutOnDeviceBackup("unknown"), locale)
-        .toMatch(/could not be read|nicht\s+gelesen werden/);
+        .toMatch(/Backup status is unknown|Der Backup-Status ist unbekannt/);
     }
   });
 

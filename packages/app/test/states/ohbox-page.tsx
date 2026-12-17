@@ -12,12 +12,13 @@
  */
 import { FixtureReport } from "./report-fixture.js";
 import type { EngineMessage } from "@ohmail/wire";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { portalRenderer } from "@ohmail/ui/portal-renderer";
 import { createRoot } from "react-dom/client";
 import type { ResurfacedThreadRow, ThreadMark } from "@ohmail/client-engine";
 import { useOhboxList, useOhboxModel, type OhboxListInput } from "@ohmail/app-logic/ohbox";
+import { useKeyBindings } from "@ohmail/app-logic/keys";
 import { useDeleteUndo } from "@ohmail/app-logic/press/delete-undo";
 import { DEFAULT_AFTER_VERB } from "@ohmail/app-logic/press/after-verb";
 import { PresentedMirrorContext } from "@ohmail/app-logic/reading";
@@ -33,6 +34,8 @@ import { fillOver, TextProvider, type Messages } from "../../src/text/index.js";
 import { fakeHost } from "../support/fake-host.js";
 import { fakeAddress, fakeAppearance, fakeWindow, ROOMS } from "../support/fake-window.js";
 import { FRAME_WORDS } from "../support/frame-words.js";
+import frameEn from "../../messages/frame.en.json" with { type: "json" };
+import frameDe from "../../messages/frame.de.json" with { type: "json" };
 import ohboxDe from "../../messages/ohbox.de.json" with { type: "json" };
 import ohboxEn from "../../messages/ohbox.en.json" with { type: "json" };
 import sharedDe from "../../messages/shared.de.json" with { type: "json" };
@@ -319,6 +322,7 @@ const words: Messages = fillOver(
   /* The reader's words, and the namespaces its parts read (a sender's screening, the way to Trash, the session's). */
   {
     ...FRAME_WORDS.en,
+    sync: frameEn.sync,
     ...(ohboxEn as Messages),
     ...(sharedEn as Messages),
     ...(readerEn as Messages),
@@ -329,6 +333,7 @@ const words: Messages = fillOver(
   lang === "de"
     ? {
         ...FRAME_WORDS.de,
+        sync: frameDe.sync,
         ...(ohboxDe as Messages),
         ...(sharedDe as Messages),
         ...(readerDe as Messages),
@@ -390,10 +395,12 @@ const RAIL: RailModel = {
   pull: { label: "Pull new mail", busy: false, onPress: () => undefined },
 };
 
-/** The list as the frame mounts it, feeding the rail the way today's views do. */
+/** The list as the frame mounts it, feeding the rail the way today's views do. `keys`: the list's own keys bound, as
+    the Ohbox's seat binds them (`live.ts`). */
 function List(props: PaneProps) {
   useRailModel(RAIL);
-  const { pickedRowCount } = useOhboxModel();
+  const { pickedRowCount, keys } = useOhboxModel();
+  useKeyBindings(q.has("keys") ? keys : []);
   useSelectionBar(
     ((showRefusal || q.has("pick-selection")) && pickedRowCount > 0) ||
       (!open && show === "pick" && (q.has("undo") || q.has("recovery"))),
@@ -447,6 +454,7 @@ const beside: OhboxBeside = {
       : null,
   pull: {
     busy: show === "pull",
+    ...(show === "offline" ? { result: { key: "pullPaused" as const } } : {}),
     run: () => {
       document.body.dataset.mailCheck = "started";
     },
@@ -462,6 +470,8 @@ const beside: OhboxBeside = {
 
 function Page() {
   const copy = lang === "de" ? ohboxDe.ohbox : ohboxEn.ohbox;
+  /* `keys`: a press or a step moves the open letter, as the shell's selection does; elsewhere it stays the address's. */
+  const [cursor, setCursor] = useState(open);
   const trash = useDeleteUndo({
     scope: "mila",
     mutate: async () => ({ status: "rolled_back", error: { code: "no_trash_folder" } }),
@@ -491,8 +501,10 @@ function Page() {
     threadSubject: () => null,
     tags: [],
     now: NOW,
-    selectedId: open,
-    onSelect: () => undefined,
+    selectedId: q.has("keys") ? cursor : open,
+    onSelect: (id) => {
+      if (q.has("keys")) setCursor(id);
+    },
     onEnterReader: () => undefined,
     onMarkSeen: () => undefined,
     readerId: null,
@@ -527,7 +539,6 @@ function Page() {
     /* A registered state keeps no choice: the after-verb choice is the default, as for a list drawn in no shell. */
     afterVerb: () => DEFAULT_AFTER_VERB,
     rowSelector: "[data-id]",
-    avatarSelector: null,
     anchors: { pickTag: () => null, row: () => null },
     readColRef: { current: null },
     senderName: (m) => m.from.name ?? m.from.address,

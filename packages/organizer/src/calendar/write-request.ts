@@ -578,7 +578,15 @@ export function writeCallOf(o: {
         ? (act.audience ?? null)
         : confirmedDeleteAudience(
             o.place,
-            { ...o.event, unchangedSeries: o.event.changedDays === 0 },
+            {
+              ...o.event,
+              // Excluded dates have no guests. A remaining day still has the master's audience.
+              unchangedSeries:
+                o.event.changedDays === 0 ||
+                (act.scope.kind === "occurrence" &&
+                  Array.isArray(o.event.excludedDates) &&
+                  o.event.changedDays === o.event.excludedDates.length),
+            },
             seriesRow,
             act.scope,
             act.audience,
@@ -735,6 +743,12 @@ export function writeCallOf(o: {
             ? {
                 ...target,
                 audience: deleteAudience,
+                ...(o.place === "microsoft" &&
+                seriesRow &&
+                deleteAudience.guests.length &&
+                act.cancellationMessage
+                  ? { cancellationMessage: act.cancellationMessage }
+                  : {}),
                 ...(seriesRow && { recurringSeries: true }),
                 ...(o.seriesCancellation && { seriesCancellation: o.seriesCancellation }),
               }

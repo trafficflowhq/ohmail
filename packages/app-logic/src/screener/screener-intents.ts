@@ -38,6 +38,7 @@ import { scopeSuffix, type StorageScope } from "../storage/scope.js";
  */
 export interface ScreenerIntent {
   shownSuggestionId?: string;
+  alwaysFrom?: string;
   v: 1;
   /** The queue row's id — a representative MESSAGE id on a derived row, a fixture id otherwise. */
   id: string;
@@ -103,6 +104,7 @@ function isIntent(x: unknown): x is ScreenerIntent {
   const r = x as Record<string, unknown>;
   return r.v === 1
     && typeof r.id === "string" && r.id.length > 0
+    && (r.alwaysFrom === undefined || typeof r.alwaysFrom === "string")
     && typeof r.dest === "string"
     && typeof r.read === "boolean"
     && typeof r.scope === "string"

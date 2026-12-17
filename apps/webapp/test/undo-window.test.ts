@@ -207,10 +207,13 @@ describe("an Undo is offered for exactly as long as it is real", () => {
   });
 
   it("a decision's toast carries that window, not a hand-typed one", async () => {
-    const engine = await engineWith(HELD);
+    const address = ["notify", "adobe.com"].join("@");
+    const relay = { ...msg("share", address, "ohmail/Screener"), from: { name: "Alex via Adobe Acrobat", address } };
+    const engine = await engineWith([...HELD, relay]);
     await engine.start();
     const { get } = await mountState(engine);
-    const [sender, list] = get().waiting;
+    const [sender, list] = get().waiting.filter(row => row.from.address !== address);
+    const share = get().waiting.find(row => row.from.address === address)!;
 
     await act(async () => {
       get().decide(sender, "ohbox", { read: false, scope: "sender" });
@@ -233,6 +236,13 @@ describe("an Undo is offered for exactly as long as it is real", () => {
     expect(toasts.at(-1)?.message).toContain("without a rule");
     expect(sent).toEqual([]);
     expect(toasts.at(-1)?.action).toBe("Undo");
+
+    await act(async () => {
+      get().decide(share, "ohbox", { read: false, scope: "sender", reportPending: true });
+    });
+    expect(toasts.at(-1)?.message).toBe("This message goes to Ohbox when Undo ends.");
+    expect(toasts.at(-1)?.action).toBe("Undo");
+    expect(sent).toEqual([]);
   });
 
   it("THE GUARD — pressing Undo after the window says so, and does not claim an undo", async () => {

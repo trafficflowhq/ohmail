@@ -28,6 +28,7 @@ import { useComposer } from "@ohmail/app-logic/writing/composer-record";
 import {
   COMPOSE_SEND_KEY,
   sentCopySay,
+  sendsInThread,
   type MailSendApi,
   type SendLineItem,
 } from "@ohmail/app-logic/writing/mail-send";
@@ -35,6 +36,7 @@ import { lineRows, sendLine, sendLineValuesOver, type LineRow } from "@ohmail/ap
 import { useFrame, type FrameNotice } from "../../frame/index.js";
 import { NONE } from "../../host/index.js";
 import { useTextLookup } from "../../text/index.js";
+import { restoredId } from "../../write/send/pending-letter.js";
 import { useUnsavedChanges } from "./UnsavedList.js";
 import { COMPOSER_WORDS, fileSize } from "./writing-words.js";
 
@@ -254,6 +256,10 @@ export function useSendingNotices(): readonly FrameNotice[] {
       if (!draftsAvailable) return;
       commands.go({ place: "drafts" });
       for (const item of items) if (item.state === "ended") line.dismissLine(item.id);
+      return;
+    }
+    if (one.key === COMPOSE_SEND_KEY && one.restored && sendsInThread()) {
+      commands.go({ place: "ohbox", open: restoredId(one.restored) });
       return;
     }
     if (one.undoKey) {

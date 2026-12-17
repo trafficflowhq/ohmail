@@ -100,12 +100,14 @@ export function prefersReducedMotion(win: Window | null): boolean {
 
 /**
  * Ease `scroller` to `to`. Ends at once on the person's scroll input or a scroll that is not this
- * one (the scroller found away from the last frame's place). Returns the stop.
+ * one (the scroller found away from the last frame's place). Returns the stop; `onEnd` hears the
+ * motion end, however it ends.
  */
-export function easeScroll(scroller: HTMLElement, to: number): () => void {
+export function easeScroll(scroller: HTMLElement, to: number, onEnd?: () => void): () => void {
   const from = scroller.scrollTop;
   if (prefersReducedMotion(scroller.ownerDocument.defaultView)) {
     scrollProgrammatically(scroller, to);
+    onEnd?.();
     return () => {};
   }
   const ms = revealDuration(to - from);
@@ -118,6 +120,7 @@ export function easeScroll(scroller: HTMLElement, to: number): () => void {
     live = false;
     pending?.();
     off();
+    onEnd?.();
   };
   const step = (): void => {
     pending = null;
@@ -135,11 +138,11 @@ export function easeScroll(scroller: HTMLElement, to: number): () => void {
 }
 
 /** Show `el` in `scroller` (above its sticky bar and dock); `null` when nothing needs to move. */
-export function revealIn(scroller: HTMLElement, el: Element): (() => void) | null {
+export function revealIn(scroller: HTMLElement, el: Element, onEnd?: () => void): (() => void) | null {
   const view = viewOf(scroller);
   const r = cssRect(el);
   const to = revealTop(view, { top: r.top, bottom: r.bottom }, scroller.scrollTop, Math.max(0, scroller.scrollHeight - scroller.clientHeight));
-  return to === null ? null : easeScroll(scroller, to);
+  return to === null ? null : easeScroll(scroller, to, onEnd);
 }
 
 function scrollerOf(el: Element | null): HTMLElement | null {
@@ -172,6 +175,11 @@ function carried(visit: string): Press | null {
 export interface SentReveal {
   /** This visit's own reply has joined: the pane's open anchor stands down for it, moved or not. */
   claims: () => boolean;
+  /**
+   * The reveal owes its move or is making it: the column is the reveal's to move, and the pane holds no letter of
+   * its own in place until it is done.
+   */
+  moving: () => boolean;
 }
 
 /**
@@ -203,6 +211,8 @@ export function useSentReveal(o: {
   const armed = useRef<{ at: number; off: () => void } | null>(null);
   /** The settle wait or the motion under way. */
   const running = useRef<(() => void) | null>(null);
+  /** The eased scroll is under way. */
+  const easing = useRef(false);
   const scrollerNow = (): HTMLElement | null => o.scroller?.current ?? scrollerOf(pane.current());
 
   const stand = (): void => {
@@ -231,7 +241,7 @@ export function useSentReveal(o: {
   };
   const sentCopy = (): EngineMessage | null => (armed.current ? ownReply() : null);
   const api = useRef<SentReveal | null>(null);
-  api.current ??= { claims: () => ownReply() !== null };
+  api.current ??= { claims: () => ownReply() !== null, moving: () => armed.current !== null || easing.current };
   /* A send pressed for a message this pane draws, its editor open: whichever door pressed it. */
   useEffect(() => onReplyPress((id) => {
     if (!replying.current || !members.current.some((m) => m.id === id)) return;
@@ -288,7 +298,9 @@ export function useSentReveal(o: {
         armed.current?.off();
         armed.current = null;
         owed = null;
-        running.current = sc ? revealIn(sc, el) : null;
+        easing.current = true;
+        running.current = sc ? revealIn(sc, el, () => { easing.current = false; }) : null;
+        if (running.current === null) easing.current = false;
       });
     };
     const p = pane.current();

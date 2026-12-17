@@ -345,6 +345,48 @@ describe("editing a Google series", () => {
     ]);
   });
 
+  it("refuses to shorten a series that changed after the cancellation was reviewed", async () => {
+    const g = google();
+    const from = {
+      ...plantSeries(g),
+      occurrence: carry(false).occurrence,
+      audience,
+      recurringSeries: true as const,
+    };
+    const writer = g.writer;
+    const writes = () => mutations(g);
+    const answer = await writer.endSeries(
+      connection,
+      calendar,
+      { ...from, version: '"other"' },
+      { then: null, deleteFollowing: true, mayBeDone: false },
+      new AbortController().signal,
+    );
+    expect(answer).toMatchObject({ ok: false, reason: "version_stale" });
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("does not shorten a series over a new exception with unreviewed guests", async () => {
+    const g = google();
+    const { occurrence } = carry(true);
+    const from = { ...plantSeries(g, true), occurrence, audience, recurringSeries: true as const };
+    g.plant("new-guests", {
+      recurringEventId: from.id,
+      originalStartTime: { date: "2026-12-02" },
+      organizer: people.organizer,
+      attendees: [{ email: "new-" + guest }],
+    });
+    const result = await g.writer.endSeries(
+      connection,
+      calendar,
+      from,
+      { then: null, deleteFollowing: true, mayBeDone: false },
+      never,
+    );
+    expect(result.ok).toBe(false);
+    expect(mutations(g)).toEqual([]);
+  });
+
   it("shortens the master when deleting this and following events", async () => {
     const g = google();
     const { occurrence } = carry(false);

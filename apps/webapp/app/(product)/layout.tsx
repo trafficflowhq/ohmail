@@ -6,9 +6,9 @@ import { LocaleShell } from "./LocaleShell";
 import { AppearanceBoot, DeferredProductStyles, ProductStyles, Providers } from "./providers";
 import { SELF_HOST_BUILD } from "../self-host-marketing";
 import { faceMirrorOwner } from "../shell/face-mirror";
-import { FIRST_PAGE_OWNER_HEADER, RESUME_COOKIE, claimsSession } from "../session-gate";
+import { FIRST_PAGE_LOCALE_HEADER, FIRST_PAGE_OWNER_HEADER, RESUME_COOKIE, claimsSession } from "../session-gate";
 import { cookieFromJar } from "@ohmail/app-logic/storage/cookie-jar";
-import { DEFAULT_LOCALE, localeFromProductRequest } from "../shell/locale";
+import { DEFAULT_LOCALE, normalizeLocale, localeFromProductRequest } from "../shell/locale";
 import { loadCatalog } from "../../i18n/catalog";
 import { firstScreenCatalog } from "../../i18n/first-screen";
 import { showMailboxOpening } from "./mailbox/show-opening";
@@ -117,11 +117,14 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
    * would turn the landing into a function. This group is already dynamic (it reads `headers()` for
    * the nonce), so the cookie comes out of that same header bag — one dynamic API instead of two.
    * Anonymous credential screens use the browser's first supported language when no cookie exists.
-   * A request carrying a session keeps the old English fallback until the account preference is
-   * adopted by the mail shell, so Accept-Language never changes an existing account's language.
+   * The full session's language takes precedence over this browser's last choice. Without
+   * an account preference, a signed-in request still ignores Accept-Language.
    */
   const h = await headers();
-  const locale = localeFromProductRequest(h.get("cookie"), h.get("accept-language"), claimsSession(h.get("cookie")));
+  const confirmedOwner = h.get(FIRST_PAGE_OWNER_HEADER);
+  const sessionLocale = confirmedOwner ? normalizeLocale(h.get(FIRST_PAGE_LOCALE_HEADER)) : null;
+  const locale = sessionLocale
+    ?? localeFromProductRequest(h.get("cookie"), h.get("accept-language"), claimsSession(h.get("cookie")));
   /* The first screen's cut, not the catalogue: this document is `no-store` and re-sent on every
      load, while the rest is a hashed chunk `LocaleShell` loads once and the browser keeps. */
   const messages = firstScreenCatalog(await loadCatalog(locale));
@@ -138,7 +141,6 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const nonce = h.get("x-nonce") ?? undefined;
   const firstPage = h.get("x-ohmail-first-page");
   const deferLinuxFace = firstPage === "now" || firstPage === "wait" || firstPage === "resume";
-  const confirmedOwner = h.get(FIRST_PAGE_OWNER_HEADER);
   const cookie = h.get("cookie") ?? "";
   const requestOwner = faceMirrorOwner(cookie);
   const owner = firstPage === "now" && confirmedOwner === requestOwner ? confirmedOwner : null;

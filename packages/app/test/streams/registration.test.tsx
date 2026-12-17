@@ -132,7 +132,7 @@ describe("News, Receipts and the piles, each registered with the frame", () => {
   it("mounts Receipts alone, with the way to older receipts in Search at its end", () => {
     const { address } = mountStream({
       place: "receipts",
-      input: streamInput(LETTERS, said()),
+      input: streamInput(LETTERS, said(), { hasOlderReceipts: true }),
       search: hitAt("receipts", "n1"),
     });
     const stream = screen.getByRole("region", { name: "Receipts stream" });
@@ -174,7 +174,7 @@ describe("News, Receipts and the piles, each registered with the frame", () => {
   it("puts Older in Search at the end of the phone stream", () => {
     const { address } = mountStream({
       place: "receipts",
-      input: streamInput(LETTERS, said()),
+      input: streamInput(LETTERS, said(), { hasOlderReceipts: true }),
       search: hitAt("receipts", "n1"),
       window: fakeWindow("phone"),
     });
@@ -288,7 +288,7 @@ describe("News, Receipts and the piles, each registered with the frame", () => {
     expect(head).toBeTruthy();
     expect(screen.getByText("Quote for the kiln")).toBeTruthy();
     const piles = screen.getByRole("group", { name: "Piles" });
-    expect(within(piles).getByRole("button", { name: /Later/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(piles).getByRole("button", { name: "Later 1" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(within(piles).getByRole("button", { name: /Parked/ }));
     expect(address.read()).toBe("#/triage/aside");
     expect(screen.getByText("Lease draft")).toBeTruthy();

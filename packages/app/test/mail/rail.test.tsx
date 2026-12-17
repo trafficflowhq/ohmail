@@ -377,6 +377,7 @@ describe("sync activity", () => {
     return { list, ring, address };
   }
   const trigger = () => rail().getByRole("button", { name: /Pull new mail|Loading mail/ });
+  const details = () => rail().getByRole("button", { name: "Sync activity" });
   const panel = () => within(screen.getByRole("dialog", { name: "Sync activity" }));
 
   const formatCount = new Intl.NumberFormat("en").format;
@@ -419,7 +420,8 @@ describe("sync activity", () => {
       await answered();
       const button = screen.getByRole("button", { name });
       const healthy = () => {
-        expect(button.title).toBe(title);
+        expect(button.title).toBe(name);
+        expect(screen.getByRole("button", { name: title }).getAttribute("aria-haspopup")).toBe("dialog");
         expect(button.hasAttribute("aria-describedby")).toBe(false);
       };
       healthy();
@@ -436,6 +438,25 @@ describe("sync activity", () => {
     },
   );
 
+  it("shares a single request between p and the rail and reports a refused check inline", async () => {
+    const { ring } = show([active("Work")]);
+    await answered();
+    const button = trigger();
+    button.focus();
+    fireEvent.keyDown(button, { key: "p" });
+    expect(button.textContent).toBe(frameEn.sync.pulling);
+    fireEvent.click(button);
+    expect(ring.requestPull).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => ring.answer());
+    await answered();
+    expect(button.textContent).toBe("Couldn’t check");
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button);
+    expect(ring.requestPull).toHaveBeenCalledTimes(2);
+    await act(async () => ring.answer());
+  });
+
   it("lists only active mailboxes and shows the desktop index once", async () => {
     const due = 38;
     show(
@@ -448,7 +469,7 @@ describe("sync activity", () => {
       62,
     );
     await answered();
-    fireEvent.click(trigger());
+    fireEvent.click(details());
     await answered();
     expect(panel().getByText(`Filing ${due}`)).toBeTruthy();
     expect(panel().getByText("Indexing 62%")).toBeTruthy();
@@ -465,7 +486,7 @@ describe("sync activity", () => {
       active("Done", { messageCount: 48, hostedMessageCount: 48 }),
     ]);
     await answered();
-    fireEvent.click(trigger());
+    fireEvent.click(details());
     await answered();
     expect(
       panel().getByText(`${formatCount(copy.messageCount)} of ${formatCount(copy.hostedMessageCount)}`),
@@ -489,7 +510,7 @@ describe("sync activity", () => {
       );
       expect(trigger().hasAttribute("data-pull-active")).toBe(false);
       expect(trigger().querySelector(".oh-sync-meter")).toBeNull();
-      fireEvent.click(trigger());
+      fireEvent.click(details());
       await answered();
       expect(panel().queryByText(/Partial|Loading mail/)).toBeNull();
       const frozen = `${partial.messageCount} of ${partial.hostedMessageCount}`;
@@ -504,7 +525,7 @@ describe("sync activity", () => {
     ]);
     await answered();
     expect(trigger().textContent).toBe("Pull new mail");
-    fireEvent.click(trigger());
+    fireEvent.click(details());
     await answered();
     expect(panel().queryByText("Window")).toBeNull();
     expect(panel().getByRole("menuitem", { name: "Pull new mail" })).toBeTruthy();
@@ -520,10 +541,46 @@ describe("sync activity", () => {
     await answered();
     expect(trigger().textContent).toBe("Loading mail60%");
     expect(trigger().querySelector(".oh-sync-fill")?.getAttribute("style")).toContain("60%");
-    fireEvent.click(trigger());
+    fireEvent.click(details());
     await answered();
     expect(panel().getByText(`${formatCount(done)} of ${formatCount(total)} messages`)).toBeTruthy();
     expect(panel().getByText(`Filing ${filed.filing.due}`)).toBeTruthy();
+  });
+
+  it("keeps every known total when a mailbox without one is added mid-sync", async () => {
+    vi.useFakeTimers();
+    try {
+      const first = { messageCount: 1200, hostedMessageCount: 3000, initialImportCompletedAt: null };
+      const second = { messageCount: 2400, hostedMessageCount: 4800, initialImportCompletedAt: null };
+      const rows = [active("First", first), active("Second", second)];
+      show(rows);
+      await answered();
+      fireEvent.click(details());
+      await answered();
+      const done = first.messageCount + second.messageCount;
+      const total = first.hostedMessageCount + second.hostedMessageCount;
+      const percent = Math.floor((done * 100) / total);
+      const whole = `${formatCount(done)} of ${formatCount(total)} messages`;
+      expect(panel().getByText(whole)).toBeTruthy();
+
+      rows.push(active("Added", { messageCount: 7, initialImportCompletedAt: null }));
+      await act(async () => vi.advanceTimersByTimeAsync(5000));
+      await answered();
+      expect(panel().getByText("7 so far")).toBeTruthy();
+      expect(document.querySelector(".sync-total")?.textContent).toContain(whole + " · 1 mailbox counting");
+      expect(panel().getByText("· 1 mailbox counting")).toBeTruthy();
+      expect(trigger().textContent).toBe(`Loading mail${percent}%`);
+      expect(trigger().querySelector(".oh-sync-fill")?.getAttribute("style")).toContain(`${percent}%`);
+      for (const box of [first, second]) {
+        expect(
+          panel().getByText(`${formatCount(box.messageCount)} of ${formatCount(box.hostedMessageCount)}`),
+        ).toBeTruthy();
+      }
+      expect(document.querySelectorAll(".sync-entry .oh-sync-meter")).toHaveLength(2);
+      expect(document.querySelectorAll(".sync-total .oh-sync-meter")).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("opens the refused mailbox from the only problem action", async () => {
@@ -531,7 +588,7 @@ describe("sync activity", () => {
       active("Work", { status: "error", errorCode: "auth", initialImportCompletedAt: null }),
     ]);
     await answered();
-    fireEvent.click(trigger());
+    fireEvent.click(details());
     await answered();
     expect(panel().getByText("Sign-in refused")).toBeTruthy();
     expect(panel().queryByText("Loading mail")).toBeNull();
@@ -547,7 +604,7 @@ describe("sync activity", () => {
       await answered();
       await act(async () => vi.advanceTimersByTimeAsync(15000));
       expect(list).not.toHaveBeenCalled();
-      const button = trigger();
+      const button = details();
       button.focus();
       fireEvent.click(button);
       await answered();
@@ -573,7 +630,7 @@ describe("sync activity", () => {
     const { ring } = show([active("Quiet")]);
     await answered();
     const keyboard = userEvent.setup();
-    trigger().focus();
+    details().focus();
     await keyboard.keyboard("{Enter}");
     await answered();
     fireEvent.keyDown(panel().getByRole("menuitem"), { key: "p" });

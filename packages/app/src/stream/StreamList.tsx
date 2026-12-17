@@ -97,7 +97,6 @@ function ItemRow({
       places={route?.places}
       swipe={route ? swipe : undefined}
       {...pick}
-      {...(sent ? {} : contact.rowProps(m.from, m.id))}
       who={byline}
       address={sent ? sentAddress : who.address}
       {...rowPeople(m, recipient ?? who)}
@@ -138,7 +137,7 @@ export function StreamList({ plan, keysHere }: PaneProps) {
   useZoneNav(useText("shortcuts"), {
     listFocusSelector: '.pl-list .oh-row-open:is([aria-current="true"], [aria-pressed="true"])',
   });
-  const selection = useRowSelection(model.items, model.place);
+  const selection = useRowSelection(model.items, model.place, model.openId ?? model.standingId);
   const elsewhere = useQuickElsewhere(model.place);
   const head = (
     <StreamHead
@@ -317,7 +316,7 @@ function StreamRowsList({ plan, model, head, empty, keysHere, selection, elsewhe
         </Rows>
       ) : null}
       {win.padBottom > 0 ? <div aria-hidden style={{ height: win.padBottom }} /> : null}
-      {model.place === "receipts" && win.end === model.items.length + line ? (
+      {model.hasOlderReceipts && win.end === model.items.length + line ? (
         <OlderReceipts oldest={model.items.at(-1)} />
       ) : null}
       <QuickNone place={model.place} matched={model.items.length} />

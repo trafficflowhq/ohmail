@@ -77,7 +77,7 @@ export function useOhboxList(whole: OhboxListInput): OhboxListModel {
     groupedResurfaced,
     windowIndexOf: view.windowIndexOf,
   });
-  const pickSet = usePickSet(navRows, rowIndexOf);
+  const pickSet = usePickSet(navRows, rowIndexOf, () => staged.read() ?? selectedId);
   const pickVerbs = usePickVerbs(input, pickSet, shown, navRows, returnToNew, landing.verbTook);
   useVisitPicks(input, view.model.listScrollerRef, shown, pickSet, pickVerbs.pickedIds);
   const { enter, readByRule } = useEnter(navRows, rowIndexOf, held);
@@ -130,6 +130,7 @@ export function useOhboxList(whole: OhboxListInput): OhboxListModel {
   const { picked, pickPanel, setPickPanel, clearPicked, togglePick } = pickSet;
   return {
     ...groups.model,
+    hasOlderHistory: input.hasOlderHistory ?? false,
     ...view.model,
     ...pickVerbs,
     ...marks,
@@ -145,6 +146,7 @@ export function useOhboxList(whole: OhboxListInput): OhboxListModel {
     clearPicked,
     togglePick,
     pickRangeTo,
+    extendPickTo: pickSet.extendPickTo,
     open,
     enter,
     selectByUser,

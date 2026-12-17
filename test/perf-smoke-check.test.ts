@@ -1243,3 +1243,15 @@ describe("the workflow takes the runner's reading where the ceilings were measur
     }
   });
 });
+
+it("duplicate imports fail even on a slow runner", () => {
+  const result = run({ log: OK_LOG.replace('"messages":10000', '"messages":10001'), runnerS: 9999 });
+  expect(result.code).toBe(1);
+  expect(verdict(result)).toContain("mailbox");
+});
+
+it("requires a memory reading for a measured import", () => {
+  const result = run({ log: OK_LOG.split("\n").filter(line => !line.includes("engine_vitals")).join("\n") });
+  expect(result.code).toBe(3);
+  expect(verdict(result)).toContain("engine_vitals");
+});

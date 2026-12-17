@@ -665,8 +665,9 @@ export interface CloudMirror {
    * HOSTED_COUNTS_TTL_MS}) and empty for ever on an account that answers no counts. An empty map
    * means "this process cannot tell", and every consumer must render that as an ABSENT number, not
    * zero — `0` would assert somebody's account is empty, the one thing a mirror may never say about
-   * the master copy. In memory on purpose: it is not a mirrored row (the `mailboxes` table is the
-   * shared schema), and a count is a measurement whose honest lifetime is short.
+   * the master copy. Each mailbox keeps its last known count until an answer carries a newer one
+   * or the account stops naming it. In memory on purpose: it is not a mirrored row (the
+   * `mailboxes` table is the shared schema).
    */
   hostedCounts(): ReadonlyMap<string, number>;
   /**
@@ -835,6 +836,8 @@ interface CursorFile {
   quarantineOverflow?: unknown;
   /** `"stale"`/`"fresh"` once the overflow reached {@link OVERFLOW_MAX}; absent while exact. */
   quarantineFloor?: unknown;
+  /** The saved calendar pages retain the organizer's series capabilities. */
+  calendarSeriesCopied?: unknown;
   /** The switch's instant the calendar was last read whole for; absent when none was. */
   calendarSnapshotFor?: unknown;
   calendarSnapshotProgress?: unknown;
@@ -918,9 +921,10 @@ function readCursor(path: string): CursorState {
       lastDrainAt: typeof j.lastDrainAt === "string" && j.lastDrainAt !== "" ? j.lastDrainAt : null,
       quarantine: readQuarantine(j.quarantine),
       overflow: readOverflow(j.quarantineOverflow, j.quarantineFloor),
-      // Older files could mark the calendar loaded after a mail replay alone. Read the calendar once on upgrade.
-      calendarSnapshotFor: typeof j.calendarSnapshotFor === "string" && j.calendarSnapshotFor !== "" ? j.calendarSnapshotFor : null,
-      calendarSnapshotProgress: readCalendarProgress(j.calendarSnapshotProgress),
+      // Older copies discarded the organizer's series choices. Re-read even a completed
+      // calendar once, including the first pages of an interrupted snapshot. Keep the mail cursor.
+      calendarSnapshotFor: j.calendarSeriesCopied === true && typeof j.calendarSnapshotFor === "string" && j.calendarSnapshotFor !== "" ? j.calendarSnapshotFor : null,
+      calendarSnapshotProgress: j.calendarSeriesCopied === true ? readCalendarProgress(j.calendarSnapshotProgress) : null,
       calendarSweepPending: j.calendarSweepPending === true,
     };
   } catch {
@@ -978,6 +982,7 @@ function writeCursor(path: string, state: CursorState): void {
       : {}),
     ...(state.overflow.floor !== null ? { quarantineFloor: state.overflow.floor } : {}),
     // Absent while the copy holds no calendar, so such a file is byte-identical to an older one.
+    ...(state.calendarSnapshotFor !== null || state.calendarSnapshotProgress !== null ? { calendarSeriesCopied: true } : {}),
     ...(state.calendarSnapshotFor !== null ? { calendarSnapshotFor: state.calendarSnapshotFor } : {}),
     ...(state.calendarSnapshotProgress !== null ? { calendarSnapshotProgress: state.calendarSnapshotProgress } : {}),
     ...(state.calendarSweepPending ? { calendarSweepPending: true } : {}),
@@ -3101,15 +3106,23 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
   const catchingUp = () => cursor.bootstrapping || isBootstrapCursor(cursor.sync)
     || historyPending || (inflight !== null && mirrorStale(cursor.lastDrainAt, now()));
   /**
-   * Did anything get deleted since the counts were read? — the one direction that makes a held
-   * count a LIE rather than merely old. The counts refresh on a cadence of minutes, and inside that
-   * window the mirror keeps draining: a drain that ADDS mail biases the shortfall toward silence
-   * (harmless), but one that applies TOMBSTONES moves the local number DOWN while the held total
-   * stays, so the shortfall is a sentence about mail that no longer exists (deleted from another
-   * device). So a delete drops the held counts on the spot (the strip then says nothing) and makes
-   * the next refresh ask; a phantom sweep counts as a delete, since it also removes local rows.
+   * Did anything get deleted since the counts were read? A drain that applies TOMBSTONES moves the
+   * local number down while the held total stays, so the total is a little high until it is read
+   * again, and the next refresh asks for fresh ones. A phantom sweep counts as a delete, since it
+   * also removes local rows. See {@link countsOutdated} for what happens to the held counts.
    */
   let sawDeletes = false;
+  /**
+   * A delete made the held counts old. While a first download runs, the window shows each
+   * mailbox's progress against its total, and the next refresh may be a whole download away, so
+   * the counts stay. At rest they are dropped: Settings states what this computer holds against
+   * the account, and a total that is too high would make that sentence false.
+   */
+  const countsOutdated = (more: boolean): void => {
+    sawDeletes = true;
+    const downloading = more || catchingUp() || [...hostedImports.values()].some((v) => v === null);
+    if (!downloading) hostedCounts = new Map();
+  };
 
   /** The cloud seq the cursor encodes — the inverse of `SyncService.encodeCursor`. */
   const cloudSeq = (): bigint => {
@@ -3236,17 +3249,18 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
          failure case. */
       sawBacklog = false;
       sawDeletes = false;
-      /* REBUILT, NOT MERGED: a mailbox the account no longer names must not keep a stale count in
-         a map the strip sums. Rows that carry no number are simply absent, and an absent number
-         withdraws the whole denominator downstream — which is the correct answer to "one of your
-         mailboxes did not report". */
+      /* A mailbox the account no longer names loses its count. One the account still names keeps
+         its last known count until an answer carries a newer one: the window would otherwise drop
+         a known total back to unknown. */
       const next = new Map<string, number>();
       for (const m of hosted) {
         // `typeof`-guarded even though the DTO types it as `number | undefined`: this is a wire
-        // boundary, and a hosted build that answers a string or a null here must leave the entry
-        // ABSENT rather than put a non-number into a sum.
+        // boundary, and a hosted build that answers a string or a null here must not put a
+        // non-number into a sum.
         const n = m.messageCount;
+        const held = hostedCounts.get(m.id);
         if (typeof n === "number" && Number.isFinite(n) && n >= 0) next.set(m.id, n);
+        else if (held !== undefined) next.set(m.id, held);
       }
       hostedCounts = next;
     }
@@ -3390,13 +3404,8 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
           "rather than filed under a different address; a later refresh picks it up",
       });
     }
-    /* A TOMBSTONE IN THIS PAGE INVALIDATES THE HELD COUNTS — see `sawDeletes`. Noted BEFORE the
-       apply, so a crash between the two leaves the counts dropped rather than believed: the
-       safe error is forgetting a number, never keeping one that is too high. */
-    if (body.changes.deletes.length > 0) {
-      sawDeletes = true;
-      hostedCounts = new Map();
-    }
+    /* A TOMBSTONE IN THIS PAGE MAKES THE HELD COUNTS OLD — see `sawDeletes`. */
+    if (body.changes.deletes.length > 0) countsOutdated(body.hasMore);
     /* A MAILBOX ERASED ON THE ACCOUNT: told before its receipt is applied, and outside the page's
        transaction. A refusal here is the pull's: the page stays unapplied and is asked for again. */
     if (body.changes.deletes.some((d) => d.type === "mailbox")) cfg.onMailboxErased?.();
@@ -4761,8 +4770,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
           cfg.log?.("cloud_mirror_swept", { count: swept, reason: "bootstrap phantoms removed after a since=0 re-pull" });
           // Rows left the mirror without a tombstone in the feed, which is the same arithmetic
           // problem a delete is: the held total is now above what either side holds.
-          sawDeletes = true;
-          hostedCounts = new Map();
+          countsOutdated(false);
         }
         // The bootstrap AND its sweep have completed: clear the flag so the next drain resumes
         // incrementally instead of re-bootstrapping. The format version rides the same write —

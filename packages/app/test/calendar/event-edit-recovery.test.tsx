@@ -418,9 +418,9 @@ function recurringReview(kind: "record" | "occurrence" | "following", exception 
 
 it.each([
   ["record", false, "All events"],
-  ["occurrence", false, "This event"],
+  ["occurrence", false, "Only this event"],
   ["following", false, "This and following"],
-  ["occurrence", true, "This event"],
+  ["occurrence", true, "Only this event"],
 ] as const)(
   "reviews the scope again for a refused %s edit (exception %s)",
   async (kind, exception, label) => {

@@ -1908,8 +1908,8 @@ describe("A STILL MIRROR THAT IS SHORT OF THE ACCOUNT IS NOT A STRIP STATE, AND 
       expect(mailboxes.desktopHoldsCount).not.toMatch(/⚠/);
       expect(mailboxes.desktopCopyIsACopy).toBeTypeOf("string");
     }
-    expect(messages.mailboxes.desktopHoldsCount).toContain("nothing is missing");
-    expect(deMessages.mailboxes.desktopHoldsCount).toContain("es fehlt nichts");
+    expect(messages.mailboxes.desktopHoldsCount).toContain("The rest loads on demand");
+    expect(deMessages.mailboxes.desktopHoldsCount).toContain("Der Rest wird bei Bedarf geladen");
   });
 });
 

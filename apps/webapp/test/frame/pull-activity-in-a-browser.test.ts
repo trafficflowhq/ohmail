@@ -3,8 +3,9 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 const require_ = createRequire(resolve("package.json"));
-const { chromium } = require_("@playwright/test") as typeof import("@playwright/test");
+const { chromium, webkit } = require_("@playwright/test") as typeof import("@playwright/test");
 let browser: Awaited<ReturnType<typeof chromium.launch>>;
+const origin = "https://app.ohmail.test";
 let script: string;
 let css: string;
 
@@ -40,7 +41,6 @@ it.each(["no-preference", "reduce"] as const)(
       viewport: reducedMotion === "reduce" ? { width: 390, height: 844 } : undefined,
     });
     page.setDefaultTimeout(4000);
-    const origin = "https://app.ohmail.test";
     let finishSync!: () => void;
     const inFlight = new Promise<void>((resolveSync) => {
       finishSync = resolveSync;
@@ -101,3 +101,107 @@ it.each(["no-preference", "reduce"] as const)(
     }
   },
 );
+
+for (const engine of [chromium, webkit]) {
+  it.each(["en", "de"])(
+    engine.name() + " pulls once directly from the rail and keeps activity separate in %s",
+    async (lang) => {
+      const de = lang === "de";
+      const driver = engine === chromium ? browser : await engine.launch();
+      const page = await driver.newPage({ viewport: { width: 1280, height: 800 } });
+      page.setDefaultTimeout(5000);
+      let requests = 0;
+      let finish!: () => void;
+      const waiting = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      const stamp = new Date().toISOString();
+      const arrival = {
+        type: "message",
+        op: "create",
+        id: "fresh",
+        seq: 8,
+        updatedAt: stamp,
+        entity: { id: "fresh", mailboxId: "work", folder: "INBOX", updatedAt: stamp },
+      };
+      try {
+        await page.route(origin + "/?*", (route) =>
+          route.fulfill({
+            contentType: "text/html",
+            body: `<html lang="${lang}"><body class="oh-root"><div id="app" style="width:200px"></div></body></html>`,
+          }),
+        );
+        await page.route(origin + "/api/sync/**", (route) => route.fulfill({ status: 404 }));
+        await page.route(origin + "/api/sync/pull", async (route) => {
+          requests++;
+          await waiting;
+          await route.fulfill({ json: { mailboxes: [{ id: "work", requestedAt: stamp }] } });
+        });
+        await page.route(
+          (url) => url.pathname === "/api/sync",
+          (route) =>
+            route.fulfill({
+              json: {
+                changes: { creates: requests === 2 ? [arrival] : [], updates: [], moves: [], deletes: [] },
+                cursor: requests === 2 ? "8" : "7",
+                hasMore: false,
+                serverTime: stamp,
+              },
+            }),
+        );
+        const open = async (mode: string) => {
+          await page.goto(origin + "/?" + mode);
+          await page.addStyleTag({ content: css });
+          await page.addScriptTag({ content: script });
+        };
+        await open("ready");
+        const name = de ? "Neue Mails abrufen" : "Pull new mail";
+        const pull = page.getByRole("button", { name, exact: true });
+        const details = page.getByRole("button", { name: de ? "Synchronisierung" : "Sync activity" });
+        const card = page.getByRole("dialog");
+        await pull.click();
+        expect(await card.count()).toBe(0);
+        await expect.poll(() => requests).toBe(1);
+        expect(await pull.getAttribute("aria-busy")).toBe("true");
+        expect(await pull.getAttribute("aria-keyshortcuts")).toBe("p");
+        expect(await pull.innerText()).toBe(de ? "Wird geprüft…" : "Checking…");
+        expect(
+          await pull
+            .locator(".oh-railentry-sign")
+            .evaluate((el) => getComputedStyle(el).animationIterationCount),
+        ).toBe("infinite");
+        await pull.click();
+        finish();
+        await expect
+          .poll(() => pull.innerText(), { timeout: 7000 })
+          .toBe(de ? "Auf dem neuesten Stand" : "Up to date");
+        expect(requests).toBe(1);
+        await details.click();
+        await card.waitFor();
+        expect(await card.innerText()).toContain(de ? "Keine Aktivität anzuzeigen." : "No activity to show.");
+        await page.keyboard.press("p");
+        await card.waitFor({ state: "hidden" });
+        await expect
+          .poll(() => pull.innerText(), { timeout: 7000 })
+          .toBe(de ? "1 neue Mail" : "1 new message");
+        expect(requests).toBe(2);
+        await open("loading");
+        await expect.poll(() => pull.innerText()).toContain("40%");
+        await details.focus();
+        await page.keyboard.press("Enter");
+        await card.waitFor();
+        expect(await card.innerText()).toContain(de ? "12.400 von 31.000" : "12,400 of 31,000");
+        expect(await card.innerText()).toContain("Work");
+        await page.keyboard.press("Escape");
+        await card.waitFor({ state: "hidden" });
+        expect(await details.evaluate((el) => document.activeElement === el)).toBe(true);
+        expect(requests).toBe(2);
+      } finally {
+        finish();
+        await page.close();
+        if (driver !== browser) await driver.close();
+      }
+    },
+    20000,
+  );
+}

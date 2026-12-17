@@ -8,7 +8,8 @@ export type ThreadOrder = "bottom" | "top";
 
 const storage = localStorageDoor("reader.subject");
 
-export function readThreadOrder(scope: StorageScope): ThreadOrder {
+/** The device's own order: only `useThreadOrder` reads it, under the account's preference. */
+function readThreadOrder(scope: StorageScope): ThreadOrder {
   return storage.get(threadOrderKey(scope)) === "top" ? "top" : "bottom";
 }
 

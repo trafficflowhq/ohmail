@@ -212,7 +212,7 @@ const Conversation = memo(function Conversation(props: ConversationProps) {
             subject={eachSubject || phone ? undefined : shownSubject}
           />
         }
-        dock={<InlineReply reply={reply} letters={letters} keysHere={keysHere} docked />}
+        dock={<InlineReply {...{ reply, letters, keysHere, newestFirst }} docked />}
         foot={
           <ActionBar
             key={composeLanding ? "sent" : openId}

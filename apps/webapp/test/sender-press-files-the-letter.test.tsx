@@ -119,13 +119,14 @@ async function press(r: Rig, o: { retroOff?: boolean; domain?: boolean } = {}): 
   await tick(3000);
   expect(r.engine.openRowHeld(), "premise: the opened letter is held").toBe("seed");
   expect(inNew(), "premise: the opened letter is in New").toContain("seed");
-  const opened = screen.getByRole("button", { name: /Login notice seed/ }).parentElement!;
-  const face = within(opened).getByRole("button", { name: /^Screening for / });
+  const face = within(screen.getByRole("region", { name: "Reading" })).getByRole("button", {
+    name: (_, node) => node.matches(".oh-messagehead-sender"),
+  });
   await act(async () => { face.click(); });
   await tick(50);
 
   const sheet = screen.queryByRole("dialog", { name: /^Screening for / });
-  expect(sheet, "pressing the Ohbox row's sender opens their screening sheet").toBeTruthy();
+  expect(sheet, "pressing the reader's sender opens their screening sheet").toBeTruthy();
   const choices = within(sheet!);
   expect(choices.getByRole("button", { name: "Copy address" })).toBeTruthy();
   expect(choices.getByRole("radiogroup", { name: "Goes to" })).toBeTruthy();

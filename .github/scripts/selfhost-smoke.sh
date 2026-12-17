@@ -204,6 +204,6 @@ if [ -n "$journeys" ]; then
   files=$(ls test/journeys/guards.test.ts test/journeys/journeys/*.journeys.test.ts 2> /dev/null) || true
   [ -n "$files" ] || die "no journeys under test/journeys: run from the repository's root"
   # shellcheck disable=SC2086 # one file a word
-  TF_JOURNEYS=stack TF_JOURNEYS_STACK="$handover" "$NPX" vitest run $files || die "the journeys on the stack are red"
+  TF_JOURNEYS=stack TF_JOURNEYS_STACK="$handover" "$NPX" vitest run $files --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/stack.json" || die "the journeys on the stack are red"
 fi
 echo "selfhost-smoke: GREEN ($mode, $tag${journeys:+, journeys})"

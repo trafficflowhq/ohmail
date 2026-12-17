@@ -185,7 +185,7 @@ export async function planAccountFanOut(
    * dormancy window went to the holder the claim displaces. `true` is the only value the type
    * admits, so no door can opt out.
    */
-  _opts: { admitTakeover?: true } = {},
+  opts: { admitTakeover?: true; ruleKind?: string } = {},
 ): Promise<AccountFanOut> {
   // Live mailboxes only. A tombstone organizes nothing — `assertAccountOrganizes`' own reason: the
   // row keeps whatever `organizer_role` it had at removal, so counting it would let an account
@@ -200,7 +200,7 @@ export async function planAccountFanOut(
   const awaiting: string[] = [];
 
   for (const { id } of live) {
-    const e = await readRequestEligibility(tx, accountId, id, capabilityForKind(kind));
+    const e = await readRequestEligibility(tx, accountId, id, capabilityForKind(kind, opts.ruleKind));
     // A row that vanished between the two statements: it is not live any more, so it is not a
     // reason to refuse and not a place to send anything.
     if (!e || e.status === "disabled") continue;

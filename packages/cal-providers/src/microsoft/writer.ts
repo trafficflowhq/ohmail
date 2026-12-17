@@ -2001,7 +2001,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     },
 
     async remove(c, _cal, target, signal) {
-      // One day of a series is not written by this writer yet, and is never written as the series whole.
+      // Never let an occurrence without its series context fall through to a whole-event deletion.
       if (target.occurrence !== null && !target.recurringSeries) return refused("repeat_unsupported");
       let id = segment(target.id);
       if (id === null) return refused("not_found");
@@ -2027,6 +2027,9 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
             ? master
             : master.pre;
       let result: ChangeItem = { kind: "gone", id: target.id };
+      const cancel = target.cancellationMessage !== undefined && !!target.audience?.guests.length;
+      if (cancel && master && !("ok" in master) && master.raw.isOrganizer !== true)
+        return refused("read_only");
       if (master && !("ok" in master) && target.occurrence !== null) {
         const day = await readInstance(signedIn.token, id, target, master.series, signal);
         if ("ok" in day) return day;
@@ -2034,14 +2037,24 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
         const uid = master.item.event.uid;
         id = segment(day.item.id);
         if (day.isException || !uid || !originalStart || !id) return refused("version_stale");
+        if (cancel && day.raw.isOrganizer !== true) return refused("read_only");
         pre = day.pre;
         result = { kind: "cancelled_occurrence", uid, originalStart };
       }
       if ("ok" in pre)
         return pre.reason === "event_gone" && target.occurrence === null ? answered([result]) : pre;
-      const res = await send(signedIn.token, "DELETE", eventUrl(id), null, signal, pre);
+      const res = cancel
+        ? await send(
+            signedIn.token,
+            "POST",
+            eventUrl(id) + "/cancel",
+            { comment: target.cancellationMessage },
+            signal,
+            pre,
+          )
+        : await send(signedIn.token, "DELETE", eventUrl(id), null, signal, pre);
       if ("ok" in res) return res;
-      if (res.status === 204 || res.status === 200) return wrote([result]);
+      if (res.status === 204 || res.status === 200 || (cancel && res.status === 202)) return wrote([result]);
       if (res.status === 404 || res.status === 410) return answered([result]);
       if (res.status === 412 && target.occurrence !== null) return refused("version_stale");
       if (res.status === 412) return afterStale(signedIn.token, id, target.id, null, signal);
@@ -2106,7 +2119,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
           return refused("version_stale");
         if (holdsEnd(master.raw, last))
           return req.mayBeDone ? answered([master.item]) : refused("version_stale");
-        if (req.late) return refused("version_stale");
+        if (req.late || master.item.version !== target.version) return refused("version_stale");
         const first = master.item.event.start;
         const rule = master.item.event.rules[0]?.rule;
         const pattern =

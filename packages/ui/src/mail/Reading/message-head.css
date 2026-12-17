@@ -522,9 +522,15 @@
       justify-self: start;
     }
 
-    > .oh-messagehead-to,
-    .oh-messagehead-noted > .oh-blocked {
+    > .oh-messagehead-to {
       grid-row: 3;
+      max-width: 100%;
+    }
+
+    .oh-messagehead-noted > .oh-blocked {
+      grid-column: 1;
+      grid-row: 3;
+      justify-self: center;
     }
 
     > .oh-messagehead-lines {
@@ -540,6 +546,17 @@
     grid-column: 1 / -1;
     grid-row: 2;
     line-height: var(--oh-messagehead-lh-touch);
+  }
+
+  /* Once the count has replaced the other names, let an unusually long first word wrap. */
+  :root:is([data-device="phone"], [data-device="fold"])
+    .oh-messagehead:not([data-preview], [data-stream-window] *)
+    > .oh-messagehead-to[data-folded]:not(:has(.oh-messagehead-sep))
+    > .oh-messagehead-field:only-of-type
+    > .oh-messagehead-person:not([data-details]) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-inline-size: 0;
   }
 
   /* The unfolded phone, upright: the time ends the recipients’ line. */

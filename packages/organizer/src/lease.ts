@@ -1,5 +1,5 @@
 import {
-  CAPABILITY_REQUESTS, CAPABILITY_MOVES, CAPABILITY_PROFILE, CAPABILITY_RULES, CAPABILITY_FOLDER_MOVES, deriveRequestKey,
+  CAPABILITY_REQUESTS, CAPABILITY_MOVES, CAPABILITY_PROFILE, CAPABILITY_RULES, CAPABILITY_FOLDER_MOVES, CAPABILITY_SHARE_RULES, deriveRequestKey,
   DEFAULT_STALE_AFTER_MS, LeaseUnavailableError, META_FOLDER, claimRenewAfterMs, clockSkewBoundMs,
   ClaimReleaseError,
   isMalformed, parseClaim, peekLease, runLeaseGate, sameMetaStamp, withMinted,
@@ -66,7 +66,7 @@ export const CLOUD_DISPLAY_NAME = "ohmail Cloud";
  * secret to sign one", so a mailbox with no key must not advertise `requests` ({@link organizerCapabilitiesFor}).
  */
 export const ORGANIZER_CAPABILITIES: readonly string[] = [
-  CAPABILITY_REQUESTS, CAPABILITY_MOVES, CAPABILITY_PROFILE, CAPABILITY_RULES, CAPABILITY_FOLDER_MOVES,
+  CAPABILITY_REQUESTS, CAPABILITY_MOVES, CAPABILITY_PROFILE, CAPABILITY_RULES, CAPABILITY_FOLDER_MOVES, CAPABILITY_SHARE_RULES,
 ];
 
 /* Why `moves` joins the set here and not earlier (mail 0094). A capability means "this build has an
@@ -76,8 +76,8 @@ export const ORGANIZER_CAPABILITIES: readonly string[] = [
    watches a message sit pending until it expires. `profile` joined the same way one slice later,
    `rules` after, each in the same commit as its applier; `folder_moves` with `message.file`'s, the
    move into a person's own folder. The set is COMPLETE for the kinds this build admits, so the
-   standing path is reached only by a FUTURE kind. The three `rule.*` kinds share ONE
-   capability because they share one applier. Still not injectable and still through
+   standing path is reached only by a FUTURE kind. Shared-file rules require the same applier with support
+   for the extra rule kind. Still not injectable and still through
    {@link organizerCapabilitiesFor}, so a mailbox with no key advertises NOTHING — including `moves`. */
 
 /**

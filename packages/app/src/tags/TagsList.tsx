@@ -2,6 +2,7 @@
  * TAGS' LIST. One tag: its letters across every place, read in place, with Rename and Delete in the list's menu.
  * Every tag (no tag named): each tag a group that shuts and opens, its letters under it.
  */
+import { RowPlaceMenu } from "../reader/actions/RowPlaceMenu.js";
 import { useListFind } from "../place-list/QuickFind.js";
 import { useEffect, useRef, useState } from "react";
 import { useListWindow } from "@ohmail/app-logic/lists";
@@ -26,7 +27,12 @@ export function TagsList({ plan }: PaneProps) {
 function TagsColumn({ plan, model }: { plan: PaneProps["plan"]; model: TagsModel }) {
   const scroller = useRef<HTMLDivElement>(null);
   const { rows, cursor } = model.list;
-  const selection = useRowSelection(rows);
+  const selection = useRowSelection(rows, undefined, cursor);
+  // While the letter is open its reader already owns the Screening key.
+  const selected =
+    model.list.openId === null && !selection.active
+      ? rows.find((row) => row.id === model.list.walk.menuTarget)
+      : undefined;
   const find = useListFind("tags", rows.length, plan.device === "phone");
   const contact = useRowContact();
   const win = useListWindow({
@@ -120,6 +126,9 @@ function TagsColumn({ plan, model }: { plan: PaneProps["plan"]; model: TagsModel
       ) : null}
       {tag !== null && asked === "delete" ? (
         <TagDelete tag={tag} model={model} close={() => setAsked(null)} />
+      ) : null}
+      {selected && contact.screen(selected) ? (
+        <RowPlaceMenu key={selected.id} letter={selected} scroller={scroller} />
       ) : null}
       {contact.card}
     </ListColumn>

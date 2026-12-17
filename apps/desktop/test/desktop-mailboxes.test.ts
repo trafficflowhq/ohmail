@@ -946,7 +946,7 @@ describe("the desktop mailbox pane on the hosted door", () => {
     };
     const el = await render("cloud");
     await act(async () => { openButton(el)!.click(); });
-    expect(el.textContent ?? "").toContain("would not open a browser");
+    expect(el.textContent ?? "").toContain("Open ohmail.app in your browser.");
   });
 
   it("an account with no mailbox yet is pointed at the web, not at the Desktop pane", async () => {
@@ -955,7 +955,7 @@ describe("the desktop mailbox pane on the hosted door", () => {
     // mailbox belongs to the account.
     FACTS = [];
     const text = (await render("cloud")).textContent ?? "";
-    expect(text).toContain("Connecting one happens in ohmail on the web");
+    expect(text).toContain("Connect your first mailbox in ohmail on the web");
     expect(text).not.toContain("Desktop settings pane");
   });
 
@@ -1131,7 +1131,7 @@ describe("the hand-off row names the door's own place", () => {
   it("a self-hosted install with no mailbox is pointed at its server, not at ohmail on the web", async () => {
     FACTS = [];
     const text = (await render("cloud", { flavor: "selfhost", server: "mail.example.test" })).textContent ?? "";
-    expect(text).toContain("Connecting one happens in the web app on mail.example.test.");
+    expect(text).toContain("Connect your first mailbox in the web app on mail.example.test.");
     expect(text).not.toContain("ohmail on the web");
     expect(text).not.toContain("Open setup in browser");
   });
@@ -1139,7 +1139,7 @@ describe("the hand-off row names the door's own place", () => {
   it("a paired install with no mailbox is pointed at the other computer", async () => {
     FACTS = [];
     const text = (await render("cloud", { flavor: "desktop-host", host: "Kitchen Mac" })).textContent ?? "";
-    expect(text).toContain("Connecting one happens in ohmail on Kitchen Mac.");
+    expect(text).toContain("Connect your first mailbox in ohmail on Kitchen Mac.");
     expect(text).not.toContain("ohmail on the web");
   });
 
@@ -1159,8 +1159,8 @@ describe("the hand-off row names the door's own place", () => {
     const el = await render("cloud", { flavor: "selfhost", server: "mail.example.test" });
     await act(async () => { buttonSaying(el, "Open mail.example.test")!.click(); });
     const text = el.textContent ?? "";
-    expect(text).toContain("The page is at mail.example.test.");
-    expect(text).not.toContain("The page is at ohmail.app.");
+    expect(text).toContain("Open mail.example.test in your browser.");
+    expect(text).not.toContain("Open ohmail.app in your browser.");
   });
 });
 
@@ -1365,7 +1365,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
 
     // The four that are true on both doors.
     expect(items[0]).toContain("ohmail stops organizing this mailbox.");
-    expect(items[1]).toContain("Your mail is untouched.");
+    expect(items[1]).toContain("All messages and folders stay on your mail server.");
     expect(items[2]).toContain("password ohmail stored for this mailbox is deleted");
     expect(items[3]).toContain("Scheduled sends");
 
@@ -2021,7 +2021,7 @@ describe("the holdings line — a windowed copy stated plainly, on the pane, wit
     expect(text).toContain("73,525");
     // The load-bearing half. Without it the sentence is a bare shortfall, which is the banner
     // again in a quieter font: the reason a partial copy is fine is that the rest is reachable.
-    expect(text).toContain("nothing is missing");
+    expect(text).toContain("The rest loads on demand");
     expect(text.toLowerCase()).toContain("load");
   });
 
@@ -2063,7 +2063,7 @@ describe("the holdings line — a windowed copy stated plainly, on the pane, wit
     MIRRORED = 5_107;
     const text = (await render("local")).textContent ?? "";
     expect(text).not.toContain("5,107");
-    expect(text).not.toContain("nothing is missing");
+    expect(text).not.toContain("The rest loads on demand");
   });
 
   it("ONE silent mailbox withdraws the whole claim — a partial sum is a WRONG total", async () => {
@@ -2083,7 +2083,7 @@ describe("the holdings line — a windowed copy stated plainly, on the pane, wit
     MAIL_STATE = { key: "awaiting", clock: true, settled: false };
     const text = (await render("cloud")).textContent ?? "";
     expect(text).not.toContain("73,525");
-    expect(text).not.toContain("nothing is missing");
+    expect(text).not.toContain("The rest loads on demand");
   });
 
   it("a FROZEN loop says nothing — it cannot keep the sentence's promise", async () => {
@@ -2110,7 +2110,7 @@ describe("the holdings line — a windowed copy stated plainly, on the pane, wit
     FRESHNESS = { state: "unknown" };
     const text = (await render("cloud")).textContent ?? "";
     expect(text).not.toContain("73,525");
-    expect(text).not.toContain("nothing is missing");
+    expect(text).not.toContain("The rest loads on demand");
   });
 
   it("THE LOCAL DOOR NEVER SHOWS IT, even holding a previous account's counts", async () => {
@@ -2124,18 +2124,21 @@ describe("the holdings line — a windowed copy stated plainly, on the pane, wit
     const text = (await render("local")).textContent ?? "";
     expect(text).not.toContain("73,525");
     expect(text).not.toContain("5,107");
-    expect(text).not.toContain("nothing is missing");
+    expect(text).not.toContain("The rest loads on demand");
     // And the local pane is otherwise untouched.
     expect(text).toContain("Local mailboxes on this computer");
   });
 
   it("the copy sentence about whose mail this is stays exactly where it was", async () => {
-    // The holdings line sits BESIDE that sentence and does not replace it: one says how much is
-    // here, the other says that what is here is a copy nobody depends on.
     FACTS = [counted(73_525)];
     MIRRORED = 5_107;
-    const text = (await render("cloud")).textContent ?? "";
-    expect(text).toContain("Your mail lives on your mail server.");
+    const pane = await render("cloud");
+    const note = [...pane.querySelectorAll(".oh-settingnote")]
+      .find((p) => p.textContent?.includes("73,525"));
+    expect(note?.parentElement?.querySelectorAll("p")).toHaveLength(1);
+    expect(pane.textContent).not.toContain(messages.mailboxes.desktopCopyIsACopy);
+    MIRRORED = 73_525;
+    expect((await render("cloud")).textContent).toContain(messages.mailboxes.desktopCopyIsACopy);
   });
 
   /* ── ONE ROW PER ADDRESS ON THIS PANE TOO ───────────────────────────────────────────────
@@ -2522,7 +2525,7 @@ describe("a standing stop request is on the row, and the pane's notes end when t
     expect(buttonExactly(el, "Cancel"), "the well offers no way out").not.toBeNull();
     /* And the sentence describes the CONFIRM, not a pass already under way: the 0.15.0 driver
        read it as "the row promised within a minute" and waited for an engine event. */
-    expect(mailboxCopy.organizeHereWhatNobody!).toMatch(/^Nothing organizes this mailbox right now\. Confirm, and /);
+    expect(mailboxCopy.organizeHereWhatNobody!).toBe("Confirm to let this computer start organizing on its next pass.");
 
     // (2) Press two, by the same rule: the only "Organize here" left is the well's confirm.
     const second = firstPrefixed();

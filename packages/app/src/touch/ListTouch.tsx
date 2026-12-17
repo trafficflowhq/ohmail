@@ -30,17 +30,21 @@ import "./touch.css";
  * no pull runs is over at once, so a pull started later by the rail or `p` holds no room it did not ask for; a count
  * left from before a remount is over too.
  */
-function useHold(asked: number, busy: boolean): boolean {
+function useHold(asked: number, busy: boolean): { held: boolean; fingered: boolean } {
   const [over, setOver] = useState(asked);
+  /* The release this pull answers, past the cap too: the finger's pull is said by its mark, never by a second line. */
+  const [answered, setAnswered] = useState(asked);
   useEffect(() => {
-    if (!busy) setOver(asked);
+    if (busy) return;
+    setOver(asked);
+    setAnswered(asked);
   }, [busy, asked]);
   useEffect(() => {
     if (asked <= over) return;
     const cap = setTimeout(() => setOver(asked), PULL_HOLD_CAP_MS);
     return () => clearTimeout(cap);
   }, [asked, over]);
-  return asked > over && busy;
+  return { held: asked > over && busy, fingered: asked > answered && busy };
 }
 
 function PullBeats({ center }: { center: number }) {
@@ -127,8 +131,9 @@ export function ListTouch({
   const touchRows = touch && Boolean(rowSwipe);
   const mailbox = pull === NONE ? undefined : pull.result?.mailboxId;
   const asked = useSyncExternalStore(store.subscribe, store.askedOf, store.askedOf);
-  const held = useHold(asked, touchPull && pull.busy);
-  const quietFeedback = touchPull && (held || pull.result?.key === "pullCurrent");
+  const { held, fingered } = useHold(asked, touchPull && pull.busy);
+  // A finger's pull says it runs with the mark alone; once the mark is gone the list stays quiet until the check ends.
+  const quietFeedback = touchPull && (fingered || pull.result?.key === "pullCurrent");
   const feedback =
     pull !== NONE && (pull.busy || pull.result)
       ? t(pull.busy ? "pulling" : (pull.result?.key ?? "pull"))
@@ -154,6 +159,7 @@ export function ListTouch({
       {(touch || compact) && pull !== NONE && feedback !== null && !quietFeedback ? (
         <div className="tc-pull-notice" aria-live={touchPull ? undefined : "polite"}>
           <Button
+            wrap
             kind="quiet"
             size="s"
             icon="pull"

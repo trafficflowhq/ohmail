@@ -8,8 +8,7 @@ name: journeys
 #   stack  the self-hosted stack an operator runs: its three images built from this tree, booted with the
 #          first-run ceremony (.github/scripts/selfhost-smoke.sh), then the journeys of W-i against it.
 #
-# When it runs. By dispatch on `next`: the nightly dispatches it once the night's whole run of ci.yml has
-# ended, never beside it, and a milestone run does. And on a push to `next` that changes this file, which is
+# When it runs. By dispatch on `next`: the nightly dispatches it with the whole run of ci.yml. And on a push to `next` that changes this file, which is
 # also what makes the workflow known to GitHub: a file that exists on `next` alone cannot be dispatched
 # before it has run once. No schedule (a schedule fires on the default branch alone) and no pull request:
 # a landing never pays for it.
@@ -79,13 +78,30 @@ jobs:
           rc=0
           for setting in selfhost demo managed; do
             echo "::group::TF_JOURNEYS=$setting"
-            TF_JOURNEYS="$setting" npx vitest run test/journeys/guards.test.ts test/journeys/journeys/*.journeys.test.ts || rc=1
+            TF_JOURNEYS="$setting" npx vitest run test/journeys/guards.test.ts test/journeys/journeys/*.journeys.test.ts --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/$setting.json" || rc=1
             echo "::endgroup::"
           done
           exit "$rc"
 
       - name: H
-        run: TF_JOURNEYS=host npx vitest run apps/desktop/test/journeys-host.test.ts
+        if: success() || failure()
+        run: TF_JOURNEYS=host npx vitest run apps/desktop/test/journeys-host.test.ts --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/host.json"
+
+      - name: Record selfhost results
+        if: always() && github.event_name == 'workflow_dispatch'
+        run: node .github/scripts/case-report.mjs selfhost "$RUNNER_TEMP/selfhost.json"
+
+      - name: Record demo results
+        if: always() && github.event_name == 'workflow_dispatch'
+        run: node .github/scripts/case-report.mjs demo "$RUNNER_TEMP/demo.json"
+
+      - name: Record managed results
+        if: always() && github.event_name == 'workflow_dispatch'
+        run: node .github/scripts/case-report.mjs managed "$RUNNER_TEMP/managed.json"
+
+      - name: Record host results
+        if: always() && github.event_name == 'workflow_dispatch'
+        run: node .github/scripts/case-report.mjs host "$RUNNER_TEMP/host.json"
 
   stack:
     name: journeys · self-hosted stack · W-i
@@ -133,3 +149,7 @@ jobs:
         run: |
           df -h /
           docker system df
+
+      - name: Record stack results
+        if: always() && github.event_name == 'workflow_dispatch'
+        run: node .github/scripts/case-report.mjs stack "$RUNNER_TEMP/stack.json"

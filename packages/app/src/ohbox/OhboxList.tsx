@@ -253,11 +253,6 @@ function OhboxPresentation({
       data-restored-viewport={restored ? "" : undefined}
       inert={(replacing && !held) || undefined}
       onClickCapture={held ? undefined : model.pointer.onClickCapture}
-      onPointerDownCapture={held ? undefined : model.pointer.onPointerDownCapture}
-      onPointerMoveCapture={held ? undefined : model.pointer.onPointerMoveCapture}
-      onPointerUpCapture={held ? undefined : model.pointer.onPointerUpCapture}
-      onPointerCancelCapture={held ? undefined : model.pointer.onPointerCancelCapture}
-      onContextMenuCapture={held ? undefined : model.pointer.onContextMenuCapture}
     >
       {held ? <div className="ob-held">{held}</div> : null}
       {waiting ? null : <MailboxProfileOffer />}
@@ -386,7 +381,7 @@ function OhboxRows({
       <QuickElsewhere place="ohbox" rest={elsewhere} />
       {model.all.length === 0 && !quick ? (
         <OhboxEmpty model={model} beside={beside} />
-      ) : quick ? null : (
+      ) : quick || !model.hasOlderHistory ? null : (
         <ListTail way={{ label: t("end.history"), onPress: beside.go.history }}>{t("end.older")}</ListTail>
       )}
     </>

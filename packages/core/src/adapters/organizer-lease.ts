@@ -4862,8 +4862,12 @@ export const REQUEST_KIND_CAPABILITY: Readonly<Record<RequestKind, string>> = {
   "message.file": CAPABILITY_FOLDER_MOVES,
 };
 
-/** The capability {@link REQUEST_KIND_CAPABILITY} names for one kind. */
-export function capabilityForKind(kind: RequestKind): string {
+// Earlier rule readers reject an unfamiliar key. Send a pair only to a holder that opted in.
+export const CAPABILITY_SHARE_RULES = "share_rules";
+
+/** The capability a holder needs for this request and rule kind. */
+export function capabilityForKind(kind: RequestKind, ruleKind?: string): string {
+  if (ruleKind === "share" && (kind === "rule.create" || kind === "rule.delete")) return CAPABILITY_SHARE_RULES;
   return REQUEST_KIND_CAPABILITY[kind];
 }
 

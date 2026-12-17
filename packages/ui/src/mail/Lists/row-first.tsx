@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type MouseEvent } from "react";
 import { Tag, Where } from "../../base/index.js";
 import { useMeasuredMark } from "../../base/measured-mark.js";
 import { cssRect } from "../../base/ui-zoom.js";
@@ -12,7 +12,7 @@ import { RowAmount } from "./row-tick.js";
 function fitFirstLine(line: HTMLElement) {
   delete line.dataset.foldAddress;
   delete line.dataset.foldTag;
-  const address = line.querySelector<HTMLElement>(":scope > .oh-row-address > .oh-row-address-words");
+  const address = line.querySelector<HTMLElement>(".oh-row-address > .oh-row-address-words");
   const room = address?.clientWidth ?? 0;
   const words = address?.scrollWidth ?? 0;
   const name = line.querySelector<HTMLElement>(":scope > .oh-tag[data-own] > .oh-tag-name");
@@ -53,79 +53,10 @@ function useFirstLineFit(enabled: boolean) {
   return line;
 }
 
-export interface RowNameAction {
-  label: string;
-  onPress: (anchor: HTMLButtonElement) => void;
-}
-
-const openContact =
-  (action: (anchor: HTMLButtonElement) => void) => (event: MouseEvent<HTMLButtonElement>) => {
-    if (event.shiftKey) return;
-    event.stopPropagation();
-    action(event.currentTarget);
-  };
-
-function rowName(
-  text: ReactNode,
-  {
-    href,
-    contact,
-    nameAction,
-    nameActions,
-  }: Pick<RowProps, "nameAction" | "nameActions"> & {
-    href?: string;
-    contact?: (event: MouseEvent<HTMLElement>) => void;
-  },
-) {
-  const nameButton = (text: ReactNode, action: RowNameAction) => (
-    <button
-      className="oh-control oh-row-contact-name"
-      type="button"
-      aria-label={action.label}
-      aria-haspopup="dialog"
-      onClick={openContact(action.onPress)}
-    >
-      {text}
-    </button>
-  );
-  if (nameActions?.length)
-    return nameActions.map((part, index) => (
-      <Fragment key={part.id}>
-        {index > 0 ? ", " : null}
-        {nameButton(part.text, part)}
-      </Fragment>
-    ));
-  if (nameAction) return nameButton(text, nameAction);
-  if (href)
-    return (
-      <a className="oh-row-contact" href={href} onClick={contact}>
-        {text}
-      </a>
-    );
-  return text;
-}
-
 /** Line one: who, the address, and at its end the marks and the time. */
-export function RowFirst(
-  props: RowProps & { contact?: (event: MouseEvent<HTMLElement>) => void; twin?: boolean; lineId?: string },
-) {
-  const { who, address, contact, onWhen, keepAddressDomain } = props;
-  const href = props.twin ? undefined : props.contactHref;
-  const { nameAction, nameActions, addressAction } = props.twin ? {} : props;
-  const addressStyle = {
-    className: "oh-row-address",
-    "data-press": contact || addressAction ? "" : undefined,
-    "data-whole": (props.labels?.length || props.mailbox) && keepAddressDomain === undefined ? "" : undefined,
-    "data-domain": keepAddressDomain ? "" : undefined,
-    onClick: contact,
-  };
-  const shownAddress = (
-    <span className="oh-row-address-words">
-      {keepAddressDomain && address ? <AddressText address={address} /> : address}
-    </span>
-  );
-  const shownWho = keepAddressDomain && !address ? <AddressText address={who} /> : who;
-  const name = rowName(shownWho, { href: address ? undefined : href, contact, nameAction, nameActions });
+export function RowFirst(props: RowProps & { twin?: boolean }) {
+  const { who, address, onWhen, keepAddressDomain } = props;
+  const name = keepAddressDomain && !address ? <AddressText address={who} /> : who;
   const line = useFirstLineFit(!keepAddressDomain && Boolean(props.tag));
   useMeasuredMark(line, line, "foldVerb", Boolean(props.own && props.labels?.length && !props.twin));
   const flip = onWhen
@@ -140,25 +71,20 @@ export function RowFirst(
       {groupSender ? <span className="oh-row-who-words">{name}</span> : name}
     </b>
   );
-  const addressControl =
-    !address || props.flag ? null : href ? (
-      <a {...addressStyle} className="oh-row-address oh-row-contact" href={href}>
-        {shownAddress}
-      </a>
-    ) : addressAction ? (
-      <button
-        {...addressStyle}
-        className="oh-control oh-row-address"
-        type="button"
-        aria-label={address}
-        aria-haspopup="dialog"
-        onClick={openContact(addressAction)}
+  const addressLine =
+    address && !props.flag ? (
+      <span
+        className="oh-row-address"
+        data-whole={
+          (props.labels?.length || props.mailbox) && keepAddressDomain === undefined ? "" : undefined
+        }
+        data-domain={keepAddressDomain ? "" : undefined}
       >
-        {shownAddress}
-      </button>
-    ) : (
-      <span {...addressStyle}>{shownAddress}</span>
-    );
+        <span className="oh-row-address-words">
+          {keepAddressDomain ? <AddressText address={address} /> : address}
+        </span>
+      </span>
+    ) : null;
   /* Where a row has no address, its place can stand there: quiet, by the name, the time keeping line one's end. */
   const placeByName =
     props.whereByName && props.where && !address ? (
@@ -172,29 +98,34 @@ export function RowFirst(
       {props.when}
     </time>
   ) : null;
+  const identity =
+    groupSender && !props.senderLayout ? (
+      <span className="oh-row-sender">
+        {sender}
+        {addressLine}
+      </span>
+    ) : (
+      <>
+        {sender}
+        {props.senderCheck ? <Tag title={props.senderCheck.title}>{props.senderCheck.label}</Tag> : null}
+        {props.flag ? (
+          <span className="oh-row-flag">
+            <span className="oh-row-flag-sign" role="img" aria-label={props.flag.label}>
+              <Icon name="warn" size={18} />
+            </span>
+            <Tag>{props.flag.word}</Tag>
+          </span>
+        ) : props.senderLayout ? null : (
+          (addressLine ?? placeByName)
+        )}
+      </>
+    );
+  const reserve =
+    !props.senderLayout &&
+    (props.place?.choices || props.quickAtHead || (!props.own && (props.places?.length || props.onWhen)));
   const contents = (
     <>
-      {groupSender && !props.senderLayout ? (
-        <span className="oh-row-sender">
-          {sender}
-          {addressControl}
-        </span>
-      ) : (
-        <>
-          {sender}
-          {props.senderCheck ? <Tag title={props.senderCheck.title}>{props.senderCheck.label}</Tag> : null}
-          {props.flag ? (
-            <span className="oh-row-flag">
-              <span className="oh-row-flag-sign" role="img" aria-label={props.flag.label}>
-                <Icon name="warn" size={18} />
-              </span>
-              <Tag>{props.flag.word}</Tag>
-            </span>
-          ) : props.senderLayout ? null : (
-            (addressControl ?? placeByName)
-          )}
-        </>
-      )}
+      {reserve ? <span className="oh-row-identity">{identity}</span> : identity}
       <FirstLineMarks {...props} />
       {props.amount ? <RowAmount figure={props.amount} said={props.amountSaid} /> : expanded ? null : time}
       {props.senderLayout && props.place?.byName ? (
@@ -207,14 +138,13 @@ export function RowFirst(
       {expanded ? time : null}
       <span
         ref={line}
-        id={props.lineId}
         className="oh-row-first"
         aria-hidden={props.twin && !props.senderLayout ? true : undefined}
       >
         {props.senderLayout ? (
           <>
             <span className="oh-row-sender-line">{contents}</span>
-            <span className="oh-row-sender-address">{addressControl}</span>
+            <span className="oh-row-sender-address">{addressLine}</span>
           </>
         ) : (
           contents

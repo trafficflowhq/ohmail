@@ -140,13 +140,14 @@ export function recheckScreenerSnapshot(
   storedReason: string | null,
 ): ReturnType<typeof screenerAdviceSnapshot> & { rationale: string } {
   if (isHeldSpamAnswer(snapshot, storedReason) && snapshot.modelSpam !== false &&
-      (signals.unsolicitedMailing || signals.salesPitch || signals.coldOutreach ||
+      (signals.shareLink || signals.unsolicitedMailing || signals.salesPitch || signals.coldOutreach ||
         (storedReason === SPAM_HOLD_REASON && snapshot.modelSpam && (signals.bulkMailing || signals.newCompanyDomain || signals.strangerReply))) &&
       (storedReason === SPAM_HOLD_REASON || !claimsIdentity(signals))) {
     // The Spam answer behind the hold, re-checked on today's evidence: shown as Spam advice only where a
     // fresh purchase would show it, at the ceiling. The stored row keeps its 0, so nothing files on it.
     const spam: CheckedSuggestion = { topic: snapshot.modelTopic, destination: "ohmail/Quarantine", confidence: SOFT_CEILING, rationale: "", spam: true };
-    if (capSuggestion(spam, signals, "none") === spam) return { ...screenerAdviceSnapshot(spam, signals, "people_and_replied"), rationale: "" };
+    const capped = capSuggestion(spam, signals, "none");
+    if (capped === spam || capped.reasonCode === "share_link") return { ...screenerAdviceSnapshot(capped, signals, "people_and_replied"), rationale: "" };
   }
   const proposal = { ...displayedScreenerAdvice(snapshot), rationale };
   const keepScore = snapshot.modelSpam === true && snapshot.modelConfidence === snapshot.confidence;

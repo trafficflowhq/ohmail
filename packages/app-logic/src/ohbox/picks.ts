@@ -32,11 +32,15 @@ export interface PickSet {
   clearPicked: () => void;
   togglePick: (id: string) => void;
   pickRangeTo: (id: string) => void;
+  /** A Shift-press on a row by pointer: the range from the last row picked, else from the cursor's row. */
+  extendPickTo: (id: string) => void;
 }
 
 export function usePickSet(
   navRows: readonly { readonly members: readonly { readonly id: string }[] }[],
   rowIndexOf: (id: string | null) => number,
+  /** The row the person stands on (the open letter, the keyboard's cursor), read at the press. */
+  cursorOf: () => string | null = () => null,
 ): PickSet {
   // The range anchor and open question belong to this mount.
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
@@ -95,7 +99,15 @@ export function usePickSet(
     },
     [navRows, rowIndexOf, togglePick],
   );
-  return { picked, setPicked, anchor, pickPanel, setPickPanel, clearPicked, togglePick, pickRangeTo };
+  /* SHIFT-CLICK RUNS FROM WHERE THE PERSON STANDS: with nothing picked, the cursor's row (the open letter, the
+     keyboard's), as ⇧↓ starts there; else the last row picked. Read alone, the anchor picked the clicked row only. */
+  const extendPickTo = (id: string) => {
+    const from = picked.size === 0 ? cursorOf() : null;
+    if (from !== null && rowIndexOf(from) >= 0) anchor.current = from;
+    pickRangeTo(id);
+  };
+  const verbs = { clearPicked, togglePick, pickRangeTo, extendPickTo };
+  return { picked, setPicked, anchor, pickPanel, setPickPanel, ...verbs };
 }
 
 /** The model's fields the verbs over the picks answer. */

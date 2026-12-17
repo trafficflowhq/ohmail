@@ -6,7 +6,7 @@
  * no mail and no list of it, and holds no address. The same page ends an account erased from another browser. Its
  * words are outside the document's first cut, so until they have arrived it waits wordless.
  */
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Button, Page } from "@ohmail/ui/base";
 import { useText, type Text } from "../../text/index.js";
 import { Break, DoorLine, Fact, Heavy, Note, useLinePlace } from "../stage/DoorLine.js";
@@ -82,6 +82,7 @@ function WaysOut({ door, state, t }: { door: WallDoor; state: Refused; t: Text }
 
 function RefusedPage({ door, state, t }: { door: WallDoor; state: Refused; t: Text }): ReactNode {
   const place = useLinePlace();
+  const hintId = useId();
   const title = <Said text={headlineOf(state.headline, t)} />;
   const { heavy, note } = standingOf(state.standing, t);
   const signOut = (kind: "two" | "quiet") => (
@@ -155,9 +156,17 @@ function RefusedPage({ door, state, t }: { door: WallDoor; state: Refused; t: Te
           ) : null}
           {/* Only where the service runs an account page; the address itself is minted by the press. */}
           {wayBack !== null ? (
-            <Button size="l" onPress={door.wayBack} disabled={wayBack.minting}>
-              {t(wayBack.label)}
-            </Button>
+            <>
+              <Button
+                size="l"
+                onPress={door.wayBack}
+                disabled={wayBack.minting}
+                describedBy={wayBack.hint ? hintId : undefined}
+              >
+                {t(wayBack.label)}
+              </Button>
+              {wayBack.hint ? <Note id={hintId}>{t(wayBack.hint)}</Note> : null}
+            </>
           ) : null}
           {signOut("quiet")}
           <Button kind="quiet" size="l" onPress={door.changePassword}>

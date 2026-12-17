@@ -1690,7 +1690,7 @@ function suggestionAi(s: ScreenerSuggestionEntity | undefined, representative?: 
     ? ("screener" as const)
     : named ?? (s.decision === "yes" ? ("ohbox" as const) : ("screened" as const));
   const code = s.reasonCode === "impersonation" || s.reasonCode === "campaign"
-    || s.reasonCode === "auth_fail" || s.reasonCode === "brand_mismatch"
+    || s.reasonCode === "auth_fail" || s.reasonCode === "brand_mismatch" || s.reasonCode === "share_link"
     || s.reasonCode === "correspondent" || s.reasonCode === "conversation" ? s.reasonCode : undefined;
   return {
     dest,
@@ -1910,6 +1910,7 @@ function storeRow(
   const name = s.name || s.address;
   const time = messageDisplayTime({ date: s.receivedAt === "" ? null : s.receivedAt } as EngineMessage, now, zone, locale);
   return {
+    ...(s.share ? { share: s.share } : {}),
     id: s.messageId, segment: "waiting", from: { name: s.name, address: s.address },
     ...(s.mailboxId ? { mailboxId: s.mailboxId } : {}),
     initial: (name.trim()[0] ?? "?").toUpperCase(), time, scope: "sender", ai,
@@ -1943,6 +1944,7 @@ function joinStore(
     if (own.has(key)) continue;
     const dto = derived.get(key);
     // The store's word on what a screen-out of this sender files (`checked.claimsOnly`); the mirror has none.
+    if (dto && dto.id === s.messageId && s.share) { out.push({ ...dto, share: s.share }); continue; }
     if (dto) { out.push(s.claimsOnly && dto.checked?.reason === "impersonation" ? { ...dto, checked: { ...dto.checked, claimsOnly: true } } : dto); continue; }
     const m = reader.get<EngineMessage>("message", s.messageId);
     if (m !== undefined) {

@@ -187,6 +187,7 @@ export type PatchRuleBody = Partial<CreateRuleBody> & {
 // ── the Screener ────────────────────────────────────────────────────────────
 
 export interface ScreenBody {
+  alwaysFrom?: string;
   decision: "yes" | "no";
   /**
    * WHERE THE USER ASKED FOR IT — one of `DECIDABLE_FOLDERS`. Optional, and absence is the

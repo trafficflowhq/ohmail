@@ -134,7 +134,7 @@ run-name: ${{ inputs.desktop_test_sha && format('Desktop Rust tests at {0}', inp
 # release-feeds workflow; nothing here may produce a file by either name.
 #
 # `ohmail-macos-unsigned-<run>` is internal: `macos` hands `macos-sign` the DMG
-# and the updater payload it built in it, kept seven days, and `macos-sign`
+# and the updater payload it built, kept a week on tags and a day otherwise. `macos-sign`
 # fetches it by the ID the upload returned, never by this name. It is never a
 # release asset; `ohmail-dmg-<run>` and `ohmail-app-tgz-<run>` come from
 # `macos-sign` alone.
@@ -663,7 +663,7 @@ jobs:
           echo "two Mach-O files, $(tr -cd '\0' < "$L/links" | wc -c | tr -d ' ') symlink(s), none leaving the bundle"
 
       # THE BUILD, HANDED TO THE SIGNING JOB. Both files in one artifact (two
-      # paths under build/, so both sit at its root), kept a week: macos-sign
+      # paths under build/, so both sit at its root). The signing job
       # reads it in this run, and again if it is re-run. Never a release asset.
       # macos-sign fetches it by the ID this step returns, the job's output.
       - name: Upload the unsigned build for the signing job
@@ -674,7 +674,7 @@ jobs:
           path: |
             build/ohmail.dmg
             build/ohmail.app.tar.gz
-          retention-days: 7
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 7 || 1 }}
           if-no-files-found: error
 
       - name: Run summary
@@ -1129,6 +1129,7 @@ jobs:
 
       # Release operators may need to rerun signing and publishing days after the build.
       - name: Upload ohmail.dmg
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ohmail-dmg-${{ github.run_number }}
@@ -1138,6 +1139,7 @@ jobs:
           overwrite: true
 
       - name: Upload the updater payload
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ohmail-app-tgz-${{ github.run_number }}
@@ -1591,23 +1593,12 @@ jobs:
 
       # Release operators may need to rerun signing and publishing days after the build.
       - name: Upload the setup .exe
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ohmail-windows-${{ github.run_number }}
           path: build/ohmail-windows-setup.exe
           retention-days: 7
-          if-no-files-found: error
-
-      # The lockfile the runner actually resolved. When a dependency changes,
-      # this artifact is what gets committed back — `cargo build --locked`
-      # from a fresh clone must reproduce the exact build CI made, and a
-      # hand-assembled lockfile would carry unverified checksums.
-      - name: Upload the resolved Cargo.lock
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: cargo-lock-${{ github.run_number }}
-          path: apps/desktop/src-tauri/Cargo.lock
-          retention-days: 3
           if-no-files-found: error
 
       - name: Run summary
@@ -2807,6 +2798,7 @@ jobs:
             1) exit 1 ;;                # a verdict, over a budget: always red
             5)                          # over a timing ceiling, inside the runner band
               echo "::warning title=perf smoke CLASSIFY-ASK RUNNER::$(grep -a '^PERF_SMOKE: ' perf-smoke/verdict.txt | tail -1)"
+              echo "Repeat this job once against a matched control."
               ;;
             3)                          # a refusal: the rig produced no measurement
               if [ "$PERF_SMOKE_REQUIRED" = "1" ]; then exit 1; fi
@@ -2843,6 +2835,7 @@ jobs:
 
       # Release operators may need to rerun signing and publishing days after the build.
       - name: Upload the AppImage
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ohmail-appimage-${{ github.run_number }}
@@ -2851,6 +2844,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload the .deb
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ohmail-deb-${{ github.run_number }}
@@ -2866,7 +2860,7 @@ jobs:
         with:
           name: ohmail-rpm-${{ github.run_number }}
           path: build/ohmail-linux-x86_64.rpm
-          retention-days: 7
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 7 || 1 }}
           if-no-files-found: error
 
       - name: Run summary
@@ -3798,6 +3792,7 @@ jobs:
 
       # Release operators may need to rerun signing and publishing days after the build.
       - name: Upload the arm64 AppImage
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ohmail-appimage-aarch64-${{ github.run_number }}
@@ -3806,6 +3801,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload the arm64 .deb
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ohmail-deb-arm64-${{ github.run_number }}
@@ -3814,6 +3810,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload the arm64 .rpm
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ohmail-rpm-aarch64-${{ github.run_number }}
@@ -4494,6 +4491,9 @@ jobs:
           echo "engine bundle sha256: $(sha256sum build/engine/bin/ohmail-engine.mjs | cut -d' ' -f1)"
 
       # ======================================================================
+      - name: Boot the bundled engine and verify the migration journal
+        run: node scripts/verify-engine-boot.mjs
+
       # THE REPRODUCIBILITY GATE.
       #
       # This repository offers a claim anyone is invited to check: the engine
@@ -4652,7 +4652,7 @@ jobs:
         run: node test/visual/run.mjs
 
       - name: Keep visual tour screenshots and findings
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: visual-tour

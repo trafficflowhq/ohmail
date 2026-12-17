@@ -321,6 +321,7 @@ apps/mobile/test/release-over-twins-is-one-write.test.ts	behaviour	the phone ove
 apps/mobile/test/remote-images-route.test.ts	behaviour	a paired phone	none	phone-web-views	gone:apps/mobile/src/mail/remote-images.ts
 apps/mobile/test/removal-asks-after-the-hand-back.test.tsx	behaviour	a removal whose hand-back could not save the settings	none	phone-web-views	gone:apps/mobile/app/servers.tsx
 apps/mobile/test/render-error-boundary.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/renewal-in-a-browser.test.ts	artifact	reads what was built: the shell's page, served as the native door serves it	layer 5	phone-shell	
 apps/mobile/test/reply-forward-one-target.test.ts	source-text	reads source as text (ts): Reply and Forward keep their composer target	none	phone-web-views	gone:apps/mobile/src/ui/reader-marks.ts
 apps/mobile/test/repress-never-sends-twice.test.ts	behaviour	a re-press while a flush carries the reply	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/resurface-chooser-built-when-open.test.ts	source-text	reads source as text (ts): the reader	none	phone-web-views	gone:apps/mobile/src/ui/MessageActions.tsx
@@ -932,6 +933,7 @@ apps/webapp/test/rail-row-template.test.ts	source-text	reads source as text (css
 apps/webapp/test/rail-sync-readable.test.ts	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	removals	
 apps/webapp/test/rail-tags-persist.test.ts	source-text	reads source as text (css, ts, tsx)	layer 2	removals	
 apps/webapp/test/read-switch-measure-geometry.test.ts	source-text	reads source as text (css, tsx)	layer 2: red with the panel's fit one pixel lax	reader	held:packages/ui/test/mail/panel-fit-pixel.test.tsx#folds the next verb where the room is one pixel short of the verbs and More
+apps/webapp/test/reader-after-send-in-a-browser.test.ts	source-text	reads its own bundle as text (css, js): the send frames harness with the product's sheets, run in Chromium and WebKit	layer 2	write	
 apps/webapp/test/reader-head-one-line.test.tsx	artifact	through the comparison's harness: reads what the bundler builds from the kit's stylesheets, and the typefaces, and draws the head in Chromium	layer 5	kit	
 apps/webapp/test/reader-programmatic-scroll-census.test.ts	source-text	reads source as text (ts, tsx)	layer 2	places	
 apps/webapp/test/reader-seen-stream-card.test.ts	duplicate	the primary suite covers every case from this copy	layer 2: every duplicate case passed in the primary test file	removals	held:apps/webapp/test/reader-seen.test.ts#its head on screen for the dwell: read once
@@ -1294,6 +1296,7 @@ packages/app/test/reader/away-answer.test.tsx	source-text	reads the kit styleshe
 packages/app/test/settings/acting/rule-revoke-address.test.tsx	artifact	loads the UI styles and measures the full address inside the revoke confirmation at phone width	none	rules	
 packages/app/test/settings/frame/place.test.tsx	artifact	loads the product styles through test/support/browser-page.ts to measure the Action settings pane in Chromium	none	frame	
 packages/app/test/states/connect-states.test.tsx	data	reads data files (json): the comparison's registry and its declared rows; its opener's page builder is never called here	none	mailboxes	
+packages/app/test/states/ohbox-select-keys-in-a-browser.test.ts	artifact	builds the Ohbox's states page (the feature bundled, the tokens' sheets) and picks and deletes its rows with the mouse and keys in Chromium and WebKit	none	ohbox	
 packages/app/test/states/ohbox-window-in-a-browser.test.ts	artifact	builds the Ohbox's states page (the feature bundled, the tokens' sheets) and reads its list window in a real browser	none	ohbox	
 packages/app/test/states/places-in-a-browser.test.ts	artifact	builds the places' states page (the places bundled, the tokens' sheets), reads the comparison's registry and manifest for every place state's window, and draws each in English and in German in a real browser	none	places	
 packages/app/test/states/reader-german-in-a-browser.test.ts	artifact	builds the reader's states page (the feature bundled, the tokens' sheets) and reads the comparison's manifest for every reading state's window, and draws each in German and English in a real browser	none	reader	

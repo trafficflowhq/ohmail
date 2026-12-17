@@ -55,6 +55,14 @@ export interface ThreadWalkInput {
    * conversation (`sent-reveal`'s `claims`), which the reveal brings into view; the open must not pull it away.
    */
   readonly standsDown?: () => boolean;
+  /**
+   * Something else holds the column's end while this answers true: the reply being written (its dock lands the
+   * latest letter) or the message on its way (its card holds the end until the person scrolls). The letter read is
+   * remembered all along but not held, and no room is kept under the end; once the end is let go (the message gives
+   * way to the account's own copy, that copy to the Sent copy the server filed), that letter is held again where the
+   * person read it.
+   */
+  readonly holdsEnd?: () => boolean;
 }
 
 /** A ceiling, not a schedule: a conversation still growing after this has something else wrong with it. */
@@ -100,8 +108,8 @@ export function useThreadWalk(input: ThreadWalkInput): ThreadWalk {
       if (manual && !anchored.current) beforeLayout();
       const geometry = (layout.current = threadLayout(scroller, scope, latest.current));
       const { line, at, view } = geometry;
-      const standsDown = latest.current.standsDown?.() === true;
-      if (standsDown) releaseOpening();
+      const holdsEnd = latest.current.holdsEnd?.() === true;
+      if (holdsEnd || latest.current.standsDown?.() === true) releaseOpening();
       const opening = { anchored: anchored.current, resume, newestFirst };
       const { landing, pinned, restoredOffset } = threadOpeningAt(
         geometry,
@@ -110,7 +118,7 @@ export function useThreadWalk(input: ThreadWalkInput): ThreadWalk {
         landingTop,
         opening,
       );
-      const reading = !landing && !standsDown && !anchorPending.current ? readingAnchor.current : null;
+      const reading = !landing && !holdsEnd && !anchorPending.current ? readingAnchor.current : null;
       const target = readingLanding(scroller, at, reading, manual);
       const held = restoredOffset ?? target?.offset ?? landingTop.current;
       const position = measureLanding(scroller, landing ?? target, held, {
@@ -125,12 +133,13 @@ export function useThreadWalk(input: ThreadWalkInput): ThreadWalk {
           pinned === list.current.length - 1,
       });
       landingTop.current = landing ? position.top : null;
-      if (standsDown) {
+      if (holdsEnd) {
         // The reply takes the column's end: no room is kept under it, so nothing resizes while the person scrolls.
+        // What they read is still taken down, to be held once the end is let go.
         scroller.style.removeProperty(LANDING_ROOM);
-        readingAnchor.current = null;
-        anchorPending.current = false;
-      } else rememberReadingAnchor(landing ? (pin.current ?? undefined) : reading?.id);
+        rememberReadingAnchor();
+      } else
+        rememberReadingAnchor(landing ? (pin.current ?? undefined) : reading?.id, target ? reading : null);
       walk.current = walkAt(list.current, geometry, position.max, pinned);
       look();
     },

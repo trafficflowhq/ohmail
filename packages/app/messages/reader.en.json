@@ -87,6 +87,9 @@
       "youSender": "You",
       "yesterday": "yesterday {time}",
       "menu": "Message",
+      "copyCode": "Copy code",
+      "copied": "Copied",
+      "copyCodeFailed": "The code could not be copied. Try again.",
       "sensitivity": {
         "otp": "Verification code",
         "verification": "Account verification",

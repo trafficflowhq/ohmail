@@ -236,9 +236,8 @@ export function useStream(input: StreamInput): StreamModel {
   const markAllRead = useCallback(() => {
     inputRef.current.markAllRead(itemsRef.current.filter((m) => m.unread).map((m) => m.id));
   }, [inputRef, itemsRef]);
-  const textOf = useCallback((id: string) => inputRef.current.textOf(id), [inputRef]);
-  const bodyStateOf = useCallback((id: string) => inputRef.current.bodyStateOf?.(id), [inputRef]);
   return {
+    hasOlderReceipts: input.hasOlderReceipts ?? false,
     entered: input.entered,
     place: input.place,
     mayState: countWhen({ settled: input.settled, count: items.length, pending: input.owed }, true) === true,
@@ -277,8 +276,8 @@ export function useStream(input: StreamInput): StreamModel {
     hydrateOpened,
     prefetch,
     hasPreviewMarkup: (id) => input.hasPreviewMarkup?.(id) ?? false,
-    textOf,
-    bodyStateOf,
+    textOf: useCallback((id: string) => inputRef.current.textOf(id), [inputRef]),
+    bodyStateOf: useCallback((id: string) => inputRef.current.bodyStateOf?.(id), [inputRef]),
   };
 }
 

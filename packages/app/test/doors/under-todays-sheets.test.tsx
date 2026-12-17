@@ -32,9 +32,11 @@ import mailboxes from "../../messages/mailboxes.en.json" with { type: "json" };
 import mailboxesDe from "../../messages/mailboxes.de.json" with { type: "json" };
 
 const REPO = resolve(__dirname, "../../../..");
-const { chromium } = createRequire(join(REPO, "package.json"))(
-  "@playwright/test",
-) as typeof import("@playwright/test");
+const {
+  chromium,
+  webkit,
+  expect: browserExpect,
+} = createRequire(join(REPO, "package.json"))("@playwright/test") as typeof import("@playwright/test");
 const css = (path: string): string => readFileSync(join(REPO, path), "utf8").replace(/@import[^;]+;/g, "");
 const sheetsUnder = (dir: string, skip: (name: string) => boolean = () => false): string[] =>
   readdirSync(join(REPO, dir), { withFileTypes: true })
@@ -696,6 +698,30 @@ describe("a second button and the setup's command have a ground of their own", (
       expect(read).toBeGreaterThanOrEqual(2);
       expect(bare).toEqual([]);
     }, 120_000);
+});
+
+describe("the trial ends with instructions for returning from the account page", () => {
+  for (const engine of [chromium, webkit]) {
+    it.each(["en", "de"] as const)(
+      `describes Subscribe in %s in ${engine.name()}`,
+      async (locale) => {
+        const words = locale === "en" ? doors : doorsDe;
+        const d = await drawn(PAGES.wall, ROOMS[2], locale);
+        const instance = await engine.launch();
+        try {
+          const tab = await instance.newPage({ viewport: { width: 1440, height: 900 } });
+          await tab.setContent(documentOf(d, true));
+          const button = tab.getByRole("button", { name: words.accessLock.subscribe, exact: true });
+          const hint = tab.getByText(words.accessLock.subscribeHint, { exact: true });
+          expect(await hint.isVisible()).toBe(true);
+          await browserExpect(button).toHaveAccessibleDescription(words.accessLock.subscribeHint);
+        } finally {
+          await instance.close();
+        }
+      },
+      30_000,
+    );
+  }
 });
 
 /** The wall with its way to move out off for now (the settings file is being made). */

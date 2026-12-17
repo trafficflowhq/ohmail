@@ -14,6 +14,7 @@
  * A hit opened INTO the stream as entered (the frame's one-shot) drives the stream once its item is the open one, so
  * the item it lands on is read by the rule at rest; a landing by address, a reload or Back drives nothing.
  */
+import { useOlderDestination } from "../lists/older-destination.js";
 import { useQuickLetters } from "../lists/quick-find.js";
 import type { EngineMessage, FeedView, MessageBody } from "@ohmail/wire";
 import { useEffect, useMemo, useState } from "react";
@@ -140,7 +141,9 @@ export function useStreamLive(place: StreamPlace, args: PlaceLiveArgs, own: Stre
   const { state: mail } = useMailState();
   const { press, scope, route, commands, entered } = args;
   const view = FEED_OF[place];
-  const partition = useQuickPartition(place, useGroundPartition(view, route.open));
+  const feed = useGroundPartition(view, route.open);
+  const partition = useQuickPartition(place, feed);
+  const oldest = place === "receipts" ? (feed.seen.at(-1) ?? feed.fresh.at(-1)) : undefined;
   /* The items' words are their bodies: the place draws again as one lands. */
   useBodyStamp();
   const now = useDayClock(null, own.zone);
@@ -173,6 +176,7 @@ export function useStreamLive(place: StreamPlace, args: PlaceLiveArgs, own: Stre
     return readableText(body) === null ? (snapshotOf(id) ?? body) : body;
   };
   const model = useStream({
+    hasOlderReceipts: useOlderDestination("receipts", oldest, press.deleting.held),
     place,
     settled: mail.settled,
     owed: mail.owed,
