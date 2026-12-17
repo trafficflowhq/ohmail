@@ -54,6 +54,8 @@ export interface EditorProps {
   /** False while a send is in flight: the words stay, input is refused. */
   readonly editable: boolean;
   readonly focusAtMount: boolean;
+  /** A new document in an already mounted composer. */
+  readonly replacingLetter?: boolean;
   /** Mod+Enter inside the text. Mod+Shift+Enter is left to the app's binding (Send + Done). */
   readonly onSendKey?: () => void;
   /** Escape the editor did not take, where the containing place handles it. */

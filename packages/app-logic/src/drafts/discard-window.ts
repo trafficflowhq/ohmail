@@ -1,5 +1,5 @@
 /** A revision-bound discard stays undoable for its original window, including across a page reload. */
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { PressVerdict } from "@ohmail/client-engine";
 import { durableSessionGet, durableSessionRemove, durableSessionSet } from "@ohmail/client-engine/durable";
 import { UNDO_MS } from "../press/undo-window.js";
@@ -47,6 +47,7 @@ interface DiscardIntent {
 }
 
 const committing = new Set<string>();
+const finished = new EventTarget();
 const commitKey = (key: string, id: string) => JSON.stringify([key, id]);
 
 export function draftDiscardKey(scope: StorageScope): string {
@@ -70,6 +71,7 @@ function readIntents(key: string): DiscardIntent[] {
         typeof intent.shown.updatedAt === "string" &&
         (intent.shown.contentRevision === undefined || typeof intent.shown.contentRevision === "string") &&
         (intent.shown.pendingCreate === undefined || typeof intent.shown.pendingCreate === "string") &&
+        (intent.shown.saveTicket === undefined || typeof intent.shown.saveTicket === "string") &&
         typeof intent.until === "number" &&
         Number.isFinite(intent.until) &&
         typeof intent.withdrew === "boolean" &&
@@ -125,19 +127,46 @@ function sayVerdict(
   }
 }
 
-function useHiddenDrafts(mounted: RefObject<AbortController | null>) {
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
-  const show = useStableCallback((id: string, on: boolean) => {
+function useHiddenDrafts(mounted: RefObject<AbortController | null>, key: string | null, door: DraftsDoor) {
+  const [pressed, setPressed] = useState(
+    () =>
+      new Map((key ? readIntents(key) : []).map(({ shown }) => [shown!.id, shown!.pendingCreate] as const)),
+  );
+  const show = useStableCallback((id: string, on: boolean, create?: string) => {
     if (!mounted.current) return;
-    setHidden((prev) => {
+    setPressed((prev) => {
       if (prev.has(id) === on) return prev;
-      const next = new Set(prev);
-      if (on) next.add(id);
+      const next = new Map(prev);
+      if (on) next.set(id, create);
       else next.delete(id);
       return next;
     });
   });
+  const hidden = new Set(pressed.keys());
+  for (const create of pressed.values()) {
+    const id = create && door.createdDraftId?.(create);
+    if (id) hidden.add(id);
+  }
+  // A commit started before leaving Drafts can finish after a new seat mounted.
+  useEffect(() => {
+    if (!key) return;
+    const release = (event: Event) => show((event as CustomEvent<string>).detail, false);
+    finished.addEventListener(key, release);
+    return () => finished.removeEventListener(key, release);
+  }, [key, show]);
   return { hidden, show };
+}
+
+function changedSincePress(
+  shown: DraftDiscardTarget | undefined,
+  current: EngineDraft | undefined,
+  door: DraftsDoor,
+) {
+  if (!shown || !current) return false;
+  const ticket = shown.saveTicket;
+  if (ticket && door.saving?.(current) === ticket) return false;
+  const saved = ticket ? door.saved?.(shown.id, ticket) : undefined;
+  return draftChanged(saved ?? shown, current);
 }
 
 export function useDiscardWindow(
@@ -153,7 +182,7 @@ export function useDiscardWindow(
   const [refusal, setRefusal] = useState<DiscardRefusal | null>(null);
   const open = useRef(new Map<string, Open>());
   const mounted = useRef<AbortController | null>(null);
-  const { hidden, show } = useHiddenDrafts(mounted);
+  const { hidden, show } = useHiddenDrafts(mounted, key, door);
 
   const close = useStableCallback((id: string) => {
     const held = open.current.get(id);
@@ -165,11 +194,6 @@ export function useDiscardWindow(
   });
 
   const currentRow = (id: string) => drafts.find((d) => d.id === id);
-  const changedSincePress = (shown: DraftDiscardTarget | undefined): boolean => {
-    const current = shown && currentRow(shown.id);
-    return shown !== undefined && current !== undefined && draftChanged(shown, current);
-  };
-
   const keepChanged = (id: string) => {
     close(id);
     writeIntent(key, id);
@@ -180,10 +204,7 @@ export function useDiscardWindow(
   const commit = useStableCallback((id: string, leaving = false) => {
     const held = open.current.get(id);
     if (!held || (!ready && held.shown && !currentRow(id) && !leaving)) return;
-    if (changedSincePress(held.shown)) {
-      keepChanged(id);
-      return;
-    }
+    if (changedSincePress(held.shown, currentRow(id), door)) return keepChanged(id);
     close(id);
     const claimed = key === null ? null : commitKey(key, id);
     if (claimed !== null) committing.add(claimed);
@@ -193,21 +214,19 @@ export function useDiscardWindow(
       .then((verdict) => {
         if (claimed !== null) committing.delete(claimed);
         writeIntent(key, id);
+        if (key && verdict.kind !== "applied" && verdict.kind !== "settled")
+          finished.dispatchEvent(new CustomEvent(key, { detail: id }));
         if (verdict.kind === "blocked") {
           show(id, false);
           if (mounted.current) setRefusal({ draftId: id, why: verdict.why, at: Date.now() });
           return;
         }
-        if (verdict.kind === "changed") {
-          keepChanged(id);
-          return;
-        }
+        if (verdict.kind === "changed") return keepChanged(id);
         if (verdict.kind === "settled") {
           if (words.settled) report(words.settled);
           return;
         }
-        // A queued delete has its own tombstone while the engine retries.
-        if (verdict.kind === "queued" && held.shown !== undefined) show(id, false);
+        if (verdict.kind === "silent" || (verdict.kind === "queued" && held.shown)) show(id, false);
         sayVerdict(verdict, held, words, report, (on) => show(id, on));
       });
   });
@@ -226,15 +245,12 @@ export function useDiscardWindow(
 
   const arm = useStableCallback((id: string, intent: DiscardIntent) => {
     if (open.current.has(id) || (key !== null && committing.has(commitKey(key, id)))) return;
-    if (changedSincePress(intent.shown)) {
-      keepChanged(id);
-      return;
-    }
+    if (changedSincePress(intent.shown, currentRow(id), door)) return keepChanged(id);
     const ends = new AbortController();
     const remaining = Math.max(0, intent.until - Date.now());
     const timer = setTimeout(() => commit(id), remaining);
     open.current.set(id, { ...intent, timer, ends });
-    show(id, true);
+    show(id, true, intent.shown?.pendingCreate);
     if (remaining === 0) return;
     report(intent.pending ? (words.pending ?? words.discarded) : words.discarded, {
       undo: true,
@@ -251,7 +267,7 @@ export function useDiscardWindow(
 
   useEffect(() => {
     for (const [id, held] of open.current) {
-      if (changedSincePress(held.shown)) keepChanged(id);
+      if (changedSincePress(held.shown, currentRow(id), door)) keepChanged(id);
       else if (Date.now() >= held.until) commit(id);
     }
   });
@@ -297,6 +313,7 @@ function useAskDiscard({
       updatedAt: row.updatedAt,
       contentRevision: row.contentRevision,
       pendingCreate: row.pendingCreate,
+      saveTicket: door.saving?.(row),
     };
     const decision = door.decide(id);
     if (decision.kind === "refuse") {
@@ -347,7 +364,7 @@ function useDiscardLifetime({
   close: (id: string) => void;
   commit: (id: string, leaving: boolean) => void;
 }) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     const frame = new AbortController();
     mounted.current = frame;
     const windows = open.current;
