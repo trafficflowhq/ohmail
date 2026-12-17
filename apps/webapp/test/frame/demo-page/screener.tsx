@@ -43,13 +43,63 @@ class Mailbox extends FixturesAdapter {
   }
 }
 
-const adapter = new Mailbox({ fixtures });
+const letter = params.get("letter");
+const sender = fixtures.screener.waiting[0]!;
+if (params.has("longSubject")) {
+  sender.held.at(-1)!.subject = locale === "de"
+    ? "Termin für den nächsten gemeinsamen Ausflug in die Berge"
+    : "Plans for the next group trip to the mountains";
+}
+const adapter = new Mailbox({ fixtures: letter ? {
+  ...fixtures, screener: { ...fixtures.screener, waiting: [] },
+} : fixtures });
+if (letter) {
+  // The queue can list a sender whose message falls outside the local window.
+  const id = "stored-letter";
+  const subject = "Notes from the meeting";
+  const snippet = "Here are the notes from the meet";
+  const receivedAt = new Date().toISOString();
+  const paragraphs = [...Array.from({ length: 80 }, (_, i) => "Discussion point " + i), "End of the minutes."];
+  let refused = false;
+  Object.assign(adapter, {
+    screenerWaiting: async () => ({
+      items: [{ messageId: id, ...sender.from, receivedAt, subject, snippet }],
+      total: 1, nextCursor: null, inFlight: [],
+    }),
+    fetchBody: async (messageId: string) => {
+      if (messageId !== id) return null;
+      if (letter === "retry" && !refused) {
+        refused = true;
+        throw new Error("Offline");
+      }
+      return {
+        ...(letter === "emptied" ? { withheld: "storage_cap" } : {}),
+        text: letter === "emptied" ? "" : paragraphs.join("\n\n"),
+        html: letter === "designed"
+          ? '<table width="100%"><tr><td><table width="600"><tr><td>' +
+            paragraphs.map(line => "<p>" + line + "</p>").join("") +
+            "</td></tr></table></td></tr></table>"
+          : null,
+        loadedRemoteContent: false, unsubscribe: "no_header", unsubscribeUrl: null,
+      };
+    },
+    listAttachments: async (messageId: string) => messageId !== id ? [] : [{
+      messageId: id, id: "agenda", filename: "agenda.pdf", contentType: "application/pdf",
+      sizeBytes: 1200, inline: false, contentId: null,
+    }],
+  });
+}
 const engine = new OhmailEngine({ adapter, storePolicy: { mode: "full" } });
 const parts = browserMailParts({ ...NO_PANE_PARTS, general: WebGeneralPane });
 function Frame() {
   const frame = useBrowserMail(NONE, parts);
   const host = useMemo(
-    () => demoHost(engine, frame, { service: "managed", sendCeiling: "strict" }, NONE),
+    () => {
+      const host = demoHost(engine, frame, { service: "managed", sendCeiling: "strict" }, NONE);
+      if (letter !== "emptied") return host;
+      const liveBody = async () => ({ kind: "loaded" as const, text: "The complete minutes.", html: null });
+      return { ...host, wires: { ...host.wires, liveBody } };
+    },
     [frame],
   );
   return <MailFrame host={host} />;
@@ -60,7 +110,7 @@ void adapter.reopen().then(() => engine.start()).then(() => {
   createRoot(document.getElementById("app")!).render(
     <Providers>
       <LocaleShell initialLocale={locale} initialMessages={locale === "de" ? de : en}>
-        <EngineContext.Provider value={{ engine, demo: true, serverDemo: true, sync: SYNC_SETTLED }}>
+        <EngineContext.Provider value={{ engine, demo: !letter, serverDemo: !letter, sync: SYNC_SETTLED }}>
           <Frame />
         </EngineContext.Provider>
       </LocaleShell>

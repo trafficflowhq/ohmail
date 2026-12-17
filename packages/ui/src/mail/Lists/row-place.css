@@ -214,11 +214,6 @@
     }
   }
 
-  /* Keep the split control and the choices on one line, including the space they take before hover. */
-  :root[data-touch="0"] .oh-row-place[data-room][data-two] {
-    min-width: calc(var(--oh-row-actions, 0px) + var(--s2));
-  }
-
   .oh-row-place-options {
     display: flex;
     order: -1;
@@ -266,8 +261,21 @@
     box-shadow: var(--oh-row-verb-ring);
   }
 
-  :root[data-touch="0"] .oh-row-slot:is(:hover, :focus-within) {
-    .oh-row-place-options {
+  /* A standalone status keeps its alternatives above the subject. */
+  :root[data-touch="0"]
+    .oh-row-slot:is(:hover, :focus-within)
+    .oh-row-place:not([data-two])
+    > .oh-row-place-options {
+    visibility: visible;
+  }
+
+  /* At rest only the split button needs room. Keep the text clickable when entered from below. */
+  :root[data-touch="0"] .oh-row-slot:is(:focus-within, :hover:not(:has(> .oh-row > .oh-row-second:hover))) {
+    .oh-row-place[data-room][data-two] {
+      min-width: calc(var(--oh-row-actions, 0px) + var(--s2));
+    }
+
+    .oh-row-place[data-two] > .oh-row-place-options {
       visibility: visible;
     }
   }

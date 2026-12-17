@@ -325,7 +325,7 @@ export function LetterHead(props: LetterHeadProps) {
 }
 
 /** What the column says of a letter's text that is not all here: on its way, not fetched, or not kept. */
-function TextState({
+export function TextState({
   message,
   body,
   live,

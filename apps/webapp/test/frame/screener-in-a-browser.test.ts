@@ -379,3 +379,63 @@ it("picks just the endpoint when no sender is open", async () => {
   await circle(p, 2).click({ modifiers: ["Shift"] });
   expect(await pickedRows(p)).toEqual([2]);
 });
+
+it.each(["en", "de"])("leaves room for a long subject and files the suggestion in one click in %s", async (language) => {
+  const { p, height } = await visit(false, "screener", 1280, language + "&longSubject");
+  const [original] = await ids(p);
+  const subject = rows(p).first().locator(".oh-row-subject");
+  const accept = split(p).locator(".oh-row-place-word");
+  const before = await accept.boundingBox();
+  const room = await subject.evaluate((el) => {
+    const range = document.createRange();
+    range.setStart(el.firstChild!, 0);
+    range.setEnd(el.firstChild!, 24);
+    const canvas = document.createElement("canvas").getContext("2d")!;
+    canvas.font = getComputedStyle(el).font;
+    return el.clientWidth - range.getBoundingClientRect().width - canvas.measureText("…").width;
+  });
+  expect(room).toBeGreaterThanOrEqual(0);
+  await slot(p).hover({ position: { x: 80, y: 6 } });
+  expect(await accept.boundingBox()).toEqual(before);
+  expect((await slot(p).boundingBox())!.height).toBe(height);
+  await accept.click();
+  await expect.poll(() => ids(p)).not.toContain(original);
+}, 15000);
+
+it.each(["plain", "designed"])("scrolls to the last paragraph of a %s waiting letter outside the local window", async (kind) => {
+  const { p } = await visit(false, "screener", 1280, "letter=" + kind);
+  const article = p.locator(".sc-held-letters article").first();
+  await article.getByText("Notes from the meeting", { exact: true }).waitFor();
+  const end = "End of the minutes.";
+  const last = kind === "designed" ? article.frameLocator("iframe").getByText(end) : article.getByText(end);
+  await last.waitFor();
+  const column = p.locator("[data-reading-scroll]").filter({ has: article });
+  const bottom = (await column.boundingBox())!;
+  expect((await last.boundingBox())!.y).toBeGreaterThan(bottom.y + bottom.height);
+  await last.scrollIntoViewIfNeeded();
+  const line = (await last.boundingBox())!;
+  expect(line.y).toBeGreaterThanOrEqual(bottom.y);
+  expect(line.y + line.height).toBeLessThanOrEqual(bottom.y + bottom.height + 1);
+  await article.getByText("agenda.pdf", { exact: true }).first().waitFor();
+}, 15000);
+
+it("offers the mail server copy when storage holds only a preview", async () => {
+  const { p } = await visit(false, "screener", 1280, "letter=emptied");
+  const article = p.locator(".sc-held-letters article").first();
+  await article.getByText("Notes from the meeting", { exact: true }).waitFor();
+  const load = article.getByRole("button", { name: "Load it now" });
+  await load.waitFor();
+  expect(await article.textContent()).not.toContain("Here are the notes from the meet");
+  await load.click();
+  await article.getByText("The complete minutes.").waitFor();
+}, 15000);
+
+it("retries a failed read outside the local window without filing the sender", async () => {
+  const { p } = await visit(false, "screener", 1280, "letter=retry");
+  const article = p.locator(".sc-held-letters article").first();
+  await article.getByText("Notes from the meeting", { exact: true }).waitFor();
+  const waiting = await ids(p);
+  await article.getByRole("button", { name: "Retry" }).click();
+  await article.getByText("End of the minutes.").waitFor();
+  expect(await ids(p)).toEqual(waiting);
+}, 15000);
