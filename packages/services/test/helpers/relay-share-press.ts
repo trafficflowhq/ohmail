@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 import { eq } from "drizzle-orm";
-import { messageBodies, contacts, folderState, learningSignals, rules } from "@trafficflow/db";
+import { mailboxes, messageBodies, contacts, folderState, learningSignals, rules } from "@trafficflow/db";
 import { ScreenerService } from "../../src/screener-service.js";
 import type { ServiceContext } from "../../src/context.js";
 import { seedMessage } from "../helpers.js";
@@ -70,7 +70,7 @@ export async function rememberShare(
   mailboxId: string,
   service: "Dropbox" | "WeTransfer",
 ) {
-  const { bindDb, mailboxCredentials, messages, mailboxes, mailboxFolders, messageInstances } =
+  const { bindDb, mailboxCredentials, messages, mailboxFolders, messageInstances } =
     await import("@trafficflow/db");
   const { RulesService } = await import("../../src/rules-service.js");
   const { planChange } = await import("@trafficflow/core/mail");
@@ -99,7 +99,7 @@ export async function rememberShare(
   });
   await db
     .update(mailboxes)
-    .set({ createdAt: new Date(0) })
+    .set({ createdAt: new Date(0), initialImportCompletedAt: new Date(0) })
     .where(eq(mailboxes.id, mailboxId));
   const sent = await seedMessage(db, accountId, mailboxId, {
     from: ["me", "home.example"].join("@"),
@@ -193,6 +193,11 @@ export async function refuseShare(ctx: ServiceContext, mailboxId: string) {
   const from = ["message", "adobe.com"].join("@");
   const address = ["alex", "work.example"].join("@");
   const screener = new ScreenerService({});
+  // Both notices are live deliveries after the initial mailbox import.
+  await db
+    .update(mailboxes)
+    .set({ initialImportCompletedAt: new Date(0) })
+    .where(eq(mailboxes.id, mailboxId));
   const letter = async () => {
     const id = await seedMessage(db, accountId, mailboxId, {
       from,

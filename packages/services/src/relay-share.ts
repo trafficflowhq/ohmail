@@ -1,5 +1,6 @@
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
-import { messageBodies, messages, mailboxes, hasCapability, type AppliedScreenerRow } from "@trafficflow/db";
+import type { dialect } from "@trafficflow/db/dialect";
+import { messageBodies, messages, mailboxes, notGoneSql, hasCapability, type AppliedScreenerRow } from "@trafficflow/db";
 import {
   SHARE_PHRASES,
   SHARE_MARKS,
@@ -58,6 +59,21 @@ export function relayShareOfRowSql(id: SQL, fromAddress: SQL): SQL {
   });
   return sql`(${relayDomainSql(fromAddress)} and exists (select 1 from ${messages} ${rs}
     where ${col(messages.id.name)} = ${id} and ${own}))`;
+}
+
+/** Only a service that actually relayed a share in this account needs per-letter activity.
+ * The check includes an admitted share so letting it in cannot revive a retired invoice. */
+export function relaySenderSql(d: ReturnType<typeof dialect>, accountId: string, fromAddress: SQL, gone: readonly string[]): SQL {
+  const live = notGoneSql(d, sql`rs.mailbox_id`, gone);
+  const words = relayShareWordsSql({
+    fromAddress: sql`rs.from_address`, fromName: sql`rs.from_name`, subject: sql`rs.subject`, snippet: sql`rs.snippet`,
+  });
+  return sql`(case when ${relayDomainSql(fromAddress)} then exists (
+    select 1 from messages rs join folder_state rf on rf.message_id = rs.id
+    where rs.account_id = ${d.castUuid(accountId)} and lower(rs.from_address) = lower(${fromAddress})
+      and rs.deleted_at is null ${live ? sql`and ${live}` : sql``}
+      and rf.desired_folder in ('INBOX', 'ohmail/Screener') and ${words}
+  ) else false end)`;
 }
 
 function relayShareWordsSql(cols: RelayColumns): SQL {
