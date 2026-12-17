@@ -35,6 +35,7 @@ function useFit(
     const top =
       axis === "head" && !capsule ? column?.closest(".oh-sheet")?.querySelector(".oh-sheet-top") : null;
     const back = top?.querySelector(".oh-sheet-back");
+    const title = top?.querySelector(".oh-sheet-title");
     const read = (): void => {
       const cs = win.getComputedStyle(box.ownerDocument.documentElement);
       const px = (name: string): number => parseFloat(cs.getPropertyValue(name));
@@ -54,7 +55,8 @@ function useFit(
         2 * px("--sq-head-pad") -
         px("--s3") -
         4 * px("--s2");
-      const titled = top?.hasAttribute("data-titled") && top.querySelector(".oh-sheet-title")?.clientWidth;
+      // A visible title can already have zero width. Reserve one tap target before fitting the run.
+      const titled = title?.getClientRects().length;
       const next: Fit =
         capsule && line
           ? fitInHeading(win.getComputedStyle(capsule), line.clientWidth)
@@ -68,8 +70,12 @@ function useFit(
                 count: countY,
               }
             : {
-                // Keep a neighbour on either side of the current letter, plus both counts.
-                room: titled ? Math.min(available, 3 * headPitch + 2 * headCount) : available,
+                room: titled
+                  ? Math.max(
+                      headPitch + 2 * headCount,
+                      Math.min(available - headPitch, 3 * headPitch + 2 * headCount),
+                    )
+                  : available,
                 fixedSlots: Boolean(target),
                 pitch: headPitch,
                 count: headCount,
@@ -89,6 +95,7 @@ function useFit(
     ro?.observe(box);
     if (top) ro?.observe(top);
     if (back) ro?.observe(back);
+    if (title) ro?.observe(title);
     return () => {
       win.removeEventListener("resize", read);
       ro?.disconnect();
