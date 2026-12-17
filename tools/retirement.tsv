@@ -321,6 +321,7 @@ apps/mobile/test/release-over-twins-is-one-write.test.ts	behaviour	the phone ove
 apps/mobile/test/remote-images-route.test.ts	behaviour	a paired phone	none	phone-web-views	gone:apps/mobile/src/mail/remote-images.ts
 apps/mobile/test/removal-asks-after-the-hand-back.test.tsx	behaviour	a removal whose hand-back could not save the settings	none	phone-web-views	gone:apps/mobile/app/servers.tsx
 apps/mobile/test/render-error-boundary.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/renewal-in-a-browser.test.ts	artifact	reads what was built: the shell's page, served as the native door serves it	layer 5	phone-shell	
 apps/mobile/test/reply-forward-one-target.test.ts	source-text	reads source as text (ts): Reply and Forward keep their composer target	none	phone-web-views	gone:apps/mobile/src/ui/reader-marks.ts
 apps/mobile/test/repress-never-sends-twice.test.ts	behaviour	a re-press while a flush carries the reply	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/resurface-chooser-built-when-open.test.ts	source-text	reads source as text (ts): the reader	none	phone-web-views	gone:apps/mobile/src/ui/MessageActions.tsx

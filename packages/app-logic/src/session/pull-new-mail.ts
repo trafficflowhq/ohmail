@@ -75,6 +75,8 @@ export interface PullBinding {
   pulling: boolean;
   pull: () => void;
   result?: { key: string; mailboxId?: string };
+  /** Newly mirrored messages, only after a successful check. */
+  arrived?: number;
 }
 
 /**
@@ -177,7 +179,7 @@ async function pullOnce(
   engine: Engine,
   probe: MailboxProbe | undefined,
   alive: { readonly current: boolean },
-): Promise<PullBinding["result"]> {
+): Promise<PullBinding["result"] | { arrived: number }> {
   // What the mirror held at the press — the "nothing new" judgment's left-hand side.
   const before = new Set(
     engine
@@ -185,10 +187,10 @@ async function pullOnce(
       .entries("message")
       .map((e) => e.id),
   );
-  // Ring first (never throws, transport-bounded — see `OhmailEngine.requestPull`), then
-  // drain what the worker already holds so the press feels answered immediately.
-  const rang = await engine.requestPull();
+  // Drain what the server already holds at once, beside the ring, so the list is current while the ring is out.
+  // The ring never throws and is transport-bounded — see `OhmailEngine.requestPull`.
   void engine.syncOnce().catch(() => undefined);
+  const rang = await engine.requestPull();
   // The server says it is not fetching: the request is stamped and nothing will scan it
   // until fetching runs again, so there is nothing to watch. Say so now.
   if (!rang || rang.fetching?.behind === true) {
@@ -215,11 +217,11 @@ async function pullOnce(
   if (flushed !== "timeout") judged = (await boundedDrain(engine)) === "ok";
   if (failure) return failure;
   if (!probe || rang.mailboxes.length === 0 || !judged) return undefined;
-  const arrived = engine
-    .read()
-    .entries("message")
-    .some((entry) => !before.has(entry.id));
-  return arrived ? undefined : { key: settled ? "pullCurrent" : "pullPending" };
+  let arrived = 0;
+  for (const entry of engine.read().entries("message")) {
+    if (!before.has(entry.id)) arrived++;
+  }
+  return arrived ? { arrived } : { key: settled ? "pullCurrent" : "pullPending" };
 }
 
 /** The rail, list menu and touch gesture share one request and its result. */
@@ -227,7 +229,7 @@ export function usePullNewMail(probe: MailboxProbe | undefined): PullBinding {
   const engine = useEngine();
   const demo = useDemoMode();
   const [pulling, setPulling] = useState(false);
-  const [result, setResult] = useState<PullBinding["result"]>();
+  const [result, setResult] = useState<Awaited<ReturnType<typeof pullOnce>>>();
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -237,7 +239,10 @@ export function usePullNewMail(probe: MailboxProbe | undefined): PullBinding {
   }, []);
   useEffect(() => {
     if (!result) return;
-    const timer = setTimeout(() => setResult(undefined), result.mailboxId ? 15_000 : 5_000);
+    const timer = setTimeout(
+      () => setResult(undefined),
+      "mailboxId" in result && result.mailboxId ? 15_000 : 5_000,
+    );
     return () => clearTimeout(timer);
   }, [result]);
   const inFlight = useRef(false);
@@ -258,5 +263,10 @@ export function usePullNewMail(probe: MailboxProbe | undefined): PullBinding {
     })();
   }, [engine, probe]);
 
-  return { available: !demo && engine.pullAvailable(), pulling, pull, result };
+  return {
+    available: !demo && engine.pullAvailable(),
+    pulling,
+    pull,
+    ...(result && "arrived" in result ? result : { result }),
+  };
 }

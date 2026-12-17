@@ -1,5 +1,5 @@
 import { confirmedAccountForScope } from "../../host/session.js";
-import { useMemo, type ComponentType, type ReactNode } from "react";
+import { useEffect, useMemo, type ComponentType, type ReactNode } from "react";
 import { statusKey } from "@ohmail/app-logic/mailboxes/pane/rows";
 import { useEngine } from "@ohmail/app-logic/engine";
 import { documentHidden } from "@ohmail/app-logic/session/document-hidden";
@@ -82,6 +82,11 @@ export function mailboxesPane(slots: MailboxesSlots): Pick<SettingsPane, "Body" 
     const mail = slots.mailState();
     const { refresh } = mail;
     const importing = mail.state.key === "importing";
+    // The list on screen reads on its own: a failed read of the facts the menu's line says is asked again.
+    const unread = mail.rosterFailed === true && mail.mailboxes == null;
+    useEffect(() => {
+      if (unread) void refresh();
+    }, [unread, refresh]);
     const ground = useMemo(
       () => ({
         importing,

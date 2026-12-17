@@ -140,6 +140,8 @@ export interface PairServerOptions {
   sessionRoute?: boolean;
   /** Mount the calendar-only feeds on a server that offers the calendar. */
   calendarSync?: boolean;
+  /** Mount the reads a reader asks behind the bearer check: the mailbox list, a letter's text and its files. */
+  letterReads?: boolean;
   /**
    * The redeem's `kind` whitelist, mirroring the real servers' three generations: absent = the
    * CURRENT vocabulary (the mobile kinds admissible); an explicit narrow list (e.g.
@@ -186,15 +188,16 @@ export function pairServer(opts: PairServerOptions = {}) {
   /** The hosted account was erased: a declared ask hears `410 account_erased`, an undeclared one 401. */
   let erased = false;
 
-  const addMessage = (id: string, subject: string) => {
+  const addMessage = (id: string, subject: string, files = 0) => {
     seq += 1;
+    const entity = messageDto(id, seq, subject, account);
     log.push({
       type: "message",
       op: "create",
       id,
       seq,
       updatedAt: "2026-08-19T08:00:00Z",
-      entity: messageDto(id, seq, subject, account),
+      entity: files > 0 ? { ...entity, hasAttachments: true, attachmentCount: files } : entity,
     });
   };
 
@@ -408,6 +411,29 @@ export function pairServer(opts: PairServerOptions = {}) {
           hasMore: false,
           serverTime: new Date().toISOString(),
         });
+        return;
+      }
+      const letter = /^\/messages\/([^/]+)\/(body|attachments)$/.exec(url.pathname);
+      if (opts.letterReads && (url.pathname === "/mailboxes" || letter)) {
+        if (!authed()) {
+          unauthorized();
+          return;
+        }
+        if (url.pathname === "/mailboxes") {
+          json(200, { items: [{
+            id: "mb-1", accountId: account, address: "box@fake.test", displayName: "Box", status: "connected",
+            errorCode: null, disabledReason: null, syncBlockedReason: null, syncBlockedSince: null,
+            createdAt: "2026-08-01T08:00:00Z", lastSyncAt: new Date().toISOString(),
+            initialImportCompletedAt: "2026-08-01T09:00:00Z",
+          }] });
+          return;
+        }
+        const entity = log.find((ch) => ch.id === letter![1])?.entity as { attachmentCount?: number } | undefined;
+        if (letter![2] === "body") json(200, { text: `The text of ${letter![1]}` });
+        else json(200, { items: Array.from({ length: entity?.attachmentCount ?? 0 }, (_, i) => ({
+          id: `${letter![1]}-file-${i}`, messageId: letter![1], filename: `file-${i}.pdf`,
+          contentType: "application/pdf", sizeBytes: 2048, inline: false, contentId: null,
+        })) });
         return;
       }
       if (url.pathname === "/sync/snapshot") {

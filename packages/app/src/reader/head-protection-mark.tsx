@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import { Icon } from "@ohmail/ui/base";
 import type { MessageHeadProps } from "@ohmail/ui/mail";
@@ -7,6 +8,7 @@ import type { Text } from "../text/index.js";
 export function protectionMark(
   sensitivity: EngineMessage["sensitivity"],
   t: Text,
+  codeAction?: ReactNode,
 ): NonNullable<MessageHeadProps["marks"]>[number] | null {
   if (!sensitivity?.sensitive) return null;
   const key = `head.sensitivity.${sensitivity.category ?? "unknown"}`;
@@ -16,6 +18,7 @@ export function protectionMark(
     content: (
       <>
         <Icon name="shield" size={16} /> {label}
+        {codeAction}
       </>
     ),
   };

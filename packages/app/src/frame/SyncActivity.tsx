@@ -3,7 +3,7 @@ import { useMailState } from "@ohmail/app-logic/mail-state";
 import { PULL_KEY, usePull, type PullBinding } from "@ohmail/app-logic/session/pull-new-mail";
 import { Button, Menu, MenuItem, MenuRule, cssRect, type Point } from "@ohmail/ui/base";
 import { SyncTrigger, SyncMeter } from "@ohmail/ui/sync-trigger";
-import { useLocale, useText } from "../text/index.js";
+import { useLocale, useText, type Text } from "../text/index.js";
 import { FrameContext, type FrameInner, useFrame } from "./commands.js";
 import {
   activeMailboxes,
@@ -51,10 +51,13 @@ export function SyncActivity({
   const total = !canLoad || rosterFailed ? null : loadingTotal(state, rows, loadingRows);
   const loading = !!total || loadingRows;
   const percent = total ? progress(total.count, total.total) : null;
-  const label = t(loading ? "loadingMail" : "pull");
-  // A stale desktop copy can be catching up while first-import counts are suppressed.
-  const moving =
-    (state.key === "stale" && syncing === true) || (canLoad && (pull.pulling || syncing || loading));
+  const label = railLabel(pull, t, loading, canLoad && !issue && !rosterFailed);
+  // Only a settled desktop copy can be catching up while first-import progress is withheld.
+  const catchingUp =
+    state.key === "stale" &&
+    syncing === true &&
+    !rows.some((row) => row.status !== "disabled" && row.initialImportCompletedAt === null);
+  const moving = catchingUp || (canLoad && (pull.pulling || syncing || loading));
   const close = () => setAt(null);
   const toggle = () => {
     if (!trigger.current || open) {
@@ -77,7 +80,8 @@ export function SyncActivity({
         label={label}
         title={t("activity")}
         loading={loading}
-        busy={canLoad && pull.pulling}
+        action={{ label: t("pull"), shortcut: PULL_KEY, run }}
+        busy={pull.pulling}
         syncing={moving}
         issue={issue ? t("syncIssue") : undefined}
         percent={percent}
@@ -113,7 +117,9 @@ export function SyncActivity({
             <SyncDetails active={active} total={total} index={index} percent={percent} close={close} />
             <MenuRule />
           </>
-        ) : null}
+        ) : header ? null : (
+          <div className="sync-details">{moving ? t("pulling") : t("noActivity")}</div>
+        )}
         <MenuItem
           icon="pull"
           shortcut={PULL_KEY}
@@ -126,6 +132,16 @@ export function SyncActivity({
       </Menu>
     </>
   );
+}
+
+function railLabel(pull: PullBinding, t: Text, loading: boolean, canConfirm: boolean) {
+  if (pull.pulling) return t("pulling");
+  if (loading) return t("loadingMail");
+  if (pull.result?.key === "pullPaused" || pull.result?.mailboxId) return t("pullFailed");
+  if (pull.result?.key === "pullPending") return t("pullPending");
+  if (canConfirm && pull.arrived) return t("pullArrived", { count: pull.arrived });
+  if (canConfirm && pull.result?.key === "pullCurrent") return t("pullCurrent");
+  return t("pull");
 }
 
 function SyncDetails({

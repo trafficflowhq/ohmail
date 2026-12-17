@@ -702,6 +702,8 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         offSessionDead?.();
       };
       offDead.current = unsubscribe;
+      // A page read can be the first to learn a renewal answers for another account: the session leaves, and says so.
+      session.lifetime.addEventListener("abort", () => void reviewIdentity().catch(() => undefined), { once: true });
       const identity = reviewIdentity();
       /* A SERVER THAT DID NOT ANSWER IS ASKED AGAIN, spaced out, while this session stands: until its account is bound,
          the HTTP door holds every account read and act (a queued send included), and a server that comes back while

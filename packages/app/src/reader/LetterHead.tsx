@@ -39,6 +39,7 @@ export interface LetterHeadProps {
   notice: LetterNotice | null;
   pictures?: LetterControl;
   copy: string | null;
+  codeAction?: ReactNode;
   narrow: boolean;
   onPerson: (person: ContactOf) => void;
   card: string | null;
@@ -222,7 +223,7 @@ function useLetterHead(props: LetterHeadProps) {
   });
   const answered = awayAnswerStamp(message, now, timeZone, locale);
   const marks: NonNullable<MessageHeadProps["marks"]>[number][] = [];
-  const protection = protectionMark(message.sensitivity, t);
+  const protection = protectionMark(message.sensitivity, t, props.codeAction);
   if (protection) marks.push(protection);
   if (copy !== null) marks.push({ text: copy });
   if (answered !== null) {
