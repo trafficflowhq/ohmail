@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { eq } from "drizzle-orm";
-import { accounts, contacts, readScreenerAdvice, routingDecisions, rules } from "@trafficflow/db";
+import { accounts, contacts, mailboxes, readScreenerAdvice, routingDecisions, rules } from "@trafficflow/db";
 import type { ClassifierPort, ClassifierInput, ClassifierResult } from "@trafficflow/core";
 import { fakeSpendPort } from "./helpers/spend-port-fake.js";
 import { ScreenerService } from "../src/index.js";
@@ -234,6 +234,7 @@ it("offers advice for a new share even when the service already has a rule", asy
   await w.db.insert(rules).values({
     accountId: w.accountId, kind: "sender", match: from, destination: "INBOX", provenance: "promoted",
   });
+  await w.db.update(mailboxes).set({ initialImportCompletedAt: new Date(0) }).where(eq(mailboxes.id, w.mailboxId));
   const id = await seedMessage(w.db, w.accountId, w.mailboxId, {
     from, fromName: "Sam (via Adobe Acrobat)", authVerdict: "pass", snippet: "Open the document",
   });

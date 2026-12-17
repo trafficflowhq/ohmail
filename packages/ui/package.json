@@ -114,6 +114,7 @@
     }
   },
   "dependencies": {
+    "entities": "8.0.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "@ohmail/tokens": "*"
