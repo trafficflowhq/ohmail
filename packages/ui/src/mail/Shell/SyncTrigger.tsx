@@ -27,7 +27,7 @@ export function SyncTrigger({
   toggle,
 }: {
   trigger: Ref<HTMLButtonElement>;
-  action: { label: string; shortcut: string; run: () => void };
+  action: { label: string; shortcut: string; run: () => void; feedback?: string };
   phone: boolean;
   label: string;
   title: string;
@@ -90,7 +90,7 @@ export function SyncTrigger({
         onPress={toggle}
       />
       <span className="oh-vh" role="status">
-        {label === action.label ? "" : label}
+        {action.feedback}
       </span>
     </div>
   );

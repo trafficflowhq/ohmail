@@ -1,5 +1,5 @@
 import { UNMETERED_STORAGE_CAP } from "@trafficflow/core/mail";
-import { describe, it, expect, beforeAll, afterEach } from "vitest";
+import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { messages, folderState } from "@trafficflow/db";
 import { runMigrations } from "@trafficflow/db/admin";
@@ -40,4 +40,33 @@ describe("worker sync cycle (GreenMail + Postgres)", () => {
     expect((await uidInFolder(c, "INBOX", "d1@feed")).length).toBe(0);
     await c.logout();
   }, 20000);
+
+  it("files just the new arrival even when an older repository returns the entire queue", async () => {
+    const h = await makeHarness();
+    closers.push(() => h.adapter.close());
+    const deps = {
+      repo: h.repo, adapter: h.adapter, accountId: h.accountId, mailboxId: h.mailboxId,
+      storageCap: UNMETERED_STORAGE_CAP, writeAuthority: FIXTURE_LEASE,
+    };
+    const c = await rawClient(h.cfg);
+    try {
+      const id = (name: string) => [name, "feed.example"].join("@");
+      const append = (name: string) => c.append("INBOX", emlOf({ from: id("letters"), subject: name, messageId: id(name) }));
+      await runSyncCycle(deps);
+      await append("earlier");
+      await runSyncCycle({ ...deps, inboxOnly: true });
+      await append("arrival");
+      const list = h.repo.listPendingFolderStates.bind(h.repo);
+      const legacy = vi.spyOn(h.repo, "listPendingFolderStates")
+        .mockImplementation((mailboxId, limit) => list(mailboxId, limit));
+      await runSyncCycle({ ...deps, inboxOnly: true, fileArrivals: true });
+      expect(await uidInFolder(c, "ohmail.News", id("arrival"))).toHaveLength(1);
+      expect(await uidInFolder(c, "INBOX", id("earlier"))).toHaveLength(1);
+      legacy.mockRestore();
+      await runSyncCycle(deps);
+      expect(await uidInFolder(c, "ohmail.News", id("earlier"))).toHaveLength(1);
+      expect(await uidInFolder(c, "ohmail.News", id("arrival"))).toHaveLength(1);
+      expect(await h.db.select().from(messages).where(eq(messages.mailboxId, h.mailboxId))).toHaveLength(2);
+    } finally { await c.logout(); }
+  }, 30_000);
 });

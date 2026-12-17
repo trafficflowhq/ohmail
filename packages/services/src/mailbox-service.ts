@@ -3552,6 +3552,7 @@ export class MailboxService {
       status: m.status as MailboxDTO["status"],
       authKind: m.authKind as MailboxDTO["authKind"],
       lastSyncAt: m.lastSyncAt ? m.lastSyncAt.toISOString() : null,
+      ...(m.inboxCheckedAt ? { inboxCheckedAt: m.inboxCheckedAt.toISOString() } : {}),
       // Projected only while the mailbox IS in error. The columns are already cleared on
       // recovery, so this is belt-and-braces — but the wire contract ("null unless error") is
       // one a client should not have to trust a background job to have honoured.

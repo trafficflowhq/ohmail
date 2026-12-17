@@ -49,7 +49,7 @@ const NO_DOOR: IfContext = {
   "github.event.pull_request.head.repo.full_name": null, "github.head_ref": null, "github.event.pull_request.user.type": null,
   "github.event.pull_request.author_association": null, "github.actor": null, "github.triggering_actor": null,
   "github.event.pull_request.draft": null, "github.base_ref": null, "github.event.action": null,
-  "inputs.play_version_code": "", "vars.OHCAL_PLAY_UPLOAD": "", "github.event.release.tag_name": "", "github.event.deleted": false,
+  "inputs.play_operation": "none", "inputs.app": "ohmail", "inputs.play_version_code": "", "vars.OHCAL_PLAY_UPLOAD": "", "github.event.release.tag_name": "", "github.event.deleted": false,
 };
 /** A maintainer's own pull request from a branch of this repository, ready unless `draft`. */
 const LANE = (head = "pr/lane-x", draft = false): IfContext => ({
@@ -471,6 +471,7 @@ describe("pr-build-scope.sh answers the paths each build reads", () => {
     ["the root test program", ["test/tsconfig.test-dirs.json"], "true", "true"],
     ["the engine's type program", ["tools/tsconfig.engine.json"], "true", "true"],
     ["this script", [".github/scripts/pr-build-scope.sh"], "true", "true"],
+    ["the Play track script", [".github/scripts/play-track.mjs"], "false", "true"],
     ["the Play upload script", [".github/scripts/play-upload.mjs"], "false", "true"],
     ["the visual tour", ["test/visual/run.mjs"], "true", "false"],
     ["the CI retry wrapper", [".github/scripts/retry-infra.sh"], "true", "true"],

@@ -91,6 +91,22 @@ describe.skipIf(!AVAILABLE)("sync-kick — stamp + kick converges", () => {
     expect(asked.filter((id) => id === target!.id)).toHaveLength(1);
   }, 30_000);
 
+  it("dispatches all mailbox wakes before waiting for the first stamp to clear", async () => {
+    const ids = [await seedMailbox(), await seedMailbox()];
+    for (const id of ids) await stampNow(id, new Date());
+    const stillStanding: boolean[] = [];
+    const result = await syncKickPass({
+      db: db as unknown as Tx,
+      served: () => ids,
+      kick: async () => {
+        const stamps = await Promise.all(ids.map(stampOf));
+        stillStanding.push(stamps.every((stamp) => stamp !== null));
+      },
+    });
+    expect(stillStanding).toEqual([true, true]);
+    expect(result.cleared).toBe(2);
+  }, 30_000);
+
   it("kicks and clears a stamped mailbox this process serves", async () => {
     const id = await seedMailbox();
     await stampNow(id, new Date());

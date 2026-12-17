@@ -1875,9 +1875,11 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * pointless SELECT on a connection nobody is listening to.
    */
   private watchArmed = false;
+  private pollingInbox = false;
+  private pollTimer?: ReturnType<typeof setTimeout>;
 
   /** The callback {@link watch} registered — {@link rearmWatch} rings it for the blind-window catch-up. */
-  private watchSignal: (() => void) | null = null;
+  private watchSignal: ((history?: boolean) => void) | null = null;
 
   /**
    * INBOX as the last {@link changesSince} scan actually SAW it on the server (never the
@@ -1885,6 +1887,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * and the read in {@link rearmWatch}.
    */
   private lastInboxSeen: { uidValidity: string; uidNext: number } | null = null;
+  // An import may hold the persisted UIDNEXT at zero. A watch rearm can
+  // observe arrivals before reading them, so keep the actual walk separate.
+  private lastInboxWalk: { uidValidity: string; uidNext: number } | null = null;
   /** Canonical path → the STATUS the last LIST volunteered. See {@link unchangedPassive}. */
   private passiveStatus: ReadonlyMap<string, FolderStatus> = new Map();
   /** The pass whose LIST carried {@link passiveStatus}; an older reading is not this pass's. */
@@ -2344,7 +2349,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     clearTimeout(this.historyWake);
     const wait = this.historyRetryAt - this.now();
     if (wait > 0 && this.watchSignal && !this.closing) {
-      this.historyWake = setTimeout(() => this.watchSignal?.(), wait);
+      this.historyWake = setTimeout(() => this.watchSignal?.(true), wait);
       this.historyWake.unref?.();
     }
   }
@@ -2544,6 +2549,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   }
 
   async close(): Promise<void> {
+    clearTimeout(this.pollTimer);
     clearTimeout(this.historyWake);
     this.exchangeMembership.clear();
     // A dial still in flight has no session to log out of; LOGOUT would wait on the handshake.
@@ -2569,6 +2575,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * healthy connection, {@link close} remains the polite path.
    */
   forceClose(): void {
+    clearTimeout(this.pollTimer);
     clearTimeout(this.historyWake);
     this.exchangeMembership.clear();
     this.closing = true;
@@ -5474,7 +5481,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       sent,
       junk,
       passive: new Set(passive),
-      status: this.passiveStatus,
+      status: this.passiveStatusPass === this.passiveCycle ? this.passiveStatus : new Map(),
       listed: refreshFailed ? null : this.listedPaths,
     };
   }
@@ -5804,8 +5811,65 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     return prefix;
   }
 
+  /** A wake is evidence of possible arrivals only. Never infer deletions or
+   * advance a cursor from a subset of the live UIDs. The full walk will see
+   * the committed locators and skip their bodies, even after a restart. */
+  private async inboxArrivals(cursor: ImapCursor, asked: ChangeBudget): Promise<ChangeBatch> {
+    const folder = "INBOX";
+    const path = this.toServerPath(folder);
+    const prev = usableFolderCursor(cursor.folders[folder]);
+    const batch: ChangeBatch = {
+      creates: [], moves: [], flagChanges: [], deletes: [], newCursor: { folders: {} }, hasBacklog: true,
+    };
+    const selected = this.client.mailbox && this.client.mailbox.path === path;
+    const lock = await this.bounded(this.client.getMailboxLock(path));
+    try {
+      // A lock on an already selected mailbox can reuse a stale UIDNEXT.
+      if (selected) await this.bounded(this.client.mailboxOpen(path), folder);
+      const mb = this.client.mailbox;
+      if (!mb || !prev || !sameEpoch(epochOf(prev.uidValidity), epochOf(mb.uidValidity))) return batch;
+      const next = mb.uidNext;
+      const epoch = String(mb.uidValidity);
+      if (!Number.isSafeInteger(next) || next < 1) return batch;
+      const walk = this.lastInboxWalk;
+      const floor = prev.uidNext || (walk && sameEpoch(epochOf(walk.uidValidity), epochOf(epoch)) ? walk.uidNext : 0);
+      if (!Number.isSafeInteger(floor) || floor < 1 || floor > next) return batch;
+      this.lastInboxSeen = { uidValidity: epoch, uidNext: next };
+      if (floor === next) return { ...batch, hasBacklog: false };
+
+      const width = Math.min(4096, cursor.knownWindows?.rows ?? 4096);
+      const from = Math.max(floor, next - width);
+      const uids = await this.enumerateUidWindow(from, next - 1, folder);
+      const page = await cursor.knownWindows?.read(folder, epoch, from, next - 1);
+      const known = new Set<number>();
+      try {
+        for (const row of page?.rows ?? prev.known) if (row.uid >= from) known.add(row.uid);
+      } finally { page?.release(); }
+      for (const site of cursor.setAside ?? []) {
+        if (site.folder === folder && sameEpoch(epochOf(site.uidValidity), epochOf(epoch))) known.add(site.uid);
+      }
+      const unseen = uids.filter((uid) => !known.has(uid));
+      const cap = this.opts.maxBatchMessages ?? DEFAULT_SYNC_BATCH_MAX_MESSAGES;
+      const read = await this.fetchCappedKeeping(unseen, folder, mb.uidValidity, {
+        messages: Math.min(16, cap, asked.messages ?? cap),
+        bytes: this.opts.maxBatchBytes ?? DEFAULT_SYNC_BATCH_MAX_BYTES, allowLargeFirst: true,
+      });
+      batch.creates = this.createChanges(read.fetched);
+      if (read.overrun) {
+        const breach = read.overrun;
+        batch.overrun = breach.site ? { folder, ...breach.site, breach } : { folder, breach };
+      }
+      batch.hasBacklog = from > floor || read.truncated || read.budgetSpent || read.unanswered.length > 0
+        || read.oversize.length > 0 || read.overrun !== undefined;
+      return batch;
+    } finally {
+      lock.release();
+    }
+  }
+
   private async changesSinceInner(cursor: ImapCursor, asked?: ChangeBudget): Promise<ChangeBatch> {
     const caps = await this.capabilities();
+    if (asked?.inboxOnly) return this.inboxArrivals(cursor, asked);
     const providerPolicy = historyPolicy(this.config.host, caps.condstore);
     // Gmail also uses this path on hosts that do not distinguish polls from wakes.
     const policy = this.gmail || asked?.startHistorySweep !== undefined
@@ -6062,6 +6126,22 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       const isSent = folder === sentFolder;
       const isPassive = passiveFolders.has(folder);
       const prev = stored.get(folder);
+      // A combined reply from this very walk can stand in for a quiet
+      // SELECT. Keep INBOX selected and never borrow a stale or partial LIST.
+      const status = listStatus.get(folder);
+      const listedEpoch = epochOf(status?.uidValidity);
+      if (folder !== "INBOX" && !isPassive && caps.condstore && !cursor.knownWindows && !ranked
+        && prev && prev.scanNextUid === undefined && prev.scanResetAfter === undefined
+        && this.passiveStatusPass === this.passiveCycle && listedPaths?.has(folder)
+        && listedEpoch.known && status?.messages != null && status.uidNext != null && status.highestModseq != null
+        && this.provedQuiet(folder, { ...status, uidValidity: BigInt(listedEpoch.value), uidNext: status.uidNext,
+          exists: status.messages }, prev, true, knownPrint(prev.known, asideByFolder.get(folder) ?? []))) {
+        newFolders[folder] = {
+          uidValidity: prev.uidValidity, uidNext: prev.uidNext, highestModseq: prev.highestModseq, serverExists: status.messages,
+        };
+        unchangedFolders++;
+        continue;
+      }
       // PROVABLY UNCHANGED PASSIVE FOLDER — not even a SELECT. See {@link unchangedPassive} for the
       // epoch and the three equalities, and why each is required. This is what keeps a mailbox
       // with a hundred customer folders costing one LIST per cycle instead of a hundred SELECTs.
@@ -6310,7 +6390,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
             serverExists: mb.exists,
           };
           if (folder === "INBOX") {
-            this.lastInboxSeen = { uidValidity: String(curUidValidity), uidNext: mb.uidNext ?? 0 };
+            this.lastInboxWalk = this.lastInboxSeen = { uidValidity: String(curUidValidity), uidNext: mb.uidNext ?? 0 };
           }
           unchangedFolders++;
           continue;
@@ -6940,7 +7020,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         // whatever folder is then selected (or into nothing), and the re-arm's own SELECT absorbs
         // it into a fresh baseline — silently, without this record to diff against.
         if (folder === "INBOX") {
-          this.lastInboxSeen = { uidValidity: String(curUidValidity), uidNext: mb.uidNext ?? 0 };
+          this.lastInboxWalk = this.lastInboxSeen = { uidValidity: String(curUidValidity), uidNext: mb.uidNext ?? 0 };
         }
         // A full read that found NOTHING is the only one a later SELECT may stand in for: every
         // report this folder could make is empty, its cursor advanced whole, and the keys exist.
@@ -7056,7 +7136,36 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       // `adopt_external` path is the right answer for that. Tagging it would route it through
       // `own_copy`, which writes nothing, leaving the row pointing at a UID that no longer
       // exists.
-      creates: correlated.creates.map((c): Change => ({
+      creates: this.createChanges(correlated.creates, sentFolder, passiveFolders, junkFolder),
+      moves: correlated.moves,
+      flagChanges,
+      deletes: correlated.deletes.filter((d) => !provedGone.has(d)).map(asDelete),
+      newCursor: { folders: newFolders },
+      hasBacklog,
+      ...(this.historyRetryAt > this.now() ? { historyRetryAt: this.historyRetryAt } : {}),
+      ...(incompleteFolders.length > 0 ? { incompleteFolders, incompleteReasons } : {}),
+      ...(organizerFoldersUnread ? { organizerFoldersUnread: true as const } : {}),
+      ...(scanFailure ? { scanFailure } : {}),
+      ...(stoppedAt ? { budgetStop: stoppedAt } : {}),
+      unanswered,
+      oversize,
+      ...(unreadableCursors.length > 0 ? { rebootstrapped: unreadableCursors } : {}),
+      ...(foldersGone.length > 0 ? { foldersGone } : {}),
+      ...(resetGone.length > 0 ? { resetGone: resetGone.map(asDelete) } : {}),
+      ...(overrun !== undefined ? { overrun } : {}),
+      ...(setAsideStale.length > 0 ? { setAsideStale } : {}),
+      ...(unchangedFolders === scanOrder.length && creates.length === 0 && deletes.length === 0
+        && flagChanges.length === 0 && setAsideStale.length === 0 && !hasBacklog
+        && stoppedAt === undefined && overrun === undefined && unreadableCursors.length === 0
+        ? { unchanged: true } : {}),
+    };
+  }
+
+  private createChanges(
+    rows: InternalCreate[], sentFolder: string | null = null,
+    passiveFolders: ReadonlySet<string> = new Set(), junkFolder: string | null = null,
+  ): Change[] {
+    return rows.map((c): Change => ({
         type: "create",
         locator: {
           folder: c.folder, ref: makeRef(c.uidValidity, c.uid),
@@ -7084,29 +7193,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         ...(c.fingerprintV2 !== undefined ? { fingerprintV2: c.fingerprintV2 } : {}),
         ...(c.useFingerprintV2 === true ? { useFingerprintV2: true } : {}),
         ...(c.attachments !== undefined ? { attachments: c.attachments } : {}),
-      })),
-      moves: correlated.moves,
-      flagChanges,
-      deletes: correlated.deletes.filter((d) => !provedGone.has(d)).map(asDelete),
-      newCursor: { folders: newFolders },
-      hasBacklog,
-      ...(this.historyRetryAt > this.now() ? { historyRetryAt: this.historyRetryAt } : {}),
-      ...(incompleteFolders.length > 0 ? { incompleteFolders, incompleteReasons } : {}),
-      ...(organizerFoldersUnread ? { organizerFoldersUnread: true as const } : {}),
-      ...(scanFailure ? { scanFailure } : {}),
-      ...(stoppedAt ? { budgetStop: stoppedAt } : {}),
-      unanswered,
-      oversize,
-      ...(unreadableCursors.length > 0 ? { rebootstrapped: unreadableCursors } : {}),
-      ...(foldersGone.length > 0 ? { foldersGone } : {}),
-      ...(resetGone.length > 0 ? { resetGone: resetGone.map(asDelete) } : {}),
-      ...(overrun !== undefined ? { overrun } : {}),
-      ...(setAsideStale.length > 0 ? { setAsideStale } : {}),
-      ...(unchangedFolders === scanOrder.length && creates.length === 0 && deletes.length === 0
-        && flagChanges.length === 0 && setAsideStale.length === 0 && !hasBacklog
-        && stoppedAt === undefined && overrun === undefined && unreadableCursors.length === 0
-        ? { unchanged: true } : {}),
-    };
+      }));
   }
 
   /**
@@ -7877,23 +7964,38 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * INBOX still counts. Selection goes through `getMailboxLock`; `idle()` starts explicitly
    * because auto-idle waits 15 s. {@link rearmWatch} re-arms after each visit.
    */
-  async watch(onSignal: () => void): Promise<() => Promise<void>> {
+  async watch(
+    onSignal: (reason?: "arrival") => void, options: { idle?: boolean; active?: () => Promise<boolean> } = {},
+  ): Promise<() => Promise<void>> {
     const inboxPath = this.toServerPath("INBOX");
-    const signal = (): void => {
+    const signal = (history = false): void => {
       this.nextTurnQueuedAt ??= this.now();
-      onSignal();
+      onSignal(history ? undefined : "arrival");
     };
     const handler = (info?: { path?: string }): void => {
       if (info?.path === inboxPath) signal();
     };
     this.client.on("exists", handler);
+    this.pollingInbox = options.idle === false || !this.client.capabilities.has("IDLE");
+    const client = this.client as ImapFlow & {
+      maxIdleTime: number; options?: { disableAutoIdle?: boolean }; autoidle?: () => void;
+    };
+    client.maxIdleTime = 25 * 60_000;
+    // Do not run the driver's own automatic loop beside the adaptive check.
+    if (this.pollingInbox && client.options) {
+      client.options.disableAutoIdle = true;
+      client.autoidle?.();
+    }
     this.watchArmed = true;
     this.watchSignal = signal;
     this.armHistoryWake();
     const lock = await this.bounded(this.client.getMailboxLock(inboxPath));
     lock.release();
-    this.startIdle();
+    if (!this.pollingInbox) this.startIdle();
+    // Gmail can deliver an unsolicited EXISTS well after the new UID is readable.
+    if (this.pollingInbox || (this.gmail && options.active)) this.pollInbox(inboxPath, signal, options.active);
     return async () => {
+      clearTimeout(this.pollTimer);
       this.watchArmed = false;
       this.watchSignal = null;
       clearTimeout(this.historyWake);
@@ -7950,8 +8052,79 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     if (grew) this.watchSignal?.();
   }
 
+  /** At most one command, on the same free connection. Never change the
+   * selected folder behind the organizer or let a slow poll stack timers. */
+  private pollInbox(path: string, signal: () => void, active?: () => Promise<boolean>): void {
+    const client = this.client as ImapFlow & {
+      connectionBusy?: () => boolean; currentLock?: unknown; locks?: unknown[]; requestQueue?: unknown[];
+    };
+    const live = () => this.watchSignal === signal && this.isLive();
+    const supplement = !this.pollingInbox;
+    const steady = 10_000;
+    let quiet = 0;
+    let failures = 0;
+    const schedule = (ms: number) => {
+      if (!live()) return;
+      this.pollTimer = setTimeout(check, ms);
+      (this.pollTimer as { unref?: () => void }).unref?.();
+    };
+    const check = async () => {
+      if (!live()) return;
+      // If the activity lookup fails, keep the conservative delay.
+      let interval = 30_000;
+      let interrupted = false;
+      try {
+        const recent = active && await active();
+        if (!live()) return;
+        if (recent) interval = steady;
+        else {
+          quiet = 0;
+          if (supplement) return schedule(steady);
+          // Some servers drop a silent selected socket after thirty seconds.
+          // Leave room for the activity lookup and the command itself.
+          interval = active ? 24_000 : 29_000;
+        }
+        const cooldown = this.historyWait();
+        if (cooldown > 0) return schedule(cooldown);
+        // IDLE itself counts as a request. Only interrupt that one.
+        const busy = client.idling
+          ? client.currentLock || client.locks?.length || client.requestQueue?.length
+          : client.connectionBusy?.();
+        if (busy || !client.mailbox || client.mailbox.path !== path) {
+          // A busy visit can consume the keepalive slot. Retry promptly
+          // without interrupting a lock or increasing the Gmail check rate.
+          return schedule(2_000);
+        }
+        interrupted = supplement;
+        const { uidNext, exists, uidValidity } = client.mailbox;
+        const status = await this.bounded(client.status(path, { messages: true, uidNext: true, uidValidity: true }), "INBOX");
+        // STATUS already emits EXISTS on a count change. A delete and an
+        // arrival can cancel out in that count while UIDNEXT still advances.
+        const before = epochOf(uidValidity);
+        const after = epochOf(status.uidValidity);
+        const reset = before.known && after.known && !sameEpoch(before, after);
+        const arrived = status.uidNext != null && status.uidNext > uidNext;
+        if (live() && status.messages === exists && (arrived || reset)) signal();
+        if (recent && !supplement) {
+          quiet = arrived || reset || status.messages !== exists ? 0 : Math.min(6, quiet + 1);
+          if (quiet < 6) interval = 4_000;
+        }
+        failures = 0;
+      } catch (error) {
+        if (error instanceof ImapBoundExceeded) this.retireConnection(error);
+        failures = Math.min(5, failures + 1);
+        interval = Math.max(interval, providerRefusal(error)?.wait ?? 0, Math.min(60_000, 4_000 * 2 ** failures));
+      } finally {
+        if (interrupted && live() && client.mailbox && client.mailbox.path === path) this.startIdle();
+      }
+      schedule(interval);
+    };
+    schedule(supplement ? steady : 2_500);
+  }
+
   /** Start IDLE now instead of waiting out imapflow's 15 s auto-idle inactivity delay. */
   private startIdle(): void {
+    if (this.pollingInbox) return;
     // Fire-and-forget: `idle()` resolves only when the NEXT command interrupts it, so awaiting
     // it here would hang the visit that called this. It no-ops when IDLE is already running,
     // and a failure is the connection dying — which the `close`/`error` listeners own.
@@ -7963,7 +8136,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     const timer = setTimeout(() => {
       // `connectionBusy` is the client's own guard (its auto-IDLE asks it) and is not in its types.
       const client = this.client as ImapFlow & { connectionBusy?: () => boolean };
-      if (client.connectionBusy?.() === true || client.idling) return;
+      if (!this.watchArmed || this.closing || client.connectionBusy?.() === true || client.idling) return;
       void this.client.idle().catch(() => { /* the connection's own listeners handle it */ });
     }, 0);
     (timer as { unref?: () => void }).unref?.();

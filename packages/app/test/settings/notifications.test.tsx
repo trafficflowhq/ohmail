@@ -129,7 +129,7 @@ describe("Notifications", () => {
     expect(screen.getByText("This device")).toBeTruthy();
     expect(
       screen.getByText(
-        "The numbers mean the same thing on every device: the app icon and the Ohbox count unread mail in your Ohbox, the Screener counts first-time senders waiting, and News and Receipts count what arrived since you last looked.",
+        "The app icon and Ohbox count unread mail in your Ohbox. Screener counts first-time senders waiting. News and Receipts count arrivals since your last visit.",
       ),
     ).toBeTruthy();
   });

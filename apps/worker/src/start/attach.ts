@@ -1,6 +1,6 @@
-import { sql, eq, and } from "drizzle-orm";
+import { sql, eq, and, gt, isNull } from "drizzle-orm";
 import {
-  type OrganizerRole, mailboxes, type Tx, messages, folderState, readJunkSweepCommand, clearJunkSweepCommand, retireLegacyJunkSweep,
+  type OrganizerRole, sessions, users, mailboxes, type Tx, messages, folderState, readJunkSweepCommand, clearJunkSweepCommand, retireLegacyJunkSweep,
 } from "@trafficflow/db";
 import { providerAuthservIds } from "@trafficflow/core";
 import { storedFoldersOf, recordSpecialFolders, type DrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
@@ -39,6 +39,9 @@ export function kickAttachedMailbox(
 
 /** The worker's start function, one section: a mailbox attached and detached. */
 export function attachSection(scope: WorkerScope): void {
+    // Sibling mailboxes share the check. The account handle expires with
+    // its attachments, so detached accounts leave no permanent cache.
+    const presence = new WeakMap<object, { until: number; active: Promise<boolean> }>();
     /** Unwatch + CLOSE a mailbox's connection and drop it from the rotation. */
     async function detach(rt: MailboxRuntime, reason: string): Promise<void> {
       // Only THIS runtime: a re-attach may already have put a new one in its place.
@@ -631,7 +634,24 @@ export function attachSection(scope: WorkerScope): void {
         // convergence rides `cycle()` now — every-cycle-until-converged, and no classifier on this path.
         const tWatch = Date.now();
         // An IDLE signal schedules only this mailbox. The oldest unserved wake controls its order.
-        unwatch = await adapter.watch(() => { scope.noteWake(mb.mailboxId); scope.kickCycle(); });
+        const wake = (reason?: "arrival") => { scope.noteWake(mb.mailboxId, reason); scope.kickCycle(); };
+        // Only a polling provider asks. Reuse the catch-up stamp, throttled by /sync to five minutes.
+        const recentlySynced = async () => {
+          const cached = presence.get(own);
+          if (cached && Date.now() < cached.until) return cached.active;
+          // Start with the account-leading users index, then sessions_user_idx.
+          // Even an offline account need only examine its own devices.
+          const active = own.db.select({ at: sessions.lastSyncedAt }).from(users)
+            .innerJoin(sessions, eq(sessions.userId, users.id))
+            .where(and(eq(users.accountId, mb.accountId), eq(sessions.accountId, mb.accountId),
+              isNull(sessions.revokedAt), gt(sessions.lastSyncedAt, new Date(Date.now() - 7 * 60_000))))
+            .limit(1).then((rows) => rows.length > 0);
+          presence.set(own, { until: Date.now() + 60_000, active });
+          return active;
+        };
+        unwatch = adapter instanceof ImapAdapter
+          ? await adapter.watch(wake, { idle: scope.config.imapIdle, active: recentlySynced })
+          : await adapter.watch(wake);
         rt.unwatch = unwatch;
         ticket.checkpoint();
         if (scope.stopped) throw new AttachAbortedError("stop");

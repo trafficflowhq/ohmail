@@ -72,6 +72,9 @@
     position: relative;
     height: var(--oh-page-corner-h, var(--h-s));
   }
+  :root[data-touch="1"] .oh-page-corner .oh-seg[data-quiet] .oh-seg-item {
+    min-width: var(--h-s);
+  }
   .oh-page-corner .oh-seg[data-quiet] .oh-seg-item::after {
     content: "";
     position: absolute;

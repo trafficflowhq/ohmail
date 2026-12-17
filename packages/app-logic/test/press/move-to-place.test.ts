@@ -1,7 +1,7 @@
 import { MemoryMirrorStore } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
 import { expect, it, vi } from "vitest";
-import { planMoveToPlace } from "../../src/press/move-to-place.js";
+import { planMoveToPlace, reportMove } from "../../src/press/move-to-place.js";
 import type { MoveContext } from "../../src/press/verb-context.js";
 
 const date = "2026-09-24T09:00:00.000Z";
@@ -57,4 +57,30 @@ it("counts all the sender's held letters for a Screener decision", async () => {
   expect(result?.plan.moved).toBe(2);
   expect(result?.plan.mutations.map((mutation) => mutation.kind)).toEqual(["screener_decide"]);
   expect(result?.moves).toEqual([]);
+});
+
+it("offers no undo or routing change for a refused sender move", async () => {
+  const toast = vi.fn();
+  const toastWithUndo = vi.fn();
+  const cx = {
+    engine: {},
+    press: { toastWithUndo, routing: { retainMessages: vi.fn(), undo: vi.fn() } },
+    toast,
+    t: (key: string) => key,
+  } as unknown as MoveContext;
+  const signal = new AbortController().signal;
+  reportMove(cx, {
+    confirmed: () => "moved",
+    retry: undefined,
+    view: "screened",
+    undone: "undone",
+    mail: [{ kind: "move", messageId: "receipt", folder: "ohmail/Screened" }],
+    inverses: [[]],
+    answers: [Promise.resolve({ kind: "refused", refusal: undefined })],
+    held: { subjects: new Map([["sender", "press"]]), lost: false, requiresMove: true },
+    reservation: { signal, ownsOffer: () => true, claim: { asked: false }, drop: vi.fn() },
+    deadline: Date.now() + 8000,
+  });
+  await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("ohbox.toastMoveFailed", {}));
+  expect(toastWithUndo).toHaveBeenCalledTimes(1);
 });

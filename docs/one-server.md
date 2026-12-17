@@ -118,7 +118,7 @@ program.
 | `ai` | the operator's provider and bill | the shipped models, inside the plan's credits |
 | `privateDials` | the operator's two switches | never |
 | `deviceCodeDoor` | Microsoft's device-code sign-in is mounted | not mounted |
-| `events` | `/events` is always served, asking every 5 s | served only where `TF_SSE=1`, asking every 8 s |
+| `events` | `/events` is always served, asking every 5 s | streaming with `TF_SSE=1`, asking every 8 s. A holding process can also serve a bounded change wait. |
 | `sendClock` | the server's own sending chain and alert clock | a scheduler pokes the internal routes, with its own credential |
 | `pager` | unlisted on `/health` where nobody armed one | always listed, empty included |
 | `funnel` | none | waitlist, mailbox discovery by DNS, connect records, lifecycle mails |
@@ -209,7 +209,9 @@ A self-hosted server reads `ANTHROPIC_API_KEY` as its operator's own key, and th
 | `TF_APP_URL` | the product's own origin | the app's origin | `OHMAIL_ORIGIN` |
 | `ENTITLEMENTS_URL` + `BILLING_PLANE_SECRET` | unmetered | the entitlements program | refused; never metered |
 | `ANTHROPIC_API_KEY` | no AI | the shipped models; needs the entitlements pair | the operator's own key (`TF_AI_PROVIDER`) |
-| `TF_SSE`, `TF_SSE_POLL_MS`, `TF_SSE_LIFETIME_MS` | off, 8 s, 270 s | whether `/events` is served | always on, 5 s, 270 s |
+| `TF_SSE`, `TF_SSE_POLL_MS`, `TF_SSE_LIFETIME_MS` | off, 8 s, 270 s | whether `/events` streams | always on, 5 s, 270 s |
+| `TF_SYNC_WAIT` | on for a managed API process with `DATABASE_URL_SESSION` | An open app can wait for a change without streaming. Set to `0` to keep polling. Set to `1` to allow waits on a process with a session listener. Functions never hold a wait. | The existing event stream stays on. |
+| `TF_IMAP_IDLE` | on | The worker listens on the existing inbox connection and renews IDLE every 25 minutes. Set to `0` to use adaptive checks. Servers without IDLE use the same fallback. | on |
 | `TF_ADMIN_SECRET`, `STAFF_ASSERTION_SIGNING_KEY`, `STAFF_ASSERTION_KID` | no console | the staff console's credential | the secret refused; no staff door |
 | `CRON_SECRET` | none | a platform scheduler's credential for the scheduled routes | refused; `TF_ALERT_SECRET` |
 | `TF_INVITE_CODES`, `TF_INVITE_BOOTSTRAP_ACK`, `TF_PUBLIC_SIGNUP`, `TF_PUBLIC_SIGNUP_CAP` | invites from the table only | bootstrap invites (refused in production without the acknowledgement), open sign-up (needs the entitlements pair) | the codes and the sign-up flag refused; the setup token and pairing invites |
@@ -292,7 +294,7 @@ list above, or inputs of a door. *Accidental* ones are gone: the program does on
 | The entitlements pair | the bearer without the address booted unmetered (`config.ts:188-191, 766-767`) | none | accidental (the organizer refuses that state) | refused at start |
 | No entitlements pair at all | booted unmetered with the AI key and open sign-up live (`config.ts:766-767`, `deps.ts:166-172`) | never metered, by design | accidental on the managed side | the key or open sign-up without the pair refuses |
 | The other service's names | not looked at | not looked at: the managed service's names beside `OHMAIL_ORIGIN` were ignored | accidental | eight of them refuse beside `OHMAIL_ORIGIN`; both leads together refuse |
-| `/events` | `TF_SSE` off by default, 8 s poll, holds nothing and answers 204 (`config.ts:92-127, 899-914, 935`) | always on, 5 s poll, holds (`config.ts:84-98`) | intended | line `events`; holding is the door's |
+| `/events` | `TF_SSE` off by default, 8 s stream poll, functions hold nothing. A managed process with a session listener serves change waits separately (`config.ts:92-127, 899-914, 935`) | always on, 5 s poll, holds (`config.ts:84-98`) | intended | line `events`; holding is the door's |
 | Storage | three variables, no kind; a partial set silently off (`config.ts:994-1005`) | `TF_STORAGE_KIND`; partial and stray refused (`config.ts:519-606`) | intended as one setting; the silence accidental | one setting; partial refuses on both |
 | Mail to customers | `RESEND_API_KEY` + `MAIL_FROM` and link bases; a partial block silently off (`config.ts:1145-1158`) | `SMTP_URL` + `MAIL_FROM`; partial refused (`config.ts:443-460`) | intended as one setting; the silence accidental | one setting; partial refuses on both; the link bases are line `mailLinks` |
 | Alerts | `TF_ALERT_SECRET`; plus `CRON_SECRET`; a mail arm with no mailer silently not built (`config.ts:955-958, 1032-1055`) | `TF_ALERT_SECRET`; `TF_ALERT_EMAIL` without a mailer refused; the address checked (`config.ts:470-492`) | the scheduler's credential intended; the silence accidental | the refusal on both |

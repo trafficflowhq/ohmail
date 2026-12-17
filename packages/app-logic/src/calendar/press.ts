@@ -10,7 +10,10 @@ import { FAULT_KEYS, REFUSAL_KEYS, TAKEN_KEYS, type CalendarSentenceKey } from "
 
 const REFUSED = { ...FAULT_KEYS, ...REFUSAL_KEYS };
 
-export const calendarRefusalSentence = (word: keyof typeof REFUSED): CalendarSentenceKey => REFUSED[word];
+export const calendarRefusalSentence = (
+  word: keyof typeof REFUSED,
+  action?: "delete",
+): CalendarSentenceKey => (action === "delete" ? "deleteRefused" : REFUSED[word]);
 
 export interface Heard {
   readonly key: string;
@@ -21,6 +24,8 @@ export interface Heard {
 
 export function sentenceOf(act: CalendarAct, verdict: CalendarVerdict | null): CalendarSentenceKey | null {
   if (verdict === null) return null;
+  if (act.kind === "calendar_event_delete" && verdict.kind === "taken" && verdict.write?.state === "pending")
+    return "deletePending";
   if (
     act.kind === "calendar_event_answer" &&
     verdict.kind === "refused" &&
@@ -48,6 +53,10 @@ export async function pressAndHear(
   const { key } = await port.press(act);
   await port.flush();
   const verdict = port.verdict(key);
-  if (verdict === null && reportLate) port.watchLateRefusal?.(key);
-  return { key, verdict, say: sentenceOf(act, verdict) };
+  const say = sentenceOf(act, verdict);
+  if (reportLate && (verdict === null || say === "deletePending")) {
+    if (act.kind === "calendar_event_delete" && !act.localOnly) port.watchLateRefusal?.(key, act.eventId);
+    else port.watchLateRefusal?.(key);
+  }
+  return { key, verdict, say };
 }

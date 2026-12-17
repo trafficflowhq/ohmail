@@ -18,9 +18,7 @@ import { PROVIDERS, providerById, providerLabel } from "../app/shell/providers";
  * Sightings from one review, pinned together because they are one defect class: a sentence
  * hardcoded past the catalogue.
  *
- *  · About's two headings were literals ("Published by" over a German page). The publisher FACTS
- *    below them are deliberately verbatim — they are the imprint's legal text — so this file
- *    asserts both directions: the chrome translates, the facts do not.
+ *  · About translates the headings and publisher labels while preserving the registered details.
  *  · The generic provider label ("Any other IMAP mailbox") was read straight off the preset
  *    table by both render sites, so it stayed English in the picker and in the connected-mailbox
  *    row. Both go through `providerLabel` now; the picker is mounted, the helper is pinned pure.
@@ -109,9 +107,9 @@ describe("About — the chrome translates, the imprint facts do not", () => {
     expect(text).not.toContain("Published by");
     expect(text).not.toContain("What happens to your mail");
 
-    // The legal facts are the imprint's own text and stay verbatim in every language.
+    // The registered name and street stay verbatim. The country follows the app language.
     expect(text).toContain("TrafficFlow GmbH");
-    expect(text).toContain("Staubstrasse 1, 8038 Zürich, Switzerland");
+    expect(text).toContain("Staubstrasse 1, 8038 Zürich, Schweiz");
   });
 
   it("and English still reads English", async () => {
@@ -119,6 +117,7 @@ describe("About — the chrome translates, the imprint facts do not", () => {
     const el = await mount("en", h(AboutSection));
     expect(el.textContent).toContain("Published by");
     expect(el.textContent).toContain("What happens to your mail");
+    expect(el.textContent).toContain("Staubstrasse 1, 8038 Zürich, Switzerland");
   });
 });
 

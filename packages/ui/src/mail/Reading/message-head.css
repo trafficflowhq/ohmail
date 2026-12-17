@@ -309,6 +309,49 @@
     overflow-wrap: anywhere;
   }
 
+  /* The marks and the delivered chip: one line under the name, wrapping only when out of room. */
+  .oh-messagehead-marks {
+    grid-column: 2 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--oh-messagehead-row-gap) var(--s3);
+    min-width: 0;
+    margin-top: var(--oh-messagehead-row-gap);
+
+    > .oh-messagehead-mark {
+      margin-top: 0;
+    }
+
+    > .oh-messagehead-delivery {
+      min-width: 0;
+      max-width: 100%;
+    }
+  }
+
+  /* A mark with its sign: the small shield beside its word, and an action (Copy code) as quiet text on that line. */
+  .oh-messagehead-mark:not([data-warn]):has(> .oh-icon) {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--s1);
+    min-width: 0;
+
+    > .oh-icon {
+      flex: none;
+    }
+
+    > .oh-button {
+      height: auto;
+      min-height: 0;
+      margin-block: var(--oh-messagehead-out);
+      margin-inline-start: var(--s1);
+      padding-block: var(--s1);
+      font-size: inherit;
+      line-height: inherit;
+    }
+  }
+
   /* A mark that tells of something that went wrong: the sign, what it is, heavy, and its sentence, in the ink. */
   .oh-messagehead-mark[data-warn] {
     --oh-messagehead-warn-lh: 1.45;
@@ -400,6 +443,10 @@
       font-size: var(--t-meta);
       font-weight: var(--w-text);
     }
+  }
+
+  :root[data-touch="1"] .oh-messagehead {
+    --oh-messagehead-beside-shield: calc(var(--h-s) + var(--s2));
   }
 
   :root[data-touch="1"] .oh-messagehead-stamp {

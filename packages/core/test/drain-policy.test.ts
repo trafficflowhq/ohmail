@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  BACKLOG_PAGE_LIMIT, drainPageLimit, mirrorFreshness, mirrorStale, STALE_RESUME_MS,
+  BACKLOG_PAGE_LIMIT, createChangeWaitDelay, drainPageLimit, mirrorFreshness, mirrorStale, STALE_RESUME_MS,
 } from "../src/drain-policy.js";
 
 /**
@@ -126,4 +126,14 @@ describe("drainPageLimit — the dense-page ask", () => {
   it("is the server's own MAX_LIMIT — asking for more would be clamped there anyway", () => {
     expect(BACKLOG_PAGE_LIMIT).toBe(2000);
   });
+});
+
+it("resets the renewal delay after a held wait and isolates each open client", () => {
+  const first = createChangeWaitDelay();
+  const second = createChangeWaitDelay();
+  expect([first(10), first(10), first(10), first(10)]).toEqual([500, 500, 500, 4_000]);
+  expect(second(10)).toBe(500);
+  expect(first(20)).toBe(4_000);
+  expect(first(12_000)).toBe(500);
+  expect(first(10)).toBe(500);
 });

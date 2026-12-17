@@ -924,7 +924,7 @@ export interface WorkerRepo extends RepoPort, RoutingPort {
    * same stuck row and starve fresh mail. The row is not retired — it stays `pending` and
    * `MailboxDTO.pendingMoves` still counts it. See {@link deferFolderReconcile}.
    */
-  listPendingFolderStates(mailboxId: string, limit?: number): Promise<PendingFolderState[]>;
+  listPendingFolderStates(mailboxId: string, limit?: number, only?: readonly string[]): Promise<PendingFolderState[]>;
   /**
    * The one-time release of own-address mail WE filed at the gate — `@trafficflow/db#releaseOwnMailAtGate`.
    * Desired-state only, inside the caller's transaction; returns how many rows it released.
@@ -4547,7 +4547,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     return this.d.name === "sqlite" ? sql`+${messages.mailboxId} = ${mailboxId}` : eq(messages.mailboxId, mailboxId);
   }
 
-  async listPendingFolderStates(mailboxId: string, limit?: number): Promise<PendingFolderState[]> {
+  async listPendingFolderStates(mailboxId: string, limit?: number, only?: readonly string[]): Promise<PendingFolderState[]> {
     const base = this.db.select({
       messageId: folderState.messageId, desiredFolder: folderState.desiredFolder, observedFolder: folderState.observedFolder,
       lastSetBy: folderState.lastSetBy, nativeLocator: messages.nativeLocator,
@@ -4563,6 +4563,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
         // generic plan reads that index at this account and never another account's queue.
         folderQueueOf(mailboxId), this.pendingQueueMailbox(mailboxId), sql`${folderState.reconcileStatus} = 'pending'`,
         dueNow(folderState.nextAttemptAt),
+        only === undefined ? undefined : inArray(folderState.messageId, [...only]),
       ))
       // ORDERED WHETHER OR NOT IT IS LIMITED — see the port's doc. A LIMIT over physical row
       // order is a queue that can starve, and the ordering costs nothing on the unbounded call.
@@ -4928,6 +4929,28 @@ async function taggedSentRecipients(db: Tx, accountId: string): Promise<Set<stri
   return found;
 }
 
+// Project only the presence of a mailing service marker. Never send header values to the model.
+const MAILING_HEADERS = [
+  "x-campaign", "x-campaign-id", "x-mailgun-sid", "x-sg-eid", "x-ses-outgoing", "x-mc-user",
+  "x-mandrill-user", "x-mailer-id", "x-feedback-id", "feedback-id",
+];
+
+/** Match visible addresses only. A delivery header can identify an alias, never add a recipient. */
+function directRecipientCount(row: {
+  recipients: ReadonlySet<string>; mailboxAddress: string; delivered: unknown; original: unknown;
+  envelope: unknown; envelopeTo: unknown;
+}, own: ReadonlySet<string>): number {
+  if (row.recipients.has(screeningAddress(row.mailboxAddress))) return row.recipients.size;
+  for (const address of row.recipients) if (own.has(address)) return row.recipients.size;
+  for (const value of [row.delivered, row.original, row.envelope, row.envelopeTo]) {
+    for (const line of headerLines(value)) {
+      const address = line.trim().replace(/^<([^<>]+)>$/u, "$1");
+      if (row.recipients.has(screeningAddress(address))) return row.recipients.size;
+    }
+  }
+  return 0;
+}
+
 /** Read the mailbox, Sent history and fixed header facts for the advised letters. */
 export async function readScreeningEvidence(
   db: Tx,
@@ -4945,6 +4968,14 @@ export async function readScreeningEvidence(
     .select({
       id: messages.id,
       fromAddress: messages.fromAddress,
+      to: messages.toAddresses,
+      cc: messages.ccAddresses,
+      delivered: d.jsonGet(messageBodies.headers, "delivered-to").as("screening_delivered"),
+      original: d.jsonGet(messageBodies.headers, "x-original-to").as("screening_original"),
+      envelope: d.jsonGet(messageBodies.headers, "x-envelope-to").as("screening_envelope"),
+      envelopeTo: d.jsonGet(messageBodies.headers, "envelope-to").as("screening_envelope_to"),
+      bulkSender: sql<boolean>`(${sql.join(MAILING_HEADERS.map(name =>
+        sql`${d.jsonGet(messageBodies.headers, name)} is not null`), sql` or `)})`,
       mailboxAddress: mailboxes.address,
       observedFolder: folderState.observedFolder,
       junkFolder: mailboxes.junkFolder,
@@ -4999,7 +5030,8 @@ export async function readScreeningEvidence(
     }, row.attachments);
     const bulk = headers.listId || headers.listUnsubscribe || headers.bulk || headers.listPrecedence;
     const protectedDomain = Boolean(row.domainHistory) && !!customMailDomain(row.fromAddress) && !bulk;
-    return { ...row, headers, protectedDomain };
+    const recipients = new Set([...addressesOf(row.to), ...addressesOf(row.cc)].map(screeningAddress));
+    return { ...row, headers, protectedDomain, recipients };
   });
   const senders = opts.includeWriting
     ? letters.filter(row => !row.senderHistory && !row.protectedDomain).map(row => row.fromAddress)
@@ -5058,12 +5090,16 @@ export async function readScreeningEvidence(
     readThreadAndDomainHistory(),
   ]);
   const { references, cited, writtenDomains, readDomains } = history;
+  const needOwn = letters.some(row => row.recipients.size >= 2 && !row.recipients.has(screeningAddress(row.mailboxAddress)));
+  const own = new Set(needOwn ? [...await readOwnAddresses(db, accountId)].map(screeningAddress) : []);
   const wanted = new Set(senders.map(screeningAddress));
 
   return new Map(
     letters.map((row) => [
       row.id,
       {
+        directRecipientCount: directRecipientCount(row, own),
+        bulkSender: Boolean(row.bulkSender),
         mailboxAddress: row.mailboxAddress,
         writtenToDomain: writtenDomains.has(customMailDomain(row.fromAddress)),
         providerSpam: row.junkFolder !== null && row.junkFolder === row.observedFolder,

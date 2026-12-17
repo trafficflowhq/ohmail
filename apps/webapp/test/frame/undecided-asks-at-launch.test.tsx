@@ -38,7 +38,7 @@ const firstRun = (): FirstRunHost => ({
   probeMessage: () => null,
 });
 
-async function launch(roster: MailboxFacts[], hash: string): Promise<void> {
+async function launch(roster: MailboxFacts[] | Promise<MailboxFacts[]>, hash: string): Promise<void> {
   const { MailShell } = await import("../_mail-shell");
   const { ThemeProvider, ToastHost } = await import("@ohmail/ui");
   const s = await storeWith([]);
@@ -78,6 +78,32 @@ describe("an undecided mailbox, at launch over the new shell", () => {
     await launch([UNDECIDED], "#/ohbox");
     await waitFor(() => theQuestion() !== null, "the organize question at launch");
     expect(window.location.hash).toContain("mailbox=mb1");
+  });
+
+  it.each(["Drafts", "typing"])("leaves %s alone when the mailbox read finishes late", async (task) => {
+    let release!: (facts: MailboxFacts[]) => void;
+    const roster = new Promise<MailboxFacts[]>((resolve) => { release = resolve; });
+    await launch(roster, "#/ohbox");
+    const navigate = async (hash: string) => act(async () => {
+      window.location.hash = hash;
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    if (task === "Drafts") await navigate("#/drafts");
+    else document.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+    await settle(5);
+    expect(theQuestion()).toBeNull();
+    await act(async () => release([UNDECIDED]));
+    await settle();
+    expect(window.location.hash).toBe(task === "Drafts" ? "#/drafts" : "#/ohbox");
+    expect(theQuestion()).toBeNull();
+    if (task === "Drafts") await navigate("#/ohbox");
+    const setupButton = () => [...document.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === messages.ohbox.organizingNotice.setup,
+    );
+    await waitFor(() => setupButton() !== undefined, "the inline setup offer");
+    expect(setupButton()!.closest("[inert]")).toBeNull();
+    await act(async () => { setupButton()!.click(); });
+    await waitFor(() => window.location.hash.includes("mailbox=mb1"), "setup for this mailbox");
   });
 
   it("asks once per launch: walked away, it does not come back; the next launch asks again", async () => {

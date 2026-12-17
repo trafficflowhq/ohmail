@@ -404,19 +404,25 @@ async function ownWritingScope(db: Tx, accountId: string): Promise<OwnWritingSco
     eq(messageInstances.mailboxId, f.mailboxId), eq(messageInstances.folder, f.folder),
   )))!;
   const arrival = sql`coalesce(${messages.arrivedAt}, ${messages.date}, ${messages.createdAt})`;
+  const afterConsent = sql`${arrival} > ${d.greatest(mailboxes.createdAt,
+    sql`coalesce(${accountSettings.seedConfirmedAt}, ${mailboxes.createdAt})`)}`;
+  const notAutoReply = sql`not ${autoReplyByUsWhere(d, {
+    accountId: messages.accountId as unknown as SQL,
+    id: messages.id as unknown as SQL,
+    fromAddress: messages.fromAddress as unknown as SQL,
+    messageIdHeader: messages.messageIdHeader as unknown as SQL,
+  })}`;
   return {
     arrival,
     ownWriting: [
       eq(messages.accountId, accountId),
       inSent,
-      sql`${arrival} > ${d.greatest(mailboxes.createdAt,
-        sql`coalesce(${accountSettings.seedConfirmedAt}, ${mailboxes.createdAt})`)}`,
-      sql`not ${autoReplyByUsWhere(d, {
-        accountId: messages.accountId as unknown as SQL,
-        id: messages.id as unknown as SQL,
-        fromAddress: messages.fromAddress as unknown as SQL,
-        messageIdHeader: messages.messageIdHeader as unknown as SQL,
-      })}`,
+      /* ONE CASE, NOT TWO CONJUNCTS. As two, the planner ran the automatic-reply test (a mailbox
+         subquery and three header reads per row) at the messages scan, for every Sent copy the
+         account ever stored, before the join that brings the consent point: a large Sent folder
+         made `GET /screener` pass its statement ceiling (57014). The CASE names the mailbox and the
+         settings, so it runs after them, the cheap date first. */
+      sql`(case when ${afterConsent} then ${notAutoReply} else false end)`,
     ],
   };
 }

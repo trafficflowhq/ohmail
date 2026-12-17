@@ -1915,7 +1915,7 @@ describe("a row's verbs, beside its option", () => {
       });
       const measure = () => {
         const row = document.querySelector(".oh-row")!;
-        const sender = row.querySelector(".oh-row-identity")!.getBoundingClientRect();
+        const sender = row.querySelector(".oh-row-who")!.getBoundingClientRect();
         const subject = row.querySelector(".oh-row-subject")!.getBoundingClientRect();
         const quick = document.querySelector(".oh-row-quick")!;
         quick.getAnimations().forEach((animation) => animation.finish());
@@ -1959,9 +1959,14 @@ describe("a row's verbs, beside its option", () => {
       expect(active.fade?.paint).toContain(active.rowPaint);
       expect(active.fade?.mask).toContain("linear-gradient");
       expect(active.fade?.radius).toBe(active.rowRadius);
-      expect(active.fade!.bottom, "fade clears the subject").toBeLessThanOrEqual(active.subject.top + 0.5);
+      // The sender and subject sit centred as one group, as in 2.1.27: the fade may reach into the subject's leading
+      // by about a pixel on the fold, never into its letters.
+      expect(active.fade!.bottom, "fade clears the subject").toBeLessThanOrEqual(active.subject.top + 1.5);
       expect(active.sender.width).toBeGreaterThan(0);
-      expect(active.controls[0].left, "controls clear the sender").toBeGreaterThan(active.sender.right);
+      // The name stays clear; the address beside it may give way under the controls on hover, as in 2.1.27.
+      expect(active.controls[0].left, "controls clear the sender's name").toBeGreaterThan(
+        active.sender.right,
+      );
       expect(active.controls[0].left - active.fade!.start).toBeGreaterThanOrEqual(24);
       expect(active.controls[0].width).toBe(26);
       expect(active.controls[0].height).toBe(26);
@@ -1973,7 +1978,7 @@ describe("a row's verbs, beside its option", () => {
       for (const control of active.controls) {
         expect(control.top).toBeLessThanOrEqual(senderMiddle);
         expect(control.bottom).toBeGreaterThanOrEqual(senderMiddle);
-        expect(control.bottom).toBeLessThanOrEqual(active.subject.top + 0.5);
+        expect(control.bottom).toBeLessThanOrEqual(active.subject.top + 1.5);
       }
       expect(active.sender).toEqual(rest.sender);
       expect(active.subject).toEqual(rest.subject);

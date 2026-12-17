@@ -64,6 +64,7 @@ import {
   screenerLearnedReason,
   capSuggestion,
   ModelDeclinedError,
+  screeningSignalsForQuestion,
   senderCheckAll,
   senderFacts,
   silentLogger,
@@ -488,15 +489,15 @@ export async function screenerAutoSuggestPass(
     }
     // The set-wide check above, for this candidate. Never undefined — `senderCheckAll` answers one
     // per input, in order — and an empty one would silently disarm the cap, so it is asserted.
-    const checked: SenderSignals = signals[index] ?? { senderDomain: "", urgency: false };
+    const measured: SenderSignals = signals[index] ?? { senderDomain: "", urgency: false };
     // The message key lets a press and the worker share the same spend claim. A failed attempt
     // returns its debit. An unmetered host skips the gate.
     if (
       c.legacyId &&
-      (checked.billingImpersonation ||
-        (checked.impersonation && (!settings.screenerAutoActAt || checked.urgentBrandImpersonation)) ||
-        checked.brandMention ||
-        checked.brandMismatch)
+      (measured.billingImpersonation ||
+        (measured.impersonation && (!settings.screenerAutoActAt || measured.urgentBrandImpersonation)) ||
+        measured.brandMention ||
+        measured.brandMismatch)
     ) {
       declines.remember(accountId, c.messageId, now.getTime() + DECLINE_COOLDOWN_MS);
       continue;
@@ -545,6 +546,14 @@ export async function screenerAutoSuggestPass(
       if (countedCharge && receipt === "settled") result.chargedAttempts--;
     };
     const learned = await readScreenerLearning(db, { accountId, mailboxId: c.mailboxId }, now);
+    const lessons = c.legacyId
+      ? {}
+      : screenerLearningContext(learned, {
+          fromAddress: c.fromAddress,
+          authVerdict: c.authVerdict,
+          topic: screenerTopic(c.subject),
+        });
+    const checked = screeningSignalsForQuestion(measured, deps.ohboxBar, lessons);
     const facts = senderFacts(checked);
     const letter = {
       fromAddress: c.fromAddress,
@@ -555,16 +564,7 @@ export async function screenerAutoSuggestPass(
       ...(deps.ohboxBar ? { ohboxBar: deps.ohboxBar } : {}),
       ...(facts ? { senderFacts: facts } : {}),
     };
-    const input = prepareScreeningQuestion({
-      ...letter,
-      ...(c.legacyId
-        ? {}
-        : screenerLearningContext(learned, {
-            fromAddress: c.fromAddress,
-            authVerdict: c.authVerdict,
-            topic: screenerTopic(c.subject),
-          })),
-    });
+    const input = prepareScreeningQuestion({ ...letter, ...lessons });
     if (!input) {
       declines.remember(accountId, c.messageId, now.getTime() + DECLINE_COOLDOWN_MS);
       continue;

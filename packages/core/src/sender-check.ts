@@ -4,8 +4,9 @@ import { BRANDS, UMBRELLA_DOMAINS, type Brand } from "./brands.js";
 import { campaignMail, salesPitchText, transactionalText } from "./campaign-mail.js";
 import { foldForMatch, INVISIBLE, SOFT_HYPHEN } from "./text-fold.js";
 import { isSharedProviderDomain } from "./rule-order.js";
+import type { ScreenerLearningContext } from "./classifier-port.js";
 import type { ScreenerTopic, SenderReasonCode } from "@ohmail/wire";
-import { rationaleHoldsAtGate, type ClassifierHeaderFacts } from "./classify-prompt.js";
+import { declineNeedsReview, rationaleHoldsAtGate, type ClassifierHeaderFacts } from "./classify-prompt.js";
 
 /**
  * WHO IS THIS MAIL REALLY FROM — a deterministic check that runs BEFORE the model and bounds what
@@ -50,7 +51,7 @@ export function denyMayRuleTheAddress(reason: string | null | undefined): boolea
   const r = reason as SenderReasonCode | "none";
   switch (r) {
     case "none": case "impersonation": case "brand_mismatch": return true;
-    case "campaign": case "auth_fail": case "correspondent": case "conversation": case "share_link": return false;
+    case "campaign": case "auth_fail": case "correspondent": case "conversation": case "share_link": case "personal_letter": return false;
     default: {
       const exhaustive: never = r;
       void exhaustive;
@@ -69,6 +70,9 @@ export interface ScreeningEvidence {
   writtenToDomain: boolean;
   providerSpam: boolean;
   headers: ClassifierHeaderFacts;
+  /** Visible recipients when this mailbox is in To or Cc, zero if absent, omitted without headers. */
+  directRecipientCount?: number;
+  bulkSender?: boolean;
   previouslyRead?: boolean;
   threadPeer?: boolean;
   senderHistory?: boolean;
@@ -152,6 +156,7 @@ export interface SenderSignals {
   salesPitch?: true;
   bulkMailing?: true;
   strangerReply?: true;
+  personalLetter?: true;
   newCompanyDomain?: true;
   protectedSender?: true;
   /** A service relayed a share, or a new sender sent little besides a document link. */
@@ -1034,6 +1039,7 @@ export function senderCheckAll(inputs: readonly SenderCheckInput[]): SenderSigna
     // original must not become part of the campaign by sharing that subject.
     const authenticatedBrand = auth === "aligned" && ownedBrand(input.fromAddress) !== undefined;
     const evidence = input.screening;
+    let personalLetter = false;
     if (evidence) {
       if (!relays[n] && isAuthenticatedOwnDomain(input.fromAddress, evidence.mailboxAddress, input.authVerdict)) {
         out.ownDomainDestination = ownDomainCategory(input.subject, evidence);
@@ -1064,10 +1070,15 @@ export function senderCheckAll(inputs: readonly SenderCheckInput[]): SenderSigna
       // business protects personal correspondence, not the business's bulk advertising.
       const opening = fold(text.slice(0, 1200));
       const pitch = salesPitchText(text);
+      const transactional = transactionalText(text);
+      personalLetter = !bulk && !pitch && !evidence.bulkSender && !evidence.listPost && !h.autoSubmitted &&
+        !evidence.calendar && !forward && !transactional && !INVITATION.test(title) &&
+        !MARKETING.test(opening) && !SEQUENCE.test(opening) && !LURE.test(opening) &&
+        looksPersonal(input, evidence, ANSWER_PREFIX.test(title) || !!evidence.threadPeer);
       const personal = !bulk && ((!company && !pitch) || PERSONAL_NOTE.test(opening));
       if (authenticatedBrand || exchange || evidence.senderHistory || (!bulk && evidence.domainInOhbox) ||
           (h.listId && evidence.previouslyRead && (evidence.listPost || !h.listUnsubscribe)) || forward || personal || evidence.calendar ||
-          INVITATION.test(title) || transactionalText(text)) {
+          INVITATION.test(title) || transactional) {
         out.protectedSender = true;
       } else if (!evidence.previouslyRead && !evidence.readFromDomain) {
         if (senderMailing(h)) out.unsolicitedMailing = true;
@@ -1113,6 +1124,10 @@ export function senderCheckAll(inputs: readonly SenderCheckInput[]): SenderSigna
       if (token) out.brandMismatch = { claimed: token };
     }
 
+    if (personalLetter && senderDomain && !out.shareLink && !out.campaign && !out.campaignMail && !out.providerSpam &&
+        !out.impersonation && !out.billingImpersonation && !out.brandMention && !out.urgency && auth !== "fail") {
+      out.personalLetter = true;
+    }
     out.reasonCode = decideReason(out);
     return out;
   });
@@ -1146,6 +1161,28 @@ function ownDomainCategory(subject: string, evidence: ScreeningEvidence): "INBOX
 // These words support an answer only. They never choose a destination.
 const INVITATION = /^(?:(?:updated |aktualisierte )?(?:invitation|einladung))\s*:/iu;
 const PERSONAL_NOTE = /^(?:hello from|greetings from|hallo von|gr[uü][sß]e von)\b|\b(?:we met at|wir haben uns .* kennengelernt)\b/u;
+const MARKETING = /\b(?:black friday|sale|rabatt|discount|unsubscribe|abbestellen|jetzt kaufen|shop now|book a demo|free trial|kostenlose demo)\b|\b\d{1,3}\s*%\s*off\b/u;
+const SEQUENCE = /\b(?:bump(?:ing)?|follow(?:ing)?[ -]up (?:on|with)|following up|circling back|quick question|did you get a chance|haven['’]t heard back|still interested|one last question|reaching out|worth a chat|quick chat|guest post|do-follow|recruiter|kurze frage|kurz nachfragen|noch interesse|kurzes gesprach)\b/u;
+const LURE = /\b(?:confidential task|mobile number|are you available|shared (?:a |an |the )?(?:file|document)|view document|adobe document cloud|vertrauliche aufgabe|dokument (?:geteilt|ansehen))\b/u;
+const GREETING = /^(?:hi|hello|hey|dear|hallo|liebe[rns]?|guten (?:tag|morgen)|gruezi)\b/u;
+const FIRST_PERSON = /\b(?:i|my|we|our|ich|mein(?:e|en|er)?|wir|unser(?:e|en|er)?)\b/u;
+const MEETING = /\b(?:recap|meeting minutes|meeting notes|summary of (?:our|the)|our call|besprechung|protokoll|zusammenfassung|gesprach)\b/u;
+const REPLY_TO_GROUP = /^(?:count me in|see you all|thanks (?:all|everyone)|bin dabei|danke (?:euch|allen))\b/u;
+
+function looksPersonal(input: SenderCheckInput, evidence: ScreeningEvidence, reply: boolean): boolean {
+  const count = evidence.directRecipientCount;
+  if (!count || count < 2 || count > 10) return false;
+  const local = input.fromAddress.slice(0, 128).split("@", 1)[0]!.toLowerCase();
+  const name = fold((input.fromName ?? "").slice(0, 128));
+  if (/^(?:no[._-]?reply|do[._-]?not[._-]?reply|automated|updates?|alerts?|notifications?)(?:\b|[._-])/u.test(local)) return false;
+  if ([...local.split(/[+._-]/u), ...name.split(" ")].some(word => GENERIC_NAME_TOKENS.has(word))) return false;
+  const named = /^\p{L}+(?:[._-]\p{L}+)+$/u.test(local) || /^\p{L}[\p{L}.’' -]+$/u.test(name);
+  const opening = fold((evidence.campaignText || input.snippet).slice(0, 1200));
+  const recap = MEETING.test(opening);
+  if (!named && !(recap && /^\p{L}{4,32}$/u.test(local))) return false;
+  return recap || REPLY_TO_GROUP.test(opening) || ((GREETING.test(opening) || reply) && FIRST_PERSON.test(opening));
+}
+
 const COLD_OUTREACH = /\b(?:still interested|one last question|just following up|noch interesse|noch interessiert|letzte frage|sale|black friday|weihnachten|rabatt|discount)\b|\b\d{1,3}\s*%/u;
 
 /**
@@ -1154,6 +1191,15 @@ const COLD_OUTREACH = /\b(?:still interested|one last question|just following up
  */
 function senderMailing(h: ClassifierHeaderFacts): boolean {
   return (h.listUnsubscribe || h.bulk) && !h.listId && !h.listPrecedence;
+}
+
+/** A written bar or a matching lesson takes precedence over the group suggestion. */
+export function screeningSignalsForQuestion(
+  signals: SenderSignals, bar: string | undefined, lessons: ScreenerLearningContext,
+): SenderSignals {
+  if (!signals.personalLetter || !(bar?.trim() || lessons.learnedWords || lessons.recentCorrections?.length)) return signals;
+  const { personalLetter: _group, ...other } = signals;
+  return other;
 }
 
 /** The check for ONE message — {@link senderCheckAll} of a set of one, so `campaign` cannot fire. */
@@ -1255,12 +1301,21 @@ export function guardScreenerSuggestion(
     if (model.destination === destination && !model.spam && !rationaleHoldsAtGate(model.rationale)) return model;
     return { destination, confidence: CAP_CONFIDENCE, rationale: "", spam: false };
   }
+  const commercial = model.topic === "promotion" || model.topic === "newsletter";
+  if (model.destination === "ohmail/Screened" && !proposedSpam) {
+    // Only a fresh group suggestion can change sides. Never borrow a decline's confidence.
+    if (storedReason === undefined && s.personalLetter && !share && !commercial && model.topic !== "webinar") {
+      return { destination: "INBOX", confidence: SOFT_CEILING, rationale: "", spam: false, reasonCode: "personal_letter" };
+    }
+    if (declineNeedsReview(model.rationale)) {
+      return { destination: "ohmail/Screener", confidence: 0, rationale: "", spam: false };
+    }
+  }
   const news = model.destination === "ohmail/News";
   if (!share && !proposedSpam && !news) return model;
   // The screening schema requires a topic. A legacy answer without one needs the letter's
   // own evidence. Never infer a personal note is commercial from a shared provider's domain.
   const screened = model.topic !== undefined || (storedReason !== undefined && proposedSpam);
-  const commercial = model.topic === "promotion" || model.topic === "newsletter";
   const supported = s.coldOutreach || s.unsolicitedMailing || s.salesPitch ||
     (commercial && s.newCompanyDomain) || (screened && (s.bulkMailing || s.strangerReply));
   const mailing = supported && !s.protectedSender && !s.writtenToDomain && !s.correspondent && !s.conversation &&
@@ -1372,13 +1427,14 @@ export function senderFacts(s: SenderSignals): string | undefined {
   // a block on every mail that says "renew" would change the question for a large share of
   // ordinary mail for no added fact. The block appears only where ohmail checked something the
   // model cannot see; urgency then rides along inside it.
-  if (!s.shareLink && !s.impersonation && s.billingImpersonation !== "spoofing" && !s.brandMention && !s.brandMismatch && !s.campaign && !s.auth && !s.correspondent && !s.conversation && !s.ownDomainDestination && !s.writtenToDomain && !s.providerSpam && !s.bulkMailing && !s.strangerReply) {
+  if (!s.personalLetter && !s.shareLink && !s.impersonation && s.billingImpersonation !== "spoofing" && !s.brandMention && !s.brandMismatch && !s.campaign && !s.auth && !s.correspondent && !s.conversation && !s.ownDomainDestination && !s.writtenToDomain && !s.providerSpam && !s.bulkMailing && !s.strangerReply) {
     return undefined;
   }
   const lines: string[] = [];
   if (s.senderDomain) lines.push(`- the sender's address is at ${s.senderDomain}`);
   if (shareNeedsReview(s)) lines.push("- a new sender shared a document or sent little more than a shared document link");
   if (s.bulkMailing) lines.push("- this letter carries bulk or mailing list headers");
+  if (s.personalLetter) lines.push("- this looks like a personal letter to a small group in To or Cc including the recipient, with no mailing markers");
   if (s.strangerReply) lines.push("- this mail is written as a reply, but this account holds no letter it answers");
   if (s.correspondent) lines.push("- this account wrote to this sender, or their mail answers a message it sent");
   if (s.ownDomainDestination) lines.push("- the message passed author authentication on the receiving mailbox's same custom domain");

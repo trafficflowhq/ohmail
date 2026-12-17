@@ -86,6 +86,7 @@ export interface RoutingUndoCopy {
    * about it. Said rather than dropped: the reader was promised a rule.
    */
   gone: string;
+  notSaved?: string;
   /** A press that died of age while the app was closed — said, never swept in silence. */
   expired: (count: number) => string;
   /** The server's own answer, when it differs from what the press said. */
@@ -224,6 +225,7 @@ export interface ScreenPressInput extends RoutingPressInput {
   shown: { id: string; fp: string }[];
   /** The mail half already dispatched; the commit's reading waits for every one to settle. */
   moves: readonly Promise<RoutingSendResult>[];
+  moveMessageId?: string;
   /** Said once the rules are answered and the moves settled. Absent for a replayed press. */
   after?: (outcome: ScreenCommitOutcome) => void;
 }
@@ -256,6 +258,8 @@ export interface RoutingUndoDeps {
   send: (m: EngineMutation) => Promise<RoutingSendResult>;
   toast: (sentence: string) => void;
   copy: RoutingUndoCopy;
+  followMove?: (key: string) => Promise<MutationStatus> | undefined;
+  storedMessage?: (id: string) => EngineMessage | undefined;
   /**
    * THE CROSS-TAB COORDINATOR, and the hook BUILDS ITS OWN unless a test hands one in. Not a
    * prop from the shell: a memoized value handed to a hook that keeps memoized closures is
@@ -344,6 +348,15 @@ export function useRoutingUndo(deps: RoutingUndoDeps): RoutingUndo {
     [],
   );
 
+  const followMove = async (intent: ScreenIntent): Promise<MutationStatus> => {
+    const receipt = intent.moveKey && latest.current.followMove?.(intent.moveKey);
+    if (receipt) return receipt;
+    // Only the stored row is evidence. An optimistic overlay can still roll back.
+    const message = latest.current.storedMessage?.(intent.moveMessageId ?? intent.seedId);
+    return message && (message.physicalFolder ?? message.folder) === FOLDER_OF_VIEW[intent.dest]
+      ? "confirmed" : "rolled_back";
+  };
+  const accepted = (status: MutationStatus) => status === "confirmed" || status === "awaiting_organizer";
   const window_ = useMemo(() => createRoutingWindow<JarIntent>({
     door: localStorageDoor("routing.intents"),
     key: routingIntentsKey(owner.current),
@@ -351,6 +364,19 @@ export function useRoutingUndo(deps: RoutingUndoDeps): RoutingUndo {
     ...(coordinator ? { windows: coordinator } : {}),
     ...(latest.current.now ? { now: () => latest.current.now!() } : {}),
 
+    recoverMove: (intent) => followMove(intent).then(accepted, () => false),
+    moveRefused: (intent) => {
+      const press = screens.current.get(intent.id)?.press;
+      screens.current.delete(intent.id);
+      notes.current.delete(intent.id);
+      if (!press) {
+        latest.current.toast(latest.current.copy.notSaved ?? latest.current.copy.gone);
+        return;
+      }
+      void press.moves[0]?.then(({ status }) => {
+        press.after?.({ moved: 0, worst: status, mutations: [], results: [], changed: [] });
+      });
+    },
     plan: (i) => {
       /* A RELEASE RE-READS THE RULES HOLDING THE SENDER WHERE THEY WERE SHOWN. */
       if (i.v === 4) return releaseCommit(latest.current.read(), i);
@@ -500,7 +526,20 @@ export function useRoutingUndo(deps: RoutingUndoDeps): RoutingUndo {
         shown: press.shown.slice(0, 20),
         at: (latest.current.now ?? Date.now)(),
       };
-      screens.current.set(press.id, { changed: [], press });
+      const single = press.moves.length === 1 ? press.moves[0] : undefined;
+      if (single && press.moveMessageId) intent.moveMessageId = press.moveMessageId;
+      const settled = single?.then(async (answer) => answer.status === "queued"
+        ? { status: await followMove({ ...intent, moveKey: intent.id }) } : answer)
+        .catch(() => ({ status: "rolled_back" as const }));
+      const confirmed = settled?.then(({ status }) => {
+        if (accepted(status)) return true;
+        // Keep reader navigation Undo, but remove the failed projection immediately.
+        landingHold.settle(press.id, { worst: "rolled_back", ruleIds: [] });
+        window_.retainMessages(routingSubject(intent), press.id, new Set());
+        recompute();
+        return false;
+      });
+      screens.current.set(press.id, { changed: [], press: settled ? { ...press, moves: [settled] } : press });
       const place = FOLDER_OF_VIEW[press.dest];
       const read = latest.current.read();
       landingHold.hold({
@@ -510,9 +549,8 @@ export function useRoutingUndo(deps: RoutingUndoDeps): RoutingUndo {
           return m ? [{ id, from: m.physicalFolder ?? m.folder }] : [];
         }) : [],
       });
-      const out = window_.open(intent);
-      return out;
-    }, [window_, landingHold]),
+      return window_.open(intent, confirmed);
+    }, [window_, landingHold, recompute]),
     holdRelease: useCallback((press: ReleasePressInput): RoutingOpen => {
       const intent: ReleaseIntent = {
         v: 4,

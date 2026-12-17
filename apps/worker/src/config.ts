@@ -386,6 +386,8 @@ export interface WorkerConfig {
    *  and refuses to start while one does (`kek-retirement-gate.ts`). */
   kekRetiredThrough?: number;
   pollIntervalMs: number;
+  /** Disable provider IDLE without disabling the INBOX watch. */
+  imapIdle?: boolean;
   sentDomain: string;
   /** Self-hosted roster limit. Also used to estimate the supervisor's takeover deadline. */
   maxMailboxes?: number;
@@ -1386,6 +1388,7 @@ export function loadConfig(
     kek: ring.kek,
     kekRetiredThrough: ring.kekRetiredThrough,
     pollIntervalMs,
+    imapIdle: env.TF_IMAP_IDLE?.trim() !== "0",
     sentDomain: env.TF_SENT_DOMAIN ?? "trafficflow.ch",
     maxMailboxes: optInt(env, "TF_MAX_MAILBOXES", DEFAULT_MAX_MAILBOXES),
     cycleLanes: cycleLanesFrom(env),

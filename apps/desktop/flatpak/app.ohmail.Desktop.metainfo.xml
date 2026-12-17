@@ -78,6 +78,22 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.30" date="2026-12-17">
+      <description>
+        <ul>
+          <li>New mail can appear sooner while the app is open</li>
+          <li>Calendar deletions stay pending until the calendar responds</li>
+          <li>The calendar date and tracker shield are easier to tap</li>
+          <li>A browser signed in before 12 December also reaches the sign-in page when its sign-in runs out</li>
+          <li>Pull new mail checks your inboxes first</li>
+          <li>Mailbox setup waits if you’ve started working</li>
+          <li>The Screener recognises personal letters to a small group</li>
+          <li>The sender's name and address share one line again</li>
+          <li>The Screener opens again on mailboxes with a large Sent folder</li>
+          <li>Select a range from the open sender in Screener</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.28" date="2026-12-17">
       <description>
         <ul>
@@ -255,13 +271,6 @@
       <description>
         <ul>
           <li>The Screener files clear AI Spam again and protects real correspondents</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.24" date="2026-12-15">
-      <description>
-        <ul>
-          <li>Replies can rejoin a conversation across mailboxes</li>
         </ul>
       </description>
     </release>

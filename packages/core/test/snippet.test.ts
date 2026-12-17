@@ -61,3 +61,15 @@ it("keeps developer prose when markup extraction would hide everything", () => {
   }
   expect(snippetOfText("<!doctype html><html><head><style>hidden")).toBe("");
 });
+
+it("shows a verification code as written and skips a separator row of symbols", () => {
+  expect(snippetOfText("Dein Bestätigungscode lautet 482913. Er ist 10 Minuten gültig.")).toBe(
+    "Dein Bestätigungscode lautet 482913. Er ist 10 Minuten gültig.",
+  );
+  expect(snippetOfText("****************************************\nDein Bestätigungscode\n\n482913\n")).toBe(
+    "Dein Bestätigungscode 482913",
+  );
+  expect(snippetOfText("Dein Bestätigungscode\n* * * * * * * *\n482913\n=====\n")).toBe("Dein Bestätigungscode 482913");
+  expect(snippetOfText("Paid with card **** 1234 — thanks")).toBe("Paid with card **** 1234 — thanks");
+  expect(snippetOfText("**********")).toBe("**********");
+});

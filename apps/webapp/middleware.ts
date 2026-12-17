@@ -363,8 +363,15 @@ async function routeRequest(request: NextRequest): Promise<NextResponse> {
 
   // The client's own word for a sign-out the server never confirmed (`owner-cookie.ts`).
   const signOutPending = cookieFromStore(request.cookies, OWNER_COOKIE) === OWNER_SIGNED_OUT;
-  // Otherwise the account this browser was signed in to: the cookie the landing reads to offer "Open ohmail".
-  const accountMarker = !signOutPending && isOwnerShaped(cookieFromStore(request.cookies, OWNER_COOKIE) ?? "");
+  // Otherwise the account this browser was signed in to: the cookie the landing reads to offer "Open ohmail",
+  // under BOTH spellings the landing reads. The pre-upgrade `tf_owner` was written until 12 Dec with the refresh
+  // token's ninety days, and a renewal never rewrites the marker, so a browser signed in before then can hold
+  // only that one: read here as `__Host-` alone, its lapsed jar still got the landing, and the landing's button
+  // led back to `/` (ohmail.app, 17 Dec, after 2.1.28).
+  // The bare name is read through the one reader with no prefix; like the `__Host-` one it decides only which
+  // page `/` is, never whose mailbox.
+  const accountMarker = !signOutPending && [cookieFromStore(request.cookies, OWNER_COOKIE), cookieFromJar(rawJar ?? "", OWNER_COOKIE, "")]
+    .some((value) => value !== null && value !== OWNER_SIGNED_OUT && isOwnerShaped(value));
 
   const answer = await resolveFirstPage({
     sessionToken: token,

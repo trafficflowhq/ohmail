@@ -106,7 +106,7 @@ afterEach(async () => {
   await tearDown({ stop: [sidecars, mirrors], close: opens, remove: dirs });
 });
 
-async function standUp(pollIntervalMs: number | undefined, wakeLive?: () => boolean) {
+async function standUp(pollIntervalMs: number | undefined, wakeLive?: () => boolean | "waiting") {
   const dataDir = await freshDataDir("ohmail-mirror-walled-");
   dirs.push(dataDir);
   const opened = await openLocalDb(dataDir);
@@ -502,5 +502,14 @@ describe("with no live wake stream the poll follows the window, not a fixed 20 s
     t.mirror.personSeen();
     await advance(60_000, 500);
     for (const gap of gaps(t.cloud.asked)) within(gap, DEFAULT_CLOUD_POLL_MS, 1_000, "a live wake's poll left 20 s");
+  }, 60_000);
+
+  it("uses only a safety pull while a bounded wait is listening", async () => {
+    const t = await standUp(undefined, () => "waiting");
+    monotonicClock();
+    void t.mirror.start();
+    await advance(3 * 60_000, 500);
+    expect(t.cloud.asked.length).toBe(2);
+    within(gaps(t.cloud.asked)[0], 120_000, 1_000, "the safety pull must still run");
   }, 60_000);
 });

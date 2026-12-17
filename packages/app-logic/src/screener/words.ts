@@ -48,6 +48,7 @@ const reasonValues = (ai: Ai): Record<string, string | number> => ({
 });
 
 function reasonOf(ai: Ai): WordsLine | null {
+  if (ai.reasonCode === "personal_letter") return { key: "aiReasonLine.personal_letter" };
   if (ai.reasonCode === "impersonation") {
     return ai.reasonBrand ? null : { key: "senderCheck.billingClaim" };
   }
@@ -57,7 +58,7 @@ function reasonOf(ai: Ai): WordsLine | null {
 
 /** The line under a check's chip: the model's own words, else the check's sentence. */
 function whyOf(ai: Ai): WordsLine | null {
-  if (!ai.reasonCode || ai.reasonCode === "impersonation") return null;
+  if (!ai.reasonCode || ai.reasonCode === "impersonation" || ai.reasonCode === "personal_letter") return null;
   if (ai.rationale.trim()) return { key: "aiWhy", values: { why: ai.rationale } };
   return { key: `aiReasonLine.${ai.reasonCode}`, values: reasonValues(ai) };
 }

@@ -41,10 +41,21 @@ if (mode === "loading")
     messageCount: 12400,
     hostedMessageCount: 31000,
   });
+if (mode === "slow") {
+  rows.push({ ...rows[0]!, id: "home", displayName: "Home", lastSyncAt: null });
+  Object.assign(rows[0]!, { lastSyncAt: null, inboxCheckedAt: checked });
+}
+if (mode === "failed") Object.assign(rows[0]!, { status: "error", errorCode: "auth" });
+if (mode === "offline") Object.assign(rows[0]!, { unreachableSince: checked });
 const probe = async () => rows;
 const frame = {
   api: {
     plan: { device: "desktop" },
+    commands: {
+      go: (route: { sub: string; words: { mailbox: string } }) => {
+        document.title = route.sub + "/" + route.words.mailbox;
+      },
+    },
     host: { engine, wires: { mailboxes: { list: async () => ({ ok: true, value: rows }) } } },
   },
 } as unknown as FrameInner;

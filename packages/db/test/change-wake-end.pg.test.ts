@@ -61,4 +61,15 @@ describe.skipIf(!PG_UP)("makeChangeWakeHub#end — the shutdown release", () => 
     const hub = makeChangeWakeHub(PG_TEST_URL);
     await expect(hub.end()).resolves.toBeUndefined();
   });
+
+  it("can confirm the subscription before taking a change baseline", async () => {
+    const hub = makeChangeWakeHub(PG_TEST_URL);
+    const stop = hub.subscribe(randomUUID(), () => {});
+    try {
+      expect(await hub.ready?.()).toBe(true);
+    } finally {
+      stop();
+      await hub.end();
+    }
+  });
 });

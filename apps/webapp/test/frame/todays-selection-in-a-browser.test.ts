@@ -609,7 +609,7 @@ it.each(["reads", "receipts"])("opens a phone %s preview from the sender and off
 });
 
 for (const engine of [chromium, webkit]) {
-  it.each(["ohbox", "screener"])("opens the visible address without filing in %s on " + engine.name(), async (place) => {
+  it.each(["ohbox", "screener"])("opens the visible sender without filing in %s on " + engine.name(), async (place) => {
     const instance = engine === chromium ? browser! : await engine.launch();
     const page = await demo("#/" + place, false, undefined, false, instance, 1280);
     page.setDefaultTimeout(5000);
@@ -625,7 +625,10 @@ for (const engine of [chromium, webkit]) {
       const id = await row.getAttribute("data-id");
       expect(id).toBeTruthy();
       expect(await row.getAttribute("data-open")).toBeNull();
-      const before = (await address.boundingBox())!;
+      // In the Ohbox the hover verbs stand over the end of line one, over the address as in 2.1.27: the name, at the
+      // line's start, stays clear and is where to aim. The Screener's choices share the subject line instead.
+      const aim = place === "ohbox" ? sender : address;
+      const before = (await aim.boundingBox())!;
       expect(before.width).toBeGreaterThan(20);
       // Aim before the controls appear, then press the same spot once they are visible.
       const x = before.x + before.width / 2;
@@ -634,7 +637,7 @@ for (const engine of [chromium, webkit]) {
       const actions = slot.locator("button.oh-row-place-option, .oh-row-quick > button");
       await actions.first().waitFor();
       const edge = (await actions.first().boundingBox())!;
-      for (const part of [sender, address]) {
+      for (const part of place === "ohbox" ? [sender] : [sender, address]) {
         const box = (await part.boundingBox())!;
         if (place === "screener") {
           // The choices share the subject line. The whole sender line must stay above them.
