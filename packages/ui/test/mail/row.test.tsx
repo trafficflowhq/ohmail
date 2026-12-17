@@ -683,3 +683,17 @@ it("keeps Shift-click on a selected list from starting native text selection", (
   fireEvent.click(subject, { shiftKey: true });
   expect(onPress).toHaveBeenCalledWith(true);
 });
+
+describe("Row preview", () => {
+  it("shows a code as written and a letter's first real words past a separator row of asterisks", () => {
+    const { rerender, container } = render(<Row {...base} preview="Dein Bestätigungscode 482913" />);
+    const preview = () => container.querySelector(".oh-row-preview")?.textContent;
+    expect(preview()).toBe("Dein Bestätigungscode 482913");
+    rerender(
+      <Row {...base} preview="**************************************** Dein Bestätigungscode 482913" />,
+    );
+    expect(preview()).toBe("Dein Bestätigungscode 482913");
+    rerender(<Row {...base} preview="Card **** 1234" />);
+    expect(preview()).toBe("Card **** 1234");
+  });
+});

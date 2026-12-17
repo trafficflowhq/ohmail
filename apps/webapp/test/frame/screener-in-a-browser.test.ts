@@ -139,9 +139,10 @@ for (const safari of [false, true]) {
             height: row.height,
             sender: name.width > 0 && address.width > 0,
             clear: controls.every((box) => box.top >= Math.max(name.bottom, address.bottom)),
-            whole: Array.from(slot.querySelectorAll(
-              ".oh-row .oh-row-who, .oh-row .oh-address-local, .oh-row .oh-address-domain",
-            )).every((part) => part.clientWidth > 0 && part.scrollWidth <= part.clientWidth + 1),
+            // Name and address share one line: the name is whole, the address beside it gives way first.
+            whole: Array.from(slot.querySelectorAll(".oh-row .oh-row-who"))
+              .every((part) => part.clientWidth > 0 && part.scrollWidth <= part.clientWidth + 1),
+            line: Math.abs(name.top + name.height / 2 - (address.top + address.height / 2)) <= 3,
             spaced: gap > 0 && pills.every((box, i) => controls[i + 1]!.left - box.right >= gap),
             aligned: controls.every((box) => box.top === word.top && box.bottom === word.bottom),
             split: word.right <= arrow.left && arrow.right <= row.right,
@@ -150,7 +151,7 @@ for (const safari of [false, true]) {
           };
         });
         expect(geometry, String(width)).toMatchObject({
-          height, sender: true, whole: true, clear: true, spaced: true, aligned: true, split: true, round: true,
+          height, sender: true, whole: true, line: true, clear: true, spaced: true, aligned: true, split: true, round: true,
         });
         expect(geometry.choices).toBeGreaterThan(width === 900 ? 0 : 1);
         expect(geometry.choices).toBeLessThan(4);
