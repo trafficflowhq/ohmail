@@ -1,3 +1,4 @@
+import { readSeqAndSession, waitBaseline, waitReads } from "./wait-baseline.js";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import {
   ServiceError, IdempotencyRaceLost, resolveSession, sessionEmailVerifiedAt, sha256, isAllowedOrigin, PRESS_AGE_MAX_MS, pressIsAged,
@@ -506,7 +507,18 @@ export const withSession: Middleware = (next, route) => async (req, deps, params
   if (token) {
     const t0 = performance.now();
     // On the request's handle as its host minted it (`doorDb`): the look-up runs before any account is bound.
-    const core = await resolveSession(doorDb(deps), token.value, deps.now());
+    const hub = route.pattern === "/events" && deps.sse?.wait && req.headers.has("x-ohmail-wait")
+      ? deps.changeWake : undefined;
+    waitReads.delete(req);
+    const core = await resolveSession(doorDb(deps), token.value, deps.now(), hub?.checkpoint
+      ? async (db, session) => {
+        const verifiedAt = await sessionEmailVerifiedAt(db, session);
+        const current = hub.checkpoint!();
+        const head = (verifiedAt || deps.requireVerifiedForProduct === false) && current()
+          ? await readSeqAndSession(db, session.accountId, session.sessionId) : undefined;
+        waitReads.set(req, { sessionId: session.sessionId, verifiedAt, current, head });
+      }
+      : undefined);
     deps.sessionMs = performance.now() - t0;
     if (core) deps.session = { ...core, via: token.via };
   }
@@ -620,8 +632,9 @@ export const withStepUp: Middleware = (next, route) => async (req, deps, params)
 export const withSpendGate: Middleware = (next, route) => async (req, deps, params) => {
   const session = deps.session;
   // withSession has bound the request's handle to the account the session row named.
+  const early = session && waitBaseline(req, session.sessionId);
   if (deps.requireVerifiedForProduct !== false && session && !unverifiedMayReach(route.cost)
-    && (await sessionEmailVerifiedAt(deps.db, session)) == null) {
+    && (early ? early.verifiedAt : await sessionEmailVerifiedAt(deps.db, session)) == null) {
     return errorResponse(
       "email_unverified", 403,
       "Confirm your email address first. We sent a link when you signed up — " +

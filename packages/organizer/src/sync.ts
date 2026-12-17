@@ -124,6 +124,18 @@ export interface SyncWriteFence {
 export const UNLABELLED_BUILD = "dev";
 
 export interface SyncDeps {
+  /** Account-bound reads made together immediately before this visit. */
+  visit?: {
+    failures: Awaited<ReturnType<WorkerRepo["listMessageFailures"]>>;
+    folders?: Awaited<ReturnType<WorkerRepo["getMailboxFolders"]>>;
+    operations: boolean;
+    rescues: boolean;
+    sweep: boolean;
+    pending: boolean;
+    junkFolder: string | null;
+    trashFolder: string | null;
+    sentFolder: string | null;
+  };
   repo: WorkerRepo;
   adapter: MailboxAdapter;
   accountId: string;
@@ -148,6 +160,10 @@ export interface SyncDeps {
    * move; the tail `reconcileMailbox` still runs, and `\Seen` writes stay there.
    */
   fileBeforeWalk?: boolean;
+  /** Ingest new INBOX UIDs only. The worker schedules the full walk separately. */
+  inboxOnly?: boolean;
+  /** A provider-only visit files just the newly committed messages. */
+  fileArrivals?: boolean;
   /**
    * THE `\Seen` WRITES ALONE: the tail's `reconcileMailbox` and nothing before it, no walk, no
    * ingest, no other pass. Set by the local door right after a read or unread press, so the press
@@ -450,8 +466,9 @@ export function newCycleCensus(): CycleCensus {
 export async function buildCursor(
   repo: WorkerRepo, mailboxId: string, deadLetters?: DeadLetterLedger, census?: CycleCensus,
   memo?: KnownSetCache, persisted?: Map<string, PersistedFolderCursor>, boundedColdRead = false,
+  prepared?: SyncDeps["visit"],
 ): Promise<ImapCursor> {
-  const folderRows = await repo.getMailboxFolders(mailboxId);
+  const folderRows = prepared?.folders ?? await repo.getMailboxFolders(mailboxId);
   // The rows as stored, for the cycle's cursor write to compare against: an unchanged folder is not rewritten.
   for (const r of folderRows) persisted?.set(r.folder, r);
   const names = new Set<string>(WATCHED_FOLDERS);
@@ -693,7 +710,7 @@ function siteOf(ch: Change): { folder: string; uidValidity: string; uid: number 
   return { folder: ch.locator.folder, uidValidity, uid };
 }
 
-type FenceScope = Pick<SyncDeps, "repo" | "fence" | "knownSet" | "imapTurn"> & {
+type FenceScope = Pick<SyncDeps, "visit" | "repo" | "fence" | "knownSet" | "imapTurn"> & {
   /** Folder retirement can change pins and branches. Lock settings before the mailbox. */
   folderAccountId?: string;
 };
@@ -732,6 +749,9 @@ async function fencedGroup<T>(deps: FenceScope, fn: (repo: WorkerRepo) => Promis
 }
 
 async function measureCommit<T>(deps: FenceScope, commit: () => Promise<T>): Promise<T> {
+  // A write can enqueue a move or flag. Invalidate the negative hint even
+  // when its outcome is uncertain. The visit object is shared by subpasses.
+  if (deps.visit) deps.visit.pending = true;
   const turn = deps.imapTurn;
   if (turn === undefined) return commit();
   const start = performance.now();
@@ -1269,7 +1289,8 @@ async function syncCycleWithin(
   // guessing "none" is advancing a Sent watermark over mail it has no record of — which is the loss
   // this table exists to stop. An unreadable table is an infrastructure fault and is handled like
   // one: no cursor written, the mailbox's ordinary failure counting takes over.
-  deadLetters.reconcile(await repo.listMessageFailures(mailboxId));
+  const failures = deps.visit?.failures ?? await repo.listMessageFailures(mailboxId);
+  deadLetters.reconcile(failures);
   // THE LOCAL BACKSTOP'S RUN, as the store has it (see `DeadLetterLedger.holdsAtCap`), so a hold
   // outlives a relaunch under this build's label and a new label starts the count again.
   const heldBefore = deadLetters.writeOffsHeldSince !== null;
@@ -1294,7 +1315,7 @@ async function syncCycleWithin(
    * demotion between the press and the cycle turned a queued command into a real IMAP mutation on a
    * mailbox another install now organizes, with nobody at the screen. They are SKIPPED, not deferred:
    * the rows stand and the organizer's own cycle serves them, like `reconcileFolders`. */
-  if (!readerMode) {
+  if (!readerMode && !deps.inboxOnly && deps.visit?.operations !== false) {
   try {
     // ONE SLICE, ONE PAGE. The pass asks the lease before every mutation it issues; what the cursor
     // records is that a refusal inside it belongs to the folder-ops page of this cycle.
@@ -1333,7 +1354,7 @@ async function syncCycleWithin(
   // press was recorded by an install that was the organizer then, so a demotion since must not
   // turn it into a move on a mailbox somebody else now organizes.
   let junkRescueOwesMore = false;
-  if (!readerMode) {
+  if (!readerMode && !deps.inboxOnly && deps.visit?.rescues !== false) {
     try {
       // ONE SLICE, ONE PAGE — the pass asks the lease before every move it issues; what the cursor
       // records is that a refusal inside it belongs to this cycle's junk_rescue page.
@@ -1370,7 +1391,7 @@ async function syncCycleWithin(
   let sweepOwesMore = false;
   // `!readerMode &&` — see the block above the folder-ops pass; the same argument, the same
   // recorded-earlier command, and the same answer (skip, the stamp stands, the organizer serves it).
-  if (!readerMode && deps.junkSweep !== undefined) {
+  if (!readerMode && !deps.inboxOnly && deps.junkSweep !== undefined && deps.visit?.sweep !== false) {
     try {
       const observed = await deps.junkSweep.requested();
       if (observed !== null) {
@@ -1438,7 +1459,7 @@ async function syncCycleWithin(
   // reads the repaired known-set. The organizer's alone, database only, one chunk a visit; a
   // failure other than a refusal leaves it for the next visit.
   let repairOwesMore = false;
-  if (!readerMode) {
+  if (!readerMode && !deps.inboxOnly) {
     try {
       const out = await legacyNewsRepairPass({
         repo, adapter, accountId, mailboxId, write: (fn) => fencedLiveGroup(deps, fn),
@@ -1457,7 +1478,7 @@ async function syncCycleWithin(
   // completion writes it, and `buildCursor` reads it as known. A member gone from its source stays
   // pending and the walk adopts it, as after a crash. A refusal ends the cycle; any other failure
   // is the tail pass's to retry, and must not stop new mail coming in.
-  if (deps.fileBeforeWalk === true && !readerMode) {
+  if (!deps.inboxOnly && deps.fileBeforeWalk === true && !readerMode) {
     try {
       await reconcileFolders(deps, at, true, specialFoldersForCycle);
     } catch (err) {
@@ -1480,7 +1501,7 @@ async function syncCycleWithin(
   //
   // Before the cursor, so this pass's walk reads the folded letters in News. The organizer's
   // alone; a failure other than a refusal leaves it for the next pass.
-  if (!readerMode && (adapter.legacyNewsBeside?.() ?? null) !== null) {
+  if (!readerMode && !deps.inboxOnly && (adapter.legacyNewsBeside?.() ?? null) !== null) {
     try {
       openPage(at, "news_fold");
       await newsFoldPass({
@@ -1503,13 +1524,14 @@ async function syncCycleWithin(
     if (adapter instanceof ImapAdapter && repo.imapHistoryStore) {
       await adapter.useHistoryStore(repo.imapHistoryStore(accountId, mailboxId));
     }
-    cursor = await buildCursor(repo, mailboxId, deadLetters, deps.census, memo, persistedFolders, boundedColdRead);
+    cursor = await buildCursor(repo, mailboxId, deadLetters, deps.census, memo, persistedFolders, boundedColdRead, deps.visit);
     // The bounded whole-projection probe is consumed before opening smaller pages.
     if (cursor.knownWindows) releaseProjection?.();
-    batch = deps.batchMessages === undefined && deps.startHistorySweep === undefined && deps.imapTurn === undefined
+    batch = !deps.inboxOnly && deps.batchMessages === undefined && deps.startHistorySweep === undefined && deps.imapTurn === undefined
       && deps.exchangeHistoryTargetMs === undefined && deps.exchangeHistorySliceMs === undefined && !deps.preserveStoredBodies
       ? await adapter.changesSince(cursor)
       : await adapter.changesSince(cursor, {
+        ...(deps.inboxOnly ? { inboxOnly: true } : {}),
         ...(deps.batchMessages === undefined ? {} : { messages: deps.batchMessages }),
         ...(deps.imapTurn === undefined ? {} : { diagnostics: deps.imapTurn }),
         ...(deps.exchangeHistoryTargetMs === undefined ? {} : { exchangeHistoryTargetMs: deps.exchangeHistoryTargetMs }),
@@ -1528,7 +1550,7 @@ async function syncCycleWithin(
   }
   // A Sent folder made after the attach, written down before this batch's own copies are ingested.
   // Not after an overrun: the breach retired this connection, and the re-dial asks next cycle.
-  if (!deps.fence?.lost() && batch.overrun === undefined && batch.scanFailure === undefined) {
+  if (!deps.inboxOnly && !deps.fence?.lost() && batch.overrun === undefined && batch.scanFailure === undefined) {
     try {
       await recordAppearedSentFolder(adapter, repo, accountId, mailboxId);
     } catch (err) {
@@ -1576,6 +1598,7 @@ async function syncCycleWithin(
    * run written (the next cycle fetches it again); any other failure commits each letter alone,
    * the per-letter poison isolation exactly.
    */
+  const arrivals = deps.inboxOnly && deps.fileArrivals && !readerMode ? new Set<string>() : undefined;
   async function flushRun(): Promise<void> {
     const run = open;
     if (run === null) return;
@@ -1622,6 +1645,7 @@ async function syncCycleWithin(
       out = null;
     }
     const stored = out?.persisted ?? 0;
+    if (arrivals && out) for (const id of out.messageIds) arrivals.add(id);
     if (deps.imapTurn) deps.imapTurn.distinctCreates += stored;
     for (const m of members.slice(0, stored)) noteCommitted(m.ch, m.plan);
     // The next run is planned from fresh reads: a rule made meanwhile applies from it.
@@ -1939,6 +1963,7 @@ async function syncCycleWithin(
         ...(deps.observedSince !== undefined ? { observedSince: deps.observedSince } : {}),
         ...(log !== undefined ? { log } : {}),
       }, deps.fence !== undefined), plan);
+    if (committed.outcome === "new") arrivals?.add(committed.messageId);
     if (deps.imapTurn && committed.outcome === "new") deps.imapTurn.distinctCreates++;
     if ((committed.outcome === "new" && (plan.new?.threadAdmission !== undefined || plan.new?.ruleAdmission !== undefined))
       || (committed.action.type === "adopt_external" && plan.existing?.state.desiredFolder === "INBOX")) {
@@ -2105,6 +2130,18 @@ async function syncCycleWithin(
     }
   }
 
+  if (deps.inboxOnly) {
+    // The partial view cannot retire mail, advance a flag cursor or spend a history stop.
+    if (overrun !== undefined) throw overrun.breach;
+    if (batch.scanFailure !== undefined) throw batch.scanFailure;
+    if (firstDeferredError !== null) throw firstDeferredError;
+    // The bounded read proves nothing about other folders. Use the normal
+    // pre-walk filing rules and lease checks, restricted to these commits.
+    const owesFiling = arrivals?.size
+      ? await reconcileFolders(deps, at, true, specialFoldersForCycle, [...arrivals])
+      : false;
+    return { hasBacklog: batch.hasBacklog === true || deferred.size > 0, owesFiling };
+  }
   const yieldedExchangeHistory = yieldedHistoryFolders.size > 0;
   const ingestIncomplete = deferred.size > 0 || yieldedExchangeHistory;
   if (scanInterrupted || unreadFolders.size > 0 || ingestIncomplete) {
@@ -2242,7 +2279,8 @@ async function syncCycleWithin(
 
   // Recovery works by UID after the cursor writes. Give it one claim on a turn that yielded for
   // live mail, so repeated history yields still make progress on due messages.
-  if (deferred.size === 0) {
+  // An empty durable ledger needs no fenced claim on an empty walk.
+  if (deferred.size === 0 && (!deps.visit || failures.length || batch.creates.length || batch.moves.length)) {
     await retryFailedMessages(deps, deadLetters, version, signatures, specialFoldersForCycle,
       yieldedExchangeHistory ? 1 : MAX_MESSAGE_RETRIES_PER_CYCLE);
   }
@@ -2280,7 +2318,7 @@ async function syncCycleWithin(
 
   // THE JUNK CHECK: letters ohmail filed into Junk and another client deleted there leave the
   // copy (`junk-gone.ts`). Same placement and error handling as the restore above.
-  if (!ingestIncomplete) {
+  if (!ingestIncomplete && deps.visit?.junkFolder !== null) {
     try {
       await junkGonePass({
         repo, adapter, accountId, mailboxId,
@@ -2302,7 +2340,7 @@ async function syncCycleWithin(
 
   // THE TRASH CHECK: letters a landed delete parked in Trash and another client removed there leave
   // ohmail's Trash (`trash-gone.ts`). Same placement and error handling as the Junk check.
-  if (!ingestIncomplete) {
+  if (!ingestIncomplete && deps.visit?.trashFolder !== null) {
     try {
       await trashGonePass({
         repo, adapter, accountId, mailboxId,
@@ -2415,7 +2453,8 @@ async function syncCycleWithin(
   // like every other refusal, and both production callers read it as a skip.
   let owesMore: boolean;
   try {
-    ({ owesMore } = await reconcileMailbox(deps, at, specialFoldersForCycle));
+    if (deps.visit?.pending === false) owesMore = false;
+    else ({ owesMore } = await reconcileMailbox(deps, at, specialFoldersForCycle));
   } catch (err) {
     if (refusalIsRemoval(err)) {
       log?.info("reconcile_mailbox_removed", {
@@ -2902,11 +2941,15 @@ async function settleSameFolder(deps: SyncDeps, p: PendingFolderState, physical:
 async function reconcileFolders(
   deps: SyncDeps, at: CyclePageCursor, beforeWalk = false,
   specialFoldersForCycle: () => Promise<SpecialFolderMap> = () => specialFoldersOfCycle(deps),
+  only?: readonly string[],
 ): Promise<boolean> {
   const { repo, accountId, mailboxId } = deps;
   // One row over the budget, so "there is more" is a fact about the queue rather than a guess
   // from a full page.
-  const pending = await repo.listPendingFolderStates(mailboxId, RECONCILE_MOVES_PER_CYCLE + 1);
+  const page = await repo.listPendingFolderStates(mailboxId, RECONCILE_MOVES_PER_CYCLE + 1, only);
+  // The repository can use the filter to reach new rows behind a backlog.
+  // A port that ignores the optional argument still cannot move older mail.
+  const pending = only ? page.filter((row) => only.includes(row.messageId)) : page;
   const owesMore = pending.length > RECONCILE_MOVES_PER_CYCLE;
   const work = owesMore ? pending.slice(0, RECONCILE_MOVES_PER_CYCLE) : pending;
   // Nothing to file before the walk: return before the folder names and the adapter are asked, so
@@ -3150,7 +3193,9 @@ async function sentFolderOf(deps: SyncDeps): Promise<{ sentFolder?: string | nul
 }
 
 async function specialFoldersOfCycle(deps: SyncDeps): Promise<SpecialFolderMap> {
-  const discovered = await specialFoldersOf(deps.repo, deps.mailboxId);
+  const discovered = deps.visit
+    ? { junkFolder: deps.visit.junkFolder, trashFolder: deps.visit.trashFolder, sentFolder: deps.visit.sentFolder }
+    : await specialFoldersOf(deps.repo, deps.mailboxId);
   const adapter = await sentFolderOf(deps);
   return {
     ...discovered,

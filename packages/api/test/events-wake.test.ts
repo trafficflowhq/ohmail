@@ -229,3 +229,73 @@ describe("the hub is a hint, never a dependency", () => {
     expect(polls, "the poll stopped under a healthy hub").toBeGreaterThan(3);
   });
 });
+
+describe("one change wait with streaming disabled", () => {
+  async function door() {
+    const { deps, db } = await makeDeps();
+    const feed = fakeHub();
+    let live = true;
+    let seq = "8";
+    pollOn(db, async () => [{ max: seq, live }]);
+    const read = (after: string, signal?: AbortSignal) => {
+      const request = req("GET", "/events", { headers: { "x-ohmail-wait": after } });
+      return app.handle(new Request(request, { signal }), {
+        ...deps, session: PRESET_SESSION, idempotency: null,
+        sse: { enabled: false, wait: true, lifetimeMs: 1_000, pollMs: 100, heartbeatMs: 100 },
+        changeWake: feed.hub,
+      });
+    };
+    return {
+      read, feed,
+      revoke: () => { live = false; },
+      advance: () => { seq = "9"; feed.wake(ACCT, 9n); },
+    };
+  }
+
+  it("returns the current sequence immediately across a gap between waits", async () => {
+    const d = await door();
+    const response = await d.read("7");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ seq: "8" });
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(sseLiveCounts().total).toBe(0);
+  });
+
+  it("ignores old and foreign notices and releases its slot on the first new commit", async () => {
+    const d = await door();
+    const pending = d.read("8");
+    await sleep(20);
+    expect(d.feed.live(ACCT)).toBe(1);
+    d.feed.wake("other", 10n);
+    d.feed.wake(ACCT, 8n);
+    await sleep(10);
+    expect(d.feed.live(ACCT)).toBe(1);
+    d.advance();
+    expect(await (await pending).json()).toEqual({ seq: "9" });
+    expect(d.feed.live(ACCT)).toBe(0);
+    expect(sseLiveCounts().total).toBe(0);
+  });
+
+  it("withholds the wake when the session was revoked during the wait", async () => {
+    const d = await door();
+    const pending = d.read("8");
+    await sleep(20);
+    expect(d.feed.live(ACCT)).toBe(1);
+    d.revoke();
+    d.advance();
+    expect((await pending).status).toBe(204);
+    expect(d.feed.live(ACCT)).toBe(0);
+  });
+
+  it("drops the listener and the slot when the app leaves", async () => {
+    const d = await door();
+    const stop = new AbortController();
+    const pending = d.read("8", stop.signal);
+    await sleep(20);
+    expect(sseLiveCounts().total).toBe(1);
+    stop.abort();
+    expect((await pending).status).toBe(204);
+    expect(d.feed.live(ACCT)).toBe(0);
+    expect(sseLiveCounts().total).toBe(0);
+  });
+});

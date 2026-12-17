@@ -795,6 +795,7 @@ export interface MailboxFacts {
   syncBlockedSince: string | null;
   /** End of a completed worker cycle. The ladder reads it ONLY as `=== null`. See the header. */
   lastSyncAt: string | null;
+  inboxCheckedAt?: string | null;
   /**
    * CLOUD'S OWN SCAN OF THIS MAILBOX, on a Cloud-paired desktop only — there `lastSyncAt` is the
    * desktop's pull from Cloud. Present on every row of that door, `null` while not known yet;

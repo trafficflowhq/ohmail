@@ -1336,6 +1336,12 @@
       "node": "./dist/session/browser-online.js",
       "default": "./src/session/browser-online.ts"
     },
+    "./session/change-wait": {
+      "types": "./src/session/change-wait.ts",
+      "ohmail-source": "./src/session/change-wait.ts",
+      "node": "./dist/session/change-wait.js",
+      "default": "./src/session/change-wait.ts"
+    },
     "./session/confirm-schedule": {
       "types": "./src/session/confirm-schedule.ts",
       "ohmail-source": "./src/session/confirm-schedule.ts",

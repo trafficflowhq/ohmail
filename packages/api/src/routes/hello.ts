@@ -68,6 +68,7 @@ export const helloRoutes: Route[] = [
         },
         features: {
           sse: hello.features.sse,
+          ...(deps.sse?.wait && deps.sse.holds !== false && deps.changeWake ? { syncWait: true } : {}),
           staging: hello.features.staging,
           ai: hello.features.ai,
           pairing: hello.features.pairing,

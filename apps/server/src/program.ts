@@ -67,7 +67,7 @@ export function buildProgram(settings: Settings, door: DoorInput): Program {
   let hub: ReturnType<typeof makeChangeWakeHub> | null | undefined;
   const changeWake = (): ChangeWakeHub | null => {
     if (hub === undefined) {
-      hub = cfg.sse.enabled !== false && cfg.sse.holds !== false && cfg.database.listenUrl
+      hub = (cfg.sse.enabled !== false || cfg.sse.wait) && cfg.sse.holds !== false && cfg.database.listenUrl
         ? makeChangeWakeHub(cfg.database.listenUrl, logger)
         : null;
     }

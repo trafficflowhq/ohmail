@@ -825,6 +825,8 @@ export function newImapTurnDiagnostics(): ImapTurnDiagnostics {
 }
 
 export interface ChangeBudget {
+  /** Read only new INBOX UIDs. Leave all folder cursors to the full walk. */
+  inboxOnly?: boolean;
   /** The host's requested batch size, subject to the adapter's limits. */
   messages?: number;
   /** Managed Exchange backlog turns steer toward this duration. */
