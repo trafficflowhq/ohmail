@@ -21,7 +21,7 @@ export async function commitAction(
     if (!current()) return;
     const remaining = held.remainingMs();
     report(
-      e(act.hide ? "taken.hide" : "taken.delete"),
+      e(act.hide ? "taken.hide" : "deletePending"),
       remaining > 0
         ? {
             action: e("undoDelete"),
@@ -49,6 +49,7 @@ export async function commitAction(
     report(e("refusal.changed"));
   else if (heard.verdict?.kind === "taken" && act.kind === "calendar_event_delete" && act.hide)
     report(e("taken.hide"));
+  else if (heard.say === "deletePending") report(e("deletePending"));
   else if (heard.verdict?.kind === "taken" && act.kind === "calendar_event_delete" && guests.length)
     report(e("taken.deleteAudience", { guests: new Intl.ListFormat(locale).format(guests) }));
   else if (heard.verdict?.kind === "taken" && act.kind === "calendar_event_update" && updated) updated(act);

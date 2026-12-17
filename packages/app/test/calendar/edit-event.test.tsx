@@ -2510,6 +2510,7 @@ it("offers Undo for a personal delete before sending it", async () => {
   await screen.findByRole("dialog", { name: record.title });
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
   const control = await screen.findByRole("button", { name: "Undo" });
+  expect(control.closest(".oh-report")?.textContent).toContain("The deletion is pending");
   expect(holdDelete).toHaveBeenCalledWith(
     expect.objectContaining({ kind: "calendar_event_delete", eventId: record.id }),
     8000,

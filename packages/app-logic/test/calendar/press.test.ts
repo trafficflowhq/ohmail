@@ -87,6 +87,20 @@ describe("a press and what is said of it", () => {
     });
   });
 
+  it("does not announce deletion when the provider has only queued the write", async () => {
+    const port = portOver(async (key) => ({
+      answer: { write: { id: "write", key, state: "pending", reason: null }, events: [] },
+      seq: null,
+    }));
+    const heard = await pressAndHear(port, {
+      kind: "calendar_event_delete",
+      eventId: create.eventId,
+      base: new Date(PRESSED_AT).toISOString(),
+      scope: { kind: "record" },
+    });
+    expect(heard.say).toBe("deletePending");
+  });
+
   it("says the refusal's word, and the press leaves nothing behind on the device", async () => {
     const port = portOver(async () => {
       throw new MutationRejectedError("read only", {
@@ -370,6 +384,76 @@ it.each(["applied", "refused"] as const)(
       );
     }
     expect(listeners.size).toBe(0);
+  },
+);
+
+it.each(["occurrence", "following", "record"] as const)(
+  "follows a held CalDAV %s deletion through provider settlement and Undo",
+  async (kind) => {
+    const store = new MemoryMirrorStore();
+    await store.load();
+    const listeners = new Set<() => void>();
+    const eventId = create.eventId;
+    const base = new Date(PRESSED_AT).toISOString();
+    const act = {
+      kind: "calendar_event_delete",
+      eventId,
+      base,
+      scope: kind === "record" ? { kind } : { kind, at: String(Date.UTC(2026, 10, 23, 9)) },
+    } as const;
+    let now = PRESSED_AT;
+    const door = vi.fn(async (key: string): Promise<Answer> => ({
+      answer: { write: { id: "write", key, state: "pending", reason: null }, events: [] },
+      seq: null,
+    }));
+    const port = portOver(
+      door,
+      store,
+      () => now,
+      (listener) => {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+    );
+    const report = vi.fn();
+    const off = port.subscribeLateRefusals(report);
+    const receive = async (writes: CalendarWriteMark[]) => {
+      await store.commitLocal([{ type: "calendar_event", id: eventId, entity: { id: eventId, writes } }], []);
+      for (const listener of [...listeners]) listener();
+    };
+    await receive([]);
+    const undone = await port.holdDelete(act, 100);
+    expect(await undone.undo()).toBe(true);
+    expect(listeners.size).toBe(0);
+    for (const scheduling of [false, true]) {
+      const { key } = await port.holdDelete(act, 100);
+      now += 101;
+      await port.flush();
+      expect(door).toHaveBeenCalledWith(key);
+      const mark: CalendarWriteMark = {
+        key,
+        id: "write",
+        act,
+        state: "pending",
+        reason: null,
+        at: base,
+        part: null,
+      };
+      await receive([mark, { ...mark, key: undone.key, state: "refused", reason: "read_only" }]);
+      expect(report).not.toHaveBeenCalled();
+      await receive(scheduling ? [] : [{ ...mark, state: "refused", reason: "invitees_unsupported" }]);
+      for (const listener of [...listeners]) listener();
+      expect(report.mock.calls).toEqual(scheduling ? [] : [["invitees_unsupported", "delete"]]);
+      if (!scheduling) {
+        const [word, action] = report.mock.calls[0]!;
+        expect(calendarRefusalSentence(word, action)).toBe("deleteRefused");
+      }
+      expect(listeners.size).toBe(0);
+      report.mockClear();
+    }
+    off();
   },
 );
 

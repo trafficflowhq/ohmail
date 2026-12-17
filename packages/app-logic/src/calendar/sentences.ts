@@ -84,5 +84,7 @@ export type CalendarSentenceKey =
   | (typeof FAULT_KEYS)[keyof typeof FAULT_KEYS]
   | (typeof REFUSAL_KEYS)[keyof typeof REFUSAL_KEYS]
   | (typeof TAKEN_KEYS)[keyof typeof TAKEN_KEYS]
+  | "deletePending"
+  | "deleteRefused"
   | "refusal.changed"
   | "fault.answerStale";

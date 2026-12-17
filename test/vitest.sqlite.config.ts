@@ -85,6 +85,7 @@ export default defineConfig({
     ...base.test,
     name: "sqlite",
     include: [
+      "test/sender-move-retry.test.ts",
       "packages/db/test/borrowers-insert-account.test.ts",
       "packages/db/test/pass-progress.test.ts",
       // What a person stated for every install: a phone that organizes on its own presses and takes in here too.

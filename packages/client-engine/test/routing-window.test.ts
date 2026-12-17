@@ -104,6 +104,23 @@ const rows = (jar: Record<string, string>): RoutingIntent[] =>
   jar[KEY] ? (JSON.parse(jar[KEY]!) as RoutingIntent[]) : [];
 
 describe("the routing window", () => {
+  it("replays a sender rule only after the selected move was confirmed", async () => {
+    const screen = { ...intent(), v: 2, verb: "screen", scope: "sender", dest: "screened",
+      makeRule: true, applyRetro: true, resolution: "keep", shown: [] } as const;
+    const first = rig();
+    let confirm!: (ok: boolean) => void;
+    first.window.open({ ...screen, shown: [] }, new Promise<boolean>((resolve) => { confirm = resolve; }));
+    const snapshot = { ...first.jar };
+    confirm(true);
+    await tick();
+    const before = rig({ jar: snapshot });
+    await before.window.replay(screen.at + 20_000);
+    expect(before.sent).toEqual([]);
+    const after = rig({ jar: first.jar });
+    await after.window.replay(screen.at + 20_000);
+    expect(after.sent).toEqual([[RULE]]);
+  });
+
   it("the press writes the intent, plans NOTHING and sends NOTHING", () => {
     const r = rig();
     const out = r.window.open(intent());

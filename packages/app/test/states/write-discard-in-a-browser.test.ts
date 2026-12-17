@@ -23,6 +23,41 @@ afterAll(async () => {
   await browser?.close();
 });
 
+it.each(["reply", "forward"])(
+  "keeps the sender readable beside a substitution notice in %s",
+  async (mode) => {
+    const page = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+      await page.goto(
+        `${ORIGIN}/?state=draft&device=desktop&inline=${mode}&fromnote=substituted&mailbox-name=Work`,
+      );
+      await page.locator('html[data-ready="1"]').waitFor();
+      const row = page.locator('.oh-recipients-line[data-line="from"]');
+      for (const extra of [0, 120]) {
+        const layout = await row.evaluate((line, length) => {
+          const sender = line.querySelector(".oh-slot")!;
+          const tag = line.querySelector(".oh-tag")!;
+          const notice = line.querySelector(".oh-recipients-state")!;
+          if (length) sender.prepend("a".repeat(length));
+          const identity = sender.getBoundingClientRect();
+          const label = tag.getBoundingClientRect();
+          return {
+            width: identity.width,
+            wraps: label.height > identity.height,
+            below: notice.getBoundingClientRect().top >= identity.bottom,
+            fits: line.scrollWidth <= line.clientWidth,
+          };
+        }, extra);
+        expect(layout.width).toBeGreaterThan(150);
+        expect(layout).toMatchObject({ wraps: false, below: true, fits: true });
+      }
+    } finally {
+      await page.close();
+    }
+  },
+);
+
 it.each([
   ["en", en],
   ["de", de],

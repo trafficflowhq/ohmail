@@ -4515,6 +4515,7 @@
     "toastShare": "Die Nachricht wurde nach „{place}“ verschoben.",
     "toastMoved": "{count, plural, =0 {Nichts verschoben} one {1 Mail von {sender} in den Ordner „{place}“ verschoben} other {# Mails von {sender} in den Ordner „{place}“ verschoben}}. Keine neue Regel.",
     "toastRoutingUndone": "Die Mails sind wieder da, wo sie waren, und es wurde keine Regel angelegt.",
+    "toastRuleNotSaved": "Die Absenderregel wurde nicht gespeichert.",
     "toastRuleSeedGone": "Die Mail fehlt. Wähle eine andere für die Regel.",
     "toastRuleExpired": "{count, plural, one {1 Regel ist} other {# Regeln sind}} abgelaufen. Sortiere die Mails erneut ein.",
     "toastAskAgain": "Noch einmal fragen — {sender} steht wieder unter „Wartend“.",
@@ -7494,6 +7495,8 @@
   },
   "event": {
     "movePending": "Termin wird verschoben",
+    "deleteRefused": "Der Termin wurde nicht gelöscht. Er ist wieder im Kalender.",
+    "deletePending": "Das Löschen steht noch aus.",
     "undoDelete": "Rückgängig",
     "deleteUndone": "Termin wiederhergestellt",
     "undoLate": "Zu spät zum Rückgängigmachen",
