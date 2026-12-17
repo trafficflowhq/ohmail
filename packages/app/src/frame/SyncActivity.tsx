@@ -1,17 +1,24 @@
-import { type KeyboardEvent, useContext, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type KeyboardEvent, useContext, useMemo, useSyncExternalStore } from "react";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { PULL_KEY, usePull, type PullBinding } from "@ohmail/app-logic/session/pull-new-mail";
-import { Button, Menu, MenuItem, MenuRule, cssRect, type Point } from "@ohmail/ui/base";
+import { syncMayRead } from "@ohmail/app-logic/session/sync-scheduler";
+import { Button, Menu, MenuItem, MenuRule } from "@ohmail/ui/base";
 import { SyncTrigger, SyncMeter } from "@ohmail/ui/sync-trigger";
+import { NONE } from "../host/index.js";
 import { useLocale, useText, type Text } from "../text/index.js";
 import { FrameContext, type FrameInner, useFrame } from "./commands.js";
 import {
-  activeMailboxes,
+  mailboxActivity,
+  type ActivityRow,
   loadingTotal,
   progress,
   useActivitySnapshot,
-  useCanLoadMail,
+  useActivityTrigger,
+  useCheckClock,
+  useSyncNotice,
+  type SyncNotice,
 } from "./sync-activity.js";
+import { fragmentOf } from "./route.js";
 import "./sync-activity.css";
 
 export function PhoneActivity() {
@@ -34,52 +41,44 @@ export function SyncActivity({
   syncing?: boolean;
   header?: boolean;
 }) {
-  const { host, plan, commands } = useFrame();
-  const rail = useText("rail");
+  const { host, plan } = useFrame();
   const sheet = header && (plan.device === "phone" || plan.pointer === "coarse");
   const { state, mailboxes, importOver, rosterFailed } = useMailState();
   const t = useText("sync");
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [at, setAt] = useState<Point | null>(null);
-  const open = at !== null;
+  const { trigger, at, open, close, toggle } = useActivityTrigger();
   const snapshot = useActivitySnapshot(host, open, trigger);
-  const rows = snapshot?.rows ?? (rosterFailed ? [] : (mailboxes ?? []));
-  const canLoad = useCanLoadMail(state);
-  const active = activeMailboxes(rows, importOver, canLoad);
+  const rows = snapshot?.rows ?? mailboxes ?? [];
+  const notice = useSyncNotice(state, rows, rosterFailed && !snapshot);
+  const canLoad = notice === null;
+  const now = Date.now();
+  const active = mailboxActivity(rows, importOver, canLoad, now);
+  useCheckClock(active, open, now);
   const index = snapshot?.index;
-  const issue = active.some((row) => row.issue);
+  // A settled desktop copy may be catching up. A paused first import has no progress to animate.
+  const catchingUp =
+    notice === "staleCopy" &&
+    syncing === true &&
+    !active.some((row) => row.m.initialImportCompletedAt === null);
+  const warning = catchingUp ? null : notice;
   const loadingRows = active.some((row) => row.loading);
-  const total = !canLoad || rosterFailed ? null : loadingTotal(state, rows, loadingRows);
+  const total = canLoad ? loadingTotal(state, rows, loadingRows) : null;
   const loading = !!total || loadingRows;
   const percent = total ? progress(total.count, total.total) : null;
-  const result = pull.result;
-  const target = result?.mailboxId ?? result?.waitingFor;
+  const issue = !!active[0]?.issue;
+  const target = pull.result?.mailboxId ?? pull.result?.waitingFor;
   const box = target ? rows.find((row) => row.id === target) : undefined;
   const name = box?.displayName?.trim() || box?.address;
-  // An unreachable mailbox may still be connected and have no issue row.
-  // Keep the rail button available for another pull in either case.
-  const failedBox =
-    result?.mailboxId && !active.some(({ m, issue }) => issue && m.id === result.mailboxId)
-      ? result.mailboxId
-      : undefined;
   const feedback = manualFeedback(pull, t, canLoad && !issue && !rosterFailed, name);
-  const label = feedback ?? t(loading ? "loadingMail" : "pull");
-  // Only a settled desktop copy can be catching up while first-import progress is withheld.
-  const catchingUp =
-    state.key === "stale" &&
-    syncing === true &&
-    !rows.some((row) => row.status !== "disabled" && row.initialImportCompletedAt === null);
   const moving =
-    !result && !pull.arrived && (catchingUp || (canLoad && (pull.pulling || syncing || loading)));
-  const close = () => setAt(null);
-  const toggle = () => {
-    if (!trigger.current || open) {
-      close();
-      return;
-    }
-    const rect = cssRect(trigger.current);
-    setAt({ x: rect.right + 16, y: rect.bottom });
-  };
+    !pull.result && !pull.arrived && (catchingUp || (canLoad && (pull.pulling || syncing || loading)));
+  const current =
+    state.settled &&
+    !state.owed &&
+    !moving &&
+    index == null &&
+    active.length > 0 &&
+    active.every((row) => row.live);
+  const label = useRailLabel(active, warning, loading, current);
   const run = () => {
     if (pull.pulling) return;
     close();
@@ -90,13 +89,13 @@ export function SyncActivity({
       <SyncTrigger
         trigger={trigger}
         phone={header}
-        label={label}
+        label={feedback ?? label}
         title={t("activity")}
         loading={loading}
         action={{ label: t("pull"), shortcut: PULL_KEY, run, feedback }}
         busy={pull.pulling}
         syncing={moving}
-        issue={issue ? t("syncIssue") : undefined}
+        issue={warning ? t(warning) : issue ? t("syncIssue") : undefined}
         percent={feedback ? null : percent}
         open={open}
         toggle={toggle}
@@ -113,33 +112,28 @@ export function SyncActivity({
         label={t("activity")}
         onKey={(event) => pullShortcut(event, run)}
       >
-        {total || active.length || index != null ? (
+        {total || active.length || index != null || warning || feedback ? (
           <>
-            <SyncDetails active={active} total={total} index={index} percent={percent} close={close} />
+            <SyncDetails
+              active={active}
+              total={total}
+              index={index}
+              percent={percent}
+              notice={warning}
+              feedback={feedback}
+              snapshot={snapshot}
+              close={close}
+            />
             <MenuRule />
           </>
-        ) : header || failedBox ? null : (
-          <div className="sync-details">{moving ? t("pulling") : t("noActivity")}</div>
-        )}
-        {failedBox ? (
-          <MenuItem
-            onPress={() => {
-              close();
-              commands.go({ place: "settings", sub: "mailboxes", words: { mailbox: failedBox } });
-            }}
-          >
-            {rail("mailboxes")}
-          </MenuItem>
         ) : null}
-        <MenuItem
-          icon="pull"
-          shortcut={PULL_KEY}
-          keyHint={sheet ? undefined : PULL_KEY}
-          disabled={pull.pulling}
-          onPress={run}
-        >
-          {t("pull")}
-        </MenuItem>
+        <SyncFooter
+          failedBox={box?.status === "error" ? undefined : pull.result?.mailboxId}
+          close={close}
+          sheet={sheet}
+          busy={pull.pulling}
+          run={run}
+        />
       </Menu>
     </>
   );
@@ -170,24 +164,65 @@ function manualFeedback(pull: PullBinding, t: Text, canConfirm: boolean, name?: 
   return undefined;
 }
 
+function useRailLabel(rows: ActivityRow[], notice: SyncNotice, loading: boolean, current: boolean) {
+  const t = useText("sync");
+  const box = useText("mailboxes");
+  if (notice === "signedOutHere") return t("signedOutLabel");
+  if (notice === "staleCopy") return t("staleLabel");
+  if (notice === "checksDelayed") return t("delayed");
+  if (notice === "statusUnavailable") return box("status_error");
+  if (notice) return t(notice);
+  const problems = rows.filter((row) => row.issue);
+  const count = problems.length;
+  if (count) {
+    const total = rows.length;
+    if (problems.every((row) => row.issue === "waitingSignIn"))
+      return count === total ? t("signInLabel") : t("needSignInCount", { count });
+    if (
+      problems.every(
+        ({ issue }) =>
+          issue === "timedOut" || issue === "serverUnavailable" || issue === "certificateRefused",
+      )
+    )
+      return count === total ? t("unreachableLabel") : t("unreachableCount", { count, total });
+    return count === total ? box("status_error") : t("affectedCount", { count, total });
+  }
+  if (loading) return t("loadingMail");
+  return current ? box("upToDate") : t("pull");
+}
+
+function checkLabel(t: Text, row: ActivityRow) {
+  if (row.live) return t("live");
+  const { age } = row;
+  if (age === null) return t("notChecked");
+  if (!Number.isFinite(age) || age < 0) return t("checkTimeUnknown");
+  const minutes = Math.floor(age / 60_000);
+  if (!minutes) return t("checkedNow");
+  if (minutes < 60) return t("checkedMinutes", { n: minutes });
+  if (minutes < 1440) return t("checkedHours", { n: Math.floor(minutes / 60) });
+  return t("checkedDays", { n: Math.floor(minutes / 1440) });
+}
+
 function SyncDetails({
   active,
   total,
   index,
   percent,
+  notice,
+  feedback,
+  snapshot,
   close,
 }: {
-  active: ReturnType<typeof activeMailboxes>;
+  active: ActivityRow[];
+  notice: SyncNotice;
+  feedback?: string;
+  snapshot: ReturnType<typeof useActivitySnapshot>;
   total: ReturnType<typeof loadingTotal>;
   index: number | null | undefined;
   percent: number | null;
   close: () => void;
 }) {
-  const { commands } = useFrame();
   const t = useText("sync");
-  const help = useText("help");
-  const box = useText("mailboxes");
-  const rail = useText("rail");
   const locale = useLocale();
   const format = useMemo(() => new Intl.NumberFormat(locale).format, [locale]);
   const numbers = (count: number, total?: number | null) =>
@@ -196,55 +231,54 @@ function SyncDetails({
       : t("loadedSoFar", { count: format(count) });
   return (
     <div className="sync-details">
+      {notice ? (
+        <strong className="sync-issue">{t(notice)}</strong>
+      ) : feedback ? (
+        <strong className="sync-feedback">{feedback}</strong>
+      ) : null}
       {total ? (
         <div className="sync-total">
           <div className="sync-line">
             <strong className="sync-heading">{t("loadingMail")}</strong>
             {percent !== null && total.total !== null ? (
-              <span>
-                {t("importingOf", { count: total.count, total: total.total })}
-                {total.counting > 0 ? (
-                  <>
-                    {" "}
-                    <span className="sync-counting">
-                      {"· "}
-                      {t("mailboxesCounting", { count: total.counting })}
-                    </span>
-                  </>
-                ) : null}
-              </span>
+              total.counting === 0 ? (
+                <span>{percent}%</span>
+              ) : null
             ) : total.count > 0 ? (
               <span>{t("importingCount", { count: total.count })}</span>
             ) : null}
           </div>
+          {percent !== null && total.total !== null ? (
+            <span>
+              {t("importingOf", { count: total.count, total: total.total })}
+              {total.counting > 0 ? (
+                <>
+                  {" "}
+                  <span className="sync-counting">
+                    {"· "}
+                    {t("mailboxesCounting", { count: total.counting })}
+                  </span>
+                </>
+              ) : null}
+            </span>
+          ) : null}
           {percent !== null ? <SyncMeter overall percent={percent} /> : null}
         </div>
       ) : null}
-      {active.map(({ m, issue, loading, percent, due }) => {
-        const auth = m.errorCode === "auth" || m.errorCode === "imap_auth";
-        const name = m.displayName?.trim() || m.address;
+      {active.map((row) => {
+        const { m, issue, loading, percent, due } = row;
         return (
           <div className="sync-entry" key={m.id}>
             <div className="sync-line">
-              <b className="sync-name" title={m.address}>
-                {name}
+              <b className="sync-name" dir="ltr" title={m.address}>
+                {m.address}
               </b>
+              {!issue && !loading && !due ? <span className="sync-kind">{checkLabel(t, row)}</span> : null}
               {loading ? <span className="sync-kind">{t("loadingMail")}</span> : null}
               {due > 0 ? <span className="sync-kind">{t("filingNow", { count: format(due) })}</span> : null}
             </div>
             {issue ? (
-              <div className="sync-line sync-issue">
-                <span>{help(auth ? "sync_auth" : "sync_sync")}</span>
-                <Button
-                  size="s"
-                  onPress={() => {
-                    close();
-                    commands.go({ place: "settings", sub: "mailboxes", words: { mailbox: m.id } });
-                  }}
-                >
-                  {auth ? box("signInAgainAction") : rail("mailboxes")}
-                </Button>
-              </div>
+              <Problem row={row} snapshot={snapshot} close={close} />
             ) : loading && m.messageCount !== undefined ? (
               <div className="sync-line">
                 {percent !== null ? <SyncMeter percent={percent} /> : null}
@@ -261,5 +295,103 @@ function SyncDetails({
         </div>
       ) : null}
     </div>
+  );
+}
+
+function Problem({
+  row,
+  snapshot,
+  close,
+}: {
+  row: ActivityRow;
+  snapshot: ReturnType<typeof useActivitySnapshot>;
+  close: () => void;
+}) {
+  const { commands, host, report } = useFrame();
+  const { refresh } = useMailState();
+  const t = useText("sync");
+  const box = useText("mailboxes");
+  const wire = host.wires.mailboxes;
+  if (!row.issue) return null;
+  const auth = row.issue === "waitingSignIn";
+  // Only the account's own wire gives us an id that can request a retry.
+  const retry = snapshot?.rows.find((item) => item.id === row.m.id);
+  const press = () => {
+    if (!syncMayRead(host.engine)) return;
+    close();
+    if (auth) {
+      commands.go({ place: "settings", sub: "mailboxes", words: { mailbox: row.m.id } });
+    } else if (retry && wire !== NONE) {
+      void wire.resync(retry.id).then((answer) => {
+        if (!syncMayRead(host.engine)) return;
+        if (answer.ok) void refresh();
+        report(answer.ok ? box("syncQueued") : t("checkFailed"));
+      });
+    }
+  };
+  return (
+    <div className="sync-line sync-issue">
+      <span className="sync-reason">{t(row.issue)}</span>
+      <Button size="s" disabled={!auth && (!retry || wire === NONE || !!retry.erasure)} onPress={press}>
+        {auth ? t("signInAction") : box("tryAgain")}
+      </Button>
+    </div>
+  );
+}
+
+const MAILBOXES = { place: "settings", sub: "mailboxes", words: {}, open: null, stage: null } as const;
+
+function SyncFooter({
+  failedBox,
+  close,
+  sheet,
+  busy,
+  run,
+}: {
+  failedBox?: string;
+  close: () => void;
+  sheet: boolean;
+  busy: boolean;
+  run: () => void;
+}) {
+  const { commands } = useFrame();
+  const t = useText("sync");
+  const rail = useText("rail");
+  return (
+    <>
+      {failedBox ? (
+        <MenuItem
+          onPress={() => {
+            close();
+            commands.go({ place: "settings", sub: "mailboxes", words: { mailbox: failedBox } });
+          }}
+        >
+          {rail("mailboxes")}
+        </MenuItem>
+      ) : null}
+      <div className="sync-footer">
+        <MenuItem
+          className="sync-pull"
+          icon="pull"
+          shortcut={PULL_KEY}
+          keyHint={sheet ? undefined : PULL_KEY}
+          disabled={busy}
+          onPress={run}
+        >
+          {t("pull")}
+        </MenuItem>
+        <a
+          className="sync-more"
+          href={fragmentOf(MAILBOXES)}
+          onClick={(event) => {
+            event.preventDefault();
+            close();
+            commands.go(MAILBOXES);
+          }}
+        >
+          {t("moreInfo")}
+        </a>
+      </div>
+    </>
   );
 }

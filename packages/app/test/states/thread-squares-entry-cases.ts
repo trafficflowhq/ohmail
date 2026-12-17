@@ -5,6 +5,32 @@ const origin = "https://reader-growth.example";
 const tagNames = ["Workshop opening", "Volunteer planning", "Garden"];
 
 export function threadSquaresEntryCases(states: () => { browser: Browser; html: string }) {
+  it("leaves room for the subject beside a long conversation on a narrow phone", async () => {
+    const { browser, html } = states();
+    const { readerStatesPage } = await import("./reader-states.mjs");
+    const thread = await readerStatesPage("packages/app/test/states/squares-reader-1-page.tsx");
+    const page = await browser.newPage({ viewport: { width: 344, height: 882 }, reducedMotion: "reduce" });
+    try {
+      let body = html;
+      await page.route(`${origin}/**`, (route) => route.fulfill({ contentType: "text/html", body }));
+      const title = page.locator(".oh-sheet-title");
+      await page.goto(`${origin}/?open=growth-first&threadGrowth&device=phone`);
+      await title.waitFor();
+      expect(await title.evaluate((node) => node.clientWidth)).toBeGreaterThanOrEqual(44);
+
+      body = thread;
+      await page.goto(`${origin}/?device=phone&n=40&open=20`);
+      await page.locator(".oh-sheet-top .oh-readsquares").waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      expect(await title.evaluate((node) => node.clientWidth)).toBeGreaterThanOrEqual(44);
+      expect(await page.locator(".oh-sheet-top").evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(
+        344,
+      );
+    } finally {
+      await page.close();
+    }
+  }, 60_000);
+
   it.each([
     { device: "desktop", width: 1440, sent: true, reduced: false, tagged: false },
     { device: "desktop", width: 1440, sent: false, reduced: false, tagged: false },

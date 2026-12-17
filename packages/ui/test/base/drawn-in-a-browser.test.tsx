@@ -37,7 +37,14 @@ import {
   StepDots,
   Tag,
 } from "../../src/base/index.js";
-import { AgendaRow, EventBridge, EventCard, EventChip, MiniMonth } from "../../src/calendar/index.js";
+import {
+  AgendaRow,
+  EventBridge,
+  EventCard,
+  EventChip,
+  MiniMonth,
+  TodayList,
+} from "../../src/calendar/index.js";
 import {
   ActionPanel,
   ColumnHandle,
@@ -5820,4 +5827,26 @@ describe("the rail's folders, many of them", () => {
     },
     60_000,
   );
+});
+
+it("keeps the German all-day label clear of the event title in Today", async () => {
+  const gap = await opened(
+    <TodayList
+      kind="today"
+      label="Heute"
+      heading={{ title: "Heute", date: "Do." }}
+      rows={[{ id: "day", mark: { kind: "calendar", tone: 243 }, time: "ganztägig", title: "Besprechung" }]}
+    />,
+    { entry: "calendar", face: "mono", scheme: "dark", lang: "de" },
+    (page) =>
+      page.locator(".oh-today-time").evaluate((time) => {
+        const range = document.createRange();
+        range.selectNodeContents(time);
+        return (
+          document.querySelector(".oh-today-title")!.getBoundingClientRect().left -
+          range.getBoundingClientRect().right
+        );
+      }),
+  );
+  expect(gap).toBeGreaterThan(0);
 });

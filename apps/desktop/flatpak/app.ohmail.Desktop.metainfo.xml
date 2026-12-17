@@ -78,6 +78,15 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.31" date="2026-12-17">
+      <description>
+        <ul>
+          <li>See the last check for each mailbox</li>
+          <li>More room to write above the phone keyboard</li>
+          <li>Long conversations leave room for the subject on narrow phones</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.30" date="2026-12-17">
       <description>
         <ul>
@@ -264,13 +273,6 @@
           <li>Use the words on the buttons</li>
           <li>Say the words on the controls</li>
           <li>Long links wrap on the phone</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.25" date="2026-12-15">
-      <description>
-        <ul>
-          <li>The Screener files clear AI Spam again and protects real correspondents</li>
         </ul>
       </description>
     </release>

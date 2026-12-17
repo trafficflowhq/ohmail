@@ -74,8 +74,11 @@
   .oh-today-row:hover {
     background: var(--oh-today-row-hover);
   }
+  .oh-today[data-kind="today"] .oh-today-time {
+    flex: none;
+    min-width: 44px;
+  }
   .oh-today-time {
-    width: 44px;
     color: var(--ink2);
     font-size: var(--t-meta);
     font-variant-numeric: tabular-nums;

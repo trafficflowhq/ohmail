@@ -13,16 +13,22 @@ import { MailRailFoot } from "../../../../../packages/app/src/frame/MailRailMenu
 import { MailStateContext, useMailStateBinding, type MailboxFacts } from "@ohmail/app-logic/mail-state";
 import { FrameContext, type FrameInner } from "../../../../../packages/app/src/frame/commands.js";
 
+import { createFeed } from "../../../../../packages/app/src/frame/feeds.js";
+import { PhoneActivity } from "../../../../../packages/app/src/frame/SyncActivity.js";
+import mailboxEn from "../../../../../packages/app/messages/mailboxes.en.json";
+import mailboxDe from "../../../../../packages/app/messages/mailboxes.de.json";
+
 const engine = new OhmailEngine({ adapter: new HttpAdapter({ baseUrl: "/api" }) });
 
 const mode = location.search.slice(1);
+const phone = innerWidth < 600;
 const locale = document.documentElement.lang === "de" ? "de" : "en";
-const checked = new Date().toISOString();
+const checked = new Date(Date.now() + (mode === "skew" ? 3000 : 0)).toISOString();
 const rows: MailboxFacts[] = [
   {
     id: "work",
     displayName: "Work",
-    address: "work",
+    address: ["work", "mail.example"].join("@"),
     status: "connected",
     errorCode: null,
     disabledReason: null,
@@ -34,6 +40,20 @@ const rows: MailboxFacts[] = [
     fetching: { behind: false, since: checked },
   },
 ];
+if (["steady", "skew", "auth", "server", "behind", "disconnected"].includes(mode)) {
+  const first = rows[0]!;
+  rows.length = 0;
+  for (let i = 0; i < 8; i++) {
+    const local = i === 3 ? "projects-and-international-cooperations" : "box" + i;
+    rows.push({ ...first, id: String(i), displayName: "Box " + i, address: [local, "mail.example"].join("@") });
+  }
+}
+if (mode === "auth") Object.assign(rows[6]!, { status: "error", errorCode: "auth" });
+if (mode === "server") Object.assign(rows[6]!, { status: "error", errorCode: "timeout" });
+if (mode === "behind") {
+  for (const row of rows) row.fetching = { behind: true, since: checked };
+  rows[2]!.hostedLastSyncAt = null;
+}
 if (mode === "loading")
   Object.assign(rows[0]!, {
     lastSyncAt: null,
@@ -50,14 +70,15 @@ if (mode === "offline") Object.assign(rows[0]!, { unreachableSince: checked });
 const probe = async () => rows;
 const frame = {
   api: {
-    plan: { device: "desktop" },
+    plan: { device: phone ? "phone" : "desktop" },
     commands: {
-      go: (route: { sub: string; words: { mailbox: string } }) => {
-        document.title = route.sub + "/" + route.words.mailbox;
+      go: (route: { place: string; sub: string; words?: { mailbox?: string } }) => {
+        document.title = route.words?.mailbox ? route.sub + "/" + route.words.mailbox : route.place + "/" + route.sub;
       },
     },
     host: { engine, wires: { mailboxes: { list: async () => ({ ok: true, value: rows }) } } },
   },
+  foot: createFeed(null),
 } as unknown as FrameInner;
 
 function Activity() {
@@ -68,7 +89,7 @@ function Activity() {
     <FrameContext.Provider value={frame}>
       <MailStateContext.Provider value={mail}>
         <PullContext.Provider value={pull}>
-          <Foot pull={pull} />
+          {phone ? <PhoneActivity /> : <Foot pull={pull} />}
         </PullContext.Provider>
       </MailStateContext.Provider>
     </FrameContext.Provider>
@@ -93,7 +114,7 @@ window.addEventListener("sync-mail", () => void engine.syncOnce().catch(() => un
 
 createRoot(document.getElementById("app")!).render(
   <EngineContext.Provider value={{ engine, demo: false, serverDemo: false, sync: SYNC_SETTLED }}>
-    <TextProvider locale={locale} messages={locale === "en" ? frameEn : frameDe} timeZone="UTC">
+    <TextProvider locale={locale} messages={locale === "en" ? { ...frameEn, ...mailboxEn } : { ...frameDe, ...mailboxDe }} timeZone="UTC">
       <Activity />
     </TextProvider>
   </EngineContext.Provider>,

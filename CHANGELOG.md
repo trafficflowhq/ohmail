@@ -21,6 +21,22 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.31] — 2026-12-17
+
+### See the last check for each mailbox
+
+Open the chevron beside Pull new mail or the sync arrow above the mail list on your phone. The card shows each address, its last check and any download progress. Mailboxes that need attention come first, with a way to sign in or retry. More info opens Mailboxes in Settings.
+
+### More room to write above the phone keyboard
+
+When you start a message on your phone, less space around the editor leaves more lines of text visible above the keyboard.
+
+### Long conversations leave room for the subject on narrow phones
+
+On the web, the conversation controls leave space for the subject beside the back button.
+In German, the all-day label in Today no longer overlaps the event title, and signup keeps
+using “du” when asking for the authenticator code.
+
 ## [2.1.30] — 2026-12-17
 
 ### New mail can appear sooner while the app is open
@@ -24322,7 +24338,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.30...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.31...HEAD
+[2.1.31]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.31
 [2.1.30]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.30
 [2.1.28]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.28
 [2.1.27]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.27
