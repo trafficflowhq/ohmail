@@ -1,6 +1,7 @@
 import type { RowProps } from "./Row.js";
 import { RowPlaceFace } from "./row-place.js";
 import { breakable } from "./row-tick.js";
+import { previewWords } from "./preview-words.js";
 
 /** A row's subject and preview, or the room held for its place. */
 export function RowSecond({
@@ -30,7 +31,7 @@ export function RowSecond({
   ) : preview ? (
     <span className="oh-row-preview" data-wrap={previewWrap ? "" : undefined}>
       {entry && subject ? <i className="oh-row-sep">· </i> : null}
-      {tick ? breakable(preview) : preview}
+      {tick ? breakable(previewWords(preview)) : previewWords(preview)}
     </span>
   ) : null;
   return (

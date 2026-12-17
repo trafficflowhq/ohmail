@@ -182,6 +182,12 @@ export function MessageHead({
   preview,
   selection,
 }: MessageHeadProps) {
+  const marked = Boolean(marks?.length);
+  const deliveryChip = delivery ? (
+    <span className="oh-messagehead-delivery" data-open={deliveryOpen ? "" : undefined}>
+      {delivery}
+    </span>
+  ) : null;
   return (
     <header
       className="oh-messagehead"
@@ -190,11 +196,7 @@ export function MessageHead({
       data-preview={preview ? "" : undefined}
     >
       <Sender sender={sender} unread={unread} staticMetadata={staticMetadata} selection={selection} />
-      {delivery ? (
-        <span className="oh-messagehead-delivery" data-open={deliveryOpen ? "" : undefined}>
-          {delivery}
-        </span>
-      ) : null}
+      {marked ? null : deliveryChip}
       <span className="oh-messagehead-tools">
         {amount ? <span className="oh-text oh-messagehead-when">{amount}</span> : null}
         {note ? <span className="oh-messagehead-noted">{note}</span> : null}
@@ -229,27 +231,33 @@ export function MessageHead({
           ))}
         </dl>
       ) : null}
-      {marks?.map((mark) => (
-        <p
-          key={mark.text}
-          className="oh-text oh-messagehead-mark"
-          role="note"
-          aria-label={mark.ariaLabel}
-          data-warn={mark.lead ? "" : undefined}
-        >
-          {mark.lead ? (
-            <>
-              <Icon name="warn" size={16} />
-              <span className="oh-messagehead-warns">
-                <b className="oh-messagehead-lead">{mark.lead}</b> {mark.text}
-              </span>
-            </>
-          ) : (
-            (mark.content ?? mark.text)
-          )}
-          {mark.when ? <span className="oh-messagehead-markwhen"> · {mark.when}</span> : null}
-        </p>
-      ))}
+      {marks?.length ? (
+        /* The marks and the delivered chip share one line under the name, wrapping only when out of room. */
+        <div className="oh-messagehead-marks">
+          {marks.map((mark) => (
+            <p
+              key={mark.text}
+              className="oh-text oh-messagehead-mark"
+              role="note"
+              aria-label={mark.ariaLabel}
+              data-warn={mark.lead ? "" : undefined}
+            >
+              {mark.lead ? (
+                <>
+                  <Icon name="warn" size={16} />
+                  <span className="oh-messagehead-warns">
+                    <b className="oh-messagehead-lead">{mark.lead}</b> {mark.text}
+                  </span>
+                </>
+              ) : (
+                (mark.content ?? mark.text)
+              )}
+              {mark.when ? <span className="oh-messagehead-markwhen"> · {mark.when}</span> : null}
+            </p>
+          ))}
+          {deliveryChip}
+        </div>
+      ) : null}
       {senderCheck ? (
         <p className="oh-messagehead-check">
           <Icon name="shield" size={18} />

@@ -118,6 +118,11 @@ describe("ohmail.app/ for a browser whose sign-in is gone", () => {
   for (const [jar, cookie] of [
     ["the account marker alone (the jar measured on 16 Dec)", "__Host-tf_owner=acct-1; __Host-tf_family=fam-1"],
     ["the marker and a refused access cookie", `__Host-tf_owner=acct-1; __Host-tf_session=${ISSUED}`],
+    // 17 Dec, after 2.1.28: the landing reads both spellings, the gate read only `__Host-`. A browser signed in
+    // before the 12 Dec upgrade holds the old name alone (a renewal never rewrites the marker), so it still looped.
+    ["the PRE-UPGRADE marker alone (tf_owner, no __Host- prefix)", "tf_owner=acct-1"],
+    ["the pre-upgrade marker and a refused access cookie", `tf_owner=acct-1; __Host-tf_session=${ISSUED}`],
+    ["both spellings", "tf_owner=acct-1; __Host-tf_owner=acct-1"],
   ] as const) {
     it(`${jar}: 307 to the sign-in page, private, and the stale marker expired`, async () => {
       const { res } = await front(cookie);
@@ -146,6 +151,21 @@ describe("ohmail.app/ for a browser whose sign-in is gone", () => {
     expect(new URL(res.headers.get("x-middleware-rewrite")!).pathname).toBe("/resume");
     expect(ownerLines(res)).toEqual([]);
     expect(asked).toEqual([]);
+  });
+
+  it("THE CONTROL — the pre-upgrade marker beside the resume marker is resumed, and keeps its marker", async () => {
+    const { res, asked } = await front("tf_owner=acct-1; __Host-tf_resume=1");
+    expect(new URL(res.headers.get("x-middleware-rewrite")!).pathname).toBe("/resume");
+    expect(ownerLines(res)).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
+  it("THE CONTROL — a pre-upgrade marker that is not an account (the pending word, a malformed value): the landing", async () => {
+    for (const cookie of ["tf_owner=signed_out_pending", `tf_owner=${"a".repeat(129)}`]) {
+      const { res } = await front(cookie);
+      expect(res.status, cookie).toBe(200);
+      expect(res.headers.get("location"), cookie).toBeNull();
+    }
   });
 
   it("THE CONTROL — a stranger: the landing, no cookie written", async () => {
