@@ -1,6 +1,6 @@
 {
   "settingsNotifications": {
-    "badgeRule": "Die Zahlen bedeuten auf jedem Gerät dasselbe: App-Icon und Ohbox zählen ungelesene Mails in deiner Ohbox, der Screener zählt wartende neue Absender, und News und Belege zählen, was seit deinem letzten Blick angekommen ist.",
+    "badgeRule": "App-Symbol und Ohbox zählen ungelesene Mails in deiner Ohbox. Der Screener zählt wartende neue Absender. News und Belege zählen Neuzugänge seit deinem letzten Besuch.",
     "on": "An",
     "off": "Aus",
     "ohbox": "Ohbox",
