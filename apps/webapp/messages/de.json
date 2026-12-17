@@ -1463,7 +1463,7 @@
     "errorGeneric": "Bei der Prüfung deiner gesendeten Mails ist etwas schiefgegangen.",
     "errorRetry": "Deine Haken sind noch da. Drück einfach nochmal auf den Button.",
     "settingsLabel": "Leute, denen du schreibst",
-    "reopenBody": "Schau nochmal auf die Leute, denen du geschrieben hast, und entscheide, wer durchkommt. Wen du schon entschieden hast, bleibt wie er ist; das hier nimmt nur Leute dazu, für die du noch nicht geantwortet hast — und genau die bringt ein neu verbundenes Postfach mit.",
+    "reopenBody": "Wähle, wer durchkommt. Deine bisherigen Entscheidungen gelten weiter.",
     "reopenAction": "Ansehen",
     "reopenConsequence": "Für jede ausgewählte Person wird eine Regel angelegt. Ihre Mails, die im Screener warten, wandern in deine Ohbox. Deine übrigen Mails bleiben dort, wo dein Mailserver sie abgelegt hat.",
     "summary": "Du hast diesen Leuten geschrieben. Ihre Mails kommen direkt in deine Ohbox statt in den Screener.",
@@ -7626,7 +7626,7 @@
     }
   },
   "settingsNotifications": {
-    "badgeRule": "Die Zahlen bedeuten auf jedem Gerät dasselbe: App-Icon und Ohbox zählen ungelesene Mails in deiner Ohbox, der Screener zählt wartende neue Absender, und News und Belege zählen, was seit deinem letzten Blick angekommen ist.",
+    "badgeRule": "App-Symbol und Ohbox zählen ungelesene Mails in deiner Ohbox. Der Screener zählt wartende neue Absender. News und Belege zählen Neuzugänge seit deinem letzten Besuch.",
     "on": "An",
     "off": "Aus",
     "ohbox": "Ohbox",
