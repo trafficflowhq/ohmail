@@ -184,7 +184,8 @@ for (const engine of [chromium, webkit]) {
         expect(requests).toBe(1);
         await details.click();
         await card.waitFor();
-        expect(await card.innerText()).toContain(de ? "Keine Aktivität anzuzeigen." : "No activity to show.");
+        expect(await card.locator(".sync-name").textContent()).toBe(["work", "mail.example"].join("@"));
+        expect(await card.locator(".sync-kind").textContent()).toBe("Live");
         await page.keyboard.press("p");
         await card.waitFor({ state: "hidden" });
         await expect
@@ -199,7 +200,7 @@ for (const engine of [chromium, webkit]) {
         await page.keyboard.press("Enter");
         await card.waitFor();
         expect(await card.innerText()).toContain(de ? "12.400 von 31.000" : "12,400 of 31,000");
-        expect(await card.innerText()).toContain("Work");
+        expect(await card.locator(".sync-name").textContent()).toBe(["work", "mail.example"].join("@"));
         await page.keyboard.press("Escape");
         await card.waitFor({ state: "hidden" });
         expect(await details.evaluate((el) => document.activeElement === el)).toBe(true);
@@ -266,6 +267,12 @@ it.each(["en", "de"])(
       };
       await check("ready", de ? "Gerade nicht, die Prüfung läuft automatisch weiter" : "Not now, checking resumes by itself");
       await check("slow", de ? "Warte auf Home" : "Waiting for Home");
+      const details = page.getByRole("button", { name: de ? "Synchronisierung" : "Sync activity" });
+      await details.click();
+      const pending = page.getByRole("dialog");
+      expect(await pending.innerText()).toContain(de ? "Warte auf Home" : "Waiting for Home");
+      expect(await pending.locator(".sync-entry").first().innerText()).toContain("Live");
+      expect(await pending.locator(".sync-entry").last().innerText()).toContain(de ? "Noch nicht geprüft" : "Not checked yet");
       await check("failed", de ? "Prüfung für Work fehlgeschlagen" : "Couldn’t check Work");
       expect(requests).toBe(3);
       await check("offline", de ? "Prüfung für Work fehlgeschlagen" : "Couldn’t check Work");
@@ -283,3 +290,97 @@ it.each(["en", "de"])(
   },
   25000,
 );
+
+for (const engine of [chromium, webkit]) {
+  it.each([
+    ["steady", 1280, "en"],
+    ["steady", 1280, "de"],
+    ["steady", 390, "de"],
+    ["auth", 1280, "en"],
+    ["skew", 1280, "en"],
+    ["disconnected", 1280, "en"],
+    ["behind", 390, "de"],
+    ["server", 1280, "de"],
+    ["auth", 360, "de"],
+    ["steady", 390, "en"],
+    ["loading", 1280, "en"],
+    ["loading", 412, "de"],
+  ] as const)(engine.name() + " opens %s sync details at %i in %s", async (mode, width, lang) => {
+    const driver = engine === chromium ? browser : await engine.launch();
+    const page = await driver.newPage({ viewport: { width, height: 800 } });
+    const phone = width < 600;
+    const de = lang === "de";
+    page.setDefaultTimeout(3000);
+    try {
+      await page.route("https://app.ohmail.test/**", (route) =>
+        route.fulfill({
+          contentType: "text/html",
+          body: `<html lang="${lang}" data-touch="${phone ? 1 : 0}" data-device="${phone ? "phone" : "desktop"}"
+          data-scheme="${de ? "dark" : "light"}"><body class="oh-root"><div id="app" style="width:200px"></div></body></html>`,
+        }),
+      );
+      await page.goto("https://app.ohmail.test/?" + mode);
+      await page.addStyleTag({ content: css });
+      await page.addScriptTag({ content: script });
+      if (mode === "disconnected") await page.context().setOffline(true);
+      const trigger = page.locator(".oh-sync-rail .oh-railentry");
+      await page.getByRole("button", { name: de ? "Synchronisierung" : "Sync activity" }).click();
+      const card = page.getByRole("dialog");
+      await card.waitFor();
+      expect(await card.evaluate((el) => el.hasAttribute("data-sheet"))).toBe(phone);
+      const entries = card.locator(".sync-entry");
+      if (mode === "loading") {
+        expect(await card.textContent()).toContain(de ? "12.400 von 31.000" : "12,400 of 31,000");
+        expect(await card.textContent()).toContain("40%");
+        if (!phone) {
+          expect(await trigger.textContent()).toContain("40%");
+          expect(await trigger.locator(".oh-sync-fill").evaluate((el) => el.style.width)).toBe("40%");
+        }
+      } else if (mode === "disconnected" || mode === "behind") {
+        const offline = mode === "disconnected";
+        expect(await card.getByText(offline ? "Offline" : "Mailabruf verzögert", { exact: true }).count()).toBe(1);
+        expect(await entries.getByText(offline ? "Checked just now" : "Gerade geprüft").count()).toBe(offline ? 8 : 7);
+        if (!offline) expect(await entries.getByText("Noch nicht geprüft").count()).toBe(1);
+        expect(await entries.getByRole("button").count()).toBe(0);
+        expect(await entries.getByText("Live").count()).toBe(0);
+      } else if (mode === "server") {
+        expect(await trigger.innerText()).toBe("1 von 8 unerreichbar");
+        expect(await trigger.locator(".oh-railentry-name").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      } else if (mode === "auth") {
+        if (!phone) expect(await trigger.innerText()).toBe("1 needs sign-in");
+        expect(await entries.first().textContent()).toContain(
+          ["box6", "mail.example"].join("@") + (de ? "Wartet auf Anmeldung" : "Waiting for sign-in"),
+        );
+        expect(
+          await entries
+            .first()
+            .getByRole("button", { name: de ? "Anmelden" : "Sign in", exact: true })
+            .isVisible(),
+        ).toBe(true);
+        expect(await entries.count()).toBe(8);
+      } else {
+        expect(await entries.allTextContents()).toEqual(
+          Array.from({ length: 8 }, (_, i) => [i === 3 ? "projects-and-international-cooperations" : "box" + i, "mail.example"].join("@") + "Live"),
+        );
+        if (!phone) expect(await trigger.innerText()).toBe(de ? "Aktuell" : "Up to date");
+        expect(await entries.nth(3).locator(".sync-name").evaluate((el) =>
+          el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === "ellipsis"
+        )).toBe(true);
+      }
+      expect(await entries.locator(".sync-name").evaluateAll((names) =>
+        names.length > 0 && names.every(el => el.textContent === el.getAttribute("title") && el.textContent?.includes("@"))
+      )).toBe(true);
+      expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      expect(await card.getByRole("menuitem").textContent()).toContain(
+        de ? "Neue Mails abrufen" : "Pull new mail",
+      );
+      const more = card.getByRole("link", { name: de ? "Mehr Infos" : "More info" });
+      await more.click();
+      expect(await page.title()).toBe("settings/mailboxes");
+      expect(await card.count()).toBe(0);
+    } finally {
+      await page.close();
+      if (driver !== browser) await driver.close();
+    }
+  });
+}
