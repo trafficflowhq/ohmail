@@ -81,6 +81,7 @@ export const mailboxes = pgTable("mailboxes", {
   displayName: text("display_name"),                                       // user-facing label (nullable)
   status: text("status").notNull().default("connected"),                   // connected|error|disabled
   lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),           // last successful worker cycle (nullable)
+  inboxCheckedAt: timestamp("inbox_checked_at", { withTimezone: true }), // last completed INBOX check, independent of the full walk
   authKind: text("auth_kind").notNull().default("password"),               // password|oauth
   // Mail 0023 — WHY a mailbox failed, not merely THAT it did. `status` alone was the whole
   // record, so Settings could only say "something went wrong" — a disk-full incident once stayed

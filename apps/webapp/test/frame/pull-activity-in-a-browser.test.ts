@@ -159,12 +159,17 @@ for (const engine of [chromium, webkit]) {
         const pull = page.getByRole("button", { name, exact: true });
         const details = page.getByRole("button", { name: de ? "Synchronisierung" : "Sync activity" });
         const card = page.getByRole("dialog");
+        const status = page.getByRole("status");
+        await status.waitFor({ state: "attached" });
+        expect(await status.count()).toBe(1);
+        expect(await status.textContent()).toBe("");
         await pull.click();
         expect(await card.count()).toBe(0);
         await expect.poll(() => requests).toBe(1);
         expect(await pull.getAttribute("aria-busy")).toBe("true");
         expect(await pull.getAttribute("aria-keyshortcuts")).toBe("p");
         expect(await pull.innerText()).toBe(de ? "Wird geprüft…" : "Checking…");
+        expect(await status.textContent()).toBe(await pull.innerText());
         expect(
           await pull
             .locator(".oh-railentry-sign")
@@ -175,6 +180,7 @@ for (const engine of [chromium, webkit]) {
         await expect
           .poll(() => pull.innerText(), { timeout: 7000 })
           .toBe(de ? "Auf dem neuesten Stand" : "Up to date");
+        expect(await status.textContent()).toBe(await pull.innerText());
         expect(requests).toBe(1);
         await details.click();
         await card.waitFor();
@@ -185,8 +191,10 @@ for (const engine of [chromium, webkit]) {
           .poll(() => pull.innerText(), { timeout: 7000 })
           .toBe(de ? "1 neue Mail" : "1 new message");
         expect(requests).toBe(2);
+        expect(await status.textContent()).toBe(await pull.innerText());
         await open("loading");
         await expect.poll(() => pull.innerText()).toContain("40%");
+        expect(await status.textContent()).toBe("");
         await details.focus();
         await page.keyboard.press("Enter");
         await card.waitFor();
@@ -205,3 +213,73 @@ for (const engine of [chromium, webkit]) {
     20000,
   );
 }
+
+it.each(["en", "de"])(
+  "distinguishes a pause, a slow peer and a failed mailbox on the live rail in %s",
+  async (lang) => {
+    const de = lang === "de";
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const stamp = new Date().toISOString();
+    const work = { id: "work", requestedAt: stamp };
+    let requests = 0;
+    try {
+      await page.route(origin + "/?*", (route) =>
+        route.fulfill({
+          contentType: "text/html",
+          body: `<html lang="${lang}"><body class="oh-root"><div id="app"></div></body></html>`,
+        }),
+      );
+      await page.route(origin + "/api/sync/pull", (route) => {
+        requests++;
+        return route.fulfill({
+          json: {
+            mailboxes: requests === 2 ? [work, { ...work, id: "home" }] : [work],
+            fetching: { behind: requests === 1, since: null },
+          },
+        });
+      });
+      await page.route(
+        (url) => url.pathname === "/api/sync",
+        (route) =>
+          route.fulfill({
+            json: {
+              changes: { creates: [], updates: [], moves: [], deletes: [] },
+              cursor: "7",
+              hasMore: false,
+              serverTime: stamp,
+            },
+          }),
+      );
+      const pull = page.getByRole("button", { name: de ? "Neue Mails abrufen" : "Pull new mail", exact: true });
+      const live = page.getByRole("status");
+      const check = async (mode: string, answer: string) => {
+        await page.goto(origin + "/?" + mode);
+        await page.addStyleTag({ content: css });
+        await page.addScriptTag({ content: script });
+        await pull.click();
+        if (mode === "slow") {
+          await expect.poll(() => live.textContent()).toBe(de ? "Prüfe 2 Postfächer…" : "Checking 2 mailboxes…");
+        }
+        await expect.poll(() => pull.innerText(), { timeout: 7000 }).toBe(answer);
+        expect(await live.textContent()).toBe(answer);
+        expect(await page.getByRole("dialog").count()).toBe(0);
+      };
+      await check("ready", de ? "Gerade nicht, die Prüfung läuft automatisch weiter" : "Not now, checking resumes by itself");
+      await check("slow", de ? "Warte auf Home" : "Waiting for Home");
+      await check("failed", de ? "Prüfung für Work fehlgeschlagen" : "Couldn’t check Work");
+      expect(requests).toBe(3);
+      await check("offline", de ? "Prüfung für Work fehlgeschlagen" : "Couldn’t check Work");
+      await page.getByRole("button", { name: de ? "Synchronisierung" : "Sync activity" }).click();
+      const card = page.getByRole("dialog");
+      await card.waitFor();
+      const boxes = card.getByRole("menuitem", { name: de ? "Postfächer" : "Mailboxes" });
+      expect(await boxes.count()).toBe(1);
+      await boxes.click();
+      expect(await page.title()).toBe("mailboxes/work");
+      expect(requests).toBe(4);
+    } finally {
+      await page.close();
+    }
+  },
+  25000,
+);

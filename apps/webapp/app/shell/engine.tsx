@@ -34,6 +34,8 @@ import { readOwner, readOwnerMarker } from "@ohmail/app-logic/storage/owner-cook
 import { accountCleanupOwed, finishRetiredComposeCleanup, isolateAccountScope, otherAccountCleanup, readIsolatedScope } from "../pending-sign-out-storage";
 import { listenBrowserSession, readSessionFamily } from "../signed-out-signal";
 import { lastRefreshReport, waitForWakeSession } from "../session-refresh";
+import { changeWait } from "@ohmail/app-logic/session/change-wait";
+import { sessionFetch } from "@ohmail/app-logic/session/session-truth";
 import { serverHello, type ServerHello } from "../hello";
 import { setDemoStorage } from "@ohmail/app-logic/storage/storage-owner";
 import { markStartup } from "@ohmail/app-logic/session/ui-vitals";
@@ -658,7 +660,14 @@ export function EngineProvider({
     const wake = cloudWakeStream();
     const handshake = new AbortController();
     const stream = wake === null ? null : (firstHello?.() ?? serverHello({ signal: handshake.signal }))
-      .then((hello) => hello?.features?.sse === false ? null : wake);
+      .then((hello) => {
+        const features = hello?.features;
+        if (features?.sse !== false) return wake;
+        const base = process.env.NEXT_PUBLIC_API_BASE;
+        if (!base || !("syncWait" in features) || features.syncWait !== true) return null;
+        const owner = mirrorOwnerOf(engine);
+        return () => changeWait((path, init) => sessionFetch(base + path, init, owner));
+      });
     let openWake = wake;
     const stop = startSyncScheduler(engine, {
       onStatus: (next) => {

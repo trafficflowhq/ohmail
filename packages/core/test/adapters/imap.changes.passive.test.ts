@@ -613,3 +613,24 @@ describe("a folder whose name holds `/` on a server that nests by `.`", () => {
     expect(adapter.toServerPath("v1.2 Notes")).toBe("v1.2 Notes");
   });
 });
+
+it("uses fresh combined status for quiet helper folders and checks a changed one", async () => {
+  const folders = emptyWatched();
+  const client = makeFakeClient(folders, { listStatus: true });
+  const adapter = makeAdapter(client);
+  await adapter.connect();
+  const cursor = cursorFor(folders);
+  await adapter.changesSince(cursor);
+  client.selected.length = 0;
+  await adapter.changesSince(cursor);
+  expect(client.selected).toEqual(["INBOX"]);
+  const changed = WATCHED_FOLDERS[1]!;
+  folders[changed]!.serverModseq++;
+  client.selected.length = 0;
+  await adapter.changesSince(cursor);
+  expect(client.selected).toContain(changed);
+  client.capabilities.delete("LIST-STATUS");
+  client.selected.length = 0;
+  await adapter.changesSince(cursor);
+  expect(client.selected).toContain(WATCHED_FOLDERS[2]);
+});

@@ -1,3 +1,4 @@
+import { readVisit } from "./visit-reads.js";
 import type { Tx } from "@trafficflow/db";
 import { META_FOLDER } from "@trafficflow/core/adapters/organizer-lease";
 import { ImapAdapter, WriteDeclinedError, isImapBoundExceeded } from "@trafficflow/core/adapters/imap";
@@ -14,7 +15,7 @@ import { asDatabaseFault } from "../db-fault.js";
 import { ClassifierFaultError } from "../ai-circuit.js";
 import { sensitiveBackfillPass } from "../sensitive-backfill.js";
 import {
-  isProviderRefusal, markOrganizedThrough, stampMailboxSyncNow, stampInitialImportComplete, stampImportProgress,
+  isProviderRefusal, markOrganizedThrough, stampInboxChecked, stampMailboxSyncNow, stampInitialImportComplete, stampImportProgress,
 } from "../mailboxes.js";
 import { syncProfileMirror } from "@ohmail/organizer/profile";
 import type { ProfileIo } from "@trafficflow/core/adapters/organizer-profile";
@@ -46,6 +47,12 @@ export function cycleSection(scope: WorkerScope): void {
       // with never-completed runtimes oldest-first, a never-synced runtime adopted MID-PASS is admitted
       // to the FRONT (`servedIds` bounds one turn per id), and between them sit mailboxes with an
       // unserved wake, oldest wake first (the sub-second channel that produced a 15.5-minute gap).
+      // Split a warm wake into two exclusive turns in THIS pass. Remember the
+      // scheduled history sweep across the split. Even a fresh wake cannot
+      // turn the second half into another INBOX check and starve filing.
+      const fullVisits = new Map<MailboxRuntime, boolean>();
+      const checkInbox = (rt: MailboxRuntime): boolean =>
+        rt.wokenAt !== null && rt.lastSuccessAt !== null && rt.adapter instanceof ImapAdapter && !fullVisits.has(rt);
       const woken = (rt: MailboxRuntime): boolean => rt.lastSuccessAt !== null && rt.wokenAt !== null;
       const settled = (rt: MailboxRuntime): boolean => rt.lastSuccessAt !== null && !woken(rt);
       /**
@@ -105,7 +112,7 @@ export function cycleSection(scope: WorkerScope): void {
           }
           // Long turns and imports that are still waiting for their retry keep the wake
           // for the next eligible visit.
-          if (rt.longTurns || (rt.nextImportAt !== null && rt.nextImportAt > Date.now())) continue;
+          if (!checkInbox(rt) && (rt.longTurns || (rt.nextImportAt !== null && rt.nextImportAt > Date.now()))) continue;
           if (!servedIds.has(rt.mailboxId)) continue;
           if (scope.laneBusy.has(rt.mailboxId)) continue;
           if (pending.includes(rt)) continue;
@@ -250,7 +257,7 @@ export function cycleSection(scope: WorkerScope): void {
       function reorderPending(): void {
         const now = Date.now();
         const rank = (rt: MailboxRuntime): number =>
-          rt.lastSuccessAt === null ? 0
+          checkInbox(rt) ? -2 : fullVisits.has(rt) ? -1 : rt.lastSuccessAt === null ? 0
             : rt.nextImportAt !== null && rt.nextImportAt > now ? 4
               : rt.wokenAt !== null ? 1 : rt.longTurns ? 2 : rt.nextImportAt === null ? 3 : 4;
         // `Array.prototype.sort` is stable per spec, so equal-rank entries keep their order.
@@ -259,7 +266,7 @@ export function cycleSection(scope: WorkerScope): void {
           const rb = rank(b);
           if (ra !== rb) return ra - rb;
           if (ra === 4) return dueAt(a) - dueAt(b);
-          if (ra === 1) return (a.wokenAt ?? 0) - (b.wokenAt ?? 0);
+          if (ra === 1 || ra === -2) return (a.wokenAt ?? 0) - (b.wokenAt ?? 0);
           return 0;
         });
       }
@@ -346,22 +353,23 @@ export function cycleSection(scope: WorkerScope): void {
         return true;
       }
       function admissible(rt: MailboxRuntime): boolean {
-        return hasLane(rt) && (rt.nextImportAt === null || rt.nextImportAt <= Date.now());
+        // Resume the ordinary wake even beside a long lane, with the same
+        // heavy-work limit as every other full visit.
+        if (fullVisits.has(rt)) return !isHeavy(rt) || heavyInFlight < scope.heavyLanes;
+        return checkInbox(rt) || (hasLane(rt) && (rt.nextImportAt === null || rt.nextImportAt <= Date.now()));
       }
 
       /**
        * One mailbox's turn. NEVER throws and never rejects — every arm is handled inside. `woken` says
        * this visit was admitted on a wake (IDLE fired, or the sync-kick scan named it), captured at
-       * admission because admission also SPENDS `rt.wokenAt`. It buys one thing: an EAGER `last_sync_at`
-       * stamp on success, for a client-facing reason — the pull affordance's spinner settles on "every
-       * mailbox's `lastSyncAt` moved past my request" (`PullNewMail.tsx`), and the batched stamp at
-       * pass end can be MINUTES behind the visit that served the wake, an honest scan reported
-       * dishonestly late. One UPDATE per woken visit, i.e. per doorbell ring or real arrival, never per rotation.
+       * admission because admission spends the wake. Record a completed INBOX check separately.
+       * A full walk also records its start while the pass is running, since the pass-end stamp can
+       * be minutes away. Either scan can cover a pull that preceded it.
        */
       async function visitMailbox(
-        rt: MailboxRuntime, woken: boolean, startHistorySweep: boolean,
+        rt: MailboxRuntime, woken: boolean, inboxOnly: boolean, arrival: boolean, startHistorySweep: boolean,
         exchangeHistoryTargetMs?: number, exchangeHistorySliceMs?: number,
-      ): Promise<boolean | void> {
+      ): Promise<boolean | "arrived" | void> {
         // A visit that does not reach the evaluation below leaves the gap pass withheld.
         scope.gapClearances.delete(rt.mailboxId);
         try {
@@ -423,8 +431,8 @@ export function cycleSection(scope: WorkerScope): void {
           // Read once: a stamp spent without a flip (already organizing) owes nothing.
           rt.agreeStamp = null;
           // The sweep this promotion started, or the slices an earlier visit left; a demotion ends it.
-          if (organize) await scope.agreeSweepVisit(rt);
-          else rt.agreeSweep = null;
+          if (!organize) rt.agreeSweep = null;
+          else if (!inboxOnly) await scope.agreeSweepVisit(rt);
           if (!organize && previousRole === "organizer") {
             // The profile module's memory of ORGANIZING this mailbox goes with the role. See
             // `forgetOrganizerLife` for what it holds and why keeping it across a handover makes
@@ -458,7 +466,7 @@ export function cycleSection(scope: WorkerScope): void {
           let holderVerified = false;
           if (foldersLimited) {
             await scope.setOrganizerFolderBlock(rt, true);
-          } else if (!organize) {
+          } else if (!organize && !inboxOnly) {
             if (!hadFolderBlock && !rt.adapter.organizerFoldersNeedCheck?.()) scope.noteBlock(scope.leaseBlocked, rt.mailboxId, null);
             holderVerified = await scope.refreshReaderHolder(
               { mailboxId: rt.mailboxId, accountId: rt.accountId }, rt.adapter, rt.holderSeen,
@@ -485,7 +493,7 @@ export function cycleSection(scope: WorkerScope): void {
                 now: new Date(), log: (event, detail) => { scope.log.info(event, detail); },
               }));
             }
-          } else if (!hadFolderBlock) {
+          } else if (organize && !hadFolderBlock) {
             scope.leaseBlocked.delete(rt.mailboxId);
           }
           // The classifier is resolved HERE, once per cycle, from the circuit — not stored on
@@ -496,6 +504,7 @@ export function cycleSection(scope: WorkerScope): void {
 
           /* THE MAIL CYCLE'S FAILURE IS HELD, NOT PROPAGATED — for exactly as long as it takes the
            * request channel below to run. See that block for why. */
+          let visit: Awaited<ReturnType<typeof readVisit>>;
           let cycleError: unknown = null;
           let syncOutcome: SyncCycleOutcome | null = null;
           const census = newCycleCensus();
@@ -503,10 +512,17 @@ export function cycleSection(scope: WorkerScope): void {
             /* The routing hold, evaluated once per cycle (see `importHold` below); its outcome is
                also the gap pass's clearance, handed to the tail as data. */
             const importHold = rt.role === "organizer" ? await rt.profile.importHoldNow() : undefined;
-            if (rt.role === "organizer") scope.gapClearances.set(rt.mailboxId, rt.profile.gapClearance());
+            if (!inboxOnly && rt.role === "organizer") scope.gapClearances.set(rt.mailboxId, rt.profile.gapClearance());
+            if (rt.adapter instanceof ImapAdapter) {
+              visit = await asDatabaseFault("cycle.readVisit", () =>
+                readVisit(scope.forAccount(rt.accountId).db, rt.accountId, rt.mailboxId));
+            }
             syncOutcome = await runSyncCycle({
             ...rt.deps, ...scope.aiFor(rt.mailboxId, rt.accountId), ...(await scope.screeningFor(rt.accountId)),
             census,
+            visit,
+            inboxOnly,
+            fileArrivals: arrival,
             batchMessages: rt.turnMessages,
             exchangeHistoryTargetMs,
             exchangeHistorySliceMs,
@@ -619,6 +635,28 @@ export function cycleSection(scope: WorkerScope): void {
             // exactly the path that exists to stop doing work. It costs the shard a round trip per
             // mailbox to learn what the first mailbox already knew.
             && !isSharedDatabaseFault(cycleError);
+          // A failed visit must still reach the request drain before rethrowing.
+          // On success the queued full walk owns filing and the ordinary drain.
+          if (inboxOnly && cycleError === null) {
+            // Never certify a truncated read or treat it as import completion.
+            if (cycleMayStillWrite && syncOutcome && !syncOutcome.hasBacklog) {
+              try {
+                await asDatabaseFault("cycle.stampInboxChecked", () =>
+                  stampInboxChecked(scope.forAccount(rt.accountId).db, rt.mailboxId, Date.now() - visitStartedMs));
+              } catch (err) {
+                scope.noteIfSharedDatabaseFault(err, rt);
+                scope.log.error("mailbox_inbox_stamp_failed", {
+                  mailboxId: rt.mailboxId, accountId: rt.accountId, err,
+                  reason: "the INBOX check completed but its time could not be saved; the full walk can still settle the pull",
+                });
+              }
+            }
+            await rt.adapter.rearmWatch?.();
+            if (arrival && cycleMayStillWrite && syncOutcome && !syncOutcome.hasBacklog && !syncOutcome.owesFiling) {
+              return "arrived";
+            }
+            return;
+          }
           /* THIS CYCLE TOOK MAIL IN AND EMPTIED THE INBOUND BACKLOG: nothing the server stamped before
              its claim waits unorganized, so a hand-back's window may start there (mail 0169). */
           if (organize && cycleMayStillWrite && cycleError === null && syncOutcome !== null
@@ -675,7 +713,7 @@ export function cycleSection(scope: WorkerScope): void {
               // stranded the moment it becomes the organizer: nothing appends them any more, and
               // no ack will ever arrive because the organizer they are waiting for is this
               // process. Settled here, where the flip has demonstrably happened.
-              await settleOwnOutstandingRequests(
+              if (visit?.requests !== false) await settleOwnOutstandingRequests(
                 scope.forAccount(rt.accountId).db, { mailboxId: rt.mailboxId, accountId: rt.accountId }, new Date(),
                 (event, detail) => scope.log.info(event, { mailboxId: rt.mailboxId, accountId: rt.accountId, ...detail }),
               );
@@ -783,7 +821,7 @@ export function cycleSection(scope: WorkerScope): void {
              expunge in `ohmail/_meta`, and it is reached on exactly the shape the role check
              cannot see: a refusal swallowed inside the cycle leaves `cycleError` null, so this
              line runs with `rt.role` still holding the answer the gate gave before the drain. */
-          if (rt.role === "organizer" && !permitStoodDown) await rt.profile.onOrganize();
+          if (rt.role === "organizer" && !permitStoodDown) await rt.profile.onOrganize(undefined, visit?.noImportAsk);
           // The first stamp does not wait for the rest of the rotation. The batched write below stamps
           // everything that synced this pass and is still the steady-state writer, but this loop is
           // SERIAL, so a mailbox's very first `last_sync_at` waited on every other's bounded batch — and
@@ -826,7 +864,7 @@ export function cycleSection(scope: WorkerScope): void {
           // exemptions and walk a healthy mailbox toward `error`.
           if (!hasBacklog && !importIncomplete) {
             try {
-              await asDatabaseFault("cycle.stampInitialImportComplete",
+              if (!visit?.imported) await asDatabaseFault("cycle.stampInitialImportComplete",
                 () => stampInitialImportComplete(scope.forAccount(rt.accountId).db, rt.mailboxId, new Date()));
               rt.initialImportPending = false;
               if (rt.adapter instanceof ImapAdapter) rt.adapter.setFirstImportPending(false);
@@ -851,7 +889,7 @@ export function cycleSection(scope: WorkerScope): void {
           // `runSyncCycle` (it shares the connection). A FAILURE MUST NOT FAIL THE CYCLE — the marker is
           // written only on a completed walk, and the catch swallows everything so a repair fault
           // never walks a mailbox toward `error` because a two-week-old newsletter could not be re-read.
-          try {
+          if (!visit?.repaired) try {
             const repaired = await sensitiveBackfillPass({
               db: scope.forAccount(rt.accountId).db as unknown as Tx, adapter: rt.adapter,
               accountId: rt.accountId, mailboxId: rt.mailboxId, log: scope.log,
@@ -1105,7 +1143,7 @@ export function cycleSection(scope: WorkerScope): void {
           const at = pending.findIndex(admissible);
           if (at < 0) break;
           const rt = pending.splice(at, 1)[0]!;
-          // A second visit needs a new admission from admitWoken or admitDue.
+          // A second visit needs a wake, a due turn or the full half of a split wake.
           const firstVisit = !servedIds.has(rt.mailboxId);
           if (!firstVisit && !revisitAllowed.delete(rt.mailboxId)) continue;
           servedIds.add(rt.mailboxId);
@@ -1121,21 +1159,23 @@ export function cycleSection(scope: WorkerScope): void {
           if (scope.runtimes.get(rt.mailboxId) !== rt || owedAfterThePass(rt)) continue;
           backlogged.delete(rt.mailboxId);
           // THE WAKE IS SPENT ON ADMISSION, not on completion — see `MailboxRuntime.wokenAt`. A
-          // signal that arrives during this very visit is about mail that landed after
-          // `changesSince` answered, and must survive into the next pass. Whether this WAS a
-          // woken admission is captured first — the visit stamps `last_sync_at` eagerly for
-          // exactly the woken ones (see `visitMailbox`).
-          const wokenVisit = rt.wokenAt !== null;
+          // signal during a visit survives until the next admission. A full
+          // visit queued by an INBOX check can serve a second wake as well.
+          const inboxOnly = checkInbox(rt);
+          const resumeSweep = fullVisits.get(rt);
+          const wokenVisit = fullVisits.delete(rt) || rt.wokenAt !== null;
           // How long the doorbell waited for its turn — read before the wake is spent.
           if (rt.wokenAt !== null) {
             scope.log.info("wake_admitted", {
               mailboxId: rt.mailboxId, accountId: rt.accountId, wakeLatencyMs: Date.now() - rt.wokenAt,
             });
           }
+          const providerOnly = scope.arrivals.delete(rt) && inboxOnly && !rt.initialImportPending
+            && !rt.owesBacklog && rt.nextImportAt === null && !visits.has(rt.mailboxId);
           rt.wokenAt = null;
           const pacedImport = rt.nextImportAt !== null;
-          rt.nextImportAt = null;
-          const heavy = isHeavy(rt);
+          if (!inboxOnly) rt.nextImportAt = null;
+          const heavy = !inboxOnly && isHeavy(rt);
           const exchangeLimit = exchangeHistoryLimit(rt);
           const exchangeTarget = heavy && exchangeLimit !== undefined ? turnTargetMs(rt, exchangeLimit) : undefined;
           // Faster pacing can fill a slice with more messages. Keep the previous opportunity to
@@ -1150,8 +1190,9 @@ export function cycleSection(scope: WorkerScope): void {
           if (dueTurn) {
             dueLanes.add(rt.mailboxId);
             if (pacedImport) importLanes.add(rt.mailboxId);
-            dueRevisits++;
+            if (resumeSweep === undefined) dueRevisits++;
           }
+          const startHistory = resumeSweep ?? (!pacedImport && (dueTurn || (firstVisit && poll)));
           if (heavy) heavyInFlight++;
           // The bookkeeping is in a `finally` INSIDE the async body, so it has already run by the
           // time this promise settles — which is what lets the `Promise.race` below trust the
@@ -1160,11 +1201,16 @@ export function cycleSection(scope: WorkerScope): void {
             const visitStarted = Date.now();
             scope.visitStarts.set(rt.mailboxId, visitStarted);
             const successBefore = rt.lastSuccessAt;
+            let followUp = inboxOnly;
             try {
               const keepImporting = await visitMailbox(
-                rt, wokenVisit, !pacedImport && (dueTurn || (firstVisit && poll)), exchangeTarget, exchangeSlice,
+                rt, wokenVisit, inboxOnly, providerOnly && !startHistory, startHistory, exchangeTarget, exchangeSlice,
               );
-              if (keepImporting) {
+              if (keepImporting === "arrived") {
+                // Leave the rotation clock and full-walk stamp alone. An app
+                // wake that raced the check must still get its normal turn.
+                followUp = rt.wokenAt !== null && !scope.arrivals.has(rt);
+              } else if (keepImporting) {
                 const now = Date.now();
                 const pause = rt.initialImportPending && exchangeLimit === undefined
                   ? Math.max(FIRST_IMPORT_PAUSE_MS, Math.min(FIRST_IMPORT_MAX_PAUSE_MS, now - visitStarted)) : 0;
@@ -1189,13 +1235,22 @@ export function cycleSection(scope: WorkerScope): void {
                 // One length for every mailbox: half the shorter target beside a sibling is a burst's turn.
                 rt.longTurns = rt.owesBacklog && visitMs * 2 >= scope.heavyTurnMs;
               }
-              rt.lastVisitEndedAt = Date.now();
+              if (!inboxOnly) rt.lastVisitEndedAt = Date.now();
               inFlight.delete(rt.mailboxId);
               scope.laneBusy.delete(rt.mailboxId);
               overCapLanes.delete(rt.mailboxId);
               dueLanes.delete(rt.mailboxId);
               importLanes.delete(rt.mailboxId);
               if (heavy) heavyInFlight--;
+              if (followUp && !scope.stopped && !stopPass && !owedAfterThePass(rt)) {
+                // Refill from this pass after releasing the mailbox. Carry the
+                // original limits across both halves without spending a revisit.
+                fullVisits.set(rt, startHistory);
+                if (overCap) overCapAdmitted.add(rt.mailboxId);
+                if (dueTurn) dueAdmitted.add(rt.mailboxId);
+                revisitAllowed.add(rt.mailboxId);
+                pending.unshift(rt);
+              }
             }
           })();
           inFlight.set(rt.mailboxId, lane);

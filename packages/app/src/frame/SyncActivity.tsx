@@ -1,4 +1,4 @@
-import { useContext, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type KeyboardEvent, useContext, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { PULL_KEY, usePull, type PullBinding } from "@ohmail/app-logic/session/pull-new-mail";
 import { Button, Menu, MenuItem, MenuRule, cssRect, type Point } from "@ohmail/ui/base";
@@ -34,7 +34,8 @@ export function SyncActivity({
   syncing?: boolean;
   header?: boolean;
 }) {
-  const { host, plan } = useFrame();
+  const { host, plan, commands } = useFrame();
+  const rail = useText("rail");
   const sheet = header && (plan.device === "phone" || plan.pointer === "coarse");
   const { state, mailboxes, importOver, rosterFailed } = useMailState();
   const t = useText("sync");
@@ -51,13 +52,25 @@ export function SyncActivity({
   const total = !canLoad || rosterFailed ? null : loadingTotal(state, rows, loadingRows);
   const loading = !!total || loadingRows;
   const percent = total ? progress(total.count, total.total) : null;
-  const label = railLabel(pull, t, loading, canLoad && !issue && !rosterFailed);
+  const result = pull.result;
+  const target = result?.mailboxId ?? result?.waitingFor;
+  const box = target ? rows.find((row) => row.id === target) : undefined;
+  const name = box?.displayName?.trim() || box?.address;
+  // An unreachable mailbox may still be connected and have no issue row.
+  // Keep the rail button available for another pull in either case.
+  const failedBox =
+    result?.mailboxId && !active.some(({ m, issue }) => issue && m.id === result.mailboxId)
+      ? result.mailboxId
+      : undefined;
+  const feedback = manualFeedback(pull, t, canLoad && !issue && !rosterFailed, name);
+  const label = feedback ?? t(loading ? "loadingMail" : "pull");
   // Only a settled desktop copy can be catching up while first-import progress is withheld.
   const catchingUp =
     state.key === "stale" &&
     syncing === true &&
     !rows.some((row) => row.status !== "disabled" && row.initialImportCompletedAt === null);
-  const moving = catchingUp || (canLoad && (pull.pulling || syncing || loading));
+  const moving =
+    !result && !pull.arrived && (catchingUp || (canLoad && (pull.pulling || syncing || loading)));
   const close = () => setAt(null);
   const toggle = () => {
     if (!trigger.current || open) {
@@ -80,11 +93,11 @@ export function SyncActivity({
         label={label}
         title={t("activity")}
         loading={loading}
-        action={{ label: t("pull"), shortcut: PULL_KEY, run }}
+        action={{ label: t("pull"), shortcut: PULL_KEY, run, feedback }}
         busy={pull.pulling}
         syncing={moving}
         issue={issue ? t("syncIssue") : undefined}
-        percent={percent}
+        percent={feedback ? null : percent}
         open={open}
         toggle={toggle}
       />
@@ -98,28 +111,26 @@ export function SyncActivity({
         returnFocus={trigger}
         onClose={close}
         label={t("activity")}
-        onKey={(event) => {
-          if (
-            event.key !== PULL_KEY ||
-            event.ctrlKey ||
-            event.metaKey ||
-            event.altKey ||
-            event.nativeEvent.isComposing
-          )
-            return false;
-          event.preventDefault();
-          if (!event.repeat) run();
-          return true;
-        }}
+        onKey={(event) => pullShortcut(event, run)}
       >
         {total || active.length || index != null ? (
           <>
             <SyncDetails active={active} total={total} index={index} percent={percent} close={close} />
             <MenuRule />
           </>
-        ) : header ? null : (
+        ) : header || failedBox ? null : (
           <div className="sync-details">{moving ? t("pulling") : t("noActivity")}</div>
         )}
+        {failedBox ? (
+          <MenuItem
+            onPress={() => {
+              close();
+              commands.go({ place: "settings", sub: "mailboxes", words: { mailbox: failedBox } });
+            }}
+          >
+            {rail("mailboxes")}
+          </MenuItem>
+        ) : null}
         <MenuItem
           icon="pull"
           shortcut={PULL_KEY}
@@ -134,14 +145,29 @@ export function SyncActivity({
   );
 }
 
-function railLabel(pull: PullBinding, t: Text, loading: boolean, canConfirm: boolean) {
-  if (pull.pulling) return t("pulling");
-  if (loading) return t("loadingMail");
-  if (pull.result?.key === "pullPaused" || pull.result?.mailboxId) return t("pullFailed");
+function pullShortcut(event: KeyboardEvent<HTMLDivElement>, run: () => void) {
+  if (
+    event.key !== PULL_KEY ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey ||
+    event.nativeEvent.isComposing
+  )
+    return false;
+  event.preventDefault();
+  if (!event.repeat) run();
+  return true;
+}
+
+function manualFeedback(pull: PullBinding, t: Text, canConfirm: boolean, name?: string | null) {
+  if (pull.pulling) return pull.checking ? t("pullChecking", { count: pull.checking }) : t("pulling");
+  if (pull.arrived) return t("pullArrived", { count: pull.arrived });
+  if (name) return t(pull.result?.mailboxId ? "pullFailedFor" : "pullWaitingFor", { name });
+  if (pull.result?.key === "pullFailed" || pull.result?.mailboxId) return t("pullFailed");
+  if (pull.result?.key === "pullPaused") return t("pullPaused");
   if (pull.result?.key === "pullPending") return t("pullPending");
-  if (canConfirm && pull.arrived) return t("pullArrived", { count: pull.arrived });
   if (canConfirm && pull.result?.key === "pullCurrent") return t("pullCurrent");
-  return t("pull");
+  return undefined;
 }
 
 function SyncDetails({

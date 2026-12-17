@@ -962,6 +962,8 @@ export const MAIL_SCHEMA_MARKERS: ReadonlyArray<SchemaMarker> = [
   ["account_settings", "ui_preferences"],
   // mail 0254_message_thread_citations
   ["message_thread_citations", "priority"],
+  // mail 0255_inbox_checked_at
+  ["mailboxes", "inbox_checked_at"],
 ] as const;
 
 /**
@@ -1408,7 +1410,7 @@ export const MAIL_EXPECTED_MARKERS =
 // mail 0165_account_storage_recount (one recount of the accounts with an erased mailbox) adds no
 // object: no marker.
 // mail 0220_caldav_host_retry resets poll times without changing the schema.
-export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0254_message_thread_citations";
+export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0255_inbox_checked_at";
 
 /** The whole mail tier, in one frozen record: what a mail-tier Postgres host is probed against. */
 export interface MailTier {

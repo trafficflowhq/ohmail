@@ -512,7 +512,7 @@ export interface CloudMirrorConfig {
   /** How long to wait between full pulls when caught up; absent, {@link IDLE_POLL_LADDER_MS} or the wake's 20 s. */
   pollIntervalMs?: number;
   /** Is the wake stream live right now? While it is, the poll is {@link DEFAULT_CLOUD_POLL_MS}. */
-  wakeLive?: () => boolean;
+  wakeLive?: () => boolean | "waiting";
   /** Test-only: production waits {@link WALLED_POLL_MS} after a refused account's pull. */
   walledPollMs?: number;
   /** Test-only: production takes {@link IDLE_POLL_LADDER_MS}. */
@@ -1349,6 +1349,7 @@ function mailboxRow(world: LocalWorld, m: MailboxDTO, now: Date) {
     errorCode: m.errorCode ?? null,
     errorDetail: m.errorDetail ?? null,
     failedAt: asDate(m.failedAt),
+    inboxCheckedAt: asDate(m.inboxCheckedAt),
     retryCount: m.retryCount ?? 0,
     syncBlockedReason: m.syncBlockedReason ?? null,
     syncBlockedSince: asDate(m.syncBlockedSince),
@@ -5084,11 +5085,15 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
 
   /* With a live wake stream the flip arrives as a frame of its own; without one, the booked times
      arm the poll (see {@link bookedTimes}). */
-  const steadyPollMs = (): number => cfg.pollIntervalMs ?? (cfg.wakeLive?.()
-    ? DEFAULT_CLOUD_POLL_MS
-    : resurfaceWatch.delay(
-      idleLadder[Math.min(quietPulls, idleLadder.length - 1)]!, bookedTimes, now().getTime(), idleLadder[0]!,
-    ));
+  const steadyPollMs = (): number => {
+    if (cfg.pollIntervalMs !== undefined) return cfg.pollIntervalMs;
+    const live = cfg.wakeLive?.();
+    if (live === true) return DEFAULT_CLOUD_POLL_MS;
+    return resurfaceWatch.delay(
+      live === "waiting" ? 120_000 : idleLadder[Math.min(quietPulls, idleLadder.length - 1)]!,
+      bookedTimes, now().getTime(), idleLadder[0]!,
+    );
+  };
   /**
    * Schedule the next pull. A SUCCESS resets the backoff and polls at the steady cadence; a FAILURE
    * retries on an exponential backoff bounded by {@link RECONNECT_MAX_MS}, so a dropped network or a
