@@ -924,7 +924,7 @@ export interface WorkerRepo extends RepoPort, RoutingPort {
    * same stuck row and starve fresh mail. The row is not retired — it stays `pending` and
    * `MailboxDTO.pendingMoves` still counts it. See {@link deferFolderReconcile}.
    */
-  listPendingFolderStates(mailboxId: string, limit?: number): Promise<PendingFolderState[]>;
+  listPendingFolderStates(mailboxId: string, limit?: number, only?: readonly string[]): Promise<PendingFolderState[]>;
   /**
    * The one-time release of own-address mail WE filed at the gate — `@trafficflow/db#releaseOwnMailAtGate`.
    * Desired-state only, inside the caller's transaction; returns how many rows it released.
@@ -4547,7 +4547,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     return this.d.name === "sqlite" ? sql`+${messages.mailboxId} = ${mailboxId}` : eq(messages.mailboxId, mailboxId);
   }
 
-  async listPendingFolderStates(mailboxId: string, limit?: number): Promise<PendingFolderState[]> {
+  async listPendingFolderStates(mailboxId: string, limit?: number, only?: readonly string[]): Promise<PendingFolderState[]> {
     const base = this.db.select({
       messageId: folderState.messageId, desiredFolder: folderState.desiredFolder, observedFolder: folderState.observedFolder,
       lastSetBy: folderState.lastSetBy, nativeLocator: messages.nativeLocator,
@@ -4563,6 +4563,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
         // generic plan reads that index at this account and never another account's queue.
         folderQueueOf(mailboxId), this.pendingQueueMailbox(mailboxId), sql`${folderState.reconcileStatus} = 'pending'`,
         dueNow(folderState.nextAttemptAt),
+        only === undefined ? undefined : inArray(folderState.messageId, [...only]),
       ))
       // ORDERED WHETHER OR NOT IT IS LIMITED — see the port's doc. A LIMIT over physical row
       // order is a queue that can starve, and the ordering costs nothing on the unbounded call.

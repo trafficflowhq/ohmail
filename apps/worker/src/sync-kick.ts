@@ -23,7 +23,7 @@ export interface SyncKickDeps {
   /** The db/tx handle. */
   db: Tx;
   /** The worker's account-free roster handle for finding newly stamped mailboxes. */
-  rosterDb?: Pick<Tx, "select">;
+  rosterDb?: Pick<Tx, "select" | "execute">;
   /** The mailbox ids this process currently serves (the worker's live runtime keys). */
   served: () => Iterable<string>;
   /**
@@ -76,6 +76,21 @@ export interface SyncKickResult {
 export async function syncKickPass(deps: SyncKickDeps): Promise<SyncKickResult> {
   const log = deps.log ?? silentLogger;
   const served = [...new Set(deps.served())];
+  // The empty floor is a roster question. Read just a boolean under the
+  // roster binding. A fresh signal goes straight to the two scoped scans.
+  if (!deps.freshSignal && deps.rosterDb && deps.requestRoster && deps.askedFor) {
+    const [row] = await deps.rosterDb.execute(sql`select exists (
+      select 1 from ${mailboxes} where ${mailboxes.syncRequestedAt} is not null
+    ) as stamped`);
+    if (row?.stamped === false) {
+      deps.askedFor.clear();
+      if (deps.unservedCursor) {
+        delete deps.unservedCursor.after;
+        deps.unservedCursor.seen?.clear();
+      }
+      return { kicked: [], cleared: 0, rosterFor: [] };
+    }
+  }
   const rosterFor = deps.requestRoster && deps.askedFor
     ? await askRosterForUnserved(deps, served, deps.askedFor, deps.requestRoster)
     : [];
@@ -98,6 +113,7 @@ export async function syncKickPass(deps: SyncKickDeps): Promise<SyncKickResult> 
 
   const kicked: string[] = [];
   let cleared = 0;
+  const accepted = [];
   for (const row of rows) {
     if (!row.requestedAtText) continue; // isNotNull already guarantees this; narrows the type.
     // Kick first: the mailbox owed a reconcile the moment we read the stamp, and a kick is only a
@@ -106,10 +122,14 @@ export async function syncKickPass(deps: SyncKickDeps): Promise<SyncKickResult> 
       if (row.pressed !== null || row.released !== null) deps.leasePressed?.(row.id);
       await deps.kick(row.id);
       kicked.push(row.id);
+      accepted.push(row);
     } catch (err) {
       log.warn("sync_kick_trigger_failed", { mailboxId: row.id, err });
       continue; // do NOT clear a stamp we failed to act on.
     }
+  }
+  // Let every mailbox compete for a turn before waiting on any row lock.
+  for (const row of accepted) {
     // Compare-and-clear on the observed instant, at the SERVER's precision. A stamp that changed
     // since the read (a second send) does not match and is preserved for the next pass.
     const done = await deps.db

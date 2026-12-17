@@ -58,7 +58,7 @@ it.each([
       const trigger = page.getByRole("button").first();
       const percent = Math.floor((36000 * 100) / 78000) + "%";
       await expect.poll(() => trigger.textContent()).toContain(percent);
-      await trigger.click();
+      await page.locator('.oh-sync-rail button[aria-haspopup="dialog"]').click();
       const card = page.getByRole("dialog");
       await card.waitFor();
       const total = card.locator(".sync-total");
@@ -97,3 +97,50 @@ it.each([
   },
   30_000,
 );
+
+it.each([
+  ["en", "Checking 2 mailboxes…", "Up to date", "Waiting for Box 2", "2 new", "Couldn’t check Box 2"],
+  ["de", "Prüfe 2 Postfächer…", "Auf dem neuesten Stand", "Warte auf Box 2", "2 neu", "Prüfung für Box 2 fehlgeschlagen"],
+] as const)("names the check and a slow mailbox on the rail (%s)", async (lang, checking, current, waiting, arrived, failed) => {
+  const page = await browser.newPage();
+  try {
+    const now = new Date().toISOString();
+    const mailboxes = ["1", "2"].map((id) => ({ id, requestedAt: now }));
+    let deliver = false;
+    await page.route("**/*", (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/sync-check") return route.fulfill({
+        contentType: "text/html",
+        body: `<html lang="${lang}"><body class="oh-root"><div id="app" style="width:240px"></div></body></html>`,
+      });
+      const creates = deliver && path === "/api/sync" ? [1, 2].map((seq) => ({
+        type: "message", op: "create", seq, id: String(seq), updatedAt: now,
+        entity: { id: String(seq), mailboxId: "1", folder: "INBOX", updatedAt: now },
+      })) : [];
+      if (creates.length) deliver = false;
+      return route.fulfill({ json: path.endsWith("/pull")
+        ? { requested: 2, mailboxes, requestedAt: now }
+        : { changes: { creates, updates: [], moves: [], deletes: [] }, cursor: "end", hasMore: false, serverTime: now },
+      });
+    });
+    await page.goto("https://app.ohmail.test/sync-check");
+    await page.addStyleTag({ content: css });
+    await page.addScriptTag({ content: script });
+    const trigger = page.getByRole("button").first();
+    await trigger.waitFor({ timeout: 5000 });
+    const press = (mode: string) => page.evaluate((action) =>
+      (window as unknown as { checkMail(value: string): void }).checkMail(action), mode);
+    await press("current");
+    await expect.poll(() => trigger.textContent(), { timeout: 1500 }).toContain(checking);
+    await expect.poll(() => trigger.textContent(), { timeout: 5000 }).toContain(current);
+    deliver = true;
+    await press("new");
+    await expect.poll(() => trigger.textContent(), { timeout: 5000 }).toContain(arrived);
+    await press("slow");
+    await expect.poll(() => trigger.textContent(), { timeout: 6000 }).toContain(waiting);
+    await press("failed");
+    await expect.poll(() => trigger.textContent(), { timeout: 5000 }).toContain(failed);
+  } finally {
+    await page.close();
+  }
+}, 20_000);

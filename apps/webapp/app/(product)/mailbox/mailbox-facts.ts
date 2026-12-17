@@ -108,6 +108,7 @@ export function toMailboxFacts(m: MailboxDTO, service?: MailboxFacts["service"])
     // a limitation that may not apply.
     authKind: m.authKind,
     lastSyncAt: m.lastSyncAt,
+    ...("inboxCheckedAt" in m ? { inboxCheckedAt: m.inboxCheckedAt } : {}),
     // WHEN the first import finished (mail 0038), or null while it has not. The ladder in
     // `mail-state.ts` reads it as a FLOOR — a null keeps the strip saying "still importing" past
     // the point this client's own mirror stops growing, so a partial mailbox cannot read as

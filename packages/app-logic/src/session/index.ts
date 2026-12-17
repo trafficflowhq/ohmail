@@ -3,6 +3,7 @@ export * from "./access-window.js";
 export * from "./account-erased.js";
 export * from "./boot-cache.js";
 export * from "./browser-online.js";
+export * from "./change-wait.js";
 export * from "./confirm-schedule.js";
 export * from "./day-clock.js";
 export * from "./document-hidden.js";

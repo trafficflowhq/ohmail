@@ -377,14 +377,13 @@ apps/webapp/test/storage-owner-scopes-every-door.test.tsx	eslint:unused-directiv
 apps/webapp/test/storage-owner-scopes-every-door.test.tsx	ohmail/package-borders:apps/paired-page	1	lift-a
 apps/webapp/test/text-size.test.ts	eslint:unused-directive	1	removals
 apps/worker/test/_self-sent-suite.ts	eslint:unused-directive	1	worker
-apps/worker/test/_self-sent-suite.ts	ohmail/declared-dependency	1	worker
-apps/worker/test/answer-later-expunge.imap.pg.test.ts	ohmail/declared-dependency	2	worker
+apps/worker/test/answer-later-expunge.imap.pg.test.ts	ohmail/declared-dependency	1	worker
 apps/worker/test/api-clock-rows-agree.test.ts	ohmail/package-borders:apps/server	2	worker
 apps/worker/test/api-clocks-lead.pg.test.ts	ohmail/package-borders:apps/server	1	worker
 apps/worker/test/blank-repair.e2e.test.ts	ohmail/declared-dependency	1	worker
-apps/worker/test/deleted-while-closed.e2e.test.ts	ohmail/declared-dependency	2	worker
-apps/worker/test/empty-folder-deleted-elsewhere.e2e.test.ts	ohmail/declared-dependency	2	worker
-apps/worker/test/folder-deleted-elsewhere.e2e.test.ts	ohmail/declared-dependency	2	worker
+apps/worker/test/deleted-while-closed.e2e.test.ts	ohmail/declared-dependency	1	worker
+apps/worker/test/empty-folder-deleted-elsewhere.e2e.test.ts	ohmail/declared-dependency	1	worker
+apps/worker/test/folder-deleted-elsewhere.e2e.test.ts	ohmail/declared-dependency	1	worker
 apps/worker/test/ingest-round-trips.test.ts	eslint:unused-directive	3	worker
 apps/worker/test/known-set-cache.pg.test.ts	eslint:unused-directive	2	worker
 apps/worker/test/legacy-news-folder.e2e.test.ts	ohmail/declared-dependency	1	worker
@@ -393,7 +392,7 @@ apps/worker/test/move-before-the-walk.imap.test.ts	ohmail/declared-dependency	1	
 apps/worker/test/move-expunge-fault.e2e.test.ts	ohmail/declared-dependency	1	worker
 apps/worker/test/overrun-batch-total.pg.test.ts	eslint:unused-directive	1	worker
 apps/worker/test/overrun-hold-and-ladder.pg.test.ts	eslint:unused-directive	1	worker
-apps/worker/test/part-cut-by-move.e2e.test.ts	ohmail/declared-dependency	2	worker
+apps/worker/test/part-cut-by-move.e2e.test.ts	ohmail/declared-dependency	1	worker
 apps/worker/test/permit-one-clock-race.imap.test.ts	ohmail/declared-dependency	1	worker
 apps/worker/test/profile-publishes-beside-the-held-record.test.ts	ohmail/package-borders:apps/mobile	2	worker
 apps/worker/test/rigs/burst-latency-rig.mjs	ohmail/declared-dependency	1	worker
@@ -401,7 +400,6 @@ apps/worker/test/rigs/known-set-worker-peak-rig.mjs	ohmail/declared-dependency	1
 apps/worker/test/roster-serialization.pg.test.ts	eslint:unused-directive	1	worker
 apps/worker/test/send.e2e.test.ts	ohmail/declared-dependency	1	worker
 apps/worker/test/sent-expunge.test.ts	eslint:unused-directive	1	worker
-apps/worker/test/sent-expunge.test.ts	ohmail/declared-dependency	1	worker
 apps/worker/test/sync-flag-race.e2e.test.ts	ohmail/declared-dependency	1	worker
 apps/worker/test/too-large-message-is-listed.e2e.test.ts	ohmail/declared-dependency	1	worker
 packages/api/test/alert-drill-ack-page.test.ts	ohmail/declared-dependency	1	services-proof

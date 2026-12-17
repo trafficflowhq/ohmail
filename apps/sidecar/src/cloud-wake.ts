@@ -1,3 +1,4 @@
+import { createChangeWaitDelay } from "@trafficflow/core/drain-policy";
 import type { Diagnostic } from "./log.js";
 
 /**
@@ -48,7 +49,7 @@ export interface CloudWake {
    */
   rearm(): void;
   /** Is a stream open right now? While it is, the mirror's poll is only the safety floor. */
-  live(): boolean;
+  live(): boolean | "waiting";
 }
 
 /**
@@ -120,6 +121,8 @@ export function startCloudWake(cfg: CloudWakeConfig): CloudWake {
   let lastWalledDial = Number.NEGATIVE_INFINITY;
   /** A stream answered 200 and has not ended. */
   let open = false;
+  let waiting = false;
+  let receipt = "start";
   /**
    * Aborts the held request on `stop()`. Without it a stop would leave the reader parked on a
    * `read()` that resolves only when the server next says something — a quit waiting on a
@@ -166,16 +169,36 @@ export function startCloudWake(cfg: CloudWakeConfig): CloudWake {
     scheduleReconnect(waitMs);
   };
 
+  const delay = createChangeWaitDelay();
   const connect = async (): Promise<void> => {
     if (stopped) return;
     let res: Response;
     try {
       aborter = new AbortController();
-      res = await cfg.auth.authedFetch(`/events?stream=${WAKE_STREAM_NAME}`, {
-        headers: { accept: "text/event-stream" },
-        signal: aborter.signal,
-      });
+      const request = aborter;
+      const deadline = setTimeout(() => request.abort(), 135_000);
+      try {
+        const started = Date.now();
+        res = await cfg.auth.authedFetch(`/events?stream=${WAKE_STREAM_NAME}`, {
+          headers: { accept: "text/event-stream, application/json", "x-ohmail-wait": receipt },
+          signal: request.signal,
+        });
+        if (res.status === 200 && res.headers.get("content-type")?.startsWith("application/json")) {
+          const seq: unknown = (await res.json())?.seq;
+          if (stopped) return;
+          if (typeof seq !== "string" || !/^(0|[1-9][0-9]{0,18})$/.test(seq)) throw new Error("Invalid change receipt");
+          waiting = true;
+          everConnected = true;
+          backoffMs = backoffBaseMs;
+          if (seq !== receipt) wake();
+          receipt = seq;
+          scheduleReconnect(delay(Date.now() - started));
+          return;
+        }
+        waiting = false;
+      } finally { clearTimeout(deadline); }
     } catch (err) {
+      waiting = false;
       if (stopped) return;                       // the abort on stop() lands here; say nothing
       if (everConnected) {
         // A drop on a channel that has worked: a blip. Reconnect on backoff, forever — the
@@ -284,7 +307,7 @@ export function startCloudWake(cfg: CloudWakeConfig): CloudWake {
   void connect();
 
   return {
-    live: () => open && !stopped,
+    live: () => !stopped && (waiting ? "waiting" : open),
     rearm() {
       if (stopped || !walled) return;
       const now = performance.now();

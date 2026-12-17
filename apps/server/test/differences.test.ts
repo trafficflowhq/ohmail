@@ -388,3 +388,18 @@ describe("two alerting faults that are open, and wait for a setting only the ope
     expect(deps.health!.alertsError).toContain("TF_ALERT_HEARTBEAT_URL");
   });
 });
+
+it("offers change waits only on an opted-in process and leaves event streams off", () => {
+  const opts = { TF_SYNC_WAIT: "1" };
+  expect(managedDeps(managedProcess(opts)).sse).toMatchObject({ enabled: false, wait: true });
+  expect(managedDeps(managed(opts)).sse?.wait).not.toBe(true);
+  expect(managedDeps(managedProcess()).sse?.wait).not.toBe(true);
+});
+
+
+it("defaults to waits only on a holding process with a session connection and honours the switch", () => {
+  const configured = { DATABASE_URL_SESSION: dbUrl("ohmail_runtime", "localhost:5432", "session") };
+  expect(managedDeps(managedProcess(configured)).sse).toMatchObject({ enabled: false, wait: true });
+  expect(managedDeps(managed(configured)).sse?.wait).not.toBe(true);
+  expect(managedDeps(managedProcess({ ...configured, TF_SYNC_WAIT: "0" })).sse?.wait).not.toBe(true);
+});

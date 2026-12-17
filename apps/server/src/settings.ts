@@ -417,8 +417,9 @@ function loadBuild(
  * `behind-flag`: off unless `TF_SSE=1`, a slower poll, a lifetime the operator may set. Whether a
  * stream is held open is the door's, on both.
  */
-function loadSse(env: NodeJS.ProcessEnv, door: SettingsDoorInput, events: Chosen["events"]): SseConfig {
+function loadSse(env: NodeJS.ProcessEnv, door: SettingsDoorInput, events: Chosen["events"], listener: boolean): SseConfig {
   if (events === "always") return { ...SELF_HOST_SSE, ...(door.sseHolds ? {} : { holds: false }) };
+  const wait = present(env, "TF_SYNC_WAIT") ? trimmed(env, "TF_SYNC_WAIT") === "1" : listener;
   const pollMs = present(env, "TF_SSE_POLL_MS") ? Number(env.TF_SSE_POLL_MS) : PROD_SSE_POLL_MS;
   if (!Number.isInteger(pollMs) || pollMs < 1_000) throw new Error("TF_SSE_POLL_MS must be an integer >= 1000");
   const lifetimeMs = present(env, "TF_SSE_LIFETIME_MS") ? Number(env.TF_SSE_LIFETIME_MS) : PROD_SSE_LIFETIME_MS;
@@ -433,6 +434,7 @@ function loadSse(env: NodeJS.ProcessEnv, door: SettingsDoorInput, events: Chosen
     ...DEFAULT_SSE, pollMs, lifetimeMs,
     enabled: trimmed(env, "TF_SSE") === "1" ? true : DEFAULT_SSE_ENABLED,
     holds: door.sseHolds,
+    ...(door.door === "process" && door.sseHolds && wait ? { wait: true } : {}),
   };
 }
 
@@ -635,7 +637,7 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput, pu
     keyRing,
     // A blank release is none: `/hello` must never state an empty one.
     build,
-    sse: loadSse(env, door, chosen.events),
+    sse: loadSse(env, door, chosen.events, database.listenUrl !== null),
     customerMail,
     storage: loadStorageConfig(env, origin.appOrigin ?? DEFAULT_APP_URL),
     ai,

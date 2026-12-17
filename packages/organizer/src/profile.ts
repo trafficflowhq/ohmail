@@ -1423,7 +1423,7 @@ export class OrganizerProfileSync {
    * rather than an accident of statement order (the capture happened to sit above every `await`, which
    * one added `await` above it would have silently undone, every test still green).
    */
-  async onOrganize(pinned?: MailboxAdapter): Promise<void> {
+  async onOrganize(pinned?: MailboxAdapter, noImportAsk = false): Promise<void> {
     const { deps } = this;
     const log = deps.log ?? ((): void => undefined);
     if (this.inFlight) return;
@@ -1434,7 +1434,9 @@ export class OrganizerProfileSync {
     /* A PRESS HANDED TO THIS ORGANIZER does not wait out the flush interval: one primary-key
        read of the mailbox row, BEFORE the debounce, every tick. An ask past its TTL is answered
        `timed_out` here; a standing one is tried on this tick. */
-    const row = await readImportAsk(deps.db, { accountId: deps.accountId, mailboxId: deps.mailboxId })
+    // The worker can rule out an ask on this visit's mailbox read. A
+    // positive hint still needs the current fingerprint before acting.
+    const row = noImportAsk ? null : await readImportAsk(deps.db, { accountId: deps.accountId, mailboxId: deps.mailboxId })
       .catch(() => null);
     const ask = askStands(row, now) ? row : null;
     const expired = ask === null && row !== null && row.fingerprint !== null && row.outcome === null

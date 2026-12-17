@@ -297,7 +297,8 @@ describe("the worker actually calls it", () => {
     // answerable, and the catch then announces the shard-wide condition without counting
     // anything against the mailbox. Measured: without this a database outage landing while every
     // lane was past `runSyncCycle` left `/health` reporting `degraded: false` throughout.
-    for (const call of [BATCHED, IMMEDIATE, IMPORT_DONE]) {
+    const inbox = "stampInboxChecked(forAccount(rt.accountId).db, rt.mailboxId, Date.now() - visitStartedMs)";
+    for (const call of [inbox, BATCHED, IMMEDIATE, IMPORT_DONE]) {
       const at = src.indexOf(call);
       expect(src.slice(at - 300, at), `${call} does not name the database as its origin`)
         .toContain("asDatabaseFault(");

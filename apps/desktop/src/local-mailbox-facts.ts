@@ -17,7 +17,10 @@ import { readMailboxFactsVia, readSearchMailboxTotalVia } from "./mailbox-facts-
  * `?counts=1`: the shell asks for it only while a mailbox's first import is unstamped, because
  * that is the only sentence whose numerator the renderer's windowed mirror cannot supply.
  */
-export const readMailboxFacts: MailboxProbe = (opts) => readMailboxFactsVia(retryingBridgeFetch, opts);
+export const readMailboxFacts: MailboxProbe = (opts) =>
+  opts?.pull
+    ? readMailboxFactsVia(() => retryingBridgeFetch("/mailboxes?pull=1"), opts)
+    : readMailboxFactsVia(retryingBridgeFetch, opts);
 
 export function readSearchMailboxTotal(): Promise<number | null> {
   return readSearchMailboxTotalVia(retryingBridgeFetch);

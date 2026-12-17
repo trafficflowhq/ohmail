@@ -2416,6 +2416,13 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
 
       // THE ACCOUNT FIRST — a read row marked `accountFirst` (`/search`) relays to the account and
       // is answered from the mirror only while the account cannot be reached (`cloud-account-first.ts`).
+      // A quiet provider check has no new letter to ring the change stream.
+      // The mirror reads the hosted mailbox list before draining the feed.
+      if (req.method === "GET" && path === "/mailboxes" && url.searchParams.get("pull") === "1") {
+        if (!await liveMirror.awaitFreshPull(1_200)) {
+          return json({ error: { code: "service_unavailable", message: "Mailbox check pending" } }, 503);
+        }
+      }
       const first = matchReadRoute(req.method, path);
       if (first?.route.accountFirst) {
         return answerAccountFirst(req, first, {

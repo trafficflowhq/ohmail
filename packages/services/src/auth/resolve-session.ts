@@ -1,7 +1,7 @@
 import { and, eq, gt, isNull } from "drizzle-orm";
-import { assertBinding, bindDb, sessions, users } from "@trafficflow/db";
+import { assertBinding, bindDb, carryBinding, rebindTx, sessions, users } from "@trafficflow/db";
 import { CALENDAR_TOKEN_PREFIX, hashToken } from "./crypto.js";
-import type { ContextDb, UnboundDb } from "../context.js";
+import type { BoundDb, ContextDb, UnboundDb } from "../context.js";
 
 /**
  * A session's privilege scope. `'full'` is a completed
@@ -45,9 +45,28 @@ export interface ResolvedSessionCore {
  * The digest keys the binder's single statement before the account is known. The foreign key
  * from `sessions.user_id` guarantees the session's user exists.
  */
-export async function resolveSession(db: UnboundDb, token: string, now: Date): Promise<ResolvedSessionCore | null> {
+export async function resolveSession(
+  db: UnboundDb, token: string, now: Date,
+  readAccount?: (db: BoundDb, session: ResolvedSessionCore) => Promise<void>,
+): Promise<ResolvedSessionCore | null> {
   const digest = hashToken(token);
-  const [row] = await bindDb(db, { account: null, key: digest })
+  const lookup = bindDb(db, { account: null, key: digest });
+  if (!readAccount) return findSession(lookup, digest, now);
+  // Only the credential lookup may name the account. Drop the lookup key
+  // before any account reads and finish the transaction before waiting.
+  return lookup.transaction(async (tx) => {
+    const handle = carryBinding(lookup, tx);
+    const core = await findSession(handle, digest, now);
+    if (core?.scope === "full") {
+      const account = await rebindTx(handle, { account: core.accountId, key: null });
+      await readAccount(account, core);
+    }
+    return core;
+  });
+}
+
+async function findSession(db: UnboundDb, digest: string, now: Date): Promise<ResolvedSessionCore | null> {
+  const [row] = await db
     .select({
       id: sessions.id,
       familyId: sessions.familyId,

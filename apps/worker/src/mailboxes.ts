@@ -1829,6 +1829,20 @@ export async function stampMailboxSyncNow(
   db: WorkerDb, mailboxIds: string[], backdateMs = 0,
 ): Promise<void> {
   if (mailboxIds.length === 0) return;
+  // A pass-end batch spans accounts. Keep the same row lock order as a Screener press.
+  await db.update(mailboxes)
+    .set({ lastSyncAt: scanStart(mailboxes.lastSyncAt, backdateMs) })
+    .where(mailboxRowsInIdOrder(dialect(db), inArray(mailboxes.id, mailboxIds)));
+}
+
+/** A partial visit settles a pull but says nothing about flag reconciliation or filing lag. */
+export async function stampInboxChecked(db: WorkerDb, mailboxId: string, backdateMs: number): Promise<void> {
+  await db.update(mailboxes)
+    .set({ inboxCheckedAt: scanStart(mailboxes.inboxCheckedAt, backdateMs) })
+    .where(eq(mailboxes.id, mailboxId));
+}
+
+function scanStart(column: typeof mailboxes.lastSyncAt | typeof mailboxes.inboxCheckedAt, backdateMs: number) {
   const behind = Math.max(0, Math.round(backdateMs));
   // GREATEST: this writer only ever RAISES the column. The pass-end batch backdates to the PASS's
   // start, and a woken visit inside that pass already stamped its own later visit-start instant, so an
@@ -1841,16 +1855,10 @@ export async function stampMailboxSyncNow(
   // is inlined via sql.raw, NOT bound — drizzle maps a bound parameter through PgTimestamp's
   // `.toISOString()` on a plain number — and is `Math.max(0, Math.round(...))`, a bare integer by construction.
   const candidate = sql`now() - interval '1 millisecond' * ${sql.raw(String(behind))}`;
-  // The rows in id order (`mailboxRowsInIdOrder`): this pass-end batch spans accounts, and in its
-  // scan's order it met a Screener press on the same account crosswise (40P01).
-  await db.update(mailboxes)
-    .set({
-      lastSyncAt: sql`case
-        when ${mailboxes.lastSyncAt} > now() then ${candidate}
-        else greatest(${mailboxes.lastSyncAt}, ${candidate})
-      end`,
-    })
-    .where(mailboxRowsInIdOrder(dialect(db), inArray(mailboxes.id, mailboxIds)));
+  return sql`case
+    when ${column} > now() then ${candidate}
+    else greatest(${column}, ${candidate})
+  end`;
 }
 
 /**

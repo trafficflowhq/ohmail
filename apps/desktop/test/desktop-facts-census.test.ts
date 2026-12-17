@@ -134,6 +134,7 @@ describe("the desktop mailbox-facts seam", () => {
       /* Cloud's own scan of the mailbox, on the Cloud door only: the Ohbox's "Checked" line reads
          it there, because the row's `lastSyncAt` is the mirror's pull. */
       hostedLastSyncAt: "2026-09-02T10:45:00.000Z",
+      inboxCheckedAt: new Date(Date.UTC(2026, 8, 2, 10, 47)).toISOString(),
       /* The Cloud mirror's refused-row count beside `errorCode: "storage"` — the whole shape,
          which the seam forwards only whole. */
       storeRefusals: { count: 612, retrying: 500, exact: true },
@@ -196,6 +197,7 @@ describe("the desktop mailbox-facts seam", () => {
     expect(got!.hostedMessageCount).toBe(4200);
     expect(got!.hostedImportCompletedAt).toBe("2026-08-30T08:00:00.000Z");
     expect(got!.hostedLastSyncAt).toBe("2026-09-02T10:45:00.000Z");
+    expect(got!.inboxCheckedAt).toBe(wire.inboxCheckedAt);
     expect(got!.messageCount).toBe(4210);
     expect(got!.pendingMoves).toBe(4);
     expect(got!.errorLocalServer).toBe(true);
