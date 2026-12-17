@@ -579,3 +579,33 @@ describe("quiet connection notices", () => {
     expect(view.acts.mailboxes).toHaveBeenCalledOnce();
   });
 });
+
+/* THE MAILBOXES PANE'S OWN DETAILS: a failing sync of this device is said there, above the rows, however connected the
+   mailboxes were when last read; a mailbox that fails is named. */
+describe("the Mailboxes pane's details", () => {
+  function Details({ given }: { given: ConnectionInput }) {
+    const acts: ConnectionActs = { recover: NONE, mailboxes: vi.fn(), help: vi.fn(), follow: vi.fn() };
+    const notice = useConnectionNotice(given, acts, null, "mailboxes");
+    return <p data-testid="details">{notice?.title ?? ""}</p>;
+  }
+  const details = (given: ConnectionInput) => {
+    render(
+      <TextProvider locale="en" messages={fillOver(FRAME_WORDS.en, MAILBOXES.en)} timeZone="Europe/Zurich">
+        <Details given={given} />
+      </TextProvider>,
+    );
+    const words = screen.getByTestId("details").textContent;
+    cleanup();
+    return words;
+  };
+
+  it("says Reconnecting while this device's sync keeps failing", () => {
+    expect(details(input(ladder("failing")))).toBe("Reconnecting");
+  });
+
+  it("names a mailbox that fails", () => {
+    expect(
+      details(input(ladder("mailboxError", { errorCode: "connect", minutes: 31, address: "box" }))),
+    ).toBe("box failed to sync");
+  });
+});

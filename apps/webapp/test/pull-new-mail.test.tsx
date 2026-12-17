@@ -131,6 +131,11 @@ let heldSync: Array<() => void>;
 let failSync: boolean;
 /** While true, /sync never answers at all (a half-open transport). */
 let hangSync: boolean;
+/** While set, the ring is asked and its answer waits for this to be called. */
+let heldRing: (() => void) | null;
+let holdRing: boolean;
+/** Every /sync page asked. */
+let syncAsks: number;
 const originalFetch = globalThis.fetch;
 
 function wire(url: string, init?: RequestInit): Response {
@@ -180,9 +185,16 @@ beforeEach(() => {
   heldSync = [];
   failSync = false;
   hangSync = false;
+  heldRing = null;
+  holdRing = false;
+  syncAsks = 0;
   vi.useFakeTimers();
   globalThis.fetch = ((url: string, init?: RequestInit) => {
     const u = String(url);
+    if (u.startsWith("/api/sync?")) syncAsks += 1;
+    if (u === "/api/sync/pull" && holdRing) {
+      return new Promise<Response>((res) => { heldRing = () => res(wire(u, init)); });
+    }
     if (u.startsWith("/api/sync?") && hangSync) return new Promise<Response>(() => { /* half-open */ });
     if (u.startsWith("/api/sync?") && holdSync) {
       // The page is built AT REQUEST TIME and only its DELIVERY is held — a drain that read
@@ -316,6 +328,18 @@ describe("the press, end to end", () => {
 
     await press(container); // mid-flight — the latch, not the disabled attribute, refuses it
     expect(posts).toHaveLength(1);
+  });
+
+  it("brings the list up to what the server holds while the ring is still out", async () => {
+    holdRing = true;
+    const { container } = await mount();
+    await advance(0);
+    const before = syncAsks;
+    await press(container);
+    await advance(0);
+    expect(heldRing, "the ring never left").not.toBeNull();
+    expect(syncAsks, "the list waited for the ring before it caught up").toBeGreaterThan(before);
+    await act(async () => heldRing?.());
   });
 
   it("holds busy until the probe shows the SCAN (lastSyncAt past this mailbox's own baseline), then says 'Up to date' once", async () => {

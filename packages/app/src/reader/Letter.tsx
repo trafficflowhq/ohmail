@@ -22,6 +22,7 @@ import { useSignal } from "../frame/feeds.js";
 import { useMailboxStatus } from "../frame/room.js";
 import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
+import { CopyCode } from "./CopyCode.js";
 import { BodyLoadStatus } from "./BodyLoadStatus.js";
 import { LetterFiles } from "./files/Files.js";
 import { inlineArtBody } from "./InlineArtBody.js";
@@ -46,36 +47,32 @@ const KEPT = {
   withheldTooLarge: "tooLarge",
 } as const;
 
-export function Letter({
-  message,
-  pendingSend,
-  detailsState,
-  onBodyLayout,
-  offMirrorBody,
-  previewBody,
-  retryBody,
-  showSubject,
-  compactSubject,
-  clip,
-  streamCard,
-  markUnread,
-  subject,
-  opened,
-  current = opened,
-  previewSelection,
-  unread,
-  look,
-  reading,
-  presented,
-  narrow,
-  onPerson,
-  card,
-}: LetterViewProps) {
+export function Letter(props: LetterViewProps) {
+  const {
+    message,
+    pendingSend,
+    detailsState,
+    onBodyLayout,
+    retryBody,
+    showSubject,
+    compactSubject,
+    clip,
+    streamCard,
+    markUnread,
+    subject,
+    opened,
+    current = opened,
+    previewSelection,
+    unread,
+    look,
+    reading,
+    presented,
+    narrow,
+    onPerson,
+    card,
+  } = props;
   const [t, messageText] = [useText("reader"), useText("message")];
-  const content = useLetterContent(
-    { message, pendingSend, offMirrorBody, previewBody, opened, look, unread, reading, presented, clip },
-    t,
-  );
+  const content = useLetterContent(props, t);
   const { parts, body, views, history, invitation, Body, loaded, loadedRemote, copy } = content;
   const text = inlineArtBody(content.renderedText, message.art) ?? (
     <Body
@@ -137,6 +134,7 @@ export function Letter({
             notice={content.notice}
             pictures={views.find((control) => control.id === "pictures")}
             copy={copy}
+            codeAction={content.codeAction}
             narrow={narrow ?? false}
             streamCard={streamCard ?? (clip ? "open" : undefined)}
             markUnread={markUnread}
@@ -222,19 +220,7 @@ function useLetterContent(
     unread,
     reading,
     presented,
-  }: Pick<
-    LetterViewProps,
-    | "message"
-    | "pendingSend"
-    | "offMirrorBody"
-    | "previewBody"
-    | "clip"
-    | "opened"
-    | "look"
-    | "unread"
-    | "reading"
-    | "presented"
-  >,
+  }: LetterViewProps,
   t: ReturnType<typeof useText>,
 ) {
   const parts = useParts();
@@ -303,6 +289,12 @@ function useLetterContent(
     invitationSlot,
     Body,
     renderedText,
+    codeAction:
+      message.sensitivity?.category === "otp" &&
+      (loaded || body.state === "full") &&
+      typeof parts.copy === "function" ? (
+        <CopyCode key={message.id} text={renderedText} copy={parts.copy} />
+      ) : null,
     loaded,
     loadedRemote: body.loadedRemoteContent,
     scheme,

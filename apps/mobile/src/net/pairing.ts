@@ -1953,6 +1953,11 @@ export interface ShellSession {
   verifyIdentity(): Promise<IdentityVerdict | { kind: "calendarUnavailable" }>;
   /** The account this session may serve to the page. Null until positively bound. */
   boundAccount(): string | null;
+  /**
+   * A paired door's renewed credential, checked: once this session was bound, a renewal unbinds it until its
+   * account is asked again. Asks (one check at a time) and answers the bound account, or null.
+   */
+  rebind?(): Promise<string | null>;
   /** Ends synchronously when native leaves this session. */
   readonly lifetime: AbortSignal;
   /** Retire the page's binding, including any probe still in flight. */
@@ -1960,6 +1965,9 @@ export interface ShellSession {
   /** The screens' old copy of this mailbox, handed to the page once (`shell/old-copy.ts`); null with no engine deps. */
   readonly oldCopy: OldCopyDoor | null;
 }
+
+/** How long reads answer at once after a check of a renewed sign-in could not confirm it, before one asks again. */
+export const REBIND_SPACING_MS = 5_000;
 
 export function shellSessionOf(
   opened: OpenedTransport,
@@ -1995,12 +2003,17 @@ export function shellSessionOf(
   const base = apiBaseOf(profile.origin, opened.apiBase);
   const ownerKey = mirrorOwnerKey(profile.origin, profile.accountId);
   let verified: number | null = null;
+  let wasBound = false;
+  /** A renewal that answered for another account: said again to whoever asks after the session left. */
+  let mismatched: ShellIdentity | null = null;
+  /** When the last check after a renewal could not confirm it: reads wait a moment before asking again. */
+  let recheckFailedAt: number | null = null;
   type ShellIdentity = Awaited<ReturnType<ShellSession["verifyIdentity"]>>;
   let checking: Promise<ShellIdentity> | null = null;
   const authorized = (generation: number | null) =>
     !lifetime.signal.aborted && generation !== null && generation === verified;
   function verifyIdentity(): Promise<ShellIdentity> {
-    if (lifetime.signal.aborted) return Promise.resolve({ kind: "unverified" });
+    if (lifetime.signal.aborted) return Promise.resolve(mismatched ?? { kind: "unverified" });
     if (checking !== null) return checking;
     let stamped: number | null = null;
     let calendarUnavailable = false;
@@ -2027,10 +2040,12 @@ export function shellSessionOf(
           return { kind: "unverified" };
         }
         if (identity.kind === "mismatch") {
+          mismatched = { kind: "mismatch", reason: refuse("bootAccountMismatch", identity.serverSays, accountId) };
           leave();
-          return { kind: "mismatch", reason: refuse("bootAccountMismatch", identity.serverSays, accountId) };
+          return mismatched;
         }
         verified = identity.kind === "verified" ? stamped : null;
+        if (verified !== null) wasBound = true;
         return { kind: calendarUnavailable ? "calendarUnavailable" : identity.kind };
       })
       .finally(() => { checking = null; });
@@ -2046,6 +2061,14 @@ export function shellSessionOf(
     standalone: false,
     verifyIdentity,
     boundAccount: () => authorized(bearer.credentialGeneration()) ? accountId : null,
+    rebind: async () => {
+      const spaced = recheckFailedAt === null || Date.now() - recheckFailedAt >= REBIND_SPACING_MS;
+      if (!authorized(bearer.credentialGeneration()) && wasBound && spaced) {
+        await verifyIdentity();
+        recheckFailedAt = authorized(bearer.credentialGeneration()) ? null : Date.now();
+      }
+      return authorized(bearer.credentialGeneration()) ? accountId : null;
+    },
     lifetime: lifetime.signal,
     leave,
   };

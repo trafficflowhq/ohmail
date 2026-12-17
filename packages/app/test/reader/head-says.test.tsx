@@ -20,6 +20,43 @@ const card = (who: string): HTMLElement | null =>
   screen.queryByRole("dialog", { name: `Options for ${who}` });
 
 describe("the letter's head", () => {
+  it.each([
+    ["en", "Your verification code is 012345. It expires in 10 minutes.", "Copy code", "Copied"],
+    ["de", "Dein Bestätigungscode lautet 012 345.", "Code kopieren", "Kopiert"],
+  ] as const)("copies the code from this letter in %s", async (lang, body, label, done) => {
+    const writes: string[] = [];
+    mountReader({
+      lang,
+      letters: [
+        letter("pin", {
+          body,
+          sensitivity: {
+            sensitive: true,
+            category: "otp",
+            no_ai: true,
+            no_forward: false,
+            no_kb: false,
+            priority: false,
+          },
+        }),
+      ],
+      open: "pin",
+      parts: {
+        copy: async (value) => {
+          writes.push(value);
+          return true;
+        },
+      },
+    });
+    const button = screen.getByRole("button", { name: label });
+    expect(head().contains(button)).toBe(true);
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(writes).toEqual(["012345"]);
+    expect(button.textContent).toBe(done);
+  });
+
   it("labels a verification code without an AI exclusion", () => {
     mountReader({
       letters: [
