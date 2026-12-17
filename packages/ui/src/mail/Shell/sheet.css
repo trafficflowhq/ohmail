@@ -368,13 +368,16 @@
     padding-inline-end: var(--oh-sheet-edge-end);
   }
 
-  /* Keep the Mono mark centred between both rings in the narrower two-column frame too. */
-  :root[data-face="mono"][data-device="fold"]
+  /* Thread navigation sits above the cards here. Only the ring and shadow need space. */
+  :root[data-device="fold"][data-face]
     .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body [data-stream-window="news"])
     > .oh-sheet-body
     > .oh-sheet-scroll {
-    --sq-gutter: 42px;
-    --oh-news-pad-start: calc(var(--sq-gutter) + var(--oh-news-shadow-room) + var(--ringw));
+    --oh-sheet-room: var(--s4);
+    --oh-news-end-out: calc(-1 * var(--edge));
+
+    margin-inline-end: var(--oh-news-end-out);
+    padding-inline: var(--oh-sheet-edge);
   }
 
   @keyframes oh-sheet-pull {

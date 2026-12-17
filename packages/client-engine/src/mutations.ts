@@ -21,7 +21,7 @@ import { heldCheckOf } from "./held-check.js";
 import { domainOfAddress } from "./consent-cutline.js";
 import { ruleKeyOf, twinWinner } from "./rule-twins.js";
 import { ruleMatchKey } from "@trafficflow/core/rule-order";
-import { lineHoldsAbove, rulesList, screenerWaitingOf, senderKey } from "./selectors.js";
+import { isOwnSent, lineHoldsAbove, rulesList, screenerWaitingOf, senderKey } from "./selectors.js";
 import type { EntityReader } from "./store.js";
 import { storeInstantOf } from "./store-pages.js";
 import {
@@ -146,17 +146,20 @@ export function sentOverlayMessage(
   // source when there is one.
   const accountId = parent?.accountId ?? reader.list<EngineMessage>("message")[0]?.accountId ?? "";
 
-  // OWN FROM — the sender's own identity. The `mailbox` entity carries the address on a Cloud tab
-  // whose mailbox poll has landed (`consent-cutline.ts` reads the same list); before that, and on
-  // Desktop, it is absent, so this falls back to the address the parent was sent to (the user, on a
-  // reply) and finally to a bare empty address. The overlay is transient — the real row replaces it
-  // within a drain — so a best-effort From is enough to render "me" until then.
+  // OWN FROM — the sender's own identity: the mailbox's `mailbox` row where the mirror carries one
+  // (`consent-cutline.ts` reads the same list); a Cloud tab's mirror carries none, so then the From
+  // the mailbox's own Sent mail in the mirror wears, as its server writes it; then the address the
+  // answered (or forwarded) letter was sent to, the user's on a letter they received; a bare empty
+  // address last. The overlay is transient — the real row replaces it within a drain — but it is the
+  // person's own letter on screen until then, and a forward's had no face and no name: it never
+  // looked past `inReplyTo` for a parent.
   const mb = reader.list<{ id?: string; address?: string; name?: string }>("mailbox")
     .find((x) => x.id === mailboxId);
+  const quoted = parent ?? (m.forwardOf ? reader.get<EngineMessage>("message", m.forwardOf) : null);
   const from: EmailAddress =
     typeof mb?.address === "string" && mb.address.length > 0
       ? { name: mb.name ?? null, address: mb.address }
-      : parent?.to?.[0] ?? { name: null, address: "" };
+      : ownSentFrom(reader, mailboxId) ?? quoted?.to?.[0] ?? { name: null, address: "" };
 
   return {
     id: ctx.uuid(),
@@ -184,6 +187,16 @@ export function sentOverlayMessage(
     local: true,
     updatedAt: iso,
   } satisfies EngineMessage;
+}
+
+/** The From the mailbox's newest own Sent row in the mirror carries, or `null` with none there. */
+function ownSentFrom(reader: EntityReader, mailboxId: string): EmailAddress | null {
+  let newest: EngineMessage | null = null;
+  for (const row of reader.list<EngineMessage>("message")) {
+    if (row.mailboxId !== mailboxId || row.local === true || !row.from?.address || !isOwnSent(row)) continue;
+    if (newest === null || (row.date ?? "") > (newest.date ?? "")) newest = row;
+  }
+  return newest ? { name: newest.from.name ?? null, address: newest.from.address } : null;
 }
 
 /**

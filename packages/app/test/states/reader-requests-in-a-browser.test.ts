@@ -10,10 +10,11 @@ import type { Page } from "@playwright/test";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openPlacesPage } from "./places-pages.js";
 import { openReaderPage } from "./reader-pages.js";
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
-const { chromium } = require_("@playwright/test") as typeof import("@playwright/test");
+const { chromium, webkit } = require_("@playwright/test") as typeof import("@playwright/test");
 
 const ORIGIN = "http://reader.states.invalid";
 let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
@@ -81,6 +82,13 @@ it.each([
       await shield.waitFor();
       if (device === "desktop") await shield.hover();
       expect(await shield.textContent()).toBe("");
+      // Measure the icon after the reading pane has stopped sliding.
+      await shield.evaluate(async (el) => {
+        const motion = el.ownerDocument
+          .getAnimations()
+          .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime));
+        await Promise.allSettled(motion.map((a) => a.finished));
+      });
       expect((await shield.boundingBox())!.width).toBeLessThanOrEqual(32);
       expect(await shield.getAttribute("title")).toBe(sentence);
       await (device === "phone" ? shield.tap() : shield.click());
@@ -101,7 +109,7 @@ it.each([
   ["en", "to you ("],
   ["de", "an dich ("],
 ] as const)(
-  "prints the own address with the recipient and keeps details in %s",
+  "shows the own address in expanded recipient details in %s",
   async (lang, words) => {
     const page = await browser!.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
     try {
@@ -111,11 +119,12 @@ it.each([
       await to.waitFor();
       const ownAddress = await to.locator("button[title]").getAttribute("title");
       expect(ownAddress).toMatch(/@/);
-      expect(await to.textContent()).toContain(words);
-      expect(await to.textContent()).toContain(ownAddress?.match(/<([^>]+)>$/)?.[1] ?? ownAddress);
+      expect(await to.locator("[data-own]").innerText()).toBe(lang === "de" ? "dich" : "you");
       const details = to.locator("button[data-details]");
       await details.tap();
       await head.locator(".oh-messagehead-lines").waitFor();
+      expect(await to.textContent()).toContain(words);
+      expect(await to.textContent()).toContain(ownAddress?.match(/<([^>]+)>$/)?.[1] ?? ownAddress);
     } finally {
       await page.close();
     }
@@ -489,3 +498,101 @@ it.each([
     await page.close();
   }
 });
+
+for (const engine of [chromium, webkit])
+  describe(engine.name(), () => {
+    let browser: Awaited<ReturnType<typeof chromium.launch>>;
+    beforeAll(async () => {
+      browser = await engine.launch();
+    });
+    afterAll(async () => {
+      await browser?.close();
+    });
+    for (const lang of ["en", "de"]) {
+      for (const width of [390, 900])
+        it(`keeps the first words and the disclosure whole at ${width} in ${lang}`, async () => {
+          const device = width === 390 ? "phone" : "fold";
+          const page = await browser.newPage({
+            viewport: { width, height: 960 },
+            hasTouch: true,
+            reducedMotion: "reduce",
+          });
+          try {
+            await openReaderPage(page, `screen=reading&open=lt-order&device=${device}&lang=${lang}&all=1`);
+            const head = page.locator("[data-read-column] .oh-messagehead").first();
+            const row = head.locator(".oh-messagehead-to");
+            await row.waitFor();
+            await page.evaluate(() => document.fonts.ready);
+            const names = row.locator(".oh-messagehead-person:not([data-details])");
+            const expected = [lang === "en" ? "you" : "dich", "Jonas", "Nadja"];
+            const visible = await names.allTextContents();
+            expect(visible).toEqual(expected.slice(0, visible.length));
+            expect(visible.length).toBeGreaterThanOrEqual(2);
+            expect(
+              await row.evaluate((el) => {
+                const line = el.getBoundingClientRect();
+                return [...el.querySelectorAll<HTMLElement>(".oh-messagehead-person")].every((person) => {
+                  const box = person.getBoundingClientRect();
+                  return (
+                    box.width > 0 &&
+                    box.left >= line.left - 1 &&
+                    box.right <= line.right + 1 &&
+                    person.scrollWidth <= person.clientWidth + 1
+                  );
+                });
+              }),
+            ).toBe(true);
+            if (width === 390) {
+              const shield = head.locator(".oh-blocked");
+              await shield.waitFor();
+              const icon = (await shield.boundingBox())!;
+              expect(icon.x + icon.width).toBeLessThanOrEqual((await row.boundingBox())!.x);
+            }
+            if (width === 900) {
+              const card = page.locator("[data-read-column] [data-reader-card]").first();
+              const room = await page.locator(".fr-reading").boundingBox();
+              expect((await card.boundingBox())!.width).toBeGreaterThanOrEqual(room!.width - 8);
+            }
+            await row.locator("[data-details]").tap();
+            await head.locator(".oh-messagehead-lines").waitFor();
+            expect(await row.innerText()).toContain("Nadja Lehner");
+
+            await openReaderPage(
+              page,
+              `screen=reading&open=lt-order&device=${device}&lang=${lang}&manyRecipients`,
+            );
+            await row.waitFor();
+            await page.evaluate(() => document.fonts.ready);
+            const people = await names.allTextContents();
+            expect(people).toEqual(["Robin", "Alex", "Nadja"].slice(0, people.length));
+            expect(people.length).toBeGreaterThan(0);
+            expect(await row.locator("[data-details]").innerText()).toBe(
+              lang === "en" ? `and ${10 - people.length} others` : `und ${10 - people.length} weitere`,
+            );
+            expect(
+              await names.evaluateAll((els) => els.every((el) => el.scrollWidth <= el.clientWidth + 1)),
+            ).toBe(true);
+          } finally {
+            await page.close();
+          }
+        }, 60000);
+      it(`fills the unfolded News pane in ${lang}`, async () => {
+        const page = await browser.newPage({
+          viewport: { width: 900, height: 960 },
+          hasTouch: true,
+          reducedMotion: "reduce",
+        });
+        try {
+          await openPlacesPage(page, `screen=news&device=fold&lang=${lang}`);
+          const card = page.locator('[data-stream-window="news"] [data-stream-item]').first();
+          await card.waitFor();
+          const box = (await card.boundingBox())!;
+          const pane = (await page.locator(".fr-reading").boundingBox())!;
+          expect(box.x - pane.x).toBeLessThanOrEqual(4);
+          expect(box.width).toBeGreaterThanOrEqual(pane.width - 8);
+        } finally {
+          await page.close();
+        }
+      }, 60000);
+    }
+  });

@@ -46,6 +46,7 @@ import { ServerProfileStore, type SecureKV } from "../src/state/servers";
 import { listen, pairServer, pairThroughConfirm, sqlWorld } from "./helpers/pair-server";
 import { engineStoreWorld } from "./helpers/expo-sqlite-shape";
 import { Copy } from "../src/copy";
+import phone from "../../../packages/app/messages/phone.en.json";
 import { scopeOf } from "../src/shell/scope";
 import { keeperRemembers, purgingShellToo, type ShellStores, type WebDataReading } from "../src/shell/take-back";
 import { createHash } from "node:crypto";
@@ -1132,8 +1133,9 @@ describe("the claims, held to the code", () => {
     // nothing we wrote can act — so it now says what actually happens, and points at the
     // server-side revoke, which is the remedy that works immediately and from anywhere.
     expect(Copy.aboutOnDevice).not.toMatch(/app removes both/i);
-    expect(Copy.aboutOnDevice).toMatch(/until ohmail is opened again/i);
-    expect(Copy.aboutOnDevice).toMatch(/Devices list/);
+    const ios = phone.phoneSettings.onThisPhone.keychainIos;
+    expect(ios).toContain("After uninstall, pairing lasts until relaunch");
+    expect(ios).toContain("revoked under Devices");
     // …and it still tells the truth about the pairing, which is the other half. What the MAIL
     // does is no longer a sentence here: `Copy.aboutOnDeviceBackup` derives it from what the
     // device measured, and `backup-exclusion.test.ts` holds that pair.

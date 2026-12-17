@@ -199,7 +199,7 @@ const TABLE = {
   phoneMailboxHostPorts: "Host and ports",
   phoneServersPaired: "Paired",
   phoneServersConnectTo: "Connect to",
-  phoneServersForget: "Forgetting deletes the pairing and the mail this phone had copied.",
+  phoneServersForget: "Forgetting a server removes its pairing and local mail.",
   phoneMailboxEntryHint: "type it",
   phoneMailboxAppCodeHint: "16 letters",
   phoneMailboxSeenAs: "People see me as",
@@ -248,13 +248,13 @@ const TABLE = {
   phoneStandaloneNameHint: "Shown to the people you write to, beside your address.",
   /** Settings on a standalone phone: the name each mailbox's letters carry. */
   senderNameTitle: "Your name",
-  senderNameNote: "Shown beside your address on the mail you send from this phone. Leave it empty to send with the address alone.",
+  senderNameNote: "Leave blank to send without a name.",
   senderNameSave: "Save",
   senderNameSaved: "Saved.",
   senderNameFailed: "That didn't save. Try again.",
   /** Settings → Signatures: one text signature per mailbox, the web's `settings.signatures` words. */
   sigSettingsTitle: "Signatures",
-  sigSettingsNote: "One signature per mailbox, added under the mail you write from that address. Leave it empty to sign with nothing.",
+  sigSettingsNote: "Leave blank to send without a signature.",
   sigSettingsOn: "Added to messages you write from this address.",
   sigSettingsOff: "No signature — messages go out as written.",
   sigSettingsRead: "Set on the install that organizes this mailbox.",
@@ -361,7 +361,7 @@ const TABLE = {
   phoneStateSettingsUnsyncedCode: (code: string) =>
     `Organizing, but this mailbox's settings can't be saved to or read from the mail server (${code}). ohmail keeps trying.`,
   /* The stop waits on a copy of this phone's claim — the desktop's `stopOrganizingSiblingLapse`. */
-  phoneStateStopSiblingLapse: "Another copy of this phone still holds the mailbox's claim; the stop finishes when that claim lapses.",
+  phoneStateStopSiblingLapse: "Organizing stops when the other copy releases the mailbox.",
   /* The sixth, and the only one with no desktop twin: a computer has no start to wait through —
      its press lands on an idle mailbox. A phone's can be queued behind a stop it changed its mind
      about, and the chip has to say which of the two is happening. */
@@ -392,22 +392,12 @@ const TABLE = {
    */
   phoneStatePairedServer: "Organized by the server you paired with",
   phoneStatePairedServerWhy:
-    "It organizes this mailbox whether or not ohmail is open on this phone. This phone reads it; "
-    + "it moves nothing and screens nothing.",
-  /**
-   * AND WHAT THIS PHONE DOES INSTEAD, which the panel used to get wrong: the note under the chip was
-   * the platform rule ("It organizes while its notification is shown") in EVERY state, false where
-   * another machine holds the mailbox. The second clause is `mailboxes.readerReadsOnly` from the web
-   * catalogue with "this phone" for "this computer" — the same promise in the same words. A phone
-   * holder gets its OWN sentence and does not fall through: it changes what to expect of the mail (a
-   * phone organizes only while ohmail is open), and the web makes the same split
-   * (`blocked_organized_elsewhere_mobile`); `local`/`cloud` do not (the NAME already says which
-   * machine). The UNNAMED pair is not an edge — a relaunch reads the stand-down off this install's own row, which remembers the kind not the holder.
-   */
+    "The server keeps organizing mail when the app is closed.",
+  // A phone can organize only while the app is open.
   phoneStateReaderWhy: (name: string) =>
-    `${name} organizes this mailbox. This phone reads it; it moves nothing and screens nothing.`,
+    `${name} organizes this mailbox.`,
   phoneStateReaderWhyPhone: (name: string) =>
-    `${name} organizes this mailbox, and it organizes only while ohmail is open on it. This phone reads it; it moves nothing and screens nothing.`,
+    `${name} organizes mail only while ohmail is open there.`,
   /**
    * THE TRANSITIONAL STATE, iOS ONLY. The label is the chip, the sentence the note under it. It
    * says
@@ -415,12 +405,12 @@ const TABLE = {
    * its claim back on suspend is not a mailbox nothing organizes, and it is not organizing either.
    */
   phoneStateReaderWhyUnnamed:
-    "Another install organizes this mailbox. This phone reads it; it moves nothing and screens nothing.",
+    "Another device organizes this mailbox.",
   phoneStateReaderWhyUnnamedPhone:
-    "Another mobile device organizes this mailbox. It organizes only while ohmail is open on it. This phone reads it; it moves nothing and screens nothing.",
+    "This phone reads mail while another mobile device organizes it.",
   settingsStopHere: "Stop organizing here",
   settingsStopHereWhat:
-    "This phone stops filing this mailbox and goes on reading it. Your folders and everything in them stay where they are. Any install can take it over afterwards, including this one.",
+    "This phone will read mail without filing it.",
   settingsStopHereConfirm: "Hand the mailbox back",
   settingsStopHereCancel: "Keep organizing",
   /**
@@ -452,14 +442,14 @@ const TABLE = {
   /* A START REFUSED OVER ANOTHER INSTALL'S LIVE CLAIM, with the person's agreement recorded: both
      facts, who holds it and what their next press does once it lets go. */
   settingsStartHeldConsented: (name: string) =>
-    `${name} organizes this mailbox. This phone reads it, and your agreement is kept: once ${name} lets go, this phone offers the mailbox and one press takes it.`,
+    `${name} organizes mail now · Tap to take over on this phone after release.`,
   /* The same refusal over a mailbox this phone organized: its claim watch takes it back, no press. */
   settingsStartHeldReturns: (name: string) =>
-    `${name} organizes this mailbox. This phone reads it, and takes it back by itself once ${name} lets go, while ohmail is open on it.`,
+    `${name} organizes mail now · This phone takes over once free if ohmail is open.`,
   settingsStartHeldReturnsUnknown:
-    "Another install organizes this mailbox. This phone reads it, and takes it back by itself once that install lets go, while ohmail is open on it.",
+    "With ohmail open, this phone takes over when the other device stops.",
   settingsStartHeldConsentedUnknown:
-    "Another install organizes this mailbox. This phone reads it, and your agreement is kept: once it lets go, this phone offers the mailbox and one press takes it.",
+    "Tap to organize here once the other device releases the mailbox.",
   /* THE GATE'S TWO REFUSALS A PERSON FIXES ON THE MAIL SERVER — the desktop row's sentences, word
      for word (`sync.blocked_meta_*`), on the strip and as the answer to a start press. */
   phoneStateMetaFolderFull:
@@ -614,7 +604,7 @@ const TABLE = {
   serversTitle: "Servers",
   serversRow: "Connect to a server",
   serversNote:
-    "Pair this phone with the computer or server that holds your mail. Pairing is a QR code or a short-lived token, and no password is typed for it.",
+    "Scan the pairing code or enter it manually.",
   serversActive: "Connected",
   serversProfiles: "Paired servers",
   /* The phone's own row in the list. It names what the row IS and promises nothing about what is
@@ -646,11 +636,11 @@ const TABLE = {
   // deletes the copied mail as well and reads the database back to check, so the promise is one
   // the code keeps — and `serversForgetFailed` is what gets said on the launch where it cannot.
   serversForgetNote:
-    "Forgetting deletes the pairing and the mail this phone had copied. The server's Devices list can revoke it there too. Removing a mailbox on the server itself can also erase ohmail's copy of its mail.",
+    "Forgetting a server removes its pairing and local mail.",
   /* THE SAME NOTE WHERE THERE IS NO SERVER — a list holding only this phone's own mailbox has no
      Devices pane, so naming one is an instruction nobody can follow. */
   serversForgetNoteHere:
-    "Removing it hands the mailbox back, stops ohmail from filing it here, and deletes the mail this phone had copied. The mailbox on your mail server is untouched.",
+    "Removing this mailbox stops filing and deletes the local copy.",
   /** A take-back that did not fully land says what remains and what will happen next. */
   serversForgetFailed: (reason: string) => reason,
   serversSignOutPending: "Sign-out needs your attention",
@@ -775,13 +765,11 @@ const TABLE = {
   pairConfirmAddressLabel: "Address",
   pairConfirmKeyLabel: "Its key",
   pairConfirmKeyWhy:
-    "The same characters as under Settings \u2192 Devices there. If they differ, something else "
-    + "is answering for that computer \u2014 do not pair.",
+    "Pair only if the characters match those in Settings → Devices.",
   /* NO KEY ROW WITHOUT A KEY. The desktop pane keeps the same rule for the same reason: a row
      inviting a comparison against a value nothing shows is a check that cannot be performed. */
   pairConfirmNoKeyWhy:
-    "This address carries a certificate your phone checks on its own, so there is no key to "
-    + "compare by eye.",
+    "This phone checks the certificate automatically.",
   pairConfirmGo: "Pair",
   pairConfirmCancel: "Do not pair",
 
@@ -881,7 +869,7 @@ const TABLE = {
 
   connectTitle: "Pair by hand",
   connectNote:
-    "Type the server address and the pairing token shown beside its QR — or paste the whole pairing link into the token field.",
+    "Enter the server and code or paste the pairing link in the code field.",
   connectOrigin: "Server address",
   /**
    * NOT "or plain http on your own network" any more, and that sentence was the app's own copy
@@ -1554,10 +1542,10 @@ const TABLE = {
   /** Settings → Folders — the webapp catalogue's own strings (`settings.folders.*`). */
   foldersUseTitle: "Use folders",
   foldersUseOn:
-    "Your mail server's own folders show in the menu, each opening as its own list with unread counts.",
-  foldersUseOff: "Your folders stay hidden. ohmail still reads them for search and history.",
+    "The menu shows your folders and their unread counts.",
+  foldersUseOff: "Hidden folders still appear in search and History.",
   foldersMicrocopy:
-    "Turning this on only shows what already exists — nothing is moved. Turning it off hides the folders again without touching your mail.",
+    "Showing or hiding folders leaves your mail in place.",
   foldersFailed: "Couldn't save that — try again.",
   /** Settings → the act on suggestions — the webapp catalogue's `screener.suggest.act*`. */
   autoActTitle: "Act on confident suggestions for me",
@@ -1848,26 +1836,13 @@ const TABLE = {
   buildCommit: (commit: string) => `Build ${commit}`,
   /** The About block — states what is real on this build, no more. */
   aboutLive: (origin: string) =>
-    `Paired with ${origin}. Mail syncs into an on-device mirror; reading, writing new mail, triage, reply, forward, tags and search are live.`,
+    `Writing and search are live through ${origin}.`,
   /** The same block on the standalone door, which is paired with nothing: the phone dials the mail server itself. */
   aboutLiveHere:
-    "This phone connects to your mail server itself and syncs the mail into an on-device mirror; reading, writing new mail, triage, reply, forward, tags and search are live.",
-  /**
-   * What the on-device copy does and does not leave. The uninstall sentence is careful: on iOS
-   * the Keychain item survives deleting the app and no code of ours runs at that moment, so the
-   * credential is there until the next launch's install-generation purge — the remedy that works
-   * immediately is the server-side revoke, and the sentence names it. The pairing credential
-   * stays out of every backup (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`). What happens to the MAIL is
-   * no longer written down here: {@link TABLE.aboutOnDeviceBackup} states what the device
-   * measured, so the sentence cannot outlive the build it was true of (no brand name: the
-   * privacy census bans real brand strings in this source).
-   */
+    "Writing and search are live on this phone.",
+  // Pairing is always excluded. Mail depends on the measured backup state.
   aboutOnDevice:
-    "Forgetting a server deletes its pairing and the mail this phone had copied. Deleting the app "
-    + "takes the copied mail with it; on iPhone and iPad the pairing stays in the phone's keychain "
-    + "until ohmail is opened again, which discards it before opening anything — and refuses to "
-    + "open anything at all if it cannot — so to end it straight away, revoke this device from "
-    + "the server's Devices list. The pairing is never included in a backup.",
+    "The pairing is never included in a backup.",
 
   /**
    * AND THE MAIL — one sentence per measured state, chosen by what the device answered rather
@@ -1876,29 +1851,23 @@ const TABLE = {
    */
   aboutOnDeviceBackup: (state: BackupExclusion): string =>
     state === "excluded"
-      ? "The copied mail is not in one either: this app's stored mail is marked to stay out of "
-        + "the phone's cloud and computer backups, and this build read that mark back."
+      ? "Backups exclude local mail."
       : state === "included"
-        ? "The copied mail is: it lives in this app's stored files, which the phone's cloud and "
-          + "computer backups include."
-        : "Whether the copied mail is included in a backup could not be read on this build, so "
-          + "nothing here claims it either way.",
+        ? "The copied mail is in a backup."
+        : "Backup status is unknown.",
 
   /* --------------------------------------------- the diagnostic file */
 
   diagnosticLabel: "Diagnostic file",
   diagnosticWhy:
-    "Writes one file about how ohmail is running on this phone: versions, counts, error codes and "
-    + "recent log events, never addresses, subjects or folder names. Nothing is sent.",
+    "The file contains versions, counts and logs without mail content.",
   diagnosticAction: "Write file",
   diagnosticWriting: "Writing…",
   diagnosticWritten: (path: string): string =>
-    `Written to ${path}, beside this phone's copied mail. Nothing was sent. Share it with us `
-    + "yourself if you want us to look.",
+    `Saved ${path} on this phone.`,
   diagnosticShare: "Share file",
   diagnosticShareFailed:
-    "This phone could not open the share sheet. The file is still where it was written; nothing "
-    + "was sent.",
+    "The file stayed on this phone because sharing failed.",
   diagnosticFailed: "The file could not be written. Nothing was sent.",
 
   /* --------------------------------------------- help & contact */
@@ -3329,7 +3298,7 @@ const TABLE = {
     "This phone would not accept the mail server's certificate, so it stopped before sending your password.",
   signInAgain: "Sign in again",
   signInAgainLead:
-    "Changed this mailbox's password at your provider? Give ohmail the new one. The mail already on this phone stays where it is.",
+    "Enter your current mailbox password.",
   signInAgainField: "New password",
   /* The same, on a mailbox whose provider takes only an App Password: a changed account password
      ends every App Password, so the new one is an App Password. Names from the provider table. */
@@ -3351,7 +3320,7 @@ const TABLE = {
   /* THE MAILBOX'S SERVERS, EDITED IN PLACE. Tried with the password before anything is kept. */
   serverSettings: "Server settings",
   serverSettingsLead:
-    "ohmail tries these settings with your password before it keeps them. Until they work, nothing on this phone changes.",
+    "ohmail saves the settings after a successful connection.",
   serverSettingsPassword: "Password",
   serverSettingsPasswordHint: "Used to try the new settings, and sent only to this mailbox's own servers.",
   serverSettingsSave: "Try and save",
@@ -3585,19 +3554,19 @@ const TABLE = {
   storageEstimateGrows: "The figure grows as ohmail opens more of your folders.",
   storageAverage: (size: string) => `Your letters average about ${size} of text.`,
   storageKeptFromLong: (month: string) =>
-    `Text kept for letters from ${month} on. Older letters are complete on your mail server, and still listed and findable here.`,
+    `Message text is stored from ${month} onward.`,
   storageWhatCounts: "What counts",
   storageWhatCountsText:
-    "Only the text of your letters counts. Attachments never do: they stay on your mail server and open from there.",
+    "Only message text counts, excluding attachments.",
   storageWhyLimited: "Why it's limited",
   storageWhyLimitedText:
-    "We keep your letters' text in our database so reading and finding mail are instant on every device. That database is the costly part of ohmail Cloud, so each plan includes a set amount.",
+    "Your plan sets how much message text ohmail Cloud stores.",
   storageYourPlan: "Your plan",
   storagePlanTrial: (limit: string, plan: string, planGb: string) =>
-    `Your trial keeps up to ${limit}. On ${plan}, ${planGb} from 14 days after your first payment.`,
-  storagePlanTrialPlain: (limit: string, planGb: string) => `Your trial keeps up to ${limit}. After it, your plan keeps ${planGb}.`,
+    `The ${limit} trial limit changes to ${planGb} on ${plan} 14 days after your first payment.`,
+  storagePlanTrialPlain: (limit: string, planGb: string) => `Your limit is ${limit} during the trial, then ${planGb}.`,
   storagePlanUntil: (limit: string, date: string, plan: string, planGb: string) =>
-    `You keep up to ${limit} until ${date}. Then ${plan} keeps ${planGb}.`,
+    `Your limit is ${limit} until ${date}, then ${planGb} on ${plan}.`,
   storagePlanKeeps: (plan: string, size: string) => `${plan} keeps ${size}.`,
   storagePlans: "Plans",
   storagePlanYours: (plan: string) => `${plan} · your plan`,

@@ -50,6 +50,7 @@ function StreamConversation({
   anchor: boolean;
   newestFirst: boolean;
 }) {
+  const { plan } = useFrame();
   const [scope, setScope] = useState<HTMLDivElement | null>(null);
   const latest = messages.at(newestFirst ? 0 : -1)?.id;
   const walk = useThreadWalk({
@@ -68,7 +69,13 @@ function StreamConversation({
     <div ref={setScope} className="rd-stream-conversation" data-thread={messages.length > 1 || undefined}>
       <div className="rd-stream-squares">
         {messages.length > 1 && (
-          <Squares messages={messages} walk={walk} place="column" column={scroller} waitForFit={false} />
+          <Squares
+            messages={messages}
+            walk={walk}
+            place={plan.device === "fold" ? "heading" : "column"}
+            column={scroller}
+            waitForFit={false}
+          />
         )}
       </div>
       <div className="rd-stream-letters">{children(current)}</div>

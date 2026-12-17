@@ -276,7 +276,7 @@ describe("Settings → Storage", () => {
     expect(figures).toContainEqual([mailboxFacts[1].address, (100_000).toLocaleString("en-US"), "600 MB", "2.5 GB"]);
     const imported = (128_000).toLocaleString("en-US");
     const total = (500_000).toLocaleString("en-US");
-    expect(text()).toContain(`First import running: ${imported} of ${total} messages. Expected: about 12.5 GB`);
+    expect(text()).toContain(`Importing ${imported} of ${total} messages · about 12.5 GB`);
     expect(text()).toContain(`${en.settings.storageWhatCountsHead}${en.settings.storageCountsText}`);
     expect(text()).toContain(`${en.settings.storageAttachments}${en.settings.storageNeverCounted}`);
     expect(text()).toContain(`${en.settings.storageYourPlanKeeps}2 GB`);

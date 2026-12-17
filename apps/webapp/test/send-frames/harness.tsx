@@ -139,8 +139,10 @@ if (q.has("single")) {
   BODIES.g3 = BODIES.g3!.repeat(4);
 }
 if (q.has("long")) {
-  /* A conversation of forty letters: the newest stays g3, the others came before it through November. */
-  for (let index = 0; index < 37; index++) {
+  /* A conversation of forty letters (`?long=<n>`: n more than its three): the newest stays g3, the others came before
+     it through November. */
+  const more = Number(q.get("long")) || 37;
+  for (let index = 0; index < more; index++) {
     const id = `gl${index}`;
     const mine = index % 2 === 1;
     BODIES[id] = `Letter ${index + 1} about the glaze order.\n\n${LOREM}`;
@@ -257,13 +259,32 @@ const engine = new OhmailEngine({
             retryable: false,
           });
         rig.delivered.push(o.idempotencyKey);
-        if (!m.inReplyTo) {
+        const header = `sent-${o.idempotencyKey}@mail.example`;
+        if (m.inReplyTo || m.forwardOf) {
+          /* A reply or a forward is filed in the conversation it answers, as the server threads it. */
+          const parent = rows.find((row) => row.id === (m.inReplyTo ?? m.forwardOf));
+          filed = msg(m.forwardOf ? "filed-forward" : "filed-reply", {
+            threadId: parent?.threadId ?? "t-glaze",
+            subject: m.subject ?? (m.forwardOf ? `Fwd: ${parent?.subject ?? ""}` : `Re: ${GLAZE}`),
+            from: MILA,
+            to: m.to ?? (parent ? [parent.from] : []),
+            folder: "Sent" as EngineMessage["folder"],
+            messageIdHeader: header,
+            date: new Date().toISOString(),
+            snippet: m.body,
+          });
+          /* The server quotes the forwarded letter under the words written over it. */
+          BODIES[filed.id] = m.forwardOf
+            ? `${m.body}\n\n---------- Forwarded message ----------\n${BODIES[m.forwardOf] ?? ""}`
+            : m.body;
+          filedHtml = m.forwardOf ? null : (m.html ?? null);
+        } else {
           filed = msg("filed-letter", {
             subject: m.subject ?? "",
             from: MILA,
             to: m.to ?? [],
             folder: "Sent" as EngineMessage["folder"],
-            messageIdHeader: `sent-${o.idempotencyKey}@mail.example`,
+            messageIdHeader: header,
             date: new Date().toISOString(),
             snippet: m.body,
           });
@@ -290,6 +311,8 @@ const engine = new OhmailEngine({
     },
     fetchBody: async (id: string) => {
       if (q.get("body") === "slow" && id === "g3") await new Promise((r) => setTimeout(r, 60_000));
+      /* `?filedBody=<ms>`: the filed copy's text comes over a network, as a server's does. */
+      if (id === filed?.id && q.has("filedBody")) await new Promise((r) => setTimeout(r, Number(q.get("filedBody"))));
       return {
         text: BODIES[id] ?? "",
         html: id === filed?.id ? filedHtml : null,
@@ -373,7 +396,8 @@ const draftReplyWire = {
 async function boot(): Promise<void> {
   await store.load();
   await store.applyChanges([
-    create({ id: "mb1", address: ME, name: "Mila Arnold" }, "mailbox"),
+    /* `?nomailbox`: as a Cloud tab's mirror, which carries no mailbox rows; the roster names the address. */
+    ...(q.has("nomailbox") ? [] : [create({ id: "mb1", address: ME, name: "Mila Arnold" }, "mailbox")]),
     // The people who write here are known: their mail stands in the Ohbox, not at the Screener.
     ...[GIULIA.address, "ben@lichtgrat.example"].map((match, i) =>
       create(
