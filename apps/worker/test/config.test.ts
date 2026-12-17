@@ -280,3 +280,14 @@ it("uses the cron bearer for details only without a dedicated health credential"
   expect(loadConfig(config).healthDetailSecret === cron).toBe(true);
   expect(loadConfig({ ...config, TF_HEALTH_SECRET: dedicated }).healthDetailSecret === dedicated).toBe(true);
 });
+
+it("allows the worker to turn off INBOX IDLE without changing the fleet limit", () => {
+  const off = loadConfig({ ...BASE, TF_IMAP_IDLE: "0" });
+  expect(off.imapIdle).toBe(false);
+  expect(loadConfig({ ...BASE, TF_IMAP_IDLE: "1" }).imapIdle).toBe(true);
+  expect(off.maxMailboxes).toBe(loadConfig(BASE).maxMailboxes);
+});
+
+it("keeps the existing IDLE connection by default when it avoids extra polls", () => {
+  expect(loadConfig(BASE).imapIdle).toBe(true);
+});

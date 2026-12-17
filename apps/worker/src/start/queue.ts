@@ -99,9 +99,13 @@ export function queueSection(scope: WorkerScope): void {
       scope.kickCycle();
     }
 
-    function noteWake(mailboxId: string): void {
+    scope.arrivals = new WeakSet<MailboxRuntime>();
+    function noteWake(mailboxId: string, reason?: "arrival"): void {
       const rt = scope.runtimes.get(mailboxId);
       if (!rt) return;
+      // A press, a history timer or an app action always wins, in either order.
+      if (reason !== "arrival") scope.arrivals.delete(rt);
+      else if (rt.wokenAt === null) scope.arrivals.add(rt);
       rt.wokenAt ??= Date.now();
       nudgeCycle();
     }

@@ -992,5 +992,11 @@ export const SQLITE_JOURNAL: readonly SqliteJournalEntry[] = [
       "CREATE TABLE \"message_thread_citations\" (\n  \"account_id\" text NOT NULL,\n  \"message_id\" text NOT NULL REFERENCES \"messages\" (\"id\") ON DELETE CASCADE,\n  \"cited_id\" text COLLATE BINARY NOT NULL,\n  \"priority\" integer NOT NULL,\n  CONSTRAINT \"message_thread_citations_pk\" PRIMARY KEY (\"account_id\", \"cited_id\", \"message_id\"),\n  CONSTRAINT \"message_thread_citations_length\" CHECK (length(CAST(\"cited_id\" AS blob)) BETWEEN 1 AND 998)\n);",
       "CREATE UNIQUE INDEX \"message_thread_citations_order_uq\" ON \"message_thread_citations\" (\"message_id\", \"priority\");"
     ]
+  },
+  {
+    "name": "0255_inbox_checked_at.sql",
+    "statements": [
+      "ALTER TABLE \"mailboxes\" ADD COLUMN \"inbox_checked_at\" integer;"
+    ]
   }
 ] as const;

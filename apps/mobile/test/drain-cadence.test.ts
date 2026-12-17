@@ -336,3 +336,45 @@ describe("an idle phone with a letter booked for a time", () => {
     expect(hand.pending()).toEqual([IDLE_DRAIN_CAP_MS]);
   });
 });
+
+it("drains on a foreground change and releases the held request in the background", async () => {
+  const clock = handClock();
+  const life = lifecycle("active");
+  let rounds = 0;
+  let active: AbortSignal | null | undefined;
+  const stop = keepDraining({
+    lifecycle: life.source, timers: clock.timers,
+    round: async () => { rounds++; return 0; },
+    listen: async (path, init) => {
+      active = init.signal;
+      if (path === "/hello") return Response.json({ features: { syncWait: true } });
+      return Response.json({ seq: "7" });
+    },
+  });
+  try {
+    await settle();
+    expect(rounds).toBe(1);
+    expect(clock.pending()).toEqual([90_000]);
+    life.move("background");
+    expect(active?.aborted).toBe(true);
+    expect(clock.pending()).toEqual([]);
+  } finally { stop(); }
+});
+
+it("uses the long wait on a paired native transport so idle requests stay sparse", async () => {
+  const clock = handClock();
+  const paths: string[] = [];
+  const stop = keepDraining({
+    lifecycle: lifecycle("active").source, timers: clock.timers,
+    round: async () => 0,
+    listen: async (path) => {
+      paths.push(path);
+      if (path === "/hello") return Response.json({ features: { syncWait: true } });
+      return Response.json({ seq: "7" });
+    },
+  });
+  try {
+    await settle();
+    expect(paths).toEqual(["/hello", "/events?stream=native-phone"]);
+  } finally { stop(); }
+});

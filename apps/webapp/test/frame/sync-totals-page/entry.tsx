@@ -72,6 +72,12 @@ function Activity() {
   const mail = useMailStateBinding({ scope: "account", probe, mirrored: 0 });
   refresh = mail.refresh;
   const pull = usePullNewMail(probe);
+  Object.assign(window, { checkMail: (mode: string) => {
+    for (const row of rows) row.lastSyncAt = new Date(Date.now() + 1000).toISOString();
+    if (mode === "slow") rows[1]!.lastSyncAt = null;
+    if (mode === "failed") rows[1]!.unreachableSince = created;
+    pull.pull();
+  } });
   return (
     <FrameContext.Provider value={frame}>
       <MailStateContext.Provider value={mail}>

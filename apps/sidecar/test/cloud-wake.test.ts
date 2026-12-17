@@ -404,3 +404,41 @@ describe("the server's retry: hint and the backoff", () => {
     }
   });
 });
+
+it("renews a bounded wait from the last receipt and kicks only on a new sequence", async () => {
+  vi.useFakeTimers();
+  const received: Array<string | null> = [];
+  const kicks = vi.fn();
+  const wake = startCloudWake({
+    auth: { authedFetch: async (_, init) => {
+      received.push(new Headers(init?.headers).get("x-ohmail-wait"));
+      if (received.length > 3) return new Response(null, { status: 204 });
+      return Response.json({ seq: received.length === 3 ? "11" : "9" });
+    } },
+    onWake: kicks,
+  });
+  try {
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(received).toEqual(["start", "9", "9", "11"]);
+    expect(kicks).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(received).toHaveLength(4);
+  } finally { wake.stop(); vi.useRealTimers(); }
+});
+
+it("groups continuous history updates without delaying the first changes", async () => {
+  vi.useFakeTimers();
+  let reads = 0;
+  const kicks = vi.fn();
+  const wake = startCloudWake({
+    auth: { authedFetch: async () => Response.json({ seq: String(++reads) }) },
+    onWake: kicks,
+  });
+  try {
+    await vi.advanceTimersByTimeAsync(1_600);
+    expect(kicks).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(58_400);
+    expect(reads).toBeLessThanOrEqual(20);
+    expect(kicks.mock.calls.length).toBeGreaterThanOrEqual(10);
+  } finally { wake.stop(); vi.useRealTimers(); }
+});

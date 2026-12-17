@@ -1,33 +1,10 @@
-import { eq, sql } from "drizzle-orm";
+import { readSeqAndSession, waitBaseline } from "../wait-baseline.js";
 import { describeError, silentLogger } from "@trafficflow/core/mail";
-import { changeLog, sessions } from "@trafficflow/db";
-import type { Db } from "@trafficflow/services/mail";
-import { DEFAULT_SSE } from "../deps.js";
+import { DEFAULT_SSE, type ApiDeps } from "../deps.js";
 import { errorResponse } from "../responses.js";
 import { sseDisabledResponse, streamNotHeldResponse } from "./sse-disabled.js";
 import type { Route } from "../router.js";
 import { accessFor } from "./shared.js";
-
-/**
- * ONE discrete statement per read (no transaction, no LISTEN, no connection held between reads):
- * the account's highest `change_log` seq, and whether the admitted session is live — its row
- * present, this account's, `revoked_at` null. Never `access_expires_at`: a refresh rotation updates
- * this same row. Live is a boolean `true` or the integer 1 (SQLite's `exists`); anything else is
- * not live. The subquery is a nested fragment so its columns render qualified: drizzle strips the
- * table from a column at the top of a single-table select's field.
- */
-async function readSeqAndSession(
-  db: Db, accountId: string, sessionId: string,
-): Promise<{ seq: bigint; live: boolean }> {
-  const sessionLive = sql`exists (select 1 from ${sessions} where ${sessions.id} = ${sessionId} and ${sessions.accountId} = ${accountId} and ${sessions.revokedAt} is null)`;
-  const rows = await db.select({
-    max: sql<string | null>`max(${changeLog.seq})`,
-    live: sql<boolean | number>`${sessionLive}`,
-  }).from(changeLog).where(eq(changeLog.accountId, accountId));
-  const m = rows[0]?.max;
-  const v = rows[0]?.live;
-  return { seq: m == null ? 0n : BigInt(m), live: v === true || v === 1 };
-}
 
 /**
  * The reconnect hint after a FAILED read. A clean close makes the browser re-dial on the last
@@ -82,6 +59,58 @@ function superseded(streams: ReadonlySet<LiveStream>, sessionId: string): LiveSt
   return most >= 2 && pick ? pick[0]! : null;
 }
 
+/** A bounded alternative for a client that cannot consume a stream. One slot,
+ * no transaction or periodic queries while waiting. A receipt is only a hint
+ * to drain the client's own cursor through the regular authenticated route. */
+async function waitForChange(
+  req: Request, deps: ApiDeps, after: string, name: string | null, limit: number,
+): Promise<Response> {
+  const { accountId, sessionId } = deps.session!;
+  const hub = deps.changeWake!;
+  const empty = () => new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+  let done = false;
+  let release!: () => void;
+  const signal = new Promise<void>((resolve) => { release = resolve; });
+  const end = (): void => { done = true; release(); };
+  const slot = { sessionId, name, end };
+  openStream(accountId, slot);
+  const timer = setTimeout(release, limit);
+  req.signal.addEventListener("abort", end, { once: true });
+  let unsubscribe: (() => void) | undefined;
+  try {
+    if (req.signal.aborted) return empty();
+    const since = after === "start" ? null : BigInt(after);
+    let advanced = false;
+    unsubscribe = hub.subscribe(accountId, (seq) => {
+      if (since !== null && seq > since) { advanced = true; release(); }
+    });
+    // A cold listener, a disconnect or any intervening commit invalidates
+    // the early read. In those cases read again after subscribing. Once
+    // subscribed a commit during either read has already resolved the wait.
+    if (hub.ready && !await hub.ready()) return empty();
+    if (done) return empty();
+    const early = waitBaseline(req, sessionId);
+    let head = early?.current() && early.head ? early.head : await readSeqAndSession(deps.db, accountId, sessionId);
+    if (!head.live || done) return empty();
+    if (since === head.seq) {
+      await signal;
+      if (done) return empty();
+      if (advanced) {
+        head = await readSeqAndSession(deps.db, accountId, sessionId);
+        if (!head.live || done) return empty();
+        const access = await accessFor(deps, accountId);
+        if (done || (access && !access.ok)) return empty();
+      }
+    }
+    return Response.json({ seq: String(head.seq) }, { headers: { "cache-control": "no-store" } });
+  } finally {
+    clearTimeout(timer);
+    req.signal.removeEventListener("abort", end);
+    closeStream(accountId, slot);
+    unsubscribe?.();
+  }
+}
+
 /** A dial's own name for its stream (`?stream=`); anything else names nothing. */
 const STREAM_NAME = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -131,7 +160,11 @@ export const eventsRoutes: Route[] = [
       const log = deps.logger ?? silentLogger;
       const enc = new TextEncoder();
 
-      if (cfg.enabled === false) return sseDisabledResponse();
+      const after = cfg.wait && deps.changeWake ? req.headers.get("x-ohmail-wait") : null;
+      if (after !== null && after !== "start" && !/^(0|[1-9][0-9]{0,18})$/.test(after)) {
+        return new Response(null, { status: 400 });
+      }
+      if (cfg.enabled === false && after === null) return sseDisabledResponse();
       if (cfg.holds === false) return streamNotHeldResponse();
       const raw = new URL(req.url).searchParams.get("stream");
       const name = raw !== null && STREAM_NAME.test(raw) ? raw : null;
@@ -141,12 +174,18 @@ export const eventsRoutes: Route[] = [
       }
       const mine = liveByAccount.get(accountId);
       const atCap = cfg.maxPerAccount != null && (mine?.size ?? 0) >= cfg.maxPerAccount;
-      const victim = atCap && mine ? superseded(mine, sessionId) : null;
+      const victim = after === null && atCap && mine ? superseded(mine, sessionId) : null;
       if (victim === null && cfg.maxPerInstance != null && liveTotal >= cfg.maxPerInstance) {
         return errorResponse("sse_capacity", 503, "too many open event streams on this instance; poll GET /sync");
       }
       if (atCap && victim === null) {
         return errorResponse("sse_too_many_streams", 429, "too many open event streams for this account");
+      }
+      if (after !== null) {
+        // Browser and web view watchdogs need a reply within thirty seconds.
+        // Native transports can wait longer to keep their idle traffic low.
+        const limit = name === "native-phone" ? 180_000 : name === "cloud-door" ? 120_000 : 24_000;
+        return waitForChange(req, deps, after, name, Math.min(cfg.lifetimeMs, limit));
       }
       if (victim !== null) {
         // No identifiers; many `own: true` lines would say the host's abort is not arriving.

@@ -1587,6 +1587,7 @@ export interface MailboxDTO {
    * seconds ago has not synced yet, and saying "never" is true while "just now" would not be.
    */
   lastSyncAt: string | null;
+  inboxCheckedAt?: string | null;
   /**
    * HOW THIS MAILBOX SIGNS IN — `"password"` or `"oauth"` (cloud 0009). The server has always projected it
    * (`MailboxService.toDTO`); this client did not declare it, and without it the reconnect control for an oauth
