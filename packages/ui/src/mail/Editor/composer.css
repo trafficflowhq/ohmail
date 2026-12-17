@@ -802,6 +802,10 @@
   --write-text-room: none;
 }
 
+.oh-sheet[data-writing-keyboard] .oh-composer[data-fill] {
+  padding-block: var(--s1);
+}
+
 .oh-sheet[data-writing-keyboard] .oh-composer-editor {
   --oh-editor-height: calc(100cqh - 2 * var(--oh-hair));
   --oh-composer-text-min: 3lh;
