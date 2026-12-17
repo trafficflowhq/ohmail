@@ -328,7 +328,8 @@ export function hasRecoverableLetter(fields: ComposeFields): boolean {
 
 function hasRecoveryContent(raw: string | null | undefined): boolean {
   try {
-    return hasRecoverableLetter(decodeComposeDraft(raw));
+    const fields = decodeComposeDraft(raw);
+    return hasRecoverableLetter(fields) || (fields.recipientsTyped === true && worthSaving(fields));
   } catch {
     return false;
   }
@@ -629,6 +630,66 @@ function parkClosedUnit(owner: string, from: string[], unit: (string | null)[], 
   return false;
 }
 
+// Another window opening Drafts must not replay a live editor's pending update.
+const savingSwitches = new Set<string>();
+
+export function draftEchoIds(scope: StorageScope, kind: "echo" | "review") {
+  const prefix = COMPOSE_DRAFT_PREFIX + scopeSuffix(scope) + ":" + kind + ":";
+  try {
+    return composerKeys(prefix).map((key) => key.slice(prefix.length));
+  } catch {
+    return [];
+  }
+}
+
+/** Only needed between an acknowledgement without a full echo and its sync page. */
+export function draftEchoSlot(scope: StorageScope, id: string, kind: "echo" | "review" = "echo") {
+  const key = COMPOSE_DRAFT_PREFIX + scopeSuffix(scope) + ":" + kind + ":" + id;
+  return {
+    read: () => handoffs.get(key),
+    save: (raw: string) => handoffs.set(key, raw) === "stored",
+    remove: (raw: string) => {
+      if (handoffs.get(key) === raw) handoffs.remove(key);
+    },
+  };
+}
+
+export interface SwitchCopy {
+  release: () => void;
+  localId: string;
+  remove: () => void;
+}
+
+/** Use the closed-letter recovery path if the window dies or the update is refused.
+ * The receipt may retire only its own copy, even after another switch to the same row. */
+export function keepSwitchCopy(
+  scope: StorageScope,
+  id: string,
+  fields: ComposeFields,
+  revision: string | null,
+): SwitchCopy | null {
+  const suffix = composerId() + ":switch:" + id;
+  const key = handoffPrefix(scopeSuffix(scope)) + suffix;
+  const buffer = JSON.stringify({
+    ...storedFields(fields),
+    holds: { row: id, rev: revision, sig: "" },
+  });
+  const raw = JSON.stringify([crypto.randomUUID(), id, buffer]);
+  if (handoffs.set(key, raw) !== "stored") return null;
+  savingSwitches.add(key);
+  const release = () => {
+    if (handoffs.get(key) === raw) savingSwitches.delete(key);
+  };
+  return {
+    localId: "local-compose:" + suffix,
+    release,
+    remove() {
+      release();
+      if (handoffs.get(key) === raw) handoffs.remove(key);
+    },
+  };
+}
+
 export function parkLocalLetter(scope: StorageScope): boolean {
   try {
     const owner = scopeSuffix(scope);
@@ -662,6 +723,7 @@ export function closedLetters(scope: StorageScope): ClosedLetter[] {
   const prefix = handoffPrefix(scopeSuffix(scope));
   try {
     for (const key of composerKeys(prefix)) {
+      if (savingSwitches.has(key)) continue;
       const raw = handoffs.get(key);
       const unit = decodeUnit(raw);
       if (!unit || raw === null) continue;
@@ -902,6 +964,12 @@ function recoverOrphan(locks: ComposerLocks, owner: string): Promise<boolean> {
       if (late) return false;
       const live = new Set([...(q.held ?? []), ...(q.pending ?? [])].map((l) => l.name ?? ""));
       const mine = composerId();
+      const prefix = handoffPrefix(owner);
+      for (const key of composerKeys(prefix)) {
+        const [source, kind] = key.slice(prefix.length).split(":");
+        if (kind === "switch" && source && source !== mine && live.has(composerLockName(source)))
+          savingSwitches.add(key);
+      }
       const own = unitKeys(`${owner}.${mine}`);
       adoptedOwners.add(owner);
       armHandoff();
@@ -1139,6 +1207,12 @@ function decodeComposeDraft(raw: string | null | undefined): ComposeFields {
   };
 }
 
+// Original forwarded files can be read again from their saved references. Picked files need a warning.
+function storedFields(f: ComposeFields, names = missingComposeFiles(f)) {
+  const { attachments: _drop, missingAttachmentNames: _names, ...words } = f;
+  return names.length > 0 ? { ...words, missingAttachmentNames: names, holdMissingAttachments: true } : words;
+}
+
 /**
  * THE SCRATCH BUFFER, THROUGH THE CHECKED WRITE — `durable.ts`.
  *
@@ -1161,10 +1235,7 @@ export function writeComposeDraft(f: ComposeFields, scope: StorageScope): boolea
   ) {
     return removeComposeBuffer(scope);
   }
-  // Original forwarded files can be read again from their saved references. Picked files need a warning.
-  const { attachments: _drop, missingAttachmentNames: _names, ...words } = f;
-  const persisted =
-    names.length > 0 ? { ...words, missingAttachmentNames: names, holdMissingAttachments: true } : words;
+  const persisted = storedFields(f, names);
   // `locked`: written while this page holds its composer, so a crash leaves a unit it may adopt.
   const locked = composerLocked ? { ...persisted, locked: true } : persisted;
   const holds = rowHoldsOf(composeDraftKey(scope));

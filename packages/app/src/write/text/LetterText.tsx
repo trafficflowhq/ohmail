@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Button } from "@ohmail/ui/base";
 import type { RichValue } from "@ohmail/app-logic/writing/rich-text";
 import { useText } from "../../text/index.js";
@@ -20,6 +21,7 @@ export function LetterText(props: Omit<EditorProps, "value" | "onChange" | "labe
     composeHistoryTarget?.forward === true,
   );
   const editorKey = `${composeEpochNow?.() ?? 0}:${composeHistoryTarget?.messageId ?? ""}:${composeHistoryTarget?.forward ?? false}`;
+  const [initialEditor] = useState(editorKey);
   const value = { text: compose.body, html: compose.html };
   const onChange = (next: RichValue) =>
     onComposeFields({ ...compose, body: next.text, html: next.html, aiDraft: false });
@@ -28,6 +30,7 @@ export function LetterText(props: Omit<EditorProps, "value" | "onChange" | "labe
       <Editor
         key={editorKey}
         {...props}
+        replacingLetter={initialEditor !== editorKey}
         quotedHistory={quotedHistory}
         label={t("text")}
         value={value}
