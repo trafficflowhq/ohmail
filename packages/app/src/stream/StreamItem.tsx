@@ -1,12 +1,13 @@
-import { memo, type ComponentProps } from "react";
+import { memo, useState, type ComponentProps } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import type { ConversationShown } from "@ohmail/app-logic/reader";
 import type { StreamModel } from "@ohmail/app-logic/streams";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
-import { Button } from "@ohmail/ui/base";
+import { Button, mailContextTrigger } from "@ohmail/ui/base";
 import { Message, MessageHead, type MessageHeadProps } from "@ohmail/ui/mail";
 import { useStreamModel } from "@ohmail/app-logic/streams";
 import { useRowRoutes } from "../reader/contact/route-sender.js";
+import { LetterRowMenu, useRowMenuHold, type MenuTarget } from "../place-list/MailRowMenu.js";
 import { useRowContact } from "../place-list/use-row-contact.js";
 import { useRowSwipe } from "../touch/index.js";
 import { useText } from "../text/index.js";
@@ -188,7 +189,7 @@ function FoldedCard({
   const hasReceiptEvents = receiptEvents !== null;
   return (
     <StreamPaper
-      route={routeHeading ? m : undefined}
+      route={routeHeading ? { message: m, selection, open: onPress } : undefined}
       head={
         hasReceiptEvents ? (
           <>
@@ -248,11 +249,20 @@ function FoldedCard({
   );
 }
 
-function StreamPaper({ route, ...paper }: ComponentProps<typeof Message> & { route?: EngineMessage }) {
-  return route ? <RoutablePaper message={route} {...paper} /> : <Message {...paper} />;
+type PhoneActions = Pick<StreamItemProps, "selection"> & { message: EngineMessage; open: () => void };
+
+function StreamPaper({ route, ...paper }: ComponentProps<typeof Message> & { route?: PhoneActions }) {
+  return route ? <RoutablePaper {...route} {...paper} /> : <Message {...paper} />;
 }
 
-function RoutablePaper({ message, ...paper }: ComponentProps<typeof Message> & { message: EngineMessage }) {
+function RoutablePaper({
+  message,
+  selection,
+  open,
+  ...paper
+}: ComponentProps<typeof Message> & PhoneActions) {
+  const [target, setTarget] = useState<MenuTarget | null>(null);
+  const hold = useRowMenuHold((at, anchor) => setTarget({ at, anchor }));
   const model = useStreamModel();
   const contact = useRowContact();
   const route = useRowRoutes(model.place === "news" ? "reads" : "receipts")(message, contact.screen(message));
@@ -269,7 +279,20 @@ function RoutablePaper({ message, ...paper }: ComponentProps<typeof Message> & {
   );
   return (
     <>
-      <Message {...paper} headingSwipe={swipe?.tray ? { id: message.id, swipe } : undefined} />
+      <div {...hold} {...mailContextTrigger((at, anchor) => setTarget({ at, anchor }))}>
+        <Message {...paper} headingSwipe={swipe?.tray ? { id: message.id, swipe } : undefined} />
+      </div>
+      {target ? (
+        <LetterRowMenu
+          target={target}
+          actions={{ message, verbs: model.verbs, screen: contact.screen(message) }}
+          items={[]}
+          open={open}
+          pick={selection?.control}
+          picked={selection?.picked}
+          onClose={() => setTarget(null)}
+        />
+      ) : null}
       {contact.card}
     </>
   );

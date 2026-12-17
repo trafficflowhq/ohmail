@@ -192,7 +192,8 @@ describe("a pull at a list place's top", () => {
     expect(pulledDistance(world.scroller())).toBe(0);
   });
 
-  it("never holds longer than the cap, though the pull still runs", () => {
+  it("never holds longer than the cap, five seconds at most, though the pull still runs", () => {
+    expect(PULL_HOLD_CAP_MS).toBeLessThanOrEqual(5_000);
     vi.useFakeTimers();
     const world = listWorld();
     pullDown(world.row(), 150);
@@ -208,10 +209,10 @@ describe("a pull at a list place's top", () => {
     });
     expect(pulledDistance(world.scroller())).toBe(0);
     expect(world.ground.pulls).toBe(1);
-    expect(list.getByRole<HTMLButtonElement>("button", { name: checking }).disabled).toBe(true);
+    expect(list.getByRole("status").textContent).toBe(checking);
   });
 
-  it("shows inline progress after the gesture mark reaches its cap and clears it when the check ends", () => {
+  it("leaves the list quiet once the gesture mark reaches its cap, and says how the check ended", () => {
     vi.useFakeTimers();
     const world = listWorld();
     pullDown(world.row(), 150);
@@ -219,10 +220,10 @@ describe("a pull at a list place's top", () => {
     act(() => vi.advanceTimersByTime(PULL_HOLD_CAP_MS));
     expect(mark()).toBeNull();
     const list = within(world.scroller());
-    expect(list.getByRole("button", { name: frameEn.sync.pulling })).toBeTruthy();
-    expect(world.ground.pulls).toBe(1);
-    act(() => world.ground.finish());
     expect(list.queryByRole("button", { name: frameEn.sync.pulling })).toBeNull();
+    expect(world.ground.pulls).toBe(1);
+    act(() => world.ground.finish({ key: "pullPending" }));
+    expect(list.getByRole("button", { name: "Checking continues" })).toBeTruthy();
   });
 
   it("does not pull short of the mark, or from below the top", () => {

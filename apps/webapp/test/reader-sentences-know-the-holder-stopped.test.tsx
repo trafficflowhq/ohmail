@@ -294,8 +294,9 @@ describe("the sender sheet's organizer line", () => {
     await act(async () => { option.click(); });
     await tick(50);
     const copy = (locale === "de" ? de : en).screening;
-    const sender = within(option).getByRole("button", { name: copy.openFor.replace("{sender}", letter.from.name!) });
-    await act(async () => { sender.click(); });
+    await act(async () => { fireEvent.contextMenu(option); });
+    const screening = within(document.body).getByRole("menuitem", { name: copy.action });
+    await act(async () => { screening.click(); });
     await tick(0);
     return within(within(document.body).getByRole("dialog", {
       name: copy.aria.replace("{sender}", letter.from.address),

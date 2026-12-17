@@ -33,7 +33,7 @@ function FolderColumn({
   plan: PaneProps["plan"];
   model: ReturnType<typeof useFolderModel>;
 }) {
-  const selection = useRowSelection(model.list.rows);
+  const selection = useRowSelection(model.list.rows, undefined, model.list.cursor);
   const contact = useRowContact();
   const t = useText("folder");
   const moveWord = useText("ohbox");

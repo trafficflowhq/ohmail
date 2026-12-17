@@ -327,7 +327,7 @@ export interface OrganizerProfileDoc extends OrganizerProfilePayload {
  * most {@link PROFILE_REMOVED_MAX}, none older than {@link PROFILE_REMOVED_MAX_AGE_MS}.
  */
 export interface ProfileRemovedRule {
-  kind: "sender" | "domain" | "header";
+  kind: "sender" | "domain" | "header" | "share";
   match: string;
   subjectContains?: string;
   bodyContains?: string;
@@ -379,7 +379,7 @@ export function profileRuleByOhmail(
   return destination === "ohmail/Quarantine" ? provenance !== "manual" : null;
 }
 
-const PROFILE_RULE_KINDS = new Set(["sender", "domain", "header"]);
+const PROFILE_RULE_KINDS = new Set(["sender", "domain", "header", "share"]);
 const PROFILE_RULE_FOLDERS = new Set<string>(DESTINATIONS);
 
 /** PostgreSQL text cannot hold a NUL: a document string carrying one is skipped, never stored. */
@@ -1269,7 +1269,7 @@ export function readProfileApplied(raw: unknown): string[] | undefined {
   return raw.every((x) => typeof x === "string" && APPLIED_ID.test(x)) ? [...raw as string[]] : undefined;
 }
 
-const REMOVED_KINDS: ReadonlySet<string> = new Set(["sender", "domain", "header"]);
+const REMOVED_KINDS: ReadonlySet<string> = new Set(["sender", "domain", "header", "share"]);
 
 /**
  * THE ENVELOPE'S `removedRules` KEY, entry by entry: absent or not a list ⇒ `undefined`; an entry with

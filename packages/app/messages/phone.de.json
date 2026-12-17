@@ -66,7 +66,7 @@
       "say": "Auf diesem Handy organisieren.",
       "while": {
         "android": "Es organisiert, solange seine Benachrichtigung angezeigt wird. Wische sie weg, um zu stoppen.",
-        "ios": "Es organisiert, solange ohmail geöffnet ist. Wenn du die App verlässt, gibt es das Postfach zurück."
+        "ios": "Dieses Handy sortiert Mails nur bei geöffneter App."
       },
       "oneMailbox": "Ein Postfach auf diesem Handy.",
       "serverKeeps": "Dein Mailserver behält alles. Nichts hier ist eine Kopie, die du verlieren könntest.",
@@ -117,7 +117,7 @@
     },
     "confirm": {
       "say": "Dieses Handy koppeln.",
-      "line": "Einen Code kann man nicht mit dem Auge lesen, also prüf, was geantwortet hat, bevor er eingelöst wird.",
+      "line": "Prüfe das Gerät vor dem Koppeln.",
       "whatAnswered": "Was geantwortet hat",
       "address": "Adresse",
       "key": "Sein Schlüssel",
@@ -127,8 +127,8 @@
         "server": "Ein ohmail-Server",
         "hosted": "Der gehostete ohmail-Dienst"
       },
-      "keyFine": "Dieselben Zeichen stehen auf diesem Computer unter Einstellungen › Geräte. Weichen sie ab, antwortet etwas anderes an seiner Stelle, also koppele nicht.",
-      "noKeyFine": "Diese Adresse hat ein Zertifikat, das dein Handy selbst prüft, also gibt es keinen Schlüssel zum Vergleichen.",
+      "keyFine": "Kopple nur, wenn die Zeichen mit denen unter Einstellungen → Geräte übereinstimmen.",
+      "noKeyFine": "Dieses Handy prüft das Zertifikat automatisch.",
       "pair": "Koppeln",
       "pairing": "Wird gekoppelt",
       "dontPair": "Nicht koppeln"
@@ -170,7 +170,7 @@
     "forget": "Vergessen",
     "stopAndRemove": "Beenden und entfernen",
     "forgetNote": "Vergessen löscht die Kopplung und die Mails, die dieses Handy kopiert hatte.",
-    "removeNote": "Entfernen gibt das Postfach zurück, ohmail sortiert es hier nicht weiter ein, und die Mails, die dieses Handy kopiert hatte, werden gelöscht.",
+    "removeNote": "Beim Entfernen endet das Sortieren und die lokale Kopie wird gelöscht.",
     "empty": "Noch keine Kopplungen",
     "connectTo": "Verbinden mit",
     "ways": {
@@ -204,11 +204,11 @@
     "remove": {
       "title": "Beenden und entfernen.",
       "keep": "Postfach behalten",
-      "drafts": "{count, plural, one {Beim Entfernen wird der nicht gesendete Entwurf auf diesem Handy gelöscht. Kein Mailserver hat ihn.} other {Beim Entfernen werden die # nicht gesendeten Entwürfe auf diesem Handy gelöscht. Kein Mailserver hat sie.}}",
-      "draftsUnknown": "Beim Entfernen werden alle nicht gesendeten Entwürfe auf diesem Handy gelöscht. Kein Mailserver hat sie.",
-      "settingsAnswer": "Einstellungen, die du auf diesem Handy geändert hast, sind noch nicht im Postfach. Sie warten auf deine Antwort auf die Frage zu den Einstellungen über deinen Mails. Beantworte sie zuerst, sonst werden sie beim Entfernen gelöscht.",
-      "settingsNewer": "Einstellungen, die du auf diesem Handy geändert hast, sind nicht im Postfach, weil ein neueres ohmail die Einstellungen des Postfachs gespeichert hat. Aktualisiere ohmail zuerst, sonst werden sie beim Entfernen gelöscht.",
-      "settingsUnsaved": "Nichts entfernt. Beim Entfernen gehen nur hier gespeicherte Einstellungen verloren.",
+      "drafts": "{count, plural, one {Beim Entfernen wird dein nur hier gespeicherter Entwurf gelöscht.} other {Beim Entfernen werden deine # nur hier gespeicherten Entwürfe gelöscht.}}",
+      "draftsUnknown": "Beim Entfernen werden alle nur auf diesem Handy gespeicherten Entwürfe gelöscht.",
+      "settingsAnswer": "Beantworte erst die Frage über deinen Mails, sonst gehen lokale Änderungen verloren.",
+      "settingsNewer": "Aktualisiere zuerst ohmail, sonst gehen beim Entfernen lokale Einstellungen verloren.",
+      "settingsUnsaved": "Beim Entfernen werden nur hier gespeicherte Einstellungen gelöscht.",
       "settingsUnknown": "Beim Entfernen werden vielleicht Einstellungen gelöscht, die du auf diesem Handy geändert hast und die noch nicht im Postfach sind.",
       "removeDrafts": "Entfernen und Entwürfe löschen",
       "removeAnyway": "Trotzdem entfernen"
@@ -261,31 +261,31 @@
       "openNotifications": "Benachrichtigungen einstellen",
       "note": {
         "stopPending": "Ein Stopp steht bereits aus und wartet auf das Postfach.",
-        "sibling": "Eine andere Kopie dieses Handys hält den Anspruch auf das Postfach noch. Der Stopp endet, wenn dieser Anspruch verfällt.",
+        "sibling": "Das Sortieren endet, sobald die andere Kopie das Postfach freigibt.",
         "handedBack": "Ein anderer Computer kann dieses Postfach jetzt übernehmen.",
         "paused": "Das Organisieren war pausiert, während der Account geschlossen war, und läuft von selbst wieder an.",
-        "none": "Dieses Postfach wird gerade von nichts organisiert. Von diesem Handy aus organisieren, solange ohmail darauf läuft?",
-        "readerUnnamed": "Eine andere Installation organisiert dieses Postfach. Dieses Handy liest es, und es verschiebt nichts und sortiert nichts aus.",
-        "server": "Der gekoppelte Server organisiert dieses Postfach, ob ohmail auf diesem Handy offen ist oder nicht. Dieses Handy liest es, und es verschiebt nichts und sortiert nichts aus.",
-        "ios": "Es organisiert, solange ohmail geöffnet ist. Wenn du die App verlässt, gibt es das Postfach zurück.",
-        "battery": "Der Energiesparmodus lässt ohmail auf diesem Handy nicht im Hintergrund organisieren. Es organisiert, solange die App offen ist, und gibt das Postfach zurück, wenn du sie verlässt.",
+        "none": "Dieses Postfach bei geöffneter App sortieren?",
+        "readerUnnamed": "Ein anderes Gerät sortiert dieses Postfach.",
+        "server": "Der Server sortiert deine Mails auch bei geschlossener App.",
+        "ios": "Dieses Handy sortiert Mails nur bei geöffneter App.",
+        "battery": "Im Energiesparmodus pausiert das Sortieren, sobald du die App verlässt.",
         "notificationsOff": "Benachrichtigungen sind aus, deshalb wird nur organisiert, solange die App offen ist.",
         "late": "Als ohmail zuletzt in den Hintergrund ging, konnte es das Postfach nicht rechtzeitig zurückgeben, deshalb konnte eine andere Maschine es bis zu {minutes, plural, one {# Minute} other {# Minuten}} nicht übernehmen.",
-        "unsynced": "Die Einstellungen dieses Postfachs lassen sich auf dem Mailserver nicht speichern oder lesen, und ohmail versucht es weiter.",
+        "unsynced": "Die Postfacheinstellungen warten auf den Abgleich.",
         "startFailed": "Dieses Handy konnte dieses Postfach nicht zu organisieren beginnen, und nichts hat sich geändert, also versuch es gleich noch einmal.",
         "unreadable": "Dieses Handy konnte nicht lesen, ob ein anderer Computer dieses Postfach organisiert. Nichts hat sich geändert, also versuch es noch einmal.",
         "stopFailed": "Dieses Handy konnte dieses Postfach nicht zurückgeben und organisiert es weiter, also versuch es gleich noch einmal."
       },
       "stopAsk": {
         "title": "Hier nicht mehr organisieren.",
-        "what": "Dieses Handy sortiert dieses Postfach nicht mehr ein und liest es weiter. Deine Ordner und alles darin bleiben, wo sie sind.",
+        "what": "Dieses Handy liest Mails weiter, ohne sie einzusortieren.",
         "after": "Danach kann jede Installation es übernehmen, auch diese.",
         "confirm": "Postfach zurückgeben",
         "cancel": "Weiter organisieren"
       },
       "background": {
         "title": "Im Hintergrund organisieren.",
-        "why": "ohmail zeigt eine Benachrichtigung, während es dein Postfach im Hintergrund organisiert. Ohne sie endet das Organisieren, wenn du die App verlässt.",
+        "why": "Zum Sortieren im Hintergrund ist eine Benachrichtigung nötig.",
         "continue": "Weiter",
         "notNow": "Jetzt nicht"
       }
@@ -295,20 +295,20 @@
       "on": "An",
       "off": "Aus",
       "say": {
-        "on": "Solange ohmail läuft, sagt dein Server diesem Handy, dass sich etwas geändert hat, und die App holt deine Mails direkt. Wenn du die App schließt, kommt stattdessen ein schlichter Hinweis „Neue Mail“, und ein Tippen darauf öffnet ohmail. So oder so trägt das Signal weder Betreff noch Absender noch Anzahl.",
-        "noDistributor": "Auf diesem Handy ist kein Push-Verteiler gewählt, es weckt diese App also nichts zwischen deinen Besuchen. Ein Verteiler ist eine eigene App, die du selbst wählst, und ein Push-Dienst von Google oder Apple ist so oder so nicht beteiligt. Mails kommen an, wenn du die App öffnest oder zum Aktualisieren ziehst.",
-        "ios": "Zwischen deinen Besuchen weckt nichts diese App auf diesem Handy. Mails kommen an, wenn du die App öffnest oder zum Aktualisieren ziehst.",
-        "desktopHost": "Weckrufe brauchen einen gehosteten Server. Mit einem Desktop gekoppelt synchronisiert diese App, wenn du sie öffnest und wenn du zum Aktualisieren ziehst.",
-        "noKey": "Dieser Server hat keinen Signaturschlüssel eingerichtet und kann daher keine Weckrufe senden, die dieses Handy annehmen würde. Wer ihn betreibt, kann einen erzeugen. Mails kommen weiterhin an, wenn du die App öffnest oder zum Aktualisieren ziehst.",
-        "refused": "Der Server hat die Adresse deines Verteilers abgelehnt, Weckrufe sind deshalb aus. Mails kommen weiterhin an, wenn du die App öffnest oder zum Aktualisieren ziehst.",
-        "failed": "Weckrufe konnten nicht eingerichtet werden. Mails kommen weiterhin an, wenn du die App öffnest oder zum Aktualisieren ziehst.",
-        "switchedOff": "Benachrichtigungen für neue Mail sind auf diesem Handy ausgeschaltet, deshalb weckt nichts ohmail, solange die App geschlossen ist. Mails kommen weiterhin an, wenn du die App öffnest oder zum Aktualisieren ziehst.",
-        "rowRemains": "Weckrufe sind auf diesem Handy aus. Dein Server wollte die Registrierung nicht entfernen und versucht die alte Adresse womöglich noch eine Weile. Versuch es nochmal, oder widerrufe dieses Gerät in der Geräteliste des Servers."
+        "on": "Hinweise auf neue Mails zeigen weder Absender noch Betreff oder Anzahl.",
+        "noDistributor": "Wähle einen Push-Dienst für Benachrichtigungen.",
+        "ios": "Öffne die App oder ziehe zum Aktualisieren nach unten.",
+        "desktopHost": "Bei Kopplung mit einem Computer öffne die App oder ziehe zum Aktualisieren nach unten.",
+        "noKey": "Für Benachrichtigungen braucht dieser Server einen Signaturschlüssel.",
+        "refused": "Der Server hat die Adresse des Push-Dienstes abgelehnt.",
+        "failed": "Öffne die App für neue Mails, bis Benachrichtigungen eingerichtet sind.",
+        "switchedOff": "Benachrichtigungen für neue Mails sind auf diesem Handy aus.",
+        "rowRemains": "Entferne dieses Handy unter Geräte, damit der Server keine Hinweise mehr schickt."
       },
       "distributor": "Push-Verteiler",
       "none": "Keiner",
       "noneNote": "Das auszuschalten beendet die Weckrufe und entfernt die Registrierung von deinem Server.",
-      "distributorNote": "Die App, die das Wecksignal zu diesem Handy trägt. Du wählst sie, du kannst sie wechseln, und außer deinem eigenen Server ist sie das Einzige auf dem Weg."
+      "distributorNote": "Wähle die App, die Benachrichtigungen zustellt."
     },
     "yourName": {
       "title": "Dein Name",
@@ -316,31 +316,31 @@
       "save": "Speichern",
       "saved": "Gespeichert",
       "failed": "Das wurde nicht gespeichert, also versuch es noch einmal.",
-      "note": "Er steht neben deiner Adresse in den Mails, die du von diesem Handy sendest. Lass ihn leer, um nur mit der Adresse zu senden."
+      "note": "Lass das Feld leer, um ohne Namen zu senden."
     },
     "onThisPhone": {
       "title": "Auf diesem Handy",
-      "forgetting": "Einen Server zu vergessen löscht seine Kopplung und die Mails, die dieses Handy kopiert hatte. Die App zu löschen nimmt die kopierten Mails mit, und die Kopplung ist nie in einem Backup enthalten.",
-      "keychainIos": "Auf einem iPhone bleibt die Kopplung im Schlüsselbund, bis ohmail wieder geöffnet wird, und dann wird sie verworfen, bevor irgendetwas geöffnet wird. Um sie sofort zu beenden, widerrufe dieses Gerät in der Geräteliste des Servers.",
+      "forgetting": "Wenn du den Server vergisst, werden Kopplung und lokale Mails gelöscht.",
+      "keychainIos": "Nach dem Löschen bleibt die Kopplung bis zum App-Start oder Widerruf unter „Geräte“.",
       "backup": {
-        "out": "Die kopierten Mails sind auch in keinem Backup. Die gespeicherten Mails dieser App sind so markiert, dass sie aus den Cloud- und Computer-Backups des Handys herausbleiben, und dieser Build hat die Markierung zurückgelesen.",
-        "in": "Die kopierten Mails sind in einem Backup. Sie liegen in den gespeicherten Dateien dieser App, und die Cloud- und Computer-Backups des Handys schließen sie ein.",
-        "unknown": "Ob die kopierten Mails in einem Backup enthalten sind, konnte auf diesem Build nicht gelesen werden, deshalb wird hier weder das eine noch das andere behauptet."
+        "out": "Backups enthalten keine lokalen Mails.",
+        "in": "Die lokalen Mails sind im Backup enthalten.",
+        "unknown": "Der Backup-Status ist unbekannt."
       },
       "supportPage": "Support-Seite",
       "deleteAccount": "Account löschen",
       "open": "Öffnen",
-      "deleteNote": "Zum Löschen eines Accounts brauchst du deinen zweiten Faktor, deshalb passiert es auf deiner Account-Seite im Browser."
+      "deleteNote": "Bestätige das Löschen im Browser mit deinem zweiten Faktor."
     },
     "diagnostics": {
       "title": "Diagnosedatei",
       "write": "Datei schreiben",
       "writing": "Wird geschrieben",
-      "about": "Eine Datei darüber, wie ohmail auf diesem Handy läuft: Versionen, Zahlen, Fehlercodes und die letzten Log-Ereignisse, nie Adressen, Betreffs oder Ordnernamen. Es wird nichts gesendet.",
-      "written": "Gespeichert unter {file}, neben den kopierten Mails dieses Handys, und es wurde nichts gesendet. Teile sie selbst mit uns, wenn wir sie ansehen sollen.",
+      "about": "Die Datei enthält Versionen, Zähler und Protokolle ohne Mailinhalte.",
+      "written": "Die Datei {file} liegt auf diesem Handy.",
       "failed": "Die Datei konnte nicht geschrieben werden, deshalb wurde nichts gesendet.",
       "share": "Datei teilen",
-      "shareFailed": "Dieses Handy konnte das Teilen-Menü nicht öffnen. Die Datei liegt weiter dort, wo sie geschrieben wurde, und es wurde nichts gesendet."
+      "shareFailed": "Die Datei blieb auf diesem Handy, weil das Teilen fehlschlug."
     }
   },
   "phoneRefusal": {

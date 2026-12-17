@@ -1,5 +1,7 @@
+import { snippetOfText } from "./message-preview.js";
+import { isRelayShare } from "./document-share.js";
 import { parseMessageIds } from "./threading.js";
-import { authScreens } from "./sender-headers.js";
+import { authScreens, type AuthMethodResult } from "./sender-headers.js";
 import { billingFilingPolicy, hasBillingPressure, type IdentityFact } from "./sender-check.js";
 import type { NormalizedMessage, Destination } from "./types.js";
 import type { AuthVerdict, UnsubscribeHeaderState } from "@ohmail/wire";
@@ -8,7 +10,7 @@ import {
   placingRule, ruleMatchKey, type RuleEffect,
 } from "./rule-order.js";
 
-export type RuleKind = "sender" | "domain" | "header";
+export type RuleKind = "sender" | "domain" | "header" | "share";
 
 /**
  * What a rule says about the consent gate — `deny` holds the sender, `allow` lets them through —
@@ -448,7 +450,7 @@ function countMailboxSeparators(value: string): number {
  * screen every known sender in any caller whose header map is incomplete, the one regression this
  * must not cause.
  */
-function claimsMultipleAuthors(raw: string[] | undefined): boolean {
+export function claimsMultipleAuthors(raw: string[] | undefined): boolean {
   if (raw === undefined || raw.length === 0) return false;
   if (raw.length > 1) return true;
   const value = raw[0];
@@ -695,14 +697,6 @@ function authservIdOf(part: string): string {
   return token.toLowerCase().replace(/\.$/, "");
 }
 
-/** One `method=result` clause with the properties that came after it. */
-interface AuthMethodResult {
-  method: string;
-  result: string;
-  /** `header.d`, `header.i`, `header.from`, … lowercased keys, raw values. */
-  props: Record<string, string>;
-}
-
 /**
  * Drop the RFC 5322 `(parenthesised comments)` an Authentication-Results part may carry, replacing
  * each with a single space. A comment is RFC 8601 CFWS — semantically whitespace — and never
@@ -819,6 +813,31 @@ function dkimAligned(signing: string, authorDomain: string): boolean {
   return d === a || a.endsWith(`.${d}`) || d.endsWith(`.${a}`);
 }
 
+/** Only the receiving provider can supply evidence for a document share. */
+export function trustedAuthResults(headers: Readonly<Record<string, unknown>>, trustedAuthservIds: ReadonlySet<string>): AuthMethodResult[] {
+  if (trustedAuthservIds.size === 0) return [];
+
+  // ARC-Authentication-Results is not read because the sender can add it before the provider's
+  // boundary. Received-SPF is not a fallback either: SPF alone says nothing durable about the
+  // author's domain and is commonly broken by forwarding.
+  const values = headerValues(headers, AUTH_RESULTS_HEADER);
+  if (values === null) return [];
+
+  // The topmost field only: the provider stamps above everything the sender wrote, so any field
+  // below an untrusted top (Microsoft's own stamp carries no authserv-id) is the sender's writing.
+  const parts = splitAuthResultParts(values[0]!);
+  if (!trustedAuthservIds.has(authservIdOf(parts[0] ?? ""))) return [];
+  const trusted = parts.slice(1);
+
+  const results: AuthMethodResult[] = [];
+  for (const part of trusted) {
+    const r = parseAuthMethodResult(part);
+    if (r !== null) results.push(r);
+  }
+
+  return results;
+}
+
 /**
  * No trust decision exists for this mailbox — the state of every mailbox at an unlisted provider,
  * and the day-one state of every producer. A named symbol rather than an anonymous `new Set()`:
@@ -845,27 +864,8 @@ export function authVerdictFromHeaders(
   fromAddress: string,
   trustedAuthservIds: ReadonlySet<string>,
 ): AuthVerdict {
-  if (trustedAuthservIds.size === 0) return "unavailable";
-
-  // ARC-Authentication-Results is not read because the sender can add it before the provider's
-  // boundary. Received-SPF is not a fallback either: SPF alone says nothing durable about the
-  // author's domain and is commonly broken by forwarding.
-  const values = headerValues(headers, AUTH_RESULTS_HEADER);
-  if (values === null) return "unavailable";
-
-  // The topmost field only: the provider stamps above everything the sender wrote, so any field
-  // below an untrusted top (Microsoft's own stamp carries no authserv-id) is the sender's writing.
-  const parts = splitAuthResultParts(values[0]!);
-  if (!trustedAuthservIds.has(authservIdOf(parts[0] ?? ""))) return "unavailable";
-  const trusted = parts.slice(1);
-
+  const results = trustedAuthResults(headers, trustedAuthservIds);
   const authorDomain = domainPart(fromAddress);
-  const results: AuthMethodResult[] = [];
-  for (const part of trusted) {
-    const r = parseAuthMethodResult(part);
-    if (r !== null) results.push(r);
-  }
-
   // DMARC first, and both directions: it is aligned by definition, so it is the only verdict
   // that speaks about the claimed author without a second alignment judgement of ours.
   const dmarc = results.filter((r) => r.method === "dmarc");
@@ -1230,10 +1230,12 @@ export function evaluateRules(input: EvaluateRulesInput): RuleDecision {
   const advisory = !hold && author !== null && !ownMail && knownSenders.inferred.has(author)
     && !addressLevelConsent(author, rules, knownSenders, identity?.brand ?? null)
     && billingFilingPolicy({ fromAddress: author, fromName: msg.from.name, subject: msg.subject }) === "advisory";
-  const held: RuleDecision | null = advisory || unconfirmed ? { ...screened, ...rides, unconfirmed: true }
+  const relay = !ownMail && isRelayShare(msg.from.address, msg.from.name, msg.subject, () => snippetOfText(msg.textBody, msg.htmlBody));
+  const held: RuleDecision | null = relay || advisory || unconfirmed ? { ...screened, ...rides, unconfirmed: true }
     : hold ? { ...screened, ...rides } : null;
 
   const deny = (rule: Rule): RuleDecision => {
+    if (relay && rule.byOhmail) return held!;
     if (rule.byOhmail && author && billingFilingPolicy({
       fromAddress: author, fromName: msg.from.name, subject: msg.subject,
     })) {

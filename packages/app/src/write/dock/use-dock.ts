@@ -10,8 +10,6 @@
  * `--oh-dock-cap`, `--oh-dock-wide`) and the form on the reading sheet (`data-dock`), where the kit lays them out.
  */
 import { useLayoutEffect, useState, type RefObject } from "react";
-import type { StorageScope } from "@ohmail/app-logic/storage/scope";
-import { readThreadOrder } from "../../reader/thread-order.js";
 import { useReplyRunState } from "@ohmail/app-logic/piles";
 import { scrollProgrammatically, stampLive } from "@ohmail/app-logic/session/programmatic-scroll";
 
@@ -104,12 +102,12 @@ const AT_END = 56;
 
 /**
  * An explicit reply brings the latest message into view. A restored draft keeps the reader's landing.
- * Only the bottom edge needs to follow the dock as it grows.
+ * Only the bottom edge needs to follow the dock as it grows. `newestFirst`: the order the reading column shows.
  */
 export function useThreadLanding(
   composer: RefObject<HTMLElement | null>,
   bringToLatest: boolean,
-  scope: StorageScope,
+  newestFirst: boolean,
 ): void {
   useLayoutEffect(() => {
     const el = composer.current;
@@ -117,7 +115,7 @@ export function useThreadLanding(
       ?.closest('.oh-sheet[data-kind="reading"]')
       ?.querySelector<HTMLElement>("[data-reading-scroll]");
     if (!el || !port) return undefined;
-    if (readThreadOrder(scope) === "top") {
+    if (newestFirst) {
       if (bringToLatest && port.scrollTop !== 0) scrollProgrammatically(port, 0);
       return undefined;
     }
@@ -145,5 +143,5 @@ export function useThreadLanding(
       port.removeEventListener("scroll", onScroll);
       watch.disconnect();
     };
-  }, [composer, bringToLatest, scope]);
+  }, [composer, bringToLatest, newestFirst]);
 }

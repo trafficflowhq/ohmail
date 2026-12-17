@@ -6,7 +6,6 @@ import { MailRow } from "../place-list/MailRowMenu.js";
  * place in the list (`aria-setsize`, `aria-posinset`) and the marks a reading finds it by (`data-hit`, `data-index`)
  * around the kit's row, which stays a button; the cursor is the item's `aria-current` and the row's own mark.
  */
-import { fragmentOf } from "../frame/route.js";
 import { Fragment, type ReactNode } from "react";
 import type { SearchHit } from "@ohmail/client-engine";
 import type { SearchListModel } from "@ohmail/app-logic/search";
@@ -144,7 +143,6 @@ export function SearchHitRow({
 }) {
   const m = hit.message;
   const who = hitWho(hit, beside.words);
-  const contactActions = contact?.rowProps(m.from, m.id);
   const cut = markedSubject(m.subject, hit);
   const subject = (
     <>
@@ -162,7 +160,6 @@ export function SearchHitRow({
   return (
     <MailRow
       {...selection?.rowProps(m.id)}
-      nameAction={who.address ? contactActions?.nameAction : undefined}
       who={who.who}
       address={who.address}
       people={who.people}
@@ -175,8 +172,6 @@ export function SearchHitRow({
       open={open}
       actions={{ message: m, verbs: beside.selection?.verbs, screen: contact?.screen(m) }}
       onOpen={() => onOpen(hit)}
-      contactHref={fragmentOf({ place: "address", sub: m.from.address, open: null, stage: null, words: {} })}
-      onContact={contactActions?.addressAction ?? (() => beside.go.address(m.from.address))}
     />
   );
 }

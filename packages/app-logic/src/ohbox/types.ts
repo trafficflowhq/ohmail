@@ -93,6 +93,7 @@ export interface OhboxReplyDone {
  * scroller.
  */
 export interface OhboxListInput {
+  hasOlderHistory?: boolean;
   /** Account scope for keeping selected IDs in this browser tab. */
   pickScope?: string | null;
   replyStore?: EntityReader;
@@ -158,8 +159,6 @@ export interface OhboxListInput {
   afterVerb: () => AfterVerbChoice;
   /** A row in the list's scroller, carrying `data-id` (and `data-ids` for a folded row). */
   rowSelector: string;
-  /** A row's sender circle, whose press is its own; `null` where a row draws none. */
-  avatarSelector: string | null;
   anchors: { pickTag(): HTMLElement | null; row(id: string): HTMLElement | null };
   readColRef: RefObject<HTMLDivElement | null>;
   /** A sender's name as the row says it, and an own-sent letter's label: the drag's ghost wears the row's words. */
@@ -167,14 +166,9 @@ export interface OhboxListInput {
   sentLabelOf: (m: EngineMessage) => { label: string } | null;
 }
 
-/** The pointer handlers the list's section takes in the capture phase: the long press and the modifier clicks. */
+/** The pointer handlers the list's section takes in the capture phase: the modifier clicks. */
 export interface OhboxPointer {
   onClickCapture: (e: ReactMouseEvent<HTMLElement>) => void;
-  onPointerDownCapture: (e: React.PointerEvent<HTMLElement>) => void;
-  onPointerMoveCapture: (e: React.PointerEvent<HTMLElement>) => void;
-  onPointerUpCapture: () => void;
-  onPointerCancelCapture: () => void;
-  onContextMenuCapture: (e: ReactMouseEvent<HTMLElement>) => void;
 }
 
 /** A walk step: the same pair j/k and the arrows dispatch. */
@@ -186,6 +180,7 @@ export interface OhboxStep {
 
 /** The locals the list and its reading column draw, under their names of today. */
 export interface OhboxListModel {
+  hasOlderHistory: boolean;
   all: EngineMessage[];
   shown: EngineMessage[];
   unreadIds: string[];
@@ -221,6 +216,7 @@ export interface OhboxListModel {
   clearPicked: () => void;
   togglePick: (id: string) => void;
   pickRangeTo: (id: string) => void;
+  extendPickTo: (id: string) => void;
   pickState: (on: boolean) => boolean | undefined;
   runBulk: (action: BulkAction, options?: Pick<BulkActionOptions, "resurfaceAt">) => void;
   markPicked: () => void;

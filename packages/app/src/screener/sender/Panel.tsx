@@ -5,6 +5,7 @@
  * cannot act is a small lie); a reader whose organizer files what is decided here says who files it; a sender
  * decided here waits for that organizer; a decision the organizer refused says so.
  */
+import { ShareChoices, waitingShare } from "./Share.js";
 import { useRef, useState } from "react";
 import {
   DECISION_KEY,
@@ -54,7 +55,7 @@ function refusal(t: Text, reason: string | null | undefined): string {
 export function Panel({ view }: { view: ScreenerView }) {
   const t = useText("screener");
   const model = useScreener();
-  const { commands, plan } = useFrame();
+  const { plan } = useFrame();
   const narrow = plan.device === "phone" || (plan.device === "fold" && plan.pose !== "land");
   const [folded, setFolded] = useState<readonly string[]>([]);
   const moreAt = useRef<HTMLElement | null>(null);
@@ -68,15 +69,10 @@ export function Panel({ view }: { view: ScreenerView }) {
     return <ActionPanel label={label} items={[{ note, keep: true }]} />;
   }
   if (refused(role)) {
-    const note = decidesNote(t, role);
-    const mailboxes: PanelVerb = {
-      id: "mailboxes",
-      label: t("readerBarOpenMailboxes"),
-      rank: 0,
-      onPress: () => commands.go({ place: "settings", sub: "mailboxes" }),
-    };
-    return <ActionPanel label={label} items={[{ note, keep: true }, mailboxes]} />;
+    return <RefusedPanel label={label} note={decidesNote(t, role)} />;
   }
+  const share = waitingShare(open);
+  if (share) return <ShareChoices view={view} share={share} />;
   const notes: PanelNote[] = [];
   const notApplied = model.notApplied.find((n) => n.sender.id === open.id)?.decision;
   if (notApplied !== undefined) notes.push({ note: refusal(t, notApplied.refusedReason), keep: true });
@@ -170,4 +166,16 @@ export function Panel({ view }: { view: ScreenerView }) {
       </Menu>
     </>
   );
+}
+
+function RefusedPanel({ label, note }: { label: string; note: string }) {
+  const t = useText("screener");
+  const { commands } = useFrame();
+  const mailboxes: PanelVerb = {
+    id: "mailboxes",
+    label: t("readerBarOpenMailboxes"),
+    rank: 0,
+    onPress: () => commands.go({ place: "settings", sub: "mailboxes" }),
+  };
+  return <ActionPanel label={label} items={[{ note, keep: true }, mailboxes]} />;
 }

@@ -520,13 +520,13 @@ export class RulesService {
    * written here (409 `rule_runs_here`, never a 404 an adapter reads as a done delete), only at
    * {@link PUBLISHED_RULE_ID}, and only a well-formed four-field key (400).
    */
-  private keyAddress(plan: AccountFanOut, id: string, raw: unknown): RuleKeyFields {
+  private keyAddress(plan: AccountFanOut, id: string, raw: unknown, remove = false): RuleKeyFields {
     if (plan.writeLocally) throw ruleRunsHere();
     const bad = (why: string) => new ServiceError("validation_failed", 400, why);
     if (id !== PUBLISHED_RULE_ID) throw bad("a rule key is accepted only at the published rule's address");
     if (raw === null || typeof raw !== "object" || Array.isArray(raw)) throw bad("key must name kind, match, subjectContains and bodyContains");
     const k = raw as Record<string, unknown>;
-    const kind = this.validKind(k.kind);
+    const kind = remove && k.kind === "share" ? k.kind : this.validKind(k.kind);
     if (typeof k.match !== "string" || ruleMatchKey(k.match) === "") throw bad("key.match is required");
     const term = (v: unknown, max: number, name: string): string | null => {
       if (v === undefined || v === null) return null;
@@ -689,6 +689,7 @@ export class RulesService {
       if (before !== undefined && set.destination !== undefined && patch.enabled === undefined && !keepProvenance
         && !before.enabled && before.personDecidedAt === null && before.provenance === "promoted"
         && before.demotions > 0) set.enabled = true;
+      if (before?.kind === "share") throw new ServiceError("validation_failed", 400, "A file sharing rule can only be revoked.");
       // A PATCH naming a match and no kind is keyed by the row's own kind, read just above.
       if (patch.match !== undefined && patch.kind === undefined && before !== undefined) {
         set.match = this.validMatch(patch.match, before.kind);
@@ -950,8 +951,10 @@ export class RulesService {
       await lockAccountRuleKeys(bridgeTx(tx), ctx.accountId);
       if (id === PUBLISHED_RULE_ID || opts.key !== undefined) {
         /* A PUBLISHED RULE BY ITS KEY: the removal is asked of every holder, nothing removed here. */
-        const plan = await planAccountFanOut(bridgeTx(tx), ctx.accountId, "rule.delete");
-        const before = await this.publishedUnder(tx, ctx, this.keyAddress(plan, id, opts.key));
+        const plan = await planAccountFanOut(bridgeTx(tx), ctx.accountId, "rule.delete", {
+          ruleKind: (opts.key as { kind?: string } | null)?.kind,
+        });
+        const before = await this.publishedUnder(tx, ctx, this.keyAddress(plan, id, opts.key, true));
         const travel = await fanOutRuleEdit(bridgeTx(tx), ctx, plan, "rule.delete", ruleRequestPayload(before), at);
         return this.claimRequestReplay(bridgeTx(tx), ctx, opts, { pending: true, travel });
       }
@@ -963,10 +966,6 @@ export class RulesService {
        *
        * The account-wide refusal is replaced by the per-mailbox dispatch — see `create`'s note.
        */
-      const plan = await planAccountFanOut(bridgeTx(tx), ctx.accountId, "rule.delete");
-      // The rows it asks, before the delta.
-      await lockFanOutTargets(bridgeTx(tx), ctx.accountId, plan);
-
       /* THE KEY IS READ BEFORE THE ROW GOES, and it has to be: after the DELETE there is nothing
          left to name the rule to the other install. `returning({ id })` was enough while the
          delete stayed local; it is not enough now. */
@@ -976,6 +975,10 @@ export class RulesService {
         matchKey: sql<string>`${ruleMatchKeySql(rules.match)}`,
       }).from(rules)
         .where(and(eq(rules.id, id), eq(rules.accountId, ctx.accountId))).limit(1);
+
+      const plan = await planAccountFanOut(bridgeTx(tx), ctx.accountId, "rule.delete", { ruleKind: before?.kind });
+      // The rows it asks, before the delta.
+      await lockFanOutTargets(bridgeTx(tx), ctx.accountId, plan);
 
       if (!plan.writeLocally) {
         /* THE LOCAL ROW STAYS. Nothing here organizes anything, so deleting it would remove the

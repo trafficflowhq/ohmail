@@ -22,7 +22,8 @@ import { useMirrorReplacing } from "../engine/context.js";
  * and so drawn over the list, only once its row is entered (Enter, a press).
  */
 import { organizingNoticeOf } from "./organizing-notice.js";
-import { arrivalMs, awaitsReplyCopy } from "@ohmail/client-engine";
+import { useOlderDestination } from "../lists/older-destination.js";
+import { arrivalMs, awaitsReplyCopy, storeInstantOf } from "@ohmail/client-engine";
 import type { EngineMessage, TagEntity as TagDTO } from "@ohmail/wire";
 import { useMemo, useState, type RefObject } from "react";
 import { useDemoMode, useEngine } from "../engine/context.js";
@@ -82,9 +83,8 @@ export interface OhboxLiveOwn {
   readonly cursor: Translator;
   /** The zone the reader's clock runs in. */
   readonly zone: string;
-  /** How a row and its sender's circle are found under the list's scroller, and where a picker opens. */
+  /** How a row is found under the list's scroller, and where a picker opens. */
   readonly rowSelector: string;
-  readonly avatarSelector: string | null;
   readonly anchors: OhboxListInput["anchors"];
   /** The reading column's scroller, read when it is asked. */
   readonly readColRef: RefObject<HTMLDivElement | null>;
@@ -239,6 +239,14 @@ function useOhboxListCallbacks({ commands, plan, scope }: PlaceLiveArgs, own: Oh
   };
 }
 
+function oldestMessage(messages: readonly EngineMessage[]): EngineMessage | undefined {
+  let oldest: EngineMessage | undefined;
+  for (const message of messages) {
+    if (!oldest || storeInstantOf(message) < storeInstantOf(oldest)) oldest = message;
+  }
+  return oldest;
+}
+
 export function useOhboxLive(
   args: PlaceLiveArgs,
   own: OhboxLiveOwn,
@@ -275,7 +283,9 @@ export function useOhboxLive(
   });
 
   const acknowledgements = useScreenerAcknowledgements();
+  const oldest = useMemo(() => oldestMessage(mirror.surface), [mirror.surface]);
   const model = useOhboxList({
+    hasOlderHistory: useOlderDestination("history", oldest, press.deleting.held),
     demo,
     pickScope: demo ? null : scope,
     replyStore: engine.store,
@@ -324,7 +334,6 @@ export function useOhboxLive(
     onMarkAllRead: markAllRead,
     t: own.t,
     rowSelector: own.rowSelector,
-    avatarSelector: own.avatarSelector,
     anchors: own.anchors,
     readColRef: own.readColRef,
     senderName,

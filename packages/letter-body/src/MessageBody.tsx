@@ -55,7 +55,7 @@ import { useEngineOrNull } from "@ohmail/app-logic/engine";
 import { cachedMailPreview, mailDocCacheFor, type MailDocCache, type MailDocInputs } from "./mail-doc-cache";
 import { foldSanitized, type SanitizedFold } from "./quoted-fold";
 import { fitDarkPaint, releaseDarkPaint } from "./dark-paint";
-import { holdLetterFocusWatch } from "./letter-focus";
+import { armLetterFocus, holdLetterFocusWatch } from "./letter-focus";
 
 /**
  * The English sentences — the FALLBACK, not the source: every string comes
@@ -3955,6 +3955,8 @@ export const NATIVE_LINE_HEIGHT = "1.55";
  */
 const FRAME_CSS = `
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+/* Keep the system highlight when the reader takes its shortcuts back. */
+:root ::selection{background-color:Highlight;color:HighlightText}
 /* THE ONE !important IN THIS FILE, and it is a MEASUREMENT rule rather than a style
    preference: the frame is measured under a fixed probe viewport, so a sender's body{height:100%}
    would report the probe's height and clip a 2000px mail to it. It is no longer what stops the
@@ -5916,7 +5918,8 @@ export function MessageBody({
               const frame = frameRef.current;
               const releaseAsks = armAsks(frame?.contentDocument, (url) => askPage(url, copy), askHref);
               const releaseWrite = frame && askInPage ? armWrite(frame) : undefined;
-              disarm.current = () => { releaseAsks(); releaseWrite?.(); };
+              const releaseFocus = frame && armLetterFocus(frame);
+              disarm.current = () => { releaseAsks(); releaseWrite?.(); releaseFocus?.(); };
               flushRenderedLinks();
               if (pictures && frame?.contentDocument) showPictures(frame.contentDocument, mail.blocked, pictures);
               setLoadedKey(shownKey);

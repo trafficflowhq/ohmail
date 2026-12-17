@@ -42,8 +42,7 @@ export function letterKeepsFocus(frame: HTMLIFrameElement): boolean {
   return false;
 }
 
-/** Watch `win` for a letter taking the focus; returns the stop. */
-export function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS): () => void {
+function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS) {
   const doc = win.document;
   let timer: number | null = null;
   /** The letter last pressed, until a press in the app. */
@@ -83,6 +82,24 @@ export function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS): () 
       }
       return;
     }
+    // After the handoff the browser would extend the page selection instead of the letter's.
+    if (e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !e.defaultPrevented &&
+        (doc.activeElement === doc.body || doc.activeElement === doc.documentElement) &&
+        (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      const selected = last?.isConnected ? last.contentDocument?.getSelection() : null;
+      if (selected && !selected.isCollapsed && doc.getSelection()?.isCollapsed && selected.anchorNode && selected.modify) {
+        const vertical = e.key === "ArrowUp" || e.key === "ArrowDown";
+        const direction = vertical ? (e.key === "ArrowUp" ? "backward" : "forward")
+          : (e.key === "ArrowLeft" ? "left" : "right");
+        // Move the focus end explicitly. Extending a double-clicked word can flip its anchor.
+        const { anchorNode, anchorOffset } = selected;
+        selected.collapse(selected.focusNode, selected.focusOffset);
+        selected.modify("move", direction, vertical ? "line" : "character");
+        if (selected.focusNode) selected.setBaseAndExtent(anchorNode, anchorOffset, selected.focusNode, selected.focusOffset);
+        e.preventDefault();
+        return;
+      }
+    }
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
     const key = e.key.toLowerCase();
     if (key !== "c" && key !== "a") return;
@@ -93,9 +110,20 @@ export function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS): () 
       const own = doc.getSelection();
       const editable = a instanceof HTMLElement && (a.isContentEditable || a.matches("input, textarea, select"));
       if (editable || (own && !own.isCollapsed) || (inner.getSelection()?.isCollapsed ?? true)) return;
-      // Run on the letter's document: the key's own copy runs on the app's, whose selection is empty.
-      if (inner.execCommand("copy")) e.preventDefault();
-      else last.focus();
+      // Firefox copies from the focused document even for a command on the letter.
+      const supply = (event: ClipboardEvent) => {
+        const text = inner.getSelection()?.toString();
+        if (!text || !event.clipboardData) return;
+        event.clipboardData.setData("text/plain", text);
+        event.preventDefault();
+      };
+      doc.addEventListener("copy", supply);
+      try {
+        if (doc.execCommand("copy") || inner.execCommand("copy")) e.preventDefault();
+        else last.focus();
+      } finally {
+        doc.removeEventListener("copy", supply);
+      }
       return;
     }
     if (a && a !== doc.body && a !== doc.documentElement) return;
@@ -105,20 +133,30 @@ export function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS): () 
   win.addEventListener("blur", onBlur);
   win.addEventListener("keydown", onKey, true);
   doc.addEventListener("mousedown", onPress, true);
-  return () => {
+  const stop = () => {
     win.removeEventListener("blur", onBlur);
     win.removeEventListener("keydown", onKey, true);
     doc.removeEventListener("mousedown", onPress, true);
     if (timer !== null) win.clearTimeout(timer);
     timer = null;
   };
+  return { stop, wake: onBlur };
+}
+
+/** Firefox fires focus inside the letter without always blurring the containing window. */
+export function armLetterFocus(frame: HTMLIFrameElement): () => void {
+  const inner = frame.contentWindow;
+  const outer = frame.ownerDocument.defaultView;
+  const wake = () => outer && watchers.get(outer)?.wake();
+  inner?.addEventListener("focus", wake);
+  return () => inner?.removeEventListener("focus", wake);
 }
 
 /** One watcher per window, however many letters are mounted. */
-const watchers = new WeakMap<Window, { count: number; stop: () => void }>();
+const watchers = new WeakMap<Window, { count: number } & ReturnType<typeof watchLetterFocus>>();
 
 export function holdLetterFocusWatch(win: Window): () => void {
-  const held = watchers.get(win) ?? { count: 0, stop: watchLetterFocus(win) };
+  const held = watchers.get(win) ?? { count: 0, ...watchLetterFocus(win) };
   held.count += 1;
   watchers.set(win, held);
   return () => {

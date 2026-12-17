@@ -13,6 +13,7 @@ export type StreamPlace = "news" | "receipts";
 
 /** What a host hands a stream place. */
 export interface StreamInput {
+  readonly hasOlderReceipts?: boolean;
   readonly place: StreamPlace;
   /** `MailState.settled` and `.owed`: nothing about the pile is stated before both allow it. */
   readonly settled: boolean;
@@ -62,6 +63,7 @@ export interface StreamInput {
 }
 
 export interface StreamModel {
+  readonly hasOlderReceipts: boolean;
   readonly verbs?: ListVerbs;
   /** The chosen hit whose card opens after its landing. A direct address previews the card. */
   readonly entered?: PlaceLiveArgs["entered"];

@@ -8,12 +8,13 @@ import type { EngineMessage } from "@ohmail/wire";
 import type { OhboxRow, ThreadMark } from "@ohmail/client-engine";
 import { useWalkedSquares, type OhboxListModel } from "@ohmail/app-logic/ohbox";
 import { claimFact, senderCheckSentence } from "@ohmail/app-logic/screener";
-import { receivedMailboxIds, type RowWho } from "@ohmail/app-logic/ohbox/people";
+import { receivedMailboxIds } from "@ohmail/app-logic/ohbox/people";
 import { Tag } from "@ohmail/ui/base";
 import { ReadSquares, Row, type SquareKind } from "@ohmail/ui/mail";
 import type { useHeldRowRoutes } from "../reader/contact/route-sender.js";
 import { useMailboxWord } from "../frame/room.js";
 import { useLocale, useText } from "../text/index.js";
+import { useRowMenuHold } from "../place-list/MailRowMenu.js";
 import { useRowSwipe } from "../touch/index.js";
 import type { OhboxBeside } from "./beside.js";
 import { ohboxRowSides } from "./row-sides.js";
@@ -119,14 +120,16 @@ export const OhboxRowItem = memo(function OhboxRowItem({
   windowOf,
   words: t,
 }: OhboxRowItemProps) {
+  const menu: NonNullable<Parameters<typeof Row>[0]["onMenu"]> = (at, anchor) => onMenu(row, at, anchor);
+  const hold = useRowMenuHold(menu);
+  const screening = useText("screening");
   const w = beside.words;
   const locale = useLocale();
-  const screening = useText("screening");
   const face = row.face;
   const senderCheck = useSenderCheckChip(face);
   const single = row.members.length === 1;
   const sent = single || row.unreadCount === 0 ? w.sentTo(face) : null;
-  const { who, people, everybody, contactWho, sentAddress } = rowPeople(
+  const { who, people, everybody, sentAddress } = rowPeople(
     model.groupVoices(row),
     model.groupPeople(row),
     row,
@@ -195,8 +198,9 @@ export const OhboxRowItem = memo(function OhboxRowItem({
       {...rowActions(committedModel, row, model.doneOffered(row), picked, t)}
       places={routes?.places}
       onDoubleOpen={windowOf(row.openTarget.id)}
-      onMenu={(at, anchor) => onMenu(row, at, anchor)}
-      {...rowContact(contactWho, onContact, (sender) => screening("openFor", { sender }))}
+      onMenu={menu}
+      menuHint={onContact && !w.sentTo(row.openTarget) ? screening("rowMenuHint") : undefined}
+      hold={hold}
       swipe={swipe}
       listing={{
         name: `${who.names}: ${subject}`,
@@ -238,8 +242,8 @@ function rowActions(
       label: t("keyPick"),
       active: picked !== undefined,
       onPress: (extend) => {
-        const { pickRangeTo, togglePick } = model.current;
-        (extend ? pickRangeTo : togglePick)(row.openTarget.id);
+        const { extendPickTo, togglePick } = model.current;
+        (extend ? extendPickTo : togglePick)(row.openTarget.id);
       },
     },
   };
@@ -306,20 +310,6 @@ function useStagedOpen(model: OhboxListModel, row: OhboxRow): boolean | null {
     return model.rowOpen(row) ? false : null;
   }, [staged, model, row]);
   return useSyncExternalStore(staged.subscribe, read, read);
-}
-
-function rowContact(who: RowWho, open: OhboxRowItemProps["onContact"], label: (name: string) => string) {
-  if (!open) return {};
-  const addressSource = who.byline.length === 1 ? who.byline[0]?.letter : undefined;
-  return {
-    nameActions: who.byline.map(({ letter, name, text }) => ({
-      id: letter.id,
-      text,
-      label: label(name),
-      onPress: (anchor: HTMLElement) => open(letter, anchor),
-    })),
-    addressAction: addressSource ? (anchor: HTMLElement) => open(addressSource, anchor) : undefined,
-  };
 }
 
 function useSenderCheckChip(face: EngineMessage) {

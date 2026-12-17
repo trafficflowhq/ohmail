@@ -187,11 +187,14 @@ export function useThreadPosition(
   const readingAnchor = useRef<ReadingAnchor | null>(null);
   const anchorPending = useRef(false);
   const rememberReadingAnchor = useCallback(
-    (preferred?: string) => {
+    (preferred?: string, held?: ReadingAnchor | null) => {
       anchorPending.current = false;
       if (!keepLanding || !scroller || !layout.current) return;
       const { at, line, view } = layout.current;
-      readingAnchor.current = readingAnchorAt(at, line, view, scroller, preferred);
+      const next = readingAnchorAt(at, line, view, scroller, preferred);
+      // A letter just held keeps its place: re-read off a scroll WebKit rounded, it would creep at every change above.
+      readingAnchor.current =
+        held && next?.id === held.id ? { ...next, offset: held.offset, text: held.text } : next;
     },
     [scroller, keepLanding],
   );
@@ -256,6 +259,8 @@ interface ReadingAnchor {
   readonly offset: number;
   readonly scroll: number;
   readonly text: { range: Range; offset: number } | null;
+  /** The letter before it (after the first), held should its own leave: an own copy gives way to the filed one. */
+  readonly beside: { readonly id: string; readonly offset: number } | null;
 }
 
 function caretRangeAt(doc: Document, x: number, y: number): Range | null {
@@ -312,6 +317,8 @@ export function readingLanding(
 ) {
   if (!anchor) return;
   const visible = letters.get(anchor.id);
+  const beside = !visible && anchor.beside ? letters.get(anchor.beside.id) : undefined;
+  if (beside && manual) return { letter: beside.letter, top: beside.top, offset: anchor.beside!.offset };
   if (!visible) return;
   const text = textLanding(scroller, visible.letter, anchor);
   if (text) return { letter: visible.letter, top: text.top, offset: text.offset };
@@ -353,7 +360,10 @@ function rangeInDocument(range: Range, doc: Document): Range | null {
   return replacement;
 }
 
-/** Keep the letter on the reading line, or the one just below it when the line falls between letters. */
+/**
+ * Keep the letter on the reading line, or the one just below it when the line falls between letters. A column at its
+ * very top keeps its top, as a browser's own scroll anchoring does: what joins above its first letter is seen there.
+ */
 function readingAnchorAt(
   letters: ReturnType<typeof conversationTops>,
   line: number,
@@ -362,13 +372,21 @@ function readingAnchorAt(
   preferred?: string,
 ): ReadingAnchor | null {
   const scroll = scroller.scrollTop;
+  if (scroll <= 0) return null;
   const inView = ({ top, bottom }: { top: number; bottom: number }) =>
     bottom > scroll + line && top < scroll + view;
+  const ids = [...letters.keys()];
+  const besideOf = (at: number): ReadingAnchor["beside"] => {
+    const other = ids[at > 0 ? at - 1 : at + 1];
+    const box = other === undefined ? undefined : letters.get(other);
+    return box ? { id: other!, offset: box.top - scroll } : null;
+  };
   const anchor = (id: string, { top, letter }: { top: number; letter: HTMLElement }): ReadingAnchor => ({
     id,
     offset: top - scroll,
     scroll,
     text: frameTextAt(letter, scroller, line, view),
+    beside: besideOf(ids.indexOf(id)),
   });
   if (preferred !== undefined) {
     const letter = letters.get(preferred);

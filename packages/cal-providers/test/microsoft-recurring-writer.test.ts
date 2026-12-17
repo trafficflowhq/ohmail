@@ -1018,6 +1018,20 @@ describe("Microsoft recurring event edits", () => {
     });
   });
 
+  it("refuses to shorten a series that changed after the cancellation was reviewed", async () => {
+    const { writer, writes } = graph((method) => (method === "PATCH" ? ended : master));
+    const from = target;
+    const answer = await writer.endSeries(
+      connection,
+      cal,
+      { ...from, version: '"other"' },
+      { then: null, deleteFollowing: true, mayBeDone: false },
+      new AbortController().signal,
+    );
+    expect(answer).toMatchObject({ ok: false, reason: "version_stale" });
+    expect(writes()).toHaveLength(0);
+  });
+
   it("shortens the master when deleting this and following events", async () => {
     const fixture = graph((method, path) =>
       method === "PATCH" ? ended : path.endsWith("/master") ? master : occurrence,

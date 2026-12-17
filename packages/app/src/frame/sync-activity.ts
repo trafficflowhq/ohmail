@@ -74,18 +74,30 @@ export function progress(count: number | undefined, total: number | null | undef
   return Math.floor((count * 100) / total);
 }
 
-/** Filing can take precedence over importing in MailState while other mailboxes still load. */
-export function loadingTotal(state: MailState, rows: readonly MailboxFacts[], loading: boolean) {
-  if (state.key === "importing") return state;
-  if (!loading) return null;
+const whole = (n: number | undefined): n is number => n !== undefined && Number.isSafeInteger(n) && n >= 0;
+
+/**
+ * The whole load, summed over the mailboxes whose count and total are both known. A mailbox
+ * still waiting for its first total is left out of both sums and named in `counting`, so it
+ * never withdraws the others' totals. Filing can take precedence over importing in MailState
+ * while other mailboxes still load.
+ */
+export function loadingTotal(
+  state: MailState,
+  rows: readonly MailboxFacts[],
+  loading: boolean,
+): { count: number; total: number | null; counting: number } | null {
+  const importing =
+    state.key === "importing" ? { count: state.count, total: state.total, counting: 0 } : null;
+  if (!loading) return importing;
   const enabled = rows.filter((m) => m.status !== "disabled");
-  if (
-    !enabled.every(
-      (m) => m.messageCount !== undefined && Number.isSafeInteger(m.messageCount) && m.messageCount >= 0,
-    )
-  )
-    return null;
-  return deviceHoldings(enabled, pulledCount(0, enabled));
+  const known = enabled.filter((m) => whole(m.messageCount) && whole(m.hostedMessageCount));
+  const held = deviceHoldings(known, pulledCount(0, known));
+  if (!held) return importing;
+  const counting = enabled.filter(
+    (m) => m.status === "connected" && m.initialImportCompletedAt === null && !whole(m.hostedMessageCount),
+  ).length;
+  return { ...held, counting };
 }
 
 /** Catch-up is live work. On desktop a quiet pull can mask the failure verdict in MailState. */

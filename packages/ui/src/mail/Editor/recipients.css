@@ -450,6 +450,10 @@
     display: none;
   }
 
+  :root[data-touch="1"] .oh-recipients-line[data-line="from"] .oh-slot {
+    min-height: var(--h-m);
+  }
+
   :root[data-touch="1"] .oh-recipients-off > .oh-button,
   :root[data-touch="1"] .oh-recipients-more > .oh-button {
     min-width: var(--oh-recipients-chip);

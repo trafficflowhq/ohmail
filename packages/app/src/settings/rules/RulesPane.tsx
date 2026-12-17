@@ -172,22 +172,26 @@ function RuleRow({ rule, model }: { readonly rule: RuleItem; readonly model: Rul
             : undefined
         }
         goes={
-          <>
-            {t("goesTo")}{" "}
-            <Slot
-              ref={slot}
-              label={t("filesInto", { place: rule.place })}
-              disabled={held}
-              expanded={changing && !held}
-              onPress={() => {
-                if (held) return;
-                setRefile(model.refileFirst);
-                setChanging((open) => !open);
-              }}
-            >
-              {rule.place}
-            </Slot>
-          </>
+          rule.places.length === 0 ? (
+            t("goesToPlace", { place: rule.place })
+          ) : (
+            <>
+              {t("goesTo")}{" "}
+              <Slot
+                ref={slot}
+                label={t("filesInto", { place: rule.place })}
+                disabled={held}
+                expanded={changing && !held}
+                onPress={() => {
+                  if (held) return;
+                  setRefile(model.refileFirst);
+                  setChanging((open) => !open);
+                }}
+              >
+                {rule.place}
+              </Slot>
+            </>
+          )
         }
         origin={[rule.origin, ...rule.notes].filter(Boolean).join(" · ")}
         act={

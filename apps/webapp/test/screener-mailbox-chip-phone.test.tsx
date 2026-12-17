@@ -217,7 +217,7 @@ it("at 412 wide the mailbox chip gives way before the sender's name", async () =
   });
 }, 30_000);
 
-it.each([300, 412])("at %i wide the whole sender domain stays visible when Tab focuses the name", async (width) => {
+it.each([300, 412])("at %i wide the whole sender domain stays visible when the row has keyboard focus", async (width) => {
   await visit(width, async (page) => {
     const option = row(page);
     // The place controls mirror the row. Give both copies the same sender when exercising a long domain.
@@ -229,11 +229,13 @@ it.each([300, 412])("at %i wide the whole sender domain stays visible when Tab f
     expect(before.domainLines, "the fixture must wrap its domain").toBe(2);
     whole(before, "before Tab");
 
-    await option.locator(".oh-row-open").focus();
+    const open = option.locator(".oh-row-open");
+    await open.focus();
     await page.keyboard.press("Tab");
-    const name = option.getByRole("button", { name: "Options for Casey Sender" });
-    expect(await name.evaluate((button) => button.matches(":focus-visible"))).toBe(true);
-    whole(await page.evaluate(readAddress, address), "with keyboard focus on the sender name");
+    expect(await option.locator(".oh-row-first :focus").count()).toBe(0);
+    await page.keyboard.press("Shift+Tab");
+    expect(await open.evaluate((button) => button.matches(":focus-visible"))).toBe(true);
+    whole(await page.evaluate(readAddress, address), "with keyboard focus on the row");
     const senderFits = await option.evaluate((option) => {
       const sender = option.querySelector(".oh-row-first")!.getBoundingClientRect();
       const subject = option.querySelector(".oh-row-subject")!.getBoundingClientRect();
@@ -245,12 +247,12 @@ it.each([300, 412])("at %i wide the whole sender domain stays visible when Tab f
     const preview = await option.getByText("snippet of held").boundingBox();
     expect(Math.abs(choose!.y + choose!.height / 2 - sender!.y - sender!.height / 2)).toBeLessThan(8);
     expect(choose!.y + choose!.height, "the place button remains above the preview").toBeLessThan(preview!.y);
-    const ringVisible = await name.evaluate((button) => {
+    const ringVisible = await option.evaluate((button) => {
       const style = getComputedStyle(button);
       const stroke = parseFloat(style.outlineWidth);
       const outset = Math.max(0, stroke + parseFloat(style.outlineOffset));
       const bounds = button.getBoundingClientRect();
-      if (style.outlineStyle === "none" || stroke <= 0 || !bounds.width || !bounds.height) return false;
+      if (!bounds.width || !bounds.height || !button.matches(":has(.oh-row-open:focus-visible)")) return false;
       for (let node = button.parentElement; node; node = node.parentElement) {
         const clip = node.getBoundingClientRect();
         const { overflowX, overflowY } = getComputedStyle(node);
@@ -261,7 +263,7 @@ it.each([300, 412])("at %i wide the whole sender domain stays visible when Tab f
       }
       return true;
     });
-    expect(ringVisible, "the focused name and its outline are inside their clipping bounds").toBe(true);
+    expect(ringVisible, "the focused row and its sender are inside their clipping bounds").toBe(true);
   });
 }, 30_000);
 
@@ -318,7 +320,7 @@ for (const engine of [chromium, webkit]) {
 
     for (const width of [390, 360, 412]) {
       for (const lang of ["en", "de"]) {
-        it(`keeps the subject readable and both sender controls tappable at ${width} in ${lang}`, async () => {
+        it(`keeps the subject readable and both sender lines tappable as one row at ${width} in ${lang}`, async () => {
           const page = await touchBrowser.newPage({
             viewport: { width, height: 844 },
             hasTouch: true,
@@ -337,7 +339,7 @@ for (const engine of [chromium, webkit]) {
             const row = page.locator(".oh-row[data-listing]").filter({ hasText: "Visitor" });
             await row.waitFor();
             await page.evaluate(() => document.fonts.ready);
-            const contacts = [row.locator("button.oh-row-contact-name"), row.locator("button.oh-row-address")];
+            const contacts = [row.locator(".oh-row-who"), row.locator(".oh-row-address")];
             for (const button of contacts) {
               const hits = await button.evaluate((el) => {
                 const rect = el.getBoundingClientRect();
@@ -345,7 +347,8 @@ for (const engine of [chromium, webkit]) {
                   const x = rect.x + rect.width * part;
                   let count = 0;
                   for (let i = 0; i < 44; i++) {
-                    if (el.contains(document.elementFromPoint(x, rect.y + rect.height / 2 - 21.5 + i))) count++;
+                    const hit = document.elementFromPoint(x, rect.y + rect.height / 2 - 21.5 + i);
+                    if (hit?.closest(".oh-row") === el.closest(".oh-row") && !hit.closest("button, a")) count++;
                   }
                   return count;
                 });
@@ -356,12 +359,13 @@ for (const engine of [chromium, webkit]) {
               const box = (await button.boundingBox())!;
               const center = box.y + box.height / 2;
               for (const offset of [-21, 21]) {
-                // Record the tap before the sheet opens so the next tap can use the same row.
+                // Record the tap before the letter opens so the next tap can use the same row.
                 await button.evaluate((el) => {
                   el.removeAttribute("data-tapped");
                   document.addEventListener("click", (event) => {
                     event.stopPropagation();
-                    if (el.contains(event.target as Node)) el.setAttribute("data-tapped", "");
+                    const hit = event.target as Element;
+                    if (hit.closest(".oh-row") === el.closest(".oh-row") && !hit.closest("button, a")) el.setAttribute("data-tapped", "");
                   }, { once: true, capture: true });
                 });
                 await page.touchscreen.tap(box.x + box.width / 2, center + offset);

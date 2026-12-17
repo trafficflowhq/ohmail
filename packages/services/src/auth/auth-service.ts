@@ -1452,14 +1452,18 @@ export class AuthService extends SessionLifecycle {
    * sweep signed out hears why, once it signs in again. Best effort, never a 5xx.
    */
   async getSession(ctx: ServiceContext): Promise<{
-    user: SessionUser; scope: SessionScope; device?: { id: string; label: string }; reuseSweeps?: ReuseSweep[];
+    user: SessionUser; scope: SessionScope; locale?: string; device?: { id: string; label: string }; reuseSweeps?: ReuseSweep[];
   }> {
     if (!ctx.userId) throw new ServiceError("unauthorized", 401, "no active session");
     const db = asTx(ctx);
     const user = await this.sessionUser(db, ctx.userId);
     const minted = await this.sessionMinted(db, ctx);
     const scope = minted?.scope ?? "full";
-    const current = { user, scope, ...(minted?.device ? { device: minted.device } : {}) };
+    const current = {
+      user, scope,
+      ...(scope === "full" && minted?.locale ? { locale: minted.locale } : {}),
+      ...(minted?.device ? { device: minted.device } : {}),
+    };
     if (minted === null || scope !== "full" || !minted.recent) return current;
     try {
       const open = await this.openReuseSweeps(db, ctx, minted.createdAt);
@@ -1508,19 +1512,19 @@ export class AuthService extends SessionLifecycle {
    */
   private async sessionMinted(
     db: Tx, ctx: ServiceContext,
-  ): Promise<{ scope: SessionScope; createdAt: Date; recent: boolean; device?: { id: string; label: string } } | null> {
+  ): Promise<{ scope: SessionScope; locale: string | null; createdAt: Date; recent: boolean; device?: { id: string; label: string } } | null> {
     if (!ctx.sessionId || !ctx.userId) return null;
     const [row] = await db.select({
-      scope: sessions.scope, createdAt: sessions.createdAt,
+      scope: sessions.scope, createdAt: sessions.createdAt, locale: accountSettings.locale,
       device: { id: devices.id, label: devices.label },
       recent: sql<boolean>`${sessions.createdAt} > now() - make_interval(days => ${REUSE_SWEEP_WINDOW_DAYS})`,
     }).from(sessions).leftJoin(devices, and(
       eq(devices.id, sessions.deviceId), eq(devices.accountId, ctx.accountId), eq(devices.userId, ctx.userId),
-    ))
+    )).leftJoin(accountSettings, eq(accountSettings.accountId, sessions.accountId))
       .where(and(eq(sessions.id, ctx.sessionId), eq(sessions.userId, ctx.userId))).limit(1);
     if (!row) return null;
     const scope = sessionScopeOf(row.scope);
-    return scope === null ? null : { scope, createdAt: row.createdAt, recent: row.recent === true, ...(row.device ? { device: row.device } : {}) };
+    return scope === null ? null : { scope, locale: row.locale, createdAt: row.createdAt, recent: row.recent === true, ...(row.device ? { device: row.device } : {}) };
   }
 
   /**

@@ -6,7 +6,16 @@
  * reply, the server's locator, or the sending provider's own verdict on the `From`. Otherwise a
  * stranger naming a colleague in Cc reads as that colleague's correspondent.
  */
+export { isRelayShare, shareLabel, sharePairMatch, shareRelay, shareVerdict, NOTIFICATIONS, SHARE_PHRASES, SHARE_MARKS, SHARE_RELAYS } from "./document-share.js";
 import type { AuthVerdict } from "@ohmail/wire";
+
+/** One `method=result` clause with the properties that came after it. */
+export interface AuthMethodResult {
+  method: string;
+  result: string;
+  /** `header.d`, `header.i`, `header.from`, … lowercased keys, raw values. */
+  props: Record<string, string>;
+}
 
 /** The authentication evidence about the claimed author; declared with the wire's vocabulary. */
 

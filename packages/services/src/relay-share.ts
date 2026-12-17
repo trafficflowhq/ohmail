@@ -1,0 +1,112 @@
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { messageBodies, messages, mailboxes, hasCapability, type AppliedScreenerRow } from "@trafficflow/db";
+import {
+  SHARE_PHRASES,
+  SHARE_MARKS,
+  NOTIFICATIONS,
+  SHARE_RELAYS,
+  shareRelay,
+  shareVerdict,
+  trustedAuthResults,
+  claimsMultipleAuthors,
+} from "@trafficflow/core/mail";
+import { mailboxProviderAuthservIds, makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
+import { CAPABILITY_SHARE_RULES } from "@trafficflow/core/adapters/organizer-lease";
+import type { ShareNotice } from "@ohmail/wire";
+import type { ServiceContext } from "./context.js";
+
+/** The queue and release offer use the same relay names and notification patterns as the gate. */
+export function relayShareSql(): SQL {
+  const words = (input: SQL) => {
+    let text = sql`lower(${input})`;
+    for (const mark of SHARE_MARKS) text = sql`replace(${text}, ${mark}, ' ')`;
+    return sql`(' ' || ${text} || ' ')`;
+  };
+  const name = words(sql`coalesce(${messages.fromName}, '')`);
+  const text = words(sql`${messages.subject} || '  ' || ${messages.snippet}`);
+  const address = sql`rtrim(lower(trim(${messages.fromAddress})), '.')`;
+  const domains = SHARE_RELAYS.map(
+    (domain) => sql`(${address} like ${"%@" + domain} or ${address} like ${"%." + domain})`,
+  );
+  const dropbox = sql`(${address} like '%@dropbox.com' or ${address} like '%.dropbox.com'
+    or ${address} like '%@dropboxmail.com' or ${address} like '%.dropboxmail.com')`;
+  const notices = NOTIFICATIONS.map(({ domain, local, relay }) => {
+    const pattern = local.replaceAll("_", "!_") + (local === "dse_na" ? "%" : "") + "@";
+    const sender = sql`(${address} like ${pattern + domain} escape '!' or ${address} like ${pattern + "%." + domain} escape '!')`;
+    return { sender, dedicated: !!relay.notificationOnly };
+  });
+  const markers = SHARE_PHRASES.map((phrase) => sql`${text} like ${"% " + phrase + " %"}`);
+  const invitation = (field: SQL) =>
+    sql`(${field} like '% shared with you %' or ${field} like '% shared % with you %')`;
+  markers.push(sql`(${text} like '% shared %' and (not ${dropbox} or
+    ${invitation(words(sql`${messages.subject}`))} or ${invitation(words(sql`${messages.snippet}`))}))`);
+  const any = (dedicated: boolean) =>
+    sql.join(
+      notices.filter((n) => n.dedicated === dedicated).map((n) => n.sender),
+      sql` or `,
+    );
+  return sql`(case when ${any(true)} then true
+    when ${name} like '% via %' then (${sql.join(domains, sql` or `)})
+    when ${dropbox} and (${name} like '% transfer %' or ${text} like '% transfer %') then true
+    when ${dropbox} or ${any(false)} then (${sql.join(markers, sql` or `)})
+    else false end)`;
+}
+
+type Letter = Pick<
+  AppliedScreenerRow,
+  "messageId" | "mailboxId" | "fromAddress" | "fromName" | "subject" | "snippet" | "authVerdict"
+>;
+
+/** Resolve the stored representative again on a press. Nothing in the posted body supplies a service or a recipient. */
+export async function shareNotices(ctx: ServiceContext, rows: readonly Letter[], highlight = false) {
+  const notices = new Map<string, ShareNotice>();
+  const candidates = new Map<string, Letter>();
+  for (const row of rows) {
+    const relay = shareRelay(row.fromAddress, row.fromName, row.subject, row.snippet);
+    if (!relay) continue;
+    notices.set(row.messageId, { service: relay.service });
+    if (relay.policy === "pair" && row.authVerdict === "pass") candidates.set(row.messageId, row);
+  }
+  if (!candidates.size) return notices;
+  const bodies = await ctx.db
+    .select({
+      id: messageBodies.messageId,
+      headers: messageBodies.headers,
+      role: mailboxes.organizerRole,
+      capabilities: mailboxes.organizedByCapabilities,
+    })
+    .from(messageBodies)
+    .innerJoin(messages, and(eq(messages.id, messageBodies.messageId), eq(messages.accountId, ctx.accountId)))
+    .innerJoin(mailboxes, and(eq(mailboxes.id, messages.mailboxId), eq(mailboxes.accountId, ctx.accountId)))
+    .where(
+      and(
+        eq(messageBodies.accountId, ctx.accountId),
+        inArray(messageBodies.messageId, [...candidates.keys()]),
+      ),
+    );
+  const providers = new Map<string, ReadonlySet<string>>();
+  const repo = makeDrizzleRepo(ctx.db);
+  for (const body of bodies) {
+    if (body.role === "reader" && !hasCapability(body.capabilities, CAPABILITY_SHARE_RULES)) continue;
+    const row = candidates.get(body.id)!;
+    const headers = body.headers as Record<string, string[]> | null;
+    if (!headers || claimsMultipleAuthors(headers.from)) continue;
+    const trusted = providers.get(row.mailboxId) ?? (await mailboxProviderAuthservIds(ctx.db, row.mailboxId));
+    providers.set(row.mailboxId, trusted);
+    const { pair } = shareVerdict(
+      row.fromAddress,
+      row.fromName,
+      row.subject,
+      headers["reply-to"],
+      trustedAuthResults(headers, trusted),
+      row.snippet,
+    );
+    if (pair)
+      notices.set(body.id, {
+        service: pair.service,
+        address: pair.address,
+        written: highlight && (await repo.hasWrittenTo(ctx.accountId, pair.address)),
+      });
+  }
+  return notices;
+}

@@ -123,6 +123,7 @@ const text = (): string => host!.textContent ?? "";
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
+// The checklist retains the original titles. Search addresses now open results and All mail is in the reader.
 describe("the search result row — the address is printed, and it is the control", () => {
   const anna = "anna@acme.test";
   const bank = "noreply@bank.test";
@@ -168,30 +169,27 @@ describe("the search result row — the address is printed, and it is the contro
     await results();
     const result = hit("a");
     const name = within(result).getByText("Anna Berg");
-    const link = within(result).queryByRole("link", { name: anna });
-    expect(link, "line two is the address, as a link").not.toBeNull();
-    const who = name.closest(".oh-row-who");
-    expect(who?.nextElementSibling).toBe(link);
-    expect(link!.getAttribute("href")).toBe(addressHref(anna));
+    const address = within(result).getByText(anna);
+    expect(name.closest(".oh-row-who")?.nextElementSibling).toBe(address.closest(".oh-row-address"));
+    expect(address.closest("a, button")).toBeNull();
   });
 
   it("with no name, the address takes line one — and is still the link", async () => {
     await results();
     const result = hit("b");
     expect(within(result).getAllByText(bank, { exact: true })).toHaveLength(1);
-    const link = within(result).queryByRole("link", { name: bank });
-    expect(link, "the address stands in the name's place").not.toBeNull();
-    expect(result.querySelector(".oh-row-who")?.contains(link)).toBe(true);
-    expect(link!.getAttribute("href")).toBe(addressHref(bank));
+    const address = within(result).getByText(bank);
+    expect(address.closest(".oh-row-who")).toBeTruthy();
+    expect(address.closest("a, button")).toBeNull();
   });
 
   it("pressing the address navigates to `#/address/<addr>` and does NOT open the message", async () => {
     await results();
-    const link = within(hit("a")).queryByRole("link", { name: anna });
-    expect(link?.getAttribute("href")).toBe(addressHref(anna));
-    await click(link);
-    expect(window.location.hash).toBe("#/search");
-    expect(screen.queryByRole("region", { name: messages.reader.pane })).toBeNull();
+    await click(within(hit("a")).getByText(anna));
+    const reader = await screen.findByRole("region", { name: messages.reader.pane });
+    expect(window.location.hash).toContain("#/search/m/a");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await click(within(reader).getByRole("button", { name: `Anna Berg ${anna}` }));
     const card = screen.getByRole("dialog", {
       name: messages.message.contactAria.replace("{who}", "Anna Berg"),
     });

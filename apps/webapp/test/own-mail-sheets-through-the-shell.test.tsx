@@ -81,8 +81,10 @@ async function screeningShell(): Promise<HTMLElement> {
 
 async function openScreening(host: HTMLElement, subject: string, sender: string) {
   await click(within(host).getByRole("button", { name: new RegExp(subject) }).parentElement!);
-  await click(within(host).getByRole("button", { name: en.screening.openFor.replace("{sender}", sender) }));
-  return within(screen.getByRole("dialog", { name: /^Screening/ }));
+  await click(within(host).getByRole("button", { name: (_, node) => node.matches(".oh-messagehead-sender") }));
+  const card = screen.getByRole("dialog", { name: /^Screening/ });
+  expect(card.textContent).toContain(sender);
+  return within(card);
 }
 
 async function closeScreening() {

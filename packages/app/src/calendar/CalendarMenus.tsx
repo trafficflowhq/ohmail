@@ -14,7 +14,7 @@ import { useFrame } from "../frame/commands.js";
 import { fragmentOf } from "../frame/route.js";
 import { useCalendarOwnAddresses } from "./own-addresses.js";
 import { NONE } from "../host/index.js";
-import { editableEvent, eventMoveOptions, hasGuests, removableEvent } from "./editable-event.js";
+import { editableEvent, eventMoveOptions, removableEvent } from "./editable-event.js";
 import type { useNewEvent } from "./use-new-event.js";
 import { useReadCardActions } from "./read-card-actions.js";
 import { useEventCall } from "./event-call.js";
@@ -313,10 +313,7 @@ export function EventContextMenu(props: EventContextMenuProps) {
             <RemovalItem
               disabled={blocked}
               onPress={removeEvent}
-              label={
-                removal?.label ??
-                t(removable && hasGuests(removable.record) ? "actions.cancelEvent" : "actions.delete")
-              }
+              label={removal && route.open !== event.id ? removal.label : t("actions.delete")}
             />
           )}
         </>

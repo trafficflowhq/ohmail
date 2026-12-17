@@ -13,7 +13,6 @@ import { useCursorWindow } from "../place-list/cursor-window.js";
 import { useText, type Text } from "../text/index.js";
 
 import { SelectionFoot } from "../place-list/SelectionFoot.js";
-import { useRowContact, type RowContact } from "../place-list/use-row-contact.js";
 import { useRowSelection } from "../place-list/use-row-selection.js";
 import "./trash.css";
 
@@ -21,8 +20,7 @@ export function TrashList({ plan }: PaneProps) {
   const model = useTrashModel();
   const t = useText("trash");
   const { page } = model;
-  const selection = useRowSelection(page.items);
-  const contact = useRowContact();
+  const selection = useRowSelection(page.items, undefined, model.cursor);
   const restore = () => {
     const ids = new Set(selection.ids);
     if (model.restoreMany?.(page.items.filter(({ id }) => ids.has(id)))) selection.clear();
@@ -64,7 +62,6 @@ export function TrashList({ plan }: PaneProps) {
                 key={r.id}
                 messageId={r.id}
                 {...pick}
-                {...contact.rowProps(r.from, r.id)}
                 who={who}
                 address={r.from.address}
                 people={[{ name: who, address: r.from.address }]}
@@ -107,14 +104,13 @@ export function TrashList({ plan }: PaneProps) {
           {page.loading ? t("liveOlderLoading") : t("liveOlder")}
         </Button>
       ) : null}
-      {model.live.shown ? <LiveSection model={model} t={t} contact={contact} /> : null}
-      {contact.card}
+      {model.live.shown ? <LiveSection model={model} t={t} /> : null}
     </ListColumn>
   );
 }
 
 /** The mail server's own Trash: rows with no verb, or the one sentence its state is. */
-function LiveSection({ model, t, contact }: { model: TrashModel; t: Text; contact: RowContact }) {
+function LiveSection({ model, t }: { model: TrashModel; t: Text }) {
   const { live } = model;
   const said: Record<Exclude<typeof live.state.state, "rows">, string> = {
     loading: t("liveLoading"),
@@ -143,7 +139,6 @@ function LiveSection({ model, t, contact }: { model: TrashModel; t: Text; contac
             return (
               <MailRow
                 key={key}
-                {...contact.rowProps(i.from, key)}
                 who={who}
                 address={i.from.address}
                 people={[{ name: who, address: i.from.address }]}

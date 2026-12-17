@@ -1,6 +1,13 @@
 @layer oh {
+  .oh-sync-rail > .oh-button {
+    flex: none;
+    color: var(--ink2);
+  }
+  .oh-sync-rail > .oh-button[aria-expanded="false"] .oh-icon {
+    rotate: 180deg;
+  }
   .oh-sync-rail[data-loading] .oh-railentry,
-  .oh-sync-rail .oh-railentry[aria-expanded="true"] {
+  .oh-sync-rail > .oh-button[aria-expanded="true"] {
     overflow: hidden;
     background: var(--sheet);
     color: var(--ink);

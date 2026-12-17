@@ -20,6 +20,7 @@ export function useReplyDock(
   handle: EditorHandle | null,
   docked: boolean,
   bringToLatest: boolean,
+  newestFirst: boolean,
 ) {
   const frame = useContext(FrameContext)?.api;
   const plan = frame?.plan;
@@ -32,7 +33,7 @@ export function useReplyDock(
   /* Under a finger the marks wait behind "Aa"; a short window puts them there once it is measured. */
   const [marksShown] = useState(() => !docked || plan?.pointer !== "coarse");
   const writingAboveKeyboard = useReplyViewport(sheet);
-  useThreadLanding(docked ? sheet : none, bringToLatest, frame?.host.session.scope ?? null);
+  useThreadLanding(docked ? sheet : none, bringToLatest, newestFirst);
   const refocus = useRef(false);
   useEffect(() => {
     if (aside || !refocus.current) return;

@@ -23,7 +23,7 @@
 
 import type { EngineMessage } from "@ohmail/wire";
 import { atStamp } from "../engine/context.js";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   createSessionReask,
   type AddressCounts,
@@ -173,9 +173,16 @@ export function useAddressView({
   direction?: AddressDirection;
   limit?: number;
 }): AddressView {
+  // A sliced build can finish while the mirror stamp stays unchanged.
+  const subscribe = useCallback((notify: () => void) => engine.subscribe(notify), [engine]);
+  const revision = useSyncExternalStore(
+    subscribe,
+    () => engine.searchIndexRevision(),
+    () => 0,
+  );
   const device = useMemo(
-    () => atStamp(version, engine.messagesWith(address, direction)),
-    [engine, address, direction, version],
+    () => atStamp(version, atStamp(revision, engine.messagesWith(address, direction))),
+    [engine, address, direction, version, revision],
   );
   const archive = useArchivePass(engine, address, direction, limit);
 

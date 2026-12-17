@@ -102,7 +102,12 @@ export interface ScreenerView {
   readonly scopeOf: (sender: ScreenerSenderDTO) => DecisionScope;
   readonly setScope: (sender: ScreenerSenderDTO, scope: DecisionScope) => void;
   /** The open waiting sender's decision. Refused where this install may not decide: the selection stays. */
-  readonly decide: (dest: DecisionDestination, read: boolean, applyRetro?: boolean) => void;
+  readonly decide: (
+    dest: DecisionDestination,
+    read: boolean,
+    applyRetro?: boolean,
+    alwaysFrom?: string,
+  ) => void;
   /** Where the open sender's accept files them; null with no real suggestion. */
   readonly accept: DecisionDestination | null;
   /** One press on the displayed sender, including a row other than the one open. */

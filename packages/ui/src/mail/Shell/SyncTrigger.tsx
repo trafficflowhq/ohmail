@@ -11,9 +11,10 @@ export function SyncMeter({ percent, overall }: { percent: number; overall?: boo
   );
 }
 
-/** The same pull arrow opens a card at the foot of the rail or a sheet from the list header. */
+/** The rail pulls directly. The adjacent chevron and the phone header open activity. */
 export function SyncTrigger({
   trigger,
+  action,
   phone,
   label,
   title,
@@ -26,6 +27,7 @@ export function SyncTrigger({
   toggle,
 }: {
   trigger: Ref<HTMLButtonElement>;
+  action: { label: string; shortcut: string; run: () => void };
   phone: boolean;
   label: string;
   title: string;
@@ -56,11 +58,14 @@ export function SyncTrigger({
       <RailEntry
         kind="tool"
         icon="pull"
-        popup={{ trigger, open }}
+        wrapLabel
+        label={action.label}
+        shortcut={action.shortcut}
+        keyHint={action.shortcut}
         busy={busy}
         syncing={syncing}
-        title={issue ?? title}
-        onPress={toggle}
+        title={issue ?? action.label}
+        onPress={action.run}
         count={percent === null ? undefined : percent + "%"}
         status={{
           description: issue,
@@ -74,6 +79,19 @@ export function SyncTrigger({
       >
         {label}
       </RailEntry>
+      <Button
+        ref={trigger}
+        kind="quiet"
+        size="s"
+        icon="down"
+        label={title}
+        opens="dialog"
+        expanded={open}
+        onPress={toggle}
+      />
+      <span className="oh-vh" role="status">
+        {label === action.label ? "" : label}
+      </span>
     </div>
   );
 }

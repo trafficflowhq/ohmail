@@ -22,6 +22,7 @@ interface ButtonLook {
   /** Key printed in the hover and hold hints where a sequence has no ARIA spelling. */
   shortcutHint?: string;
   title?: string;
+  describedBy?: string;
   /** Show the key whatever the face says. */
   keyShown?: boolean;
   /** The key that runs it, in `aria-keyshortcuts`' own spelling ("c", "Shift+A"): said to a screen reader, never drawn. */
@@ -104,6 +105,7 @@ export function Button(props: ButtonProps) {
     "data-bare": children === undefined ? "" : undefined,
     "data-mark": mark ? "" : undefined,
     "aria-label": label,
+    "aria-describedby": props.describedBy,
     title: props.title ?? label,
     "aria-keyshortcuts": shortcut,
     "data-shortcut-hint": props.shortcutHint ?? (shortcut ? keyHint : undefined),

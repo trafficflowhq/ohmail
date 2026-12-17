@@ -21,6 +21,110 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.28] — 2026-12-17
+
+### Address results refresh when indexing finishes
+
+When you open an address while your device is still indexing mail, matching messages now appear as soon as the index is ready.
+
+### Delete one meeting in a series in ohcal
+
+Open the event menu and choose Delete, or press d. Choose only this event, this and following events, or the whole series. If you organized the meeting, ohcal asks before sending cancellations and gives you time to undo. If you were invited, you can hide the meeting or decline it.
+
+### More room for names on phones and for News on unfolded screens
+
+On phones, the message header shows first names and a count for the rest. Tap the count or details to see full names, addresses and who received a copy. On unfolded phones and tablets, News cards fill the reading pane with conversation controls above them.
+
+### A browser whose sign-in ran out opens the sign-in page, not the landing again
+
+On ohmail Cloud, a browser that had been signed in but could no longer renew its sign-in was shown the
+landing page at ohmail.app, whose button said "Open ohmail" and led back to the same page. Such a browser
+now goes straight to the sign-in page, and the landing offers "Sign in" again afterwards.
+
+### Copy a verification code from an open message
+
+On the web and desktop, text you select in a designed message stays highlighted for copying.
+When ohmail finds a verification code, you can also choose **Copy code** beside the shield.
+
+### Older mail links appear only when there is more to see
+
+Action no longer links to inbox history. Ohbox and Receipts now offer older mail only when there is more to see.
+
+### Mail opens in your saved language on a new browser
+
+A German account shows German controls from the first screen, also on a browser that never opened ohmail before.
+
+### The phone app keeps loading letters after its sign-in renews
+
+The phone app renews its sign-in with ohmail Cloud or your own server every few minutes, and checks the renewed sign-in before it reads mail with it. A letter opened, or a list read, during that check failed: the reader said the full message and its files did not load, and Settings → Mailboxes said "Reconnecting" and that the list could not load while it showed it. These reads now wait for the check and are answered. When the check cannot reach the server, the phone asks again a few seconds later instead of on every read, and a renewal that belongs to another account ends on the sign-in refusal instead of a screen that stops loading.
+
+Settings → Mailboxes asks again for its summary when the list is open. After a pull on the phone, the list catches up with the server at once, and the waiting mark stays at most five seconds; mail the server finds later appears when it arrives.
+
+### Pull new mail with one click
+
+On the web and desktop, click Pull new mail in the sidebar or press p. The arrow turns while ohmail checks, then the button shows how many new messages arrived or says “Up to date”. The chevron beside it opens progress for each mailbox.
+
+### Queued letters stay in the Ohbox after a reload
+
+On the web, you can reopen a letter while ohmail retries delivery. Search also keeps your date range after a reload, even when you entered no search words.
+
+On a phone, the offline refresh notice wraps to fit the screen and the From button is easier to tap.
+
+### The conversation stays where you read it after you send
+
+After you sent a reply or a forward from an open conversation, the conversation could jump by itself a few seconds later, when your sent message settled into it and again when its copy came back from your Sent folder. It now stays where you were reading, with the newest message at the bottom or at the top. A message you forwarded also shows your own name and picture from the moment it joins the conversation, instead of a question mark. On the web, ohmail Cloud and the desktop app.
+
+### The reply editor shows keyboard focus
+
+When you open a reply with the keyboard or tab into its text, a ring shows where you can type.
+
+### Clicking a sender in a list opens the letter
+
+On the web, desktop and phone, click or tap a sender’s name or address to read the letter.
+Use the circle to select a message and Shift-click another circle to select a range.
+
+For Screening, right-click the row or press and hold it on a phone. In an open letter,
+click or tap the sender’s name or address to see their options.
+
+On desktop, hover actions leave the sender’s name and address clear. Screen readers
+announce Screening in the row menu. In Later, Parked, Resurface and Tags, press
+`s` to screen the sender even after Escape closes the letter.
+
+### Screener choices fit beside the suggested destination
+
+On desktop and web, the Screener leaves space between the buttons and keeps the sender’s name and address clear. When the list is narrow, the arrow beside the suggestion still offers every destination.
+
+### The Screener skips removed mailboxes
+
+Loading the learning settings no longer asks for mailboxes that were already removed.
+
+### Shorter settings and a readable mailbox count
+
+Mailboxes shows one storage note without overlapping text. Settings, pairing and About use shorter explanations in English and German.
+
+### The Screener checks who shared a document
+
+A rule for a sharing service no longer admits every document it sends. Google Drive and Docs shares can still reach your Ohbox when you’ve written to the person sharing the document and they are outside your domain. Let in and Screen out move only the selected share. Neither creates a rule. A document link from a stranger can trigger a warning, and stronger Spam checks still apply.
+
+### Choose whose shared files go straight to the Ohbox
+
+You can let in future files from one person through Dropbox or WeTransfer. Remove that choice in Settings under Rules. You can also let in, screen out or mark just one letter as Spam. A missing authentication report or a mention of a sharing service alone won’t send a letter to Spam.
+
+### Shift-click picks the letters from the one you are on
+
+With a letter open, or the keyboard on a row, Shift-clicking another letter's circle (in the Ohbox, the letter itself too) now picks every letter
+between the two, as Shift with the arrow keys does. Before, it picked only the clicked letter, so a range could
+only be started from a circle. This works the same in the Ohbox and in folders, tags, piles, History, Trash and the
+streams, on the desktop apps and the web.
+
+### Download totals stay on the sync card
+
+Each mailbox keeps its last known total while its first download runs, also after mail is deleted elsewhere. A newly added mailbox shows its own count until its total is known, and the card and the sidebar keep the overall progress of the others.
+
+### Subscribe explains what to do after your trial ends
+
+Under Subscribe, you can now read how to choose a plan on your account page and return to ohmail.
+
 ## [2.1.27] — 2026-12-16
 
 ### Action keeps excluded senders visible
@@ -24152,7 +24256,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.27...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.28...HEAD
+[2.1.28]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.28
 [2.1.27]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.27
 [2.1.26]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.26
 [2.1.25]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.25

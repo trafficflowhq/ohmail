@@ -16,7 +16,7 @@ export function OlderReceipts({ oldest }: { oldest: EngineMessage | undefined })
         size="s"
         icon="search"
         onPress={() => {
-          const date = new Date(oldest.date ?? oldest.sortAt ?? oldest.arrivedAt ?? "");
+          const date = new Date(oldest.sortAt ?? oldest.date ?? oldest.arrivedAt ?? "");
           const words = { folder: oldest.folder };
           commands.go({
             place: "search",

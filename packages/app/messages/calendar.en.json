@@ -60,7 +60,7 @@
       "moveWithGuests": "With {guests}",
       "moveConfirm": "Move",
       "hideCalendar": "Hide this calendar",
-      "tellsDelete": "{title} is cancelled",
+      "tellsDelete": "Invitees will receive a cancellation for {title}.",
       "cancellationMessage": "The event has been cancelled",
       "moveRestriction": {
         "account": "There are no other writable calendars.",
@@ -165,6 +165,7 @@
       "changedScope": "{repeat} · This and following replaces this event’s separate changes. All events keeps its other changes",
       "changedFirstScope": "{repeat} · Both series choices keep this event’s other changes",
       "movedAcrossScope": "{repeat} · This and following loses the change to an event moved across this date: it shows again on its first date, unchanged",
+      "onlyThisEvent": "Only this event",
       "thisEvent": "This event",
       "following": "This and following",
       "allEvents": "All events",

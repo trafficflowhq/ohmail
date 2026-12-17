@@ -15,13 +15,13 @@ import type {
 import { canonicalDestination } from "@trafficflow/core/folder-name";
 import { isOrganizedFolder } from "@trafficflow/core/destinations";
 import { replySubject } from "@trafficflow/core/reply-subject";
-import { heldMovesOnPress } from "@trafficflow/core/sender-headers";
+import { heldMovesOnPress, isRelayShare } from "@trafficflow/core/sender-headers";
 import { outrankCoveringDomains } from "./address-rank.js";
 import { heldCheckOf } from "./held-check.js";
 import { domainOfAddress } from "./consent-cutline.js";
 import { ruleKeyOf, twinWinner } from "./rule-twins.js";
 import { ruleMatchKey } from "@trafficflow/core/rule-order";
-import { lineHoldsAbove, rulesList, screenerWaitingOf, senderKey } from "./selectors.js";
+import { isOwnSent, lineHoldsAbove, rulesList, screenerWaitingOf, senderKey } from "./selectors.js";
 import type { EntityReader } from "./store.js";
 import { storeInstantOf } from "./store-pages.js";
 import {
@@ -146,17 +146,20 @@ export function sentOverlayMessage(
   // source when there is one.
   const accountId = parent?.accountId ?? reader.list<EngineMessage>("message")[0]?.accountId ?? "";
 
-  // OWN FROM — the sender's own identity. The `mailbox` entity carries the address on a Cloud tab
-  // whose mailbox poll has landed (`consent-cutline.ts` reads the same list); before that, and on
-  // Desktop, it is absent, so this falls back to the address the parent was sent to (the user, on a
-  // reply) and finally to a bare empty address. The overlay is transient — the real row replaces it
-  // within a drain — so a best-effort From is enough to render "me" until then.
+  // OWN FROM — the sender's own identity: the mailbox's `mailbox` row where the mirror carries one
+  // (`consent-cutline.ts` reads the same list); a Cloud tab's mirror carries none, so then the From
+  // the mailbox's own Sent mail in the mirror wears, as its server writes it; then the address the
+  // answered (or forwarded) letter was sent to, the user's on a letter they received; a bare empty
+  // address last. The overlay is transient — the real row replaces it within a drain — but it is the
+  // person's own letter on screen until then, and a forward's had no face and no name: it never
+  // looked past `inReplyTo` for a parent.
   const mb = reader.list<{ id?: string; address?: string; name?: string }>("mailbox")
     .find((x) => x.id === mailboxId);
+  const quoted = parent ?? (m.forwardOf ? reader.get<EngineMessage>("message", m.forwardOf) : null);
   const from: EmailAddress =
     typeof mb?.address === "string" && mb.address.length > 0
       ? { name: mb.name ?? null, address: mb.address }
-      : parent?.to?.[0] ?? { name: null, address: "" };
+      : ownSentFrom(reader, mailboxId) ?? quoted?.to?.[0] ?? { name: null, address: "" };
 
   return {
     id: ctx.uuid(),
@@ -184,6 +187,16 @@ export function sentOverlayMessage(
     local: true,
     updatedAt: iso,
   } satisfies EngineMessage;
+}
+
+/** The From the mailbox's newest own Sent row in the mirror carries, or `null` with none there. */
+function ownSentFrom(reader: EntityReader, mailboxId: string): EmailAddress | null {
+  let newest: EngineMessage | null = null;
+  for (const row of reader.list<EngineMessage>("message")) {
+    if (row.mailboxId !== mailboxId || row.local === true || !row.from?.address || !isOwnSent(row)) continue;
+    if (newest === null || (row.date ?? "") > (newest.date ?? "")) newest = row;
+  }
+  return newest ? { name: newest.from.name ?? null, address: newest.from.address } : null;
 }
 
 /**
@@ -369,7 +382,11 @@ function derivedScreenerEffects(
   const confirmed = m.confirmedIds === undefined ? null : new Set(m.confirmedIds);
   const gate = reader.list<EngineMessage>("message")
     .filter((x) => x.folder === FOLDER_OF_VIEW.screener && inScope(x.from.address) && !gone.has(x.mailboxId) && (confirmed === null || confirmed.has(x.id)));
-  const moves = (x: EngineMessage): boolean => heldMovesOnPress({
+  // Both decisions move only the selected share and create no rule.
+  const waiting = stored?.kind === "sender" ? stored : undefined;
+  const share = !!waiting?.share || isRelayShare(rep.from.address, rep.from.name,
+    mirrored?.subject ?? waiting?.subject, mirrored?.snippet ?? waiting?.snippet);
+  const moves = (x: EngineMessage): boolean => !isRelayShare(x.from.address, x.from.name, x.subject, x.snippet) && heldMovesOnPress({
     check: heldCheckOf(x.senderCheck), from: x.from.address, auth: x.authVerdict,
   }, key);
   const moveOf = (msg: EngineMessage): MutationEffect => ({
@@ -383,12 +400,12 @@ function derivedScreenerEffects(
      list's own held mail waits. */
   const alone = reader.list<ScreenerWaitingDTO>(SCREENER_WAITING_TYPE)
     .some((r) => r.kind === "sender" && r.claimsOnly === true && senderKey(r.address) === key);
-  const listClaims = alone && m.decision === "no" && scope === "sender"
+  const individual = share ? gate.filter(x => x.id === m.senderId) : alone && m.decision === "no" && scope === "sender"
     ? gate.filter((x) => x.senderCheck?.reason === "impersonation" && moves(x))
     : [];
-  if (listClaims.length > 0) {
-    const effects = listClaims.map(moveOf);
-    if (gate.length === listClaims.length) {
+  if (share || individual.length > 0) {
+    const effects = individual.map(moveOf);
+    if (gate.length === individual.length) {
       for (const row of reader.list<ScreenerWaitingDTO>(SCREENER_WAITING_TYPE)) {
         if (row.kind === "sender" && senderKey(row.address) === key) effects.push({ type: SCREENER_WAITING_TYPE, id: row.id, entity: null });
       }
@@ -437,7 +454,7 @@ function derivedScreenerEffects(
   for (const row of reader.list<ScreenerWaitingDTO>(SCREENER_WAITING_TYPE)) {
     if (row.kind !== "sender") continue;
     const rowKey = senderKey(row.address);
-    const leaves = rowKey === key || (scope === "domain" && domainOfAddress(rowKey) === match
+    const leaves = (rowKey === key && !kept.has(rowKey)) || (scope === "domain" && domainOfAddress(rowKey) === match
       && row.marked !== true && !kept.has(rowKey));
     if (leaves) effects.push({ type: SCREENER_WAITING_TYPE, id: row.id, entity: null });
   }

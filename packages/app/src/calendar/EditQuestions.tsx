@@ -68,7 +68,7 @@ export function EditQuestions({
           cancel={t("edit.cancel")}
           scopes={[
             // A changed rule cannot be one occurrence's; a removed rule leaves no following part.
-            ...(byDay && draft.repeat === repeat.rules[0] ? [scope("occurrence", "thisEvent", "1")] : []),
+            ...(byDay && draft.repeat === repeat.rules[0] ? [scope("occurrence", "onlyThisEvent", "1")] : []),
             ...(byDay && draft.repeat !== null ? [scope("following", "following", "2")] : []),
             scope("record", "allEvents", "3"),
           ]}

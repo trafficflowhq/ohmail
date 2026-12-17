@@ -41,7 +41,7 @@ export function HistoryList({ plan }: PaneProps) {
   const windowed = model.windowed;
   const find = useListFind("history", model.count ?? model.list.rows.length, plan.device === "phone");
   const squareRoom = useSquaresRoom(scroller);
-  const selection = useRowSelection(model.list.rows);
+  const selection = useRowSelection(model.list.rows, undefined, model.list.cursor);
   const contact = useRowContact();
   /* The month on show: the one pressed, else the one the list's top stands in. */
   const [at, setAt] = useState<string | null>(null);

@@ -130,6 +130,13 @@ describe("the required contexts report on every pull request", () => {
   });
 });
 
+it("the PR tours the production web build once and both desktop installs", () => {
+  const web = load(text("ci")).jobs!["webapp-build"]!.steps;
+  expect(web).toContainEqual(expect.objectContaining({ if: "github.event_name == 'pull_request'", run: "node test/visual/run.mjs desktop" }));
+  expect(web).toContainEqual(expect.objectContaining({ if: "github.event_name != 'pull_request'", run: "node test/visual/run.mjs" }));
+  expect(load(BUILD).jobs!["engine-ui-smoke"]!.steps).toContainEqual(expect.objectContaining({ run: "node test/visual/run.mjs" }));
+});
+
 it("requires a successful visual tour in the landing and release build", () => {
   const workflow = load(BUILD) as {
     on: { push: { branches: string[] }; pull_request: { types: string[] } };

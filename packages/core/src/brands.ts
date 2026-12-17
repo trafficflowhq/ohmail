@@ -126,6 +126,8 @@ export const BRANDS: readonly Brand[] = [
   { name: "Deutsche Bahn", aliases: ["deutsche bahn", "db bahn"], domains: ["bahn.de", "deutschebahn.com"], gate: ["deutsche bahn", "db bahn"] },
   { name: "Booking.com", aliases: ["booking.com"], domains: ["booking.com"], gate: ["booking.com"] },
   { name: "DocuSign", aliases: ["docusign"], domains: ["docusign.com", "docusign.net"], gate: ["docusign"] },
+  { name: "Adobe", aliases: ["adobe"], domains: ["adobe.com", "adobesign.com", "echosign.com", "marketo.com", "magento.com"], gate: ["adobe"] },
+  { name: "WeTransfer", aliases: ["wetransfer"], domains: ["wetransfer.com", "we.tl"], gate: ["wetransfer"] },
   { name: "Dropbox", aliases: ["dropbox"], domains: ["dropbox.com", "dropboxmail.com"], gate: ["dropbox"] },
 ];
 

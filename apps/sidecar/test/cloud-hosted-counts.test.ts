@@ -62,7 +62,7 @@ const emptyPage = (hasMore = false): SyncResponse => ({
 });
 
 /** A page carrying ONE tombstone — the shape that makes a held count too high. */
-const deletePage = (): SyncResponse => ({
+const deletePage = (hasMore = false): SyncResponse => ({
   changes: {
     creates: [],
     updates: [],
@@ -73,7 +73,7 @@ const deletePage = (): SyncResponse => ({
     }] as SyncChange[],
   },
   cursor: "end",
-  hasMore: false,
+  hasMore,
   serverTime: new Date().toISOString(),
 });
 
@@ -87,6 +87,8 @@ function fakeAuth(opts: {
   pages?: SyncResponse[];
   counts?: Record<string, number> | null;
   mailboxIds?: readonly string[];
+  /** The account's first import of every mailbox is still running. */
+  importing?: boolean;
 }): CloudAuth {
   let p = 0;
   const ids = opts.mailboxIds ?? [CLOUD_MAILBOX_A];
@@ -98,7 +100,11 @@ function fakeAuth(opts: {
       if (path.startsWith("/mailboxes")) {
         const wants = path.includes("counts=1");
         const rows: MailboxDTO[] = ids.map((id, i) => {
-          const box = hostedMailbox(id, i === 0 ? "me@ohmail.test" : `alias${i}@ohmail.test`);
+          const box = hostedMailbox(
+            id,
+            i === 0 ? "me@ohmail.test" : `alias${i}@ohmail.test`,
+            opts.importing ? { initialImportCompletedAt: null } : {},
+          );
           const n = opts.counts?.[id];
           return wants && typeof n === "number" ? { ...box, messageCount: n } : box;
         });
@@ -221,16 +227,44 @@ describe("the hosted counts are learned, and paid for once", () => {
       .toHaveLength(2);
   });
 
-  it("A TOMBSTONE DROPS THE HELD COUNTS — a total that is too high is worse than none", async () => {
+  it("a tombstone keeps each mailbox's last known count until a newer one arrives", async () => {
     /**
-     * The reported failure: counts are read (say the account holds N), another device then deletes
-     * some messages, and the next ordinary drain applies the tombstones. The local number
-     * falls; the held total does not, for as long as the refresh cadence says. The strip would
-     * then report a shortfall of messages that no longer exist anywhere.
-     *
-     * A delete therefore drops the map immediately — the strip says nothing, which is true — and
-     * buys the next refresh a fresh count.
+     * A delete makes the held total a little high until the next counted read. Dropping it instead
+     * left every mailbox in the window without a total for the rest of a long first download,
+     * because the next refresh only comes with the next pull. So the count stays, and the delete
+     * buys the next refresh a fresh one.
      */
+    const { opened, world, cursorPath } = await standUp();
+    const asked: string[] = [];
+    let t = Date.parse("2026-08-21T12:00:00.000Z");
+    const counts: Record<string, number> = { [CLOUD_MAILBOX_A]: 1_541 };
+    const mirror = createCloudMirror({
+      db: opened.db, world, cursorPath, now: () => new Date(t),
+      // The second pull drains three pages; the tombstone lands in the middle of it.
+      auth: fakeAuth({
+        asked,
+        pages: [emptyPage(), emptyPage(true), deletePage(true), emptyPage(), emptyPage()],
+        counts,
+      }),
+    });
+    await mirror.pullOnce();
+    expect(mirror.hostedCounts().get(CLOUD_MAILBOX_A), "the launch ask did not land").toBe(1_541);
+
+    t += HOSTED_COUNTS_MIN_GAP_MS + 1_000;
+    await mirror.pullOnce();
+    expect(mirror.hostedCounts().get(CLOUD_MAILBOX_A), "a delete mid-drain withdrew the known total").toBe(1_541);
+
+    counts[CLOUD_MAILBOX_A] = 1_540;
+    t += HOSTED_COUNTS_MIN_GAP_MS + 1_000;
+    await mirror.pullOnce();
+    expect(t - Date.parse("2026-08-21T12:00:00.000Z")).toBeLessThan(HOSTED_COUNTS_TTL_MS);
+    expect(countedAsks(asked), "the deletion did not buy a fresh count").toHaveLength(2);
+    expect(mirror.hostedCounts().get(CLOUD_MAILBOX_A)).toBe(1_540);
+  });
+
+  it("a tombstone on a settled mirror drops the held counts — no total that is too high at rest", async () => {
+    // At rest, Settings → Mailboxes states what this computer holds against the account. A total
+    // read before a delete on another device would make that sentence false until the next count.
     const { opened, world, cursorPath } = await standUp();
     const asked: string[] = [];
     let t = Date.parse("2026-08-21T12:00:00.000Z");
@@ -239,21 +273,85 @@ describe("the hosted counts are learned, and paid for once", () => {
       auth: fakeAuth({ asked, pages: [emptyPage(), deletePage(), emptyPage()], counts: { [CLOUD_MAILBOX_A]: 1_541 } }),
     });
     await mirror.pullOnce();
-    expect(mirror.hostedCounts().get(CLOUD_MAILBOX_A), "the launch ask did not land").toBe(1_541);
-
-    t += HOSTED_COUNTS_MIN_GAP_MS + 1_000;
-    await mirror.pullOnce();  // this drain applies the tombstone
-    expect(mirror.hostedCounts().size, "a held total survived a deletion it cannot be true of").toBe(0);
-
-    t += HOSTED_COUNTS_MIN_GAP_MS + 1_000;
-    await mirror.pullOnce();  // …and the count is re-asked, well inside the TTL
-    expect(t - Date.parse("2026-08-21T12:00:00.000Z")).toBeLessThan(HOSTED_COUNTS_TTL_MS);
-    // Two counted asks: the launch, and the one the deletion bought. The refresh runs at the TOP
-    // of a pull, so the tombstone's own pull had already asked (without counts) before it applied
-    // — which is exactly why dropping the map on the spot is the load-bearing half and the re-ask
-    // is only the recovery.
-    expect(countedAsks(asked), "the deletion did not buy a fresh count").toHaveLength(2);
     expect(mirror.hostedCounts().get(CLOUD_MAILBOX_A)).toBe(1_541);
+    t += 20_000;
+    await mirror.pullOnce();
+    expect(mirror.hostedCounts().size, "a settled mirror kept a total a deletion made too high").toBe(0);
+  });
+
+  it("a tombstone while the account's first import runs keeps the held counts", async () => {
+    const { opened, world, cursorPath } = await standUp();
+    const asked: string[] = [];
+    let t = Date.parse("2026-08-21T12:00:00.000Z");
+    const mirror = createCloudMirror({
+      db: opened.db, world, cursorPath, now: () => new Date(t),
+      auth: fakeAuth({
+        asked, importing: true, pages: [emptyPage(), deletePage(), emptyPage()], counts: { [CLOUD_MAILBOX_A]: 1_541 },
+      }),
+    });
+    await mirror.pullOnce();
+    t += 20_000;
+    await mirror.pullOnce();
+    expect(mirror.hostedCounts().get(CLOUD_MAILBOX_A), "a first download lost its known total").toBe(1_541);
+  });
+
+  it("a counted answer without one mailbox's number keeps that mailbox's last known count", async () => {
+    const { opened, world, cursorPath } = await standUp();
+    const asked: string[] = [];
+    let t = Date.parse("2026-08-21T12:00:00.000Z");
+    const counts: Record<string, number> = { [CLOUD_MAILBOX_A]: 1_000, [CLOUD_MAILBOX_B]: 541 };
+    const mirror = createCloudMirror({
+      db: opened.db, world, cursorPath, now: () => new Date(t),
+      auth: fakeAuth({ asked, counts, mailboxIds: [CLOUD_MAILBOX_A, CLOUD_MAILBOX_B] }),
+    });
+    await mirror.pullOnce();
+    delete counts[CLOUD_MAILBOX_B];
+    counts[CLOUD_MAILBOX_A] = 1_001;
+    t += HOSTED_COUNTS_TTL_MS + 1_000;
+    await mirror.pullOnce();
+    expect(countedAsks(asked)).toHaveLength(2);
+    expect(mirror.hostedCounts().get(CLOUD_MAILBOX_A), "the newer count did not replace the old one").toBe(1_001);
+    expect(mirror.hostedCounts().get(CLOUD_MAILBOX_B), "a known total regressed to unknown").toBe(541);
+  });
+
+  it("a mailbox added mid-sync waits for its own count while the others keep theirs, across a reconnect", async () => {
+    const { opened, world, cursorPath } = await standUp();
+    const asked: string[] = [];
+    let t = Date.parse("2026-08-21T12:00:00.000Z");
+    let ids: readonly string[] = [CLOUD_MAILBOX_A];
+    let down = false;
+    const counts: Record<string, number> = { [CLOUD_MAILBOX_A]: 3_000 };
+    const auth: CloudAuth = {
+      authedFetch: async (path: string) => {
+        if (down) throw new TypeError("fetch failed");
+        return fakeAuth({ asked, counts, mailboxIds: ids }).authedFetch(path);
+      },
+      currentTokens: () => ({ accessToken: "a", refreshToken: "r" }),
+      sealState: () => ({ sealed: true, reason: null }),
+      ...idleSession,
+    };
+    const mirror = createCloudMirror({ db: opened.db, world, cursorPath, now: () => new Date(t), auth });
+    await mirror.pullOnce();
+
+    ids = [CLOUD_MAILBOX_A, CLOUD_MAILBOX_B];
+    counts[CLOUD_MAILBOX_B] = 7;
+    t += 20_000;
+    await mirror.pullOnce();
+    expect(mirror.hostedCounts().get(CLOUD_MAILBOX_A)).toBe(3_000);
+    expect(mirror.hostedCounts().has(CLOUD_MAILBOX_B), "a count was invented before the account gave one").toBe(false);
+
+    down = true;
+    t += 20_000;
+    await expect(mirror.pullOnce()).rejects.toBeTruthy();
+    down = false;
+    t += 20_000;
+    await mirror.pullOnce();
+    expect(mirror.hostedCounts().get(CLOUD_MAILBOX_A), "the reconnect lost a known total").toBe(3_000);
+
+    t += HOSTED_COUNTS_TTL_MS;
+    await mirror.pullOnce();
+    expect(mirror.hostedCounts().get(CLOUD_MAILBOX_A)).toBe(3_000);
+    expect(mirror.hostedCounts().get(CLOUD_MAILBOX_B)).toBe(7);
   });
 
   it("A MALFORMED ANSWER STILL SPENDS THE ASK — a reconnect ladder may not re-ask every second", async () => {
@@ -356,7 +454,7 @@ describe("the hosted counts are learned, and paid for once", () => {
     expect(mirror.hostedCounts().size, "a count was invented for an account that reported none").toBe(0);
   });
 
-  it("a mailbox the account stops naming loses its count — the map is rebuilt, never merged", async () => {
+  it("a mailbox the account stops naming loses its count", async () => {
     const { opened, world, cursorPath } = await standUp();
     const asked: string[] = [];
     let t = Date.parse("2026-08-21T12:00:00.000Z");

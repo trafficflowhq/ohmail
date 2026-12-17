@@ -13,8 +13,11 @@ export const PULL_MAX = 120;
 export const PULL_FIRE = 64;
 /** How far the list stands down while a pull it asked for runs. */
 export const PULL_HOLD = 48;
-/** A running request can outlast its waiting mark. */
-export const PULL_HOLD_CAP_MS = 15_000;
+/**
+ * A running request can outlast its waiting mark: the list is current with the server within seconds, while the
+ * server's own check of every mailbox may take longer, and its new mail lands in the list when it comes.
+ */
+export const PULL_HOLD_CAP_MS = 5_000;
 
 /** Is this movement a pull? Down past the slop, and more down than across. */
 export function pullClaims(dx: number, dy: number): boolean {

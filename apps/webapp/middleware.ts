@@ -7,11 +7,11 @@ import { HANDLER_PATHS, REFRESH_SCOPED_PATHS, routedPath, zoneCaseVariantOf, zon
 import { armedZone, resolveLandingZone, zoneRequestHeaders, zoneTarget } from "./landing-zone.mjs";
 import { newNonce, nonceCsp } from "./app/security-headers";
 import { cookieFromJar, cookieFromStore } from "@ohmail/app-logic/storage/cookie-jar";
-import { OWNER_COOKIE, OWNER_SIGNED_OUT, pendingSignOutCookie } from "@ohmail/app-logic/storage/owner-cookie";
+import { isOwnerShaped, OWNER_COOKIE, OWNER_SIGNED_OUT, pendingSignOutCookie } from "@ohmail/app-logic/storage/owner-cookie";
 import {
   APP_ROUTE, DOOR_ROUTE, RESUME_COOKIE, RESUME_ROUTE, SESSION_COOKIE, SIGNED_OUT_COOKIE, firstPageUnasked,
-  FIRST_PAGE_OWNER_HEADER,
-  resolveFirstPage, type Surface,
+  FIRST_PAGE_LOCALE_HEADER, FIRST_PAGE_OWNER_HEADER,
+  resolveFirstPage, type FirstPageSession, type Surface,
 } from "./app/session-gate";
 
 /**
@@ -363,6 +363,8 @@ async function routeRequest(request: NextRequest): Promise<NextResponse> {
 
   // The client's own word for a sign-out the server never confirmed (`owner-cookie.ts`).
   const signOutPending = cookieFromStore(request.cookies, OWNER_COOKIE) === OWNER_SIGNED_OUT;
+  // Otherwise the account this browser was signed in to: the cookie the landing reads to offer "Open ohmail".
+  const accountMarker = !signOutPending && isOwnerShaped(cookieFromStore(request.cookies, OWNER_COOKIE) ?? "");
 
   const answer = await resolveFirstPage({
     sessionToken: token,
@@ -370,6 +372,7 @@ async function routeRequest(request: NextRequest): Promise<NextResponse> {
     resumeMarker: marker,
     signOutPending,
     signedOutJustNow,
+    accountMarker,
     search,
     apiOrigin: API_ORIGIN,
     env: { NEXT_PUBLIC_DEMO: process.env.NEXT_PUBLIC_DEMO },
@@ -377,7 +380,7 @@ async function routeRequest(request: NextRequest): Promise<NextResponse> {
   });
 
   const surface = typeof answer === "string" ? answer : "app";
-  const owner = typeof answer === "string" ? null : answer.account;
+  const session = typeof answer === "string" ? null : answer;
 
   // A SIGN-OUT THE SERVER NEVER CONFIRMED goes to the sign-in page, on both builds: it paints at once
   // and finishes the sign-out behind its form (the splash did it behind a blank page). Nothing is
@@ -389,6 +392,10 @@ async function routeRequest(request: NextRequest): Promise<NextResponse> {
     door.search = "";
     const response = NextResponse.redirect(door, 307);
     response.headers.set("Cache-Control", "private, no-store");
+    // A jar that still names an account but holds no way back in (`accountMarker` in the gate): the
+    // marker goes with this answer, so the landing offers "Sign in" again instead of "Open ohmail",
+    // and the next `/` is the landing rather than this redirect for the marker's ninety days.
+    if (surface === "door" && accountMarker && !marker) expireAccountMarker(response);
     return holdPendingSignOut(request, response);
   }
 
@@ -413,13 +420,13 @@ async function routeRequest(request: NextRequest): Promise<NextResponse> {
     return response;
   }
 
-  const rewrite = (target: string, word?: "now" | "wait" | "resume", account?: string): NextResponse =>
-    strict(request, (init) => NextResponse.rewrite(withPathname(request, target), init), word, account);
+  const rewrite = (target: string, word?: "now" | "wait" | "resume", confirmed?: FirstPageSession): NextResponse =>
+    strict(request, (init) => NextResponse.rewrite(withPathname(request, target), init), word, confirmed);
   const response = answerFor(surface, {
     marketing: () => (zone !== null ? zoneRewrite(request, zone, bypass, "/") : nextWithScrubbedHeaders(request)),
     resume: () => rewrite(RESUME_ROUTE, "resume"),
     demo: () => rewrite(APP_ROUTE),
-    app: () => owner === null ? rewrite(APP_ROUTE, "wait") : rewrite(APP_ROUTE, "now", owner),
+    app: () => session === null ? rewrite(APP_ROUTE, "wait") : rewrite(APP_ROUTE, "now", session),
     "app-unasked": () => rewrite(APP_ROUTE, "wait"),
   });
 
@@ -469,6 +476,17 @@ function credentialPage(request: NextRequest): NextResponse {
 }
 
 /**
+ * Expire the account marker (`tf_owner`) at the attributes it is written with (`owner-cookie.ts`), the
+ * `__Host-` spelling the edge reads and the pre-upgrade one beside it. It carries no authority; this only
+ * stops the landing from calling a browser with no session "signed in".
+ */
+function expireAccountMarker(response: NextResponse): void {
+  const expired = `${OWNER_COOKIE}=; Path=/; Max-Age=0; SameSite=Strict; Secure`;
+  response.headers.append("Set-Cookie", `__Host-${expired}`);
+  response.headers.append("Set-Cookie", expired);
+}
+
+/**
  * A PENDING SIGN-OUT OUTLIVES SAFARI'S SEVEN-DAY CAP on what page script writes: the word the request carried goes back
  * as a server cookie (`pendingSignOutCookie`), on the private answers that finish a sign-out, and only beside a
  * session cookie, the one case with a sign-out left to finish. It copies the request's word and decides nothing.
@@ -498,15 +516,19 @@ function strict(
   request: NextRequest,
   make: (init: { request: { headers: Headers } }) => NextResponse,
   firstPage?: "now" | "wait" | "resume",
-  account?: string,
+  session?: FirstPageSession,
 ): NextResponse {
   const nonce = newNonce();
   const csp = nonceCsp(nonce);
   const headers = new Headers(request.headers);
   headers.delete(FIRST_PAGE_HEADER);
   headers.delete(FIRST_PAGE_OWNER_HEADER);
+  headers.delete(FIRST_PAGE_LOCALE_HEADER);
   headers.delete(WEB_CLIENT_IP);
-  if (account !== undefined) headers.set(FIRST_PAGE_OWNER_HEADER, account);
+  if (session) {
+    headers.set(FIRST_PAGE_OWNER_HEADER, session.account);
+    if (session.locale) headers.set(FIRST_PAGE_LOCALE_HEADER, session.locale);
+  }
   if (firstPage !== undefined) headers.set(FIRST_PAGE_HEADER, firstPage);
   headers.set("x-nonce", nonce);
   headers.set("content-security-policy", csp);
@@ -517,9 +539,11 @@ function strict(
 
 /** Strip internal headers from requests that pass through without a rewrite or a nonce. */
 function nextWithScrubbedHeaders(request: NextRequest): NextResponse {
-  if (!request.headers.has(FIRST_PAGE_OWNER_HEADER) && !request.headers.has(WEB_CLIENT_IP)) return NextResponse.next();
+  if (!request.headers.has(FIRST_PAGE_OWNER_HEADER) && !request.headers.has(FIRST_PAGE_LOCALE_HEADER) &&
+      !request.headers.has(WEB_CLIENT_IP)) return NextResponse.next();
   const headers = new Headers(request.headers);
   headers.delete(FIRST_PAGE_OWNER_HEADER);
+  headers.delete(FIRST_PAGE_LOCALE_HEADER);
   headers.delete(WEB_CLIENT_IP);
   return NextResponse.next({ request: { headers } });
 }

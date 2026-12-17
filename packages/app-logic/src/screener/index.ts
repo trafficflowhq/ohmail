@@ -98,5 +98,6 @@ export {
   senderCheckAmong,
   senderCheckFact,
   senderCheckSentence,
+  sharedFileService,
   type SenderCheckFact,
 } from "./sender-check.js";

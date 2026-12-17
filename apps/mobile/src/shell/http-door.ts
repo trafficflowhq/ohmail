@@ -288,7 +288,8 @@ export class HttpDoor {
       count("notRelayed");
       return answerOf(403, "not_relayed");
     }
-    const account = live.session.boundAccount();
+    // A renewed credential is checked before the page reads under it: the read waits for that check.
+    const account = live.session.boundAccount() ?? await live.session.rebind?.() ?? null;
     if (account === null || account !== live.session.profile.accountId) {
       return answerOf(503, DRAIN_PATHS.has(path) ? "sync_held_pre_identity" : "account_held_pre_identity");
     }
@@ -311,9 +312,15 @@ export class HttpDoor {
     if (this.deps.calendarOnly) headers["x-ohmail-calendar-only"] = "1";
     this.inFlight += 1;
     try {
-      const res = await live.session.send(`${path}${query}`, {
+      const send = () => live.session.send(`${path}${query}`, {
         method, headers, body: sent as BodyInit | undefined, signal, credentials: "omit",
       } as RequestInit);
+      let res = await send();
+      // The credential was renewed under this read: once the renewal's account is confirmed, the read is asked again.
+      if (!stillHere() && method === "GET" && !signal.aborted && this.deps.live()?.session === live.session &&
+        await live.session.rebind?.() === account) {
+        res = await send();
+      }
       if (!stillHere()) return { refused: "foreignScope" };
       const named = res.headers.get("x-ohmail-account");
       if (named !== null && named !== account) {
