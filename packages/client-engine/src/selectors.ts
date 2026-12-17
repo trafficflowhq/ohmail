@@ -1,4 +1,5 @@
 import { avatarLetter, cleanDisplayName } from "@trafficflow/core/mailbox-address";
+import { decodeHTMLStrict } from "entities/decode";
 import type {
   EmailAddress,
   EngineDraft,
@@ -229,13 +230,13 @@ export function bodyOf(
     return { text: m.body, state: "full", html: null, loadedRemoteContent: false, unsubscribe: "no_header", unsubscribeUrl: null };
   }
   const rec = reader.get<MessageBodyRecord>("message_body", m.id);
-  if (!rec) return { text: m.snippet, state: "snippet", html: null, loadedRemoteContent: false, unsubscribe: "no_header", unsubscribeUrl: null };
+  if (!rec) return { text: decodeHTMLStrict(m.snippet), state: "snippet", html: null, loadedRemoteContent: false, unsubscribe: "no_header", unsubscribeUrl: null };
   if (rec.state === "ready" && rec.withheld != null) {
     // The server answered and the answer is "not holding it" — see the header block. The
     // snippet is the text because it is the only text there is, exactly as loading/failed
     // below; what differs is that this state is TERMINAL and no Retry can change it.
     return {
-      text: m.snippet,
+      text: decodeHTMLStrict(m.snippet),
       state: "withheld",
       // WHICH policy emptied it (mail 0065 widened the set) — the surface owes each member its
       // own sentence, and a selector that flattened them would make that sentence unwritable.
@@ -248,7 +249,7 @@ export function bodyOf(
   }
   if (rec.state === "ready") {
     return {
-      text: rec.text,
+      text: rec.html ? decodeHTMLStrict(rec.text) : rec.text,
       state: "full",
       html: rec.html ?? null,
       loadedRemoteContent: m.remoteContent === "loaded" || rec.loadedRemoteContent === true,
@@ -259,7 +260,7 @@ export function bodyOf(
   // Loading and failed both keep the snippet on screen — it is the only text there is — and
   // differ in what the surface says about it. Neither may read as "this is the whole mail".
   return {
-    text: m.snippet,
+    text: decodeHTMLStrict(m.snippet),
     state: rec.state === "loading" ? "loading" : "failed",
     html: null,
     loadedRemoteContent: false,
