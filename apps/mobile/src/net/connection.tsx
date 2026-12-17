@@ -46,6 +46,7 @@ import { unifiedPushDistributor } from "./unified-push";
 import type { ServerProfile, SignOutNotice } from "../state/servers";
 import type { SignOutOutcome } from "./bearer";
 import { SyncRunner, drainLine } from "./drain";
+import { requestBase } from "./request-base";
 import { idleSpacing, keepDraining, type AppLifecycle } from "./drain-cadence";
 import { appActivity, noteActivity } from "./activity";
 import { installNetworkReader, networkDoor, networkNow, onNetworkChange } from "./network-door";
@@ -618,6 +619,9 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
           stop: keepDraining({
             lifecycle: appLifecycle,
             network: networkDoor,
+            ...(!session.standalone && !env.calendarOnly ? {
+              listen: (path: string, init: RequestInit) => session.fetch(requestBase(session) + path, init),
+            } : {}),
             // An idle paired phone spaces its rounds out; a touch, a wake or a pull brings them back.
             // …and a letter booked for a time comes back within a round of its flip, not on the rest.
             ...idleSpacing(session, appActivity, (spaced, every) => resurfaceWatch.delay(

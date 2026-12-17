@@ -21,6 +21,72 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.30] — 2026-12-17
+
+### New mail can appear sooner while the app is open
+
+The worker listens for new mail by default when the mail server supports it.
+With a session connection configured on the managed API server, open web, desktop and phone apps now wait for changes automatically.
+Other connections keep checking for updates periodically.
+
+### Calendar deletions stay pending until the calendar responds
+
+If your calendar refuses a deletion, ohcal tells you the event is back. You can still undo a deletion before ohcal sends it.
+
+If a move from Receipts fails, your sender rule and the sender’s other mail stay as they were. If you move a letter offline, ohmail waits for the move to go through before applying your sender rule. If it cannot verify the move after a restart, it tells you the rule was not saved.
+
+In replies and forwards, a disconnected mailbox notice can wrap below the sender so you can see which mailbox will send the message.
+
+### The calendar date and tracker shield are easier to tap
+
+On touchscreens, you can tap above or below the date to open the date picker. The shield that explains which tracking images were blocked also responds to taps around its edges.
+
+### A browser signed in before 12 December also reaches the sign-in page when its sign-in runs out
+
+On ohmail Cloud, a browser that was signed in before 12 December and whose sign-in later ran out still met the
+landing page at ohmail.app in a loop: its "Open ohmail" button led back to the same page. Such a browser now goes
+to the sign-in page as well, and the landing's "Open ohmail" button always leads through the sign-in page.
+
+### Pull new mail checks your inboxes first
+
+New mail can appear while other folders are still syncing. The button shows how many mailboxes it is checking, how many new messages arrived, or which mailbox is taking longer. Screen readers announce the check and its result without reading out background imports.
+
+### Mailbox setup waits if you’ve started working
+
+If mailbox details arrive after you start working, setup no longer interrupts you. Choose **Set up** in the Ohbox when you’re ready to decide whether ohmail should organize your mail.
+
+Settings now explains notification counts and Screener reviews more briefly in English and German.
+
+### The Screener recognises personal letters to a small group
+
+The Screener can suggest the Ohbox when someone adds you to a conversation after a meeting. If it needs your confirmation, the letter waits in the Screener.
+
+### The sender's name and address share one line again
+
+In every list on the web, desktop and phone, a row shows the sender's name and, beside it, the address in the
+lighter style, cut first when the line is short, as before 2.1.28. A click anywhere on the row still opens the
+letter, and the circle still only selects.
+
+A letter's head is compact again: the shield and its label, the Copy code button and the mailbox it was
+delivered to share one line under the sender.
+
+A list preview skips a row of asterisks or dashes a plain-text letter uses as a separator and shows the first
+real words. ohmail masks nothing: a code in the letter shows as written.
+
+### The Screener opens again on mailboxes with a large Sent folder
+
+On ohmail Cloud, opening the Screener of a mailbox with many sent letters could fail with an error while
+the Cloud was busy. Checking which senders you wrote to no longer examines the letters sent before you
+added the mailbox, and recognising shared documents no longer reads the text of every waiting letter, so
+the Screener opens in a fraction of the time.
+
+### Select a range from the open sender in Screener
+
+Shift-click a selection circle to include every sender from the open one to that row.
+On touch screens, the sign-in language choices and Away reply help are easier to tap.
+About and Rules follow the selected language for dates, and About translates the publisher details.
+Filing notices now refer to several missing messages in the plural.
+
 ## [2.1.28] — 2026-12-17
 
 ### Address results refresh when indexing finishes
@@ -24256,7 +24322,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.28...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.30...HEAD
+[2.1.30]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.30
 [2.1.28]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.28
 [2.1.27]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.27
 [2.1.26]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.26

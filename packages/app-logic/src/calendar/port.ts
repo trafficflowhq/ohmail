@@ -68,7 +68,7 @@ export interface CalendarPort {
   /** Our server's answer to the press under `key`; `null` while this device still owes it. */
   verdict(key: string): CalendarVerdict | null;
   /** Report a refusal still owed when the initial press returned. */
-  watchLateRefusal?(key: string): void;
+  watchLateRefusal?(key: string, deleteEventId?: string): void;
   /** Follow a locally saved draft until its provider confirms or refuses it. */
   watchCreate?(
     eventId: string,
@@ -85,7 +85,7 @@ export interface CalendarPort {
     refuse: (verdict: CalendarVerdict, writeId?: string) => void,
   ): void;
   subscribeLateRefusals?(
-    report: (word: CalendarRefusalWord | CalendarWriteFault) => void,
+    report: (word: CalendarRefusalWord | CalendarWriteFault, action?: "delete") => void,
     retire?: () => void,
   ): () => void;
   /** Each event with its waiting writes laid over, as the engine's one selector makes them. */

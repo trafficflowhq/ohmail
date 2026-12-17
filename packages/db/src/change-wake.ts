@@ -33,6 +33,10 @@ type AccountWake = (accountId: string, seq: bigint, firstSeq?: bigint) => void;
  * after it may re-dial, which is harmless — shutdown closes the server before the hub.
  */
 export interface ChangeWakeFanout {
+  /** After subscribing, wait for LISTEN before reading the first sequence. */
+  /** Still listening continuously without a notice since this point? */
+  checkpoint?(): () => boolean;
+  ready?(): Promise<boolean>;
   subscribe(accountId: string, onWake: (seq: bigint) => void): () => void;
   /**
    * EVERY account's wakes, one subscriber — the worker's push-wake sender, which cannot
@@ -62,6 +66,8 @@ export function makeChangeWakeHub(
 
   let sql: ReturnType<typeof postgres> | null = null;
   let listening: Promise<void> | null = null;
+  let generation = 0;
+  let armed = false;
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   /**
    * The armed `subscribeAll` retry intervals, so {@link ChangeWakeFanout.end} can disarm them.
@@ -74,6 +80,7 @@ export function makeChangeWakeHub(
   const dispatch = (payload: string): void => {
     const wake = parseChangeWake(payload);
     if (!wake) return;
+    generation++;
     const set = subs.get(wake.accountId);
     if (set) {
       for (const cb of [...set]) {
@@ -98,6 +105,8 @@ export function makeChangeWakeHub(
     const s = sql;
     sql = null;
     listening = null;
+    armed = false;
+    generation++;
     if (s) {
       try {
         await s.end({ timeout: 5 });
@@ -117,9 +126,9 @@ export function makeChangeWakeHub(
     sql ??= postgres(url, withPgSocket({
       ...pgTlsOptions(url), max: 1, prepare: false, connect_timeout: 10, onnotice: onNotice,
     }));
-    listening = sql
+    const attempt: Promise<void> = sql
       .listen(CHANGE_LOG_CHANNEL, dispatch)
-      .then(() => undefined)
+      .then(() => { if (listening === attempt) armed = true; })
       .catch(async (err: unknown) => {
         retryAt = Date.now() + retryAfterMs;
         await teardown();
@@ -131,6 +140,7 @@ export function makeChangeWakeHub(
             "their poll loop until it can — latency degrades to pollMs, nothing else changes",
         });
       });
+    listening = attempt;
   };
 
   const scheduleIdleClose = (): void => {
@@ -144,6 +154,17 @@ export function makeChangeWakeHub(
   };
 
   return {
+    checkpoint() {
+      const before = generation;
+      const warm = armed;
+      return () => warm && armed && generation === before;
+    },
+    async ready() {
+      const attempt = listening;
+      if (!attempt) return false;
+      await attempt;
+      return listening === attempt;
+    },
     subscribe(accountId, onWake) {
       let set = subs.get(accountId);
       if (!set) {

@@ -50,7 +50,7 @@ import {
  * account with no mailboxes — see the file header.
  */
 export type MailboxProbe = (
-  opts?: MailboxListOptions & { poll?: boolean },
+  opts?: MailboxListOptions & { poll?: boolean; pull?: boolean },
 ) => Promise<(MailboxFacts & FirstReadProjection)[]>;
 
 /** The ladder's freshness input — the Freshness Contract's verdict. See `MailStateInputs`. */

@@ -58,6 +58,10 @@ export interface RoutingIntent {
 export interface ScreenIntent {
   v: 2;
   verb: "screen";
+  /** A rule still waiting on the outbox. Older rows may have only the pending flag. */
+  movePending?: true;
+  moveKey?: string;
+  moveMessageId?: string;
   id: string;
   seedId: string;
   address: string;
@@ -224,6 +228,9 @@ export function isScreenIntent(x: unknown): x is ScreenIntent {
     && typeof r.dest === "string" && r.dest !== "screener"
     && Object.prototype.hasOwnProperty.call(FOLDER_OF_VIEW, r.dest)
     && Array.isArray(r.messageIds) && r.messageIds.every((m) => typeof m === "string")
+    && (r.movePending === undefined || r.movePending === true)
+    && (r.moveKey === undefined || typeof r.moveKey === "string")
+    && (r.moveMessageId === undefined || typeof r.moveMessageId === "string")
     && typeof r.makeRule === "boolean" && typeof r.applyRetro === "boolean"
     && (r.resolution === "remove" || r.resolution === "keep")
     && Array.isArray(shown) && shown.length <= SCREEN_SHOWN_MAX
@@ -325,6 +332,17 @@ export function armRoutingIntent(door: StorageDoor, key: string, intent: JarInte
   if (bounded.v === 3) return save(door, decideIntentsKey(key), [...decide, bounded]);
   if (bounded.v === 2) return save(door, screenIntentsKey(key), [...screen, bounded]);
   return save(door, key, [...v1, bounded]);
+}
+
+/** Never restore an undone press or replace a newer one for this sender. */
+export function confirmScreenMove(door: StorageDoor, key: string, id: string): void {
+  const rows = loadJar(door, screenIntentsKey(key), isScreenIntent);
+  const row = rows.find((entry) => entry.id === id);
+  if (!row?.movePending) return;
+  delete row.movePending;
+  delete row.moveKey;
+  delete row.moveMessageId;
+  save(door, screenIntentsKey(key), rows);
 }
 
 /**

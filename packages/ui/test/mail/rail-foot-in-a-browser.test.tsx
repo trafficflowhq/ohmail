@@ -71,13 +71,14 @@ describe("the rail account and its tools", () => {
   }
 });
 
-it("keeps the German loading label and percentage above the rail progress bar", async () => {
+it("keeps the German label and percentage above the progress bar while Pull stays available", async () => {
   const page = await browser.newPage();
   try {
     const button = renderToStaticMarkup(
       <SyncTrigger
         trigger={{ current: null }}
         phone={false}
+        action={{ label: "Neue Mails abrufen", shortcut: "p", run: () => {} }}
         label="Mails werden geladen"
         title="Synchronisierung"
         loading
@@ -92,7 +93,12 @@ it("keeps the German loading label and percentage above the rail progress bar", 
       `<!doctype html><html lang="de" data-face="paper" data-scheme="light" data-device="desktop" data-touch="0"><head><style>${await fontsCss()}</style><style>${await entryCss("mail")}</style></head><body><div class="oh-root"><div style="width:232px">${button}</div></div></body></html>`,
     );
     await page.evaluate(() => document.fonts.ready);
-    const label = await page.getByText("Mails werden geladen").boundingBox();
+    const pull = page.getByRole("button", { name: "Neue Mails abrufen", exact: true });
+    const details = page.getByRole("button", { name: "Synchronisierung", exact: true });
+    expect(await pull.getAttribute("aria-keyshortcuts")).toBe("p");
+    expect(await pull.getAttribute("aria-haspopup")).toBeNull();
+    expect(await details.getAttribute("aria-haspopup")).toBe("dialog");
+    const label = await pull.getByText("Mails werden geladen").boundingBox();
     const number = await page.getByText("60%").boundingBox();
     const bar = await page.locator(".oh-sync-meter").boundingBox();
     expect(label!.y + label!.height).toBeLessThan(bar!.y);

@@ -1,9 +1,11 @@
 import { describe, it, expect, onTestFinished, vi } from "vitest";
+import { carryDialect } from "@trafficflow/db/dialect";
+import { randomUUID } from "node:crypto";
 import { SHARED_PROVIDER_DOMAINS } from "@trafficflow/core/rule-order";
 import { eq } from "drizzle-orm";
 import {
   accountOfMailbox, accountOfMessage, accounts, accountSettings, mailboxFolders, mailboxes, messageBodies, messageInstances, messages, routingDecisions, rules, threads,
-  ADVISORY_HOLD_REASONS as STORED_ADVISORY_HOLD_REASONS, readScreenerAdvice, storeScreenerSuggestion,
+  changeScreenerLearning, recordScreenerChoice, ADVISORY_HOLD_REASONS as STORED_ADVISORY_HOLD_REASONS, readScreenerAdvice, storeScreenerSuggestion,
 } from "@trafficflow/db";
 import type { ClassifierPort, ClassifierInput, ClassifierResult } from "@trafficflow/core";
 import { ADVISORY_HOLD_REASONS, SCREENING_PREFIX, coerceScreeningResult } from "@trafficflow/core/mail";
@@ -543,4 +545,116 @@ describe("Spam from an authenticated sender", () => {
       expect(await materializeScreenerSuggestion(w.db as never, w.accountId, row!.id)).toMatchObject({ ...held, modelSpam: true });
     },
   );
+});
+
+describe("personal letters sent directly to a few people", () => {
+  const letter = {
+    from: ["ash.wren", "loom.example"].join("@"), subject: "Re: Studio rota",
+    text: "Hi all, here are my notes from yesterday's meeting. We agreed to swap shifts on Friday.",
+    headers: { "in-reply-to": ["<earlier" + "@loom.example>"] },
+  };
+  const model = {
+    destination: "ohmail/Screened", spam: false, topic: "other", confidence: 0.6,
+    rationale: "An unfamiliar reply. Wait for confirmation in the Screener.",
+  } as const;
+  const recipient = (local: string) => ({ name: null, address: [local, "loom.example"].join("@") });
+  async function group(headers: Record<string, string[]>, copy: boolean, answer: ClassifierResult = model) {
+    const w = await world(answer);
+    const id = await hold(w, { ...letter, headers });
+    const reader = { name: null, address: ["reader", "atelier.example"].join("@") };
+    await w.db.update(mailboxes).set({ address: reader.address }).where(eq(mailboxes.id, w.mailboxId));
+    const person = { ...reader, address: reader.address.toUpperCase() };
+    await w.db.update(messages).set({
+      toAddresses: copy ? [recipient("west")] : [person, recipient("west")],
+      ccAddresses: copy ? [recipient("east"), person] : [recipient("east")],
+    }).where(eq(messages.id, id));
+    return { ...w, id };
+  }
+
+  it.each(["To", "Cc"])("checks the mailbox in %s, on purchase, reload and sync", async field => {
+    const w = await group(letter.headers, field === "Cc");
+    const expected = { decision: "yes", destination: "INBOX", reasonCode: "personal_letter", confidence: 0.5, spam: false };
+    const bought = await w.svc.suggest(w.ctx, { senders: [letter.from] });
+    expect(bought.suggestions[0]).toMatchObject({ ...expected, rationale: "" });
+    expect(w.classifier.seen[0]?.senderFacts).toContain("To or Cc");
+    expect(w.classifier.seen[0]?.senderFacts).not.toContain(recipient("east").address);
+    expect((await w.svc.list(w.ctx, {})).items[0]!.aiSuggestion).toMatchObject({ ...expected, rationale: "" });
+    const [row] = await w.db.select().from(routingDecisions).where(eq(routingDecisions.messageId, w.id));
+    expect(await materializeScreenerSuggestion(w.db as never, w.accountId, row!.id)).toMatchObject(expected);
+    expect(await w.db.select().from(rules)).toHaveLength(0);
+  });
+
+  const firm = { ...model, confidence: 0.97, rationale: "Unwanted outreach." };
+  it.each(["alias", "tag", "catch-all", "second mailbox"])("counts delivery to a visible %s", async kind => {
+    const alias = {
+      name: null, address: [kind === "tag" ? "reader+plans" : "plans", kind === "alias" ? "studio.example" : "atelier.example"].join("@"),
+    };
+    const headers: Record<string, string[]> = {};
+    if (kind === "alias") headers["delivered-to"] = [alias.address];
+    if (kind === "catch-all") headers["x-original-to"] = ["<" + alias.address + ">"];
+    const w = await group(headers, false, firm);
+    if (kind === "second mailbox") await w.db.insert(mailboxes).values({
+      accountId: w.accountId, provider: "imap", address: alias.address,
+    });
+    await w.db.update(messages).set({ toAddresses: [recipient("west")], ccAddresses: [alias] }).where(eq(messages.id, w.id));
+    const result = await w.svc.suggest(w.ctx, { senders: [letter.from] });
+    expect(result.suggestions[0]).toMatchObject({ decision: "yes", destination: "INBOX", confidence: 0.5, reasonCode: "personal_letter" });
+    expect(w.classifier.seen[0]?.senderFacts).not.toContain(alias.address);
+  });
+
+  it("does not count the same recipient twice or assume a colleague is an alias", async () => {
+    for (const local of ["reader", "colleague"]) {
+      const address = [local, "atelier.example"].join("@");
+      const w = await group({}, false, firm);
+      const direct = { name: null, address };
+      await w.db.update(messages).set({
+        toAddresses: [direct], ccAddresses: [local === "reader" ? direct : recipient("east")],
+      }).where(eq(messages.id, w.id));
+      expect((await w.svc.suggest(w.ctx, { senders: [letter.from] })).suggestions[0]).toMatchObject({
+        decision: "no", destination: firm.destination, confidence: firm.confidence,
+      });
+    }
+  });
+
+  it.each(["bar", "sender", "domain"])("respects a matching %s decision on purchase and reload", async kind => {
+    const w = await group({}, false, firm);
+    if (kind === "bar") {
+      const ohboxBar = "Only people I have written to.";
+      await w.db.insert(accountSettings).values({ accountId: w.accountId, ohboxBar })
+        .onConflictDoUpdate({ target: accountSettings.accountId, set: { ohboxBar } });
+    } else {
+      await changeScreenerLearning(w.db, w, { kind: "notice" }, NOW);
+      const prior = kind === "sender" ? [letter.from] : ["first", "second", "third"].map(local => recipient(local).address);
+      for (const from of prior) {
+        const messageId = await seedMessage(w.db, w.accountId, w.mailboxId, { from, subject: letter.subject, folder: firm.destination });
+        await w.db.transaction(tx => recordScreenerChoice(carryDialect(w.db, tx), w, {
+          messageId, actionId: randomUUID(), decisionId: randomUUID(), chosen: firm.destination, at: NOW,
+        }));
+      }
+    }
+    const svc = new ScreenerService({
+      adapter: new FakeAdapter(), classifier: w.classifier, credits: fakeSpendPort({ verdict: "ok", charged: true, attempt: "1", chargedCredits: 1 }),
+      pricing: { ...PLANE_PRICING, async quoteScreenerLearning(_accountId, count) { return count; } },
+    });
+    const result = await svc.suggest(w.ctx, { senders: [letter.from] });
+    const asked = w.classifier.seen[0];
+    if (kind === "bar") expect(asked?.ohboxBar).toBeTruthy();
+    else expect(asked?.learnedWords).toContain("screen out");
+    const expected = { decision: "no", destination: firm.destination, confidence: firm.confidence };
+    expect(result.suggestions[0]).toMatchObject(expected);
+    expect((await w.svc.list(w.ctx, {})).items[0]!.aiSuggestion).toMatchObject(expected);
+    expect(asked?.senderFacts).not.toContain("personal letter");
+  });
+
+  it("leaves a bulk delivery or an address mentioned only in a display name for review", async () => {
+    for (const bulk of [true, false]) {
+      const w = await group(bulk ? { "x-sg-eid": ["mailing"] } : {}, false);
+      if (!bulk) await w.db.update(messages).set({
+        toAddresses: [{ ...recipient("other"), name: ["reader", "atelier.example"].join("@") }],
+      }).where(eq(messages.id, w.id));
+      const bought = await w.svc.suggest(w.ctx, { senders: [letter.from] });
+      expect(bought.suggestions[0]).toMatchObject(held);
+      expect(w.classifier.seen[0]?.senderFacts).not.toContain("personal letter");
+    }
+  });
 });

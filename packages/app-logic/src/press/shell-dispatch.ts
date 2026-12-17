@@ -383,11 +383,14 @@ export function useShellDispatch({
     scope,
     read: () => engine.verbRead(),
     send: sendRouting,
+    followMove: (key) => engine.followMove(key),
+    storedMessage: (id) => engine.store.get<EngineMessage>("message", id),
     toast,
     enabled: !demo,
     subscribe: (listener) => engine.subscribe(listener),
     copy: useMemo(() => ({
       gone: t("screening.toastRuleSeedGone"),
+      notSaved: t("screening.toastRuleNotSaved"),
       expired: (count: number) => t("screening.toastRuleExpired", { count }),
       correction: (key, note) =>
         t(`screening.${key}`, { sender: note.sender, place: note.place, count: note.count }),

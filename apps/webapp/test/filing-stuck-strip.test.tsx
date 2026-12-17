@@ -126,13 +126,17 @@ describe("the stuck filing sentence", () => {
   });
 
   it.each([
-    ["stale_locator", "ohmail lost track of it on your mail server"],
-    ["unconfirmed", "ohmail could not confirm the move"],
-  ])("a failure on our side (%s) names itself, never the unknown reason", async (cls, words) => {
+    ["stale_locator", "ohmail lost track of it on your mail server", "en", 1],
+    ["unconfirmed", "ohmail could not confirm the move", "en", 1],
+    ["stale_locator", "ohmail lost track of them on your mail server", "en", 3],
+    ["stale_locator", "ohmail findet es auf deinem Mailserver nicht wieder", "de", 1],
+    ["stale_locator", "ohmail findet sie auf deinem Mailserver nicht wieder", "de", 3],
+  ] as const)("a failure on our side (%s) names itself, never the unknown reason", async (cls, words, locale, count) => {
+    const since = ago((count === 1 ? 75 : 18 * 60) * MIN);
     const text = await strip({
-      due: 1, attempts: 2, oldestPendingAt: ago(75 * MIN), lastRefusalClass: cls,
-      stuck: 1, stuckSince: ago(75 * MIN), stuckRefusalClass: cls,
-    });
+      due: count, attempts: 2, oldestPendingAt: since, lastRefusalClass: cls,
+      stuck: count, stuckSince: since, stuckRefusalClass: cls,
+    }, locale);
     expect(text).toContain(words);
   });
 

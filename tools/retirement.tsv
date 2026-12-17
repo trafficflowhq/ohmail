@@ -1580,6 +1580,7 @@ packages/ui/test/date-picker.test.tsx	source-text	reads source as text (css)	sty
 packages/ui/test/doorbell-stack.test.ts	source-text	reads source as text (css, mjs)	layer 2	kit	
 packages/ui/test/interactions.test.tsx	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	kit	
 packages/ui/test/mail/group-heading-inset-in-a-browser.test.tsx	artifact	the bundled kit styles and fonts, drawn in Chromium	none	kit	
+packages/ui/test/mail/head-mark-line-in-a-browser.test.tsx	artifact	through the comparison's harness: reads what the bundler builds from the kit's stylesheets, and the typefaces, and draws the head's mark line in Chromium and WebKit	layer 5	kit	
 packages/ui/test/mail/letters.test.tsx	source-text	reads source as text (css): the kit's quote sheet, loaded into the page it draws in	layer 2	kit	
 packages/ui/test/mail/rail-foot-in-a-browser.test.tsx	artifact	the bundled kit styles and fonts and Chromium comparison data	none	frame	
 packages/ui/test/mail/row-first-line-in-a-browser.test.tsx	artifact	through the comparison's harness: reads what the bundler builds from the kit's stylesheets, and the typefaces, and draws a list row in Chromium	layer 5	kit	

@@ -251,11 +251,12 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
     },
     signals,
   });
-  /* The phone polls: no event stream (wake: null). A wake from native (the app back in front, or a push) drains now. */
+  // The foreground wait and native push wake the same serialized drain.
   const sync = (status: (s: SyncStatus) => void) =>
     startPhoneSync(engine, !calendarOnly && config.setting !== "standalone", {
       onStatus: status,
       online: onlineEvents(signals.online),
+      listen: read,
       pushWakes: (woke) => signals.wake.subscribe(() => woke()),
     });
   root.render(

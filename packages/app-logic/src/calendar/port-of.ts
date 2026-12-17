@@ -31,7 +31,7 @@ import type { CalendarPort, CalendarRefusalWord, CalendarVerdict, HeldSpan } fro
 export { refusalWordOf };
 
 type Answered = { readonly answer: CalendarWriteAnswer; readonly seq: number | null };
-type LateRefusalReport = (word: CalendarRefusalWord | CalendarWriteFault) => void;
+type LateRefusalReport = (word: CalendarRefusalWord | CalendarWriteFault, action?: "delete") => void;
 
 export interface PortParts {
   readonly engine: Pick<OhmailEngine, "store" | "subscribe" | "read">;
@@ -53,32 +53,17 @@ export interface PortParts {
 export function calendarPortOf(parts: PortParts) {
   const verdicts = new Map<string, CalendarVerdict>();
   const listeners = new Set<() => void>();
-  const watched = new Set<string>();
-  const reported = new Set<string>();
-  const reports = new Map<LateRefusalReport, (() => void) | undefined>();
   let reporting = true;
-  const retireReports = () => {
+  const { watchLateRefusal, reportSettled, reports, forget, retireReports } = lateReportsOf(
+    parts.engine,
+    (key) => queue.result(key),
+    verdicts,
+    () => reporting,
+  );
+  const retire = () => {
     reporting = false;
-    watched.clear();
-    reported.clear();
-    for (const retire of reports.values()) retire?.();
+    retireReports();
     drafts.retire();
-  };
-  const reportSettled = () => {
-    if (!reporting || reports.size === 0) return;
-    for (const key of watched) {
-      const result = queue.result(key);
-      if (result === null) continue;
-      // The frame takes ownership of the report before this key is consumed.
-      if (result.kind === "refused") for (const report of reports.keys()) report(result.word);
-      reported.add(key);
-      watched.delete(key);
-    }
-  };
-  const watchLateRefusal = (key: string) => {
-    if (!reporting || reported.has(key)) return;
-    watched.add(key);
-    reportSettled();
   };
   let own = 0;
   const changed = () => {
@@ -103,12 +88,16 @@ export function calendarPortOf(parts: PortParts) {
   });
   const hold = async (...args: Parameters<typeof queue.hold>) => {
     const held = await queue.hold(...args);
-    watchLateRefusal(held.key);
+    const [act] = args;
+    watchLateRefusal(
+      held.key,
+      act.kind === "calendar_event_delete" && !act.localOnly ? act.eventId : undefined,
+    );
     return {
       ...held,
       async undo() {
         const undone = await held.undo();
-        if (undone) watched.delete(held.key);
+        if (undone) forget(held.key);
         return undone;
       },
     };
@@ -129,7 +118,7 @@ export function calendarPortOf(parts: PortParts) {
       const stop = queue.activate();
       return () => {
         stop();
-        retireReports();
+        retire();
       };
     },
     resumeWrites() {
@@ -138,7 +127,7 @@ export function calendarPortOf(parts: PortParts) {
     },
     suspendWrites() {
       queue.suspend();
-      retireReports();
+      retire();
     },
     hasOwedWrites: () => queue.owed().length > 0,
     flush: () => queue.flush(),
@@ -169,6 +158,70 @@ export function calendarPortOf(parts: PortParts) {
       };
     },
   } satisfies CalendarPort & { resumeWrites(): void; suspendWrites(): void };
+}
+
+function lateReportsOf(
+  engine: PortParts["engine"],
+  resultOf: CalendarWriteQueue["result"],
+  verdicts: ReadonlyMap<string, CalendarVerdict>,
+  reporting: () => boolean,
+) {
+  const watched = new Map<string, { eventId: string; pending: boolean } | undefined>();
+  let stopWatching: (() => void) | undefined;
+  const forget = (key: string) => {
+    watched.delete(key);
+    if (watched.size === 0) {
+      stopWatching?.();
+      stopWatching = undefined;
+    }
+  };
+  const reported = new Set<string>();
+  const reports = new Map<LateRefusalReport, (() => void) | undefined>();
+  const retireReports = () => {
+    stopWatching?.();
+    stopWatching = undefined;
+    watched.clear();
+    reported.clear();
+    for (const retire of reports.values()) retire?.();
+  };
+  const reportSettled = () => {
+    if (!reporting() || reports.size === 0) return;
+    for (const [key, deletion] of watched) {
+      let result = resultOf(key);
+      if (deletion && result?.kind !== "refused") {
+        const event = engine.store.get<CalendarEventRecord>("calendar_event", deletion.eventId);
+        const mark = event?.writes.find((write) => write.key === key);
+        if (mark?.state === "pending") {
+          deletion.pending = true;
+          continue;
+        }
+        if (mark?.state === "refused") result = { kind: "refused", word: writeFaultOf(mark.reason) };
+        else if (deletion.pending) result = { kind: "taken" };
+        else {
+          // The write receipt can arrive before the event, including from another tab.
+          const answer = verdicts.get(key);
+          if (!answer || (answer.kind === "taken" && answer.write?.state === "pending")) continue;
+        }
+      }
+      if (result === null) continue;
+      // The frame takes ownership of the report before this key is consumed.
+      if (result.kind === "refused") {
+        for (const report of reports.keys()) {
+          if (deletion) report(result.word, "delete");
+          else report(result.word);
+        }
+      }
+      reported.add(key);
+      forget(key);
+    }
+  };
+  const watchLateRefusal = (key: string, eventId?: string) => {
+    if (!reporting() || reported.has(key) || watched.has(key)) return;
+    watched.set(key, eventId ? { eventId, pending: false } : undefined);
+    if (eventId) stopWatching ??= engine.subscribe(reportSettled);
+    reportSettled();
+  };
+  return { watchLateRefusal, reportSettled, reports, forget, retireReports };
 }
 
 function verdictReader(queue: CalendarWriteQueue, verdicts: ReadonlyMap<string, CalendarVerdict>) {

@@ -106,12 +106,12 @@ describe("the mirror keeps the hosted scan stamps per refresh", () => {
 });
 
 describe("the Cloud door's mailbox rows always carry it", () => {
-  async function start(dataDir: string, boxesDown: boolean): Promise<CloudSidecar> {
+  async function start(dataDir: string, boxesDown: boolean, stamp: () => Stamp = () => SCANNED): Promise<CloudSidecar> {
     const sidecar = await createCloudSidecar({
       dataDir, cloudUrl: "https://cloud.test", address: OWN, tokens: { accessToken: "a", refreshToken: "r" },
       fetchImpl: (async (input: string | URL | Request) => {
         const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
-        return answer(`${url.pathname}${url.search}`, () => SCANNED, boxesDown);
+        return answer(`${url.pathname}${url.search}`, stamp, boxesDown, () => ({ ...box(stamp()), inboxCheckedAt: SCANNED }));
       }) as unknown as typeof fetch,
       pollIntervalMs: 3_600_000,
     });
@@ -119,13 +119,32 @@ describe("the Cloud door's mailbox rows always carry it", () => {
     await sidecar.start().catch(() => undefined);
     return sidecar;
   }
-  async function rows(sidecar: CloudSidecar): Promise<Array<Record<string, unknown>>> {
-    const res = await sidecar.handle(new Request("http://sidecar/mailboxes", {
+  async function rows(sidecar: CloudSidecar, pull = false): Promise<Array<Record<string, unknown>>> {
+    const res = await sidecar.handle(new Request("http://sidecar/mailboxes" + (pull ? "?pull=1" : ""), {
       headers: { authorization: `Bearer ${sidecar.sessionToken}` },
     }));
     expect(res.status).toBe(200);
     return (await res.json()).items as Array<Record<string, unknown>>;
   }
+
+  it("keeps a hosted inbox check separate from the last full walk on a paired desktop", async () => {
+    const dataDir = await freshDataDir("ohmail-cloud-inbox-");
+    dirs.push(dataDir);
+    const sidecar = await start(dataDir, false, () => null);
+    const [row] = await rows(sidecar, true);
+    expect(row!.hostedLastSyncAt).toBeNull();
+    expect(row!.inboxCheckedAt).toBe(SCANNED);
+  }, 30_000);
+
+  it("refreshes the hosted scan for a quiet press without waiting for the safety poll", { timeout: 30_000 }, async () => {
+    const dataDir = await freshDataDir("ohmail-cloud-checked-");
+    dirs.push(dataDir);
+    let stamp: Stamp = null;
+    const sidecar = await start(dataDir, false, () => stamp);
+    expect((await rows(sidecar))[0]!.hostedLastSyncAt).toBeNull();
+    stamp = SCANNED;
+    expect((await rows(sidecar, true))[0]!.hostedLastSyncAt).toBe(SCANNED);
+  });
 
   it("the hosted value after a refresh, never the mirror's own pull", { timeout: 30_000 }, async () => {
     const dataDir = await freshDataDir("ohmail-cloud-scan-door-");

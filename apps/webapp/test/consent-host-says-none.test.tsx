@@ -205,6 +205,7 @@ describe("the review of who you write to is offered by the host's word", () => {
     await tick(1_000);
     await goHash("#/settings/screener");
     expect(doorInSettings()).toBe(true);
+    expect(document.body.textContent).toContain("Choose who gets through. Your earlier decisions still apply.");
   }, 60_000);
 
   it("on a page with no client neither stands, though a host's own wire says the review is owed", async () => {

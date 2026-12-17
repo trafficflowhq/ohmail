@@ -65,6 +65,32 @@ const suggestionChanges = (resp: { changes: { creates: SyncChange[]; updates: Sy
 });
 
 describe("a bought suggestion rides /sync as the narrow verdict entity", () => {
+  it("keeps a stored group decline on both reads until a fresh check", async () => {
+    const { db, accountId, mailboxId, ctx } = await setup();
+    const messageId = await screenerMessage(db, accountId, mailboxId, ["avery.birch", "garden.example"].join("@"));
+    const reader = ["reader", "atelier.example"].join("@");
+    await db.update(mailboxes).set({ address: reader }).where(eq(mailboxes.id, mailboxId));
+    await db.update(messages).set({
+      subject: "Re: Planting schedule", snippet: "Hallo zusammen, wir haben uns auf Samstag geeinigt. Ich bringe die Setzlinge.",
+      toAddresses: [{ name: null, address: ["west", "garden.example"].join("@") }],
+      ccAddresses: [{ name: null, address: reader }],
+    }).where(eq(messages.id, messageId));
+    await db.insert(folderState).values({
+      accountId, messageId, lastSetBy: "us", desiredFolder: "ohmail/Screener", observedFolder: "ohmail/Screener",
+    });
+    const old = { decision: "no", destination: "ohmail/Screened", spam: false, confidence: 0.6 } as const;
+    await storeScreenerSuggestion(bridgeTx(ctx.db), {
+      accountId, messageId, ...old, senderReason: "none", snapshot: old, rationale: "An unknown sender.",
+    });
+    const expected = old;
+    const { creates } = suggestionChanges(await svc.getChanges(ctx, {}));
+    expect(creates[0]?.entity).toMatchObject(expected);
+    expect(creates[0]?.entity).not.toHaveProperty("rationale");
+    const page = await new ScreenerService({}).list(ctx, {});
+    expect(page.items[0]?.aiSuggestion).toMatchObject({ ...expected, rationale: "An unknown sender." });
+    expect(page.items[0]?.aiSuggestion).not.toHaveProperty("reasonCode");
+  });
+
   it("shows a pipeline review for a known sender on the waiting page and on sync", async () => {
     const { db, accountId, mailboxId, ctx } = await setup();
     const sender = ["known", "example.test"].join("@");

@@ -26,8 +26,8 @@ import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
  *  · a settle with Up to date says so, once: "Checked — Up to date." — the one outcome the
  *    mail itself cannot show (a dead control and a working quiet pull were indistinguishable,
  *    which is how the wire defect went unreported for three days);
- *  · the 30 s cap ends the watch honestly ("Checking continues. New mail arrives on its own." —
- *    the stamp is durable, the spinner just stops claiming to watch);
+ *  · the watch ends after five seconds. The worker keeps the request and the button
+ *    says "Checking continues" when a mailbox still owes an answer.
  *  · new mail arriving silences both sentences — the rows are their own feedback.
  *
  * ── MUTATION-WATCHED (2026-08-29) ───────────────────────────────────────────────────────────
@@ -342,6 +342,17 @@ describe("the press, end to end", () => {
     await act(async () => heldRing?.());
   });
 
+  it("does not report a failed check when the request itself is slow", async () => {
+    holdRing = true;
+    const { container } = await mount();
+    await press(container);
+    await advance(5_000);
+    expectInline(container, frameEn.sync.pullPending);
+    await act(async () => heldRing?.());
+    expectInline(container, frameEn.sync.pullPending);
+    expect(probeAsks).toBe(0);
+  });
+
   it("holds busy until the probe shows the SCAN (lastSyncAt past this mailbox's own baseline), then says 'Up to date' once", async () => {
     probeAnswers = [facts(STAMP_BEFORE), facts(STAMP_AFTER)];
     const { container } = await mount();
@@ -359,18 +370,82 @@ describe("the press, end to end", () => {
     expectInline(container, "Up to date");
   });
 
-  it("the 30 s cap ends the watch without claiming a scan it never saw", async () => {
+  it("judges a paired mailbox by the hosted check and drains arrivals while another is slow", async () => {
+    requestedMailboxes.push({ id: "mb-2", requestedAt: BASELINE });
+    probeAnswers = [[
+      ...facts(STAMP_AFTER),
+      { ...facts(STAMP_AFTER)[0]!, id: "mb-2", hostedLastSyncAt: null },
+    ]];
+    const { container, engine } = await mount();
+    await press(container);
+    deliverArrival = true;
+    await advance(2_000);
+    expect(busy(railButton(container))).toBe("true");
+    expect(engine.read().get("message", "fresh-1")).toBeTruthy();
+    await advance(3_000);
+    expect(busy(railButton(container))).toBe("false");
+    expectInline(container, "Checking continues");
+  });
+
+  it("accepts the INBOX check during a full walk, even on a paired desktop", async () => {
+    probeAnswers = [[{ ...facts(STAMP_AFTER)[0]!, hostedLastSyncAt: STAMP_BEFORE, inboxCheckedAt: STAMP_AFTER }]];
+    const { container } = await mount();
+    await press(container);
+    await advance(2_000);
+    expectInline(container, "Up to date");
+  });
+
+  it("a successful scan followed by a slow catch-up is still pending, never a failed check", async () => {
+    probeAnswers = [facts(STAMP_AFTER)];
+    const { container } = await mount();
+    await press(container);
+    hangSync = true;
+    await advance(5_000);
+    expect(busy(railButton(container))).toBe("false");
+    expectInline(container, frameEn.sync.pullPending);
+    expect(document.body.textContent).not.toContain(frameEn.sync.pullPaused);
+  });
+
+  it("cannot confirm two requested mailboxes with the same mailbox twice", async () => {
+    requestedMailboxes.push({ ...requestedMailboxes[0]! });
+    probeAnswers = [facts(STAMP_AFTER)];
+    const { container } = await mount();
+    await press(container);
+    await advance(5_000);
+    expectInline(container, frameEn.sync.pullPending);
+    expect(document.body.textContent).not.toContain(frameEn.sync.pullCurrent);
+  });
+
+  it("does not take a missing mailbox for a completed scan", async () => {
+    probeAnswers = [[]];
+    const { container } = await mount();
+    await press(container);
+    await advance(2_000);
+    expect(busy(railButton(container))).toBe("true");
+    await advance(3_000);
+    expectInline(container, "Checking continues");
+  });
+
+  it("ends the watch at five seconds because the worker keeps checking after the button is free", async () => {
     probeAnswers = [facts(STAMP_BEFORE)]; // never passes the baseline
     const { container } = await mount();
     const btn = railButton(container);
 
     await press(container);
-    await advance(29_000);
+    await advance(4_999);
     expect(busy(btn), "gave up before the advertised cap").toBe("true");
-    await advance(2_000);
+    await advance(1);
     expect(busy(btn)).toBe("false");
+    expect(posts).toHaveLength(1);
     expectInline(container, "Checking continues");
     expect(document.body.textContent).not.toContain("Up to date");
+
+    // A further poll interval must leave the result in place without restarting the watch.
+    const probesAtDeadline = probeAsks;
+    await advance(2_000);
+    expect(probeAsks).toBe(probesAtDeadline);
+    expect(posts).toHaveLength(1);
+    expectInline(container, "Checking continues");
   });
 
   /* offline, the press spun 31-39 s and ended on nothing, or on "New mail arrives on

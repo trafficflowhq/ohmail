@@ -206,3 +206,14 @@ export function createResurfaceWatch(budgetPerHour: number = RESURFACE_FAST_POLL
     },
   };
 }
+
+/** Keep the first few replies prompt. During a continuous import each
+ * renewal can trigger a drain, so group further changes for four seconds.
+ * Once a request actually waited, return to normal on that very reply. */
+export function createChangeWaitDelay(): (heldMs: number) => number {
+  let immediate = 0;
+  return (heldMs) => {
+    immediate = heldMs >= 1_500 ? 0 : Math.min(4, immediate + 1);
+    return immediate === 4 ? 4_000 : 500;
+  };
+}

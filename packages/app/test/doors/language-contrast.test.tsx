@@ -63,3 +63,43 @@ it.each(["way-language", "fr-language-switch"])(
   },
   30000,
 );
+
+it("keeps both sign-in languages independently tappable on a phone", async () => {
+  const css = execFileSync(process.execPath, [join(__dirname, "doors-sheets.mjs")], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    for (const locale of ["en", "de"] as const) {
+      const html = renderToStaticMarkup(
+        <div className="oh-root way-stage">
+          <div className="oh-page">
+            <div className="oh-page-top">
+              <div className="oh-page-corner">
+                <div className="way-language">
+                  <LanguageSwitch language={{ locale, setLocale: vi.fn(), adoptLocale: vi.fn() }} />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>,
+      );
+      await page.setContent(
+        `<!doctype html><html data-device="phone" data-touch="1" lang="${locale}"><style>${css}</style><body>${html}</body></html>`,
+      );
+      const hits = await page.getByRole("button").evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const r = button.getBoundingClientRect();
+          return Array.from({ length: 40 }, (_, i) =>
+            button.contains(document.elementFromPoint(r.x + r.width / 2 + i - 19.5, r.y + r.height / 2)),
+          ).filter(Boolean).length;
+        }),
+      );
+      expect(hits).toEqual([40, 40]);
+    }
+  } finally {
+    await browser.close();
+  }
+});

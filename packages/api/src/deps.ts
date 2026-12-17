@@ -478,6 +478,8 @@ export interface ApiServices {
  * route refuses more than `maxPerAccount` streams per account or `maxPerInstance` per instance.
  */
 export interface SseConfig {
+  /** Allow a single JSON change wait on a process with a shared listener. */
+  wait?: boolean;
   heartbeatMs: number;
   pollMs: number;
   lifetimeMs: number;
@@ -521,6 +523,9 @@ export const DEFAULT_SSE: SseConfig = {
  * must be idempotent — the route calls it from `stop()`, which can run twice.
  */
 export interface ChangeWakeHub {
+  /** Still listening continuously without a notice since this point? */
+  checkpoint?(): () => boolean;
+  ready?(): Promise<boolean>;
   subscribe(accountId: string, onWake: (seq: bigint) => void): () => void;
 }
 

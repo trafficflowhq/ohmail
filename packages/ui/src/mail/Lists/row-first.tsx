@@ -12,7 +12,9 @@ import { RowAmount } from "./row-tick.js";
 function fitFirstLine(line: HTMLElement) {
   delete line.dataset.foldAddress;
   delete line.dataset.foldTag;
-  const address = line.querySelector<HTMLElement>(".oh-row-address > .oh-row-address-words");
+  const address = line.querySelector<HTMLElement>(
+    ":scope > .oh-row-address > .oh-row-address-words, :scope > .oh-row-identity > .oh-row-address > .oh-row-address-words",
+  );
   const room = address?.clientWidth ?? 0;
   const words = address?.scrollWidth ?? 0;
   const name = line.querySelector<HTMLElement>(":scope > .oh-tag[data-own] > .oh-tag-name");
@@ -120,9 +122,9 @@ export function RowFirst(props: RowProps & { twin?: boolean }) {
         )}
       </>
     );
-  const reserve =
-    !props.senderLayout &&
-    (props.place?.choices || props.quickAtHead || (!props.own && (props.places?.length || props.onWhen)));
+  /* The Screener's choices stand over the end of line one: there the name and address keep a box that ends where
+     they begin, on one line. Elsewhere the line is 2.1.27's: the address runs to the time and gives way first. */
+  const reserve = !props.senderLayout && Boolean(props.place?.choices);
   const contents = (
     <>
       {reserve ? <span className="oh-row-identity">{identity}</span> : identity}

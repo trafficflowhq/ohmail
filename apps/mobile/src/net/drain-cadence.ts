@@ -1,3 +1,6 @@
+import { phoneChangeWait } from "@ohmail/app-logic/session/change-wait";
+import type { WakeStreamLike } from "@ohmail/app-logic/session/sync-scheduler";
+
 /**
  * THE OPEN PHONE KEEPS DRAINING — the cadence the web and the desktop already had. The engine has
  * no loop of its own (`start()`/`syncOnce()` are one round each), so before this a live session
@@ -8,7 +11,7 @@
 
 /**
  * The foreground cadence: the web's `POLL_MS`, the visible-tab rule when no wake stream carries the
- * tab. The phone is exactly that window — the same engine, no wake stream — and a push wake, where
+ * tab. The phone is exactly that window — the same engine with a foreground wait — and a push wake, where
  * one exists, only pulls a round earlier (`syncNow` joins the one in flight).
  */
 export const FOREGROUND_DRAIN_MS = 8_000;
@@ -43,6 +46,7 @@ export interface CadenceActivity {
 }
 
 export interface KeepDraining {
+  listen?: Parameters<typeof phoneChangeWait>[0];
   /** One round, joined onto any in flight; resolves the consecutive failures after it (0 = ok). */
   round(): Promise<number>;
   lifecycle: AppLifecycle;
@@ -120,6 +124,36 @@ export function keepDraining(opts: KeepDraining): () => void {
   let seen: number | null = null;
   let woke = false;
   let failing = false;
+  let stream: WakeStreamLike | undefined;
+  let again = false;
+  const open = opts.listen ? phoneChangeWait(opts.listen, true) : null;
+  let retryAt = 0;
+  function listen(): void {
+    if (!open || stopped || stream || clock() < retryAt || !foreground(opts.lifecycle.now())
+      || opts.network?.now() === "offline") return;
+    const wait = open();
+    if (!wait) return;
+    stream = wait;
+    const drain = () => {
+      if (stream !== wait) return;
+      if (running) { again = true; return; }
+      disarm();
+      tick();
+    };
+    wait.addEventListener("open", drain);
+    wait.addEventListener("sync", drain);
+    wait.addEventListener("error", () => {
+      if (stream !== wait) return;
+      stream = undefined;
+      retryAt = clock() + 60_000;
+      if (!running && !failing) arm(every);
+    });
+  }
+  const disconnect = () => {
+    stream?.close();
+    stream = undefined;
+    again = false;
+  };
 
   const disarm = (): void => {
     if (handle !== null) timers.clear(handle);
@@ -136,26 +170,28 @@ export function keepDraining(opts: KeepDraining): () => void {
     if (stopped || running || !foreground(opts.lifecycle.now())) return;
     // NO NETWORK ON THE PHONE: nothing to ask, and no failure to count — the return drains.
     if (opts.network?.now() === "offline") { arm(every); return; }
+    listen();
     running = true;
     void opts.round()
       .catch(() => 1)
       .then((failures) => {
         running = false;
         failing = failures > 0;
-        if (failing) { arm(nextDrainDelay(failures, every, cap)); return; }
+        if (failing) { disconnect(); arm(nextDrainDelay(failures, every, cap)); return; }
+        if (again) { again = false; tick(); return; }
         if (opts.changes) {
           const stamp = opts.changes();
           idle = !woke && seen !== null && stamp === seen ? idle + 1 : 0;
           seen = stamp;
         }
         woke = false;
-        const spaced = nextIdleDelay(idle, every, idleCap);
+        const spaced = stream?.readyState === 1 ? 90_000 : nextIdleDelay(idle, every, idleCap);
         arm(opts.idleDelay?.(spaced, every) ?? spaced);
       });
   }
 
   const unsubscribe = opts.lifecycle.subscribe((status) => {
-    if (status !== "active") { disarm(); return; }
+    if (status !== "active") { disconnect(); disarm(); return; }
     // Back in front: drain now. A round still in the air arms the next one when it settles.
     idle = 0;
     woke = true;
@@ -165,6 +201,7 @@ export function keepDraining(opts: KeepDraining): () => void {
   /* THE RETURN OF THE NETWORK DRAINS AT ONCE: it used to wait out a failure
      backoff of up to a minute, so "As of …" stood for 30-50 s after the phone was back. */
   const unwatch = opts.network?.subscribe((state) => {
+    if (state === "offline") disconnect();
     if (state !== "online") return;
     idle = 0;
     woke = true;
@@ -176,14 +213,16 @@ export function keepDraining(opts: KeepDraining): () => void {
   const unpoke = opts.activity?.subscribe(() => {
     if (stopped) return;
     if (running) { woke = true; return; }
-    const spaced = idle > 0 && !failing;
+    const spaced = idle > 0 && !failing && stream?.readyState !== 1;
     idle = 0;
     if (spaced && handle !== null && dueAt - clock() > every) arm(every);
   });
   arm(every);
+  listen();
 
   return () => {
     stopped = true;
+    disconnect();
     disarm();
     unsubscribe();
     unwatch?.();

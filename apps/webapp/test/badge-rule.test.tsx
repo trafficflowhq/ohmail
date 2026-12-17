@@ -198,11 +198,12 @@ describe("the badge rule", () => {
       window.location.hash = "#/settings/notifications";
       const container = await mountCloudShell();
       await waitFor(
-        () => (container.textContent ?? "").includes("The numbers mean the same thing on every device"),
+        () => (container.textContent ?? "").includes("The app icon and Ohbox count unread mail"),
         "the badge-rule sentence to render",
       );
       expect(container.textContent).toContain("unread mail in your Ohbox");
       expect(container.textContent).toContain("first-time senders waiting");
+      expect(container.textContent).toContain("News and Receipts count arrivals since your last visit.");
     } finally {
       await teardownConfirmEnv();
     }

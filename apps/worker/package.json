@@ -13,6 +13,8 @@
     "@ohmail/organizer": "*"
   },
   "devDependencies": {
+    "@ohmail/app-logic": "*",
+    "@ohmail/client-engine": "*",
     "@trafficflow/api": "*",
     "@trafficflow/services": "*"
   }

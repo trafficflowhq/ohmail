@@ -322,3 +322,14 @@ describe("the composition census — every table mounts /hello, and self-host ho
     expect(inSelfHost).toBe(helloRoutes[0]);
   });
 });
+
+it("advertises bounded waits only with the shared listener and without requiring streaming", async () => {
+  const { deps } = await makeDeps();
+  const sse = { enabled: false, wait: true, pollMs: 8_000, lifetimeMs: 270_000, heartbeatMs: 15_000 };
+  const hello = async (listening: boolean) => (await H(req("GET", "/hello"), {
+    ...deps, hello: MANAGED, sse,
+    changeWake: listening ? { subscribe: () => () => {} } : null,
+  })).json();
+  expect((await hello(true)).features).toMatchObject({ sse: false, syncWait: true });
+  expect((await hello(false)).features.syncWait).toBeUndefined();
+});

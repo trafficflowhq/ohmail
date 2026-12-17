@@ -217,7 +217,7 @@ function CalendarWriteReports({
     const scope = Symbol();
     const retire = () => retireCalendar(scope);
     const stop = port.subscribeLateRefusals?.(
-      (word) => reportCalendar(scope, words.current(calendarRefusalSentence(word))),
+      (word, action) => reportCalendar(scope, words.current(calendarRefusalSentence(word, action))),
       retire,
     );
     return () => {

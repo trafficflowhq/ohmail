@@ -1,5 +1,4 @@
 import type { CSSProperties } from "react";
-import { reserveActions } from "./row-room.js";
 import { rowButtonKey } from "./row-clicks.js";
 import { Icon } from "../../icons/Icon.js";
 import type { RowProps } from "./Row.js";
@@ -27,7 +26,6 @@ export function RowVerbs({
     <>
       {verbs.length || places?.length ? (
         <span
-          ref={(quickAtHead || overSender) && !own ? reserveActions : undefined}
           className="oh-row-quick"
           data-head={quickAtHead || overSender ? "" : undefined}
           data-time={overSender && onWhen && !whenExpanded ? when : undefined}

@@ -184,7 +184,7 @@ function reportFiling(
   return { sentence: filed === null ? details : details ? `${filed}. ${details}` : filed };
 }
 
-type HeldFiling = { subjects: Map<string, string>; lost: boolean };
+type HeldFiling = { subjects: Map<string, string>; lost: boolean; requiresMove?: boolean };
 type FilingReservation = ReturnType<MoveContext["press"]["reserveUndo"]>;
 
 function routingUndo(
@@ -353,16 +353,19 @@ export function reportMove(
     if (!retrying || !ownsOffer) pending.abort();
     reservation?.drop();
     if (outcomes.length > 0 && outcomes.every((out) => out.kind === "silent")) return;
+    const refused = held.requiresMove && outcomes[0]?.kind === "refused" ? outcomes[0] : null;
     const { sentence, line } = reportFiling(
       cx,
       view,
       outcomes,
-      held.subjects.size > 0 || held.lost,
+      !refused && (held.subjects.size > 0 || held.lost),
       confirmed,
     );
     markReported(cx.engine, outcomes);
     const lined = line === undefined ? {} : { line };
-    if (held.lost) cx.toast(`${sentence} ${cx.t("session.noUndoHere")}`, lined);
+    if (refused && (held.lost || !refused.refusal?.status || refused.refusal.status === 404))
+      cx.toast(sentence, lined);
+    else if (held.lost) cx.toast(`${sentence} ${cx.t("session.noUndoHere")}`, lined);
     else if (reservation && Date.now() < deadline && (ownsOffer || mail.length === 0)) {
       // Replace the pending report with the actual results, using the same Undo deadline.
       toastWithUndo(sentence, reverse, ruleUndo, reservation.claim, {

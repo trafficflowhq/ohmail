@@ -241,6 +241,7 @@ export interface MailboxDTO {
     displayName: string | null;
     status: string;
     lastSyncAt: string | null;
+    inboxCheckedAt?: string | null;
     authKind?: "password" | "oauth";
     organizerRole?: "organizer" | "reader";
     organizedBy?: { kind: string | null; name: string | null; since: string | null } | null;

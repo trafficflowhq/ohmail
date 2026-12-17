@@ -194,6 +194,8 @@ export interface MailboxDTO {
   status: "connected" | "error" | "disabled";
   authKind: "password" | "oauth";
   lastSyncAt: ISODateTime | null;
+  /** Start of a completed worker INBOX check. Does not certify a full sync. */
+  inboxCheckedAt?: ISODateTime | null;
   // ── WHY it failed (mail 0023). All four are null/0 whenever `status !== 'error'`: the
   //    worker clears them in the same statement that writes `connected`, so a client can never
   //    render "connected" beside a stale reason.

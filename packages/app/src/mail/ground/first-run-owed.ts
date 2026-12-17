@@ -13,7 +13,7 @@
  *    to decide about or a refusal to say; opened again from Settings it stands while it reads, as the person asked
  *    for it. The stage's own body draws the review where no run is named. After the first review, or when adding
  *    to an account that already organizes mail, the Sent import accepts correspondents silently.
- * 2. THE ORGANIZE QUESTION, ONCE PER LAUNCH, about a mailbox nobody decided about: the address is led to the run
+ * 2. THE ORGANIZE QUESTION, ONCE AT AN UNTOUCHED LAUNCH, about a mailbox nobody decided about: the address is led to the run
  *    for that mailbox, a re-run where setup was left before. A person who closes it is not asked again until the
  *    app is opened again (`decision-asked`: the stage marks the launch when it draws a step).
  *
@@ -33,6 +33,7 @@ import {
 } from "@ohmail/app-logic/mailboxes/first-run/seed-offer";
 import { useSeedReview, type SeedReview } from "@ohmail/app-logic/mailboxes/first-run/use-seed-review";
 import type { FrameNotice } from "../../frame/contract.js";
+import { useFrameElement } from "../../frame/FrameRoot.js";
 import { useFrame, useNotice, useStageOwed } from "../../frame/index.js";
 import { NONE } from "../../host/index.js";
 import { useText } from "../../text/index.js";
@@ -66,6 +67,29 @@ export function seedNoticeOwed(
     review.phase.at === "ready" &&
     !review.nothing
   );
+}
+
+/** Once work starts, leave setup to the Ohbox notice. A late read must never take focus. */
+function useLaunchInterrupted(place: string): boolean {
+  const frame = useFrameElement();
+  const [initialPlace] = useState(place);
+  const [started, setStarted] = useState(false);
+  useEffect(() => {
+    if (started) return;
+    if (place !== initialPlace) {
+      setStarted(true);
+      return;
+    }
+    const doc = frame?.current?.ownerDocument;
+    if (!doc) return;
+    const begin = () => setStarted(true);
+    const events = ["pointerdown", "click", "keydown", "input", "wheel", "touchstart"];
+    for (const event of events) doc.addEventListener(event, begin, { capture: true, passive: true });
+    return () => {
+      for (const event of events) doc.removeEventListener(event, begin, true);
+    };
+  }, [frame, initialPlace, place, started]);
+  return started || place !== initialPlace;
 }
 
 /**
@@ -125,8 +149,9 @@ export function useFirstRunOwed(): { readonly offer: SeedOffer; readonly review:
     host.wires.firstRun !== NONE &&
     host.capabilities.firstRunDoor !== NONE;
   const scope = host.session.scope;
+  const interrupted = useLaunchInterrupted(route.place);
   useDecisionReopensOncePerLaunch(
-    route.stage !== null || route.place === "settings",
+    interrupted || route.stage !== null || route.place === "settings",
     { facts, consent, stage, scope },
     (run) =>
       commands.go({

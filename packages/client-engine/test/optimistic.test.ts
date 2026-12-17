@@ -312,6 +312,27 @@ describe("failure semantics (user-always-wins until a hard verdict)", () => {
     expect(engine.abandoned()).toEqual([]);
   });
 
+  it.each([true, false])("follows a queued move by its original key when accepted is %s", async (accept) => {
+    const inner = new FixturesAdapter();
+    let offline = true;
+    const engine = await demoEngine({
+      sync: (p) => inner.sync(p),
+      mutate: async (m, o) => {
+        if (offline) throw new MutationRejectedError("offline", { code: "network", retryable: true });
+        if (!accept) throw new MutationRejectedError("refused", { status: 404, code: "not_found", retryable: false });
+        return inner.mutate(m, o);
+      },
+    });
+    const move = await engine.mutate({ kind: "move", messageId: "giulia", folder: "ohmail/News" });
+    expect(move.status).toBe("queued");
+    const settled = engine.followMove(move.key);
+    expect(settled).toBeDefined();
+    expect(engine.followMove("another")).toBeUndefined();
+    offline = false;
+    await engine.flushPending();
+    expect(await settled).toBe(accept ? "confirmed" : "rolled_back");
+  });
+
   it("a network failure keeps the optimistic state queued; the retry replays the SAME key without double-applying", async () => {
     const inner = new FixturesAdapter();
     let dropResponse = true;
