@@ -632,7 +632,9 @@ describe("the sync strip over a refused session", () => {
     expect(await within(2_000, () => shell.refusedReads() > 0 && pulling())).not.toBeNull();
     // The arrow stops claiming progress after three failures. The live session keeps retrying.
     expect(await within(10_000, () => shell.refusedReads() >= 3 && !pulling())).not.toBeNull();
-    expect(el.querySelector(".oh-sync-rail .oh-railentry")?.textContent).toBe("Pull new mail");
+    const trigger = el.querySelector(".oh-sync-rail .oh-railentry");
+    expect(trigger?.querySelector(".oh-railentry-name")?.textContent).toBe("Can’t reach ohmail");
+    expect(trigger?.querySelector(".oh-sync-problem")).toBeTruthy();
     expect(await within(5_000, () => shell.refusedReads() >= 4)).not.toBeNull();
     expect(pulling()).toBe(false);
     expect(mounted(el)).toBe(true);

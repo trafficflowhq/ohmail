@@ -254,7 +254,7 @@
     "authenticatorRestartWarning": "Wenn du die Authenticator-App auswählst, wird ein neuer Schlüssel erstellt. Falls du schon einen Eintrag in deiner Authenticator-App hinzugefügt hast, ersetze ihn durch den neuen.",
     "factorAppWord": "einer Authenticator-App",
     "factorTag": "2FA",
-    "codeIs": "Ihr Code lautet <blank></blank>.",
+    "codeIs": "Dein Code lautet <blank></blank>.",
     "totpBlank": "6 Ziffern",
     "codesSaved": "Ich habe sie gespeichert",
     "planTrial": "{part, select, chosen {Starte 14 Tage mit <plan></plan>.} payment {Keine Karte} signupPayment {Keine Karte nötig} other {Starte deine 14-tägige Testphase.}}",

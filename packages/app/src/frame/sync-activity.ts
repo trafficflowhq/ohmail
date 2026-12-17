@@ -1,13 +1,18 @@
-import { createContext, useContext, useEffect, useState, type RefObject } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type RefObject } from "react";
+import { mailboxCheckedAt } from "@ohmail/app-logic/mailboxes/pane/rows";
+import type { MailboxRow } from "@ohmail/app-logic/mailboxes/pane-contract";
 import { useSyncStatus } from "@ohmail/app-logic/engine";
 import {
-  HOLDINGS_SILENT_KEYS,
   deviceHoldings,
   pulledCount,
+  mailboxErrorKey,
+  serverUnreachable,
   type MailState,
   type MailboxFacts,
 } from "@ohmail/app-logic/mail-state";
+import { useBrowserOnline } from "@ohmail/app-logic/session/browser-online";
 import { SYNC_FAILURE_STREAK, syncMayRead } from "@ohmail/app-logic/session/sync-scheduler";
+import { cssRect, type Point } from "@ohmail/ui/base";
 import { NONE, type HostContract } from "../host/index.js";
 
 const POLL_MS = 5000;
@@ -15,8 +20,25 @@ const POLL_MS = 5000;
 /** Only the local desktop store has an index to report. */
 export const SearchIndexProgress = createContext<(() => Promise<number | null>) | null>(null);
 
+export function useActivityTrigger() {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [at, setAt] = useState<Point | null>(null);
+  const open = at !== null;
+  const close = () => setAt(null);
+  const toggle = () => {
+    if (!trigger.current || open) {
+      close();
+      return;
+    }
+    const rect = cssRect(trigger.current);
+    setAt({ x: rect.right + 16, y: rect.bottom });
+  };
+  return { trigger, at, open, close, toggle };
+}
+
 interface Snapshot {
-  rows: readonly MailboxFacts[];
+  rows: readonly MailboxRow[];
+  engine: HostContract["engine"];
   index: number | null;
 }
 
@@ -45,7 +67,8 @@ export function useActivitySnapshot(
             mailboxes.list({ counts: true }),
             readIndex?.().catch(() => null) ?? null,
           ]);
-          if (!closed && syncMayRead(engine)) setSnapshot(result.ok ? { rows: result.value, index } : null);
+          if (!closed && syncMayRead(engine))
+            setSnapshot(result.ok ? { engine, rows: result.value, index } : null);
         } catch {
           if (!closed) setSnapshot(null);
         }
@@ -58,7 +81,7 @@ export function useActivitySnapshot(
       clearTimeout(timer);
     };
   }, [engine, mailboxes, open, readIndex, trigger]);
-  return open ? snapshot : null;
+  return open && snapshot?.engine === engine && syncMayRead(engine) ? snapshot : null;
 }
 
 export function progress(count: number | undefined, total: number | null | undefined) {
@@ -100,35 +123,121 @@ export function loadingTotal(
   return { ...held, counting };
 }
 
-/** Catch-up is live work. On desktop a quiet pull can mask the failure verdict in MailState. */
-export function useCanLoadMail(state: MailState) {
+/** One cause for the device or account. Individual mailbox failures still belong to their rows. */
+export function useSyncNotice(state: MailState, rows: readonly MailboxFacts[], rosterFailed: boolean) {
   const sync = useSyncStatus();
-  return (
-    !sync.standingDown &&
-    !sync.ownerLost &&
-    sync.failures < SYNC_FAILURE_STREAK &&
-    (state.key === "catchingUp" || !HOLDINGS_SILENT_KEYS.includes(state.key))
-  );
+  const online = useBrowserOnline();
+  if (sync.terminal) return "signedOutHere";
+  if (sync.ownerLost) return "accountUnconfirmed";
+  if (sync.standingDown) return "accountUnavailable";
+  if (!online) return "offlineHere";
+  if (sync.failures >= SYNC_FAILURE_STREAK) return "cannotReach";
+  if (rosterFailed) return "statusUnavailable";
+  if (state.key === "stale") return "staleCopy";
+  if (
+    rows.some(
+      (m) => (m.service && m.service.state !== "ok") || (m.status !== "disabled" && m.fetching?.behind),
+    )
+  )
+    return "checksDelayed";
+  return null;
 }
 
-export function activeMailboxes(
+export type SyncNotice = ReturnType<typeof useSyncNotice>;
+
+function problem(m: MailboxFacts) {
+  if (m.syncBlockedReason === "awaiting_credentials") return "waitingSignIn";
+  if (m.status === "error" || serverUnreachable(m)) {
+    const { key } = mailboxErrorKey(m.errorCode, m.errorDetail);
+    switch (key) {
+      case "err_auth":
+      case "err_oauth_sign_in_again":
+      case "err_credential_unreadable":
+      case "err_credential_foreign_host":
+        return "waitingSignIn";
+      case "err_timeout":
+        return "timedOut";
+      case "err_tls":
+        return "certificateRefused";
+      case "err_plaintext_refused":
+        return "encryptionRequired";
+      case "err_host_refused":
+        return "hostRefused";
+      case "err_port_refused":
+        return "portRefused";
+      case "err_storage":
+        return "saveFailed";
+      case "err_sync":
+        return "readFailed";
+      default:
+        return serverUnreachable(m) ? "serverUnavailable" : "checkFailed";
+    }
+  }
+  if (m.syncBlockedReason === "mailbox_full") return "mailboxFull";
+  if (m.syncBlockedReason === "provider_unavailable") return "providerWait";
+  if (m.syncBlockedReason || m.syncBlockedSince) return "syncBlocked";
+  return null;
+}
+
+// The server stamps checks on its own clock. Allow a small difference from the device clock.
+const CLOCK_SKEW_MS = 30_000;
+
+export function mailboxActivity(
   rows: readonly MailboxFacts[],
   importOver: ReadonlyMap<string, boolean>,
   canLoad: boolean,
+  now: number,
 ) {
-  return rows.flatMap((m) => {
-    if (m.status === "disabled") return [];
-    const issue = m.status === "error";
-    const percent = progress(m.messageCount, m.hostedMessageCount);
-    // A settled window can be smaller than its account. Only a first load can explain the gap here.
-    const firstLoad = m.initialImportCompletedAt === null && importOver.get(m.id) === false;
-    const loading =
-      canLoad &&
-      m.status === "connected" &&
-      (percent !== null
-        ? firstLoad || m.lastSyncAt === null
-        : firstLoad && (m.messageCount === undefined || m.hostedMessageCount === undefined));
-    const due = m.status === "connected" ? (m.filing?.due ?? 0) : 0;
-    return issue || loading || due > 0 ? [{ m, issue, loading, percent, due }] : [];
-  });
+  return rows
+    .filter((m) => m.status !== "disabled")
+    .map((m) => {
+      const issue = problem(m);
+      const connected = canLoad && !issue && m.status === "connected";
+      const percent = progress(m.messageCount, m.hostedMessageCount);
+      // A settled window can be smaller than its account. Only a first load can explain the gap here.
+      const firstLoad = m.initialImportCompletedAt === null && importOver.get(m.id) === false;
+      const loading =
+        connected &&
+        (percent !== null
+          ? firstLoad || m.lastSyncAt === null
+          : firstLoad && (m.messageCount === undefined || m.hostedMessageCount === undefined));
+      const due = connected ? (m.filing?.due ?? 0) : 0;
+      const checked = mailboxCheckedAt(m);
+      // The inbox can finish before the whole mailbox. Never substitute a local pull on a paired desktop.
+      const scan = checked === null ? null : Date.parse(checked);
+      const inbox = m.inboxCheckedAt ? Date.parse(m.inboxCheckedAt) : NaN;
+      const latest =
+        Number.isFinite(inbox) && (scan === null || !Number.isFinite(scan) || inbox > scan) ? inbox : scan;
+      const elapsed = latest === null ? null : now - latest;
+      const age = elapsed !== null && elapsed < 0 && elapsed >= -CLOCK_SKEW_MS ? 0 : elapsed;
+      // A connection alone says nothing about fetching. A paired desktop's own pull is not a server check.
+      const live =
+        connected &&
+        !loading &&
+        !due &&
+        m.fetching?.behind === false &&
+        age !== null &&
+        age >= 0 &&
+        age < 60_000;
+      return { m, issue, loading, percent, due, live, age };
+    })
+    .sort((a, b) => Number(!!b.issue) - Number(!!a.issue));
+}
+
+export type ActivityRow = ReturnType<typeof mailboxActivity>[number];
+
+// Checks keep aging when reads fail. A closed rail only needs to know when Live expires.
+export function useCheckClock(rows: ActivityRow[], open: boolean, now: number) {
+  const [, tick] = useState(0);
+  let next = Infinity;
+  for (const { live, age, issue, loading, due } of rows) {
+    if (!live && (!open || issue || loading || due)) continue;
+    if (age === null || !Number.isFinite(age) || age < 0) continue;
+    next = Math.min(next, now + 60_000 - (age % 60_000));
+  }
+  useEffect(() => {
+    if (!Number.isFinite(next)) return;
+    const timer = setTimeout(() => tick((n) => n + 1), next - Date.now());
+    return () => clearTimeout(timer);
+  }, [next]);
 }

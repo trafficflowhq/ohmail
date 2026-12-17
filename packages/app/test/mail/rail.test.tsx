@@ -346,8 +346,13 @@ describe("sync activity", () => {
     createdAt: new Date().toISOString(),
     ...more,
   });
-  function show(rows: MailboxFacts[], percent?: number, pause?: "offline" | "stopped" | "failing") {
+  function show(
+    rows: MailboxFacts[],
+    percent?: number,
+    pause?: "stale" | "stopped" | "failing" | "ownerLost" | "standingDown",
+  ) {
     const list = vi.fn(async () => ({ ok: true, value: rows }));
+    const resync = vi.fn(async () => ({ ok: true, value: null }));
     const ring = ringOf();
     const { address } = mount({
       ring,
@@ -356,6 +361,8 @@ describe("sync activity", () => {
       sync: {
         ...SYNC_SETTLED,
         terminal: pause === "stopped",
+        ownerLost: pause === "ownerLost",
+        standingDown: pause === "standingDown",
         failures: pause === "failing" ? SYNC_FAILURE_STREAK : 0,
       },
       answers: (host) => ({
@@ -363,18 +370,18 @@ describe("sync activity", () => {
         reads: {
           ...host.reads,
           copyAge:
-            pause === "offline"
+            pause === "stale"
               ? async () => ({ state: "stale", asOf: new Date(Date.now() - 600000).toISOString() })
               : NONE,
         },
         device: { ...host.device, build: { ...host.device.build, surface: "desktop" } },
         wires: {
           ...host.wires,
-          mailboxes: { list } as unknown as MailboxesWire,
+          mailboxes: { list, resync } as unknown as MailboxesWire,
         },
       }),
     });
-    return { list, ring, address };
+    return { list, ring, address, resync };
   }
   const trigger = () => rail().getByRole("button", { name: /Pull new mail|Loading mail/ });
   const details = () => rail().getByRole("button", { name: "Sync activity" });
@@ -457,7 +464,21 @@ describe("sync activity", () => {
     await act(async () => ring.answer());
   });
 
-  it("lists only active mailboxes and shows the desktop index once", async () => {
+  it("links from the card to all mailboxes without pulling or selecting one", async () => {
+    const row = active("Primary", { displayName: "Personal" });
+    const { address, ring } = show([row]);
+    await answered();
+    fireEvent.click(details());
+    await answered();
+    expect(panel().getByTitle(row.address).textContent).toBe(row.address);
+    expect(panel().queryByText("Personal")).toBeNull();
+    fireEvent.click(panel().getByRole("link", { name: "More info" }));
+    expect(address.read()).toBe("#/settings/mailboxes");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(ring.requestPull).not.toHaveBeenCalled();
+  });
+
+  it("lists each current mailbox, only due filing and one desktop index", async () => {
     const due = 38;
     show(
       [
@@ -473,10 +494,12 @@ describe("sync activity", () => {
     await answered();
     expect(panel().getByText(`Filing ${due}`)).toBeTruthy();
     expect(panel().getByText("Indexing 62%")).toBeTruthy();
-    expect(panel().queryByText(/Finished|Removed|On hold/)).toBeNull();
+    expect(panel().getByText(active("Finished").address)).toBeTruthy();
+    expect(panel().getByText(active("On hold").address)).toBeTruthy();
+    expect(panel().queryByText(/Removed|Filing 10|Filing 22/)).toBeNull();
   });
 
-  it("shows measured loads, never substitutes a missing count or total, and skips a finished copy", async () => {
+  it("shows measured loads, never substitutes a missing count or total, and keeps a finished copy out of progress", async () => {
     const copy = { messageCount: 12400, hostedMessageCount: 31000 };
     const soFar = 3846;
     show([
@@ -492,30 +515,39 @@ describe("sync activity", () => {
       panel().getByText(`${formatCount(copy.messageCount)} of ${formatCount(copy.hostedMessageCount)}`),
     ).toBeTruthy();
     expect(panel().getByText(`${formatCount(soFar)} so far`)).toBeTruthy();
-    expect(panel().getByText("Starting")).toBeTruthy();
-    expect(panel().queryByText(/Done|^0 |%/)).toBeNull();
+    expect(panel().getByText(active("Starting").address)).toBeTruthy();
+    expect(panel().getByText(active("Done").address)).toBeTruthy();
+    expect(panel().queryByText(/^0 |%|48 of 48/)).toBeNull();
   });
 
-  it.each(["offline", "stopped", "failing"] as const)(
+  it.each([
+    ["ownerLost", "Account unconfirmed", "Account unconfirmed"],
+    ["standingDown", "Account unavailable", "Account unavailable"],
+    ["stale", "Out of date", "Mail on this device is out of date"],
+    ["stopped", "Signed out", "Signed out on this device"],
+    ["failing", "Can’t reach ohmail", "Can’t reach ohmail"],
+  ] as const)(
     "withholds frozen progress and motion while the desktop is %s",
-    async (pause) => {
+    async (pause, label, reason) => {
       const partial = { messageCount: 60, hostedMessageCount: 100, initialImportCompletedAt: null };
-      const rows = [active("Partial", partial)];
+      const lastSyncAt = new Date(Date.now() - 70000).toISOString();
+      const rows = [active("Partial", { ...partial, lastSyncAt }), active("Other", { lastSyncAt })];
       if (pause === "stopped") rows.push(active("Work", { status: "error", errorCode: "auth" }));
       show(rows, undefined, pause);
       await answered();
-      expect(rail().getByRole("button", { name: "Pull new mail" })).toBe(trigger());
-      expect(trigger().textContent).toBe(
-        "Pull new mail" + (pause === "stopped" ? frameEn.sync.syncIssue : ""),
-      );
+      expect(trigger().querySelector(".oh-railentry-name")?.textContent).toBe(label);
       expect(trigger().hasAttribute("data-pull-active")).toBe(false);
       expect(trigger().querySelector(".oh-sync-meter")).toBeNull();
       fireEvent.click(details());
       await answered();
-      expect(panel().queryByText(/Partial|Loading mail/)).toBeNull();
+      expect(panel().getByText(active("Partial").address)).toBeTruthy();
+      expect(panel().getByText(reason)).toBeTruthy();
+      expect(panel().getAllByText("Checked 1 min ago")).toHaveLength(2);
+      expect(panel().queryByText("Paused")).toBeNull();
+      expect(panel().queryByText(/Live|Loading mail/)).toBeNull();
       const frozen = `${partial.messageCount} of ${partial.hostedMessageCount}`;
       expect(panel().queryByText(frozen, { exact: false })).toBeNull();
-      if (pause === "stopped") expect(panel().getByRole("button", { name: "Sign in again" })).toBeTruthy();
+      if (pause === "stopped") expect(panel().getByRole("button", { name: "Sign in" })).toBeTruthy();
     },
   );
 
@@ -527,7 +559,9 @@ describe("sync activity", () => {
     expect(trigger().textContent).toBe("Pull new mail");
     fireEvent.click(details());
     await answered();
-    expect(panel().queryByText("Window")).toBeNull();
+    expect(panel().getByText(active("Window").address)).toBeTruthy();
+    expect(panel().getByText("Checked just now")).toBeTruthy();
+    expect(panel().queryByText(/Loading mail|50 of 100/)).toBeNull();
     expect(panel().getByRole("menuitem", { name: "Pull new mail" })).toBeTruthy();
   });
 
@@ -590,11 +624,130 @@ describe("sync activity", () => {
     await answered();
     fireEvent.click(details());
     await answered();
-    expect(panel().getByText("Sign-in refused")).toBeTruthy();
+    expect(panel().getByText("Waiting for sign-in")).toBeTruthy();
     expect(panel().queryByText("Loading mail")).toBeNull();
-    fireEvent.click(panel().getByRole("button", { name: "Sign in again" }));
+    fireEvent.click(panel().getByRole("button", { name: "Sign in" }));
     expect(address.read()).toContain("mailboxes");
     expect(address.read()).toContain("Work");
+  });
+
+  it("reports the Cloud check, never the local pull or an invalid or future clock", async () => {
+    const now = Date.now();
+    const lastSyncAt = new Date(now).toISOString();
+    show([
+      active("Hosted", { lastSyncAt, hostedLastSyncAt: new Date(now - 70000).toISOString() }),
+      active("Pending", { lastSyncAt, hostedLastSyncAt: null }),
+      active("Invalid", { lastSyncAt: "invalid" }),
+      active("Ahead", { lastSyncAt: new Date(now + 60000).toISOString() }),
+    ]);
+    await answered();
+    fireEvent.click(details());
+    await answered();
+    expect(
+      panel()
+        .getAllByText(/Checked|Live/)
+        .map((el) => el.textContent),
+    ).toEqual(["Checked 1 min ago"]);
+    expect(panel().getByText("Not checked yet")).toBeTruthy();
+    expect(panel().getAllByText("Check time unavailable")).toHaveLength(2);
+  });
+
+  it("ages the last check even if the open card cannot refresh", async () => {
+    vi.useFakeTimers();
+    try {
+      const lastSyncAt = new Date(Date.now() - 59000).toISOString();
+      const { list } = show([active("Work", { lastSyncAt })], undefined, "failing");
+      list.mockRejectedValue(new Error("Offline"));
+      await answered();
+      fireEvent.click(details());
+      await answered();
+      expect(panel().getByText("Checked just now")).toBeTruthy();
+      await act(async () => vi.advanceTimersByTimeAsync(2000));
+      expect(panel().getByText("Checked 1 min ago")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("allows a server clock just ahead without inventing a live connection", async () => {
+    const lastSyncAt = new Date(Date.now() + 3000).toISOString();
+    show([
+      active("Current", { lastSyncAt, fetching: { behind: false, since: lastSyncAt } }),
+      active("Local", { lastSyncAt, fetching: null }),
+    ]);
+    await answered();
+    fireEvent.click(details());
+    await answered();
+    expect(panel().getByText("Live")).toBeTruthy();
+    expect(panel().getByText("Checked just now")).toBeTruthy();
+    expect(panel().queryByText("Check time unavailable")).toBeNull();
+  });
+
+  it.each(["updating", "catching_up", "delayed"] as const)(
+    "reports %s once and keeps check ages",
+    async (state) => {
+      const lastSyncAt = new Date(Date.now() - 70000).toISOString();
+      const service = { state, since: lastSyncAt, until: null };
+      show([active("First", { service, lastSyncAt }), active("Other", { service, lastSyncAt })]);
+      await answered();
+      fireEvent.click(details());
+      await answered();
+      expect(panel().getByText("Mail checks delayed")).toBeTruthy();
+      expect(panel().getAllByText("Checked 1 min ago")).toHaveLength(2);
+      expect(panel().queryByRole("button", { name: "Try again" })).toBeNull();
+      expect(panel().getByRole("menuitem", { name: "Pull new mail" })).toBeTruthy();
+    },
+  );
+
+  it("counts mixed problems without counting removed mailboxes or blaming one server for both", async () => {
+    show([
+      active("First"),
+      active("Missing", { status: "error", errorCode: "auth" }),
+      active("Down", { status: "error", errorCode: "connect" }),
+      active("Removed", { status: "disabled" }),
+    ]);
+    await answered();
+    expect(trigger().querySelector(".oh-railentry-name")?.textContent).toBe("2 of 3 affected");
+  });
+
+  it("puts an unreachable server first and retries only that mailbox", async () => {
+    const { resync, ring } = show([
+      active("Other"),
+      active("Slow", { unreachableSince: new Date().toISOString(), errorCode: "timeout" }),
+    ]);
+    await answered();
+    expect(trigger().querySelector(".oh-railentry-name")?.textContent).toBe("1 of 2 unreachable");
+    expect(trigger().querySelector(".oh-sync-problem")).toBeTruthy();
+    fireEvent.click(details());
+    await answered();
+    expect(panel().getAllByText(/Slow|Other/)[0]!.textContent).toBe(active("Slow").address);
+    expect(panel().getByText("Can’t reach the server: timed out")).toBeTruthy();
+    fireEvent.click(panel().getByRole("button", { name: "Try again" }));
+    await answered();
+    expect(resync.mock.calls).toEqual([["Slow"]]);
+    expect(ring.requestPull).not.toHaveBeenCalled();
+  });
+
+  it("shows sign-in before an active load and never counts a blocked mailbox as live", async () => {
+    show([
+      active("First", { messageCount: 4, hostedMessageCount: 10, initialImportCompletedAt: null }),
+      active("Expired", { status: "error", errorCode: "auth", errorDetail: "OAUTH_INVALID_GRANT" }),
+      active("Missing", {
+        syncBlockedReason: "awaiting_credentials",
+        syncBlockedSince: new Date().toISOString(),
+      }),
+    ]);
+    await answered();
+    expect(trigger().textContent).toContain("2 need sign-in");
+    fireEvent.click(details());
+    await answered();
+    expect(
+      panel()
+        .getAllByText(/^(First|Expired|Missing)@/)
+        .map((el) => el.textContent),
+    ).toEqual(["Expired", "Missing", "First"].map((id) => active(id).address));
+    expect(panel().getAllByRole("button", { name: "Sign in" })).toHaveLength(2);
+    expect(panel().queryByText("Live")).toBeNull();
   });
 
   it("requests counts only while open and returns the keys to the trigger on Escape", async () => {
@@ -612,7 +765,8 @@ describe("sync activity", () => {
       expect(ring.requestPull).not.toHaveBeenCalled();
       const action = panel().getByRole("menuitem", { name: "Pull new mail" });
       expect(document.activeElement).toBe(action);
-      expect(panel().queryByText("Quiet")).toBeNull();
+      expect(panel().getByText(active("Quiet").address)).toBeTruthy();
+      expect(panel().getByText("Not checked yet")).toBeTruthy();
       await act(async () => vi.advanceTimersByTimeAsync(15000));
       expect(list.mock.calls.length).toBeGreaterThan(1);
       fireEvent.keyDown(action, { key: "Escape" });
