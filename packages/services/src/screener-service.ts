@@ -1,4 +1,4 @@
-import { relayShareSql, shareNotices } from "./relay-share.js";
+import { relayShareOfRowSql, relayShareSql, shareNotices } from "./relay-share.js";
 import { sharePairMatch, SCREENER_WEBINAR_REASON } from "@trafficflow/core/mail";
 import type { ScreenerTopic } from "@ohmail/wire";
 import { and, desc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
@@ -1733,7 +1733,7 @@ export class ScreenerReadService {
       senderMarked: sql<number>`max(case when ${heldForIdentitySql({ senderCheck: messages.senderCheck, unconfirmed: messages.unconfirmedHold })} then 1 else 0 end) over (
         partition by ${sender}
       )`.as("sender_marked"),
-      reviewHeld: sql<number>`max(case when ${relayShareSql()} or ${hasScreenerReview(messages.accountId, messages.id)} then 1 else 0 end)
+      reviewHeld: sql<number>`max(case when ${relayShareOfRowSql(sql`${messages.id}`, sql`${messages.fromAddress}`)} or ${hasScreenerReview(messages.accountId, messages.id)} then 1 else 0 end)
         over (partition by ${sender})`.as("review_held"),
       senderHeld: sql<number>`max(case when ${messages.unconfirmedHold} is true then 1 else 0 end) over (
         partition by ${sender}

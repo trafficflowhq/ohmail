@@ -21,6 +21,6662 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.28] — 2026-12-17
+
+### Address results refresh when indexing finishes
+
+When you open an address while your device is still indexing mail, matching messages now appear as soon as the index is ready.
+
+### Delete one meeting in a series in ohcal
+
+Open the event menu and choose Delete, or press d. Choose only this event, this and following events, or the whole series. If you organized the meeting, ohcal asks before sending cancellations and gives you time to undo. If you were invited, you can hide the meeting or decline it.
+
+### More room for names on phones and for News on unfolded screens
+
+On phones, the message header shows first names and a count for the rest. Tap the count or details to see full names, addresses and who received a copy. On unfolded phones and tablets, News cards fill the reading pane with conversation controls above them.
+
+### A browser whose sign-in ran out opens the sign-in page, not the landing again
+
+On ohmail Cloud, a browser that had been signed in but could no longer renew its sign-in was shown the
+landing page at ohmail.app, whose button said "Open ohmail" and led back to the same page. Such a browser
+now goes straight to the sign-in page, and the landing offers "Sign in" again afterwards.
+
+### Copy a verification code from an open message
+
+On the web and desktop, text you select in a designed message stays highlighted for copying.
+When ohmail finds a verification code, you can also choose **Copy code** beside the shield.
+
+### Older mail links appear only when there is more to see
+
+Action no longer links to inbox history. Ohbox and Receipts now offer older mail only when there is more to see.
+
+### Mail opens in your saved language on a new browser
+
+A German account shows German controls from the first screen, also on a browser that never opened ohmail before.
+
+### The phone app keeps loading letters after its sign-in renews
+
+The phone app renews its sign-in with ohmail Cloud or your own server every few minutes, and checks the renewed sign-in before it reads mail with it. A letter opened, or a list read, during that check failed: the reader said the full message and its files did not load, and Settings → Mailboxes said "Reconnecting" and that the list could not load while it showed it. These reads now wait for the check and are answered. When the check cannot reach the server, the phone asks again a few seconds later instead of on every read, and a renewal that belongs to another account ends on the sign-in refusal instead of a screen that stops loading.
+
+Settings → Mailboxes asks again for its summary when the list is open. After a pull on the phone, the list catches up with the server at once, and the waiting mark stays at most five seconds; mail the server finds later appears when it arrives.
+
+### Pull new mail with one click
+
+On the web and desktop, click Pull new mail in the sidebar or press p. The arrow turns while ohmail checks, then the button shows how many new messages arrived or says “Up to date”. The chevron beside it opens progress for each mailbox.
+
+### Queued letters stay in the Ohbox after a reload
+
+On the web, you can reopen a letter while ohmail retries delivery. Search also keeps your date range after a reload, even when you entered no search words.
+
+On a phone, the offline refresh notice wraps to fit the screen and the From button is easier to tap.
+
+### The conversation stays where you read it after you send
+
+After you sent a reply or a forward from an open conversation, the conversation could jump by itself a few seconds later, when your sent message settled into it and again when its copy came back from your Sent folder. It now stays where you were reading, with the newest message at the bottom or at the top. A message you forwarded also shows your own name and picture from the moment it joins the conversation, instead of a question mark. On the web, ohmail Cloud and the desktop app.
+
+### The reply editor shows keyboard focus
+
+When you open a reply with the keyboard or tab into its text, a ring shows where you can type.
+
+### Clicking a sender in a list opens the letter
+
+On the web, desktop and phone, click or tap a sender’s name or address to read the letter.
+Use the circle to select a message and Shift-click another circle to select a range.
+
+For Screening, right-click the row or press and hold it on a phone. In an open letter,
+click or tap the sender’s name or address to see their options.
+
+On desktop, hover actions leave the sender’s name and address clear. Screen readers
+announce Screening in the row menu. In Later, Parked, Resurface and Tags, press
+`s` to screen the sender even after Escape closes the letter.
+
+### Screener choices fit beside the suggested destination
+
+On desktop and web, the Screener leaves space between the buttons and keeps the sender’s name and address clear. When the list is narrow, the arrow beside the suggestion still offers every destination.
+
+### The Screener skips removed mailboxes
+
+Loading the learning settings no longer asks for mailboxes that were already removed.
+
+### Shorter settings and a readable mailbox count
+
+Mailboxes shows one storage note without overlapping text. Settings, pairing and About use shorter explanations in English and German.
+
+### The Screener checks who shared a document
+
+A rule for a sharing service no longer admits every document it sends. Google Drive and Docs shares can still reach your Ohbox when you’ve written to the person sharing the document and they are outside your domain. Let in and Screen out move only the selected share. Neither creates a rule. A document link from a stranger can trigger a warning, and stronger Spam checks still apply.
+
+### Choose whose shared files go straight to the Ohbox
+
+You can let in future files from one person through Dropbox or WeTransfer. Remove that choice in Settings under Rules. You can also let in, screen out or mark just one letter as Spam. A missing authentication report or a mention of a sharing service alone won’t send a letter to Spam.
+
+### Shift-click picks the letters from the one you are on
+
+With a letter open, or the keyboard on a row, Shift-clicking another letter's circle (in the Ohbox, the letter itself too) now picks every letter
+between the two, as Shift with the arrow keys does. Before, it picked only the clicked letter, so a range could
+only be started from a circle. This works the same in the Ohbox and in folders, tags, piles, History, Trash and the
+streams, on the desktop apps and the web.
+
+### Download totals stay on the sync card
+
+Each mailbox keeps its last known total while its first download runs, also after mail is deleted elsewhere. A newly added mailbox shows its own count until its total is known, and the card and the sidebar keep the overall progress of the others.
+
+### Subscribe explains what to do after your trial ends
+
+Under Subscribe, you can now read how to choose a plan on your account page and return to ohmail.
+
+## [2.1.27] — 2026-12-16
+
+### Action keeps excluded senders visible
+
+If the AI model becomes unavailable while Action is on, you can still see and remove excluded senders in Settings.
+
+### Reloading a blank letter keeps a reminder of its attachments
+
+If you attach files before typing, the draft remembers their names. After a reload, Write tells you which files to attach again before sending.
+
+Removing the last file from an otherwise empty new letter and closing it leaves no draft behind.
+
+### Away reply help stays on screen
+
+The explanation beside the away reply audience now stays inside the window when Settings opens in a second column.
+
+### You can save a corrected calendar event after a failed edit
+
+A new edit replaces a failed change when it covers the same fields. If you change only the hours, a failed title change stays visible so you can retry or discard it. If several saves are still on their way, the next edit waits on your device until there is room to send it.
+
+### An unsaved event shows why the change failed
+
+The event card shows the reason for the failed change. Retry and discard act on that change even if you pressed Save again.
+
+### Google Calendar events can switch between all day and specific hours
+
+Changing an all-day event to a time slot or making a timed event last all day now clears the old time format when saving to Google Calendar.
+
+### Show in calendar keeps the invitation through setup
+
+If you haven’t connected a calendar yet, you can see the invitation and its time alongside setup. When you finish, the calendar opens the invitation on its day.
+
+### Calendar remembers which mail to use on your phone
+
+In the standalone calendar app, you can turn off invitations or dates from structured mail independently. These choices and your selection of mailboxes stay on the phone when you reopen the app.
+
+### The New event shortcut works before you connect a calendar
+
+Pressing C opens Calendar accounts when you have no writable calendar, just like clicking New event.
+
+### Conversation squares are easier to tap on phones
+
+Each visible square has a full tap target, even at the ends of a long conversation. You can still drag across the squares to move between messages.
+
+### The desktop app opens faster the first time
+
+The desktop app now starts with an empty mail database prepared during the build. This shortens the wait before you can set up your first account.
+
+### The desktop app uses less memory after syncing mail
+
+The desktop app now loads its mail processing tools only once, so it can keep your mailbox up to date with less memory.
+
+### The desktop update buttons fit side by side
+
+When an update is ready, Restart to update and Later stay on one row even at the narrowest sidebar width.
+
+### Discard is easier to tap on narrow screens
+
+In Mono, tapping near the lower edge of Discard now reaches the button instead of opening the draft.
+
+### Your choice of look stays on this device if the account refuses it
+
+If you pick a look while your account settings are still loading and the server immediately declines the change, ohmail keeps your choice on this device and tells you the account setting stayed the same.
+
+### The German filing setting says “Mails sortieren”
+
+The AI settings use the same German word for mail as the rest of the app.
+
+### Compare the three ways to run ohmail
+
+The README now shows what you need to use ohmail Cloud, run your own server or host mail on your desktop. Each option links to the trial, setup guide or downloads.
+
+### Answering an invitation no longer opens a reply draft
+
+When you answer an invitation here, ohmail no longer says another device sent the reply. A separate reply you write stays yours to edit.
+
+### Skip the sidebar and go straight to the list
+
+On the web and desktop, press Tab and then Enter to reach the list. Screen readers can now count the items in each Settings group.
+
+The desktop app remembers the main window’s size and position when you quit. If you disconnect a display, the window reopens on an available screen.
+
+### Later and Resurface show progress on slow connections
+
+When you choose Later or schedule a message to resurface, you can press Undo straight away. If the server takes a moment, a progress notice appears until the result arrives. The Undo timer starts when you make the change.
+
+### Clearer outcomes for scheduled mail and Screener decisions
+
+If the server lacks Send later or the draft has been deleted, ohmail now tells you why scheduling failed. When you return to an unfinished message, the editor explains how to keep the draft and start another.
+
+The Screener tells you what happens to future mail and when a one-click unsubscribe is final. On desktop, the pull arrow moves while your local copy catches up.
+
+We corrected the German sign-in warning in Desktop settings. You stay signed in while this computer tries to save your sign-in again.
+
+### Mail sorting in Settings
+
+The German monthly usage breakdown now labels mail sorting “Mails sortieren”.
+
+### Clicking a subject opens the letter in Ohbox and the Screener
+
+On the web and desktop, the actions that appear when you hover over a row now sit above the subject. You can still file mail with one click.
+
+In News and Receipts, the filing buttons leave room to click the sender and see the time or amount.
+
+### The mailbox shows its opening message right away
+
+When you open your mailbox in a browser on a slow connection, the opening message appears while the app downloads. Reload still appears only if the wait continues.
+
+### The Remove mailbox dialog shows the full first line
+
+The first sentence stays visible when you choose whether to erase the copy of your mail in ohmail.
+
+### Move waits for confirmation
+
+Move and the sender shortcut now show the result when the server answers. On a slow connection, a progress notice appears after a short wait. You can undo the change straight away. If filing fails, you get one explanation and can still undo the sender rule.
+
+### Back closes the Ohbox sender sheet first
+
+On phones, Back returns you to the sender in the Ohbox list. Press Back again to leave the list.
+
+### A new draft appears once beside the editor
+
+While the first save waits for a connection, the list keeps one selected row for the letter you are writing.
+
+### Production alert mail waits for a confirmed outage
+
+A sync worker handing its shard to a replacement no longer triggers an immediate outage email.
+Production servers wait ten minutes before emailing about a critical incident. Warnings and
+short-lived incidents appear in the daily summary.
+Mailboxes that need a new sign-in after a day of retries no longer trigger a sync delay alert.
+
+### Reloading during a send keeps one copy of your letter
+
+If you reload the web app while a new letter is waiting to send, you can still undo it for the rest of the countdown. When the letter goes out, it no longer reappears in Drafts.
+
+If you put the phone app in the background or close the desktop window during the countdown, the letter sends right away.
+
+### Quick Find keeps the first letters you type
+
+You can start typing as soon as the search field appears on your phone. Quick Find keeps the whole query while the mailbox finishes opening.
+
+### Shift+Tab moves back from a recipient field
+
+When you type an address and press Shift+Tab, ohmail adds the recipient and moves focus to the previous control.
+
+### See unsent messages when you reopen ohmail
+
+If you close the browser during Undo and come back more than ten minutes later, ohmail asks whether to send, edit or discard the message even when the browser takes longer to open the queue.
+
+### Reply recipients keep keyboard focus
+
+When you open the recipient fields just after starting a reply, you can type in To without the message body taking focus back.
+
+### Scheduled letters show their subjects beside the send time
+
+In Drafts, you can tell scheduled letters apart even when they go to the same person at the same time.
+
+### Screener contacts are easier to tap on a phone
+
+In the waiting list, the sender’s name and email address each have a full 44-pixel touch target. Tapping near the edge still reaches the contact.
+
+### The Screener uses the plural for conversations with several senders
+
+When you open a conversation in the Screener, the heading now uses the right verb for the number of people
+it names in German and English.
+
+### Ask again shows a translated confirmation in the sender sheet
+
+On the web, Ask again confirms in English or German that the sender is back in Waiting.
+If a domain rule prevents the change, the message tells you which rule to edit in Settings.
+
+### Tap the subject to open a letter in Trash
+
+On a touch screen, tapping the subject of a letter without a preview opens the letter. The sender’s name and address still have room for a tap to open their contact card.
+
+### The mail rail describes sync errors
+
+When a mailbox cannot sync, the sync button explains the warning dot to screen readers and on hover. The warning clears when syncing recovers.
+
+### Reloading during Undo Send returns to the Ohbox
+
+Reloading while a new letter waits to go out no longer opens a blank message. You can still undo the send during the countdown.
+
+### Empty Waiting shows one message
+
+When no one is waiting in the Screener, the reading pane no longer repeats the list’s message. After you make decisions, it still shows how many you made.
+
+### Write explains when you can start another letter
+
+If you choose Write while an unsaved letter is waiting to go out, you can now see why it stays on screen and when to choose Write again. You can still undo the send.
+
+## [2.1.26] — 2026-12-15
+
+### Tags, conversation order and folders follow your account
+
+Turn tags off on one device and they disappear on your other devices without losing their assignments. Your choice of where the latest message appears follows you in conversations and expanded Ohbox groups. The rail remembers which groups and folder branches you opened, whether you showed all folders and the order of your pinned folders. Changes you make offline sync when you reconnect.
+
+### Action explains how to correct an invalid sender
+
+When you exclude a sender, Action now asks for a valid email address or domain and keeps what you typed. The warning clears as soon as you edit the field.
+
+### Action checks for deadlines and failed payments
+
+Action now asks about tax deadlines, documents to sign and customs charges on held parcels. It distinguishes a failed subscription payment or an expiring card on a running service from a routine automatic renewal.
+
+### Links to Action settings keep their destination
+
+The web app now keeps the Action section selected when it normalizes a Settings link.
+
+### Action shortcuts show the message before changing it
+
+With the list and reader side by side, pressing an Action shortcut when no message is selected opens the first message. Press the shortcut again to act on it.
+
+### Adding another mailbox
+
+Custom mail servers have separate incoming and outgoing port fields when you add another mailbox. Setup waits for the mailbox list to refresh before offering to try again.
+
+### Opening Away settings loads your saved reply once
+
+Opening the Away page directly now shares its saved reply with the mailbox notice without a second request.
+
+### Away responder choices fit narrow screens
+
+You can read both audience options and see all four mail choices on a narrow screen, including in German.
+
+### Sign in across networks with a code from each device
+
+When the browser and app use different networks, enter the app’s code in the browser first.
+Then enter the browser’s code in the app. On a phone you can copy and paste it. Reloading
+the approving browser page restores the code until the app signs in or the request expires.
+
+On Cloud, a newly signed-in desktop asks for its own verification before sensitive changes.
+
+### Calendar links stay open while the web app starts
+
+On narrow screens, Calendar arrows, More and short events are easier to tap.
+Mailboxes opens faster from the account line. On self-hosted servers, manual
+mailbox setup skips an unavailable server lookup.
+
+### Leaving a calendar conflict keeps both versions
+
+Leaving a reopened calendar conflict with Cancel or Escape keeps both versions for later. If another change arrives before you choose, you can review it first.
+
+### Calendar imports keep the arrival time on trips across time zones
+
+When you add a trip from a calendar file, the editor shows both times in the departure zone. The arrival keeps its date and time there, even when the clocks go back.
+
+### Calendar dates appear straight away
+
+You can check weekdays and move between dates while events load. A notice shows when events are loading, and the agenda waits for them before saying a day is empty.
+
+### Private reminders leave invitations alone
+
+Changing a private CalDAV reminder keeps guest responses and the invitation revision intact. On iCloud, changing one day's reminder also leaves the series rule alone.
+
+### Review offline changes to repeating events
+
+A conflicting offline edit to a repeating event can be reviewed on its day, including a moved occurrence. Keeping your changes asks which events to update before saving.
+
+### One way to renew a calendar sign-in
+
+When a CalDAV or iCloud sign-in expires, Calendars offers one way to sign in again. The saved server stays in place, and the previous refusal clears while the new sign-in is checked.
+
+### Calendar shows the same last day when changing or deleting a series
+
+The confirmation uses the event’s time zone, so a series that ends near midnight shows the same last day as its event card.
+
+### The shadow around a new message fades smoothly
+
+On desktop and web, including narrow phone screens, the writing card’s shadow now fades into the background along the top and sides. The Mono preview in Settings also shows its full border.
+
+### Easier taps on contacts and in replies
+
+Names and addresses in the mail list and reader have more room to tap on touch screens.
+Clicking or tapping below the text in a docked reply puts the cursor at the end of the draft.
+
+### Replies stay together across mailboxes
+
+Sync now follows longer reply chains and can put older replies back into the same conversation, even when the original message arrived later in another mailbox. Copies of the same message can stay together even when a mail server adds a footer to one copy.
+
+### Deleting a tag returns other devices to Ohbox
+
+If you have a tag open when you delete it on another device, ohmail now returns you to Ohbox as soon as the deletion syncs, even with a message open.
+
+### Faster first start on desktop
+
+The desktop app spends less time setting up its local database the first time you open it.
+
+### Desktop lists mailboxes the same way as the web app
+
+In Settings, each mailbox now shows its status and last sync time in a compact row. Open the row to sync now or review messages waiting to be filed.
+
+Desktop also uses the shared Storage view. On a signed-in Cloud account, Screener includes the Ohbox preference and the option to reopen the screening review. Mailbox failures use the same time format as the last sync.
+
+### Desktop setup uses the same controls as the rest of ohmail
+
+The four mailbox choices now share one page. Provider selection, pairing and sign-in use the same fields and buttons in light and dark mode. In ohmail Cloud, signing in with your browser is the main action. You can still choose a code or password.
+
+### Faster searches for attachment names on your phone
+
+Searching a large mailbox for a filename takes less work because the phone no longer makes lowercase copies of each message’s search text.
+
+### Confirm a new device across networks
+
+On Cloud, enter the code from the updated app in your browser. If the networks differ,
+then enter the browser’s code in the app. Older apps still use the Confirm button
+without codes. Check the device and any network warning before you confirm.
+
+### Start a draft by voice in German
+
+In an empty letter, the draft button now uses the words shown on screen, “Aus deinem Text entwerfen”, as its accessible name.
+
+### New drafts finish saving when the connection comes back
+
+If the first save fails while you are offline or the server is unavailable, ohmail tries again
+when it reconnects. You can leave the letter open or close it without reloading or pressing Send.
+
+Switching Action back on clears the earlier Undo offer. An open Away pane picks up changes from
+another device and warns you if you have unsaved edits.
+
+### Your place in a letter survives a late embedded picture
+
+When a picture arrives while you are reading, the line below it stays in place as the letter redraws.
+
+### Faster searches with an excluded word
+
+When a search combines several words and excludes another, ohmail can check each recent message for exact and partial matches together.
+
+### Hear the shortcuts for Reply Run and Screener
+
+Screen readers can now find the shortcuts on the buttons for starting a Reply Run (f) and applying Screener suggestions (a).
+
+### Faster filtered searches on the phone
+
+When a filter leaves just a few letters to rank, the phone can score them individually even if the search word appears in thousands of subjects.
+
+### Choosing where the first sender goes
+
+Setup now waits until Screener can accept your choice. You can still open ohmail while it checks.
+
+### Open subfolders with the keyboard
+
+Tab now reaches the buttons that expand and collapse folders. Screen readers can identify each group of settings by its heading. List search points to the wider search button only while it is available.
+
+The language choice on sign-in and mailbox setup is easier to read before you move the pointer over it.
+
+### Move through formatting with the keyboard
+
+Tab enters the formatting toolbar once. Use Left and Right to move between tools, Home and End to reach the first and last tools, and Tab to continue writing.
+
+Screen readers can also find the Undo shortcut on the button after a mail action.
+
+### Keep late dates in iCloud calendars
+
+Monthly events on the 29th, 30th or 31st skip months without that date. Yearly events on February 29 stay on leap days when you create or edit the series.
+
+### Keeping your language through checkout
+
+When you return to setup, ohmail uses the language you chose for your account. Switching languages also changes the language of the plan page you open next.
+
+### Review a calendar edit after reconnecting
+
+If another device changed the same event while you were offline, open Edit to compare your draft with the calendar. Choose which version to keep.
+
+### Faster searches in large mailboxes on the phone
+
+Search opens the first page faster for both common and rare words, including when you narrow the search to a folder.
+
+### Replies can rejoin a conversation across mailboxes
+
+If a reply arrives first, sync can now put it back in the conversation when the message it refers to arrives in another mailbox. Sync also checks older conversations for the same split.
+
+### Account emails keep their original layout
+
+Verification emails and other notices keep the sender’s headings and spacing without a border
+around each line. Letters that start with their own words keep the reader’s type and theme when a
+signature table follows. Invoices and timetables still show their rows and columns. On phones,
+newsletters with wide pictures fit the screen without cutting off the ends of lines.
+
+### Scrolling through mail on Linux
+
+The Linux desktop app now uses shared memory to keep an open message visible while scrolling on affected graphics drivers.
+
+### Sign in on a local server
+
+First-account setup works when you open ohmail in Chrome or Firefox on the same computer as the server. If the server is unreachable when you sign out, the browser remembers to finish signing out when you return.
+
+### Undo send returns to your message without a draft reminder
+
+Message lists now give screen readers separate controls for opening a letter, selecting it and viewing a sender. Quick search only refers to the wider search button while it is available.
+
+### A press on the subject opens the letter
+
+On the web and desktop, row actions respond inside their buttons. In a narrow Resurface list, Done stays
+beside the letter and the other places are in the row menu.
+
+The web Ohbox waits for the first sync before saying it is empty. On a phone it draws the first screen of
+letters before filling in the rows below.
+
+### Switching accounts in a browser connected to the desktop app
+
+After you switch accounts, pressing Back in the browser now reloads the mailbox list for the current account.
+
+### Language and setup controls stay separate
+
+When you enter mail server settings by hand, the language switch no longer covers the setup menu.
+
+### Message previews show the words of the letter
+
+When a sender puts HTML in the plain text part of a message, lists and search results now show readable text. Older previews use the stored letter when available.
+
+### Conversation squares stay beside the letter in News
+
+On web and desktop, the squares stay near the top of the visible paper as you scroll. Opening a plain-text preview keeps its text in place.
+
+### News dates and Details have separate tap areas
+
+On narrow screens, tapping the date on a News card no longer opens recipient details.
+
+### A link to a long News conversation shows its latest reply
+
+When the conversation opens, the stream keeps the reply in view as the earlier letters load.
+
+### Mail and calendar controls
+
+Long contact names wrap beside the back button. Rename and Delete have separate click targets in tag settings. On narrow screens, week numbers leave the first day free, event controls have room beside Close, and the action bar stays clear of Save and Cancel. Delete notices leave more room for Undo.
+
+### Week numbers leave room for every day
+
+With larger text on a phone, the last day of each week stays inside the month grid when week numbers are on.
+
+### Faster subject searches on the phone
+
+When many letters share a word in the subject or sender, the phone now scores the matches in one pass.
+
+### Quoted names with commas stay together when you write
+
+When you type or paste a recipient with a quoted name like “Lume, Tavi”, ohmail keeps the name and address together so you can send the message.
+
+### Opening an action menu keeps your place in the letter
+
+Moving focus to a menu item no longer scrolls the reader when you switch between action groups.
+
+### Reopening a letter takes you back to its start
+
+When you open the same letter again, the reader starts at the top. Reloading the page still brings you back to the passage you were reading. Moving quickly through the list also keeps the usual wait before a preview can load remote pictures.
+
+### Keep your place while reading a long conversation
+
+When a picture or message finishes loading as you scroll, the reader keeps the message you moved to in view.
+
+### Keep your place while reading and replying
+
+Folding or unfolding your phone keeps your place in the inbox. When the newest message is last, it stays above the reply as the conversation loads. Removing recipients, showing Cc and Bcc and editing a signature are easier to tap on touch screens.
+
+### Long letters stay visible while you read
+
+Long newsletters stay visible in dark mode on Linux, and remote pictures appear without reloading the letter or moving your reading position.
+
+### Reading on small screens
+
+The Screener keeps the latest letter in view while the phone reader opens. You can tap outside More to close it straight after a swipe. Enlarged text has more room for recipients and scheduled replies.
+
+### News and Receipts show more of each letter
+
+On desktop and web, folded letters show up to fifteen lines before Expand. On a phone, long letters show at least six lines and leave room for the next heading when possible.
+
+Choosing a letter from the list or stepping through it with the keyboard centres short letters and keeps the start of long ones in view. The focused card casts a soft shadow all the way around.
+
+### Replies, reopened drafts and suggestions keep names with commas
+
+Mail links also keep quoted names together. A stray quote or bracket still blocks sending, but you can edit clearly separate addresses as individual chips.
+
+### Deleting a missing letter gets an answer from the mailbox
+
+If you delete a letter the server can no longer find, ohmail can now tell you it is already gone. A pending deletion from an earlier session still clears quietly.
+
+### Keep the newest message in view while writing
+
+When you show the newest message first, replying, forwarding or reopening a draft keeps it in view above the editor.
+
+### Removing a reply attachment returns you to your text
+
+When two files have the same name, pressing Enter again after removing the first no longer removes the second.
+
+### Replies leave room for the recipient and draft prompt on phones
+
+The recipient has more room beside the reply controls, and the draft prompt stays above the first attachment when it wraps.
+
+### Failed replies keep their words
+
+If a send fails, Edit brings your reply back into the editor. If delivery is uncertain, confirming that the reply did not arrive releases that draft. You choose when to send it again.
+
+### Keep typing after removing a file from a reply
+
+Using the remove button in a reply returns the keyboard to your text. Removing a file from its menu keeps the keyboard on the remaining files or the Attach button.
+
+### Resume interrupted sends when the desktop app reopens
+
+If you close the app while it is still connecting to send a reply, the app can retry the send at the next start without waiting ten minutes. It checks which attempts could have reached the mail server before retrying.
+
+### The Screener files clear AI Spam again and protects real correspondents
+
+Since 2.1.10 the Screener held every letter its AI called Spam for you to review, unless a hard sender fact backed the verdict. With automatic filing on, a confident AI Spam verdict now files the letter to Spam again: cold sales offers, cold follow-ups whose "Re:" answers nothing you hold, and shop promotions. Before it files anything, the Screener checks for real correspondence: earlier conversations, your Sent mail at any date (also before ohmail had the mailbox), letters you kept in your Ohbox, Archive or your own folders, replies to your own messages that Sent has not synced yet, forwards, and service messages such as sign-in codes, password resets, confirmations, invitations and shipping notices. Such letters stay in the Screener. A weak commercial signal, or a sender that falsely claims a known brand, files only that one letter and makes no sender rule; mail from the brand's own authenticated domain is not touched. Letters the Screener is unsure about stay in the Screener marked "AI says Spam. Please confirm.", and letters it held since 2.1.10 are asked once more, at no charge. With automatic filing off, nothing moves until you decide. Applies to ohmail Cloud, your own server, desktop and phone.
+
+### Allow stays visible in a narrow reader
+
+In Screened out, secondary actions move into More before the Allow label disappears.
+
+### Screener suggests Spam for cold sales offers
+
+A sales offer from a stranger is now suggested as Spam instead of being left for you to review. This applies when the letter carries an unsubscribe header and is not a mailing-list post, or when the letter itself is a sales pitch: the writer offers their company's service and proposes a step aimed at your business, such as a free analysis of your company or website, whether it was sent through a mailing service or one to one. In both cases you have never written to the sender's domain or read mail from the sender or, for a company domain, from anyone at it. Letters the Screener already left for you to review are shown the same way. It stays a suggestion: such letters are never filed to Spam automatically and no sender rule is made until you choose. Personal letters from people you do not know yet, requests for your own services, answers to your own enquiries, job applications, replies to your own mail, mailing lists, invoices and service notices still wait for you or go where they belong.
+
+### Choose a Screener destination in one click
+
+Click the suggested destination to accept it, or hover over a row or focus it with the keyboard to choose another place. Apply uses the suggestions shown and skips letters that still need confirmation. On a phone, tap the destination to accept it, tap the arrow for the list, or swipe right to choose. Undo brings the sender back.
+
+### The Screener gives subjects and controls more room on phones
+
+A long preview now shortens before the subject in the waiting list. When you open a sender, the destination and scope controls each have their own tap area.
+
+### Search keeps custom date ranges when you press Enter
+
+Pressing Enter in Since or Until now applies the range just like the Apply button.
+When the dates fall in different years, Search shows both years.
+
+### Safer updates and restores on your own server
+
+At startup, the server now also rejects `OHMAIL_ORIGIN` values with dot paths
+such as `/.` or `/x/..`, an empty `?` or `#`, backslashes or internal whitespace.
+The update command checks free space before pulling images and waits for services
+to become healthy. A database restore stops at the first SQL error and rolls back.
+
+### A sent letter keeps its place when it moves to Sent
+
+The reader shows the text you just sent immediately and keeps the end of a long letter in view while the mailbox files it.
+
+### Sent replies can rejoin their conversation after sync
+
+A reply saved by another mail app could appear on its own if ohmail found it before the message it answered. The conversation repair now checks the sent reply’s headers to find that message, even when the subject has no reply prefix.
+
+### Reading, writing and calendar choices follow your account
+
+Choose where the subject appears, whether rows show the receiving mailbox and what opens after you act on a message. Your other devices pick up those choices, search order, picture quality, the Mono palette and the mail layout. A look pinned to one device keeps its own palette.
+
+Calendar views, the time zone you choose, suggestions from mail and the daily summary time follow you too. On your phone, choose whether new mail in Ohbox triggers alerts on all devices or mute just this phone. Notification categories sync without changing device permissions or what appears on a locked screen. Postponed offers stay out of the way until there is something new to review.
+
+### Ask for a new link after correcting your email address
+
+If you asked for a second confirmation link and then changed your email address, the button still said “Sent”. You can now ask for a new link at the corrected address.
+
+### Staff dashboard reads can run together
+
+Staff can load the account roster while the server checks sync health and counts signups. Each roster page includes the account names and applies the same masking as individual lookups.
+
+### Standalone pages keep their own scrollbar layout
+
+Loading the mail styles no longer changes scrollbar colors or narrows the dialog on the sign-in page.
+
+### Keep the open letter in place
+
+When a reply arrives while you are reading a single message on desktop, the thread controls appear in the heading without shifting the letter. Opening an existing thread still shows the controls beside it.
+
+### See which mailboxes are loading
+
+Open the sync arrow on desktop, web or phone to see mail loading, filing and sign-in problems. Desktop also shows search indexing progress. Press p to pull new mail straight away.
+
+The Ohbox search field on phones is taller and has room above the message list.
+
+### A new trial can sync before you turn on organizing
+
+If your mail server said that the ohmail folders did not exist yet, the first import could stop before showing any mail. The inbox now starts filling while you decide whether ohmail should organize it.
+
+### The Undo report stands at the foot of its list
+
+The report with Undo after a Screener decision or any other verb now stands at the foot of the list it was pressed in, as wide as the list and a fixed gap above its edge, on the same line as the open letter's actions. The list ends above it, so it no longer covers a message, and it no longer floats over the reading column. On a phone it is one bar across the room above the dock.
+
+### Trial reminders and unconfirmed signups
+
+If you haven't connected a mailbox or finished setup, you can get one reminder
+after the first 24 hours of your trial. Unconfirmed signups are removed 30 days
+after registration. Confirming your email keeps your account even if you haven't
+started a trial.
+
+### Use the words on the buttons
+
+Voice control can find the language choices by EN and DE, the phone drawer by its product names, and Screener choices by the place and scope shown.
+
+### Say the words on the controls
+
+Voice control can find the mail and calendar switch, message details and settings choices by the words shown. The names of week headings and the first day of each month now start with the weekday and date shown on screen.
+
+### Long links wrap on the phone
+
+Long links and codes in confirmation emails now wrap inside the message, so you can read it without scrolling sideways.
+
+## [2.1.25] — 2026-12-15
+
+### The Screener files clear AI Spam again and protects real correspondents
+
+Since 2.1.10 the Screener held every letter its AI called Spam for you to review, unless a hard sender fact backed the verdict. With automatic filing on, a confident AI Spam verdict now files the letter to Spam again: cold sales offers, cold follow-ups whose "Re:" answers nothing you hold, and shop promotions. Before it files anything, the Screener checks for real correspondence: earlier conversations, your Sent mail at any date (also before ohmail had the mailbox), letters you kept in your Ohbox, Archive or your own folders, replies to your own messages that Sent has not synced yet, forwards, and service messages such as sign-in codes, password resets, confirmations, invitations and shipping notices. Such letters stay in the Screener. A weak commercial signal, or a sender that falsely claims a known brand, files only that one letter and makes no sender rule; mail from the brand's own authenticated domain is not touched. Letters the Screener is unsure about stay in the Screener marked "AI says Spam. Please confirm.", and letters it held since 2.1.10 are asked once more, at no charge. With automatic filing off, nothing moves until you decide. Applies to ohmail Cloud, your own server, desktop and phone.
+
+## [2.1.24] — 2026-12-15
+
+### Replies can rejoin a conversation across mailboxes
+
+If a reply arrives first, sync can now put it back in the conversation when the message it refers to arrives in another mailbox. Sync also checks older conversations for the same split.
+
+## [2.1.23] — 2026-12-14
+
+### Keep the newest message in view while writing
+
+When you show the newest message first, replying, forwarding or reopening a draft keeps it in view above the editor.
+
+## [2.1.22] — 2026-12-14
+
+### Account emails keep their original layout
+
+Verification emails and other notices keep the sender’s headings and spacing without a border
+around each line. Letters that start with their own words keep the reader’s type and theme when a
+signature table follows. Invoices and timetables still show their rows and columns. On phones,
+newsletters with wide pictures fit the screen without cutting off the ends of lines.
+
+### A new trial can sync before you turn on organizing
+
+If your mail server said that the ohmail folders did not exist yet, the first import could stop before showing any mail. The inbox now starts filling while you decide whether ohmail should organize it.
+
+## [2.1.21] — 2026-12-13
+
+### Action shows its name and empty state on desktop and phone
+
+The sidebar and the Action list now show their words in English and German. An empty list says so once. Action settings, the sender hint and the Screener time options fit narrow windows.
+
+### Done works again after you mark a letter unread
+
+In Action, you can use Done again even if opening the letter has already marked it read. Leaving Action and coming back while Done saves no longer sends it twice.
+
+Undo restores the exact exclusion you removed. If another device already moved a letter, Not action tells you that nothing changed.
+
+Desktop now shows the Action labels. The sender hint and German Screener time choices fit in narrow windows.
+
+### Action respects newer exclusions when you use Undo
+
+Undo keeps senders you excluded in another window out of Action. If your excluded list is full, Not action leaves the letter in place. Moving a letter back before Action finishes checking its folder keeps it in Action.
+
+When a check has to wait for credits or the model is unavailable, Action can verify the sender again on the next attempt. Only a check that gets an answer uses a credit.
+
+### Action keeps Undo available when a reply is lost
+
+If the connection drops after Done or turning Action off, a retry keeps the original Undo. Letters return to Action as the server confirms them. Settings keeps the last confirmed switch when a refresh fails.
+
+### Copy and paste calendar events
+
+Copy or cut an event and paste it on another day or at another time. Press Cmd+D on Mac or Ctrl+D elsewhere to duplicate it, or hold Option or Alt while dragging. On a phone, choose Duplicate from the event menu. Review guests before sending invitations.
+
+### Choose a time zone when creating an event
+
+New timed events show the current time zone. The picker also finds Zürich, Lissabon and GMT, and the quick entry example fits on a phone.
+
+The time zone list opens above the event form. On a phone, the jump button shows the local time of the nearest event. The invitation count and date fit together in the calendar heading.
+
+### Edit yearly events on shared calendars
+
+You can edit a birthday on a calendar you have permission to change. Choose one event, this and following events or the whole series when the calendar supports it. Editing a title or reminder keeps the existing schedule and exceptions.
+
+Moving a birthday keeps the selected date across leap years and preserves the last occurrence. The save confirmation names the series and which events changed.
+
+All-day reminders show the day and time of the alert. Timed reminders can show hours and minutes together. Event labels stay on one line, including in German.
+
+### Moving mail shows how many letters changed places
+
+When you move a sender’s mail, the notice names the sender and destination, says how many letters moved or whether none did, and keeps Undo beside the result. On desktop and web the notice fits on one line, or up to two on a phone. Shorter English and German messages also explain when a change is waiting and how to retry it.
+
+### Picture quality and attachment size stay in view
+
+On desktop and web, including phone browsers, the picture quality setting and total size now stay below the attachment tiles while you scroll through your message.
+
+### Send later respects the date and time you’re editing
+
+Number shortcuts now work only while the preset times are visible. Done closes a cleared signature, and you can reopen it to keep writing. Confirming a character with an input method leaves the recipient field alone. Backspace keeps recipients in place while the message is locked.
+
+Send later confirms when your message is scheduled. Editing a signature keeps the message and writing tools visible. The formatting buttons wrap in narrow windows and phone letters, and the Send shortcut appears beside the label while you write.
+
+### Unfinished recipients stay in your draft
+
+If you start another message or open another draft, the editor keeps unfinished recipients in view. When no mailbox is connected, it explains how to save the draft.
+
+Screener shortcuts wait until you close the place menu. Search fits below the tabs on narrow screens, and the place buttons leave room for Done on Resurface.
+
+### Keep offline drafts and your place in a conversation
+
+- If a reply or forward cannot be saved after a restart, you can copy its text from Unsaved.
+- If the server cannot confirm a send because a route is missing, Unsaved asks you to check Sent before sending again.
+- Returning from Calendar keeps the same passage in view.
+- Elsewhere shows when a message is in Action. On phones, Action now shows its labels in English and German.
+
+### An interrupted swipe leaves the mail list clear
+
+The More drawer now gets out of the way when you put down a second finger or widen the window during a swipe.
+The keyboard focus ring around Write stays visible along the edge of the sidebar.
+
+### Searching a mail list hides the open letter when it does not match
+
+Clearing the search brings back the letter and your place in the list. Action, Tags,
+Drafts and History now have the same search field as the Ohbox.
+
+### Wide letters fit the reading column
+
+Newsletters and wide tables scale down together so you can see every column. Cells make room for long words, and responsive letters keep their own layout. On the phone, you can pinch to zoom, pan across the letter and scroll the last line clear of the action bar.
+
+### Links open in your browser while ohmail stays in place
+
+You can follow links in letters, calendar events, invitations and Settings on the web, desktop and phone.
+On your phone, confirm the destination to open it. In a draft, hold Command or Ctrl while clicking a link.
+Email links open Write in ohmail.
+Links keep apostrophes and balanced brackets in their destinations. You can open Maps from a calendar location.
+Event reminders now show whole hours, including reminders imported from other calendars.
+
+### Search and select mail in a pile
+
+Later, Parked and Resurface give search its own line. On phones, News and Receipts
+explain when nothing matches and show results from other piles after you widen a
+search. Clearing a filter no longer adds hidden messages back to a selection.
+
+On desktop, an empty search no longer says “All read”. In Resurface,
+the filing shortcuts leave Done clear. Reply Run keeps Skip and Exit available on
+phones and in short windows.
+
+Filtering a pile hides unrelated open letters and clearing the search restores
+your place. Older in Search stays available after narrowing Receipts on a phone.
+The confirmations for filing under Earlier and moving mail to a new pile leave
+room for Undo.
+
+### Recovered messages appear quietly in Drafts
+
+Write opens a blank message even after a tab closes. Drafts keeps unfinished messages with a subject or text and shows when a copy is available only on this device.
+
+### Sent mail gets another check after an interruption
+
+When several messages are waiting for delivery confirmation, ohmail now checks each in turn. If a message was delivered but its copy could not be saved in Sent, ohmail checks Sent before trying to file the copy again. It does not send the message again.
+
+### Keyboard shortcuts work again after closing a row menu
+
+After you close a sender’s place menu in the Screener, you can use the decision keys straight away. List shortcuts also work while a row action has focus.
+
+### Screener catches unsolicited campaign mail
+
+Bulk petitions and fundraising appeals from unfamiliar senders can go straight to Spam, even with AI off. Screener checks for earlier reading and correspondence, and looks for order confirmations and service notices in the subject and body before treating a donation link as an appeal.
+
+### Screener search counts match the senders you can act on
+
+Search finds names and subjects with or without accents. Pending decisions and failed sender checks follow the same search. Apply and Mark all spam show how many matching senders they affect.
+
+The learning notice stays in Waiting and tells you if saving fails. Switching mailboxes clears the previous mailbox’s learning error.
+
+On narrow screens, the Screened out actions that need more room are available under More.
+
+Choosing a suggestion group also limits bulk decisions to that group. Pending senders show that their decision is still being processed. If saving the learning notice fails while you visit Spam, you can retry when you return.
+
+On phones, the last group choice clears the dock, and the Spam and failed sender check actions fit the screen.
+
+### Settings and sign-up on narrow screens
+
+Each settings section opens at the top. Long choices in General and Auto-reply wrap inside the sheet. The new tag field has room for its hint, and the password length dots sit clear of the underline during sign-up. Turning off the optional invite code removes it from registration.
+
+German recovery code headings fit on a phone during sign-up and sign-in. Keyboard shortcuts in Settings describe how to focus and scroll the selected section.
+
+Narrow windows also keep the choices readable with a mouse and larger text. After an edit, Auto-reply keeps Save and Discard together as you scroll. Invitation links, the recovery method and the complete list of recovery codes stay in view as text grows. The Action exclusion field has room for its example. Mailboxes tells you when a message could not be saved.
+
+### Write always opens a new message
+
+Write opens a new message from every place again. A message you had started and left is kept in Drafts instead of blocking the new one, and a message that cannot be saved yet opens on screen so you can finish it or put it aside.
+
+## [2.1.19] — 2026-12-12
+
+### Action shows its name and empty state on desktop
+
+The sidebar and the Action list now show their words in English and German. An empty list says so once. The settings fit narrower windows.
+
+## [2.1.18] — 2026-12-12
+
+### Write always opens a new message
+
+Write opens a new message from every place again. A message you had started and left is kept in Drafts instead of blocking the new one, and a message that cannot be saved yet opens on screen so you can finish it or put it aside.
+
+## [2.1.17] — 2026-12-12
+
+### Open a draft in a new window from More
+
+The composer toolbar stays in place when you press More while editing a draft, so its window menu opens on the first press.
+
+### Reopen a conversation at its newest message
+
+When you reopen a conversation from the mail list, its newest message appears above the restored reply draft.
+
+### Searches with an excluded word load faster in large mailboxes
+
+The first page opens sooner when there are only a few matches or most matches are in older mail.
+
+## [2.1.16] — 2026-12-12
+
+### Action: mail you must act on gets a place of its own
+
+When Action is on, a letter a real sender needs you to act on moves out of News, Receipts or Screened out into Action, right under the Ohbox in the sidebar, with how many are unread. On the phone it takes the dock's second slot. A yellow bolt circle beside the Screener's in the Ohbox's head counts the unread ones and leads there, and the Screener's circle now carries its own sign. A letter you have open when it is lifted stays where you are reading it until you leave it.
+
+Each row says where the letter came from and, in one line, what to do and by when. Unread letters stand under New, read ones under Earlier, for as long as the Ohbox keeps its Earlier ones. Done marks a letter read and keeps it under Earlier. To Ohbox moves it to your Ohbox. Move can return a letter to its original place. Not action returns it there and excludes that exact sender address. Done and Not action stand on the row under the pointer and on a swipe on touch; the opened letter shows what it asks in a yellow line over it, with Done, To Ohbox and Not action in its bar and on the keys Shift I, o and n. Every one has an Undo. Search names the place Action while a letter stands there.
+
+Turning Action off in Settings sends every letter back to where it came from. The switch follows you across devices, and you can Undo it even when Action was empty. Excluded senders added by Not action say so in the list. Answer Later is now called Later, and Mark all read moved into the Ohbox's menu.
+
+### Send invitations from the event panel
+
+See who will receive an invitation and send it when you add or edit the event.
+
+### Keep calendar dates readable on phones
+
+Day, Week and Month show the date in full on narrow phones. The calendar icon in the header takes you back to today.
+
+### See more calendars when choosing where an event goes
+
+The calendar picker grows when there’s room, shows when you can scroll for more, and opens with the selected calendar in view. The focused calendar stays visible when you resize the window.
+
+### German setup messages on desktop and steadier reading layout
+
+Desktop shows German messages for server setup, sign-in, and sign-out when Deutsch is selected. Invitation status and recipient details stay in view at larger text sizes.
+
+### Clear old AI routing approvals
+
+Pending approvals from the old AI routing queue expire automatically. Review new uncertain AI results in Screener.
+
+### Keep held keys from activating menu actions
+
+Holding a key or using it in a modified shortcut or while composing text no longer activates a toolbar menu item.
+
+### Action checks new mail for what only you can fix
+
+Action has its own section in Settings, right after the Screener. Its switch is off until you turn it on. When it is on, AI checks every new letter in News and Receipts once. Screened out has its own switch, Also check Screened out, off by default: it costs many more checks and rarely finds anything, and once on it checks only Screened out mail that arrives after that. Spam is never checked.
+
+The question is strict: something already failed or is about to stop, and only you can fix it, such as a declined payment, a suspended service, a failed deploy or transfer, errors in production, a blocklist or a resource running out. Sign-in notices, password and member changes, renewal and expiry reminders, invoices, monitoring alerts and marketing are not lifted. The check knows the day a letter arrived, so "in 15 days" becomes a date.
+
+A letter is checked when its sender is verified, now also when your mail provider does not say so: for Action alone, ohmail checks the sender's own signature, and nothing else in ohmail treats that sender as verified because of it. While an unread letter waits in Action, the same sender's letters with the same subject are not checked again and cost nothing. A different invoice or incident number is a different letter and is always checked.
+
+Not action excludes that exact sender address at once and sends every letter of it back to where it came from. You can add or remove excluded domains and addresses in the same section; a domain covers every address at it, and an exclusion you add sends that sender's letters back too. The excluded list applies to all the mailboxes in your account. Only mail that arrives after you turn it on is checked, so older mail that you import, or that a mailbox you add later brings along, is never checked. It needs AI; on the desktop without an AI model it says to choose one in Settings, Desktop. On ohmail Cloud each check that gives an answer uses 1 credit, and a check that fails costs nothing. Web, desktop, phone, Cloud and your own server.
+
+### Moving through the Ohbox is instant again
+
+Clicking a message in the Ohbox or stepping with the arrow keys now highlights the row in the next frame, and the letter follows right after. Before, the highlight waited until the whole letter was drawn, which could take half a second or more in a large mailbox. Holding an arrow key moves through the list without opening every letter on the way. Opening a letter also does less work in every list, on the web, in the desktop app and in the web app on phones.
+
+### Every list moves first, and the letter follows
+
+In News, Receipts, History, your folders and the other lists, the arrow keys and a click now move the highlight right away, and the letter follows. Holding an arrow key keeps the highlighted row in view, and message shortcuts use the highlighted letter. A letter shows its sender and subject first and its text a moment later, so a long letter no longer holds up the next key press. The letters next to the one you are reading are fetched ahead of time. On a phone, a tapped letter opens sooner. Long conversations open faster, and the dock and the notices at the bottom of the phone screen no longer slow down every change in the list.
+
+### The Ohbox answers a key or a click with less work
+
+Moving through the Ohbox with the arrow keys or a click now redraws only the row you leave and the row you land on, not every row on screen. The writing area and the Screener no longer redraw on every step either, and opening a letter no longer recalculates the whole Ohbox. On a touch screen, a tap opens the letter straight away instead of first showing the highlight.
+
+### Review uncertain AI routing in Screener
+
+When AI cannot confidently file a message, Screener asks you where it belongs.
+
+### Typing in search stays instant, and Elsewhere shows each letter's date
+
+Typing in a list's own search field, or in Search, no longer stutters on a large mailbox: each key shows in the field at once and the results follow right behind it, on the web, the desktop app and the phone. After Enter, the letters under Elsewhere are sorted newest first, each shows its date at the end of its first line like every other row, and the place it is in stands quietly beside the sender's name.
+
+### Faster searches for misspelled words with an end date
+
+A search with a misspelled word and an end date ("before") answers as quickly as other searches again, on
+every app and on ohmail Cloud.
+
+### Keep send progress visible after the editor closes
+
+The sidebar shows when a message is sending or waiting to retry after its editor closes. It updates when the server confirms the send.
+
+### Draft recovery and smoother mail sync
+
+Restored draft details come back when you reopen a recovered draft on the web.
+Saved drafts with text on this device can still open if the undo receipt is
+temporarily unavailable.
+Quick checks for new mail keep the pull arrow steady. Closing an IMAP connection
+also stops a pending sign-in from opening a new connection.
+
+## [2.1.15] — 2026-12-11
+
+### Move events to writable calendars across accounts
+
+The Calendar picker opens below the Calendar chip, groups writable calendars by account, and marks the current calendar. Choose a destination and press Save to move the event.
+
+### Remove new calendar events after working offline
+
+If you create, edit, and remove a one-time event without guests while offline, the removal syncs after you reconnect. This works on your own calendar and on shared CalDAV calendars you can edit.
+
+### Cloud recovers Sent copies with attachments
+
+Cloud keeps a temporary copy of a message with attachments. After Cloud records that your mail server accepted the message, it can finish saving the copy to Sent even if the send request is interrupted. Before retrying, Cloud checks whether the copy is already there.
+
+### Desktop stays responsive while saving synced mail
+
+Saving synced mail to disk no longer pauses the desktop engine.
+
+### Draft and contact changes are more reliable
+
+Rescheduling a message or removing a mailbox is less likely to stall while a draft is being updated. Screener setup and settings imports can save contacts while mail is being sent.
+
+In the German interface, Drafts explains why a scheduled message was left unsent after another device or ohmail Cloud took over your mailbox.
+
+### Removed the focus outline around mail lists
+
+The focused message row stays highlighted.
+
+### The News marker moves instantly with reduced motion
+
+The reading marker jumps straight to the letter you select when reduced motion is on.
+
+### Correct organizer names on iPad and fonts in classic Outlook
+
+The mailbox banner and Start messages on iPad show the organizing device’s saved name when available. Emails from ohmail use Arial for regular text in classic Outlook for Windows.
+
+### Reply from News on your phone
+
+Use Reply on a News card to write and send your answer while staying in the feed. On Android, Back closes the reply and keeps your draft.
+
+### Pick up where you left off connecting your first mailbox
+
+Desktop and phone can reopen unfinished mailbox setup in your browser after you sign in. The trial reminder is shorter and links back to your setup.
+
+### Mail list quick actions leave more of the message visible
+
+The quick actions sit below the sender at the right edge of the row. The subject fades behind them without a hard strip across the list.
+
+### The Screener shows when AI leaves a letter for you to review
+
+New senders get their AI results sooner. You can turn on automatic suggestions from Waiting and turn them off in Screener settings on your phone. You can apply filing suggestions one at a time or together.
+
+### The Screener stays responsive when the database is busy
+
+The Screener returns what it has found so far and can continue from there when the database is ready. Database alerts count requests refused during short outages once the connection recovers.
+
+### The Screener’s Spam notice is shorter
+
+A small notice links to the letters that posed as companies and were filed in Spam. It fades after a few seconds, and only new letters bring it back. Filings older than a day no longer show a notice.
+
+### Search with excluded words can return results sooner
+
+Results can appear sooner in large mailboxes when you exclude a word and Search finds matches inside longer words.
+
+### Keep unsent messages safe
+
+If a message is still waiting to send on the web, ohmail keeps you signed in and tells you why, even if Write has closed. If ohmail cannot save a message before sending, selected pictures come back when you reopen the draft, even after a reload, so you can check the message and try again. When your mail server accepts a message, ohmail can use the saved copy to confirm delivery and file it in Sent even if the first attempt to record the send fails.
+
+### Sending mail opens the finished message straight away
+
+The signature and message details are visible from the moment you press Send, and the conversation stays in place when sending finishes.
+
+### Find support when you need it
+
+Microsoft approval errors and unconfirmed subscription cancellations after account deletion now link to support. The Microsoft support link is available while the approval link loads.
+
+### Keep the mail already imported when trial storage fills
+
+ohmail starts with the most recent mail and keeps the text that fits in trial storage. The Storage notice shows how to get more room, and the phone’s Storage settings explain where to change your plan.
+
+## [2.1.14] — 2026-12-11
+
+### A visible opening screen and less work at startup
+
+Both web demo links show an opening screen while mail loads. Public sign-in and setup pages skip session checks in a fresh browser, and signing in during setup takes you to the second-factor step. The desktop opens the mailbox without waiting for the writing editor. Message selection in News and Receipts has a larger touch target.
+
+### Mailboxes reconnect after a brief connection drop
+
+When the mail server closes a connection, ohmail tries a fresh connection right away and keeps the mailbox status as it was. A failed reconnect or repeated drops can still show a sync error.
+
+### Search filters, Screener Undo and calendar controls
+
+Filter Search without typing first. Screener counts follow decisions and Undo, even when you switch sections during Apply, and reports keep the whole sentence visible. Shift-click selects messages without highlighting text. Calendar files show an ICS badge, and calendar invitations respect reduced motion. Invitation text stays clear of the phone actions. The Android app follows the system appearance while open.
+
+### The phone dock, keyboard, and Screener fit the screen
+
+Mail stays clear of the dock as you scroll. Write leaves room for the keyboard. On touch screens, Search waits for you to tap the field the first time you open it from More. The Screener keeps the sender and routing choice together. On foldables, the layout follows the hinge as you rotate.
+
+### Tags can be switched off in Settings
+
+Tags are on by default. Switching them off hides tag controls while keeping your tags and message assignments. Switch them on again to use them.
+
+## [2.1.13] — 2026-12-10
+
+### Clearer mail and calendar messages
+
+Desktop errors explain what went wrong in plain language. German labels and dates read consistently, and ohcal keeps manual event creation available while it looks for events in mail.
+
+### Draft counts agree while you write
+
+Quote applies to the selected list items and preserves their numbering. The Send shortcut sits beside its label. At phone width, the reply toolbar shows when more formats are available. The demo shows the speaker attachment and the newsletter illustration.
+
+### New mail and your changes show sooner while the desktop catches up
+
+New arrivals show while the desktop is still copying older mail. Moves, read changes and Screener decisions stay visible while the copy catches up. When the Ohbox cannot tell whether it is empty, it leaves the list in place or shows its skeleton.
+
+### Keep mail columns steady when scrollbars appear
+
+Mail lists fit their columns without scrolling sideways, and vertical scrollbars use the app’s light and dark colours on desktop and the web.
+
+### Desktop updates show download progress in the sidebar
+
+Start the download from the sidebar and restart when it’s ready. If the download fails, retry from the same card, or choose Later to put the reminder away.
+
+### Search inside every list
+
+Every mail list (Ohbox, News, Receipts, Answer Later, Parked, Resurface and the Screener) has its own search field under its title. Typing narrows the list on the spot, matching the sender, everyone in the conversation, addresses, subject and preview, and on Receipts the amount. Enter adds matches from the rest of your mail under Elsewhere; Enter again opens Search with the same words, and its back button or Esc returns you to the list where you left it. The / key now goes to the field of the open list. On a phone the Search button leaves the bar at the bottom, and Search stays under More.
+
+### Mail and calendar fit narrower windows
+
+The mail reader keeps room for the letter as you resize the window or enlarge text. The calendar keeps date controls in reach, gives each weekday and date its own space, and clears space around the current time. Desktop setup cards scroll in short windows. Rules and Tags stay inside their rows, and Done has room beside a message preview.
+
+### News keeps its letters aligned as you read
+
+Thread squares sit beside the open letter. Selecting a letter from the list or with the keyboard brings it to the middle of the reader, and the active tab glides along the card edges. Rounded corners and shadows have room to show as you scroll.
+
+### Quoted reply history stays folded
+
+Quoted history folds behind Show history in plain-text and HTML messages, including after an inline picture or signature. Replies include the original in a format that mail clients can recognize as quoted history.
+
+### Route mail from the sender’s place menu
+
+Change where a sender’s mail goes from the open letter or the mail list. The place menu can file existing mail and set the rule for future letters in one press. Undo brings the letters back.
+
+## [2.1.12] — 2026-12-10
+
+### The account row shows your ohmail account
+
+The sidebar shows your ohmail profile name or sign-in email above your mailbox count on web, desktop, and phone. A local account uses the name or address of its oldest mailbox.
+
+### Keep iOS navigation reachable above the keyboard
+
+Mail navigation stays within reach when the iPhone or iPad shows the keyboard or the shortcut bar for an attached keyboard.
+
+### The mailbox label on list rows is optional and short
+
+List rows no longer name the mailbox a message came in through unless you switch it on under Settings, General, Messages. When it is on, each mailbox gets a distinct short label, such as the first letters of its domain. Conversations show up to two mailbox labels and a count of any others. On narrow lists the sender and mailbox label give way to keep the message squares, attachment icon, and time in view.
+
+### Move events between your calendars
+
+Move events you organize to another calendar, including one in a different connected account. The calendar shows when invitees will get an updated invitation.
+
+### Long sender addresses stay on one line in the open message
+
+A sender with no name is shown by the address. In a narrow window or on a phone that address was cut to one
+letter and broke onto a second line beside the menu and the time, and the recipients wrapped under it. The
+sender now always keeps one line: on touch screens the part before the @ stands in the name's place
+with the whole address under it, as for a sender with a name, and elsewhere the address gives way in the part
+before the @ first. To and Cc stay on one line and share a Details button when space is tight. Details shows
+every address in full. Web, desktop and phone.
+
+### A compact Show history button on every device
+
+The reader uses the same three-dot button for quoted history on phones, web, and desktop.
+
+### New senders go straight to the Screener
+
+Mail from a new sender that needs screening appears in the Screener without briefly showing in the Ohbox, raising its unread count, or triggering an Ohbox notification.
+
+## [2.1.11] — 2026-12-10
+
+### See only pending mail changes that need attention
+
+Routine read updates and short retries stay quiet. The sidebar shows what needs reviewing when a change fails or has been waiting unusually long while you’re online.
+
+Changes whose targets are gone clear automatically. Matching failures appear together, and you can discard the whole list at once.
+
+### The pull arrow turns while the desktop app catches up on mail
+
+The sidebar and Mailboxes settings stay quiet while the desktop copy catches up.
+
+### The desktop app stays usable while a large Cloud account catches up
+
+On a large ohmail Cloud account the desktop app could show an empty Ohbox and keep changes waiting while it caught up, even after a restart. Catch-up is now faster on large local copies, and smaller batches let the window keep responding. When the Cloud sends a letter and its parking state together, the app saves them together so an interrupted batch cannot put that letter back in the Ohbox. Quitting during catch-up can stop between batches.
+
+### Exchange mail history imports faster
+
+During large Exchange imports, older mail outside the screening window no longer waits for AI filing suggestions. An import can pick up its pace when the account's other mailboxes are quiet.
+
+## [2.1.10] — 2026-12-10
+
+### Calendar confirms your reply to a repeating Google invitation
+
+Answer one occurrence or the whole series. Calendar checks that Google kept your reply and explains when it cannot confirm the reply or needs permission to save it.
+
+### Reply and forward drafts reopen under their messages
+
+When you reopen a message with a saved reply or forward, its draft appears with your text and the reader keeps keyboard focus.
+
+### Added mailboxes screen mail from the first sync
+
+When you already organize mail, a mailbox you add starts screening new senders and applying your rules as soon as it syncs. People you wrote to are accepted silently as Sent mail imports, including mail sent from an alias. Your explicit rules still apply.
+
+### See when mail is syncing
+
+The Pull new mail arrow turns gently while mail is syncing. With reduced motion, the arrow gently pulses.
+
+### The Screener recognizes authenticated mail from your own domain
+
+It suggests Ohbox for colleagues on the same custom domain and reserves News and Receipts for clear matches. It considers the addresses and domains you write to and requires evidence before suggesting Spam. Older suggestions also respect the same-domain protection when the Screener files mail automatically.
+
+### Apply sender rules when a mailbox starts organizing
+
+Existing sender rules file mail that arrived while a connected mailbox was waiting for an organizer. Moving existing mail works across the account's mailboxes. The sender card shows where their mail is, with counts across those mailboxes and filing controls for the mailbox you opened.
+
+### The reply button in a thread just says Reply
+
+Use a message’s menu to reply to that specific message.
+
+## [2.1.9] — 2026-12-10
+
+### Compose attachments line up with your message
+
+Attachment tiles and picture quality now start at the same edge as your message text. The size total sits beside the picture quality and wraps to the left when space is tight.
+
+### Add links from a compact desktop panel
+
+The address and link actions sit together beside the text or the formatting toolbar.
+
+### Desktop mail catches up after reopening
+
+The desktop app starts catching up on mail as soon as it opens, shows when its copy is behind, and retries if the server moves past its saved sync position.
+
+### Exchange history keeps importing
+
+Large Exchange mailboxes keep importing older messages without a daily download pause.
+
+### Faster Exchange imports
+
+Large Exchange mailboxes import much faster.
+
+Große Exchange-Postfächer werden deutlich schneller importiert.
+
+### Replace a search with the keyboard
+
+The Search shortcut focuses the field and selects the current query, so typing replaces it. Use Ctrl or Command plus slash to select the query while the field has focus.
+
+### Thread squares glide into the reader
+
+When you send or receive the second message in an open conversation, the thread squares appear smoothly and the reader stays in place. With reduced motion enabled, the squares appear immediately.
+
+## [2.1.8] — 2026-12-09
+
+### See device activity and keep your place in Mail
+
+Devices shows when other devices and browsers last used your account. Sign-in explains how to retry a recovery code or an authenticator setup code. Ohbox keeps your place when you visit Screener or Calendar and shows when a phone mail check is still running. Choosing Search again focuses the existing query, and More counts active mailboxes. Mailbox setup highlights Proton while its help is open. The Sent review includes people you wrote to from an alias in your mailbox’s Sent folder.
+
+### Keep Cloud mail syncing as a worker shard fills
+
+Cloud continues syncing mailboxes above its former per-shard limit and warns operators when a shard reaches sixty mailboxes so they can add capacity.
+
+### Open Ohbox in the desktop app
+
+Ohbox opens normally in the installed desktop app and restores your place when you return from History or Screener.
+
+### The Screener's place menu hyphenates, and German names an hour as an hour
+
+In the Screener's place menu, a choice too long for the menu no longer cut through the middle of a word: it
+breaks where the language breaks it, hyphen and all, and only falls back to a bare break as a last resort. In
+German, a sender screened out today now reads "Aussortiert um 23:40"; a sender screened out on an earlier day
+keeps "Aussortiert am 2 Aug", and English says "Screened at 23:40". Desktop, web and phone all use the same
+menu and the same label.
+
+### Keep older mail and its attachments together
+
+Gmail keeps verified copies of older messages together, and new mail can arrive while history imports continue.
+
+### IMAP history imports can continue past an isolated refusal
+
+Older messages keep importing after the server confirms that an isolated refusal affects only one message. New Exchange mail keeps arriving when the first history window reaches its download limit.
+
+Ältere Nachrichten werden weiter importiert, sobald der Server bestätigt, dass die Ablehnung nur eine Nachricht betrifft. Neue Exchange-Nachrichten kommen weiterhin an, wenn das erste Importfenster für ältere Nachrichten sein Downloadlimit erreicht.
+
+### Keep new mail moving while older mail imports
+
+New mail and folder changes keep syncing while history reads reach their limit. When a mailbox folder is reset, copies of older text-only messages keep their existing message and conversation if their contents match.
+
+Neue Nachrichten und Ordneränderungen werden weiterhin synchronisiert, wenn der Abruf älterer Nachrichten sein Limit erreicht. Wird ein Postfachordner zurückgesetzt, bleiben bei Kopien älterer reiner Textnachrichten die vorhandene Nachricht und ihre Unterhaltung erhalten, wenn der Inhalt übereinstimmt.
+
+### Faster Gmail and Exchange history imports
+
+Gmail and Exchange import older mail faster while continuing to check for new messages, including in Sent.
+
+Gmail und Exchange importieren ältere Nachrichten schneller und prüfen dabei weiterhin auch im Gesendet-Ordner auf neue Nachrichten.
+
+### New mail keeps arriving during IMAP history imports
+
+New mail keeps arriving when the server refuses an older message or the Exchange history import reaches its daily download allowance.
+
+Neue Nachrichten kommen weiterhin an, wenn der Server eine ältere Nachricht verweigert oder der Exchange-Import älterer Nachrichten sein tägliches Downloadlimit erreicht.
+
+### Keep your place as you move through mail
+
+Ohbox keeps your place when you return from History, Screener, Search, or Calendar. Receipts takes you back to the Older in Search footer. Search keeps its query and order when you go back from a letter and reload. Back returns to the previous tag even when a letter opened automatically. You can toggle tags from the command palette in either Ohbox or a tag, and Ohbox names the receiving mailboxes when several are connected.
+
+### Mail keeps syncing when the server refuses organizer folders
+
+On Proton Mail Bridge and other servers that restrict folders, ohmail keeps syncing your inbox, Sent mail, and other available folders. Automatic filing and shared organizer settings pause until the server allows the folders they need.
+
+### Show when AI drafting needs setup on a paired phone
+
+When a paired self-hosted server has no AI model, the phone explains how to get drafting set up.
+
+### Older Sent mail on phones
+
+Phones can import older Sent mail while preserving your existing decisions about correspondents.
+
+### Sent review finds correspondence across folders
+
+If you wrote to someone from an alias, Sent review can find that person when a copy of your message is in Sent and the message also appears in another folder.
+
+### Edit meetings on shared Google and Outlook calendars
+
+If you can edit a shared calendar, you can update a meeting organized on that calendar even when you are invited as a guest. Calendar asks before sending the update and keeps the guest list intact. Reconnect Outlook if you need to grant access to shared calendars.
+
+### Clearer small details across mail and settings
+
+- The command palette opens from More, Search takes focus when chosen again, and open tabs follow appearance changes.
+- Reopened drafts keep their indentation. Recovery notices name the draft when it has a subject and let you scroll long subjects above the dock. Closing an empty draft returns to the previous mail view.
+- Signup links back to sign-in from mailbox setup. The first sender decision has no misleading count. The arrow and Escape return from sender history to the sender card.
+- Tag tooltips include the full name, and the Tags menu offers Open or Close as appropriate.
+- Devices show when sessions were last used. Invite expiry dates wrap on phones, and the copy warning disappears when the invite disappears.
+- Sign-in gives advice for recovery codes, the Proton instructions name the tile on screen, and the emoji picker uses German names in German.
+
+## [2.1.7] — 2026-12-09
+
+### Invitations, device pairing, and password reset
+
+Quick repeat presses leave the invitation confirmation and the new device’s pairing link open. Each invitation shows the same reference when you create it and in the open list, so you can tell invitations with the same name apart. Unusable invitation and password reset links explain what to do before asking you to fill in a form. Reopening a revoked invitation in the same tab also gives you that guidance.
+
+### Account settings and sign-in now pick up changes across tabs and browsers
+
+English and German preferences follow your account across browsers. Sign-in recognizes when you finish signing in to the same account in another tab. Security checks that your recovery codes are still current before copying them when your server supports this check. Authenticator setup warns you when starting again creates a new key, and leaving the account deletion page takes you back to Account settings.
+
+### Fixed
+
+- The next ohcal update for Android can install over the current Google Play release.
+
+### Attachment previews and draft files
+
+- File arrows stay clear of preview text on phones, and PDF page numbers and Close stay visible with larger text.
+- You can preview supported attachments retained in a forward and return to the same draft.
+- Closing a preview returns focus to its attachment. Removing a draft attachment moves focus to a nearby file or the Attach button.
+- When a received file is gone, its preview explains what happened and removes the file’s Download button.
+- Drafts name unreadable attachments and files that exceed the size limit. The missing-file warning and its action wrap on narrow screens.
+
+### Keep event drafts from letters separate
+
+Opening a new event from a letter keeps its title and suggested guests, whether you open it in the main reader or a separate window. Each letter keeps its own draft, separate from drafts started in Calendar. Signing out of the desktop removes event drafts and unsent letters left behind by closed writing windows for that mailbox.
+
+### Clearer calendar proposal emails
+
+Calendar proposal and decline emails explain the suggested time in complete sentences in English and German.
+
+### Calendar navigation stays in place when dates change
+
+The arrow buttons and Today stay in place as calendar titles change. Dashed day dividers stay crisp when you scroll through the week.
+
+### Use the composer’s links, emoji, and sending controls with the keyboard
+
+Enter and Apply accept the same link destinations. Use the arrow keys to choose an emoji and Undo to remove one choice at a time. Editing or resetting a quoted reply brings its caret into view. More stays in sync with the available sending actions as the window changes, and Escape returns focus to the toolbar. The arrow keys work in the Send later date and time fields.
+
+### Clearer recipients and keyboard navigation in Write
+
+Write keeps the sender and draft status readable in narrow windows and shows each recipient once per field. If a Bcc recipient also appears in To or Cc, Write explains who is still visible and lets you move them to Bcc only. You can send with recipients in Cc or Bcc even when To is empty. Keyboard focus follows a moved recipient and lands in Cc when you open the copy fields.
+
+### Drafts and Undo work across reloads
+
+Drafts keeps a pending discard and its Undo window when you reload. An offline discard says it is awaiting confirmation. Undo takes back a queued composer discard. Similar saved versions show where their text differs. Versions with identical text show their filenames when those differ. Holding a draft on a touch screen opens its actions. The active closed-tab recovery notice follows the selected language. Send + Done keeps filing Undo available for the rest of its original window after a reload.
+
+### Clearer writing and draft recovery
+
+The composer explains when your server needs an AI model and why a forwarded message can only be sent now. When another device changes a draft, you can send the open copy as a new letter directly from the notice. Reopening a draft after a lost response recovers a paid reply and avoids offering an identical saved copy for restore.
+
+### Imports bring in every sent letter, not only the most recent ones
+
+ohmail used to import only the newest 2,000 letters of a mailbox's Sent folder. It now imports all of them, on every kind of mailbox, and mailboxes connected before this update bring in their older sent letters on their own, without storing anything twice. New mail keeps arriving while that happens.
+
+The people in those older letters count as people you have written to, so their mail is not held in the Screener and you are not asked about them again. A rule you made for someone always stays as it is.
+
+### Letters you let into the Ohbox open in place
+
+When you let a letter through the Screener or move it into the Ohbox after reading its conversation, opening the conversation lands on the letter you filed most recently, even if newer replies are waiting.
+
+### Search and Junk respond better across large mailboxes
+
+Search date filters include letters without a sender date using the arrival time shown in the results. Absolute paths, filename prefixes and decimal numbers keep their punctuation, and misspelled dotted words can appear under Similar. Mailboxes on the same provider can reconnect in parallel. Junk shows the mailboxes that answer first and gives slower mailboxes more time when you continue.
+
+### Clearer feedback for reminders and screening
+
+The Ohbox selection menu and command palette show when a reminder will bring mail back before you schedule it. The Screener’s Suggestions panel keeps its explanation above the phone navigation dock. The Waiting notice names the mailbox whose organizer has yet to share its screening settings. Screening from an open letter reports that the decision is pending during Undo. Screener settings explain when learning needs a connected model or when AI is turned off.
+
+### See when a mailbox needs a fresh sign-in
+
+The mailbox notice explains that signing in again resumes sync. The worker reports mailboxes awaiting sign-in separately and alerts when sign-in failures interrupt sync across a shard.
+
+### Mailbox checks and first-sync progress
+
+On phones, Pull new mail shows that a check is running until it finishes. Mailboxes refreshes its message counts when a requested sync or first sync finishes, explains when mail server check results are cleared, and tells you how to reconnect a mailbox whose mail you kept. First sync reports progress for the mailbox being opened or says when it is waiting for mail from your provider. First read uses the same History rules as the rest of the app and updates its estimate as comparable readings arrive.
+
+### Phone account access during service interruptions
+
+A paused account stays paused through a billing service outage. When the server is updating, the phone cancels a stalled check before trying again.
+
+### Phone account access during reconnects and updates
+
+A newer account refusal keeps mail hidden even if an earlier check says access is open. Server update retries cancel stalled sign-in checks before asking again.
+
+### Phone account access and attachment previews
+
+A paused account keeps its mail out of view while the phone checks access. If the server is updating, the phone checks again while the app is open, and you can retry from the update screen. If an attachment preview fails, you can save the file instead.
+
+### Keep standalone mail available in phone builds
+
+The Android and iOS builds again include the standalone mail engine. A custom folder shows the mail from the mailbox you opened, even when another mailbox has a folder with the same name.
+
+### Phone menus leave room for draft recovery
+
+You can open stacked notices and reach History from the end of Ohbox while Restore draft is available. Tapping outside More closes the drawer without opening the letter underneath. Open selection More with a keyboard to use the arrow keys immediately and return to More with Escape.
+
+Reloading closes the Move picker and keeps selected letters that are still in Ohbox in the same browser tab. The full Trash refusal stays readable when a mailbox has no Trash folder.
+
+### Phone navigation and Calendar notices respond reliably
+
+Browser Back closes More when it returns to a previous mail view. You can tap More or Write while the mail list is still moving. In the phone Day view, the jump controls leave timed appointments clear to tap. Calendar keeps checking for the result of Check now if you switch tabs, so a new invitation can still appear as a browser notification.
+
+### The phone app shows mail in the same views as the web app on a phone
+
+The ohmail phone app on Android and iOS now draws your mail with the views the web app uses at phone width, from the app's own files and without a website behind it. Lists, the reader, Write, the Screener, Search and Settings look and work the same on the phone and on the web, and the status lines only the old phone screens showed are gone.
+
+On the phone you can now also open Junk and the live Trash, load an older or emptied letter's text, review who you write to, save a letter's file exactly as it was sent where you choose in the system's picker, and open a PDF, a picture or plain text in the system's own viewer. Remote pictures and reply drafts work on a phone paired to a server. The app follows the system's text size.
+
+A phone whose app is too old for its server, or whose account the service has refused, sees the screen that says so, with its ways out, in place of the mail.
+
+### Clearer reader actions and recipient details
+
+Messages sent with ohmail show their blind-copy recipients in Sent. If copying an address fails, the contact
+card stays open so you can try again. The reader asks before your first move to Trash and identifies the latest
+letter when its Reply button would answer a different one. Protection badges identify why a message is protected.
+Closing a forwarding warning returns focus to the reader, and a sent forward shows its audience separately from
+the sender’s contact button.
+
+Blind recipients appear as soon as a send is confirmed and stay visible in your Sent copy after you remove the finished draft. The conversation’s Reply button shows the sender of the newest letter when you are reading an earlier one. Long forwarding headings wrap to fit the reader.
+
+### Keep your place in Search, Tags, and the reader
+
+Search keeps your query when you go back from a result and reload. Back returns to the previous tag after you open another tag, and Open keeps the Tags group expanded. The command palette can tag the letter you opened from a tag. Tab reaches links in the original letter layout, and Back returns to the link warning even after you close the source letter.
+
+### Keep your place while reading mail
+
+Page Up and Page Down scroll the open letter at phone width. Reloading a conversation restores your place, and switching formats keeps the text you were reading in view. Printing includes the selected letter. Image permissions follow the letter across tabs, including older permissions the next time you choose to show images. You can retry pictures and background illustrations that failed to load. Tracking pixels load only if your settings allow them.
+
+### Keep calendar edits and restored forwards across restarts
+
+When you reopen Edit after a reload, an unfinished calendar edit comes back with the text you entered. If you undo discarding a forward while offline, its unfinished recipient, note and missing attachment warning come back when you open the saved draft after a restart.
+
+### Reply controls stay reachable above the phone keyboard
+
+When the phone keyboard leaves little room, the signature and quoted history scroll with the draft so you can still reach the reply controls and see why a message could not be sent.
+
+### Answer rescheduled Outlook meetings
+
+Yes, Maybe, and No now reach Outlook for the rescheduled occurrence you opened. If the occurrence changes while your reply is being sent, the card asks you to review it again or shows that it was cancelled.
+
+### The Screener keeps uncertain billing messages in review
+
+Other billing messages from the same sender stay visible in the Screener for review, even when an automatic Spam rule is already in place. A suggestion you have already bought keeps its verdict when you reopen the Screener or view it on another device.
+
+### The Screener leaves uncertain billing mail for you to review
+
+Urgent billing messages that impersonate a known brand can still be filed as Spam automatically. A suspicious invoice from an unfamiliar company stays in the Screener for you to decide, even when the Screener suggests Spam.
+
+### The Screener catches more billing phishing
+
+When a message claims to be from a known brand, comes from an unrelated domain, and presses you to act on your account or payment details, the Screener suggests Spam and explains the mismatch.
+
+The Screener also checks urgent billing claims from unfamiliar companies and respects the senders you have already accepted or written to.
+
+### Keep billing warnings visible in accepted conversations
+
+Suspicious billing replies wait for review even after you file the earlier reply that let the sender in automatically. The Screener can file an urgent known-brand impersonation separately while keeping genuine replies in the Ohbox.
+
+### Keep the Screener updating on a phone
+
+When a phone organizes mail locally, the Screener can recheck held replies to accepted conversations and continue filing unrelated letters that have their own suggestions.
+
+### Keep replies to accepted conversations out of Spam
+
+The Screener protects replies even when newer mail from the same sender is waiting. Each unrelated letter with its own filing suggestion can be filed separately. If the Screener cannot check a conversation’s acceptance when a reply arrives, the reply waits there and is checked again.
+
+### Replies return to the Screener when you take back a conversation’s acceptance
+
+That also works when you file the accepted message in another mail app while a reply is arriving. An unrelated letter with its own filing suggestion can still be filed after the reply reaches your Ohbox.
+
+Earlier replies go back to the Screener when you take back an acceptance, even when many letters arrived afterward.
+
+Replies that arrive while you take back an acceptance also return to the Screener.
+
+Taking back an acceptance also returns later letters from someone whose reply was let in, even when a separate rule covers many other replies.
+
+### Replies in a conversation you accepted reach your Ohbox
+
+When someone replies in a conversation you accepted into your Ohbox, their reply now arrives in that conversation, unread, instead of waiting in the Screener. They become an accepted sender with a rule of their own, so you can still screen out one person without changing the others, and taking back your acceptance holds the people who came in through it again. This happens only when their provider confirmed the reply and a letter you accepted in that conversation names them. Replies that are not confirmed, claim to be a company, are automatic, come from a mailing list or bulk mailing, or belong to a conversation with list mail in it still wait for you, and replies already waiting move on their own.
+
+The Screener no longer marks people answering one conversation as spam from strangers, and every suggestion now says why in a plain sentence. Several waiting people in one conversation are shown as one row: one decision files each of them, for that conversation's messages only, and you can split the row to decide one person alone.
+
+### Sent blind recipients work with new and upgraded phone databases
+
+Existing send records stay intact when the phone updates from 2.1.5.
+
+### Announce a sealed message as read-only
+
+Screen readers now identify the sealed message as read-only after you press Send.
+
+### Mailbox setup keeps your place and shows what comes next
+
+Your organizing range survives a reload before you agree. Back lets you pick another mailbox when you run setup again, and pending setup leaves Mailboxes open when you navigate there. The read-only explanation wraps, and a keyboard can choose the organizing range on a touchscreen. Hiding the empty-mailbox notice leaves the Connect action in the Ohbox. When both mail servers need permission to connect without encryption, setup offers both choices together. The progress counter follows you from joining through mailbox setup, and Sign in is shown only when you need it. Testing and adding mailboxes in one sitting can reuse the same second-factor verification. If you return during the first import, setup shows that it is still in progress.
+
+### New IMAP mailboxes import history without long pauses
+
+INBOX and Sent make progress together during the first import. The mailbox card updates as batches arrive, and the worker keeps capacity available for incoming mail on other mailboxes.
+
+A letter the mail server will not hand over, as Exchange does for some old items, no longer stops its folder. The rest of the folder imports, new mail keeps arriving, and that letter is tried again later.
+
+A letter is only set aside when the server keeps refusing it while other letters still arrive, so a passing server hiccup delays nothing. A mailbox waiting on its provider now says so for the whole wait.
+
+Mail that arrived while a folder's import was held now comes in on the next pass, ahead of the older history.
+
+## [2.1.6] — 2026-12-09
+
+### New IMAP mailboxes import history without long pauses
+
+INBOX and Sent make progress together during the first import. The mailbox card updates as batches arrive, and the worker keeps capacity available for incoming mail on other mailboxes.
+
+A letter the mail server will not hand over, as Exchange does for some old items, no longer stops its folder. The rest of the folder imports, new mail keeps arriving, and that letter is tried again later.
+
+A letter is only set aside when the server keeps refusing it while other letters still arrive, so a passing server hiccup delays nothing. A mailbox waiting on its provider now says so for the whole wait.
+
+Mail that arrived while a folder's import was held now comes in on the next pass, ahead of the older history.
+
+## [2.1.5] — 2026-12-07
+
+### Answer an invitation without a calendar connected
+
+You can now answer an invitation with Yes, Maybe or No by mail even when no calendar you can write to is connected. Connect a calendar stays on the card, for when you want the event kept in one. This is on the web and desktop apps.
+
+### A call link that is not taken says why
+
+A call link starting with http:// kept Add and Save greyed out without a word. The editor now says that a call link starts with https://, and a link typed without it is taken as https:// when it starts with a host (meet.example.com/room); a bare word is not.
+
+### The calendar's editors keep the focus where it belongs
+
+On a phone or tablet, the event editor now takes the focus as it opens without raising the keyboard, so Esc from an attached keyboard closes it. Closing a new event without saving gives the focus back to New event, where it was before.
+
+### Day and Week keep the evening in view when the window grows shorter
+
+When Day or Week was scrolled to the evening and the window grew shorter (the keyboard came up, the editor opened), the hours jumped back by a few hours. The time at the top now stays.
+
+### A notice no longer covers a new event's Cancel and Add on a phone
+
+On a phone, a notice still showing from before (Restore draft, Undo) stood over the new event's Cancel and Add. It now moves to the top while the new event is open, as it already did for an event being edited.
+
+### Every calendar account that needs a sign-in gets its notice
+
+When more than one calendar account needed a new sign-in, hiding the first notice hid them all. The next account's notice now follows. An account without a name of its own is named by its server or by its kind (iCloud, Google, Microsoft 365) instead of a bare colon, in the notice and in Settings.
+
+### Week numbers show whole in the calendar's sidebar month
+
+With week numbers on, the small month in the calendar's sidebar cut the numbers at its left edge. The month now leaves them room.
+
+### Reject ambiguous end dates for new calendar repeats
+
+When you change the repeat for a whole series or its remaining occurrences, Calendar checks that the server will use the same final day during a daylight saving time change.
+
+### Check CalDAV repeat capabilities before offering partial deletion
+
+Calendar uses the CalDAV server’s repeat capabilities to decide whether it can remove a single occurrence or the rest of a series. Local connections now use the same checks as other servers.
+
+### Contact review and desktop calendar invitations
+
+After switching between ohmail and ohcal, one press on “Not now” closes the contact review. The desktop app also shows a notification for each new calendar invitation while you’re in Mail or the app is in the background, and catches up on invitations that arrived while it was closed. The app remembers which notifications you’ve already received when you reconnect or reopen it.
+
+### The event editor explains where to change a room booking
+
+The event editor shows booked rooms as plain rows and explains that you can change the booking in Google or Outlook.
+
+### Calendar settings menus stay clear of a notice on a phone
+
+On a phone, a calendar's menu, its Rename card and its colours came up under a notice still showing (an Undo), which covered the name field and the choices. They now stand above the notice, as the mail menus do.
+
+### Calendar setup stays quiet about passing failures and read-only accounts
+
+While a new calendar account is read, a calendar that met a passing failure (a server that did not answer in time, or was busy) no longer shows an error under its name: it is read again by itself. A subscription or account with only read-only calendars no longer asks where new events go with an empty choice; the setup goes straight on.
+
+### A refused calendar sign-in asks only for the password again
+
+When a CalDAV or iCloud server refused the password, Try again opened an empty form and the server and user name had to be typed again. They now stay, and only the password is asked for again. A sign-in with only the password missing also keeps what was typed, and the empty blank takes the focus.
+
+### Changing a series from one day on says what happens to a day moved across it
+
+When a day of a repeating event had been moved to a date on the other side of the day being changed, "This and following" quietly dropped that move and brought the day back on its first date. The question now says so before anything is changed.
+
+### Calendar changes reach the server sooner, and repeating events are refused less often
+
+A calendar change sent again after a lost answer, or saved just before the server looked, no longer waits for the next regular sync. Two syncs of one calendar account at once wait for each other instead of one failing. A calendar removed at Google or Microsoft no longer keeps its change notices open, and repeated notices no longer start a new reading each time.
+
+A repeating event at a time its zone skips once a year is accepted again from the day after that night. A daily event repeated more than 20,000 times is no longer refused, a series change is no longer blocked by an earlier split the calendar refused outright, and days before the year 100 are placed in their own century. Applies to the web, desktop and phone apps, ohmail Cloud and your own server.
+
+### Google Calendar and Outlook respect sync retry waits
+
+When a provider asks ohmail to wait before reading a calendar again, that wait survives a restart. Calendars with working sync cursors can still pick up new changes.
+
+### Desktop mail sync resumes promptly after a server-requested pause
+
+When the server asks the desktop to wait, pending updates such as resurfaced letters can sync as soon as the pause ends.
+
+### Forwarded letters open with the sender’s note
+
+Choose Show history to read the forwarded letter. Earlier replies inside it stay folded until you open them.
+
+### Invitation answers are written in your language
+
+The letter ohmail sends when you answer an invitation with Yes, Maybe or No now has its subject and sentence in German when ohmail is set to German.
+
+### No answer letter to your own other mailbox
+
+An invitation you sent from one of your mailboxes to another no longer sends an answer letter back to yourself. ohmail treats it as your own event.
+
+### A cancelled day of a repeating Outlook event leaves the calendar
+
+When one event in an Outlook calendar could not be read, ohmail kept every cancelled day of every repeating event in that calendar. Now only the repeating event the unreadable entry belongs to waits, and the others drop their cancelled days as they should.
+
+### One day of a repeating Outlook invitation keeps its answer
+
+Answering a single day in a Microsoft 365 or Outlook.com calendar updates that day. The rest of the series keeps its own answer. ohmail also shows answers given in Outlook and keeps the meeting link when it confirms a reply. If the organizer changed that day, review the updated invitation before replying. A reply can finish confirming after a restart, and a matching confirmation clears the failed reply notice for that day.
+
+### The Outlook Web App note follows the letter you see
+
+The note that an invitation arrived as an Outlook Web App link now shows only when the letter as drawn carries that link, not when only its hidden plain-text copy does. This is on the web and desktop apps.
+
+### The phone confirms when a sender returns to Waiting
+
+When you choose Ask me again for a sender, the phone names the sender and confirms they are back in Waiting.
+
+### Cleaner receipts and safer calendar drafts on the phone
+
+Receipts without a subject or amount no longer leave an empty line. In ohmail, an unfinished calendar event can be reopened after the phone clears the app's web storage.
+
+### Google and Outlook reminders ring in ohmail
+
+A reminder set on an event in Google Calendar or Outlook now comes into ohmail with the event, so its alert rings on every app. Google events that keep the calendar's default reminder get that default. Google and Outlook calendars are read through once more after the update, so events you already had get their reminders too.
+
+### Scrolling in a reply no longer scrolls the conversation
+
+With a reply open under a conversation, the wheel, the trackpad or a finger over the reply scrolls only the reply's
+own text, and stops at its first and last line. The letters above move only when the pointer or finger is over
+them, as before over the action bar. This holds on the web, in the desktop app and on the phone.
+
+### Done on a resurfaced letter puts it at the top of Earlier
+
+A letter that came back to the Ohbox and is marked Done now stands first under Earlier, placed by the moment you dealt with it instead of the day it first arrived. The note after the press says so ("Done — at the top of Earlier"), and Undo puts the letter back under Resurfaced. The place is kept on the server, so the web, desktop and phone apps show the same order after they sync. On a conversation, Done releases the letters that came back and leaves a letter still waiting unread beside them as it was, the same on every device. Done on a scheduled return that has not come back yet still files the letter at its arrival day.
+
+### Resurfaced letters show on the desktop and the phone as soon as on the web
+
+A desktop or phone that comes back after being closed or asleep now shows the letters resurfaced in the meantime right away, before it catches up on the rest of the mail. Before, a letter brought back under Resurfaced on another device could stay missing for more than a minute while the copy replayed everything that had happened since.
+
+An open desktop or phone also shows a letter you put away until a set time within a few seconds of that time. It no longer waits for its next spaced-out check for new mail, which could be up to a minute later.
+
+### Rooms and resources are listed apart from guests
+
+A meeting room or another resource booked for an event now shows under Rooms and resources in the event's guest list, with its answer, and no longer counts as a guest who said yes, no or nothing. This covers rooms from Google, Outlook and CalDAV calendars. When you change an event's guests or continue a repeating event from a later day, a booked room stays a room.
+
+### Search keeps its place and its highlighted result after a visit to Calendar
+
+Going from Search to Calendar and back now returns to the same part of the results and to the result that was highlighted, also on a phone, where the list used to start again at the first result.
+
+### A double click on Show in calendar keeps the event open
+
+Pressing Show in calendar on an invitation twice in quick succession no longer closes the event again as the calendar appears.
+
+## [2.1.4] — 2026-12-07
+
+### Answering one day of a repeating Outlook invitation reaches the organizer
+
+Answering a single day of a repeating invitation in a Microsoft 365 or Outlook.com calendar no longer fails with "Not saved" and "changed elsewhere" when Microsoft writes the series or its organizer in another form on that day. The answer goes to the organizer for that day, stays after sync, and the rest of the series keeps its own answer.
+
+## [2.1.3] — 2026-12-07
+
+### Organizing notices reset when you sign out
+
+Signing out in a browser clears the account’s saved organizing notice dismissals.
+
+### Cloud upgrades check the key ring before changing the database
+
+If the configured keys cannot open stored values, setup refuses the upgrade before applying migrations or building indexes on an already upgraded database.
+
+### Compact invitation dates match the selected look
+
+The date in a compact invitation uses the same corners and background colours as the full card.
+
+### Folders open when older folder data is incomplete
+
+The folder list and reader stay available when a folder has no mailbox details.
+
+### Inline pictures use less memory on paired phones
+
+When you read mail in a phone browser paired to your desktop, ohmail displays inline pictures without copying them into the message. Closing a letter releases its pictures and skips downloading pictures whose attachment list is still pending.
+
+### Junk mail reaches Spam after a sync retry
+
+When ohmail retries a letter from your provider's Junk folder, the letter appears in Spam.
+
+### Late mail deliveries are confirmed
+
+When your mail server accepts a message after ohmail has reported it as unconfirmed, ohmail records
+the delivery and files the message in Sent when the mail server leaves that to ohmail.
+
+### Setup asks each mailbox its own organizing question
+
+If a mailbox update switches setup to a different mailbox that is already organized elsewhere, the web and desktop apps ask what to do with that mailbox before you can continue.
+
+### Sign in with Microsoft when adding an Outlook or Microsoft 365 mailbox
+
+The join wizard and mailbox setup offer Microsoft sign-in for Outlook.com, Hotmail, Live, MSN, and domains discovered as Microsoft 365. If sign-in is unavailable, setup says so.
+
+### Ohbox follows moves made in another mail app
+
+When another mail app files, archives, or deletes a letter from your inbox, Ohbox updates after syncing. A letter moved back to your inbox appears again, and ohmail keeps changes such as marking it read.
+
+### Faster search in large mailboxes
+
+Search returns the first results sooner in small folders, including when a word is mistyped.
+
+### Write keeps drafts reachable after a send stops
+
+If another device changed a draft before Send, Write opens again with the words you wrote here. A waiting letter keeps its text visible and explains why a new message cannot open over it.
+
+## [2.1.2] — 2026-12-05
+
+### Ask me again has a shortcut label
+
+The Ohbox selection shortcut shows its label in English and German.
+
+### Open attachments up to the download limit
+
+Attachments from a fast import use their decoded size when you open or save them.
+
+Beim Öffnen oder Speichern von Anhängen aus einem schnellen Import zählt die Grösse der dekodierten Datei.
+
+### Keep ordinary letters out of Spam when importing profiles or learning filing rules
+
+Automatic Spam filing now needs evidence on each letter it moves, also for rules that come from an imported organizer profile or that the Screener learned from your approvals. Rules you set yourself keep working exactly as before, and a profile from an older app keeps your own Spam rules as you made them.
+
+### Calendar account repair keeps the selected default and opens the affected account
+
+Repairing a calendar account keeps the calendar you chose for new events and opens the account that needs attention in Settings.
+
+### Signing out clears unsaved calendar events from the browser
+
+The browser removes the departing account’s unfinished calendar event along with its local mail drafts.
+
+### Calendar files open as unsaved event proposals
+
+The desktop app can open `.ics` and `text/calendar` files from the file manager, a running window, or a drag. The event opens in the existing calendar editor and is saved only when you add it.
+
+### Desktop calendar files stay within the size limit
+
+The desktop app checks the size of a calendar file as it opens. Files that grow past 512 KiB are refused. Only the main window receives the calendar proposal.
+
+### Calendar returns to the invitation letter after a reload
+
+Calendar now keeps the invitation letter available when you switch back to Mail after reloading the calendar view.
+
+### Calendar reading resumes after a temporary provider failure
+
+A long first reading resumes from its saved page after a timeout, throttling response, or temporary provider outage, so the same calendar pages are not requested again on web, desktop, phone, Cloud, or a self-hosted server.
+
+### Calendar Undo stays clear of the phone event controls
+
+You can open and edit another event while the previous change still offers Undo.
+
+### Calendar events settle into place when saved
+
+New, moved and resized events keep their place while a calendar write is pending. The quiet pending marker fades into the saved event, with a waiting word only when the write takes longer than a few seconds.
+
+### Choose start and end times in the calendar
+
+Choose a time in 15-minute steps or type it directly. The time field and its list use the same clock as the calendar. Each end time shows the exact duration and whether the event ends the next day. Moving the start in the picker keeps the duration.
+
+Wähle eine Uhrzeit in 15-Minuten-Schritten oder gib sie direkt ein. Das Zeitfeld und die Auswahlliste zeigen die Uhrzeit im selben Format wie der Kalender. Bei jeder Endzeit siehst du die genaue Dauer und ob der Termin am nächsten Tag endet. Wenn du den Beginn in der Zeitauswahl verschiebst, bleibt die Dauer erhalten.
+
+### A guide for connecting iCloud
+
+A new step-by-step guide explains how to connect iCloud mail and calendar with an app-specific password.
+
+### Open mail provider help from desktop setup
+
+The Infomaniak and T-Online setup links open their current help pages in your browser.
+
+### Paper is the default look and first-run setup stays clear
+
+ohmail now starts in the oh. look on every platform, with mono available when a person chooses it. First-run counts keep their explanatory sentence below them on desktop and phone in English and German. Mailbox setup links for Infomaniak and Telekom now open their current provider help pages.
+
+### Reveal nested folders when you navigate back to them
+
+The folder list opens the path to the folder you visit. A reload keeps the branches as you left them. You can open a folder even when its parent is missing from the server's list.
+
+### Folders work on every ohmail door
+
+“Use folders” now works in the desktop app, on self-hosted servers and on paired phones with the same real IMAP folder actions as Cloud. „Ordner verwenden“ funktioniert jetzt in der Desktop-App, auf selbst gehosteten Servern und auf gekoppelten Telefonen mit denselben echten IMAP-Ordneraktionen wie in der Cloud.
+
+### Update saved forwards when their original mailbox is erased
+
+A saved forward in another mailbox keeps your note. The app removes the reference to the erased message and updates the draft on synced devices.
+
+### Forward sends finish instead of staying stuck
+
+Forwarding now ends with a clear item-level failure when the original or local send path does not answer. The draft remains available with Retry and Edit, and retries reuse the same send key. Large attachments can finish downloading over a slow connection.
+
+### German account wording is consistent
+
+The invitation, window, and Google mailbox setup messages use consistent account wording in German.
+
+### Choose how to connect Gmail
+
+Gmail recommends an App Password and shows the setup steps in one sentence. Where the server offers Sign in with Google, it appears as a separate choice with its own button. The selected provider tile stays readable as you switch methods.
+
+### Import large messages without downloading file attachments
+
+Large new messages import their headers, body text and attachment metadata first. File bytes remain on the mail server until the attachment is opened, while the original whole-message path remains in place for existing and small messages.
+
+Outlook and Exchange invitations with a large agenda keep their event card and RSVP actions during import.
+
+First import reads sizes and message IDs together and fetches the text sections of similar large letters in batches. Later pages reuse the folder’s message list while the server confirms its membership is unchanged.
+
+### Calendar invitations save Exchange updates reliably
+
+Answered Microsoft Teams invitations with Exchange time zones can be added or updated in the selected calendar. The invitation card and calendar popover keep the same calendar name, explain a save refusal plainly, and keep long labels readable.
+
+### Calendar actions stay within reach in long letters
+
+When an event card falls below the first screen, a compact strip under the message header shows the event and its main action. You can answer an invitation from either place or open an attached event as a calendar proposal.
+
+### Large messages load without downloading attachments
+
+The first import reads headers and message text before file bytes, keeps MIME content such as invitations intact, and downloads files only when you open or use them. Attachment details remain searchable across web, desktop, phone, Cloud and self-hosted mailboxes.
+
+### Keep mail links and calendar files associated on Linux
+
+Linux packages register calendar files alongside the app's link schemes so both kinds of links can open ohmail.
+
+### Use the standard timeout when renaming a local mailbox
+
+The desktop app reserves its longer wait for steps that contact your mail server.
+
+### Language choices and send status use the selected look
+
+The quiet language switch uses the app’s small text size, and send controls use the active look’s accent and line height.
+
+### Cancel pending repaints when a mail view closes
+
+A deferred repaint is cancelled when the app replaces or closes the mail engine that requested it.
+
+### Transactional mail uses the ohmail 2.0 design
+
+Transactional mail now uses the current ohmail wordmark, colours, typefaces and dark-mode treatment across English and German messages. The layout keeps a plain-text part, Outlook-safe actions and a first-party logo that remains legible in dark mode.
+
+### Respect mailbox sign-out during credential repair
+
+A desktop startup repair now checks sign-out and mailbox removal before it reseals a saved password.
+
+### Keep mailbox status wording consistent
+
+The desktop names the setup action for a mailbox that nobody organizes. The phone uses the same punctuation as the web when it explains why mail is waiting to be filed.
+
+### Finish an older offline send when its delivery is confirmed
+
+If a message waits offline for more than a week, its delivery confirmation clears its original composer once the message gets through.
+
+### The organizing notice respects your setup choice
+
+After you agree to organize a mailbox, the Ohbox stays quiet while the organizer starts. If organizing stops, the notice leaves Settings within reach and remembers “Not now” when you reopen the Ohbox.
+
+### Phone Ohbox stays quiet and current
+
+On Android and iOS, Ohbox opens directly on the mail. Background sync starts reliably at launch. If the server refuses a change, you can try again or discard it at the letter or event. A draft waiting to be discarded stays listed in Drafts. Switching mail views shows the last list immediately while new rows load in the background.
+
+### Clearer free trial choice
+
+The plan page now makes the no-card 14-day trial the primary action, keeps pay-now as a quiet link, and keeps plan prices readable on narrow and wide screens.
+
+### Keep the waiting status visible when reopening a conversation
+
+If a send is still waiting for confirmation, its status comes back when you reopen the conversation.
+
+Wenn der Versand noch auf eine Bestätigung wartet, siehst du den Status wieder, sobald du das Gespräch erneut öffnest.
+
+### Reply drafts keep their conversation open
+
+Drafts open the selected reply to a conversation. The conversation stays visible when a reply is waiting to send or its first save completes.
+
+### Undo follows the latest reply draft write
+
+When a newer draft write replaces an Undo save, the earlier save leaves the newer draft’s result on screen.
+
+### Keep the confirmed reply selected until its Sent copy arrives
+
+A received message with the same message identifier no longer takes the place of the reply you sent.
+
+### Ask me again has a label in the Screener
+
+The web and desktop Screener name the action that returns a screened sender to Waiting.
+
+### The Screener keeps ordinary first-contact mail visible when provider authentication is unavailable
+
+The Screener now treats unavailable authentication and a display-name/domain mismatch as neutral, while Infomaniak authentication results are recognized and confirmed impersonation signals can still quarantine mail automatically. Der Screener behandelt nicht verfügbare Authentifizierung und eine Abweichung zwischen Anzeigename und Domain jetzt neutral, während Infomaniak-Authentifizierungsergebnisse erkannt werden und bestätigte Identitätsfälschungen weiterhin automatisch in Quarantäne verschoben werden können.
+
+Automatic Spam rules check each letter individually. An ordinary letter can stay in the Screener even when another letter from the same sender goes to Spam. Automatische Spamregeln prüfen jeden Brief einzeln. Ein gewöhnlicher Brief kann im Screener bleiben, auch wenn ein anderer Brief desselben Absenders im Spam landet.
+
+### Safer, deeper Screener learning
+
+Screener lessons now use sender, authentication, topic, and destination evidence together. Spam suggestions require sender-level evidence, and Spam letters can move directly to News or Receipts with a rule and Undo.
+
+### Search can continue from an empty result at its limit
+
+When a search reaches its result limit without showing a row, the web and phone apps explain that older matches may still exist and offer a control to look further.
+
+### Search finds mail from automated senders
+
+The From filter finds senders across your mailboxes, including services that send notifications. You can also enter a full address directly in From or To. Long names and addresses each fit on one line in the picker.
+
+### Mailbox passwords stay with their connection
+
+Newly saved mailbox passwords are authenticated for their account and mail server connection, so a copied database row cannot open the password in another mailbox. Existing saved passwords continue to work and are strengthened the next time they are saved. (desktop, web, phone, Cloud, your own server)
+
+Neu gespeicherte Mailbox-Passwörter sind an ihr Konto und ihre Mailserver-Verbindung gebunden, sodass eine kopierte Datenbankzeile das Passwort nicht in einem anderen Postfach öffnen kann. Bereits gespeicherte Passwörter funktionieren weiter und werden beim nächsten Speichern geschützt. (Desktop, Web, Telefon, Cloud, eigener Server)
+
+### New letters open in the Ohbox after Send
+
+Send a new letter and its conversation opens in the Ohbox. The letter shows its sending status in the reader, and its row stays selected when the sent copy arrives. Undo takes you back to your words. If sending fails, you can retry from the letter.
+
+### Keep the mailbox language when returning to a session
+
+The web app recognizes both spellings of the session cookies before choosing the first page’s language.
+
+### A signature cannot send an empty message
+
+New letters and replies still need message text or an attachment when a signature is present.
+
+### The reading marker follows the selected card immediately
+
+Selecting a card in News or Receipts updates the card and the marker in the same paint.
+
+### Undo keeps a sender in Spam
+
+Undoing “Not spam” during the Undo window leaves the message and its rule in Spam without changing the rule on the server.
+
+### Explain what widening the Screener window does
+
+Setup explains that widening the timeframe can bring older senders back to the Screener and that decisions move their mail.
+
+## [2.1.1] — 2026-12-04
+
+### Reopened drafts keep you informed
+
+When you open a saved letter or reply in another browser, ohmail names any picked files it needs you to attach again. Send becomes available once you attach the files or remove them from the draft. An open draft follows newer saved words after a reload when you have not changed it. Local edits stay in place with a notice when another browser saves a newer version.
+
+### Mailbox filing retries stay quiet until help is needed
+
+ohmail now keeps retrying a filing whose mail-server location changed, including after a folder UID reset, and records a confirmed copy before trying again. The Mailboxes settings pane keeps ordinary automatic retries out of the error block and keeps the retry and leave actions for filings that remain stuck.
+
+### First-run mailbox setup keeps the mailbox list visible
+
+The first-run mailbox route retains its list view when connecting a mailbox.
+
+### Migration retries leave concurrent reads available
+
+Database setup now verifies the lock wait on the table changed by the pending migration.
+
+### The Cloud keeps the Screener from blocking other requests
+
+Large Screener reads stay within a short request budget and continue in pages. When the database pool is busy, the request is answered promptly and the reliability alert records the refusal.
+
+### A calmer finish to writing and reading
+
+In News and Receipts the marker now stands level with the sender and moves with the message as you scroll. It slides to the next message as the one you are reading passes a third of the way up the column, and it fades from one message to the next. The shadow of the marked message is no longer cut off at the column's edges.
+
+A conversation now runs on under the reply you are writing, without a gap above the editor. One press on Edit beside the signature opens it for writing, and Edit as text is gone. Use full conversation is the second choice in the menu that opens from Draft reply, so the editor's foot is no longer crowded by it. On the phone the subject stands beside the way back at the top, in at most two lines within the bar, which leaves more room for the message. Where Discard is the only other choice beside Send it stands next to Send instead of behind "…".
+
+Web, desktop, and the phone app for iOS and Android.
+
+## [2.1.0] — 2026-12-03
+
+### One mailbox action opens every provider
+
+Settings now has one mailbox action. Add a mailbox opens the same provider choice used during setup, with Google and Microsoft sign-in first and their app-password options alongside the existing iCloud and IMAP paths.
+
+### Answer one occurrence of a recurring invitation
+
+Recurring invitations now offer This event as well as All events when the provider can answer one occurrence, including a moved occurrence. The selected answer is sent to that occurrence and remains there after calendar sync.
+
+### Ask me again for a sender
+
+Ask me again clears a sender's let-in, News, Receipts, Screened out, or Spam decision and returns only that sender's letters inside the current Screener window to Waiting. Older letters already outside that window stay filed. The choice is available from sender actions on desktop, web, and phone, plus the selection-bar batch menu, with one Undo restoring the prior filing.
+
+### Gmail connects with an App Password first; Sign in with Google is on paid plans
+
+On ohmail Cloud, Sign in with Google for Gmail and Google Workspace is part of the paid plans, and the App Password stays the recommended way for everyone. A trial account sees Sign in with Google, greyed out, with the way to upgrade. Mailboxes already connected with Google keep working. When Google refuses an App Password on a work or school account, ohmail now says that its administrator may allow only Sign in with Google, or has turned App Passwords off, instead of a generic refusal.
+
+A server you run yourself can offer Sign in with Google for Gmail with its own Google Cloud project: set `OHCAL_GOOGLE_CLIENT_ID`, `OHCAL_GOOGLE_CLIENT_SECRET` and `OHMAIL_GOOGLE_MAIL=1` ([self-host guide](docs/self-host/README.md#use-your-own-google-cloud-project)). It is not limited by plan there.
+
+### Language choice stays out of setup content
+
+The English and German choice now stands quietly at the end of the top line on signup, sign-in and a new account's first setup, with the current language underlined. It never covers a heading or the steps, takes no room from the page, and stays out of later setup runs and the sent-mail review.
+
+### Mailbox filing recovers after a server renumbers a folder
+
+Pending filing moves now recover when a mail server changes folder identifiers or completes the move before ohmail records it. The Mailboxes settings pane also has a clearer loading state and mailbox status actions.
+
+### The second look is called mono, with its own colour palettes
+
+The tiling, keyboard-first look is now called mono. A device or account that chose it before keeps it, with no change on screen. While mono is on, Settings › General shows a row of palettes under the looks: Standard and more than twenty others, such as Everforest, Gruvbox, Nord and Rosé Pine. A choice applies at once and is kept on this device. On the desktop app running on Omarchy, mono follows your system theme, and only there does the setting say so.
+
+### Existing provider Junk mail keeps its Spam placement
+
+Mail already known to ohmail that appears in a provider's Junk or Spam folder uses ohmail's Spam placement without resurrecting deleted mail or assigning the provider's raw folder name
+
+### Set the name people see on outgoing mail
+
+Settings now lets you set a sender name for each connected mailbox on the web and desktop apps. The phone app in standalone mode offers the same per-mailbox control. Messages sent without a name keep using the mailbox address alone.
+
+### Writing and sending in the conversation, with Undo send
+
+A reply is now written at the foot of the conversation, which scrolls above it. The editor starts at six lines, grows with what you write up to about 40% of the column and then scrolls inside, and Expand gives it the column for a long message. It has no frame. Change recipients opens From, To, Cc, Bcc and Subject; the signature is one quiet line with Edit; the quoted history is shown by its name. In a short window and on the phone the reply carries its own Send, and a press in the conversation puts it aside as one line with its text kept. A new message uses the same editor, with Cc Bcc opened only when you use them and the subject as a line of its own.
+
+When you press Send, your text becomes the message at the end of the conversation. It says Sending with Undo for five seconds, then Sent with the time. Undo, or `z`, takes the message back with nothing sent and your text is in the editor again. A message that was not sent, waits offline, or could not be confirmed says so on the message itself, with Try again and Edit. Nothing about a send appears in the sidebar any more.
+
+A message is sent once. If you reload or close ohmail during the five seconds, the message is kept. When ohmail starts again within ten minutes it is sent then. After longer than that it is not sent by itself: ohmail says that a message was not sent and offers Send, Edit and Discard for it. Leaving the page sends it right away where the browser allows it, and signing out sends a message that still waits, in that tab or in another one, before it signs you out. A message held like this says on itself that it waits for your choice. An update does not restart ohmail while a message still waits to go. Undo also has the server refuse that message, so a copy of it waiting in another window is not sent either.
+
+In News and Receipts the action bar acts on the message at the reading line. That message carries a marker on its edge and the list selection follows it. A press on a message makes it the action bar's until you scroll again.
+
+The price of a draft is shown beside Draft reply only while the pointer or the keys are on it and while it is drafting, and German says Credits. A message whose full text is still loading shows what is already there in a quieter tone with one line under it. The edge under a conversation's heading is drawn only once the conversation has scrolled under it.
+
+Web, desktop and phone.
+
+## [2.0.24] — 2026-12-02
+
+### First-run setup recovers from a slow start
+
+The first-run setup explains when starting mailbox organization is taking longer, lets you open ohmail while it finishes, and releases a failed start for retry instead of leaving the button busy indefinitely.
+
+## [2.0.23] — 2026-12-02
+
+### The Screener reviews claimed-company mail in the mail list style
+
+The Screener now shows a quiet, self-clearing line when it files a message that claims to be a company into Spam. Its review sheet uses the same message rows and actions as the mail lists, in English and German across desktop and phone layouts.
+
+### Cloud shows a worker stopping during a release
+
+Cloud reports that mailbox updates are stopping as soon as a worker receives a deployment shutdown signal, while the current sync cycle finishes.
+
+## [2.0.22] — 2026-12-02
+
+### Calendar invitations keep answers on unchanged occurrences
+
+Microsoft calendar invitations keep an answer when Graph reports an unchanged occurrence with equivalent time zones, including all-day events. Answers already sent continue through confirmation when the provider moves an occurrence before confirmation completes.
+
+### Calendar account colours stay clear and editable
+
+Calendar accounts keep a separated colour swatch cluster in Settings, and each calendar can use the same colour picker as ohcal on web, desktop and phone.
+
+### Every event on a shared calendar you can write is yours to edit
+
+On a shared CalDAV or iCloud calendar that gives you write access, some events opened with no Edit and no Delete: the ones that carry an organizer and an invitee, as iCloud writes them when a member of the shared calendar adds an event through an invitation or invites one of your own addresses. ohmail took them for invitations although nothing asked for an answer, an event whose organizer iCloud names without a mail address was view only, and an event another member organized offered Edit and then did not save.
+
+The calendar's write access now decides, on web, desktop and phone. Every single event on such a calendar can be edited, moved in time and deleted, whoever organized it, and none of them asks for an answer: not in the event card, not in a notice, not in the list of what is coming up and not in the phone's summary. The change is sent to the calendar's server with the event's people as they were; the server tells them, and where it refuses, the event is restored and says so. A repeating event with an organizer on a shared calendar can be deleted and is not edited yet.
+
+An invitation from someone else on your own calendar still takes your answer and nothing else, a calendar shared to you for reading stays view only, and Google and Microsoft calendars are unchanged.
+
+### Repeating events on a shared calendar can be edited like single ones
+
+A repeating event with an organizer or guests on a shared CalDAV or iCloud calendar you can write had Delete and no Edit. It now opens for editing with the usual choice: this event, this and following, or all events. Its title, time, place and notes can be changed; its people stay as they are, and the calendar's server tells them. A repeating invitation from someone else on your own calendar still takes your answer and nothing else.
+
+An organizer that iCloud names by an account path instead of a mail address is now read by the mail address the line carries beside it. Your own meetings written that way are yours to edit, on a shared calendar and on your own, and a shared calendar's repeating events written that way can be edited and deleted.
+
+### Calendar invitation answers stay with the event you answered
+
+Yes, Maybe and No now stay on the selected occurrence or whole series after the provider accepts them and after calendar sync or a reload. If a provider refuses because that copy changed elsewhere, the calendar keeps the provider's answer and explains that the reply was not saved.
+
+### Invitations show your latest answer
+
+Calendar invitations now show the latest answer after a reply.
+
+### Mailbox erasure starts before background maintenance
+
+When a mailbox is removed and erased, ohmail starts clearing its stored messages at the next worker tail round, ahead of background maintenance and mail sync work
+
+### Designed letters sit on their card as a rounded panel
+
+A letter that brings its own background, such as a newsletter or the address confirmation, now stands inside its card with rounded corners and a small gap from the edge. The card keeps its rounded edge and shadow around it instead of being cut into strips. On the web.
+
+### Empty folders delete promptly
+
+Deleting an empty folder now disappears from the list within a moment instead of waiting for the next background refresh. A folder that still holds messages moves them to the Trash on the mail server first, as before.
+
+### Folders with a slash in their name are read
+
+Some mail servers nest folders with a dot, so a folder can be named with a slash, as in "Cases/2024". ohmail asked such a server for a nested folder of that name, which it does not have: the folder's mail never arrived in ohmail, and the mailbox's first sync never finished ("First sync … so far" stayed in Settings → Mailboxes). The folder is now opened by the name the server lists, its mail is read like any other folder's, and the first sync finishes.
+
+### Folders in the sidebar
+
+- With up to ten folders at the first level, the sidebar lists every folder as its tree, with no "All folders" line under them repeating the same folders. With more, it shows the first few and one line, "Show all N folders", which opens every folder in place and reads "Show fewer folders" under the last one.
+- A folder's menu (Open, Pin, New subfolder, Rename, Delete) was cut at the sidebar's right edge and faded at its foot, and its right part could not be pressed. Every menu opened from the sidebar now stands over the whole window.
+- Moving or dragging a message into a folder you had just made said "This message can't move" until your mail server had made the folder. The move now waits for the folder and then says "Moved to …" with Undo. A folder that is being renamed or deleted, or is no longer there, says so instead.
+- Two folders of the same name on the shelf show the folder above one of them, as "test" and "test, Travel".
+
+### Connect Gmail with "Sign in with Google"
+
+On ohmail Cloud, adding a Gmail or Google Workspace mailbox now offers two equal ways in: Sign in with
+Google, with no App Password to create, or an App Password as before. Google may show a warning that ohmail
+is not verified yet; choose Advanced, then Go to ohmail. On a work or school account the administrator may
+first have to allow ohmail. If Google later ends the sign-in, the mailbox says so and offers Sign in again,
+and removing the mailbox ends ohmail's access at Google too.
+
+### Sign in with Google comes back and connects the mailbox, also in Firefox
+
+Coming back from Google's sign-in, Firefox ended on "ohmail could not be reached" and no mailbox was
+connected. The same happened to any visit that reached ohmail from a link on another site while signed in.
+ohmail now returns to the app by itself in every browser, and the mailbox is connected. The sign-in's
+one-time values leave the address bar, so reloading the page asks for nothing again; a sign-in that was
+already used says so calmly.
+
+### Calendar preview keeps loading invitation details
+
+Opening an invitation in Calendar before its details have arrived now keeps loading them, so the preview shows the right time and Yes can save the event.
+
+### Accepted repeating invitations reach the calendar
+
+Saying Yes or Maybe to a repeating invitation now saves the whole series to your calendar when its repeat is one ohmail can write, as it does for a single event.
+
+### Transactional mail follows the ohmail 2.0 design
+
+Account, security, billing and storage mails now share the ohmail 2.0 wordmark, type scale, paper sheet, ink action capsule and dark-mode colours. English and German mails keep their plain-text parts and work in clients that hide the action button.
+
+### Mailbox status explains whether ohmail or a mail server needs attention
+
+Web, desktop and phone settings keep mailbox rows neutral during a short or planned Cloud pause and show one calm account message when the service is updating or catching up. A mailbox's own password, connection or capacity problem stays on that mailbox with the action that fixes it. The opened mailbox groups its status, details and actions, with removal kept apart.
+
+### Mailboxes in one account can sync provider data together
+
+Mailboxes belonging to the same account can wait on their providers at the same time while their database updates remain ordered. A slow mailbox no longer holds the account's other mailboxes in line.
+
+### Manual mail checks stay in view and report connection failures
+
+A quick second tap on Pull new mail leaves the current list open.
+
+When a mailbox could not be checked, the result offers to open that mailbox in Settings.
+
+### A menu's choice keeps its whole word beside a long note
+
+In the Screener's place menu, a suggested place with a note such as "suggested 80% · + unsubscribe if offered" squeezed the place's own name to one letter a line: "Spam" stood as S, p, a, m. The note now takes only the room the name leaves and wraps onto a second line of its own, the name stays whole on one line, and the keys stay in one column. This holds in every menu, on desktop and phone, in English and German.
+
+### The bookkeeping folder gets a new organizer note every few minutes, not at every sync
+
+While ohmail organizes a mailbox it keeps one short note in the `ohmail/_meta` folder that says which
+install organizes it. The note was replaced at every sync, a minute apart or less, and every replacement
+is a new message to any other mail app that lists that folder, Apple Mail among them, so a search there
+could fill with these notes. The note is now replaced once it is two and a half minutes old. The folder
+still holds one note and one settings message and stays unsubscribed, and a handover to another install
+is seen as fast as before. On Cloud, your own server, desktop and phone.
+
+### A meeting moved in Outlook leaves its old place
+
+When the organizer of a repeating Microsoft 365 or Outlook meeting moved one day of it, the day could stay at its old time in ohmail, still waiting for an answer, while the moved day never showed. Moving the whole series or cancelling one day could also make the series vanish until the calendar was read again in full. The moved day now shows at its new time only, a moved series at its new time, and a cancelled day leaves the series.
+
+### A conversation you answered last opens the other person's Screener choices
+
+In the Ohbox, a conversation whose newest letter is your own reply reads "Me → name". Its name and address now open that person's Screener card, as a sender's row does, so their Screener choice can be changed from the list on every app that shows the Ohbox.
+
+### Provider Junk mail appears in Spam
+
+Mail already held in a provider's Junk or Spam folder appears in ohmail's Spam place automatically. “Not junk” moves it back to the Inbox.
+
+### A first sync, a busy office and a returning sign-in no longer meet request limits
+
+The server's request budgets now fit real use: a first sync over many mailboxes, several people behind one
+office address, and the return from Google or Microsoft after connecting a mailbox. Renewing a sign-in and
+coming back from a provider's sign-in each have their own budget, so a busy sync never holds them up. One
+person's runaway app is still limited without limiting the others at the same address. When a read does
+meet the limit, the apps wait the moment the server names and ask again, instead of
+showing an error. On ohmail Cloud and your own server.
+
+### Move menus call the place Screened out
+
+The screened-out place now has the same name in Move menus, row actions, search, desktop, web and phone views.
+
+### Spam stays in the Screener bar
+
+Where the Screener bar is short of room, the "unsubscribe if offered" note now gives way before Spam moves behind the More menu. The sender card still says it.
+
+### Sending a reply has a clear in-place state
+
+Reply sending now stays with the letter's header. The web, desktop, and phone views show a quiet sending, sent, offline, or failed state, with a retry action when sending fails and the same meaning in English and German.
+
+### Sent drafts stay hidden after an offline reload
+
+Once sending is confirmed, Drafts no longer shows the same letter again if the browser reloads before sync finishes.
+
+### The review of the people you wrote to keeps its buttons in sight
+
+In a desktop window the review listed everyone you wrote to in one long column, with the button that lets them in and "Not now" under the last row: with a few hundred people the buttons stood far below the window. The list now scrolls in its own box beside the sentence, and both buttons stay where the review opens. On a phone nothing changes: the buttons were already kept at the foot.
+
+### Setup takes all your mailboxes, and the people you wrote to from each
+
+On the web, "My mailboxes." in setup now offers Add a mailbox, so every mailbox can be connected before organizing starts; the same button in the app's own setup had no label and now has one, and after the first mailbox is connected setup rests on the list. After each "Agree and start organizing" setup goes on to the next connected mailbox nobody decided about, so none is left connected and unorganized. A mailbox added from Settings after setup is asked about again too.
+
+The review of the people you wrote to now covers every connected mailbox without holding setup up. It reads the list again when a mailbox's sent mail has arrived, and it comes back by itself when a mailbox is added later or a Sent folder finishes importing after you answered, showing only the people that mail revealed; whoever you already decided about, or left unticked, is not asked twice. Letting them in moves their mail out of the Screener. On the web, the desktop app and the phone.
+
+### One agreement for first setup
+
+First setup now names the connected mailboxes on one screen and applies one Agree press to each of them. Mailbox consent remains recorded separately. A mailbox another install organizes keeps its own question, and a mailbox added later still has its own agreement.
+
+### Choose a language during signup and setup
+
+Signup and first-run setup now offer a quiet English · Deutsch switch on web, desktop and phone. The choice updates the screen immediately, keeps typed fields, and follows the account after signup.
+
+### "Send a new link" works while signing up
+
+On ohmail Cloud, after signing up, the page that asks you to open the confirmation link offers "Send a new link". Pressing it sent nothing and showed "That took a little too long" instead, with only a sign-in to go on from. The new link is now sent, and the page stays where it was.
+
+### Mail in Spam no longer brings old letters back into the Screener
+
+When ohmail began to show a provider's Junk folder in Spam, a recent junk letter made its sender count as writing again, and that sender's old letters, held since before the screening window, came back into Waiting. A letter in Spam no longer makes its sender waiting, on the server, in the web and desktop apps and on the phone.
+
+### The people you wrote to: a quiet notice, never a full-screen stop
+
+When sent mail arrives after you answered the review of the people you wrote to (a mailbox added later, a Sent folder that finished importing), the app no longer takes over the whole screen. A notice in the sidebar, or above the list on a phone, says how many people you wrote to and offers Review and Not now; the app stays usable underneath. Review opens the list with "Let N into Ohbox" and Not now at the top, always in view, and a field under them that narrows the list by name, address or domain, with All or None for what it shows. Each person is a row with their picture, address and how often you wrote to them. The words say what letting them in means: their mail goes straight to your Ohbox instead of the Screener. Not now keeps them in the Screener and the notice does not come back until more sent mail arrives; Settings → Screener still opens the review. Escape is Not now. The phone app shows the same answers at the top of its list.
+
+## [2.0.15] — 2026-12-01
+
+### Search within a person's mail
+
+Type in “In this mail” to filter the letters in the selected direction. Clear the field to see all the letters in that direction again.
+
+### Drafting with AI keeps one draft per letter
+
+Draft from your text and Draft reply now write their proposal into the letter you are writing, on the web, the desktop and the phone. Drafting again replaces the proposal in that same letter, and Your text still brings back what you typed. Each proposal no longer leaves its own copy in Drafts, so discarding the letter leaves nothing behind. Copies already left in Drafts by earlier versions stay until you discard them.
+
+### Draft replies and get AI suggestions for any mail
+
+Drafting and Screener suggestions now work for mail about sign-in codes and password resets. Automatic suggestions use the same message eligibility when enabled.
+
+### Keep sign-in credentials out of AI requests
+
+AI can still help with sign-in and password-reset mail. Detected codes, sign-in links and reset credentials are removed from the copy sent to the AI provider. The original mail stays intact.
+
+### AI requests mask punctuated passphrases
+
+The copy sent to your AI provider masks the full value of labeled passphrases, including punctuation and spaces. Ordinary password guidance stays readable in the conversation used to draft a reply.
+
+### New app icons for ohmail and ohcal
+
+The ohmail icon brings the 2.0 lettering and bright full stop to the launcher, Dock and browser. The ohcal phone icon uses stacked lettering to distinguish it from ohmail at small sizes.
+
+### Saved appearance and list resizing on the web
+
+The web app opens in your saved look and color scheme. You can resize the list again by dragging its divider at the new edge, including after reloading. The same divider fix also applies on desktop.
+
+### Attachment list retries keep their place
+
+The reader explains connection, timeout, and session failures when it cannot list a message's files. A retry keeps the control and its focus while the request runs. Permanent refusals carry the explanation alone.
+
+### Embedded pictures and sender reviews explain what happens next
+
+When a mail server fails to deliver an embedded picture, the reader keeps the reason visible while ohmail waits to try again.
+
+The sent-mail review opened from Settings explains which mail moves before you apply its rules.
+
+The sender card includes the message count in its placement description for screen readers.
+
+Bulk Delete and Screening confirmations start keyboard focus on Cancel in the Ohbox.
+
+### Automatic Screener suggestions and live draft progress on Cloud
+
+The Screener prepares suggestions for waiting senders as mail arrives, within your account's AI settings and credits. You can still request suggestions from the Screener.
+
+On Cloud web, the composer shows your AI draft as it is written. The draft uses ordinary line breaks, and you can switch back to your original text after it arrives.
+
+### Reader shows when the Away responder answered
+
+The original message names the automatic reply and its time. Screen readers can hear the full date and time on narrow screens too.
+
+### Away names the piles it answers
+
+Show which piles get Away replies and keep the notice in sync with Settings without a duplicate startup read.
+
+### Away’s reply-pile help follows the current theme
+
+The help beside the reply-pile setting uses the active theme’s colours and keyboard focus ring.
+
+### Ohbox shows when the Away responder is on
+
+The notice says which mail gets a reply and how often. It links to Away settings and updates when a save is confirmed.
+It hides if the latest read fails and returns after a confirmed reading.
+
+### Away settings use the app's time zone and language
+
+The calendar, saved end time, and end-date labels all use the same time zone. Saved links from earlier versions open the Away responder directly.
+
+### Away Settings reads independently of the notice
+
+Opening Away Settings can show the responder even while the background notice is still waiting for its first reply. A late reply cannot replace a more recent save.
+
+### Billing remembers the add-on you chose
+
+On the web, Add storage and Add an extra mailbox carry your choice to the billing page, including after you confirm with a second factor.
+
+Subscription compares confirmed monthly and yearly plan prices and shows each plan’s monthly AI credit allowance.
+During a trial, you can subscribe at the trial’s billing interval. After the trial, you can choose either quoted interval.
+
+### Mail shows its opening screen sooner after billing
+
+When you return from hosted billing on a slow connection, the web app can show the opening screen while the mailbox styles download.
+
+### Keep notification changes in order across browser tabs
+
+When you change notification settings in two browser tabs, the browser completes the changes in order so an earlier turn-off cannot remove a later registration.
+
+### Notification removal still works when the browser's own check fails
+
+Turning off notifications or signing out on the web still removes this browser's saved notification setting from the server, even when the browser cannot find the helper that shows its notifications.
+
+### Web tabs close private views when the browser session changes
+
+Signing out or switching sessions closes the previous mailbox in other tabs and ends any Microsoft mailbox sign-in in progress there. The browser checks that server replies belong to the account that asked for them before updating its local copy.
+
+### The browser handles sign-out and expiry correctly
+
+A browser tab whose session was revoked returns to sign-in once its local mail copy is cleared. A tab with an expired session keeps its mail covered and asks you to sign in again.
+
+### Sign in on a phone through the browser
+
+ohmail and ohcal can sign in to ohmail Cloud or a self-hosted server from their welcome screens on iOS and Android. QR scanning and pasted pairing links are still available through Scan QR.
+
+### CalDAV calendars keep syncing when the provider moves them to another of its servers
+
+iCloud can move an account's calendars from one of its numbered servers to another. ohmail now reads and edits a calendar at the server the provider names today, lists each calendar once, and merges the second copies an earlier listing kept, leaving the calendar that holds your events and your choice for new events. A connection waiting on such a move now says that the server moved its calendars instead of saying that the server could not be found.
+
+### Large CalDAV calendars resume syncing across pages
+
+The first sync of a large calendar can continue when the provider directs ohmail to another host it uses. Edits to shared calendars can also follow the provider's calendar home to the correct host. If the host is still refused while syncing another page, ohmail retries sooner. The server upgrade also makes connections waiting on the old CalDAV host delay due on the next poll.
+
+### Day shows the Agenda when there is room
+
+The calendar opens the Agenda beside Day in a wide window. Closing it remembers your choice on this device. In a smaller window, opening the Agenda leaves more space for the calendar.
+
+### Calendar alerts on the web and desktop
+
+Calendar alerts start switched off. Where a calendar is connected to notifications, the web can show an alert while an ohmail tab is open in the background. The desktop app can ring while its window is minimized or hidden.
+
+An alert says when the event starts. Private events appear as Busy. Other events appear as Event unless you choose to show titles. Signing out or switching accounts withdraws the old account’s alerts. A moved or cancelled event, a declined invitation, or a removed alarm no longer rings at its old time.
+
+### Easier calendar search and mailbox setup
+
+Type a date in Calendar Search to see that day’s events and open the day. Other IMAP has a dedicated sign-in step with server settings behind Host and ports. A full-mailbox warning can open Mailboxes, and Desktop Settings shows the connection and mail engine state.
+
+### Steadier calendar refresh and clearer keyboard hints
+
+Microsoft calendar refresh continues when the server rotates its encryption key. Keyboard hints stay aligned when you enlarge text on the web. Phone controls tell screen readers when they become available again.
+
+### Calendar events are easier to tell apart
+
+All-day events have a tinted chip with a fine border. Calendars without a server colour get a colour from the calendar palette, carried through to their event cards and search results. Day and Week open at 06:00 with a default hours range ending at 22:00, and keep any saved range.
+
+In Year and the mini month, dates sit in the centre of multi-day event bands.
+
+### Calendar availability
+
+Calendars shared for availability send occupied times and recurring dates without event titles, locations, people or reminders, including when an older event still has those details stored.
+
+### Calendar recognizes a cancellation after a lost reply
+
+When a CalDAV server changes an event but its reply is lost, Calendar can confirm the cancellation from the updated event. It checks the provider without sending the cancellation again.
+
+### Calendar cards and pickers are clearer
+
+The connection between a calendar event and its open card blends into the card. The calendar picker names each calendar's provider, and the guest picker offers people you already know. When you can edit a repeating event, the scope question names the event and its repeat. For unavailable recurring edits the card explains why.
+
+Week and Day events can be moved while another event is selected. Pressing an empty part of the calendar clears the selection, and the calendar uses the new design's shorter labels and confirmations.
+
+### Calendar keeps account retries and search navigation clear
+
+Check now stays available after a check is requested. The account shows the time of the last successful check and explains when the provider could not be reached.
+
+Browser Back from Calendar Search returns to the previous view in one step. Back from an opened result restores the search and its query.
+
+### Calendar date picking and event drag previews
+
+The event editor’s date picker opens beside its date field. As you move or resize an event, the calendar previews where it will land and shows the new date and time. Escape cancels the drag.
+
+### Calendar opens the date you choose
+
+On a phone, tapping a day in Year keeps that date selected when Month opens.
+
+Show in calendar opens a saved invitation on the appointment's current day after you move it.
+
+### Calendar and Away date pickers follow the current theme
+
+The date picker in Calendar and Away settings uses the same colours as the rest of the app.
+
+### CalDAV calendars recover sooner after a failed check
+
+When a CalDAV account already has calendars, ohmail retries a temporary discovery failure within minutes. An incomplete calendar list keeps the saved calendars in place.
+
+### Calendar drags cross days
+
+Drag across days to create or resize a timed event in Week, or drag across dates in Month to create an all-day event. A band’s edges change its first or last date.
+
+### Edit an event in Calendar
+
+Edit a personal event from its card. Closing the card sends the changed fields and keeps refused edits available.
+
+### Edit your ohmail Cloud calendar on desktop
+
+Open ohcal beside Mail to create, edit, move and delete events, answer invitations and propose new times.
+
+The place field keeps what you type and stays quiet when external suggestions are switched off.
+
+### Move and delete events in the calendar
+
+Drag an event or use Shift and the arrow keys to move it in time. From an open event, you can delete it or move it to a writable calendar on the same Google connection.
+
+Calendar moves explain when event details have to stay with their original calendar. If a move is still under way, the card shows its progress. If a move leaves an extra copy, the card tells you. Keeping the original time after a guest proposes a change asks before replying.
+
+### See the calendar an event belongs to
+
+Open events show their calendar, with a lock for view-only calendars. The bridge between a timed event and its open card matches the event's fill, and the event's resize edges stay clear of extra marks.
+
+Tab to either resize edge and use the Up and Down arrow keys to change the event's time.
+
+### Create and resize calendar events
+
+Calendar event creation opens from an empty Day or Week slot and uses a writable calendar when preferences are unavailable. The event editor follows the calendar design, and timed events resize from either edge with dragging or the keyboard.
+
+New event uses today in your time zone when no day is selected, even across midnight.
+
+Calendar editors now explain repeated or skipped clock times and let you edit guests and alerts. Inviting people asks for confirmation before sending.
+
+### Save, cancel and resize calendar events
+
+Calendar event edits now have Save and Cancel. Undo brings back discarded edits and new-event drafts. Resize either end of an all-day event, and set the end date of a timed event from its next-day cue.
+
+### Calendars show up on desktop after signing in
+
+The desktop app restores calendars and events from its local copy of your Cloud account. On web and desktop, the calendar and its sidebar show a loading state until the initial calendar data is ready.
+
+### Large calendars finish their first sync
+
+Calendar events continue loading after the first page when you sync from ohmail Cloud or your own server.
+
+### Changed
+
+- ohcal uses quieter dotted grid lines, softly shaded weekends and vertical event colour marks. The current-time line stays visible over events, and the Year and rail calendars keep their dates and multi-day bands.
+
+### Confirm an update to Calendar guests
+
+When you edit an event you organize, Calendar names the guests before you send the update. Cancelling keeps your draft open.
+
+### Answer an invitation from its event card
+
+Choose Yes, Maybe or No on an invitation opened in Calendar, including from Mail. You can change your answer on the same card.
+
+### Calendar invitations follow the selected calendar
+
+iCloud events can include guests when iCloud advertises that it sends invitations. Calendars without that feature explain the limitation and can still save personal events. A refused CalDAV event stays on the calendar marked as unsaved, with the reason and a way to reopen the draft.
+
+### Calendar keeps its visible dates
+
+- Month stays on the dates you were looking at when you click the grid or start an event.
+- Day and Week keep the same hours in view when the grid fits to a different height.
+
+### Answer calendar invitations from the reader
+
+See the time, place and any overlap on the invitation card, then answer from the same letter. Open the event in Calendar, pick where an unfiled invitation goes, and see the former time when an organizer sends an update.
+
+### Calendar sync picks up where it left off
+
+The desktop resumes interrupted calendar downloads, keeps initial copies within their limits, and handles large calendar removals. A requested disconnect finishes even if the client closes. Outlook uses one notification subscription for calendars owned by the signed-in mailbox. Calendars with verified notifications can poll less often.
+
+### Calendar moves and compact mail
+
+Move events between supported calendars in the same account from Event actions or the editor’s Calendar field. The app uses the provider’s move and explains when a destination is unavailable.
+
+On a phone, use Back to return from a deleted letter to Trash. Receipts keep the sender above the address and give the timestamp and details separate lines. On Linux, the native menu bar uses the system’s colors.
+
+### Calendar navigation and settings
+
+Calendar has a full sidebar, reachable settings, and shortcuts for changing dates and views. On phones it opens in Agenda. Scroll through adjacent months and change the hours in view from Day or Week.
+
+### Create an event in Calendar
+
+Choose New event, set a title, date and time, and add it to a writable calendar. A refused change keeps your draft in the form.
+
+Closing the new event window returns to the Calendar view that opened it. Back then returns to the previous page.
+
+### Open calendar events from browser notifications
+
+Tap a calendar notification to open its event in the browser tab that showed it, when that tab is still signed in to the same account.
+
+### Choose which calendar notifications appear on this device
+
+The Notifications pane on web and desktop shows the calendar notification kinds the device can deliver. You can turn reminders on or off and choose whether notifications show event titles. Mail and Calendar notification choices are saved per account on each device. Browser notifications from a closed window only open the Ohbox while their sign-in is current.
+
+### Open your calendar in ohcal on the phone
+
+The ohcal app opens in Agenda or your preferred calendar view. Pair with ohmail Cloud or your own server, then connect an iCloud or CalDAV calendar through the setup. Use the Calendar settings to manage accounts and views. If ohmail is installed, the Mail button opens it.
+
+### ohcal keeps only calendar data on the phone
+
+The calendar app syncs calendars, events and the account settings needed for calendar sync. It shows when the selected server does not support syncing with ohcal.
+
+Pair ohcal again if it was connected before calendar-only sign-in. The app asks you to sync pending edits before forgetting a server and lets you review time proposals saved before the upgrade.
+
+### ohcal on phones
+
+The calendar app has its own store build, with local event reminders and links to Privacy policy, Imprint, Support, and shared-account deletion in Settings.
+
+### Private calendar widgets and reminders on the phone
+
+ohcal has four home-screen widgets that display the date. A widget shortcut opens its selected
+occurrence in the signed-in calendar after the app checks that the occurrence is still available.
+Calendar reminders say “Calendar” without event details. Sign-out and calendar access changes clear
+old reminders and invalidate older widget shortcuts. (phone)
+
+### The web sidebar offers Calendar before setup
+
+On a server that offers Calendar, the Mail and Calendar switch in the sidebar opens the Calendar side. If you have no calendar account, its week offers a button to connect one.
+
+### Calendar setup starts with provider buttons
+
+Choose a calendar provider directly from the buttons on web, desktop, and phone.
+
+### Calendar retries pick up after provider interruptions
+
+Queued events can be created or moved after the provider restores write access. A temporary failure to check the move destination leaves the move queued. Calendars on an old day-long retry hold can check for updates sooner.
+
+### Calendar changes resume on reconnect and Quarantine moves ask again after upgrade
+
+Calendar changes queued on the web resume when the connection returns. Undoing an event deletion also cancels it in other tabs. A Quarantine move that was still queued at upgrade needs a fresh confirmation of the current preview.
+
+### Connecting a calendar shows what is happening
+
+After signing in to a calendar account, the setup shows the account as connected, its calendars as they are found, and the events as they are read. Calendars can be chosen as soon as they appear while the events keep loading. If finding the calendars takes longer than a few seconds, you can keep going and ohmail tells you when they are ready. A refused sign-in says why and offers Try again. A calendar that could not be read says why on its line and no longer keeps the step reading, and an account without calendars says so. An empty calendar now counts as read after its first reading.
+
+### Calendar reminders open the right occurrence
+
+On web and desktop, a reminder for a repeating event opens the occurrence it refers to.
+
+### CalDAV replies reach the right invitation and mailbox lists refresh faster
+
+CalDAV calendars use the signed-in account's scheduling address when you answer an invitation, so the reply updates the correct attendee even when two of your mailboxes were invited.
+
+The hosted mailbox list sends its independent database reads together, reducing the waits during a refresh.
+
+### Calendar keeps sending updates after a series disappears
+
+An Outlook reply awaiting confirmation for a removed series lets changes to other events go through while the reply waits for its next check.
+
+### Scroll all of Calendar Settings on narrow screens
+
+After going back from a Settings section, you can swipe through the menu and reach the last row above the bottom dock.
+
+### Google and Microsoft calendar sign-in finishes on the web
+
+After approving access, you return to calendar setup to choose which calendars to show. If the connection fails, setup tells you why and lets you try again.
+
+### Calendar sign-in errors match the connection
+
+When a calendar sign-in is refused, setup now shows guidance for the chosen calendar service.
+
+### Calendars stay connected through brief outages
+
+A timeout, an outage, a rate limit or a server that briefly lists no calendars no longer shows as an error. Your calendars and events stay as they were while ohmail tries again by itself. Only a connection that keeps failing says it is behind since a time, and Check now stays quiet when a check is already on its way. A refused sign-in still asks you to sign in again.
+
+### Easier returns to Mail
+
+On a phone, switch back to Mail from the calendar’s empty screen or its More drawer. The web app shows that it is opening your mailbox while the page loads after billing.
+
+### Calendar replies and sync recover after interrupted checks
+
+Outlook invitations keep your chosen Yes, Maybe, or No while sync checks whether Outlook received it. If two checks still show a different answer, the event explains that your reply may not have reached the organizer and lets you send it again. Calendar sync never sends that reply again on its own.
+
+A removed Outlook occurrence no longer holds up other calendar changes. You can resend your reply to a verified replacement occurrence. Outlook keeps syncing other events while it rechecks conflicting replies and sends a newer whole-series choice on the next sync.
+
+Long calendar syncs resume between turns and after a restart. CalDAV stops an unfinished reading at 400 pages and keeps appointments already on the calendar. Incomplete Google or CalDAV responses also preserve stored appointments, and a CalDAV edit queued behind another edit still checks for conflicts. Connected Google and Outlook calendars identify their own attendee when you answer an invitation. Changing a CalDAV password keeps the connection tied to the original sign-in.
+
+Google invitation replies update only your response. A date restored to a recurring Google meeting reappears while separately cancelled dates stay excluded.
+
+### Propose a new time in Calendar
+
+Move or resize an event you’re invited to, or propose a new time from its card. The organizer can accept the proposal or keep the scheduled time.
+
+### Today keeps more of your calendar in view
+
+On Android, Today shows overlapping events that are already in progress when they fit, including calls you can join. On iPhone, finished events stay marked on the day line. Both apps distinguish a free day from a day whose events have finished.
+
+### Calendar view and From mail refinements
+
+Calendar opens the phone Day view at the chosen hour, keeps the current-time line clear of events, and shows calendar visibility controls on an unfolded phone. From mail keeps its list visible behind the phone sheet and aligns actions beside desktop results.
+
+### Writable CalDAV calendars stay usable while a connection retries
+
+Calendar shows a CalDAV connection problem separately from viewing permissions and identifies subscriptions as view only. Owned and shared CalDAV calendars use the server's write permissions, and guestless repeating events can be edited on write-shared calendars. Moves from a write-shared CalDAV calendar use the server's native move when supported.
+
+### Calendar Year stays readable at larger text sizes
+
+On narrow phone screens, Calendar Year stacks months in one column so day numbers fit inside each month.
+
+### Your Ohbox opens in your saved appearance
+
+The web app opens in your saved appearance and shows locally saved Ohbox messages as soon as the list appears.
+
+### The certificate trust note shows its fingerprint on its own line
+
+On desktop and web, when a mail server on this computer serves its own certificate, the trust consent
+now reads as the new design draws it: a note with an info sign, and each certificate's fingerprint standing
+whole on its own line under the line that asks for it, instead of glued into the trust line. Ticking
+and unticking trust works exactly as before.
+
+### Open a recipient’s menu while writing
+
+Select a recipient in the web or desktop composer to see their full address, move them between To, Cc and Bcc, or remove them.
+
+### Select mail with one press on its circle
+
+Press a message's circle to see the selection actions as soon as one message is selected. Press the last selected circle again or use Escape to leave selection mode. News and Receipts also offer selection circles on their phone cards.
+
+### Clearer sync notices
+
+Mailbox and calendar notices show a shorter status while keeping the details and recovery actions available.
+
+### Cloud calendars appear while desktop mail catches up
+
+Desktop loads your Cloud calendar accounts, calendars and events while the mail copy is still syncing. Mailboxes Settings uses Cloud's own mailbox connection state.
+
+### Cloud opens the Screener and mail faster during imports
+
+The Screener checks activity across fewer messages while mail is importing. Calendar settings retry after a busy first read and refresh when the settings change. The worker reads away-reply candidates once per account and updates existing mail mirrors in batches.
+
+### Cloud sign-up and device sign-in work with row security enabled
+
+New Cloud users can register and verify their email. Desktop users can connect through browser approval or a typed code, and phones can pair by code or hand sign-in to the companion app.
+
+### Cloud sign-in and signup use each client's connection
+
+The web, desktop and mobile apps now use the client's address for sign-in and signup limits. People on separate connections no longer share a limit because their requests pass through the same Cloud proxy.
+
+### Cloud signup links to the Terms of Service and Privacy Policy
+
+Both documents are available from the account step. The desktop AI provider note also explains how credentials are removed from AI requests.
+
+### Clearer Cloud setup and a visible Undo for Park
+
+You can sign in after confirming your email even if the first confirmation reply was lost.
+Cloud asks you to choose a plan when you have none, and checks your current plan when you
+connect or re-enable a mailbox. Park shows Undo as soon as the letter moves.
+
+### Storage offers are visible again in Cloud Settings
+
+The Mailboxes line keeps its last value when a refresh fails.
+
+### Web sign-in uses each person's network address
+
+On ohmail Cloud, web sign-ups and sign-ins use the browser's network address for request limits. When you approve a desktop sign-in in the browser, the network notice compares the desktop and browser addresses.
+
+### Read sender details and return to the Screener on narrow screens
+
+The message header puts the sender’s name above the address and gives the address more room. Browser Back from a held sender on a narrow screen returns to the Screener list.
+
+The web demo also shows the held messages’ text and keeps notification choices readable on narrow screens.
+
+### Clearer subjects in short windows
+
+The compact subject heading uses the reading column’s display type and keeps a solid ground while messages scroll underneath. The full heading also covers the letter to its lower edge.
+
+### Phone writing stays above the keyboard
+
+The typing line stays visible while you write, start a new line or paste. Send stays in one row with the other actions, with extra actions available under More.
+
+### Keep the latest words when leaving the composer
+
+Drafts keep the latest words when you leave the composer during a save. On narrow screens, Back from a saved reply returns to Drafts.
+
+The phone welcome screen keeps its actions reachable above the home indicator in landscape.
+
+### Format your letters with paragraph styles, code blocks and dividers
+
+Added paragraph styles, a dedicated code block control, and dividers to the message composer.
+
+### Write starts a fresh message and sent drafts stay gone
+
+On web and desktop, Write opens an empty message and keeps any saved draft in Drafts. Closing or reloading a tab keeps unsent words with their original draft. Sending, scheduling, or discarding a draft clears its recovery copy.
+
+### Compose offers Restore only for drafts with unsent content
+
+Empty drafts no longer leave a Restore offer in Compose after you close the tab.
+
+### Bulk filing follows the letters you confirmed
+
+On Web and Desktop, Mark all spam and Move to Junk act on the mail shown when you confirmed. The Screener warns before a bulk action can send unsubscribe requests. Requests go out with the confirmed action. Later mail follows the filing rule. Choosing everyone at a sender’s domain files the domain rule, and editing a link in Write keeps the selected text.
+
+### Expunged mail clears from the list sooner
+
+When sync confirms a message is gone, it can clear the stale row while other folders still await a full read. This also works when a previously synced folder has been removed.
+
+### Test connection counts folders on a server without encryption
+
+When you test a mailbox on your own network that you allowed without encryption, the result shows how many folders it found. A test that counted no folders no longer reads as an empty mailbox.
+
+### Sender cards bring mail and calendar actions together
+
+The web sender card shows where mail is now, where it goes, and which rules apply. Open the same card to write, see all mail, make a subject rule, or find upcoming events when Calendar is on.
+
+### Unselected messages keep their contact circles
+
+When you select messages, picked messages show a check. The other messages keep their contact initials and colours.
+
+Keyboard navigation uses a quieter focus ring across message rows, thread squares, the rail and menus. Focus changes immediately when reduced motion is on.
+
+### Escape closes the contact review
+
+Press Escape from the contact review to return to Mail without confirming any contacts.
+
+### Conversation squares align with the message list
+
+On desktop, the conversation squares rail starts level with the top of the message list in Paper and Ohmarchy.
+On a narrow split view, the squares move into the subject heading so the letters keep the full width of the reader.
+
+### Conversation squares show their details on a readable card
+
+The sender and time shown by a conversation square now have a solid background and stay beside the square when you enlarge the text.
+
+### Sign-in and device sign-out are more reliable
+
+Password and authenticator changes now check that the authorizing session is still active when the change takes effect. Staff recovery ends existing staff sessions as part of resetting the authenticator.
+
+The phone keeps an offline sign-out pending until the server confirms it. It retries when the connection returns and shows where to remove the device if a retry can’t be saved.
+
+### Use an OpenAI-compatible local model
+
+Settings → Desktop now offers a Custom Local Endpoint for keyless OpenAI-compatible servers such as LM Studio, vLLM and llama.cpp. Enter the server URL and model ID to use it for suggestions and reply drafts. Saving checks the server’s model list before enabling AI. Desktop.
+
+Thanks to @mirokikku-8bit for this contribution.
+
+### Mailbox erasure and credit refunds resume reliably
+
+The hosted worker can finish removing a mailbox and return credits when an earlier refund attempt could not complete. Search uses the account's search indexes, and the Screener counts waiting senders without loading their messages.
+
+Large account deletions sign you out immediately and continue in the background. Deletion removes signup addresses from the invitation and waitlist records. A verification request or sign-in in flight cannot prevent deletion from finishing. If the payment provider cannot confirm a subscription cancellation, the worker retries it automatically after deletion.
+
+On large mailboxes, a selected sender can be screened directly. A bulk click can move up to 1,000 letters across pages, and the offer updates with what remains. Thread repair works in bounded passes even when long subjects begin alike. After a short database interruption, waiting requests keep their places without asking for duplicate connections.
+
+### Settings and the editor load when opened
+
+The mail frame loads Settings and writing tools on demand. A view whose files fail to arrive offers a retry. If the server has already moved to a newer version, the view offers to reload.
+
+### Account settings open from the desktop
+
+When you’re signed in to ohmail Cloud on the desktop, open Account in Settings to manage your account in your browser.
+
+### Desktop settings and Storage use the new controls
+
+About, Subscription and account access on desktop use the new design, as does the confirmation before opening a marked link. Storage settings use the new sheets, meter and table on desktop and web.
+
+### Configure the Away responder on desktop
+
+Away settings now open in the desktop window and use the same controls as the web app. The pane shows where replies are sent from.
+
+### Retry browser sign-in when ohmail Cloud is temporarily unavailable
+
+The desktop app tells you when browser sign-in could not start and lets you try again from the same screen. An approval already underway stays active until it finishes or you cancel it.
+
+### Connect a calendar from desktop Settings
+
+Calendar accounts in ohcal now offers a connection when the list is empty. Connect to iCloud, another CalDAV server or a calendar subscription from the desktop. Where your server offers Google Calendar or Microsoft Outlook, finish signing in in your browser.
+
+### Calendar reminders reach the desktop notification center
+
+A signed-in desktop app can schedule reminders from its synced calendar. It withdraws pending reminders when notifications are turned off. In the browser, turning off notifications for a departing account leaves the next account’s registration alone.
+
+### Open Devices from desktop Settings
+
+The desktop Devices action opens the Devices section in the browser.
+
+### The web app remembers dismissing its desktop download notice
+
+Open the desktop download from the signed-in web app, or dismiss the notice to keep it out of the way when you return.
+
+### Sync details in desktop Mailboxes settings
+
+Mailboxes settings shows first-sync progress and tells you when the desktop app is retrying a sync.
+
+### Open mail, calendar and drafts in their own windows
+
+On desktop and in the web app, right-click or Control-click either side of the Mail and Calendar switch to open it in its own window. Open a message from its menu or double-click the row to keep the reader beside your work. The composer’s More menu moves your draft to a window of its own.
+
+The window shortcut opens the focused message, including from Search and inside a thread. While you are writing, it moves the focused composer into its own window.
+
+Queued mail changes survive a desktop window reload, and mail sent from a composer window stays queued after it closes. Changes to mail and Calendar appear in other open windows.
+
+Opening another message window keeps the Undo for a pending Trash move. Account settings open in the main desktop window.
+
+The reader keeps the system context menu on links, images, selected text and editable fields.
+
+If an interrupted move to Trash is refused on retry, the letter stays visible in its original list.
+
+### The refused-account page fills the desktop window
+
+When a hosted account is refused, the desktop app keeps the account message and its available actions on a full-window page. The page stays up while the engine restarts and checks the session again.
+
+### Desktop Screener settings use the current controls
+
+The Desktop Screener uses the same controls and setting sheets as the rest of the app.
+
+### Open Security from desktop Settings
+
+When the desktop is signed in to ohmail, Settings can open the account’s Security page in your browser.
+
+### Mail settings are back in the desktop app
+
+Open Settings to manage your Screener, rules, signatures, away reply, and notification preferences. The paired browser also shows its text-size setting and explains where unsubscribe requests are sent from.
+
+### Desktop Settings shows the sections available for your connection
+
+Settings on desktop shows the sections supported by your installation and account. Signed-in desktop users can reach Account, Security, and Devices.
+
+### Connect a mailbox during desktop setup
+
+On a standalone desktop install, setup lets you test the incoming and outgoing mail servers and connect the mailbox. Adding another mailbox keeps the first one connected.
+
+### The desktop's menu bar, tray and update dialogs follow the app's language
+
+The menu bar, host mode's tray icon, the update item and its dialogs, and the question after the window
+stopped twice are drawn by the system rather than by ohmail's window, and were always in English. They now
+come in English or German, the language chosen in the app, from the next start after it was chosen. The
+system's own items in the menu bar, such as Copy and Paste, are named in German too. English reads as
+before.
+
+### The Undo shortcut brings back a discarded message
+
+After you discard a new message or a reply, the Undo shortcut (Z) brings it back, as the Undo button in the notice already did.
+
+### Clearer notices for drafts edited on another device
+
+- When a draft changes on another device, Write explains Discard above the action buttons so they stay visible in narrow columns.
+- The notice that recovered words are in Drafts stays visible longer when returning to Compose.
+
+### Reopen local draft edits after another device deletes the draft
+
+When a draft disappears from another device while your edits are waiting to sync,
+Restore draft takes you back to the copy still held in this browser.
+
+### Write shows when a draft is kept
+
+The letter shows the draft save note while autosave is available. If a save is refused, the letter says so.
+
+### Drafts keeps unconfirmed send actions within reach
+
+On narrow screens, use More to confirm delivery or discard an unconfirmed message when the actions do not fit.
+
+If a message was queued when the browser reloaded, ohmail confirms delivery once it has been sent.
+
+### An empty Drafts says so right away
+
+While a large mailbox was still being imported, an empty Drafts kept saying it was loading. Drafts never
+come from the import, so Drafts now says it is empty as soon as it has read your account.
+
+### Drafts opens beside the letter you are writing
+
+Open Drafts to return to a saved letter, cancel a scheduled send, or review a send whose delivery could not be confirmed. The same list stays beside Write in the two-column layout.
+
+### A reply kept in Drafts opens in Drafts
+
+Opening a saved reply from Drafts now shows it under its letter in Drafts, ready to write on, instead of
+switching to the Ohbox. Back returns to the Drafts list, and a reload keeps the reply open.
+
+### Keep unsent drafts and restore mail to its original folder
+
+Closing several browser tabs preserves each tab's unsent draft. Pressing Trash again after a message has moved there keeps its original folder for Restore.
+
+When account deletion is unconfirmed, the page explains how to verify the outcome and still shows any known subscription status.
+
+### Edit an occurrence that changed separately
+
+You can open or drag an edited occurrence of a repeating event and choose whether to change that occurrence, the following events, or the series. The scope question explains what happens to the occurrence’s other changes.
+
+### Edit quoted history while writing
+
+You can edit or trim quoted history when replying or forwarding, and restore the original while you write.
+
+### Embedded pictures load without signing in again for each one
+
+A letter with several pictures in its text no longer makes the server sign in to your mail server once per picture. The sign-in made for the first picture serves the next ones of the same mailbox for a few seconds, so a letter with eight pictures shows them in less than half the time, on the desktop and wherever the server runs as one long-lived process. A connection is only ever reused for the same mailbox and the same stored sign-in, and closes after ten seconds without use.
+
+### Erasing a reconnected mailbox clears its earlier copies
+
+Remove and erase also clears the mail ohmail kept before you reconnected the mailbox. Settings waits for all of those copies to be erased before showing confirmation.
+
+### Clearer Cloud AI consent and account notices
+
+Cloud setup explains what suggestions and drafts send before you turn AI on. The web app keeps the organizing deadline visible if the account page cannot open.
+
+### First sync progress is easier to read
+
+The first sync notice shows how much mail has arrived on its own line. A subtle progress line stays still when reduced motion is enabled.
+
+### Floating cards keep their surface and type
+
+Conversation previews, date pickers, information cards, toasts and interrupting dialogs use the intended background and text in the web app.
+
+### Refine mail controls on phones and foldables
+
+The compact navigation slides in from the left and keeps its dock buttons round. Swipe a thread left to mark it read or right to mark it unread. Write keeps Send above the on-screen keyboard, Screener sections have more breathing room, and list dates stay together.
+
+### All folders remembers the branches you open
+
+Open branches reappear when you return to All folders on the same device. Each account keeps its own choices.
+
+### Folder headings count each email address once
+
+The All folders tree groups folders from older mailbox copies under their shared email address. Folders from a removed mailbox with a different address keep their own heading.
+
+### The forward editor stays open after a double-click on the warning
+
+A quick second click on Forward no longer opens the conversation behind the warning.
+
+### Undo puts a discarded forward or reply back as it was
+
+After you discard a forward or a reply, Undo now brings back its recipients and the files it kept, not only its words. A forward no longer comes back with an empty To line and with files you had removed.
+
+### Forward several messages together
+
+- Forward selected messages together as removable message attachments. Use Edit next to a collapsed reply or forward quote to change its words, or Reset to restore the original.
+
+### General settings follow the oh look
+
+The default look is now called oh, and the subject choices show how a conversation will appear. The General settings match the rest of the app more closely.
+
+### Clearer German folder confirmations in the Screener
+
+German confirmations for sorting by subject or message text name the destination separately, so the sentence reads naturally with any folder name.
+
+### Held letters can show their original colours
+
+In the Screener, a formatted letter can switch between its original colours and the dark view.
+
+### A held letter shows its send status
+
+When you reopen a letter whose send is in progress or could not be confirmed, Write gives the send status priority over the reminder about an unfinished draft.
+
+### Held sends use the same answer across mail views
+
+Drafts, Write and Reply use “It was sent” for confirming that a message arrived. The button records the answer without sending the message again.
+
+### Clearer answer for an uncertain send
+
+The web and desktop editors use the same answer as Drafts when you confirm that a message was sent.
+
+### Uncertain sends offer the same two answers in Drafts, Write, and Reply
+
+Send again recovers the draft for editing. It was sent records the confirmation without sending another copy.
+
+### Adjust the reader in General Settings
+
+General Settings now brings together language, appearance, text size, picture quality and what happens after a mail action. On hosts that support fetching remote pictures, it also shows the account's confirmed image and tracking-pixel choices.
+
+### Open Screener settings from the mail frame
+
+Change Ohbox preferences, manage automatic suggestions, and review automatically filed mail.
+
+### Check both iCloud sign-in details when connecting a calendar
+
+If iCloud refuses a calendar connection, setup asks you to check your Apple Account email address and use an app-specific password created for that account.
+
+You can paste an iCloud app-specific password with or without dashes, with spaces, or in uppercase when connecting or signing in again.
+
+### Inline media, invites and calendar moves
+
+Embedded newsletter pictures stay out of the attachment list. Invite links copy immediately and report revocations from another tab. Newly created calendar events can be moved at once, and Low picture quality produces a smaller image than Medium.
+
+### Invalid links show the correct address
+
+When an invalid link opens the Ohbox, the address bar now shows the Ohbox link. The correction takes no extra Back step.
+
+### Keep invitation replies and calendar answers in step
+
+Mail offers calendar setup before replying when a writable calendar can be connected. If the server has no calendar service, the invitation details can't be read, or the provider calendar copy can't accept your answer, you can still reply by mail. Mail tells you when the calendar couldn't save the event or a change. When the save can be retried, you can do so without replying again. Downloads also recover verified text attachments when the mail server trims their trailing whitespace.
+
+### Junk draws the prepared page on the first press
+
+The provider’s Junk results and mail still held in Quarantine appear together when you open Junk from the Screener.
+
+### Not junk takes a letter out of Junk at once, with Undo
+
+Pressing Not junk in the Screener's Spam section now takes the letter off the list right away and offers
+Undo. Once Undo is gone the letter is moved to your inbox; before, the letter stayed listed as on its way
+to your inbox until you left and came back.
+
+### Drafts keeps edits saved during Discard's Undo window
+
+If another editor saves a newer version during the Undo window, the draft stays in the list and ohmail tells you it was kept. Drafts also keeps the draft if the connected server cannot check the version before discarding it.
+
+### The web app keeps your saved appearance while opening
+
+The loading screen uses your saved Oh or ohmarchy appearance while the web app checks or renews your session.
+
+### Find keyboard shortcuts as you work
+
+Hold Command on Mac or Ctrl on Windows and Linux to see shortcut hints beside the controls. Send shows its shortcut while you write. Press ? or choose Keyboard shortcuts in the More menu to see the grouped list on web and desktop.
+
+### Faster navigation in large mailboxes
+
+- Reach the oldest messages in History with the scrollbar or month rail.
+- Open distant parts of History without paging through the intervening mail.
+- Open the mailbox while the composer loads, and skip the mailbox-wide count when Search already has a query.
+
+### Mail changes keep moving in large Cloud mailboxes
+
+The Screener and History finish sooner in large accounts, and busy reads no longer hold up marking mail, saving drafts, or sending.
+
+### Conversations open on the latest message
+
+Messages run from oldest to newest, and opening a conversation takes you to the latest message. Use the message squares to jump back to earlier replies.
+
+### Letters keep their written line breaks
+
+The reader keeps greetings, list items and signatures on consecutive lines when the writer puts them there. A blank line in a reply takes up one line of text.
+
+### The Link dialog starts in the address field
+
+When you open Link while writing, you can type the address straight away. Screen readers announce Link as a dialog opener.
+
+### List section headings line up with the rows
+
+"Resurfaced", "New", "Earlier" and "Seen up to here" start where the list's rows start again, with their space
+above, in both looks, in the web app.
+
+### Hear your position in more mail lists
+
+Screen readers announce the row position and total in History, Tags and Answer Later.
+
+### See your new event as you drag
+
+In Day and Week, the calendar draws the new event while you drag across an empty time slot.
+Release to open the editor with those times, or press Escape to cancel the drag.
+
+### Mail opens in the new design
+
+Desktop startup now shows the same frame as the mailbox, with the local mail store’s status at the foot of the rail. Waiting mail lists on web and phone use placeholder rows that fit the new design.
+
+### Keep writing controls in reach on long letters
+
+A long reply, forward or new letter scrolls inside the editor, keeping the formatting tools and Send in view.
+
+Signature settings uses the same formatting toolbar with a taller writing area. Adding a link at the caret shows its address immediately in the editor, preview and saved signature. A formatted signature keeps its formatting when the letter itself has none.
+
+### Open Calendar from Mail
+
+On the web, accounts served by a Calendar-capable server can switch between their mail and calendar. Pick an event in the week to read its details. The product switch remembers where you were, and the browser’s Back button retraces your steps.
+
+### Open mail actions with right-click or the menu key
+
+Right-click or press the menu key on mail rows, message headers, sidebar entries and attachments to open their available actions.
+
+### Mailbox names follow the current Reader style
+
+Reader and stream lists show the delivery mailbox as plain text, with the same name and hover text.
+
+### Mail uses the same entry motion as Calendar
+
+The mail columns ease into place when you open Mail or return from Calendar. Reduced motion keeps the columns still.
+
+### Mail keeps your layout, conversation circles and reply feedback
+
+On the web, the mail frame again follows the saved Zero layout at the widths where it applies. The keyboard shortcut, shortcut help and command palette follow the current window.
+
+News and Receipts show your latest in-place reply on the list row. Conversation circles show the other senders on the mail lists you have open. When a move with a routing rule is fading out, you can still undo the mail move and see whether the rule was already applied.
+
+When another browser tab changes accounts, the departing tab says “Signed out” after closing its mailbox.
+
+### Mail views follow the Studio layout
+
+Phone navigation stays visible in closed feeds. The reader keeps conversation controls in view and brings the reply editor above its action bar. History groups conversations available in the reader, and Receipts shows explicit totals when available.
+
+### More actions in mail list menus
+
+See when mail was last checked in Ohbox, History and Triage. Pull new mail from the list menu in History, Triage or Trash. Open Screening, Move or Delete directly from an Ohbox row. Direct links to a Triage pile let you choose which letter to read.
+
+### Read and restore mail from the new lists
+
+Folders and a person's mail open in the new mail frame. Trash keeps deleted letters available for Restore and gives you time to undo a restore. After you restore the open letter, the reader closes and the selection stays on a nearby letter if one remains.
+
+### Mail menus stay clear of notices
+
+Choose mail actions in Ohbox, Screener and the reader while a draft recovery or Undo notice is visible.
+
+### Mail moves into place
+
+Rows settle into place when mail is filed or restored, the next sender arrives after a Screener decision, and News previews ease open and closed. A letter slides over the list on a phone, and reports finish with a settling full stop. Motion follows the device's reduced-motion setting.
+
+### Drag mail onto a sidebar pile
+
+Drag an Ohbox letter onto Answer Later, Parked, or Resurface to file it without opening it.
+
+### Today's events in Ohbox
+
+When the Ohbox reading column is empty, you can open one of today's upcoming Calendar events and return to Mail with Back.
+
+### Mailbox connection results clear when you edit the form
+
+Changing a mailbox setting clears the previous test result or connection refusal. If the old test or refusal arrives after the edit, the form keeps showing the settings you just entered.
+
+### Clearer mailbox sync notices
+
+The web and desktop apps keep the mailbox name and recovery details readable when a mailbox is full or its server asks ohmail to wait.
+
+### Mail stays available while ohmail opens
+
+The desktop app opens mail and drafts from its local engine even when the computer is offline. The browser shows the new opening screen and offers Reload if it cannot open the mailbox.
+
+### Mailbox ports and phone reading
+
+- Use the values in the separate IMAP and SMTP port fields when connecting a first mailbox.
+- Keep long mailbox addresses readable in phone setup and let messages scroll behind the phone's floating action bar.
+
+### Mailboxes wait for a new sign-in after a day of rejections
+
+On ohmail Cloud and self-hosted servers, the worker pauses automatic retries after a mailbox has rejected sign-in for 24 hours. Settings → Mailboxes shows the sign-in action. Signing in again or editing the mailbox restarts attempts right away. Timeouts and server outages keep retrying with longer waits, up to three hours.
+
+### Clearer warnings in Mailboxes and Screener
+
+Mailbox settings show the permanent erasure warning when you choose to erase ohmail's copy. If you choose to keep the copy, the dialog says it stays.
+
+The Screener sender card says “Unsubscribe if offered” when a one-click unsubscribe is conditional.
+
+### Mailbox setup resumes after a fresh sign-in
+
+When mailbox setup asks you to sign in again, the web app now waits for your second factor before returning to setup. It keeps your existing recovery codes and offers a way back to ohmail throughout setup. A warning about cached mail appears on the first return from an incomplete browser cleanup.
+
+### Manual mailbox setup is easier to finish
+
+On a phone, you can read the incoming mail warning and tap Connect with Host and ports still open. If a mail server refuses a sign-in during setup, the message asks you to check both your username and password.
+
+### Menus keep keyboard focus as the window widens
+
+If the focused action moves out of an open menu, the keyboard goes to the next available action. If the menu empties, it closes and returns focus to its button. The notice about older copies of your sign-in keeps the password advice inside Details.
+
+### Mail actions follow the letter you choose
+
+On web and desktop, you can open a Trash letter in its own window from the row menu or by double-clicking the row.
+Opening a Search result or a Parked letter starts on the message you chose, including when a newer copy is in the same conversation.
+In History, choosing another letter in a conversation makes Move act on that letter.
+
+### Signing out ends unfinished Microsoft mailbox sign-ins
+
+On self-hosted servers, signing out cancels Microsoft mailbox sign-ins that were still in progress in that session. Start a new Microsoft sign-in after signing back in.
+
+### Move to Trash asks once per account
+
+After you confirm Move to Trash, later moves go straight to Trash with Undo. Your account remembers the confirmation across devices.
+
+### Open News and Receipts from the mail rail
+
+News and Receipts now open in the shared mail frame on web, desktop and the paired browser. See what is new in each place and pick up where you stopped. Open a card to read its full message, reply or preview attachments.
+
+### The News filing suggestion uses the current controls
+
+The News filing suggestion uses the same buttons as the rest of the app. You can still approve its suggestion or correct it.
+
+### News and Receipts follow your reading in Firefox
+
+In Firefox, scrolling through News or Receipts no longer pulls the column back to the first letter. The list
+keeps its highlight on the letter you are reading and moves with it, in the web app.
+
+### Newsletter artwork loads with tracker blocking on
+
+When remote pictures are allowed, the image proxy displays newsletter artwork from the email provider's shared image library. Tracking pixels remain blocked.
+
+### No more confirmations long after the act
+
+After many deletes or Screener decisions, a confirmation that mail was moved could appear up to a minute
+later. A confirmation now comes when the act is done; when the answer is slow, ohmail says that it is
+still working instead of reporting it later out of nowhere.
+
+### Calmer notices and Calendar matches in Search
+
+Standing notices have balanced padding, and the drawn ohmail full stop replaces the typed one. The Screener explains when automatic filing fails and will retry on its next visit. With Calendar enabled, Mail Search shows matching events already on the device and opens the same search in Calendar.
+
+Arrow keys highlight the open mail row with its fill in Paper and a thin inset line in Ohmarchy. A closed row gets a thin inset line when it has keyboard focus.
+
+### Select mail rows from their avatars
+
+Press an avatar to select or deselect its row. Hold Shift and press another avatar to include the rows between. The selection bar shows the actions for that list. The sender's name or printed address opens the contact card.
+
+### Open a calendar event from its desktop reminder
+
+Tap a calendar reminder on Linux or Windows to see the event in the desktop calendar. A reminder from a previous sign-in leaves the current account in place.
+
+### Open new mail from its notification
+
+When one new unread letter can be identified, tapping the notification opens it. A batch or a browser wake without a letter opens the Ohbox. The desktop mail action is available on Linux and Windows.
+
+### Calendar setup is optional
+
+Set up Calendar during your first run or skip it in one press. If your iCloud mailbox is already connected, Calendar can use its saved app-specific password after you verify your sign-in. Removing that mailbox leaves its calendar connection in Calendar settings. A revoked password asks you to sign in again.
+
+The first CalDAV sync can continue across pages when the provider redirects from its calendar home to a numbered host.
+
+### Dismissal errors stay with the organizer change they describe
+
+If you cannot dismiss an organizer notice, the reason stays visible while the change it describes is still on screen.
+
+When several mailboxes change organizers, the notice names the first three and their organizers and counts the rest. The Mailboxes button opens the full list where it is available.
+
+### Open Mailboxes from a grouped organizer notice
+
+A grouped notice links to Mailboxes when the roster is available. On other hosts, open the full list before dismissing a truncated group. A refused dismissal leaves the affected mailbox visible with the reason.
+
+### Organizing setup shows which mailbox will change
+
+The consent screen keeps the mailbox name readable on narrow screens and previews older unread mail under History for the chosen window. In the Screener, a mailbox awaiting setup no longer reports missing settings from another install.
+
+### Connect Outlook from Mailboxes Settings on the web
+
+Self-hosted servers with Microsoft device sign-in enabled can connect an Outlook mailbox using a code. Return to Mailboxes after reloading the tab to continue the sign-in.
+
+### Outlook device sign-in ends when you sign out
+
+On self-hosted servers, only the session that opened an Outlook device sign-in can finish it. Start a new Outlook sign-in if you sign out or the countdown reaches zero before it finishes.
+
+### Calendar notices follow each account’s check schedule
+
+Calendar shows an overdue notice only after the account’s scheduled check is more than 30 minutes late. The notice opens that account’s settings. Successful checks refresh the last-checked time even when no events changed.
+
+### Paired browsers show all their Settings sections
+
+Notifications, Rules, Tags and Signatures are available again when you open ohmail in a browser paired to your desktop.
+
+### Undo is available when only some screened mail moves
+
+When a bulk Screening move without a rule partly succeeds, the result shows what moved and what could not. Undo returns the mail that moved.
+
+### Reset your password by mail
+
+Choose **Forgot your password?** on the web or in the desktop app to request a reset link for your ohmail account. Setting a new password signs out every device. Your second factor still applies when you sign in again.
+
+ohmail sends you a security notice after a reset or a password change in Settings.
+
+### Choose which events to edit
+
+Choose whether an edit to a supported personal, all-day calendar series changes one event, this and following events, or all events.
+
+### Cc, Bcc and keyboard controls work in phone Write
+
+On the phone web composer, Cc and Bcc open on the first tap after you choose a suggested recipient. With a keyboard, Tab moves past Attach to the formatting and sending controls.
+
+### Mail and calendar home-screen widgets
+
+Add Ohbox, Doorbell and Answer Later to the ohmail widget picker, and Unread to the iPhone Lock Screen. Add Next, Today, Week and Month to the ohcal widget picker. Choose the account when you add a widget. Widgets refresh from the phone’s local copy and open the selected conversation or calendar view. App Lock uses the device unlock and keeps widget previews private while enabled. (phone)
+
+Week shows timed marks across the full week. Mail widgets keep sign-in codes and security notices private, including when sender and subject previews are enabled. (phone)
+
+Android widget counts and headings use the app’s display face. A visible iPhone widget can still open its selected letter or event after the app syncs. (phone)
+
+Android widget labels use Hanken, the dot sits on the count’s baseline, and the two-row Today widget uses the larger date. (phone)
+
+Android widgets resize within their supported layouts. iPhone Today shows one Join action, and iPhone preview rows use the app’s text styles. (phone)
+
+Android Today keeps Join when the widget changes size. On both phones, the large Ohbox keeps its category links near the bottom, and Today shows the next event when the day is finished. (phone)
+
+### Mail lists and Settings on phones
+
+Mail rows show the delivery mailbox when you have more than one. All three Screener tabs show the latest subject and preview in the same layout.
+
+Settings opens into sections, and Servers uses the same design as the rest of the app. Devices opens account device management in the browser for Cloud and self-hosted accounts. Away responder lets you choose who receives replies, which mail gets a reply, and how often. History keeps the year you pick selected, and its year list scrolls on short screens. Ohbox, News and Receipts show Back to top above the bottom controls as you scroll.
+
+In the web app on phones, Screened out keeps long sender addresses on one line beside the mailbox label and time.
+
+### Phone mail follows the mobile web layout
+
+On Android and iOS, Ohbox shows the sender and subject together, Search opens with people and message counts, and Settings shows a summary beside each available pane. News and Receipts use the same cards as the web, with a link to read longer messages.
+
+The phone composer keeps the writing tools above the keyboard and leaves the conversation visible while replying. Signatures start folded and their links keep their labels.
+
+Pull down a mail list on the phone or mobile web to check for mail. The list reveals the squares and dot while it waits. With reduced motion, the mark stays still. When several mailboxes are connected, a small chip shows which one received the message.
+
+### Phone mail menus keep your draft or letter in place
+
+Tapping outside Drafts More closes the menu and keeps the draft beneath it. A quick repeat tap on a letter's More button leaves the menu open.
+
+### Mail opens in the phone web app
+
+The phone web app shows your Ohbox, drafts and Settings. Open a letter to read or reply. Settings includes New mail and, on a standalone phone, Your name.
+
+### Quicker navigation between phone mail lists
+
+The bottom bar responds when you touch it on Android and iOS. Ohbox and Screener use the queue already loaded by the mail sync when you switch between them.
+
+### Phone wake settings follow the active pairing
+
+The New mail status updates when you switch between paired servers. The phone discards a queued wake registration for the pairing you left and refreshes the options if a wake service was removed.
+
+### Paper mail views on iOS and Android
+
+Ohbox and mail lists use sender initials, clearer typography, and Paper’s light and dark surfaces. Conversations keep their message squares in the header on phones. News and Receipts use cards, and the phone’s dock, new mail editor, and pile switcher follow the same design.
+
+More opens over the current list and the Ohbox switches to Calendar. Reply from the conversation, work through Answer Later with Reply Run, narrow search by sender, recipient and other facets, and apply suggestions from the Screener. Drafts lists scheduled sends above unsent drafts. The phone bundles the Paper typefaces and supports emoji, basic text formatting and draft generation on paired accounts that offer it.
+
+### Mailbox providers fit on a phone
+
+On a phone, the providers in mailbox setup stand two to a row, so names such as Microsoft and Infomaniak are no longer broken inside the word.
+
+### Phone reader, subscription and draft fixes
+
+On narrow screens, invitation controls remain above Reply and Forward, and the selected recipient stays visible when an Undo notice appears. The Subscription page waits for mailbox usage before showing the count. On ohcal, the calendar chooser explains when stored pairings cannot be read. Older AI drafts restored from the browser keep their blank lines when sent.
+
+### Filing mail from the reader works on phone-sized screens
+
+Move letters from News or Receipts to Ohbox in the web reader. When a move takes a letter out of Ohbox, the reader follows your after-action setting.
+
+### Sent messages leave Drafts right away on the phone
+
+On the phone, a message you send disappears from Drafts as soon as sending is confirmed, as it already does on the web and desktop, instead of staying listed until mail sync catches up. Reply on the same message no longer offers to resume the reply you just sent.
+
+### A Servers page on the phone
+
+Open Servers to see which mailbox is connected, switch between pairings, or add a server or computer. The page shows when sync stops and asks before removing a mailbox with unsent drafts or settings stored only on this phone.
+
+### Mailboxes and About on the phone
+
+Settings shows who organizes each mailbox and asks before handing one back. About reports what the phone measured about backups and lets you write and share a diagnostic file. Android Back waits for your choice before discarding unsaved Settings edits.
+
+### The phone composer shows when signature removal is unavailable
+
+Remove signature stays visible and is announced as disabled while the composer is busy.
+
+### Phone search and setup follow your display settings
+
+Search highlights and filters resize with system text settings. Search filters use the app’s keyboard appearance on iOS. On Android, the keyboard stays within the screen when you enter search filters or choose a mail provider, and connection dialogs resize when you change the display size.
+
+### News and History keep sender details readable
+
+On narrow News cards, the sender's name and address have their own lines. History rechecks whether an address fits when the text size or row width changes. Short address names stay visible in the News byline at larger text sizes.
+
+### Account security notices stay private
+
+ohmail keeps its notices about failed sign-ins, failed second-factor checks, and password changes out of AI features. This also covers the notice sent after a password reset.
+
+### Quieter connection notices
+
+Brief mail-checking interruptions stay quiet. Persistent connection problems and sign-in refusals open the affected account in Settings. Pull new mail shows its result on the control.
+
+### The mails ohmail sends have a new look, light and dark
+
+Every mail ohmail sends you, from the address confirmation to the storage notices, is drawn in the new design:
+the name at the top, one sheet, at most one button, and a dark version for mail apps set to dark. The words
+are shorter and plainer, and German mails say Konto. Nothing in them is fetched from the internet, as before.
+
+On your own server, the page shown to anyone arriving from an address other than the server's own, and the Umbrel launcher's two
+pages, are drawn the same way, as plain pages that fetch nothing. The server now refuses to start, with one
+sentence, when `OHMAIL_ORIGIN` holds anything other than an address starting with `http://` or `https://`.
+
+The first-run setup lines your server prints to its log read more plainly; they keep their shape, so the
+guides' search commands and any script that reads the setup token still find them.
+
+### A calendar's connection can be removed while the calendar is off, and its stored sign-in opens for that connection alone
+
+More of the server's side of connecting a calendar in ohmail 2.0; there is still no screen for it. A connection can now be removed while the account's calendar is switched off: a switch that is off no longer keeps a stored sign-in on the server against a person's wish, and the server still names the connections it holds so that they can be listed and removed. Everything else about a calendar stays refused while it is off. The desktop app and the phone reach all of this through the account's server, as they add a mailbox; what is typed there goes to the server once and is kept nowhere on the way. A stored sign-in is now sealed for its own account and connection, and a sealed sign-in found on any other connection opens for nobody: that connection asks for its sign-in again. A calendar server's password is sealed together with the server it was typed for, and is sent to that server alone. When a subscription's address is typed again, the calendar is read from the beginning under the new address. Which calendar new events go to is kept in one place, the calendar settings.
+
+### A calendar can be connected, on a server that keeps one
+
+The server's side of connecting a calendar in ohmail 2.0: iCloud with the Apple Account and an app password, any other CalDAV server by its address, and a subscription by its address. There is no screen for it yet. What a person types is sealed on the server before it is stored and is never shown again; of a subscription's address only the host is kept in the clear. Connecting asks nothing of the calendar's provider: the organizer tries the sign-in afterwards, and the connection then says how that went. A connection can be removed with everything it brought, asked to check its provider now (once a minute), and signed in again with a new password or address. A server never reads a calendar at an address on its own network unless whoever runs it allows that with `OHCAL_ALLOW_PRIVATE=1`, on the server and the organizer both; ohmail Cloud never does. The desktop app and the phone ask it of the account's server too, as they add a mailbox. Google and Microsoft calendars stay off: `OHCAL_CONNECT_GOOGLE` and `OHCAL_CONNECT_MICROSOFT` are reserved for them, and any value other than `1` or `0` refuses the server's start.
+
+### An invitation can be answered by mail
+
+When a letter carries a meeting invitation, ohmail now keeps which event it is about, which occurrence and revision, what it asks (an invitation, an answer, a cancellation, a counter-proposal), when the event starts, who organizes it, which of your addresses was invited and the answer you gave. It is read once, when the letter arrives, from the invitation's calendar part; nothing else of the calendar part is stored. Letters that arrived before this version get the same, a few at a time, read again from your mail server without changing anything there. Every app (desktop, web, phone, Cloud and your own server) receives it with the letter.
+
+Accepting, tentatively accepting or declining an invitation sends one reply to its organizer alone, from the address the invitation was sent to, as a calendar reply (iTIP) that names the event, the occurrence and your answer. The reply is in your Sent folder and in the conversation. Pressing the same answer twice, or on two devices at once, sends it once; changing your answer sends a new reply. Every app answers the same way, on Cloud, on your own server, and on a desktop or phone that keeps its own mail, and answers work with the calendar switched off: an invitation and its answer are mail.
+
+Nothing is sent without your press. An invitation forwarded to you or sent to another of your addresses, one its organizer cancelled afterwards or replaced with a newer version, and one answered meanwhile on another device are refused with a reason, and nothing is sent; an invitation that comes again after a cancellation can be answered. A calendar part that is malformed or larger than an invitation ever is leaves its letter exactly as it was.
+
+Answering an invitation, here or in another mail program, no longer counts its organizer as someone you wrote to: declining an invitation from a stranger does not let their next letters past the Screener.
+
+### A calendar server's password goes to that server, and to a host the server itself names
+
+More of the organizer's side of calendars in ohmail 2.0; there is still no screen. The password of a CalDAV calendar (at iCloud, the Apple Account and its app password) is sent to the server it was typed for, on the port it was typed with (typed without TLS: also that address over TLS), and to a second host only where that server itself names it while the calendar is being read: as the place its service lives, or as the place it keeps the person's calendars. An address the organizer stored earlier no longer decides where the password goes. A provider that keeps calendars on a second host of its own, as iCloud does, is read and written as before; the organizer asks the typed server where the calendars are each time it reads the calendar and follows what it answers. A stored calendar on a host the server does not name is not asked there: its connection says that it could not be read, keeps what it has, and is tried again a day later.
+
+### A calendar's store, behind a switch that is off by default
+
+The groundwork for the calendar in ohmail 2.0: where a server keeps a person's calendars, events and invitations, how they reach the web, the desktop and a phone through the same sync as mail, and how they leave again. A server keeps a calendar only when its operator sets `OHMAIL_CALENDAR=1`, and an account then switches its own calendar on (there is no screen for it yet); until both are on, the web, the desktop and the phone are sent nothing of a calendar and behave exactly as before. A device that is sent the calendar first loads its events from a year back to two years ahead. When an account is erased, or a mailbox is removed and erased, its calendar data goes with it; the account's export carries the calendar's settings and connections, never an event, a password or a token. A phone that organizes on its own keeps no calendar in 2.0.
+
+### The calendar's sync, built behind the switch that is still off
+
+The organizer of ohmail 2.0 can now keep a person's calendars from Google, a CalDAV server, Microsoft and a subscription by address in step with the store, on its own clock and beside the mail, never in its way: a first reading is written in small steps, so a large calendar never holds a letter you send meanwhile, and a reading cut short by a restart goes on without losing or doubling anything. A sign-in that is no longer accepted stops and waits for you rather than asking again and again. Nothing is on yet: with `OHMAIL_CALENDAR` unset, which is every installation today, the organizer starts no calendar work and behaves exactly as before. Microsoft's calendar is built and tested against a test server only; it stays off until it has been tried with Microsoft itself.
+
+### Repeating events written, still behind the switch that is off
+
+The 2.0 calendar can now write a repeating event where its kind of repeat was first written at that very server, read back from the server's own working-out of its days, and found to name the same days the calendar does: every repeat a person can make (daily, every few days, on weekdays, weekly, every two weeks on chosen days, monthly by date or by weekday, yearly), with an end date, with a number of times or with no end, as times of day or as whole days. Today that proof stands for the project's own test server alone; no other CalDAV server (iCloud among them), and neither Google nor Microsoft, writes a repeating event until its own proof stands. You can change a whole series or remove it, put a repeat on an event, change, cancel or answer one day of a series, and change a day and the days after it, which ends the series before that day and makes the rest a series of its own; each writes only what you named, and nothing else of the event moves. A new time for a series that ends on a date keeps its last day. The days from one on keep everything the series had (its reminders, categories, attachments, the days you had cancelled, however they were cancelled) and its organizer, and ask its invitees again; a day you had changed on its own is not carried into them. Nothing of such a change is sent where the series of its own cannot be made: the series is not ended either. Where such a change was cut off after the series was ended (the server's answer lost, the calendar's background work stopped or ran out of time just then, or the series of its own refused), trying it again finishes it, a week later too, and also where the same days were pressed twice or on two devices; a change the server refused outright makes nothing twice when it is tried again after someone else ended the series there. It is finished too where the server refused a later try of it outright after an earlier one had gone through unheard. A change that never got through makes nothing twice either when it is tried again more than a week after a later change of the same days went through: before, those days could be made a second time, or a removal shown as done while its days stayed. A change the server answered by asking you to sign in again is sent anew as if never tried: before, it could take an end someone else made in between for its own, and make those days twice. Where the series was given those days back since (a new repeat, here or in another program), trying the change again makes nothing twice: it is refused, to be made again on what the calendar shows. While such a change is half done, no other change that ends or re-shapes that series is taken: it is tried again, or let go, first. The series is not removed whole under such a change either: the removal is not taken while the change's first part is not done, and not sent while the change stands refused, whichever part of it and whatever the reason (a change refused because the calendar changed in between is let go first); it goes once the change is made or let go. A change whose background work was cut off in the middle is not let go until the server has been asked again. A removal pressed before a change of the same series gave those days a series of their own is refused, to be made again on what the calendar shows; before, it was shown as done while the days stayed. A new repeat for a whole series pressed before another change ended that series is refused the same way; before, it gave the series those days back, twice where they had been made a series of their own. A day's cancel that went through unheard is shown as done once it is tried again, also where the series has since been ended before that day: the series leaves that day out itself. A change too old to send is looked up at the server and never sent late. Where another program changed the same days while a change here had not gone through, those days may stand twice, and one of the two is removed by hand. A series with a day changed for the days after it too, or one that leaves days out by a rule of its own, is not split. An event someone else organizes takes only your answer, and so does every event whose text does not show it yours: one whose organizer the calendar cannot tell for one of your own addresses, one whose organizer line it cannot read with certainty, and one with no organizer that has an invitee it cannot tell by address. Where an event has invitees, a change or a removal of it is written only at a server that tells them itself, your own reminders aside. A repeat one of whose own days falls into the hour a clock change skips is not written. On a series at a time of day that does not exist on the night the clocks go forward (02:30 in Zurich, on the last Sunday of March), that night's day is not changed, cancelled or split, and the series' time is not moved where its end falls on such a night: the calendar and the server may disagree on where that day is. Nothing is on yet: with `OHMAIL_CALENDAR` unset, which is every installation today, no write is taken or sent.
+
+### The calendar's writes, built behind the switch that is still off
+
+The 2.0 calendar can now take what you do to an event (make one, change it, delete it, move it between two of your Google calendars, answer an invitation) and carry it to Google, a CalDAV server or Microsoft. Each press is recorded once, however often it arrives, and the organizer sends it in the order you made it, under a name that makes a second arrival the same event rather than a second one. A change is only ever written onto the copy you made it on: if the event was changed elsewhere meanwhile, nothing is overwritten and the event says so; you can make your change again on the new copy, or let it go. Invitees always hear of a change the calendar sends. Nothing is on yet: with `OHMAIL_CALENDAR` unset, which is every installation today, no write is taken or sent. A move between calendars outside Google is not written yet. Microsoft's calendar is built and tested against a test server only, and stays off until it has been tried with Microsoft itself.
+
+### A transaction that loses its database connection writes nothing more
+
+On ohmail Cloud and on your own server, when the database connection under a transaction closed while the
+transaction was still at work (the database closes a connection whose transaction sat idle too long, for
+one), the caller was told the connection was gone, but the work could go on writing on a new connection to the
+database: alone, outside any transaction, or inside a transaction someone else had just begun there, which
+it could then commit early or roll back. Such a statement is now refused before it is written, and nothing
+of the lost transaction stands. A statement sent on a transaction after it has ended is refused the same
+way, and so is one sent while the transaction's own commit or rollback is still on its way to the database:
+such a statement was written after it, alone, and stood even when the transaction was rolled back.
+
+### Your own server waits less on its database
+
+On a server you run yourself, the message list, a letter and its body, a search page and marking a letter
+read each wait less on the server's database. Every transaction a signed-in request opens
+now names its account at its start: the groundwork for the database itself keeping one account's rows from
+another's.
+
+### The database moves to its 2.0 shape in one step, or not at all
+
+ohmail 2.0 changes how its database is laid out: every row names the account it belongs to, the old search index goes where nothing is found by it alone, and the calendar gets its tables. A store that 1.0 made is moved the first time 2.0 opens it, in a single transaction. Before anything is changed the store is checked against what 1.0.11 leaves behind; afterwards every table is counted, every account is compared with what it had, and every stored password is opened under the install's own key. If any of that fails, or the app is closed half way, nothing was changed and the next start begins again.
+
+On your own server: the server moves the database itself at its first start on 2.0, before it serves. A table that is yours and not one of ohmail's is reported in the log and left alone, unless it uses a name 2.0 needs, in which case the server stops before changing anything and says which. It stops the same way, and names it, for an index that is not valid or a constraint that was never validated on one of ohmail's own tables; an index that an interrupted setup of ohmail's own left behind is dropped and built again without you. Take a dump before you upgrade.
+
+`pnpm db:setup:prod` on a database that still has the 1.0 layout now refuses unless it is told what the database is, with `--store server` or `--store cloud`. It holds no key, so it moves only a database that stores no password; a server moves its own.
+
+On a phone, everything an update owes is applied together, so an update that is interrupted leaves the store as it was.
+
+### The desktop keeps a copy of your mail store when it updates to 2.0
+
+The first start of 2.0 on a desktop that organizes mail on its own takes a whole copy of the store
+1.0 left before it changes anything, and only then updates the store. If the disk has too little
+room for the copy and the update, the start says how much is needed and changes nothing: free some
+room and start again. If the update is refused with nothing of it applied, the store stays as 1.0
+left it and the copy is removed again; a copy the disk will not let go of then is removed by the
+next start of 2.0, before it takes its own. The copy leaves by itself at the first start after the
+updated store has synced every mailbox you are signed in to, and at once when you sign out, remove
+a mailbox or take a paired device back.
+
+A desktop paired to ohmail Cloud or to your own server does not update its copy of the account's
+mail in place: it sets the old one aside whole and fills a new one from the server. You stay signed
+in, and changes the window had queued are still sent. The old copy leaves at the start after the
+first screens of mail are back, and at once if the account, its session or one of its mailboxes is
+removed on the server.
+
+### The pages before the app, the account wall and deleting the account in the new design
+
+On the web, the page that stands while ohmail renews your sign-in, says the server could not be reached, or asks you to
+sign in again (with the reason) is drawn in the new design, and so are the page for an address that does not exist and
+the page shown when the app runs with no server. So are, on your own server, the page that makes its first account from the
+setup token and the page a household invite link opens, and, on ohmail Cloud, the page you come back to after paying.
+So is the page the confirmation mail opens: it still asks for your password, so the link alone confirms nothing. They
+say and do what they did before.
+
+The sign-in and sign-up pages are in the new design too, and sign in and set an account up as before. Their ways out
+(to sign up, to the demo, back to ohmail, to the account page where the plan is taken) are links again, which a
+browser can open in a new tab. Pressing Continue on the sign-in with the email or the password left empty marks that
+blank instead of sending anything, and the password is gone from its field the moment the server has answered.
+
+The confirmation, the household invite and the server's first account ask in one sentence with blanks to fill
+("Confirm my email address with password …", "I'm …, at …, with a password of …"), the way the new design asks;
+pressing the button with a blank left empty marks that blank instead of sending anything.
+
+The three pages a computer's sign-in passes through (confirming a computer, signing the Mac app in, and the one-use
+code for the desktop app) are in the new design too, and the second factor they ask again is one dialog, the same on
+each. An account that is not active sees the new wall: why and since when, that the mailbox is untouched, and every
+way out. Deleting the account now has a page of its own at `/account/delete`, reached from the wall: it says what is
+erased and what is kept before anything is typed, and asks the second factor on every press. Settings › Account keeps
+its own delete for now. The pages that take or show a credential keep their strict headers however their address is
+spelled.
+
+The confirming page names the computer that asks, and the app's sign-in names the app and the account in its own
+sentence; the time left counts down in minutes and seconds. The wall's way back is its main button, with its ways out
+beside it, which answer the pointer and a press and look off while they are; the delete page asks for your address in
+its sentence, whole even where it is long (a step smaller where its line could not hold it), with what is erased and
+kept beside it; the server setup shows where its token is read, with a Copy for the command. Pressing Esc while the
+second factor is being checked now cancels it, and whatever it was asked for (the erase, a computer's sign-in) does
+not run. Its code field opens a phone's number pad again.
+
+### Pasted text keeps its lines and can be edited like typed text
+
+Text pasted into a message now comes in as lines, the way it does in Slack: every line break is a line break,
+an empty line stays an empty line, and nothing is turned into a paragraph you could not type yourself. Lines that
+start with "- ", "* " or "1. " become a list, and a list item's wrapped line joins its item. Text copied from a
+web page, a mail or a document keeps its bold, italic, links, lists, quotes and code, with its paragraphs as lines.
+A draft saved with paragraphs opens with them as lines, every word and format kept. On the web, the desktop app and
+the page a desktop serves to a phone.
+
+### A reply draft is no longer charged in a mailbox that cannot hold it
+
+Asking for a reply draft to a letter whose mailbox is disconnected now says so before any AI credit is
+used. Before, the credit was spent, the draft could not be stored, and every retry was refused the same
+way. On Cloud.
+
+### Underlined text stays underlined when a letter is sent
+
+Underline in a letter's text, typed or pasted, now goes out as underline in the formatted part,
+and its words stay in the plain-text part. A forward keeps the underline in the quoted letter.
+
+### The new design's typefaces load with it
+
+Every page drawn in the new design, on the web, in the desktop app, on the page a paired phone opens and in
+the phone app, now loads the design's own typefaces: Hanken Grotesk, Bricolage Grotesque and JetBrains Mono.
+Until now these pages drew their words in a fallback face. The faces ship with the app and are never fetched
+from the internet; a browser loads only the ones a page shows.
+
+### The app stands in a new frame: one rail, one notice at a time
+
+The web app, the desktop app and the page a desktop serves to a phone now share one frame around the mail: the rail
+of places with Compose and Pull new mail at its foot, one place for notices (the most pressing stands in front, the
+others wait behind "N more"), and the connection's state said in one sentence (offline says since when this device's copy last synced), with why a mailbox is blocked or a filing waits. On a phone's width
+the places sit in a dock at the foot. The lists and the reading pane are unchanged; they move into the new design
+place by place.
+
+### A list in a letter you write stands on the text's own lines
+
+Where you write (a new letter, a reply, a signature), a list after an empty line now starts exactly one
+empty line under the text, and the text after it starts one empty line under the list. A list right after a
+line starts on the next line, and its items stand one line apart, like the lines of the text. Before, a list
+brought extra room over it, under it and between its items. What you read is drawn as before. On the
+desktop, on the web and on the phone's page.
+
+### Switching mailboxes on the desktop keeps each mailbox's drafts and Screener decisions to itself
+
+On the desktop app (and the page it serves to a paired device), a letter, a reply, a send and a Screener
+decision now stay with the mailbox they were made in when you switch mailboxes before they settle. A new
+letter typed in the two seconds before a switch no longer blocks the next mailbox's first draft from saving
+until a reload, and a Screener decision whose Undo window was still open at the switch is no longer sent a
+second time on your next visit.
+
+### On the web, a letter's pictures wait for the server's first word
+
+On the web, a letter's remote pictures, its Show images button and the two picture settings in Settings now
+appear once the server has said that it fetches pictures. A server that says it fetches none shows no picture
+control at all, rather than one that could load nothing. When the page could not get that word as it loaded, it
+asks again after half a minute, or sooner once the connection is back, up to three times.
+
+### Connecting a mailbox during sign-up, in the new design
+
+On the web, the step of the sign-up that connects your mailbox is drawn in the new design, on ohmail Cloud and on your
+own server. It asks what it asked and connects as before: the address first, which picks your provider where it can;
+the provider's own note and links; the password, and for another provider its two servers. A refusal is still said
+where you pressed, in the same words, and nothing you typed is lost.
+
+Three things changed for you. When the second factor is asked again before the mailbox connects, it is the same
+dialog as everywhere else, and Cancel leaves everything you typed. "Do this later" and the mail to support are buttons
+now. And where you type the same server for incoming and outgoing mail and it offers no encryption on your own
+network, the consent to connect anyway is one line for that server, where it was one line for each direction.
+
+Two things are stricter. The page a provider's sign-in returns to no longer tells any other address where you came
+from. And the password you type stays in its field alone until the press that sends it: it is gone from the page the
+moment the mailbox is connected, and whenever its field is no longer shown.
+
+### A letter can be moved into any of your own folders
+
+Besides the Imbox and ohmail's own piles, a letter can now be moved into any folder of your own that its mailbox has, at any depth. ohmail never creates a folder for it: a folder that is gone by the time the move is carried out leaves the letter where it was. Sent, Trash, Junk and the folders ohmail keeps for itself are not taken as destinations, and a folder that is being renamed or deleted is taken again once that is done.
+
+When another install organizes the mailbox, the move is sent to it and waits until it has been carried out, as moves already do. That install checks the folder against its own list of the mailbox's folders first; when it does not have the folder, the letter stays put and you are told why. An install still on ohmail 1.0 cannot carry such a move out, so ohmail names the machine to update instead of sending it.
+
+Undo puts a letter you moved out of one of your folders back into it. Where that folder is no longer listed, or is being renamed or deleted, no Undo is offered rather than one that would fail.
+
+On the desktop app, restoring a letter from Trash that had been in one of your own folders, once its deletion had reached the mail server, no longer leaves the app waiting with no answer.
+
+### Notifications for waiting senders, with no sender and no subject
+
+On the web and the desktop app, ohmail now tells you when new senders wait in the Screener, besides
+new mail. Each has its own switch in Settings, Notifications, and a switch is shown only for what the
+app on that device can show.
+
+A notification never names who a message is from or what its subject is, on any app, so the switch
+"Show who it is from and the subject" is gone. On the desktop the app writes the notice's words itself,
+in the language its menus speak.
+
+### Mail notices on Android, a notice when a device joins your account, never with a sender or a subject
+
+On Android, ohmail now tells you of new mail and of new senders waiting in the Screener while the app is
+open behind another app, in the phone's language, and never with who a message is from or what its
+subject is. When the app is closed, its "New mail" notice is drawn only for the account you are signed in
+to, and none is drawn at all until the app has been opened once after this update. Signing out, or switching to another
+account, takes the notices shown for the account you left with it.
+
+A device paired to your account, or a desktop app signed in to it, is announced on your other devices: at
+once where ohmail is open behind another window, else the next time ohmail is open and not in front. So is a device signed out
+from the Devices list. This holds on the web, on Android and in the desktop app, signed in to a server or
+paired with phones. The notice says that a device joined or left and never a device's name. A device that
+signs itself out is not announced.
+
+On Android, the phone is registered for being woken while closed only while notifications and new mail are
+both switched on for it; with either off the wake registration is removed from your server and from the
+wake service, and it comes back when both are on.
+
+The notice that stays up while an Android phone organizes its own mailbox no longer shows the mailbox's
+address. The iPhone shows no mail notice. (phone, web, desktop, Cloud, your own server)
+
+### A calendar's provider can tell a server that a calendar changed
+
+The server's side of provider notices in ohmail 2.0, for a server that keeps a calendar. Where whoever runs it names a public address (`OHCAL_NOTICE_ORIGIN`, on the server and the organizer both), the organizer asks Google, and Microsoft where its calendars are served, to call that address when a calendar changes, and the calendar is then read at once instead of at its next poll. Polling stays underneath: a notice only shortens the wait, and a server without the setting polls as before. The server reads nothing of an event from a notice. A notice names a channel by an id and a word only that channel knows, of which the server keeps a digest; the server then reads that channel's own calendar and nothing else, whatever else the call says. Every call to the two routes is answered the same way, whether it named a channel or not. A channel lives a week at the most and is replaced by a new one, with a new id and a new word, a day before it ends.
+
+### The Ohbox in the new design
+
+The Ohbox is drawn anew on the web and in the desktop app: its three groups, rows that name several senders by
+first name and offer Done on every unread conversation, a selection bar that counts the rows picked, Pull new mail
+and Mark all read in the list's own menu, and a line at the end of the list that leads to History. A
+conversation's circles are everybody in it, you among them; the open conversation's row carries its squares with
+the reader's place, and a press on one scrolls the letter into view; a long conversation shows a run of its
+squares. The head says when nothing organizes a mailbox, and the delete question says where the letters go. Older mail is
+reached through History; the Ohbox no longer loads it at its end. What the Ohbox does is unchanged: rows stand in
+the order mail arrived, a letter read in ohmail files at the top of Earlier, and nothing turns read that was not on
+screen.
+
+### A phone that organizes its own mailbox keeps a copy of it before the update changes it
+
+On a phone that organizes a mailbox itself, the first start after the update that changes the mailbox's
+store copies the store beside itself first, checks the copy against the store and only then lets the update
+change anything. If the phone has too little free space for the copy, or the copy does not check out, the
+mailbox is not opened and nothing in it is changed, and the app says which of the two it was. Stop and
+remove deletes the copy with the mailbox. (phone)
+
+### Swipe a row and pull the Ohbox down on a touch screen
+
+On a phone's or a tablet's browser, a row of the Ohbox swiped to the right is Done (Mark unread on a read
+row), and swiped to the left goes to Later, each with its Undo. The finger has to travel clearly sideways
+before the row moves, so a scroll stays a scroll. Pulling the list down at its top checks for new mail, as
+Pull new mail does. The row's menu keeps both verbs.
+
+### Requests made for a letter or a device go only to the address they were checked against
+
+ohmail fetches a few addresses that a letter or a device names: a remote picture, a one-click unsubscribe,
+a new-mail wake for your phone. It checks each address before it connects, and connects only to the
+address it checked. A connection left open by an earlier request to the same name could still carry a
+later request to the earlier one's address, which the later request's own check had never seen. On ohmail
+Cloud, your own server and the desktop app, every such request now opens its own connection and closes it
+when it is done.
+
+When a picture's server answers with something that is no web answer at all, or with a certificate chain
+that cannot be verified, the picture shows as one that could not be loaded, as it did before, and ohmail
+Cloud and your own server no longer count it as a fault of their own.
+
+### A remote picture or an unsubscribe no longer hangs on a server that switches protocols
+
+A server named in a letter could answer by switching to another protocol, and ohmail then waited on it
+for good: the picture never loaded and held its request open until ohmail Cloud or the browser gave up,
+and a one-click unsubscribe turned with no answer. On ohmail Cloud, your own server and the desktop app
+both now give up at once: the picture shows as one that could not be loaded, and the unsubscribe says the
+list could not take the request, so you can try again. On ohmail Cloud and your own server, the same
+answer from one device's notification server no longer holds up the new-mail wakes of your other devices.
+
+### A preview build of the desktop app runs beside an installed ohmail
+
+The Linux desktop app can be built as a preview of the next major version
+(`npm run app:build:engine -- --distribution preview`). A preview is a different app to the system: it keeps its
+own data and log folders and its own key, so it never opens or changes an installed ohmail's mail. It says
+"Preview build" and its commit in a corner of every screen and in Settings → About, does not update itself, does
+not offer to become the mail app, does not serve other devices, and signs in only to a server on the same
+computer or on your tailnet. It is an AppImage only, and Linux only for now.
+
+### The page that asks before a link opens has a new look
+
+On the web, a link whose text names a different site still opens a page of its own before it goes anywhere.
+That page is now a card in the new design: where the link goes, its whole address, and one button with an
+arrow that opens it. It still loads nothing and opens nothing until you press the button.
+
+### A search by recipient reads a key each letter carries
+
+In ohmail 2.0 every letter carries the key a search by recipient looks for: its account and each To and Cc
+address, in lower case. The database writes it when the letter is stored and whenever its recipients change, and
+nothing else can. A search by To, or by an address on either side, reads that key from the letter instead of
+working it out letter by letter, and a search by filters alone looks through as many letters at a time whatever
+it filters by, so old letters to someone show up in fewer steps.
+
+On your own server, the move to 2.0 at its first start writes the letters' table once more to store the key:
+about ten seconds for 400,000 letters on a fast workstation, and about 160 bytes a letter. If the search index 1.0
+keeps is missing or was renamed, the server stops before it changes anything and names it: start 1.0 once more,
+which builds the index again, then start 2.0. On a phone nothing is
+rewritten, and a search by filters alone looks through as many letters at a time there too.
+
+### The Screener is drawn in the new design
+
+The Screener is rebuilt on the new design's parts: its three sections with their counts, one row per first-time
+sender, and the sender you open beside the list as one sentence, where the place their mail goes is a word you
+press, with their held letters under it, opened on the newest as before, and the five places in the panel. The place
+menu, a right click on a row and the sender's card decide the same way, and so does the place at the end of each row:
+one press takes its suggestion, and where it would also send an unsubscribe request the row says so and asks first;
+the arrow beside it chooses another place. What it does is unchanged: a decision can still be undone before it leaves,
+opening a sender marks nothing read, a waiting sender's pictures stay blocked until you ask for them, Mark all spam
+still asks first, and the letters a mail provider failed are still decided one by one. New: Screen out and Spam on a
+sender whose mail offers a one-click unsubscribe now ask before the request is sent, since a sent request cannot be
+taken back. With Use folders on, the third section is your mail
+server's own Junk folder, as before: who filed each letter, Search Junk, Show older, Not junk and Not junk, always
+allow. Mail held behind a decision you already made, and letters filed to Spam for claiming to be a company, are
+offered under the head as before, and a letter of a sender you screened out still offers Unsubscribe.
+
+### Search no longer stops at an empty page while older mail still matches
+
+A search that asks your whole mailbox reads it a part at a time. When a part held no match, the list
+stayed empty, or stopped growing, although older mail matched. It now asks the next part at once and
+keeps searching, up to five empty parts in a row; past that, with matches on screen, scrolling to the
+end of the list looks further. Nothing is called "nothing matched" before the search reached the end.
+On the web and the phone.
+
+### Your own server and ohmail Cloud run one API program
+
+The API was wired twice, once for a self-hosted server and once for ohmail Cloud. It is one program
+now, built from its settings; what Cloud does differently is one list. Nothing in a self-hosted
+server's `.env` changes name or meaning. [One API program](docs/one-server.md) lists every setting
+with its default.
+
+On your own server:
+
+- While the database is too busy to take a request, live updates, the sign-in redirect and
+  attachment downloads now answer "try again" (503), where they answered a server error (500).
+- The older three-variable object storage block is also read without `TF_STORAGE_KIND`. A storage
+  or mail block that is only half set stops the server at start and names the variable, as before.
+- A setting that only ohmail Cloud reads, set beside `OHMAIL_ORIGIN`, stops the server at start and
+  names it, where it was ignored. There are eight, such as `TF_PUBLIC_SIGNUP` and `TF_ADMIN_SECRET`;
+  none is in the bundled `.env.example`.
+- The server can expire old sessions and finish queued unsubscribes on its own clock; nothing did
+  either on a self-hosted server. The setting is `TF_API_CLOCKS=1` with `TF_ALERT_SECRET`. It is
+  off by default, and the bundled compose file does not pass it yet.
+
+### A send or a folder change is picked up at once on ohmail Cloud and your own server
+
+After you send a letter, or create, rename or delete a folder, the organizer on ohmail Cloud or on your own
+server used to notice within three seconds. It now hears the change as it is saved and acts at once; the
+three-second check stays underneath. The desktop and phone apps, which organize on the device, are unchanged.
+
+### Underline in the editor
+
+The editor underlines with Ctrl+U (Cmd+U on a Mac) on the web and the desktop, and the letter goes
+out with it. The toolbar is unchanged.
+
+### Reliable Reader actions and web navigation
+
+Open More on a conversation to delete it, with Undo available to bring it back. On the web, the rail responds while the theme changes, and the live mail connection waits for an in-progress sign-in renewal before opening.
+
+### Conversation controls and sender warnings work again
+
+The Ohbox and Reader show sender identity warnings. Conversation squares respond to keyboard navigation and show message details on touch and hold. The reading action names how many unread messages it marks, and the reader uses the arrival time when a message is dated later than it arrived.
+
+The Screening shortcut opens the current sender's options and returns focus when closed. In Ohmarchy, the focus ring follows the keyboard into the rail. On the web, the subject rule sheet can explain when an older organizer needs an update to accept the change.
+
+### Clearer recipient lines and sender filing notices
+
+The reading header separates To and Cc again. On the web, when a sender rule leaves some letters where they were, the filing notice can offer to move those letters too.
+
+### Preview attachments and act on contacts in the reader
+
+Open a PDF, picture or text attachment in Quick Look, or use Download to save it. Attachments added to a draft or reply can be checked before sending. A contact card can copy the address, open the address view, start a message or set where that person's mail goes.
+
+### More room for the sender in message headers
+
+A compact shield explains blocked pictures, trackers and stylesheets on hover or press. The recipient line shows your mailbox address and leaves more room for the sender.
+
+### The reader heading becomes compact as you scroll
+
+On desktop and web, the subject stays in view and smoothly takes up less space as you scroll through a letter or conversation. Long participant names fade at the edge. With reduced motion, the heading uses a short crossfade.
+
+### Meeting invitations show the event above the letter
+
+The Reader and expanded News cards show each event once. The calendar file stays available to save. When Outlook sends a link in place of the event, the Reader explains how to receive calendar files instead.
+
+### Steadier conversation openings and clearer German setup labels
+
+The reader keeps the latest message in place when a conversation becomes shorter as it loads. German phone setup and account settings use consistent wording for mail, mailboxes and the ohmail account.
+
+### Reader shortcuts and stream cards follow the active letter
+
+Reader controls show shortcuts where the keyboard can use them. Closing the addressed card in News or Receipts clears its address while leaving other open cards in place. A self-hosted desktop no longer offers the managed Account page.
+
+### Paper lets the open letter scroll to the window edge
+
+On a desktop-width window, the Paper reading column reaches the top edge as you scroll through a letter.
+
+### Show images uses the current mailbox account
+
+Changing accounts or switching the connection while a Show images request is pending keeps the previous reply from changing which pictures the open letter can show.
+
+### The opened letter stays put while a long conversation loads its pictures
+
+In a long conversation the opened letter no longer jumps away, or jerks, while the embedded pictures of the letters above it arrive, and it opens on the reading line from its first frame.
+
+### A conversation opens with its newest letter just above the actions, and scrolls freely beside a reply
+
+Opening a conversation from the Ohbox, Search or a person's mail now puts the end of its newest letter just above the action bar at once, as scrolling there by hand does, instead of leaving empty room under it until you scroll. A newest letter taller than the column still opens at its top.
+
+With a reply open under the conversation, the wheel and the trackpad scroll the letters above wherever the pointer stands over the column, also over the reply's text, and the conversation stays where you scrolled it while the reply's box changes size. The reply comes back into view only when you write in it.
+
+### The Reader names the tag it put on or took off
+
+After a tag change succeeds, the Reader names the tag and offers Undo.
+
+### Opening a whole thread starts at the first unread message
+
+If every message is read, the thread opens at the top. Choosing a specific message opens at that message. The sticky Paper heading fades into the letter. On narrow screens the message squares sit at the end of the reader bar, and the current square is announced to screen readers.
+
+### The reader holds your place as pictures load
+
+On desktop and web, when a picture covers the reading line, the reader keeps the text below it in place as the picture loads. Reading position is also preserved in Firefox.
+
+### The reader keeps your place with larger text
+
+On the web, a picture loading in a message keeps the line you were reading in place when you use a larger text size.
+
+### News and Receipts reopen at the top when switching between them
+
+An Ohbox detour keeps your reading position. Revisiting a stream reuses its blocked-content notices. Mark all read is available while it has unread mail or a seen line to advance.
+
+In the Screener, a sender's preview shows each held letter's attachments. On the web, the Away responder notice and startup share the same status read.
+
+Sender cards say who organizes the mailbox. Subject-rule dialogs say when nobody does.
+
+### Dismiss calendar suggestions on receipts
+
+Dismiss a calendar suggestion on a receipt to hide it across your signed-in devices. Undo brings the suggestion back.
+
+### Narrow receipt previews keep the sender and amount legible
+
+Receipts keep the sender's name readable on narrow cards by giving the date its own line. The folded subject and amount stay beside each other without overlapping.
+
+### Composer recipient chips keep addresses readable
+
+Leaving a recipient field finishes the entry and shows any address error. Recipient chips show international domains in readable form and shorten long addresses without hiding the domain or making two recipients look identical.
+
+### Drafts can recover a later unconfirmed send of the same letter
+
+If an attempt still needs your answer after you try again, Drafts clears that attempt’s record when the server confirms your answer. An earlier answer arriving late leaves the newer attempt held.
+If the draft was already marked sent on another device, Send again leaves it closed.
+
+### Trash moves show when they are pending
+
+Web, desktop and phone keep Undo available while a move to Trash is pending. If a mailbox has no Trash folder, ohmail explains why and keeps the letter. In the web demo, moved letters can be opened and restored from Trash.
+
+### Unfinished letters keep both versions after a reload
+
+Switch between your original text and the AI draft after reloading or reopening a saved letter from Drafts on the same device. The composer names any files you need to attach again and shows how to keep the draft when you start a new message.
+
+### An open draft keeps a valid sender
+
+An open draft updates its From choices when you return after disconnecting a mailbox in another tab. It shows the replacement sender and keeps your work in place.
+
+### More reliable composing and sending
+
+On web and desktop, pasting a screenshot into a new message or an inline reply adds it as an attachment.
+
+A quick second click or tap on Send in an inline reply or forward leaves the reader alone.
+
+### Reopen a draft when the original message moves
+
+When the original message moves or is deleted in another window, you can reopen your saved reply or forward from the recovery notice. A forward keeps a single draft even if the original moves during its first save.
+
+### Repeat clicks respect your text size
+
+On the web, a quick repeat click after Send or another confirmation keeps the same protection against activating the control underneath, at every text size.
+
+### Choose how a calendar event repeats
+
+The event editor on web, desktop and phone offers daily, weekday, weekly, fortnightly, monthly and yearly repeats. Custom rules can use several weekdays and end on a date or after a number of occurrences.
+
+Invitee suggestions and chips show full addresses. Guests’ replies appear after their invitation has been sent.
+
+### Park and Later wait for a sent reply’s mailbox copy
+
+When you select a reply that is still syncing to your mailbox, ohmail shows “Sending…” and pauses Park and Later until the mailbox copy is available.
+
+### AI replies keep their line breaks
+
+AI-drafted replies keep single line breaks and at most one blank line between paragraphs, including when sent. In the web and desktop reply composer, the Send and Discard bar leaves the formatting and Draft again controls reachable.
+
+### AI replies keep your words and tone
+
+Reply drafts keep your points in order. Choose **Use full conversation** to share the full stored message you’re answering and more of its earlier messages with your AI provider for that draft. Replies you wrote earlier help the draft match your greeting and tone. Drafts stay short and follow the conversation’s language unless you write in another one.
+
+### Recovering a reply draft with attachments
+
+Reopened reply drafts tell you which files to attach again. You can reattach them or remove them before sending.
+
+### A drafted reply keeps your own words after a reload
+
+When a reply was drafted for you, your own text and any change you made to the quoted history stayed one tab
+away only while the page was open. Now a reload, another tab or opening the reply from Drafts on the same
+browser still offers **Your text** beside the draft. Web and desktop.
+
+### You can reply again as soon as the previous reply is confirmed
+
+After a reply is confirmed, you can immediately write another reply to the same message. A reply whose delivery is still uncertain stays held.
+
+### Restore no longer reopens an older copy of a draft
+
+When a draft was saved again in another tab or on another device, Write no longer offers to restore the older copy a closed tab left behind. Drafts opens the newer version, and words typed afterwards go to the same draft instead of a second one.
+
+### Restore unsent draft edits across tabs
+
+Write offers Restore for your newer local edits after another tab sends or discards the saved draft.
+
+### Closing a new message returns the keyboard to its row
+
+When you start a new message from a row in the Ohbox, closing it puts the keyboard back on that message. If the message has gone in the meantime, the keyboard lands on a nearby row or the list.
+
+### Find a declined settings copy in Web Settings
+
+After choosing Not now on a saved settings offer, you can import the copy or replace it from Settings → Mailboxes.
+
+### Saved mailbox settings use the current controls
+
+The saved-settings panel uses the current buttons and keeps the import or replacement result beside the action.
+
+### Scheduled replies keep their recipient and label in view
+
+When enlarged text leaves little room in the Drafts list, a long Cancel send button wraps so the recipient and Reply label stay readable.
+
+### Scheduled send dates stay visible at larger text sizes
+
+In Drafts, the scheduled send date can wrap onto a second line when it needs more space.
+
+### Clearer Screener and calendar displays
+
+The Screener shows a centred loading indicator while it applies decisions.
+
+The calendar keeps invitation details readable on tablets. Narrow calendar blocks shorten event titles at word boundaries.
+
+### Android Back returns to the Screener list
+
+Press Android Back while reading a held sender's mail to return to the Screener list.
+
+### Keep Screener progress visible through the last sender
+
+When you apply suggestions to the whole Waiting list, the Screener shows progress until the summary appears.
+
+### Cloud's background Screener checks stay fast on large accounts
+
+On Cloud, the background checks that file company impersonations and act on or suggest Screener decisions read each waiting sender's other mail once per run instead of once for every waiting sender. On an account with many large mailboxes they no longer run long enough to hit the database time limit and hold up the rest of the account's background work.
+
+### The Screener says when unsubscribe depends on the sender
+
+When a one-click unsubscribe request depends on what the sender offers, the Screener asks you to Continue. It names the request on the confirmation button when a confirmed letter already offers one-click unsubscribe.
+
+The action bar and confirmation now also say when unsubscribe depends on what the sender offers.
+
+### Quieter Screener prompts
+
+The Screener asks once per account before each action that warns about an irreversible change. Confirming on one device remembers your choice on your other devices. Suggest again shows how many senders need a new suggestion and tells you when everyone is up to date. If the mail covered by a quote changes before you confirm, the Screener asks you to check the quote again.
+
+### Screener reports the confirmed unsubscribe request
+
+After confirming a screen-out or spam decision that can send a one-click unsubscribe request, the report keeps that information even when the sender has already left Waiting.
+
+### Screener waits for its copy before counting mail
+
+Screened out and Spam totals appear after the device has caught up on the mail it is still owed.
+
+### The Screener shows when a decision fails
+
+Screened out and Spam mark changes that could not be saved. A decided sender leaves the Waiting list as the next one comes up.
+
+### The Screener restores controls for held mail
+
+Held letters explain blocked tracking, load pictures for the selected letter after you choose to show them, and put calendar invitations above the message. The sender card shows identity warnings and lets you choose whether a rule applies to earlier mail. The waiting list explains when it covers the whole folder.
+
+### Screener sender rows announce whether mail has been read
+
+The Screener opens a sender’s three newest letters first and brings in older letters as you scroll up. If a letter fails to load, Retry shows when the new request is in progress.
+
+Long addresses wrap in the Rules confirmation. In the message editor, opening Link puts the cursor in the address field and announces whether the dialog is open.
+
+### The Screener keeps the keyboard cursor in view
+
+Keep the selected sender in view when walking the Screened out and Spam lists with the keyboard.
+
+### A long Screener queue stays smooth
+
+Applying suggestions for hundreds of senders no longer slows the app down: the decisions apply in a few steps and the window repaints in steps while they are sent, so moving through your mail stays smooth. Suggest checks the price for a long queue faster. The note about undecided senders' mail still in your server's Inbox waits until the work is done and then shows one number. The Suggest menu and the progress line follow the rest of the Screener's layout.
+
+### The Screener learns from your choices
+
+The Screener uses your recent choices to improve future suggestions for each mailbox. See what it learned in Settings, forget a lesson or start over. On ohmail Cloud, suggestions use 1.5 credits once the Screener has learned something for that mailbox.
+
+### Screener sender details fit better on phones
+
+The sender address starts at the left when the name has to leave the line. Mailbox chips give way before names, and hidden items leave more room for the sender's domain.
+
+Tabbing to the sender name keeps the full domain and the keyboard focus ring visible.
+
+### Screener progress follows the current theme
+
+Progress for suggesting and applying decisions uses the Screener’s own colours. The live status still announces the count.
+
+### The Screener announces each sender’s place in the queue
+
+Screen readers hear one queue count and the position of each waiting or pending sender, even in long queues.
+
+### Screener releases take effect for the next letter
+
+When you release a sender from Screened out or Spam in the web app, the next letter follows the new rule as soon as the release is confirmed. Undo restores the previous rule and moves the released letters back.
+
+### Search Screened out, and a tidier Junk search
+
+Screened out in the Screener now has a search over its senders and their letters, like Junk. Both use the
+same search field as other lists, lined up with the rows and without the label that crowded Junk's field.
+
+### Screener suggestion counts and progress
+
+The Screener shows the same sender count in the selected size and the confirmation before you buy suggestions. The first run puts its progress in the list tools, and a repeat run shows progress in its menu.
+
+### The Screener checks permission before asking AI
+
+Turning automatic suggestions off stops unattended Screener requests. You can still press Suggest when AI is available to your account. If permission is withdrawn while a request is waiting to go out, ohmail drops the work and returns any credits it took for it.
+
+Turning off managed AI or disabling a workflow also stops its queued model requests.
+
+### Screener suggestions for the full queue and retrying failures
+
+Screener can suggest for the entire waiting queue in one run. Temporary suggestion failures get another chance, and senders the worker could not suggest for can be retried from the list menu. Credits are refunded when a suggestion attempt fails before saving an answer.
+
+### A simpler Screener
+
+Removed the general unsubscribe explanation from the Screener toolbar. The decision confirmation still shows when it will send an unsubscribe request.
+
+Mail still held in Screener for senders you already decided about is filed automatically. An unsuccessful filing still shows a failure notice.
+
+Screener keeps its section counts and tools on a compact header. On touch screens, suggestions are available in the list menu beside Apply.
+
+Each section now has its own list title and menu. The Spam button uses the shorter label, and detected Spam shows its source when available. Sender details and rule sheets use the new design's shorter wording.
+
+### The Screener tooltip names what is waiting
+
+The navigation tooltip says how many first-time senders are waiting to be screened.
+
+### Screening a selection counts every letter it will move
+
+The confirmation includes other eligible mail from the selected senders. Letters pinned for Resurface keep their pins.
+
+### News and Receipts respect your screening window
+
+Older letters stay in their piles. When the screening note appears for newer mail, choose Not now to hide it until the count grows.
+
+### Screening previews explain mailbox folder blocks
+
+Bulk Screening now shows which messages cannot move when a mailbox is temporarily unable to use ohmail folders.
+
+### The Screening result restores follow-up actions
+
+Restore the action beside the Screening result when matching letters stayed elsewhere or an address-specific subject rule kept them there.
+
+### The Screener explains when it shows the whole folder
+
+The waiting list says when the organizing device has yet to share its screening settings or runs a version that cannot share them. The notice updates as the settings arrive.
+
+### Search keeps your place when you switch to Calendar
+
+When you return to Mail, Search restores the results list’s scroll position with your query and open message. From mail now tells you when automatic event detection is unavailable and lets you add an event manually to a writable calendar.
+
+### Search says how much mail it covered
+
+Search reports how much of the mailbox it searched, what it found and how long the answer took. Long tag and triage lists draw the rows around the visible area. Mark all read tells screen readers which messages the action will clear, and Forward announces Shift+F.
+
+### Search starts with people and filters
+
+Search shows frequent contacts before you type when your store supports person search. Choose a contact, a place or the attachment filter to search straight away. The resting screen shows the mailbox's message count when the store supplies it.
+
+### Search shows the confirmed count beside Results
+
+An exact result count appears beside Results. Search still explains estimates, lower bounds, and partial mailbox coverage. A search with no matches shows its empty state.
+
+### Search shows folder counts across your mailboxes
+
+Open Place in Search to see the folders your account can search, including mail beyond this device’s copy. The menu shows counts from this device while the account’s counts load.
+
+### Find tags from the message menu
+
+Search for tags in the same menu from the reader, a stream card, a message row or a selection. Coloured dots identify tags, and a dot after the name shows what is already applied. Where creation is available, type a new name to create and apply it.
+
+### Search highlights the letter it opens in the Ohbox
+
+When you open an Ohbox result from Search, its row moves into view and briefly highlights. With reduced motion, the highlight stays still until you move to another letter.
+
+### Preview messages directly in Search
+
+- Open and read Search results beside the list, or return to the same results with Back on a phone. The search stays where you left it while you read and act on a message. If an action removes the open message from the results, Search previews the next match or returns to the list.
+
+### Search keeps the scope you choose
+
+Older in Search opens with Receipts and the stream's oldest day selected.
+Changing the search words clears the open letter. Applying a filter clears it
+if the letter falls outside the new scope.
+In Unread, a letter stays in the results while you read it if it still fits
+the other filters.
+
+### Search labels Screener results correctly
+
+A letter filed in the Screener now shows Screener on its result row when the Screener filter finds it.
+
+### Self-hosted setup opens while the server starts
+
+A new installation opens the setup page if the server is slow to answer. The page checks again and offers a retry if the server is still starting up.
+
+### Self-host sign-in and the web demo
+
+Self-host sign-in no longer shows a Back arrow that returns to the sign-in form. In the web demo, Parked and Resurface open their messages, and Write starts with an empty editor.
+
+### Calendar on your own server
+
+The self-hosted stack now enables the calendar, including calendars on your own network when you choose to allow them.
+
+### Undo partial filing after Send + Done
+
+If the reply was sent and filing stops partway through, the app says both and offers Undo for the filing changes that succeeded.
+A filing change that succeeds after reconnecting gets an Undo action when it is confirmed.
+
+### Clearer send failure
+
+When a send fails, the web and desktop editors make the outcome and the next step clearer.
+
+### Send Later shows the time before you book it
+
+On web and desktop, the custom form shows the earliest available send time and says when a choice has passed. Ctrl+Enter confirms a time only while the custom form is open. On web, desktop and phones, the early-hours preset says “This morning” when it books 09:00 today.
+
+### Open Mailboxes when sending needs sign-in
+
+When sending fails because the mailbox is not signed in, the web and desktop editors offer a direct way to Mailboxes.
+
+### Clearer mail server retry
+
+When the mail server cannot be reached during a send, the web and desktop editors say when to send the saved draft again.
+
+### Sender and subject rule sheets follow the active theme
+
+The screening menus and rule editor use the current surface, text and focus colours.
+
+### Keep all sending addresses reachable in the composer
+
+The From menu and recipient suggestions stay above the floating send controls. Long lists scroll so you can reach every address.
+
+### Sent messages leave Drafts right away
+
+When sending is confirmed, the delivered message disappears from Drafts immediately, even while mail sync catches up.
+
+### Hosted alerts measure the serving API
+
+Hosted operators can monitor request errors, rate limits and dependency failures from the serving API. Missing measurements raise an alert, and configured ingress budgets reject excess requests before they occupy a database connection.
+
+### Simpler Settings and mailbox setup
+
+Settings uses compact controls for your look, Screener, rules, tags, folders and signatures. Help can copy diagnostics and the support address, and Cloud Subscription shows the current trial and available billing offers.
+
+Mailbox setup starts with the provider choice and shows the folder map and import window together before you agree.
+
+### Desktop AI and mailbox checks use the new settings design
+
+Desktop shows model test results, model choices, mailbox checks and connection consents with the new settings controls. The Web subscription button uses the new design too.
+
+### Walk through Settings with the arrow keys
+
+From the rail, use Right to enter Settings, then Up and Down to move through the menu. Right moves into the
+section and Escape or Left takes you back. Arrow keys still move the caret when you are typing in a field.
+
+### Fix Settings handoff, mail booking and desktop sign-out
+
+Settings links can open after the browser refreshes an expired session. Booking a letter for tomorrow uses the Ohbox time zone. Desktop sign-out checks with the server even while the session is being re-read and says when the session may still appear in Devices.
+
+### See more in the Settings menu
+
+Settings shows saved choices and status from the information already available on this device.
+
+### Settings for mail previews, Calendar summaries and draft replies
+
+Account on the web shows your profile name when you have one. You can turn off Draft reply for your account and see the AI balance in Settings when the billing service supplies it.
+
+You can choose to show the sender and subject for a single new Ohbox message identified on your device. The browser and desktop can show a daily agenda from their local Calendar copy.
+
+### Verification opens above Settings
+
+Verification for device, account, password and storage changes opens in a dialog. Desktop pairing and mailbox actions use the same controls as the rest of Settings.
+
+### Setup actions fit the page at larger text sizes
+
+The setup action row follows the width of the step, and longer button labels can wrap on a phone.
+
+### Use the keyboard through mailbox setup
+
+While setup checks who organizes the mailbox, Enter keeps you on the current step. When the check finishes,
+Continue takes focus. On the screening window step, the current choice takes focus so you can adjust it with
+the arrow keys and confirm with Enter.
+
+### The list of your mailboxes in setup wraps
+
+When you add another mailbox, the line naming the mailboxes you already connected wraps onto more lines instead of running past the edge of the screen.
+
+### Setup shows a new mailbox as connected
+
+In mailbox setup, a mailbox you just connected reads Connected in My mailboxes. Reader is kept for a mailbox that another computer organizes.
+
+### Setup shows your progress within each phase
+
+When a setup phase has several screens, the count beside the dots shows which screen you are on. Screen readers announce it with the phase.
+
+### Events on writable shared calendars can be edited
+
+Events on shared calendars become editable when the calendar server grants write access.
+
+### Mail lists and Settings behave more consistently
+
+News and Receipts build previews as they come into view. The Screener explains why senders are still arriving and draws decided senders as read. Organizer notices share one slot, with other notices available from its menu.
+
+Search says when more results are on the way. The Ohbox settings field keeps its localized hint, a connection test names the server field to check, and the Devices list refreshes after pairing. On desktop, the Away notice and Settings share their first read.
+
+### The sidebar account line stays clear
+
+Long account details now fit beside the command and theme controls in the desktop sidebar.
+
+### Sidebar folders stay in place, remember what you shut and take dropped letters
+
+Opening a folder keeps it where it stands in the sidebar, and while All folders is open each folder is listed once.
+The sidebar remembers whether Folders and All folders are open and which branches you shut, across reloads. It
+scrolls smoothly with the wheel over the open folder list instead of sticking at the bottom. A new folder's name is
+typed into a line of the sidebar with the folder sign. A letter or a selection dragged from the Ohbox onto a folder
+moves there with one Undo, and the Move menu lists your folders, with a line to find one when there are many.
+Where ohcal was never set up, Settings can hide the switch to it, and the theme button cycles Light, Dark and Auto.
+
+### Sidebar counts stay clear after clicking a place
+
+Numbered shortcuts appear when you focus the sidebar with the keyboard. Clicking a place leaves only the mailbox counts visible beside its name on the paper theme.
+
+### Phone sign-out recovery and AI draft privacy
+
+Pairing again on the same server gives the session named in the phone's sign-out notice priority. The notice points to Account settings on the web and Devices settings on a computer hosting the server.
+
+AI drafts mask ambiguous password values through the end of the line and preserve ordinary expiry notices and clear instructions after a password.
+
+### Account explains when sign-out leaves mail on this browser
+
+On the web, the tab closes the mailbox as soon as the session ends. If the browser cannot finish removing the local copy, the account page says what happened. When another tab is holding the copy open, close it and retry from the warning.
+
+### An interrupted web sign-out can finish cleaning the browser
+
+When the browser still knows which session ended, ohmail can remove its local mail and cookies on the next visit. A normal sign-out finishes clearing its cache before opening the next page.
+
+### Removing a signature can be undone
+
+In Write and Reply, Remove takes the signature off the letter as before, and the report now says "Signature removed" with Undo. Undo puts the signature back exactly as it was written, including its formatting.
+
+### Signup shows the plan or trial you chose
+
+On ohmail Cloud, the first signup screen names the plan, billing period and price or explains the free trial. A short password keeps its length hint while you type. Signup and password reset link back to sign-in, including when you open a reset link in a new tab.
+
+### Signup counts password characters consistently
+
+The Continue button uses the same character count as the password hint, including when the password contains emoji.
+
+### Sign-up continues to recovery codes after the first factor
+
+After setting up your authenticator or passkey, sign-up continues to your recovery codes with the session the server just opened for you.
+
+### Designed mail sits steady in the reader
+
+Designed mail sits centered with even margins and keeps its paper through the edges of the reader. News previews follow dark mode. Links and column resizing keep the letter steady, and pictures on the first screen start sooner.
+
+### Mail keeps your place when you return from Calendar
+
+An open conversation stays at the same reading position when you switch back from Calendar.
+
+### Conversation reader stays in place as pictures arrive
+
+The opened message stays in place while pictures load. Message text, invitations and attachments line up with the sender’s avatar.
+
+### Scrolled letters stay behind the subject header
+
+The desktop reader keeps the letter covered from edge to edge as you scroll, so the subject and sender stay clear.
+
+### Keep scrolled mail below the subject
+
+The subject header now covers the top of the desktop reader in both threads and single letters.
+
+### Saved drafts keep their formatting when sent
+
+Sending an older draft keeps its saved formatting. New drafts save the paragraph and list spacing that recipients will see. The phone can reopen saved drafts that use its supported formatting.
+
+### Stream actions stay with the addressed letter
+
+In News and Receipts, scrolling after choosing a letter keeps the shared action panel on that letter.
+
+Stream letters stay unread when the action panel covers the first lines needed to mark them read.
+
+When scrolling stops, the two-second read rule applies to the letter where the cursor rests.
+
+Delete and Backspace act on a scroll-selected letter once it settles above the shared panel.
+
+Tabbing into an expanded stream card directs the shared actions to that card.
+
+A shown preview can be marked read once its full text has arrived and the reader dwells on it.
+
+### Reply in place and keep your place in the Screener
+
+Press R to answer the addressed letter in News or Receipts while its card is visible. In a narrow window, keyboard replies and forwards stay in the stream too. The Screener keeps the sender heading in view and follows the selected row as you walk the list with the keyboard. In compact Screener lists, the keyboard cursor keeps its selected row and tab stop.
+
+### News and Receipts keep their actions in view
+
+The reading column keeps its action bar visible as you browse and collapse cards. Each card has its own menu beside the timestamp, and Back to top appears once you have scrolled down.
+
+Receipts links to older mail from the list and shows the same latest time in both columns. News and Receipts use shorter list and screening copy.
+
+### News shows which mailbox received a message
+
+When an account has several mailboxes, News names the receiving mailbox on both the row and the card.
+
+A message moved out of Junk is asked for again when its text becomes available to fetch. If it stays unavailable, the open card reports the failure.
+
+### The stream stops explaining itself
+
+The News stream no longer prints a sentence at the foot of the list about how an item turns read, nor the line "No older unread items." at the end of the pile. The rule stays in the Settings help page, where it was already written. Web and desktop.
+
+### Links open News and Receipts letters in place
+
+On web and desktop, a direct link opens the full letter while keeping its unread status.
+
+### News and Receipts keep previews responsive
+
+A short snippet still offers Expand when the full message is missing. News shows the full text when it arrives in the background, and unrelated mailbox updates leave the other cards alone. A receipt moved out of Junk asks for its full text once when it can be downloaded again.
+
+### News and Receipts keep reading progress when you leave
+
+Wheel and keyboard scrolling, including keys pressed inside a letter, now keep the read progress for the letters you actually saw. Jumping through a stream leaves the skipped letters unread.
+
+### News and Receipts scroll behind the action pill
+
+Messages in News and Receipts now scroll behind the floating actions, with enough room to bring the last message fully into view above them.
+
+### Streams announce their reply shortcuts
+
+News and Receipts announce the assigned Reply and Forward shortcuts while the action bar is open. The shortcut still waits for the selected card to settle in view before opening its editor.
+
+### Faster returns to News and Receipts
+
+News and Receipts reuse the letter layouts they have already prepared, including when the two columns use different widths.
+
+### Screen readers announce unread letters in News and Receipts
+
+An unread letter is announced as unread when you reach its row in News or Receipts.
+
+### Choose where message subjects appear
+
+Choose between one conversation heading and the original subject on every message in Settings → General.
+
+### See what an existing subject rule moved
+
+When you file matching messages for an existing rule, the report shows how many moved. It also tells you when a move fails or has to wait.
+
+### Open a subject rule from a letter’s sender card
+
+The card opens the rule for that letter’s sender and subject. If nothing organizes the mailbox, the sheet explains why the rule cannot file mail there.
+
+### Subscription shows the billing interval and one-time history suggestions
+
+Plan prices in the web app name the billing interval. Eligible accounts can see how many one-time history suggestions each offered plan includes. The hosted page shows the trial end date in the same time zone as Subscription when opened from Settings, the lifecycle banner, or the trial-ended screen.
+
+Subscription shows the full mailbox quota on narrow screens when an extra mailbox is available.
+
+### Support drafts use the composer’s controls for diagnostics
+
+The Remove and Add back buttons in the diagnostics strip now match the rest of the new composer.
+
+### Choose whether to include diagnostics in a support draft
+
+When Help & contact opens a draft, you can remove the diagnostics or add them back before sending. Your own text and formatting stay in place.
+
+### The tag picker uses the same filter field as other menus
+
+The filter takes focus when you open the picker. Enter still applies the matching tag or creates the name you typed.
+
+### Tags says when no letter is open
+
+When the open tag groups have no unread mail, the Tags overview shows “Nothing open” in the reading column.
+
+### Choose where the latest message appears
+
+In Settings, under Messages, choose whether conversations start with the latest message at the bottom or at the top.
+
+On the phone apps conversations always show the latest at the bottom. The choice is in web and desktop Settings.
+
+### Distinguish sent replies and unread mail in thread squares
+
+Sent replies stay hollow, unread received mail uses the accent colour, and the current message keeps its ring. Hovering a square shows its sender, date and preview on a popover styled for the selected face.
+
+### Resize timed events from their top and bottom edges
+
+The resize handle spans the width of each timed event, so you can drag either edge from the middle of the event.
+
+### Timed events across several days
+
+- Creating an event keeps the calendar view and dates you were looking at, even if you scroll during a Month drag. An open Agenda stays in view.
+- Timed events can start and end on different dates. Both dates are editable, and events that cross midnight show their duration.
+- Drag across dates to select a timed range. On a phone, hold one Month date for a whole-day draft. The calendar shows where the event starts, continues and ends.
+- Moving a timed trip keeps its elapsed duration through clock changes.
+- Editing a later occurrence keeps a timed series editable and preserves its elapsed duration when you move all events. Timed invitations name both dates, including an end at midnight.
+- A recurring resize saves the time shown in the preview across clock changes. CalDAV exceptions save the edited time on their own clock. Dragging into tomorrow keeps the original visible hours behind the draft.
+- Shortening a recurring trip to one day keeps the entered duration. Confirming a suggested end date keeps that date when you edit its time.
+- Moving an overnight draft into a repeated hour keeps its elapsed duration. Turning All day back off restores the times, including a midnight end.
+
+### Today highlights its date in Calendar
+
+Press Today in Month, Week or Day to bring the current date into view and highlight it. If you use reduced motion, the date gets a still outline.
+
+### Touch navigation on phones and foldables
+
+Swipe right to open the navigation drawer from mail, Settings or Calendar on phones and foldables. Swipe a long thread's squares to move through its messages.
+
+### Open Answer Later, Parked and Resurface from the mail rail
+
+Open each pile directly from the mail rail on web, desktop and the paired browser. Start a Reply Run from Answer Later to work through the pile one letter at a time.
+
+### Trial dates, account notices and Microsoft approval
+
+Subscription Settings shows the date a past trial ended in your time zone. You can fold the
+notice list back up after opening it. If Microsoft requires administrator approval for mail
+or calendar, you can copy the approval link to send to your administrator.
+
+The waitlist explains when it cannot accept an address. The web preview uses the ohmail
+and calendar headline.
+
+### The trial ended notice says until when ohmail keeps organizing
+
+When a trial has ended or a payment failed, the notice beside your places shows the date until which ohmail keeps organizing, so you know how long you have to choose a plan.
+
+### Undo leaves phone actions within reach
+
+You can confirm a move to Trash or pick a reminder date while an earlier change still offers Undo. In the
+calendar event editor, Undo moves above the sheet so you can keep editing and save.
+
+### First mail import reports when mail is still missing
+
+On desktop and phone, the first import stays incomplete when the mail server cannot return every message. The app updates the status after a later sync reads the remaining mail.
+
+### Unsaved changes show which action is under way
+
+When you retry or discard an unsaved change, that action shows it is busy until it finishes.
+
+### First-run explanations and mail server layout
+
+Shorten first-run explanations and center the manual mail server port fields.
+
+### The web sign-in page explains why your previous sign-in ended
+
+When ohmail sends you back to sign in, the page says why your previous sign-in ended. Tabs opened just after sign-out can show the same explanation.
+
+### Web sign-out shows progress while the browser forgets the account
+
+The web app hides mail and shows that sign-out is still in progress while it revokes the session and removes the browser’s copy. A tab from a previous account stops syncing when the browser switches accounts. You can start a letter or reply from the loaded Ohbox while offline without the mailbox reporting repeated connection failures.
+
+### Faster live updates and smoother first sync on the web
+
+Live updates can start as soon as the session and server capabilities are confirmed. During a first sync, the message count updates without an extra render on each poll.
+
+### Worker health reports a complete mailbox outage
+
+On ohmail Cloud and self-hosted servers, the worker reports an outage after it loses its last working mailbox and the health grace period expires. A partial mailbox outage still reports degraded health while mail continues to sync.
+
+### Workers report database outages at startup
+
+If the database refuses the worker's startup heartbeat claim as unavailable or read-only, the worker sends its configured outage alert before exiting.
+
+### Mail sync starts after installation and upgrade
+
+The worker can take its place and sync mail after a new installation or an upgrade to a server that records worker topology.
+
+## [2.0.14] — 2026-11-30
+
+2.0.13 was tagged without a GitHub release page.
+
+### Mail shows its opening screen sooner after billing
+
+When you return from hosted billing on a slow connection, the web app can show the opening screen while the mailbox styles download.
+
+### The browser handles sign-out and expiry correctly
+
+A browser tab whose session was revoked returns to sign-in once its local mail copy is cleared. A tab with an expired session keeps its mail covered and asks you to sign in again.
+
+### Calendar keeps account retries and search navigation clear
+
+Check now stays available after a check is requested. The account shows the time of the last successful check and explains when the provider could not be reached.
+
+Browser Back from Calendar Search returns to the previous view in one step. Back from an opened result restores the search and its query.
+
+### Calendar opens the date you choose
+
+On a phone, tapping a day in Year keeps that date selected when Month opens.
+
+Show in calendar opens a saved invitation on the appointment's current day after you move it.
+
+### CalDAV calendars recover sooner after a failed check
+
+When a CalDAV account already has calendars, ohmail retries a temporary discovery failure within minutes. An incomplete calendar list keeps the saved calendars in place.
+
+### Changed
+
+- ohcal uses quieter dotted grid lines, softly shaded weekends and vertical event colour marks. The current-time line stays visible over events, and the Year and rail calendars keep their dates and multi-day bands.
+
+### Calendar keeps its visible dates
+
+- Month stays on the dates you were looking at when you click the grid or start an event.
+- Day and Week keep the same hours in view when the grid fits to a different height.
+
+### Calendar retries pick up after provider interruptions
+
+Queued events can be created or moved after the provider restores write access. A temporary failure to check the move destination leaves the move queued. Calendars on an old day-long retry hold can check for updates sooner.
+
+### Open a recipient’s menu while writing
+
+Select a recipient in the web or desktop composer to see their full address, move them between To, Cc and Bcc, or remove them.
+
+### Test connection counts folders on a server without encryption
+
+When you test a mailbox on your own network that you allowed without encryption, the result shows how many folders it found. A test that counted no folders no longer reads as an empty mailbox.
+
+### Escape closes the contact review
+
+Press Escape from the contact review to return to Mail without confirming any contacts.
+
+### Use an OpenAI-compatible local model
+
+Settings → Desktop now offers a Custom Local Endpoint for keyless OpenAI-compatible servers such as LM Studio, vLLM and llama.cpp. Enter the server URL and model ID to use it for suggestions and reply drafts. Saving checks the server’s model list before enabling AI. Desktop.
+
+Thanks to @mirokikku-8bit for this contribution.
+
+### Open mail, calendar and drafts in their own windows
+
+On desktop and in the web app, right-click or Control-click either side of the Mail and Calendar switch to open it in its own window. Open a message from its menu or double-click the row to keep the reader beside your work. The composer’s More menu moves your draft to a window of its own.
+
+The window shortcut opens the focused message, including from Search and inside a thread. While you are writing, it moves the focused composer into its own window.
+
+Queued mail changes survive a desktop window reload, and mail sent from a composer window stays queued after it closes. Changes to mail and Calendar appear in other open windows.
+
+Opening another message window keeps the Undo for a pending Trash move. Account settings open in the main desktop window.
+
+The reader keeps the system context menu on links, images, selected text and editable fields.
+
+If an interrupted move to Trash is refused on retry, the letter stays visible in its original list.
+
+### Reopen local draft edits after another device deletes the draft
+
+When a draft disappears from another device while your edits are waiting to sync,
+Restore draft takes you back to the copy still held in this browser.
+
+### Drafts keeps unconfirmed send actions within reach
+
+On narrow screens, use More to confirm delivery or discard an unconfirmed message when the actions do not fit.
+
+If a message was queued when the browser reloaded, ohmail confirms delivery once it has been sent.
+
+### The forward editor stays open after a double-click on the warning
+
+A quick second click on Forward no longer opens the conversation behind the warning.
+
+### Mail menus stay clear of notices
+
+Choose mail actions in Ohbox, Screener and the reader while a draft recovery or Undo notice is visible.
+
+### Manual mailbox setup is easier to finish
+
+On a phone, you can read the incoming mail warning and tap Connect with Host and ports still open. If a mail server refuses a sign-in during setup, the message asks you to check both your username and password.
+
+### Mail actions follow the letter you choose
+
+On web and desktop, you can open a Trash letter in its own window from the row menu or by double-clicking the row.
+Opening a Search result or a Parked letter starts on the message you chose, including when a newer copy is in the same conversation.
+In History, choosing another letter in a conversation makes Move act on that letter.
+
+### Organizing setup shows which mailbox will change
+
+The consent screen keeps the mailbox name readable on narrow screens and previews older unread mail under History for the chosen window. In the Screener, a mailbox awaiting setup no longer reports missing settings from another install.
+
+### Undo is available when only some screened mail moves
+
+When a bulk Screening move without a rule partly succeeds, the result shows what moved and what could not. Undo returns the mail that moved.
+
+### Cc, Bcc and keyboard controls work in phone Write
+
+On the phone web composer, Cc and Bcc open on the first tap after you choose a suggested recipient. With a keyboard, Tab moves past Attach to the formatting and sending controls.
+
+### Mail widgets for Android
+
+Add Ohbox, Doorbell or Answer Later to the Android home screen. Choose the account when you add a widget. The widgets show counts or recent mail from the phone's local copy. They keep sign-in codes and security notices private even when previews are enabled.
+
+### Phone mail menus keep your draft or letter in place
+
+Tapping outside Drafts More closes the menu and keeps the draft beneath it. A quick repeat tap on a letter's More button leaves the menu open.
+
+### Mailbox providers fit on a phone
+
+On a phone, the providers in mailbox setup stand two to a row, so names such as Microsoft and Infomaniak are no longer broken inside the word.
+
+### Filing mail from the reader works on phone-sized screens
+
+Move letters from News or Receipts to Ohbox in the web reader. When a move takes a letter out of Ohbox, the reader follows your after-action setting.
+
+### Fixed
+
+- An open draft updates its From choices when you return after disconnecting a mailbox in another tab. It shows the replacement sender and keeps your work in place.
+
+### More reliable composing and sending
+
+On web and desktop, pasting a screenshot into a new message or an inline reply adds it as an attachment.
+
+A quick second click or tap on Send in an inline reply or forward leaves the reader alone.
+
+### Reopen a draft when the original message moves
+
+When the original message moves or is deleted in another window, you can reopen your saved reply or forward from the recovery notice. A forward keeps a single draft even if the original moves during its first save.
+
+### Repeat clicks respect your text size
+
+On the web, a quick repeat click after Send or another confirmation keeps the same protection against activating the control underneath, at every text size.
+
+### Recovering a reply draft with attachments
+
+Reopened reply drafts tell you which files to attach again. You can reattach them or remove them before sending.
+
+### Restore unsent draft edits across tabs
+
+Write offers Restore for your newer local edits after another tab sends or discards the saved draft.
+
+### The Screener explains when unsubscribe depends on the sender
+
+The action bar and confirmation now say when unsubscribe depends on what the sender offers.
+
+### Screening previews explain mailbox folder blocks
+
+Bulk Screening now shows which messages cannot move when a mailbox is temporarily unable to use ohmail folders.
+
+### Search keeps the scope you choose
+
+Older in Search opens with Receipts and the stream's oldest day selected.
+Changing the search words clears the open letter. Applying a filter clears it
+if the letter falls outside the new scope.
+In Unread, a letter stays in the results while you read it if it still fits
+the other filters.
+
+### Search labels Screener results correctly
+
+A letter filed in the Screener now shows Screener on its result row when the Screener filter finds it.
+
+### Send Later shows the time before you book it
+
+On web and desktop, the custom form shows the earliest available send time and says when a choice has passed. Ctrl+Enter confirms a time only while the custom form is open. On web, desktop and phones, the early-hours preset says “This morning” when it books 09:00 today.
+
+### Sent messages leave Drafts right away
+
+When sending is confirmed, the delivered message disappears from Drafts immediately, even while mail sync catches up.
+
+### The list of your mailboxes in setup wraps
+
+When you add another mailbox, the line naming the mailboxes you already connected wraps onto more lines instead of running past the edge of the screen.
+
+### Setup shows a new mailbox as connected
+
+In mailbox setup, a mailbox you just connected reads Connected in My mailboxes. Reader is kept for a mailbox that another computer organizes.
+
+### Timed events across several days
+
+- Creating an event keeps the calendar view and dates you were looking at, even if you scroll during a Month drag. An open Agenda stays in view.
+- Timed events can start and end on different dates. Both dates are editable, and events that cross midnight show their duration.
+- Drag across dates to select a timed range. On a phone, hold one Month date for a whole-day draft. The calendar shows where the event starts, continues and ends.
+- Moving a timed trip keeps its elapsed duration through clock changes.
+- Editing a later occurrence keeps a timed series editable and preserves its elapsed duration when you move all events. Timed invitations name both dates, including an end at midnight.
+- A recurring resize saves the time shown in the preview across clock changes. CalDAV exceptions save the edited time on their own clock. Dragging into tomorrow keeps the original visible hours behind the draft.
+- Shortening a recurring trip to one day keeps the entered duration. Confirming a suggested end date keeps that date when you edit its time.
+- Moving an overnight draft into a repeated hour keeps its elapsed duration. Turning All day back off restores the times, including a midnight end.
+
+### The trial ended notice says until when ohmail keeps organizing
+
+When a trial has ended or a payment failed, the notice beside your places shows the date until which ohmail keeps organizing, so you know how long you have to choose a plan.
+
+### Undo leaves phone actions within reach
+
+You can confirm a move to Trash or pick a reminder date while an earlier change still offers Undo. In the
+calendar event editor, Undo moves above the sheet so you can keep editing and save.
+
+### Worker health reports a complete mailbox outage
+
+On ohmail Cloud and self-hosted servers, the worker reports an outage after it loses its last working mailbox and the health grace period expires. A partial mailbox outage still reports degraded health while mail continues to sync.
+
+## [2.0.12] — 2026-11-28
+
+### Writable CalDAV calendars stay usable while a connection retries
+
+Calendar shows a CalDAV connection problem separately from viewing permissions and identifies subscriptions as view only. Owned and shared CalDAV calendars use the server's write permissions, and guestless repeating events can be edited on write-shared calendars. Moves from a write-shared CalDAV calendar use the server's native move when supported.
+
+### Write starts a fresh message and sent drafts stay gone
+
+On web and desktop, Write opens an empty message and keeps any saved draft in Drafts. Closing or reloading a tab keeps unsent words with their original draft. Sending, scheduling, or discarding a draft clears its recovery copy.
+
+### Compose offers Restore only for drafts with unsent content
+
+Empty drafts no longer leave a Restore offer in Compose after you close the tab.
+
+### Forward several messages together
+
+- Forward selected messages together as removable message attachments. Use Edit next to a collapsed reply or forward quote to change its words, or Reset to restore the original.
+
+### Clearer warnings in Mailboxes and Screener
+
+Mailbox settings show the permanent erasure warning when you choose to erase ohmail's copy. If you choose to keep the copy, the dialog says it stays.
+
+The Screener sender card says “Unsubscribe if offered” when a one-click unsubscribe is conditional.
+
+### Quicker navigation between phone mail lists
+
+The bottom bar responds when you touch it on Android and iOS. Ohbox and Screener use the queue already loaded by the mail sync when you switch between them.
+
+### Unfinished letters keep both versions after a reload
+
+Switch between your original text and the AI draft after reloading or reopening a saved letter from Drafts on the same device. The composer names any files you need to attach again and shows how to keep the draft when you start a new message.
+
+## [2.0.11] — 2026-11-27
+
+### Calendar date picking and event drag previews
+
+The event editor’s date picker opens beside its date field. As you move or resize an event, the calendar previews where it will land and shows the new date and time. Escape cancels the drag.
+
+## [2.0.10] — 2026-11-27
+
+### Steadier calendar refresh and clearer keyboard hints
+
+Microsoft calendar refresh continues when the server rotates its encryption key. Keyboard hints stay aligned when you enlarge text on the web. Phone controls tell screen readers when they become available again.
+
+### Mailbox erasure and credit refunds resume reliably
+
+The hosted worker can finish removing a mailbox and return credits when an earlier refund attempt could not complete. Search uses the account's search indexes, and the Screener counts waiting senders without loading their messages.
+
+Large account deletions sign you out immediately and continue in the background. Deletion removes signup addresses from the invitation and waitlist records. A verification request or sign-in in flight cannot prevent deletion from finishing. If the payment provider cannot confirm a subscription cancellation, the worker retries it automatically after deletion.
+
+On large mailboxes, a selected sender can be screened directly. A bulk click can move up to 1,000 letters across pages, and the offer updates with what remains. Thread repair works in bounded passes even when long subjects begin alike. After a short database interruption, waiting requests keep their places without asking for duplicate connections.
+
+### Keep unsent drafts and restore mail to its original folder
+
+Closing several browser tabs preserves each tab's unsent draft. Pressing Trash again after a message has moved there keeps its original folder for Restore.
+
+When account deletion is unconfirmed, the page explains how to verify the outcome and still shows any known subscription status.
+
+### Phone mail follows the mobile web layout
+
+On Android and iOS, Ohbox shows the sender and subject together, Search opens with people and message counts, and Settings shows a summary beside each available pane. News and Receipts use the same cards as the web, with a link to read longer messages.
+
+The phone composer keeps the writing tools above the keyboard and leaves the conversation visible while replying. Signatures start folded and their links keep their labels.
+
+Pull down a mail list on the phone or mobile web to check for mail. The list reveals the squares and dot while it waits. With reduced motion, the mark stays still. When several mailboxes are connected, a small chip shows which one received the message.
+
+## [2.0.9] — 2026-11-26
+
+### Calendars show up on desktop after signing in
+
+The desktop app restores calendars and events from its local copy of your Cloud account. On web and desktop, the calendar and its sidebar show a loading state until the initial calendar data is ready.
+
+### Calendar sync picks up where it left off
+
+The desktop resumes interrupted calendar downloads, keeps initial copies within their limits, and handles large calendar removals. A requested disconnect finishes even if the client closes. Outlook uses one notification subscription for calendars owned by the signed-in mailbox. Calendars with verified notifications can poll less often.
+
+### CalDAV replies reach the right invitation and mailbox lists refresh faster
+
+CalDAV calendars use the signed-in account's scheduling address when you answer an invitation, so the reply updates the correct attendee even when two of your mailboxes were invited.
+
+The hosted mailbox list sends its independent database reads together, reducing the waits during a refresh.
+
+### Calendar keeps sending updates after a series disappears
+
+An Outlook reply awaiting confirmation for a removed series lets changes to other events go through while the reply waits for its next check.
+
+### Expunged mail clears from the list sooner
+
+When sync confirms a message is gone, it can clear the stale row while other folders still await a full read. This also works when a previously synced folder has been removed.
+
+### Find keyboard shortcuts as you work
+
+Hold Command on Mac or Ctrl on Windows and Linux to see shortcut hints beside the controls. Send shows its shortcut while you write. Press ? or choose Keyboard shortcuts in the More menu to see the grouped list on web and desktop.
+
+### Mailbox setup resumes after a fresh sign-in
+
+When mailbox setup asks you to sign in again, the web app now waits for your second factor before returning to setup. It keeps your existing recovery codes and offers a way back to ohmail throughout setup. A warning about cached mail appears on the first return from an incomplete browser cleanup.
+
+### Park and Later wait for a sent reply’s mailbox copy
+
+When you select a reply that is still syncing to your mailbox, ohmail shows “Sending…” and pauses Park and Later until the mailbox copy is available.
+
+### Clearer Screener and calendar displays
+
+The Screener shows a centred loading indicator while it applies decisions.
+
+The calendar keeps invitation details readable on tablets. Narrow calendar blocks shorten event titles at word boundaries.
+
+### Self-hosted setup opens while the server starts
+
+A new installation opens the setup page if the server is slow to answer. The page checks again and offers a retry if the server is still starting up.
+
+### Phone sign-out recovery and AI draft privacy
+
+Pairing again on the same server gives the session named in the phone's sign-out notice priority. The notice points to Account settings on the web and Devices settings on a computer hosting the server.
+
+AI drafts mask ambiguous password values through the end of the line and preserve ordinary expiry notices and clear instructions after a password.
+
+### Signup counts password characters consistently
+
+The Continue button uses the same character count as the password hint, including when the password contains emoji.
+
+### Workers report database outages at startup
+
+If the database refuses the worker's startup heartbeat claim as unavailable or read-only, the worker sends its configured outage alert before exiting.
+
+### Mail sync starts after installation and upgrade
+
+The worker can take its place and sync mail after a new installation or an upgrade to a server that records worker topology.
+
+## [2.0.8] — 2026-11-26
+
+### AI requests mask punctuated passphrases
+
+The copy sent to your AI provider masks the full value of labeled passphrases, including punctuation and spaces. Ordinary password guidance stays readable in the conversation used to draft a reply.
+
+### Calendar replies and sync recover after interrupted checks
+
+Outlook invitations keep your chosen Yes, Maybe, or No while sync checks whether Outlook received it. If two checks still show a different answer, the event explains that your reply may not have reached the organizer and lets you send it again. Calendar sync never sends that reply again on its own.
+
+A removed Outlook occurrence no longer holds up other calendar changes. You can resend your reply to a verified replacement occurrence. Outlook keeps syncing other events while it rechecks conflicting replies and sends a newer whole-series choice on the next sync.
+
+Long calendar syncs resume between turns and after a restart. CalDAV stops an unfinished reading at 400 pages and keeps appointments already on the calendar. Incomplete Google or CalDAV responses also preserve stored appointments, and a CalDAV edit queued behind another edit still checks for conflicts. Connected Google and Outlook calendars identify their own attendee when you answer an invitation. Changing a CalDAV password keeps the connection tied to the original sign-in.
+
+Google invitation replies update only your response. A date restored to a recurring Google meeting reappears while separately cancelled dates stay excluded.
+
+### Sign-in and device sign-out are more reliable
+
+Password and authenticator changes now check that the authorizing session is still active when the change takes effect. Staff recovery ends existing staff sessions as part of resetting the authenticator.
+
+The phone keeps an offline sign-out pending until the server confirms it. It retries when the connection returns and shows where to remove the device if a retry can’t be saved.
+
+### Faster navigation in large mailboxes
+
+- Reach the oldest messages in History with the scrollbar or month rail.
+- Open distant parts of History without paging through the intervening mail.
+- Open the mailbox while the composer loads, and skip the mailbox-wide count when Search already has a query.
+
+### Phone reader, subscription and draft fixes
+
+On narrow screens, invitation controls remain above Reply and Forward, and the selected recipient stays visible when an Undo notice appears. The Subscription page waits for mailbox usage before showing the count. On ohcal, the calendar chooser explains when stored pairings cannot be read. Older AI drafts restored from the browser keep their blank lines when sent.
+
+### Hosted alerts measure the serving API
+
+Hosted operators can monitor request errors, rate limits and dependency failures from the serving API. Missing measurements raise an alert, and configured ingress budgets reject excess requests before they occupy a database connection.
+
+### First mail import reports when mail is still missing
+
+On desktop and phone, the first import stays incomplete when the mail server cannot return every message. The app updates the status after a later sync reads the remaining mail.
+
+## [2.0.7] — 2026-11-25
+
+### Billing remembers the add-on you chose
+
+On the web, Add storage and Add an extra mailbox carry your choice to the billing page, including after you confirm with a second factor.
+
+Subscription compares confirmed monthly and yearly plan prices and shows each plan’s monthly AI credit allowance.
+During a trial, you can subscribe at the trial’s billing interval. After the trial, you can choose either quoted interval.
+
+### Sign in on a phone through the browser
+
+ohmail and ohcal can sign in to ohmail Cloud or a self-hosted server from their welcome screens on iOS and Android. QR scanning and pasted pairing links are still available through Scan QR.
+
+### Calendar invitations follow the selected calendar
+
+iCloud events can include guests when iCloud advertises that it sends invitations. Calendars without that feature explain the limitation and can still save personal events. A refused CalDAV event stays on the calendar marked as unsaved, with the reason and a way to reopen the draft.
+
+### Calendar moves and compact mail
+
+Move events between supported calendars in the same account from Event actions or the editor’s Calendar field. The app uses the provider’s move and explains when a destination is unavailable.
+
+On a phone, use Back to return from a deleted letter to Trash. Receipts keep the sender above the address and give the timestamp and details separate lines. On Linux, the native menu bar uses the system’s colors.
+
+### ohcal keeps only calendar data on the phone
+
+The calendar app syncs calendars, events and the account settings needed for calendar sync. It shows when the selected server does not support syncing with ohcal.
+
+Pair ohcal again if it was connected before calendar-only sign-in. The app asks you to sync pending edits before forgetting a server and lets you review time proposals saved before the upgrade.
+
+### ohcal on phones
+
+The calendar app has its own store build, with local event reminders and links to Privacy policy, Imprint, Support, and shared-account deletion in Settings.
+
+### Scroll all of Calendar Settings on narrow screens
+
+After going back from a Settings section, you can swipe through the menu and reach the last row above the bottom dock.
+
+### Easier returns to Mail
+
+On a phone, switch back to Mail from the calendar’s empty screen or its More drawer. The web app shows that it is opening your mailbox while the page loads after billing.
+
+### Cloud signup links to the Terms of Service and Privacy Policy
+
+Both documents are available from the account step. The desktop AI provider note also explains how credentials are removed from AI requests.
+
+### Read sender details and return to the Screener on narrow screens
+
+The message header puts the sender’s name above the address and gives the address more room. Browser Back from a held sender on a narrow screen returns to the Screener list.
+
+The web demo also shows the held messages’ text and keeps notification choices readable on narrow screens.
+
+### Phone writing stays above the keyboard
+
+The typing line stays visible while you write, start a new line or paste. Send stays in one row with the other actions, with extra actions available under More.
+
+### Keep the latest words when leaving the composer
+
+Drafts keep the latest words when you leave the composer during a save. On narrow screens, Back from a saved reply returns to Drafts.
+
+The phone welcome screen keeps its actions reachable above the home indicator in landscape.
+
+### Retry browser sign-in when ohmail Cloud is temporarily unavailable
+
+The desktop app tells you when browser sign-in could not start and lets you try again from the same screen. An approval already underway stays active until it finishes or you cancel it.
+
+### Keep invitation replies and calendar answers in step
+
+Mail offers calendar setup before replying when a writable calendar can be connected. If the server has no calendar service, the invitation details can't be read, or the provider calendar copy can't accept your answer, you can still reply by mail. Mail tells you when the calendar couldn't save the event or a change. When the save can be retried, you can do so without replying again. Downloads also recover verified text attachments when the mail server trims their trailing whitespace.
+
+### Mail opens in the new design
+
+Desktop startup now shows the same frame as the mailbox, with the local mail store’s status at the foot of the rail. Waiting mail lists on web and phone use placeholder rows that fit the new design.
+
+### Keep writing controls in reach on long letters
+
+A long reply, forward or new letter scrolls inside the editor, keeping the formatting tools and Send in view.
+
+Signature settings uses the same formatting toolbar with a taller writing area. Adding a link at the caret shows its address immediately in the editor, preview and saved signature. A formatted signature keeps its formatting when the letter itself has none.
+
+### Mailbox ports and phone reading
+
+- Use the values in the separate IMAP and SMTP port fields when connecting a first mailbox.
+- Keep long mailbox addresses readable in phone setup and let messages scroll behind the phone's floating action bar.
+
+### Mail lists and Settings on phones
+
+Mail rows show the delivery mailbox when you have more than one. All three Screener tabs show the latest subject and preview in the same layout.
+
+Settings opens into sections, and Servers uses the same design as the rest of the app. Devices opens account device management in the browser for Cloud and self-hosted accounts. Away responder lets you choose who receives replies, which mail gets a reply, and how often. History keeps the year you pick selected, and its year list scrolls on short screens. Ohbox, News and Receipts show Back to top above the bottom controls as you scroll.
+
+In the web app on phones, Screened out keeps long sender addresses on one line beside the mailbox label and time.
+
+### Trash moves show when they are pending
+
+Web, desktop and phone keep Undo available while a move to Trash is pending. If a mailbox has no Trash folder, ohmail explains why and keeps the letter. In the web demo, moved letters can be opened and restored from Trash.
+
+### AI replies keep their line breaks
+
+AI-drafted replies keep single line breaks and at most one blank line between paragraphs, including when sent. In the web and desktop reply composer, the Send and Discard bar leaves the formatting and Draft again controls reachable.
+
+### AI replies keep your words and tone
+
+Reply drafts keep your points in order. Choose **Use full conversation** to share the full stored message you’re answering and more of its earlier messages with your AI provider for that draft. Replies you wrote earlier help the draft match your greeting and tone. Drafts stay short and follow the conversation’s language unless you write in another one.
+
+### Android Back returns to the Screener list
+
+Press Android Back while reading a held sender's mail to return to the Screener list.
+
+### Search keeps your place when you switch to Calendar
+
+When you return to Mail, Search restores the results list’s scroll position with your query and open message. From mail now tells you when automatic event detection is unavailable and lets you add an event manually to a writable calendar.
+
+### Self-host sign-in and the web demo
+
+Self-host sign-in no longer shows a Back arrow that returns to the sign-in form. In the web demo, Parked and Resurface open their messages, and Write starts with an empty editor.
+
+### Keep all sending addresses reachable in the composer
+
+The From menu and recipient suggestions stay above the floating send controls. Long lists scroll so you can reach every address.
+
+### Signup shows the plan or trial you chose
+
+On ohmail Cloud, the first signup screen names the plan, billing period and price or explains the free trial. A short password keeps its length hint while you type. Signup and password reset link back to sign-in, including when you open a reset link in a new tab.
+
+### News and Receipts scroll behind the action pill
+
+Messages in News and Receipts now scroll behind the floating actions, with enough room to bring the last message fully into view above them.
+
+### Subscription shows the billing interval and one-time history suggestions
+
+Plan prices in the web app name the billing interval. Eligible accounts can see how many one-time history suggestions each offered plan includes. The hosted page shows the trial end date in the same time zone as Subscription when opened from Settings, the lifecycle banner, or the trial-ended screen.
+
+Subscription shows the full mailbox quota on narrow screens when an extra mailbox is available.
+
+## [2.0.6] — 2026-11-25
+
+### Keep sign-in credentials out of AI requests
+
+AI can still help with sign-in and password-reset mail. Detected codes, sign-in links and reset credentials are removed from the copy sent to the AI provider. The original mail stays intact.
+
+### Cloud calendars appear while desktop mail catches up
+
+Desktop loads your Cloud calendar accounts, calendars and events while the mail copy is still syncing. Mailboxes Settings uses Cloud's own mailbox connection state.
+
+### Sync details in desktop Mailboxes settings
+
+Mailboxes settings shows first-sync progress and tells you when the desktop app is retrying a sync.
+
+### Move to Trash asks once per account
+
+After you confirm Move to Trash, later moves go straight to Trash with Undo. Your account remembers the confirmation across devices.
+
+### Faster returns to News and Receipts
+
+News and Receipts reuse the letter layouts they have already prepared, including when the two columns use different widths.
+
+## [2.0.5] — 2026-11-25
+
+### Day shows the Agenda when there is room
+
+The calendar opens the Agenda beside Day in a wide window. Closing it remembers your choice on this device. In a smaller window, opening the Agenda leaves more space for the calendar.
+
+### Calendar drags cross days
+
+Drag across days to create or resize a timed event in Week, or drag across dates in Month to create an all-day event. A band’s edges change its first or last date.
+
+### Open mail actions with right-click or the menu key
+
+Right-click or press the menu key on mail rows, message headers, sidebar entries and attachments to open their available actions.
+
+### Mailboxes wait for a new sign-in after a day of rejections
+
+On ohmail Cloud and self-hosted servers, the worker pauses automatic retries after a mailbox has rejected sign-in for 24 hours. Settings → Mailboxes shows the sign-in action. Signing in again or editing the mailbox restarts attempts right away. Timeouts and server outages keep retrying with longer waits, up to three hours.
+
+### Newsletter artwork loads with tracker blocking on
+
+When remote pictures are allowed, the image proxy displays newsletter artwork from the email provider's shared image library. Tracking pixels remain blocked.
+
+### Calendar notices follow each account’s check schedule
+
+Calendar shows an overdue notice only after the account’s scheduled check is more than 30 minutes late. The notice opens that account’s settings. Successful checks refresh the last-checked time even when no events changed.
+
+### Quieter connection notices
+
+Brief mail-checking interruptions stay quiet. Persistent connection problems and sign-in refusals open the affected account in Settings. Pull new mail shows its result on the control.
+
+### More room for the sender in message headers
+
+A compact shield explains blocked pictures, trackers and stylesheets on hover or press. The recipient line shows your mailbox address and leaves more room for the sender.
+
+### The reader heading becomes compact as you scroll
+
+On desktop and web, the subject stays in view and smoothly takes up less space as you scroll through a letter or conversation. Long participant names fade at the edge. With reduced motion, the heading uses a short crossfade.
+
+### The reader keeps your place with larger text
+
+On the web, a picture loading in a message keeps the line you were reading in place when you use a larger text size.
+
+### Choose how a calendar event repeats
+
+The event editor on web, desktop and phone offers daily, weekday, weekly, fortnightly, monthly and yearly repeats. Custom rules can use several weekdays and end on a date or after a number of occurrences.
+
+Invitee suggestions and chips show full addresses. Guests’ replies appear after their invitation has been sent.
+
+### The Screener learns from your choices
+
+The Screener uses your recent choices to improve future suggestions for each mailbox. See what it learned in Settings, forget a lesson or start over. On ohmail Cloud, suggestions use 1.5 credits once the Screener has learned something for that mailbox.
+
+### Fixed
+
+- Designed mail sits centered with even margins and keeps its paper through the edges of the reader. News previews follow dark mode. Links and column resizing keep the letter steady, and pictures on the first screen start sooner.
+
+### Saved drafts keep their formatting when sent
+
+Sending an older draft keeps its saved formatting. New drafts save the paragraph and list spacing that recipients will see. The phone can reopen saved drafts that use its supported formatting.
+
+### Compact Screener lists keep the keyboard cursor
+
+In compact Screener lists, the keyboard cursor keeps its selected row and tab stop.
+
+## [2.0.4] — 2026-11-24
+
+### Check both iCloud sign-in details when connecting a calendar
+
+If iCloud refuses a calendar connection, setup asks you to check your Apple Account email address and use an app-specific password created for that account.
+
+You can paste an iCloud app-specific password with or without dashes, with spaces, or in uppercase when connecting or signing in again.
+
+## [2.0.3] — 2026-11-24
+
+### Draft replies and get AI suggestions for any mail
+
+Drafting and Screener suggestions now work for mail about sign-in codes and password resets. Automatic suggestions use the same message eligibility when enabled.
+
+### Google Play offers the Android app on devices without a portrait screen
+
+The Android app no longer requires a portrait screen, so it can be installed from Google Play on devices that only have a landscape screen.
+
+### Connecting a calendar shows what is happening
+
+After signing in to a calendar account, the setup shows the account as connected, its calendars as they are found, and the events as they are read. Calendars can be chosen as soon as they appear while the events keep loading. If finding the calendars takes longer than a few seconds, you can keep going and ohmail tells you when they are ready. A refused sign-in says why and offers Try again. A calendar that could not be read says why on its line and no longer keeps the step reading, and an account without calendars says so. An empty calendar now counts as read after its first reading.
+
+### The desktop apps for Linux and macOS are built again
+
+The Linux, Linux on ARM and macOS desktop installers build again. Version 2.0.2 reached the Cloud and the phones only, so this release brings its changes to the desktop apps as well.
+
+### Letters keep their written line breaks
+
+The reader keeps greetings, list items and signatures on consecutive lines when the writer puts them there. A blank line in a reply takes up one line of text.
+
+### The reader holds your place as pictures load
+
+On desktop and web, when a picture covers the reading line, the reader keeps the text below it in place as the picture loads. Reading position is also preserved in Firefox.
+
+### Screener sender details fit better on phones
+
+The sender address starts at the left when the name has to leave the line. Mailbox chips give way before names, and hidden items leave more room for the sender's domain.
+
+Tabbing to the sender name keeps the full domain and the keyboard focus ring visible.
+
+## [2.0.2] — 2026-11-24
+
+### CalDAV calendars keep syncing when the provider moves them to another of its servers
+
+iCloud can move an account's calendars from one of its numbered servers to another. ohmail now reads and edits a calendar at the server the provider names today, lists each calendar once, and merges the second copies an earlier listing kept, leaving the calendar that holds your events and your choice for new events. A connection waiting on such a move now says that the server moved its calendars instead of saying that the server could not be found.
+
+### Calendar setup starts with provider buttons
+
+Choose a calendar provider directly from the buttons on web, desktop, and phone.
+
+### Embedded pictures load without signing in again for each one
+
+A letter with several pictures in its text no longer makes the server sign in to your mail server once per picture. The sign-in made for the first picture serves the next ones of the same mailbox for a few seconds, so a letter with eight pictures shows them in less than half the time, on the desktop and wherever the server runs as one long-lived process. A connection is only ever reused for the same mailbox and the same stored sign-in, and closes after ten seconds without use.
+
+### Mail lists on the phone fit their rows
+
+The scroll-to-top button sits above the compose button in every list, and a list set aside behind an open letter no longer shows its button through it. On a phone, a News card keeps the sender's name and address each on one line, with the time below the address. Screener lists stand on the same list surface as the Ohbox, no row is selected in advance on a phone, the mailbox chip shortens or steps aside instead of covering the time, and a long address keeps its domain whole while the name gives way. Every mail row shows the sender's address after the name when there is room, conversations and "Me → name" rows included, and the address ends with an ellipsis or disappears rather than showing a stub.
+
+### The opened letter stays put while a long conversation loads its pictures
+
+In a long conversation the opened letter no longer jumps away, or jerks, while the embedded pictures of the letters above it arrive, and it opens on the reading line from its first frame.
+
+### Cloud's background Screener checks stay fast on large accounts
+
+On Cloud, the background checks that file company impersonations and act on or suggest Screener decisions read each waiting sender's other mail once per run instead of once for every waiting sender. On an account with many large mailboxes they no longer run long enough to hit the database time limit and hold up the rest of the account's background work.
+
+## [2.0.1] — 2026-11-24
+
+### Google and Microsoft calendar sign-in finishes on the web
+
+After approving access, you return to calendar setup to choose which calendars to show. If the connection fails, setup tells you why and lets you try again.
+
+### The phone composer shows when signature removal is unavailable
+
+Remove signature stays visible and is announced as disabled while the composer is busy.
+
+### Quieter Screener prompts
+
+The Screener asks once per account before each action that warns about an irreversible change. Confirming on one device remembers your choice on your other devices. Suggest again shows how many senders need a new suggestion and tells you when everyone is up to date. If the mail covered by a quote changes before you confirm, the Screener asks you to check the quote again.
+
+### Screener suggestion sizes and progress
+
+The Screener shows the same sender count in the selected size and the confirmation before you buy suggestions. The first run puts its progress in the list tools, and a repeat run shows progress in its menu.
+
+### Screener suggests for the whole waiting queue
+
+Screener can suggest for the entire waiting queue in one run. Temporary suggestion failures get another chance, and senders the worker could not suggest for can be retried from the list menu. Credits are refunded when a suggestion attempt fails before saving an answer.
+
+### Events on writable shared calendars can be edited
+
+Events on shared calendars become editable when the calendar server grants write access.
+
+### Trial dates, account notices and Microsoft approval
+
+Subscription Settings shows the date a past trial ended in your time zone. You can fold the
+notice list back up after opening it. If Microsoft requires administrator approval for mail
+or calendar, you can copy the approval link to send to your administrator.
+
+The waitlist explains when it cannot accept an address. The web preview uses the ohmail
+and calendar headline.
+
+## [2.0.0] — 2026-11-24
+
+### Search within a person's mail
+
+Type in “In this mail” to filter the letters in the selected direction. Clear the field to see all the letters in that direction again.
+
+### New app icons for ohmail and ohcal
+
+The ohmail icon brings the 2.0 lettering and bright full stop to the launcher, Dock and browser. The ohcal phone icon uses stacked lettering to distinguish it from ohmail at small sizes.
+
+### Saved appearance and list resizing on the web
+
+The web app opens in your saved look and color scheme. You can resize the list again by dragging its divider at the new edge, including after reloading. The same divider fix also applies on desktop.
+
+### Attachment list retries keep their place
+
+The reader explains connection, timeout, and session failures when it cannot list a message's files. A retry keeps the control and its focus while the request runs. Permanent refusals carry the explanation alone.
+
+### Embedded pictures and sender reviews explain what happens next
+
+When a mail server fails to deliver an embedded picture, the reader keeps the reason visible while ohmail waits to try again.
+
+The sent-mail review opened from Settings explains which mail moves before you apply its rules.
+
+The sender card includes the message count in its placement description for screen readers.
+
+Bulk Delete and Screening confirmations start keyboard focus on Cancel in the Ohbox.
+
+### Automatic Screener suggestions and live draft progress on Cloud
+
+The Screener prepares suggestions for waiting senders as mail arrives, within your account's AI settings and credits. You can still request suggestions from the Screener.
+
+On Cloud web, the composer shows your AI draft as it is written. The draft uses ordinary line breaks, and you can switch back to your original text after it arrives.
+
+### Reader shows when the Away responder answered
+
+The original message names the automatic reply and its time. Screen readers can hear the full date and time on narrow screens too.
+
+### Away names the piles it answers
+
+Show which piles get Away replies and keep the notice in sync with Settings without a duplicate startup read.
+
+### Away’s reply-pile help follows the current theme
+
+The help beside the reply-pile setting uses the active theme’s colours and keyboard focus ring.
+
+### Ohbox shows when the Away responder is on
+
+The notice says which mail gets a reply and how often. It links to Away settings and updates when a save is confirmed.
+It hides if the latest read fails and returns after a confirmed reading.
+
+### Away settings use the app's time zone and language
+
+The calendar, saved end time, and end-date labels all use the same time zone. Saved links from earlier versions open the Away responder directly.
+
+### Away Settings reads independently of the notice
+
+Opening Away Settings can show the responder even while the background notice is still waiting for its first reply. A late reply cannot replace a more recent save.
+
+### Keep notification changes in order across browser tabs
+
+When you change notification settings in two browser tabs, the browser completes the changes in order so an earlier turn-off cannot remove a later registration.
+
+### Notification removal still works when the browser's own check fails
+
+Turning off notifications or signing out on the web still removes this browser's saved notification setting from the server, even when the browser cannot find the helper that shows its notifications.
+
+### Web tabs close private views when the browser session changes
+
+Signing out or switching sessions closes the previous mailbox in other tabs and ends any Microsoft mailbox sign-in in progress there. The browser checks that server replies belong to the account that asked for them before updating its local copy.
+
+### Large CalDAV calendars resume syncing across pages
+
+The first sync of a large calendar can continue when the provider directs ohmail to another host it uses. Edits to shared calendars can also follow the provider's calendar home to the correct host. If the host is still refused while syncing another page, ohmail retries sooner. The server upgrade also makes connections waiting on the old CalDAV host delay due on the next poll.
+
+### Calendar alerts on the web and desktop
+
+Calendar alerts start switched off. Where a calendar is connected to notifications, the web can show an alert while an ohmail tab is open in the background. The desktop app can ring while its window is minimized or hidden.
+
+An alert says when the event starts. Private events appear as Busy. Other events appear as Event unless you choose to show titles. Signing out or switching accounts withdraws the old account’s alerts. A moved or cancelled event, a declined invitation, or a removed alarm no longer rings at its old time.
+
+### Easier calendar search and mailbox setup
+
+Type a date in Calendar Search to see that day’s events and open the day. Other IMAP has a dedicated sign-in step with server settings behind Host and ports. A full-mailbox warning can open Mailboxes, and Desktop Settings shows the connection and mail engine state.
+
+### Calendar events are easier to tell apart
+
+All-day events have a tinted chip with a fine border. Calendars without a server colour get a colour from the calendar palette, carried through to their event cards and search results. Day and Week open at 06:00 with a default hours range ending at 22:00, and keep any saved range.
+
+In Year and the mini month, dates sit in the centre of multi-day event bands.
+
+### Calendar availability
+
+Calendars shared for availability send occupied times and recurring dates without event titles, locations, people or reminders, including when an older event still has those details stored.
+
+### Calendar recognizes a cancellation after a lost reply
+
+When a CalDAV server changes an event but its reply is lost, Calendar can confirm the cancellation from the updated event. It checks the provider without sending the cancellation again.
+
+### Calendar cards and pickers are clearer
+
+The connection between a calendar event and its open card blends into the card. The calendar picker names each calendar's provider, and the guest picker offers people you already know. When you can edit a repeating event, the scope question names the event and its repeat. For unavailable recurring edits the card explains why.
+
+Week and Day events can be moved while another event is selected. Pressing an empty part of the calendar clears the selection, and the calendar uses the new design's shorter labels and confirmations.
+
+### Calendar and Away date pickers follow the current theme
+
+The date picker in Calendar and Away settings uses the same colours as the rest of the app.
+
+### Edit an event in Calendar
+
+Edit a personal event from its card. Closing the card sends the changed fields and keeps refused edits available.
+
+### Edit your ohmail Cloud calendar on desktop
+
+Open ohcal beside Mail to create, edit, move and delete events, answer invitations and propose new times.
+
+The place field keeps what you type and stays quiet when external suggestions are switched off.
+
+### Move and delete events in the calendar
+
+Drag an event or use Shift and the arrow keys to move it in time. From an open event, you can delete it or move it to a writable calendar on the same Google connection.
+
+Calendar moves explain when event details have to stay with their original calendar. If a move is still under way, the card shows its progress. If a move leaves an extra copy, the card tells you. Keeping the original time after a guest proposes a change asks before replying.
+
+### See the calendar an event belongs to
+
+Open events show their calendar, with a lock for view-only calendars. The bridge between a timed event and its open card matches the event's fill, and the event's resize edges stay clear of extra marks.
+
+Tab to either resize edge and use the Up and Down arrow keys to change the event's time.
+
+### Create and resize calendar events
+
+Calendar event creation opens from an empty Day or Week slot and uses a writable calendar when preferences are unavailable. The event editor follows the calendar design, and timed events resize from either edge with dragging or the keyboard.
+
+New event uses today in your time zone when no day is selected, even across midnight.
+
+Calendar editors now explain repeated or skipped clock times and let you edit guests and alerts. Inviting people asks for confirmation before sending.
+
+### Save, cancel and resize calendar events
+
+Calendar event edits now have Save and Cancel. Undo brings back discarded edits and new-event drafts. Resize either end of an all-day event, and set the end date of a timed event from its next-day cue.
+
+### Large calendars finish their first sync
+
+Calendar events continue loading after the first page when you sync from ohmail Cloud or your own server.
+
+### Confirm an update to Calendar guests
+
+When you edit an event you organize, Calendar names the guests before you send the update. Cancelling keeps your draft open.
+
+### Answer an invitation from its event card
+
+Choose Yes, Maybe or No on an invitation opened in Calendar, including from Mail. You can change your answer on the same card.
+
+### Answer calendar invitations from the reader
+
+See the time, place and any overlap on the invitation card, then answer from the same letter. Open the event in Calendar, pick where an unfiled invitation goes, and see the former time when an organizer sends an update.
+
+### Calendar navigation and settings
+
+Calendar has a full sidebar, reachable settings, and shortcuts for changing dates and views. On phones it opens in Agenda. Scroll through adjacent months and change the hours in view from Day or Week.
+
+### Create an event in Calendar
+
+Choose New event, set a title, date and time, and add it to a writable calendar. A refused change keeps your draft in the form.
+
+Closing the new event window returns to the Calendar view that opened it. Back then returns to the previous page.
+
+### Open calendar events from browser notifications
+
+Tap a calendar notification to open its event in the browser tab that showed it, when that tab is still signed in to the same account.
+
+### Choose which calendar notifications appear on this device
+
+The Notifications pane on web and desktop shows the calendar notification kinds the device can deliver. You can turn reminders on or off and choose whether notifications show event titles. Mail and Calendar notification choices are saved per account on each device. Browser notifications from a closed window only open the Ohbox while their sign-in is current.
+
+### Open your calendar in ohcal on the phone
+
+The ohcal app opens in Agenda or your preferred calendar view. Pair with ohmail Cloud or your own server, then connect an iCloud or CalDAV calendar through the setup. Use the Calendar settings to manage accounts and views. If ohmail is installed, the Mail button opens it.
+
+### Private calendar widgets and reminders on the phone
+
+ohcal has four home-screen widgets that display the date. A widget shortcut opens its selected
+occurrence in the signed-in calendar after the app checks that the occurrence is still available.
+Calendar reminders say “Calendar” without event details. Sign-out and calendar access changes clear
+old reminders and invalidate older widget shortcuts. (phone)
+
+### The web sidebar offers Calendar before setup
+
+On a server that offers Calendar, the Mail and Calendar switch in the sidebar opens the Calendar side. If you have no calendar account, its week offers a button to connect one.
+
+### Calendar changes resume on reconnect and Quarantine moves ask again after upgrade
+
+Calendar changes queued on the web resume when the connection returns. Undoing an event deletion also cancels it in other tabs. A Quarantine move that was still queued at upgrade needs a fresh confirmation of the current preview.
+
+### Calendar reminders open the right occurrence
+
+On web and desktop, a reminder for a repeating event opens the occurrence it refers to.
+
+### Calendar sign-in errors match the connection
+
+When a calendar sign-in is refused, setup now shows guidance for the chosen calendar service.
+
+### Propose a new time in Calendar
+
+Move or resize an event you’re invited to, or propose a new time from its card. The organizer can accept the proposal or keep the scheduled time.
+
+### Calendar view and From mail refinements
+
+Calendar opens the phone Day view at the chosen hour, keeps the current-time line clear of events, and shows calendar visibility controls on an unfolded phone. From mail keeps its list visible behind the phone sheet and aligns actions beside desktop results.
+
+### Calendar Year stays readable at larger text sizes
+
+On narrow phone screens, Calendar Year stacks months in one column so day numbers fit inside each month.
+
+### Your Ohbox opens in your saved appearance
+
+The web app opens in your saved appearance and shows locally saved Ohbox messages as soon as the list appears.
+
+### The certificate trust note shows its fingerprint on its own line
+
+On desktop and web, when a mail server on this computer serves its own certificate, the trust consent
+now reads as the new design draws it: a note with an info sign, and each certificate's fingerprint standing
+whole on its own line under the line that asks for it, instead of glued into the trust line. Ticking
+and unticking trust works exactly as before.
+
+### Select mail with one press on its circle
+
+Press a message's circle to see the selection actions as soon as one message is selected. Press the last selected circle again or use Escape to leave selection mode. News and Receipts also offer selection circles on their phone cards.
+
+### Clearer sync notices
+
+Mailbox and calendar notices show a shorter status while keeping the details and recovery actions available.
+
+### Cloud opens the Screener and mail faster during imports
+
+The Screener checks activity across fewer messages while mail is importing. Calendar settings retry after a busy first read and refresh when the settings change. The worker reads away-reply candidates once per account and updates existing mail mirrors in batches.
+
+### Cloud sign-up and device sign-in work with row security enabled
+
+New Cloud users can register and verify their email. Desktop users can connect through browser approval or a typed code, and phones can pair by code or hand sign-in to the companion app.
+
+### Cloud sign-in and signup use each client's connection
+
+The web, desktop and mobile apps now use the client's address for sign-in and signup limits. People on separate connections no longer share a limit because their requests pass through the same Cloud proxy.
+
+### Clearer Cloud setup and a visible Undo for Park
+
+You can sign in after confirming your email even if the first confirmation reply was lost.
+Cloud asks you to choose a plan when you have none, and checks your current plan when you
+connect or re-enable a mailbox. Park shows Undo as soon as the letter moves.
+
+### Storage offers are visible again in Cloud Settings
+
+The Mailboxes line keeps its last value when a refresh fails.
+
+### Web sign-in uses each person's network address
+
+On ohmail Cloud, web sign-ups and sign-ins use the browser's network address for request limits. When you approve a desktop sign-in in the browser, the network notice compares the desktop and browser addresses.
+
+### Clearer subjects in short windows
+
+The compact subject heading uses the reading column’s display type and keeps a solid ground while messages scroll underneath. The full heading also covers the letter to its lower edge.
+
+### Format your letters with paragraph styles, code blocks and dividers
+
+Added paragraph styles, a dedicated code block control, and dividers to the message composer.
+
+### Bulk filing follows the letters you confirmed
+
+On Web and Desktop, Mark all spam and Move to Junk act on the mail shown when you confirmed. The Screener warns before a bulk action can send unsubscribe requests. Requests go out with the confirmed action. Later mail follows the filing rule. Choosing everyone at a sender’s domain files the domain rule, and editing a link in Write keeps the selected text.
+
+### Sender cards bring mail and calendar actions together
+
+The web sender card shows where mail is now, where it goes, and which rules apply. Open the same card to write, see all mail, make a subject rule, or find upcoming events when Calendar is on.
+
+### Unselected messages keep their contact circles
+
+When you select messages, picked messages show a check. The other messages keep their contact initials and colours.
+
+Keyboard navigation uses a quieter focus ring across message rows, thread squares, the rail and menus. Focus changes immediately when reduced motion is on.
+
+### Conversation squares align with the message list
+
+On desktop, the conversation squares rail starts level with the top of the message list in Paper and Ohmarchy.
+On a narrow split view, the squares move into the subject heading so the letters keep the full width of the reader.
+
+### Conversation squares show their details on a readable card
+
+The sender and time shown by a conversation square now have a solid background and stay beside the square when you enlarge the text.
+
+### Settings and the editor load when opened
+
+The mail frame loads Settings and writing tools on demand. A view whose files fail to arrive offers a retry. If the server has already moved to a newer version, the view offers to reload.
+
+### Account settings open from the desktop
+
+When you’re signed in to ohmail Cloud on the desktop, open Account in Settings to manage your account in your browser.
+
+### Desktop settings and Storage use the new controls
+
+About, Subscription and account access on desktop use the new design, as does the confirmation before opening a marked link. Storage settings use the new sheets, meter and table on desktop and web.
+
+### Configure the Away responder on desktop
+
+Away settings now open in the desktop window and use the same controls as the web app. The pane shows where replies are sent from.
+
+### Connect a calendar from desktop Settings
+
+Calendar accounts in ohcal now offers a connection when the list is empty. Connect to iCloud, another CalDAV server or a calendar subscription from the desktop. Where your server offers Google Calendar or Microsoft Outlook, finish signing in in your browser.
+
+### Calendar reminders reach the desktop notification center
+
+A signed-in desktop app can schedule reminders from its synced calendar. It withdraws pending reminders when notifications are turned off. In the browser, turning off notifications for a departing account leaves the next account’s registration alone.
+
+### Open Devices from desktop Settings
+
+The desktop Devices action opens the Devices section in the browser.
+
+### The web app remembers dismissing its desktop download notice
+
+Open the desktop download from the signed-in web app, or dismiss the notice to keep it out of the way when you return.
+
+### The refused-account page fills the desktop window
+
+When a hosted account is refused, the desktop app keeps the account message and its available actions on a full-window page. The page stays up while the engine restarts and checks the session again.
+
+### Desktop Screener settings use the current controls
+
+The Desktop Screener uses the same controls and setting sheets as the rest of the app.
+
+### Open Security from desktop Settings
+
+When the desktop is signed in to ohmail, Settings can open the account’s Security page in your browser.
+
+### Mail settings are back in the desktop app
+
+Open Settings to manage your Screener, rules, signatures, away reply, and notification preferences. The paired browser also shows its text-size setting and explains where unsubscribe requests are sent from.
+
+### Desktop Settings shows the sections available for your connection
+
+Settings on desktop shows the sections supported by your installation and account. Signed-in desktop users can reach Account, Security, and Devices.
+
+### Connect a mailbox during desktop setup
+
+On a standalone desktop install, setup lets you test the incoming and outgoing mail servers and connect the mailbox. Adding another mailbox keeps the first one connected.
+
+### The desktop's menu bar, tray and update dialogs follow the app's language
+
+The menu bar, host mode's tray icon, the update item and its dialogs, and the question after the window
+stopped twice are drawn by the system rather than by ohmail's window, and were always in English. They now
+come in English or German, the language chosen in the app, from the next start after it was chosen. The
+system's own items in the menu bar, such as Copy and Paste, are named in German too. English reads as
+before.
+
+### Clearer notices for drafts edited on another device
+
+- When a draft changes on another device, Write explains Discard above the action buttons so they stay visible in narrow columns.
+- The notice that recovered words are in Drafts stays visible longer when returning to Compose.
+
+### Write shows when a draft is kept
+
+The letter shows the draft save note while autosave is available. If a save is refused, the letter says so.
+
+### Drafts opens beside the letter you are writing
+
+Open Drafts to return to a saved letter, cancel a scheduled send, or review a send whose delivery could not be confirmed. The same list stays beside Write in the two-column layout.
+
+### Edit an occurrence that changed separately
+
+You can open or drag an edited occurrence of a repeating event and choose whether to change that occurrence, the following events, or the series. The scope question explains what happens to the occurrence’s other changes.
+
+### Edit quoted history while writing
+
+You can edit or trim quoted history when replying or forwarding, and restore the original while you write.
+
+### Clearer Cloud AI consent and account notices
+
+Cloud setup explains what suggestions and drafts send before you turn AI on. The web app keeps the organizing deadline visible if the account page cannot open.
+
+### First sync progress is easier to read
+
+The first sync notice shows how much mail has arrived on its own line. A subtle progress line stays still when reduced motion is enabled.
+
+### Floating cards keep their surface and type
+
+Conversation previews, date pickers, information cards, toasts and interrupting dialogs use the intended background and text in the web app.
+
+### Refine mail controls on phones and foldables
+
+The compact navigation slides in from the left and keeps its dock buttons round. Swipe a thread left to mark it read or right to mark it unread. Write keeps Send above the on-screen keyboard, Screener sections have more breathing room, and list dates stay together.
+
+### All folders remembers the branches you open
+
+Open branches reappear when you return to All folders on the same device. Each account keeps its own choices.
+
+### Folder headings count each email address once
+
+The All folders tree groups folders from older mailbox copies under their shared email address. Folders from a removed mailbox with a different address keep their own heading.
+
+### General settings follow the oh look
+
+The default look is now called oh, and the subject choices show how a conversation will appear. The General settings match the rest of the app more closely.
+
+### Clearer German folder confirmations in the Screener
+
+German confirmations for sorting by subject or message text name the destination separately, so the sentence reads naturally with any folder name.
+
+### Held letters can show their original colours
+
+In the Screener, a formatted letter can switch between its original colours and the dark view.
+
+### A held letter shows its send status
+
+When you reopen a letter whose send is in progress or could not be confirmed, Write gives the send status priority over the reminder about an unfinished draft.
+
+### Held sends use the same answer across mail views
+
+Drafts, Write and Reply use “It was sent” for confirming that a message arrived. The button records the answer without sending the message again.
+
+### Clearer answer for an uncertain send
+
+The web and desktop editors use the same answer as Drafts when you confirm that a message was sent.
+
+### Uncertain sends offer the same two answers in Drafts, Write, and Reply
+
+Send again recovers the draft for editing. It was sent records the confirmation without sending another copy.
+
+### Adjust the reader in General Settings
+
+General Settings now brings together language, appearance, text size, picture quality and what happens after a mail action. On hosts that support fetching remote pictures, it also shows the account's confirmed image and tracking-pixel choices.
+
+### Open Screener settings from the mail frame
+
+Change Ohbox preferences, manage automatic suggestions, and review automatically filed mail.
+
+### Invalid links show the correct address
+
+When an invalid link opens the Ohbox, the address bar now shows the Ohbox link. The correction takes no extra Back step.
+
+### Junk draws the prepared page on the first press
+
+The provider’s Junk results and mail still held in Quarantine appear together when you open Junk from the Screener.
+
+### Drafts keeps edits saved during Discard's Undo window
+
+If another editor saves a newer version during the Undo window, the draft stays in the list and ohmail tells you it was kept. Drafts also keeps the draft if the connected server cannot check the version before discarding it.
+
+### The web app keeps your saved appearance while opening
+
+The loading screen uses your saved Oh or ohmarchy appearance while the web app checks or renews your session.
+
+### Mail changes keep moving in large Cloud mailboxes
+
+The Screener and History finish sooner in large accounts, and busy reads no longer hold up marking mail, saving drafts, or sending.
+
+### Conversations open on the latest message
+
+Messages run from oldest to newest, and opening a conversation takes you to the latest message. Use the message squares to jump back to earlier replies.
+
+### The Link dialog starts in the address field
+
+When you open Link while writing, you can type the address straight away. Screen readers announce Link as a dialog opener.
+
+### Hear your position in more mail lists
+
+Screen readers announce the row position and total in History, Tags and Answer Later.
+
+### See your new event as you drag
+
+In Day and Week, the calendar draws the new event while you drag across an empty time slot.
+Release to open the editor with those times, or press Escape to cancel the drag.
+
+### Open Calendar from Mail
+
+On the web, accounts served by a Calendar-capable server can switch between their mail and calendar. Pick an event in the week to read its details. The product switch remembers where you were, and the browser’s Back button retraces your steps.
+
+### Mailbox names follow the current Reader style
+
+Reader and stream lists show the delivery mailbox as plain text, with the same name and hover text.
+
+### Mail uses the same entry motion as Calendar
+
+The mail columns ease into place when you open Mail or return from Calendar. Reduced motion keeps the columns still.
+
+### Mail keeps your layout, conversation circles and reply feedback
+
+On the web, the mail frame again follows the saved Zero layout at the widths where it applies. The keyboard shortcut, shortcut help and command palette follow the current window.
+
+News and Receipts show your latest in-place reply on the list row. Conversation circles show the other senders on the mail lists you have open. When a move with a routing rule is fading out, you can still undo the mail move and see whether the rule was already applied.
+
+When another browser tab changes accounts, the departing tab says “Signed out” after closing its mailbox.
+
+### Mail views follow the Studio layout
+
+Phone navigation stays visible in closed feeds. The reader keeps conversation controls in view and brings the reply editor above its action bar. History groups conversations available in the reader, and Receipts shows explicit totals when available.
+
+### More actions in mail list menus
+
+See when mail was last checked in Ohbox, History and Triage. Pull new mail from the list menu in History, Triage or Trash. Open Screening, Move or Delete directly from an Ohbox row. Direct links to a Triage pile let you choose which letter to read.
+
+### Read and restore mail from the new lists
+
+Folders and a person's mail open in the new mail frame. Trash keeps deleted letters available for Restore and gives you time to undo a restore. After you restore the open letter, the reader closes and the selection stays on a nearby letter if one remains.
+
+### Mail moves into place
+
+Rows settle into place when mail is filed or restored, the next sender arrives after a Screener decision, and News previews ease open and closed. A letter slides over the list on a phone, and reports finish with a settling full stop. Motion follows the device's reduced-motion setting.
+
+### Drag mail onto a sidebar pile
+
+Drag an Ohbox letter onto Answer Later, Parked, or Resurface to file it without opening it.
+
+### Today's events in Ohbox
+
+When the Ohbox reading column is empty, you can open one of today's upcoming Calendar events and return to Mail with Back.
+
+### Mailbox connection results clear when you edit the form
+
+Changing a mailbox setting clears the previous test result or connection refusal. If the old test or refusal arrives after the edit, the form keeps showing the settings you just entered.
+
+### Clearer mailbox sync notices
+
+The web and desktop apps keep the mailbox name and recovery details readable when a mailbox is full or its server asks ohmail to wait.
+
+### Mail stays available while ohmail opens
+
+The desktop app opens mail and drafts from its local engine even when the computer is offline. The browser shows the new opening screen and offers Reload if it cannot open the mailbox.
+
+### Menus keep keyboard focus as the window widens
+
+If the focused action moves out of an open menu, the keyboard goes to the next available action. If the menu empties, it closes and returns focus to its button. The notice about older copies of your sign-in keeps the password advice inside Details.
+
+### Signing out ends unfinished Microsoft mailbox sign-ins
+
+On self-hosted servers, signing out cancels Microsoft mailbox sign-ins that were still in progress in that session. Start a new Microsoft sign-in after signing back in.
+
+### Open News and Receipts from the mail rail
+
+News and Receipts now open in the shared mail frame on web, desktop and the paired browser. See what is new in each place and pick up where you stopped. Open a card to read its full message, reply or preview attachments.
+
+### The News filing suggestion uses the current controls
+
+The News filing suggestion uses the same buttons as the rest of the app. You can still approve its suggestion or correct it.
+
+### Calmer notices and Calendar matches in Search
+
+Standing notices have balanced padding, and the drawn ohmail full stop replaces the typed one. The Screener explains when automatic filing fails and will retry on its next visit. With Calendar enabled, Mail Search shows matching events already on the device and opens the same search in Calendar.
+
+Arrow keys highlight the open mail row with its fill in Paper and a thin inset line in Ohmarchy. A closed row gets a thin inset line when it has keyboard focus.
+
+### Select mail rows from their avatars
+
+Press an avatar to select or deselect its row. Hold Shift and press another avatar to include the rows between. The selection bar shows the actions for that list. The sender's name or printed address opens the contact card.
+
+### Open a calendar event from its desktop reminder
+
+Tap a calendar reminder on Linux or Windows to see the event in the desktop calendar. A reminder from a previous sign-in leaves the current account in place.
+
+### Open new mail from its notification
+
+When one new unread letter can be identified, tapping the notification opens it. A batch or a browser wake without a letter opens the Ohbox. The desktop mail action is available on Linux and Windows.
+
+### Calendar setup is optional
+
+Set up Calendar during your first run or skip it in one press. If your iCloud mailbox is already connected, Calendar can use its saved app-specific password after you verify your sign-in. Removing that mailbox leaves its calendar connection in Calendar settings. A revoked password asks you to sign in again.
+
+The first CalDAV sync can continue across pages when the provider redirects from its calendar home to a numbered host.
+
+### Dismissal errors stay with the organizer change they describe
+
+If you cannot dismiss an organizer notice, the reason stays visible while the change it describes is still on screen.
+
+When several mailboxes change organizers, the notice names the first three and their organizers and counts the rest. The Mailboxes button opens the full list where it is available.
+
+### Open Mailboxes from a grouped organizer notice
+
+A grouped notice links to Mailboxes when the roster is available. On other hosts, open the full list before dismissing a truncated group. A refused dismissal leaves the affected mailbox visible with the reason.
+
+### Connect Outlook from Mailboxes Settings on the web
+
+Self-hosted servers with Microsoft device sign-in enabled can connect an Outlook mailbox using a code. Return to Mailboxes after reloading the tab to continue the sign-in.
+
+### Outlook device sign-in ends when you sign out
+
+On self-hosted servers, only the session that opened an Outlook device sign-in can finish it. Start a new Outlook sign-in if you sign out or the countdown reaches zero before it finishes.
+
+### Paired browsers show all their Settings sections
+
+Notifications, Rules, Tags and Signatures are available again when you open ohmail in a browser paired to your desktop.
+
+### Reset your password by mail
+
+Choose **Forgot your password?** on the web or in the desktop app to request a reset link for your ohmail account. Setting a new password signs out every device. Your second factor still applies when you sign in again.
+
+ohmail sends you a security notice after a reset or a password change in Settings.
+
+### Choose which events to edit
+
+Choose whether an edit to a supported personal, all-day calendar series changes one event, this and following events, or all events.
+
+### Mail opens in the phone web app
+
+The phone web app shows your Ohbox, drafts and Settings. Open a letter to read or reply. Settings includes New mail and, on a standalone phone, Your name.
+
+### Phone wake settings follow the active pairing
+
+The New mail status updates when you switch between paired servers. The phone discards a queued wake registration for the pairing you left and refreshes the options if a wake service was removed.
+
+### Paper mail views on iOS and Android
+
+Ohbox and mail lists use sender initials, clearer typography, and Paper’s light and dark surfaces. Conversations keep their message squares in the header on phones. News and Receipts use cards, and the phone’s dock, new mail editor, and pile switcher follow the same design.
+
+More opens over the current list and the Ohbox switches to Calendar. Reply from the conversation, work through Answer Later with Reply Run, narrow search by sender, recipient and other facets, and apply suggestions from the Screener. Drafts lists scheduled sends above unsent drafts. The phone bundles the Paper typefaces and supports emoji, basic text formatting and draft generation on paired accounts that offer it.
+
+### A Servers page on the phone
+
+Open Servers to see which mailbox is connected, switch between pairings, or add a server or computer. The page shows when sync stops and asks before removing a mailbox with unsent drafts or settings stored only on this phone.
+
+### Mailboxes and About on the phone
+
+Settings shows who organizes each mailbox and asks before handing one back. About reports what the phone measured about backups and lets you write and share a diagnostic file. Android Back waits for your choice before discarding unsaved Settings edits.
+
+### Phone search and setup follow your display settings
+
+Search highlights and filters resize with system text settings. Search filters use the app’s keyboard appearance on iOS. On Android, the keyboard stays within the screen when you enter search filters or choose a mail provider, and connection dialogs resize when you change the display size.
+
+### News and History keep sender details readable
+
+On narrow News cards, the sender's name and address have their own lines. History rechecks whether an address fits when the text size or row width changes. Short address names stay visible in the News byline at larger text sizes.
+
+### Account security notices stay private
+
+ohmail keeps its notices about failed sign-ins, failed second-factor checks, and password changes out of AI features. This also covers the notice sent after a password reset.
+
+### The mails ohmail sends have a new look, light and dark
+
+Every mail ohmail sends you, from the address confirmation to the storage notices, is drawn in the new design:
+the name at the top, one sheet, at most one button, and a dark version for mail apps set to dark. The words
+are shorter and plainer, and German mails say Konto. Nothing in them is fetched from the internet, as before.
+
+On your own server, the page shown to anyone arriving from an address other than the server's own, and the Umbrel launcher's two
+pages, are drawn the same way, as plain pages that fetch nothing. The server now refuses to start, with one
+sentence, when `OHMAIL_ORIGIN` holds anything other than an address starting with `http://` or `https://`.
+
+The first-run setup lines your server prints to its log read more plainly; they keep their shape, so the
+guides' search commands and any script that reads the setup token still find them.
+
+### A calendar's connection can be removed while the calendar is off, and its stored sign-in opens for that connection alone
+
+More of the server's side of connecting a calendar in ohmail 2.0; there is still no screen for it. A connection can now be removed while the account's calendar is switched off: a switch that is off no longer keeps a stored sign-in on the server against a person's wish, and the server still names the connections it holds so that they can be listed and removed. Everything else about a calendar stays refused while it is off. The desktop app and the phone reach all of this through the account's server, as they add a mailbox; what is typed there goes to the server once and is kept nowhere on the way. A stored sign-in is now sealed for its own account and connection, and a sealed sign-in found on any other connection opens for nobody: that connection asks for its sign-in again. A calendar server's password is sealed together with the server it was typed for, and is sent to that server alone. When a subscription's address is typed again, the calendar is read from the beginning under the new address. Which calendar new events go to is kept in one place, the calendar settings.
+
+### A calendar can be connected, on a server that keeps one
+
+The server's side of connecting a calendar in ohmail 2.0: iCloud with the Apple Account and an app password, any other CalDAV server by its address, and a subscription by its address. There is no screen for it yet. What a person types is sealed on the server before it is stored and is never shown again; of a subscription's address only the host is kept in the clear. Connecting asks nothing of the calendar's provider: the organizer tries the sign-in afterwards, and the connection then says how that went. A connection can be removed with everything it brought, asked to check its provider now (once a minute), and signed in again with a new password or address. A server never reads a calendar at an address on its own network unless whoever runs it allows that with `OHCAL_ALLOW_PRIVATE=1`, on the server and the organizer both; ohmail Cloud never does. The desktop app and the phone ask it of the account's server too, as they add a mailbox. Google and Microsoft calendars stay off: `OHCAL_CONNECT_GOOGLE` and `OHCAL_CONNECT_MICROSOFT` are reserved for them, and any value other than `1` or `0` refuses the server's start.
+
+### An invitation can be answered by mail
+
+When a letter carries a meeting invitation, ohmail now keeps which event it is about, which occurrence and revision, what it asks (an invitation, an answer, a cancellation, a counter-proposal), when the event starts, who organizes it, which of your addresses was invited and the answer you gave. It is read once, when the letter arrives, from the invitation's calendar part; nothing else of the calendar part is stored. Letters that arrived before this version get the same, a few at a time, read again from your mail server without changing anything there. Every app (desktop, web, phone, Cloud and your own server) receives it with the letter.
+
+Accepting, tentatively accepting or declining an invitation sends one reply to its organizer alone, from the address the invitation was sent to, as a calendar reply (iTIP) that names the event, the occurrence and your answer. The reply is in your Sent folder and in the conversation. Pressing the same answer twice, or on two devices at once, sends it once; changing your answer sends a new reply. Every app answers the same way, on Cloud, on your own server, and on a desktop or phone that keeps its own mail, and answers work with the calendar switched off: an invitation and its answer are mail.
+
+Nothing is sent without your press. An invitation forwarded to you or sent to another of your addresses, one its organizer cancelled afterwards or replaced with a newer version, and one answered meanwhile on another device are refused with a reason, and nothing is sent; an invitation that comes again after a cancellation can be answered. A calendar part that is malformed or larger than an invitation ever is leaves its letter exactly as it was.
+
+Answering an invitation, here or in another mail program, no longer counts its organizer as someone you wrote to: declining an invitation from a stranger does not let their next letters past the Screener.
+
+### A calendar server's password goes to that server, and to a host the server itself names
+
+More of the organizer's side of calendars in ohmail 2.0; there is still no screen. The password of a CalDAV calendar (at iCloud, the Apple Account and its app password) is sent to the server it was typed for, on the port it was typed with (typed without TLS: also that address over TLS), and to a second host only where that server itself names it while the calendar is being read: as the place its service lives, or as the place it keeps the person's calendars. An address the organizer stored earlier no longer decides where the password goes. A provider that keeps calendars on a second host of its own, as iCloud does, is read and written as before; the organizer asks the typed server where the calendars are each time it reads the calendar and follows what it answers. A stored calendar on a host the server does not name is not asked there: its connection says that it could not be read, keeps what it has, and is tried again a day later.
+
+### A calendar's store, behind a switch that is off by default
+
+The groundwork for the calendar in ohmail 2.0: where a server keeps a person's calendars, events and invitations, how they reach the web, the desktop and a phone through the same sync as mail, and how they leave again. A server keeps a calendar only when its operator sets `OHMAIL_CALENDAR=1`, and an account then switches its own calendar on (there is no screen for it yet); until both are on, the web, the desktop and the phone are sent nothing of a calendar and behave exactly as before. A device that is sent the calendar first loads its events from a year back to two years ahead. When an account is erased, or a mailbox is removed and erased, its calendar data goes with it; the account's export carries the calendar's settings and connections, never an event, a password or a token. A phone that organizes on its own keeps no calendar in 2.0.
+
+### The calendar's sync, built behind the switch that is still off
+
+The organizer of ohmail 2.0 can now keep a person's calendars from Google, a CalDAV server, Microsoft and a subscription by address in step with the store, on its own clock and beside the mail, never in its way: a first reading is written in small steps, so a large calendar never holds a letter you send meanwhile, and a reading cut short by a restart goes on without losing or doubling anything. A sign-in that is no longer accepted stops and waits for you rather than asking again and again. Nothing is on yet: with `OHMAIL_CALENDAR` unset, which is every installation today, the organizer starts no calendar work and behaves exactly as before. Microsoft's calendar is built and tested against a test server only; it stays off until it has been tried with Microsoft itself.
+
+### Repeating events written, still behind the switch that is off
+
+The 2.0 calendar can now write a repeating event where its kind of repeat was first written at that very server, read back from the server's own working-out of its days, and found to name the same days the calendar does: every repeat a person can make (daily, every few days, on weekdays, weekly, every two weeks on chosen days, monthly by date or by weekday, yearly), with an end date, with a number of times or with no end, as times of day or as whole days. Today that proof stands for the project's own test server alone; no other CalDAV server (iCloud among them), and neither Google nor Microsoft, writes a repeating event until its own proof stands. You can change a whole series or remove it, put a repeat on an event, change, cancel or answer one day of a series, and change a day and the days after it, which ends the series before that day and makes the rest a series of its own; each writes only what you named, and nothing else of the event moves. A new time for a series that ends on a date keeps its last day. The days from one on keep everything the series had (its reminders, categories, attachments, the days you had cancelled, however they were cancelled) and its organizer, and ask its invitees again; a day you had changed on its own is not carried into them. Nothing of such a change is sent where the series of its own cannot be made: the series is not ended either. Where such a change was cut off after the series was ended (the server's answer lost, the calendar's background work stopped or ran out of time just then, or the series of its own refused), trying it again finishes it, a week later too, and also where the same days were pressed twice or on two devices; a change the server refused outright makes nothing twice when it is tried again after someone else ended the series there. It is finished too where the server refused a later try of it outright after an earlier one had gone through unheard. A change that never got through makes nothing twice either when it is tried again more than a week after a later change of the same days went through: before, those days could be made a second time, or a removal shown as done while its days stayed. A change the server answered by asking you to sign in again is sent anew as if never tried: before, it could take an end someone else made in between for its own, and make those days twice. Where the series was given those days back since (a new repeat, here or in another program), trying the change again makes nothing twice: it is refused, to be made again on what the calendar shows. While such a change is half done, no other change that ends or re-shapes that series is taken: it is tried again, or let go, first. The series is not removed whole under such a change either: the removal is not taken while the change's first part is not done, and not sent while the change stands refused, whichever part of it and whatever the reason (a change refused because the calendar changed in between is let go first); it goes once the change is made or let go. A change whose background work was cut off in the middle is not let go until the server has been asked again. A removal pressed before a change of the same series gave those days a series of their own is refused, to be made again on what the calendar shows; before, it was shown as done while the days stayed. A new repeat for a whole series pressed before another change ended that series is refused the same way; before, it gave the series those days back, twice where they had been made a series of their own. A day's cancel that went through unheard is shown as done once it is tried again, also where the series has since been ended before that day: the series leaves that day out itself. A change too old to send is looked up at the server and never sent late. Where another program changed the same days while a change here had not gone through, those days may stand twice, and one of the two is removed by hand. A series with a day changed for the days after it too, or one that leaves days out by a rule of its own, is not split. An event someone else organizes takes only your answer, and so does every event whose text does not show it yours: one whose organizer the calendar cannot tell for one of your own addresses, one whose organizer line it cannot read with certainty, and one with no organizer that has an invitee it cannot tell by address. Where an event has invitees, a change or a removal of it is written only at a server that tells them itself, your own reminders aside. A repeat one of whose own days falls into the hour a clock change skips is not written. On a series at a time of day that does not exist on the night the clocks go forward (02:30 in Zurich, on the last Sunday of March), that night's day is not changed, cancelled or split, and the series' time is not moved where its end falls on such a night: the calendar and the server may disagree on where that day is. Nothing is on yet: with `OHMAIL_CALENDAR` unset, which is every installation today, no write is taken or sent.
+
+### The calendar's writes, built behind the switch that is still off
+
+The 2.0 calendar can now take what you do to an event (make one, change it, delete it, move it between two of your Google calendars, answer an invitation) and carry it to Google, a CalDAV server or Microsoft. Each press is recorded once, however often it arrives, and the organizer sends it in the order you made it, under a name that makes a second arrival the same event rather than a second one. A change is only ever written onto the copy you made it on: if the event was changed elsewhere meanwhile, nothing is overwritten and the event says so; you can make your change again on the new copy, or let it go. Invitees always hear of a change the calendar sends. Nothing is on yet: with `OHMAIL_CALENDAR` unset, which is every installation today, no write is taken or sent. A move between calendars outside Google is not written yet. Microsoft's calendar is built and tested against a test server only, and stays off until it has been tried with Microsoft itself.
+
+### A transaction that loses its database connection writes nothing more
+
+On ohmail Cloud and on your own server, when the database connection under a transaction closed while the
+transaction was still at work (the database closes a connection whose transaction sat idle too long, for
+one), the caller was told the connection was gone, but the work could go on writing on a new connection to the
+database: alone, outside any transaction, or inside a transaction someone else had just begun there, which
+it could then commit early or roll back. Such a statement is now refused before it is written, and nothing
+of the lost transaction stands. A statement sent on a transaction after it has ended is refused the same
+way, and so is one sent while the transaction's own commit or rollback is still on its way to the database:
+such a statement was written after it, alone, and stood even when the transaction was rolled back.
+
+### Your own server waits less on its database
+
+On a server you run yourself, the message list, a letter and its body, a search page and marking a letter
+read each wait less on the server's database. Every transaction a signed-in request opens
+now names its account at its start: the groundwork for the database itself keeping one account's rows from
+another's.
+
+### The database moves to its 2.0 shape in one step, or not at all
+
+ohmail 2.0 changes how its database is laid out: every row names the account it belongs to, the old search index goes where nothing is found by it alone, and the calendar gets its tables. A store that 1.0 made is moved the first time 2.0 opens it, in a single transaction. Before anything is changed the store is checked against what 1.0.11 leaves behind; afterwards every table is counted, every account is compared with what it had, and every stored password is opened under the install's own key. If any of that fails, or the app is closed half way, nothing was changed and the next start begins again.
+
+On your own server: the server moves the database itself at its first start on 2.0, before it serves. A table that is yours and not one of ohmail's is reported in the log and left alone, unless it uses a name 2.0 needs, in which case the server stops before changing anything and says which. It stops the same way, and names it, for an index that is not valid or a constraint that was never validated on one of ohmail's own tables; an index that an interrupted setup of ohmail's own left behind is dropped and built again without you. Take a dump before you upgrade.
+
+`pnpm db:setup:prod` on a database that still has the 1.0 layout now refuses unless it is told what the database is, with `--store server` or `--store cloud`. It holds no key, so it moves only a database that stores no password; a server moves its own.
+
+On a phone, everything an update owes is applied together, so an update that is interrupted leaves the store as it was.
+
+### The desktop keeps a copy of your mail store when it updates to 2.0
+
+The first start of 2.0 on a desktop that organizes mail on its own takes a whole copy of the store
+1.0 left before it changes anything, and only then updates the store. If the disk has too little
+room for the copy and the update, the start says how much is needed and changes nothing: free some
+room and start again. If the update is refused with nothing of it applied, the store stays as 1.0
+left it and the copy is removed again; a copy the disk will not let go of then is removed by the
+next start of 2.0, before it takes its own. The copy leaves by itself at the first start after the
+updated store has synced every mailbox you are signed in to, and at once when you sign out, remove
+a mailbox or take a paired device back.
+
+A desktop paired to ohmail Cloud or to your own server does not update its copy of the account's
+mail in place: it sets the old one aside whole and fills a new one from the server. You stay signed
+in, and changes the window had queued are still sent. The old copy leaves at the start after the
+first screens of mail are back, and at once if the account, its session or one of its mailboxes is
+removed on the server.
+
+### The pages before the app, the account wall and deleting the account in the new design
+
+On the web, the page that stands while ohmail renews your sign-in, says the server could not be reached, or asks you to
+sign in again (with the reason) is drawn in the new design, and so are the page for an address that does not exist and
+the page shown when the app runs with no server. So are, on your own server, the page that makes its first account from the
+setup token and the page a household invite link opens, and, on ohmail Cloud, the page you come back to after paying.
+So is the page the confirmation mail opens: it still asks for your password, so the link alone confirms nothing. They
+say and do what they did before.
+
+The sign-in and sign-up pages are in the new design too, and sign in and set an account up as before. Their ways out
+(to sign up, to the demo, back to ohmail, to the account page where the plan is taken) are links again, which a
+browser can open in a new tab. Pressing Continue on the sign-in with the email or the password left empty marks that
+blank instead of sending anything, and the password is gone from its field the moment the server has answered.
+
+The confirmation, the household invite and the server's first account ask in one sentence with blanks to fill
+("Confirm my email address with password …", "I'm …, at …, with a password of …"), the way the new design asks;
+pressing the button with a blank left empty marks that blank instead of sending anything.
+
+The three pages a computer's sign-in passes through (confirming a computer, signing the Mac app in, and the one-use
+code for the desktop app) are in the new design too, and the second factor they ask again is one dialog, the same on
+each. An account that is not active sees the new wall: why and since when, that the mailbox is untouched, and every
+way out. Deleting the account now has a page of its own at `/account/delete`, reached from the wall: it says what is
+erased and what is kept before anything is typed, and asks the second factor on every press. Settings › Account keeps
+its own delete for now. The pages that take or show a credential keep their strict headers however their address is
+spelled.
+
+The confirming page names the computer that asks, and the app's sign-in names the app and the account in its own
+sentence; the time left counts down in minutes and seconds. The wall's way back is its main button, with its ways out
+beside it, which answer the pointer and a press and look off while they are; the delete page asks for your address in
+its sentence, whole even where it is long (a step smaller where its line could not hold it), with what is erased and
+kept beside it; the server setup shows where its token is read, with a Copy for the command. Pressing Esc while the
+second factor is being checked now cancels it, and whatever it was asked for (the erase, a computer's sign-in) does
+not run. Its code field opens a phone's number pad again.
+
+### Pasted text keeps its lines and can be edited like typed text
+
+Text pasted into a message now comes in as lines, the way it does in Slack: every line break is a line break,
+an empty line stays an empty line, and nothing is turned into a paragraph you could not type yourself. Lines that
+start with "- ", "* " or "1. " become a list, and a list item's wrapped line joins its item. Text copied from a
+web page, a mail or a document keeps its bold, italic, links, lists, quotes and code, with its paragraphs as lines.
+A draft saved with paragraphs opens with them as lines, every word and format kept. On the web, the desktop app and
+the page a desktop serves to a phone.
+
+### A reply draft is no longer charged in a mailbox that cannot hold it
+
+Asking for a reply draft to a letter whose mailbox is disconnected now says so before any AI credit is
+used. Before, the credit was spent, the draft could not be stored, and every retry was refused the same
+way. On Cloud.
+
+### Underlined text stays underlined when a letter is sent
+
+Underline in a letter's text, typed or pasted, now goes out as underline in the formatted part,
+and its words stay in the plain-text part. A forward keeps the underline in the quoted letter.
+
+### The new design's typefaces load with it
+
+Every page drawn in the new design, on the web, in the desktop app, on the page a paired phone opens and in
+the phone app, now loads the design's own typefaces: Hanken Grotesk, Bricolage Grotesque and JetBrains Mono.
+Until now these pages drew their words in a fallback face. The faces ship with the app and are never fetched
+from the internet; a browser loads only the ones a page shows.
+
+### The app stands in a new frame: one rail, one notice at a time
+
+The web app, the desktop app and the page a desktop serves to a phone now share one frame around the mail: the rail
+of places with Compose and Pull new mail at its foot, one place for notices (the most pressing stands in front, the
+others wait behind "N more"), and the connection's state said in one sentence (offline says since when this device's copy last synced), with why a mailbox is blocked or a filing waits. On a phone's width
+the places sit in a dock at the foot. The lists and the reading pane are unchanged; they move into the new design
+place by place.
+
+### A list in a letter you write stands on the text's own lines
+
+Where you write (a new letter, a reply, a signature), a list after an empty line now starts exactly one
+empty line under the text, and the text after it starts one empty line under the list. A list right after a
+line starts on the next line, and its items stand one line apart, like the lines of the text. Before, a list
+brought extra room over it, under it and between its items. What you read is drawn as before. On the
+desktop, on the web and on the phone's page.
+
+### Switching mailboxes on the desktop keeps each mailbox's drafts and Screener decisions to itself
+
+On the desktop app (and the page it serves to a paired device), a letter, a reply, a send and a Screener
+decision now stay with the mailbox they were made in when you switch mailboxes before they settle. A new
+letter typed in the two seconds before a switch no longer blocks the next mailbox's first draft from saving
+until a reload, and a Screener decision whose Undo window was still open at the switch is no longer sent a
+second time on your next visit.
+
+### On the web, a letter's pictures wait for the server's first word
+
+On the web, a letter's remote pictures, its Show images button and the two picture settings in Settings now
+appear once the server has said that it fetches pictures. A server that says it fetches none shows no picture
+control at all, rather than one that could load nothing. When the page could not get that word as it loaded, it
+asks again after half a minute, or sooner once the connection is back, up to three times.
+
+### Connecting a mailbox during sign-up, in the new design
+
+On the web, the step of the sign-up that connects your mailbox is drawn in the new design, on ohmail Cloud and on your
+own server. It asks what it asked and connects as before: the address first, which picks your provider where it can;
+the provider's own note and links; the password, and for another provider its two servers. A refusal is still said
+where you pressed, in the same words, and nothing you typed is lost.
+
+Three things changed for you. When the second factor is asked again before the mailbox connects, it is the same
+dialog as everywhere else, and Cancel leaves everything you typed. "Do this later" and the mail to support are buttons
+now. And where you type the same server for incoming and outgoing mail and it offers no encryption on your own
+network, the consent to connect anyway is one line for that server, where it was one line for each direction.
+
+Two things are stricter. The page a provider's sign-in returns to no longer tells any other address where you came
+from. And the password you type stays in its field alone until the press that sends it: it is gone from the page the
+moment the mailbox is connected, and whenever its field is no longer shown.
+
+### A letter can be moved into any of your own folders
+
+Besides the Imbox and ohmail's own piles, a letter can now be moved into any folder of your own that its mailbox has, at any depth. ohmail never creates a folder for it: a folder that is gone by the time the move is carried out leaves the letter where it was. Sent, Trash, Junk and the folders ohmail keeps for itself are not taken as destinations, and a folder that is being renamed or deleted is taken again once that is done.
+
+When another install organizes the mailbox, the move is sent to it and waits until it has been carried out, as moves already do. That install checks the folder against its own list of the mailbox's folders first; when it does not have the folder, the letter stays put and you are told why. An install still on ohmail 1.0 cannot carry such a move out, so ohmail names the machine to update instead of sending it.
+
+Undo puts a letter you moved out of one of your folders back into it. Where that folder is no longer listed, or is being renamed or deleted, no Undo is offered rather than one that would fail.
+
+On the desktop app, restoring a letter from Trash that had been in one of your own folders, once its deletion had reached the mail server, no longer leaves the app waiting with no answer.
+
+### Notifications for waiting senders, with no sender and no subject
+
+On the web and the desktop app, ohmail now tells you when new senders wait in the Screener, besides
+new mail. Each has its own switch in Settings, Notifications, and a switch is shown only for what the
+app on that device can show.
+
+A notification never names who a message is from or what its subject is, on any app, so the switch
+"Show who it is from and the subject" is gone. On the desktop the app writes the notice's words itself,
+in the language its menus speak.
+
+### Mail notices on Android, a notice when a device joins your account, never with a sender or a subject
+
+On Android, ohmail now tells you of new mail and of new senders waiting in the Screener while the app is
+open behind another app, in the phone's language, and never with who a message is from or what its
+subject is. When the app is closed, its "New mail" notice is drawn only for the account you are signed in
+to, and none is drawn at all until the app has been opened once after this update. Signing out, or switching to another
+account, takes the notices shown for the account you left with it.
+
+A device paired to your account, or a desktop app signed in to it, is announced on your other devices: at
+once where ohmail is open behind another window, else the next time ohmail is open and not in front. So is a device signed out
+from the Devices list. This holds on the web, on Android and in the desktop app, signed in to a server or
+paired with phones. The notice says that a device joined or left and never a device's name. A device that
+signs itself out is not announced.
+
+On Android, the phone is registered for being woken while closed only while notifications and new mail are
+both switched on for it; with either off the wake registration is removed from your server and from the
+wake service, and it comes back when both are on.
+
+The notice that stays up while an Android phone organizes its own mailbox no longer shows the mailbox's
+address. The iPhone shows no mail notice. (phone, web, desktop, Cloud, your own server)
+
+### A calendar's provider can tell a server that a calendar changed
+
+The server's side of provider notices in ohmail 2.0, for a server that keeps a calendar. Where whoever runs it names a public address (`OHCAL_NOTICE_ORIGIN`, on the server and the organizer both), the organizer asks Google, and Microsoft where its calendars are served, to call that address when a calendar changes, and the calendar is then read at once instead of at its next poll. Polling stays underneath: a notice only shortens the wait, and a server without the setting polls as before. The server reads nothing of an event from a notice. A notice names a channel by an id and a word only that channel knows, of which the server keeps a digest; the server then reads that channel's own calendar and nothing else, whatever else the call says. Every call to the two routes is answered the same way, whether it named a channel or not. A channel lives a week at the most and is replaced by a new one, with a new id and a new word, a day before it ends.
+
+### The Ohbox in the new design
+
+The Ohbox is drawn anew on the web and in the desktop app: its three groups, rows that name several senders by
+first name and offer Done on every unread conversation, a selection bar that counts the rows picked, Pull new mail
+and Mark all read in the list's own menu, and a line at the end of the list that leads to History. A
+conversation's circles are everybody in it, you among them; the open conversation's row carries its squares with
+the reader's place, and a press on one scrolls the letter into view; a long conversation shows a run of its
+squares. The head says when nothing organizes a mailbox, and the delete question says where the letters go. Older mail is
+reached through History; the Ohbox no longer loads it at its end. What the Ohbox does is unchanged: rows stand in
+the order mail arrived, a letter read in ohmail files at the top of Earlier, and nothing turns read that was not on
+screen.
+
+### A phone that organizes its own mailbox keeps a copy of it before the update changes it
+
+On a phone that organizes a mailbox itself, the first start after the update that changes the mailbox's
+store copies the store beside itself first, checks the copy against the store and only then lets the update
+change anything. If the phone has too little free space for the copy, or the copy does not check out, the
+mailbox is not opened and nothing in it is changed, and the app says which of the two it was. Stop and
+remove deletes the copy with the mailbox. (phone)
+
+### Swipe a row and pull the Ohbox down on a touch screen
+
+On a phone's or a tablet's browser, a row of the Ohbox swiped to the right is Done (Mark unread on a read
+row), and swiped to the left goes to Later, each with its Undo. The finger has to travel clearly sideways
+before the row moves, so a scroll stays a scroll. Pulling the list down at its top checks for new mail, as
+Pull new mail does. The row's menu keeps both verbs.
+
+### Requests made for a letter or a device go only to the address they were checked against
+
+ohmail fetches a few addresses that a letter or a device names: a remote picture, a one-click unsubscribe,
+a new-mail wake for your phone. It checks each address before it connects, and connects only to the
+address it checked. A connection left open by an earlier request to the same name could still carry a
+later request to the earlier one's address, which the later request's own check had never seen. On ohmail
+Cloud, your own server and the desktop app, every such request now opens its own connection and closes it
+when it is done.
+
+When a picture's server answers with something that is no web answer at all, or with a certificate chain
+that cannot be verified, the picture shows as one that could not be loaded, as it did before, and ohmail
+Cloud and your own server no longer count it as a fault of their own.
+
+### A remote picture or an unsubscribe no longer hangs on a server that switches protocols
+
+A server named in a letter could answer by switching to another protocol, and ohmail then waited on it
+for good: the picture never loaded and held its request open until ohmail Cloud or the browser gave up,
+and a one-click unsubscribe turned with no answer. On ohmail Cloud, your own server and the desktop app
+both now give up at once: the picture shows as one that could not be loaded, and the unsubscribe says the
+list could not take the request, so you can try again. On ohmail Cloud and your own server, the same
+answer from one device's notification server no longer holds up the new-mail wakes of your other devices.
+
+### A preview build of the desktop app runs beside an installed ohmail
+
+The Linux desktop app can be built as a preview of the next major version
+(`npm run app:build:engine -- --distribution preview`). A preview is a different app to the system: it keeps its
+own data and log folders and its own key, so it never opens or changes an installed ohmail's mail. It says
+"Preview build" and its commit in a corner of every screen and in Settings → About, does not update itself, does
+not offer to become the mail app, does not serve other devices, and signs in only to a server on the same
+computer or on your tailnet. It is an AppImage only, and Linux only for now.
+
+### The page that asks before a link opens has a new look
+
+On the web, a link whose text names a different site still opens a page of its own before it goes anywhere.
+That page is now a card in the new design: where the link goes, its whole address, and one button with an
+arrow that opens it. It still loads nothing and opens nothing until you press the button.
+
+### A search by recipient reads a key each letter carries
+
+In ohmail 2.0 every letter carries the key a search by recipient looks for: its account and each To and Cc
+address, in lower case. The database writes it when the letter is stored and whenever its recipients change, and
+nothing else can. A search by To, or by an address on either side, reads that key from the letter instead of
+working it out letter by letter, and a search by filters alone looks through as many letters at a time whatever
+it filters by, so old letters to someone show up in fewer steps.
+
+On your own server, the move to 2.0 at its first start writes the letters' table once more to store the key:
+about ten seconds for 400,000 letters on a fast workstation, and about 160 bytes a letter. If the search index 1.0
+keeps is missing or was renamed, the server stops before it changes anything and names it: start 1.0 once more,
+which builds the index again, then start 2.0. On a phone nothing is
+rewritten, and a search by filters alone looks through as many letters at a time there too.
+
+### The Screener is drawn in the new design
+
+The Screener is rebuilt on the new design's parts: its three sections with their counts, one row per first-time
+sender, and the sender you open beside the list as one sentence, where the place their mail goes is a word you
+press, with their held letters under it, opened on the newest as before, and the five places in the panel. The place
+menu, a right click on a row and the sender's card decide the same way, and so does the place at the end of each row:
+one press takes its suggestion, and where it would also send an unsubscribe request the row says so and asks first;
+the arrow beside it chooses another place. What it does is unchanged: a decision can still be undone before it leaves,
+opening a sender marks nothing read, a waiting sender's pictures stay blocked until you ask for them, Mark all spam
+still asks first, and the letters a mail provider failed are still decided one by one. New: Screen out and Spam on a
+sender whose mail offers a one-click unsubscribe now ask before the request is sent, since a sent request cannot be
+taken back. With Use folders on, the third section is your mail
+server's own Junk folder, as before: who filed each letter, Search Junk, Show older, Not junk and Not junk, always
+allow. Mail held behind a decision you already made, and letters filed to Spam for claiming to be a company, are
+offered under the head as before, and a letter of a sender you screened out still offers Unsubscribe.
+
+### Search no longer stops at an empty page while older mail still matches
+
+A search that asks your whole mailbox reads it a part at a time. When a part held no match, the list
+stayed empty, or stopped growing, although older mail matched. It now asks the next part at once and
+keeps searching, up to five empty parts in a row; past that, with matches on screen, scrolling to the
+end of the list looks further. Nothing is called "nothing matched" before the search reached the end.
+On the web and the phone.
+
+### Your own server and ohmail Cloud run one API program
+
+The API was wired twice, once for a self-hosted server and once for ohmail Cloud. It is one program
+now, built from its settings; what Cloud does differently is one list. Nothing in a self-hosted
+server's `.env` changes name or meaning. [One API program](docs/one-server.md) lists every setting
+with its default.
+
+On your own server:
+
+- While the database is too busy to take a request, live updates, the sign-in redirect and
+  attachment downloads now answer "try again" (503), where they answered a server error (500).
+- The older three-variable object storage block is also read without `TF_STORAGE_KIND`. A storage
+  or mail block that is only half set stops the server at start and names the variable, as before.
+- A setting that only ohmail Cloud reads, set beside `OHMAIL_ORIGIN`, stops the server at start and
+  names it, where it was ignored. There are eight, such as `TF_PUBLIC_SIGNUP` and `TF_ADMIN_SECRET`;
+  none is in the bundled `.env.example`.
+- The server can expire old sessions and finish queued unsubscribes on its own clock; nothing did
+  either on a self-hosted server. The setting is `TF_API_CLOCKS=1` with `TF_ALERT_SECRET`. It is
+  off by default, and the bundled compose file does not pass it yet.
+
+### A send or a folder change is picked up at once on ohmail Cloud and your own server
+
+After you send a letter, or create, rename or delete a folder, the organizer on ohmail Cloud or on your own
+server used to notice within three seconds. It now hears the change as it is saved and acts at once; the
+three-second check stays underneath. The desktop and phone apps, which organize on the device, are unchanged.
+
+### Underline in the editor
+
+The editor underlines with Ctrl+U (Cmd+U on a Mac) on the web and the desktop, and the letter goes
+out with it. The toolbar is unchanged.
+
+### Reliable Reader actions and web navigation
+
+Open More on a conversation to delete it, with Undo available to bring it back. On the web, the rail responds while the theme changes, and the live mail connection waits for an in-progress sign-in renewal before opening.
+
+### Conversation controls and sender warnings work again
+
+The Ohbox and Reader show sender identity warnings. Conversation squares respond to keyboard navigation and show message details on touch and hold. The reading action names how many unread messages it marks, and the reader uses the arrival time when a message is dated later than it arrived.
+
+The Screening shortcut opens the current sender's options and returns focus when closed. In Ohmarchy, the focus ring follows the keyboard into the rail. On the web, the subject rule sheet can explain when an older organizer needs an update to accept the change.
+
+### Clearer recipient lines and sender filing notices
+
+The reading header separates To and Cc again. On the web, when a sender rule leaves some letters where they were, the filing notice can offer to move those letters too.
+
+### Preview attachments and act on contacts in the reader
+
+Open a PDF, picture or text attachment in Quick Look, or use Download to save it. Attachments added to a draft or reply can be checked before sending. A contact card can copy the address, open the address view, start a message or set where that person's mail goes.
+
+### Meeting invitations show the event above the letter
+
+The Reader and expanded News cards show each event once. The calendar file stays available to save. When Outlook sends a link in place of the event, the Reader explains how to receive calendar files instead.
+
+### Steadier conversation openings and clearer German setup labels
+
+The reader keeps the latest message in place when a conversation becomes shorter as it loads. German phone setup and account settings use consistent wording for mail, mailboxes and the ohmail account.
+
+### Reader shortcuts and stream cards follow the active letter
+
+Reader controls show shortcuts where the keyboard can use them. Closing the addressed card in News or Receipts clears its address while leaving other open cards in place. A self-hosted desktop no longer offers the managed Account page.
+
+### Paper lets the open letter scroll to the window edge
+
+On a desktop-width window, the Paper reading column reaches the top edge as you scroll through a letter.
+
+### Show images uses the current mailbox account
+
+Changing accounts or switching the connection while a Show images request is pending keeps the previous reply from changing which pictures the open letter can show.
+
+### The Reader names the tag it put on or took off
+
+After a tag change succeeds, the Reader names the tag and offers Undo.
+
+### Opening a whole thread starts at the first unread message
+
+If every message is read, the thread opens at the top. Choosing a specific message opens at that message. The sticky Paper heading fades into the letter. On narrow screens the message squares sit at the end of the reader bar, and the current square is announced to screen readers.
+
+### News and Receipts reopen at the top when switching between them
+
+An Ohbox detour keeps your reading position. Revisiting a stream reuses its blocked-content notices. Mark all read is available while it has unread mail or a seen line to advance.
+
+In the Screener, a sender's preview shows each held letter's attachments. On the web, the Away responder notice and startup share the same status read.
+
+Sender cards say who organizes the mailbox. Subject-rule dialogs say when nobody does.
+
+### Dismiss calendar suggestions on receipts
+
+Dismiss a calendar suggestion on a receipt to hide it across your signed-in devices. Undo brings the suggestion back.
+
+### Narrow receipt previews keep the sender and amount legible
+
+Receipts keep the sender's name readable on narrow cards by giving the date its own line. The folded subject and amount stay beside each other without overlapping.
+
+### Composer recipient chips keep addresses readable
+
+Leaving a recipient field finishes the entry and shows any address error. Recipient chips show international domains in readable form and shorten long addresses without hiding the domain or making two recipients look identical.
+
+### Drafts can recover a later unconfirmed send of the same letter
+
+If an attempt still needs your answer after you try again, Drafts clears that attempt’s record when the server confirms your answer. An earlier answer arriving late leaves the newer attempt held.
+If the draft was already marked sent on another device, Send again leaves it closed.
+
+### You can reply again as soon as the previous reply is confirmed
+
+After a reply is confirmed, you can immediately write another reply to the same message. A reply whose delivery is still uncertain stays held.
+
+### Closing a new message returns the keyboard to its row
+
+When you start a new message from a row in the Ohbox, closing it puts the keyboard back on that message. If the message has gone in the meantime, the keyboard lands on a nearby row or the list.
+
+### Find a declined settings copy in Web Settings
+
+After choosing Not now on a saved settings offer, you can import the copy or replace it from Settings → Mailboxes.
+
+### Saved mailbox settings use the current controls
+
+The saved-settings panel uses the current buttons and keeps the import or replacement result beside the action.
+
+### Scheduled replies keep their recipient and label in view
+
+When enlarged text leaves little room in the Drafts list, a long Cancel send button wraps so the recipient and Reply label stay readable.
+
+### Scheduled send dates stay visible at larger text sizes
+
+In Drafts, the scheduled send date can wrap onto a second line when it needs more space.
+
+### Keep Screener progress visible through the last sender
+
+When you apply suggestions to the whole Waiting list, the Screener shows progress until the summary appears.
+
+### The Screener says when unsubscribe depends on the sender
+
+When a one-click unsubscribe request depends on what the sender offers, the Screener asks you to Continue. It names the request on the confirmation button when a confirmed letter already offers one-click unsubscribe.
+
+### Quieter Screener prompts
+
+The Screener explains one-click unsubscribe the first time you confirm it on an account. Later confirmations are shorter. Suggest again shows how many senders need a new suggestion and tells you when everyone is up to date. If the mail covered by a quote changes before you confirm, the Screener asks you to check the quote again.
+
+### Screener reports the confirmed unsubscribe request
+
+After confirming a screen-out or spam decision that can send a one-click unsubscribe request, the report keeps that information even when the sender has already left Waiting.
+
+### Screener waits for its copy before counting mail
+
+Screened out and Spam totals appear after the device has caught up on the mail it is still owed.
+
+### The Screener shows when a decision fails
+
+Screened out and Spam mark changes that could not be saved. A decided sender leaves the Waiting list as the next one comes up.
+
+### The Screener restores controls for held mail
+
+Held letters explain blocked tracking, load pictures for the selected letter after you choose to show them, and put calendar invitations above the message. The sender card shows identity warnings and lets you choose whether a rule applies to earlier mail. The waiting list explains when it covers the whole folder.
+
+### Screener sender rows announce whether mail has been read
+
+The Screener opens a sender’s three newest letters first and brings in older letters as you scroll up. If a letter fails to load, Retry shows when the new request is in progress.
+
+Long addresses wrap in the Rules confirmation. In the message editor, opening Link puts the cursor in the address field and announces whether the dialog is open.
+
+### The Screener keeps the keyboard cursor in view
+
+Keep the selected sender in view when walking the Screened out and Spam lists with the keyboard.
+
+### Screener progress follows the current theme
+
+Progress for suggesting and applying decisions uses the Screener’s own colours. The live status still announces the count.
+
+### The Screener announces each sender’s place in the queue
+
+Screen readers hear one queue count and the position of each waiting or pending sender, even in long queues.
+
+### Screener releases take effect for the next letter
+
+When you release a sender from Screened out or Spam in the web app, the next letter follows the new rule as soon as the release is confirmed. Undo restores the previous rule and moves the released letters back.
+
+### The Screener checks permission before asking AI
+
+Turning automatic suggestions off stops unattended Screener requests. You can still press Suggest when AI is available to your account. If permission is withdrawn while a request is waiting to go out, ohmail drops the work and returns any credits it took for it.
+
+Turning off managed AI or disabling a workflow also stops its queued model requests.
+
+### A simpler Screener
+
+Removed the general unsubscribe explanation from the Screener toolbar. The decision confirmation still shows when it will send an unsubscribe request.
+
+Mail still held in Screener for senders you already decided about is filed automatically. An unsuccessful filing still shows a failure notice.
+
+Screener keeps its section counts and tools on a compact header. On touch screens, suggestions are available in the list menu beside Apply.
+
+Each section now has its own list title and menu. The Spam button uses the shorter label, and detected Spam shows its source when available. Sender details and rule sheets use the new design's shorter wording.
+
+### The Screener tooltip names what is waiting
+
+The navigation tooltip says how many first-time senders are waiting to be screened.
+
+### Screening a selection counts every letter it will move
+
+The confirmation includes other eligible mail from the selected senders. Letters pinned for Resurface keep their pins.
+
+### News and Receipts respect your screening window
+
+Older letters stay in their piles. When the screening note appears for newer mail, choose Not now to hide it until the count grows.
+
+### The Screening result restores follow-up actions
+
+Restore the action beside the Screening result when matching letters stayed elsewhere or an address-specific subject rule kept them there.
+
+### The Screener explains when it shows the whole folder
+
+The waiting list says when the organizing device has yet to share its screening settings or runs a version that cannot share them. The notice updates as the settings arrive.
+
+### Search says how much mail it covered
+
+Search reports how much of the mailbox it searched, what it found and how long the answer took. Long tag and triage lists draw the rows around the visible area. Mark all read tells screen readers which messages the action will clear, and Forward announces Shift+F.
+
+### Search starts with people and filters
+
+Search shows frequent contacts before you type when your store supports person search. Choose a contact, a place or the attachment filter to search straight away. The resting screen shows the mailbox's message count when the store supplies it.
+
+### Search shows the confirmed count beside Results
+
+An exact result count appears beside Results. Search still explains estimates, lower bounds, and partial mailbox coverage. A search with no matches shows its empty state.
+
+### Search shows folder counts across your mailboxes
+
+Open Place in Search to see the folders your account can search, including mail beyond this device’s copy. The menu shows counts from this device while the account’s counts load.
+
+### Find tags from the message menu
+
+Search for tags in the same menu from the reader, a stream card, a message row or a selection. Coloured dots identify tags, and a dot after the name shows what is already applied. Where creation is available, type a new name to create and apply it.
+
+### Search highlights the letter it opens in the Ohbox
+
+When you open an Ohbox result from Search, its row moves into view and briefly highlights. With reduced motion, the highlight stays still until you move to another letter.
+
+### Preview messages directly in Search
+
+- Open and read Search results beside the list, or return to the same results with Back on a phone. The search stays where you left it while you read and act on a message. If an action removes the open message from the results, Search previews the next match or returns to the list.
+
+### Calendar on your own server
+
+The self-hosted stack now enables the calendar, including calendars on your own network when you choose to allow them.
+
+### Undo partial filing after Send + Done
+
+If the reply was sent and filing stops partway through, the app says both and offers Undo for the filing changes that succeeded.
+A filing change that succeeds after reconnecting gets an Undo action when it is confirmed.
+
+### Clearer send failure
+
+When a send fails, the web and desktop editors make the outcome and the next step clearer.
+
+### Open Mailboxes when sending needs sign-in
+
+When sending fails because the mailbox is not signed in, the web and desktop editors offer a direct way to Mailboxes.
+
+### Clearer mail server retry
+
+When the mail server cannot be reached during a send, the web and desktop editors say when to send the saved draft again.
+
+### Sender and subject rule sheets follow the active theme
+
+The screening menus and rule editor use the current surface, text and focus colours.
+
+### Simpler Settings and mailbox setup
+
+Settings uses compact controls for your look, Screener, rules, tags, folders and signatures. Help can copy diagnostics and the support address, and Cloud Subscription shows the current trial and available billing offers.
+
+Mailbox setup starts with the provider choice and shows the folder map and import window together before you agree.
+
+### Desktop AI and mailbox checks use the new settings design
+
+Desktop shows model test results, model choices, mailbox checks and connection consents with the new settings controls. The Web subscription button uses the new design too.
+
+### Walk through Settings with the arrow keys
+
+From the rail, use Right to enter Settings, then Up and Down to move through the menu. Right moves into the
+section and Escape or Left takes you back. Arrow keys still move the caret when you are typing in a field.
+
+### Fix Settings handoff, mail booking and desktop sign-out
+
+Settings links can open after the browser refreshes an expired session. Booking a letter for tomorrow uses the Ohbox time zone. Desktop sign-out checks with the server even while the session is being re-read and says when the session may still appear in Devices.
+
+### See more in the Settings menu
+
+Settings shows saved choices and status from the information already available on this device.
+
+### Settings for mail previews, Calendar summaries and draft replies
+
+Account on the web shows your profile name when you have one. You can turn off Draft reply for your account and see the AI balance in Settings when the billing service supplies it.
+
+You can choose to show the sender and subject for a single new Ohbox message identified on your device. The browser and desktop can show a daily agenda from their local Calendar copy.
+
+### Verification opens above Settings
+
+Verification for device, account, password and storage changes opens in a dialog. Desktop pairing and mailbox actions use the same controls as the rest of Settings.
+
+### Setup actions fit the page at larger text sizes
+
+The setup action row follows the width of the step, and longer button labels can wrap on a phone.
+
+### Use the keyboard through mailbox setup
+
+While setup checks who organizes the mailbox, Enter keeps you on the current step. When the check finishes,
+Continue takes focus. On the screening window step, the current choice takes focus so you can adjust it with
+the arrow keys and confirm with Enter.
+
+### Setup shows your progress within each phase
+
+When a setup phase has several screens, the count beside the dots shows which screen you are on. Screen readers announce it with the phase.
+
+### Mail lists and Settings behave more consistently
+
+News and Receipts build previews as they come into view. The Screener explains why senders are still arriving and draws decided senders as read. Organizer notices share one slot, with other notices available from its menu.
+
+Search says when more results are on the way. The Ohbox settings field keeps its localized hint, a connection test names the server field to check, and the Devices list refreshes after pairing. On desktop, the Away notice and Settings share their first read.
+
+### The sidebar account line stays clear
+
+Long account details now fit beside the command and theme controls in the desktop sidebar.
+
+### Sidebar counts stay clear after clicking a place
+
+Numbered shortcuts appear when you focus the sidebar with the keyboard. Clicking a place leaves only the mailbox counts visible beside its name on the paper theme.
+
+### Account explains when sign-out leaves mail on this browser
+
+On the web, the tab closes the mailbox as soon as the session ends. If the browser cannot finish removing the local copy, the account page says what happened. When another tab is holding the copy open, close it and retry from the warning.
+
+### An interrupted web sign-out can finish cleaning the browser
+
+When the browser still knows which session ended, ohmail can remove its local mail and cookies on the next visit. A normal sign-out finishes clearing its cache before opening the next page.
+
+### Removing a signature can be undone
+
+In Write and Reply, Remove takes the signature off the letter as before, and the report now says "Signature removed" with Undo. Undo puts the signature back exactly as it was written, including its formatting.
+
+### Sign-up continues to recovery codes after the first factor
+
+After setting up your authenticator or passkey, sign-up continues to your recovery codes with the session the server just opened for you.
+
+### Mail keeps your place when you return from Calendar
+
+An open conversation stays at the same reading position when you switch back from Calendar.
+
+### Conversation reader stays in place as pictures arrive
+
+The opened message stays in place while pictures load. Message text, invitations and attachments line up with the sender’s avatar.
+
+### Scrolled letters stay behind the subject header
+
+The desktop reader keeps the letter covered from edge to edge as you scroll, so the subject and sender stay clear.
+
+### Keep scrolled mail below the subject
+
+The subject header now covers the top of the desktop reader in both threads and single letters.
+
+### Stream actions stay with the addressed letter
+
+In News and Receipts, scrolling after choosing a letter keeps the shared action panel on that letter.
+
+Stream letters stay unread when the action panel covers the first lines needed to mark them read.
+
+When scrolling stops, the two-second read rule applies to the letter where the cursor rests.
+
+Delete and Backspace act on a scroll-selected letter once it settles above the shared panel.
+
+Tabbing into an expanded stream card directs the shared actions to that card.
+
+A shown preview can be marked read once its full text has arrived and the reader dwells on it.
+
+### Reply in place and keep your place in the Screener
+
+Press R to answer the addressed letter in News or Receipts while its card is visible. In a narrow window, keyboard replies and forwards stay in the stream too. The Screener keeps the sender heading in view and follows the selected row as you walk the list with the keyboard.
+
+### News and Receipts keep their actions in view
+
+The reading column keeps its action bar visible as you browse and collapse cards. Each card has its own menu beside the timestamp, and Back to top appears once you have scrolled down.
+
+Receipts links to older mail from the list and shows the same latest time in both columns. News and Receipts use shorter list and screening copy.
+
+### News shows which mailbox received a message
+
+When an account has several mailboxes, News names the receiving mailbox on both the row and the card.
+
+A message moved out of Junk is asked for again when its text becomes available to fetch. If it stays unavailable, the open card reports the failure.
+
+### The stream stops explaining itself
+
+The News stream no longer prints a sentence at the foot of the list about how an item turns read, nor the line "No older unread items." at the end of the pile. The rule stays in the Settings help page, where it was already written. Web and desktop.
+
+### Links open News and Receipts letters in place
+
+On web and desktop, a direct link opens the full letter while keeping its unread status.
+
+### News and Receipts keep previews responsive
+
+A short snippet still offers Expand when the full message is missing. News shows the full text when it arrives in the background, and unrelated mailbox updates leave the other cards alone. A receipt moved out of Junk asks for its full text once when it can be downloaded again.
+
+### News and Receipts keep reading progress when you leave
+
+Wheel and keyboard scrolling, including keys pressed inside a letter, now keep the read progress for the letters you actually saw. Jumping through a stream leaves the skipped letters unread.
+
+### Streams announce their reply shortcuts
+
+News and Receipts announce the assigned Reply and Forward shortcuts while the action bar is open. The shortcut still waits for the selected card to settle in view before opening its editor.
+
+### Screen readers announce unread letters in News and Receipts
+
+An unread letter is announced as unread when you reach its row in News or Receipts.
+
+### Choose where message subjects appear
+
+Choose between one conversation heading and the original subject on every message in Settings → General.
+
+### See what an existing subject rule moved
+
+When you file matching messages for an existing rule, the report shows how many moved. It also tells you when a move fails or has to wait.
+
+### Open a subject rule from a letter’s sender card
+
+The card opens the rule for that letter’s sender and subject. If nothing organizes the mailbox, the sheet explains why the rule cannot file mail there.
+
+### Support drafts use the composer’s controls for diagnostics
+
+The Remove and Add back buttons in the diagnostics strip now match the rest of the new composer.
+
+### Choose whether to include diagnostics in a support draft
+
+When Help & contact opens a draft, you can remove the diagnostics or add them back before sending. Your own text and formatting stay in place.
+
+### The tag picker uses the same filter field as other menus
+
+The filter takes focus when you open the picker. Enter still applies the matching tag or creates the name you typed.
+
+### Tags says when no letter is open
+
+When the open tag groups have no unread mail, the Tags overview shows “Nothing open” in the reading column.
+
+### Choose where the latest message appears
+
+In Settings, under Messages, choose whether conversations start with the latest message at the bottom or at the top.
+
+On the phone apps conversations always show the latest at the bottom. The choice is in web and desktop Settings.
+
+### Distinguish sent replies and unread mail in thread squares
+
+Sent replies stay hollow, unread received mail uses the accent colour, and the current message keeps its ring. Hovering a square shows its sender, date and preview on a popover styled for the selected face.
+
+### Resize timed events from their top and bottom edges
+
+The resize handle spans the width of each timed event, so you can drag either edge from the middle of the event.
+
+### Today highlights its date in Calendar
+
+Press Today in Month, Week or Day to bring the current date into view and highlight it. If you use reduced motion, the date gets a still outline.
+
+### Touch navigation on phones and foldables
+
+Swipe right to open the navigation drawer from mail, Settings or Calendar on phones and foldables. Swipe a long thread's squares to move through its messages.
+
+### Open Answer Later, Parked and Resurface from the mail rail
+
+Open each pile directly from the mail rail on web, desktop and the paired browser. Start a Reply Run from Answer Later to work through the pile one letter at a time.
+
+### Unsaved changes show which action is under way
+
+When you retry or discard an unsaved change, that action shows it is busy until it finishes.
+
+### The web sign-in page explains why your previous sign-in ended
+
+When ohmail sends you back to sign in, the page says why your previous sign-in ended. Tabs opened just after sign-out can show the same explanation.
+
+### Web sign-out shows progress while the browser forgets the account
+
+The web app hides mail and shows that sign-out is still in progress while it revokes the session and removes the browser’s copy. A tab from a previous account stops syncing when the browser switches accounts. You can start a letter or reply from the loaded Ohbox while offline without the mailbox reporting repeated connection failures.
+
+### Faster live updates and smoother first sync on the web
+
+Live updates can start as soon as the session and server capabilities are confirmed. During a first sync, the message count updates without an extra render on each poll.
+
 ## [1.0.13] — 2026-11-17
 
 ### The Screener's offer answers on a large account
@@ -17600,7 +24256,53 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v1.0.13...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.28...HEAD
+[2.1.28]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.28
+[2.1.27]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.27
+[2.1.26]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.26
+[2.1.25]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.25
+[2.1.24]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.24
+[2.1.23]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.23
+[2.1.22]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.22
+[2.1.21]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.21
+[2.1.19]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.19
+[2.1.18]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.18
+[2.1.17]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.17
+[2.1.16]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.16
+[2.1.15]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.15
+[2.1.14]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.14
+[2.1.13]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.13
+[2.1.12]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.12
+[2.1.11]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.11
+[2.1.10]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.10
+[2.1.9]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.9
+[2.1.8]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.8
+[2.1.7]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.7
+[2.1.6]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.6
+[2.1.5]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.5
+[2.1.4]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.4
+[2.1.3]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.3
+[2.1.2]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.2
+[2.1.1]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.1
+[2.1.0]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.0
+[2.0.24]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.24
+[2.0.23]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.23
+[2.0.22]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.22
+[2.0.15]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.15
+[2.0.14]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.14
+[2.0.12]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.12
+[2.0.11]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.11
+[2.0.10]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.10
+[2.0.9]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.9
+[2.0.8]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.8
+[2.0.7]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.7
+[2.0.6]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.6
+[2.0.5]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.5
+[2.0.4]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.4
+[2.0.3]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.3
+[2.0.2]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.2
+[2.0.1]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.1
+[2.0.0]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.0.0
 [1.0.13]: https://github.com/trafficflowhq/ohmail/releases/tag/v1.0.13
 [1.0.12]: https://github.com/trafficflowhq/ohmail/releases/tag/v1.0.12
 [1.0.11]: https://github.com/trafficflowhq/ohmail/releases/tag/v1.0.11

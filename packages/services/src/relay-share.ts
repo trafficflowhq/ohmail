@@ -15,16 +15,60 @@ import { CAPABILITY_SHARE_RULES } from "@trafficflow/core/adapters/organizer-lea
 import type { ShareNotice } from "@ohmail/wire";
 import type { ServiceContext } from "./context.js";
 
-/** The queue and release offer use the same relay names and notification patterns as the gate. */
-export function relayShareSql(): SQL {
+interface RelayColumns { fromAddress: SQL; fromName: SQL; subject: SQL; snippet: SQL }
+
+const OWN_COLUMNS = (): RelayColumns => ({
+  fromAddress: sql`${messages.fromAddress}`, fromName: sql`${messages.fromName}`,
+  subject: sql`${messages.subject}`, snippet: sql`${messages.snippet}`,
+});
+
+/**
+ * WHETHER THE ADDRESS IS UNDER A RELAY DOMAIN — the cheap half, on the address alone. Every arm of
+ * {@link relayShareSql} needs it (a notification sender, a "via" name and Dropbox all name a relay
+ * domain), so a letter that fails it is no relay share, and the costly word tests on its name,
+ * subject and snippet never run for it.
+ */
+function relayDomainSql(fromAddress: SQL): SQL {
+  const address = sql`rtrim(lower(trim(${fromAddress})), '.')`;
+  return sql`(${sql.join(SHARE_RELAYS.map(
+    (domain) => sql`${address} like ${"%@" + domain} or ${address} like ${"%." + domain}`,
+  ), sql` or `)})`;
+}
+
+/**
+ * The queue and release offer use the same relay names and notification patterns as the gate.
+ * Guarded by {@link relayDomainSql}: 2.1.28 evaluated the word tests (thirteen nested `replace`s
+ * per field, one copy per phrase) for every held letter, a third of the queue statement's time.
+ */
+export function relayShareSql(cols: RelayColumns = OWN_COLUMNS()): SQL {
+  return sql`(case when ${relayDomainSql(cols.fromAddress)} then ${relayShareWordsSql(cols)} else false end)`;
+}
+
+/**
+ * {@link relayShareSql} for a window's argument: only `id` and `from_address` are read from the
+ * row, so the window's sort carries no name, subject or snippet (the width `heldSenderKeys` keeps
+ * out of it), and the letter's words are read by id only under a relay domain.
+ */
+export function relayShareOfRowSql(id: SQL, fromAddress: SQL): SQL {
+  const rs = sql.identifier("relay_row");
+  const col = (name: string) => sql`${rs}.${sql.identifier(name)}`;
+  const own = relayShareWordsSql({
+    fromAddress: col(messages.fromAddress.name), fromName: col(messages.fromName.name),
+    subject: col(messages.subject.name), snippet: col(messages.snippet.name),
+  });
+  return sql`(${relayDomainSql(fromAddress)} and exists (select 1 from ${messages} ${rs}
+    where ${col(messages.id.name)} = ${id} and ${own}))`;
+}
+
+function relayShareWordsSql(cols: RelayColumns): SQL {
   const words = (input: SQL) => {
     let text = sql`lower(${input})`;
     for (const mark of SHARE_MARKS) text = sql`replace(${text}, ${mark}, ' ')`;
     return sql`(' ' || ${text} || ' ')`;
   };
-  const name = words(sql`coalesce(${messages.fromName}, '')`);
-  const text = words(sql`${messages.subject} || '  ' || ${messages.snippet}`);
-  const address = sql`rtrim(lower(trim(${messages.fromAddress})), '.')`;
+  const name = words(sql`coalesce(${cols.fromName}, '')`);
+  const text = words(sql`${cols.subject} || '  ' || ${cols.snippet}`);
+  const address = sql`rtrim(lower(trim(${cols.fromAddress})), '.')`;
   const domains = SHARE_RELAYS.map(
     (domain) => sql`(${address} like ${"%@" + domain} or ${address} like ${"%." + domain})`,
   );
@@ -39,7 +83,7 @@ export function relayShareSql(): SQL {
   const invitation = (field: SQL) =>
     sql`(${field} like '% shared with you %' or ${field} like '% shared % with you %')`;
   markers.push(sql`(${text} like '% shared %' and (not ${dropbox} or
-    ${invitation(words(sql`${messages.subject}`))} or ${invitation(words(sql`${messages.snippet}`))}))`);
+    ${invitation(words(cols.subject))} or ${invitation(words(cols.snippet))}))`);
   const any = (dedicated: boolean) =>
     sql.join(
       notices.filter((n) => n.dedicated === dedicated).map((n) => n.sender),
