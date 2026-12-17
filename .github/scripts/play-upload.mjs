@@ -4,6 +4,8 @@ import { readFile } from "node:fs/promises";
 import { taggedIdentity } from "../../apps/mobile/scripts/release-identity.mjs";
 import { assertAndroidIdentity, readAndroidArtifact } from "./android-artifact.mjs";
 
+import { manageTrack, TrackError } from "./play-track.mjs";
+
 const oauth = "https://oauth2.googleapis.com/token";
 const publisher = "https://androidpublisher.googleapis.com";
 const internal = "internal";
@@ -24,8 +26,12 @@ async function request(operation, url, options) {
   }
   if (!response.ok) {
     await response.body?.cancel();
+    if (response.status === 403 && operation === "Update production") {
+      throw new PlayError("Production update denied. Check Release to production permission.");
+    }
     throw new PlayError(operation + " failed (HTTP " + response.status + ").");
   }
+  if (response.status === 204 || options.method === "DELETE") return {};
   try {
     return await response.json();
   } catch {
@@ -88,6 +94,24 @@ async function main(args) {
   const dryRun = args[0] === "--dry-run";
   const origin = dryRun ? dryRunOrigin(args[1]) : publisher;
   const [command, targetPackage, target, tag, ...rest] = dryRun ? args.slice(2) : args;
+  if (["probe", "complete", "notes"].includes(command)) {
+    if (dryRun || targetPackage !== "app.ohmail" || rest.length) throw new PlayError("Invalid track request.");
+    if (!process.env.PLAY_SERVICE_ACCOUNT_JSON) throw new PlayError("Play publisher unavailable.");
+    let notes;
+    if (command !== "probe") {
+      const manifest = JSON.parse(await readFile(process.env.PLAY_MANIFEST, "utf8")).expo;
+      if (manifest.version !== tag || manifest.android.package !== targetPackage ||
+          String(manifest.android.versionCode) !== target || manifest.ios.buildNumber !== target) {
+        throw new PlayError("Requested version does not match the Android tag.");
+      }
+      notes = JSON.parse(process.env.PLAY_NOTES);
+    }
+    const bearer = await accessToken(serviceAccount(), oauth);
+    const api = (operation, method, path, body, type) => request(operation, publisher + path, {
+      method, body, headers: { Authorization: "Bearer " + bearer, ...(type && { "Content-Type": type }) },
+    });
+    return manageTrack(api, command, target, notes);
+  }
   const promote = command === "promote";
   const [fraction, replace] = promote ? rest : [];
   const replaceStaged = replace === "--replace-staged";
@@ -219,6 +243,6 @@ async function main(args) {
 
 main(process.argv.slice(2)).catch((error) => {
   // Neither response bodies nor unexpected exception details belong in a credentialed job's log.
-  console.error(error instanceof PlayError ? error.message : "Google Play release failed. Check the local inputs and Play Console.");
+  console.error(error instanceof PlayError || error instanceof TrackError ? error.message : "Google Play release failed. Check the local inputs and Play Console.");
   process.exitCode = 1;
 });
