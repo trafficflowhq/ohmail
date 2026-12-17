@@ -278,7 +278,9 @@ export function ScreenerList(pane: PaneProps) {
   useEffect(() => {
     if (segment !== "spam") setProviderOpen(false);
   }, [segment]);
-  const selection = useRowSelection(view.rows.map(viewSender), segment);
+  /* On a phone an open sender takes the whole screen: while none does, no row is drawn open. */
+  const phone = pane.plan.device === "phone";
+  const selection = useRowSelection(view.rows.map(viewSender), segment, phone ? null : view.openId);
   const contact = useRowContact();
   const rowProps = { model: found.model, selection, contact };
   const selected = view.rows.filter((row) => selection.ids.includes(viewSender(row).id));
@@ -286,8 +288,6 @@ export function ScreenerList(pane: PaneProps) {
     segment === "waiting" ? waitingVerbs(view, selection.ids, t) : keptVerbs(found.all, segment, selected, t);
   const foot = <SelectionFoot selection={selection} verbs={verbs} />;
   const asks = <ScreenerPrompts view={view} />;
-  /* On a phone an open sender takes the whole screen: while none does, no row is drawn open. */
-  const phone = pane.plan.device === "phone";
   const quick = quickField(segment, found, phone, elsewhere.length);
   const empty = <WaitingEnd {...{ segment, found, view, elsewhere }} />;
   if (junkOn && junkView.full && junkView.open !== null)

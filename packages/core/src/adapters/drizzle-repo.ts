@@ -4928,6 +4928,28 @@ async function taggedSentRecipients(db: Tx, accountId: string): Promise<Set<stri
   return found;
 }
 
+// Project only the presence of a mailing service marker. Never send header values to the model.
+const MAILING_HEADERS = [
+  "x-campaign", "x-campaign-id", "x-mailgun-sid", "x-sg-eid", "x-ses-outgoing", "x-mc-user",
+  "x-mandrill-user", "x-mailer-id", "x-feedback-id", "feedback-id",
+];
+
+/** Match visible addresses only. A delivery header can identify an alias, never add a recipient. */
+function directRecipientCount(row: {
+  recipients: ReadonlySet<string>; mailboxAddress: string; delivered: unknown; original: unknown;
+  envelope: unknown; envelopeTo: unknown;
+}, own: ReadonlySet<string>): number {
+  if (row.recipients.has(screeningAddress(row.mailboxAddress))) return row.recipients.size;
+  for (const address of row.recipients) if (own.has(address)) return row.recipients.size;
+  for (const value of [row.delivered, row.original, row.envelope, row.envelopeTo]) {
+    for (const line of headerLines(value)) {
+      const address = line.trim().replace(/^<([^<>]+)>$/u, "$1");
+      if (row.recipients.has(screeningAddress(address))) return row.recipients.size;
+    }
+  }
+  return 0;
+}
+
 /** Read the mailbox, Sent history and fixed header facts for the advised letters. */
 export async function readScreeningEvidence(
   db: Tx,
@@ -4945,6 +4967,14 @@ export async function readScreeningEvidence(
     .select({
       id: messages.id,
       fromAddress: messages.fromAddress,
+      to: messages.toAddresses,
+      cc: messages.ccAddresses,
+      delivered: d.jsonGet(messageBodies.headers, "delivered-to").as("screening_delivered"),
+      original: d.jsonGet(messageBodies.headers, "x-original-to").as("screening_original"),
+      envelope: d.jsonGet(messageBodies.headers, "x-envelope-to").as("screening_envelope"),
+      envelopeTo: d.jsonGet(messageBodies.headers, "envelope-to").as("screening_envelope_to"),
+      bulkSender: sql<boolean>`(${sql.join(MAILING_HEADERS.map(name =>
+        sql`${d.jsonGet(messageBodies.headers, name)} is not null`), sql` or `)})`,
       mailboxAddress: mailboxes.address,
       observedFolder: folderState.observedFolder,
       junkFolder: mailboxes.junkFolder,
@@ -4999,7 +5029,8 @@ export async function readScreeningEvidence(
     }, row.attachments);
     const bulk = headers.listId || headers.listUnsubscribe || headers.bulk || headers.listPrecedence;
     const protectedDomain = Boolean(row.domainHistory) && !!customMailDomain(row.fromAddress) && !bulk;
-    return { ...row, headers, protectedDomain };
+    const recipients = new Set([...addressesOf(row.to), ...addressesOf(row.cc)].map(screeningAddress));
+    return { ...row, headers, protectedDomain, recipients };
   });
   const senders = opts.includeWriting
     ? letters.filter(row => !row.senderHistory && !row.protectedDomain).map(row => row.fromAddress)
@@ -5058,12 +5089,16 @@ export async function readScreeningEvidence(
     readThreadAndDomainHistory(),
   ]);
   const { references, cited, writtenDomains, readDomains } = history;
+  const needOwn = letters.some(row => row.recipients.size >= 2 && !row.recipients.has(screeningAddress(row.mailboxAddress)));
+  const own = new Set(needOwn ? [...await readOwnAddresses(db, accountId)].map(screeningAddress) : []);
   const wanted = new Set(senders.map(screeningAddress));
 
   return new Map(
     letters.map((row) => [
       row.id,
       {
+        directRecipientCount: directRecipientCount(row, own),
+        bulkSender: Boolean(row.bulkSender),
         mailboxAddress: row.mailboxAddress,
         writtenToDomain: writtenDomains.has(customMailDomain(row.fromAddress)),
         providerSpam: row.junkFolder !== null && row.junkFolder === row.observedFolder,

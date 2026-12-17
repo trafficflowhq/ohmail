@@ -1,6 +1,6 @@
 import type { SenderReasonCode } from "@ohmail/wire";
 import { canonicalDestination, type Destination } from "./types.js";
-import { CLASSIFY_DESTINATIONS, rationaleHoldsAtGate } from "./classify-prompt.js";
+import { CLASSIFY_DESTINATIONS, declineNeedsReview, rationaleHoldsAtGate } from "./classify-prompt.js";
 import type { OhboxPolicy } from "./rules.js";
 import {
   BILLING_ADVISORY_REASON, capSuggestion, guardScreenerSuggestion, SOFT_CEILING, SPAM_HOLD_REASON, type CheckedSuggestion,
@@ -50,6 +50,7 @@ export function suggestionDecision(
   // Stored or cached suggestions can predate the 0.22 rename: one spelling before the table.
   const dest = canonicalDestination(destination);
   const disposition = SCREEN_DISPOSITION[dest as Destination] ?? "hold";
+  if (dest === "ohmail/Screened" && declineNeedsReview(rationale)) return "hold";
   if (disposition !== "yes") return disposition;
   if (rationaleHoldsAtGate(rationale)) return "hold";
   if (ohboxPolicy === "people_only"
@@ -69,9 +70,10 @@ export function suggestionAdvice(
   const dest: Destination = CLASSIFY_DESTINATIONS.includes(destination as Destination)
     ? (destination as Destination)
     : "ohmail/Screener";
+  const decision = suggestionDecision(dest, spam, rationale, ohboxPolicy);
   return {
-    decision: suggestionDecision(dest, spam, rationale, ohboxPolicy),
-    destination: dest,
+    decision,
+    destination: decision === "hold" && dest === "ohmail/Screened" ? "ohmail/Screener" : dest,
     spam: spam === true,
   };
 }

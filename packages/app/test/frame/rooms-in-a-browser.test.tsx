@@ -785,3 +785,40 @@ it.each([
     await page.close();
   }
 });
+
+it("gives Away help a touch target on both axes without taking neighbouring taps", async () => {
+  const page = await browser!.newPage({ viewport: { width: 884, height: 1104 }, hasTouch: true });
+  const model = awayStates({ body: "Montag", date: "Montag", host: "Laptop" }).rest.model;
+  const view = render(
+    <TextProvider locale="de" timeZone="Europe/Zurich" messages={ACTING_WORDS.de}>
+      <div className="oh-root">
+        <AwayPane model={model} rules={AWAY_STATE_RULES} />
+      </div>
+    </TextProvider>,
+  );
+  try {
+    const root = 'lang="de" data-touch="1" data-device="tablet"';
+    await page.setContent(
+      pageOf({ html: view.container.innerHTML, root }, "", [
+        "packages/app/src/settings/away/away-piles-hint.css",
+      ]),
+    );
+    const hits = await page.locator(".away-piles-hint button").evaluate((button) => {
+      const r = button.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      return Array.from({ length: 24 }, (_, i) => i - 12).every(
+        (d) =>
+          button.contains(document.elementFromPoint(x + d, y)) &&
+          button.contains(document.elementFromPoint(x, y + d)),
+      );
+    });
+    expect(hits).toBe(true);
+    for (const choice of await page.locator(".away-piles button[aria-pressed]:enabled").all()) {
+      await choice.tap({ trial: true });
+    }
+  } finally {
+    view.unmount();
+    await page.close();
+  }
+});

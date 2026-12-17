@@ -79,6 +79,7 @@ import {
   canonicalDestination,
   customMailDomain,
   isAuthenticatedOwnDomain,
+  declineNeedsReview,
   denyMayRuleTheAddress,
   effectForDestination,
   silentLogger,
@@ -283,6 +284,8 @@ export function plannedDecision(
         messageId: string;
         destination: string;
         confidence: number | null;
+        rationale?: string | null;
+        snapshot?: { decision: string };
         actRefusal?: string | null;
         /** Required: an advice shape without the verdict must not read as confirmed. */
         authVerdict: string | null;
@@ -308,6 +311,12 @@ export function plannedDecision(
     legacyImpersonation: advice.senderReason === "impersonation",
   };
   const folder = canonicalDestination(advice.destination);
+  if (
+    folder === "ohmail/Screened" &&
+    (declineNeedsReview(advice.rationale ?? "") || advice.snapshot?.decision === "hold")
+  ) {
+    return null;
+  }
   const modelClaim = advice.senderReason === MODEL_IMPERSONATION_REASON;
   const claimedBrand = modelClaim ? claimedIdentity(identity)?.brand : undefined;
   if (modelClaim && (!claimedBrand || folder !== "ohmail/Quarantine")) return null;

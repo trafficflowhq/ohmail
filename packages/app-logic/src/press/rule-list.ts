@@ -4,7 +4,7 @@ import { FOLDER_OF_VIEW, zonedFields } from "@ohmail/client-engine";
 import { canonicalDestination } from "@trafficflow/core/folder-name";
 import { SCREENING_DESTS } from "./sender-screening.js";
 import { displayRuleMatch } from "../text/idn.js";
-import { activeFormatZone } from "../text/format-words.js";
+import { activeFormatLocale, activeFormatZone } from "../text/format-words.js";
 
 import type { RuleWords } from "./rule-management.js";
 
@@ -35,6 +35,20 @@ export function changePlaces(rule: RuleDTO): Array<{ folder: Folder; current: bo
   return places.some((p) => p.current) ? places : [{ folder: here as Folder, current: true }, ...places];
 }
 
+const GERMAN_MONTHS = [
+  "Jan.",
+  "Feb.",
+  "März",
+  "Apr.",
+  "Mai",
+  "Juni",
+  "Juli",
+  "Aug.",
+  "Sept.",
+  "Okt.",
+  "Nov.",
+  "Dez.",
+];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /**
@@ -52,6 +66,7 @@ export function ruleDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const f = zonedFields(d, activeFormatZone());
+  if (activeFormatLocale() === "de") return `${f.day}. ${GERMAN_MONTHS[f.month - 1]} ${f.year}`;
   return `${f.day} ${MONTHS[f.month - 1]} ${f.year}`;
 }
 

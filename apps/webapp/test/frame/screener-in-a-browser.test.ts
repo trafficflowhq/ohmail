@@ -327,3 +327,54 @@ for (const safari of [false, true]) {
     expect(await ids(p)).not.toContain(first);
   },60000);
 }
+
+it.each(["en", "de"])("leaves the hovered sender reachable in %s", async (locale) => {
+  const { p } = await visit(false, "screener", 1280, locale === "de" ? "de" : "");
+  const row = rows(p).nth(1);
+  const waiting = row.locator("..");
+  await waiting.hover({ position: { x: 80, y: 5 } });
+  const actions = waiting.locator(".oh-row-beside .oh-row-place button:visible");
+  await actions.first().waitFor();
+  for (const button of await actions.all()) await button.click({ trial: true });
+  for (const selector of [".oh-row-who", ".oh-row-address"]) {
+    const target = row.locator(selector);
+    const box = (await target.boundingBox())!;
+    expect(box.width).toBeGreaterThan(0);
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    expect(await row.evaluate((el, point) =>
+      el.contains(document.elementFromPoint(point.x, point.y)), { x, y },
+    )).toBe(true);
+    await p.mouse.click(x, y);
+    expect(await row.getAttribute("data-open")).not.toBeNull();
+    await rows(p).first().locator(".oh-row-subject").click();
+  }
+});
+
+const circle = (p: Page, index: number) => rows(p).nth(index).locator("..").locator(".oh-selection-circle");
+const pickedRows = (p: Page) => rows(p).evaluateAll(els =>
+  els.flatMap((el, i) => el.hasAttribute("data-picked") ? [i] : []),
+);
+
+it.each([[0, 2], [2, 0]])("extends selection from open sender %i to %i", async (from, to) => {
+  const { p } = await visit(false, "screener", 1280, "de");
+  await rows(p).nth(from).locator(".oh-row-subject").click();
+  expect(await rows(p).nth(from).getAttribute("data-open")).not.toBeNull();
+  await circle(p, to).click({ modifiers: ["Shift"] });
+  expect(await pickedRows(p)).toEqual([0, 1, 2]);
+});
+
+it("keeps an explicit pick as the start of the range", async () => {
+  const { p } = await visit(false, "screener");
+  await rows(p).nth(0).locator(".oh-row-subject").click();
+  await circle(p, 1).click();
+  await circle(p, 2).click({ modifiers: ["Shift"] });
+  expect(await pickedRows(p)).toEqual([1, 2]);
+});
+
+it("picks just the endpoint when no sender is open", async () => {
+  const { p } = await visit(false, "screener", 390);
+  expect(await p.locator(".sc-scroll .oh-row[data-open]").count()).toBe(0);
+  await circle(p, 2).click({ modifiers: ["Shift"] });
+  expect(await pickedRows(p)).toEqual([2]);
+});

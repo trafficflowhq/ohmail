@@ -46,7 +46,7 @@ import type {
 import {
   applyReconcileAction, askScreeningQuestion, prepareScreeningQuestion, sendScreeningQuestion, screenerLearnedReason, canonicalDestination, capSuggestion, createLogger,
   DESTINATIONS, effectForDestination, isDecidedDestination, ModelDeclinedError,
-  resolveOhboxPolicy, senderCheckAll, senderDomainOf, senderFacts, storedSuggestionReason, SCREENING_AUTH_VERDICTS,
+  resolveOhboxPolicy, screeningSignalsForQuestion, senderCheckAll, senderDomainOf, senderFacts, storedSuggestionReason, SCREENING_AUTH_VERDICTS,
   isRelayShare, asAuthVerdict, ownedSenderName, isHeldSpamAnswer, recheckScreenerSnapshot, screenerAdviceSnapshot, displayedScreenerAdvice, suggestionAdvice, type ScreeningEvidence,
 } from "@trafficflow/core/mail";
 /* The verdict derivation moved to its own leaf when `materializeScreenerSuggestion` became its
@@ -2298,6 +2298,7 @@ export class ScreenerService extends ScreenerReadService {
       row: ScreenerRow;
       learned: ScreenerLearningState | null;
       letter: ScreeningAsk;
+      signals: SenderSignals;
       input: ClassifierInput;
     }
     const answered: Array<ScreenerSuggestion | undefined> = senders.map(() => undefined);
@@ -2358,21 +2359,18 @@ export class ScreenerService extends ScreenerReadService {
         return;
       }
       const learned = learning.get(r.mailboxId) ?? null;
-      const facts = senderFacts(checked.get(r.messageId) ?? { senderDomain: "", urgency: false });
+      const lessons = screenerLearningContext(learned, {
+        fromAddress: r.fromAddress, authVerdict: r.authVerdict, topic: screenerTopic(r.subject),
+      });
+      const signals = screeningSignalsForQuestion(checked.get(r.messageId) ?? { senderDomain: "", urgency: false }, ohboxBar, lessons);
+      const facts = senderFacts(signals);
       const letter = {
         fromAddress: r.fromAddress, fromName: r.fromName, subject: r.subject, snippet: r.snippet,
         headerFacts: evidence.get(r.messageId)?.headers,
         ...(ohboxBar ? { ohboxBar } : {}),
         ...(facts ? { senderFacts: facts } : {}),
       };
-      const input = prepareScreeningQuestion({
-        ...letter,
-        ...screenerLearningContext(learned, {
-          fromAddress: r.fromAddress,
-          authVerdict: r.authVerdict,
-          topic: screenerTopic(r.subject),
-        }),
-      });
+      const input = prepareScreeningQuestion({ ...letter, ...lessons });
       if (!input) {
         refused[index] = { sender, reason: "model_unavailable" };
         return;
@@ -2402,7 +2400,7 @@ export class ScreenerService extends ScreenerReadService {
       // THE PRICE CHECK STOPS HERE — above the gate, so a quote cannot debit, and above the
       // model, so a quote cannot send mail to a third party. `quoted` is the whole answer.
       if (dryRun) return;
-      purchases.push({ index, sender, row: r, learned, letter, input });
+      purchases.push({ index, sender, row: r, learned, letter, signals, input });
     });
 
     const learningPrice = learningCount === 0 ? 0
@@ -2477,7 +2475,7 @@ export class ScreenerService extends ScreenerReadService {
     };
 
     /** The purchase itself, inside a lane slot. */
-    const buyAdmitted = async ({ index, sender, row: r, learned, letter, input }: Purchase): Promise<void> => {
+    const buyAdmitted = async ({ index, sender, row: r, learned, letter, signals, input }: Purchase): Promise<void> => {
       if (consent.withdrawn) {
         refused[index] = { sender, reason: "spend_unavailable" };
         return;
@@ -2644,7 +2642,7 @@ export class ScreenerService extends ScreenerReadService {
           if (personalized && autoFile) {
             try {
               const base = await askScreeningQuestion(classifier, letter, { ...usage.call, beforeDispatch: consent.beforeDispatch });
-              filing = capSuggestion(base, checked.get(r.messageId) ?? { senderDomain: "", urgency: false }, undefined, true);
+              filing = capSuggestion(base, signals, undefined, true);
             } catch {
               // The personalized answer is already bought. Automatic filing can wait for ordinary advice.
             }
@@ -2669,7 +2667,6 @@ export class ScreenerService extends ScreenerReadService {
         }
 
         // Choose the verdict and its presentation together before persisting the purchase.
-        const signals = checked.get(r.messageId) ?? { senderDomain: "", urgency: false };
         const capped = capSuggestion(result, signals, undefined, !personalized && autoFile);
         // Persisted NOW, in its own transaction, before this lane takes another sender.
         const reason = personalized && !capped.reasonCode

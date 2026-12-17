@@ -428,6 +428,8 @@
     "keyboardLabel": "Tastatur",
     "accountHeaderLabel": "Account-Angabe",
     "accountHeaderMissing": "Dieser Server gibt nicht an, für welchen Account er antwortet. Dieses Fenster kann eine Antwort für dich deshalb nicht von einer für jemand anderen unterscheiden, der eben noch in diesem Browser angemeldet war. Alles andere gilt weiterhin; nur diese eine Prüfung ist nicht möglich. Bitte den Betreiber um ein Update.",
+    "publisherCountry": "Schweiz",
+    "publisherRegister": "Handelsregister des Kantons Zürich",
     "publishedBy": "Herausgeber",
     "yourMail": "Was mit deinen Mails passiert"
   },

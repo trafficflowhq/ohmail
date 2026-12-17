@@ -1174,7 +1174,7 @@
     "aiActRefused": "This sender is still waiting. Choose {accept} to file their mail.",
     "aiSpamChip": "AI says Spam. Please confirm.",
     "aiHoldChip": "Needs you",
-    "aiReviewLine": "AI left this letter for you to review. Choose where it should go.",
+    "aiReviewLine": "The Screener leaves this letter for you to review.",
     "conversationPeople": "There are {count} people waiting in this conversation.",
     "conversationLine": "{names} are waiting in one conversation. A decision here is made for each of them, for this conversation's messages only.",
     "conversationSplit": "Decide for each person.",
@@ -1185,6 +1185,7 @@
       "auth_fail": "The sender failed authentication.",
       "brand_mismatch": "The sender’s name does not match their domain.",
       "share_link": "This message contains a shared document link.",
+      "personal_letter": "This looks like a personal letter.",
       "correspondent": "You wrote first.",
       "conversation": "This person replied in your conversation."
     },
@@ -1193,6 +1194,7 @@
       "auth_fail": "The sender's provider could not confirm that this message comes from them.",
       "brand_mismatch": "The name this message leads with does not match the address it comes from.",
       "share_link": "Someone you haven’t written to sent you just a link to a shared document.",
+      "personal_letter": "The Screener suggests the Ohbox because this looks like a personal letter.",
       "correspondent": "You wrote to this sender, or they answered a message of yours.",
       "conversation": "This person replied in a conversation you accepted into your Ohbox."
     },
@@ -2423,6 +2425,8 @@
     "keyboardLabel": "Keyboard",
     "accountHeaderLabel": "Account naming",
     "accountHeaderMissing": "This server does not name the account it answers for, so this window cannot tell an answer meant for you from one meant for somebody else who was signed in on this browser a moment ago. Everything else still applies; this is the one check it cannot make. Ask whoever runs it to update.",
+    "publisherCountry": "Switzerland",
+    "publisherRegister": "Commercial Register, Canton of Zurich",
     "publishedBy": "Published by",
     "yourMail": "What happens to your mail"
   },
@@ -4380,7 +4384,7 @@
     "filingReason_no_such_folder": "the folder is not there",
     "filingReason_read_only": "the folder will not take it",
     "filingReason_over_quota": "the mailbox is full",
-    "filingReason_stale_locator": "ohmail lost track of it on your mail server",
+    "filingReason_stale_locator": "{count, plural, one {ohmail lost track of it on your mail server} other {ohmail lost track of them on your mail server}}",
     "filingReason_unconfirmed": "ohmail could not confirm the move",
     "filingReason_unknown": "the last try did not go through",
     "filingReason_none": "no refusal is recorded",

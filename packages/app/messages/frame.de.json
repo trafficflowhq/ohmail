@@ -174,7 +174,7 @@
     "filingReason_no_such_folder": "der Ordner ist nicht da",
     "filingReason_read_only": "der Ordner nimmt es nicht an",
     "filingReason_over_quota": "das Postfach ist voll",
-    "filingReason_stale_locator": "ohmail findet es auf deinem Mailserver nicht wieder",
+    "filingReason_stale_locator": "{count, plural, one {ohmail findet es auf deinem Mailserver nicht wieder} other {ohmail findet sie auf deinem Mailserver nicht wieder}}",
     "filingReason_unconfirmed": "ohmail konnte das Verschieben nicht bestätigen",
     "filingReason_unknown": "der letzte Versuch ging nicht durch",
     "filingReason_none": "keine Ablehnung verzeichnet",
