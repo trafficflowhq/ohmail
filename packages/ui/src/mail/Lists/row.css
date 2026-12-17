@@ -66,6 +66,11 @@
     position: relative;
   }
 
+  /* A tap on the subject or preview reaches the open control below the text, as in 2.1.27. */
+  :root[data-touch="1"] .oh-row-open ~ .oh-row-second:has(.oh-row-preview) {
+    pointer-events: none;
+  }
+
   .oh-row:focus,
   .oh-row-open:focus {
     outline: none;
@@ -458,7 +463,8 @@
     line-height: var(--oh-row-tag-lh);
   }
 
-  .oh-row-first[data-fold-address] .oh-row-address,
+  .oh-row-first[data-fold-address] > .oh-row-address,
+  .oh-row-first[data-fold-address] > .oh-row-identity > .oh-row-address,
   .oh-row-first[data-fold-tag] > .oh-tag[data-own] {
     display: none;
   }
@@ -1388,7 +1394,7 @@
     display: contents;
   }
 
-  /* Only metadata may give way to controls. Keep the sender clear even while the controls are hidden. */
+  /* The Screener's choices may cover only metadata: the sender keeps clear of them, on one line, even before hover. */
   :root:not([data-device="phone"]) .oh-row-identity {
     display: flex;
     align-items: center;
@@ -1398,9 +1404,10 @@
     overflow: hidden;
   }
 
+  /* The name keeps its whole length; the address beside it gives way first. */
   :root:not([data-device="phone"]) .oh-row-identity:has(.oh-row-address) .oh-row-who {
     min-width: 0;
-    max-width: 55%;
+    max-width: 100%;
     flex-shrink: 0;
   }
 
@@ -1422,50 +1429,20 @@
     text-overflow: ellipsis;
   }
 
-  /* Keep the middle of the row open when the sender wraps to two lines. The subject
-     stays below the midpoint even as a tag or the loaded font changes the sender's height. */
-  :root:not([data-face="mono"])[data-touch="0"]
-    .oh-row[data-listing]:has(~ .oh-row-quick[data-head]):not(:has(> .oh-row-when)) {
-    grid-template-rows: 1fr 1fr;
-
-    > .oh-row-first {
-      align-self: end;
-    }
-
-    > .oh-row-second {
-      align-self: start;
-    }
-  }
-
-  /* In a narrow column put the address below the name, still clear of the subject. */
-  :root:not([data-device="phone"]) .oh-row-first:has(> .oh-row-identity) {
-    container-type: inline-size;
-  }
-
-  @container (width < 440px) {
-    :root:not([data-device="phone"]) .oh-row-identity:has(.oh-row-address):not(:has(.oh-tag)) {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0;
-      line-height: var(--oh-lh-tight);
-    }
-
-    :root:not([data-device="phone"]) .oh-row-identity:has(.oh-row-address) .oh-row-who {
-      max-width: 100%;
-    }
-  }
-
-  /* The stream's time and amount also stay visible beside the filing controls. */
+  /* In News and Receipts give each visible filing button its own width and a gap, leaving the subject at full
+     width. The sender line keeps its whole width until the row is hovered. */
   :root[data-touch="0"] .oh-row-slot[data-stream] {
     > .oh-row-quick > .oh-row-quick-fade {
       display: none;
     }
 
-    .oh-row-identity {
-      max-width: 100%;
-    }
-
-    > .oh-row > .oh-row-first {
+    &:is(
+        :hover,
+        [data-cursor],
+        :has(> .oh-row:focus-visible, > .oh-row > .oh-row-open:focus-visible, > .oh-row-quick:focus-within)
+      )
+      > .oh-row
+      > .oh-row-first {
       --oh-row-filing-room: calc(var(--oh-row-places, 0) * (var(--oh-row-quick-h) + var(--s1)));
 
       margin-inline-end: var(--oh-row-filing-room);

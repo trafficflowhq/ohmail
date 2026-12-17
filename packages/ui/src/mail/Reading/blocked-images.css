@@ -48,7 +48,17 @@
   }
 
   :root[data-touch="1"] .oh-blocked {
+    --oh-blocked-reach: calc((var(--h-s) - var(--oh-blocked-h-touch)) / 2);
+
+    position: relative;
     width: var(--oh-blocked-h-touch);
     height: var(--oh-blocked-h-touch);
+    margin: var(--oh-blocked-reach);
+  }
+
+  :root[data-touch="1"] .oh-blocked::after {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--oh-blocked-reach));
   }
 }
