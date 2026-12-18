@@ -12,6 +12,7 @@
  */
 import { readFileSync } from "node:fs";
 import postgres from "postgres";
+import { privatePreview } from "../../../packages/cal-providers/test/support/private-preview.ts";
 
 const env = process.env.OHCAL_PREVIEW_ENV_FILE;
 if (!env) {
@@ -30,6 +31,10 @@ if (!url || !account) {
   process.exit(2);
 }
 
+if (!privatePreview(found.get("OHCAL_PREVIEW_API_URL") ?? "", url)) {
+  process.stderr.write("cal-write-preview-rig: refused preview destination\n");
+  process.exit(2);
+}
 const db = postgres(url, { max: 1, onnotice: () => {} });
 const [verb, ...args] = process.argv.slice(2);
 const arg = (i: number): string => {

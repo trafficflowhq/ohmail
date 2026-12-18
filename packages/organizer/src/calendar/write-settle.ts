@@ -75,7 +75,9 @@ export const claimed = (w: ClaimedWrite, accountId: string) =>
     w.observedReply && sql`${calWrites}.xmin::text = ${w.observedReply.revision}`,
   );
 
-class ReplyChanged extends Error {}
+class ReplyChanged extends Error {
+  override readonly name = "ReplyChanged";
+}
 
 /** Exactly one row, or a fault of this program (a statement no policy admits changes no row, and says nothing). */
 function one(rows: readonly unknown[], what: string): void {

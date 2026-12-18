@@ -346,6 +346,38 @@ it("pages only split anchors, finishes sparse accounts and resumes after a full 
   expect(await done()).not.toBeNull();
 }, 60000);
 
+it("commits a slow anchor verdict and resumes the remaining parents without rescanning", async () => {
+  const s = await split();
+  await s.db.update(messages).set({ threadId: s.target }).where(eq(messages.id, s.middle));
+  const parent = id();
+  const other = await s.thread(parent);
+  const child = await s.letter(other, id(), [parent]);
+  const disputed = await s.letter(s.target, parent, [s.root]);
+  await s.db.update(messages).set({ authVerdict: "fail" }).where(inArray(messages.id, [disputed, s.middle]));
+  let now = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+  const compile = PgDialect.prototype.sqlToQuery;
+  const slow = vi.spyOn(PgDialect.prototype, "sqlToQuery").mockImplementation(function (
+    this: PgDialect,
+    ...args
+  ) {
+    const query = compile.apply(this, args);
+    if (query.sql.includes('insert into "audit_log"')) now += 300;
+    return query;
+  });
+  try {
+    expect(await s.repair()).toBe(true);
+    expect(await s.log("thread.ambiguous")).toHaveLength(1);
+  } finally {
+    slow.mockRestore();
+    clock.mockRestore();
+  }
+  await s.repair();
+  expect(await s.log("thread.ambiguous")).toHaveLength(2);
+  expect(await s.membership()).toBe(s.source);
+  expect(await s.membership(child)).toBe(other);
+});
+
 it("records a refused pair only once across repeated probes", async () => {
   const s = await split();
   await s.db

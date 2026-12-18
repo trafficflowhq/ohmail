@@ -1,18 +1,15 @@
 import { ModelConsentWithdrawn, type SpendPort } from "@trafficflow/db";
 import { ClassifierFaultError } from "@ohmail/organizer/classifier-fault";
-import { ModelDeclinedError } from "@trafficflow/core";
+import { ActionBudgetExpired } from "@ohmail/organizer/needs-action-pass";
+import { AnthropicApiError, AnthropicTransportError, ModelDeclinedError } from "@trafficflow/core";
+import type { ClassifierCallReport, WorkerClassifier } from "./config.js";
 import type { AiCallOptions, ClassifierPort, ClassifierInput, ClassifierResult, Logger } from "@trafficflow/core";
 
 /**
- * THE CLASSIFIER CIRCUIT BREAKER — what stops a model-provider incident from becoming "ohmail stopped
- * delivering mail". `pipeline.ts` RETHROWS a classifier fault (message un-ingested, cursor unadvanced, so
- * `runSyncCycle` re-plans it free) — right for a blip, but for an OUTAGE it stops mail (the throw aborts
- * the batch) and quarantines the mailbox (`cycle()` counts throws to `maxSyncFailures` = 3, then
- * `status='error'`). So after N consecutive faults the circuit OPENS, {@link port} returns `undefined`,
- * `pipeline.ts`'s `classifier &&` short-circuits, and mail flows rules-only (no model call, no debit — the
- * gate is asked LAST). It decides OUTSIDE the pipeline so `pipeline.ts` stays byte-identical; ONE circuit
- * per process (the failure domain is the shared API key). Charges are per mailbox: a trip refunds via
- * `attempt` (not `gate.refund(source)`, whose marker the `duplicate` cleared), and a success clears only that mailbox's record ({@link ClassifierCircuit.port}); the TRIP is unscoped (every open charge is owed). */
+ * A classifier fault leaves the sync cursor pending for a free retry. A provider outage opens
+ * the shared circuit and all mailboxes fall back to rules. An isolated repeat failure on one
+ * message takes the pipeline's decline path so later mail can still use the model.
+ */
 
 /** Consecutive model faults before the circuit opens. */
 export const DEFAULT_FAULT_THRESHOLD = 2;
@@ -101,8 +98,19 @@ interface OpenCharge {
   attempt: string;
 }
 
+/** Label the failure for the log. An unfamiliar outcome still counts toward recovery by rules. */
+function faultOutcome(code: number | null | undefined): string {
+  if (code === undefined) return "unknown";
+  if (code === null || code === 408) return "transport";
+  if (code === 401 || code === 403) return "auth";
+  if (code === 429) return "rate_limit";
+  if (code >= 500 && code < 600) return "server";
+  if (code >= 400 && code < 500) return "request";
+  return "invalid_response";
+}
+
 export function makeClassifierCircuit(
-  inner: ClassifierPort,
+  inner: WorkerClassifier,
   opts: ClassifierCircuitOptions = {},
 ): ClassifierCircuit {
   const threshold = Math.max(1, opts.faultThreshold ?? DEFAULT_FAULT_THRESHOLD);
@@ -119,6 +127,18 @@ export function makeClassifierCircuit(
   let cooldownMs = baseCooldown;
   /** mailboxId → the attempt this process charged and has not seen delivered or refunded. */
   const openCharges = new Map<string, OpenCharge>();
+  // Sync retries one pending message per mailbox. Another mailbox's success resets only the
+  // provider streak. Remember whether either attempt incurred usage, even across a free retry.
+  const pendingFaults = new Map<string, { attemptKey: string; billed: boolean }>();
+
+  function refundCharge(mailboxId: string, charge: OpenCharge, reason: string): void {
+    openCharges.delete(mailboxId);
+    // Best effort. The ledger enforces one reversal per charged attempt.
+    void charge.port.release(charge.accountId, {
+      action: "classify_ingest", attemptKey: charge.attemptKey,
+      refund: true, attempt: charge.attempt, meta: { mailboxId, reason },
+    });
+  }
 
   /**
    * Refund the charges the abandonment of the AI branch has just orphaned.
@@ -129,15 +149,8 @@ export function makeClassifierCircuit(
   function refundOpenCharges(reason: string, scope: "every" | { mailboxId: string }): void {
     for (const [mailboxId, charge] of openCharges) {
       if (scope !== "every" && mailboxId !== scope.mailboxId) continue;
-      // Never awaited: this runs inside a classify failure path whose job is to rethrow, and a
-      // reversal is best-effort by design (an un-refunded charge is recoverable while a delayed
-      // rethrow is not). Exactly-once is enforced in the database, not by this call site.
-      void charge.port.release(charge.accountId, {
-        action: "classify_ingest", attemptKey: charge.attemptKey,
-        refund: true, attempt: charge.attempt, meta: { mailboxId, reason },
-      });
+      refundCharge(mailboxId, charge, reason);
       log?.warn("classify_charge_refunded", { mailboxId, attempt: charge.attempt, reason });
-      openCharges.delete(mailboxId);
     }
   }
 
@@ -151,6 +164,7 @@ export function makeClassifierCircuit(
   }
 
   function trip(): void {
+    pendingFaults.clear();
     opens++;
     retryAt = now() + cooldownMs;
     // ONLY on the trip that opens a CLOSED circuit. A re-trip after a failed probe is the SAME
@@ -199,28 +213,53 @@ export function makeClassifierCircuit(
   async function guard<Input, Result>(
     mailboxId: string | undefined,
     ask: (input: Input, call?: AiCallOptions) => Promise<Result>, input: Input,
-    call?: AiCallOptions,
+    call?: AiCallOptions, ingestAttemptKey?: string,
   ): Promise<Result> {
     let result: Result;
+    const invoke = () => call ? ask(input, call) : ask(input);
+    const report: ClassifierCallReport = {};
     try {
-      // The call's usage hook rides through unchanged; the breaker counts, it does not attribute.
-      result = await (call ? ask(input, call) : ask(input));
+      result = await (inner.providerCalls ? inner.providerCalls.run(report, invoke) : invoke());
     } catch (err) {
-      if (err instanceof ModelConsentWithdrawn) throw err;
-      // A DECLINE IS THE PROVIDER ANSWERING, NOT FAILING — the refusal's door, beside it. A safety
-      // refusal or a cut-off answer speaks for one message, so it is NEUTRAL here: counted, it kept
-      // a mailbox faulting behind one message while other mailboxes' successes kept the breaker
-      // shut. THIS mailbox's charge comes back (its retry would draw the same decline), and the
-      // error goes on UNWRAPPED to `pipeline.ts`, which routes the message as with AI off.
-      if (err instanceof ModelDeclinedError) {
+      // A retry can stop locally after an earlier attempt received an error response.
+      if (err instanceof ActionBudgetExpired || err instanceof ModelConsentWithdrawn) throw err;
+      const code = err instanceof AnthropicApiError ? err.status
+        : err instanceof AnthropicTransportError ? null : report.status;
+      // A 413 belongs to this message. A 400 can mean the shared account is out of credit.
+      const decline = err instanceof ModelDeclinedError ? err
+        : code === 413 ? new ModelDeclinedError("refusal", "request_too_large") : undefined;
+      if (decline) {
+        if (mailboxId !== undefined && ingestAttemptKey !== undefined) pendingFaults.delete(mailboxId);
         log?.info("classifier_declined", {
-          mailboxId, stopReason: err.stopReason, refusalCategory: err.refusalCategory, consecutiveFaults,
+          mailboxId, stopReason: decline.stopReason, refusalCategory: decline.refusalCategory, consecutiveFaults,
         });
         refundOwnCharge("classifier_declined", mailboxId);
-        throw err;
+        throw decline;
       }
+      // Count every provider failure. A trip or failed probe always takes precedence over
+      // the single-message fallback, even when the same message failed both times.
       consecutiveFaults++;
-      log?.warn("classifier_fault", { consecutiveFaults, threshold, err });
+      const outcome = faultOutcome(code);
+      const fields = { outcome, code: code ?? null };
+      // Rate limits and authentication failures say nothing about this input. A particular
+      // message can still cause a self-hosted provider to crash or time out.
+      const providerOnly = outcome === "rate_limit" || outcome === "auth";
+      if (!providerOnly && retryAt === null && consecutiveFaults < threshold
+        && mailboxId !== undefined && ingestAttemptKey !== undefined) {
+        const prior = pendingFaults.get(mailboxId);
+        if (prior?.attemptKey === ingestAttemptKey) {
+          pendingFaults.delete(mailboxId);
+          const charge = openCharges.get(mailboxId);
+          if (charge?.attemptKey === ingestAttemptKey) {
+            if (prior.billed || report.billed) openCharges.delete(mailboxId);
+            else refundCharge(mailboxId, charge, "classifier_message_declined");
+          }
+          log?.warn("classifier_message_declined", fields);
+          throw new ModelDeclinedError("refusal", "repeated_failure");
+        }
+        pendingFaults.set(mailboxId, { attemptKey: ingestAttemptKey, billed: !!report.billed });
+      }
+      log?.warn("classifier_fault", { consecutiveFaults, threshold, ...fields });
       // A fault that lands while OPEN is a failed half-open probe: re-open with the longer
       // cooldown rather than counting toward a second threshold.
       if (retryAt !== null || consecutiveFaults >= threshold) trip();
@@ -230,7 +269,10 @@ export function makeClassifierCircuit(
     // what stops a later trip refunding work the customer actually received. Only its own: a
     // success here is no evidence at all about a charge another mailbox has open, and clearing
     // that one silently forfeits its refund.
-    if (mailboxId !== undefined) openCharges.delete(mailboxId);
+    if (mailboxId !== undefined) {
+      openCharges.delete(mailboxId);
+      if (ingestAttemptKey !== undefined) pendingFaults.delete(mailboxId);
+    }
     close();
     return result;
   }
@@ -242,7 +284,11 @@ export function makeClassifierCircuit(
    */
   function wrapperFor(mailboxId: string | undefined): ClassifierPort {
     return {
-      classify: (input, call) => guard(mailboxId, inner.classify.bind(inner), input, call),
+      classify(input, call) {
+        if (call?.ingestAttemptKey === undefined) return guard(mailboxId, inner.classify.bind(inner), input, call);
+        const { ingestAttemptKey, ...options } = call;
+        return guard(mailboxId, inner.classify.bind(inner), input, options, ingestAttemptKey);
+      },
       ...(inner.rewriteScreener ? { rewriteScreener: (input, call) => guard(undefined, inner.rewriteScreener!.bind(inner), input, call) } : {}),
       ...(inner.screen
         ? {

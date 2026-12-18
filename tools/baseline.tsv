@@ -727,18 +727,14 @@ packages/cal-providers/test/caldav-hosts.test.ts	prettier	1	cal-read
 packages/cal-providers/test/caldav-multistatus.test.ts	prettier	1	cal-read
 packages/cal-providers/test/caldav-reader.test.ts	prettier	1	cal-read
 packages/cal-providers/test/caldav-stand-in.ts	prettier	1	cal-read
-packages/cal-providers/test/caldav.live.ts	prettier	1	cal-read
 packages/cal-providers/test/google-reader.test.ts	prettier	1	cal-read
 packages/cal-providers/test/google-sign-in.test.ts	prettier	1	cal-read
-packages/cal-providers/test/google.live.ts	prettier	1	cal-read
-packages/cal-providers/test/ics.live.ts	prettier	1	cal-read
 packages/cal-providers/test/ics.test.ts	prettier	1	cal-read
 packages/cal-providers/test/providers.test.ts	prettier	1	cal-read
 packages/cal-providers/test/request.test.ts	prettier	1	cal-read
 packages/cal-providers/test/support/bench-events.ts	prettier	1	cal-read
 packages/cal-providers/test/support/cal-bench.live.ts	prettier	1	cal-read
 packages/cal-providers/test/support/caldav-test-client.ts	prettier	1	cal-read
-packages/cal-providers/test/support/calendar-test-accounts.ts	prettier	1	cal-read
 packages/cal-providers/test/support/fixtures/google/calendar-list-writable.json	prettier	1	cal-read
 packages/cal-providers/test/support/fixtures/google/events-list-marked.json	prettier	1	cal-read
 packages/cal-providers/test/support/google-test-client.ts	prettier	1	cal-read
@@ -755,7 +751,6 @@ packages/cal-providers/test/support/test/google-test-client.test.ts	prettier	1	c
 packages/cal-providers/test/support/test/ms-double.test.ts	prettier	1	cal-read
 packages/cal-providers/test/support/test/recorder.test.ts	prettier	1	cal-read
 packages/cal-providers/test/words-and-secrets.test.ts	prettier	1	cal-read
-packages/cal-providers/vitest.live.config.ts	prettier	1	cal-read
 packages/client-engine/test/attachment-bytes-standalone-door.test.ts	ohmail/declared-dependency	1	engine
 packages/client-engine/test/attachment-bytes-throwing-object-url.test.ts	ohmail/declared-dependency	1	engine
 packages/client-engine/test/body-enqueue-heal.test.ts	ohmail/declared-dependency	1	engine
