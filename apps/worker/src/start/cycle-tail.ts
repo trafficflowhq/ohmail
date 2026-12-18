@@ -1,3 +1,4 @@
+import { anchorRun, reportAnchorFailure } from "../thread-anchor-run.js";
 import { byReason } from "../cost-meter.js";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { type Tx, accounts, auditLog, pruneIdempotencyKeys, outboundSendFingerprints } from "@trafficflow/db";
@@ -532,22 +533,8 @@ export function cycleTailSection(scope: WorkerScope): void {
           return true;
         },
         run: async (accountId, walk) => {
-          await scope.runTailStage("cycle.threadJoinHealPass", "database", async () => {
-            const db = forAccount(accountId);
-            if (Date.now() >= anchorsReady) {
-              await stepCitations(accountId);
-            }
-            const now = Date.now();
-            if (now - (countedAt.get(accountId) ?? 0) >= 60_000) {
-              const [row] = await db.select({ merged: sql<number>`count(*)`.mapWith(Number) }).from(auditLog)
-                .where(and(eq(auditLog.accountId, accountId), eq(auditLog.action, "thread.merged"),
-                  gt(auditLog.createdAt, new Date(now - 60_000))));
-              countedAt.set(accountId, now);
-              const merged = row?.merged ?? 0;
-              if (merged > 20) scope.log.warn("thread_merge_spike", { accountId, merged });
-              else if (merged) scope.log.info("thread_merge_count", { accountId, merged });
-            }
-          }, err => scope.log.error("thread_anchor_repair_failed", { accountId, err }));
+          await scope.runTailStage("cycle.threadJoinHealPass", "database", () => stepCitations(accountId, true),
+            err => reportAnchorFailure(scope.log, accountId, err));
           if (!subjectWalk) return;
           const slice = scope.joinHealWalk.slice(accountId, walk.accounts);
           if (slice === null) return;
@@ -1256,27 +1243,47 @@ export function cycleTailSection(scope: WorkerScope): void {
     // One outstanding turn per account, at the back of the same queue as live cycles.
     // A lost slot, an error or a completed page with no successor ends the chain.
     const continuing = new Set<string>();
-    async function stepCitations(accountId: string): Promise<void> {
-      if (scope.stopped || continuing.has(accountId)) return;
-      const more = await repairThreadAnchors(forAccount(accountId), accountId, async tx => {
-        for (let slot = 0; slot < 2; slot++) {
-          const [row] = await tx.execute(sql`select pg_try_advisory_xact_lock(hashtext('thread_anchors'), ${slot}) as taken`);
-          if (row?.taken) return true;
+    async function stepCitations(accountId: string, initial = false, cleanup = false): Promise<void> {
+      const repair = !scope.stopped && !continuing.has(accountId) && Date.now() >= anchorsReady;
+      if (!repair && !initial) return;
+      await anchorRun(scope.log, async (step, progress) => {
+        const db = forAccount(accountId);
+        if (repair) {
+          const more = await repairThreadAnchors(db, accountId, async tx => {
+            for (let slot = 0; slot < 2; slot++) {
+              const [row] = await tx.execute(sql`select pg_try_advisory_xact_lock(hashtext('thread_anchors'), ${slot}) as taken`);
+              if (row?.taken) return true;
+            }
+            return false;
+          }, progress, step, cleanup ? "cleanup" : "slice");
+          if (more && !scope.stopped) queueCitations(accountId, !cleanup);
         }
-        return false;
-      }, ({ scanned, examined, changed }) => {
-        scope.log.info("thread_anchor_repair_pass", { scanned, examined, changed });
+        if (initial) {
+          const now = Date.now();
+          if (now - (countedAt.get(accountId) ?? 0) >= 60_000) {
+            step("audit");
+            const [row] = await db.select({ merged: sql<number>`count(*)`.mapWith(Number) }).from(auditLog)
+              .where(and(eq(auditLog.accountId, accountId), eq(auditLog.action, "thread.merged"),
+                gt(auditLog.createdAt, new Date(now - 60_000))));
+            countedAt.set(accountId, now);
+            const merged = row?.merged ?? 0;
+            if (merged > 20) scope.log.warn("thread_merge_spike", { accountId, merged });
+            else if (merged) scope.log.info("thread_merge_count", { accountId, merged });
+          }
+        }
       });
-      if (!more || scope.stopped) return;
+    }
+
+    function queueCitations(accountId: string, cleanup: boolean): void {
       continuing.add(accountId);
       void scope.serialize(async () => {
         continuing.delete(accountId);
         if (!scope.dutyAccounts.includes(accountId)) return;
-        await scope.runTailStage("cycle.threadJoinHealPass", "database", () => stepCitations(accountId),
-          err => scope.log.error("thread_anchor_repair_failed", { accountId, err }));
+        await scope.runTailStage("cycle.threadJoinHealPass", "database", () => stepCitations(accountId, false, cleanup),
+          err => reportAnchorFailure(scope.log, accountId, err));
       }).catch((err: unknown) => {
         continuing.delete(accountId);
-        scope.log.error("thread_anchor_repair_failed", { accountId, err });
+        reportAnchorFailure(scope.log, accountId, err);
       });
     }
 

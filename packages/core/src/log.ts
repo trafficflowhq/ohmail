@@ -436,6 +436,8 @@ export const ALLOWED_FIELDS: readonly string[] = [
   // line, so the emit site logs neither; the event NAME carries the WHAT, and this carries only
   // that it happened. Structurally a boolean literal, so it can never carry content.
   "changed",
+  // Closed worker repair stages and wall-clock ranges.
+  "repairStep", "repairOutcome", "durationBucket",
   // `inFlight` is `StdioHost.inFlight` (`apps/sidecar/src/host.ts`), the only field the sidecar
   // needed that the Cloud census did not contain. It is a private counter that `dispatch` moves
   // with `inFlight++` / `inFlight--` and nothing else assigns, so it is structurally an integer
