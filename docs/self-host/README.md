@@ -177,6 +177,16 @@ upload — runs as this project's own control on every change. It is not part of
 an install: it builds images from a checkout and registers a throwaway account,
 so it belongs beside the source and not beside your stack.
 
+### Release switches
+
+- Leave `TF_CLIENT_REPORTS` unset unless the release notes say otherwise.
+- Leave `OHCAL_PROVIDER_FIXES` unset unless the release notes say otherwise.
+- Leave `OHCAL_CAPABILITIES` unset unless the release notes say otherwise.
+- Leave `OHCAL_SAVE_LANE` unset unless the release notes say otherwise.
+- Leave `OHCAL_READ_LANES` unset unless the release notes say otherwise.
+- Leave `TF_WORKER_METER` unset unless the release notes say otherwise.
+- Leave `TF_WORKER_COST_LOG_MS` unset unless the release notes say otherwise.
+
 ### Measure mailbox sync costs
 
 Set `TF_WORKER_METER=1` on the organizer to count database statements, mail

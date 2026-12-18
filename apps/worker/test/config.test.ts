@@ -237,11 +237,14 @@ describe("the calendar's settings", () => {
   });
 
   it.each([
+    [undefined, undefined],
+    ["", undefined],
     [" ", undefined],
     ["  ", undefined],
+    ["0", undefined],
+    ["1", true],
     ["microsoft", ["microsoft"]],
     [" google, caldav,,ics ,google ", ["google", "caldav", "ics"]],
-    [", ,", undefined],
   ] as const)("reads a provider selection %s even with empty entries", (value, expected) => {
     expect(loadConfig({ ...BASE, ...ON, OHCAL_PROVIDER_FIXES: value }).calendar?.fixes).toEqual(expected);
   });
@@ -259,7 +262,7 @@ describe("the calendar's settings", () => {
       expect(loadConfig({ ...BASE, OHCAL_PROVIDER_FIXES: off }).calendar, JSON.stringify(off)).toBeNull();
     }
     expect(loadConfig({ ...BASE, ...ON, OHCAL_PROVIDER_FIXES: "1" }).calendar?.fixes).toBe(true);
-    for (const bad of [" 1", "1 ", "01", "true", "on", "yes", "2"]) {
+    for (const bad of [", ,", " 1", "1 ", "01", "true", "on", "yes", "2"]) {
       expect(refusal({ ...ON, OHCAL_PROVIDER_FIXES: bad }).configVar, JSON.stringify(bad)).toBe("OHCAL_PROVIDER_FIXES");
       expect(refusal({ OHCAL_PROVIDER_FIXES: bad }).configVar, JSON.stringify(bad)).toBe("OHCAL_PROVIDER_FIXES");
     }
@@ -279,6 +282,18 @@ describe("the calendar's settings", () => {
     expect(refusal({ ...ON, OHCAL_GOOGLE_CLIENT_ID: "id.example" }).configVar).toBe("OHCAL_GOOGLE_CLIENT_SECRET");
     expect(refusal({ ...ON, OHCAL_GOOGLE_CLIENT_SECRET: "calendar-google-fixture" }).configVar).toBe("OHCAL_GOOGLE_CLIENT_ID");
   });
+
+  it.each([undefined, "", "   ", "0", "1", "shadow"])("reads OHCAL_SAVE_LANE set to %s", value => {
+    const calendar = loadConfig({ ...BASE, ...ON, OHCAL_SAVE_LANE: value }).calendar;
+    expect(calendar?.saveLane).toBe(value === "1" || value === "shadow" ? value : undefined);
+  });
+
+  it.each([undefined, "", "   ", "1", "2"])(
+    "reads OHCAL_READ_LANES set to %s (spaces alone default to one reader)", value => {
+      const config = loadConfig({ ...BASE, ...ON, OHCAL_SAVE_LANE: "1", OHCAL_READ_LANES: value });
+      expect(config.calendar?.readLanes).toBe(value === "2" ? 2 : 1);
+    },
+  );
 
   it("only allows a second calendar reader beside a protected save lane", () => {
     for (const value of ["true", " 1", "2", "on", "off", "Shadow"])
@@ -306,13 +321,15 @@ describe("the calendar's settings", () => {
       expect(loadConfig({ ...BASE, ...ON, OHCAL_SAVE_LANE: value, OHCAL_READ_LANES: "1" }).calendar).toEqual(unset);
     }
     expect(loadConfig({ ...BASE, ...ON, OHCAL_SAVE_LANE: "1", OHCAL_READ_LANES: "" }).calendar).toMatchObject({ saveLane: "1", readLanes: 1 });
-    // With the calendar itself off, neither word is read at all.
+    // With the calendar off, the save switch is still validated but there are no readers.
+    expect(refusal({ OHCAL_SAVE_LANE: "bad" }).configVar).toBe("OHCAL_SAVE_LANE");
+    expect(loadConfig({ ...BASE, OHCAL_SAVE_LANE: "1", OHCAL_READ_LANES: "bad" }).calendar).toBeNull();
     expect(loadConfig({ ...BASE, OHCAL_SAVE_LANE: "0" }).calendar).toBeNull();
   });
   it("does not read the readers' word while the save lane is off, so a word left behind never stops the worker", () => {
     // After a trial with two readers the lane is switched off by its own word alone; the readers' word stays in the file.
     const unset = loadConfig({ ...BASE, ...ON }).calendar;
-    for (const lane of [undefined, "", "0"]) {
+    for (const lane of [undefined, "", "   ", "0"]) {
       for (const readers of ["2", "0", "1", "", "3", " 1", "two"]) {
         const env = { ...BASE, ...ON, ...(lane !== undefined && { OHCAL_SAVE_LANE: lane }), OHCAL_READ_LANES: readers };
         expect(loadConfig(env).calendar, `lane ${String(lane)}, readers ${readers}`).toEqual(unset);
@@ -396,6 +413,12 @@ it("keeps the existing IDLE connection by default when it avoids extra polls", (
 });
 
 describe("worker cost counters", () => {
+  it.each([undefined, "", "   ", "0", "1"])("reads TF_WORKER_METER set to %s", value => {
+    expect(loadConfig({ ...BASE, TF_WORKER_METER: value }).meter).toBe(value === "1");
+  });
+  it.each([undefined, "", "   ", "0", "60000"])("reads TF_WORKER_COST_LOG_MS set to %s", value => {
+    expect(loadConfig({ ...BASE, TF_WORKER_COST_LOG_MS: value }).costLogMs).toBe(value === "60000" ? 60000 : 0);
+  });
   it("defaults to off and permits a silent meter", () => {
     expect(loadConfig(BASE)).toMatchObject({ meter: false, costLogMs: 0 });
     expect(loadConfig({ ...BASE, TF_WORKER_METER: "" }).meter).toBe(false);

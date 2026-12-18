@@ -530,7 +530,6 @@ for (const variable of ["OHCAL_PROVIDER_FIXES", "OHCAL_CAPABILITIES"] as const) 
     ["1", true],
     ["microsoft", ["microsoft"]],
     [" google , caldav,,ics ,google ", ["google", "caldav", "ics"]],
-    [", ,", undefined],
   ] as const)(`starts with ${variable} set to %s`, (value, expected) => {
     const settings = loadSettings(
       env(PLAIN_ENV, {
@@ -543,7 +542,7 @@ for (const variable of ["OHCAL_PROVIDER_FIXES", "OHCAL_CAPABILITIES"] as const) 
       variable === "OHCAL_CAPABILITIES" ? settings.calendar.capabilities : settings.calendar.fixes,
     ).toEqual(expected);
   });
-  it.each(["true", "yes", "2", " 1", "1 ", "google,unknown", "0,microsoft", "1,caldav"])(
+  it.each([", ,", "true", "yes", "2", " 1", "1 ", "google,unknown", "0,microsoft", "1,caldav"])(
     `refuses ${variable} set to %s`,
     (value) => {
       expect(() =>

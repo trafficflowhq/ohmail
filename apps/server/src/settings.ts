@@ -654,7 +654,7 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput, pu
     keyRing,
     // A blank release is none: `/hello` must never state an empty one.
     build,
-    clientReports: env.TF_CLIENT_REPORTS === "1",
+    clientReports: rolloutEnabled("TF_CLIENT_REPORTS", env.TF_CLIENT_REPORTS),
     ...startSettings(env),
     sse: loadSse(env, door, chosen.events, database.listenUrl !== null),
     customerMail,
@@ -710,10 +710,14 @@ function loadGoogleMail(env: NodeJS.ProcessEnv): Settings["googleMail"] {
   return { clientId, clientSecret, onboarding: word === "1" };
 }
 
+function rolloutEnabled(name: string, word: string | undefined): boolean {
+  if (!word?.trim() || word === "0") return false;
+  if (word !== "1") throw new Error(`${name} must be 1, 0 or unset`);
+  return true;
+}
+
 function startSettings(env: NodeJS.ProcessEnv): Pick<Settings, "bootstrap"> {
-  const on = env.TF_BOOTSTRAP;
-  if (!on?.trim() || on === "0") return {};
-  if (on !== "1") throw new Error("TF_BOOTSTRAP must be 1, 0 or unset");
+  if (!rolloutEnabled("TF_BOOTSTRAP", env.TF_BOOTSTRAP)) return {};
   const off = env.TF_BOOTSTRAP_OFF?.split(",").map(name => name.trim()).filter(Boolean) ?? [];
   const optional = new Set(["mailboxes", "screener", "consent", "calendar", "ai", "organizer", "away",
     "screening", "profiles", "timeline", "seed"]);

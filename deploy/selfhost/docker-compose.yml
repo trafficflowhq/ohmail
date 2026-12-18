@@ -151,7 +151,9 @@ services:
     environment:
       OHMAIL_ORIGIN: ${OHMAIL_ORIGIN:?set OHMAIL_ORIGIN in .env}
       DATABASE_URL: postgres://ohmail:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (URL-safe characters only)}@db:5432/ohmail
-      TF_CLIENT_REPORTS: ${TF_CLIENT_REPORTS:-0}
+      TF_CLIENT_REPORTS: ${TF_CLIENT_REPORTS:-}
+      OHCAL_PROVIDER_FIXES: ${OHCAL_PROVIDER_FIXES:-}
+      OHCAL_CAPABILITIES: ${OHCAL_CAPABILITIES:-}
       # The key ring: TF_KEK_V1 required, higher versions optional so a ROTATION (add
       # TF_KEK_V2, keep TF_KEK_V1) is a .env edit rather than a compose edit. An empty value
       # reads as absent; the ring parser refuses gaps, and both processes read the same
@@ -362,6 +364,11 @@ services:
       # the organizer checks it again every time it DIALS, so a value on only one of them is a
       # mailbox the api accepted and the organizer refuses on every cycle.
       TF_PROBE_ALLOW_PRIVATE: ${TF_PROBE_ALLOW_PRIVATE:-}
+      TF_WORKER_METER: ${TF_WORKER_METER:-}
+      TF_WORKER_COST_LOG_MS: ${TF_WORKER_COST_LOG_MS:-}
+      OHCAL_PROVIDER_FIXES: ${OHCAL_PROVIDER_FIXES:-}
+      OHCAL_SAVE_LANE: ${OHCAL_SAVE_LANE:-}
+      OHCAL_READ_LANES: ${OHCAL_READ_LANES:-}
       OHMAIL_CALENDAR: ${OHMAIL_CALENDAR:-1}
       OHCAL_ALLOW_PRIVATE: ${OHCAL_ALLOW_PRIVATE:-}
       # The api's Google client, here too: a Google mailbox's access is renewed by the client that issued it.
