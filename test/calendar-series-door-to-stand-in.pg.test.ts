@@ -359,7 +359,9 @@ describe.skipIf(!AVAILABLE)("a press on a series, from the door to the server", 
     ]);
     expect(await b.read()).toBe("synced");
     expect(await b.rows("anniversary", "shared")).toHaveLength(0);
-    expect(await b.rows("anniversary")).toHaveLength(1);
+    const moved = await b.rows("anniversary");
+    expect(moved).toHaveLength(1);
+    expect(moved[0]!.id).not.toBe(row!.id);
     expect(b.held().get("anniversary")).toBe(annual);
   });
 

@@ -4177,7 +4177,9 @@ describe("an invitation already answered", () => {
     openDay(daily({ myAnswer: "none" }), refusal);
     const card = within(await screen.findByRole("dialog", { name: "Kiln check" }));
     expect(card.getByText("Reply unconfirmed")).toBeTruthy();
-    expect(card.getByText("Google accepted the request. Your reply could not be verified.")).toBeTruthy();
+    expect(
+      card.getByText("The calendar accepted the request, but we could not verify your reply."),
+    ).toBeTruthy();
     expect(card.queryByText("Not saved")).toBeNull();
     expect(card.queryByRole("button", { name: /send again|send reply again/i })).toBeNull();
     expect((await screen.findByRole("button", { name: "No" })).getAttribute("aria-pressed")).toBe("false");

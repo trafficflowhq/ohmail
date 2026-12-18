@@ -380,6 +380,9 @@ describe.skipIf(!AVAILABLE)("calendar recovery from the device through writable 
         expect((await rows(f.a)).find(({ key }) => key === "create")?.state).toBe("pending");
         await dueNow(f.a);
         await run(f.a, writer, f);
+        expect(attemptKeys).toHaveLength(1);
+        await w.db.update(calConnections).set({ nextPollAt: null }).where(eq(calConnections.id, f.a.connectionId));
+        await run(f.a, writer, f);
         expect((await rows(f.a)).map(({ key, state }) => [key, state]).sort()).toEqual([
           ["create", "applied"],
           ["edit", "applied"],
@@ -558,6 +561,40 @@ describe.skipIf(!AVAILABLE)("calendar recovery from the device through writable 
       }
     },
   );
+
+  it("drops the predecessor when a later provider refusal reaches the device through sync", async () => {
+    const f = await adapterFixture("google");
+    try {
+      const { account } = await f.importEvent("Original", "10000000000000000000000000000000");
+      const store = new MemoryMirrorStore();
+      await store.load();
+      const sent: CalendarEventAct[] = [];
+      const queue = new CalendarWriteQueue(store, {
+        async writeCalendar(act, key) {
+          sent.push(act);
+          const result = await recordCalendarWrite(f.service, key, act);
+          return { answer: result.answer, seq: result.seq === null ? null : Number(result.seq) };
+        },
+        async retryCalendarWrite() { throw new Error("unexpected retry"); },
+        async dismissCalendarWrite() { throw new Error("unexpected dismissal"); },
+      }, { uuid: randomUUID, now: Date.now });
+      await queue.press(update(account, "Refused"));
+      await queue.flush();
+      await run(f.a, { ...f.writer, change: async () => ({ ok: false, reason: "read_only", retryAfterMs: null }) }, f);
+      const visible = await CALENDAR_BUILDERS.calendar_event(f.service.db, f.a.accountId, [account.eventId]);
+      const event = visible.get(account.eventId)!;
+      expect(event.writes[0]?.state).toBe("refused");
+      await store.commitLocal([{ type: "calendar_event", id: event.id, entity: event }], []);
+      expect(queue.events()[0]?.refusal).toBe("read_only");
+      await queue.press(update({ ...account, base: event.updatedAt }, "Corrected"));
+      await queue.flush();
+      expect(sent[1]).not.toHaveProperty("after");
+      await run(f.a, f.writer, f);
+      expect((await f.read())[0]?.event.summary).toBe("Corrected");
+    } finally {
+      await f.close();
+    }
+  });
 
   it.each(writableProviders)(
     "keeps the %s remote edit and refuses the queued local edit against the old version",

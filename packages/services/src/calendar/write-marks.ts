@@ -3,9 +3,9 @@
  * the provider, or that it refused, oldest first. The record itself stays the provider's copy; what
  * a person wants and the provider has not taken rides beside it, and leaves it when it is taken.
  */
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { calWrites } from "@trafficflow/db/mail";
-import { asCalendarWriteFault, parseWritePayload } from "@trafficflow/db/calendar";
+import { CALENDAR_WRITE_LIMITS, asCalendarWriteFault, parseWritePayload } from "@trafficflow/db/calendar";
 import type { CalendarWriteMark } from "@ohmail/wire";
 import type { Db } from "../context.js";
 
@@ -13,12 +13,24 @@ import type { Db } from "../context.js";
 export async function writeMarksOf(db: Db, accountId: string, eventIds: readonly string[]): Promise<Map<string, CalendarWriteMark[]>> {
   const out = new Map<string, CalendarWriteMark[]>();
   if (eventIds.length === 0) return out;
-  const rows = await db.select({
+  // An older worker can leave extra refusals. Bound these on read too,
+  // independently of all pending marks. If the event lost its last refusal
+  // to the account limit, show a dismissible expiry until the next write.
+  const ranked = db.select({
     id: calWrites.id, eventId: calWrites.eventId, key: calWrites.idempotencyKey, state: calWrites.state,
     refusal: calWrites.refusal, payload: calWrites.payload, createdAt: calWrites.createdAt,
+    rank: sql<number>`row_number() over (partition by ${calWrites.eventId}, ${calWrites.state}
+      order by ${calWrites.createdAt} desc, ${calWrites.id} desc)`.as("state_rank"),
+    latest: sql<number>`row_number() over (partition by ${calWrites.eventId}
+      order by ${calWrites.createdAt} desc, ${calWrites.id} desc)`.as("latest"),
   }).from(calWrites).where(and(
-    eq(calWrites.accountId, accountId), inArray(calWrites.eventId, [...eventIds]), inArray(calWrites.state, ["pending", "refused"]),
+    eq(calWrites.accountId, accountId), inArray(calWrites.eventId, [...eventIds]),
     sql`coalesce(${calWrites.payload}->>'replySuperseded', 'false') <> 'true'`,
+  )).as("ranked");
+  const rows = await db.select().from(ranked).where(or(
+    and(inArray(ranked.state, ["pending", "refused"]),
+      or(eq(ranked.state, "pending"), sql`${ranked.rank} <= ${CALENDAR_WRITE_LIMITS.refusedPerEvent}`)),
+    and(eq(ranked.state, "applied"), eq(ranked.latest, 1), sql`${ranked.payload}->>'dismissedRefusal' = 'true'`),
   ));
   const ordered = rows.map((r) => ({ r, payload: parseWritePayload(r.payload) })).sort((a, b) =>
     a.r.createdAt.getTime() - b.r.createdAt.getTime()
@@ -34,8 +46,8 @@ export async function writeMarksOf(db: Db, accountId: string, eventIds: readonly
     list.push({
       id: r.id,
       key: r.key,
-      state: r.state === "refused" ? "refused" : "pending",
-      reason: r.refusal === null ? null : r.refusal !== "answer_changed" && payload?.resendsReply ? "answer_unconfirmed" : asCalendarWriteFault(r.refusal),
+      state: r.state === "pending" ? "pending" : "refused",
+      reason: r.state === "applied" ? "expired" : r.refusal === null ? null : r.refusal !== "answer_changed" && payload?.resendsReply ? "answer_unconfirmed" : asCalendarWriteFault(r.refusal),
       act: payload?.transfer && payload.act.kind === "calendar_event_move" ? { ...payload.act, copyThenRemove: true } : payload?.act ?? null,
       part: payload?.part?.n ?? null,
       at: r.createdAt.toISOString(),
