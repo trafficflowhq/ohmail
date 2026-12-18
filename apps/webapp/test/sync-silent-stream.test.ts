@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { changeWait, waitPolicy } from "@ohmail/app-logic/session/change-wait";
 import type { MessageBodyWire, MutationOutcome } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -14,6 +15,7 @@ import {
   WAKE_STREAM_CLOSED,
   WAKE_STREAM_SILENCE_MS,
   startSyncScheduler,
+  createSyncGate,
   type SyncGate,
   type SyncIdentity,
   type WakeStreamLike,
@@ -393,4 +395,74 @@ describe("a stream that opened and then went silent", () => {
   it("the silence bound is twice the server's heartbeat", () => {
     expect(WAKE_STREAM_SILENCE_MS).toBe(2 * SERVER_HEARTBEAT_MS);
   });
+});
+
+it("starts a fresh receipt on the safety cadence and retires a silent long wait when rows arrive", async () => {
+  const adapter = new ScriptedAdapter((_p, n) => n ? page("1", ["m1"]) : page("0", []));
+  const gate = createSyncGate(null);
+  const engine = engineWith(gate.guard(adapter));
+  const options = { holdMs: 100_000, receivedAt: Date.now(), policy: waitPolicy() };
+  const dial = () => changeWait(() => new Promise<Response>(() => {}), undefined, false, "0", options);
+  const stop = startSyncScheduler(engine, { ...quiet, gate, wake: dial, visibility: fakeVisibility() });
+  try {
+    await vi.advanceTimersByTimeAsync(89_999);
+    expect(adapter.calls).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(engine.store.getCursor()).toBe("1");
+    await vi.advanceTimersByTimeAsync(5_001);
+    const again = dial();
+    expect(again.silenceMs).toBeUndefined();
+    again.close();
+  } finally { stop(); }
+});
+
+it.each([429, 503, 204, 401, 0])("backs off a failed receipt dial (%i) without losing the poll floor", async (status) => {
+  const adapter = new ScriptedAdapter(() => page("0", []));
+  const send = vi.fn(async () => status ? new Response(null, { status }) : new Promise<Response>(() => {}));
+  const wake = () => changeWait(send, undefined, false, "0", { holdMs: 100_000, receivedAt: Date.now(), policy: waitPolicy() });
+  const stop = startSyncScheduler(engineWith(adapter), { ...quiet, wake, visibility: fakeVisibility() });
+  try {
+    await vi.advanceTimersByTimeAsync(status ? 8_001 : 116_001);
+    expect(adapter.calls).toBeGreaterThan(1);
+    await vi.advanceTimersByTimeAsync(status ? 291_999 : 183_999);
+    expect(send.mock.calls.length).toBeLessThanOrEqual(6);
+    expect(send.mock.calls.length).toBeGreaterThan(0);
+    expect(new Headers((send.mock.calls[0] as unknown as [string, RequestInit])[1].headers).get("x-ohmail-wait")).toBe("0");
+    expect(adapter.calls).toBeGreaterThan(status ? 30 : 3);
+  } finally { stop(); }
+});
+
+it("does not blame a healthy wake for a slow multi-page wake drain", async () => {
+  const adapter = new ScriptedAdapter((_p, n) => n ? page(String(n), ["m" + n], n === 1) : page("0", []));
+  const gate = createSyncGate(null);
+  const engine = engineWith(gate.guard(adapter));
+  const policy = waitPolicy();
+  let reply!: (response: Response) => void;
+  const dial = () => changeWait(() => new Promise<Response>((resolve) => { reply = resolve; }), undefined, false, "0",
+    { holdMs: 100_000, policy });
+  const stop = startSyncScheduler(engine, { ...quiet, gate, wake: dial, visibility: fakeVisibility() });
+  try {
+    await vi.advanceTimersByTimeAsync(1000);
+    adapter.latencyMs = 6_000;
+    reply(Response.json({ seq: "2" }));
+    await vi.advanceTimersByTimeAsync(18_000);
+    expect(engine.store.getCursor()).toBe("2");
+    expect(policy.allowed()).toBe(true);
+  } finally { stop(); }
+});
+
+it("rearms the watchdog for a long dial that starts between short wait frames", async () => {
+  const policy = waitPolicy();
+  policy.cut();
+  await vi.advanceTimersByTimeAsync(599_900);
+  let reads = 0;
+  const wake = () => changeWait(async () => ++reads === 1 ? Response.json({ seq: "7" }) : new Promise<Response>(() => {}),
+    undefined, false, "7", { holdMs: 100_000, policy });
+  const stop = startSyncScheduler(engineWith(new ScriptedAdapter(() => page("7", []))),
+    { ...quiet, wake, visibility: fakeVisibility() });
+  try {
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(reads).toBe(2);
+    expect(policy.allowed()).toBe(true);
+  } finally { stop(); }
 });

@@ -13,6 +13,7 @@ import { SENT_SHAPED_PATHS } from "@trafficflow/core/mail";
 type Statement = { query: string; params: unknown[] };
 type Plan = {
   "Relation Name"?: string;
+  "Subplan Name"?: string;
   "Actual Rows": number;
   "Actual Loops": number;
   "Rows Removed by Filter"?: number;
@@ -24,6 +25,14 @@ type Plan = {
 function visits(plan: Plan, table: string): number {
   if (plan["Relation Name"] === table) return plan["Shared Hit Blocks"] + plan["Shared Read Blocks"];
   return (plan.Plans ?? []).reduce((sum, child) => sum + visits(child, table), 0);
+}
+
+function bodyPage(plan: Plan): Plan | undefined {
+  if (plan["Subplan Name"] === "CTE page") return plan;
+  for (const child of plan.Plans ?? []) {
+    const page = bodyPage(child);
+    if (page) return page;
+  }
 }
 
 function scanned(plan: Plan, table: string): number {
@@ -122,11 +131,14 @@ describe.skipIf(!ownServersAvailable(file))("worker pages with account policies"
       const empty = randomUUID();
       await repo.listKnownLocators(empty);
       await repo.listKnownLocators(empty, 100);
-      const pages = statements.map((s) => s.query).filter((query) => query.includes('from "message_instances"'));
+      const pages = statements.filter(({ query }) => query.includes('from "message_instances"'));
       expect(pages).toHaveLength(2);
-      // Same two texts as the desktop walk, including whitespace and placeholder order.
-      expect(createHash("sha256").update(JSON.stringify(pages)).digest("hex"))
-        .toBe("0a62c82ddfce6f35fe5515b73f051000cca3771a1b0062805613608a43a263f3");
+      // Pin the text and ordered bindings, normalizing only the random mailbox id.
+      expect(createHash("sha256").update(JSON.stringify(pages, (_, value) => {
+        if (typeof value === "bigint") return { bigint: String(value) };
+        return value === empty ? "mailbox" : value;
+      })).digest("hex"))
+        .toBe("7a92818ad2d89bc38396e4659e5e5b0694ec0d9996dc5a300a877408f6301c9c");
     });
   });
 
@@ -149,15 +161,25 @@ describe.skipIf(!ownServersAvailable(file))("worker pages with account policies"
     const deletion = statements.find((s) => s.query.startsWith('delete from "message_bodies"'))!;
     await worker.begin(async (tx) => {
       await tx`select set_config('ohmail.account', ${closing}, true)`;
-      const plan = await explain(tx, deletion);
-      expect.soft(visits(plan, "messages")).toBe(0);
-      expect.soft(scanned(plan, "message_bodies")).toBeLessThanOrEqual(2000);
-      expect(JSON.stringify(plan)).toContain("message_bodies_account_idx");
+      for (const generic of [false, true]) {
+        const plan = await explain(tx, deletion, generic);
+        expect.soft(visits(plan, "messages")).toBe(0);
+        // With an unknown limit Postgres can hash the page and scan the outer delete target.
+        // The page itself must still stop after the first thousand index entries.
+        const page = bodyPage(plan)!;
+        expect(page["Actual Rows"]).toBe(1000);
+        expect(scanned(page, "message_bodies")).toBe(1000);
+        expect(JSON.stringify(page)).toContain("message_bodies_account_idx");
+        // Allow one pass over the remaining fixture after four deletes, plus the page read.
+        if (generic) expect(scanned(plan, "message_bodies")).toBeLessThanOrEqual(68000 + 1000);
+        else expect.soft(scanned(plan, "message_bodies")).toBeLessThanOrEqual(2000);
+      }
     });
   });
 
-  // The previous worker's body step, including its checkpoint. The progress record
-  // counts deleted rows and marks finished tables. It never stores a last-seen id.
+  // The previous worker's body statement is copied from the version here.
+  // https://github.com/trafficflowhq/ohmail/blob/7ae7f369cc/packages/db/src/account-deletion-service.ts#L678
+  // The progress record counts deleted rows and marks finished tables. It never stores a last-seen id.
   async function previousBodyPage({ db, accountId }: Parameters<typeof resumeAccountErasure>[0]) {
     const [row] = await db.select({ progress: schema.accounts.erasureProgress }).from(schema.accounts)
       .where(sql`${schema.accounts.id} = ${accountId}`).for("update");
@@ -257,6 +279,7 @@ describe.skipIf(!ownServersAvailable(file))("worker pages with account policies"
       for (const { statement, inbox, limit } of samples) {
         for (const generic of [false, true]) {
           const plan = await explain(tx, statement, generic);
+          expect(JSON.stringify(plan)).toContain("message_instances_locator_uq");
           expect.soft(plan["Actual Rows"]).toBe(limit);
           expect.soft(scanned(plan, "messages")).toBeLessThanOrEqual(limit === 1 ? 1 : 601);
           expect.soft(scanned(plan, "flag_state")).toBeLessThanOrEqual(limit);

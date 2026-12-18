@@ -64,6 +64,9 @@ export interface ServerHello {
     staging: boolean; ai: boolean; pairing: boolean;
     sse?: boolean;
     clientReports?: true;
+    syncWait?: boolean;
+    syncWaitMaxMs?: number;
+    syncWaitShared?: boolean;
     accountHeader?: boolean; remoteImages?: boolean;
     /** Its search takes a person, unread and the days; read as `=== true`, as `remoteImages` is. */
     searchPeople?: boolean;

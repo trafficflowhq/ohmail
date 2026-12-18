@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { changeWait, phoneChangeWait } from "../src/session/change-wait.js";
+import { changeWait, phoneChangeWait, waitPolicy } from "../src/session/change-wait.js";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -76,4 +76,161 @@ it("groups continuous history updates without delaying the first changes", async
   } finally {
     stream.close();
   }
+});
+
+it("negotiates only a browser hold and opens once even with a receipt", async () => {
+  vi.useFakeTimers();
+  const sent: (string | null)[] = [];
+  const send = async (_: string, init: RequestInit) => {
+    sent.push(new Headers(init.headers).get("x-ohmail-wait-ms"));
+    return Response.json({ seq: "7" });
+  };
+  changeWait(send).close();
+  const wake = changeWait(send, undefined, false, "6", { holdMs: 100_000, receivedAt: Date.now() - 5000 });
+  const events: string[] = [];
+  for (const event of ["open", "ready", "sync"] as const)
+    wake.addEventListener(event, () => events.push(event));
+  await vi.advanceTimersByTimeAsync(1);
+  expect(sent).toEqual([null, "100000"]);
+  expect(wake.silenceMs).toBe(108_000);
+  expect(events).toEqual(["open", "ready", "sync"]);
+  wake.close();
+});
+
+it("accepts an early reply, cools down after one cut and disables long waits after two", async () => {
+  vi.useFakeTimers();
+  const seen: (string | null)[] = [];
+  const options = { holdMs: 100_000, policy: waitPolicy() };
+  const dial = async (answer: () => Promise<Response>) => {
+    const wake = changeWait(
+      async (_, init) => {
+        seen.push(new Headers(init.headers).get("x-ohmail-wait-ms"));
+        return answer();
+      },
+      undefined,
+      false,
+      "7",
+      options,
+    );
+    await vi.advanceTimersByTimeAsync(1);
+    wake.close();
+  };
+  const good = async () => Response.json({ seq: "7" });
+  await dial(good);
+  await dial(async () => {
+    throw new Error("cut");
+  });
+  await dial(good);
+  await vi.advanceTimersByTimeAsync(600_000);
+  await dial(good);
+  await dial(async () => Response.json({ seq: "bad" }));
+  await vi.advanceTimersByTimeAsync(600_000);
+  await dial(good);
+  expect(seen).toEqual(["100000", "100000", null, "100000", "100000", null]);
+});
+
+it("counts a deadline as a cut and leaves refusals to the scheduler", async () => {
+  vi.useFakeTimers();
+  const options = { holdMs: 55_000, policy: waitPolicy() };
+  const seen: (string | null)[] = [];
+  for (const status of [204, 429, 503, 401, 0, 204]) {
+    const wake = changeWait(
+      async (_, init) => {
+        seen.push(new Headers(init.headers).get("x-ohmail-wait-ms"));
+        return status ? new Response(null, { status }) : new Promise<Response>(() => {});
+      },
+      undefined,
+      false,
+      "7",
+      options,
+    );
+    await vi.advanceTimersByTimeAsync(63_000);
+    expect(wake.readyState).toBe(2);
+  }
+  expect(seen).toEqual(["55000", "55000", "55000", "55000", "55000", null]);
+});
+
+it("renews a timed-out credential before the next wait and keeps the hold", async () => {
+  vi.useFakeTimers();
+  const renew = vi.fn(async () => true);
+  const seen: number[] = [];
+  const wake = changeWait(
+    async (_, init) => {
+      if (new Headers(init.headers).has("x-ohmail-wait-ms")) seen.push(renew.mock.calls.length);
+      if (seen.length > 1) return new Promise<Response>(() => {});
+      return Response.json({ seq: "7" }, { headers: { "x-ohmail-wait-renew": "1" } });
+    },
+    undefined,
+    false,
+    "7",
+    { holdMs: 100_000, renew, policy: waitPolicy() },
+  );
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(seen).toEqual([0, 1]);
+  wake.close();
+});
+
+it.each(["offline", "overrun"])("ignores a transport cut after an %s interval", async (cause) => {
+  vi.useFakeTimers();
+  const policy = waitPolicy();
+  let reject!: (error: Error) => void;
+  const wait = changeWait(
+    () =>
+      new Promise<Response>((_, fail) => {
+        reject = fail;
+      }),
+    undefined,
+    false,
+    "7",
+    { holdMs: 55_000, policy, online: () => cause !== "offline" },
+  );
+  if (cause === "overrun") vi.setSystemTime(Date.now() + 120_000);
+  reject(new Error("interrupted"));
+  await vi.advanceTimersByTimeAsync(1);
+  expect(wait.readyState).toBe(2);
+  expect(policy.allowed()).toBe(true);
+});
+
+it("forgives one cut after six uninterrupted long holds", async () => {
+  vi.useFakeTimers();
+  const policy = waitPolicy();
+  policy.cut();
+  await vi.advanceTimersByTimeAsync(600_000);
+  let requests = 0;
+  const wait = changeWait(
+    async () => {
+      if (++requests === 7) throw new Error("cut");
+      await new Promise((resolve) => setTimeout(resolve, 55_000));
+      return Response.json({ seq: "7" });
+    },
+    undefined,
+    false,
+    "7",
+    { holdMs: 55_000, policy },
+  );
+  await vi.advanceTimersByTimeAsync(334_000);
+  expect(wait.readyState).toBe(2);
+  expect(policy.allowed()).toBe(false);
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(policy.allowed()).toBe(true);
+});
+
+it("keeps the actual short deadline until the next dial crosses the cooldown", async () => {
+  vi.useFakeTimers();
+  const policy = waitPolicy();
+  policy.cut();
+  await vi.advanceTimersByTimeAsync(599_900);
+  let reads = 0;
+  const wait = changeWait(
+    async () => (++reads === 1 ? Response.json({ seq: "7" }) : new Promise<Response>(() => {})),
+    undefined,
+    false,
+    "7",
+    { holdMs: 100_000, policy },
+  );
+  await vi.advanceTimersByTimeAsync(200);
+  expect(wait.silenceMs).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(400);
+  expect(wait.silenceMs).toBe(108_000);
+  wait.close();
 });

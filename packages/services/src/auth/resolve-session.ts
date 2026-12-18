@@ -36,6 +36,8 @@ export interface ResolvedSessionCore {
    * a privilege input, never in a DTO. Absent means unknown, and the stamp then runs as before.
    */
   lastSyncedAt?: Date | null;
+  /** Expiry at admission, before any later rotation of this session. */
+  accessExpiresAt?: Date;
 }
 
 /**
@@ -75,6 +77,7 @@ async function findSession(db: UnboundDb, digest: string, now: Date): Promise<Re
       lastTwofaAt: sessions.lastTwofaAt,
       scope: sessions.scope,
       lastSyncedAt: sessions.lastSyncedAt,
+      accessExpiresAt: sessions.accessExpiresAt,
     })
     .from(sessions)
     .where(and(
@@ -94,6 +97,7 @@ async function findSession(db: UnboundDb, digest: string, now: Date): Promise<Re
     lastTwofaAt: row.lastTwofaAt,
     scope,
     lastSyncedAt: row.lastSyncedAt,
+    accessExpiresAt: row.accessExpiresAt,
   };
 }
 

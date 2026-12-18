@@ -617,3 +617,35 @@ describe("a failed read logs one sse_read_failed line: its error class and nothi
     expect(lines().filter((l) => l.event === "sse_read_failed")).toEqual([]);
   }, 20_000);
 });
+
+it.each(["expiry", "revocation", "suspension"])("bounds a long browser wait at %s", async (reason) => {
+  const { deps } = await makeDeps();
+  let live = true;
+  let ok = true;
+  const db = pollDb(async () => [{ max: "8", live }]);
+  const access = async () => ok ? UNMETERED_ACCESS : { ok: false, reason: "suspended" } as const;
+  const { hub, subscribers } = handHub();
+  const latest = vi.spyOn(Math, "random").mockReturnValue(0);
+  vi.useFakeTimers();
+  try {
+    const pending = app.handle(req("GET", "/events", {
+      headers: { "x-ohmail-wait": "8", "x-ohmail-wait-ms": "100000" },
+    }), {
+      ...perRequest({ ...deps, db }), changeWake: hub,
+      services: { ...deps.services!, entitlementsPort: { access } as EntitlementsPort },
+      session: { ...PRESET!, accessExpiresAt: new Date(deps.now().getTime() + 30_000) },
+      sse: { ...SSE, wait: true, waitWebMaxMs: 100_000, lifetimeMs: 100_000 },
+    });
+    await vi.advanceTimersByTimeAsync(1);
+    live = reason !== "revocation";
+    ok = reason !== "suspension";
+    await vi.advanceTimersByTimeAsync((reason === "expiry" ? 30_000 : 24_000) - 2);
+    expect(subscribers()).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(subscribers()).toBe(0);
+    const res = await pending;
+    expect(res.status).toBe(reason === "expiry" ? 200 : 204);
+    if (res.ok && res.status === 200) expect(await res.json()).toEqual({ seq: "8" });
+    if (reason === "expiry") expect(res.headers.get("x-ohmail-wait-renew")).toBe("1");
+  } finally { latest.mockRestore(); vi.useRealTimers(); }
+});

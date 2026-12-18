@@ -59,24 +59,59 @@ function superseded(streams: ReadonlySet<LiveStream>, sessionId: string): LiveSt
   return most >= 2 && pick ? pick[0]! : null;
 }
 
-/** A bounded alternative for a client that cannot consume a stream. One slot,
- * no transaction or periodic queries while waiting. A receipt is only a hint
- * to drain the client's own cursor through the regular authenticated route. */
+const endings = () => ({ wait_changed: 0, wait_timeout: 0, wait_session_ended: 0, wait_client_gone: 0 });
+const newCounts = () => ({
+  overlap: { wait_admissions: 0, wait_overlapping: 0 },
+  refused: { wait_account_cap: 0, wait_process_cap: 0 },
+  ended: { wait_standard: endings(), wait_long: endings() },
+});
+let counts = newCounts();
+let reportTimer: ReturnType<typeof setTimeout> | undefined;
+
+function reportWaits(log: NonNullable<ApiDeps["logger"]>): void {
+  if (reportTimer) return;
+  reportTimer = setTimeout(() => {
+    reportTimer = undefined;
+    log.info("wait_overlap", counts.overlap);
+    log.info("wait_refused", counts.refused);
+    log.info("wait_ended", counts.ended);
+    counts = newCounts();
+    if (liveTotal) reportWaits(log);
+  }, 60_000);
+  reportTimer.unref?.();
+}
+
+/** Subscribe before reading. Between reads only a slot and the subscription stay live. */
 async function waitForChange(
-  req: Request, deps: ApiDeps, after: string, name: string | null, limit: number,
+  req: Request, deps: ApiDeps, after: string, name: string | null, limit: number, web: boolean, renew: boolean,
 ): Promise<Response> {
   const { accountId, sessionId } = deps.session!;
   const hub = deps.changeWake!;
-  const empty = () => new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+  const maximum = Math.min(deps.sse?.lifetimeMs ?? DEFAULT_SSE.lifetimeMs, deps.sse?.waitWebMaxMs ?? 24_000);
+  const headers = {
+    "cache-control": "no-store",
+    ...(name === null && maximum > 24_000 ? { "x-ohmail-wait-ms": String(maximum) } : {}),
+    ...(name === null && deps.sse?.waitShared ? { "x-ohmail-wait-shared": "1" } : {}),
+  };
+  const empty = () => new Response(null, { status: 204, headers });
+  let outcome: keyof ReturnType<typeof endings> = "wait_session_ended";
   let done = false;
   let release!: () => void;
   const signal = new Promise<void>((resolve) => { release = resolve; });
-  const end = (): void => { done = true; release(); };
+  const end = (): void => { done = true; finish(); release(); };
   const slot = { sessionId, name, end };
   openStream(accountId, slot);
-  const timer = setTimeout(release, limit);
+  const until = Date.now() + limit;
+  let expired = false;
+  let finish!: () => void;
+  const deadline = new Promise<void>((resolve) => { finish = resolve; });
+  let stopping = false;
+  const timeout = () => { expired = true; if (web || stopping) finish(); release(); };
+  const stop = () => { stopping = true; timeout(); };
+  const timer = setTimeout(timeout, limit);
   req.signal.addEventListener("abort", end, { once: true });
   let unsubscribe: (() => void) | undefined;
+  let check: ReturnType<typeof setTimeout> | undefined;
   try {
     if (req.signal.aborted) return empty();
     const since = after === "start" ? null : BigInt(after);
@@ -84,27 +119,48 @@ async function waitForChange(
     unsubscribe = hub.subscribe(accountId, (seq) => {
       if (since !== null && seq > since) { advanced = true; release(); }
     });
-    // A cold listener, a disconnect or any intervening commit invalidates
-    // the early read. In those cases read again after subscribing. Once
-    // subscribed a commit during either read has already resolved the wait.
-    if (hub.ready && !await hub.ready()) return empty();
+    const bounded = <T>(read: Promise<T>) => web ? Promise.race([read, deadline]) : read;
+    if (hub.ready && !await bounded(hub.ready())) return empty();
     if (done) return empty();
     const early = waitBaseline(req, sessionId);
-    let head = early?.current() && early.head ? early.head : await readSeqAndSession(deps.db, accountId, sessionId);
-    if (!head.live || done) return empty();
-    if (since === head.seq) {
-      await signal;
+    let head = early?.current() && early.head ? early.head : await bounded(readSeqAndSession(deps.db, accountId, sessionId));
+    if (!head?.live || done) return empty();
+    // The normal timeout answer carries the authenticated head already read.
+    if (deps.waitShutdown?.aborted) stop();
+    else deps.waitShutdown?.addEventListener("abort", stop, { once: true });
+    const spread = web && limit > 24_000 ? Math.floor(Math.random() * 3_000) : 0;
+    let next = until - limit + 24_000 - spread;
+    while (since === head.seq && !expired) {
+      if (web && next < until) {
+        await Promise.race([signal, new Promise<void>((resolve) => {
+          check = setTimeout(resolve, Math.max(0, next - Date.now()));
+        })]);
+      } else await signal;
       if (done) return empty();
-      if (advanced) {
-        head = await readSeqAndSession(deps.db, accountId, sessionId);
-        if (!head.live || done) return empty();
+      if (stopping || (expired && !advanced)) break;
+      const notified = advanced;
+      const read = async () => {
+        const current = await readSeqAndSession(deps.db, accountId, sessionId);
+        if (!current.live || done) return null;
         const access = await accessFor(deps, accountId);
-        if (done || (access && !access.ok)) return empty();
-      }
+        return access && !access.ok ? null : current;
+      };
+      const current = await Promise.race([read(), deadline]);
+      if (done || current === null) return empty();
+      if (!current) break;
+      head = current;
+      if (notified) break;
+      next += 24_000;
     }
-    return Response.json({ seq: String(head.seq) }, { headers: { "cache-control": "no-store" } });
+    outcome = since !== null && head.seq !== since ? "wait_changed" : "wait_timeout";
+    return Response.json({ seq: String(head.seq) }, {
+      headers: renew && expired && !stopping ? { ...headers, "x-ohmail-wait-renew": "1" } : headers,
+    });
   } finally {
+    counts.ended[web ? "wait_long" : "wait_standard"][done || req.signal.aborted ? "wait_client_gone" : outcome]++;
     clearTimeout(timer);
+    clearTimeout(check);
+    deps.waitShutdown?.removeEventListener("abort", stop);
     req.signal.removeEventListener("abort", end);
     closeStream(accountId, slot);
     unsubscribe?.();
@@ -118,6 +174,9 @@ const STREAM_NAME = /^[A-Za-z0-9_-]{1,64}$/;
 export function resetSseCounters(): void {
   liveByAccount.clear();
   liveTotal = 0;
+  clearTimeout(reportTimer);
+  reportTimer = undefined;
+  counts = newCounts();
 }
 
 /** Observability seam for tests and the cap assertions. */
@@ -175,17 +234,27 @@ export const eventsRoutes: Route[] = [
       const mine = liveByAccount.get(accountId);
       const atCap = cfg.maxPerAccount != null && (mine?.size ?? 0) >= cfg.maxPerAccount;
       const victim = after === null && atCap && mine ? superseded(mine, sessionId) : null;
-      if (victim === null && cfg.maxPerInstance != null && liveTotal >= cfg.maxPerInstance) {
+      const cap = after !== null ? cfg.waitMax ?? cfg.maxPerInstance : cfg.maxPerInstance;
+      if (after !== null) reportWaits(deps.waitLogger ?? silentLogger);
+      if (victim === null && cap != null && liveTotal >= cap) {
+        if (after !== null) counts.refused.wait_process_cap++;
         return errorResponse("sse_capacity", 503, "too many open event streams on this instance; poll GET /sync");
       }
       if (atCap && victim === null) {
+        if (after !== null) counts.refused.wait_account_cap++;
         return errorResponse("sse_too_many_streams", 429, "too many open event streams for this account");
       }
       if (after !== null) {
-        // Browser and web view watchdogs need a reply within thirty seconds.
-        // Native transports can wait longer to keep their idle traffic low.
-        const limit = name === "native-phone" ? 180_000 : name === "cloud-door" ? 120_000 : 24_000;
-        return waitForChange(req, deps, after, name, Math.min(cfg.lifetimeMs, limit));
+        counts.overlap.wait_admissions++;
+        if (mine && [...mine].some((s) => s.sessionId === sessionId)) counts.overlap.wait_overlapping++;
+        const requested = raw === null ? req.headers.get("x-ohmail-wait-ms") : null;
+        const web = requested !== null && /^-?\d+$/.test(requested);
+        const expiry = deps.session!.accessExpiresAt;
+        const remaining = web && expiry ? Math.max(0, expiry.getTime() - deps.now().getTime()) : Infinity;
+        const limit = web ? Math.min(Math.max(1_000, Number(requested)), cfg.waitWebMaxMs ?? 24_000)
+          : name === "native-phone" ? 180_000 : name === "cloud-door" ? 120_000 : 24_000;
+        const duration = Math.min(cfg.lifetimeMs, limit, remaining);
+        return waitForChange(req, deps, after, name, duration, web, duration === remaining);
       }
       if (victim !== null) {
         // No identifiers; many `own: true` lines would say the host's abort is not arriving.

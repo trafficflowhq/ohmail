@@ -342,3 +342,15 @@ it("only advertises optional reports on a server that accepts them", async () =>
     expect((await result.json()).features.clientReports).toBe(enabled || undefined);
   }
 });
+
+it("advertises only effective browser waits and explicit sharing", async () => {
+  const { deps } = await makeDeps();
+  const answer = async (lifetimeMs: number, waitShared = false) => (await (await H(req("GET", "/hello"), {
+    ...deps, hello: MANAGED, changeWake: { subscribe: () => () => {} },
+    sse: { wait: true, lifetimeMs, waitWebMaxMs: 100_000, waitShared, pollMs: 8000, heartbeatMs: 15000 },
+  })).json()).features;
+  expect(await answer(55_000, true)).toMatchObject({ syncWait: true, syncWaitMaxMs: 55_000, syncWaitShared: true });
+  expect(await answer(200_000)).toMatchObject({ syncWaitMaxMs: 100_000 });
+  expect(await answer(24_000)).not.toHaveProperty("syncWaitMaxMs");
+  expect(await answer(24_000)).not.toHaveProperty("syncWaitShared");
+});

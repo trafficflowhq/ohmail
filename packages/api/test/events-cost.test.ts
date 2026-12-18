@@ -1,4 +1,5 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { createLogger } from "@trafficflow/core/mail";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { createApp, apiRoutes, type ApiDeps, type SseConfig } from "@trafficflow/api";
 import { users } from "@trafficflow/db";
 import { resetSseCounters, sseLiveCounts } from "../src/routes/events.js";
@@ -200,4 +201,41 @@ describe("the poll is one serialized, caught loop", () => {
     expect(await drain(res)).toContain("event: sync_failed");
     expect(sseLiveCounts().total).toBe(0);
   }, 20_000);
+});
+
+it("reports aggregate wait costs once per minute without any identity", async () => {
+  const { deps, db } = await makeDeps();
+  pollOn(db, async () => [{ max: "8", live: true }]);
+  const raw: string[] = [];
+  const logger = createLogger({ service: "api", level: "info", sink: (line) => { raw.push(line); } });
+  vi.useFakeTimers();
+  try {
+    const stop = new AbortController();
+    const read = (waitMax: number, maxPerAccount: number, long = false) => {
+      const r = req("GET", "/events", { headers: { "x-ohmail-wait": "8", ...(long ? { "x-ohmail-wait-ms": "55000" } : {}) } });
+      return app.handle(new Request(r, { signal: stop.signal }), {
+        ...deps, logger, session: PRESET_SESSION, idempotency: null,
+        changeWake: { subscribe: () => () => {} },
+        sse: { wait: true, waitWebMaxMs: 55_000, lifetimeMs: 60_000, pollMs: 100, heartbeatMs: 100, waitMax, maxPerAccount },
+      });
+    };
+    const waits = [read(3, 2), read(3, 2, true)];
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await read(3, 2)).status).toBe(429);
+    const refused = read(2, 3);
+    await vi.advanceTimersByTimeAsync(1);
+    stop.abort();
+    await Promise.all(waits);
+    expect((await refused).status).toBe(503);
+    await vi.advanceTimersByTimeAsync(60_000);
+    const records = raw.map((line) => JSON.parse(line)).filter((r) => r.event.startsWith("wait_"));
+    expect(JSON.stringify(records)).not.toContain("requestId");
+    const lines = records.map(({ event, service, level, ts, ...fields }) => [event, fields]);
+    expect(lines.map(([event]) => event)).toEqual(["wait_overlap", "wait_refused", "wait_ended"]);
+    expect(lines[0]![1]).toEqual({ wait_admissions: 2, wait_overlapping: 1 });
+    expect(lines[1]![1]).toEqual({ wait_account_cap: 1, wait_process_cap: 1 });
+    const gone = { wait_changed: 0, wait_timeout: 0, wait_session_ended: 0, wait_client_gone: 1 };
+    expect(lines[2]![1]).toEqual({ wait_long: gone, wait_standard: gone });
+    expect(JSON.stringify(lines)).not.toMatch(/@|\d+\.\d+\.\d+\.\d+|[a-f0-9]{8}-|sessionId|accountId/i);
+  } finally { vi.useRealTimers(); }
 });

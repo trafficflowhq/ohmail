@@ -99,6 +99,7 @@ export const withRequestGuard: Middleware = (next) => async (req, deps, params) 
  */
 export const withRequestId: Middleware = (next) => async (req, deps, params) => {
   deps.requestId = deps.requestId || randomUUID();
+  if (req.headers.has("x-ohmail-wait")) deps.waitLogger = deps.logger;
   deps.logger = (deps.logger ?? silentLogger).child({ requestId: deps.requestId });
   return next(req, deps, params);
 };

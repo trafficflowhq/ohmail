@@ -31,6 +31,8 @@ export type LogFields = Record<string, unknown>;
  * before this gate runs.
  */
 export const ALLOWED_FIELDS: readonly string[] = [
+  // Aggregate wait counts, grouped by requested hold.
+  "wait_admissions", "wait_overlapping", "wait_account_cap", "wait_process_cap", "wait_standard", "wait_long", "wait_timeout", "wait_session_ended", "wait_client_gone", "wait_changed",
   // ── identity and correlation (what makes a line greppable at all) ──
   "accountId", "mailboxId", "requestId", "instanceId", "environment", "version",
   "shard", "shards", "route", "method", "status", "code", "host",

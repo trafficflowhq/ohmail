@@ -225,6 +225,11 @@ export function startMeter(enabled: boolean, logMs: number, log?: Logger, shard 
           log?.info("worker_cost_window", current.window());
         } catch {
           // A failed sample must never interrupt mailbox sync.
+          try {
+            log?.warn("worker_cost_sample_dropped");
+          } catch {
+            // Reporting the lost sample is best effort too.
+          }
         }
       }, logMs)
     : undefined;

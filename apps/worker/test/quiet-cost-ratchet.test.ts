@@ -2,12 +2,13 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, expect, it, vi } from "vitest";
 import { StaticKeyProvider, createLogger } from "@trafficflow/core";
 import { accounts, mailboxCredentials, mailboxes } from "@trafficflow/db";
-import { makeOwnedDb } from "@trafficflow/db/cloud";
+import { makeOwnedDb, setStatementSink } from "@trafficflow/db/cloud";
 import { FakeAdapterFleet } from "../../../packages/organizer/test/_fakeadapter.ts";
 import { quietCostPin } from "../../../scripts/perf/quiet-cost-pin.mjs";
 import { runThreadBackfill } from "../src/thread-backfill.js";
 import { startWorker } from "../src/index.js";
 import * as screener from "../src/screener-sample.js";
+import { loadConfig } from "../src/config.js";
 import { meter } from "../src/cost-meter.js";
 import { prepareIsolatedDb, truncateAll } from "./_isolateddb.js";
 
@@ -78,19 +79,40 @@ it("charges the scheduled Screener reads to their own task", async () => {
   }
 }, 30000);
 
-async function cycle(accountsCount: number, width: number) {
+// Count calls at the fake server boundary, including the lease and profile handles.
+function counted<T extends object>(target: T, record: () => void): T {
+  return new Proxy(target, {
+    get(object, name) {
+      const method = Reflect.get(object, name);
+      if (typeof method !== "function") return method;
+      return (...args: unknown[]) => {
+        if (name === "leaseIo" || name === "leasePeekIo" || name === "profileIo")
+          return counted(method.apply(object, args), record);
+        record();
+        return method.apply(object, args);
+      };
+    },
+  });
+}
+
+async function cycle(accountsCount: number, width: number, control = false) {
   const keyProvider = await seedMailboxes(accountsCount, width);
   const timers = vi.spyOn(globalThis, "setInterval");
   const pollIntervalMs = 600001;
   let walks = 0;
   let drained = 0;
+  let statements = 0;
+  let commands = 0;
+  const fleet = new FakeAdapterFleet();
   const worker = await startWorker({
     databaseUrl,
     keyProvider,
-    meter: true,
+    meter: control ? loadConfig({ DATABASE_URL_SESSION: databaseUrl }).meter : true,
     pollIntervalMs,
     sentDomain: "example.invalid",
-    adapterFactory: new FakeAdapterFleet().factory,
+    adapterFactory: control
+      ? (cfg, ctx) => counted(fleet.factory(cfg, ctx), () => commands++)
+      : fleet.factory,
     tailTurn: { minTurnMs: 1, turnBudgetMs: 600000 },
     rosterIntervalMs: 600000,
     lockHeartbeatMs: 60000,
@@ -116,13 +138,24 @@ async function cycle(accountsCount: number, width: number) {
     await vi.waitFor(() => expect(worker.stats().mailboxes).toBe(accountsCount * width), { timeout: 10000 });
     await vi.waitFor(() => expect(drained).toBeGreaterThan(0), { timeout: 10000 });
     await new Promise((resolve) => setTimeout(resolve, 1500));
+    if (control) {
+      expect(meter()).toBeUndefined();
+      expect(worker.costWindow).toBeUndefined();
+      setStatementSink(() => statements++);
+    }
     for (let i = 0; i < 5; i++) {
       const slices = drained;
       const before = walks;
-      meter()!.window();
+      if (!control) meter()!.window();
+      statements = 0;
+      commands = 0;
       poll();
       await vi.waitFor(() => expect(drained).toBeGreaterThan(slices), { timeout: 10000, interval: 10 });
       await vi.waitFor(() => expect(walks).toBeGreaterThan(before), { timeout: 10000, interval: 10 });
+    }
+    if (control) {
+      expect({ statements, commands }).toEqual({ statements: 179, commands: 14 });
+      return statements;
     }
     const counts = meter()!.window();
     expect(
@@ -131,6 +164,7 @@ async function cycle(accountsCount: number, width: number) {
     ).toBeTruthy();
     return counts.statements;
   } finally {
+    if (control) setStatementSink();
     timers.mockRestore();
     await worker.stop();
   }
@@ -149,3 +183,7 @@ it("bounds the quiet cycle's fixed, per account and per mailbox statements", asy
   expect(account).toBeLessThanOrEqual(quietCostPin.account);
   expect(mailbox).toBeLessThanOrEqual(quietCostPin.mailbox);
 }, 90000);
+
+it("keeps a settled quiet poll at its original cost with the meter unset", async () => {
+  await cycle(1, 1, true);
+}, 30000);

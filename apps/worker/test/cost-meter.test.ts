@@ -1,3 +1,4 @@
+import * as mailboxStore from "../src/mailboxes.js";
 import { ImapAdapter } from "@trafficflow/core/adapters/imap";
 import { expect, it, vi } from "vitest";
 import { createLogger } from "@trafficflow/core";
@@ -199,6 +200,7 @@ it("skips a broken capability window and logs the next interval safely", () => {
     meter()!.statement("select");
     expect(() => vi.advanceTimersByTime(60000)).not.toThrow();
     expect(caps).toHaveBeenCalledOnce();
+    expect(lines.map((line) => JSON.parse(line).event)).toEqual(["worker_cost_sample_dropped"]);
     expect(lines.join("")).not.toMatch(/private failure|worker_cost_window/);
     meter()!.observeFleet(() => []);
     meter()!.statement("update");
@@ -280,5 +282,54 @@ it("counts a fresh socket as a reconnect only while the same mailbox stays assig
     expect(m.window().reconnects).toBe(0);
   } finally {
     stop();
+  }
+});
+
+it("forgets detached mailboxes even when an auth retry expires before connecting", async () => {
+  vi.useFakeTimers();
+  const stop = startMeter(true, 0);
+  const creds = vi.spyOn(mailboxStore, "loadMailboxCreds").mockResolvedValue({
+    imap: { host: "fake.invalid", port: 993, secure: true, auth: { user: "fixture", pass: "fixture" } },
+  });
+  try {
+    const m = meter()!;
+    const close = vi.fn(async () => {});
+    const connect = vi.fn();
+    const scope = {
+      runtimes: new Map(), gapClearances: new Map(), closeGrace: new Map(),
+      awaitingCreds: new Set(), announced: { creds: new Set() }, smtpSizeAttempted: new Set(),
+      dialHostGuard: { check: async () => null }, forAccount: () => ({ repo: {} }), config: {}, attachPool: { queuedMs: () => 0 },
+      makeAdapter: () => {
+        vi.setSystemTime(Date.now() + 1);
+        return { close, connect };
+      },
+      log: { info: vi.fn() },
+    } as unknown as WorkerScope;
+    attachSection(scope);
+    const ticket = { checkpoint() {}, bind() {} } as Parameters<typeof scope.attach>[1];
+    for (let i = 0; i < 100; i++) {
+      const id = String(i);
+      const box = {
+        mailboxId: id, accountId: id, status: "error", errorCode: "auth",
+        failedAt: new Date(Date.now() - 86_400_000 + 1),
+      } as Parameters<typeof scope.attach>[0];
+      scope.dutyMailboxes = [box];
+      const rt = { ...box, adapter: { close: async () => {} }, deps: {} } as Parameters<typeof scope.detach>[0];
+      scope.runtimes.set(id, rt);
+      m.signal(id);
+      const socket = m.socket(id);
+      socket.onSocketState("open");
+      socket.onSocketState("close");
+      await scope.detach(rt, "retry");
+      if (i % 2 === 0) await scope.attach(box, ticket);
+    }
+    expect(close).toHaveBeenCalledTimes(50);
+    expect(connect).not.toHaveBeenCalled();
+    expect(m["signals"].size).toBe(0);
+    expect(m["seen"].size).toBe(0);
+  } finally {
+    creds.mockRestore();
+    stop();
+    vi.useRealTimers();
   }
 });

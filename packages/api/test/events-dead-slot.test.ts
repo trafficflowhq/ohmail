@@ -418,3 +418,23 @@ describe("GET /events on a host that bills held time (sse.holds false)", () => {
     expect(tables).toContain(changeLog);
   });
 });
+
+it("reclaims a long wait on abort before admitting another into a single wait slot", async () => {
+  const { deps, db } = await makeDeps();
+  const { token } = await seedSession(db, { now: FIXED_NOW });
+  const stop = new AbortController();
+  const read = (after: string, signal?: AbortSignal) => H(new Request(req("GET", "/events", {
+    bearer: token, headers: { "x-ohmail-wait": after, "x-ohmail-wait-ms": "100000" },
+  }), { signal }), { ...deps, changeWake: { subscribe: () => () => {} } },
+  { ...CFG, wait: true, waitWebMaxMs: 100_000, waitMax: 1 });
+  const first = read("0", stop.signal);
+  try {
+    await vi.waitFor(() => expect(sseLiveCounts().total).toBe(1));
+    expect((await read("start")).status).toBe(503);
+  } finally {
+    stop.abort();
+    await first;
+  }
+  expect((await read("start")).status).toBe(200);
+  expect(sseLiveCounts().total).toBe(0);
+});
