@@ -125,7 +125,7 @@ import {
 import { screenerAutoSuggestPass } from "@ohmail/organizer/screener-auto-suggest";
 import { refundObligationDrainPass } from "./refund-obligation-drain.js";
 import { mailboxErasurePass } from "./mailbox-erasure-pass.js";
-import { acceptPull, overduePulls, type PullState } from "./pull-receipts.js";
+import { overduePulls, type PullState } from "./pull-receipts.js";
 import { SYNC_KICK_SIGNAL_GAP_MS, startSyncKickBell, syncKickPass, type SyncKickBell } from "./sync-kick.js";
 import { calendarSection, type CalendarRunner } from "./start/calendar.js";
 import { sensitiveBackfillPass } from "./sensitive-backfill.js";
@@ -177,7 +177,7 @@ import { queueSection } from "./start/queue.js";
 import { leaseGateSection } from "./start/lease-gate.js";
 import { quarantineSection } from "./start/quarantine.js";
 import { attachSection } from "./start/attach.js";
-import { rosterSection } from "./start/roster.js";
+import { rosterSection, wakeForRequest } from "./start/roster.js";
 import { cycleSection } from "./start/cycle.js";
 import { cycleTailSection } from "./start/cycle-tail.js";
 import { heartbeatSection } from "./start/heartbeat.js";
@@ -583,7 +583,7 @@ export interface MailboxRuntime extends PullState {
    * `changesSince`, and clearing on completion would swallow it.
    */
   wokenAt: number | null;
-  /** The first visit already serves the request read before connecting. */
+  /** The exact request already scheduled by attach, the roster or the request scan. */
   attachedRequest?: string | null;
   /**
    * `Date.now()` when this mailbox's last visit ENDED, or `null` before its first. A mailbox
@@ -1680,12 +1680,7 @@ export async function startWorkerWithLock(
           // hastening — before this the kick discarded that and asked for an undifferentiated
           // rotation, so the mailbox whose Sent copy the user is watching for waited behind every
           // other mailbox on the shard exactly as an IDLE-woken one did.
-          kick: (mailboxId, stamp) => acceptPull(
-            runtimes.get(mailboxId), stamp, scope.closedOwed.has(mailboxId), () => {
-              scope.noteWake(mailboxId);
-              kickCycle();
-            },
-          ),
+          kick: (mailboxId, stamp) => wakeForRequest(scope, mailboxId, stamp),
           // A stamped mailbox nobody here serves yet — a new one — asks for its roster pass now.
           requestRoster: scope.requestRoster, askedFor: syncKickAskedFor,
           selection: scope.selection, unservedCursor, freshSignal: by === "signal",

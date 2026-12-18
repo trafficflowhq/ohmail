@@ -342,6 +342,22 @@ describe("the press, end to end", () => {
     await act(async () => heldRing?.());
   });
 
+  it("keeps one outstanding request when another press follows the visible deadline", async () => {
+    holdRing = true;
+    const { container, engine } = await mount();
+    const request = vi.spyOn(engine, "requestPull");
+    await press(container);
+    await advance(5_000);
+    expect(busy(railButton(container))).toBe("false");
+    await press(container);
+    expect(request).toHaveBeenCalledTimes(1);
+    expectInline(container, frameEn.sync.pullPending);
+    await act(async () => heldRing?.());
+    await press(container);
+    expect(request).toHaveBeenCalledTimes(2);
+    await act(async () => heldRing?.());
+  });
+
   it("does not report a failed check when the request itself is slow", async () => {
     holdRing = true;
     const { container } = await mount();
@@ -367,6 +383,17 @@ describe("the press, end to end", () => {
     await advance(2_000);
     expect(probeAsks).toBe(2);
     expect(busy(btn)).toBe("false");
+    expectInline(container, "Up to date");
+  });
+
+  it("keeps progress when a later probe only lists the remaining mailbox", async () => {
+    requestedMailboxes.push({ id: "second", requestedAt: BASELINE });
+    probeAnswers = [facts(STAMP_AFTER), [{ ...facts(STAMP_AFTER)[0]!, id: "second" }]];
+    const { container } = await mount();
+    await press(container);
+    await advance(2_000);
+    expect(busy(railButton(container))).toBe("true");
+    await advance(2_000);
     expectInline(container, "Up to date");
   });
 

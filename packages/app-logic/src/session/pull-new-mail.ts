@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { mailboxCheckedAt } from "@ohmail/client-engine";
+import { useBrowserOnline } from "./browser-online.js";
 import { useDemoMode, useEngine } from "../engine/context.js";
 import { mailboxErrorNeedsAction, serverUnreachable, type MailboxFacts } from "../mail-state/mail-state.js";
 import type { MailboxProbe } from "../mail-state/mail-state-binding.js";
@@ -25,6 +26,7 @@ export interface PullBinding {
   available: boolean;
   pulling: boolean;
   pull: () => void;
+  retry?: () => void;
   checking?: number;
   checks?: ReadonlyMap<string, PullCheck>;
   result?: { key: string; mailboxId?: string; waitingFor?: string };
@@ -88,10 +90,18 @@ type Engine = ReturnType<typeof useEngine>;
 
 type Result = PullBinding["result"] | { arrived: number };
 
+interface PullGate {
+  running: boolean;
+  requesting: boolean;
+  limitedUntil: number;
+  retryAt: number;
+}
+
 async function pullOnce(
   engine: Engine,
   probe: MailboxProbe | undefined,
   alive: { readonly current: boolean },
+  gate: PullGate,
   checking: (count: number, checks: ReadonlyMap<string, PullCheck>) => void,
 ): Promise<Result> {
   let expired = false;
@@ -113,9 +123,17 @@ async function pullOnce(
     );
     // Show already stored mail even while the pull request is still in flight.
     void engine.syncOnce().catch(() => undefined);
-    const rang = await engine.requestPull();
+    // The transport deadline can outlast the visible check.
+    gate.requesting = true;
+    const rang = await engine
+      .requestPull(undefined, (wait) => {
+        gate.limitedUntil = Date.now() + Math.max(SETTLE_CAP_MS, wait ?? 0);
+      })
+      .finally(() => {
+        gate.requesting = false;
+      });
     if (!active()) return;
-    if (!rang) return { key: "pullFailed" };
+    if (!rang) return gate.limitedUntil > Date.now() ? undefined : { key: "pullFailed" };
     if (rang.fetching?.behind === true) return { key: "pullPaused" };
     const requested = new Map<string, PullCheck>();
     for (const { id, requestedAt, retryCount } of rang.mailboxes) {
@@ -126,6 +144,7 @@ async function pullOnce(
     const incomplete = requested.size < rang.requested;
     checking(incomplete ? rang.requested : requested.size, new Map(requested));
     if (!probe) return;
+    const remaining = new Set(requested.keys());
     let failure: PullBinding["result"];
     while (active()) {
       await new Promise<void>((resolve) => setTimeout(resolve, SETTLE_POLL_MS));
@@ -133,7 +152,6 @@ async function pullOnce(
       const facts = await probe({ pull: true }).catch(() => null);
       if (!facts) continue;
       if (!active()) return;
-      const remaining = new Set(requested.keys());
       for (const row of facts) {
         const check = requested.get(row.id);
         if (row.status === "disabled") continue;
@@ -198,6 +216,7 @@ async function pullOnce(
 export function usePullNewMail(probe: MailboxProbe | undefined): PullBinding {
   const engine = useEngine();
   const demo = useDemoMode();
+  const online = useBrowserOnline();
   const [checks, setChecks] = useState<PullBinding["checks"]>();
   const [checking, setChecking] = useState<number>();
   const [pulling, setPulling] = useState(false);
@@ -213,46 +232,58 @@ export function usePullNewMail(probe: MailboxProbe | undefined): PullBinding {
       clearTimeout(forget.current);
     };
   }, []);
-  const inFlight = useRef(false);
+  const gate = useRef<PullGate>({ running: false, requesting: false, limitedUntil: 0, retryAt: 0 });
 
-  const pull = useCallback(() => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    clearTimeout(dismiss.current);
-    clearTimeout(forget.current);
-    setResult(undefined);
-    setChecking(undefined);
-    setChecks(undefined);
-    setPulling(true);
-    void (async () => {
-      try {
-        const next = await pullOnce(engine, probe, alive, (count, progress) => {
-          setChecking(count);
-          setChecks(progress);
-        });
-        if (!alive.current) return;
-        setResult(next);
-        // The open card can see later checks on its own refresh without keeping
-        // the button busy or starting another polling loop.
-        forget.current = setTimeout(() => setChecks(undefined), 60_000);
-        if (next) {
-          // Expire from the answer, even if a busy tab delays the next render.
-          dismiss.current = setTimeout(
-            () => setResult(undefined),
-            "mailboxId" in next && next.mailboxId ? 15_000 : 5_000,
-          );
+  const start = useCallback(
+    (retry: boolean) => {
+      const current = gate.current;
+      const now = Date.now();
+      if (!online || current.running || current.requesting || now < current.limitedUntil) return;
+      if (!retry && now < current.retryAt) return;
+      current.running = true;
+      clearTimeout(dismiss.current);
+      clearTimeout(forget.current);
+      setResult(undefined);
+      setChecking(undefined);
+      setChecks(undefined);
+      setPulling(true);
+      void (async () => {
+        try {
+          const next = await pullOnce(engine, probe, alive, current, (count, progress) => {
+            setChecking(count);
+            setChecks(progress);
+          });
+          if (!alive.current) return;
+          // Keep an early failure in place through the manual retry gap. A
+          // deliberate row retry still goes through the server's own gap.
+          current.retryAt = next && "mailboxId" in next ? now + SETTLE_CAP_MS : 0;
+          setResult(next);
+          // The open card can see later checks on its own refresh without keeping
+          // the button busy or starting another polling loop.
+          forget.current = setTimeout(() => setChecks(undefined), 60_000);
+          if (next) {
+            // Expire from the answer, even if a busy tab delays the next render.
+            dismiss.current = setTimeout(
+              () => setResult(undefined),
+              "mailboxId" in next && next.mailboxId ? 15_000 : 5_000,
+            );
+          }
+        } finally {
+          current.running = false;
+          if (alive.current) setPulling(false);
         }
-      } finally {
-        inFlight.current = false;
-        if (alive.current) setPulling(false);
-      }
-    })();
-  }, [engine, probe]);
+      })();
+    },
+    [engine, probe, online],
+  );
+  const pull = useCallback(() => start(false), [start]);
+  const retry = useCallback(() => start(true), [start]);
 
   return {
     available: !demo && engine.pullAvailable(),
     pulling,
     pull,
+    retry,
     checking,
     checks,
     ...(result && "arrived" in result ? result : { result }),

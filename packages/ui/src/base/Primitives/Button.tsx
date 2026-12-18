@@ -4,8 +4,8 @@ import "./button.css";
 import { KeyHint } from "./KeyHint.js";
 
 interface ButtonLook {
-  /** `ink`: the one capsule of a view. `two`: a second button. `quiet`: a word that acts. */
-  kind?: "ink" | "two" | "quiet";
+  /** `ink`: the one capsule of a view. `two`: a second button. `quiet`: a word that acts. `inline`: an action in a status line. */
+  kind?: "ink" | "two" | "quiet" | "inline";
   /** `s` small, `l` a decision. Left out: the button's own height. */
   size?: "s" | "l";
   /** The paper-colored secondary action for a page on the stage. */

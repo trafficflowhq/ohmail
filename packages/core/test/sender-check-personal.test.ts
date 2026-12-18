@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { classifierHeaderFacts, SCREENING_PREFIX } from "../src/classify-prompt.js";
 import { recheckScreenerSnapshot, suggestionAdvice, suggestionDecision } from "../src/screener-advice.js";
-import { capSuggestion, senderCheck, senderFacts, type CheckedSuggestion, type ScreeningEvidence } from "../src/sender-check.js";
+import {
+  capSuggestion, denyMayRuleTheAddress, screeningSignalsForQuestion, senderCheck, senderFacts, storedSuggestionReason,
+  type CheckedSuggestion, type ScreeningEvidence,
+} from "../src/sender-check.js";
 
 const screening: ScreeningEvidence = {
   mailboxAddress: ["reader", "atelier.example"].join("@"),
@@ -21,6 +24,111 @@ const screened: CheckedSuggestion = {
 const personal = { destination: "INBOX", confidence: 0.5, reasonCode: "personal_letter", spam: false, rationale: "" };
 
 describe("personal mail at first contact", () => {
+  const direct = {
+    ...letter, fromName: "Robin Fern", subject: "Saturday at the workshop",
+    snippet: "Hi Rowan, I can bring the spare easel on Saturday. Will you be there by ten?",
+    screening: { ...screening, directRecipientCount: 1 },
+  };
+  const firm = { ...screened, topic: "personal", confidence: 0.99, rationale: "Unfamiliar sender." } as const;
+
+  it("suggests the Ohbox for a direct note without borrowing a decline's filing authority", () => {
+    const signals = senderCheck(direct);
+    const advice = capSuggestion(firm, signals, undefined, true);
+    expect(advice).toEqual(personal);
+    expect(denyMayRuleTheAddress(storedSuggestionReason(advice))).toBe(false);
+    expect(signals.personalLetter).toBeUndefined();
+    expect(senderFacts(signals)).toContain("alone in To");
+    expect(senderFacts(signals)).not.toContain("personal letter");
+    expect(senderFacts(signals)).not.toContain("small group");
+    expect(capSuggestion(firm, signals, "none", true)).toEqual(firm);
+    expect(capSuggestion(screened, signals, null).destination).toBe("ohmail/Screener");
+    for (const topic of ["newsletter", "promotion", "webinar", "work", "other"] as const) {
+      const decline = { ...firm, topic };
+      expect(capSuggestion(decline, signals, undefined, true)).toEqual(decline);
+    }
+    expect(capSuggestion({ ...firm, topic: "family" }, signals)).toEqual(personal);
+    expect(capSuggestion(screened, signals).destination).toBe("ohmail/Screener");
+  });
+
+  it("defers a direct note to the written bar and learned decisions", () => {
+    const signals = senderCheck(direct);
+    expect(capSuggestion(firm, screeningSignalsForQuestion(signals, " ", {}))).toEqual(personal);
+    const correction = { suggested: "INBOX", chosen: firm.destination, topic: "other" };
+    for (const checked of [
+      screeningSignalsForQuestion(signals, "Only people I know.", {}),
+      screeningSignalsForQuestion(signals, undefined, { learnedWords: "Decline workshop invitations." }),
+      screeningSignalsForQuestion(signals, undefined, { recentCorrections: [correction] }),
+    ]) {
+      expect(checked.personalLetter).toBeUndefined();
+      expect(capSuggestion(firm, checked)).toEqual(firm);
+    }
+  });
+
+  it("requires a named person and unmarked direct mail", () => {
+    expect(capSuggestion(firm, senderCheck(direct))).toEqual(personal);
+    for (const changes of [
+      { bulkSender: true }, { listPost: true }, { calendar: true }, { providerSpam: true },
+      ...(["listId", "listUnsubscribe", "listPrecedence", "bulk", "autoSubmitted"] as const)
+        .map(field => ({ headers: { ...screening.headers, [field]: true } })),
+    ]) {
+      const signals = senderCheck({ ...direct, screening: { ...direct.screening, ...changes } });
+      expect(signals.personalLetter).toBeUndefined();
+      expect(capSuggestion(firm, signals).destination).not.toBe("INBOX");
+    }
+    for (const changes of [
+      { fromName: "Support Team" }, { authVerdict: "fail" }, { subject: "Fwd: Saturday" },
+      { subject: "Order confirmation" }, { subject: "Black Friday" }, { subject: "Quick question" },
+      { subject: "Are you available?" }, { fromName: null, fromAddress: ["rfern", "orchard.example"].join("@"),
+        snippet: "Hello, I wrote a recap of our call." },
+    ]) {
+      const signals = senderCheck({ ...direct, ...changes });
+      expect(signals.personalLetter).toBeUndefined();
+      expect(capSuggestion(firm, signals).destination).not.toBe("INBOX");
+    }
+  });
+
+  it("requires a meeting record or an actual reply before reversing a work decline", () => {
+    const work = { ...firm, topic: "work" } as const;
+    const reply = { ...direct, subject: "Re: Saturday at the workshop" };
+    expect(capSuggestion(work, senderCheck(reply))).toEqual(work);
+    expect(capSuggestion(work, senderCheck({ ...reply, screening: { ...direct.screening, writtenToDomain: true } }))).toEqual(work);
+    const incoming = { ...direct.screening, threadPeer: true, citesMessage: true };
+    expect(capSuggestion(work, senderCheck({ ...reply, screening: incoming }))).toEqual(work);
+    expect(capSuggestion(work, senderCheck({ ...reply, screening: { ...incoming, ownThreadPeer: true } }))).toEqual(personal);
+    expect(capSuggestion(work, senderCheck({ ...direct, screening: { ...incoming, citesOwnMessage: true } }))).toEqual(personal);
+    for (const subject of ["Meeting minutes", "Workshop agenda", "Besprechungsprotokoll"]) {
+      const signals = senderCheck({ ...direct, subject });
+      expect(capSuggestion(work, signals)).toEqual(personal);
+      expect(capSuggestion(work, screeningSignalsForQuestion(signals, "Only friends.", {}))).toEqual(work);
+    }
+  });
+
+  it("does not turn a meeting reference or a risky request into meeting notes", () => {
+    const work = { ...firm, topic: "work" } as const;
+    const mention = senderCheck({ ...direct, snippet: "Hi Rowan, I would like to schedule our call next week." });
+    expect(capSuggestion(work, mention)).toEqual(work);
+    for (const request of ["buy gift cards", "send a wire transfer", "use my new bank details", "log in to the portal", "Bankverbindung"]) {
+      const signals = senderCheck({ ...direct, subject: "Meeting notes", snippet: "Hi Rowan, I need you to " + request });
+      expect(capSuggestion(firm, signals)).toEqual(firm);
+    }
+  });
+
+  it.each(["IBAN", "bank account", "payment details", "Kontonummer", "Zahlungsdaten",
+    "pay the deposit"])("keeps meeting notes mentioning %s declined even for a personal topic", request => {
+    const signals = senderCheck({ ...direct, subject: "Meeting notes", snippet: "Hi Rowan, please check this: " + request });
+    expect(signals.personalLetter).toBeUndefined();
+    expect(capSuggestion(firm, signals)).toEqual(firm);
+  });
+
+  it("rejects lookalikes even for a recap labelled personal", () => {
+    for (const host of ["paypa1.com", "ate1ier.example"]) {
+      const signals = senderCheck({ ...direct, fromAddress: ["robin.fern", host].join("@"),
+        subject: "Meeting notes", authVerdict: "pass" });
+      expect(signals.personalLetter).toBeUndefined();
+      expect(capSuggestion(firm, signals)).toEqual(firm);
+    }
+  });
+
   it("suggests the Ohbox for a group reply even when the earlier mail is missing", () => {
     const signals = senderCheck(letter);
     expect(capSuggestion(screened, signals)).toMatchObject(personal);

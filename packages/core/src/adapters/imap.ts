@@ -8097,7 +8097,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       let interval = 30_000;
       let interrupted = false;
       try {
-        const recent = active && await active();
+        // Activity speeds up checks. Losing that hint must not silence the only arrival watch.
+        const recent = active && await active().catch(() => false);
         if (!live()) return;
         if (recent) interval = steady;
         else {
