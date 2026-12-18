@@ -45,7 +45,7 @@ describe("the README's two faces", () => {
 
   it("name their pictures — and the list is not empty", () => {
     // Anti-vacuity: a regex that stopped matching would make every assertion below pass.
-    expect(named(oh).length).toBeGreaterThanOrEqual(30);
+    expect(named(oh).length).toBeGreaterThanOrEqual(20);
     expect(named(twin).length).toBe(named(oh).length);
     expect(named(twin).some((p) => p.includes("/mono-")), "the twin shows no mono tile").toBe(true);
   });

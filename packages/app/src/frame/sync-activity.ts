@@ -94,7 +94,7 @@ export function progress(count: number | undefined, total: number | null | undef
     count >= total
   )
     return null;
-  return Math.floor((count * 100) / total);
+  return (count * 100) / total;
 }
 
 const whole = (n: number | undefined): n is number => n !== undefined && Number.isSafeInteger(n) && n >= 0;

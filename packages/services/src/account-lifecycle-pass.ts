@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ThrottleKeys } from "./auth/throttle-keys.js";
 import { and, asc, eq, exists, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
-import { accounts, users, accountSettings, mailboxes } from "@trafficflow/db";
+import { checkBackgroundWrite, accounts, users, accountSettings, mailboxes } from "@trafficflow/db";
 import { accountLifecycleNotices } from "@trafficflow/db/cloud";
 import type { AccessLifecycle, AccessTrial, AccessVerdict, ReleaseOutcome } from "@trafficflow/db";
 import { bridgeDb, bridgeTx, assertPassWalk, passContext, type Db, type PassContext, type PassRoster, type UnboundDb } from "./context.js";
@@ -624,7 +624,7 @@ async function sendClaimed(
   if (anyFailed) {
     // The claim is handed back so the next nightly run retries; the mailer's own idempotency
     // key (recipient, kind, anchor) keeps a half-delivered account from double-mailing.
-    await bridgeTx(db).delete(accountLifecycleNotices).where(undelivered);
+    checkBackgroundWrite("lifecycle_notice", await bridgeTx(db).delete(accountLifecycleNotices).where(undelivered).returning({ one: sql`1` }), 1, log);
     result.faults += 1;
     log.error("account_lifecycle_notice_send_failed", {
       accountId, kind,
@@ -641,7 +641,10 @@ async function sendClaimed(
     });
     return;
   }
-  await bridgeTx(db).update(accountLifecycleNotices).set({ deliveredAt: deps.now() }).where(undelivered);
+  if (!checkBackgroundWrite("lifecycle_notice", await bridgeTx(db).update(accountLifecycleNotices).set({ deliveredAt: deps.now() }).where(undelivered).returning({ one: sql`1` }), 1, log)) {
+    result.faults += 1;
+    return;
+  }
   result.sent[kind] += 1;
 }
 

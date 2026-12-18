@@ -90,8 +90,9 @@ describe("the pile is News in every user-facing catalogue", () => {
         .filter(([, line]) => WORD.test(line));
       expect(strays.map(([n, l]) => `${n}: ${l.trim()}`), `"Reads" in ${rel}`).toEqual([]);
     }
-    // Anti-vacuity: the tree line is there under the new name, and the README's row says News.
+    // Anti-vacuity: the tree line is there under the new name, and the README names News.
     expect(read("docs/how-it-works.md")).toContain("├── News");
-    expect(read("README.md")).toContain("### News and Receipts");
+    expect(read("README.md")).toContain("├── News");
+    expect(read("README.md")).toContain("News and Receipts");
   });
 });

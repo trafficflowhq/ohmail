@@ -1,5 +1,5 @@
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
-import type { dialect } from "@trafficflow/db/dialect";
+import { pgOnly, type dialect } from "@trafficflow/db/dialect";
 import { messageBodies, messages, mailboxes, notGoneSql, hasCapability, type AppliedScreenerRow } from "@trafficflow/db";
 import {
   SHARE_PHRASES,
@@ -29,11 +29,19 @@ const OWN_COLUMNS = (): RelayColumns => ({
  * domain), so a letter that fails it is no relay share, and the costly word tests on its name,
  * subject and snippet never run for it.
  */
-function relayDomainSql(fromAddress: SQL): SQL {
+function relayDomainSql(fromAddress: SQL, d?: ReturnType<typeof dialect>): SQL {
   const address = sql`rtrim(lower(trim(${fromAddress})), '.')`;
-  return sql`(${sql.join(SHARE_RELAYS.map(
-    (domain) => sql`${address} like ${"%@" + domain} or ${address} like ${"%." + domain}`,
-  ), sql` or `)})`;
+  const patterns = SHARE_RELAYS.flatMap((domain) => ["%@" + domain, "%." + domain]);
+  // Reject unrelated senders with one fixed-width suffix lookup. A suffix
+  // alone never admits a relay: the full domain and boundary must match.
+  if (d?.name === "pg") {
+    const width = Math.min(...SHARE_RELAYS.map((domain) => domain.length));
+    const suffixes = [...new Set(SHARE_RELAYS.map((domain) => domain.slice(-width)))];
+    return pgOnly(sql`(case when right(${address}, ${width}) in (${sql.join(suffixes.map((s) => sql`${s}`), sql`, `)})
+      then ${address} like any(array[${sql.join(patterns.map((pattern) => sql`${pattern}`), sql`, `)}])
+      else false end)`);
+  }
+  return sql`(${sql.join(patterns.map((pattern) => sql`${address} like ${pattern}`), sql` or `)})`;
 }
 
 /**
@@ -68,12 +76,18 @@ export function relaySenderSql(d: ReturnType<typeof dialect>, accountId: string,
   const words = relayShareWordsSql({
     fromAddress: sql`rs.from_address`, fromName: sql`rs.from_name`, subject: sql`rs.subject`, snippet: sql`rs.snippet`,
   });
-  return sql`(case when ${relayDomainSql(fromAddress)} then exists (
-    select 1 from messages rs join folder_state rf on rf.message_id = rs.id
-    where rs.account_id = ${d.castUuid(accountId)} and lower(rs.from_address) = lower(${fromAddress})
+  const source = sql`from messages rs join folder_state rf on rf.message_id = rs.id
+    where rs.account_id = ${d.castUuid(accountId)}
       and rs.deleted_at is null ${live ? sql`and ${live}` : sql``}
-      and rf.desired_folder in ('INBOX', 'ohmail/Screener') and ${words}
-  ) else false end)`;
+      and rf.desired_folder in ('INBOX', 'ohmail/Screener')`;
+  // Under row security Postgres cannot seek by lower(from_address). Build the
+  // set once, only if a held letter needs it. The device can seek directly.
+  const sender = sql`lower(${fromAddress})`;
+  const relayed = d.name === "pg"
+    ? sql`(${sender} in (select lower(rs.from_address) ${source}
+        and case when ${relayDomainSql(sql`rs.from_address`, d)} then ${words} else false end)) is true`
+    : sql`exists (select 1 ${source} and lower(rs.from_address) = ${sender} and ${words})`;
+  return sql`(case when ${relayDomainSql(fromAddress, d)} then ${relayed} else false end)`;
 }
 
 function relayShareWordsSql(cols: RelayColumns): SQL {

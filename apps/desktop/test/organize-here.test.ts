@@ -756,6 +756,12 @@ describe("the mailbox wire is mapped with the safe default for an engine that pr
     };
   const base = { id: "m1", address: "a@example.test", status: "connected", lastSyncAt: null };
 
+  it("carries the retry count to the manual check", async () => {
+    const { readMailboxFactsVia } = await import("../src/mailbox-facts-wire.js");
+    const [row] = await readMailboxFactsVia(answer({ ...base, status: "error", retryCount: 3 }) as never);
+    expect(row).toMatchObject({ retryCount: 3 });
+  });
+
   it("an absent role is an ORGANIZER, and an absent HOLDER stays absent", async () => {
     const { readMailboxFactsVia } = await import("../src/mailbox-facts-wire.js");
     const [row] = await readMailboxFactsVia(answer(base) as never);

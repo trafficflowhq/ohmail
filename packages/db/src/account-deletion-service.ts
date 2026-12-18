@@ -485,16 +485,16 @@ async function canExpireSignup(tx: LedgerTx, accountId: string, now: Date, write
     ).length
   )
     return false;
-  if (
-    (
-      await tx
-        .select({ id: invites.id })
-        .from(invites)
-        .where(or(eq(invites.consumedByUserId, member.id), eq(invites.email, member.email)))
-        .limit(1)
-    ).length
-  )
-    return false;
+  // The invitation policy exposes one lookup at a time. A recipient can change
+  // their address after accepting, and a pending invite has no consumer yet.
+  await setAccountLookupKey(tx, accountId, member.id);
+  const [consumed] = await tx.select({ id: invites.id }).from(invites)
+    .where(eq(invites.consumedByUserId, member.id)).limit(1);
+  await setAccountLookupKey(tx, accountId, member.email);
+  const [addressed] = await tx.select({ id: invites.id }).from(invites)
+    .where(eq(invites.email, member.email)).limit(1);
+  await setAccountLookupKey(tx, accountId, null);
+  if (consumed || addressed) return false;
   // Bootstrap invites have no invite row. They start enrollment during registration.
   if (
     (

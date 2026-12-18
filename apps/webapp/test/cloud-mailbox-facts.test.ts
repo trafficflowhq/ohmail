@@ -181,3 +181,7 @@ describe("the hosted mapper carries the wall's pause untouched", () => {
     expect(toMailboxFacts(BARE).organizerParkedAt).toBeUndefined();
   });
 });
+
+it("carries the retry count to the manual check", () => {
+  expect(toMailboxFacts({ ...BARE, status: "error", retryCount: 3 })).toMatchObject({ retryCount: 3 });
+});

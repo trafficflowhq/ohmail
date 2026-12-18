@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import {
+  checkBackgroundWrite,
   awayReplies, awayResponders, awaySenderState, folderState, mailboxes, messageBodies, messages,
   AccountErasedError, MailboxErasedError, fenceErased,
   type Tx,
@@ -403,9 +404,18 @@ async function healMissingEnabledAt(db: Db, at: Date, id?: string): Promise<void
  */
 async function markConsidered(db: Db, accountIds: readonly string[], at: Date): Promise<void> {
   if (accountIds.length === 0) return;
-  await bridgeTx(db).update(awayResponders)
+  const tx = bridgeTx(db);
+  const pending = new Set(accountIds);
+  const changed = await tx.update(awayResponders)
     .set({ lastConsideredAt: at })
-    .where(inArray(awayResponders.accountId, [...accountIds]));
+    .where(inArray(awayResponders.accountId, [...pending])).returning({ id: awayResponders.accountId });
+  for (const row of changed) pending.delete(row.id);
+  if (pending.size) {
+    // An erasure during the walk legitimately removes the responder.
+    const remaining = await tx.select({ id: awayResponders.accountId }).from(awayResponders)
+      .where(inArray(awayResponders.accountId, [...pending]));
+    checkBackgroundWrite("away_rotation", changed, changed.length + remaining.length);
+  }
 }
 
 async function liveResponders(
@@ -1188,9 +1198,9 @@ async function reserve(
       // ledger row with a delivered copy, and a value that correlates with nothing is worse than
       // NULL — it is a thread an operator can pull for as long as they like.
       // scoped-by: claim[0].id is the ledger row this pass claimed above for its own mailbox
-      await tx.update(awayReplies)
+      checkBackgroundWrite("away_reply", await tx.update(awayReplies)
         .set({ outcome: "throttled", reason: responder.throttle, sentAt: null, mintedMessageId: null })
-        .where(and(eq(awayReplies.id, claim[0]!.id), eq(awayReplies.outcome, "pending")));
+        .where(and(eq(awayReplies.id, claim[0]!.id), eq(awayReplies.outcome, "pending"))).returning({ one: sql`1` }));
       return "throttled";
     }
     return { id: claim[0]!.id, accountId: responder.accountId, sender };
@@ -1209,7 +1219,7 @@ async function finalize(
   db: Db, claim: AwayClaim,
   outcome: "sent" | "unverified", reason: string | null, minted: string | null, at: Date,
 ): Promise<void> {
-  await bridgeTx(db).update(awayReplies)
+  checkBackgroundWrite("away_reply", await bridgeTx(db).update(awayReplies)
     .set({
       outcome, reason,
       ...(minted ? { mintedMessageId: minted } : {}),
@@ -1219,7 +1229,7 @@ async function finalize(
       eq(awayReplies.id, claim.id),
       eq(awayReplies.accountId, claim.accountId),
       eq(awayReplies.outcome, "pending"),
-    ));
+    )).returning({ one: sql`1` }));
 }
 
 /**
@@ -1254,11 +1264,11 @@ async function release(db: Db, claim: AwayClaim): Promise<void> {
       .orderBy(desc(awayReplies.decidedAt))
       .limit(1);
     if (standing) {
-      await tx.update(awaySenderState)
+      checkBackgroundWrite("away_sender", await tx.update(awaySenderState)
         .set({ lastRepliedAt: standing.at, lastTextHash: standing.textHash! })
         .where(and(
           eq(awaySenderState.accountId, claim.accountId), eq(awaySenderState.sender, claim.sender),
-        ));
+        )).returning({ one: sql`1` }));
     } else {
       await tx.delete(awaySenderState).where(and(
         eq(awaySenderState.accountId, claim.accountId), eq(awaySenderState.sender, claim.sender),

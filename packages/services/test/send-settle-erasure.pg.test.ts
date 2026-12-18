@@ -4,7 +4,7 @@ import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { brandDialect } from "@trafficflow/db/dialect";
 import { eq, sql } from "drizzle-orm";
-import { bindDb, accounts, drafts, mailboxes, outboundSends, outboundSentCopies, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS } from "@trafficflow/db";
+import { backgroundWriteStats, bindDb, accounts, drafts, mailboxes, outboundSends, outboundSentCopies, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS } from "@trafficflow/db";
 import { makeOwnedDb, schema } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
@@ -397,6 +397,7 @@ describe.skipIf(!PG_UP)("a late delivery's settle against the account's erasure"
       const w = await world();
       const { press, accept } = await pressed(w, sender, true);
 
+      const faults = backgroundWriteStats().shortWrites;
       const erased = await settled(deleteAccount(w.ctx(eraser)));
       accept();
       const out = await press;
@@ -406,6 +407,7 @@ describe.skipIf(!PG_UP)("a late delivery's settle against the account's erasure"
       expect(await ending(w, [sender, eraser], out, erased)).toEqual({
         endedOn: [], press: "sent", swept: { sends: 1, drafts: 1, contacts: 0 }, standing: [], stamped: true,
       });
+      expect(backgroundWriteStats().shortWrites).toBe(faults);
     } finally {
       await sender.owned.close();
       await eraser.owned.close();

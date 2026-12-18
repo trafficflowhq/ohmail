@@ -168,8 +168,9 @@ for (const engine of [chromium, webkit]) {
         await expect.poll(() => requests).toBe(1);
         expect(await pull.getAttribute("aria-busy")).toBe("true");
         expect(await pull.getAttribute("aria-keyshortcuts")).toBe("p");
-        expect(await pull.innerText()).toBe(de ? "Wird geprüft…" : "Checking…");
-        expect(await status.textContent()).toBe(await pull.innerText());
+        expect(await pull.innerText()).toBe(de ? "Prüfe Mails" : "Checking");
+        expect(await status.textContent()).toBe(de ? "Wird geprüft…" : "Checking…");
+        expect(await pull.getAttribute("title")).toBe(await status.textContent());
         expect(
           await pull
             .locator(".oh-railentry-sign")
@@ -194,7 +195,8 @@ for (const engine of [chromium, webkit]) {
         expect(requests).toBe(2);
         expect(await status.textContent()).toBe(await pull.innerText());
         await open("loading");
-        await expect.poll(() => pull.innerText()).toContain("40%");
+        await expect.poll(() => pull.getAttribute("title")).toContain("40%");
+        expect(await pull.innerText()).toBe(de ? "12.400 von 31.000" : "12,400 of 31,000");
         expect(await status.textContent()).toBe("");
         await details.focus();
         await page.keyboard.press("Enter");
@@ -333,8 +335,9 @@ for (const engine of [chromium, webkit]) {
         expect(await card.textContent()).toContain(de ? "12.400 von 31.000" : "12,400 of 31,000");
         expect(await card.textContent()).toContain("40%");
         if (!phone) {
-          expect(await trigger.textContent()).toContain("40%");
-          expect(await trigger.locator(".oh-sync-fill").evaluate((el) => el.style.width)).toBe("40%");
+          expect(await trigger.getAttribute("title")).toContain("40%");
+          expect(await trigger.innerText()).toBe(de ? "12.400 von 31.000" : "12,400 of 31,000");
+          expect(await trigger.locator(".oh-sync-fill").evaluate((el) => el.style.transform)).toBe("scaleX(0.4)");
         }
       } else if (mode === "disconnected" || mode === "behind") {
         const offline = mode === "disconnected";
@@ -345,7 +348,22 @@ for (const engine of [chromium, webkit]) {
         expect(await entries.getByText("Live").count()).toBe(0);
       } else if (mode === "server") {
         expect(await trigger.innerText()).toBe("1 von 8 unerreichbar");
-        expect(await trigger.locator(".oh-railentry-name").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        const measure = () => trigger.evaluate(el => {
+          const style = getComputedStyle(el);
+          return [style.fontSize, style.paddingInline, style.columnGap];
+        });
+        const approved = await measure();
+        const description = await trigger.getAttribute("aria-describedby");
+        expect(description).toBeTruthy();
+        await trigger.evaluate(el => el.removeAttribute("aria-describedby"));
+        expect(await measure()).toEqual(approved);
+        await trigger.evaluate((el, id) => el.setAttribute("aria-describedby", id!), description);
+        expect(await trigger.locator(".oh-sync-problem").evaluate(el => getComputedStyle(el).position)).toBe("static");
+        const label = trigger.locator(".oh-railentry-name");
+        expect(await label.evaluate(el => [getComputedStyle(el).whiteSpace, getComputedStyle(el).textOverflow])).toEqual(["nowrap", "ellipsis"]);
+        await page.locator("#app").evaluate(el => el.style.width = "320px");
+        expect(await label.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await page.locator("#app").evaluate(el => el.style.width = "200px");
       } else if (mode === "auth") {
         if (!phone) expect(await trigger.innerText()).toBe("1 needs sign-in");
         expect(await entries.first().textContent()).toContain(
@@ -384,3 +402,308 @@ for (const engine of [chromium, webkit]) {
     }
   });
 }
+
+it.each(["en", "de"])("shows each manual check as it finishes in %s", async (lang) => {
+  const page = await browser.newPage();
+  const de = lang === "de";
+  try {
+    await page.route(origin + "/?manual", (route) => route.fulfill({
+      contentType: "text/html",
+      body: `<html lang="${lang}"><body class="oh-root"><div id="app" style="width:200px"></div></body></html>`,
+    }));
+    await page.route(origin + "/api/sync/pull", (route) => route.fulfill({
+      json: { mailboxes: ["work", "home", "away", "retry"].map(id => ({id, requestedAt: new Date().toISOString()})) },
+    }));
+    await page.route((url) => url.pathname === "/api/sync", (route) => route.fulfill({
+      json: { changes: { creates: [], updates: [], moves: [], deletes: [] }, cursor: "7", hasMore: false, serverTime: new Date().toISOString() },
+    }));
+    await page.goto(origin + "/?manual");
+    await page.addStyleTag({content:css});
+    await page.addScriptTag({content:script});
+    await page.locator(".oh-sync-rail .oh-railentry").click();
+    await page.locator(".oh-sync-rail > .oh-button").click();
+    const rows = page.locator(".sync-entry");
+    const checking = rows.getByText(de ? "Wird geprüft…" : "Checking…", {exact:true});
+    const checked = rows.getByText(de ? "Gerade geprüft" : "Checked just now", {exact:true});
+    await expect.poll(() => checking.count(), {timeout:1500}).toBe(4);
+    await expect.poll(() => checked.count(), {timeout:3500}).toBe(1);
+    expect(await checking.count()).toBe(1);
+    const rail = page.locator(".oh-sync-rail");
+    const label = rail.locator(".oh-railentry-name");
+    expect(await label.innerText()).toBe(de ? "Prüfe Mails" : "Checking");
+    expect(await label.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const progress = de ? "Prüfe ein Postfach…" : "Checking one mailbox…";
+    expect(await rail.locator(".oh-railentry").getAttribute("title")).toContain(progress);
+    expect(await page.locator(".sync-feedback").innerText()).toBe(progress);
+    expect(await rail.locator(".oh-railentry[data-pull-active]").count()).toBe(1);
+    expect.soft(await rail.locator(".oh-activity-line").count()).toBe(1);
+    expect.soft(await rail.locator(".oh-sync-problem").count()).toBe(1);
+    expect(await rows.getByRole("button", {name:de ? "Anmelden" : "Sign in"}).isVisible()).toBe(true);
+    expect(await rows.getByRole("button", {name:de ? "Erneut versuchen" : "Try again"}).isEnabled()).toBe(true);
+    await expect.poll(() => checked.count(), {timeout:3500}).toBe(2);
+    expect(await checking.count()).toBe(0);
+    const feedback = page.locator(".sync-feedback");
+    expect(await feedback.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await feedback.getAttribute("title")).toBe(await feedback.textContent());
+    const warning = rows.locator(".sync-warning").first();
+    await warning.focus();
+    expect(await warning.locator(".sync-reason").evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return document.elementFromPoint(box.right - 20, box.y + box.height / 2) === el;
+    })).toBe(true);
+    await warning.blur();
+    const retry = page.waitForRequest(origin + "/api/sync/pull", {timeout:2500});
+    await rows.getByRole("button", {name:de ? "Erneut versuchen" : "Try again"}).click();
+    expect((await retry).method()).toBe("POST");
+  } finally {
+    await page.close();
+  }
+}, 15000);
+
+it.each(["en", "de"])("keeps the rail and card pull on one line across widths in %s", async (lang) => {
+  const page = await browser.newPage();
+  try {
+    await page.route(origin + "/?ready", (route) => route.fulfill({
+      contentType: "text/html",
+      body: `<html lang="${lang}"><body class="oh-root"><div id="app" style="width:200px"></div></body></html>`,
+    }));
+    for (const width of [1024,1280,1440,900,390]) {
+      await page.setViewportSize({width,height:800});
+      await page.goto(origin + "/?ready");
+      await page.addStyleTag({content:css});
+      await page.addScriptTag({content:script});
+      await page.getByRole("button", {name: lang === "de" ? "Synchronisierung" : "Sync activity"}).click();
+      await page.locator(".sync-footer").waitFor();
+      const styles = await page.locator(".oh-sync-rail .oh-railentry-name, .sync-pull .oh-menu-word, .sync-kind").evaluateAll(nodes => nodes.map(node => {
+        const style = getComputedStyle(node);
+        return style.whiteSpace === "nowrap" && (node.scrollWidth <= node.clientWidth || style.textOverflow === "ellipsis");
+      }));
+      expect(styles).toEqual(Array(width < 600 ? 2 : 3).fill(true));
+      expect(await page.locator(".sync-footer").evaluate(el => getComputedStyle(el).flexWrap)).toBe("nowrap");
+    }
+  } finally {
+    await page.close();
+  }
+}, 20000);
+
+it("offers retry at the pull deadline and replaces it with late results", async () => {
+  const page = await browser.newPage({ viewport: { width: 900, height: 800 } });
+  try {
+    await page.route(origin + "/?late", (route) => route.fulfill({
+      contentType: "text/html",
+      body: '<html lang="en"><body class="oh-root"><div id="app" style="width:200px"></div></body></html>',
+    }));
+    await page.route(origin + "/api/sync/pull", (route) => route.fulfill({
+      json: { mailboxes: ["work", "home"].map(id => ({id, requestedAt: new Date().toISOString()})) },
+    }));
+    await page.route((url) => url.pathname === "/api/sync", (route) => route.fulfill({
+      json: { changes: { creates: [], updates: [], moves: [], deletes: [] }, cursor: "7", hasMore: false, serverTime: new Date().toISOString() },
+    }));
+    await page.goto(origin + "/?late");
+    await page.addStyleTag({content:css});
+    await page.addScriptTag({content:script});
+    const rail = page.locator(".oh-sync-rail .oh-railentry-name");
+    await rail.click();
+    await page.locator(".oh-sync-rail > .oh-button").click();
+    await expect.poll(() => rail.innerText(), {timeout:7000}).toBe("Checking continues");
+    expect(await rail.evaluate(el => getComputedStyle(el).whiteSpace)).toBe("nowrap");
+    const rows = page.locator(".sync-entry");
+    expect(await rows.getByText("Checking…", {exact:true}).count()).toBe(0);
+    expect(await rows.getByText("Not checked yet", {exact:true}).count()).toBe(2);
+    expect(await rows.getByRole("button", {name:"Try again"}).count()).toBe(2);
+    await page.evaluate(() => window.dispatchEvent(new Event("finish-checks")));
+    await expect.poll(() => rows.getByText("Checked just now", {exact:true}).count(), {timeout:7000}).toBe(2);
+    expect(await rows.getByRole("button", {name:"Try again"}).count()).toBe(0);
+  } finally {
+    await page.close();
+  }
+}, 18000);
+
+it.each([390, 1024])("keeps checks visible when pulling from the card at %i", async (width) => {
+  const page = await browser.newPage({ viewport: { width, height: 800 } });
+  try {
+    await page.route(origin + "/?ready", (route) => route.fulfill({
+      contentType: "text/html",
+      body: '<html lang="en"><body class="oh-root"><div id="app" style="width:200px"></div></body></html>',
+    }));
+    await page.route(origin + "/api/sync/pull", (route) => route.fulfill({
+      json: { mailboxes: [{ id: "work", requestedAt: new Date().toISOString() }] },
+    }));
+    await page.route((url) => url.pathname === "/api/sync", (route) => route.fulfill({ status: 503 }));
+    await page.goto(origin + "/?ready");
+    await page.addStyleTag({content:css});
+    await page.addScriptTag({content:script});
+    await page.getByRole("button", { name: "Sync activity" }).click();
+    await page.locator(".sync-footer .sync-pull").click();
+    await expect.poll(() => page.locator(".sync-entry").getByText("Checking…").count()).toBe(1);
+    expect(await page.locator(".sync-footer .sync-pull").isDisabled()).toBe(true);
+  } finally {
+    await page.close();
+  }
+});
+
+async function expectDashedTrack(area: import("@playwright/test").Locator) {
+  const track = area.locator(".oh-sync-track .oh-activity-line");
+  expect(await track.count()).toBe(1);
+  const style = await track.evaluate(el => {
+    const segment = getComputedStyle(el, "::before");
+    return {
+      width: parseFloat(segment.width),
+      track: el.getBoundingClientRect().width,
+      transform: segment.transform,
+      background: segment.backgroundImage,
+      animation: segment.animationName,
+    };
+  });
+  expect.soft(style.width).toBeCloseTo(style.track, 2);
+  expect.soft(style.transform).toBe("none");
+  expect.soft(style.background).toContain("repeating-linear-gradient");
+  expect.soft(style.animation).toBe("none");
+}
+
+it.each(["en", "de"])("keeps sync indicators inline and uses only measured counts in %s", async lang => {
+  const page = await browser.newPage();
+  const de = lang === "de";
+  page.setDefaultTimeout(3000);
+  try {
+    await page.route(origin + "/?*", route => route.fulfill({
+      contentType:"text/html",
+      body: `<html lang="${lang}"><body class="oh-root"><div id="app" style="width:200px"></div></body></html>`,
+    }));
+    for (const width of [1024,1280,1440,900,390]) {
+      await page.setViewportSize({width,height:840});
+      for(const mode of ["download","unknown","ready","auth","checking","done"]) {
+        await page.goto(origin + "/?" + mode);
+        await page.evaluate(phone => {
+          document.documentElement.dataset.device = phone ? "phone" : "desktop";
+          document.documentElement.dataset.touch = phone ? "1" : "0";
+        },width===390);
+        await page.addStyleTag({content:css});
+        await page.addScriptTag({content:script});
+        const pull = page.locator(".oh-railentry");
+        await page.getByRole("button",{name:de?"Synchronisierung":"Sync activity"}).click();
+        await page.locator(".sync-entry").first().waitFor();
+        const line = page.locator(".sync-entry").first();
+        const rail = pull.locator(".oh-railentry-name");
+        if(mode==="download" || mode==="unknown") {
+          const measured = mode==="download";
+          const pair = de?"138 von 326":"138 of 326";
+          for(const container of [pull,line]) {
+            const track = container.locator(".oh-sync-meter, .oh-activity-line");
+            expect(await track.count()).toBe(1);
+            expect(await track.isVisible()).toBe(true);
+            expect((await container.innerText()).includes(pair)).toBe(measured);
+            const fill = track.locator(".oh-sync-fill");
+            expect(await fill.count()).toBe(measured?1:0);
+            if(measured) expect.soft(await fill.evaluate(el => new DOMMatrix(el.style.transform).a)).toBeCloseTo(138 / 326, 6);
+            else expect(await track.evaluate(el=>getComputedStyle(el,"::before").animationName)).not.toBe("none");
+          }
+          const hint = de ? "Mails werden geladen" : "Loading mail";
+          expect.soft(await pull.evaluate(el => {
+            const id = el.getAttribute("aria-describedby");
+            return id && document.getElementById(id)?.textContent;
+          })).toBe(measured ? hint + " · " + pair + " · 42%" : hint);
+          expect(await page.getByRole("status").textContent()).toBe("");
+          expect(await page.locator(".sync-live").count()).toBe(1);
+          expect(await page.locator(".sync-elapsed").innerText()).toBe(de?"2 Min.":"2 min");
+          await page.emulateMedia({reducedMotion:"reduce"});
+          await page.waitForTimeout(100);
+          for(const area of [pull,page.locator(".sync-details")]) {
+            expect(await area.evaluate(el=>el.getAnimations({subtree:true}).filter(a=>a.playState==="running").length)).toBe(0);
+          }
+          if (!measured) {
+            for (const area of [pull, line]) await expectDashedTrack(area);
+          }
+          await page.emulateMedia({reducedMotion:"no-preference"});
+          await page.evaluate(() => document.documentElement.dataset.rm = "1");
+          for (const area of [pull, line]) {
+            if (!measured) await expectDashedTrack(area);
+            else expect(await area.locator(".oh-sync-fill").evaluate(el => getComputedStyle(el).transitionDuration)).toBe("0s");
+          }
+        }
+        if(mode==="checking") {
+          expect(await pull.locator(".oh-activity-line").count()).toBe(1);
+          expect(await line.locator(".sync-checking").count()).toBe(1);
+          await page.emulateMedia({reducedMotion:"reduce"});
+          await page.waitForTimeout(100);
+          for (const area of [pull,line]) expect(await area.evaluate(el=>el.getAnimations({subtree:true}).length)).toBe(0);
+          await expectDashedTrack(pull);
+          await page.emulateMedia({reducedMotion:"no-preference"});
+          await page.evaluate(() => document.documentElement.dataset.rm = "1");
+          await expectDashedTrack(pull);
+          expect.soft(await rail.innerText()).toBe(de ? "Prüfe Mails" : "Checking");
+          expect.soft(await rail.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        }
+        if(mode==="done") {
+          expect(await pull.locator(".oh-sync-tick").count()).toBe(1);
+          expect(await pull.innerText()).toBe(de?"Auf dem neuesten Stand":"Up to date");
+        }
+        if(mode==="auth") {
+          expect(await line.locator(".sync-issue .oh-icon").count()).toBe(1);
+          expect(await line.getByRole("button").count()).toBe(1);
+        }
+        expect(await rail.evaluate(el=>getComputedStyle(el).whiteSpace)).toBe("nowrap");
+        expect(await page.locator(".sync-entry, .oh-railentry").evaluateAll(items=>items.every(el=>{
+          const box = el.getBoundingClientRect();
+          return el.scrollWidth<=el.clientWidth && [...el.querySelectorAll(".sync-name, .oh-railentry-name, .oh-sync-meter, .oh-activity-line, .oh-icon, .sync-elapsed")].every(part=>{
+            const rect = part.getBoundingClientRect();
+            return Math.abs(rect.y+rect.height/2-box.y-box.height/2)<2;
+          });
+        }))).toBe(true);
+      }
+    }
+  } finally { await page.close(); }
+},45000);
+
+it.each(["confirmed", "download", "server"])("keeps phone sync details available during %s", async mode => {
+  const page = await browser.newPage({viewport:{width:390,height:844}});
+  page.setDefaultTimeout(2500);
+  try {
+    await page.route(origin + "/?*", route => route.fulfill({
+      contentType:"text/html",
+      body:'<html lang="en" data-device="phone" data-touch="1"><body class="oh-root"><div id="app"></div></body></html>',
+    }));
+    await page.goto(origin + "/?" + mode);
+    await page.addStyleTag({content:css});
+    await page.addScriptTag({content:script});
+    const trigger = page.getByRole("button",{name:"Sync activity"});
+    await trigger.waitFor();
+    if (mode==="download") {
+      const rail = await page.locator(".oh-sync-phone").boundingBox();
+      const field = await page.getByRole("searchbox").boundingBox();
+      expect(field!.y).toBeGreaterThanOrEqual(rail!.y+rail!.height);
+      expect(field!.width).toBeGreaterThan(300);
+      expect(rail!.width).toBeGreaterThan(300);
+    }
+    await trigger.click();
+    const entry=page.locator(".sync-entry").first();
+    await entry.waitFor();
+    if(mode==="server"){
+      await entry.locator(".sync-issue .oh-icon").click();
+      const reason=entry.getByText("Can’t reach the server: timed out",{exact:true});
+      expect(await reason.evaluate(el=>el.getBoundingClientRect().width)).toBeGreaterThan(100);
+      expect(await entry.getByRole("button",{name:"Try again"}).isVisible()).toBe(true);
+    } else {
+      expect(await entry.locator(".oh-sync-fill").count()).toBe(1);
+      expect(await entry.innerText()).toContain("138 of 326");
+    }
+  } finally {await page.close();}
+});
+
+it("fits grouped German counts in the narrow sidebar", async () => {
+  const page = await browser.newPage({viewport:{width:1024,height:800}});
+  try {
+    await page.route(origin+"/?loading",route=>route.fulfill({
+      contentType:"text/html",
+      body:'<html lang="de" data-device="desktop"><body class="oh-root"><div style="width:200px" id="app"></div></body></html>',
+    }));
+    await page.goto(origin+"/?loading");
+    await page.addStyleTag({content:css});
+    await page.addScriptTag({content:script});
+    const label = page.locator(".oh-railentry-name");
+    await expect.poll(()=>label.innerText()).toBe("12.400 von 31.000");
+    await page.evaluate(()=>document.fonts.ready);
+    expect(await label.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+    expect((await page.locator(".oh-sync-meter").boundingBox())!.width).toBeGreaterThanOrEqual(12);
+  } finally {await page.close();}
+});

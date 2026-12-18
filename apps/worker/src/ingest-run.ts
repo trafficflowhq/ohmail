@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq, inArray, sql } from "drizzle-orm";
 import {
+  checkBackgroundWrite,
   assertThreadStructure, accountStorage, attachments, bodyBytesOf, EVICT_INLINE_MAX_BODIES, folderState, lockStorageCounter, messageBodies,
   oldestStoredBodies, replayReserveEvicting, type Tx,
 } from "@trafficflow/db";
@@ -113,9 +114,9 @@ export async function persistNewRun(
     if (capBytes === null || (ctx.preserveStoredBodies
       ? held.bytes + total <= capBytes
       : fittingUnderCap(held.bytes, bytes, capBytes) === bytes.length)) {
-      await db.update(accountStorage)
+      checkBackgroundWrite("storage_counter", await db.update(accountStorage)
         .set({ bytes: sql`${accountStorage.bytes} + ${total}`, updatedAt: d.now() })
-        .where(eq(accountStorage.accountId, accountId));
+        .where(eq(accountStorage.accountId, accountId)));
     } else {
       const page = ctx.preserveStoredBodies ? [] : await oldestStoredBodies(db, d, accountId, EVICT_INLINE_MAX_BODIES * members.length);
       const replay = replayReserveEvicting(held, capBytes, members.map((m, i) => ({
@@ -124,16 +125,16 @@ export async function persistNewRun(
       })), page, ctx.preserveStoredBodies);
       holds = replay.holds;
       if (replay.emptied.length > 0) {
-        await db.update(messageBodies).set({ text: "", html: null, withheldReason: "storage_cap" })
-          .where(inArray(messageBodies.messageId, replay.emptied));
+        checkBackgroundWrite("storage_evict", await db.update(messageBodies).set({ text: "", html: null, withheldReason: "storage_cap" })
+          .where(inArray(messageBodies.messageId, replay.emptied)), replay.emptied.length);
       }
-      await db.update(accountStorage).set({
+      checkBackgroundWrite("storage_counter", await db.update(accountStorage).set({
         bytes: replay.counter.bytes, huskedForSpace: replay.counter.huskedForSpace,
         withheldOnArrival: replay.counter.withheldOnArrival, keptFrom: replay.counter.keptFrom,
         ...(ctx.preserveStoredBodies && replay.counter.huskedForSpace > held.huskedForSpace ? { blockedAtCap: capBytes } : {}),
         ...(replay.trimmed ? { firstHuskedAt: sql`coalesce(${accountStorage.firstHuskedAt}, ${d.now()})`, lastHuskedAt: d.now() } : {}),
         updatedAt: d.now(),
-      }).where(eq(accountStorage.accountId, accountId));
+      }).where(eq(accountStorage.accountId, accountId)));
     }
   }
 
@@ -230,9 +231,9 @@ export async function persistNewRun(
   if (fold.updated.length > 0) {
     const values = sql.join(fold.updated.map((t) =>
       sql`(${t.id}::uuid, ${JSON.stringify(t.participants)}::jsonb, ${t.lastMessageAt?.toISOString() ?? null}::timestamptz)`), sql`, `);
-    await d.exec(db, sql`update threads set participants = v.participants, last_message_at = v.last_message_at, updated_at = now()
+    checkBackgroundWrite("thread_fold", await d.exec(db, sql`update threads set participants = v.participants, last_message_at = v.last_message_at, updated_at = now()
       from (values ${values}) as v(id, participants, last_message_at)
-      where threads.id = v.id and threads.account_id = ${accountId}::uuid`);
+      where threads.id = v.id and threads.account_id = ${accountId}::uuid returning threads.id`), fold.updated.length);
   }
   const attach = sql.join(messageIds.map((id, i) => sql`(${id}::uuid, ${fold.threadOf[i]!}::uuid)`), sql`, `);
   const attached = await d.exec(db, sql`update messages set thread_id = v.thread_id, updated_at = now()

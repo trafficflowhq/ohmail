@@ -1,12 +1,12 @@
-import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, afterEach } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { mailboxes, mailboxCredentials, messages } from "@trafficflow/db";
-import { makeDb } from "@trafficflow/db/cloud";
+import { accounts, mailboxes, mailboxCredentials, messages } from "@trafficflow/db";
+import { runtimePg } from "../../../test/support/runtime-pg.js";
 import { StaticKeyProvider } from "@trafficflow/core";
 import { startWorker, type RunningWorker } from "../src/index.js";
 import type { WorkerConfig } from "../src/config.js";
-import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
+import { ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
 import { FakeAdapterFleet } from "../../../packages/organizer/test/_fakeadapter.js";
 
 /**
@@ -54,10 +54,11 @@ import { FakeAdapterFleet } from "../../../packages/organizer/test/_fakeadapter.
  */
 
 const KP = StaticKeyProvider.fromSecret(Buffer.alloc(32, 43));
-let DB = "";
-type Db = ReturnType<typeof makeDb>;
+const workerPg = runtimePg();
+type Db = typeof workerPg.db;
 
 async function seedMailbox(db: Db, accountId = randomUUID()): Promise<{ accountId: string; mailboxId: string }> {
+  await db.insert(accounts).values({ id: accountId, name: "Sync" });
   const [row] = await db.insert(mailboxes)
     .values({ accountId, provider: "imap", address: `${randomUUID()}@trafficflow.test` }).returning();
   const enc = await KP.encrypt("pw");
@@ -82,7 +83,7 @@ function mail(n: number, tag: string): Array<{ from: string; subject: string; me
  */
 function cfgFor(fleet: FakeAdapterFleet, over: Partial<WorkerConfig> = {}): WorkerConfig {
   return {
-    databaseUrl: DB, keyProvider: KP, sentDomain: "trafficflow.test",
+    databaseUrl: workerPg.databaseUrl, keyProvider: KP, sentDomain: "trafficflow.test",
     adapterFactory: fleet.factory,
     pollIntervalMs: 60_000, rosterIntervalMs: 60_000, lockHeartbeatMs: 60_000,
     alertIntervalMs: 600_000, maxSyncFailures: 3, mailboxRetryMs: 1_000,
@@ -100,9 +101,6 @@ async function waitFor(cond: () => boolean | Promise<boolean>, ms: number, label
 }
 
 describe("the first stamp is this mailbox's own business", () => {
-  beforeAll(async () => { DB = await prepareIsolatedDb("trafficflow_worker_ic3stamp"); }, 120_000);
-  beforeEach(async () => { await truncateAll(DB); }, ISOLATED_DB_RESET_BUDGET_MS);
-
   const closers: Array<() => Promise<void>> = [];
   const releases: Array<() => void> = [];
   afterEach(async () => {
@@ -113,7 +111,7 @@ describe("the first stamp is this mailbox's own business", () => {
   }, ISOLATED_DB_RESET_BUDGET_MS);
 
   it("a mailbox is stamped on its own first batch, while a later mailbox is still mid-sync", async () => {
-    const db = makeDb(DB);
+    const db = workerPg.fixtures;
     const fleet = new FakeAdapterFleet();
 
     // A completes its first batch while B holds one of two lanes. C then takes the freed

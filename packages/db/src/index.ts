@@ -346,7 +346,7 @@ export {
   type MailboxErasureStamp, type MailboxSweepStep, type MailboxSweepResult, type OwedErasureRun,
 } from "./mailbox-erasure.js";
 export { unavailableDraftQuoteSources, withoutErasedDraftHistory } from "./erased-draft-history.js";
-export { rowsAffected } from "./rows-affected.js";
+export { rowsAffected, checkBackgroundWrite, backgroundWriteStats } from "./rows-affected.js";
 // Observability and the hosted adapters USED to be re-exported here. They are runtime surface
 // — no `node:fs`, no migrator — so `/admin` was never the right home for them, and the worker
 // (which may import core + db only) still reaches them without `@trafficflow/services`. They

@@ -18,6 +18,82 @@ const app = createApp(apiRoutes);
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 describe("new mail during slower folder work", () => {
+  it("checks a non-IDLE mailbox in backoff alongside live mailboxes on one manual pull", async () => {
+    const fixture = throwawayDb("manual_pull");
+    await fixture.createFromTemplate();
+    const owned = makeOwnedDb(fixture.url);
+    const { db } = owned;
+    const now = new Date();
+    const { deps } = await makeDeps(now, {}, { db });
+    const session = await seedSession(db, { now });
+    const { accountId } = session;
+    const boxes = Array.from({ length: 8 }, () => imapCfg());
+    let worker: Awaited<ReturnType<typeof startWorker>> | undefined;
+    try {
+      vi.mocked(ImapAdapter.prototype.connect).mockRestore();
+      vi.mocked(ImapAdapter.prototype.close).mockRestore();
+      for (const [index, cfg] of boxes.entries()) {
+        const [row] = await db.insert(mailboxes).values({
+          accountId, provider: "imap", address: cfg.auth.user, organizerRole: "reader",
+          ...(index < 5 ? {} : {
+            status: "error", errorCode: "connect", retryCount: 2, failedAt: now,
+            retryAfter: new Date(now.getTime() + 600_000),
+          }),
+        }).returning({ id: mailboxes.id });
+        const enc = await deps.keyProvider.encrypt(cfg.auth.pass);
+        await db.insert(mailboxCredentials).values({
+          accountId, mailboxId: row!.id, transport: "imap", secretEnc: enc.ciphertext, keyVersion: enc.keyVersion,
+          meta: { host: cfg.host, port: cfg.port, secure: false, user: cfg.auth.user },
+        });
+      }
+      const connected = new Set<string>();
+      let repeatedChecks = 0;
+      worker = await startWorker({
+        databaseUrl: fixture.url, keyProvider: deps.keyProvider, sentDomain: boxes[0]!.sentDomain,
+        pollIntervalMs: 60_000, rosterIntervalMs: 60_000, imapIdle: false,
+        adapterFactory: (config, ctx) => {
+          const cfg = boxes.find((b) => b.auth.user === config.auth.user)!;
+          connected.add(cfg.auth.user);
+          const adapter = new ImapAdapter(cfg, { onConnectionError: ctx.onConnectionError });
+          const changes = adapter.changesSince.bind(adapter);
+          adapter.changesSince = async (...args) => {
+            if (args[1]?.inboxOnly && boxes.indexOf(cfg) >= 5) repeatedChecks++;
+            return changes(...args);
+          };
+          return adapter;
+        },
+      });
+      const checks = async () => {
+        const result = await app.handle(req("GET", "/mailboxes", { bearer: session.token }), perRequest({ ...deps, db }));
+        expect(result.status).toBe(200);
+        return (await result.json()).items as Array<{
+          id: string; status: string; lastSyncAt: string | null; inboxCheckedAt?: string;
+        }>;
+      };
+      await expect.poll(async () => (await checks()).filter((m) => m.lastSyncAt).length, { timeout: 30_000 }).toBe(5);
+      expect(connected.size).toBe(5);
+      const start = performance.now();
+      const response = await app.handle(req("POST", "/sync/pull", { bearer: session.token }), perRequest({ ...deps, db }));
+      expect(response.status).toBe(202);
+      const requested = new Map<string, number>();
+      for (const row of (await response.json()).mailboxes) requested.set(row.id, Date.parse(row.requestedAt));
+      await expect.poll(async () => (await checks()).filter((m) => m.status === "connected" &&
+        [m.lastSyncAt, m.inboxCheckedAt].some((stamp) => stamp && Date.parse(stamp) >= requested.get(m.id)!)).length,
+      { timeout: 15_000, interval: 100 }).toBe(boxes.length);
+      console.info("pull ms", Math.round(performance.now() - start), "checked", requested.size);
+      expect(connected.size).toBe(boxes.length);
+      // A new connection already checks the inbox on its first visit.
+      await expect.poll(async () => (await db.select({ at: mailboxes.syncRequestedAt }).from(mailboxes))
+        .every((row) => row.at === null), { timeout: 6000 }).toBe(true);
+      await wait(500);
+      expect(repeatedChecks).toBe(0);
+    } finally {
+      await worker?.stop();
+      await owned.close();
+      await fixture.drop();
+    }
+  }, 60_000);
+
   it.each(["idle", "provider", "press", "move", "other folder", "open client"] as const)("serves %s within five seconds", async (mode) => {
     const besideLongTurn = mode === "move" || mode === "other folder";
     const fixture = throwawayDb("inbox_arrivals");

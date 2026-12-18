@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, gt, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
-import { mailboxes, outboundSentCopies } from "@trafficflow/db";
+import { checkBackgroundWrite, mailboxes, outboundSentCopies } from "@trafficflow/db";
 import { createLogger, type Logger, type SendAdapter } from "@trafficflow/core/mail";
 import { bridgeDb, bridgeTx, assertPassWalk, rosterAccountDb, passContext, type BoundDb, type Db, type PassRoster, type PassRosterRow, type OpenPassSendAdapter, type PassContext, type UnboundDb } from "./context.js";
 import { ServiceError, TransientDialRefusal } from "./errors.js";
@@ -567,45 +567,50 @@ const onItsMailbox = and(eq(mailboxes.id, outboundSentCopies.mailboxId), eq(mail
 async function waitOnLadder(
   db: Db, row: DueRow, at: Date, mine: readonly string[], full: boolean,
 ): Promise<{ run: number; until: Date } | null> {
-  // Piece 0 of every owed copy of the mailbox carries `attempts` and `next_attempt_at`; one kept
-  // without its files keeps its own clock, never this ladder's.
-  const owed = await db.select({ attempts: outboundSentCopies.attempts, createdAt: outboundSentCopies.createdAt })
-    .from(outboundSentCopies)
-    .where(and(
-      eq(outboundSentCopies.accountId, row.accountId), eq(outboundSentCopies.mailboxId, row.mailboxId), eq(outboundSentCopies.seq, 0),
-      isNull(outboundSentCopies.filesUntil),
-    ))
-    .orderBy(asc(outboundSentCopies.createdAt));
-  if (owed.length === 0) return null;
-  const run = Math.min(runOf(owed[0]!.attempts) + 1, full ? FULL_RUN : RUNS - 1);
-  const t = at.getTime();
-  const climbed = SENT_COPY_MAILBOX_WAITS_MS[Math.min(run, SENT_COPY_MAILBOX_WAITS_MS.length) - 1]!;
-  const step = full ? Math.min(climbed, SEND_COPY_OWED_FULL_WAIT_MS) : climbed;
-  const lastTry = owed.map((r) => r.createdAt.getTime() + SEND_COPY_OWED_HOLD_MS - SEND_COPY_OWED_LAST_TRY_MS)
-    .find((x) => x > t);
-  const until = new Date(Math.max(t + SENT_COPY_MAILBOX_WAITS_MS[0]!, Math.min(t + step, lastTry ?? Infinity)));
-  await bridgeTx(db).transaction(async (tx) => {
-    await tx.update(outboundSentCopies)
+  const d = dialect(db);
+  return bridgeTx(db).transaction(async (tx) => {
+    // Another session can finish a copy during the provider call. Lock the remaining
+    // rows in a stable order before calculating the wait and its expected count.
+    // Piece 0 of every owed copy of the mailbox carries `attempts` and `next_attempt_at`; one kept
+    // without its files keeps its own clock, never this ladder's.
+    const owed = await d.forUpdate(tx.select({ id: outboundSentCopies.sendId, attempts: outboundSentCopies.attempts, createdAt: outboundSentCopies.createdAt })
+      .from(outboundSentCopies)
+      .where(and(
+        eq(outboundSentCopies.accountId, row.accountId), eq(outboundSentCopies.mailboxId, row.mailboxId), eq(outboundSentCopies.seq, 0),
+        isNull(outboundSentCopies.filesUntil),
+      ))
+      .orderBy(asc(outboundSentCopies.createdAt), asc(outboundSentCopies.sendId)));
+    if (owed.length === 0) return null;
+    const run = Math.min(runOf(owed[0]!.attempts) + 1, full ? FULL_RUN : RUNS - 1);
+    const t = at.getTime();
+    const climbed = SENT_COPY_MAILBOX_WAITS_MS[Math.min(run, SENT_COPY_MAILBOX_WAITS_MS.length) - 1]!;
+    const step = full ? Math.min(climbed, SEND_COPY_OWED_FULL_WAIT_MS) : climbed;
+    const lastTry = owed.map((r) => r.createdAt.getTime() + SEND_COPY_OWED_HOLD_MS - SEND_COPY_OWED_LAST_TRY_MS)
+      .find((x) => x > t);
+    const until = new Date(Math.max(t + SENT_COPY_MAILBOX_WAITS_MS[0]!, Math.min(t + step, lastTry ?? Infinity)));
+    checkBackgroundWrite("sent_copy", await tx.update(outboundSentCopies)
       .set({ attempts: sql`${OWED_ATTEMPTS_WITHOUT_RUN} + ${UNIT} * ${run}` })
       .where(and(
         eq(outboundSentCopies.accountId, row.accountId), eq(outboundSentCopies.mailboxId, row.mailboxId), eq(outboundSentCopies.seq, 0),
         isNull(outboundSentCopies.filesUntil),
-      ));
+      )).returning({ one: sql`1` }), owed.length);
     await tx.update(outboundSentCopies)
       .set({ nextAttemptAt: until })
       .where(and(
         eq(outboundSentCopies.accountId, row.accountId), eq(outboundSentCopies.mailboxId, row.mailboxId), eq(outboundSentCopies.seq, 0),
         lt(outboundSentCopies.nextAttemptAt, until),
       ));
+    const held = new Set(owed.map((copy) => copy.id));
     for (const sendId of mine) {
-      await tx.update(outboundSentCopies)
+      if (!held.has(sendId)) continue;
+      checkBackgroundWrite("sent_copy", await tx.update(outboundSentCopies)
         .set({ nextAttemptAt: until })
         .where(and(
           eq(outboundSentCopies.sendId, sendId), eq(outboundSentCopies.accountId, row.accountId), eq(outboundSentCopies.seq, 0),
-        ));
+        )).returning({ one: sql`1` }));
     }
+    return { run, until };
   });
-  return { run, until };
 }
 
 /**
@@ -618,10 +623,10 @@ async function waitOnLadder(
 async function waitFull(db: Db, row: DueRow, at: Date): Promise<void> {
   const until = sql.param(new Date(at.getTime() + SEND_COPY_OWED_FULL_WAIT_MS), outboundSentCopies.filesNextAttemptAt);
   const next = sql`case when ${outboundSentCopies.filesUntil} < ${until} then ${outboundSentCopies.filesUntil} else ${until} end`;
-  await bridgeTx(db).update(outboundSentCopies).set({ filesNextAttemptAt: next }).where(and(
+  checkBackgroundWrite("sent_copy", await bridgeTx(db).update(outboundSentCopies).set({ filesNextAttemptAt: next }).where(and(
     eq(outboundSentCopies.accountId, row.accountId), eq(outboundSentCopies.mailboxId, row.mailboxId), eq(outboundSentCopies.seq, 0),
     isNotNull(outboundSentCopies.filesUntil), or(eq(outboundSentCopies.sendId, row.sendId), lt(outboundSentCopies.filesNextAttemptAt, next)),
-  ));
+  )).returning({ one: sql`1` }));
 }
 
 /**
@@ -634,30 +639,32 @@ async function waitFull(db: Db, row: DueRow, at: Date): Promise<void> {
  */
 async function takeTurn(db: Db, row: DueRow): Promise<void> {
   await bridgeTx(db).transaction(async (tx) => {
-    const owed = await tx.select({ sendId: outboundSentCopies.sendId, attempts: outboundSentCopies.attempts })
+    const owed = await dialect(db).forUpdate(tx.select({ sendId: outboundSentCopies.sendId, attempts: outboundSentCopies.attempts })
       .from(outboundSentCopies)
       .where(and(
         eq(outboundSentCopies.accountId, row.accountId), eq(outboundSentCopies.mailboxId, row.mailboxId), eq(outboundSentCopies.seq, 0),
-      ));
+      ))
+      .orderBy(asc(outboundSentCopies.createdAt), asc(outboundSentCopies.sendId)));
+    if (!owed.some((copy) => copy.sendId === row.sendId)) return;
     let top = owed.reduce((n, r) => Math.max(n, turnOf(r.attempts)), 0);
     if (top >= SENT_COPY_TURN_MAX) {
       const turns = [...new Set(owed.map((r) => turnOf(r.attempts)).filter((n) => n > 0))].sort((a, b) => a - b);
       const renumbered = new Map(turns.map((n, i) => [n, i + 1]));
       for (const r of owed) {
         if (turnOf(r.attempts) === 0) continue;
-        await tx.update(outboundSentCopies)
+        checkBackgroundWrite("sent_copy", await tx.update(outboundSentCopies)
           .set({ attempts: sql`${outboundSentCopies.attempts} % ${TURN} + ${TURN} * ${renumbered.get(turnOf(r.attempts))!}` })
           .where(and(
             eq(outboundSentCopies.sendId, r.sendId), eq(outboundSentCopies.accountId, row.accountId), eq(outboundSentCopies.seq, 0),
-          ));
+          )).returning({ one: sql`1` }));
       }
       top = turns.length;
     }
-    await tx.update(outboundSentCopies)
+    checkBackgroundWrite("sent_copy", await tx.update(outboundSentCopies)
       .set({ attempts: sql`${outboundSentCopies.attempts} % ${TURN} + ${TURN} * ${top + 1}` })
       .where(and(
         eq(outboundSentCopies.sendId, row.sendId), eq(outboundSentCopies.accountId, row.accountId), eq(outboundSentCopies.seq, 0),
-      ));
+      )).returning({ one: sql`1` }));
   });
 }
 
@@ -687,11 +694,11 @@ async function claimToTell(
     if (r === undefined) return null;
     const candidate: DueRow = { ...r, eligible: true };
     if (here !== null && triesFirst(here, candidate) <= 0) return null;
-    await tx.update(outboundSentCopies)
+    if (!checkBackgroundWrite("sent_copy", await tx.update(outboundSentCopies)
       .set({ nextAttemptAt: new Date(at.getTime() + SEND_COPY_OWED_CLAIM_MS) })
       .where(and(
         eq(outboundSentCopies.sendId, r.sendId), eq(outboundSentCopies.accountId, r.accountId), eq(outboundSentCopies.seq, 0),
-      ));
+      )).returning({ one: sql`1` }))) return null;
     return candidate;
   });
 }
@@ -742,8 +749,8 @@ async function claimOwed(
       .orderBy(asc(outboundSentCopies.createdAt))
       .limit(SENT_COPY_PASS_WINDOW * 4), { of: outboundSentCopies });
     for (const r of doomed) {
-      await tx.delete(outboundSentCopies)
-        .where(and(eq(outboundSentCopies.sendId, r.sendId), eq(outboundSentCopies.accountId, r.accountId)));
+      checkBackgroundWrite("sent_copy", await tx.delete(outboundSentCopies)
+        .where(and(eq(outboundSentCopies.sendId, r.sendId), eq(outboundSentCopies.accountId, r.accountId))).returning({ one: sql`1` }));
       const reason = r.present === null ? "mailbox_gone" : r.status === "disabled" ? "mailbox_disabled"
         : r.createdAt.getTime() >= holdFrom.getTime() && r.filesUntil !== null && r.filesUntil.getTime() <= at.getTime() ? "files_expired"
           : "held_too_long";
@@ -783,10 +790,10 @@ async function claimOwed(
       if (candidate && r.status !== "connected") {
         const expiry = r.filesUntil?.getTime() ?? r.createdAt.getTime() + SEND_COPY_OWED_HOLD_MS;
         const retryAt = new Date(Math.min(expiry, at.getTime() + SEND_COPY_OWED_DEFER_MS));
-        await tx.update(outboundSentCopies)
+        checkBackgroundWrite("sent_copy", await tx.update(outboundSentCopies)
           .set(r.filesUntil ? { filesNextAttemptAt: retryAt } : { nextAttemptAt: retryAt })
           .where(and(eq(outboundSentCopies.sendId, r.sendId), eq(outboundSentCopies.accountId, r.accountId),
-            eq(outboundSentCopies.seq, 0)));
+            eq(outboundSentCopies.seq, 0))).returning({ one: sql`1` }));
         out.deferred += 1;
         continue;
       }
@@ -796,11 +803,11 @@ async function claimOwed(
         verdicts.set(r.accountId, eligible);
       }
       const lease = eligible ? SEND_COPY_OWED_CLAIM_MS : SEND_COPY_OWED_DEFER_MS;
-      await tx.update(outboundSentCopies)
+      if (!checkBackgroundWrite("sent_copy", await tx.update(outboundSentCopies)
         .set({ nextAttemptAt: new Date(at.getTime() + lease) })
         .where(and(
           eq(outboundSentCopies.sendId, r.sendId), eq(outboundSentCopies.accountId, r.accountId), eq(outboundSentCopies.seq, 0),
-        ));
+        )).returning({ one: sql`1` }))) continue;
       rows.push({ ...r, eligible });
     }
     return rows;
@@ -842,11 +849,11 @@ async function claimFilesCopy(
     for (const r of due) {
       if (sends.filingCopy(r.sendId)) continue;
       const eligible = accountEligible ? await accountEligible(r.accountId, bridgeDb(tx)) : true;
-      await tx.update(outboundSentCopies)
+      if (!checkBackgroundWrite("sent_copy", await tx.update(outboundSentCopies)
         .set({ filesNextAttemptAt: new Date(at.getTime() + (eligible ? SEND_COPY_OWED_CLAIM_MS : SEND_COPY_OWED_DEFER_MS)) })
         .where(and(
           eq(outboundSentCopies.sendId, r.sendId), eq(outboundSentCopies.accountId, r.accountId), eq(outboundSentCopies.seq, 0),
-        ));
+        )).returning({ one: sql`1` }))) continue;
       if (eligible) return { ...r, eligible };
       out.claimed += 1;
       out.deferred += 1;

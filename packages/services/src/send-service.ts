@@ -4,6 +4,7 @@ import { FORWARD_MAX_RAW_BYTES } from "@trafficflow/core/attachment-limits";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, notExists, or, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import {
+  checkBackgroundWrite,
   accountSettings, accountSyncState, attachments, CERT_CODES, contacts, drafts, isSafeMailboxErrorDetail, mailboxes, messageBodies, messages, outboundSends,
   outboundSendFingerprints, outboundSentCopies, readAccountErasedAt, reclaimSpace, recordChange,
   SERVER_UNAVAILABLE_RESPONSE_CODES, threads, type LedgerTx, type Tx,
@@ -3634,8 +3635,8 @@ export class SendService {
       // refusal remain.
       /** The flip every new attempt's reservation ends with: the draft to `sending`, its change recorded. */
       const flip = async (claimed: boolean): Promise<Reservation> => {
-        await tx.update(drafts).set({ status: "sending", updatedAt: ctx.now() })
-          .where(and(eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId)));
+        checkBackgroundWrite("send_draft", await tx.update(drafts).set({ status: "sending", updatedAt: ctx.now() })
+          .where(and(eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId))).returning({ one: sql`1` }));
         const seq = await recordChange(tx, {
           accountId: ctx.accountId, entityType: "draft", entityId: draftId, op: "update", meta: null,
         });
@@ -3659,8 +3660,8 @@ export class SendService {
           ))
           .limit(1));
         if (claim?.sendId !== held.id) throw sendAgainChanged();
-        await tx.update(outboundSendFingerprints).set({ sendId, createdAt: reservedAt })
-          .where(and(eq(outboundSendFingerprints.id, claim.id), eq(outboundSendFingerprints.accountId, ctx.accountId)));
+        checkBackgroundWrite("send_claim", await tx.update(outboundSendFingerprints).set({ sendId, createdAt: reservedAt })
+          .where(and(eq(outboundSendFingerprints.id, claim.id), eq(outboundSendFingerprints.accountId, ctx.accountId))).returning({ one: sql`1` }));
         const closed = await tx.update(outboundSends).set({ resolvedBy: "resent", resolvedAt: reservedAt })
           .where(and(
             eq(outboundSends.id, held.id), eq(outboundSends.accountId, ctx.accountId),
@@ -3784,9 +3785,9 @@ export class SendService {
           // forward to whichever reservation owns it now. `createdAt` is restamped because it is
           // the window's clock and not the row's birthday.
           // scoped-by: held is the fingerprint row claimed earlier in this transaction for this content
-          await tx.update(outboundSendFingerprints)
+          checkBackgroundWrite("send_claim", await tx.update(outboundSendFingerprints)
             .set({ sendId, createdAt: claimNow })
-            .where(eq(outboundSendFingerprints.id, held.id));
+            .where(eq(outboundSendFingerprints.id, held.id)).returning({ one: sql`1` }));
         }
       }
 
@@ -4091,13 +4092,19 @@ export class SendService {
 
   /** Commit SMTP's positive reply independently of the draft settlement. */
   private async recordSmtpAcceptance(ctx: ServiceContext, sendId: string, attempt: number, providerMessageId: string): Promise<void> {
-    await asTx(ctx).update(outboundSends).set({ offerState: "accepted", providerMessageId })
-      .where(and(
-        eq(outboundSends.id, sendId), eq(outboundSends.accountId, ctx.accountId), eq(outboundSends.attempts, attempt),
-        or(eq(outboundSends.status, "pending"), and(
-          eq(outboundSends.status, "unverified"), eq(outboundSends.offerState, "complete"), isNull(outboundSends.resolvedBy),
-        )),
-      ));
+    const db = asTx(ctx);
+    const awaitingReply = and(
+      eq(outboundSends.id, sendId), eq(outboundSends.accountId, ctx.accountId), eq(outboundSends.attempts, attempt),
+      or(eq(outboundSends.status, "pending"), and(
+        eq(outboundSends.status, "unverified"), eq(outboundSends.offerState, "complete"), isNull(outboundSends.resolvedBy),
+      )),
+    );
+    const changed = await db.update(outboundSends).set({ offerState: "accepted", providerMessageId })
+      .where(awaitingReply).returning({ id: outboundSends.id });
+    // An erasure or another finalizer can retire the reservation during delivery.
+    if (!changed.length && (await db.select({ id: outboundSends.id }).from(outboundSends).where(awaitingReply)).length) {
+      checkBackgroundWrite("send_acceptance", changed);
+    }
   }
 
   /**
@@ -4123,7 +4130,7 @@ export class SendService {
       return { status: "unverified", providerMessageId: null, draftId, seq, by: "earlier_unverified" };
     }
     const done = await settling(ctx, row.id, () => asTx(ctx).transaction(async (tx): Promise<"forgotten" | "lost" | "kept" | "drop"> => {
-      const { sendAt } = await settleLocks(tx, ctx, draftId);
+      const { sendAt, status: draftStatus } = await settleLocks(tx, ctx, draftId);
       const scheduled = sendAt != null;
       if (scheduled && read !== "uploading") return "kept";
       const [held] = await dialect(ctx.db).forUpdate(tx.select({ id: outboundSends.id }).from(outboundSends)
@@ -4140,15 +4147,15 @@ export class SendService {
       // A scheduled or staged upload that dropped cannot be replayed whole: it ends failed instead.
       if (scheduled || !own) return read === "uploading" ? "drop" : "kept";
       // The claim first and by name: the device store's cascade is not relied on.
-      await tx.delete(outboundSendFingerprints)
-        .where(and(eq(outboundSendFingerprints.accountId, ctx.accountId), eq(outboundSendFingerprints.sendId, row.id)));
-      await tx.delete(outboundSends)
+      checkBackgroundWrite("send_claim", await tx.delete(outboundSendFingerprints)
+        .where(and(eq(outboundSendFingerprints.accountId, ctx.accountId), eq(outboundSendFingerprints.sendId, row.id))).returning({ one: sql`1` }));
+      checkBackgroundWrite("send_claim", await tx.delete(outboundSends)
         .where(and(
           eq(outboundSends.id, row.id), eq(outboundSends.accountId, ctx.accountId),
           eq(outboundSends.status, "pending"), eq(outboundSends.offerState, read),
-        ));
-      await tx.update(drafts).set({ status: "draft", updatedAt: ctx.now() })
-        .where(and(eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId), eq(drafts.status, "sending")));
+        )).returning({ one: sql`1` }));
+      checkBackgroundWrite("send_draft", await tx.update(drafts).set({ status: "draft", updatedAt: ctx.now() })
+        .where(and(eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId), eq(drafts.status, "sending"))).returning({ one: sql`1` }), Number(draftStatus === "sending"));
       await recordChange(tx, {
         accountId: ctx.accountId, entityType: "draft", entityId: draftId, op: "update", meta: null,
       });
@@ -4362,10 +4369,10 @@ export class SendService {
       if (erasedAt == null && row.offerState === "complete") {
         await this.activatePreparedCopy(tx, ctx, row.id, mailboxId, now);
       }
-      await tx.update(drafts).set({ status: "sent", replyAlternate: null, sendAt: null, sendKey: null, updatedAt: now })
+      checkBackgroundWrite("send_draft", await tx.update(drafts).set({ status: "sent", replyAlternate: null, sendAt: null, sendKey: null, updatedAt: now })
         .where(and(
           eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId), eq(drafts.status, "unverified"),
-        ));
+        )).returning({ one: sql`1` }), Number(status === "unverified"));
       // The doorbell, as `finalizeSent` rings it: the Sent copy exists, so the mirror should show it soon.
       // scoped-by: mailboxId came off the reservation's own draft in the claim
       await tx.update(mailboxes).set({ syncRequestedAt: now }).where(sql`${mailboxes.id} in (
@@ -4512,11 +4519,11 @@ export class SendService {
       // send carries NULLs here anyway, so this is byte-identical for it.
       //
       // The draft follows while it is still waiting for the outcome of the attempt.
-      await tx.update(drafts).set({ status: "sent", replyAlternate: null, sendAt: null, sendKey: null, updatedAt: now })
+      checkBackgroundWrite("send_draft", await tx.update(drafts).set({ status: "sent", replyAlternate: null, sendAt: null, sendKey: null, updatedAt: now })
         .where(and(
           eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId),
           or(eq(drafts.status, "sending"), accepted ? eq(drafts.status, "unverified") : undefined),
-        ));
+        )).returning({ one: sql`1` }), Number(draftMatchesAttempt));
       /* SOMEBODY YOU HAVE WRITTEN TO IS NOT A STRANGER. `contacts` is what routing reads as
          "senders this account knows", and nothing kept it current. Here, not in the Sent
          projection, which is best-effort and skipped for an adapter that cannot say what it
@@ -4615,7 +4622,7 @@ export class SendService {
     // be kept". (In the body, not on the member: esbuild keeps a member's note in the phone engine.)
     const now = ctx.now();
     return settling(ctx, sendId, () => asTx(ctx).transaction(async (tx) => {
-      await settleLocks(tx, ctx, draftId);
+      const { status: draftStatus } = await settleLocks(tx, ctx, draftId);
       // Compare-and-swap, for {@link SendService.finalizeSent}'s reason: exactly one resolver
       // writes a terminal state. This one is reachable only from the pre-SMTP window, which owns
       // the reservation it is finalizing — but "the only writer today" is not a property a
@@ -4630,7 +4637,7 @@ export class SendService {
         ))
         .returning({ id: outboundSends.id });
       if (won.length === 0) return false;
-      await tx.update(drafts)
+      checkBackgroundWrite("send_draft", await tx.update(drafts)
         .set({
           status: "draft", sendAt: null, sendKey: null, updatedAt: now,
           sendError: sql`case when ${drafts.sendAt} is not null then ${sentence}
@@ -4638,7 +4645,7 @@ export class SendService {
         })
         .where(and(
           eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId), eq(drafts.status, "sending"),
-        ));
+        )).returning({ one: sql`1` }), Number(draftStatus === "sending"));
       await recordChange(tx, {
         accountId: ctx.accountId, entityType: "draft", entityId: draftId, op: "update", meta: null,
       });
@@ -4685,7 +4692,7 @@ export class SendService {
   ): Promise<number | null> {
     const now = ctx.now();
     const seq = await settling(ctx, sendId, () => asTx(ctx).transaction(async (tx) => {
-      await settleLocks(tx, ctx, draftId);
+      const { status: draftStatus } = await settleLocks(tx, ctx, draftId);
       const won = await tx.update(outboundSends).set({ status: "unverified", heldAt: now })
         .where(and(
           eq(outboundSends.id, sendId), eq(outboundSends.accountId, ctx.accountId), eq(outboundSends.status, "pending"),
@@ -4704,10 +4711,10 @@ export class SendService {
       if (won.length === 0) return null;
       await this.rekeyScheduledClaim(tx, ctx, sendId, draftId);
       // The appointment bookkeeping ends with the terminal outcome — `finalizeSent`'s rule.
-      await tx.update(drafts).set({ status: "unverified", sendAt: null, sendKey: null, updatedAt: now })
+      checkBackgroundWrite("send_draft", await tx.update(drafts).set({ status: "unverified", sendAt: null, sendKey: null, updatedAt: now })
         .where(and(
           eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId), eq(drafts.status, "sending"),
-        ));
+        )).returning({ one: sql`1` }), Number(draftStatus === "sending"));
       return recordChange(tx, {
         accountId: ctx.accountId, entityType: "draft", entityId: draftId, op: "update", meta: null,
       });

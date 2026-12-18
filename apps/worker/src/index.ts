@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import {
+  backgroundWriteStats,
   recordAiUse,
   pruneIdempotencyKeys, noticeSinkFor, setNoticeSink, accounts, accountSettings, mailboxCredentials, mailboxes,
   messages, folderState, junkSweepCandidateWhere, closeStoodDownAppointments,
@@ -235,6 +236,7 @@ export const SUGGEST_OWED_MARK_GAP_MS = 30_000;
 
 /** Live scheduling counters for the health endpoint. */
 export interface WorkerStats {
+  background?: ReturnType<typeof backgroundWriteStats> & { wakes: number; wakeLoops: number };
   /** Mailboxes connected and in the rotation (a quarantined one is NOT counted). */
   mailboxes: number;
   /** Accounts whose per-account passes this process runs (its shard's duty). */
@@ -578,6 +580,8 @@ export interface MailboxRuntime {
    * `changesSince`, and clearing on completion would swallow it.
    */
   wokenAt: number | null;
+  /** The first visit already serves the request read before connecting. */
+  attachedRequest?: string | null;
   /**
    * `Date.now()` when this mailbox's last visit ENDED, or `null` before its first. A mailbox
    * with no unserved wake is due its poll again once `pollIntervalMs` has passed since then, and may take a
@@ -1666,13 +1670,18 @@ export async function startWorkerWithLock(
         const scanned = await syncKickPass({
           db: db as unknown as Tx,
           rosterDb: binding.roster,
+          forAccount: (accountId) => binding.forAccount(accountId).db as unknown as Tx,
           served: () => runtimes.keys(),
           // The SAME two halves the IDLE callback uses: name the mailbox that is owed a
           // visit, then ask for a cycle. `syncKickPass` already knows which mailbox it is
           // hastening — before this the kick discarded that and asked for an undifferentiated
           // rotation, so the mailbox whose Sent copy the user is watching for waited behind every
           // other mailbox on the shard exactly as an IDLE-woken one did.
-          kick: (mailboxId) => { scope.noteWake(mailboxId); kickCycle(); },
+          kick: (mailboxId, stamp) => {
+            if (runtimes.get(mailboxId)?.attachedRequest === stamp) return;
+            scope.noteWake(mailboxId);
+            kickCycle();
+          },
           // A stamped mailbox nobody here serves yet — a new one — asks for its roster pass now.
           requestRoster: scope.requestRoster, askedFor: syncKickAskedFor,
           selection: scope.selection, unservedCursor, freshSignal: by === "signal",
@@ -1801,6 +1810,7 @@ export async function startWorkerWithLock(
           // memory read and `/health` still touches no database, which is the one thing that
           // endpoint may never do. It is NOT part of `counters()`: those fields go into
           // `worker_heartbeats` as well, and that table has no column for this one.
+          background: { ...scope.wakeStats(), ...backgroundWriteStats() },
           escalatedMessages: [...runtimes.values()]
             .reduce((n, r) => n + (r.deps.deadLetters?.escalated ?? 0), 0),
           // Derived rather than stored, so it cannot drift from the streak the pass actually

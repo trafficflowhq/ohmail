@@ -21,6 +21,28 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.33] — 2026-12-18
+
+### Pull new mail checks every mailbox together
+
+A manual check also retries mailboxes waiting after a connection failure. Sync activity shows each result as it arrives and offers a way to retry or sign in. The pull controls stay on one line, even in a narrow sidebar.
+
+### An invitation protects an unfinished signup
+
+On ohmail Cloud, the cleanup of unfinished signups now checks both the original invitation and the account that accepted it, even if the email address has changed.
+
+### A quieter way to follow mail sync
+
+A slim bar shows download progress in the sidebar and phone header. Open the sync card to see which mailboxes are live, checking or waiting for a retry. When the total is known, the bar shows how many messages have downloaded.
+
+### Mailbox details show the latest successful sync
+
+On ohmail Cloud, the last sync time could stay unchanged while new mail continued to arrive. Mailbox details now reflect each completed sync.
+
+### The Screener opens faster during a large import
+
+On ohmail Cloud and self-hosted servers, the Screener spends less time checking which senders deliver shared documents while your mail imports.
+
 ## [2.1.32] — 2026-12-18
 
 ### Recipient names lose stray quotation marks
@@ -24362,7 +24384,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.32...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.33...HEAD
+[2.1.33]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.33
 [2.1.32]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.32
 [2.1.31]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.31
 [2.1.30]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.30

@@ -1,11 +1,12 @@
 /* @postpush: alone — runAccountLifecyclePass sweeps every account due for erasure in the database,
  * so its window is deployment-wide whatever the assertions below scope. */
-import { describe, it, expect, afterAll } from "vitest";
+import { runtimePg } from "../../../test/support/runtime-pg.js";
+import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import boundaries from "./fixtures/trial-boundaries.json" with { type: "json" };
 import { bridgeTx } from "../src/context.js";
 import { erasureDue } from "../src/account-lifecycle-pass.js";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
   accounts,
   accountSettings,
@@ -24,13 +25,13 @@ import {
   AUTH_EVENTS_RETENTION_MS,
   accountLifecycleNotices,
   makeEntitlementsClient,
-  makeOwnedDb,
+  passRosterFor,
   ACCESS_TTL_MS,
 } from "@trafficflow/db/cloud";
 import type { EntitlementsFetch } from "@trafficflow/db/cloud";
-import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
+import { realPgAvailable } from "@trafficflow/db/testing";
 import type { AccessLifecycle, AccessTrial, AccessVerdict } from "@trafficflow/db";
-import { runAccountLifecyclePass, eraseOneDueAccount } from "../src/index.js";
+import { runAccountLifecyclePass, eraseOneDueAccount, eraseRequestedAccount } from "../src/index.js";
 import type { AccountLifecyclePassDeps, AccountLifecyclePassResult } from "../src/index.js";
 
 /**
@@ -38,7 +39,7 @@ import type { AccountLifecyclePassDeps, AccountLifecyclePassResult } from "../sr
  * nothing about: the notices PRIMARY KEY as the idempotency (a re-run's `ON CONFLICT DO NOTHING`
  * against a real conflict), `deleteAccount` running inside the erase door over the real FK graph, and
  * the erasure's own idempotency by `accounts.erased_at`. Everything is scoped to accounts this
- * file creates — the database is shared with every other pg file in the workspace.
+ * file creates on its own Postgres server.
  *
  * Mail 0124's member rides along at the end: `account_closed` admitted, and what is no reason
  * word refused on the REAL constraint (a shape since mail 0202), which `closed-set-parity` can
@@ -47,15 +48,21 @@ import type { AccountLifecyclePassDeps, AccountLifecyclePassResult } from "../sr
 
 const PG_UP = await realPgAvailable();
 
-// The factory's handle: the erasure binds the account it erases, and the binder takes a server
-// handle only from the factory that registered its door.
-const owned = makeOwnedDb(PG_TEST_URL);
-const db = owned.db;
+const api = runtimePg(PG_UP);
+let db: typeof api.db;
+beforeAll(() => {
+  if (!PG_UP) return;
+  db = api.fixtures;
+});
+
+async function runPass(deps: AccountLifecyclePassDeps) {
+  const walk = bindDb(api.db, { account: null });
+  return runAccountLifecyclePass(walk, { ...deps, roster: deps.roster ?? await passRosterFor(walk, "accounts") });
+}
 
 const NOW = new Date("2026-09-20T12:00:00.000Z");
 const DAY = 24 * 60 * 60 * 1000;
 
-afterAll(async () => { await owned.close(); });
 
 async function seedAccount(): Promise<{ accountId: string; email: string }> {
   const [a] = await db.insert(accounts).values({ name: "wall-test" }).returning();
@@ -143,9 +150,9 @@ const noticesOf = async (accountId: string) => (await db.select().from(accountLi
  * the sweep itself erases nothing. `erased` counts the door's erasures, as the sweep's used to.
  */
 async function sweepThenErase(deps: AccountLifecyclePassDeps): Promise<AccountLifecyclePassResult & { erased: number }> {
-  const r = await runAccountLifecyclePass(bindDb(db, { account: null }), deps);
+  const r = await runPass(deps);
   let erased = 0;
-  for (const id of r.erasureDue) if (await eraseOneDueAccount(bindDb(db, { account: null }), deps, id) === "erased") erased += 1;
+  for (const id of r.erasureDue) if (await eraseRequestedAccount(bindDb(api.db, { account: null }), deps, id) === "erased") erased += 1;
   return { ...r, erased };
 }
 
@@ -167,6 +174,13 @@ function fakeLog() {
 }
 
 describe.skipIf(!PG_UP)("the nightly lifecycle pass on real Postgres", () => {
+  it("runs the scheduled pass without permission to bypass account policies", async () => {
+    const [role] = await bindDb(api.db, { account: null }).execute(sql`
+      select current_user = 'ohmail_api' and not rolsuper and not rolbypassrls as restricted
+      from pg_roles where rolname = current_user`);
+    expect(role?.restricted).toBe(true);
+  });
+
   it("a closed account with a FUTURE erasure gets its notice ONCE and loses nothing", async () => {
     const { accountId, email } = await seedAccount();
     const lc = closedLifecycle();
@@ -644,7 +658,12 @@ describe.skipIf(!PG_UP)("the lifecycle notices, through the entitlements client"
 });
 
 describe.skipIf(!PG_UP)("the erase door on real Postgres", () => {
-  it("the sweep alone erases nothing; the door erases once, then answers already_erased, and a non-due id is skipped", async () => {
+  it.each(["hosted", "self-hosted"])("%s sweep erases nothing, then the door erases once and skips a non-due id", async (mode) => {
+    // The self-hosted entry looks up accounts without row policies. The hosted route
+    // receives a validated id and performs all erasure work with the API login.
+    const erase = (deps: Parameters<typeof eraseOneDueAccount>[1], id: string) =>
+      mode === "hosted" ? eraseRequestedAccount(bindDb(api.db, { account: null }), deps, id)
+        : eraseOneDueAccount(bindDb(db, { account: null }), deps, id);
     const { accountId } = await seedAccount();
     const other = await seedAccount();
     const lc = closedLifecycle({
@@ -653,16 +672,16 @@ describe.skipIf(!PG_UP)("the erase door on real Postgres", () => {
     });
     const { port, released } = fakePort(new Map([[accountId, lc]]));
     await warned(accountId, lc);
-    const sweep = await runAccountLifecyclePass(bindDb(db, { account: null }), { port, mail: null, now: () => NOW });
+    const sweep = await runPass({ port, mail: null, now: () => NOW });
     expect(sweep.erasureDue).toContain(accountId);
     expect(released, "the sweep stopped a subscription itself").toEqual([]);
     expect(await db.select().from(users).where(eq(users.accountId, accountId)), "the sweep erased inline").toHaveLength(1);
 
-    expect(await eraseOneDueAccount(bindDb(db, { account: null }), { port, now: () => NOW }, accountId)).toBe("erased");
+    expect(await erase({ port, now: () => NOW }, accountId)).toBe("erased");
     expect(await db.select().from(users).where(eq(users.accountId, accountId))).toHaveLength(0);
-    expect(await eraseOneDueAccount(bindDb(db, { account: null }), { port, now: () => NOW }, accountId)).toBe("already_erased");
+    expect(await erase({ port, now: () => NOW }, accountId)).toBe("already_erased");
     expect(released, "a repeated poke stopped the money twice").toEqual([accountId]);
-    expect(await eraseOneDueAccount(bindDb(db, { account: null }), { port, now: () => NOW }, other.accountId)).toBe("not_due");
+    expect(await erase({ port, now: () => NOW }, other.accountId)).toBe("not_due");
     expect(await db.select().from(users).where(eq(users.accountId, other.accountId))).toHaveLength(1);
   });
 });
@@ -689,24 +708,24 @@ describe.skipIf(!PG_UP)("the erasure waits for a delivered warning, and keeps it
     const lc = due();
     const { port, released } = fakePort(new Map([[accountId, lc]]));
     const held = fakeLog();
-    expect((await runAccountLifecyclePass(bindDb(db, { account: null }), { port, mail: null, now: () => NOW })).erasureDue).toContain(accountId);
-    expect(await eraseOneDueAccount(bindDb(db, { account: null }), { port, log: held.log, now: () => NOW }, accountId)).toBe("unwarned");
+    expect((await runPass({ port, mail: null, now: () => NOW })).erasureDue).toContain(accountId);
+    expect(await eraseRequestedAccount(bindDb(api.db, { account: null }), { port, log: held.log, now: () => NOW }, accountId)).toBe("unwarned");
     expect(said(held.events, accountId)).toEqual(["error account_erasure_held_unwarned"]);
     expect(released, "the subscription is not stopped for a held erasure").toEqual([]);
     expect(await db.select().from(users).where(eq(users.accountId, accountId))).toHaveLength(1);
     expect((await db.select().from(accounts).where(eq(accounts.id, accountId)))[0]!.erasedAt).toBeNull();
 
     const m = fakeMail();
-    await runAccountLifecyclePass(bindDb(db, { account: null }), { port, mail: m.mail, now: () => NOW });
+    await runPass({ port, mail: m.mail, now: () => NOW });
     expect(m.sent.filter((s) => s.to === email).map((s) => [s.kind, s.erasureAt])).toEqual([
       ["closed", null], ["erasure_week", new Date(NOW.getTime() + 7 * DAY).toISOString()],
     ]);
     const late = fakeLog();
     for (const later of [0, 8 * DAY - HOUR]) {
-      expect(await eraseOneDueAccount(bindDb(db, { account: null }), { port, log: late.log, now: at(later) }, accountId), `+${later}`).toBe("unwarned");
+      expect(await eraseRequestedAccount(bindDb(api.db, { account: null }), { port, log: late.log, now: at(later) }, accountId), `+${later}`).toBe("unwarned");
     }
     expect(said(late.events, accountId)).toEqual(Array(2).fill("warn account_erasure_held_for_late_warning"));
-    expect(await eraseOneDueAccount(bindDb(db, { account: null }), { port, now: at(8 * DAY + HOUR) }, accountId)).toBe("erased");
+    expect(await eraseRequestedAccount(bindDb(api.db, { account: null }), { port, now: at(8 * DAY + HOUR) }, accountId)).toBe("erased");
     expect(released).toEqual([accountId]);
     expect(await kept(accountId), "the delivered warning alone survives the erasure").toEqual([
       ["erasure_week", lc.erasureAt, NOW],
@@ -718,10 +737,10 @@ describe.skipIf(!PG_UP)("the erasure waits for a delivered warning, and keeps it
     const lc = closedLifecycle({ erasureAt: new Date(NOW.getTime() + 5 * DAY).toISOString() });
     const { port } = fakePort(new Map([[accountId, lc]]));
     const m = fakeMail();
-    await runAccountLifecyclePass(bindDb(db, { account: null }), { port, mail: m.mail, now: () => NOW });
+    await runPass({ port, mail: m.mail, now: () => NOW });
     expect(m.sent.filter((s) => s.to === email).map((s) => [s.kind, s.erasureAt]))
       .toEqual([["closed", lc.erasureAt], ["erasure_week", lc.erasureAt]]);
-    expect(await eraseOneDueAccount(bindDb(db, { account: null }), { port, now: at(6 * DAY) }, accountId)).toBe("erased");
+    expect(await eraseRequestedAccount(bindDb(api.db, { account: null }), { port, now: at(6 * DAY) }, accountId)).toBe("erased");
     expect(await kept(accountId)).toEqual([["erasure_week", lc.erasureAt, NOW]]);
   });
 
@@ -729,14 +748,14 @@ describe.skipIf(!PG_UP)("the erasure waits for a delivered warning, and keeps it
     const { accountId, email } = await seedAccount();
     const { port } = fakePort(new Map([[accountId, closedLifecycle()]]));
     const { events, log } = fakeLog();
-    const r = await runAccountLifecyclePass(bindDb(db, { account: null }), { port, mail: fakeMail("skipped").mail, log, now: () => NOW });
+    const r = await runPass({ port, mail: fakeMail("skipped").mail, log, now: () => NOW });
     expect([r.skipped, r.sent.closed]).toEqual([1, 0]);
     expect(said(events, accountId)).toEqual(["warn account_lifecycle_notice_skipped"]);
     expect((await noticesOf(accountId)).map((n) => n.deliveredAt)).toEqual([null]);
     const perPass: number[] = [];
     for (const later of [HOUR / 2, 2 * HOUR, 4 * HOUR]) {
       const m = fakeMail();
-      await runAccountLifecyclePass(bindDb(db, { account: null }), { port, mail: m.mail, now: at(later) });
+      await runPass({ port, mail: m.mail, now: at(later) });
       perPass.push(m.sent.filter((s) => s.to === email).length);
     }
     expect(perPass, "held at 30 minutes, sent at two hours, and never again").toEqual([0, 1, 0]);
@@ -753,7 +772,7 @@ describe.skipIf(!PG_UP)("the erasure waits for a delivered warning, and keeps it
     const lc = closedLifecycle();
     await stale(accountId, lc);
     const m = fakeMail();
-    const r = await runAccountLifecyclePass(bindDb(db, { account: null }), { port: fakePort(new Map([[accountId, lc]])).port, mail: m.mail, now: () => NOW });
+    const r = await runPass({ port: fakePort(new Map([[accountId, lc]])).port, mail: m.mail, now: () => NOW });
     expect(m.sent.filter((s) => s.to === email).map((s) => s.kind)).toEqual(["closed"]);
     expect(r.sent.closed).toBe(1);
     expect((await noticesOf(accountId)).map((n) => [n.sentAt, n.deliveredAt])).toEqual([[NOW, NOW]]);
@@ -765,7 +784,7 @@ describe.skipIf(!PG_UP)("the erasure waits for a delivered warning, and keeps it
     await stale(accountId, lc);
     const { port } = fakePort(new Map([[accountId, lc]]));
     const m = fakeMail("sent", 50);
-    await Promise.all([1, 2].map(() => runAccountLifecyclePass(bindDb(db, { account: null }), { port, mail: m.mail, now: () => NOW })));
+    await Promise.all([1, 2].map(() => runPass({ port, mail: m.mail, now: () => NOW })));
     expect(m.sent.filter((s) => s.to === email)).toHaveLength(1);
   });
 });
@@ -814,7 +833,7 @@ describe.skipIf(!PG_UP)("the connect reminder", () => {
     const mailer = fakeMail();
     for (const start of [STARTED, new Date(STARTED.getTime() + DAY / 24)]) {
       const port = trialPort(accountId, { startedAt: start.toISOString(), cancelScheduled: false });
-      await runAccountLifecyclePass(bindDb(db, { account: null }), {
+      await runPass({
         ...SEND,
         port,
         mail: mailer.mail,
@@ -831,7 +850,7 @@ describe.skipIf(!PG_UP)("the connect reminder", () => {
     const passes = await Promise.all(
       [STARTED, new Date(STARTED.getTime() + DAY / 24)].map((start) => {
         const port = trialPort(accountId, { startedAt: start.toISOString(), cancelScheduled: false });
-        return runAccountLifecyclePass(bindDb(db, { account: null }), {
+        return runPass({
           ...SEND,
           port,
           mail: mailer.mail,
@@ -848,13 +867,13 @@ describe.skipIf(!PG_UP)("the connect reminder", () => {
     const { accountId, email } = await seedAccount();
     const port = trialPort(accountId);
     const m1 = fakeMail();
-    const r1 = await runAccountLifecyclePass(bindDb(db, { account: null }), { ...SEND, port, mail: m1.mail, now: () => NOW });
+    const r1 = await runPass({ ...SEND, port, mail: m1.mail, now: () => NOW });
     expect(remindersTo(m1, email).map((s) => [s.anchor, s.locale])).toEqual([[STARTED.toISOString(), "en"]]);
     expect([r1.sent.connect_reminder, r1.connectReminder])
       .toEqual([1, { mode: "send", since: SEND.connectReminderSince, owed: 1, owedSince: null }]);
     expect(await reminderRows(accountId)).toEqual([[STARTED.toISOString(), NOW]]);
     const m2 = fakeMail();
-    await runAccountLifecyclePass(bindDb(db, { account: null }), { ...SEND, port, mail: m2.mail, now: () => new Date(NOW.getTime() + DAY) });
+    await runPass({ ...SEND, port, mail: m2.mail, now: () => new Date(NOW.getTime() + DAY) });
     expect(remindersTo(m2, email), "at most one per trial").toEqual([]);
   });
 
@@ -865,7 +884,7 @@ describe.skipIf(!PG_UP)("the connect reminder", () => {
       .onConflictDoUpdate({ target: accountSettings.accountId, set: { onboardingCompletedAt: NOW } });
     const port = trialsPort(new Map([[done.accountId, STARTED], [unfinished.accountId, STARTED]]));
     const mailer = fakeMail();
-    const result = await runAccountLifecyclePass(bindDb(db, { account: null }), {
+    const result = await runPass({
       ...SEND, port, mail: mailer.mail, now: () => NOW,
     });
     expect(result.sent.connect_reminder).toBe(1);
@@ -887,7 +906,7 @@ describe.skipIf(!PG_UP)("the connect reminder", () => {
     // Every pass while the trial still owes the reminder by the rule: more than two days of it left.
     for (const when of [NOW, new Date(NOW.getTime() + DAY), new Date(NOW.getTime() + 5 * DAY)]) {
       const m = fakeMail();
-      const r = await runAccountLifecyclePass(bindDb(db, { account: null }), {
+      const r = await runPass({
         port, mail: m.mail, now: () => when, connectReminder: "send", connectReminderSince: since.toISOString(),
       });
       if (when === NOW) expect(r.connectReminder).toEqual({ mode: "send", since: since.toISOString(), owed: 2, owedSince: null });
@@ -907,7 +926,7 @@ describe.skipIf(!PG_UP)("the connect reminder", () => {
     ] as const) {
       const { events, log } = fakeLog();
       const m = fakeMail();
-      const r = await runAccountLifecyclePass(bindDb(db, { account: null }), {
+      const r = await runPass({
         port: trialPort(accountId), mail: m.mail, log, now: () => NOW, connectReminder: "send", connectReminderSince: since,
       });
       expect(remindersTo(m, email), String(since)).toEqual([]);
@@ -924,7 +943,7 @@ describe.skipIf(!PG_UP)("the connect reminder", () => {
       accountId, provider: "imap", address: `gone-${randomUUID().slice(0, 8)}@wall.test`, status: "disabled", erasedAt: NOW,
     });
     const m = fakeMail();
-    await runAccountLifecyclePass(bindDb(db, { account: null }), { ...SEND, port: trialPort(accountId), mail: m.mail, now: () => NOW });
+    await runPass({ ...SEND, port: trialPort(accountId), mail: m.mail, now: () => NOW });
     expect(remindersTo(m, email)).toEqual([]);
     expect(await reminderRows(accountId)).toEqual([]);
   });
@@ -933,7 +952,7 @@ describe.skipIf(!PG_UP)("the connect reminder", () => {
     for (const trial of [null, { cancelScheduled: false }, { startedAt: STARTED.toISOString() }]) {
       const { accountId, email } = await seedAccount();
       const m = fakeMail();
-      await runAccountLifecyclePass(bindDb(db, { account: null }), { ...SEND, port: trialPort(accountId, trial), mail: m.mail, now: () => NOW });
+      await runPass({ ...SEND, port: trialPort(accountId, trial), mail: m.mail, now: () => NOW });
       expect(remindersTo(m, email), JSON.stringify(trial)).toEqual([]);
       expect(await reminderRows(accountId), JSON.stringify(trial)).toEqual([]);
     }
@@ -942,11 +961,11 @@ describe.skipIf(!PG_UP)("the connect reminder", () => {
   it("a failed send hands the claim back, and the next pass sends it once", async () => {
     const { accountId, email } = await seedAccount();
     const port = trialPort(accountId);
-    const r1 = await runAccountLifecyclePass(bindDb(db, { account: null }), { ...SEND, port, mail: fakeMail("failed").mail, now: () => NOW });
+    const r1 = await runPass({ ...SEND, port, mail: fakeMail("failed").mail, now: () => NOW });
     expect(r1.faults).toBeGreaterThan(0);
     expect(await reminderRows(accountId), "the claim was handed back").toEqual([]);
     const m2 = fakeMail();
-    await runAccountLifecyclePass(bindDb(db, { account: null }), { ...SEND, port, mail: m2.mail, now: () => NOW });
+    await runPass({ ...SEND, port, mail: m2.mail, now: () => NOW });
     expect(remindersTo(m2, email)).toHaveLength(1);
     expect(await reminderRows(accountId)).toEqual([[STARTED.toISOString(), NOW]]);
   });
@@ -955,7 +974,7 @@ describe.skipIf(!PG_UP)("the connect reminder", () => {
     const { accountId, email } = await seedAccount();
     const { events, log } = fakeLog();
     const m = fakeMail();
-    const r = await runAccountLifecyclePass(bindDb(db, { account: null }), { port: trialPort(accountId), mail: m.mail, log, now: () => NOW });
+    const r = await runPass({ port: trialPort(accountId), mail: m.mail, log, now: () => NOW });
     expect(remindersTo(m, email)).toEqual([]);
     expect(await reminderRows(accountId)).toEqual([]);
     expect(events.filter((e) => e.accountId === accountId).map((e) => [e.event, e.startedAt]))
@@ -970,7 +989,7 @@ describe.skipIf(!PG_UP)("the connect reminder", () => {
     const port = trialsPort(new Map([[before.accountId, new Date(since.getTime() - 1)], [from.accountId, since]]));
     const { events, log } = fakeLog();
     const m = fakeMail();
-    const r = await runAccountLifecyclePass(bindDb(db, { account: null }), { port, mail: m.mail, log, now: () => NOW, connectReminderSince: since.toISOString() });
+    const r = await runPass({ port, mail: m.mail, log, now: () => NOW, connectReminderSince: since.toISOString() });
     expect(m.sent).toEqual([]);
     expect(r.connectReminder).toEqual({ mode: "log", since: since.toISOString(), owed: 2, owedSince: 1 });
     expect(events.filter((e) => e.event === "account_connect_reminder_would_send").map((e) => e.accountId).sort())
@@ -1034,7 +1053,7 @@ describe.skipIf(!PG_UP)("access, sync and notices at trial boundaries", () => {
         connectReminderSince: NOW.toISOString(),
       };
       if (trial && c.connectWithStart) {
-        const logged = await runAccountLifecyclePass(bindDb(db, { account: null }), {
+        const logged = await runPass({
           ...deps,
           connectReminder: "log",
         });
@@ -1044,7 +1063,7 @@ describe.skipIf(!PG_UP)("access, sync and notices at trial boundaries", () => {
       }
       const expected = trial && c.connectWithStart ? ["connect_reminder"] : c.notices;
       for (let pass = 0; pass < 2; pass++) {
-        const result = await runAccountLifecyclePass(bindDb(db, { account: null }), deps);
+        const result = await runPass(deps);
         expect(result.withLifecycle).toBe(1);
         expect(m.sent.map((s) => s.kind)).toEqual(expected);
       }
@@ -1087,6 +1106,8 @@ describe.skipIf(!PG_UP)("unfinished signup retention", () => {
     "paid",
     "checkout",
     "invited",
+    "invite by recipient",
+    "invite by consumer",
     "bootstrap",
     "held",
     "unknown",
@@ -1108,13 +1129,13 @@ describe.skipIf(!PG_UP)("unfinished signup retention", () => {
       db.update(users).set({ emailVerifiedAt: NOW }).where(eq(users.accountId, accountId));
     const [user] = await db.insert(users).values({ accountId, email }).returning();
     if (kind === "confirmed") await confirm();
-    if (kind === "invited")
+    if (kind === "invited" || kind === "invite by recipient" || kind === "invite by consumer")
       await db.insert(invites).values({
-        email,
+        email: kind === "invite by consumer" ? "previous-" + email : email,
         codeHash: randomUUID(),
         expiresAt: NOW,
-        consumedAt: createdAt,
-        consumedByUserId: user!.id,
+        consumedAt: kind === "invite by recipient" ? null : createdAt,
+        consumedByUserId: kind === "invite by recipient" ? null : user!.id,
         confersVerified: false,
       });
     if (kind === "staff") await db.insert(accountClosures).values({ accountId, requestId: randomUUID() });
@@ -1158,7 +1179,7 @@ describe.skipIf(!PG_UP)("unfinished signup retention", () => {
       ),
     };
     const run = (connectReminder: "log" | "send") =>
-      runAccountLifecyclePass(bindDb(db, { account: null }), { ...deps, connectReminder });
+      runPass({ ...deps, connectReminder });
     const members = () => db.select({ id: users.id }).from(users).where(eq(users.accountId, accountId));
     if (kind === "pruned") {
       expect((await run("send")).faults).toBe(0);
