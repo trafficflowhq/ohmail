@@ -5,6 +5,7 @@ import { dialect, pgOnly } from "./dialect/index.js";
 import { beginThreadWrite } from "./thread-write.js";
 import { lockAccountRuleKeys, repointThreadAdmissions } from "./rule-key.js";
 import {
+  ACCOUNT_RULE_KEY_LOCK_CLASS,
   ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS,
   auditLog,
   drafts,
@@ -52,10 +53,20 @@ export async function lockThreadStructure(
   tx: Tx,
   accountId: string,
   incoming?: string | null,
-): Promise<void> {
+  wait: "wait" | "yield" = "wait",
+): Promise<"busy" | void> {
   if (!await beginThreadWrite(tx, accountId, held.get(tx)?.accountId)) return;
   const d = dialect(tx);
-  await d.advisoryLock(tx, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, accountId);
+  // A repair never queues behind live mail while holding a fleet slot.
+  // Keep the erasure fence and the same lock order as a blocking writer.
+  const yieldIfBusy = wait === "yield" && d.name === "pg";
+  const take = async (kind: number) => {
+    const [row] = await d.exec(tx, pgOnly(sql`select pg_try_advisory_xact_lock(${kind}, hashtext(${accountId})) as taken`));
+    return row![0] === true;
+  };
+  if (yieldIfBusy) {
+    if (!(await take(ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS))) return "busy";
+  } else await d.advisoryLock(tx, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, accountId);
   let rules = incoming === undefined;
   let unseenHeader: string | null = null;
   if (incoming) {
@@ -75,7 +86,11 @@ export async function lockThreadStructure(
     rules = Boolean(hit!.anchor || hit!.citation);
     if (!hit!.copy) unseenHeader = incoming;
   }
-  if (rules) await lockAccountRuleKeys(tx, accountId);
+  if (rules) {
+    if (yieldIfBusy) {
+      if (!(await take(ACCOUNT_RULE_KEY_LOCK_CLASS))) return "busy";
+    } else await lockAccountRuleKeys(tx, accountId);
+  }
   held.set(tx, {
     accountId,
     rules,
@@ -130,7 +145,7 @@ export async function lockThreadStructure(
           .from(auditLog)
           .where(
             and(
-              eq(auditLog.accountId, accountId),
+              eq(auditLog.accountId, threadAccount(tx, accountId)),
               eq(auditLog.action, action),
               eq(sql`(${auditLog.payload} ->> 'threadId')`, payload.threadId),
               eq(sql`(${auditLog.payload} ->> 'sourceThreadId')`, payload.sourceThreadId),
@@ -174,6 +189,8 @@ function mergedParticipants(
   return [...union.values()];
 }
 
+type MergeStep = "merge" | "dependents" | "admissions";
+
 const admissionActions = [
   "screener.thread_admitted",
   "screener.thread_admission_undone",
@@ -188,6 +205,7 @@ export async function mergeDirectReplies(
   links: { source: string; target: string }[],
   remaining: number,
   participantLimit: number,
+  step?: (step: MergeStep) => void,
 ) {
   const lock = assertThreadStructure(tx, accountId);
   if (!lock.rules) throw new Error("Missing admission lock for thread merge");
@@ -217,13 +235,13 @@ export async function mergeDirectReplies(
       tx
         .select({ id: rules.id })
         .from(rules)
-        .where(and(eq(rules.accountId, accountId), inArray(rules.admittedThreadId, sources))),
+        .where(and(eq(rules.accountId, threadAccount(tx, accountId)), inArray(rules.admittedThreadId, sources))),
     ),
     exists(
       tx
         .select({ id: folderState.messageId })
         .from(folderState)
-        .where(and(eq(folderState.accountId, accountId), inArray(folderState.admissionThreadId, sources))),
+        .where(and(eq(folderState.accountId, threadAccount(tx, accountId)), inArray(folderState.admissionThreadId, sources))),
     ),
     exists(
       tx
@@ -231,18 +249,20 @@ export async function mergeDirectReplies(
         .from(auditLog)
         .where(
           and(
-            eq(auditLog.accountId, accountId),
+            eq(auditLog.accountId, threadAccount(tx, accountId)),
             inArray(auditLog.action, admissionActions),
             inArray(sql`(${auditLog.payload} ->> 'threadId')`, sources),
           ),
         ),
     ),
   );
+  step?.("dependents");
   const [dependent] = await tx
     .select({ id: threads.id })
     .from(threads)
-    .where(and(eq(threads.accountId, accountId), eq(threads.id, sources[0]!), dependents));
+    .where(and(eq(threads.accountId, threadAccount(tx, accountId)), eq(threads.id, sources[0]!), dependents));
   if (dependent) return null;
+  step?.("merge");
   const members = await tx
     .select({ id: messages.id, thread: messages.threadId, deleted: messages.deletedAt })
     .from(messages)
@@ -304,7 +324,7 @@ export async function mergeDirectReplies(
         updatedAt: now,
         lastMessageAt: pgOnly(sql`greatest(coalesce(${threads.lastMessageAt},to_timestamp(0)),(${latest}))`),
       })
-      .where(and(eq(threads.accountId, accountId), eq(threads.id, survivor.id)));
+      .where(and(eq(threads.accountId, threadAccount(tx, accountId)), eq(threads.id, survivor.id)));
   }
   await lock.auditMerges(audits);
   await retireThreads(tx, lock, sources);
@@ -318,7 +338,7 @@ export async function mergeLockedThreads(
   accountId: string,
   target: string,
   sources: string[],
-  options: { now: Date } & (
+  options: { now: Date; step?: ((step: MergeStep) => void) | undefined } & (
     { automatic: true; participantLimit: number; remaining?: number } | { automatic: false; subject?: string }
   ),
 ): Promise<{ changes: ThreadMove[]; moved: number; rows: number } | null> {
@@ -375,10 +395,11 @@ export async function mergeLockedThreads(
     .returning({ id: drafts.id });
   for (const draft of edited) changes.push({ entityType: "draft", entityId: draft.id, op: "update" });
 
+  options.step?.("admissions");
   await tx
     .update(folderState)
     .set({ admissionThreadId: target })
-    .where(and(eq(folderState.accountId, accountId), inArray(folderState.admissionThreadId, ids)));
+    .where(and(eq(folderState.accountId, threadAccount(tx, accountId)), inArray(folderState.admissionThreadId, ids)));
   await tx
     .update(auditLog)
     .set({
@@ -389,13 +410,14 @@ export async function mergeLockedThreads(
     })
     .where(
       and(
-        eq(auditLog.accountId, accountId),
+        eq(auditLog.accountId, threadAccount(tx, accountId)),
         inArray(auditLog.action, admissionActions),
         inArray(sql`(${auditLog.payload} ->> 'threadId')`, ids),
       ),
     );
 
-  const targetRow = and(eq(threads.accountId, accountId), eq(threads.id, target));
+  options.step?.("merge");
+  const targetRow = and(eq(threads.accountId, threadAccount(tx, accountId)), eq(threads.id, target));
   if (options.automatic) {
     // Group by the fixed thread so a sparse, undated conversation uses the thread
     // index instead of walking the whole account in date order for the maximum.
@@ -452,6 +474,10 @@ async function retireThreads(tx: Tx, lock: StructureLock, ids: string[]) {
 export async function cleanupRetiredThreads(tx: Tx, accountId: string) {
   const deadline = performance.now() + 200;
   const limit = 8;
+  // The foreign key trigger supplies literal account and thread ids. An
+  // underestimated new account can make it scan all messages for each
+  // empty thread. Plan for an unknown account on this transaction only.
+  await tx.execute(pgOnly(sql`set local plan_cache_mode = force_generic_plan`));
   const batch = await claimThreadCleanup(tx, accountId, limit + 1);
   const checked: string[] = [];
   const account = threadAccount(tx, accountId);

@@ -37,6 +37,21 @@ function capture(fn: (log: ReturnType<typeof createLogger>) => void): string {
 }
 
 describe("the real logger emits the fields call sites pass", () => {
+
+  it("keeps the repair step, counters and duration bucket on the stored worker lines", () => {
+    const lines = capture((log) => {
+      log.error("thread_anchor_repair_failed", { repairStep: "roots", err: new Error("private") });
+      log.info("thread_anchor_repair_pass", {
+        scanned: 128, examined: 2, changed: 3, repairOutcome: "page", durationBucket: "under_second",
+      });
+    });
+    expect(lines).not.toContain("droppedFields");
+    expect(lines).not.toContain("private");
+    const [fault, summary] = lines.split("\n").map((line) => JSON.parse(line));
+    expect(fault.repairStep).toBe("roots");
+    expect(summary).toMatchObject({ scanned: 128, examined: 2, changed: 3, repairOutcome: "page", durationBucket: "under_second" });
+  });
+
   const PHASES = ["connectMs", "leaseMs", "foldersMs", "kickstartMs", "watchMs", "attachMs"] as const;
 
   it("emits every attachment phase duration, and drops none of them", () => {

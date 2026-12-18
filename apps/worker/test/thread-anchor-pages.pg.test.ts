@@ -16,7 +16,12 @@ it.skipIf(!available)(
     try {
       await ground.setup("mail");
       await ground.makeRoles("mail");
-      await ground.setup("mail", MIGRATOR_ROLE, { lock: "apply" });
+      const setup = await ground.setup("mail", MIGRATOR_ROLE, { lock: "apply" });
+      const placements = "folder_state_account_admission_thread_idx";
+      expect(setup.hotPathIndexes).toEqual(expect.arrayContaining([placements, "drafts_account_thread_idx"]));
+      const [index] = await seed`select pg_get_expr(indpred, indrelid) as predicate from pg_index
+        where indexrelid = ${placements}::regclass and indisvalid`;
+      expect(index?.predicate).toBe("(admission_thread_id IS NOT NULL)");
       const account = randomUUID();
       const box = randomUUID();
       const target = randomUUID();
@@ -46,6 +51,21 @@ it.skipIf(!available)(
       const worker = makeOwnedDb(ground.urlAs("mail", "ohmail_worker"), { role: "worker" });
       try {
         const db = bindDb(worker.db, { account }) as unknown as Tx;
+        await db.transaction(async (tx) => {
+          // This fixture has no placements. Check the paths available under the worker policy.
+          await tx.execute(sql`set local enable_seqscan = off`);
+          const tenant = sql`(select ${account}::uuid)`;
+          const batch = sql`account_id = ${tenant} and admission_thread_id in (${source}, ${target})`;
+          for (const query of [
+            sql`select exists (select 1 from folder_state where ${batch})`,
+            sql`update folder_state set admission_thread_id = ${target} where ${batch}`,
+            sql`delete from threads where account_id = ${tenant} and id = ${source} and not exists
+              (select 1 from folder_state where account_id = ${tenant} and admission_thread_id = ${source})`,
+          ]) {
+            const plan = await tx.execute(sql`explain (costs off, format json) ${query}`);
+            expect(JSON.stringify(plan)).toContain(placements);
+          }
+        });
         const elapsed: number[] = [];
         const passes: number[] = [];
         let turns = 0;

@@ -10,6 +10,7 @@ import {
   bindDb,
   drafts,
   folderState,
+  lockAccountRuleKeys,
   lockThreadStructure,
   mergeLockedThreads,
   mailboxes,
@@ -21,7 +22,7 @@ import {
   threads,
   type Tx,
 } from "@trafficflow/db";
-import { runMigrations } from "@trafficflow/db/admin";
+import { ensureMaintenanceIndexes, runMigrations } from "@trafficflow/db/admin";
 import { makeOwnedDb } from "@trafficflow/db/cloud";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import { resolveThread } from "@trafficflow/core";
@@ -1082,7 +1083,7 @@ async function walkReferences(mode: string | undefined) {
         const shape = pg.sqlToQuery(q);
         const result = await exec(q);
         if (
-          shape.sql.includes("pg_advisory_xact_lock") &&
+          /pg_(?:try_)?advisory_xact_lock/.test(shape.sql) &&
           Number(shape.params[0]) === ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS
         )
           locked = performance.now();
@@ -1292,7 +1293,7 @@ async function splitPages(size: number) {
           const shape = pg.sqlToQuery(q);
           const result = await exec(q);
           if (
-            shape.sql.includes("pg_advisory_xact_lock") &&
+            /pg_(?:try_)?advisory_xact_lock/.test(shape.sql) &&
             Number(shape.params[0]) === ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS
           )
             locked = performance.now();
@@ -1308,7 +1309,7 @@ async function splitPages(size: number) {
           underLock = false;
         }
         if (
-          query.includes("pg_advisory_xact_lock") &&
+          /pg_(?:try_)?advisory_xact_lock/.test(query) &&
           Number(r.value.params[0]) === ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS
         )
           underLock = true;
@@ -1317,7 +1318,7 @@ async function splitPages(size: number) {
           expect(underLock).toBe(false);
           expect(limited).toBe(true);
         }
-        if (query.includes("pg_advisory_xact_lock")) limited = false;
+        if (/pg_(?:try_)?advisory_xact_lock/.test(query)) limited = false;
       }
     } finally {
       queries.mockRestore();
@@ -1584,3 +1585,211 @@ it("retires explicit merge sources until cleanup runs even after both walks fini
   await s.repair();
   expect(await source()).toBe(0);
 });
+
+it("yields a busy structure lock with the same anchor still owed", async () => {
+  const s = await split();
+  await s.db.update(messages).set({ threadId: s.target }).where(eq(messages.id, s.middle));
+  await s.db.transaction(async (tx) => {
+    await lockThreadStructure(tx as never, s.accountId);
+    expect(await s.repair()).toBeUndefined();
+    expect(await s.membership()).toBe(s.source);
+  });
+  await s.repair();
+  expect(await s.membership()).toBe(s.target);
+});
+
+it("identifies the cancelled anchor probe and retries its exact cursor", async () => {
+  const s = await split();
+  await s.db.update(messages).set({ threadId: s.target }).where(eq(messages.id, s.middle));
+  const cursor = JSON.stringify({ root: "" });
+  await s.db.insert(passProgress).values({
+    accountId: s.accountId, subjectId: s.accountId, job: "thread_anchors", cursor,
+  });
+  const compile = PgDialect.prototype.sqlToQuery;
+  const cancel = vi.spyOn(PgDialect.prototype, "sqlToQuery").mockImplementation(function (this: PgDialect, ...args) {
+    const query = compile.apply(this, args);
+    if (query.sql.includes("as \"citing_thread\"")) throw Object.assign(new Error("cancelled"), { code: "57014" });
+    return query;
+  });
+  let step: string | undefined;
+  try {
+    await expect(repairThreadAnchors(s.db as never, s.accountId, undefined, undefined, (next) => {
+      step = next;
+    })).rejects.toThrow("cancelled");
+  } finally {
+    cancel.mockRestore();
+  }
+  expect(step).toBe("reverse");
+  const [mark] = await s.db.select().from(passProgress).where(eq(passProgress.accountId, s.accountId));
+  expect(mark!.cursor).toBe(cursor);
+  expect(await s.membership()).toBe(s.source);
+  await s.repair();
+  expect(await s.membership()).toBe(s.target);
+});
+
+it("can find closed placements and drafts by their admitted or attached thread", async () => {
+  await ensureMaintenanceIndexes(owned.db as never);
+  await owned.db.transaction(async (tx) => {
+    await tx.execute(sql`set local enable_seqscan = off`);
+    const account = randomUUID();
+    const thread = randomUUID();
+    for (const [table, column] of [
+      [folderState, folderState.admissionThreadId],
+      [drafts, drafts.threadId],
+    ] as const) {
+      const plan = await tx.execute(sql`explain (format json) select 1 from ${table}
+        where ${table.accountId} = ${account} and ${column} = ${thread}`);
+      const nodes = JSON.stringify(plan);
+      expect(nodes).toMatch(new RegExp('"Index Cond":"[^"]*' + column.name + " = "));
+    }
+  });
+});
+
+it("commits one page per worker turn and drains cleanup before finishing", async () => {
+  const s = await split();
+  await s.db.update(messages).set({ threadId: s.target }).where(eq(messages.id, s.middle));
+  let turns = 0;
+  let more;
+  do {
+    let slots = 0;
+    more = await repairThreadAnchors(
+      s.db as never, s.accountId, async () => { slots++; return true; }, undefined, undefined, "slice",
+    );
+    expect(slots).toBe(1);
+    turns++;
+  } while (more && turns < 10);
+  expect(more).toBe(false);
+  expect(turns).toBe(3);
+  expect(await s.membership()).toBe(s.target);
+  const [retired] = await s.db.select().from(threads).where(eq(threads.id, s.source));
+  expect(retired).toBeUndefined();
+});
+
+it("uses a generic plan only for the cleanup transaction", async () => {
+  const s = await split();
+  await s.db.update(messages).set({ threadId: s.target }).where(eq(messages.id, s.middle));
+  const compile = PgDialect.prototype.sqlToQuery;
+  const observe = vi.spyOn(PgDialect.prototype, "sqlToQuery").mockImplementation(function (this: PgDialect, ...args) {
+    const query = compile.apply(this, args);
+    // Make deletion succeed only with the setting the foreign key check inherits.
+    if (query.sql.startsWith('delete from "threads"'))
+      query.sql += " and current_setting('plan_cache_mode') = 'force_generic_plan'";
+    return query;
+  });
+  try {
+    const modes: unknown[] = [];
+    await repairThreadAnchors(s.db as never, s.accountId, async (tx) => {
+      const [row] = await tx.execute(sql`select current_setting('plan_cache_mode') as mode`);
+      modes.push(row!.mode);
+      return true;
+    });
+    expect(modes).toHaveLength(3);
+    expect(modes).not.toContain("force_generic_plan");
+    expect(await s.membership()).toBe(s.target);
+    const [source] = await s.db.select().from(threads).where(eq(threads.id, s.source));
+    expect(source).toBeUndefined();
+  } finally {
+    observe.mockRestore();
+  }
+});
+
+it("advances anchors after every attempt to delete the first retired source times out", async () => {
+  const s = await awaitingCleanup();
+  const { db, accountId } = s;
+  const turn = () => repairThreadAnchors(db as never, accountId, undefined, undefined, undefined, "slice");
+  const compile = PgDialect.prototype.sqlToQuery;
+  const slow = vi.spyOn(PgDialect.prototype, "sqlToQuery").mockImplementation(function (
+    this: PgDialect,
+    ...args
+  ) {
+    const query = compile.apply(this, args);
+    if (query.sql.startsWith('delete from "threads"')) query.sql += " returning (select pg_sleep(3))";
+    return query;
+  });
+  try {
+    await expect(turn()).rejects.toMatchObject({ code: "57014" });
+    await db.update(messages).set({ threadId: s.target }).where(eq(messages.id, s.middle));
+    await db.update(passProgress).set({ doneAt: null })
+      .where(and(eq(passProgress.accountId, accountId), eq(passProgress.job, "thread_anchors")));
+    expect(await turn()).toBe(true);
+    expect(await s.membership()).toBe(s.target);
+    await expect(turn()).rejects.toMatchObject({ code: "57014" });
+    expect(await s.membership()).toBe(s.target);
+    const pending = await db.select().from(passProgress)
+      .where(and(eq(passProgress.accountId, accountId), eq(passProgress.subjectId, s.retired)));
+    expect(pending).toHaveLength(1);
+  } finally {
+    slow.mockRestore();
+  }
+}, 15000);
+
+it("reaches the same threads after busy locks and a cancelled cursor write", async () => {
+  const { s, db, accountId, left } = await seedSplits(0);
+  await db.update(messages).set({ threadId: s.target }).where(eq(messages.id, s.middle));
+  await db.delete(passProgress).where(eq(passProgress.accountId, accountId));
+  const retired = await s.thread(id());
+  await db.update(threads).set({ rootMessageIdHeader: null }).where(eq(threads.id, retired));
+  await db.insert(passProgress).values({
+    accountId, subjectId: retired, job: "thread_cleanup", requestedAt: new Date(),
+  });
+  await db.execute(sql`with added as (
+    insert into threads (account_id, root_message_id_header, subject)
+    select ${accountId}, 'history-' || n, 'History' from generate_series(1,400) n
+    returning id, root_message_id_header
+  ) insert into messages (account_id, mailbox_id, thread_id, message_id_header, body_hash, dedup_key)
+    select ${accountId}, ${s.mailboxId}, id, root_message_id_header, id::text, id::text from added`);
+  const snapshot = async (handle: Tx) => ({
+    members: await handle.select({ id: messages.id, thread: messages.threadId }).from(messages)
+      .where(eq(messages.accountId, accountId)).orderBy(messages.id),
+    roots: await handle.select({ id: threads.id, header: threads.rootMessageIdHeader }).from(threads)
+      .where(eq(threads.accountId, accountId)).orderBy(threads.id),
+  });
+  const walk = async (handle: Tx, interrupt: boolean) => {
+    const page = () => repairThreadAnchors(handle, accountId, undefined, undefined, undefined, "slice");
+    for (let turn = 0; turn < 100; turn++) {
+      if (interrupt && (turn === 0 || turn === 2)) {
+        await db.transaction(async (other) => {
+          if (turn === 0) await lockThreadStructure(other as never, accountId);
+          else await lockAccountRuleKeys(other as never, accountId);
+          expect(await page()).toBeUndefined();
+        });
+      }
+      if (interrupt && turn === 2) {
+        const compile = PgDialect.prototype.sqlToQuery;
+        const slow = vi.spyOn(PgDialect.prototype, "sqlToQuery").mockImplementation(function (
+          this: PgDialect,
+          ...args
+        ) {
+          const query = compile.apply(this, args);
+          if (query.sql.startsWith('insert into "pass_progress"') && query.sql.includes("returning"))
+            query.sql += ", (select pg_sleep(3))";
+          return query;
+        });
+        try {
+          await expect(page()).rejects.toMatchObject({ code: "57014" });
+        } finally {
+          slow.mockRestore();
+        }
+      }
+      const more = turn % 2 === 0 ? await page()
+        : await repairThreadAnchors(handle, accountId, undefined, undefined, undefined, "cleanup");
+      expect(more).toBeDefined();
+      if (!more) {
+        expect(turn).toBeGreaterThan(2);
+        return snapshot(handle);
+      }
+    }
+    throw new Error("repair did not finish");
+  };
+
+  // Roll the reference walk back so both walks start with the very same row ids.
+  const reset = new Error("restore initial threads");
+  let expected: Awaited<ReturnType<typeof snapshot>> | undefined;
+  await expect(db.transaction(async (tx) => {
+    expected = await walk(tx as never, false);
+    throw reset;
+  })).rejects.toBe(reset);
+  expect(await walk(db as never, true)).toEqual(expected);
+  expect(await left()).toBe(0);
+  expect(await s.membership()).toBe(s.target);
+}, 30000);
