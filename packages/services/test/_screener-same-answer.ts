@@ -26,6 +26,10 @@ const daysAgo = (n: number): Date => new Date(NOW.getTime() - n * DAY);
 export type Db = Awaited<ReturnType<typeof makeTestDb>>;
 export interface World { db: Db; accountId: string; mailboxIds: string[]; own: string }
 
+export function storedScreenerRules(db: Db, accountId: string) {
+  return db.select().from(rules).where(eq(rules.accountId, accountId));
+}
+
 /** A seeded PRNG, so a red names a fixture that can be rebuilt. */
 function prng(seed: number): () => number {
   let a = seed >>> 0;
@@ -186,7 +190,8 @@ export class Probe extends ScreenerService {
   }
 
   async oldPage(ctx: ServiceContext, after: { time: number; messageId: string } | null, limit: number, cutline?: CutlineSet) {
-    const { reps, d } = this.heldSenderReps(ctx, undefined, []);
+    // Both page shapes rank the same individually eligible holds.
+    const { reps, d } = this.heldSenderReps(ctx, undefined, [], cutline);
     const sender = sql`lower(${reps.fromAddress})`;
     const claim = cutline ? senderHasHeldClaimSql(d, ctx.accountId, sender, cutline, SCREENING_AUTH_VERDICTS, []) : undefined;
     // The held arrival asked of every sender, with no window mark in front of it.

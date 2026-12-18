@@ -5,6 +5,8 @@ import {
   OhmailEngine,
   consentPartition,
   screenerSegments,
+  screenerRowsOfStore,
+  screenerWaitingOf,
   type EngineAdapter,
   type SyncChange,
   type SyncResponse,
@@ -108,4 +110,60 @@ describe("the page speaks for a sender by their newest held letter", () => {
     expect(waiting).toContain("z@example.test");
     expect(place.get("z-old")).toBe(place.get("z-new"));
   });
+});
+
+it("the named share stays the decision target beside a newer invoice on every page", async () => {
+  const answer = page(["share"]);
+  const notice = answer.items[0]!;
+  notice.receivedAt = at(-2);
+  notice.share = { service: "Adobe Acrobat" };
+  const r = rig(() => answer);
+  const share = held("share", notice.address, {
+    from: { name: "Alex via Adobe Acrobat", address: notice.address },
+    date: at(-2), mailboxId: "shared", updatedAt: at(-2), unconfirmedHold: true,
+  });
+  const invoice = held("invoice", notice.address, { date: at(-1), mailboxId: "billing" });
+  r.push(share, invoice);
+  await r.engine.start();
+  await r.engine.refreshScreenerWaiting();
+  const reader = r.engine.read();
+  const senders = screenerWaitingOf(reader)!.senders;
+  for (const rows of [screenerSegments(reader, NOW).waiting, screenerRowsOfStore(reader, senders, NOW)]) {
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: share.id, mailboxId: share.mailboxId, from: share.from, updatedAt: share.updatedAt,
+      share: notice.share, gatePhysical: true,
+    });
+    expect(rows[0]!.held.map(m => m.id)).toEqual([share.id, invoice.id]);
+  }
+  // A later page can name another letter. It must not mutate the cached row.
+  const other = { ...senders[0]!, messageId: invoice.id };
+  delete other.share;
+  expect(screenerRowsOfStore(reader, [other], NOW)[0]?.id).toBe(invoice.id);
+  expect(screenerSegments(reader, NOW).waiting[0]?.id).toBe(share.id);
+});
+
+it.each([true, false])("a merged share shows only its own warning, marked = %s", async (marked) => {
+  const answer = page(["share"]);
+  const notice = answer.items[0]!;
+  notice.share = { service: "Adobe Acrobat" };
+  const r = rig(() => answer);
+  const warning = { reason: "unverified", brand: "Shared files", domainShared: false } as const;
+  const share = held("share", notice.address, { date: at(-2), senderCheck: marked ? warning : null });
+  const invoice = held("invoice", notice.address, {
+    date: at(-1), senderCheck: { reason: "impersonation", brand: "Billing", domainShared: false },
+  });
+  r.push(share, invoice);
+  await r.engine.start();
+  await r.engine.refreshScreenerWaiting();
+  const reader = r.engine.read();
+  const senders = screenerWaitingOf(reader)!.senders;
+  for (const rows of [screenerSegments(reader, NOW).waiting, screenerRowsOfStore(reader, senders, NOW)]) {
+    expect(rows[0]?.id).toBe(share.id);
+    if (marked) expect(rows[0]?.checked).toMatchObject(warning);
+    else expect(rows[0]?.checked).toBeUndefined();
+  }
+  const ordinary = { ...senders[0]!, messageId: invoice.id };
+  delete ordinary.share;
+  expect(screenerRowsOfStore(reader, [ordinary], NOW)[0]?.checked?.brand).toBe("Billing");
 });

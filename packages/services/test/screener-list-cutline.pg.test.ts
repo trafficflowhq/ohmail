@@ -177,7 +177,7 @@ describe.skipIf(!PG_UP)("the Screener list consults the cutline", () => {
    * The sync had begun to read the provider's Junk folder into Spam, and a recent junk letter
    * naming the same address made that sender active. The row is the mirror's own shape
    * (`pipeline.passive.test.ts`): desired Spam, observed in the provider's folder, `'external'`.
-   * The control is the same letter in News, which still makes its sender active.
+   * News still makes the sender active for consent counts. Neither folder revives a hold.
    */
   it("a recent letter in Spam does not put a retired sender's old held mail back in Waiting", async () => {
     const { accountId } = await seed("window");
@@ -200,7 +200,7 @@ describe.skipIf(!PG_UP)("the Screener list consults the cutline", () => {
     expect((await cutlineCounts(ctx(accountId), opts)).activeUndecidedSenders).toBe(2);
 
     await recent("unreadold@ex.test", "ohmail/News", "ohmail/News", "us");
-    expect(await listed(accountId)).toEqual(["fresh@ex.test", "undated@ex.test", "unreadold@ex.test"]);
+    expect(await listed(accountId)).toEqual(["fresh@ex.test", "undated@ex.test"]);
     expect((await cutlineCounts(ctx(accountId), opts)).activeUndecidedSenders).toBe(3);
   });
 

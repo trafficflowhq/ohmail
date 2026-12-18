@@ -373,6 +373,17 @@ describe.skipIf(!available)("large mailbox reads with the Cloud row lock", () =>
     await owner`analyze organizer_requests`;
 
     const service = new ScreenerReadService({});
+    if (!cold) {
+      // Recent Inbox activity alone cannot put the old held letters back on the page.
+      const retired = await measure("screener-retired", (ctx) => service.list(ctx, { live: true }), 500);
+      expect(retired.result.items).toEqual([]);
+      expect(retired.result.total).toBe(0);
+      // Keep the same large queue for the paging budget. Before a baseline,
+      // each unread hold qualifies independently.
+      await owner`update messages set unread = true
+        where account_id = ${account} and dedup_key::int between 12001 and 42000`;
+      await owner`analyze messages`;
+    }
     const page = await measure("screener-live", (ctx) => service.list(ctx, { live: true }), 500);
     expect(page.result.items.length).toBeGreaterThan(0);
     expect(page.result.nextCursor).not.toBeNull();

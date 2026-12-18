@@ -21,11 +21,12 @@ describe.skipIf(!PG_UP)("waitingCount on Postgres", () => {
   }, 120_000);
   afterAll(async () => { await client?.end({ timeout: 5 }); });
 
-  it("the first mailbox counts 3, the second 2, and each equals the queue's senders held there", async () => {
+  it("each mailbox counts two senders even when another mailbox has recent Inbox mail", async () => {
     const w = await waitingFixture(db);
-    expect(await w.svc.waitingCount(w.ctx(), w.m1)).toEqual({ senders: 3 });
+    expect(await w.svc.waitingCount(w.ctx(), w.m1)).toEqual({ senders: 2 });
     expect(await w.svc.waitingCount(w.ctx(), w.m2)).toEqual({ senders: 2 });
     const listed = await w.listed();
+    expect(listed).toHaveLength(3);
     for (const mb of [w.m1, w.m2]) {
       const here = [];
       for (const s of listed) if (await w.heldIn(mb, s)) here.push(s);

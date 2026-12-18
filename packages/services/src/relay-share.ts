@@ -58,19 +58,18 @@ export function relayShareSql(cols: RelayColumns = OWN_COLUMNS()): SQL {
  * row, so the window's sort carries no name, subject or snippet (the width `heldSenderKeys` keeps
  * out of it), and the letter's words are read by id only under a relay domain.
  */
-export function relayShareOfRowSql(id: SQL, fromAddress: SQL): SQL {
+export function relayShareOfRowSql(d: ReturnType<typeof dialect>, id: SQL, fromAddress: SQL): SQL {
   const rs = sql.identifier("relay_row");
   const col = (name: string) => sql`${rs}.${sql.identifier(name)}`;
   const own = relayShareWordsSql({
     fromAddress: col(messages.fromAddress.name), fromName: col(messages.fromName.name),
     subject: col(messages.subject.name), snippet: col(messages.snippet.name),
   });
-  return sql`(${relayDomainSql(fromAddress)} and exists (select 1 from ${messages} ${rs}
+  return sql`(${relayDomainSql(fromAddress, d)} and exists (select 1 from ${messages} ${rs}
     where ${col(messages.id.name)} = ${id} and ${own}))`;
 }
 
-/** Only a service that actually relayed a share in this account needs per-letter activity.
- * The check includes an admitted share so letting it in cannot revive a retired invoice. */
+/** A relay is a sender with a live share notice in the Inbox or Screener. */
 export function relaySenderSql(d: ReturnType<typeof dialect>, accountId: string, fromAddress: SQL, gone: readonly string[]): SQL {
   const live = notGoneSql(d, sql`rs.mailbox_id`, gone);
   const words = relayShareWordsSql({

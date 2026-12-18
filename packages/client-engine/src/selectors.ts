@@ -1,3 +1,4 @@
+import { heldSortMs, isUnconfirmedHold, senderWaits } from "@trafficflow/core/consent-placement";
 import { avatarLetter, cleanDisplayName } from "@trafficflow/core/mailbox-address";
 import { decodeHTMLStrict } from "entities/decode";
 import type {
@@ -1732,11 +1733,6 @@ function withInertRule(dto: ScreenerSenderDTO, inert: ReadonlySet<string>): Scre
   return inert.has(domain) ? { ...dto, inertRule: { domain } } : dto;
 }
 
-/** The gate can mark a letter for individual review with or without a confirmed identity claim. */
-export function isUnconfirmedHold(m: EngineMessage): boolean {
-  return m.unconfirmedHold === true || m.senderCheck?.held === true;
-}
-
 /**
  * THE IDENTITY FACT FOR A SENDER'S ROW, off the messages it lists (newest first): the newest held
  * message the server marked names the brand; with none marked, the newest one the server says its
@@ -1859,16 +1855,7 @@ export function queueCoverage(
   };
 }
 
-/**
- * THE INSTANT THE SERVER'S QUEUE SORTS A HELD LETTER BY (`heldSortKey`): the `Date:` header, else
- * the arrival. `null` when the row carries neither.
- */
-export function heldSortMs(m: EngineMessage): number | null {
-  const header = m.date == null ? Number.NaN : Date.parse(m.date);
-  if (Number.isFinite(header)) return header;
-  const arrived = m.arrivedAt == null ? Number.NaN : Date.parse(m.arrivedAt);
-  return Number.isFinite(arrived) ? arrived : null;
-}
+export { heldSortMs, isUnconfirmedHold };
 
 /**
  * THE HELD LETTERS THEIR PROVIDER FAILED THAT NO WAITING ROW DECIDES, newest first: at the gate as
@@ -1944,13 +1931,32 @@ function joinStore(
   for (const s of senders) {
     const key = senderKey(s.address);
     if (own.has(key)) continue;
-    const dto = derived.get(key);
+    let dto = derived.get(key);
+    // The queue may prioritize an individual share over a newer invoice.
+    // Keep the mirror's previews, but target the letter the page is asking about.
+    const named = !dto || s.share || dto.id !== s.messageId ? reader.get<EngineMessage>("message", s.messageId) : undefined;
+    if (dto && dto.id !== s.messageId) {
+      if (named?.folder === FOLDER_OF_VIEW.screener && (named.physicalFolder ?? named.folder) === FOLDER_OF_VIEW.screener
+          && dto.held.some(letter => letter.id === named.id)) {
+        const name = cleanDisplayName(named.from.name) || null;
+        dto = {
+          ...dto, id: named.id, mailboxId: named.mailboxId, gatePhysical: true,
+          from: { name, address: named.from.address }, initial: avatarLetter(name, named.from.address),
+          time: messageDisplayTime(named, now, zone, locale), updatedAt: named.updatedAt,
+          ai: suggestionAi(advice.get(key), named.id),
+        };
+      }
+    }
+    if (dto && dto.id === s.messageId && s.share) {
+      // A share is decided individually. Discard any warning from the sender's other letters.
+      const { checked: _senderWarning, ...row } = dto;
+      out.push({ ...row, share: s.share, ...checkedOf(named ? [named] : []) });
+      continue;
+    }
     // The store's word on what a screen-out of this sender files (`checked.claimsOnly`); the mirror has none.
-    if (dto && dto.id === s.messageId && s.share) { out.push({ ...dto, share: s.share }); continue; }
     if (dto) { out.push(s.claimsOnly && dto.checked?.reason === "impersonation" ? { ...dto, checked: { ...dto.checked, claimsOnly: true } } : dto); continue; }
-    const m = reader.get<EngineMessage>("message", s.messageId);
-    if (m !== undefined) {
-      if ((m.physicalFolder ?? m.folder) !== FOLDER_OF_VIEW.screener) leftTheGate += 1;
+    if (named !== undefined) {
+      if ((named.physicalFolder ?? named.folder) !== FOLDER_OF_VIEW.screener) leftTheGate += 1;
       continue;
     }
     out.push(storeRow(s, now, locale, zone, suggestionAi(advice.get(key), s.messageId)));
@@ -2104,13 +2110,11 @@ export function screenerSegments(
     }
     const key = senderKey(m.from.address);
     if (failedAtTheGate(m)) failedHeld.push(m);
-    // The account is not one of its own correspondents, so own mail mints no waiting row — the
-    // guard the partition applies to its reckoning, applied to the grouping that renders it.
-    // Screened and Quarantine are explicit placements somebody made and keep their rows.
-    if (segment === "waiting" && own.has(key)) continue;
-    // An earlier decision can release a sender's backlog. Any letter still marked for review waits.
-    // See {@link heldReleaseClaim}.
-    if (segment === "waiting" && alreadyDecided(key) && !isUnconfirmedHold(m) && !routingReviews.has(m.id)) continue;
+    // A projected letter already passed the activity check. A release answers for
+    // the sender unless this letter requires its own review.
+    if (segment === "waiting" && !senderWaits({
+      other: !own.has(key), undecided: !alreadyDecided(key), review: isUnconfirmedHold(m) || routingReviews.has(m.id),
+    }, (...terms) => terms.some(Boolean), (...terms) => terms.every(Boolean))) continue;
     const bucket = grouped[segment].get(key);
     if (bucket) bucket.push(m);
     else grouped[segment].set(key, [m]);

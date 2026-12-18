@@ -1,5 +1,6 @@
+import { decisionTable } from "../../../test/support/screener-table.js";
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { accounts } from "@trafficflow/db";
 import { makeTestDb } from "@trafficflow/db/testing";
 import { ScreenerService, type ServiceContext } from "../src/index.js";
@@ -36,4 +37,10 @@ describe("the Screener's reads answer what they answered before", () => {
     expect(empty.items).toEqual([]);
     expect(empty.total).toBe(0);
   });
+});
+
+describe("Screener decisions from stored letters", () => {
+  let db: Awaited<ReturnType<typeof makeTestDb>>;
+  beforeAll(async () => { db = await makeTestDb(); });
+  decisionTable(() => db);
 });
