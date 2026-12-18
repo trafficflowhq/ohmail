@@ -1,10 +1,10 @@
 [
   {
     "language": "en-US",
-    "text": "Other calendar events keep saving while one change waits.\nCalendar edits can save while Undo is available.\nCalendar replies are checked in Outlook and CalDAV."
+    "text": "One rejected message no longer holds up your mailbox.\nAI filing stays available when Action pauses."
   },
   {
     "language": "de-DE",
-    "text": "Das sind die 3 Änderungen in ohmail 2.1.34.\nDie englische Überschrift lautet „Other calendar events keep saving while one change waits“.\nDie englische Überschrift lautet „Calendar edits can save while Undo is available“.\nDie englische Überschrift lautet „Calendar replies are checked in Outlook and CalDAV“."
+    "text": "Das sind die 2 Änderungen in ohmail 2.1.35.\nDie englische Überschrift lautet „One rejected message no longer holds up your mailbox“.\nDie englische Überschrift lautet „AI filing stays available when Action pauses“."
   }
 ]

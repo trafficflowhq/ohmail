@@ -1310,14 +1310,23 @@ packages/app/test/week/time-in-a-browser.test.tsx	source-text	through test/suppo
 packages/cal-core/test/calendar.test.ts	data	reads files it wrote itself	none	cal-core	
 packages/cal-core/test/pure.test.ts	artifact	reads what was built: the bundle of its own source; and its manifest	layer 5	cal-core	
 packages/cal-providers/test/bundle.test.ts	artifact	reads what was built: the bundle of its own source, its source folder's list and its manifest	layer 5	cal-read	
+packages/cal-providers/test/cal-write-preview.live.test.ts	data	preview API and worker answers for the isolated calendar write cycle, through the shared helper for credentials and cleanup ledgers	none	cal-write	
 packages/cal-providers/test/caldav-multistatus.test.ts	data	reads data files (json): recorded CalDAV answers	none	cal-read	
 packages/cal-providers/test/caldav-reader.test.ts	data	reads data files (json): recorded CalDAV exchanges	none	cal-read	
+packages/cal-providers/test/caldav-writer.live.test.ts	data	versioned writes and the partial move on the local calendar, through the shared helper for credentials and cleanup ledgers	none	cal-write	
+packages/cal-providers/test/caldav.live.test.ts	data	calendar discovery, paging and incremental reads, through the shared helper for credentials and cleanup ledgers	none	cal-write	
 packages/cal-providers/test/google-reader.test.ts	data	reads data files (json): recorded Google answers	none	cal-read	
+packages/cal-providers/test/google-repeat-proof.live.test.ts	data	recorded expansion days for the Google writer, through the shared helper for credentials and cleanup ledgers	none	cal-write	
+packages/cal-providers/test/google.live.test.ts	data	recorded Google calendar lists and events, through the shared helper for credentials and cleanup ledgers	none	cal-write	
+packages/cal-providers/test/ics.live.test.ts	data	read-only subscription responses, through the shared helper for credentials and cleanup ledgers	none	cal-write	
 packages/cal-providers/test/microsoft-reader.test.ts	data	reads data files (json) through its helpers: the Microsoft double's seed	none	cal-read	
 packages/cal-providers/test/microsoft-shared-calendar.test.ts	data	reads data files (json): the Microsoft double's seed, to add a calendar another person shares	none	cal-write	
 packages/cal-providers/test/microsoft-writer.test.ts	data	reads data files (json) through its helpers: the Microsoft double's seed	none	cal-write	
+packages/cal-providers/test/microsoft.live.test.ts	data	delegation, meeting responses and changed days in Graph, through the shared helper for credentials and cleanup ledgers	none	cal-write	
 packages/cal-providers/test/ms-double-answer.test.ts	data	reads data files (json): the dedicated Microsoft double's seed	none	cal-read	
+packages/cal-providers/test/night.test.ts	source-text	reads the live entries and fixture imports, plus an interrupted cleanup ledger	suite registration and recovery tests	cal-write	
 packages/cal-providers/test/providers.test.ts	data	reads data files (json): the apps' manifests	none	cal-read	
+packages/cal-providers/test/repeat-proof.live.test.ts	data	recorded CalDAV expansion and stored rules, through the shared helper for credentials and cleanup ledgers	none	cal-write	
 packages/cal-providers/test/repeat-proof.test.ts	data	reads data files (json): the repeat proof's recorded answers, the bench's and (once recorded) Google's	none	cal-write	
 packages/cal-providers/test/support/test/bench-census.test.ts	data	reads data files (json): the recorded exchanges and the Microsoft double's seed	none	cal-read	
 packages/cal-providers/test/support/test/caldav-test-client.test.ts	data	reads data files through its helper calendar-test-accounts.ts: the accounts and bench files an environment variable names	none	cal-read	

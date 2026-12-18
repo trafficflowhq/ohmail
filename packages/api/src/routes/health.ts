@@ -1,3 +1,4 @@
+import { draftCounters } from "../draft-counters.js";
 import { mayReadHealthDetails } from "../secret-auth.js";
 import { sql } from "drizzle-orm";
 /* THE SEAM THAT DECIDES WHETHER THE SCHEMA CENSUS BELOW CAN BE ASKED AT ALL. Branched on the
@@ -177,7 +178,7 @@ export const healthRoutes: Route[] = [
       const injected = deps.health;
       const detailed = mayReadHealthDetails(req, injected);
       const healthResponse = (status: number, body: Record<string, unknown>) =>
-        renderHealth(status, detailed ? body : { ok: status === 200 });
+        renderHealth(status, detailed ? { ...body, counters: draftCounters() } : { ok: status === 200 });
       const version = injected?.version ?? API_VERSION;
       // An injected `health` is AUTHORITATIVE: the host already parsed its own environment
       // (and may have captured a KEK failure there). Without one — the test harness, and

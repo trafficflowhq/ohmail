@@ -1,0 +1,8 @@
+{
+  "google": ["google", "google-repeat-proof"],
+  "google-preview": ["cal-write-preview"],
+  "microsoft": ["microsoft"],
+  "icloud": ["caldav", "repeat-proof"],
+  "caldav": ["caldav-writer", "caldav", "repeat-proof"],
+  "ics": ["ics"]
+}

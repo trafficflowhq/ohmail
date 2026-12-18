@@ -61,7 +61,8 @@ export interface ClassifierResult {
 export interface ClassifierPort {                        // added to PipelineDeps (optional)
   /** `call` is this one call's usage hook ({@link AiCallOptions}); a port may ignore it. */
   rewriteScreener?: ScreenerRewriter;
-  classify(input: ClassifierInput, call?: AiCallOptions): Promise<ClassifierResult>;
+  /** Only ingest supplies its stable work identity. Keep it out of the model input. */
+  classify(input: ClassifierInput, call?: AiCallOptions & { ingestAttemptKey?: string }): Promise<ClassifierResult>;
   /**
    * The screening question — "what should happen to this first-contact sender". A separate
    * method, not a flag on {@link classify}: a different question over a different answer set, and

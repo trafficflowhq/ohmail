@@ -4,8 +4,8 @@ import { randomUUID } from "node:crypto";
 import { contacts, mailboxes, messages, routingDecisions, type Tx } from "@trafficflow/db";
 import { makeTestDb } from "@trafficflow/db/testing";
 import { makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
-import { makeHaikuClassifier, type AnthropicLike } from "@trafficflow/core";
-import { makeClassifierCircuit } from "../src/ai-circuit.js";
+import { AnthropicApiError, makeHaikuClassifier, type AnthropicLike } from "@trafficflow/core";
+import { ClassifierFaultError, makeClassifierCircuit } from "../src/ai-circuit.js";
 import { runSyncCycle } from "@ohmail/organizer/sync";
 import { FakeAdapterFleet } from "../../../packages/organizer/test/_fakeadapter.js";
 import { FIXTURE_LEASE } from "../../../packages/organizer/test/_door.js";
@@ -43,12 +43,12 @@ function client(onPoison: () => unknown): AnthropicLike {
 }
 
 /** Three new messages from known senders (the AI branch's residue), the refused one first. */
-async function cycle(anthropic: AnthropicLike) {
+async function cycle(anthropic: AnthropicLike, known = SENDERS) {
   const db = (await makeTestDb()) as unknown as Tx;
   const [mb] = await db.insert(mailboxes)
     .values({ accountId: ACCOUNT, provider: "imap", address: `mb-${randomUUID().slice(0, 8)}@lichtgrat.example` })
     .returning();
-  await db.insert(contacts).values(SENDERS.map((address) => ({ accountId: ACCOUNT, address })));
+  await db.insert(contacts).values(known.map((address) => ({ accountId: ACCOUNT, address })));
   const fleet = new FakeAdapterFleet();
   const adapter = fleet.factory(
     { host: "h", port: 143, secure: false, auth: { user: "u", pass: "p" } },
@@ -62,14 +62,14 @@ async function cycle(anthropic: AnthropicLike) {
     ],
   });
   const circuit = makeClassifierCircuit(makeHaikuClassifier({ client: anthropic }));
-  const run = runSyncCycle({
+  const sync = () => runSyncCycle({
     writeAuthority: FIXTURE_LEASE,
     repo: makeDrizzleRepo(db as never), adapter, accountId: ACCOUNT,
     mailboxId: mb!.id, storageCap: UNMETERED_STORAGE_CAP,
     role: "organizer", trustedAuthservIds: new Set<string>(),
     classifier: circuit.port(mb!.id),
   });
-  return { db, run, circuit };
+  return { db, run: sync(), circuit, sync, moves: fleet.moves, served: () => fleet.served.get(mb!.id) };
 }
 
 describe("a declined message does not hold up its mailbox's sync", () => {
@@ -85,6 +85,73 @@ describe("a declined message does not hold up its mailbox's sync", () => {
     expect(decided, "the two answered messages carry the model's decision").toHaveLength(2);
     expect(decided.map((d) => d.messageId)).not.toContain(poison);
     expect(circuit.state()).toMatchObject({ consecutiveFaults: 0, opens: 0 });
+  });
+
+  it("files a 413 by rules and advances the cursor past it and the following messages", async () => {
+    const { db, run, circuit, sync, served } = await cycle(client(() => {
+      throw new AnthropicApiError(413, null, null, "request too large");
+    }));
+    expect((await run).hasBacklog).toBe(false);
+    const rows = await db.select({ id: messages.id, subject: messages.subject }).from(messages);
+    expect(rows.map(r => r.subject).sort()).toEqual(["monthly digest", "poison", "weekly digest"]);
+    const oversized = rows.find(r => r.subject === "poison")!.id;
+    const decisions = await db.select({ id: routingDecisions.messageId }).from(routingDecisions);
+    expect(decisions.map(d => d.id).sort()).toEqual(rows.filter(r => r.id !== oversized).map(r => r.id).sort());
+    expect(circuit.state()).toMatchObject({ opens: 0, consecutiveFaults: 0 });
+    expect(served()).toHaveLength(3);
+    await sync();
+    expect(served(), "the second sync should request no message from this batch again").toHaveLength(3);
+  });
+
+  it.each([429, 401, 403])("keeps the cursor pending across repeated %i responses until the model answers", async status => {
+    let attempts = 0;
+    const { run, sync, db, circuit } = await cycle(client(() => {
+      if (++attempts <= 2) throw new AnthropicApiError(status, null, null, "provider unavailable");
+      return ANSWER;
+    }));
+    await expect(run).rejects.toBeInstanceOf(ClassifierFaultError);
+    expect(circuit.state()).toMatchObject({ consecutiveFaults: 1, opens: 0 });
+    await circuit.port("other")!.classify({
+      from: { name: "Reader", address: SENDERS[1]! }, subject: "other", snippet: "", headersDigest: "",
+    });
+    expect(circuit.state().consecutiveFaults).toBe(0);
+    await expect(sync()).rejects.toBeInstanceOf(ClassifierFaultError);
+    expect(circuit.state()).toMatchObject({ consecutiveFaults: 1, opens: 0 });
+    expect(await db.select({ id: messages.id }).from(messages)).toEqual([]);
+
+    expect((await sync()).hasBacklog).toBe(false);
+    expect(attempts).toBe(3);
+    expect(await db.select({ id: routingDecisions.messageId }).from(routingDecisions)).toHaveLength(3);
+    expect(circuit.state()).toMatchObject({ consecutiveFaults: 0, opens: 0 });
+  });
+
+  it("files a repeated rejection by rules despite another mailbox succeeding between cycles", async () => {
+    let attempts = 0;
+    const { run, sync, db, circuit, served, moves } = await cycle(client(() => {
+      attempts++;
+      throw new AnthropicApiError(400, null, null, "content filtered");
+    }), SENDERS.slice(0, 2));
+    await expect(run).rejects.toBeInstanceOf(ClassifierFaultError);
+    await circuit.port("other")!.classify({
+      from: { name: "Reader", address: SENDERS[1]! }, subject: "other", snippet: "", headersDigest: "",
+    });
+    expect(circuit.state().consecutiveFaults).toBe(0);
+    expect((await sync()).hasBacklog).toBe(false);
+    expect(attempts).toBe(2);
+    expect(circuit.state().opens).toBe(0);
+    const rows = await db.select({ id: messages.id, subject: messages.subject }).from(messages);
+    expect(rows.map(r => r.subject).sort()).toEqual(["monthly digest", "poison", "weekly digest"]);
+    const decisions = await db.select({ id: routingDecisions.messageId }).from(routingDecisions);
+    expect(decisions).toEqual([{ id: rows.find(row => row.subject === "weekly digest")!.id }]);
+    // The unreviewed suggestion and the unknown sender both stay in the Screener.
+    expect(moves.map(m => [m.locator.ref, m.toFolder])).toEqual([
+      ["1:1001", "ohmail/Screener"],
+      ["1:1002", "ohmail/Screener"],
+    ]);
+    const delivered = served()!.slice();
+    await sync();
+    expect(served(), "the cursor advanced past the whole batch").toEqual(delivered);
+    expect(attempts).toBe(2);
   });
 
   it("CONTROL: a provider fault on the same message still stops the cycle there, for the retry", async () => {

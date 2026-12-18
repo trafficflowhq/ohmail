@@ -83,7 +83,6 @@ export const mailboxes = sqliteTable("mailboxes", {
   displayName: text("display_name"),                                       // user-facing label (nullable)
   status: text("status").notNull().default("connected"),                   // connected|error|disabled
   lastSyncAt: integer("last_sync_at", { mode: "timestamp_ms" }),           // last successful worker cycle (nullable)
-  inboxCheckedAt: integer("inbox_checked_at", { mode: "timestamp_ms" }), // last completed INBOX check, independent of the full walk
   authKind: text("auth_kind").notNull().default("password"),               // password|oauth
   // Mail 0023 — WHY a mailbox failed, not merely THAT it did. `status` alone was the whole
   // record, so Settings could only say "something went wrong" — a disk-full incident once stayed
@@ -397,6 +396,7 @@ export const mailboxes = sqliteTable("mailboxes", {
   /** Mail 0169 — the last instant this row said another install held it; see the pg twin. LAST for 0111's reason. */
   heldElsewhereUntil: integer("held_elsewhere_until", { mode: "timestamp_ms" }),
   organizerFolderBlockSince: integer("organizer_folder_block_since", { mode: "timestamp_ms" }),
+  inboxCheckedAt: integer("inbox_checked_at", { mode: "timestamp_ms" }), // last completed INBOX check, independent of the full walk
 }, (t) => ({
   // Mail 0161: the list read, the caller's mailboxes in id order. Prebuilt CONCURRENTLY on a server.
   ixIdAccount: uniqueIndex("mailboxes_id_account_uq").on(t.id, t.accountId),
