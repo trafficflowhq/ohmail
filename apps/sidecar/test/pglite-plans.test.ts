@@ -1,3 +1,4 @@
+import { makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
 import fs, { rmSync } from "node:fs";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
 import { afterAll, describe, expect, it } from "vitest";
@@ -231,6 +232,11 @@ describe("the drain's statements", () => {
     try {
       try {
         await sidecar.start();
+        // A cold memo on a large mailbox also takes the bounded range path.
+        const store = handle!;
+        const [box] = (await clientOf(store).query<{ id: string }>("select id from mailboxes limit 1")).rows;
+        const repo = makeDrizzleRepo(store.ingestDb ?? store.db);
+        await inStoreLane("ingest", () => repo.listKnownLocatorRange(box!.id, "INBOX", "1", 1, 601, 512));
       } finally { IngestPlans.prototype.routes = routes; }
       const c = clientOf(handle!);
       const stored = (await c.query<{ n: number }>("select count(*)::int as n from messages")).rows[0]!.n;
@@ -242,6 +248,8 @@ describe("the drain's statements", () => {
         expect(folded.has(refused), `the drain no longer sends a refused statement: ${refused.slice(0, 120)}`).toBe(true);
         expect(seen.get(folded.get(refused)!)!.routed || held.has(folded.get(refused)!), "a refused statement was named").toBe(false);
       }
+      const range = [...seen.keys()].find((text) => text.includes('from "message_instances"') && text.includes("lateral ("));
+      expect(range && seen.get(range)?.routed, "the cold locator range must be planned").toBe(true);
       const named = [...seen].filter(([, s]) => s.routed);
       expect(named.length, "the drain named fewer statements than the eight that plan per message").toBeGreaterThanOrEqual(8);
       /* EXPLAIN each named statement with sequential scans priced out, so the reading is which index
@@ -252,6 +260,7 @@ describe("the drain's statements", () => {
         const custom = planOf((await c.query(`explain (format json) ${text}`, s.params)).rows as Record<string, unknown>[]);
         const generic = planOf((await c.exec(`explain (generic_plan, format json) ${text}`))[0]!.rows as Record<string, unknown>[]);
         const g = indexesOf(generic);
+        if (text === range) expect(g.has("message_instances_locator_uq")).toBe(true);
         for (const i of indexesOf(custom)) if (!g.has(i)) lost.push(`${i} :: ${text.slice(0, 160)}`);
       }
       await c.exec("reset enable_seqscan");

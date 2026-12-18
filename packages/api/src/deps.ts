@@ -481,6 +481,10 @@ export interface ApiServices {
 export interface SseConfig {
   /** Allow a single JSON change wait on a process with a shared listener. */
   wait?: boolean;
+  waitWebMaxMs?: number;
+  waitShared?: boolean;
+  /** Process capacity on wait admission. Defaults to the existing instance cap. */
+  waitMax?: number;
   heartbeatMs: number;
   pollMs: number;
   lifetimeMs: number;
@@ -898,6 +902,8 @@ export interface ResolvedSession {
    * to skip a stamp that is not due. Absent means unknown, and the stamp runs as before.
    */
   lastSyncedAt?: Date | null;
+  /** Expiry at admission, before any later rotation of this session. */
+  accessExpiresAt?: Date;
 }
 
 /**
@@ -1031,6 +1037,8 @@ export interface ApiDeps {
    * the pre-hub behaviour exactly. See {@link ChangeWakeHub}.
    */
   changeWake?: ChangeWakeHub | null;
+  /** Planned process stop. Finish held waits without treating the caller as gone. */
+  waitShutdown?: AbortSignal;
   /**
    * The verified-address product policy — does this composition require a proven address
    * before the costly route classes (`work`, `connection`, `paid`)? Consumed by exactly one
@@ -1082,6 +1090,8 @@ export interface ApiDeps {
    * forgot to inject a logger, and no test should have to mute a global.
    */
   logger?: Logger;
+  /** Unbound sink for per-process counts only. */
+  waitLogger?: Logger;
   /** See {@link ApiFaultLogPort}. */
   faultLog?: ApiFaultLogPort;
   /**

@@ -216,6 +216,7 @@ export function attachSection(scope: WorkerScope): void {
         const tAttach = Date.now();
         // Raced, so a deadline or a stop settles the attach even if the dial ignores the close.
         if (tAttach >= authRetryDeadline(mb)) {
+          meter()?.detach(mb, scope.runtimes, scope.dutyMailboxes);
           await adapter.close();
           return;
         }

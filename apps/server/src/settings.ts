@@ -414,13 +414,23 @@ function loadBuild(
   return { ...id, error: null };
 }
 
-/**
- * The `/events` block. `always`: served, at the self-hosted cadence, and no variable is read.
- * `behind-flag`: off unless `TF_SSE=1`, a slower poll, a lifetime the operator may set. Whether a
- * stream is held open is the door's, on both.
- */
+function waitSetting(env: NodeJS.ProcessEnv, name: string, min: number, max: number): number | undefined {
+  const word = trimmed(env, name);
+  if (!word || word === "0") return undefined;
+  const value = Number(word);
+  if (!/^[1-9][0-9]*$/.test(word) || value < min || value > max) {
+    throw new Error(name + " must be zero or a decimal integer between " + min + " and " + max);
+  }
+  return value;
+}
+
+/** Both hosts can share a wake. Only the managed wait path uses the numeric overrides. */
 function loadSse(env: NodeJS.ProcessEnv, door: SettingsDoorInput, events: Chosen["events"], listener: boolean): SseConfig {
-  if (events === "always") return { ...SELF_HOST_SSE, ...(door.sseHolds ? {} : { holds: false }) };
+  const waitShared = waitSetting(env, "TF_SYNC_WAIT_SHARED", 1, 1) ? { waitShared: true } : {};
+  const waitWebMaxMs = waitSetting(env, "TF_SYNC_WAIT_WEB_MAX_MS", 1_000, 100_000) ?? 24_000;
+  // At most twice the default number of slots can require a simultaneous recheck.
+  const waitMax = waitSetting(env, "TF_SYNC_WAIT_MAX", 1, 100);
+  if (events === "always") return { ...SELF_HOST_SSE, ...waitShared, ...(door.sseHolds ? {} : { holds: false }) };
   const wait = present(env, "TF_SYNC_WAIT") ? trimmed(env, "TF_SYNC_WAIT") === "1" : listener;
   const pollMs = present(env, "TF_SSE_POLL_MS") ? Number(env.TF_SSE_POLL_MS) : PROD_SSE_POLL_MS;
   if (!Number.isInteger(pollMs) || pollMs < 1_000) throw new Error("TF_SSE_POLL_MS must be an integer >= 1000");
@@ -433,7 +443,9 @@ function loadSse(env: NodeJS.ProcessEnv, door: SettingsDoorInput, events: Chosen
       : `TF_SSE_LIFETIME_MS must be an integer between 5000 and ${max}`);
   }
   return {
-    ...DEFAULT_SSE, pollMs, lifetimeMs,
+    ...DEFAULT_SSE, pollMs, lifetimeMs, ...waitShared,
+    ...(waitWebMaxMs !== 24_000 ? { waitWebMaxMs } : {}),
+    ...(waitMax !== undefined ? { waitMax } : {}),
     enabled: trimmed(env, "TF_SSE") === "1" ? true : DEFAULT_SSE_ENABLED,
     holds: door.sseHolds,
     ...(door.door === "process" && door.sseHolds && wait ? { wait: true } : {}),

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMessage } from "@ohmail/wire";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import * as React from "react";
 import type { Root } from "react-dom/client";
 import { act } from "react";
@@ -8,6 +8,7 @@ import en from "../messages/en.json";
 import de from "../messages/de.json";
 import { sendLine } from "@ohmail/app-logic/writing/send-line";
 import { phaseFor, type SendState } from "@ohmail/app-logic/writing/mail-send";
+import { preloadLetter } from "../../../packages/app/src/write/entry.js";
 import { mountWriting, rounds, unmountWritings } from "./_write-1-writing.js";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -81,6 +82,8 @@ async function render(send: SendState, messages: typeof en | typeof de, locale: 
   await rounds(20);
   return lineOf(host);
 }
+
+beforeAll(preloadLetter);
 
 afterEach(async () => {
   act(() => root?.unmount());

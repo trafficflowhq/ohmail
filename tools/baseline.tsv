@@ -589,7 +589,6 @@ packages/app-logic/src/session/store-windows.ts	prettier	1	lift-a
 packages/app-logic/src/session/sync-scheduler.ts	max-lines	1	lift-a
 packages/app-logic/src/session/sync-scheduler.ts	max-lines-per-function	4	lift-a
 packages/app-logic/src/session/sync-scheduler.ts	no-restricted-globals	6	lift-a
-packages/app-logic/src/session/sync-scheduler.ts	prettier	1	lift-a
 packages/app-logic/src/session/ui-vitals.ts	max-lines	1	lift-a
 packages/app-logic/src/session/ui-vitals.ts	no-restricted-globals	8	lift-a
 packages/app-logic/src/storage/owner-cookie.ts	no-restricted-globals	8	lift-a

@@ -1438,6 +1438,12 @@
       "node": "./dist/session/store-windows.js",
       "default": "./src/session/store-windows.ts"
     },
+    "./session/shared-wake": {
+      "types": "./src/session/shared-wake.ts",
+      "ohmail-source": "./src/session/shared-wake.ts",
+      "node": "./dist/session/shared-wake.js",
+      "default": "./src/session/shared-wake.ts"
+    },
     "./session/sync-scheduler": {
       "types": "./src/session/sync-scheduler.ts",
       "ohmail-source": "./src/session/sync-scheduler.ts",

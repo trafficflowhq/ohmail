@@ -1,5 +1,5 @@
 import { perRequest } from "./helpers.js";
-import { describe, it, expect, afterAll } from "vitest";
+import { describe, it, expect, afterAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { accounts, sessions, users } from "@trafficflow/db";
@@ -92,6 +92,24 @@ async function readFor(res: Response, ms: number): Promise<{ ended: boolean; tex
 
 describe.skipIf(!PG_UP)("GET /events over real Postgres: the session recheck", () => {
   for (const shape of ["pooled (managed host)", "owned (self-hosted server)"] as const) {
+    it(`${shape}: logout ends a held browser wait without a change notice`, async () => {
+      const db = (shape.startsWith("pooled") ? makePooledDb(PG_TEST_URL, { max: 4 }) : owned!.db) as unknown as Db;
+      const { subject } = await seedPair(db);
+      const deps = depsOn(db);
+      const subscribe = vi.fn(() => () => {});
+      const stop = new AbortController();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const answer = app.handle(new Request("http://localhost/events", {
+          signal: stop.signal, headers: { authorization: `Bearer ${subject}`, "x-ohmail-wait": "0", "x-ohmail-wait-ms": "100000" },
+        }), { ...deps, changeWake: { subscribe }, sse: { ...SSE, wait: true, waitWebMaxMs: 100_000 } });
+        await vi.waitFor(() => expect(subscribe).toHaveBeenCalledOnce());
+        await db.update(sessions).set({ revokedAt: new Date() }).where(inArray(sessions.accessTokenHash, [hashToken(subject)]));
+        await vi.advanceTimersByTimeAsync(24_000);
+        expect((await answer).status).toBe(204);
+      } finally { stop.abort(); vi.useRealTimers(); }
+    });
+
     it(`${shape}: a signed-out session's stream ends within two polls; a live one stays open`, async () => {
       const db = (shape.startsWith("pooled") ? makePooledDb(PG_TEST_URL, { max: 4 }) : owned!.db) as unknown as Db;
       const deps = depsOn(db);

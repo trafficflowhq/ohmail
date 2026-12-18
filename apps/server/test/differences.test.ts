@@ -416,3 +416,29 @@ it("offers reports on both hosts only for an explicit one, and discards disabled
     expect([401, 403, 404]).toContain((await disabled.dispatch(oversized())).status);
   }
 });
+
+it("validates the optional browser wait ceiling and process budget at boot", () => {
+  expect(() => managedProcess({ TF_SYNC_WAIT_WEB_MAX_MS: "100001" })).toThrow(/TF_SYNC_WAIT_WEB_MAX_MS/);
+  expect(managedDeps(managedProcess({ TF_SYNC_WAIT_MAX: "0" })).sse?.waitMax).toBeUndefined();
+  expect(managedDeps(managedProcess({ TF_SYNC_WAIT_WEB_MAX_MS: "100000", TF_SYNC_WAIT_SHARED: "1", TF_SYNC_WAIT_MAX: "75" })).sse)
+    .toMatchObject({ waitWebMaxMs: 100_000, waitShared: true, waitMax: 75 });
+});
+
+it("reads the browser wait switches strictly and treats zero as unset", () => {
+  const defaults = managedDeps(managedProcess({})).sse;
+  for (const value of ["", "   ", "0"]) {
+    const sse = managedDeps(managedProcess({
+      TF_SYNC_WAIT_WEB_MAX_MS: value, TF_SYNC_WAIT_SHARED: value, TF_SYNC_WAIT_MAX: value,
+    })).sse;
+    expect(sse).toEqual(defaults);
+  }
+  expect(managedDeps(managedProcess({ TF_SYNC_WAIT_MAX: "100", TF_SYNC_WAIT_WEB_MAX_MS: "1000" })).sse)
+    .toMatchObject({ waitMax: 100, waitWebMaxMs: 1000 });
+  for (const [name, invalid] of Object.entries({
+    TF_SYNC_WAIT_MAX: ["101", "1e2", "1.0", "0x20", "00", "-1"],
+    TF_SYNC_WAIT_WEB_MAX_MS: ["999", "1e5", "0x186a0", "30000.0", "+55000"],
+    TF_SYNC_WAIT_SHARED: ["true", "yes", "2", "01"],
+  })) {
+    for (const value of invalid) expect(() => managedProcess({ [name]: value })).toThrow(name);
+  }
+});

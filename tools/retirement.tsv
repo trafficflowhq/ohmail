@@ -1813,6 +1813,7 @@ test/source-scan.test.ts	source-text	reads source as text (mjs, ts)	layer 5	unas
 test/stored-keys-registry.test.ts	source-text	walks source files: every stored name has a row in the registry	layer 5	wire	
 test/tag-hues.test.ts	source-text	reads source as text (css, ts, tsx)	layer 5	unassigned	
 test/test-budget-census.test.ts	source-text	reads source as text (mjs, ts)	layer 5	unassigned	
+test/tools/phone-wait-imports.test.ts	source-text	checks the runtime import closure of the phone drain cadence	bundle contents	tools	
 test/transport-frame-cap-one-home.test.ts	source-text	reads source as text (rs, ts)	layer 5	unassigned	
 test/umbrel-draft-says-it-is-stale.test.ts	data	reads data files (json, md, yml)	none	unassigned	
 test/umbrel-pre-start-upgrade.test.ts	data	reads data files (env)	none	unassigned	

@@ -76,6 +76,9 @@ export interface HelloAnswer {
   features: {
     /** `GET /events` streams (SSE enabled server-side); off, clients poll `/sync`. */
     sse: boolean;
+    syncWait?: boolean;
+    syncWaitMaxMs?: number;
+    syncWaitShared?: boolean;
     /** `POST /attachments/staging` mints upload grants (object storage is armed). */
     staging: boolean;
     /** A model is configured, so the AI surfaces can answer. */

@@ -204,16 +204,19 @@ it("reads the current Sent exemption and observed flags in the same range statem
 
 it("keeps the exact whole-mailbox statement used by the device plan policy", async () => {
   const { db, repo, mailboxId } = await fixture();
-  const queries: string[] = [];
-  const session = (db as unknown as { session: { logger: { logQuery(query: string): void } } }).session;
-  session.logger = { logQuery: (query) => { queries.push(query); } };
+  const queries: { query: string; params: unknown[] }[] = [];
+  const session = (db as unknown as { session: { logger: { logQuery(query: string, params: unknown[]): void } } }).session;
+  session.logger = { logQuery: (query, params) => { queries.push({ query, params }); } };
   await repo.listKnownLocators(mailboxId);
   await repo.listKnownLocators(mailboxId, 100);
-  const pages = queries.filter((query) => query.includes('from "message_instances"'));
+  const pages = queries.filter(({ query }) => query.includes('from "message_instances"'));
   expect(pages).toHaveLength(2);
-  const digest = createHash("sha256").update(JSON.stringify(pages)).digest("hex");
-  // Exact texts of the unbounded and bounded walks captured before the range optimization.
+  const digest = createHash("sha256").update(JSON.stringify(pages, (_, value) => {
+    if (typeof value === "bigint") return { bigint: String(value) };
+    return value === mailboxId ? "mailbox" : value;
+  })).digest("hex");
+  // Pin the text and ordered bindings, normalizing only the random mailbox id.
   expect(digest).toBe(dialect(db).name === "sqlite"
-    ? "5d553619852a3c38b3219443a02954c18e1110be04230c364e37a19b3a9cdd59"
-    : "0a62c82ddfce6f35fe5515b73f051000cca3771a1b0062805613608a43a263f3");
+    ? "f9842f8d7085c70ce8ce32fac293bfa8cb495b6d5529be6228aed7e1a6213a0c"
+    : "7a92818ad2d89bc38396e4659e5e5b0694ec0d9996dc5a300a877408f6301c9c");
 });
