@@ -331,6 +331,11 @@ jobs:
       - name: The project build
         run: npm run build
 
+      - name: Compare mail layouts in Chromium
+        if: matrix.shard == 0 && (startsWith(github.head_ref, 'pr/batch-') || startsWith(github.ref_name, 'pr/batch-'))
+        timeout-minutes: 5
+        run: node test/visual/mail/check.mjs
+
       # The engine, the phone's engine and the self-host bundles, built as the release, the phone
       # build and the images build them; the tests that read a bundle read these.
       - name: Build the engine and the host bundles
