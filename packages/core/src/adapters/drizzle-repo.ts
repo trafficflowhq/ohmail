@@ -1105,21 +1105,27 @@ export const KNOWN_LOCATOR_PAGE_ROWS = 5_000;
  * Sent-shaped names or the mailbox's recorded `sent_folder`, read with the range or bound once
  * for a paged scan; `coalesce` again, for an unrecorded one.
  */
-function inboxCopyOfSentRow(recordedSent: string | null | SQL): SQL {
+function inboxCopyOfSentRow(recordedSent: string | null | SQL, pgRange: boolean): SQL {
   const sent = [...SENT_SHAPED_PATHS];
   const recorded = (folder: SQL) => sql`coalesce(${folder} = ${recordedSent}, false)`;
-  return and(
+  const copy = [
     eq(messageInstances.folder, "INBOX"),
     eq(messageInstances.isPrimary, false),
     or(
       inArray(sql`coalesce(lower(${messages.nativeLocator}->>'folder'), '')`, sent),
       recorded(sql`${messages.nativeLocator}->>'folder'`),
     ),
-    or(
-      isNull(folderState.desiredFolder), inArray(sql`lower(${folderState.desiredFolder})`, sent),
-      recorded(sql`${folderState.desiredFolder}`),
-    ),
-  )!;
+  ];
+  const staysSent = [
+    inArray(sql`lower(${folderState.desiredFolder})`, sent),
+    recorded(sql`${folderState.desiredFolder}`),
+  ];
+  if (!pgRange) return and(...copy, or(isNull(folderState.desiredFolder), ...staysSent))!;
+  // Only a possible Sent copy needs its filing decision. No row means no move away.
+  return sql`case when ${and(...copy)} then coalesce((
+    select ${or(...staysSent)}
+    from ${folderState} where ${folderState.messageId} = ${messageInstances.messageId}
+  ), true) else false end`;
 }
 
 /**
@@ -1410,26 +1416,38 @@ async function recordedSentForLocators(db: Db, mailboxId: string): Promise<strin
 }
 
 async function knownLocatorPage(
-  db: Db, mailboxId: string, recordedSent: string | null | SQL, filters: SQL[], limit: number, bounded: boolean,
+  db: Db, mailboxId: string, recordedSent: string | null | SQL, filters: SQL[], limit: number, bounded: boolean, pgRange = false,
 ): Promise<KnownLocator[]> {
   // Long IDs can still be compared by the indexed dedup path. The scan need not
   // retain the full header just to exclude an already-known UID from body fetches.
   const messageIdHeader = bounded
     ? sql<string | null>`case when length(${messages.messageIdHeader}) <= 1024 then ${messages.messageIdHeader} end`
     : messages.messageIdHeader;
-  const rows = await db.select({
+  const fields = {
     folder: messageInstances.folder,
     uid: messageInstances.uid,
     // Read the epoch as text before the SQLite driver can decode it as a number.
     uidvalidity: sql<string>`cast(${messageInstances.uidvalidity} as text)`,
     messageIdHeader,
-    observedSeen: flagState.observedSeen,
-    unread: messages.unread,
-  }).from(messageInstances)
-    .innerJoin(messages, eq(messages.id, messageInstances.messageId))
-    .leftJoin(flagState, eq(flagState.messageId, messageInstances.messageId))
-    .leftJoin(folderState, eq(folderState.messageId, messageInstances.messageId))
-    .where(and(eq(messageInstances.mailboxId, mailboxId), sql`not (${inboxCopyOfSentRow(recordedSent)})`, ...filters))
+  };
+  // Keep the keyset walk's exact text for the desktop plan policy. Only a Postgres
+  // range needs to force message lookups inside the small ordered instance scan.
+  const page = pgRange
+    ? db.select({
+      ...fields,
+      observedSeen: sql<boolean | null>`(select ${flagState.observedSeen} from ${flagState}
+        where ${flagState.messageId} = ${messageInstances.messageId})`.mapWith(flagState.observedSeen),
+      unread: sql<boolean>`${messages.unread}`.mapWith(messages.unread),
+    }).from(messageInstances).innerJoin(pgOnly(sql`lateral (
+      select message_id_header, native_locator, unread from ${messages}
+      where ${messages.id} = ${messageInstances.messageId} limit 1
+    ) as messages`), sql`true`)
+    : db.select({ ...fields, observedSeen: flagState.observedSeen, unread: messages.unread }).from(messageInstances)
+      .innerJoin(messages, eq(messages.id, messageInstances.messageId))
+      .leftJoin(flagState, eq(flagState.messageId, messageInstances.messageId))
+      .leftJoin(folderState, eq(folderState.messageId, messageInstances.messageId));
+  const rows = await page
+    .where(and(eq(messageInstances.mailboxId, mailboxId), sql`not (${inboxCopyOfSentRow(recordedSent, pgRange)})`, ...filters))
     .orderBy(asc(messageInstances.folder), asc(messageInstances.uidvalidity), asc(messageInstances.uid))
     .limit(limit);
   return rows.map((row) => ({
@@ -4524,7 +4542,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
       eq(messageInstances.folder, folder),
       eq(messageInstances.uidvalidity, BigInt(epoch)),
       gte(messageInstances.uid, from), lte(messageInstances.uid, through),
-    ], limit, true);
+    ], limit, true, this.d.name === "pg");
   }
 
   async listKnownLocators(mailboxId: string, maxRows = Number.POSITIVE_INFINITY): Promise<KnownLocator[]> {

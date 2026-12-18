@@ -398,11 +398,14 @@ async function redactSignupFunnel(tx: LedgerTx, accountId: string): Promise<Reco
 
 const SLICE_FINISHED = Symbol("account erasure slice complete");
 
-/** Build a bounded primary-key page. The CTE makes the limit apply to the whole write. */
+/** Build a bounded unique-key page. The CTE makes the limit apply to the whole write. */
 function erasurePage(table: PgTable, where: SQL | undefined, limit: number | undefined): SQL | undefined {
   if (limit === undefined) return where;
   const config = getTableConfig(table);
-  const keys = config.primaryKeys[0]?.columns ?? config.columns.filter((column) => column.primary);
+  // The account index orders bodies by their unique message id. A checkpoint only
+  // records completed tables and counts, so every slice starts at the first survivor.
+  const keys = table === messageBodies ? [messageBodies.messageId]
+    : config.primaryKeys[0]?.columns ?? config.columns.filter((column) => column.primary);
   if (keys.length === 0) throw new Error(`account erasure has no primary key for ${config.name}`);
   const qualified = sql.join(keys.map((column) => sql`${column}`), sql`, `);
   const names = sql.join(keys.map((column) => sql.identifier(column.name)), sql`, `);
@@ -664,25 +667,19 @@ async function sweepAccount(
     // BEFORE `mailboxes`, which it FKs `ON DELETE no action`. Content-free by design — a
     // coordinate and a code — but a coordinate into somebody's mailbox is still theirs.
     await drop("message_failures", tx.delete(messageFailures).where(page(messageFailures, eq(messageFailures.accountId, accountId))));
-    // `message_bodies`, `folder_state` and `flag_state` key off the MESSAGE, not the account. A
-    // SUBQUERY — this used to be a materialized id list: one bind parameter PER MESSAGE, three
-    // times over, and PostgreSQL refuses a statement with more than 65 535 parameters, so
-    // self-serve erasure stopped working exactly for the largest real accounts. Nothing warned —
-    // a small mailbox erases fine and every test account is small. The ids now never leave
-    // PostgreSQL: no array, no parameter list, no cardinality to bound, and the planner joins
-    // instead of matching a literal list. The `messages` delete is still by `account_id` and runs
-    // AFTER these three (FK order), so the subquery resolves against rows still present.
+    // Keep the inline sweep in SQL even for accounts larger than the bind parameter limit.
+    // The worker can scope each body page directly. The composite foreign key guarantees
+    // the same account as the parent without probing messages twice for each body.
     const ownMessageIds = tx.select({ id: messages.id })
       .from(messages).where(eq(messages.accountId, accountId));
-    // scoped-by: ownMessageIds — the account-scoped messages subquery two lines up
-    await drop("message_bodies", tx.delete(messageBodies).where(page(messageBodies, inArray(messageBodies.messageId, ownMessageIds))));
+    await drop("message_bodies", tx.delete(messageBodies).where(checkpoint
+      ? page(messageBodies, eq(messageBodies.accountId, accountId))
+      : inArray(messageBodies.messageId, ownMessageIds)));
     // The search documents (mail 0125) carry the body's words, so they go with the bodies —
     // before `messages`, which they reference. Keyed by the account like the row itself.
     await drop("message_search", tx.delete(messageSearch).where(page(messageSearch, eq(messageSearch.accountId, accountId))));
     // scoped-by: ownMessageIds — the account-scoped messages subquery above
     await drop("folder_state", tx.delete(folderState).where(page(folderState, inArray(folderState.messageId, ownMessageIds))));
-    // `folder_state`'s twin for the `\Seen` flag, and it has no `account_id` either — which is
-    // why the catalog sweep could never have seen it. Read state is user data.
     // scoped-by: ownMessageIds — the account-scoped messages subquery above
     await drop("flag_state", tx.delete(flagState).where(page(flagState, inArray(flagState.messageId, ownMessageIds))));
 
