@@ -236,6 +236,21 @@ describe("the calendar's settings", () => {
     expect(loadConfig({ ...BASE, ...ON }).calendar).toEqual({ policy: "cloud", google: null, microsoft: null, noticeOrigin: null });
   });
 
+  it("reads the provider fixes switch: unset, empty and 0 are off, 1 is on, anything else refuses the start by name", () => {
+    expect(loadConfig({ ...BASE, ...ON }).calendar?.fixes).toBeUndefined();
+    // Turning it off by writing 0, or a compose file that passes an empty value, must never stop the worker.
+    for (const off of ["", "0"]) {
+      expect(loadConfig({ ...BASE, ...ON, OHCAL_PROVIDER_FIXES: off }).calendar, JSON.stringify(off))
+        .toEqual({ policy: "cloud", google: null, microsoft: null, noticeOrigin: null });
+      expect(loadConfig({ ...BASE, OHCAL_PROVIDER_FIXES: off }).calendar, JSON.stringify(off)).toBeNull();
+    }
+    expect(loadConfig({ ...BASE, ...ON, OHCAL_PROVIDER_FIXES: "1" }).calendar?.fixes).toBe(true);
+    for (const bad of [" 1", "1 ", "01", "true", "on", "yes", "2", " "]) {
+      expect(refusal({ ...ON, OHCAL_PROVIDER_FIXES: bad }).configVar, JSON.stringify(bad)).toBe("OHCAL_PROVIDER_FIXES");
+      expect(refusal({ OHCAL_PROVIDER_FIXES: bad }).configVar, JSON.stringify(bad)).toBe("OHCAL_PROVIDER_FIXES");
+    }
+  });
+
   it("is `cloud` on a managed worker whatever OHCAL_ALLOW_PRIVATE says, and `own-network` on a person's own only by exactly 1", () => {
     expect(loadConfig({ ...BASE, ...ON, ...MANAGED, OHCAL_ALLOW_PRIVATE: "1" }).calendar?.policy).toBe("cloud");
     expect(loadConfig({ ...BASE, ...ON, OHCAL_ALLOW_PRIVATE: "1" }).calendar?.policy).toBe("own-network");

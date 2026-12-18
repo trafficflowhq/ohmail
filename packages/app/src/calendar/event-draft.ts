@@ -289,6 +289,16 @@ export function draftDropTimes({ start, end }: TimedFields, zone: string): Parti
   };
 }
 
+/**
+ * The reminders a new event of this calendar starts with, in minutes before its start: where the
+ * calendar keeps the two kinds apart, a whole day takes its whole-day ones and an event at a time its
+ * timed ones; every event of a calendar with one list takes that list.
+ */
+export function defaultAlarmsOf(calendar: CalendarRecord, allDay: boolean): number[] {
+  const alarms = (allDay ? calendar.defaultDayAlarms : calendar.defaultTimedAlarms) ?? calendar.defaultAlarms;
+  return alarms.map((alarm) => alarm.minutesBefore);
+}
+
 export function fieldsOfDraft(
   draft: EventDraft,
   calendar: CalendarRecord,
@@ -308,7 +318,7 @@ export function fieldsOfDraft(
     callLink,
     repeat: draft.repeat ?? null,
     invitees: [],
-    alarms: [...new Set(draft.alarms ?? calendar.defaultAlarms.map((alarm) => alarm.minutesBefore))],
+    alarms: [...new Set(draft.alarms ?? defaultAlarmsOf(calendar, draft.allDay))],
   };
 }
 

@@ -1,3 +1,4 @@
+import { google } from "../../cal-providers/test/support/google-events-fake.js";
 /**
  * THE DRAIN OF THE WRITES OWED TO A PROVIDER, on this checkout's own Postgres, with a scripted
  * writer that keeps a provider's store of its own: a write recorded at the door reaches the writer
@@ -18,6 +19,7 @@ import {
   type Connection,
   type ProvenRepeats,
   type WriteAnswer,
+  type WriteTarget,
 } from "@ohmail/cal-providers";
 import { makeReader, makeWriter } from "@ohmail/cal-providers/microsoft";
 import {
@@ -462,6 +464,61 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
         expect(moved).toEqual([]);
         expect(await rows(a)).toMatchObject([{ state: "refused" }]);
       }
+    },
+  );
+
+  it.each([
+    ["the organizer's", true],
+    ["a guest's", false],
+  ] as const)(
+    "tells a Google move whether the copy it leaves was the organizer's: %s copy",
+    async (_, organizerCopy) => {
+      const a = await account("google");
+      // The organizer is the person's own address either way; only the calendar's own copy is the organizer's copy.
+      const principal = "connected@example.test";
+      await w.db.update(calConnections).set({ principal }).where(eq(calConnections.id, a.connectionId));
+      await w.db
+        .update(calEvents)
+        .set({ organizer: principal, calendarOrganizer: organizerCopy })
+        .where(eq(calEvents.id, a.eventId));
+      await w.db.update(calCalendars).set({ nativeMove: true }).where(eq(calCalendars.id, a.calendarId));
+      const [destination] = await w.db
+        .insert(calCalendars)
+        .values({
+          accountId: a.accountId,
+          connectionId: a.connectionId,
+          providerId: "destination",
+          name: "Workshop",
+          access: "owner",
+          nativeMove: true,
+        })
+        .returning({ id: calCalendars.id });
+      const [row] = await w.db
+        .select({ updatedAt: calEvents.updatedAt })
+        .from(calEvents)
+        .where(eq(calEvents.id, a.eventId));
+      await press(a.accountId, "move", {
+        kind: "calendar_event_move",
+        eventId: a.eventId,
+        base: row!.updatedAt.toISOString(),
+        toCalendarId: destination!.id,
+      });
+      const targets: WriteTarget[] = [];
+      const writer = {
+        ...scriptedWriter("google"),
+        moveEvent: async (
+          _connection: Connection,
+          _source: { id: string },
+          _to: { id: string },
+          target: WriteTarget,
+        ): Promise<WriteAnswer> => {
+          targets.push(target);
+          return { ok: true, items: [] };
+        },
+      };
+      await run(a, writer, { word: "google" });
+      expect(targets).toHaveLength(1);
+      expect(targets[0]!.organizerCopy).toBe(organizerCopy ? true : undefined);
     },
   );
 
@@ -4500,6 +4557,41 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
       expect((await rows(a))[1]!.attempts).toBe(0);
     },
   );
+
+  it("settles a conflict immediately and waits once for a locked calendar", async () => {
+    for (const status of [409, 423]) {
+      const a = await account();
+      const calendarId = "cal-" + a.accountId.slice(0, 6);
+      let attempts = 0;
+      const g = google({
+        calendarId,
+        fixes: true,
+        refuse: (s) =>
+          s.method === "PATCH" && ++attempts === 1 ? { status, headers: { "retry-after": "120" } } : null,
+      });
+      g.plant("evt-1", { etag: '"v1"' });
+      await press(a.accountId, "press-1", update(a, "Changed"));
+      const clock = await dbClock();
+      const began = clock.now();
+      const result = await run(a, g.writer, { clock: clock.now });
+      expect(attempts).toBe(1);
+      if (status === 409) {
+        expect(await rows(a)).toMatchObject([{ state: "refused", refusal: "version_stale", attempts: 1 }]);
+      } else {
+        expect(result.nextAttemptAt!.getTime() - began).toBeGreaterThanOrEqual(119000);
+        await run(a, g.writer, { clock: clock.now });
+        expect(attempts).toBe(1);
+        await dueNow(a);
+        await w.db
+          .update(calConnections)
+          .set({ nextPollAt: sql`now() - interval '1 second'` })
+          .where(eq(calConnections.id, a.connectionId));
+        await run(a, g.writer, { clock: clock.now });
+        expect(attempts).toBe(2);
+        expect(await rows(a)).toMatchObject([{ state: "applied", attempts: 2 }]);
+      }
+    }
+  });
 
   it("waits out a provider's word for time, sends nothing of the connection meanwhile, and refuses after its last attempt", async () => {
     const a = await account();

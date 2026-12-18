@@ -753,6 +753,7 @@ export interface WorkerConfig {
  * type: the start file composes the providers from these words.
  */
 export interface WorkerCalendarConfig {
+  readonly fixes?: true;
   /** What the calendar's requests may reach: `cloud` on a managed worker whatever any variable says. */
   readonly policy: "cloud" | "own-network";
   /** Google's registration, or `null`: Google's calendars are then not served. */
@@ -777,6 +778,9 @@ export interface WorkerCalendarConfig {
  * Never the values in a message: each refusal names its variable.
  */
 export function calendarConfigFrom(env: NodeJS.ProcessEnv, o: { readonly managed: boolean }): WorkerCalendarConfig | null {
+  // Unset, empty and 0 are off, so that turning it off never stops the start; a word that is neither is a mistake and is named.
+  const fixes = env.OHCAL_PROVIDER_FIXES ?? "";
+  if (fixes !== "" && fixes !== "0" && fixes !== "1") throw new WorkerConfigError("OHCAL_PROVIDER_FIXES", "OHCAL_PROVIDER_FIXES must be 1 (on), 0 or unset");
   const word = (env.OHMAIL_CALENDAR ?? "").trim();
   if (word !== "" && word !== "0" && word !== "1") {
     throw new WorkerConfigError("OHMAIL_CALENDAR", "OHMAIL_CALENDAR must be 1 (the calendar on) or unset");
@@ -798,6 +802,7 @@ export function calendarConfigFrom(env: NodeJS.ProcessEnv, o: { readonly managed
     throw new WorkerConfigError("OHCAL_MS_GRAPH_BASE", "OHCAL_MS_GRAPH_BASE is set while OHCAL_MICROSOFT is not 1");
   }
   return {
+    ...(fixes === "1" && { fixes: true }),
     policy: !o.managed && env.OHCAL_ALLOW_PRIVATE === "1" ? "own-network" : "cloud",
     google: clientId === "" ? null : { clientId, clientSecret },
     microsoft: microsoftOn ? { graphBase: graphBase === "" ? null : graphBase } : null,

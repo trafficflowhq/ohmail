@@ -641,7 +641,7 @@ async function turnOf(
       (cal) =>
         cal.errorCode !== "ended" &&
         cal.syncToken !== null &&
-        cal.readerRevision !== readerRevisionFor(cal.access, w),
+        cal.readerRevision !== readerRevisionFor(cal.access, w, p.reader.revision),
     );
   // Both rollout triggers share one slice for the entire Outlook connection, including delta.
   const paced = upgrades.size > 0 || olderOutlookReader || upgradeDue > deps.clock.now();

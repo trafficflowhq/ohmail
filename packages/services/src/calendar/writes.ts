@@ -82,6 +82,13 @@ function momentOf(t: CalendarTime): number | null {
   return ms;
 }
 
+function checkProviderTimes(cal: HeldCalendar, fields: Partial<CalendarEventFields>, fixes?: boolean): void {
+  if (fixes && (cal.provider === "google" || cal.provider === "microsoft") &&
+    (fields.start?.kind === "floating" || fields.end?.kind === "floating")) {
+    throw new ServiceError("validation_failed", 400, "this calendar cannot keep a floating time", { reason: "field_unwritable" });
+  }
+}
+
 /** The fields an act names, held to the calendar's rules and written in their one spelling. */
 function checkedFields<F extends Partial<CalendarEventFields>>(f: F, whole: boolean): F {
   const out: Partial<CalendarEventFields> = { ...f };
@@ -511,10 +518,11 @@ export async function enqueueCalendarWrite(
     readonly now?: number;
     /** The repeats proven at each place (the providers' own table where not said), as the drain takes them. */
     readonly proven?: ProvenRepeats;
+    readonly fixes?: boolean;
     readonly originSession?: string;
   } = {},
 ): Promise<EnqueuedCalendarWrite> {
-  const shapes = { now: o.now ?? Date.now(), proven: o.proven ?? PROVEN_REPEATS, originSession: o.originSession };
+  const shapes = { fixes: o.fixes, now: o.now ?? Date.now(), proven: o.proven ?? PROVEN_REPEATS, originSession: o.originSession };
   const accountId = fencedAccountOf(db);
   if (accountId === undefined) throw new Error("a calendar write is recorded inside its account's fenced transaction");
   if (!isWriteKey(input.key)) throw new ServiceError("idempotency_key_required", 400, "a calendar write carries a key of its own");
@@ -543,10 +551,11 @@ export async function enqueueCalendarWrite(
 
 async function recordCreate(
   tx: Tx, accountId: string, key: string, act: Extract<CalendarEventAct, { kind: "calendar_event_create" }>,
-  o: { readonly now: number; readonly proven: ProvenRepeats; readonly originSession?: string },
+  o: { readonly now: number; readonly proven: ProvenRepeats; readonly originSession?: string; readonly fixes?: boolean },
 ): Promise<EnqueuedCalendarWrite> {
   const cal = await holdCalendar(tx, accountId, act.calendarId);
   assertWritable(cal);
+  checkProviderTimes(cal, act.event, o.fixes);
   const mailAnswer = act.invitationMessageId
     ? await reviewedInvitationCopy(tx, accountId, act.invitationMessageId, act)
     : null;
@@ -890,7 +899,7 @@ async function reconcileOutlookReply(
 
 async function recordOnEvent(
   tx: Tx, accountId: string, key: string, act: Exclude<CalendarEventAct, { kind: "calendar_event_create" }>,
-  o: { readonly now: number; readonly proven: ProvenRepeats; readonly resendOf?: string; readonly originSession?: string },
+  o: { readonly now: number; readonly proven: ProvenRepeats; readonly resendOf?: string; readonly originSession?: string; readonly fixes?: boolean },
 ): Promise<EnqueuedCalendarWrite> {
   const [seen] = await tx.select({ calendarId: calEvents.calendarId }).from(calEvents)
     .where(and(eq(calEvents.id, act.eventId), eq(calEvents.accountId, accountId))).limit(1);
@@ -908,6 +917,7 @@ async function recordOnEvent(
   if (act.kind === "calendar_event_delete" && act.localOnly)
     return recordLocalRemoval(tx, accountId, cal, key, act, selected);
   assertWritable(cal);
+  if (act.kind === "calendar_event_update") checkProviderTimes(cal, act.change, o.fixes);
   if (cal.provider === "caldav" && selected.partial) throw readOnly("this calendar copy is incomplete");
   const own = await ownOrganizerAddresses(tx, accountId, cal.principal, cal.organizerAddresses);
   const selectedDay = writeRowOf(selected) === "day";
@@ -1419,14 +1429,14 @@ async function withStoredRooms(tx: Tx, accountId: string, act: CalendarEventAct)
 
 export async function recordCalendarWrite(
   ctx: ServiceContext, key: string, body: unknown,
-  o: { readonly proven?: ProvenRepeats } = {},
+  o: { readonly proven?: ProvenRepeats; readonly fixes?: boolean } = {},
 ): Promise<{ answer: CalendarWriteAnswer; seq: bigint | null }> {
   const act = checkedAct(body);
   await requireCalendarOn(ctx);
   const done = await withAccountTx(ctx, async (tx) => {
     const kept = await withStoredRooms(tx, ctx.accountId, act);
     const q = await enqueueCalendarWrite(tx, { key, act: kept }, {
-      now: ctx.now().getTime(), proven: o.proven,
+      now: ctx.now().getTime(), proven: o.proven, fixes: o.fixes,
       originSession: ctx.sessionId ? createHash("sha256").update(ctx.sessionId).digest("hex") : undefined,
     });
     const seqs = q.changes.length > 0 ? await recordCalendarChanges(tx, ctx.accountId, q.changes) : [];

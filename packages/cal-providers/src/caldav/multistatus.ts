@@ -187,6 +187,16 @@ const NO_ATTRIBUTES: ReadonlyMap<string, string> = new Map();
 export function readMultistatus(
   body: Uint8Array, limits: MultistatusLimits = MULTISTATUS_LIMITS, complete?: CompleteDavAnswer,
 ): ReadMultistatus {
+  return readDav(body, limits, complete);
+}
+
+/** Direct CalDAV preconditions inside a DAV error. The request port has already capped the body. */
+export function errorConditions(body: Uint8Array): readonly string[] {
+  const conditions: string[] = [];
+  return readDav(body, MULTISTATUS_LIMITS, "inventory", conditions).ok ? conditions : [];
+}
+
+function readDav(body: Uint8Array, limits: MultistatusLimits, complete?: CompleteDavAnswer, conditions?: string[]): ReadMultistatus {
   let text: string;
   try {
     text = new TextDecoder("utf-8", { fatal: true }).decode(body);
@@ -293,11 +303,13 @@ export function readMultistatus(
         let role: Role = "skip";
         let node: Building | null = null;
         if (parent === null) {
-          if (at.rootSeen || !is("multistatus")) return refuse("unreadable");
+          if (at.rootSeen || !is(conditions ? "error" : "multistatus")) return refuse("unreadable");
           at.rootSeen = true;
           role = "root";
         } else if (parent.role === "root") {
-          if (is("response")) {
+          if (conditions) {
+            if (ns === CALDAV) conditions.push(local);
+          } else if (is("response")) {
             if (responses.length >= limits.maxResponses) return refuse("too_large");
             role = "response";
             at.response = { hrefs: [], status: null, propstats: [] };

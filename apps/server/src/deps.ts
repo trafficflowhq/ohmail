@@ -427,6 +427,7 @@ export function buildServices(cfg: Wiring, door: DoorInput, parts: BagParts): Ap
     // leaves this program and every answer is the one it gave before there was a calendar.
     ...(cfg.calendar.enabled ? {
       calendar: calendarFeed,
+      ...(cfg.calendar.fixes && { calendarProviderFixes: true }),
       calendarConnect: { policy: cfg.calendar.policy, ceremonies: cfg.calendar.connect },
       ...(chosen.flavor === "managed" ? {
         calendarOAuth: { origin: MANAGED_API_ORIGIN, google: cfg.calendar.google },

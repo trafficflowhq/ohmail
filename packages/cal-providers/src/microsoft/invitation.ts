@@ -73,7 +73,7 @@ export function makeExchangeInvitations(deps: MicrosoftDeps): ExchangeInvitation
     if (status === 400 || status === 404 || status === 410) return refuse("not_found");
     if (status === 429 || status === 509 || status === 503)
       return refuse("throttled", retryAfterMs(answer, deps.clock));
-    if (status >= 500) return refuse("unavailable");
+    if (status >= 500) return refuse("unavailable", deps.fixes ? retryAfterMs(answer, deps.clock) : null);
     return refuse("unknown");
   }
 

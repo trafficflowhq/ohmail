@@ -805,6 +805,40 @@ it("keeps an overnight event in the reader's time zone and applies the target ca
   expect(fieldsOfDraft({ ...draft, from: "28:00" }, cal, ZURICH)).toBeNull();
 });
 
+it("starts a new whole-day event with the calendar's whole-day reminders where it keeps the two kinds apart", () => {
+  const draft = { ...startDraft("2026-11-16", 9 * 60), title: "Kiln rest" };
+  const notice = (minutesBefore: number) => ({ method: "notice" as const, minutesBefore });
+  // Kept apart, each kind has its own list; `defaultAlarms` holds only what both share, for a build that knows one list.
+  const apart = calendarRecord({
+    defaultAlarms: [],
+    defaultTimedAlarms: [notice(15)],
+    defaultDayAlarms: [notice(900)],
+  });
+  expect(fieldsOfDraft(draft, apart, ZURICH)?.alarms).toEqual([15]);
+  expect(fieldsOfDraft({ ...draft, allDay: true }, apart, ZURICH)?.alarms).toEqual([900]);
+  // A calendar that names a timed reminder and none for a whole day gives a whole day none.
+  const timedOnly = calendarRecord({
+    defaultAlarms: [],
+    defaultTimedAlarms: [notice(15)],
+    defaultDayAlarms: [],
+  });
+  expect(fieldsOfDraft(draft, timedOnly, ZURICH)?.alarms).toEqual([15]);
+  expect(fieldsOfDraft({ ...draft, allDay: true }, timedOnly, ZURICH)?.alarms).toEqual([]);
+  // And one that names a reminder for a whole day only gives an event at a time none.
+  const dayOnly = calendarRecord({
+    defaultAlarms: [],
+    defaultTimedAlarms: [],
+    defaultDayAlarms: [notice(900)],
+  });
+  expect(fieldsOfDraft(draft, dayOnly, ZURICH)?.alarms).toEqual([]);
+  expect(fieldsOfDraft({ ...draft, allDay: true }, dayOnly, ZURICH)?.alarms).toEqual([900]);
+  // A calendar with one list (every calendar before the two kinds were read apart) gives it to both, as before.
+  const one = calendarRecord({ defaultAlarms: [notice(15)] });
+  expect(fieldsOfDraft({ ...draft, allDay: true }, one, ZURICH)?.alarms).toEqual([15]);
+  // The reminder the person chose stands.
+  expect(fieldsOfDraft({ ...draft, allDay: true, alarms: [30] }, apart, ZURICH)?.alarms).toEqual([30]);
+});
+
 it("recovers the words and the chosen calendar after closing a new draft", async () => {
   const w = world();
   const press = vi.fn(async () => ({ key: "create" }));

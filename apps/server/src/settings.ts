@@ -197,6 +197,7 @@ export interface Settings {
    */
   calendar: {
     enabled: boolean;
+    fixes?: true;
     policy: "cloud" | "own-network";
     connect: Record<"google" | "microsoft", { on: boolean; configured: boolean }>;
     google: { clientId: string; clientSecret: string } | null;
@@ -701,6 +702,9 @@ function loadGoogleMail(env: NodeJS.ProcessEnv): Settings["googleMail"] {
  * configured, and its sign-in built (`offeredWays` in the services' connect door).
  */
 function loadCalendar(env: NodeJS.ProcessEnv, privateDials: boolean): Settings["calendar"] {
+  // Unset, empty and 0 are off, so that turning it off never stops the start; a word that is neither is a mistake and is named.
+  const fixes = env.OHCAL_PROVIDER_FIXES ?? "";
+  if (fixes !== "" && fixes !== "0" && fixes !== "1") throw new Error("OHCAL_PROVIDER_FIXES must be 1 (on), 0 or unset");
   const offered = (name: string): boolean => {
     // As it stands, unpadded, like the private switch below: a padded 1 is not the word, and is refused.
     const word = env[name] ?? "";
@@ -711,6 +715,7 @@ function loadCalendar(env: NodeJS.ProcessEnv, privateDials: boolean): Settings["
   const clientSecret = trimmed(env, "OHCAL_GOOGLE_CLIENT_SECRET");
   const google = clientId && clientSecret ? { clientId, clientSecret } : null;
   return {
+    ...(fixes === "1" && { fixes: true }),
     enabled: trimmed(env, "OHMAIL_CALENDAR") === "1",
     google,
     // Exactly `1`, unpadded, as the worker reads the same variable: the two programs then agree, and

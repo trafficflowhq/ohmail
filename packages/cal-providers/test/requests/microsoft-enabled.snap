@@ -1,0 +1,4 @@
+3 ["PATCH","/v1.0/me/events/evt-3-fixed","W/\"revision-5\"",null,"{\"subject\":\"Glaze\"}"]
+4+ ["GET","/v1.0/me/events/evt-3-fixed",null,"outlook.body-content-type=\"text\"",null]
+5+ ["GET","/v1.0/me/events/evt-3-fixed",null,"outlook.body-content-type=\"text\"",null]
+9 ["PATCH","/v1.0/me/events/evt-3-fixed","W/\"revision-8\"",null,"{\"start\":{\"dateTime\":\"2026-11-17\u005400:00:00\",\"timeZone\":\"Europe/Zurich\"},\"end\":{\"dateTime\":\"2026-11-18\u005400:00:00\",\"timeZone\":\"Europe/Zurich\"},\"isAllDay\":true}"]

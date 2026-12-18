@@ -248,6 +248,25 @@ describe("every calendar kind walks from a row to two devices", () => {
       .toEqual([...srv.ids.events].sort());
   }, 120_000);
 
+  it("a calendar's reminders for timed events and for whole days stay apart on a device and through the desktop's copy", async () => {
+    for (const [timed, day, shared] of [[[15], [900], []], [[15], [], []], [[], [900], []], [[15, 60], [60, 900], [60]]] as const) {
+      const srv = await server();
+      // As the worker stores what a CalDAV calendar names: each kind under its own word.
+      await srv.db.delete(calAlarms).where(and(eq(calAlarms.accountId, srv.s.accountId), eq(calAlarms.calendarId, srv.ids.calendar)));
+      await srv.db.insert(calAlarms).values([
+        ...timed.map((minutesBefore) => ({ accountId: srv.s.accountId, calendarId: srv.ids.calendar, minutesBefore, method: "notice-timed" })),
+        ...day.map((minutesBefore) => ({ accountId: srv.s.accountId, calendarId: srv.ids.calendar, minutesBefore, method: "notice-day" })),
+      ]);
+      const notices = (minutes: readonly number[]) => minutes.map((minutesBefore) => ({ minutesBefore, method: "notice" }));
+      const { store } = await drain(srv.route);
+      const [device] = held(store, "calendar");
+      // The one list a build before the two kinds reads holds only what both share.
+      expect([device!.defaultAlarms, device!.defaultTimedAlarms, device!.defaultDayAlarms]).toEqual([notices(shared), notices(timed), notices(day)]);
+      const desk = await desktopCopy(srv.route, srv.mailboxId);
+      expect(held(desk.second, "calendar")).toEqual(held(store, "calendar"));
+    }
+  }, 240_000);
+
   it("a device and the desktop's copy hold the same four records, and nothing the record never carries", async () => {
     const srv = await server();
     const { store } = await drain(srv.route);

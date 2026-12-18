@@ -1,3 +1,7 @@
+import { calAlarms } from "@trafficflow/db";
+import { AVAILABLE, eq, openWorld, seedConnection } from "./_calendar-world.js";
+import { applyListing, storedCalendars } from "../src/calendar/calendars.js";
+import { passDb, calendarPool, newCalendarSyncMemory } from "../src/calendar/index.js";
 /**
  * A reminder kept at Google or Outlook becomes the stored reminder the alerts ring from, as a
  * CalDAV calendar's own does: read by the provider's reader, mapped to the rows the store keeps.
@@ -150,4 +154,71 @@ describe("reminders kept at a provider are the stored reminders", () => {
       ["Off", []],
     ]);
   });
+});
+
+it.skipIf(!AVAILABLE)("stores calendar defaults, including a changed or removed default", async () => {
+  const w = await openWorld();
+  try {
+    const { accountId, connectionId } = await seedConnection(w, {
+      provider: "caldav",
+      credential: null,
+      serverUrl: "https://dav.studio.example/",
+    });
+    const key = { accountId, id: connectionId };
+    const ctx = {
+      db: passDb(calendarPool(w.db), accountId),
+      key,
+      memory: newCalendarSyncMemory(),
+      halted: () => false,
+    };
+    const info = {
+      id: "https://dav.studio.example/home/studio/",
+      name: "Studio",
+      color: null,
+      zone: null,
+      writable: true,
+      byToken: false,
+    };
+    const alarms = (calendarId: string) =>
+      w.db
+        .select({ minutesBefore: calAlarms.minutesBefore, method: calAlarms.method })
+        .from(calAlarms)
+        .where(eq(calAlarms.calendarId, calendarId))
+        .orderBy(calAlarms.minutesBefore);
+    for (const [timed, day, changed] of [
+      [[15], [900, 1440], 1],
+      [[15], [900, 1440], 0],
+      [[30], [900, 1440], 1],
+      [[30], [], 1],
+      [[], [900], 1],
+      [[], [], 1],
+    ] as const) {
+      const stored = await storedCalendars(w.db, key);
+      expect(
+        await applyListing(ctx, [{ ...info, defaultReminders: timed, defaultDayReminders: day }], stored),
+      ).toMatchObject({ ok: true, changed });
+      const [row] = await storedCalendars(w.db, key);
+      // Each kind under its own word, so that a whole day never takes a timed event's reminder.
+      expect(await alarms(row!.id)).toEqual(
+        [
+          ...timed.map((minutesBefore) => ({ minutesBefore, method: "notice-timed" })),
+          ...day.map((minutesBefore) => ({ minutesBefore, method: "notice-day" })),
+        ].sort((x, y) => x.minutesBefore - y.minutesBefore),
+      );
+    }
+    const stored = await storedCalendars(w.db, key);
+    const many = [5, 10, 15, 20, 25, 30, 90000];
+    await applyListing(ctx, [{ ...info, defaultReminders: many, defaultDayReminders: many }], stored);
+    const id = stored[0]!.id;
+    // Bounded, each kind by itself: what a new event may carry, and no more.
+    for (const method of ["notice-timed", "notice-day"])
+      expect((await alarms(id)).filter((a) => a.method === method).map((a) => a.minutesBefore)).toEqual([
+        5, 10, 15, 20, 25,
+      ]);
+    // A listing that names no defaults (the fixes off) leaves what is stored.
+    await applyListing(ctx, [info], await storedCalendars(w.db, key));
+    expect(await alarms(id)).toHaveLength(10);
+  } finally {
+    await w.close();
+  }
 });

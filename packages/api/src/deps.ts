@@ -194,6 +194,7 @@ export interface ApiServices {
    * then sends no calendar record and turns none into a deletion.
    */
   calendar?: CalendarFeedPort;
+  calendarProviderFixes?: boolean;
   /**
    * Place suggestions for the calendar's place field, built beside the calendar where a geocoder is
    * set. ABSENT, `POST /calendar/places/suggest` answers `off` and `/hello` does not offer them.

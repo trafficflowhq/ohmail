@@ -11,13 +11,14 @@
  * one that holds the person's choices and copy, and the others go once the writes owed have had
  * their turn.
  */
-import { and, asc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { CalendarInfo } from "@ohmail/cal-providers";
 import {
-  CALENDAR_CHANGES_PER_TRANSACTION, calAlarms, calAttendees, calCalendars, calEvents, calSettings, calWrites, recordCalendarChanges,
+  CALENDAR_CHANGES_PER_TRANSACTION, calAlarms, calAttendees, calCalendars, calEvents, calSettings, calWrites, fenceErased, recordCalendarChanges,
   type CalendarChange, type LedgerTx, type Tx,
 } from "@trafficflow/db";
-import { CALENDAR_PROVIDER_ID_MAX_BYTES, fitsCalendarBytes } from "@trafficflow/db/calendar";
+import { dialect } from "@trafficflow/db/dialect";
+import { CALENDAR_DEFAULT_ALARM, CALENDAR_WRITE_LIMITS, CALENDAR_PROVIDER_ID_MAX_BYTES, fitsCalendarBytes } from "@trafficflow/db/calendar";
 import { inConnection, type ConnectionDb, type ConnectionKey } from "./connection.js";
 import { remember } from "./memory.js";
 import { storableKey, storedText } from "./storable.js";
@@ -150,6 +151,29 @@ async function keepersOf(
   });
 }
 
+/** A calendar's own reminders as its rows hold them: the method's word and the minutes, in one order. */
+type DefaultRows = readonly (readonly [method: string, minutes: number])[];
+
+/**
+ * The rows of a listing's default reminders: those of a whole day and those of a timed event, each under
+ * its own word and each bounded by itself, so that either fits a new event unchanged. `undefined` where
+ * the listing names none (the provider fixes off, or a provider that has none): the rows then stay.
+ */
+function defaultRows(info: CalendarInfo): DefaultRows | undefined {
+  if (info.defaultReminders === undefined && info.defaultDayReminders === undefined) return undefined;
+  const bounded = (minutes: readonly number[] | undefined, method: string) =>
+    [...new Set(minutes ?? [])].filter((m) => Number.isInteger(m) && m >= 0 && m <= CALENDAR_WRITE_LIMITS.alarmMinutes)
+      .sort((a, b) => a - b).slice(0, CALENDAR_WRITE_LIMITS.alarms).map((m) => [method, m] as const);
+  return [...bounded(info.defaultDayReminders, CALENDAR_DEFAULT_ALARM.day), ...bounded(info.defaultReminders, CALENDAR_DEFAULT_ALARM.timed)];
+}
+
+async function addDefaults(tx: Tx, accountId: string, calendarId: string, rows: DefaultRows): Promise<void> {
+  if (!rows.length) return;
+  // The listing transaction already holds this account's erasure fence.
+  await fenceErased(tx, dialect(tx), { accountId });
+  await tx.insert(calAlarms).values(rows.map(([method, minutesBefore]) => ({ accountId, calendarId, minutesBefore, method })));
+}
+
 /**
  * Keep new and changed calendars. Defer removals until queued writes have had their turn: the rows
  * no longer listed (`missing`) and the second rows of one calendar (`duplicates`).
@@ -196,9 +220,28 @@ export async function applyListing(
     const slice = usable.slice(at, at + CALENDAR_CHANGES_PER_TRANSACTION);
     const done = await inConnection(ctx.db, ctx.key, async ({ tx }) => {
       const changes: CalendarChange[] = [];
+      const accountId = ctx.key.accountId;
+      const ids = slice.flatMap((info) => {
+        const was = kept.get(keyOf(info.id));
+        return was && defaultRows(info) !== undefined ? [was.id] : [];
+      });
+      const previous = new Map<string, [string, number][]>();
+      if (ids.length) {
+        const rows = await tx.select({ id: calAlarms.calendarId, method: calAlarms.method, minutes: calAlarms.minutesBefore }).from(calAlarms)
+          .where(and(eq(calAlarms.accountId, accountId), inArray(calAlarms.calendarId, ids), isNull(calAlarms.eventId)))
+          .orderBy(calAlarms.method, calAlarms.minutesBefore);
+        for (const row of rows) {
+          if (row.id === null) continue;
+          const list = previous.get(row.id) ?? [];
+          list.push([row.method, row.minutes]);
+          previous.set(row.id, list);
+        }
+      }
       for (const info of slice) {
         const was = kept.get(keyOf(info.id));
         const now = rowOf(info);
+        const defaults = defaultRows(info);
+        const changedDefaults = was && defaults !== undefined && JSON.stringify(previous.get(was.id) ?? []) !== JSON.stringify(defaults);
         // An incomplete lookup can refresh grants and capabilities for the calendars that answered.
         if (incomplete && was !== undefined) now.name = was.name;
         if (was === undefined) {
@@ -206,10 +249,17 @@ export async function applyListing(
             // No time yet: a calendar nobody has read is due at once, by the same rule as a connection.
             accountId: ctx.key.accountId, connectionId: ctx.key.id, providerId: info.id, ...now, nextPollAt: null,
           }).onConflictDoNothing().returning({ id: calCalendars.id });
-          if (made !== undefined) changes.push({ kind: "calendar", id: made.id, op: "create" });
-        } else if (was.name !== now.name || was.color !== now.color || was.access !== now.access ||
+          if (made !== undefined) {
+            if (defaults) await addDefaults(tx, accountId, made.id, defaults);
+            changes.push({ kind: "calendar", id: made.id, op: "create" });
+          }
+        } else if (changedDefaults || was.name !== now.name || was.color !== now.color || was.access !== now.access ||
           (now.nativeMove !== undefined && was.nativeMove !== now.nativeMove) ||
           (now.autoSchedule !== undefined && was.autoSchedule !== now.autoSchedule) || was.timeZone !== now.timeZone) {
+          if (changedDefaults && defaults) {
+            await tx.delete(calAlarms).where(and(eq(calAlarms.accountId, accountId), eq(calAlarms.calendarId, was.id), isNull(calAlarms.eventId)));
+            await addDefaults(tx, accountId, was.id, defaults);
+          }
           await tx.update(calCalendars).set({ ...now, updatedAt: sql`now()` })
             .where(and(eq(calCalendars.id, was.id), eq(calCalendars.accountId, ctx.key.accountId)));
           changes.push({ kind: "calendar", id: was.id, op: "update" });

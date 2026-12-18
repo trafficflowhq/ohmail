@@ -15,6 +15,14 @@ import type {
 } from "@ohmail/wire";
 import { CALENDAR_ADDRESS_MAX_BYTES, CALENDAR_OCCURRENCE_KEY_MAX_BYTES, CALENDAR_UID_MAX_BYTES, fitsCalendarBytes } from "./bounds.js";
 
+/**
+ * How a calendar's own reminder is stored (`cal_alarms.method`, the row naming a calendar and no event)
+ * where its provider keeps the reminders of a timed event and those of a whole day apart (CalDAV's two
+ * default-alarm properties). Both are notices. A calendar with a row under either word has the two kinds
+ * apart; one whose rows carry a plain method (`notice`) has one list for every new event, as before.
+ */
+export const CALENDAR_DEFAULT_ALARM = { timed: "notice-timed", day: "notice-day" } as const;
+
 /** Every bound of a write, each a first value. */
 export const CALENDAR_WRITE_LIMITS = {
   /** The key a device makes for one press: printable, at most this long. */

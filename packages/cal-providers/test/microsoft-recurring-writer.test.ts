@@ -1,3 +1,4 @@
+import { writeStatuses } from "./support/write-status.js";
 import { instant, intlZones, parseRRule, plainDate, wall, zoned } from "@ohmail/cal-core";
 import { describe, expect, it } from "vitest";
 import { makeWriter } from "../src/microsoft/index.js";
@@ -103,7 +104,11 @@ const ended = {
   recurrence: { pattern, range: { ...range, type: "endDate", endDate: "2026-10-25" } },
 };
 
-function graph(respond: (method: string, path: string) => object | number | "timeout") {
+function graph(
+  respond: (method: string, path: string) => object | number | "timeout",
+  fixes = false,
+  headers: Record<string, string> = {},
+) {
   const calls: { method: string; path: string; tag: string | null; body: unknown }[] = [];
   const asked: { readonly method: string; readonly path: string; readonly query: URLSearchParams }[] = [];
   const http: HttpPort = {
@@ -131,7 +136,7 @@ function graph(respond: (method: string, path: string) => object | number | "tim
       return {
         arrived: true,
         status,
-        header: () => null,
+        header: (name) => headers[name.toLowerCase()] ?? null,
         location: null,
         hops: 0,
         body: new TextEncoder().encode(JSON.stringify(answer)),
@@ -141,6 +146,7 @@ function graph(respond: (method: string, path: string) => object | number | "tim
   };
   return {
     writer: makeWriter({
+      fixes,
       http,
       graphBase: "https://graph.example.invalid/v1.0",
       zones: intlZones(),
@@ -2394,4 +2400,19 @@ it("refuses to send a Friday pattern on a master that starts Monday", async () =
   );
   expect(fixture.writes()).toEqual([]);
   expect(result).toMatchObject({ ok: false, reason: "repeat_unsupported" });
+});
+
+writeStatuses("microsoft", 0, async (status, fixes, wait) => {
+  const event = { ...master, type: "singleInstance", recurrence: null, attendees: [] };
+  const g = graph((method) => (method === "GET" ? event : status), fixes, { "retry-after": wait });
+  const result = await g.writer.change(
+    connection,
+    cal,
+    { id: event.id, version: event["@odata.etag"], text: null, occurrence: null },
+    { summary: "Updated" },
+    signal,
+  );
+  expect(g.writes()).toHaveLength(1);
+  if (status === 409 && fixes) expect(g.reads("/me/events/master")).toHaveLength(1);
+  return result;
 });

@@ -127,6 +127,45 @@ const eventRows = (accountId: string) => db.select({ id: calEvents.id, providerI
 const pollOf = async (w: World) => (await db.select({ at: calConnections.nextPollAt }).from(calConnections).where(eq(calConnections.id, w.connectionId)))[0]!.at!;
 
 describe.skipIf(!PG_UP)("the calendar's write door", () => {
+  const floatingTimes = {
+    start: { kind: "floating", value: ["20261118", "093000"].join("T") },
+    end: { kind: "floating", value: ["20261118", "103000"].join("T") },
+  } as const;
+  it.each(["google", "microsoft"])(
+    "refuses floating times on %s before recording a create or edit",
+    async (provider) => {
+      const w = await world({ provider });
+      for (const act of [update(w, floatingTimes), create(w, floatingTimes)]) {
+        await expect(record(ctx(w.accountId), randomUUID(), act, { fixes: true })).rejects.toMatchObject({
+          details: { reason: "field_unwritable" },
+        });
+        expect(await rowsOf(w.accountId)).toEqual([]);
+      }
+      await db
+        .update(calEvents)
+        .set({
+          startKind: "floating",
+          startLocal: floatingTimes.start.value,
+          endKind: "floating",
+          endLocal: floatingTimes.end.value,
+        })
+        .where(eq(calEvents.id, w.eventId));
+      const title = await record(ctx(w.accountId), "title-only", update(w, { title: "Updated" }), {
+        fixes: true,
+      });
+      expect(title.answer.write?.state).toBe("pending");
+    },
+  );
+  it.each([
+    ["caldav", true],
+    ["google", false],
+  ] as const)("keeps accepting floating times on %s with fixes %s", async (provider, fixes) => {
+    const w = await world({ provider });
+    for (const act of [update(w, floatingTimes), create(w, floatingTimes)]) {
+      const result = await record(ctx(w.accountId), randomUUID(), act, { fixes });
+      expect(result.answer.write?.state).toBe("pending");
+    }
+  });
   it.each(["google", "microsoft", "caldav"])("explains a recurring meeting refusal before recording a write on %s", async provider => {
     const w = await world({ provider });
     const made = create(w, { repeat: "FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH;COUNT=4" });

@@ -69,12 +69,12 @@ const anyone: Connection["credential"] = { kind: "basic", user: "mila", password
  * the multistatus of RFC 4791 section 7.9 over the same objects), and only when it asks for exactly
  * those five.
  */
-function recorded(row: ServerRow) {
+function recorded(row: ServerRow, replacement?:Exchange, fixes=false) {
   const fixture = (name: string): Exchange => JSON.parse(readFileSync(join(FIXTURES, row.name, `${name}.json`), "utf8")) as Exchange;
-  const home = fixture("home-collections");
+  const home = replacement ?? fixture("home-collections");
   const sync = fixture("sync-collection-first");
   const data = fixture("calendar-query-with-data");
-  const collection = sync.request.url;
+  const collection = replacement ? new URL("studio/",replacement.request.url).href : sync.request.url;
   const members = row.listed.map((name) => new URL(`${name}.ics`, collection).pathname).sort();
   const asked: { method: string; url: string; depth: string | null; body: string }[] = [];
   const answer = (url: string, body: string): HttpAnswer => ({ arrived: true, status: 207, header: () => null, body: bytes(body), location: null, url, hops: 0 });
@@ -101,7 +101,7 @@ function recorded(row: ServerRow) {
       throw new Error(`not recorded: ${req.method} ${url}`);
     },
   };
-  return { reader: makeReader({ http: port, clock: CLOCK, zones: ZONES }), asked, collection, connection: { provider: "caldav", credential: anyone, start: row.start } satisfies Connection };
+  return { reader: makeReader({ http: port, clock: CLOCK, zones: ZONES, fixes }), asked, collection, connection: { provider: "caldav", credential: anyone, start: row.start } satisfies Connection };
 }
 
 /** What an event says, its identity aside: the recorder numbers the identities anew in every folder. */
@@ -814,5 +814,80 @@ describe("what a reading is refused with", () => {
     const { s, c, cal } = await studio();
     s.answerNext(207, undefined, `<?xml version="1.0"?><!DOCTYPE multistatus [<!ENTITY a "aaaaaaaaaa">]><multistatus xmlns="DAV:"><sync-token>&a;</sync-token></multistatus>`);
     expect(await reader.readChanges(c, cal, null, { limit: 250, cursor: null, window: null }, signal())).toEqual({ ok: false, reason: "unreadable", retryAfterMs: null });
+  });
+});
+
+/**
+ * A CALENDAR'S DEFAULT REMINDERS (draft-daboo-valarm-extensions-04, section 11, read on 2026-12-18).
+ * The bodies below are built from what that draft says and from the shapes Apple's Calendar writes:
+ * "The WebDAV property value MUST be one or more VALARM components or the empty string", read on the
+ * calendar first and on the home where the calendar has none; `default-alarm-vevent-datetime` is for
+ * events that start at a time, `default-alarm-vevent-date` for whole days; `ACTION:NONE` is "a default
+ * alarm that does not alert". No recording of a real iCloud account stands behind them.
+ */
+describe("a CalDAV calendar's default reminders", () => {
+  const HOME = "https://dav.studio.example/home/";
+  const row = { ...CALDAV_READER_ROWS[1]!, origin: new URL(HOME).origin, start: new URL(HOME).origin, home: HOME };
+  /** A reminder as Apple's Calendar writes one: its own ids, a sound, and where it rings. */
+  const valarm = (trigger: string, action = "AUDIO") =>
+    ["BEGIN:VALARM", "X-WR-ALARMUID:6c1f2f0e-0b7f-4d0c-9c7e-2f1f1c1e0a11", "UID:6c1f2f0e-0b7f-4d0c-9c7e-2f1f1c1e0a11", `TRIGGER${trigger}`,
+      ...(action === "AUDIO" ? ["ATTACH;VALUE=URI:Chord"] : action === "DISPLAY" ? ["DESCRIPTION:Reminder"] : []), `ACTION:${action}`, "END:VALARM", ""].join("\r\n");
+  /** Apple's "none": a reminder that never rings, at a moment long past. */
+  const none = valarm(";VALUE=DATE-TIME:19760401" + "T" + "005545Z", "NONE");
+  const props = (timed?: string, day?: string) =>
+    (timed === undefined ? "" : `<c:default-alarm-vevent-datetime>${timed}</c:default-alarm-vevent-datetime>`) +
+    (day === undefined ? "" : `<c:default-alarm-vevent-date>${day}</c:default-alarm-vevent-date>`);
+  const body = (home: string, studio: string) =>
+    `<multistatus xmlns="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">` +
+    `<response><href>/home/</href><propstat><prop><resourcetype><collection/></resourcetype>${home}</prop><status>HTTP/1.1 200 OK</status></propstat></response>` +
+    `<response><href>/home/studio/</href><propstat><prop><resourcetype><collection/><c:calendar/></resourcetype><displayname>Studio</displayname>${studio}</prop><status>HTTP/1.1 200 OK</status></propstat></response>` +
+    `</multistatus>`;
+  async function listed(home: string, studio: string, fixes = true) {
+    const b = recorded(row, { request: { method: "PROPFIND", url: HOME }, response: { status: 207, body: body(home, studio) } }, fixes);
+    const answer = await b.reader.listCalendars(b.connection, signal());
+    if (!answer.ok) throw new Error(answer.reason);
+    const calendar = answer.value[0]!;
+    return { asked: b.asked.find((a) => a.depth === "1")!.body, timed: calendar.defaultReminders, day: calendar.defaultDayReminders };
+  }
+
+  it("reads the two kinds apart: the reminders of timed events and those of whole days", async () => {
+    // Apple's own defaults: a quarter of an hour before, and nine in the morning the day before.
+    expect(await listed("", props(valarm(":-PT15M"), valarm(":-PT15H")))).toMatchObject({ timed: [15], day: [900] });
+    expect(await listed("", props(valarm(":-PT15M")))).toMatchObject({ timed: [15], day: [] });
+    expect(await listed("", props(undefined, valarm(":-P1D")))).toMatchObject({ timed: [], day: [1440] });
+  });
+
+  it("reads a reminder that sounds as well as one that shows, and none that mails or never rings", async () => {
+    expect(await listed("", props(valarm(":-PT10M", "AUDIO"), valarm(":-PT30M", "DISPLAY")))).toMatchObject({ timed: [10], day: [30] });
+    expect(await listed("", props(valarm(":-PT10M", "EMAIL"), valarm(":-PT10M", "NONE")))).toMatchObject({ timed: [], day: [] });
+    expect(await listed("", props(none, none))).toMatchObject({ timed: [], day: [] });
+  });
+
+  it("reads every reminder of a value that holds more than one, each once, in order", async () => {
+    expect(await listed("", props(valarm(":-PT1H") + valarm(":-PT5M") + valarm(":-PT1H"), valarm(":-P1D") + valarm(":-PT15H"))))
+      .toMatchObject({ timed: [5, 60], day: [900, 1440] });
+  });
+
+  it("takes the home's reminders for a calendar that names none of its own, and the calendar's own where it does", async () => {
+    const home = props(valarm(":-PT15M"), valarm(":-PT15H"));
+    expect(await listed(home, "")).toMatchObject({ timed: [15], day: [900] });
+    expect(await listed(home, props(valarm(":-PT5M")))).toMatchObject({ timed: [5], day: [900] });
+    // An empty value on the calendar says no reminder: the home's is not taken in its place.
+    expect(await listed(home, props("", ""))).toMatchObject({ timed: [], day: [] });
+  });
+
+  it("leaves out what the store cannot keep as minutes before the start, and a value it cannot read", async () => {
+    // Nine on the day itself is after a whole day's start; a reminder counted from the end; seconds; a date of its own.
+    expect(await listed("", props(valarm(":PT9H"), valarm(";RELATED=END:-PT15M")))).toMatchObject({ timed: [], day: [] });
+    expect(await listed("", props(valarm(":-PT90S"), "BEGIN:VALARM\r\nACTION:AUDIO\r\nEND:VALARM\r\n"))).toMatchObject({ timed: [], day: [] });
+    expect(await listed("", props("not a reminder", valarm(":-PT15H")))).toMatchObject({ timed: [], day: [900] });
+  });
+
+  it("asks for them only with the provider fixes on, and names none with them off", async () => {
+    const on = await listed("", props(valarm(":-PT15M"), valarm(":-PT15H")));
+    expect(on.asked).toContain("<C:default-alarm-vevent-datetime/><C:default-alarm-vevent-date/>");
+    const off = await listed("", props(valarm(":-PT15M"), valarm(":-PT15H")), false);
+    expect(off.asked).not.toContain("default-alarm");
+    expect([off.timed, off.day]).toEqual([undefined, undefined]);
   });
 });

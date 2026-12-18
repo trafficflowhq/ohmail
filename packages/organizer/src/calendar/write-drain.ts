@@ -981,6 +981,7 @@ async function storedEventOf(
       partial: calEvents.partial,
       uid: calEvents.uid,
       versionTag: calEvents.versionTag,
+      notes: calEvents.notes,
       updatedAt: calEvents.updatedAt,
       startsAt: calEvents.startsAt,
       endsAt: calEvents.endsAt,

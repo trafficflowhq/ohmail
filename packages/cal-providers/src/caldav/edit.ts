@@ -108,7 +108,7 @@ function alarmOf(minutes: number): Component {
 }
 
 /** The fields of a draft or a change, each in its one place of the event's component. */
-function applied(c: Component, f: EventChange): Component | "field_unwritable" {
+function applied(c: Component, f: EventChange, fixes = false): Component | "field_unwritable" {
   let event: CalEvent = eventOf(c);
   if (f.summary !== undefined) event = withText(event, "SUMMARY", f.summary === "" ? null : f.summary);
   if (f.description !== undefined) event = withText(event, "DESCRIPTION", f.description);
@@ -119,9 +119,12 @@ function applied(c: Component, f: EventChange): Component | "field_unwritable" {
   }
   let next = event.component;
   if (f.url !== undefined) next = withProperty(next, "URL", f.url === null ? null : plain("URL", f.url));
-  if (f.busy !== undefined)
+  if (f.busy !== undefined && (!fixes || (event.transparency !== "TRANSPARENT") !== f.busy))
     next = withProperty(next, "TRANSP", plain("TRANSP", f.busy ? "OPAQUE" : "TRANSPARENT"));
-  if (f.private !== undefined)
+  if (
+    f.private !== undefined &&
+    (!fixes || (event.classification === "PRIVATE" || event.classification === "CONFIDENTIAL") !== f.private)
+  )
     next = withProperty(next, "CLASS", plain("CLASS", f.private ? "PRIVATE" : "PUBLIC"));
   if (f.rule !== undefined) {
     next = withLines(next, ORIGINAL_RULE, []);
@@ -260,10 +263,11 @@ export function changedObjectText(
   zones: ZoneSource,
   reviewed?: EventTime,
   connection?: Connection,
+  fixes = false,
 ): Edited {
   const stored = storedOf(text);
   if (!stored.ok) return stored;
-  const next = applied(stored.master.component, change);
+  const next = applied(stored.master.component, change, fixes);
   if (next === "field_unwritable") return { ok: false, reason: next };
   const sequenced = revised(next, change, nowMs, stored.master);
   let cal = withEvent(stored.cal, stored.master, sequenced);
@@ -271,7 +275,7 @@ export function changedObjectText(
     const found = dayOf(stored, reviewed, zones);
     const day = found && reviewedDay(stored, found.day, found.zones);
     if (!day || !found) return { ok: false, reason: "not_found" };
-    const selected = changedWithSeries(stored, day, sequenced, change, nowMs, found.zones);
+    const selected = changedWithSeries(stored, day, sequenced, change, nowMs, found.zones, fixes);
     if (selected === null) return { ok: false, reason: "field_unwritable" };
     cal = withEvent(cal, day.event, selected);
   }
@@ -359,9 +363,10 @@ function changedWithSeries(
   change: EventChange,
   nowMs: number,
   zones: ZoneSource,
+  fixes = false,
 ): CalEvent | null {
   const { rule, start, end, ...fields } = change;
-  const changed = applied(day.event.component, fields);
+  const changed = applied(day.event.component, fields, fixes);
   if (changed === "field_unwritable") return null;
   let next = eventOf(changed);
   const id = day.event.recurrenceId;
@@ -446,6 +451,7 @@ export function dayChangedText(
   platform: ZoneSource,
   requireOverride = false,
   connection?: Connection,
+  fixes = false,
 ): Edited {
   const stored = storedOf(text);
   if (!stored.ok) return stored;
@@ -466,7 +472,7 @@ export function dayChangedText(
           found.day.event.component.properties.filter((p) => sameName(p.name, "ATTENDEE")),
         )
       : own.event.component;
-  const next = applied(component, change);
+  const next = applied(component, change, fixes);
   if (next === "field_unwritable") return { ok: false, reason: next };
   const day = revised(next, change, nowMs, own.event);
   let cal = own.made ? withNewEvent(stored.cal, day) : withEvent(stored.cal, own.event, day);
@@ -742,6 +748,7 @@ export function continuedObjectText(
   nowMs: number,
   platform: ZoneSource,
   connection?: Connection,
+  fixes = false,
 ): Edited {
   const stored = storedOf(text);
   if (!stored.ok) return stored;
@@ -766,7 +773,7 @@ export function continuedObjectText(
   }
   let event = withTimes(eventOf({ ...master.component, properties: lines }), start, end);
   // The fields the person named for those days, each in its one place.
-  const named = applied(event.component, change);
+  const named = applied(event.component, change, fixes);
   if (named === "field_unwritable") return { ok: false, reason: named };
   event = eventOf(stamped(named, nowMs));
   // A new series asks its invitees again; their answers were to the series it comes from. The organizer's own line is no

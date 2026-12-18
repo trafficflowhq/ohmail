@@ -39,6 +39,11 @@ export interface ApplyContext {
   readonly unite: boolean;
   /** A stale exact read cannot confirm an Outlook reply against a newer mirrored answer. */
   readonly outlook?: "mirror" | "confirmation";
+  /**
+   * The reader reads notes otherwise than the reader before it did (Outlook's whole text where it
+   * read a preview): a stored row whose notes are not the ones read is written though its version stands.
+   */
+  readonly notesCompared?: true;
   /** A whole Google inventory's generation, `null` for a Google delta or write answer. */
   readonly googleSnapshot?: string | null;
   /**
@@ -170,6 +175,8 @@ export interface StoredRow {
   readonly invitees: string;
   /** The row's times as {@link timesKey} writes them. */
   readonly times: string;
+  /** The row's notes, read only where the reading compares them ({@link ApplyContext.notesCompared}). */
+  readonly notes?: string | null;
 }
 
 /** Invitees as one comparable text: who, as what, with which answer, each once, in order. */
@@ -270,7 +277,7 @@ function united(a: readonly StoredTime[], b: readonly StoredTime[], zones: ZoneS
  * Is an object as a page names it already stored as it is? Every stored row carries the
  * provider's same version, which is not empty, and the rows are the same occurrences.
  */
-export function storedAsIs(rows: readonly MappedRow[], stored: readonly Pick<StoredRow, "versionTag" | "providerModifiedAt" | "recurrenceId" | "partial" | "portableCopy" | "googleDefaultEvent" | "calendarOrganizer" | "myAnswer" | "alarms" | "invitees" | "times">[], keepOutlookRevision = false): boolean {
+export function storedAsIs(rows: readonly MappedRow[], stored: readonly Pick<StoredRow, "versionTag" | "providerModifiedAt" | "recurrenceId" | "partial" | "portableCopy" | "googleDefaultEvent" | "calendarOrganizer" | "myAnswer" | "alarms" | "invitees" | "times" | "notes">[], keepOutlookRevision = false, notesCompared = false): boolean {
   const version = rows[0]?.values.versionTag ?? null;
   if (version === null || stored.length !== rows.length) return false;
   const byDay = new Map(rows.map((mapped) => [mapped.values.recurrenceId, mapped]));
@@ -283,6 +290,7 @@ export function storedAsIs(rows: readonly MappedRow[], stored: readonly Pick<Sto
       (mapped!.keepAlarms === true || alarmKey(mapped!.alarms) === s.alarms) &&
       // Nor need it move when this program reads the same record better (a room, a calendar's zone): what it reads is compared.
       inviteeKey(mapped!.invitees) === s.invitees && timesKey(row) === s.times &&
+      (!notesCompared || (row.notes ?? null) === (s.notes ?? null)) &&
       (!keepOutlookRevision || row.providerModifiedAt === null ||
         (s.providerModifiedAt !== null && s.providerModifiedAt >= row.providerModifiedAt));
   });
@@ -398,7 +406,7 @@ export async function planItems(
     const work = objectWrite(id, mapped.rows, was, apply.unite, incoming.some((item) => item.resourceIncomplete));
     const comparable = work.incomplete ? was.filter((s) => work.keep.has(s.recurrenceId)) : was;
     const needsGoogleSources = apply.googleSnapshot != null && comparable.some((s) => s.unknownGoogleExclusions);
-    if (work.missing === 0 && !needsGoogleSources && storedAsIs(mapped.rows, comparable, apply.outlook !== undefined)) continue;
+    if (work.missing === 0 && !needsGoogleSources && storedAsIs(mapped.rows, comparable, apply.outlook !== undefined, apply.notesCompared)) continue;
     works.push(work);
   }
   const outside = new Set<string>();
@@ -526,6 +534,7 @@ export async function storedRowsOf(
       versionTag: calEvents.versionTag, uid: calEvents.uid, myAnswer: calEvents.myAnswer, repeats: sql<boolean>`${calEvents.repeatRule} is not null`, partial: calEvents.partial, portableCopy: calEvents.portableCopy, googleDefaultEvent: calEvents.googleDefaultEvent, calendarOrganizer: calEvents.calendarOrganizer, excludes: sql<boolean>`${calEvents.excludedDates} is not null`, unknownGoogleExclusions,
       startKind: calEvents.startKind, startLocal: calEvents.startLocal, startZone: calEvents.startZone,
       endKind: calEvents.endKind, endLocal: calEvents.endLocal, endZone: calEvents.endZone,
+      ...(ctx.notesCompared && { notes: calEvents.notes }),
     };
     const mine = and(eq(calEvents.accountId, ctx.key.accountId), eq(calEvents.calendarId, ctx.calendar.id));
     const found = new Map<string, Omit<StoredRow, "alarms" | "invitees" | "times"> & Parameters<typeof timesKey>[0]>();
@@ -710,6 +719,7 @@ async function lockedRows(tx: Tx, ctx: ApplyContext, where: ReturnType<typeof an
     startKind: calEvents.startKind, startLocal: calEvents.startLocal, startZone: calEvents.startZone,
     endKind: calEvents.endKind, endLocal: calEvents.endLocal, endZone: calEvents.endZone,
     updatedAt: calEvents.updatedAt, seenInReading: calEvents.seenInReading,
+    ...(ctx.notesCompared && { notes: calEvents.notes }),
     googleExclusionSources: calEvents.googleExclusionSources, unknownGoogleExclusions,
   }).from(calEvents).where(and(eq(calEvents.accountId, ctx.key.accountId), eq(calEvents.calendarId, ctx.calendar.id), where));
   return dialect(tx).forUpdate(limit === undefined ? query : query.limit(limit), { mode: "update" });
@@ -724,7 +734,7 @@ export class StaleOutlookReply extends Error {
 async function writeObject(tx: Tx, ctx: ApplyContext, w: ObjectWrite, changes: CalendarChange[]): Promise<void> {
   const stored = await withChildren(tx, ctx.key.accountId, await lockedRows(tx, ctx, eq(calEvents.providerId, w.providerId)));
   const needsGoogleSources = ctx.googleSnapshot != null && stored.some((s) => s.unknownGoogleExclusions);
-  if (!needsGoogleSources && w.rows.length === w.keep.size && storedAsIs(w.rows, stored, ctx.outlook !== undefined)) return;
+  if (!needsGoogleSources && w.rows.length === w.keep.size && storedAsIs(w.rows, stored, ctx.outlook !== undefined, ctx.notesCompared)) return;
   const byKey = new Map(stored.map((s) => [s.recurrenceId, s]));
   for (const row of w.rows) {
     const was = byKey.get(row.values.recurrenceId);
@@ -739,7 +749,7 @@ async function writeObject(tx: Tx, ctx: ApplyContext, w: ObjectWrite, changes: C
         throw new StaleOutlookReply(older);
       }
       if (older) continue;
-      if (modified !== null && (heldModified === null || newer) && storedAsIs([row], [was])) {
+      if (modified !== null && (heldModified === null || newer) && storedAsIs([row], [was], false, ctx.notesCompared)) {
         await tx.update(calEvents).set({ providerModifiedAt: modified })
           .where(and(eq(calEvents.id, was.id), eq(calEvents.accountId, ctx.key.accountId)));
         continue;
