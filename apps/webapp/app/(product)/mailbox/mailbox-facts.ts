@@ -14,7 +14,7 @@ import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
  * different answers, and a `?? null` at a seam destroys the difference (the import stamp and the pending-move count
  * were both broken exactly that way). The one field that IS narrowed says why in its own comment.
  */
-export function toMailboxFacts(m: MailboxDTO, service?: MailboxFacts["service"]): MailboxFacts {
+export function toMailboxFacts(m: MailboxDTO, service?: MailboxFacts["service"]): MailboxFacts & { retryCount?: number } {
   return {
 
     // The From selector's value, and the only handle that stays unambiguous the day one
@@ -28,6 +28,7 @@ export function toMailboxFacts(m: MailboxDTO, service?: MailboxFacts["service"])
     status: m.status,
     errorCode: m.errorCode ?? null,
     errorDetail: m.errorDetail ?? null,
+    ...(typeof m.retryCount === "number" ? { retryCount: m.retryCount } : {}),
     ...(m.failedAt !== undefined ? { failedAt: m.failedAt } : {}),
     // Forwarded only as `true`: the desktop door's reading that the failure is a local server's own.
     ...(m.errorLocalServer === true ? { errorLocalServer: true } : {}),

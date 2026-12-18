@@ -1,13 +1,11 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { runtimePg } from "../../../test/support/runtime-pg.js";
+import { bindWorker, type WorkerBinding } from "../src/start/bind.js";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
-import { drizzle } from "drizzle-orm/postgres-js";
-import { brandDialect } from "@trafficflow/db/dialect";
-import { eq } from "drizzle-orm";
-import { runMigrations } from "@trafficflow/db/admin";
-import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
+import { eq, sql as statement } from "drizzle-orm";
+import { realPgAvailable } from "@trafficflow/db/testing";
 import { accounts, mailboxes } from "@trafficflow/db";
-import { schema } from "@trafficflow/db/cloud";
 import type { Tx } from "@trafficflow/db";
 import { syncKickPass } from "../src/sync-kick.js";
 
@@ -17,21 +15,35 @@ import { syncKickPass } from "../src/sync-kick.js";
  * Two properties, and they are the ones PGlite cannot vouch for. The compare-and-clear is a
  * `WHERE sync_requested_at = <a timestamptz value>` — exactly the shape of fragment
  * `sync-stamp.pg.test.ts` records as binding differently under postgres-js than under PGlite — so
- * "the clear only clears the value it observed" is proven on :5433 or not at all. And convergence
+ * "the clear only clears the value it observed" is tested on real Postgres. And convergence
  * (a stamp is never silently erased, so it is either served now or on the next pass) is a claim
  * about that same WHERE, which is why both live here rather than in a unit suite.
  */
 const AVAILABLE = await realPgAvailable();
 
 describe.skipIf(!AVAILABLE)("sync-kick — stamp + kick converges", () => {
-  let db: ReturnType<typeof drizzle<typeof schema>>;
+  const worker = runtimePg();
+  let db: typeof worker.db;
   let sql: ReturnType<typeof postgres>;
+  let binding: WorkerBinding;
+  const runtime = () => ({
+    db: worker.db as unknown as Tx,
+    forAccount: (accountId: string) => binding.forAccount(accountId).db as unknown as Tx,
+  });
 
-  beforeAll(async () => {
-    await runMigrations(PG_TEST_URL);
-    sql = postgres(PG_TEST_URL, { max: 2, onnotice: () => {} });
-    db = brandDialect(drizzle(sql, { schema }), "pg");
-  }, 60_000);
+  beforeAll(() => {
+    sql = worker.fixtureSql();
+    db = worker.fixtures;
+    binding = bindWorker(worker.db);
+  });
+  afterAll(async () => { await sql?.end(); });
+
+  it("scans as the restricted worker even when no account is selected", async () => {
+    const [role] = await worker.db.execute(statement`
+      select current_user = 'ohmail_worker' and not rolsuper and not rolbypassrls as restricted
+      from pg_roles where rolname = current_user`);
+    expect(role?.restricted).toBe(true);
+  });
 
   /** One account + one mailbox; returns the mailbox id. */
   const seedMailbox = async (): Promise<string> => {
@@ -81,7 +93,7 @@ describe.skipIf(!AVAILABLE)("sync-kick — stamp + kick converges", () => {
       syncRequestedAt: new Date("2020-01-02T00:00:00Z"),
     }))).returning({ id: mailboxes.id });
     const deps = {
-      db: db as unknown as Tx, served: () => [], kick: () => undefined,
+      ...runtime(), served: () => [], kick: () => undefined,
       requestRoster: () => undefined, askedFor: new Map<string, string>(),
       selection: { shards: 2, shardIndex: index }, unservedCursor: {},
     };
@@ -96,7 +108,7 @@ describe.skipIf(!AVAILABLE)("sync-kick — stamp + kick converges", () => {
     for (const id of ids) await stampNow(id, new Date());
     const stillStanding: boolean[] = [];
     const result = await syncKickPass({
-      db: db as unknown as Tx,
+      ...runtime(),
       served: () => ids,
       kick: async () => {
         const stamps = await Promise.all(ids.map(stampOf));
@@ -112,7 +124,7 @@ describe.skipIf(!AVAILABLE)("sync-kick — stamp + kick converges", () => {
     await stampNow(id, new Date());
     const kicked: string[] = [];
     const res = await syncKickPass({
-      db: db as unknown as Tx,
+      ...runtime(),
       served: () => [id],
       kick: (m) => kicked.push(m),
     });
@@ -125,7 +137,7 @@ describe.skipIf(!AVAILABLE)("sync-kick — stamp + kick converges", () => {
   it("leaves an unstamped served mailbox alone", async () => {
     const id = await seedMailbox();
     const kicked: string[] = [];
-    const res = await syncKickPass({ db: db as unknown as Tx, served: () => [id], kick: (m) => kicked.push(m) });
+    const res = await syncKickPass({ ...runtime(), served: () => [id], kick: (m) => kicked.push(m) });
     expect(kicked).toEqual([]);
     expect(res.cleared).toBe(0);
   }, 30_000);
@@ -138,7 +150,7 @@ describe.skipIf(!AVAILABLE)("sync-kick — stamp + kick converges", () => {
     await stampNow(mine, new Date());
     await stampNow(theirs, new Date());
     const kicked: string[] = [];
-    await syncKickPass({ db: db as unknown as Tx, served: () => [mine], kick: (m) => kicked.push(m) });
+    await syncKickPass({ ...runtime(), served: () => [mine], kick: (m) => kicked.push(m) });
     expect(kicked).toEqual([mine]);
     // The mailbox we do not serve keeps its stamp — untouched, for its own organizer to answer.
     expect(await stampOf(theirs)).not.toBeNull();
@@ -154,7 +166,7 @@ describe.skipIf(!AVAILABLE)("sync-kick — stamp + kick converges", () => {
     await stampNow(id, new Date(Date.now() - 60_000));
     const kicked: string[] = [];
     const res = await syncKickPass({
-      db: db as unknown as Tx,
+      ...runtime(),
       served: () => [id],
       kick: async (m) => {
         kicked.push(m);
@@ -168,7 +180,7 @@ describe.skipIf(!AVAILABLE)("sync-kick — stamp + kick converges", () => {
 
     // …and the next scan, observing the newer instant with no further writes, answers it cleanly.
     const again: string[] = [];
-    const res2 = await syncKickPass({ db: db as unknown as Tx, served: () => [id], kick: (m) => { again.push(m); } });
+    const res2 = await syncKickPass({ ...runtime(), served: () => [id], kick: (m) => { again.push(m); } });
     expect(again).toEqual([id]);
     expect(res2.cleared).toBe(1);
     expect(await stampOf(id)).toBeNull();
@@ -178,14 +190,14 @@ describe.skipIf(!AVAILABLE)("sync-kick — stamp + kick converges", () => {
     const id = await seedMailbox();
     await stampNow(id, new Date(Date.now() - 5_000));
     const first: string[] = [];
-    await syncKickPass({ db: db as unknown as Tx, served: () => [id], kick: (m) => first.push(m) });
+    await syncKickPass({ ...runtime(), served: () => [id], kick: (m) => first.push(m) });
     expect(first).toEqual([id]);
     expect(await stampOf(id)).toBeNull();
 
     // A new send stamps again; the next scan must kick again rather than treat the mailbox as done.
     await stampNow(id, new Date());
     const second: string[] = [];
-    const res = await syncKickPass({ db: db as unknown as Tx, served: () => [id], kick: (m) => second.push(m) });
+    const res = await syncKickPass({ ...runtime(), served: () => [id], kick: (m) => second.push(m) });
     expect(second).toEqual([id]);
     expect(res.cleared).toBe(1);
   }, 30_000);
@@ -218,7 +230,7 @@ describe.skipIf(!AVAILABLE)("sync-kick — stamp + kick converges", () => {
     expect(Number(seeded!.us)).toBe(456);
 
     const kicked: string[] = [];
-    const res = await syncKickPass({ db: db as unknown as Tx, served: () => [id], kick: (m) => kicked.push(m) });
+    const res = await syncKickPass({ ...runtime(), served: () => [id], kick: (m) => kicked.push(m) });
     expect(kicked).toEqual([id]);
     expect(res.cleared).toBe(1);
     expect(await stampOf(id)).toBeNull();
@@ -234,7 +246,7 @@ describe.skipIf(!AVAILABLE)("sync-kick — stamp + kick converges", () => {
       const askedFor = new Map<string, string>();
       let rosters = 0;
       const pass = (served: string[]) => syncKickPass({
-        db: db as unknown as Tx, served: () => served, kick: () => undefined,
+        ...runtime(), served: () => served, kick: () => undefined,
         requestRoster: () => { rosters += 1; }, askedFor,
       });
       return { askedFor, pass, rosters: () => rosters };
@@ -266,7 +278,7 @@ describe.skipIf(!AVAILABLE)("sync-kick — stamp + kick converges", () => {
       const u = unserved();
       const kicked: string[] = [];
       const res = await syncKickPass({
-        db: db as unknown as Tx, served: () => [id], kick: (m) => { kicked.push(m); },
+        ...runtime(), served: () => [id], kick: (m) => { kicked.push(m); },
         requestRoster: () => undefined, askedFor: u.askedFor,
       });
       expect(res.rosterFor).not.toContain(id);
@@ -280,7 +292,7 @@ describe.skipIf(!AVAILABLE)("sync-kick — stamp + kick converges", () => {
       const u = unserved();
       await u.pass([]);
       expect(u.askedFor.has(id)).toBe(true);
-      await syncKickPass({ db: db as unknown as Tx, served: () => [id], kick: () => undefined });
+      await syncKickPass({ ...runtime(), served: () => [id], kick: () => undefined });
       await u.pass([]);
       expect(u.askedFor.has(id), "a cleared stamp stayed in the memory").toBe(false);
     }, 30_000);

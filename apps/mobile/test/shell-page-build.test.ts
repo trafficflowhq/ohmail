@@ -443,12 +443,17 @@ describe("the built page in a browser", () => {
     feeds?: Feeds,
     http?: HttpDoor,
     replies: Readonly<Record<string, object>> = {},
+    unavailable: readonly string[] = [],
   ) {
     const built = await buildShell({ out, app: config.app });
     const outside: string[] = [];
     const server: Server = createServer((req, res) => {
       const path = new URL(req.url ?? "/", "http://door").pathname;
       const name = path.replace(/^\/shell\//, "");
+      if (unavailable.some((language) => name.startsWith(`shell-${language}-`))) {
+        res.writeHead(404).end();
+        return;
+      }
       if (path.startsWith("/shell/") && built.files[name]) {
         // The native doors' types (AssetDoor.kt, SchemeDoor.swift) for what the page is built of.
         const type = name.endsWith(".js") ? "text/javascript" : name.endsWith(".css") ? "text/css" : name.endsWith(".woff2") ? "font/woff2" : "text/html";
@@ -1773,7 +1778,7 @@ describe("the built page in a browser", () => {
     try {
       await browserExpect(page.getByText("Attachments", { exact: true })).toBeVisible({ timeout: 1400 });
       await page.getByRole("button", { name: "What counts", exact: true }).click();
-      await browserExpect(page.getByText("The text of your messages counts, and attachments never do.")).toBeVisible();
+      await browserExpect(page.getByText("Only message text counts, excluding attachments.", { exact: true })).toBeVisible();
     } finally { await close(); }
   }, 120_000);
 
@@ -1826,7 +1831,7 @@ describe("the built page in a browser", () => {
       await browserExpect(choice).toBeChecked();
       await off.click();
       await browserExpect(off).toBeChecked();
-      await browserExpect(page.getByText(/No push distributor is chosen on this phone/)).toBeVisible();
+      await browserExpect(page.getByText("Choose a push distributor to receive notifications.", { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Back to Settings" }).click();
       await browserExpect(notifications).toBeVisible();
       const wakeRequests = await page.evaluate(() => {
@@ -1889,6 +1894,21 @@ describe("the built page in a browser", () => {
     }
   }, 120_000);
 
+  it("shows the local recovery sentence when neither language file can open", async () => {
+    const { page, close } = await drawn({ ...CONFIG, language: "de" }, [], undefined, undefined, {}, undefined, undefined, {}, ["de", "en"]);
+    try {
+      const words = pageCatalogue().de as { viewError: { title: string } };
+      await browserExpect(page.getByRole("alert")).toHaveText(words.viewError.title);
+    } finally {
+      await close();
+    }
+  }, 60_000);
+
+  const loadedLanguages = (page: import("@playwright/test").Page) => page.evaluate(() =>
+    performance.getEntriesByType("resource").flatMap(({ name }) =>
+      new URL(name).pathname.match(/shell-(en|de)-[a-f0-9]+\.js$/)?.slice(1) ?? []),
+  );
+
   it("keeps a paired phone from asking for standalone sender names", async () => {
     const { page, close } = await drawn({ ...CONFIG, language: "en" }, [], undefined, undefined, {}, undefined, undefined, {
       "act:language.set": { language: "de" },
@@ -1902,8 +1922,10 @@ describe("the built page in a browser", () => {
       await browserExpect(page.getByText("Your name", { exact: true })).toHaveCount(0);
       await page.getByRole("button", { name: "Dark", exact: true }).click();
       await browserExpect(page.locator("html")).toHaveAttribute("data-scheme", "dark");
+      expect(await loadedLanguages(page)).toEqual(["en"]);
       await page.getByRole("button", { name: "Deutsch", exact: true }).click();
       await browserExpect(page.getByRole("heading", { name: "Allgemein", exact: true })).toBeVisible();
+      expect(await loadedLanguages(page)).toEqual(["en", "de"]);
       expect(new URL(page.url()).hash).toBe("#/settings/general");
       const askedForName = await page.evaluate(() => {
         const native = (window as unknown as { __native: { asked: { kind: string }[] } }).__native;
@@ -1934,6 +1956,7 @@ describe("the built page in a browser", () => {
     it(`draws the frame in its ${language} words, says it drew, and asks nothing of any address`, async () => {
       const { page, left, outside, close } = await drawn({ ...CONFIG, language });
       try {
+        expect(await loadedLanguages(page)).toEqual([language]);
         const dock = page.getByRole("navigation", { name: places });
         await expect(dock.count()).resolves.toBe(1);
         const asked = await page.evaluate(() => (window as unknown as { __native: { asked: { kind: string; path?: string }[] } }).__native.asked);
@@ -1960,18 +1983,18 @@ describe("the built page in a browser", () => {
     );
     try {
       await page.getByText("The copied mail is in a backup.", { exact: false }).waitFor();
-      await page.getByText("On an iPhone the pairing stays", { exact: false }).waitFor();
+      await page.getByText("After uninstall, pairing lasts until relaunch unless revoked under Devices.", { exact: true }).waitFor();
       const share = page.getByRole("button", { name: "Share file" });
       expect(await share.count()).toBe(0);
       await page.getByRole("button", { name: "Write file" }).click();
-      await page.getByText("Written to diagnostic.json", { exact: false }).waitFor();
+      await page.getByText("Saved diagnostic.json on this phone.", { exact: true }).waitFor();
       const diagnosticPresses = () => page.evaluate(() => {
         const native = (window as unknown as { __native: { asked: { kind: string; do?: string }[] } }).__native;
         return native.asked.filter((a) => a.kind === "phone.diagnostics").map((a) => a.do);
       });
       expect(await diagnosticPresses()).toEqual(["write"]);
       await share.click();
-      await page.getByText("This phone could not open the share sheet.", { exact: false }).waitFor();
+      await page.getByText("The file stayed on this phone because sharing failed.", { exact: true }).waitFor();
       expect(await diagnosticPresses()).toEqual(["write", "share"]);
       expect(await share.isEnabled()).toBe(true);
       expect(left).toEqual([]);

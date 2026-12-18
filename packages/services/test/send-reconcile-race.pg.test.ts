@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq, lt, lte } from "drizzle-orm";
-import { drafts, mailboxes, outboundSends, outboundSentCopies, bindDb } from "@trafficflow/db";
+import { backgroundWriteStats, drafts, mailboxes, outboundSends, outboundSentCopies, bindDb } from "@trafficflow/db";
 import { makeOwnedDb } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
@@ -272,6 +272,7 @@ describe.skipIf(!PG_UP)("the reconciling pass racing the client's own retry", ()
    * afterwards, even though the reservation itself is still the pass's to close.
    */
   it("a draft recovered out of `sending` keeps its state while the reservation is still closed", async () => {
+    const faults = backgroundWriteStats().shortWrites;
     const w = await stranded();
     const delivered: OutboundMessage[] = [];
     // Somebody (or something) put the draft back to `draft` while the reservation stood.
@@ -286,6 +287,7 @@ describe.skipIf(!PG_UP)("the reconciling pass racing the client's own retry", ()
     expect((await rowOf(w.sendId)).status).toBe("sent");
     const [d] = await dbA.select().from(drafts).where(eq(drafts.id, w.draftId));
     expect(d!.status, "but the draft is left exactly where it was found").toBe("draft");
+    expect(backgroundWriteStats().shortWrites).toBe(faults);
     expect(delivered).toEqual([]);
   }, 60_000);
 });
@@ -295,7 +297,7 @@ describe.skipIf(!PG_UP)("two late Sent-copy passes over one owed copy", () => {
     await dbA.delete(outboundSentCopies).where(lte(outboundSentCopies.nextAttemptAt, NOW));
   });
 
-  it("one dial and one APPEND, whichever claims first", async () => {
+  async function seedOwedCopy() {
     const accountId = randomUUID();
     const tag = randomUUID().slice(0, 8);
     const [mb] = await dbA.insert(mailboxes).values({
@@ -309,6 +311,35 @@ describe.skipIf(!PG_UP)("two late Sent-copy passes over one owed copy", () => {
       sendId: s!.id, accountId, mailboxId: mb!.id, rawB64: Buffer.from(`Message-ID: ${minted}\r\n\r\nhi\r\n`).toString("base64"),
       nextAttemptAt: NOW,
     });
+    return { accountId, minted, sendId: s!.id };
+  }
+
+  it("does not report a lost write for a copy removed by another session before the mailbox wait", async () => {
+    const { accountId, sendId } = await seedOwedCopy();
+    const [first] = await dbA.select().from(outboundSentCopies).where(eq(outboundSentCopies.sendId, sendId));
+    const [other] = await dbA.insert(outboundSends).values({
+      accountId, idempotencyKey: randomUUID(), mintedMessageId: randomUUID(), status: "sent",
+    }).returning();
+    await dbA.insert(outboundSentCopies).values({ ...first!, sendId: other!.id });
+    const sends = new SendService();
+    sends.fileOwedCopy = async (_ctx, row) => {
+      await dbB.delete(outboundSentCopies).where(eq(outboundSentCopies.sendId, row.sendId));
+      return { step: "unreachable", err: new Error("offline") };
+    };
+    const before = backgroundWriteStats().shortWrites;
+    const result = await runOwedSentCopyPass(bindDb(dbA, { account: null }), {
+      openSendAdapter: async () => { throw new Error("unexpected dial"); },
+      resolveStorageCap: async () => UNMETERED_STORAGE_CAP, sends, now: () => NOW,
+    });
+    expect(result).toMatchObject({ claimed: 2, onLadder: 1 });
+    const remaining = await dbA.select().from(outboundSentCopies).where(eq(outboundSentCopies.accountId, accountId));
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0]!.attempts).toBeGreaterThan(0);
+    expect(backgroundWriteStats().shortWrites).toBe(before);
+  });
+
+  it("one dial and one APPEND, whichever claims first", async () => {
+    const { minted, sendId } = await seedOwedCopy();
     const folder: string[] = [];
     const seen = { dials: 0, appends: 0, sends: 0 };
     const open: OpenSendAdapter = async () => {
@@ -333,6 +364,6 @@ describe.skipIf(!PG_UP)("two late Sent-copy passes over one owed copy", () => {
     expect(a.filed + b.filed).toBe(1);
     expect(seen).toEqual({ dials: 1, appends: 1, sends: 0 });
     expect(folder).toEqual([minted]);
-    expect(await dbA.select().from(outboundSentCopies).where(eq(outboundSentCopies.sendId, s!.id))).toEqual([]);
+    expect(await dbA.select().from(outboundSentCopies).where(eq(outboundSentCopies.sendId, sendId))).toEqual([]);
   }, 60_000);
 });

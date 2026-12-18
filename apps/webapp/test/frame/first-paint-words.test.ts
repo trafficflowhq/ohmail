@@ -1,8 +1,7 @@
 /**
  * THE FRAME'S WORDS ON ITS FIRST FRAME. The web inlines a cut of the catalogue in the document; the frame's sentences at
  * rest are in it (in both languages), so its landmarks and its dock are named on the first frame and not one commit
- * later. And a German reader's file is asked beside the English one, not after it: on a slow line the German first
- * frame waited for both files in a row.
+ * later. A German reader never waits for or downloads English.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FRAME_AT_REST } from "@ohmail/app/frame/namespaces";
@@ -31,7 +30,7 @@ describe("a German reader's catalogue", () => {
     vi.resetModules();
   });
 
-  it("is asked beside the English one, while English is still on its way", async () => {
+  it("is ready without asking for English, even when English cannot arrive", async () => {
     const asked: string[] = [];
     let landEnglish: () => void = () => undefined;
     const english = new Promise<void>((resolve) => { landEnglish = resolve; });
@@ -47,10 +46,18 @@ describe("a German reader's catalogue", () => {
     });
     const { loadWholeCatalog } = await import("../../i18n/catalog");
     const loading = loadWholeCatalog("de");
-    await vi.waitFor(() => expect(asked).toContain("en"));
+    await vi.waitFor(() => expect(asked).toContain("de"));
     await new Promise((r) => setTimeout(r, 20));
-    expect(asked, "German waited for English").toContain("de");
+    expect(asked, "German waited for English").toEqual(["de"]);
     landEnglish();
     expect(await loading).toEqual({ a: "Ä" });
   });
+});
+
+it("builds the complete German catalogue including missing and empty nested translations", async () => {
+  const { default: build } = await import("../../i18n/complete-catalog.mjs");
+  const partial = { ...de, settings: { general: "", language: "Sprache" } };
+  const { fillOver } = await import("@ohmail/app/text/fill");
+  const compiled = build.call({ addDependency: vi.fn() }, JSON.stringify(partial));
+  expect(JSON.parse(compiled)).toEqual(fillOver(en, partial));
 });

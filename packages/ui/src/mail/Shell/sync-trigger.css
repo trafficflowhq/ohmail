@@ -1,80 +1,130 @@
 @layer oh {
-  .oh-sync-rail > .oh-button {
+  :is(.oh-sync-rail, .oh-sync-phone) > .oh-button {
     flex: none;
     color: var(--ink2);
   }
-  .oh-sync-rail > .oh-button[aria-expanded="false"] .oh-icon {
+  .oh-sync-rail > .oh-button[aria-expanded="false"] .oh-icon,
+  .oh-sync-phone > .oh-button[aria-expanded="true"] .oh-icon {
     rotate: 180deg;
   }
-  .oh-sync-rail[data-loading] .oh-railentry,
-  .oh-sync-rail > .oh-button[aria-expanded="true"] {
-    overflow: hidden;
+  :is(.oh-sync-rail, .oh-sync-phone) > .oh-button[aria-expanded="true"] {
     background: var(--sheet);
     color: var(--ink);
   }
-  .oh-sync-rail .oh-sync-meter {
-    position: absolute;
-    inset: auto var(--s4) var(--s1);
+  :is(.oh-sync-rail, .oh-sync-phone) .oh-railentry[data-kind="tool"] .oh-railentry-name {
+    white-space: nowrap;
   }
-  .oh-sync-rail[data-loading] .oh-railentry {
-    padding-bottom: var(--s1);
+  :is(.oh-sync-rail, .oh-sync-phone)[data-progress] .oh-railentry-name {
+    order: 1;
+    flex: 0 1 auto;
+    font-variant-numeric: tabular-nums;
   }
-  .oh-sync-rail[data-loading] .oh-railentry:has(.oh-sync-meter) {
-    height: auto;
-    min-height: var(--h-m);
-    padding-block: var(--s1) var(--s2);
-  }
-  .oh-sync-rail[data-loading]:lang(de) .oh-railentry:has(.oh-sync-meter) {
-    gap: var(--s2);
+  :is(.oh-sync-rail, .oh-sync-phone)[data-loading] .oh-railentry-name {
     font-size: var(--t-meta);
-    font-weight: var(--w-mid);
   }
-  .oh-sync-meter {
+  .oh-sync-rail[data-progress] .oh-railentry {
+    padding-inline: var(--s1);
+    column-gap: var(--s1);
+  }
+  .oh-sync-rail[data-progress] :is(.oh-sync-meter, .oh-sync-track) {
+    flex-basis: var(--s3);
+  }
+  .oh-sync-phone {
+    container-type: inline-size;
+  }
+  @container (width < 220px) {
+    .oh-sync-phone[data-progress] .oh-railentry {
+      padding-inline: 0;
+      column-gap: var(--s1);
+    }
+    .oh-sync-phone[data-progress] :is(.oh-sync-track, .oh-sync-meter) {
+      flex-basis: var(--s3);
+    }
+  }
+  .oh-sync-phone .oh-railentry {
+    min-height: var(--h-l);
+  }
+  .oh-sync-meter,
+  .oh-sync-track {
     display: block;
-    flex: 1;
-    height: 3px;
+    flex: 1 0 var(--s5);
+    height: var(--s1);
     overflow: hidden;
     border-radius: var(--r-pill);
-    background: var(--soft-sheet);
+    background: color-mix(in srgb, var(--ink) 14%, transparent);
+  }
+  .oh-sync-meter[data-compact],
+  .oh-sync-track[data-compact] {
+    flex: none;
+    width: 56px;
+    height: 3px;
+  }
+  .oh-sync-track .oh-activity-line {
+    height: 100%;
+    border-radius: inherit;
   }
   .oh-sync-meter > .oh-sync-fill {
     display: block;
     height: 100%;
     border-radius: inherit;
-    background: var(--ink);
-    transition: width var(--d-pop) var(--e-std);
-  }
-  .oh-sync-meter[data-overall] {
-    flex: none;
-  }
-  .oh-sync-meter[data-overall] > .oh-sync-fill {
     background: var(--hot);
+    transform-origin: left center;
+    transition: transform var(--d-in) var(--e-std);
   }
-  .oh-sync-phone {
-    display: flex;
-    position: relative;
+  .oh-sync-meter:dir(rtl) > .oh-sync-fill {
+    transform-origin: right center;
   }
   .oh-sync-problem {
+    flex: none;
     width: 7px;
     height: 7px;
     border-radius: var(--r-pill);
     background: var(--hot);
     pointer-events: none;
   }
-  .oh-sync-phone .oh-sync-problem {
-    position: absolute;
-    top: var(--s2);
-    right: var(--s2);
+  .oh-sync-tick {
+    animation: oh-sync-confirm var(--d-tick) var(--e-out);
   }
-  .oh-sync-phone[data-moving] .oh-icon {
-    animation: oh-railentry-turn var(--d-activity-line) var(--e-activity-line) infinite;
+  @keyframes oh-sync-confirm {
+    from {
+      opacity: 0;
+      transform: scale(0.75);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
   }
-  [data-rm="1"] .oh-sync-phone[data-moving] .oh-icon {
-    animation-name: oh-railentry-pulse;
+  .oh-sync-track .oh-activity-line::before {
+    --oh-sync-dashes: repeating-linear-gradient(
+      to right,
+      var(--hot) 0 var(--s1),
+      transparent var(--s1) var(--s2)
+    );
+    border-radius: inherit;
+    background: var(--hot);
+  }
+  [data-rm="1"] :is(.oh-sync-rail, .oh-sync-phone) .oh-railentry > .oh-railentry-sign,
+  [data-rm="1"] .oh-sync-tick {
+    animation: none !important;
+  }
+  [data-rm="1"] .oh-sync-track .oh-activity-line::before {
+    width: 100%;
+    transform: none;
+    background: var(--oh-sync-dashes);
+  }
+  [data-rm="1"] .oh-sync-fill {
+    transition: none;
   }
   @media (prefers-reduced-motion: reduce) {
-    .oh-sync-phone[data-moving] .oh-icon {
-      animation-name: oh-railentry-pulse;
+    :is(.oh-sync-rail, .oh-sync-phone) .oh-railentry > .oh-railentry-sign,
+    .oh-sync-tick {
+      animation: none !important;
+    }
+    .oh-sync-track .oh-activity-line::before {
+      width: 100%;
+      transform: none;
+      background: var(--oh-sync-dashes);
     }
     .oh-sync-meter > .oh-sync-fill {
       transition: none;

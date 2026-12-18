@@ -1,5 +1,5 @@
 import { and, asc, eq, gt, sql } from "drizzle-orm";
-import { applyBodyBytesDelta, auditLog, bodyBytesOf, messageBodies, messages, recordChange, type Tx, auditAction} from "@trafficflow/db";
+import { checkBackgroundWrite, applyBodyBytesDelta, auditLog, bodyBytesOf, messageBodies, messages, recordChange, type Tx, auditAction} from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
 import {
   fingerprintDedupKey, messageFingerprint, normalizeMessageId, normalizeMime, runtimeDedupKey,
@@ -266,10 +266,10 @@ async function restoreOne(
 
     const storedText = fresh.textBody;
     const storedHtml = prepareHtmlForStorage(fresh.htmlBody);
-    await tx.update(messageBodies).set({
+    if (!checkBackgroundWrite("body_repair", await tx.update(messageBodies).set({
       text: storedText,
       html: storedHtml,
-    }).where(eq(messageBodies.messageId, messageId));
+    }).where(eq(messageBodies.messageId, messageId)).returning({ one: sql`1` }))) return false;
     // The restored body's words replace the redacted ones in its search document (mail 0125).
     await reindexMessageSearch(tx as unknown as Tx, accountId, messageId);
 
@@ -284,10 +284,10 @@ async function restoreOne(
       bodyBytesOf({ text: storedText, html: storedHtml }) - Number(live.oldBytes),
     );
 
-    await tx.update(messages).set({
+    checkBackgroundWrite("message_repair", await tx.update(messages).set({
       snippet: snippetOf(fresh),
       updatedAt: now,
-    }).where(eq(messages.id, messageId));
+    }).where(eq(messages.id, messageId)).returning({ one: sql`1` }));
 
     await recordChange(tx, {
       accountId, entityType: "message", entityId: messageId, op: "update", meta: null,

@@ -71,7 +71,7 @@ describe("the rail account and its tools", () => {
   }
 });
 
-it("keeps the German label and percentage above the progress bar while Pull stays available", async () => {
+it("keeps the German count and progress bar beside the download icon while Pull stays available", async () => {
   const page = await browser.newPage();
   try {
     const button = renderToStaticMarkup(
@@ -85,6 +85,7 @@ it("keeps the German label and percentage above the progress bar while Pull stay
         busy={false}
         syncing
         percent={60}
+        counter="60 von 100"
         open={false}
         toggle={() => {}}
       />,
@@ -98,12 +99,36 @@ it("keeps the German label and percentage above the progress bar while Pull stay
     expect(await pull.getAttribute("aria-keyshortcuts")).toBe("p");
     expect(await pull.getAttribute("aria-haspopup")).toBeNull();
     expect(await details.getAttribute("aria-haspopup")).toBe("dialog");
-    const label = await pull.getByText("Mails werden geladen").boundingBox();
-    const number = await page.getByText("60%").boundingBox();
+    expect(await pull.getAttribute("title")).toContain("Mails werden geladen");
+    expect(await pull.getAttribute("title")).toContain("60%");
+    const label = await pull.locator(".oh-railentry-sign").boundingBox();
+    const number = await page.getByText("60 von 100", { exact: true }).boundingBox();
     const bar = await page.locator(".oh-sync-meter").boundingBox();
-    expect(label!.y + label!.height).toBeLessThan(bar!.y);
-    expect(number!.y + number!.height).toBeLessThan(bar!.y);
-    expect(label!.x + label!.width).toBeLessThan(number!.x);
+    expect(label!.x + label!.width).toBeLessThan(bar!.x);
+    expect(bar!.x + bar!.width).toBeLessThan(number!.x);
+    for (const part of [label!, number!])
+      expect(Math.abs(part.y + part.height / 2 - bar!.y - bar!.height / 2)).toBeLessThan(1);
+    const fill = pull.locator(".oh-sync-fill");
+    expect.soft(await fill.evaluate((el) => el.style.transform)).toBe("scaleX(0.6)");
+    expect.soft(await fill.evaluate((el) => getComputedStyle(el).transitionProperty)).toBe("transform");
+    expect
+      .soft(
+        await pull.evaluate((el) => {
+          const description = el.getAttribute("aria-describedby");
+          return description && document.getElementById(description)?.textContent;
+        }),
+      )
+      .toBe("Mails werden geladen · 60 von 100 · 60%");
+    for (const dir of ["ltr", "rtl"]) {
+      await page.evaluate((value) => (document.documentElement.dir = value), dir);
+      const edge = await fill.evaluate((el) => {
+        const track = el.parentElement!.getBoundingClientRect();
+        const ink = el.getBoundingClientRect();
+        return { start: ink.left - track.left, end: track.right - ink.right, ratio: ink.width / track.width };
+      });
+      expect.soft(dir === "ltr" ? edge.start : edge.end).toBeCloseTo(0, 2);
+      expect.soft(edge.ratio).toBeCloseTo(0.6, 3);
+    }
     expect(await page.locator(".oh-railentry-name").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
       true,
     );

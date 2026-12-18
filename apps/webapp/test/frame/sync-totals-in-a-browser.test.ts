@@ -57,7 +57,8 @@ it.each([
       await page.addScriptTag({ content: script });
       const trigger = page.getByRole("button").first();
       const percent = Math.floor((36000 * 100) / 78000) + "%";
-      await expect.poll(() => trigger.textContent()).toContain(percent);
+      await expect.poll(() => trigger.getAttribute("title")).toContain(percent);
+      expect(await trigger.innerText()).toBe(pair(36000, 78000));
       await page.locator('.oh-sync-rail button[aria-haspopup="dialog"]').click();
       const card = page.getByRole("dialog");
       await card.waitFor();
@@ -79,15 +80,17 @@ it.each([
       expect(await entries.nth(1).textContent()).toContain(second);
       expect(await entries.locator(".oh-sync-meter").count()).toBe(2);
       expect(await entries.nth(2).locator(".oh-sync-meter").count()).toBe(0);
-      expect(await trigger.textContent()).toContain(percent);
-      expect(await trigger.locator(".oh-sync-fill").evaluate((el) => (el as HTMLElement).style.width)).toBe(percent);
+      expect(await trigger.getAttribute("title")).toContain(percent);
+      expect(await trigger.innerText()).toBe(pair(36000, 78000));
+      expect(await trigger.locator(".oh-sync-fill").evaluate((el) => new DOMMatrix(el.style.transform).a)).toBeCloseTo(36000 / 78000, 6);
 
       // A failed read falls back to what the mail state holds: the totals stay.
       await page.evaluate(() => (window as unknown as { syncTotals: { fail(on: boolean): void } }).syncTotals.fail(true));
       await page.waitForTimeout(5500);
       expect(await total.textContent()).toContain(header);
       expect(await entries.nth(0).textContent()).toContain(first);
-      expect(await trigger.textContent()).toContain(percent);
+      expect(await trigger.getAttribute("title")).toContain(percent);
+      expect(await trigger.innerText()).toBe(pair(36000, 78000));
       expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       const shots = process.env.SYNC_TOTALS_SHOTS;
       if (shots) await page.screenshot({ path: `${shots}/sync-totals-${lang}.png` });
@@ -132,6 +135,9 @@ it.each([
       (window as unknown as { checkMail(value: string): void }).checkMail(action), mode);
     await press("current");
     await expect.poll(() => trigger.textContent(), { timeout: 1500 }).toContain(checking);
+    expect(await trigger.locator(".oh-railentry-name").innerText()).toBe(lang === "de" ? "Prüfe Mails" : "Checking");
+    expect(await trigger.getAttribute("data-pull-active")).toBe("");
+    expect(await trigger.getAttribute("title")).toBe(checking);
     await expect.poll(() => trigger.textContent(), { timeout: 5000 }).toContain(current);
     deliver = true;
     await press("new");

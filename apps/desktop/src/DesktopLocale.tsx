@@ -1,61 +1,64 @@
-/**
- * THE DESKTOP'S INTL PROVIDER — `(product)/LocaleShell.tsx`'s job, minus everything that
- * needs a server. No Next, so no cookie to resolve and nothing to negotiate: the window reads
- * `localStorage` and paints — and with no account, `localStorage` IS the preference, not a
- * fallback. BOTH catalogues are static imports, unlike the web's lazy `de.json`:
- * `vite.config.ts` sets `inlineDynamicImports`, so every chunk lands in one file regardless
- * and an `import()` would only add a promise to the boot path; `shellMessagesOnly()` rewrites
- * both files to the namespaces the shell reads. The merge is the web's rule restated: German
- * fills over English, so a missing key renders the English sentence rather than the dotted
- */
-
-/*
- * KEY — via `fillFrom` in `app/shell/locale.ts`, which IS published (the publish DENYs
- * `apps/webapp/i18n`, so `i18n/catalog.ts` does not exist in the mirror).
- */
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { IntlProvider } from "use-intl";
-import { TextProvider } from "@ohmail/app/text";
+import { TextProvider, type Messages } from "@ohmail/app/text";
 
 import { LocaleContext, useAppLocale, type LocaleControls } from "../../webapp/app/shell/LocaleContext.js";
 import {
   DEFAULT_LOCALE,
   LOCALES,
-  fillFrom,
   readStoredLocale,
   rememberLocale,
   setActiveCatalog,
   type AppLocale,
 } from "../../webapp/app/shell/locale.js";
-import en from "../../webapp/messages/en.json";
-import de from "../../webapp/messages/de.json";
 
-/**
- * The shape `IntlProvider` takes. Not `Record<string, unknown>`: the intl packages type a catalogue
- * as a recursive tree of strings, and the looser shape is what a JSON import gives — so the
- * narrowing happens once, here, rather than as a cast at the provider.
- */
-type Messages = { [key: string]: string | Messages };
+// Two labels embedded in each entry, available even if both chunk reads fail.
+declare const __OHMAIL_LANGUAGE_RECOVERY__: Record<AppLocale, { title: string; action: string }>;
 
-/** English as-is; anything else filled over it. Computed once per locale, at module scope. */
-const CATALOGUES: Record<AppLocale, Messages> = {
-  en: en as Messages,
-  de: fillFrom(en as Messages, de as Messages) as Messages,
-};
+// Vite filters and fills each local file before it is packaged.
+async function loadWholeCatalog(locale: AppLocale): Promise<Messages> {
+  const file = locale === "de" ? await import("../../webapp/messages/de.json") : await import("../../webapp/messages/en.json");
+  return file.default as Messages;
+}
 
-/**
- * The locale this window opens in — read BEFORE the first render rather than adopted in an effect,
- * so a German install never paints a frame of English. The same reason the theme stamp above the
- * mount in `main.tsx` is not an effect either.
- */
-const INITIAL: AppLocale = readStoredLocale() ?? DEFAULT_LOCALE;
+// Resolve the stored language before mounting the frame. Both files ship with the
+// window. If one is unavailable, use the other without overwriting the preference.
+async function openCatalogue(locale: AppLocale) {
+  try {
+    return { locale, messages: await loadWholeCatalog(locale) };
+  } catch {
+    const other: AppLocale = locale === "en" ? "de" : "en";
+    return { locale: other, messages: await loadWholeCatalog(other) };
+  }
+}
+
+const preferred = readStoredLocale() ?? DEFAULT_LOCALE;
+const initial = await openCatalogue(preferred).catch(() => null);
 
 /** The controls this provider stands, read where a window's host record hands them to the frame. */
 export { useAppLocale };
 
 export function DesktopLocale({ children }: { children: ReactNode }) {
-  const [locale, setLocale] = useState<AppLocale>(INITIAL);
-  const messages = CATALOGUES[locale];
+  if (!initial) {
+    const recovery = __OHMAIL_LANGUAGE_RECOVERY__[preferred];
+    return (
+      <div className="gate" lang={preferred}>
+        <div className="gate-card">
+          <h1>{recovery.title}</h1>
+          <button onClick={() => window.location.reload()}>{recovery.action}</button>
+        </div>
+      </div>
+    );
+  }
+  return <LoadedLocale initial={initial}>{children}</LoadedLocale>;
+}
+
+function LoadedLocale({ initial, children }: {
+  initial: { locale: AppLocale; messages: Messages };
+  children: ReactNode;
+}) {
+  const [{ locale, messages }, setCatalogue] = useState(initial);
+  const [busy, setBusy] = useState(false);
 
   /* The non-hook register, set during render for `format.ts` — see `LocaleShell`'s note, which
      carries the whole argument for why this is not an effect. */
@@ -83,14 +86,24 @@ export function DesktopLocale({ children }: { children: ReactNode }) {
   const holds = useRef<boolean | null>(null);
   if (holds.current === null) holds.current = readStoredLocale() !== null;
 
+  const request = useRef(0);
   const apply = useCallback(async (next: AppLocale): Promise<void> => {
-    holds.current = true;
-    rememberLocale(next);
-    setLocale(next);
+    const current = ++request.current;
+    setBusy(true);
+    try {
+      const messages = await loadWholeCatalog(next);
+      if (request.current !== current) return;
+      holds.current = true;
+      rememberLocale(next);
+      setCatalogue({ locale: next, messages });
+    } finally {
+      if (request.current === current) setBusy(false);
+    }
   }, []);
   const adopt = useCallback(async (next: AppLocale): Promise<void> => {
     if (holds.current) return;
-    await apply(next);
+    // Automatic adoption has no caller to display a failure. Keep the installed language.
+    await apply(next).catch(() => undefined);
   }, [apply]);
 
   const controls = useMemo<LocaleControls>(
@@ -101,16 +114,14 @@ export function DesktopLocale({ children }: { children: ReactNode }) {
          applies only to an install that holds no language yet. */
       setLocale: apply,
       adoptLocale: adopt,
-      /* Never busy: both catalogues are already in the bundle, so a switch is a synchronous state
-         change with nothing to wait for. */
-      busy: false,
+      busy,
       /* THIS INSTALL, and on the hosted door too. The header above states why: the Cloud adapter is
          aliased out of this bundle and `apiConfigured()` is false, so `localStorage` is not a
          fallback for an account preference — it IS the preference. The shared row said "applies to
          this app everywhere you sign in" here, which promised a sync no code performs. */
       scope: "install" as const,
     }),
-    [locale, apply, adopt],
+    [locale, apply, adopt, busy],
   );
 
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;

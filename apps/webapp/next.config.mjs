@@ -781,6 +781,10 @@ const nextConfig = {
   },
 
   webpack: (config) => {
+    config.module.rules.push({
+      test: fileURLToPath(new URL("./messages/de.json", import.meta.url)),
+      loader: fileURLToPath(new URL("./i18n/complete-catalog.mjs", import.meta.url)),
+    });
     // NodeNext TS packages use .js import specifiers on TS sources — map them for webpack.
     config.resolve.extensionAlias = { ".js": [".ts", ".tsx", ".js"], ".jsx": [".tsx", ".jsx"] };
     // The workspace packages from SOURCE on every compiler: their exports name the compiled twin

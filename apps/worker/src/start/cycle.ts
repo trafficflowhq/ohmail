@@ -272,7 +272,7 @@ export function cycleSection(scope: WorkerScope): void {
       }
       let succeeded = 0;
       /** The ids to stamp `last_sync_at` on — see `stampMailboxSync` for why it must exist. */
-      const synced = new Set<string>();
+      const syncedByAccount = new Map<string, Set<string>>();
       const toQuarantine: Array<{ rt: MailboxRuntime; err: unknown }> = [];
       /** Mailboxes that ended their most recent visit with work still owed. */
       const backlogged = new Set<string>();
@@ -640,9 +640,10 @@ export function cycleSection(scope: WorkerScope): void {
           if (inboxOnly && cycleError === null) {
             // Never certify a truncated read or treat it as import completion.
             if (cycleMayStillWrite && syncOutcome && !syncOutcome.hasBacklog) {
+              scope.noteCheckCompleted(rt.mailboxId);
               try {
                 await asDatabaseFault("cycle.stampInboxChecked", () =>
-                  stampInboxChecked(scope.forAccount(rt.accountId).db, rt.mailboxId, Date.now() - visitStartedMs));
+                  stampInboxChecked(scope.forAccount(rt.accountId).db, rt.mailboxId, Date.now() - visitStartedMs, scope.roster));
               } catch (err) {
                 scope.noteIfSharedDatabaseFault(err, rt);
                 scope.log.error("mailbox_inbox_stamp_failed", {
@@ -776,9 +777,12 @@ export function cycleSection(scope: WorkerScope): void {
           // cycle" — there is no clearing statement anywhere else.
           scope.readLimited.delete(rt.mailboxId);
           /** Whether this is the FIRST cycle this runtime has completed — see the stamp below. */
+          scope.noteCheckCompleted(rt.mailboxId);
           const firstSuccess = rt.lastSuccessAt === null;
           rt.lastSuccessAt = new Date();
+          const synced = syncedByAccount.get(rt.accountId) ?? new Set<string>();
           synced.add(rt.mailboxId);
+          syncedByAccount.set(rt.accountId, synced);
           succeeded++;
           // First-import reads schedule their own retry once they make progress.
           // Filing can re-kick after a successful scan.
@@ -838,7 +842,7 @@ export function cycleSection(scope: WorkerScope): void {
               // settle signal and is compared against a `sync_requested_at` the API stamped
               // with SQL `now()` — one clock or the comparison lies (see `stampMailboxSyncNow`).
               await asDatabaseFault("cycle.stampMailboxSync",
-                () => stampMailboxSyncNow(scope.forAccount(rt.accountId).db, [rt.mailboxId], Date.now() - visitStartedMs));
+                () => stampMailboxSyncNow(scope.forAccount(rt.accountId).db, [rt.mailboxId], Date.now() - visitStartedMs, scope.roster));
             } catch (err) {
               // Swallowed for the MAILBOX, announced for the SHARD — see
               // `noteIfSharedDatabaseFault`. Nothing below changes.
@@ -1314,17 +1318,19 @@ export function cycleSection(scope: WorkerScope): void {
       // Persist what the loop above only knew in memory. Best-effort and deliberately BEFORE
       // the quarantine pass: a mailbox that synced this cycle earned its stamp regardless of
       // what happens to a different one below.
-      try {
-        await asDatabaseFault("cycle.stampMailboxSync",
-          // ONE statement over the mailboxes of every account this cycle synced: on the roster's view.
-          () => stampMailboxSyncNow(scope.roster, [...synced], Date.now() - passStartedMs));
-      } catch (err) {
-        scope.noteIfSharedDatabaseFault(err);
-        scope.log.error("mailbox_sync_stamp_failed", {
-          count: synced.size, err,
-          reason: "mailboxes synced but last_sync_at could not be written — the lag alert and " +
-            "the (i) panel will understate freshness until the next cycle rewrites it",
-        });
+      // Keep the account seen at success, even if the mailbox detached before the pass ended.
+      for (const [accountId, synced] of syncedByAccount) {
+        try {
+          await asDatabaseFault("cycle.stampMailboxSync",
+            () => stampMailboxSyncNow(scope.forAccount(accountId).db, [...synced], Date.now() - passStartedMs, scope.roster));
+        } catch (err) {
+          scope.noteIfSharedDatabaseFault(err);
+          scope.log.error("mailbox_sync_stamp_failed", {
+            count: synced.size, err,
+            reason: "mailboxes synced but last_sync_at could not be written — the lag alert and " +
+              "the (i) panel will understate freshness until the next cycle rewrites it",
+          });
+        }
       }
 
       // Standing down means being a reader in place, and this loop detaches only the ones that must

@@ -254,6 +254,7 @@ export async function runWorkerSupervised(
         // reason to refuse a deployment, and the platform gates a deploy on this endpoint. It is a number
         // to read, never a verdict.
         escalatedMessages: stats?.escalatedMessages ?? 0,
+        background: stats?.background,
         degraded: verdict.degraded,
         degradedReason: verdict.degradedReason,
         // The breakdown behind `roster_shortfall`. Published whatever the verdict, so that an

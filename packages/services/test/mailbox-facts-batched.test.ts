@@ -188,7 +188,7 @@ describe("GET /mailboxes reads every mailbox's facts in a fixed number of statem
     { account: "only mailboxes read for another organizer", rows: [["reader", "connected"], ["reader", "connected"]], carry: [true, true] },
     { account: "one organized here, one read, one disabled", rows: [["organizer", "connected"], ["reader", "connected"], ["organizer", "disabled"]], carry: [true, true, false] },
     { account: "only disabled mailboxes", rows: [["organizer", "disabled"], ["reader", "disabled"]], carry: [false, false] },
-    { account: "only a mailbox in error, which a press does not ring", rows: [["organizer", "error"]], carry: [true] },
+    { account: "only a mailbox in error without a recorded cause", rows: [["organizer", "error"]], carry: [true] },
     { account: "no mailbox", rows: [], carry: [] },
     { account: "only mailboxes of a closed account", rows: [["reader", "connected", "account_closed"], ["reader", "connected", "account_closed"]], carry: [false, false] },
     { account: "one fetched, one past the organizer's capacity", rows: [["organizer", "connected"], ["organizer", "connected", "at_capacity"]], carry: [true, false] },
@@ -209,7 +209,9 @@ describe("GET /mailboxes reads every mailbox's facts in a fixed number of statem
     // One mailbox's own door says what the list says about it.
     for (const r of listed) expect((await svc.get(ctxFor(db, acct), r.id)).fetching, r.id).toEqual(r.fetching);
     const pull = await svc.requestPull(ctxFor(db, acct));
-    expect(pull.requested).toBe(rows.filter(([, status]) => status === "connected").length);
+    const expected = listed.filter((row) => row.status !== "disabled").map((row) => row.id).sort();
+    expect(pull.requested).toBe(rows.filter(([, status]) => status !== "disabled").length);
+    expect(pull.mailboxes.map((row) => row.id).sort()).toEqual(expected);
     expect(pull.fetching).toEqual(carry.some(Boolean) ? standing : null);
   });
 

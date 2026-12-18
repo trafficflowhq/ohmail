@@ -1,11 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { runtimePg } from "../../../test/support/runtime-pg.js";
+import { beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { accounts, bindDb, changeLog, refreshTokens, sessions, users } from "@trafficflow/db";
 import {
-  credentials, loginTokens, makeOwnedDb, readLock, totpSecrets, webauthnChallenges, type OwnedDb,
+  credentials, loginTokens, totpSecrets, webauthnChallenges, type OwnedDb,
 } from "@trafficflow/db/cloud";
-import { MIGRATOR_ROLE, ownServersAvailable, startLockGround, type LockGround } from "@trafficflow/db/testing";
+import { ownServersAvailable } from "@trafficflow/db/testing";
 import {
   AuthService, generateToken, hashToken, makeTestAuthDeps, newTotpSecret, resolveSession, sessionEmailVerifiedAt, totpNow,
   type ServiceContext,
@@ -13,38 +14,17 @@ import {
 import { SoftwareAuthenticator } from "./webauthn-authenticator.js";
 
 const own = ownServersAvailable("packages/services/test/auth-runtime-lock.pg.test.ts");
-const database = "ground";
 const now = new Date();
 const expiresAt = new Date(now.getTime() + 3_600_000);
 const deps = makeTestAuthDeps();
 const auth = new AuthService(deps);
 
 describe.skipIf(!own)("sign-in under the forced account lock", () => {
-  let ground: LockGround;
-  let api: OwnedDb;
-  let migrator: OwnedDb;
+  const api = runtimePg();
+  let migrator: Pick<OwnedDb, "db">;
 
-  beforeAll(async () => {
-    ground = await startLockGround(17, "auth_runtime", database);
-    await ground.setup(database);
-    await ground.makeRoles(database);
-    await ground.setup(database, MIGRATOR_ROLE, { lock: "apply" });
-    api = makeOwnedDb(ground.urlAs(database, "ohmail_api"), { role: "api" });
-    migrator = makeOwnedDb(ground.urlAs(database, MIGRATOR_ROLE));
-    const login = ground.connectAs(database, "ohmail_api");
-    try {
-      const lock = await readLock(login, { role: "ohmail_api" });
-      expect(lock.verdict).toBe("locked");
-      expect(lock.role.bypass).toBe(false);
-    } finally {
-      await login.end();
-    }
-  }, 120_000);
-
-  afterAll(async () => {
-    await api?.close();
-    await migrator?.close();
-    ground?.stop();
+  beforeAll(() => {
+    migrator = { db: api.fixtures };
   });
 
   const context = (owner?: { accountId: string; userId: string }, sessionId?: string): ServiceContext => ({

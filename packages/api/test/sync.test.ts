@@ -474,6 +474,74 @@ describe("POST /sync/pull — the worker doorbell behind Pull-new-mail", () => {
     expect(await stampOf(db, theirs)).toBeNull();
   });
 
+  it("includes a mailbox in backoff once alongside live mailboxes without resetting its retry history", async () => {
+    const { db, deps } = await makeDeps();
+    const s = await seedSession(db, { now: FIXED_NOW });
+    const live = await seedMailbox(db, { accountId: s.accountId });
+    const slow = await seedMailbox(db, { accountId: s.accountId });
+    await db.update(mailboxes).set({
+      status: "error", errorCode: "timeout", retryAfter: new Date(Date.now() + 60_000), retryCount: 4,
+    }).where(eq(mailboxes.id, slow));
+    const pull = async () => (await H(req("POST", "/sync/pull", { bearer: s.token, body: "{}" }), deps)).json();
+    const first = await pull();
+    expect(first.requested).toBe(2);
+    expect(first.mailboxes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: live }), expect.objectContaining({ id: slow, retryCount: 4 }),
+    ]));
+    expect((await pull()).mailboxes).toEqual(first.mailboxes);
+    const [row] = await db.select({ retryAfter: mailboxes.retryAfter, retryCount: mailboxes.retryCount })
+      .from(mailboxes).where(eq(mailboxes.id, slow));
+    expect(row).toEqual({ retryAfter: null, retryCount: 4 });
+  });
+
+  it("spends only one retry per gap, including after the server reinstates a wait", async () => {
+    const { db, deps } = await makeDeps();
+    const s = await seedSession(db, { now: FIXED_NOW });
+    const id = await seedMailbox(db, { accountId: s.accountId });
+    await db.update(mailboxes).set({
+      status: "error", errorCode: "connect", retryAfter: new Date(Date.now() + 60_000),
+      syncRequestedAt: sql`now()`,
+    }).where(eq(mailboxes.id, id));
+    const [held] = await db.select({ until: mailboxes.retryAfter }).from(mailboxes).where(eq(mailboxes.id, id));
+    const before = await stampOf(db, id);
+    expect((await H(req("POST", "/sync/pull", { bearer: s.token, body: "{}" }), deps)).status).toBe(202);
+    const [same] = await db.select({ until: mailboxes.retryAfter }).from(mailboxes).where(eq(mailboxes.id, id));
+    expect(same!.until).toEqual(held!.until);
+    expect(await stampOf(db, id)).toEqual(before);
+    await db.execute(sql`update mailboxes set sync_requested_at = now() - interval '10 seconds' where id = ${id}`);
+    expect((await H(req("POST", "/sync/pull", { bearer: s.token, body: "{}" }), deps)).status).toBe(202);
+    const [row] = await db.select({ retryAfter: mailboxes.retryAfter, at: mailboxes.syncRequestedAt })
+      .from(mailboxes).where(eq(mailboxes.id, id));
+    expect(row!.retryAfter).toBeNull();
+    expect(row!.at!.getTime()).toBeGreaterThanOrEqual(before!.getTime());
+    await db.update(mailboxes).set({ retryAfter: held!.until }).where(eq(mailboxes.id, id));
+    expect((await H(req("POST", "/sync/pull", { bearer: s.token, body: "{}" }), deps)).status).toBe(202);
+    const [again] = await db.select({ until: mailboxes.retryAfter }).from(mailboxes).where(eq(mailboxes.id, id));
+    expect(again!.until).toEqual(held!.until);
+    expect(await stampOf(db, id)).toEqual(row!.at);
+  });
+
+  it("leaves an expired auth retry for sign-in and retries a more recent rejection", async () => {
+    const { db, deps } = await makeDeps();
+    const s = await seedSession(db, { now: FIXED_NOW });
+    const expired = await seedMailbox(db, { accountId: s.accountId });
+    const recent = await seedMailbox(db, { accountId: s.accountId });
+    const until = new Date(Date.now() + 60_000);
+    for (const id of [expired, recent]) {
+      await db.update(mailboxes).set({
+        status: "error", errorCode: "auth", retryAfter: until,
+        failedAt: new Date(Date.now() - (id === expired ? 25 : 23) * 60 * 60_000),
+      }).where(eq(mailboxes.id, id));
+    }
+    expect((await H(req("POST", "/sync/pull", { bearer: s.token, body: "{}" }), deps)).status).toBe(202);
+    const [held] = await db.select({ until: mailboxes.retryAfter }).from(mailboxes).where(eq(mailboxes.id, expired));
+    expect(held!.until).toEqual(until);
+    expect(await stampOf(db, expired)).toBeNull();
+    expect(await stampOf(db, recent)).not.toBeNull();
+    const [retry] = await db.select({ until: mailboxes.retryAfter }).from(mailboxes).where(eq(mailboxes.id, recent));
+    expect(retry!.until).toBeNull();
+  });
+
   it("a second pull inside the gap re-stamps NOTHING and answers the STANDING stamp as that mailbox's baseline", async () => {
     // The rate limit lives in the UPDATE's own predicate, evaluated against the DATABASE's
     // clock: a stamp younger than the gap is already being answered (the worker's kick scan

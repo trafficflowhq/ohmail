@@ -7,6 +7,7 @@ import react from "@vitejs/plugin-react";
 import { UPDATER_HTML, UPDATER_JS } from "./src/updater-window";
 import { withWindowCsp } from "./src/window-csp";
 import { buildPdfFrame, PDF_FRAME_PATH } from "../../packages/app/pdf-preview/build.mjs";
+import { fillOver, type Messages } from "../../packages/app/src/text/fill";
 import { PDFJS_FILES } from "./src/window-pdfjs";
 
 const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
@@ -421,7 +422,7 @@ export const SHELL_MESSAGE_KEYS: Record<string, readonly string[]> = {
  * file". Returning the filtered document lets that plugin do the module conversion
  * it was going to do anyway.
  *
- * An absent namespace ABORTS the build. The alternative is a binary that renders
+ * An absent English namespace ABORTS the build. The alternative is a binary that renders
  * `rail.ohbox` where a word should be, discovered by a user.
  */
 export function shellMessagesOnly(): Plugin {
@@ -451,13 +452,18 @@ export function shellMessagesOnly(): Plugin {
       const resolved = path.resolve(id.split("?")[0]!);
       const name = targets.get(resolved);
       if (name === undefined) return null;
-      const all = JSON.parse(fs.readFileSync(resolved, "utf8")) as Record<string, unknown>;
+      let all = JSON.parse(fs.readFileSync(resolved, "utf8")) as Messages;
+      if (name !== "en.json") {
+        const english = path.join(dir, "en.json");
+        this?.addWatchFile?.(english);
+        all = fillOver(JSON.parse(fs.readFileSync(english, "utf8")), all);
+      }
       /**
        * A MISSING NAMESPACE ABORTS FOR `en.json` AND IS ACCEPTED FOR ANY OTHER — the fallback rule,
        * stated at build time. English is the base of every merge, so a namespace absent there is a
        * binary that renders `rail.ohbox` where a word belongs, which is what the abort was written
        * for. A namespace absent from a TRANSLATION is one that has not been translated yet, and
-       * `fillFrom` resolves it to the English sentence; refusing the build over it would make an
+       * `fillOver` resolves it to the English sentence; refusing the build over it would make an
        * incomplete translation unshippable rather than incomplete. Full key parity is asserted where
        * it can be reported usefully — the webapp's catalogue test names the missing keys — and not
        * by a bundler whose only vocabulary is "no".
@@ -486,8 +492,7 @@ export function shellMessagesOnly(): Plugin {
       for (const ns of SHELL_MESSAGE_NAMESPACES) {
         if (ns in all) picked[ns] = all[ns];
       }
-      /* AND THE NARROWED ONES, key by key. A namespace absent from a TRANSLATION is skipped for
-         the reason the abort above skips it: `fillFrom` resolves it to the English sentence. */
+      // Keep only the individual sentences the window reads in these namespaces.
       for (const [ns, keys] of Object.entries(SHELL_MESSAGE_KEYS)) {
         const held = all[ns] as Record<string, unknown> | undefined;
         if (!held) continue;
@@ -510,8 +515,7 @@ export function shellMessagesOnly(): Plugin {
  * the paint-blocking file is one storage read and a stylesheet write, and the mapping law and
  * React are on the other side of it.
  *
- * Built HERE rather than as a second Vite input because `inlineDynamicImports` allows exactly
- * one input, and emitted from a `.ts` under `src` rather than sitting in `public/` because the
+ * Emitted from a `.ts` under `src` because the
  * publish payload ships `apps/desktop/src` (`scripts/publish-desktop.mjs`) — the same reason
  * the updater page is emitted from a module instead of a folder.
  *
@@ -578,8 +582,7 @@ function bootStamp(): Plugin {
 /**
  * Emit the auto-updater's progress page (`updater.html` + `updater.js`) into the bundle.
  *
- * These are NOT a Vite input and NOT under a `public/` folder, both deliberately: an extra HTML
- * input conflicts with `inlineDynamicImports`, and a `public/` asset would be outside the publish
+ * A `public/` asset would be outside the publish
  * payload (`scripts/publish-desktop.mjs` ships `apps/desktop/src` as `.ts` only), so a released
  * binary built from the mirror would open a blank updater window. Emitting them from a published
  * `.ts` module gets the same two bytes into both trees. See `src/updater-window.ts`.
@@ -706,6 +709,13 @@ function hostIndexName(): Plugin {
  * it works under `tauri://localhost`, `http://tauri.localhost` and `file://`
  * alike, and there is no absolute path for anything to escape through.
  */
+function languageRecovery() {
+  const read = (lang: string) => JSON.parse(fs.readFileSync(r(`../webapp/messages/${lang}.json`), "utf8")).viewError;
+  const en = read("en");
+  const de = fillOver(en, read("de"));
+  return { en: { title: en.title, action: en.action }, de: { title: de.title, action: de.action } };
+}
+
 export default defineConfig({
   /* The host client is served under real paths (`/pair`, deep links) by index fallback, so its
      asset URLs must be absolute; the two window artifacts stay origin-agnostic relative — see
@@ -733,6 +743,7 @@ export default defineConfig({
   ],
 
   define: {
+    __OHMAIL_LANGUAGE_RECOVERY__: JSON.stringify(languageRecovery()),
     /* apps/webapp/app/shell/engine.tsx branches on this to pick FixturesAdapter
        vs HttpAdapter. Folding it to `undefined` at build time makes the Cloud
        branch statically dead; alias (2) above makes it unreachable regardless. */
@@ -1097,10 +1108,9 @@ export default defineConfig({
     assetsInlineLimit: 0,
     // Keep the appearance stylesheet available before any window module runs.
     ...(HOST_CLIENT ? {} : { cssCodeSplit: false }),
-    // Window views use local ESM chunks. The served host keeps its existing single entry.
+    // Both entries load their own local language chunk.
     rollupOptions: {
       ...(HOST_CLIENT ? { input: r("./host.html") } : {}),
-      output: { inlineDynamicImports: HOST_CLIENT },
     },
   },
 

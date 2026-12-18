@@ -1,9 +1,9 @@
 # Contributing
 
 ohmail is built by a small team at [TrafficFlow GmbH](https://trafficflow.ch) in
-Zürich. This repository is the free desktop client — one application on macOS,
-Windows and Linux. Contributions are welcome, and so is a plain "this is wrong" —
-the client is early enough that direction still moves.
+Zürich. This repository holds the whole program: the desktop, phone and web
+apps and the server. Contributions are welcome, and so is a plain "this is
+wrong" — direction still moves.
 
 ## Using coding assistants
 
@@ -13,9 +13,8 @@ for it, and review any generated material before submitting.
 
 ## What is most useful right now
 
-Every build now connects to a real mailbox
-([status](README.md#status--read-this-first)), so the most valuable input is
-about how it behaves against real mail:
+Every build connects to a real mailbox, so the most valuable input is about how
+it behaves against real mail:
 
 - **Design and interaction** — the Blanc surfaces, keyboard flow, compact
   (≤ 390 px) layout, reduced-motion behaviour, screen-reader gaps.
