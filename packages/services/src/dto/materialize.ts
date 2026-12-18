@@ -1,3 +1,5 @@
+import { sortAtOf } from "@trafficflow/core/adapters/drizzle-repo";
+export { sortAtOf, SORT_TOLERANCE_MS } from "@trafficflow/core/adapters/drizzle-repo";
 import { cleanDisplayName, cleanPeople } from "@trafficflow/core/mailbox-address";
 import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, or, sql, type SQL, type Table } from "drizzle-orm";
 import { foldersEnabled, userFolderById, type UserFolderRow } from "../folders.js";
@@ -220,36 +222,6 @@ export function tagRowToDTO(t: typeof tags.$inferSelect): TagDTO {
  * `sensitive` decides whether a client renders a message's text AT ALL, too consequential to be
  * reachable only through a fixture.
  */
-/**
- * 48 hours: wide enough that no time-zone spelling, DST shift or ordinarily delayed delivery
- * (greylisting, a provider outage, a weekend retry queue) ever trips it — those live in minutes
- * to hours. A `Date:` further than this from a KNOWN arrival is not "when this mail happened":
- * calendar systems stamp an event's creation era, forwards and re-sends carry the original's
- * date, and a stranger writes whatever they like. Position follows arrival then; the header is
- * still what every surface SHOWS, unless it is later than the sort instant (`messageDisplayTime`).
- */
-export const SORT_TOLERANCE_MS = 48 * 60 * 60 * 1000;
-
-/**
- * The row's sorting instant — {@link MessageDTO.sortAt}. `undefined` when arrival was never
- * recorded (rows before mail 0119): the header keeps deciding, exactly the pre-field order.
- * With a known arrival: the header while it lies at or before the arrival and within
- * {@link SORT_TOLERANCE_MS} of it (the sender's finer, meaningful instant), else the arrival
- * itself. A header after its arrival is a lie outright (no letter is written after it arrived,
- * the IMAP adapter's own `arrivalKey` rule); a months-old one is a calendar stamp or a re-send.
- * Pure and exported so the clamp is watchable without a database round trip.
- */
-export function sortAtOf(date: Date | null | undefined, arrivedAt: Date | null | undefined): string | undefined {
-  // `== null`: a hand-built row (several direct-projection tests) leaves the field ABSENT, and
-  // absent must mean exactly what NULL means — "arrival not recorded", never a throw.
-  if (arrivedAt == null || Number.isNaN(arrivedAt.getTime())) return undefined;
-  if (date == null || Number.isNaN(date.getTime())) return arrivedAt.toISOString();
-  const behind = arrivedAt.getTime() - date.getTime();
-  return behind >= 0 && behind <= SORT_TOLERANCE_MS
-    ? date.toISOString()
-    : arrivedAt.toISOString();
-}
-
 /**
  * `messages.sender_check` on the wire: `'impersonation'` → the fact, `'none'` → `null`, NULL (never
  * checked) → nothing. Below a claim, an address at a brand's own domain whose provider did not

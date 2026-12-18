@@ -241,6 +241,7 @@ export async function runWorkerSupervised(
         version: config.buildVersion ?? "dev",
         buildError: config.buildError ?? null,
         leader,
+        ...(leader && stats?.screener ? { screener: stats.screener } : {}),
         standby,
         takingOver,
         mailboxes: connected,

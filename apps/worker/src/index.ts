@@ -1,3 +1,4 @@
+import { createScreenerSampler, scheduleScreenerSample, type ScreenerSample } from "./screener-sample.js";
 import { and, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import {
@@ -237,6 +238,7 @@ export const SUGGEST_OWED_MARK_GAP_MS = 30_000;
 
 /** Live scheduling counters for the health endpoint. */
 export interface WorkerStats {
+  screener?: ScreenerSample | undefined;
   background?: ReturnType<typeof backgroundWriteStats> & { wakes: number; wakeLoops: number };
   /** Mailboxes connected and in the rotation (a quarantined one is NOT counted). */
   mailboxes: number;
@@ -1429,6 +1431,8 @@ export async function startWorkerWithLock(
     scope.hbTimer = null as ReturnType<typeof setInterval> | null;
     scope.pollTimer = null as ReturnType<typeof setInterval> | null;
     scope.rosterTimer = null as ReturnType<typeof setInterval> | null;
+    const sampler = createScreenerSampler(binding, () => scope.stopped, config.logger);
+    let cancelSample: (() => void) | undefined;
     scope.alertTimer = null as ReturnType<typeof setInterval> | null;
     scope.syncKickBell = null as SyncKickBell | null;
     /**
@@ -1457,6 +1461,7 @@ export async function startWorkerWithLock(
       clearTimeout(importTimer);
       if (scope.pollTimer) clearInterval(scope.pollTimer);
       if (scope.rosterTimer) clearInterval(scope.rosterTimer);
+      cancelSample?.();
       if (scope.alertTimer) clearInterval(scope.alertTimer);
       if (scope.hbTimer) clearInterval(scope.hbTimer);
       scope.pollTimer = scope.rosterTimer = scope.alertTimer = scope.hbTimer = null;
@@ -1627,6 +1632,7 @@ export async function startWorkerWithLock(
     // fourteen identical queued passes, none of which could run, while `expected` in the
     // heartbeat kept reporting a duty computed before the customer's mailbox existed.
     scope.rosterTimer = setInterval(() => { scope.requestRoster(); }, rosterIntervalMs);
+    cancelSample = scheduleScreenerSample(() => { void sampler.run(scope.dutyAccounts); });
     // The alert pass runs OFF the serial queue: it is four aggregate reads and must not wait
     // behind a slow IMAP cycle — the cycle being slow is one of the things it reports on.
     scope.alertTimer = setInterval(() => { void scope.alertPass(); }, alertIntervalMs);
@@ -1790,6 +1796,7 @@ export async function startWorkerWithLock(
       stats(): WorkerStats {
         return {
           ...scope.counters(),
+          screener: sampler.snapshot(),
           attaches: scope.attachPool.counts(),
           pullOverdue: overduePulls(runtimes.values()),
           idleMissing: [...runtimes.values()].filter((rt) => rt.adapter instanceof ImapAdapter
