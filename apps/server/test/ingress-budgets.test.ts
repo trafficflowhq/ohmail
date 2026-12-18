@@ -180,3 +180,27 @@ describe("the identity table", () => {
     }
   });
 });
+
+it("charges a start against the snapshot budget and refuses it without a validator", async () => {
+  const dispatch = makeDispatch({
+    bootstrap: true,
+    routes: [], bodyMaxBytes: 1024, closeUndrained: true, logger: { error() {}, warn() {} },
+    buildDeps: () => ({}) as ApiDeps, ingress: { ...builtIn(), expensive: 1 },
+  });
+  const read = (path: string) => dispatch(new Request("https://fixture.invalid" + path), "192.0.2.39");
+  expect((await read("/sync/snapshot")).status).toBe(404);
+  const res = await read("/bootstrap?v=1");
+  expect(res.status).toBe(429);
+  expect(res.headers.get("cache-control")).toContain("no-store");
+  expect(res.headers.has("etag")).toBe(false);
+});
+
+it("charges the unserved path as ordinary", async () => {
+  const dispatch = makeDispatch({
+    routes: [], bodyMaxBytes: 1024, closeUndrained: true, logger: { error() {}, warn() {} },
+    buildDeps: () => ({}) as ApiDeps, ingress: { ...builtIn(), expensive: 1 },
+  });
+  const read = (path: string) => dispatch(new Request("https://fixture.invalid" + path), "192.0.2.39");
+  expect((await read("/sync/snapshot")).status).toBe(404);
+  expect((await read("/bootstrap?v=1")).status).toBe(404);
+});

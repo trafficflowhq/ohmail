@@ -565,3 +565,16 @@ it.each([
     ),
   ).toThrow(/OHCAL_CAPABILITIES.*OHCAL_PROVIDER_FIXES/);
 });
+
+it.each([{ TF_BOOTSTRAP: "yes" }, { TF_BOOTSTRAP_OFF: "session", TF_BOOTSTRAP: "1" }, { TF_BOOTSTRAP_OFF: "consent,unknown", TF_BOOTSTRAP: "1" }])(
+  "names a malformed first-page switch at boot", bad => {
+    expect(refusal(env(PLAIN_ENV, bad))).toContain(Object.keys(bad)[0]);
+  });
+
+it.each([undefined, "", "  ", "0"])("leaves the first page unavailable with %s and ignores inactive options", value => {
+  expect(loadSettings({ ...PLAIN_ENV, TF_BOOTSTRAP: value, TF_BOOTSTRAP_OFF: "unknown" }, PROCESS_DOOR).bootstrap).toBeUndefined();
+});
+it.each(["", " , ", ",consent, ,"])("skips empty first-page entries in %s", value => {
+  expect(loadSettings({ ...PLAIN_ENV, TF_BOOTSTRAP: "1", TF_BOOTSTRAP_OFF: value }, PROCESS_DOOR).bootstrap)
+    .toEqual({ off: value.includes("consent") ? ["consent"] : [] });
+});

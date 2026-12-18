@@ -1,4 +1,5 @@
 import { clientReportRoutes } from "./client-reports.js";
+import { bootstrapRoutes } from "./bootstrap.js";
 import type { Route } from "../router.js";
 // SIDE-EFFECT IMPORT, exactly as `routes/index.ts` carries it: it registers the both-halves
 // schema census that `GET /health` probes with. A standalone server runs BOTH migration journals
@@ -57,6 +58,7 @@ import { pairRoutes } from "./pair.js";
  * `TF_INVITE_CODES` ever; `requireVerifiedForProduct: false`, said out loud.
  */
 export const selfHostRoutes: Route[] = [
+  ...bootstrapRoutes,
   ...localRoutes,
   ...clientReportRoutes,
   ...authRoutes.map(withSettingsHandoff),

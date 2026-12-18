@@ -149,6 +149,7 @@ export interface Settings {
   build: { version: string; source: BuildIdentitySource; error: string | null; release: string | null };
   clientReports?: boolean;
   sse: SseConfig;
+  bootstrap?: { off: string[] };
   customerMail: CustomerMail | null;
   storage: StorageConfig | null;
   ai:
@@ -654,6 +655,7 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput, pu
     // A blank release is none: `/hello` must never state an empty one.
     build,
     clientReports: env.TF_CLIENT_REPORTS === "1",
+    ...startSettings(env),
     sse: loadSse(env, door, chosen.events, database.listenUrl !== null),
     customerMail,
     storage: loadStorageConfig(env, origin.appOrigin ?? DEFAULT_APP_URL),
@@ -706,6 +708,17 @@ function loadGoogleMail(env: NodeJS.ProcessEnv): Settings["googleMail"] {
   const word = env.OHMAIL_GOOGLE_MAIL ?? "";
   if (word !== "" && word !== "0" && word !== "1") throw new Error("OHMAIL_GOOGLE_MAIL must be 1 (the sign-in offered) or unset");
   return { clientId, clientSecret, onboarding: word === "1" };
+}
+
+function startSettings(env: NodeJS.ProcessEnv): Pick<Settings, "bootstrap"> {
+  const on = env.TF_BOOTSTRAP;
+  if (!on?.trim() || on === "0") return {};
+  if (on !== "1") throw new Error("TF_BOOTSTRAP must be 1, 0 or unset");
+  const off = env.TF_BOOTSTRAP_OFF?.split(",").map(name => name.trim()).filter(Boolean) ?? [];
+  const optional = new Set(["mailboxes", "screener", "consent", "calendar", "ai", "organizer", "away",
+    "screening", "profiles", "timeline", "seed"]);
+  if (off.some(name => !optional.has(name))) throw new Error("TF_BOOTSTRAP_OFF names an unknown section");
+  return { bootstrap: { off } };
 }
 
 /**

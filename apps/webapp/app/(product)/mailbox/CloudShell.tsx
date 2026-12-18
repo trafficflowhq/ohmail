@@ -27,6 +27,7 @@ import {
 import { readSessionFamily } from "../../signed-out-signal";
 import { readOwner } from "@ohmail/app-logic/storage/owner-cookie";
 import { resolveOwnerOutcome } from "../session-outcome";
+import { dropBootstrap } from "../../bootstrap-answer";
 import { SELF_HOST_BUILD, serverHello } from "../../hello";
 import { WallRoute } from "./WallRoute";
 import { ErasedRoute } from "./ErasedRoute";
@@ -230,7 +231,7 @@ export function CloudShell({ demo, drawMail, edgeOwner, settingsAccount, wakeSes
     if (resolvedDemo) return;
     return onAccessRefused((facts) => setRefused((held) => held ?? facts));
   }, [resolvedDemo]);
-  const firstPaint = useFirstPaintGate(demo, resolvedDemo, (facts) => setRefused((held) => held ?? facts));
+  const firstPaint = useFirstPaintGate(demo, resolvedDemo, (facts) => setRefused((held) => held ?? facts), edgeOwner);
   /**
    * The lift: the shell mounts again and the drain loop picks up from its stored cursors. The
    * remount's boot reconcile re-announces the push registration, once; a call here would be a second.
@@ -247,6 +248,9 @@ export function CloudShell({ demo, drawMail, edgeOwner, settingsAccount, wakeSes
    * hears it through the door's cross-tab word. Not on the demo: no account to erase.
    */
   const erased = useErasedWall();
+  useEffect(() => {
+    if (accountChanged || signingOut || signedOutHere || revokedHere || erased || refused) dropBootstrap("shell");
+  }, [accountChanged, signingOut, signedOutHere, revokedHere, erased, refused]);
   useEffect(() => {
     if (resolvedDemo) return;
     return watchErasedElsewhere(tabAccount);

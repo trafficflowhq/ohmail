@@ -74,6 +74,7 @@ export interface HelloAnswer {
   auth: Record<"password" | "totp" | "webauthn" | "publicSignup", boolean>;
   /** The optional surfaces a client may rely on here. */
   features: {
+    bootstrap?: 1;
     /** `GET /events` streams (SSE enabled server-side); off, clients poll `/sync`. */
     sse: boolean;
     syncWait?: boolean;

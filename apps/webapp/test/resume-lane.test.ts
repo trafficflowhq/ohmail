@@ -383,3 +383,30 @@ describe("the resume lane", () => {
     expect(r.went).toEqual(["/b"]);
   });
 });
+
+it("admits the first page in the confirm slot and keeps the delta behind it", async () => {
+  const lane = createResumeLane();
+  const release = lane.confirming();
+  const { bootstrapLead } = await import("../app/bootstrap-answer");
+  const sent = enterAll(lane, [bootstrapLead("/bootstrap"), "/sync"]);
+  expect(sent.went).toEqual(["/auth/session"]);
+  sent.tickets.get("/auth/session")!.done(true);
+  await Promise.all(sent.settled);
+  expect(sent.went).toEqual(["/auth/session", "/sync"]);
+  release();
+  lane.dispose();
+});
+
+it("returns an unusable start's lead to the queued confirm ahead of the delta", async () => {
+  const lane = createResumeLane();
+  lane.confirming();
+  const first = lane.enter({ path: "/auth/session", free: false }) as LaneTicket;
+  const reads = enterAll(lane, ["/sync", "/auth/session", "/account/ai"]);
+  first.done(false, "confirm");
+  await flush();
+  expect(reads.went).toEqual(["/auth/session"]);
+  reads.tickets.get("/auth/session")!.done(true);
+  await Promise.all(reads.settled);
+  expect(reads.went).toEqual(["/auth/session", "/sync", "/account/ai"]);
+  lane.dispose();
+});

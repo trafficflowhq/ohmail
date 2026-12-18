@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import ts from "typescript";
+import { BOOTSTRAP_PAGE_MAX } from "../src/routes/bootstrap.js";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -616,6 +617,8 @@ const CENSUS: Readonly<Record<string, Disposition>> = {
   // ── sync ────────────────────────────────────────────────────────────────────────────────
   // `?types=` is validated against a closed set of nine entity names (`VALID_TYPES`), so its
   // length is bounded by the vocabulary rather than by the caller.
+  // The first page rejects out-of-range sizes. Its cursor passes through the sync reader.
+  "GET /bootstrap": { bounds: [BOOTSTRAP_PAGE_MAX, SYNC_CURSOR_MAX_CHARS, SNAPSHOT_WINDOW.maxRows, SNAPSHOT_DRAFT_PAGE] },
   "GET /sync": { bounds: [DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, SYNC_CURSOR_MAX_CHARS] },
   "GET /calendar/sync": { bounds: [DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, SYNC_CURSOR_MAX_CHARS] },
   "GET /calendar/sync/snapshot": { bounds: [DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, SNAPSHOT_CURSOR_MAX_CHARS] },
@@ -1304,6 +1307,7 @@ const QUERY_PARAM_READS: Readonly<Record<string, number>> = {
   // a bounded first one).
   "routes/search.ts#limit": 2,
   "routes/snippets.ts#limit": 1,
+  "routes/bootstrap.ts#part": 2,
   "routes/sync.ts#limit": 4,
   "routes/sync.ts#cursor": 2,
   "routes/sync.ts#since": 2,
@@ -1526,6 +1530,11 @@ const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
   "routes/settings-handoff.ts#settingsHandoff": "identifier",
   "routes/snippets.ts#cursor": "identifier",
   "routes/snippets.ts#limit": "clamped",
+  "routes/bootstrap.ts#v": "closed-set",
+  "routes/bootstrap.ts#part": "closed-set",
+  "routes/bootstrap.ts#types": "closed-set",
+  "routes/bootstrap.ts#limit": "clamped",
+  "routes/bootstrap.ts#since": "length-capped",
   "routes/sync.ts#cursor": "length-capped",
   "routes/sync.ts#limit": "clamped",
   // `=== "tail"` or `=== "calendar"` at the read is the whole comparison: one word opens the

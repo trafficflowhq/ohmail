@@ -828,7 +828,7 @@ export interface HelloConfig {
    * `needsSetup: false` never gets set up, and an established box behind `true` invites a
    * takeover attempt.
    */
-  needsSetup: boolean | (() => Promise<boolean>);
+  needsSetup: boolean | ((bound?: ContextDb) => Promise<boolean>);
   /** The sign-in ceremonies this server offers. */
   auth: {
     /** Password sign-in (`POST /auth/login`) is mounted and answered here. */
@@ -1030,6 +1030,8 @@ export interface ApiDeps {
   services?: ApiServices;
   /** SSE timings for `GET /events`; falls back to {@link DEFAULT_SSE}. */
   sse?: SseConfig;
+  readOnlyFlight?: boolean;
+  bootstrap?: { off: readonly string[]; routes?: readonly import("./router.js").Route[] };
   /**
    * The per-instance `change_log` wake fan-out for `GET /events`, or absent on a host that
    * cannot hold a LISTEN (transaction-pooled connections cannot — a transaction-mode pooler

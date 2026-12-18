@@ -73,6 +73,7 @@ export const helloRoutes: Route[] = [
           ...(wait ? { syncWait: true } : {}),
           ...(maxMs > 24_000 ? { syncWaitMaxMs: maxMs } : {}),
           ...(deps.sse?.waitShared && (wait || hello.features.sse) ? { syncWaitShared: true } : {}),
+          ...(deps.bootstrap ? { bootstrap: 1 as const } : {}),
           staging: hello.features.staging,
           ai: hello.features.ai,
           pairing: hello.features.pairing,

@@ -234,3 +234,63 @@ it("keeps the actual short deadline until the next dial crosses the cooldown", a
   expect(wait.silenceMs).toBe(108_000);
   wait.close();
 });
+
+it.each([429, 503, 0])(
+  "opens on a fresh receipt without a drain and closes on refusal or silence (%i)",
+  async (status) => {
+    vi.useFakeTimers();
+    const events: string[] = [];
+    let after: string | null = null;
+    const wake = changeWait(
+      async (_, init) => {
+        after = new Headers(init.headers).get("x-ohmail-wait");
+        return status ? new Response(null, { status }) : new Promise<Response>(() => {});
+      },
+      undefined,
+      false,
+      "17",
+      { receivedAt: Date.now() },
+    );
+    for (const name of ["ready", "open", "error"]) wake.addEventListener(name, () => events.push(name));
+    expect(after).toBe("17");
+    expect(wake.readyState).toBe(1);
+    await vi.advanceTimersByTimeAsync(30_001);
+    expect(events).toEqual(["ready", "error"]);
+    expect(wake.readyState).toBe(2);
+  },
+);
+it("reports a changed head on a receipt without opening twice", async () => {
+  vi.useFakeTimers();
+  const events: string[] = [];
+  const wake = changeWait(async () => Response.json({ seq: "18" }), undefined, false, "17", {
+    receivedAt: Date.now(),
+  });
+  for (const name of ["ready", "open", "sync"]) wake.addEventListener(name, () => events.push(name));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(events).toEqual(["ready", "sync"]);
+  wake.close();
+});
+
+it("sends an undated receipt but waits for proof before opening", async () => {
+  vi.useFakeTimers();
+  let header: string | null = null;
+  const wake = changeWait(
+    async (_, init) => {
+      header = new Headers(init.headers).get("x-ohmail-wait");
+      return Response.json({ seq: "17" });
+    },
+    undefined,
+    false,
+    "17",
+  );
+  const events: string[] = [];
+  for (const name of ["ready", "open", "sync", "ping"]) wake.addEventListener(name, () => events.push(name));
+  try {
+    expect(header).toBe("17");
+    expect(wake.readyState).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(events).toEqual(["open", "ready"]);
+  } finally {
+    wake.close();
+  }
+});

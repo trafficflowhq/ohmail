@@ -466,3 +466,29 @@ it("rearms the watchdog for a long dial that starts between short wait frames", 
     expect(policy.allowed()).toBe(true);
   } finally { stop(); }
 });
+
+it.each([0, 429, 503])("a fresh receipt relaxes polling only while the first wait is healthy (%i)", async status => {
+  const adapter = new ScriptedAdapter((_p, n) => page(String(n + 1), []));
+  const send = vi.fn(async () => status ? new Response(null, { status }) : new Promise<Response>(() => {}));
+  let first = true;
+  const stop = startSyncScheduler(engineWith(adapter), {
+    ...quiet, visibility: fakeVisibility(), online: fakeOnline(),
+    wake: () => {
+      const receipt = first ? "12" : "start";
+      first = false;
+      return changeWait(send, undefined, false, receipt, { receivedAt: Date.now() });
+    },
+  });
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send).toHaveBeenCalledOnce();
+    const before = adapter.calls;
+    await vi.advanceTimersByTimeAsync(2 * POLL_MS + 1000);
+    if (!status) expect(adapter.calls).toBe(before);
+    else expect(adapter.calls).toBeGreaterThan(before);
+    await vi.advanceTimersByTimeAsync(WAKE_STREAM_SILENCE_MS);
+    const from = Date.now();
+    await vi.advanceTimersByTimeAsync(3 * POLL_MS);
+    expect(longestGap(adapter.startedAt, from, Date.now())).toBeLessThanOrEqual(POLL_MS + 1000);
+  } finally { stop(); }
+});

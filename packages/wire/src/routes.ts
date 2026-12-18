@@ -19,7 +19,7 @@ import type {
 } from "./calendar.js";
 import type { Assert, Same } from "./complete.js";
 import type { PlaceSuggestAnswer, PlaceSuggestBody } from "./places.js";
-import type { FetchingDTO, MailboxServiceStatusDTO } from "./mailboxes.js";
+import type { MailboxDTO, FetchingDTO, MailboxServiceStatusDTO } from "./mailboxes.js";
 import type { SnapshotResponse, SyncResponse } from "./records.js";
 import type { MessageDTO, MessageStateDTO, TrashRowDTO } from "./mail.js";
 import type { MessageBodyBatchItem, MessageBodyDTO } from "./bodies.js";
@@ -144,7 +144,47 @@ export interface TimelineMonth {
 /** A letter's patch or move when the letter was touched here: the letter as it now stands. */
 type Applied = MessageDTO;
 
+/** The first read of a signed-in browser. Unbound routes retain their own client decoders. */
+export type BootstrapMirror =
+  | { mode: "snapshot"; page: AnswerOf<"GET /sync/snapshot"> }
+  | { mode: "delta"; page: AnswerOf<"GET /sync"> }
+  | { mode: "restart" };
+
+export interface BootstrapAnswer {
+  v: 1;
+  seq: string;
+  session: {
+    user: { accountId: string; userId: string; email: string; displayName: string };
+    scope: "full";
+    familyId?: string;
+  };
+  hello: HelloAnswer;
+  part?: "page";
+  access?: { metered: false } | { metered: true; access: "open" };
+  mail?: {
+    mirror: BootstrapMirror;
+    mailboxes?: { items: MailboxDTO[]; service?: MailboxServiceStatusDTO | null };
+    screener?: {
+      list: AnswerOf<"GET /screener">;
+      unscreened: AnswerOf<"GET /screener/unscreened">;
+      autoFiled: AnswerOf<"GET /screener/auto-filed">;
+    };
+    organizer?: AnswerOf<"GET /organizer-requests">;
+    away?: AnswerOf<"GET /away-responder">;
+    timeline?: AnswerOf<"GET /messages/timeline">;
+    ai?: { aiEnabled: boolean };
+    screening?: Record<string, unknown>;
+    profiles?: Record<string, { state: string }>;
+    seed?: Record<string, unknown>;
+  };
+  consent?: { seedConfirmedAt: string | null; dormancyDays: number };
+  calendar?: { settings: AnswerOf<"GET /calendar/settings"> };
+  failed: string[];
+  rev: { mailboxes: string; consent: string; settings: string };
+}
+
 export interface Routes {
+  "GET /bootstrap": { params: None; body: never; answer: BootstrapAnswer };
   // ── who the server is ───────────────────────────────────────────────────────
   "GET /hello": { params: None; body: never; answer: HelloAnswer };
 

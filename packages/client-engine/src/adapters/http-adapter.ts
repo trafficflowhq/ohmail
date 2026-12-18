@@ -155,6 +155,8 @@ function facetsOf(wire: unknown): ServerSearchFacets | null {
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
 export interface HttpAdapterOptions {
+  /** The host may supply one authenticated first page for this exact mirror cursor. */
+  firstPage?: (mode: "snapshot" | "delta", since?: string, types?: readonly string[], limit?: number) => Promise<Response | undefined>;
   calendarOnly?: boolean;
   /** e.g. "" (same origin), "/api/v1", or "http://localhost" in tests. */
   baseUrl?: string;
@@ -491,6 +493,7 @@ async function readJsonOrAmbiguous<T>(res: Response, what: string): Promise<T> {
  */
 export class HttpAdapter implements EngineAdapter {
   private readonly baseUrl: string;
+  private readonly firstPage: HttpAdapterOptions["firstPage"];
   private readonly fetchImpl: FetchLike;
   /**
    * The SAME transport with {@link retryingRead} around it — used for GETs and nothing else.
@@ -619,6 +622,7 @@ export class HttpAdapter implements EngineAdapter {
   private readonly saveCalendarSettings: CalendarSetupTransport["saveCalendarSettings"];
 
   constructor(opts: HttpAdapterOptions = {}) {
+    this.firstPage = opts.firstPage;
     this.calendarOnly = opts.calendarOnly === true;
     this.saveCalendarSettings = opts.saveCalendarSettings;
     this.baseUrl = (opts.baseUrl ?? "").replace(/\/$/, "");
@@ -929,8 +933,10 @@ export class HttpAdapter implements EngineAdapter {
     if (params.types && params.types.length > 0) q.set("types", params.types.join(","));
     if (params.peek) q.set("peek", "1");
     return this.underSyncDeadlines(async (signal, answered) => {
+      const initial = this.firstPage && !params.calendarOnly && !params.peek && this.mayAsk()
+        ? await this.firstPage("delta", params.since, params.types ?? [], params.limit) : undefined;
       const route = params.calendarOnly ? "GET /calendar/sync" : "GET /sync";
-      const res = await this.call(route, { query: q, ...(signal ? { signal } : {}) });
+      const res = initial ?? await this.call(route, { query: q, ...(signal ? { signal } : {}) });
       if (params.calendarOnly && (res.status === 404 || res.headers.get("content-type")?.includes("text/html"))) throw this.calendarUnavailable();
       answered();
       if (res.status === 410) throw new CursorExpiredError();
@@ -1204,8 +1210,10 @@ export class HttpAdapter implements EngineAdapter {
     if (params.to !== undefined) q.set("to", params.to);
     const qs = q.toString();
     const wire = await this.underSyncDeadlines(async (signal, answered) => {
+      const initial = this.firstPage && !params.calendarOnly && !params.cursor && !params.phase && this.mayAsk()
+        ? await this.firstPage("snapshot", undefined, params.types ?? [], params.limit) : undefined;
       const route = params.calendarOnly ? "GET /calendar/sync/snapshot" : "GET /sync/snapshot";
-      const res = await this.call(route, { ...(qs ? { query: qs } : {}), ...(signal ? { signal } : {}) });
+      const res = initial ?? await this.call(route, { ...(qs ? { query: qs } : {}), ...(signal ? { signal } : {}) });
       if (params.calendarOnly && (res.status === 404 || res.headers.get("content-type")?.includes("text/html"))) throw this.calendarUnavailable();
       answered();
       if (!res.ok) throw await this.rejectionOf(res);

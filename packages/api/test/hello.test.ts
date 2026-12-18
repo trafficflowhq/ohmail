@@ -354,3 +354,9 @@ it("advertises only effective browser waits and explicit sharing", async () => {
   expect(await answer(24_000)).not.toHaveProperty("syncWaitMaxMs");
   expect(await answer(24_000)).not.toHaveProperty("syncWaitShared");
 });
+
+it("advertises the first page only on a server serving it", async () => {
+  const { deps } = await makeDeps();
+  const response = await H(req("GET", "/hello"), { ...deps, hello: MANAGED, bootstrap: { off: [] } });
+  expect((await response.json()).features.bootstrap).toBe(1);
+});

@@ -34,6 +34,7 @@ async function readLearning(
 /** Needs action's settings, with why the switch cannot be turned on when no model can answer. */
 async function readNeedsAction(req: Request, deps: ApiDeps, edit?: unknown, compact = false): Promise<NeedsActionView> {
   const view = await needsActionSettings(serviceContext(deps, req), edit, {
+    readOnlyFlight: deps.readOnlyFlight === true,
     idempotency: deps.idempotency, compact, replay: edit === undefined && req.method === "PATCH",
   });
   return { ...view, aiUnavailable: aiUnavailableOf(deps.hello, view.aiEnabled) };

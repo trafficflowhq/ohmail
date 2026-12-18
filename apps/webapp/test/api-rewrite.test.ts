@@ -382,3 +382,10 @@ describe("?demo=1 keeps zero network", () => {
     expect(read("../app/shell/engine.tsx")).toMatch(/window\.location\.search/);
   });
 });
+
+it("rejects an invalid web start switch at configuration without echoing its value", async () => {
+  const bad = "invalid-setting";
+  const failure = await loadConfig(undefined, { TF_WEB_BOOTSTRAP: bad }).then(() => "", e => String(e));
+  expect(failure).toContain("TF_WEB_BOOTSTRAP");
+  expect(failure).not.toContain(bad);
+});
