@@ -50,7 +50,7 @@ const COLUMNS = new Map<string, Set<string>>(
 const bare = (arm: string): string => arm.replace(/::text$/, "");
 
 describe("every table of a server is in exactly one class, and the classes agree with the map", () => {
-  it("a server holds 116 tables: 86 of the account, 14 read before sign-in, 5 of the staff, 11 of operations", () => {
+  it("a server holds 117 tables: 86 of the account, 14 read before sign-in, 5 of the staff, 12 of operations", () => {
     const counts: Record<string, number> = {};
     for (const t of serverTables()) {
       const c = tableClass(t);
@@ -58,8 +58,8 @@ describe("every table of a server is in exactly one class, and the classes agree
       counts[c!] = (counts[c!] ?? 0) + 1;
     }
     expect(tableClass("worker_topology")).toBe("operations");
-    expect(serverTables()).toHaveLength(116);
-    expect(counts).toEqual({ account: 86, keyed: 14, staff: 5, operations: 11 });
+    expect(serverTables()).toHaveLength(117);
+    expect(counts).toEqual({ account: 86, keyed: 14, staff: 5, operations: 12 });
     expect(lockedTables()).toHaveLength(105);
   });
 
