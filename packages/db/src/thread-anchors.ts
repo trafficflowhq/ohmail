@@ -51,6 +51,7 @@ async function limitRepairStatements(tx: Tx) {
 
 interface Cursor {
   after?: string;
+  root?: string;
   pending?: string[];
   scanned?: boolean;
 }
@@ -58,12 +59,49 @@ function decode(cursor: string | null): Cursor {
   return cursor === null ? {} : (JSON.parse(cursor) as Cursor);
 }
 
-async function enqueue(tx: Tx, accountId: string, id: string) {
+// Read the unique account/root index in order. A limit on *matches* alone
+// can spend the whole statement looking for one split in a quiet account.
+async function anchorPage(tx: Tx, accountId: string, cursor: Cursor, ids: string[]) {
+  const limit = 256;
+  const rows = await tx
+    .select({
+      root: threads.rootMessageIdHeader,
+      matches: pgOnly(sql<string[]>`array(
+        select m.id from messages m
+        join mailboxes b on b.account_id = m.account_id and b.id = m.mailbox_id
+        where m.account_id = threads.account_id and m.message_id_header = threads.root_message_id_header
+          and m.thread_id <> threads.id and m.deleted_at is null and b.erased_at is null
+          ${cursor.after ? sql`and threads.id > ${cursor.after}` : sql``}
+        limit ${PAGE}
+      )`),
+    })
+    .from(threads)
+    .where(and(
+      eq(threads.accountId, threadAccount(tx, accountId)),
+      cursor.root === undefined ? sql`${threads.rootMessageIdHeader} is not null` : gt(threads.rootMessageIdHeader, cursor.root),
+    ))
+    .orderBy(asc(threads.rootMessageIdHeader))
+    .limit(limit);
+  let scanned = 0;
+  for (const row of rows) {
+    // Keep all copies together. The old id seek excludes finished roots
+    // inside the probe, so it cannot force an unbounded index walk.
+    if (ids.length + row.matches.length > PAGE) break;
+    ids.push(...row.matches);
+    cursor.root = row.root!;
+    scanned++;
+    if (ids.length === PAGE) break;
+  }
+  cursor.scanned = scanned === rows.length && rows.length < limit && ids.length < PAGE;
+  return scanned;
+}
+
+async function enqueue(tx: Tx, accountId: string, ...ids: string[]) {
   const pass = accountPass("thread_anchors", accountId);
   const marks = await readPassProgress(tx, pass);
   const cursor = decode(marks.cursor);
   if (marks.doneAt) cursor.scanned = true;
-  cursor.pending = [...new Set([...(cursor.pending ?? []), id])];
+  cursor.pending = [...new Set([...(cursor.pending ?? []), ...ids])];
   // Keep the anchor seek too. Continuations can include non-root links
   // that restarting an anchor scan would never rediscover.
   await writePassProgress(tx, pass, {
@@ -568,7 +606,7 @@ export function threadAnchorResolver({
     tx: Tx,
     accountId: string,
     ids: string[],
-    opts: { restored?: boolean; continuation?: boolean; index?: boolean; after?: string } = {},
+    opts: { restored?: boolean; continuation?: boolean; index?: boolean; after?: string; deadline?: number } = {},
   ): Promise<ThreadMove[]> {
     const lock = assertThreadStructure(tx, accountId);
     const changes: ThreadMove[] = [];
@@ -606,7 +644,13 @@ export function threadAnchorResolver({
       hub.moved.clear();
     }
     const { isHub, moved: redirects } = hub;
-    for (const seed of seeds) {
+    for (const [i, seed] of seeds.entries()) {
+      // The bulk merge declined. Let one verdict finish, then resume the
+      // other parents under fresh locks instead of holding up incoming mail.
+      if (i && opts.deadline !== undefined && performance.now() >= opts.deadline) {
+        await enqueue(tx, accountId, ...seeds.slice(i).map((p) => p.id));
+        break;
+      }
       const pair = { ...seed };
       while (redirects.has(pair.source)) pair.source = redirects.get(pair.source)!;
       while (pair.target && redirects.has(pair.target)) pair.target = redirects.get(pair.target)!;
@@ -643,19 +687,27 @@ export function threadAnchorResolver({
     return changes;
   }
 
-  /** One roster turn visits only split anchors. All copies of an anchor share its verdict. */
-  async function repairThreadAnchors(db: Tx, accountId: string, takeSlot?: (tx: Tx) => Promise<boolean>) {
+  type Progress = { scanned: number; examined: number; changed: number };
+
+  async function repairThreadAnchors(
+    db: Tx,
+    accountId: string,
+    takeSlot?: (tx: Tx) => Promise<boolean>,
+    onProgress?: (counts: Progress) => void,
+  ) {
     // Both the worker and standalone drain enter here before acquiring a slot.
     const paused: string | undefined =
       typeof process === "undefined" ? undefined : process.env?.OHMAIL_PAUSE_THREAD_REPAIR;
     if (paused?.split(",").some((entry) => entry.trim() === "*" || entry.trim() === accountId)) return false;
     if (dialect(db).name === "pg" && (await threadRepairSettled(db, accountId))) return false;
-    const more = await repairPage(db, accountId, takeSlot);
+    const counts = { scanned: 0, examined: 0, changed: 0 };
+    const more = await repairPage(db, accountId, counts, takeSlot);
     const pending = await cleanupThreadSources(db, accountId, takeSlot);
+    if (more !== undefined || pending) onProgress?.(counts);
     return pending === undefined ? undefined : pending || more;
   }
 
-  async function repairPage(db: Tx, accountId: string, takeSlot?: (tx: Tx) => Promise<boolean>) {
+  async function repairPage(db: Tx, accountId: string, counts: Progress, takeSlot?: (tx: Tx) => Promise<boolean>) {
     const pass = accountPass("thread_anchors", accountId);
     if (!(await readPassProgress(db, pass)).doneAt) {
       const moreAnchors = await db.transaction(async (raw) => {
@@ -663,12 +715,14 @@ export function threadAnchorResolver({
         await limitRepairStatements(tx);
         if (takeSlot && !(await takeSlot(tx))) return;
         await lockThreadStructure(tx, accountId);
+        const deadline = performance.now() + 200;
         const marks = await readPassProgress(tx, pass);
         if (marks.doneAt) return false;
         const cursor = decode(marks.cursor);
         const pending = cursor.pending?.shift();
         const ids: string[] = [];
         if (pending) ids.push(pending);
+        else if (dialect(tx).name === "pg") counts.scanned = await anchorPage(tx, accountId, cursor, ids);
         else {
           const rows = await tx
             .select({ id: messages.id, source: sql<string>`${threads.id}`.as("anchor_thread") })
@@ -691,6 +745,7 @@ export function threadAnchorResolver({
             )
             .orderBy(asc(threads.id))
             .limit(PAGE);
+          counts.scanned = rows.length;
           ids.push(...rows.map((r) => r.id));
           if (rows.length < PAGE) cursor.scanned = true;
           else cursor.after = rows.at(-1)!.source;
@@ -702,7 +757,12 @@ export function threadAnchorResolver({
           cursor: done ? null : JSON.stringify(cursor),
           doneAt: done ? now : null,
         });
-        const changes = await probeThreadAnchors(tx, accountId, ids, { continuation: !!pending });
+        const changes = await probeThreadAnchors(tx, accountId, ids, {
+          continuation: !!pending,
+          deadline: pending ? undefined : deadline,
+        });
+        counts.examined += ids.length;
+        counts.changed += changes.length;
         // A merge can rearm the pass. Finish its bounded pages before the
         // citation walk can reach the same split in a different key order.
         const more = !done || !(await readPassProgress(tx, pass)).doneAt;
@@ -726,7 +786,8 @@ export function threadAnchorResolver({
         const page = await citationPage(tx, accountId, candidatesOf, deadline, (page) => {
           attempt = page;
         });
-        if (!page) return;
+        if (!page) return attempt ? false : undefined;
+        counts.examined += attempt?.ids.length ?? 0;
         const changes = [];
         // Stop between independent units. Always let one placement or one
         // reverse-only batch advance, even on a consistently slow store.
@@ -756,6 +817,7 @@ export function threadAnchorResolver({
           );
         }
         const more = !!(await citationWork(tx, accountId));
+        counts.changed += changes.length;
         if (changes.length)
           await recordChanges(
             tx as LedgerTx,

@@ -1,135 +1,120 @@
-/**
- * THE CALDAV WRITER AT THE BENCH'S OWN SERVER, live: a new event written twice under one key is one
- * member, a change against a tag the server moved past is refused and writes nothing, and the
- * event is removed again, so the bench's planted set stands as it stood. Only the bench's server
- * (on this machine) is asked: a provider's real account meets the writer in the preview batch.
- *
- *   OHCAL_CAL_BENCH_ENV_FILE=<the bench's file> npx vitest run --config packages/cal-providers/vitest.live.config.ts packages/cal-providers/test/caldav-writer.live.ts
- *
- * Prints statuses, counts and words; never an address, a password, a title of the planted set.
- */
 import { randomBytes } from "node:crypto";
-import { intlZones, wall, zoned } from "@ohmail/cal-core";
-import { nodeHostResolver } from "@trafficflow/core/net";
-import { describe, expect, it } from "vitest";
-import { makeReader, makeWriter } from "../src/caldav/index.js";
-import type { Connection, WriteAnswer } from "../src/port.js";
-import { namedHostRequest } from "../src/request/index.js";
-import { BENCH_CALENDAR } from "./support/bench-events.ts";
-import { readCalBenchEnv } from "./support/calendar-test-accounts.ts";
+import { wall, zoned } from "@ohmail/cal-core";
+import { expect } from "vitest";
+import type { WriteAnswer, WriteTarget } from "../src/port.js";
+import { suite } from "./support/night.ts";
+import { openDav } from "./support/night-dav.ts";
 
-const ZONES = intlZones();
-const CLOCK = { now: () => Date.now() };
-const say = (line: string): void => void process.stdout.write(`${line}\n`);
-const word = (a: WriteAnswer): string => (a.ok ? "ok" : a.reason);
-
-describe("the CalDAV writer at the bench's server", () => {
-  it(
-    "one key is one member, a stale tag writes nothing, and the bench's set stands as it stood",
-    { timeout: 120_000 },
-    async () => {
-      if (!process.env.OHCAL_CAL_BENCH_ENV_FILE && !process.env.OHCAL_CALDAV_BENCH_URL) {
-        say("caldav-writer-live bench: NOT ASKED (its place is not named to this run)");
-        return;
-      }
-      const bench = readCalBenchEnv(process.env);
-      if (
-        !bench.OHCAL_CALDAV_BENCH_URL ||
-        !bench.OHCAL_CALDAV_BENCH_USER ||
-        !bench.OHCAL_CALDAV_BENCH_PASSWORD
-      )
-        throw new Error("the CalDAV bench is not named");
-      const password = bench.OHCAL_CALDAV_BENCH_PASSWORD;
-      const c: Connection = {
-        provider: "caldav",
-        start: bench.OHCAL_CALDAV_BENCH_URL,
-        credential: { kind: "basic", user: bench.OHCAL_CALDAV_BENCH_USER, password: () => password },
-      };
-      const http = namedHostRequest({
-        writes: true,
-        resolver: nodeHostResolver,
-        policy: { kind: "own-network" },
-      });
-      const reader = makeReader({ http, clock: CLOCK, zones: ZONES });
-      const writer = makeWriter({ http, clock: CLOCK, zones: ZONES });
-      const signal = new AbortController().signal;
-
-      const listed = await reader.listCalendars(c, signal);
-      const cal = listed.ok ? (listed.value.find((k) => k.name === BENCH_CALENDAR) ?? null) : null;
-      say(
-        `caldav-writer-live bench: calendars ${listed.ok ? "ok" : listed.reason}, bench calendar ${cal === null ? "missing" : "found"}`,
-      );
-      expect(cal).not.toBeNull();
-      const count = async (): Promise<number> => {
-        const page = await reader.readChanges(
-          c,
-          { id: cal!.id },
-          null,
-          { limit: 250, cursor: null, window: null },
-          signal,
-        );
-        return page.ok
-          ? new Set(page.value.items.filter((i) => i.kind === "upsert").map((i) => i.id)).size
-          : -1;
-      };
-      const before = await count();
-      const key = { hex: randomBytes(16).toString("hex") };
-      const draft = {
-        start: zoned(wall(2026, 11, 26, 9), "Europe/Zurich"),
-        end: zoned(wall(2026, 11, 26, 10), "Europe/Zurich"),
-        summary: "cal-write live trial",
-        description: null,
-        location: null,
-        url: null,
-        busy: true,
-        private: false,
-        rule: null,
-        organizer: null,
-        attendees: [],
-        alarms: [],
-      };
-      const first = await writer.create(c, { id: cal!.id }, { key, event: draft }, signal);
-      const again = await writer.create(c, { id: cal!.id }, { key, event: draft }, signal);
-      const made = first.ok ? first.items.find((i) => i.kind === "upsert") : undefined;
-      const afterCreate = await count();
-      say(
-        `caldav-writer-live bench: create ${word(first)}, again ${word(again)}, members ${before} -> ${afterCreate}, same answer ${JSON.stringify(first) === JSON.stringify(again)}`,
-      );
-      expect([word(first), word(again), afterCreate - before]).toEqual(["ok", "ok", 1]);
-      expect(made?.kind).toBe("upsert");
-      const target =
-        made!.kind === "upsert"
-          ? { id: made!.id, version: made!.version, text: made!.text, occurrence: null }
-          : null;
-
-      const changed = await writer.change(
-        c,
-        { id: cal!.id },
-        target!,
-        { summary: "cal-write live trial, changed" },
-        signal,
-      );
-      const stale = await writer.change(
-        c,
-        { id: cal!.id },
-        target!,
-        { summary: "cal-write live trial, stale" },
-        signal,
-      );
-      say(`caldav-writer-live bench: change ${word(changed)}, the same change on the old tag ${word(stale)}`);
-      expect([word(changed), word(stale)]).toEqual(["ok", "version_stale"]);
-      const now = changed.ok ? changed.items.find((i) => i.kind === "upsert") : undefined;
-      const removed = await writer.remove(
-        c,
-        { id: cal!.id },
-        { ...target!, version: now?.kind === "upsert" ? now.version : target!.version },
-        signal,
-      );
-      const after = await count();
-      say(
-        `caldav-writer-live bench: remove ${word(removed)}, members ${afterCreate} -> ${after} (as before: ${after === before})`,
-      );
-      expect([word(removed), after]).toEqual(["ok", before]);
+const word = (r: WriteAnswer) => (r.ok ? "ok" : r.reason);
+const target = (r: WriteAnswer): WriteTarget => {
+  const i = r.ok ? r.items.find((i) => i.kind === "upsert") : undefined;
+  expect(i?.kind).toBe("upsert");
+  if (!i || i.kind !== "upsert") throw Error();
+  return { id: i.id, text: i.text, version: i.version, occurrence: null };
+};
+export const writing = suite("caldav-writer", (n) => {
+  let dav: Awaited<ReturnType<typeof openDav>>;
+  let original: WriteTarget, current: WriteTarget;
+  let before: number;
+  const read = async (index = 0) => {
+    const r = await dav.reader.readChanges(
+      dav.connection,
+      dav.ids[index],
+      null,
+      { limit: 250, cursor: null, window: null },
+      dav.signal,
+    );
+    if (!r.ok) throw Error("read refused");
+    return r.value.items.filter((i) => i.kind === "upsert");
+  };
+  const count = async (index = 0) => new Set((await read(index)).map((i) => i.id)).size;
+  const change = (t: WriteTarget, summary: string) =>
+    dav.writer.change(dav.connection, dav.ids[0], t, { summary }, dav.signal);
+  const remove = (t: WriteTarget, index = 0) =>
+    dav.writer.remove(dav.connection, dav.ids[index], t, dav.signal);
+  const create = (index: number, key: { hex: string }) =>
+    dav.writer.create(
+      dav.connection,
+      dav.ids[index],
+      {
+        key,
+        event: {
+          start: zoned(wall(2026, 11, 26, 9), "Europe/Zurich"),
+          end: zoned(wall(2026, 11, 26, 10), "Europe/Zurich"),
+          summary: index === 0 ? "Pottery trial" : "Pottery glazing",
+          description: null,
+          location: null,
+          url: null,
+          busy: true,
+          private: false,
+          rule: null,
+          organizer: null,
+          attendees: [],
+          alarms: [],
+        },
+      },
+      dav.signal,
+    );
+  const key = { hex: randomBytes(16).toString("hex") };
+  return {
+    "one member on retry": async () => {
+      dav = await openDav(n, true);
+      before = await count();
+      const first = await create(0, key);
+      const again = await create(0, key);
+      expect([word(first), word(again), (await count()) - before]).toEqual(["ok", "ok", 1]);
+      original = target(first);
+      expect(original.id === target(again).id).toBe(true);
     },
-  );
+    "conditional update": async () => {
+      const { connection: c, deps, signal } = dav;
+      if (c.credential.kind !== "basic" || !original.text || !original.version) throw Error();
+      const r = await deps.http.request(original.id, {
+        method: "PUT",
+        headers: { "content-type": "text/calendar" },
+        precondition: { kind: "unchanged", tag: original.version },
+        body: original.text.replace("END:VEVENT", "X-KILN:kept\r\nEND:VEVENT"),
+        signal,
+        validators: null,
+        auth: {
+          credential: c.credential,
+          tlsOnly: false,
+          admits: (hop) => hop.origin === new URL(original.id).origin,
+        },
+      });
+      expect(r.arrived && [200, 201, 204].includes(r.status)).toBe(true);
+      const found = (await read()).find((i) => i.id === original.id);
+      if (!found) throw Error();
+      original = { ...original, text: found.text, version: found.version };
+      const changed = await change(original, "Pottery glazing");
+      expect(word(changed)).toBe("ok");
+      current = target(changed);
+      expect(current.version !== original.version).toBe(true);
+    },
+    "unknown property": async () => {
+      const kept = (await read()).find((i) => i.id === current.id);
+      expect(kept?.text?.includes("X-KILN:kept") && kept.event.summary === "Pottery glazing").toBe(true);
+    },
+    conflict: async () => {
+      expect(word(await change(original, "Discarded"))).toBe("version_stale");
+      expect((await read()).some((i) => i.id === current.id && i.version === current.version)).toBe(true);
+    },
+    "partial move": async () => {
+      // Copy succeeds, then a concurrent edit prevents the source deletion.
+      const copy = target(await create(1, key));
+      expect((await read(1)).some((i) => i.id === copy.id && i.event.summary === "Pottery glazing")).toBe(
+        true,
+      );
+      const previous = current;
+      current = target(await change(current, "Updated at source"));
+      expect(word(await remove({ ...previous, moving: true }))).toBe("version_stale");
+      expect([await count(), await count(1)]).toEqual([before + 1, 1]);
+      expect(target(await create(1, key)).id === copy.id).toBe(true);
+      expect(await count(1)).toBe(1);
+      expect(word(await remove(copy, 1))).toBe("ok");
+    },
+    "remove and recount": async () => {
+      expect([word(await remove(current)), await count(), await count(1)]).toEqual(["ok", before, 0]);
+    },
+  };
 });

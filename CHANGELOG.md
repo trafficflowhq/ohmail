@@ -21,6 +21,20 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.35] — 2026-12-18
+
+### One rejected message no longer holds up your mailbox
+
+If the AI provider repeatedly rejects the content of one message while other mail goes through, ohmail files that message by rules and continues with the next one. Unknown senders still go to the Screener.
+
+If the provider temporarily limits requests or rejects a sign-in, ohmail retries the message. During a wider outage, mail still goes through using rules.
+
+### AI filing stays available when Action pauses
+
+When Action runs out of time checking a message, it can try again on the next pass. Other mail keeps its usual AI filing on ohmail Cloud and self-hosted servers.
+
+If the AI provider rejects a message as too large, ohmail files that message by rules and continues with the next one.
+
 ## [2.1.34] — 2026-12-18
 
 ### Other calendar events keep saving while one change waits
@@ -24446,7 +24460,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.34...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.35...HEAD
+[2.1.35]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.35
 [2.1.34]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.34
 [2.1.33]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.33
 [2.1.32]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.32

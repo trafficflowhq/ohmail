@@ -1,3 +1,4 @@
+import { recordDraftSave } from "../draft-counters.js";
 import {
   ServiceError, SEND_ATTACHMENT_FIELD_MAX_CHARS, SEND_MAX_ATTACHMENT_PARTS, dedupeStagedIds, readForwardParts,
   requireUuid, parseReaderLocale, parseReaderZone,
@@ -231,10 +232,18 @@ export const draftsRoutes: Route[] = [
       const { ifContentRevision: stated, ...patch } = await readBody<RequestOf<"PUT /drafts/:id">>(req);
       // The version the edit was made on: a draft moved off it refuses the edit (409 draft_changed).
       const ifContentRevision = readContentRevision(stated);
-      const { draft, seq } = await drafts(deps).update(
-        serviceContext(deps, req), params.id!, patch, ifContentRevision ? { ifContentRevision } : {},
-      );
-      return answer<"PUT /drafts/:id">()(draft, { status: 200, seq });
+      try {
+        const { draft, seq } = await drafts(deps).update(
+          serviceContext(deps, req), params.id!, patch, ifContentRevision ? { ifContentRevision } : {},
+        );
+        recordDraftSave(false);
+        return answer<"PUT /drafts/:id">()(draft, { status: 200, seq });
+      } catch (error) {
+        if (error instanceof ServiceError && error.code === "draft_changed" && error.httpStatus === 409) {
+          recordDraftSave(true);
+        }
+        throw error;
+      }
     },
   },
   {

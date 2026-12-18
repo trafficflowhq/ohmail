@@ -4,7 +4,9 @@ import type { MimeStructure } from "../types.js";
 export const MAX_STRUCTURE_DEPTH = 100;
 export const MAX_STRUCTURE_NODES = 2000;
 
-class Unusable extends Error {}
+class Unusable extends Error {
+  override readonly name = "Unusable";
+}
 
 /** Own string-valued entries only, keys lowercased; anything else a server sent is dropped. */
 function paramsOf(v: unknown): Record<string, string> {

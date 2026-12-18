@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import suites from "./live-suites.json";
 import base from "../../vitest.config";
 
 /**
@@ -9,8 +10,8 @@ import base from "../../vitest.config";
  *
  *   npx vitest run --config packages/cal-providers/vitest.live.config.ts [a file]
  *
- * The root's configuration, with two things changed: the files it reads, and the guard on
- * outgoing connections left out. A file that needs the calendar test accounts is handed their
+ * Select one OHCAL_PROFILE and give writers a private OHCAL_LEDGER_DIR. Suites run serially,
+ * without unrelated service probes or the outgoing connection guard. A file that needs the calendar test accounts is handed their
  * place by whoever starts the run (`OHCAL_TEST_ACCOUNTS_FILE`) and reads it through
  * `test/support/calendar-test-accounts.ts` alone; it prints statuses and counts and nothing else.
  *
@@ -26,7 +27,14 @@ export default defineConfig({
   test: {
     ...base.test,
     name: "cal-live",
-    include: ["packages/cal-providers/test/*.live.ts"],
-    setupFiles: (Array.isArray(setupFiles) ? setupFiles : [setupFiles]).filter((file) => file !== EGRESS_GUARD),
+    include: [...new Set(Object.values(suites).flat())].map(
+      (name) => `packages/cal-providers/test/${name}.live.ts`,
+    ),
+    fileParallelism: false,
+    globalSetup: [],
+    silent: true,
+    setupFiles: (Array.isArray(setupFiles) ? setupFiles : [setupFiles]).filter(
+      (file) => file !== EGRESS_GUARD,
+    ),
   },
 });

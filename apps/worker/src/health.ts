@@ -17,6 +17,7 @@ import { MIN_SERVING_NOTHING_MAX_MS } from "./config.js";
  * `kekVersionCount` are the KEK-drift tripwire from `kekEnvIdentity()` in `@trafficflow/core`; ALL
  * THREE must match (fingerprint covers the whole ring; `kekActiveVersion` persists as `key_version`). */
 export interface HealthSnapshot {
+  screener?: import("./screener-sample.js").ScreenerSample;
   /**
    * WHICH BUILD IS ANSWERING — the commit sha, or `"dev"` when nothing said. Named `version`, not
    * `buildVersion`, so it is the same key the API publishes (the operator check compares two `/health`
