@@ -1205,10 +1205,42 @@ export const workerTopology = pgTable("worker_topology", {
   shards: integer("shards").notNull(),
 });
 
+/** Coalesced hourly counters. No per-account dimension. */
+export const clientReports = pgTable("client_reports", {
+  bucket: timestamp("bucket", { withTimezone: true }).notNull(),
+  app: text("app").notNull(),
+  surface: text("surface").notNull(),
+  os: text("os").notNull(),
+  version: text("version").notNull(),
+  lang: text("lang").notNull(),
+  kind: text("kind").notNull(),
+  code: text("code").notNull(),
+  screen: text("screen").notNull(),
+  timing: text("timing").notNull(),
+  count: integer("count").notNull(),
+}, (t) => ({
+  pk: primaryKey({ name: "client_reports_pk", columns: [t.bucket, t.app, t.surface, t.os, t.version, t.lang, t.kind, t.code, t.screen, t.timing] }),
+  ckApp: check("client_reports_app", sql`app in ('ohmail', 'ohcal')`),
+  ckSurface: check("client_reports_surface", sql`surface in ('web', 'desktop', 'ios', 'android')`),
+  ckOs: check("client_reports_os", sql`os in ('linux', 'macos', 'windows', 'ios', 'android', 'other')`),
+  ckVersion: check("client_reports_version", sql`version ~ '^[0-9]{1,4}[.][0-9]{1,4}[.][0-9]{1,4}$'`),
+  ckLang: check("client_reports_lang", sql`lang in ('en', 'de')`),
+  ckKind: check("client_reports_kind", sql`kind in ('start', 'start_failed', 'error', 'action_failed', 'stuck', 'layout')`),
+  ckCode: check("client_reports_code", sql`(kind = 'start' and code in ('cold', 'warm', 'resume')) or
+    (kind = 'start_failed' and code in ('chunk', 'engine', 'bridge', 'store', 'session', 'unknown')) or
+    (kind = 'error' and code in ('TypeError', 'RangeError', 'SyntaxError', 'ChunkLoadError', 'AbortError', 'QuotaExceededError', 'SecurityError', 'NetworkError', 'Error', 'other')) or
+    (kind = 'action_failed' and code in ('send', 'archive', 'move', 'trash', 'open_letter', 'search', 'pull', 'attach', 'screener_decide', 'draft_save', 'draft_conflict', 'cal_save', 'cal_delete', 'cal_refused', 'settings_save')) or
+    (kind = 'stuck' and code in ('pending_old', 'activity_60s', 'count_mismatch', 'cursor_reset', 'open_timeout', 'switch_timeout', 'outbox_old')) or
+    (kind = 'layout' and code in ('primary_hidden', 'row_overflow'))`),
+  ckScreen: check("client_reports_screen", sql`screen in ('ohbox', 'folder', 'reader', 'composer', 'screener', 'needs_action', 'search', 'calendar_agenda', 'calendar_grid', 'event_form', 'settings', 'onboarding', 'other')`),
+  ckTiming: check("client_reports_timing", sql`timing in ('lt250', 'lt500', 'lt1s', 'lt2s', 'lt5s', 'lt10s', 'gte10s', '')`),
+  ckCount: check("client_reports_count", sql`count >= 1`),
+}));
+
 export const cloudSchema = {
   credentials, webauthnCredentials, webauthnChallenges, totpSecrets, recoveryCodes, loginTokens,
   oauthAuthCodes, authEvents, authThrottle, accountCounters, pushSubscriptions,
-  workerHeartbeats, workerTopology, alertState, alertPassRuns, alertDriverGaps, alertDrills, platformSignals, apiFaults,
+  workerHeartbeats, workerTopology, alertState, alertPassRuns, alertDriverGaps, alertDrills, platformSignals, apiFaults, clientReports,
   waitlist, staffUsers, staffSessions, staffAuditLog, staffRoleGrants, staffAuditEvents,
   mailboxOauthCeremonies, mailboxOauthDeviceCeremonies,
   oauthProviderConfig, attachmentStaging, invites,

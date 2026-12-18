@@ -998,5 +998,12 @@ export const SQLITE_JOURNAL: readonly SqliteJournalEntry[] = [
     "statements": [
       "ALTER TABLE \"mailboxes\" ADD COLUMN \"inbox_checked_at\" integer;"
     ]
+  },
+  {
+    "name": "0256_fault_reports.sql",
+    "statements": [
+      "ALTER TABLE \"account_settings\" ADD COLUMN \"fault_reports_at\" integer;",
+      "ALTER TABLE \"account_settings\" ADD COLUMN \"fault_reports_asked_at\" integer;"
+    ]
   }
 ] as const;

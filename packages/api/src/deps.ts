@@ -868,6 +868,7 @@ export interface HelloConfig {
      */
     calendar?: boolean;
     /** `ApiServices.places` is in the bag: the place field may ask. Absent: not offered. */
+    clientReports?: boolean;
     placeSuggestions?: boolean;
   };
 }
@@ -1058,6 +1059,8 @@ export interface ApiDeps {
    * answers 503 `hello_unconfigured` rather than inventing a flavor.
    */
   hello?: HelloConfig;
+  clientReports?: (db: import("@trafficflow/db").Tx, account: string, now: Date,
+    batch: import("@trafficflow/core/client-reports").ReportBatch) => Promise<boolean>;
   /**
    * This deployment's VAPID public key, base64url — what `GET /push/vapid-key` serves. A
    * UnifiedPush connector cannot register without one, so the phone has to be able to ask.

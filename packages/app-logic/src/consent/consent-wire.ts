@@ -8,6 +8,8 @@ import type { ConsentTransport } from "./consent-state.js";
 import type { TravelledChangeWire } from "./travelled-change.js";
 
 export interface ConsentStateWire {
+  faultReports?: boolean;
+  faultReportsAsked?: boolean;
   seedConfirmedAt: string | null;
   dormancyDays: number;
   screeningBaselineAt?: string | null;
@@ -109,6 +111,9 @@ export function consentVia(
     );
   return {
     retryColdRead: true,
+    reportFetch: fetchImpl,
+    setFaultReports: (faultReports) =>
+      patch<{ faultReports: boolean; faultReportsAsked: boolean }>({ faultReports, faultReportsAsked: true }),
     changePreference: async (preference, id) =>
       jsonOf(
         await fetchImpl(CONSENT_SETTINGS_PATH, {

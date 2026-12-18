@@ -145,7 +145,10 @@ describe("the projection the sidecar reads matches the table", () => {
       expect(mayRelay("GET", path)).toBe(true);
     }
     // The two retired mail-routing approval routes no longer relay.
-    expect(RELAY_ALLOWLIST.length).toBe(214);
+    // Clients use the existing consent read. Only the upload adds a route.
+    expect(mayRelay("GET", "/consent/settings")).toBe(false);
+    expect(mayRelay("POST", "/reports/client")).toBe(true);
+    expect(RELAY_ALLOWLIST.length).toBe(214 + 1);
   });
 
   it("every pattern in the projection is a real route", () => {

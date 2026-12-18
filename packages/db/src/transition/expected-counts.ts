@@ -152,6 +152,7 @@ export const MAP_2_0: Readonly<Record<string, MappedTable>> = {
   alert_pass_runs: t("cloud", false),
   alert_state: t("cloud", false),
   api_faults: t("cloud", false),
+  client_reports: { ...t("cloud", false), afterWindow: true },
   attachment_staging: t("cloud", true),
   auth_events: t("cloud", true),
   auth_throttle: t("cloud", false, { sql: `select count(*) from auth_throttle c where not ${leftThrottleSql("c")}` }),

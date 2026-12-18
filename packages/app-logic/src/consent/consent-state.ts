@@ -13,12 +13,17 @@
  */
 
 import {
-  SCREENER_ACKNOWLEDGEMENTS, screenerAcknowledgementsOf, type ScreenerAcknowledgement,
+  SCREENER_ACKNOWLEDGEMENTS,
+  screenerAcknowledgementsOf,
+  type ScreenerAcknowledgement,
 } from "@trafficflow/core/screener-acknowledgements";
 import { browserOnlineNow, subscribeBrowserNetwork } from "../session/browser-online.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  DEFAULT_DORMANCY_DAYS, readScreeningByMailbox, type MailboxScreening, type ScreeningSource,
+  DEFAULT_DORMANCY_DAYS,
+  readScreeningByMailbox,
+  type MailboxScreening,
+  type ScreeningSource,
 } from "@ohmail/client-engine";
 import { isSuggestionConsentTimestamp } from "@trafficflow/core/suggestion-consent";
 import { usePreferences, type PreferenceView } from "./preferences.js";
@@ -68,9 +73,13 @@ export interface ConsentTransport {
   suggestionNeedsNetwork?: boolean;
   /** The host can reconnect without delivering an online event to this window. */
   retryColdRead?: boolean;
-  state: (relayGrant?: string | null) => Promise<ConsentStateWire & PreferenceProjection & { relaySuggestionGrant?: string | null }>;
+  state: (
+    relayGrant?: string | null,
+  ) => Promise<ConsentStateWire & PreferenceProjection & { relaySuggestionGrant?: string | null }>;
   setAutoSuggest: (enabled: boolean) => Promise<{
-    autoSuggestAt: string | null; autoActAt?: string | null; relaySuggestionGrant?: string | null;
+    autoSuggestAt: string | null;
+    autoActAt?: string | null;
+    relaySuggestionGrant?: string | null;
   }>;
   /**
    * The act on suggestions — OPTIONAL for `setThemeFace`'s reason: a door built before
@@ -85,16 +94,20 @@ export interface ConsentTransport {
    * only the halves that were acted on, which is what the hook folds into its state.
    */
   setDormancyDays: (
-    days: number | null | undefined, scope?: "window" | "all_time",
+    days: number | null | undefined,
+    scope?: "window" | "all_time",
   ) => Promise<{
-    dormancyDays?: number; screeningScope?: "window" | "all_time"; dormancyChange?: TravelledChangeWire;
+    dormancyDays?: number;
+    screeningScope?: "window" | "all_time";
+    dormancyChange?: TravelledChangeWire;
   }>;
   setBlockRemoteImages: (blocked: boolean) => Promise<{ blockRemoteImagesAt: string | null }>;
   setBlockTrackingPixels: (blocked: boolean) => Promise<{ loadTrackingPixelsAt: string | null }>;
   setBlockAutoUnsubscribe: (blocked: boolean) => Promise<{ blockAutoUnsubscribeAt: string | null }>;
   setFoldersEnabled: (enabled: boolean) => Promise<{ foldersEnabledAt: string | null }>;
   setMailboxFoldersEnabled: (
-    mailboxId: string, enabled: boolean,
+    mailboxId: string,
+    enabled: boolean,
   ) => Promise<{ folderMailboxesOff: Record<string, string> }>;
   /**
    * Per-mailbox signature (mail 0075): a string stores, `null` clears;
@@ -107,7 +120,9 @@ export interface ConsentTransport {
    * exactly the picture that server serves.
    */
   setMailboxSignature: (
-    mailboxId: string, signature: string | null, signatureHtml?: string | null,
+    mailboxId: string,
+    signature: string | null,
+    signatureHtml?: string | null,
   ) => Promise<SignatureEcho>;
   /**
    * The account-wide appearance face (mail 0082) — OPTIONAL, unlike every method above, because
@@ -118,6 +133,10 @@ export interface ConsentTransport {
    */
   setThemeFace?: (themeFace: string | null) => Promise<{ themeFace: string | null }>;
   acknowledgeScreener?: (kind: ScreenerAcknowledgement) => Promise<{ screenerAcknowledgements: number }>;
+  watchReportCapability?: (listener: (enabled: boolean) => void, check: () => void) => () => void;
+  reportView?: () => Window;
+  reportFetch?: (path: string, init?: RequestInit) => Promise<Response>;
+  setFaultReports?: (enabled: boolean) => Promise<{ faultReports: boolean; faultReportsAsked: boolean }>;
   setDraftReplies?: (draftReplies: boolean) => Promise<{ draftReplies: boolean }>;
   /**
    * The account's resurface time (mail 0110) — OPTIONAL for `setThemeFace`'s reason: a door
@@ -159,7 +178,8 @@ function failureOf(err: unknown, attempt: number): ConsentReadFailure {
   }
   const name = typeof err === "string" ? "String" : (err as { name?: unknown } | null)?.name;
   return {
-    attempt, reason: "unreachable",
+    attempt,
+    reason: "unreachable",
     errorClass: typeof name === "string" && /^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/.test(name) ? name : "Unknown",
   };
 }
@@ -361,6 +381,8 @@ export interface ConsentState {
    * fallback is the pre-feature behaviour rather than a guess about what the account holds.
    */
   resurfaceTime: string | null;
+  faultReports?: boolean;
+  faultReportsAsked?: boolean;
   draftReplies: boolean | null;
   screenerAcknowledgements: number;
   /** False until the first answer lands — an onboarding step must not flash before then. */
@@ -504,7 +526,10 @@ export function windowOwnersOf(
   facts: ReadonlyArray<{ id: string; organizerRole?: "organizer" | "reader" }> | null,
 ): string | null {
   if (facts === null) return null;
-  return facts.flatMap((m) => (m.organizerRole === undefined ? [] : [`${m.id}:${m.organizerRole}`])).sort().join(",");
+  return facts
+    .flatMap((m) => (m.organizerRole === undefined ? [] : [`${m.id}:${m.organizerRole}`]))
+    .sort()
+    .join(",");
 }
 
 /**
@@ -571,8 +596,7 @@ function acceptConsentCache(parsed: unknown): ConsentBootCache | null {
   if (p.screeningBaselineAt !== null && typeof p.screeningBaselineAt !== "string") return null;
   // Optional and tolerant: a row written before the field existed reads as "off until the live
   // answer", which is the same boot a tab with no cache has always had.
-  const foldersEnabledAt =
-    typeof p.foldersEnabledAt === "string" ? p.foldersEnabledAt : null;
+  const foldersEnabledAt = typeof p.foldersEnabledAt === "string" ? p.foldersEnabledAt : null;
   return {
     v: 1,
     seedConfirmedAt: p.seedConfirmedAt,
@@ -625,6 +649,7 @@ export function useConsentState(
    */
   setThemeFace: ((themeFace: "paper" | "mono" | null) => Promise<"paper" | "mono" | null>) | null;
   acknowledgeScreener: ((kind: ScreenerAcknowledgement) => void) | null;
+  setFaultReports?: (enabled: boolean) => Promise<void>;
   setDraftReplies: ((next: boolean) => Promise<void>) | null;
   /**
    * REMEMBER THIS TIME FOR NEXT TIME — the account's resurface default (mail 0110). NULL when
@@ -660,9 +685,7 @@ export function useConsentState(
    * `consent.dormancyDays`, so the echo re-partitions the same render — a component with its
    * own fetch leaves the open tab counting with the stale window.
    */
-  setDormancyDays: (
-    days: number | null | undefined, scope?: "window" | "all_time",
-  ) => Promise<number>;
+  setDormancyDays: (days: number | null | undefined, scope?: "window" | "all_time") => Promise<number>;
   /**
    * Keep the per-message "Show images" flow, or let images load, and keep the local answer in step
    * with the stored one.
@@ -711,10 +734,13 @@ export function useConsentState(
    */
   saveMailboxSignature: ConsentTransport["setMailboxSignature"];
   setMailboxSignature: (
-    mailboxId: string, signature: string | null, signatureHtml?: string | null,
+    mailboxId: string,
+    signature: string | null,
+    signatureHtml?: string | null,
   ) => Promise<Record<string, string>>;
 } {
-  if (transport === undefined) throw new Error("ohmail: the consent hook was mounted with no word about its wire");
+  if (transport === undefined)
+    throw new Error("ohmail: the consent hook was mounted with no word about its wire");
   /**
    * WHOSE CONSENT CACHE THIS IS — the scope this mount was handed (the account on the web, the
    * desktop window's mounted mailbox, the host door's pairing), read once as it mounts and never
@@ -774,36 +800,65 @@ export function useConsentState(
    * hook's own lifetime.
    */
   const era = useRef(0);
-  const suggestionRead = useRef({ seq: 0, known: false, automatic: false, grant: 0, relayGrant: null as string | null });
+  const suggestionRead = useRef({
+    seq: 0,
+    known: false,
+    automatic: false,
+    grant: 0,
+    relayGrant: null as string | null,
+  });
   const suggestionWrite = useRef<number | null>(null);
   const suggestionReachable = useCallback(() => {
     const wire = link.current;
     return wire !== "none" && (wire.suggestionNeedsNetwork === false || browserOnlineNow());
   }, []);
-  const canChangeSuggestions = useCallback((requireAutomatic = false) =>
-    suggestionRead.current.known && (!requireAutomatic || suggestionRead.current.automatic) && suggestionReachable(),
-  [suggestionReachable]);
-  const readSuggestionGrant = useCallback((requireAutomatic = false) =>
-    canChangeSuggestions(requireAutomatic) ? suggestionRead.current.grant : null, [canChangeSuggestions]);
+  const canChangeSuggestions = useCallback(
+    (requireAutomatic = false) =>
+      suggestionRead.current.known &&
+      (!requireAutomatic || suggestionRead.current.automatic) &&
+      suggestionReachable(),
+    [suggestionReachable],
+  );
+  const readSuggestionGrant = useCallback(
+    (requireAutomatic = false) =>
+      canChangeSuggestions(requireAutomatic) ? suggestionRead.current.grant : null,
+    [canChangeSuggestions],
+  );
   const forgetSuggestionConsent = useCallback((seq: number) => {
     const previous = suggestionRead.current;
     if (seq <= previous.seq) return;
-    suggestionRead.current = { seq, known: false, automatic: false, grant: previous.grant + Number(previous.known), relayGrant: null };
-    setState((prev) => prev.suggestionConsentKnown ? {
-      ...prev, suggestionConsentKnown: false, autoSuggest: false, autoSuggestAt: null, autoAct: false, autoActAt: null,
-    } : prev);
+    suggestionRead.current = {
+      seq,
+      known: false,
+      automatic: false,
+      grant: previous.grant + Number(previous.known),
+      relayGrant: null,
+    };
+    setState((prev) =>
+      prev.suggestionConsentKnown
+        ? {
+            ...prev,
+            suggestionConsentKnown: false,
+            autoSuggest: false,
+            autoSuggestAt: null,
+            autoAct: false,
+            autoActAt: null,
+          }
+        : prev,
+    );
   }, []);
   const failures = useRef(0);
   const liveWindow = useRef(false);
   const retry = useRef({ step: 0, timer: null as ReturnType<typeof setTimeout> | null });
-  const fetchLive = useCallback(async function readLive(): Promise<void> {
-    const at = writeEpoch.current;
-    const eraAt = era.current;
-    const mine = ++readSeq.current;
-    const pendingSuggestionWrite = suggestionWrite.current;
-    const relayGrantAtRead = suggestionRead.current.relayGrant;
-    let failure: ConsentReadFailure;
-    try {
+  const fetchLive = useCallback(
+    async function readLive(): Promise<void> {
+      const at = writeEpoch.current;
+      const eraAt = era.current;
+      const mine = ++readSeq.current;
+      const pendingSuggestionWrite = suggestionWrite.current;
+      const relayGrantAtRead = suggestionRead.current.relayGrant;
+      let failure: ConsentReadFailure;
+      try {
         const wire = await wireOf(link).state(relayGrantAtRead);
         if (era.current !== eraAt) return;
         const windowKnown = typeof wire.dormancyDays === "number" && Number.isFinite(wire.dormancyDays);
@@ -816,14 +871,28 @@ export function useConsentState(
         // An On read that crossed a suggestion write never re-arms it.
         if (!known) {
           forgetSuggestionConsent(mine);
-        } else if (mine > previous.seq && (!automatic ||
-          (mayApply && pendingSuggestionWrite === null && suggestionWrite.current === null))) {
+        } else if (
+          mine > previous.seq &&
+          (!automatic || (mayApply && pendingSuggestionWrite === null && suggestionWrite.current === null))
+        ) {
           const relayGrant = typeof wire.relaySuggestionGrant === "string" ? wire.relaySuggestionGrant : null;
           const turnedOff = previous.automatic && !automatic;
           const revoked = previous.known && (turnedOff || previous.relayGrant !== relayGrant);
-          suggestionRead.current = { seq: mine, known: true, automatic, grant: previous.grant + Number(revoked), relayGrant };
+          suggestionRead.current = {
+            seq: mine,
+            known: true,
+            automatic,
+            grant: previous.grant + Number(revoked),
+            relayGrant,
+          };
           if (turnedOff && !mayApply) {
-            setState((prev) => ({ ...prev, autoSuggest: false, autoSuggestAt: null, autoAct: false, autoActAt: null }));
+            setState((prev) => ({
+              ...prev,
+              autoSuggest: false,
+              autoSuggestAt: null,
+              autoAct: false,
+              autoActAt: null,
+            }));
           }
         }
         if (!mayApply) return;
@@ -842,19 +911,18 @@ export function useConsentState(
           screeningBaselineAt: wire.screeningBaselineAt ?? null,
           suggestionConsentKnown,
           autoSuggest,
-          autoSuggestAt: autoSuggest ? wire.autoSuggestAt ?? null : null,
+          autoSuggestAt: autoSuggest ? (wire.autoSuggestAt ?? null) : null,
           // Presence decides whether the door has the switch; the value, whether it is on.
           autoAct: autoSuggest && wire.autoActAt != null,
-          autoActAt: autoSuggest ? wire.autoActAt ?? null : null,
+          autoActAt: autoSuggest ? (wire.autoActAt ?? null) : null,
           autoActStorable: "autoActAt" in wire,
           // `=== undefined` and NOT `== null`, which is the opposite of the line four above it and
           // is the whole point. `null` means the server read the row and found no opt-out ⇒ images
           // load. `undefined` means this API predates mail 0048 and never looked ⇒ keep the button.
           // Writing this as `!= null` would collapse the two and load remote content on behalf of
           // an account whose stored preference this build cannot see.
-          blockRemoteImages: wire.blockRemoteImagesAt === undefined
-            ? true
-            : wire.blockRemoteImagesAt !== null,
+          blockRemoteImages:
+            wire.blockRemoteImagesAt === undefined ? true : wire.blockRemoteImagesAt !== null,
           blockRemoteImagesAt: wire.blockRemoteImagesAt ?? null,
           remoteImagesKnown: wire.blockRemoteImagesAt !== undefined,
           // `== null` — BOTH null and undefined — and deliberately NOT the `=== undefined` split the
@@ -910,12 +978,15 @@ export function useConsentState(
           // route closes the shape and `consentSettings` filters the column, so a value that is
           // not `'HH:MM'` cannot come from a current server; anything else collapses to "never
           // chosen", which is the 09:00 every reader already draws.
-          screenerAcknowledgements: prev.screenerAcknowledgements | screenerAcknowledgementsOf(wire.screenerAcknowledgements),
+          screenerAcknowledgements:
+            prev.screenerAcknowledgements | screenerAcknowledgementsOf(wire.screenerAcknowledgements),
+          faultReports: typeof wire.faultReports === "boolean" ? wire.faultReports : undefined,
+          faultReportsAsked: typeof wire.faultReportsAsked === "boolean" ? wire.faultReportsAsked : undefined,
           draftReplies: typeof wire.draftReplies === "boolean" ? wire.draftReplies : null,
-          resurfaceTime: typeof wire.resurfaceTime === "string"
-            && /^([01]\d|2[0-3]):[0-5]\d$/.test(wire.resurfaceTime)
-            ? wire.resurfaceTime
-            : null,
+          resurfaceTime:
+            typeof wire.resurfaceTime === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(wire.resurfaceTime)
+              ? wire.resurfaceTime
+              : null,
           // Absent and null are ONE answer: an API from before mail 0083 cannot say, and a
           // server that read the row and found no stamp says the same thing about the account —
           // nobody has finished or cancelled setup. Both leave the flow eligible to open, which
@@ -964,17 +1035,27 @@ export function useConsentState(
         if (era.current !== eraAt) return;
         forgetSuggestionConsent(mine);
         failures.current += 1;
-        failure = err === NO_WINDOW
-          ? { attempt: failures.current, reason: "shape" }
-          : failureOf(err, failures.current);
+        failure =
+          err === NO_WINDOW
+            ? { attempt: failures.current, reason: "shape" }
+            : failureOf(err, failures.current);
       }
       const sink = link.current === "none" ? undefined : link.current.readFailed;
       if (sink) {
-        try { void Promise.resolve(sink(failure)).catch(() => undefined); } catch { /* a courtesy */ }
+        try {
+          void Promise.resolve(sink(failure)).catch(() => undefined);
+        } catch {
+          /* a courtesy */
+        }
       }
       const wire = link.current;
-      if (wire !== "none" && wire.retryColdRead && !liveWindow.current && bootCache.current === null &&
-        retry.current.timer === null) {
+      if (
+        wire !== "none" &&
+        wire.retryColdRead &&
+        !liveWindow.current &&
+        bootCache.current === null &&
+        retry.current.timer === null
+      ) {
         const delay = COLD_CONSENT_RETRY_MS[retry.current.step]!;
         retry.current.step = Math.min(retry.current.step + 1, COLD_CONSENT_RETRY_MS.length - 1);
         retry.current.timer = setTimeout(() => {
@@ -982,7 +1063,9 @@ export function useConsentState(
           if (era.current === eraAt && !liveWindow.current && bootCache.current === null) void readLive();
         }, delay);
       }
-  }, [accept, forgetSuggestionConsent, suggestionReachable]);
+    },
+    [accept, forgetSuggestionConsent, suggestionReachable],
+  );
 
   useEffect(() => {
     if (!active || !reachable) {
@@ -1036,7 +1119,9 @@ export function useConsentState(
         );
       }
     }
-    const reconnect = () => { void fetchLive(); };
+    const reconnect = () => {
+      void fetchLive();
+    };
     void fetchLive();
     const offline = () => {
       if (!suggestionReachable()) forgetSuggestionConsent(++readSeq.current);
@@ -1057,7 +1142,6 @@ export function useConsentState(
     // The fetch itself lives in `fetchLive` below so the settings-stamp effect can share it —
     // one implementation of "read the live answer and apply it under the guards".
   }, [active, reachable, fetchLive, forgetSuggestionConsent, suggestionReachable]);
-
 
   /**
    * THE SETTINGS-STAMP RE-ASK — the sync channel's doorbell, answered with the live read.
@@ -1110,12 +1194,9 @@ export function useConsentState(
    * cleanup — so a same-world write always lands and a cross-world one never does. The setter
    * still RESOLVES with the echo (the write happened, on the account it was issued against).
    */
-  const applyEcho = useCallback(
-    (at: number, updater: (prev: ConsentState) => ConsentState): void => {
-      if (era.current === at) setState(updater);
-    },
-    [],
-  );
+  const applyEcho = useCallback((at: number, updater: (prev: ConsentState) => ConsentState): void => {
+    if (era.current === at) setState(updater);
+  }, []);
 
   /**
    * "APPLY FOR ALL DEVICES" — the account-wide face write. `null` when the transport cannot
@@ -1165,10 +1246,10 @@ export function useConsentState(
       writeEpoch.current += 1;
       const at = era.current;
       const res = await write(resurfaceTime);
-      const stored = typeof res.resurfaceTime === "string"
-        && /^([01]\d|2[0-3]):[0-5]\d$/.test(res.resurfaceTime)
-        ? res.resurfaceTime
-        : null;
+      const stored =
+        typeof res.resurfaceTime === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(res.resurfaceTime)
+          ? res.resurfaceTime
+          : null;
       applyEcho(at, (prev) => ({ ...prev, resurfaceTime: stored }));
       return stored;
     },
@@ -1180,185 +1261,261 @@ export function useConsentState(
     transport !== "none" && typeof transport.setResurfaceTime === "function" ? writeResurfaceTime : null;
 
   const [pendingScreener, setPendingScreener] = useState<{ era: number; bits: number } | null>(null);
-  const saveAcknowledgement = useCallback((kind: ScreenerAcknowledgement) => {
-    const write = wireOf(link).acknowledgeScreener;
-    if (!write) return;
-    const at = era.current;
-    const bit = SCREENER_ACKNOWLEDGEMENTS[kind];
-    setPendingScreener((prev) => ({ era: at, bits: (prev?.era === at ? prev.bits : 0) | bit }));
-    void write(kind).then((answer) => {
-      applyEcho(at, (prev) => ({
-        ...prev,
-        screenerAcknowledgements: prev.screenerAcknowledgements | screenerAcknowledgementsOf(answer.screenerAcknowledgements),
-      }));
-    }, () => {
-      // The mail decision already left through its usual path. The next press can retry the acknowledgement.
-    }).finally(() => {
-      setPendingScreener((prev) => prev?.era === at ? { era: at, bits: prev.bits & ~bit } : prev);
-    });
-  }, [applyEcho]);
+  const saveAcknowledgement = useCallback(
+    (kind: ScreenerAcknowledgement) => {
+      const write = wireOf(link).acknowledgeScreener;
+      if (!write) return;
+      const at = era.current;
+      const bit = SCREENER_ACKNOWLEDGEMENTS[kind];
+      setPendingScreener((prev) => ({ era: at, bits: (prev?.era === at ? prev.bits : 0) | bit }));
+      void write(kind)
+        .then(
+          (answer) => {
+            applyEcho(at, (prev) => ({
+              ...prev,
+              screenerAcknowledgements:
+                prev.screenerAcknowledgements | screenerAcknowledgementsOf(answer.screenerAcknowledgements),
+            }));
+          },
+          () => {
+            // The mail decision already left through its usual path. The next press can retry the acknowledgement.
+          },
+        )
+        .finally(() => {
+          setPendingScreener((prev) => (prev?.era === at ? { era: at, bits: prev.bits & ~bit } : prev));
+        });
+    },
+    [applyEcho],
+  );
   const acknowledgeScreener =
     active && transport !== "none" && transport.acknowledgeScreener ? saveAcknowledgement : null;
 
-  const writeDraftReplies = useCallback(async (next: boolean): Promise<void> => {
-    const write = wireOf(link).setDraftReplies;
-    if (!write) return;
-    writeEpoch.current += 1;
-    const at = era.current;
-    const answer = await write(next);
-    if (typeof answer.draftReplies !== "boolean") throw new Error("Missing draft reply choice");
-    applyEcho(at, (prev) => ({ ...prev, draftReplies: answer.draftReplies }));
-  }, [applyEcho]);
+  const [withdrawal, setWithdrawal] = useState<number | null>(null);
+  const writeReports = useCallback(
+    async (next: boolean) => {
+      const write = wireOf(link).setFaultReports;
+      if (!write) throw new Error("Reports unavailable");
+      const at = era.current;
+      writeEpoch.current += 1;
+      if (!next) setWithdrawal(at);
+      try {
+        const answer = await write(next);
+        if (answer.faultReports !== next || answer.faultReportsAsked !== true)
+          throw new Error("Missing report choice");
+        writeEpoch.current += 1;
+        applyEcho(at, (prev) => ({ ...prev, faultReports: next, faultReportsAsked: true }));
+      } finally {
+        if (!next && era.current === at) setWithdrawal(null);
+      }
+    },
+    [applyEcho],
+  );
+
+  const writeDraftReplies = useCallback(
+    async (next: boolean): Promise<void> => {
+      const write = wireOf(link).setDraftReplies;
+      if (!write) return;
+      writeEpoch.current += 1;
+      const at = era.current;
+      const answer = await write(next);
+      if (typeof answer.draftReplies !== "boolean") throw new Error("Missing draft reply choice");
+      applyEcho(at, (prev) => ({ ...prev, draftReplies: answer.draftReplies }));
+    },
+    [applyEcho],
+  );
   const setDraftReplies =
     transport !== "none" && typeof transport.setDraftReplies === "function" ? writeDraftReplies : null;
 
-  const setAutoSuggest = useCallback(async (enabled: boolean): Promise<boolean> => {
-    const wire = wireOf(link);
-    if (!canChangeSuggestions()) throw new Error("Suggestion consent is unreadable");
-    writeEpoch.current += 1;
-    const at = era.current;
-    const mine = ++readSeq.current;
-    suggestionWrite.current = mine;
-    if (!enabled) {
-      const current = suggestionRead.current;
-      if (current.automatic || current.relayGrant !== null) current.grant++;
-      current.automatic = false;
-      current.relayGrant = null;
-      setState((prev) => ({ ...prev, autoSuggest: false, autoSuggestAt: null, autoAct: false, autoActAt: null }));
-    }
-    const grant = suggestionRead.current.grant;
-    try {
-      const res = await wire.setAutoSuggest(enabled);
-      const on = isSuggestionConsentTimestamp(res.autoSuggestAt);
-      if (era.current === at && suggestionWrite.current === mine) {
+  const setAutoSuggest = useCallback(
+    async (enabled: boolean): Promise<boolean> => {
+      const wire = wireOf(link);
+      if (!canChangeSuggestions()) throw new Error("Suggestion consent is unreadable");
+      writeEpoch.current += 1;
+      const at = era.current;
+      const mine = ++readSeq.current;
+      suggestionWrite.current = mine;
+      if (!enabled) {
         const current = suggestionRead.current;
-        if (!on && res.autoSuggestAt !== null) {
-          forgetSuggestionConsent(mine);
-          throw new Error("Suggestion consent is unreadable");
-        }
-        // An echo from a write that crossed a newer read or a withdrawal cannot re-arm work.
-        if (mine > current.seq && current.known && current.grant === grant) {
-          const relayGrant = typeof res.relaySuggestionGrant === "string" ? res.relaySuggestionGrant : null;
-          const revoked = (current.automatic && !on) || current.relayGrant !== relayGrant;
-          suggestionRead.current = { seq: mine, known: true, automatic: on, grant: current.grant + Number(revoked), relayGrant };
-          const actOff = !on || "autoActAt" in res ? { autoAct: false, autoActAt: null } : {};
-          applyEcho(at, (prev) => ({
-            ...prev, autoSuggest: on, autoSuggestAt: res.autoSuggestAt, ...actOff,
-          }));
-        }
+        if (current.automatic || current.relayGrant !== null) current.grant++;
+        current.automatic = false;
+        current.relayGrant = null;
+        setState((prev) => ({
+          ...prev,
+          autoSuggest: false,
+          autoSuggestAt: null,
+          autoAct: false,
+          autoActAt: null,
+        }));
       }
+      const grant = suggestionRead.current.grant;
+      try {
+        const res = await wire.setAutoSuggest(enabled);
+        const on = isSuggestionConsentTimestamp(res.autoSuggestAt);
+        if (era.current === at && suggestionWrite.current === mine) {
+          const current = suggestionRead.current;
+          if (!on && res.autoSuggestAt !== null) {
+            forgetSuggestionConsent(mine);
+            throw new Error("Suggestion consent is unreadable");
+          }
+          // An echo from a write that crossed a newer read or a withdrawal cannot re-arm work.
+          if (mine > current.seq && current.known && current.grant === grant) {
+            const relayGrant = typeof res.relaySuggestionGrant === "string" ? res.relaySuggestionGrant : null;
+            const revoked = (current.automatic && !on) || current.relayGrant !== relayGrant;
+            suggestionRead.current = {
+              seq: mine,
+              known: true,
+              automatic: on,
+              grant: current.grant + Number(revoked),
+              relayGrant,
+            };
+            const actOff = !on || "autoActAt" in res ? { autoAct: false, autoActAt: null } : {};
+            applyEcho(at, (prev) => ({
+              ...prev,
+              autoSuggest: on,
+              autoSuggestAt: res.autoSuggestAt,
+              ...actOff,
+            }));
+          }
+        }
+        return on;
+      } finally {
+        if (suggestionWrite.current === mine) suggestionWrite.current = null;
+      }
+    },
+    [applyEcho, canChangeSuggestions, forgetSuggestionConsent],
+  );
+
+  const writeAutoAct = useCallback(
+    async (enabled: boolean): Promise<boolean> => {
+      const wire = wireOf(link);
+      if (!canChangeSuggestions()) throw new Error("Suggestion consent is unreadable");
+      writeEpoch.current += 1;
+      const at = era.current;
+      const res = await wire.setAutoAct!(enabled);
+      const on = res.autoActAt != null;
+      applyEcho(at, (prev) => ({ ...prev, autoAct: on, autoActAt: res.autoActAt ?? null }));
       return on;
-    } finally {
-      if (suggestionWrite.current === mine) suggestionWrite.current = null;
-    }
-  }, [applyEcho, canChangeSuggestions, forgetSuggestionConsent]);
-
-  const writeAutoAct = useCallback(async (enabled: boolean): Promise<boolean> => {
-    const wire = wireOf(link);
-    if (!canChangeSuggestions()) throw new Error("Suggestion consent is unreadable");
-    writeEpoch.current += 1;
-    const at = era.current;
-    const res = await wire.setAutoAct!(enabled);
-    const on = res.autoActAt != null;
-    applyEcho(at, (prev) => ({ ...prev, autoAct: on, autoActAt: res.autoActAt ?? null }));
-    return on;
-  }, [applyEcho, canChangeSuggestions]);
+    },
+    [applyEcho, canChangeSuggestions],
+  );
   // Null when the wire cannot write it — the switch is then not drawn.
-  const setAutoAct =
-    transport !== "none" && typeof transport.setAutoAct === "function" ? writeAutoAct : null;
+  const setAutoAct = transport !== "none" && typeof transport.setAutoAct === "function" ? writeAutoAct : null;
 
-  const setDormancyDays = useCallback(async (
-    days: number | null | undefined, scope?: "window" | "all_time",
-  ): Promise<number> => {
-    // The user's act outranks every read in flight — see `writeEpoch`. Bumped BEFORE the
-    // request, so a re-ask racing this write is discarded whatever it answers.
-    writeEpoch.current += 1;
-    const at = era.current;
-    const res = await wireOf(link).setDormancyDays(days, scope);
-    // FROM THE SERVER ECHO, never the argument — the server stores the default as NULL and reads it
-    // back as the default number, so this is the window the partition memo must re-key on.
-    //
-    // EACH HALF ONLY IF THE ECHO CARRIES IT. The route answers with what it acted on, so a call
-    // that named only the mode returns no window: folding an absent one in as `undefined` would
-    // blank the dial the pane renders, and folding it in as the default would show a window the
-    // account does not have. Absent means "unchanged", exactly as it does on the wire.
-    /* THE EFFECTIVE WINDOW IS READ OUT OF THE FOLD, never fabricated after it.
+  const setDormancyDays = useCallback(
+    async (days: number | null | undefined, scope?: "window" | "all_time"): Promise<number> => {
+      // The user's act outranks every read in flight — see `writeEpoch`. Bumped BEFORE the
+      // request, so a re-ask racing this write is discarded whatever it answers.
+      writeEpoch.current += 1;
+      const at = era.current;
+      const res = await wireOf(link).setDormancyDays(days, scope);
+      // FROM THE SERVER ECHO, never the argument — the server stores the default as NULL and reads it
+      // back as the default number, so this is the window the partition memo must re-key on.
+      //
+      // EACH HALF ONLY IF THE ECHO CARRIES IT. The route answers with what it acted on, so a call
+      // that named only the mode returns no window: folding an absent one in as `undefined` would
+      // blank the dial the pane renders, and folding it in as the default would show a window the
+      // account does not have. Absent means "unchanged", exactly as it does on the wire.
+      /* THE EFFECTIVE WINDOW IS READ OUT OF THE FOLD, never fabricated after it.
        A mode-only write ("all time") names no window, so the route correctly echoes none — and a
        `?? DEFAULT_DORMANCY_DAYS` here would answer 60 about an account holding 180, which is a
        number this function invented. The true answer is the one the state ends the fold with: the
        echo's window when there was one, and the untouched stored window when there was not.
        Captured from inside the updater because that is the only place the previous state is in
        scope without making this callback re-identify on every window change. */
-    let effective: number | undefined;
-    applyEcho(at, (prev) => {
-      const next = {
+      let effective: number | undefined;
+      applyEcho(at, (prev) => {
+        const next = {
+          ...prev,
+          ...(res.dormancyDays !== undefined ? { dormancyDays: res.dormancyDays } : {}),
+          ...(res.screeningScope !== undefined ? { screeningScope: res.screeningScope } : {}),
+          // A write that stayed here answers without it, and clears what an earlier one said.
+          dormancyChange: res.dormancyChange ?? null,
+        };
+        effective = next.dormancyDays;
+        return next;
+      });
+      // `applyEcho` DROPS a fold whose era is stale, so the updater may never run. Then this write
+      // is not the one describing the account any more and the echo is the only thing it may report.
+      return effective ?? res.dormancyDays ?? DEFAULT_DORMANCY_DAYS;
+    },
+    [applyEcho],
+  );
+
+  const setBlockRemoteImages = useCallback(
+    async (blocked: boolean): Promise<boolean> => {
+      // The user's act outranks every read in flight — see `writeEpoch`. Bumped BEFORE the
+      // request, so a re-ask racing this write is discarded whatever it answers.
+      writeEpoch.current += 1;
+      const at = era.current;
+      const res = await wireOf(link).setBlockRemoteImages(blocked);
+      const on = res.blockRemoteImagesAt != null;
+      // BOTH FIELDS FROM THE SAME ECHO, as with auto-suggest — a row reading "Off since <yesterday>"
+      // about a refused write is the failure that rule exists to prevent, and here the refused write
+      // is the one that would start loading a sender's images.
+      applyEcho(at, (prev) => ({
         ...prev,
-        ...(res.dormancyDays !== undefined ? { dormancyDays: res.dormancyDays } : {}),
-        ...(res.screeningScope !== undefined ? { screeningScope: res.screeningScope } : {}),
-        // A write that stayed here answers without it, and clears what an earlier one said.
-        dormancyChange: res.dormancyChange ?? null,
-      };
-      effective = next.dormancyDays;
-      return next;
-    });
-    // `applyEcho` DROPS a fold whose era is stale, so the updater may never run. Then this write
-    // is not the one describing the account any more and the echo is the only thing it may report.
-    return effective ?? res.dormancyDays ?? DEFAULT_DORMANCY_DAYS;
-  }, [applyEcho]);
+        blockRemoteImages: on,
+        blockRemoteImagesAt: res.blockRemoteImagesAt ?? null,
+      }));
+      return on;
+    },
+    [applyEcho],
+  );
 
-  const setBlockRemoteImages = useCallback(async (blocked: boolean): Promise<boolean> => {
-    // The user's act outranks every read in flight — see `writeEpoch`. Bumped BEFORE the
-    // request, so a re-ask racing this write is discarded whatever it answers.
-    writeEpoch.current += 1;
-    const at = era.current;
-    const res = await wireOf(link).setBlockRemoteImages(blocked);
-    const on = res.blockRemoteImagesAt != null;
-    // BOTH FIELDS FROM THE SAME ECHO, as with auto-suggest — a row reading "Off since <yesterday>"
-    // about a refused write is the failure that rule exists to prevent, and here the refused write
-    // is the one that would start loading a sender's images.
-    applyEcho(at, (prev) => ({ ...prev, blockRemoteImages: on, blockRemoteImagesAt: res.blockRemoteImagesAt ?? null }));
-    return on;
-  }, [applyEcho]);
+  const setBlockTrackingPixels = useCallback(
+    async (blocked: boolean): Promise<boolean> => {
+      // The user's act outranks every read in flight — see `writeEpoch`. Bumped BEFORE the
+      // request, so a re-ask racing this write is discarded whatever it answers.
+      writeEpoch.current += 1;
+      const at = era.current;
+      const res = await wireOf(link).setBlockTrackingPixels(blocked);
+      // The echo is the OPT-OUT instant; the flag is its absence. Inverted exactly once, here.
+      const on = res.loadTrackingPixelsAt == null;
+      applyEcho(at, (prev) => ({
+        ...prev,
+        blockTrackingPixels: on,
+        loadTrackingPixelsAt: res.loadTrackingPixelsAt ?? null,
+      }));
+      return on;
+    },
+    [applyEcho],
+  );
 
-  const setBlockTrackingPixels = useCallback(async (blocked: boolean): Promise<boolean> => {
-    // The user's act outranks every read in flight — see `writeEpoch`. Bumped BEFORE the
-    // request, so a re-ask racing this write is discarded whatever it answers.
-    writeEpoch.current += 1;
-    const at = era.current;
-    const res = await wireOf(link).setBlockTrackingPixels(blocked);
-    // The echo is the OPT-OUT instant; the flag is its absence. Inverted exactly once, here.
-    const on = res.loadTrackingPixelsAt == null;
-    applyEcho(at, (prev) => ({
-      ...prev, blockTrackingPixels: on, loadTrackingPixelsAt: res.loadTrackingPixelsAt ?? null,
-    }));
-    return on;
-  }, [applyEcho]);
-
-  const setFoldersEnabled = useCallback(async (enabled: boolean): Promise<boolean> => {
-    // The user's act outranks every read in flight — see `writeEpoch`. Bumped BEFORE the
-    // request, so a re-ask racing this write is discarded whatever it answers.
-    writeEpoch.current += 1;
-    const at = era.current;
-    const res = await wireOf(link).setFoldersEnabled(enabled);
-    const on = res.foldersEnabledAt != null;
-    // BOTH FIELDS FROM THE SAME ECHO — auto-suggest's rule: the boolean the shell gates on and
-    // the instant the row displays must move together or not at all.
-    applyEcho(at, (prev) => ({ ...prev, foldersEnabled: on, foldersEnabledAt: res.foldersEnabledAt ?? null }));
-    // …AND THE DEVICE'S CACHED COPY MOVES WITH THEM. The boot cache paints the next reload's
-    // first frame; leaving it at the pre-toggle answer would resurrect a rail the account just
-    // turned off (or hide one it turned on) until — or unless — the live read lands. Only when
-    // a cache row exists: no row means no stale copy to correct, and inventing one here would
-    // cache partition inputs this tab never confirmed. Era-guarded like the state echo — a
-    // cross-world completion must not write the departed account's flag into this device's
-    // cache either.
-    const keptFor = cacheOwner();
-    if (era.current === at && keptFor !== null && bootCache.current !== null) {
-      const next: ConsentBootCache = { ...bootCache.current, foldersEnabledAt: res.foldersEnabledAt ?? null };
-      writeBootCache(CONSENT_BOOT_SCOPE, keptFor, next);
-      bootCache.current = next;
-    }
-    return on;
-  }, [applyEcho]);
+  const setFoldersEnabled = useCallback(
+    async (enabled: boolean): Promise<boolean> => {
+      // The user's act outranks every read in flight — see `writeEpoch`. Bumped BEFORE the
+      // request, so a re-ask racing this write is discarded whatever it answers.
+      writeEpoch.current += 1;
+      const at = era.current;
+      const res = await wireOf(link).setFoldersEnabled(enabled);
+      const on = res.foldersEnabledAt != null;
+      // BOTH FIELDS FROM THE SAME ECHO — auto-suggest's rule: the boolean the shell gates on and
+      // the instant the row displays must move together or not at all.
+      applyEcho(at, (prev) => ({
+        ...prev,
+        foldersEnabled: on,
+        foldersEnabledAt: res.foldersEnabledAt ?? null,
+      }));
+      // …AND THE DEVICE'S CACHED COPY MOVES WITH THEM. The boot cache paints the next reload's
+      // first frame; leaving it at the pre-toggle answer would resurrect a rail the account just
+      // turned off (or hide one it turned on) until — or unless — the live read lands. Only when
+      // a cache row exists: no row means no stale copy to correct, and inventing one here would
+      // cache partition inputs this tab never confirmed. Era-guarded like the state echo — a
+      // cross-world completion must not write the departed account's flag into this device's
+      // cache either.
+      const keptFor = cacheOwner();
+      if (era.current === at && keptFor !== null && bootCache.current !== null) {
+        const next: ConsentBootCache = {
+          ...bootCache.current,
+          foldersEnabledAt: res.foldersEnabledAt ?? null,
+        };
+        writeBootCache(CONSENT_BOOT_SCOPE, keptFor, next);
+        bootCache.current = next;
+      }
+      return on;
+    },
+    [applyEcho],
+  );
 
   const setMailboxFoldersEnabled = useCallback(
     async (mailboxId: string, enabled: boolean): Promise<Record<string, string>> => {
@@ -1371,11 +1528,15 @@ export function useConsentState(
       // so a stale tab that missed another device's toggle heals on its own next write.
       applyEcho(at, (prev) => ({ ...prev, folderMailboxesOff: off, folderMailboxesKnown: true }));
       return off;
-    }, [applyEcho]);
+    },
+    [applyEcho],
+  );
 
   const saveMailboxSignature = useCallback(
     async (
-      mailboxId: string, signature: string | null, signatureHtml?: string | null,
+      mailboxId: string,
+      signature: string | null,
+      signatureHtml?: string | null,
     ): Promise<SignatureEcho> => {
       // The user's act outranks every read in flight — see `writeEpoch`.
       writeEpoch.current += 1;
@@ -1388,7 +1549,9 @@ export function useConsentState(
       // and every open composer rendering a stale half.
       const htmlMap = res.signaturesHtml ?? {};
       applyEcho(at, (prev) => ({
-        ...prev, signatures: map, signaturesHtml: htmlMap,
+        ...prev,
+        signatures: map,
+        signaturesHtml: htmlMap,
         // A local write does not change whose signature is in force: the echo carries the same
         // sources the read did, and an echo without them leaves what was already known.
         signatureSources: res.signatureSources ?? prev.signatureSources,
@@ -1396,7 +1559,9 @@ export function useConsentState(
         signaturesKnown: true,
       }));
       return res;
-    }, [applyEcho]);
+    },
+    [applyEcho],
+  );
 
   const setMailboxSignature = useCallback(
     async (id: string, text: string | null, html?: string | null) =>
@@ -1404,23 +1569,26 @@ export function useConsentState(
     [saveMailboxSignature],
   );
 
-  const setBlockAutoUnsubscribe = useCallback(async (blocked: boolean): Promise<boolean> => {
-    // The user's act outranks every read in flight — see `writeEpoch`. Bumped BEFORE the
-    // request, so a re-ask racing this write is discarded whatever it answers.
-    writeEpoch.current += 1;
-    const at = era.current;
-    const res = await wireOf(link).setBlockAutoUnsubscribe(blocked);
-    // `== null` ⇒ the pass runs. The same collapse as the read above, for the same reason, and it
-    // has to be spelled the same way in both places or a server that answered with the field
-    // omitted would move the switch one way on load and the other on write.
-    const on = res.blockAutoUnsubscribeAt == null;
-    applyEcho(at, (prev) => ({
-      ...prev,
-      autoUnsubscribe: on,
-      blockAutoUnsubscribeAt: res.blockAutoUnsubscribeAt ?? null,
-    }));
-    return on;
-  }, [applyEcho]);
+  const setBlockAutoUnsubscribe = useCallback(
+    async (blocked: boolean): Promise<boolean> => {
+      // The user's act outranks every read in flight — see `writeEpoch`. Bumped BEFORE the
+      // request, so a re-ask racing this write is discarded whatever it answers.
+      writeEpoch.current += 1;
+      const at = era.current;
+      const res = await wireOf(link).setBlockAutoUnsubscribe(blocked);
+      // `== null` ⇒ the pass runs. The same collapse as the read above, for the same reason, and it
+      // has to be spelled the same way in both places or a server that answered with the field
+      // omitted would move the switch one way on load and the other on write.
+      const on = res.blockAutoUnsubscribeAt == null;
+      applyEcho(at, (prev) => ({
+        ...prev,
+        autoUnsubscribe: on,
+        blockAutoUnsubscribeAt: res.blockAutoUnsubscribeAt ?? null,
+      }));
+      return on;
+    },
+    [applyEcho],
+  );
 
   // Derived rather than stored, so it cannot be left behind by a setState
   // that forgot it: a fact about the mode and the wire, settled before first render (`active` is `!demo`; see
@@ -1435,6 +1603,7 @@ export function useConsentState(
   const presented = active && !reachable ? RESTING : state;
   return {
     ...presented,
+    faultReports: withdrawal === era.current ? false : presented.faultReports,
     settingsStamp,
     preferences,
     screenerAcknowledgements:
@@ -1447,6 +1616,14 @@ export function useConsentState(
     foldersStorable: link.current !== "none" && link.current.foldersStorable && presented.foldersStorable,
     setThemeFace,
     setResurfaceTime,
+    setFaultReports:
+      active &&
+      transport !== "none" &&
+      transport.setFaultReports &&
+      presented.faultReports !== undefined &&
+      presented.faultReportsAsked !== undefined
+        ? writeReports
+        : undefined,
     setDraftReplies,
     setAutoSuggest,
     canChangeSuggestions,

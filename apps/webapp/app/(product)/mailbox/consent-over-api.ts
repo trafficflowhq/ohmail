@@ -4,7 +4,8 @@
  * wire has none. Every call stands inside an arrow, so importing this file touches no member of the client.
  */
 import type { SeedReviewWire } from "@ohmail/app/host";
-import { consent as consentApi } from "../../api-client";
+import { serverHello, watchReportCapability } from "../../hello";
+import { api, ApiError, consent as consentApi } from "../../api-client";
 import type { ConsentTransport } from "@ohmail/app-logic/consent/consent-state";
 
 /** The hosted transport — the browser talking to the API this app was written against. */
@@ -14,6 +15,21 @@ export function cloudConsent(expectedOwner?: string): ConsentTransport {
        the folders axis, so the shared hook can show the same pane on either server. */
     foldersStorable: true,
     state: () => consentApi.state(expectedOwner),
+    setFaultReports: (enabled) => consentApi.setFaultReports(enabled, expectedOwner),
+    watchReportCapability,
+    reportView: () => window,
+    reportFetch: async (path, init) => {
+      if (path === "/hello") return Response.json(await serverHello());
+      try {
+        await api<void>("/reports/client", {
+          method: "POST", body: JSON.parse(String(init?.body)), noRefresh: true, expectedOwner,
+        });
+        return new Response(null, { status: 204 });
+      } catch (error) {
+        if (error instanceof ApiError && [401,403,404].includes(error.status)) return new Response(null, { status: error.status });
+        throw error;
+      }
+    },
     setAutoSuggest: (enabled) => consentApi.setAutoSuggest(enabled, expectedOwner),
     setAutoAct: (enabled) => consentApi.setAutoAct(enabled, expectedOwner),
     setDormancyDays: (days, scope) => consentApi.setDormancyDays(days, scope, expectedOwner),

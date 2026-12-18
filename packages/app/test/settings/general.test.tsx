@@ -254,3 +254,25 @@ describe("Mono's palettes", () => {
     expect(within(row).getAllByRole("radio")[0]!.getAttribute("aria-label")).toBe("Standard");
   });
 });
+
+it.each([
+  ["images", "Load images in messages"],
+  ["pixels", "Block tracking pixels"],
+  ["reports", "Send fault reports"],
+] as const)("announces a failed %s write on Privacy when it holds the switches", async (choice, label) => {
+  const set = async () => {
+    throw new Error("refused");
+  };
+  mount({
+    ...generalState(),
+    images: { blocked: true, fromComputer: false, set },
+    pixels: { blocked: true, fromComputer: false, set },
+    reports: { enabled: false, self: false, set },
+  });
+  await act(async () => {
+    fireEvent.click(sw(label));
+  });
+  const failure = screen.getByText(settingsEn.settings[choice].failed, { exact: false });
+  const privacy = screen.getByRole("heading", { name: settingsEn.settings.reports.privacy });
+  expect(failure.closest(".oh-settingssheet")).toBe(privacy.closest(".oh-settingssheet"));
+});

@@ -92,6 +92,28 @@ async function settings(page, visit, calendar, visited) {
       await shown(page, ".oh-settingshead-title");
       await page.waitForFunction((wanted) => location.hash.split("?")[0].endsWith("/" + wanted), id);
     });
+    if (!calendar && id === "general") {
+      const control = page.getByRole("switch", { name: /Send fault reports|Fehlerberichte senden/ });
+      await visit("fault-reports-off", async () => {
+        await control.scrollIntoViewIfNeeded();
+        // Centering the switch can put the preceding rows behind the sticky heading.
+        // Scroll back to the first full row after the message previews.
+        await control.evaluate((toggle) => {
+          const pane = toggle.closest("[data-reading-scroll]");
+          const head = pane.querySelector(".oh-settingshead");
+          const previews = toggle.closest(".oh-sheet").previousElementSibling.querySelector(".oh-settingtiles");
+          const offset = previews.getBoundingClientRect().bottom - head.getBoundingClientRect().bottom;
+          if (offset < 0) pane.scrollBy(0, offset);
+        });
+        await page.locator('.oh-switch[aria-checked="false"]').and(control).waitFor();
+      });
+      await visit("fault-reports-on", async () => {
+        await control.click();
+        await page.locator('.oh-switch[aria-checked="true"]').and(control).waitFor();
+      });
+      await control.click();
+      await page.locator('.oh-switch[aria-checked="false"]').and(control).waitFor();
+    }
     const viewport = page.viewportSize();
     if (id === "needs-action" && viewport.width === 1280) {
       for (const width of [1100, 800, 720]) {
@@ -283,7 +305,21 @@ export async function tour(page, visit, { state, surface, origin }) {
   });
   await page.keyboard.press("Escape");
   await mail(page, visit, state === "empty");
-  if (state === "empty") return;
+  if (state === "empty") {
+    if (surface === "web") {
+      const answer = page.getByRole("button", { name: /^(Not now|Jetzt nicht)$/ });
+      await visit("fault-reports-question", async () => {
+        await route(page, "first-run?mailbox=workshop");
+        await answer.scrollIntoViewIfNeeded();
+        await page.getByRole("button", { name: /^(Send reports|Berichte senden)$/ }).waitFor();
+      });
+      await visit("fault-reports-declined", async () => {
+        await answer.click();
+        await answer.waitFor({state:"hidden"});
+      });
+    }
+    return;
+  }
   await screener(page, visit);
   for (const [id, path, selector] of [
     ["search", "search?q=Workshop", ".sr-list .oh-row"],

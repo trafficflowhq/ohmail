@@ -151,6 +151,7 @@ services:
     environment:
       OHMAIL_ORIGIN: ${OHMAIL_ORIGIN:?set OHMAIL_ORIGIN in .env}
       DATABASE_URL: postgres://ohmail:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (URL-safe characters only)}@db:5432/ohmail
+      TF_CLIENT_REPORTS: ${TF_CLIENT_REPORTS:-0}
       # The key ring: TF_KEK_V1 required, higher versions optional so a ROTATION (add
       # TF_KEK_V2, keep TF_KEK_V1) is a .env edit rather than a compose edit. An empty value
       # reads as absent; the ring parser refuses gaps, and both processes read the same

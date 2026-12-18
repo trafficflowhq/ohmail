@@ -1,5 +1,6 @@
 "use client";
 
+import { reportError } from "@ohmail/app-logic/session/report-events";
 import {
   Component,
   Suspense,
@@ -139,6 +140,7 @@ class LoadBoundary extends Component<BoundaryProps, { caught: { error: unknown }
   }
 
   componentDidCatch(error: unknown): void {
+    reportError(error);
     if (!(error instanceof ViewLoadFailed)) return;
     console.error("[view] code did not load");
     this.props.shown();

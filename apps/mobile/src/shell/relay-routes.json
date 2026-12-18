@@ -190,6 +190,7 @@
   "POST /notify-rules",
   "POST /pair",
   "POST /push/subscriptions",
+  "POST /reports/client",
   "POST /rules",
   "POST /screener/:id",
   "POST /screener/auto-filed/undo",

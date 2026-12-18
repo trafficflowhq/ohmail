@@ -3,6 +3,7 @@ import {
   type AccessPort, type AiPricingMarker, type EntitlementsComposition, type ParkedAccountsReader,
   type SpendPort, type Tx,
 } from "@trafficflow/db";
+import { storeClientReport } from "@trafficflow/db/cloud";
 import type { AccountsAtCapReader, PlaneOpsReader, RetiredKekReferences } from "@trafficflow/db/cloud";
 import {
   HOSTED_IMAP_ADMISSION, webhookAlertSink, telegramAlertSink, refusingAlertSink,
@@ -1054,6 +1055,7 @@ export function depsFor(req: Request, rt: Runtime): ApiDeps {
         log: (line) => rt.logger.info("search_account_relations", { detail: line }),
       })).through === "views" ? searchThroughViews : rt.services.search,
     } : {}),
+    ...(cfg.clientReports ? { clientReports: storeClientReport } : {}),
     sse: cfg.sse,
     // The `/events` push relay: ONE LISTEN for the program, fanned out per account. Built only
     // where streams are held AND a session-capable connection can hold the LISTEN; otherwise the
@@ -1164,6 +1166,7 @@ export function depsFor(req: Request, rt: Runtime): ApiDeps {
       },
       features: {
         // Whether `GET /events` streams: off is 503 `sse_disabled`, held nothing is 204.
+        ...(cfg.clientReports ? { clientReports: true } : {}),
         sse: cfg.sse.enabled === true && cfg.sse.holds !== false,
         // Reads the BAG, not the settings: the descriptor must announce what the routes DO.
         staging: rt.services.attachmentStaging !== undefined,
