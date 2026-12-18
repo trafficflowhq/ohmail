@@ -152,6 +152,61 @@ function graph(respond: (method: string, path: string) => object | number | "tim
 }
 
 describe("Microsoft recurring event edits", () => {
+  it.each([
+    ["ACCEPTED", null, "declined", "answer_not_kept"],
+    ["TENTATIVE", cut, "notResponded", "answer_not_kept"],
+    ["DECLINED", null, undefined, "answer_unverified"],
+    ["ACCEPTED", cut, undefined, "answer_unverified"],
+    ["TENTATIVE", null, "timeout", "answer_unverified"],
+    ["DECLINED", cut, "timeout", "answer_unverified"],
+    ["TENTATIVE", cut, "master timeout", "answer_unverified"],
+  ] as const)(
+    "checks an accepted Graph %s reply for %j with response %s",
+    async (reply, selected, response, reason) => {
+      const meeting = { ...master, isOrganizer: false };
+      const fixture = graph((_, path) => {
+        if (selected && path.endsWith("/master")) return response === "master timeout" ? "timeout" : meeting;
+        if (response === "timeout") return "timeout";
+        return { ...(selected ? occurrence : meeting), isOrganizer: false, responseStatus: { response } };
+      });
+      const dispatch = {
+        phase: "accepted",
+        id: selected ? occurrence.id : master.id,
+        source: master.id,
+      } as const;
+      const result = await fixture.writer.answer(
+        connection,
+        cal,
+        { ...target, occurrence: selected },
+        { as: audience.guests[0]!, reply, dispatch, observeReply: true },
+        signal,
+      );
+      expect(result).toMatchObject({ ok: false, reason });
+      expect(fixture.writes()).toEqual([]);
+    },
+  );
+
+  it.each([
+    [409, "ErrorIrresolvableConflict", "version_stale"],
+    [412, "ErrorChangeKeyRequired", "version_stale"],
+    [422, "ErrorInvalidRequest", "field_unwritable"],
+    [403, "Authorization_RequestDenied", "answer_scope_missing"],
+    [400, "ErrorCalendarIsCancelledForAccept", "event_gone"],
+  ] as const)("explains a Graph refusal with status %i and code %s", async (fixtureStatus, code, reason) => {
+    const fixture = graph((method) =>
+      method === "POST" ? { fixtureStatus, error: { code } } : { ...master, isOrganizer: false },
+    );
+    const result = await fixture.writer.answer(
+      connection,
+      cal,
+      { ...target, occurrence: null },
+      { as: audience.guests[0]!, reply: "ACCEPTED" },
+      signal,
+    );
+    expect(result).toMatchObject({ ok: false, reason });
+    expect(fixture.writes()).toHaveLength(1);
+  });
+
   it("requires the exact master ID before accepting its existing reply", async () => {
     const fixture = graph(() => ({
       ...master,

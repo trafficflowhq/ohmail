@@ -81,7 +81,7 @@ export async function checkOutlookReplies(
             and(
               eq(calWrites.state, "refused"),
               or(
-                eq(calWrites.refusal, "answer_unconfirmed"),
+                inArray(calWrites.refusal, ["answer_unconfirmed", "answer_not_kept", "answer_unverified"]),
                 and(
                   sql`${calWrites.payload} ->> 'resendsReply' = 'true'`,
                   ne(calWrites.refusal, "answer_changed"),
@@ -173,9 +173,14 @@ export async function checkOutlookReplies(
       staleReply = settled === "stale_reply";
     }
 
+    const observedFault =
+      result?.ok === false && (result.reason === "answer_not_kept" || result.reason === "answer_unverified")
+        ? result.reason
+        : null;
     const unconfirmed = result?.ok
       ? result.answerPending || staleReply
-      : !!dispatch && act.scope.kind === "occurrence" && result?.reason === "event_gone";
+      : observedFault !== null ||
+        (!!dispatch && act.scope.kind === "occurrence" && result?.reason === "event_gone");
     await inConnection(current, key, async ({ tx }) => {
       const same = claimed(write, key.accountId);
       if (!signal.aborted && state === "pending" && payload.answerSyncChecks === 1 && unconfirmed) {
@@ -185,10 +190,10 @@ export async function checkOutlookReplies(
         );
         if (!held) return;
         const changes: CalendarChange[] = [];
-        await refuseInTx(tx, key.accountId, write, "answer_unconfirmed", changes);
+        await refuseInTx(tx, key.accountId, write, observedFault ?? "answer_unconfirmed", changes);
         await recordCalendarChanges(tx as unknown as LedgerTx, key.accountId, changes);
       } else {
-        // Failed or obsolete reads rotate behind the other receipts without counting.
+        // Allow another sync for a reply that Graph has not yet made visible.
         await tx
           .update(calWrites)
           .set({

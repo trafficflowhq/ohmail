@@ -9,7 +9,8 @@ import type { CalendarEventAct, CalendarEventRecord, CalendarWriteAnswer, Calend
 import { applyCalendarActs, CalendarActKeys, eventsWithWrites } from "../src/calendar-acts.js";
 import { HttpAdapter } from "../src/adapters/http-adapter.js";
 import { CALENDAR_OUTBOX_TYPE, CalendarWriteQueue, type CalendarWriteTransport } from "../src/calendar-writes.js";
-import { IndexedDbMirrorStore, MemoryMirrorStore } from "../src/index.js";
+import { sqlWorld } from "./helpers/node-sql-executor.js";
+import { IndexedDbMirrorStore, MemoryMirrorStore, SqlMirrorStore } from "../src/index.js";
 import { MutationRejectedError } from "../src/types.js";
 
 beforeEach(() => vi.stubGlobal("IDBKeyRange", IDBKeyRange));
@@ -349,6 +350,39 @@ describe("the queue on a device", () => {
     ]);
   });
 
+  it("forgets a refusal returned with the receipt even when no event came back", async () => {
+    const store = new MemoryMirrorStore();
+    await store.load();
+    const { t, asked } = transport(async (_, key) => ({
+      answer: { write: { id: "old", key, state: "refused", reason: "version_stale" }, events: [] }, seq: null,
+    }));
+    let n = 0;
+    const q = new CalendarWriteQueue(store, t, { uuid: () => `edit-${++n}`, now: () => 1 });
+    await q.press(update("event", "First"));
+    await q.flush();
+    await q.press(update("event", "Corrected"));
+    await q.flush();
+    expect(asked.map(call => call.after)).toEqual([undefined, undefined]);
+  });
+
+  it("forgets only the matching refused predecessor even without rendering the calendar", async () => {
+    const store = new MemoryMirrorStore();
+    await store.load();
+    const { t, asked } = transport(async (act, key) => echo(record(act.eventId), key));
+    let n = 0;
+    const q = new CalendarWriteQueue(store, t, { uuid: () => `edit-${++n}`, now: () => 1 });
+    const first = update("event", "First");
+    await q.press(first);
+    await q.flush();
+    const refused = mark(first, { key: "edit-1", state: "refused", reason: "version_stale" });
+    await store.commitLocal([{ type: "calendar_event", id: "event", entity: record("event", { writes: [refused] }) }], []);
+    await q.press(update("event", "Second"));
+    await q.flush();
+    await q.press(update("event", "Third"));
+    await q.flush();
+    expect(asked.map(call => call.after)).toEqual([undefined, undefined, "edit-2"]);
+  });
+
   it("lays our server's answer in at once, so the view passes from the device's wait to the provider's without a gap", async () => {
     const store = new MemoryMirrorStore();
     await store.load();
@@ -384,6 +418,129 @@ describe("the queue on a device", () => {
     await q2.flush();
     expect(q2.owed().map((r) => r.key)).toEqual(["b-1", "b-2"]);
     expect(busy.asked.filter((a) => a.key === "b-2")).toEqual([]);
+  });
+});
+
+describe("independent calendar changes", () => {
+  beforeEach(() => vi.useFakeTimers({ now: 0 }));
+  afterEach(() => vi.useRealTimers());
+
+  const remove = (eventId: string) =>
+    ({ kind: "calendar_event_delete", eventId, base: BASE, scope: { kind: "record" } } as const);
+
+  async function setup() {
+    const store = new MemoryMirrorStore();
+    const events = [
+      record("first", { uid: "weekly" }), record("exception", { uid: "weekly", recurrenceId: "day" }),
+      record("other"), record("destination", { calendarId: "second" }), record("outside", { calendarId: "third" }),
+    ];
+    await store.applyChanges(events.map((entity) =>
+      ({ type: "calendar_event", op: "create", id: entity.id, entity, seq: 1, updatedAt: BASE } as const)));
+    const sent: [string, number][] = [];
+    const failures: Error[] = [];
+    const { t, asked } = transport(async (act) => {
+      sent.push([act.eventId, Date.now()]);
+      const failure = act.eventId === "first" || act.eventId === "local" ? failures.shift() : undefined;
+      if (failure) throw failure;
+      return { answer: { events: [], write: null }, seq: null };
+    });
+    let count = 0;
+    const queue = new CalendarWriteQueue(store, t, { uuid: () => String(++count), now: Date.now });
+    return { queue, sent, failures, asked, store };
+  }
+
+  it.each([false, true])("sends another edit during Undo and respects the deadline (undo %s)", async (undo) => {
+    const { queue, sent } = await setup();
+    const held = await queue.holdDelete(remove("first"), 8000);
+    await vi.advanceTimersByTimeAsync(100);
+    await queue.press(update("other", "New title"));
+    await vi.advanceTimersByTimeAsync(400);
+    if (undo) expect(await held.undo()).toBe(true);
+    await vi.advanceTimersByTimeAsync(7500);
+    expect(sent).toEqual(undo ? [["other", 100]] : [["other", 100], ["first", 8000]]);
+    expect(queue.owed()).toEqual([]);
+  });
+
+  it("keeps the event, its series and both sides of a dependent move in order", async () => {
+    const { queue, sent } = await setup();
+    await queue.holdDelete(remove("first"), 8000);
+    await queue.press(update("first", "Same event"));
+    await queue.press(update("exception", "One day"));
+    await queue.press({ kind: "calendar_event_move", eventId: "other", base: BASE, toCalendarId: "second" });
+    await queue.press(update("destination", "After move"));
+    await queue.press(update("outside", "Independent"));
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(sent).toEqual([
+      ["outside", 0], ["first", 8000], ["first", 8000], ["exception", 8000], ["other", 8000], ["destination", 8000],
+    ]);
+  });
+
+  it.each([1, 3])("stops at an unknown change without trapping earlier edits (version %i)", async (v) => {
+    const { queue, sent, store } = await setup();
+    await store.commitLocal([
+      { type: CALENDAR_OUTBOX_TYPE, id: "prior", entity: { v: 1, key: "prior", at: 0, n: 0, act: update("first", "Before") } },
+      { type: CALENDAR_OUTBOX_TYPE, id: "new", entity: { v, key: "new", at: 0, n: 1, act: { kind: "future", eventId: "other" } } },
+      { type: CALENDAR_OUTBOX_TYPE, id: "later", entity: { v: 1, key: "later", at: 0, n: 2, act: update("outside", "After") } },
+    ], []);
+    await queue.flush();
+    expect(sent).toEqual([["first", 0]]);
+    expect(store.entries(CALENDAR_OUTBOX_TYPE).map(({ id }) => id)).toEqual(["new", "later"]);
+  });
+
+  it.each(["retry", "dismiss", "unresolved"])("stops at the %s barrier behind Undo", async (kind) => {
+    const { queue, sent } = await setup();
+    await queue.holdDelete(remove("first"), 8000);
+    await queue.press(update("other", "Independent"));
+    if (kind === "unresolved") await queue.press(update("missing", "Missing from mirror"));
+    else await queue.press({ kind: kind === "retry" ? "calendar_write_retry" : "calendar_write_dismiss", writeId: "pending" });
+    await queue.press(update("outside", "Later"));
+    await queue.flush();
+    expect(sent).toEqual([["other", 0]]);
+    expect(queue.owed().map(({ act }) => act.kind)).toEqual([
+      "calendar_event_delete", kind === "unresolved" ? "calendar_event_update" : `calendar_write_${kind}`, "calendar_event_update",
+    ]);
+    queue.suspend();
+  });
+
+  const busy = () => new MutationRejectedError("temporary refusal", { status: 503, retryable: true });
+
+  it("keeps the retry clock on the failed event while another edit goes through", async () => {
+    const { queue, sent, failures } = await setup();
+    failures.push(busy(), busy());
+    await queue.press(update("first", "New title"));
+    await vi.advanceTimersByTimeAsync(100);
+    await queue.press(update("first", "Same event"));
+    await queue.press(update("other", "Independent"));
+    await vi.advanceTimersByTimeAsync(2900);
+    expect(sent).toEqual([["first", 0], ["other", 100], ["first", 1000], ["first", 3000], ["first", 3000]]);
+  });
+
+  it.each([
+    new Error("offline"),
+    new MutationRejectedError("signed out", { code: "not_signed_in", status: 401, retryable: true }),
+    new MutationRejectedError("locked", { code: "subscription_required", status: 402 }),
+    new MutationRejectedError("rate limited", { status: 429, retryable: true }),
+  ])("keeps a connection-wide wait until the next response ($message)", async (error) => {
+    const { queue, sent, failures } = await setup();
+    failures.push(error, busy());
+    await queue.press(update("first", "New title"));
+    await vi.advanceTimersByTimeAsync(100);
+    await queue.press(update("other", "Independent"));
+    await vi.advanceTimersByTimeAsync(2900);
+    expect(sent).toEqual([["first", 0], ["first", 1000], ["other", 1000], ["first", 3000]]);
+  });
+
+  it("keeps a provisional create, edit and deletion together across a retry", async () => {
+    const { queue, sent, failures, asked } = await setup();
+    failures.push(busy());
+    const base = new Date(0).toISOString();
+    const first = await queue.press(create("local"));
+    await queue.press({ ...update("local", "Renamed"), base });
+    await queue.press({ ...remove("local"), base });
+    await queue.press(update("outside", "Independent"));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sent).toEqual([["local", 0], ["outside", 0], ["local", 1000], ["local", 1000], ["local", 1000]]);
+    expect(asked.slice(2).map(({ after }) => after)).toEqual([undefined, first.key, asked[3]!.key]);
   });
 });
 
@@ -830,4 +987,36 @@ it("shows a pressed event while the local write is still being saved and rolls i
     await expect(saving).rejects.toThrow("The local write was refused");
   }
   expect(q.events()).toEqual([]);
+});
+
+it.each(["browser", "phone"])("checks for earlier changes that reached disk just before a claim on %s", async (host) => {
+  const factory = new IDBFactory();
+  const world = sqlWorld();
+  const open = () => host === "browser" ? new IndexedDbMirrorStore({ factory, owner: "calendar" })
+    : new SqlMirrorStore({ dbName: "calendar", open: world.open });
+  const store = open();
+  const other = open();
+  await Promise.all([store.load(), other.load()]);
+  const { t, asked } = transport(async () => ({ answer: { events: [], write: null }, seq: null }));
+  const queue = new CalendarWriteQueue(store, t, { uuid: () => "edit", now: () => 100 });
+  const type = CALENDAR_OUTBOX_TYPE;
+  await store.commitLocal([{ type, id: "edit", entity: { v: 1, key: "edit", at: 100, n: 0, act: update("event", "Later") } }], []);
+  const decide = store.decideCalendarRow.bind(store);
+  vi.spyOn(store, "decideCalendarRow").mockImplementationOnce(async (...args) => {
+    const act = { kind: "calendar_event_delete", eventId: "event", base: BASE, scope: { kind: "record" } };
+    await other.commitLocal([{ type, id: "held", entity: { v: 2, key: "held", at: 0, n: 0, notBefore: 8000, act } }], []);
+    return decide(...args);
+  });
+  try {
+    await queue.flush();
+    expect(asked).toEqual([]);
+    expect(queue.owed().map(({ key }) => key)).toEqual(["held", "edit"]);
+    await other.decideCalendarRow("held", () => null);
+    await queue.flush();
+    expect(asked.map(({ key }) => key)).toEqual(["edit"]);
+  } finally {
+    queue.suspend();
+    store.close();
+    other.close();
+  }
 });

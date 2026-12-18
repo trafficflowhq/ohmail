@@ -10,7 +10,7 @@ import {
 } from "./durable.js";
 import {
   BaseMirrorStore, MirrorGenerationChanged, carriedOutboxMarks, decideOutboxRow, keyMayCarry, wipeKeepUnion,
-  type OutboxNotices, type OutboxRowAct, type OutboxRowVerdict,
+  type CalendarDecision, type OutboxNotices, type OutboxRowAct, type OutboxRowVerdict,
 } from "./store.js";
 import { OutboxNoticeBus, outboxNoticeChannel, type NoticeChannel } from "./outbox-notices.js";
 import {
@@ -982,7 +982,7 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
   }
 
   protected async decideCalendarOnDisk(
-    id: string, decide: (entity: unknown) => unknown, receipt?: CalendarSettlement,
+    id: string, decide: CalendarDecision, receipt?: CalendarSettlement,
   ): Promise<{ changed: boolean; rec: MirrorRecord | null }> {
     // One native shell page per scope. The base transaction writes through the keeper.
     if (this.calendarOnly) return super.decideCalendarOnDisk(id, decide, receipt);
@@ -991,8 +991,12 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
     const entities = tx.objectStore(ENTITIES);
     await this.checkGeneration(tx);
     const key = `${CALENDAR_OUTBOX_TYPE}:${id}`;
-    const prior = await requestDone(entities.get(key)) as MirrorRecord | undefined;
-    const next = decide(prior?.entity ?? null);
+    const prefix = `${CALENDAR_OUTBOX_TYPE}:`;
+    const rows = typeof decide === "function" ? []
+      : await requestDone(entities.getAll(IDBKeyRange.bound(prefix, `${prefix}\uffff`))) as MirrorRecord[];
+    const prior = typeof decide === "function" ? await requestDone(entities.get(key)) as MirrorRecord | undefined
+      : rows.find((row) => row.id === id);
+    const next = typeof decide === "function" ? decide(prior?.entity ?? null) : decide.claim(rows);
     const rec: MirrorRecord | null = next === undefined ? prior ?? null
       : next === null ? null : { type: CALENDAR_OUTBOX_TYPE, id, seq: 0, entity: next };
     if (next === null) {

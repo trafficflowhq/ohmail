@@ -2142,6 +2142,35 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     expect((await writes()).at(-1)).toEqual({ state: "applied", reason: null });
   });
 
+  it.each([
+    [false, false, "answer_not_kept"],
+    [true, false, "answer_not_kept"],
+    [false, true, "answer_unverified"],
+  ] as const)(
+    "explains an accepted Outlook reply after repeated reads (series %s, omitted %s)",
+    async (whole, omitted, reason) => {
+      const { response, posts, turn, queue, writes } = await quarterlyWorld();
+      await turn();
+      await queue("accepted", whole);
+      response.omitPointResponse = omitted;
+      await turn();
+      expect(await writes()).toEqual([{ state: "pending", reason: null }]);
+      await turn();
+      await turn();
+      expect(await writes()).toEqual([{ state: "refused", reason }]);
+      expect(posts).toHaveLength(1);
+      if (whole) response.master = "accepted";
+      else {
+        response.omitPointResponse = false;
+        response.revision = 1;
+        response.current = "accepted";
+      }
+      await turn();
+      expect(await writes()).toEqual([{ state: "applied", reason: null }]);
+      expect(posts).toHaveLength(1);
+    },
+  );
+
   it.each(["timeout", "worker stop"] as const)(
     "sends one answer when a %s interrupts delivery before the status becomes visible",
     async (condition) => {
@@ -2622,7 +2651,7 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     await turn();
     await queue("accepted");
     response.send = async () => 429;
-    await turn();
+    expect(await turn("either")).toMatchObject({ kind: "backed_off", word: "throttled" });
     expect(await writes()).toEqual([{ state: "pending", reason: null }]);
     response.send = async () => {
       response.revision = 1;
@@ -4096,7 +4125,7 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     ]);
   });
 
-  it("keeps a write that waited behind another on its own version, through whole turns that read the provider's newer copy", async () => {
+  it("keeps the unsent edit on its reviewed version through an outage", async () => {
     const reader = scriptedReader("caldav", {
       readings: new Map([
         [
@@ -4133,11 +4162,12 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
       key: "press-2",
       act: retitle(await t.stored("/cal/2.ics"), "Mine"),
     });
-    // Someone else changes the second event; the first write is answered with a wait, and the reading of that same turn stores the newer copy.
+    // An outage must leave the second edit untried and on the version it reviewed.
     writer.objects.set("/cal/2.ics", { version: 2, summary: "Theirs" });
     await t.due();
-    expect((await t.turn()).kind).toBe("synced");
-    expect(await t.stored("/cal/2.ics")).toMatchObject({ versionTag: '"v2"', title: "Theirs" });
+    const outage = await t.turn();
+    expect(writer.calls.map((c) => c.target?.id)).toEqual(["/cal/1.ics"]);
+    expect(outage).toMatchObject({ kind: "backed_off", word: "unavailable" });
     down = false;
     await dueNow(t);
     await t.due();
@@ -4147,6 +4177,7 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
       ["/cal/1.ics", '"v1"'],
       ["/cal/2.ics", '"v1"'],
     ]);
+    expect(await t.stored("/cal/2.ics")).toMatchObject({ versionTag: '"v2"', title: "Theirs" });
     expect(writer.objects.get("/cal/2.ics")).toEqual({ version: 2, summary: "Theirs" });
     expect((await t.writes()).map((r) => [r.key, r.state, r.refusal])).toEqual([
       ["press-1", "applied", null],
@@ -4263,6 +4294,213 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     expect((await rows(a)).map((r) => [r.state, r.attempts])).toEqual([["pending", 0]]);
   });
 
+  it.each(["unavailable", "connection_failed", "host_unresolved"] as const)(
+    "spends just one attempt per turn when the provider reports %s",
+    async (reason) => {
+      const a = await account();
+      await press(a.accountId, "first", update(a, "First"));
+      await press(a.accountId, "other", create(a));
+      const writer = scriptedWriter("google", { answer: () => ({ ok: false, reason, retryAfterMs: null }) });
+      for (let turn = 1; turn <= WRITE_MAX_ATTEMPTS; turn++) {
+        const result = await run(a, writer);
+        expect(writer.calls).toHaveLength(turn);
+        expect(result.wait?.word).toBe(reason);
+        expect((await rows(a))[1]).toMatchObject({ attempts: 0, state: "pending" });
+        await dueNow(a);
+        await w.db
+          .update(calConnections)
+          .set({ nextPollAt: null })
+          .where(eq(calConnections.id, a.connectionId));
+      }
+      await run(a, scriptedWriter("google"));
+      expect((await rows(a))[1]).toMatchObject({ attempts: 1, state: "applied" });
+    },
+  );
+
+  it.each(["timeout", "unknown"] as const)("stops after two independent %s failures", async (reason) => {
+    const a = await account();
+    await press(a.accountId, "first", update(a, "First"));
+    await press(a.accountId, "second", create(a));
+    await press(a.accountId, "third", create(a));
+    const writer = scriptedWriter("google", { answer: () => ({ ok: false, reason, retryAfterMs: null }) });
+    const result = await run(a, writer);
+    expect(writer.calls).toHaveLength(2);
+    expect(result.wait?.word).toBe(reason);
+    expect((await rows(a)).map((row) => row.attempts)).toEqual([1, 1, 0]);
+  });
+
+  it.each(["event", "after"])("keeps a pending move ahead of a cross-calendar %s link", async (link) => {
+    const a = await account();
+    const [destination] = await w.db
+      .insert(calCalendars)
+      .values({
+        accountId: a.accountId,
+        connectionId: a.connectionId,
+        providerId: "destination",
+        name: "Workshop",
+        access: "owner",
+      })
+      .returning({ id: calCalendars.id });
+    const move = await press(a.accountId, "move", {
+      kind: "calendar_event_move",
+      eventId: a.eventId,
+      base: a.base,
+      toCalendarId: destination!.id,
+    });
+    await w.db
+      .update(calWrites)
+      .set({ attempts: 1, nextAttemptAt: sql`now() + interval '1 minute'` })
+      .where(eq(calWrites.id, move.id));
+    // A queued link can still name the source row even if a destination read gave it another id.
+    const eventId = link === "event" ? a.eventId : randomUUID();
+    await w.db
+      .update(calEvents)
+      .set({ calendarId: destination!.id, id: eventId })
+      .where(eq(calEvents.id, a.eventId));
+    await press(
+      a.accountId,
+      "later",
+      update({ ...a, eventId }, "Later"),
+      link === "after" ? "move" : undefined,
+    );
+    await press(a.accountId, "unrelated", create(a, "Ready"));
+    const writer = scriptedWriter("google");
+    await run(a, writer);
+    expect((await rows(a)).map((row) => row.attempts)).toEqual([1, 0, 1]);
+    expect(writer.calls.map((call) => call.draft?.summary)).toEqual(["Ready"]);
+  });
+
+  it("bounds refusal history when the worker refuses a head and its followers", async () => {
+    const a = await account();
+    for (let i = 0; i < 32; i++) {
+      await recordWrite(w, {
+        accountId: a.accountId,
+        key: `old-${i}`,
+        act: update(a, "Old"),
+        state: "refused",
+        refusal: "content_refused",
+      });
+    }
+    await press(a.accountId, "first", update(a, "First"));
+    await press(a.accountId, "later", update(a, "Later"), "first");
+    const writer = scriptedWriter("google", {
+      answer: () => ({ ok: false, reason: "content_refused", retryAfterMs: null }),
+    });
+    await run(a, writer);
+    const history = (await rows(a)).filter((row) => row.state === "refused");
+    expect(history).toHaveLength(32);
+    expect(history[0]?.key).toBe("old-2");
+    expect(history.slice(-2).map((row) => row.refusal)).toEqual(["content_refused", "earlier_refused"]);
+    expect(writer.calls).toHaveLength(1);
+  });
+
+  it("sends independent events in the turn that schedules a retry and preserves both kinds of follower", async () => {
+    const a = await account();
+    await press(a.accountId, "first", update(a, "First"));
+    await press(a.accountId, "linked", update(a, "Linked"), "first");
+    await press(a.accountId, "other-device", update(a, "Last"));
+    await press(a.accountId, "independent", create(a));
+    const writer = scriptedWriter("google", {
+      answer: (_, n) => (n === 1 ? { ok: false, reason: "timeout", retryAfterMs: null } : "default"),
+    });
+    writer.objects.set("evt-1", { version: 1, summary: "Original" });
+    const result = await run(a, writer);
+    const queued = await rows(a);
+    expect(queued.map((r) => [r.state, r.attempts])).toEqual([
+      ["pending", 1],
+      ["pending", 0],
+      ["pending", 0],
+      ["applied", 1],
+    ]);
+    expect(result.nextAttemptAt).toEqual(queued[0]!.next);
+    await dueNow(a);
+    await run(a, writer);
+    expect(writer.calls.map((c) => c.change?.summary ?? c.kind)).toEqual([
+      "First",
+      "create",
+      "First",
+      "Linked",
+      "Last",
+    ]);
+    expect(writer.objects.get("evt-1")?.summary).toBe("Last");
+  });
+
+  it("lets a second worker drain a different event while a previous claim is in flight", async () => {
+    const a = await account();
+    await press(a.accountId, "first", update(a, "First"));
+    await press(a.accountId, "linked", update(a, "Next"), "first");
+    await press(a.accountId, "ready", create(a, "Ready"));
+    const second = scriptedWriter("google");
+    const previous = scriptedWriter("google", {
+      answer: async (_, n) => {
+        if (n === 1) await run(a, second);
+        return "default";
+      },
+    });
+    previous.objects.set("evt-1", { version: 1, summary: "Original" });
+    await run(a, previous);
+    expect(second.calls.map((call) => call.draft?.summary)).toEqual(["Ready"]);
+    expect(previous.calls.map((call) => call.change?.summary)).toEqual(["First", "Next"]);
+    expect((await rows(a)).map((row) => [row.state, row.attempts])).toEqual([
+      ["applied", 1],
+      ["applied", 1],
+      ["applied", 1],
+    ]);
+  });
+
+  it("respects an older worker's leases and split across event ids and wakes at the earliest retry", async () => {
+    const a = await account();
+    const next = randomUUID();
+    const at = String(Date.UTC(2026, 10, 20, 9));
+    const first = await recordWrite(w, {
+      accountId: a.accountId,
+      key: "first",
+      part: { of: "first", n: 1 },
+      act: { ...update(a, "Continued"), scope: { kind: "following", at, newEventId: next } },
+    });
+    const sibling = await press(a.accountId, "sibling", create(a, "Sooner"));
+    await recordWrite(w, {
+      accountId: a.accountId,
+      key: "first:2",
+      after: first.id,
+      part: { of: "first", n: 2, from: { eventId: a.eventId, at, named: ["title"] } },
+      act: create(a, "Continued", next),
+    });
+    await press(a.accountId, "ready", create(a, "Ready"));
+    await w.db
+      .update(calWrites)
+      .set({ attempts: 1, nextAttemptAt: sql`now() + interval '2 minutes'` })
+      .where(eq(calWrites.id, first.id));
+    await w.db
+      .update(calWrites)
+      .set({ attempts: 1, nextAttemptAt: sql`now() + interval '1 minute'` })
+      .where(eq(calWrites.id, sibling.id));
+    const writer = scriptedWriter("google");
+    const result = await run(a, writer);
+    const queued = await rows(a);
+    expect(queued.map((r) => [r.state, r.attempts])).toEqual([
+      ["pending", 1],
+      ["pending", 1],
+      ["pending", 0],
+      ["applied", 1],
+    ]);
+    expect(result.nextAttemptAt).toEqual(queued[1]!.next);
+    expect(writer.calls.map((c) => c.draft?.summary)).toEqual(["Ready"]);
+  });
+
+  it.each(["throttled", "consent_needed"] as const)(
+    "keeps %s connection-wide without a delay from the provider",
+    async (reason) => {
+      const a = await account();
+      await press(a.accountId, "first", update(a, "First"));
+      await press(a.accountId, "second", create(a));
+      const writer = scriptedWriter("google", { answer: () => ({ ok: false, reason, retryAfterMs: null }) });
+      expect((await run(a, writer)).wait?.word).toBe(reason);
+      expect(writer.calls).toHaveLength(1);
+      expect((await rows(a))[1]!.attempts).toBe(0);
+    },
+  );
+
   it("waits out a provider's word for time, sends nothing of the connection meanwhile, and refuses after its last attempt", async () => {
     const a = await account();
     await press(a.accountId, "press-1", update(a, "One"));
@@ -4278,6 +4516,10 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     expect(writer.calls.length).toBe(1);
     for (let i = 1; i < WRITE_MAX_ATTEMPTS; i++) {
       await dueNow(a);
+      await w.db
+        .update(calConnections)
+        .set({ nextPollAt: sql`now() - interval '1 second'` })
+        .where(eq(calConnections.id, a.connectionId));
       await run(a, writer, { clock: clock.now });
     }
     expect(writer.calls.length).toBe(WRITE_MAX_ATTEMPTS);

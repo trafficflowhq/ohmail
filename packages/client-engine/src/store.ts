@@ -7,6 +7,11 @@ import { beginDerive, noteMirrorMessages } from "./client-vitals.js";
 import { CALENDAR_OUTBOX_TYPE, CALENDAR_SETTLEMENT_TYPE, DRAFT_CREATE_RECEIPT_TYPE, INLINE_DRAFT_WRITE_TYPE, isCalendarQueueType, MAILBOX_TYPE, OUTBOX_ABANDONED_TYPE, OUTBOX_TYPE, isCarriedLocalType, isProtectedMessage } from "./types.js";
 import type { SyncChange, SyncResponse } from "./types.js";
 
+/** Claims inspect the current calendar queue in the same transaction as the row they change. */
+export type CalendarDecision = ((entity: unknown) => unknown) | {
+  claim: (rows: readonly Pick<MirrorRecord, "id" | "entity">[]) => object | undefined;
+};
+
 /**
  * WHAT THE WINDOWS OVER ONE SHARED DISK SAY TO EACH OTHER about its outbox. `changed`: a write or
  * delete of an outbox row committed; every other window re-reads the outbox's key range. `withdraw`:
@@ -311,7 +316,9 @@ export interface MirrorStore extends EntityReader {
    * Decide against the current calendar outbox row, then publish it after the transaction commits.
    * The callback returns undefined to leave it alone, or null to remove it.
    */
-  decideCalendarRow(id: string, decide: (entity: unknown) => unknown, receipt?: CalendarSettlement): Promise<boolean>;
+  decideCalendarRow(id: string, decide: CalendarDecision, receipt?: CalendarSettlement): Promise<boolean>;
+  /** A persistent calendar queue can be shared independently of the mail outbox. */
+  readonly calendarClaims?: boolean;
   /** Reconcile the account's calendar outbox from disk on the mirror write lane. */
   refreshCalendarOutbox?(now: number): Promise<boolean>;
   /** {@link decideOutboxRow} over the disk row, inside one write transaction. */
@@ -1176,7 +1183,7 @@ export abstract class BaseMirrorStore implements MirrorStore {
     return { verdict: "gone", rec: null };
   }
 
-  async decideCalendarRow(id: string, decide: (entity: unknown) => unknown, receipt?: CalendarSettlement): Promise<boolean> {
+  async decideCalendarRow(id: string, decide: CalendarDecision, receipt?: CalendarSettlement): Promise<boolean> {
     return this.serializeWrite(async () => {
       await this.settleWipe();
       const key = recordKey(CALENDAR_OUTBOX_TYPE, id);
@@ -1205,10 +1212,11 @@ export abstract class BaseMirrorStore implements MirrorStore {
   }
 
   protected async decideCalendarOnDisk(
-    id: string, decide: (entity: unknown) => unknown, receipt?: CalendarSettlement,
+    id: string, decide: CalendarDecision, receipt?: CalendarSettlement,
   ): Promise<{ changed: boolean; rec: MirrorRecord | null }> {
     const prior = this.records.get(recordKey(CALENDAR_OUTBOX_TYPE, id));
-    const next = decide(prior?.entity ?? null);
+    const next = typeof decide === "function" ? decide(prior?.entity ?? null)
+      : decide.claim(this.entries(CALENDAR_OUTBOX_TYPE));
     if (next === undefined) return { changed: false, rec: prior ?? null };
     const rec: MirrorRecord = { type: CALENDAR_OUTBOX_TYPE, id, seq: 0, entity: next };
     const puts = next !== null ? [rec] : receipt === undefined ? [] :

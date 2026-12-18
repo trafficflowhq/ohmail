@@ -16,7 +16,7 @@ import {
   type LedgerTx,
   type Tx,
 } from "@trafficflow/db";
-import { calendarActFingerprint, parseWritePayload } from "@trafficflow/db/calendar";
+import { calendarActFingerprint, limitCalendarRefusals, parseWritePayload } from "@trafficflow/db/calendar";
 import {
   ObjectRefused,
   StaleOutlookReply,
@@ -31,6 +31,8 @@ import {
 import { inConnection, type ConnectionDb, type ConnectionKey } from "./connection.js";
 import { rowsOfObject, type MapContext, type Upsert } from "./map.js";
 import type { MoveRefusal } from "./personal-transfer.js";
+import { holdConnectionUntil, setConnectionState } from "./state.js";
+import type { CalendarWriteWait } from "./types.js";
 import type { WriteWord } from "./write-request.js";
 
 /** A write as its claim found it: what closing it needs. */
@@ -148,7 +150,8 @@ export async function refuseInTx(
     tx,
     accountId,
     w,
-    word === "answer_unconfirmed" && w.kept.answer !== undefined,
+    (word === "answer_unconfirmed" || word === "answer_not_kept" || word === "answer_unverified") &&
+      w.kept.answer !== undefined,
   );
   eventChange(changes, w.eventId);
   if (followers.length > 0) {
@@ -165,6 +168,7 @@ export async function refuseInTx(
       .returning({ eventId: calWrites.eventId });
     for (const r of refused) eventChange(changes, r.eventId);
   }
+  await limitCalendarRefusals(tx, accountId, changes);
 }
 
 /**
@@ -210,19 +214,34 @@ export async function settleLater(
   ctx: SettleContext,
   w: ClaimedWrite,
   waitMs: number,
+  connectionWait: CalendarWriteWait | null = null,
 ): Promise<Date | "gone"> {
-  const done = await inConnection(ctx.db, ctx.key, async ({ tx }) => {
-    const [row] = await tx
-      .update(calWrites)
-      .set({
-        nextAttemptAt: sql`now() + make_interval(secs => ${Math.ceil(waitMs / 1000)})`,
-        updatedAt: sql`now()`,
-      })
-      .where(claimed(w, ctx.key.accountId))
-      .returning({ at: calWrites.nextAttemptAt });
-    one(row === undefined ? [] : [row], "wait");
-    return row!.at!;
-  });
+  const done = await inConnection(
+    ctx.db,
+    ctx.key,
+    async ({ tx, held }) => {
+      const [row] = await tx
+        .update(calWrites)
+        .set({
+          nextAttemptAt: sql`now() + make_interval(secs => ${Math.ceil(waitMs / 1000)})`,
+          updatedAt: sql`now()`,
+        })
+        .where(claimed(w, ctx.key.accountId))
+        .returning({ at: calWrites.nextAttemptAt });
+      one(row === undefined ? [] : [row], "wait");
+      // Fence a concurrent drain or a restart before the sync pass settles the connection.
+      if (connectionWait) {
+        await holdConnectionUntil(tx, ctx.key, row!.at!);
+        await setConnectionState(tx, ctx.key, held, {
+          status: held.status,
+          errorCode: connectionWait.word,
+          synced: false,
+        });
+      }
+      return row!.at!;
+    },
+    connectionWait ? { lock: "no key update" } : {},
+  );
   return done;
 }
 

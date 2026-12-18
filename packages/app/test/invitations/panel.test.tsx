@@ -473,7 +473,9 @@ describe("the invitations' panel", () => {
     mount(m, "#/cal/week/2026-11-18/e/a?panel=invitations");
     const content = within(panel());
     expect(content.getByText("Reply unconfirmed")).toBeTruthy();
-    expect(content.getByText("Google accepted the request. Your reply could not be verified.")).toBeTruthy();
+    expect(
+      content.getByText("The calendar accepted the request, but we could not verify your reply."),
+    ).toBeTruthy();
     expect(content.queryByText("Not saved")).toBeNull();
     expect(content.queryByRole("button", { name: /try again|send reply again/i })).toBeNull();
   });

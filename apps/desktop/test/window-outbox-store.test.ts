@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   LAST_DRAIN_AT_META, OUTBOX_ABANDONED_TYPE, OUTBOX_TYPE, OhmailEngine, isOwnSent, type EngineAdapter,
 } from "@ohmail/client-engine";
-import { CALENDAR_OUTBOX_TYPE } from "@ohmail/client-engine/calendar-writes";
+import { CALENDAR_OUTBOX_TYPE, CalendarWriteQueue } from "@ohmail/client-engine/calendar-writes";
 
 import {
   WINDOW_OUTBOX_PATH, WindowOutboxStore, forgetWindowSentFolders, type OutboxFetch, type WindowKeep,
@@ -173,4 +173,45 @@ describe("WindowOutboxStore", () => {
     await launch(SCOPE);
     expect(isOwnSent(own)).toBe(false);
   });
+});
+
+it("checks the calendar chain again under the window lock before claiming an edit", async () => {
+  const type = CALENDAR_OUTBOX_TYPE;
+  const edit = { type, id: "edit", entity: { v: 1, at: 100, n: 0, key: "edit",
+    act: { kind: "calendar_event_update", eventId: "event" } } };
+  const held = { type, id: "held", entity: { v: 2, at: 0, n: 0, key: "held", notBefore: 8000,
+    act: { kind: "calendar_event_delete", eventId: "event" } } };
+  const rows = new Map<string, unknown>([[edit.id, edit]]);
+  const writes = door(({ body }) => {
+    for (const change of body?.puts ?? []) rows.set(change.id, change);
+    for (const change of body?.deletes ?? []) rows.delete(change.id);
+    return new Response(null, { status: 204 });
+  });
+  let first = true;
+  const store = new WindowOutboxStore({
+    scope: SCOPE, write: writes.fetch, read: async () => json({ rows: [...rows.values()] }),
+    shared: {
+      owners: async () => new Set(),
+      lock: async (run) => {
+        if (first) rows.set(held.id, held);
+        first = false;
+        return run();
+      },
+    },
+  });
+  const writeCalendar = vi.fn().mockResolvedValue({ answer: { events: [], write: null }, seq: null });
+  const queue = new CalendarWriteQueue(store, {
+    writeCalendar, retryCalendarWrite: vi.fn(), dismissCalendarWrite: vi.fn(),
+  }, { now: () => 100, uuid: () => "new" });
+  try {
+    await queue.flush();
+    expect(writes.sent).toEqual([]);
+    expect(writeCalendar).not.toHaveBeenCalled();
+    rows.delete(held.id);
+    await queue.flush();
+    expect(writeCalendar).toHaveBeenCalledOnce();
+  } finally {
+    queue.suspend();
+    store.close();
+  }
 });
