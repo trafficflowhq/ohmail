@@ -68,6 +68,7 @@ import {
   TRASH_BODY_MAX_BYTES, TRASH_CURSOR_MAX_CHARS, TRASH_SEARCH_MAX_CHARS,
 } from "../src/trash-window.js";
 import { RETURN_SESSION_ID_MAX_CHARS } from "../src/routes/account.js";
+import { REPORT_BYTES, REPORT_COUNT_MAX, REPORT_EVENTS_MAX } from "@trafficflow/core/client-reports";
 import { SETTINGS_MAX_MAILBOX_ENTRIES } from "../src/routes/consent.js";
 import { DISCOVER_DOMAIN_MAX_CHARS, DISCOVER_RECORDS_MAX } from "../src/mailbox-discovery.js";
 
@@ -190,7 +191,7 @@ const allRoutes = composedRoutes.map(key);
  * is available without a file path, a line number or an import graph — which means this signal
  * cannot go stale the way a `file:line` list does. See the blind spot in the header.
  */
-const READS_INPUT = /readBody\s*[<(]|readObjectBody\s*\(|\.json\(\)|\.text\(\)|\.formData\(|searchParams/;
+const READS_INPUT = /\breadBodyWithin\b|readBody\s*[<(]|readObjectBody\s*\(|\.json\(\)|\.text\(\)|\.formData\(|searchParams/;
 const readsInputInline = (r: Route): boolean => READS_INPUT.test(String(r.handler));
 
 /* ─────────────────────────────────────────────────────────────────────────────────────────
@@ -634,6 +635,7 @@ const CENSUS: Readonly<Record<string, Disposition>> = {
 
   // `?counts=1` alone: a closed-set switch that turns on the sender counts, nothing a caller sizes.
   "GET /consent": { scalarsOnly: true },
+  "POST /reports/client": { bounds: [REPORT_BYTES, REPORT_EVENTS_MAX, REPORT_COUNT_MAX] },
   "GET /events": { scalarsOnly: true },
 
   // ── mailboxes ───────────────────────────────────────────────────────────────────────────

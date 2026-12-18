@@ -1444,6 +1444,12 @@
       "node": "./dist/session/sync-scheduler.js",
       "default": "./src/session/sync-scheduler.ts"
     },
+    "./session/report-events": {
+      "types": "./src/session/report-events.ts",
+      "ohmail-source": "./src/session/report-events.ts",
+      "node": "./dist/session/report-events.js",
+      "default": "./src/session/report-events.ts"
+    },
     "./session/ui-vitals": {
       "types": "./src/session/ui-vitals.ts",
       "ohmail-source": "./src/session/ui-vitals.ts",

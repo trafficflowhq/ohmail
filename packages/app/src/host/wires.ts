@@ -12,23 +12,63 @@
  * that replace no input. The `none:` sentences below say what a 2.0 view does with that answer.
  */
 import type { OlderBodyWire } from "@ohmail/client-engine";
-import type { ScreenerAcknowledgement } from "@ohmail/app-logic/consent";
+import type { ConsentWire } from "./consent-wire.js";
+export type { ConsentWire } from "./consent-wire.js";
 import type { CalendarPort } from "@ohmail/app-logic/calendar/port";
 import type { DraftReplyWire as ComposerDraftWire } from "@ohmail/app-logic/writing/draft-reply";
-import type { NeedsActionEdit, NeedsActionView, ScreenerLearningEdit, ScreenerLearningView } from "@ohmail/wire";
 import type {
-  Answered, CodeCeremony, Connected, ConnectInput, ConnectPatch, ConnectProbed, ConnectPurposeKind, MailboxId,
-  Secret, SignInProvider, SignInReturn, SignInWays,
+  NeedsActionEdit,
+  NeedsActionView,
+  ScreenerLearningEdit,
+  ScreenerLearningView,
+} from "@ohmail/wire";
+import type {
+  Answered,
+  CodeCeremony,
+  Connected,
+  ConnectInput,
+  ConnectPatch,
+  ConnectProbed,
+  ConnectPurposeKind,
+  MailboxId,
+  Secret,
+  SignInProvider,
+  SignInReturn,
+  SignInWays,
 } from "@ohmail/app-logic/mailboxes/contract";
 import type { None } from "./contract.js";
 import type { ProfileImportTransport } from "../profile-import/wire.js";
 import type {
-  AutoFiled, AutoFiledPutBack, AwayDraft, AwaySaved, AwayState, ConnectAllowance, ConsentReadFailure, ConsentState,
-  DraftReplyRead, FirstRunCount, FirstRunOrganizeIntent, FirstRunOrganized,
-  FirstRunStepUp, FolderSummary, JunkFound, JunkPage, JunkRescued, JunkSweep, MailboxErased, MailboxRow,
-  OrganizeAnswer, OrganizerPeek, OwnModelAutoSuggest,
-  ReleaseAnswer, ResyncReceipt, ScreenerPage, ScreenerSuggested, ScreeningChange, ScreeningPreference,
-  SeedConfirmed, SeedReview, TrashPage, TravelledChange,
+  AutoFiled,
+  AutoFiledPutBack,
+  AwayDraft,
+  AwaySaved,
+  AwayState,
+  ConnectAllowance,
+  DraftReplyRead,
+  FirstRunCount,
+  FirstRunOrganizeIntent,
+  FirstRunOrganized,
+  FirstRunStepUp,
+  FolderSummary,
+  JunkFound,
+  JunkPage,
+  JunkRescued,
+  JunkSweep,
+  MailboxErased,
+  MailboxRow,
+  OrganizeAnswer,
+  OrganizerPeek,
+  OwnModelAutoSuggest,
+  ReleaseAnswer,
+  ResyncReceipt,
+  ScreenerPage,
+  ScreenerSuggested,
+  ScreeningChange,
+  ScreeningPreference,
+  SeedConfirmed,
+  SeedReview,
+  TrashPage,
 } from "./payloads.js";
 import type { Signal } from "./signals.js";
 
@@ -44,9 +84,10 @@ export type GapLettersWire = (
 /** Why a body could not be loaded now. */
 export type LiveBodyRefusal = "gone" | "too_large" | "busy" | "unreachable" | "failed";
 /** "Load it now": one letter's body, fetched live. The shell's `LiveBodyWire`. */
-export type LiveBodyWire = (messageId: string) => Promise<
-  | { kind: "loaded"; text: string; html: string | null }
-  | { kind: "refused"; reason: LiveBodyRefusal }
+export type LiveBodyWire = (
+  messageId: string,
+) => Promise<
+  { kind: "loaded"; text: string; html: string | null } | { kind: "refused"; reason: LiveBodyRefusal }
 >;
 
 /** The away responder. The shell's `AwayTransport`. */
@@ -60,37 +101,6 @@ export interface AwayWire {
 
 /** Settings a mailbox arrived with. The shell's `ProfileImportTransport`. */
 export type ProfileImportWire = ProfileImportTransport;
-
-/**
- * The consent row and its switches. The shell's `ConsentTransport`, without the fact it carries
- * beside its verbs: whether folders can be stored is the capability `foldersStorable`.
- */
-export interface ConsentWire {
-  retryColdRead?: boolean;
-  state: (relayGrant?: string | null) => Promise<ConsentState>;
-  setAutoSuggest: (enabled: boolean) => Promise<{ autoSuggestAt: string | null; autoActAt?: string | null }>;
-  setAutoAct?: (enabled: boolean) => Promise<{ autoActAt: string | null }>;
-  setDormancyDays: (days: number | null | undefined, scope?: "window" | "all_time") => Promise<{
-    dormancyDays?: number;
-    screeningScope?: "window" | "all_time";
-    dormancyChange?: TravelledChange;
-  }>;
-  setBlockRemoteImages: (blocked: boolean) => Promise<{ blockRemoteImagesAt: string | null }>;
-  setBlockTrackingPixels: (blocked: boolean) => Promise<{ loadTrackingPixelsAt: string | null }>;
-  setBlockAutoUnsubscribe: (blocked: boolean) => Promise<{ blockAutoUnsubscribeAt: string | null }>;
-  setFoldersEnabled: (enabled: boolean) => Promise<{ foldersEnabledAt: string | null }>;
-  setMailboxFoldersEnabled: (mailboxId: string, enabled: boolean) => Promise<{ folderMailboxesOff: Record<string, string> }>;
-  setMailboxSignature: (mailboxId: string, signature: string | null, signatureHtml?: string | null) => Promise<{
-    signatures: Record<string, string>;
-    signaturesHtml?: Record<string, string>;
-    signatureSources?: Record<string, "organizer" | "local">;
-    signatureChanges?: Record<string, TravelledChange>;
-  }>;
-  setThemeFace?: (themeFace: string | null) => Promise<{ themeFace: string | null }>;
-  acknowledgeScreener?: (kind: ScreenerAcknowledgement) => Promise<{ screenerAcknowledgements: number }>;
-  setResurfaceTime?: (resurfaceTime: string | null) => Promise<{ resurfaceTime: string | null }>;
-  readFailed?(report: ConsentReadFailure): void | Promise<void>;
-}
 
 /** A letter's pictures over a shell's pipe: one picture's bytes, and the press that admits them. The shell's `ImagePipe`. */
 export interface ImagePipeWire {
@@ -111,7 +121,12 @@ export type ImageWire = ImagePipeWire | ImageOriginWire;
 export interface JunkWire {
   list(opts?: { cursor?: string }): Promise<JunkPage>;
   body(mailboxId: string, uid: number, uidValidity: string): Promise<{ subject: string; text: string }>;
-  rescue(mailboxId: string, uid: number, uidValidity: string, opts?: { allow?: { sender: string } }): Promise<JunkRescued>;
+  rescue(
+    mailboxId: string,
+    uid: number,
+    uidValidity: string,
+    opts?: { allow?: { sender: string } },
+  ): Promise<JunkRescued>;
   dismissRescue(rescueId: string): Promise<unknown>;
   search(q: string): Promise<JunkFound>;
   sweepPreview(): Promise<JunkSweep>;
@@ -132,7 +147,13 @@ export interface SuggestWire {
   list: (opts: { limit?: number }) => Promise<ScreenerPage>;
   suggest: (
     senders: string[],
-    opts?: { dryRun?: boolean; idempotencyKey?: string; maxCredits?: number; quoteGrant?: string; automatic?: boolean },
+    opts?: {
+      dryRun?: boolean;
+      idempotencyKey?: string;
+      maxCredits?: number;
+      quoteGrant?: string;
+      automatic?: boolean;
+    },
   ) => Promise<ScreenerSuggested>;
   messageFor: (err: unknown, fallback: string) => string;
   aiAvailable?: () => Promise<boolean | null>;
@@ -156,13 +177,20 @@ export interface DraftReplyWire {
  */
 export interface FirstRunWire {
   ai: "unset" | "off" | "on-unconfigured" | "on";
-  organize(mailboxId: string, body: {
-    imap?: { pass: string };
-    screening?: { dormancyDays?: number; scope?: "window" | "all_time" };
-    intent?: FirstRunOrganizeIntent;
-    screenBacklog?: true;
-  }, signal?: AbortSignal): Promise<FirstRunOrganized>;
-  countDecision?(mailboxId: string, screening: { dormancyDays?: number; scope?: "window" | "all_time" }): Promise<FirstRunCount>;
+  organize(
+    mailboxId: string,
+    body: {
+      imap?: { pass: string };
+      screening?: { dormancyDays?: number; scope?: "window" | "all_time" };
+      intent?: FirstRunOrganizeIntent;
+      screenBacklog?: true;
+    },
+    signal?: AbortSignal,
+  ): Promise<FirstRunOrganized>;
+  countDecision?(
+    mailboxId: string,
+    screening: { dormancyDays?: number; scope?: "window" | "all_time" },
+  ): Promise<FirstRunCount>;
   countWaiting?: (mailboxId: string) => Promise<{ senders: number }>;
   complete: () => Promise<void>;
   setAiEnabled?: (enabled: boolean) => Promise<void>;
@@ -200,7 +228,10 @@ export interface AutoFiledWire {
 export interface SeedReviewWire {
   read(): Promise<SeedReview>;
   /** `reviewedAt`: the read list's own instant, handed back so the answer covers what was shown. */
-  confirm(addresses: string[], opts?: { idempotencyKey?: string; reviewedAt?: string }): Promise<SeedConfirmed>;
+  confirm(
+    addresses: string[],
+    opts?: { idempotencyKey?: string; reviewedAt?: string },
+  ): Promise<SeedConfirmed>;
 }
 
 /** The count a folder's deletion is confirmed with. No input today. */
@@ -282,7 +313,8 @@ export interface MailboxesWire {
   /** `typed`: the address as the person typed it; never filled in for them. */
   erase: ((mailboxId: MailboxId, typed: string) => Promise<Answered<MailboxErased>>) | None;
   organizer: ((mailboxId: MailboxId) => Promise<Answered<OrganizerPeek>>) | None;
-  organizeHere: ((mailboxId: MailboxId, o: { password?: Secret }) => Promise<Answered<OrganizeAnswer>>) | None;
+  organizeHere:
+    ((mailboxId: MailboxId, o: { password?: Secret }) => Promise<Answered<OrganizeAnswer>>) | None;
   stopOrganizing: ((mailboxId: MailboxId) => Promise<Answered<ReleaseAnswer>>) | None;
   dismissForwardingNotice: ((mailboxId: MailboxId) => Promise<Answered<MailboxRow>>) | None;
   selfCheck: ((mailboxId: MailboxId) => Promise<Answered<unknown>>) | None;
@@ -290,7 +322,11 @@ export interface MailboxesWire {
     | {
         read(mailboxId: MailboxId): Promise<Answered<unknown>>;
         retry(mailboxId: MailboxId, folder: string): Promise<Answered<{ reset: number; skipped: number }>>;
-        leave(mailboxId: MailboxId, folder: string, through: string): Promise<Answered<{ settled: number; remaining: number }>>;
+        leave(
+          mailboxId: MailboxId,
+          folder: string,
+          through: string,
+        ): Promise<Answered<{ settled: number; remaining: number }>>;
       }
     | None;
   /** The way out where this shell changes mailboxes elsewhere (the capability `resyncAndOut`). */

@@ -333,3 +333,12 @@ it("advertises bounded waits only with the shared listener and without requiring
   expect((await hello(true)).features).toMatchObject({ sse: false, syncWait: true });
   expect((await hello(false)).features.syncWait).toBeUndefined();
 });
+
+it("only advertises optional reports on a server that accepts them", async () => {
+  const { deps } = await makeDeps();
+  for (const enabled of [false, true]) {
+    const hello = { ...MANAGED, features: { ...MANAGED.features, clientReports: enabled } };
+    const result = await H(req("GET", "/hello"), { ...deps, hello });
+    expect((await result.json()).features.clientReports).toBe(enabled || undefined);
+  }
+});

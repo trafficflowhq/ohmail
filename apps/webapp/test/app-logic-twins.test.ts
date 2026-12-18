@@ -133,13 +133,14 @@ describe("the consent read as the consent row declares it", () => {
     expectTypeOf<keyof ConsentReadOfTheRow>().toMatchTypeOf<keyof ConsentReadOfTheClient>();
     expectTypeOf<Pick<ConsentReadOfTheRow, Shared>>().toEqualTypeOf<Pick<ConsentReadOfTheClient, Shared>>();
     const heldEqual: Record<Shared, true> = {
+      faultReports: true, faultReportsAsked: true,
       seedConfirmedAt: true, dormancyDays: true, screeningBaselineAt: true, autoSuggestAt: true, autoActAt: true,
       blockRemoteImagesAt: true, loadTrackingPixelsAt: true, blockAutoUnsubscribeAt: true, foldersEnabledAt: true,
       folderMailboxesOff: true, signatures: true, signaturesHtml: true, signatureSources: true, signatureChanges: true,
       dormancyChange: true, locale: true, themeFace: true, resurfaceTime: true, onboardingCompletedAt: true,
       screeningScope: true, draftReplies: true, screenerAcknowledgements: true,
     };
-    expect(Object.keys(heldEqual)).toHaveLength(22);
+    expect(Object.keys(heldEqual)).toHaveLength(24);
   });
 });
 

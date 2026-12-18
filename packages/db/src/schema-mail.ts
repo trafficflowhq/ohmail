@@ -2821,6 +2821,8 @@ export const accountSettings = pgTable("account_settings", {
    * re-stamps, so the value is the LAST completion. Read as `IS NOT NULL`, like every stamp on
    * this row bar {@link screeningBaselineAt}.
    */
+  faultReportsAt: timestamp("fault_reports_at", { withTimezone: true }),
+  faultReportsAskedAt: timestamp("fault_reports_asked_at", { withTimezone: true }),
   onboardingCompletedAt: timestamp("onboarding_completed_at", { withTimezone: true }),
   /**
    * Screening scope — `'window'` (the default) or `'all_time'` (mail 0083). "All time" is a MODE,

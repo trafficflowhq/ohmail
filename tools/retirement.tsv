@@ -1229,6 +1229,7 @@ packages/api/test/admin-sync-roster.test.ts	source-text	reads source as text (ts
 packages/api/test/approvals.test.ts	behaviour	HTTP approval queue and decision routes	none	route-removal	gone:packages/api/src/routes/approvals.ts
 packages/api/test/attachment-staging.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/api/test/client-identity.test.ts	source-text	walks source files: where the client's name is spelled	layer 1	services-proof	
+packages/api/test/client-reports.test.ts	source-text	compares the report vocabulary with the database schema and migration checks	layer 1	services-proof	
 packages/api/test/cloud-health-markers-from-the-journal.test.ts	data	through packages/api/test/journal-marker-derivation.ts: reads the migrations	none	services-proof	
 packages/api/test/db-busy.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/api/test/desktop-host.test.ts	source-text	reads source as text (js, ts)	layer 1	services-proof	

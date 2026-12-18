@@ -113,12 +113,14 @@ describe("each notice route's class", () => {
     expect(bodyCeilingFor([...calendarNoticeRoutes], "POST", "/calendar/notices/microsoft", large)).toBe(64 * 1024);
   });
 
-  it("a route's own ceiling only lowers: one named above the JSON ceiling is held to it, and no other route names one", () => {
+  it("a route's own ceiling only lowers: one named above the JSON ceiling is held to it, and only client reports have another ceiling", () => {
     const greedy = { ...calendarNoticeRoutes[1]!, options: { ...calendarNoticeRoutes[1]!.options, bodyMaxBytes: 1024 * 1024 * 1024 } } as Route;
     expect(bodyCeilingFor([greedy], "POST", "/calendar/notices/microsoft", 50 * 1024 * 1024)).toBe(JSON_BODY_MAX_BYTES);
     for (const [table, routes] of TABLES) {
       if (table === "calendarNoticeRoutes") continue;
-      expect(routes.filter((r) => r.options?.bodyMaxBytes !== undefined).map(key), table).toEqual([]);
+      const expected = table === "apiRoutes" || table === "selfHostRoutes" ? ["POST /reports/client"] : [];
+      expect(routes.filter((r) => r.options?.bodyMaxBytes !== undefined).map(key), table).toEqual(expected);
+      if (expected.length) expect(bodyCeilingFor([...routes], "POST", "/reports/client", 4096)).toBe(2048);
     }
   });
 });
