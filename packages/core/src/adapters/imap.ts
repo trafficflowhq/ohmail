@@ -2424,6 +2424,25 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         this.guardAsyncErrors();
       } else {
         this.client = new ImapFlow(imapFlowOptions({ ...this.config, auth: resolvedAuth }, { logger: this.opts.logger }));
+        const { onCommand, onSocketState } = this.opts;
+        if (onCommand) {
+          // One request may write more than once for literals or authentication.
+          // DONE is the one untagged command. Never inspect a command's arguments.
+          const driver = this.client as unknown as {
+            currentRequest?: { command: string; tag: string };
+            write(data: unknown): unknown;
+          };
+          const write = driver.write;
+          let last: string | undefined;
+          driver.write = function(data) {
+            const request = this.currentRequest;
+            const result = write.call(this,data);
+            if (data === "DONE") onCommand("DONE");
+            else if (request && request.tag !== last) { last = request.tag; onCommand(request.command); }
+            return result;
+          };
+        }
+        if (onSocketState) this.client.once("close", () => onSocketState("close"));
         packBodyFetchUids(this.client);
         sliceRowStreams(this.client);
         answerForTheAskedMessage(this.client);
@@ -2439,6 +2458,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         dial.catch(() => { /* abandoned once aborted: its socket is already destroyed */ });
         await Promise.race([dial, aborted]);
         if (closed) throw closed;
+        onSocketState?.("open");
         // STARTTLS may replace the original socket. Use the transport the session ended on.
         const socket = (this.client as unknown as { socket?: { setNoDelay?: (enabled: boolean) => unknown } }).socket;
         if (typeof socket?.setNoDelay === "function") socket.setNoDelay(true);
@@ -2610,6 +2630,26 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   isLive(): boolean {
     return this.established && !this.closing && this.retiredBecause === null
       && (this.client as unknown as { usable?: unknown } | undefined)?.usable === true;
+  }
+
+  /** A snapshot of the authenticated connection. Never probe a server for the cost meter. */
+  workerCapabilities() {
+    const { auth, host } = this.config;
+    const oauth = "fetchAccessToken" in auth ? auth.provider : undefined;
+    const server = host.trim().toLowerCase().replace(/\.$/, "");
+    const family = oauth === "google" || this.gmail ? "gmail"
+      : oauth === "microsoft" || server === "outlook.office365.com" || server === "imap-mail.outlook.com" ? "microsoft"
+      : server === "imap.mail.me.com" || server === "imap.icloud.com" ? "icloud"
+      : /^imap\.(?:gmx\.(?:net|de|com|at|ch)|web\.de)$/.test(server) ? "gmx_other"
+      : "other";
+    const advertised = this.client?.capabilities;
+    return {
+      family,
+      idle: advertised?.has("IDLE") === true,
+      condstore: advertised?.has("CONDSTORE") === true,
+      qresync: advertised?.has("QRESYNC") === true,
+      listStatus: advertised?.has("LIST-STATUS") === true,
+    } as const;
   }
 
   async capabilities(): Promise<ImapCapabilities> {
@@ -7987,7 +8027,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * because auto-idle waits 15 s. {@link rearmWatch} re-arms after each visit.
    */
   async watch(
-    onSignal: (reason?: "arrival") => void, options: { idle?: boolean; active?: () => Promise<boolean> } = {},
+    onSignal: (reason?: "arrival") => void, options: { idle?: boolean; active?: () => Promise<boolean>; onProbe?: () => void } = {},
   ): Promise<() => Promise<void>> {
     const inboxPath = this.toServerPath("INBOX");
     const signal = (history = false): void => {
@@ -8009,6 +8049,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       client.autoidle?.();
     }
     this.idleGap = null;
+    if (this.opts.onSocketState && this.client.capabilities?.has("IDLE")) this.opts.onSocketState("watch");
     this.watchArmed = true;
     this.watchSignal = signal;
     this.armHistoryWake();
@@ -8016,9 +8057,10 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     lock.release();
     if (!this.pollingInbox) this.startIdle();
     // Gmail can deliver an unsolicited EXISTS well after the new UID is readable.
-    if (this.pollingInbox || (this.gmail && options.active)) this.pollInbox(inboxPath, signal, options.active);
+    if (this.pollingInbox || (this.gmail && options.active)) this.pollInbox(inboxPath, options.onProbe ? () => { options.onProbe!(); signal(); } : signal, options.active);
     return async () => {
       clearTimeout(this.pollTimer);
+      this.opts.onSocketState?.("unwatch");
       this.watchArmed = false;
       this.watchSignal = null;
       clearTimeout(this.historyWake);

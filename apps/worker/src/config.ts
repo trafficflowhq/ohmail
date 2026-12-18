@@ -342,6 +342,8 @@ export const DEFAULT_MAX_SYNC_FAILURES = 3;
 export const DEFAULT_ALERT_INTERVAL_MS = 60_000;
 
 export interface WorkerConfig {
+  meter?: boolean;
+  costLogMs?: number;
   databaseUrl: string;          // session-mode / direct URL (NOT the transaction pooler)
   /**
    * Where this host asks about money, or `null` on a deployment that meters nothing. The organizer
@@ -1347,6 +1349,12 @@ export function loadConfig(
   if (shardIndex >= shards) {
     throw new WorkerConfigError("TF_SHARD_INDEX", `TF_SHARD_INDEX must be < TF_SHARDS (got ${shardIndex} of ${shards})`);
   }
+  const meter = env.TF_WORKER_METER?.trim() || "0";
+  if (meter !== "0" && meter !== "1") throw new WorkerConfigError("TF_WORKER_METER", "TF_WORKER_METER must be 0 or 1");
+  const costLogMs = optInt(env, "TF_WORKER_COST_LOG_MS", 0);
+  if (costLogMs && (costLogMs < 60_000 || costLogMs > 2_147_483_647)) {
+    throw new WorkerConfigError("TF_WORKER_COST_LOG_MS", "TF_WORKER_COST_LOG_MS must be zero or a timer of at least 60000 ms");
+  }
   const pollIntervalMs = pollIntervalMsFrom(env);
   const rosterIntervalMs = optInt(env, "TF_ROSTER_INTERVAL_MS", DEFAULT_ROSTER_INTERVAL_MS);
   const syncBlockGraceMs = syncBlockGraceMsFrom(env);
@@ -1389,6 +1397,7 @@ export function loadConfig(
     kek: ring.kek,
     kekRetiredThrough: ring.kekRetiredThrough,
     pollIntervalMs,
+    meter: meter === "1", costLogMs,
     imapIdle: env.TF_IMAP_IDLE?.trim() !== "0",
     sentDomain: env.TF_SENT_DOMAIN ?? "trafficflow.ch",
     maxMailboxes: optInt(env, "TF_MAX_MAILBOXES", DEFAULT_MAX_MAILBOXES),

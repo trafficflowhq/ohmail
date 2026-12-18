@@ -1,3 +1,5 @@
+import { costFields } from "./cost-fields.js";
+export { workerCostReasons, workerCostVerbs, workerCostWakes } from "./cost-fields.js";
 /**
  * Structured logs — one JSON object per line, on the paths where a silent failure costs money or
  * mail. Dependency-free: a log line is `JSON.stringify` plus a newline, and the hard parts —
@@ -1172,6 +1174,10 @@ export function createLogger(opts: LoggerOptions): Logger {
   function emit(lvl: LogLevel, event: string, fields?: LogFields): void {
     if (RANK[lvl] < RANK[level]) return;
     try {
+      if (event === "worker_cost_window") {
+        sink(JSON.stringify({ ts: now().toISOString(), level: lvl, service, event, ...costFields(fields ?? {}) }));
+        return;
+      }
       const merged: LogFields = { ...bound, ...fields };
       // `err` is the one key with a special contract: it is a THROWN value, and it becomes
       // `errorClass` + `errorCode`. Doing it here rather than at the call site is what makes

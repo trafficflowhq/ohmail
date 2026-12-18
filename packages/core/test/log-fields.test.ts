@@ -19,6 +19,7 @@
 import { describe, expect, it } from "vitest";
 import { fixturePassword } from "../../../test/support/fixture-credentials.js";
 import { createLogger } from "../src/log.js";
+import { costFields, workerCostWakes } from "../src/cost-fields.js";
 import { aiBootFields } from "../src/ai/transports/host.js";
 
 /**
@@ -663,4 +664,9 @@ describe("the self-host alert clock's boot line reaches the drain whole", () => 
     expect(out.droppedFields, JSON.stringify(out)).toBeUndefined();
     expect([out.everyMs, out.alertSinks]).toEqual([60_000, ["webhook", "telegram", "mail"]]);
   });
+});
+
+it("keeps every worker wake cause and drops any other label", () => {
+  const wakes = Object.fromEntries(workerCostWakes.map((cause, i) => [cause, i + 1]));
+  expect(costFields({ wakes: { ...wakes, unknown: 1 } }).wakes).toEqual(wakes);
 });

@@ -1,3 +1,4 @@
+import { byReason } from "../cost-meter.js";
 /**
  * THE CALENDAR'S PASSES ON THE WORKER'S OWN CLOCK. A bell of their own (the doorbell's shape: the
  * change log's ring and a floor timer), off the serialized queue that carries the mail's cycle, so
@@ -106,7 +107,7 @@ export function startCalendarRunner(deps: CalendarRunnerDeps): CalendarRunner {
     while (!off() && running < deps.lanes && queue.length > 0) {
       const c = queue.shift()!;
       running += 1;
-      const p: Promise<void> = turnOf(c).finally(() => {
+      const p: Promise<void> = byReason("calendar.turn", () => turnOf(c)).finally(() => {
         running -= 1;
         inflight.delete(p);
         pump();
@@ -213,7 +214,7 @@ export function startCalendarRunner(deps: CalendarRunnerDeps): CalendarRunner {
     pass: async (by) => {
       scanDueAt = deps.now();
       try {
-        await scan(by);
+        await byReason("calendar.bell", () => scan(by));
         lastSettledAt = deps.now();
         if (!off() && lastSettledAt - (scanFailedAt ?? scanDueAt) >= CALENDAR_SCAN_STALL_MS) {
           deps.log.info("calendar_worker_recovered", { reason: "the database roster scan succeeded" });

@@ -1,3 +1,4 @@
+import { byReason } from "../cost-meter.js";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { type Tx, accounts, auditLog, pruneIdempotencyKeys, outboundSendFingerprints } from "@trafficflow/db";
 import {
@@ -1195,7 +1196,7 @@ export function cycleTailSection(scope: WorkerScope): void {
             hintedSinceSlice = true;
             const at = Date.now();
             await scope.config.tailSliceHook?.("screener_suggest_owed", 0);
-            await TAIL_IMPL.screener_suggest_owed.run(accountId, walk, new Date(at));
+            await byReason("tail.screener_suggest_owed", () => TAIL_IMPL.screener_suggest_owed.run(accountId, walk, new Date(at)));
             walk.sectionMs[owedSection]! += Date.now() - at;
           }
         }
@@ -1204,7 +1205,7 @@ export function cycleTailSection(scope: WorkerScope): void {
           if (walk.list === null) {
             if (s.gate && !s.gate()) continue;
             const at = Date.now();
-            walk.list = s.shard ? [""] : s.enter ? await s.enter(walk.accounts) : walk.accounts;
+            walk.list = s.shard ? [""] : s.enter ? await byReason(`tail.${s.name}`, () => s.enter!(walk.accounts)) : walk.accounts;
             walk.index = 0;
             clockIn(at);
           }
@@ -1222,7 +1223,7 @@ export function cycleTailSection(scope: WorkerScope): void {
             await scope.config.tailSliceHook?.(s.name, walk.index);
             hintedSinceSlice = false;
             const at = Date.now();
-            await scope.runTailStage(`cycle.tail.${s.name}`, "mixed", () => s.run(walk.list![walk.index]!, walk), (err) => {
+            await scope.runTailStage(`cycle.tail.${s.name}`, "mixed", () => byReason(`tail.${s.name}`, () => s.run(walk.list![walk.index]!, walk)), (err) => {
               scope.log.error("cycle_tail_section_failed", {
                 section: s.name, err,
                 reason: "this slice's pass threw past its own handling; the walk goes on to the next " +
@@ -1333,7 +1334,7 @@ export function cycleTailSection(scope: WorkerScope): void {
       scope.backfillQueued = true;
       void scope.serialize(async () => {
         scope.backfillQueued = false;
-        await threadBackfillSlice();
+        await byReason("tail.thread_join_heal", threadBackfillSlice);
       }).catch((err: unknown) => {
         // Unreachable while `threadBackfillSlice` catches everything, and kept precisely
         // because that is a property of today's body rather than of the queue. An escaping

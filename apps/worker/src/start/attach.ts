@@ -1,3 +1,4 @@
+import { attributed, meter } from "../cost-meter.js";
 import { sql, eq, and, gt, isNull } from "drizzle-orm";
 import {
   type OrganizerRole, sessions, users, mailboxes, type Tx, messages, folderState, readJunkSweepCommand, clearJunkSweepCommand, retireLegacyJunkSweep,
@@ -32,20 +33,25 @@ export function kickAttachedMailbox(
   scope: Pick<WorkerScope, "cycleReady" | "noteWake" | "kickCycle">,
   mailboxId: string,
 ): void {
-  scope.noteWake(mailboxId);
+  scope.noteWake(mailboxId, "roster.attach");
   if (scope.cycleReady) scope.kickCycle({ visit: [mailboxId] });
   else scope.kickCycle();
 }
 
 /** The worker's start function, one section: a mailbox attached and detached. */
 export function attachSection(scope: WorkerScope): void {
+    meter()?.observeFleet(() => scope.runtimes.values());
     // Sibling mailboxes share the check. The account handle expires with
     // its attachments, so detached accounts leave no permanent cache.
     const presence = new WeakMap<object, { until: number; active: Promise<boolean> }>();
     /** Unwatch + CLOSE a mailbox's connection and drop it from the rotation. */
     async function detach(rt: MailboxRuntime, reason: string): Promise<void> {
       // Only THIS runtime: a re-attach may already have put a new one in its place.
-      if (scope.runtimes.get(rt.mailboxId) === rt) { scope.runtimes.delete(rt.mailboxId); scope.gapClearances.delete(rt.mailboxId); }
+      if (scope.runtimes.get(rt.mailboxId) === rt) {
+        scope.runtimes.delete(rt.mailboxId);
+        scope.gapClearances.delete(rt.mailboxId);
+        meter()?.detach(rt, scope.runtimes, scope.dutyMailboxes);
+      }
       // THE KNOWN-SET MEMO DIES WITH THE ATTACHMENT. Dropping the runtime already makes it
       // unreachable, so this is belt AND braces — but it is the braces that state the invariant:
       // an in-memory copy of a mailbox's known UIDs may never outlive this process's claim on that
@@ -163,6 +169,7 @@ export function attachSection(scope: WorkerScope): void {
          */
         /** The adapter an error was raised on, so `handleConnectionError` can route it. */
         const dialled: { adapter: MailboxAdapter | null } = { adapter: null };
+        meter()?.beginAttach(mb);
         adapter = scope.makeAdapter({
           host: creds.imap.host, port: creds.imap.port, secure: creds.imap.secure,
           // The row's plaintext consent reaches the adapter only through the check, which admits
@@ -636,7 +643,12 @@ export function attachSection(scope: WorkerScope): void {
         // convergence rides `cycle()` now — every-cycle-until-converged, and no classifier on this path.
         const tWatch = Date.now();
         // An IDLE signal schedules only this mailbox. The oldest unserved wake controls its order.
-        const wake = (reason?: "arrival") => { scope.noteWake(mb.mailboxId, reason); scope.kickCycle(); };
+        let probe = false;
+        const wake = (reason?: "arrival") => {
+          scope.noteWake(mb.mailboxId, !reason ? "history.timer" : probe ? "status.probe" : "idle.arrival", reason);
+          probe = false;
+          scope.kickCycle();
+        };
         // Only a polling provider asks. Reuse the catch-up stamp, throttled by /sync to five minutes.
         const recentlySynced = async () => {
           const cached = presence.get(own);
@@ -652,7 +664,7 @@ export function attachSection(scope: WorkerScope): void {
           return active;
         };
         unwatch = adapter instanceof ImapAdapter
-          ? await adapter.watch(wake, { idle: scope.config.imapIdle, active: recentlySynced })
+          ? await adapter.watch(wake, { idle: scope.config.imapIdle, active: attributed("presence", recentlySynced), onProbe: meter() && (() => { probe = true; }) })
           : await adapter.watch(wake);
         rt.unwatch = unwatch;
         ticket.checkpoint();
@@ -722,6 +734,8 @@ export function attachSection(scope: WorkerScope): void {
           }, new Date(), (event, detail) => { scope.log.info(event, detail); });
         }
         if (adapter) { try { await adapter.close(); } catch { /* ignore */ } }  // never leak a half-open login
+        // A failed attach may already have opened a socket without joining the rotation.
+        meter()?.detach(mb, scope.runtimes, scope.dutyMailboxes);
         // Nothing to take out of `runtimes`: the mailbox joins it only as the last step of a success.
         // A shared-service fault is not this mailbox's fault. The credential read moved inside this
         // `try`, and that read is a DATABASE read. Left unexempted, one database blip would quarantine
@@ -794,6 +808,6 @@ export function attachSection(scope: WorkerScope): void {
         await scope.quarantineMailbox(mb.mailboxId, mb.accountId, err, "attach", mb.kickStamp);
       }
     }
-    scope.detach = detach;
-    scope.attach = attach;
+    scope.detach = attributed("attach", detach);
+    scope.attach = attributed("attach", attach);
 }

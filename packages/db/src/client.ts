@@ -1,3 +1,4 @@
+import { observeStatements } from "./statement-cost.js";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { PostgresJsSession, PostgresJsTransaction } from "drizzle-orm/postgres-js/session";
 import postgres from "postgres";
@@ -130,6 +131,7 @@ function openPool(url: string, cell: HandleCell, max: number = cell.max): Sql {
     ...(cell.connectTimeoutS === null ? {} : { connect_timeout: cell.connectTimeoutS }),
     connection: cell.connection, onnotice: onNotice,
   }));
+  observeStatements(pool);
   return pool;
 }
 
@@ -334,6 +336,7 @@ async function freshConnect(url: string, timeoutMs: number, apiAccess?: ApiAcces
       ...pgTlsOptions(url), max: 1, prepare: false, fetch_types: false,
       connect_timeout: timeoutMs / 1000, onnotice: onNotice,
     }));
+    observeStatements(client);
     const deadline = new Promise<string>((resolve) => {
       timer = setTimeout(() => resolve("CONNECT_TIMEOUT"), timeoutMs);
       (timer as { unref?: () => void }).unref?.();

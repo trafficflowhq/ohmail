@@ -841,6 +841,8 @@ export interface ChangeBudget {
 }
 
 export interface ImapAdapterOpts {
+  onCommand?: (verb: string) => void;
+  onSocketState?: (state: "open" | "close" | "watch" | "unwatch") => void;
   /** Durable mailbox-scoped admission for provider history and refusals. */
   historyStore?: ImapHistoryStore;
   /** Inject a preconstructed (or fake) client for tests; when set, connect() does not dial. */

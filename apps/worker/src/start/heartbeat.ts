@@ -1,3 +1,4 @@
+import { attributed } from "../cost-meter.js";
 import type { Tx } from "@trafficflow/db";
 import {
   claimHeartbeat, refreshHeartbeat, markHeartbeatStopping, type LastResortReport, lastResortLogLines, runAlertPass, lastResortSucceeded,
@@ -356,10 +357,10 @@ export function heartbeatSection(scope: WorkerScope): void {
         logLastResort(await lastResortFailed(scope.alertLastResort, err, lastResortCtx()));
       }
     }
-    scope.beat = beat;
+    scope.beat = attributed("heartbeat.pulse", beat);
     scope.unservedBreakdown = unservedBreakdown;
     scope.degradedCauses = degradedCauses;
     scope.counters = counters;
-    scope.pulse = pulse;
-    scope.alertPass = alertPass;
+    scope.pulse = attributed("heartbeat.pulse", pulse);
+    scope.alertPass = attributed("alert", alertPass);
 }

@@ -177,6 +177,15 @@ upload — runs as this project's own control on every change. It is not part of
 an install: it builds images from a checkout and registers a throwaway account,
 so it belongs beside the source and not beside your stack.
 
+### Measure mailbox sync costs
+
+Set `TF_WORKER_METER=1` on the organizer to count database statements, mail
+server commands and worker activity in memory. To log aggregate counts, also
+set `TF_WORKER_COST_LOG_MS` to an interval of at least `60000` milliseconds.
+Each entry counts attached mailboxes by provider family and advertised IMAP
+features, including how many offer both LIST-STATUS and CONDSTORE. Both
+settings are off by default.
+
 ## Screener suggestions and reply drafts
 
 Both are off until you configure a model, and both are optional: with no model

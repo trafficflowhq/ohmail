@@ -20,6 +20,12 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..9fdfff13a8127a34ed82cfb7b27ce459
      if (stream)
        return queryError(q, Errors.generic('COPY_IN_PROGRESS', 'You cannot execute queries during copy'))
  
+@@ -241,4 +245,5 @@
+       : { string, types, name: q.prepare ? statementId + statementCount++ : '' }
+
++    options.shared.statement?.(string)
+     typeof options.debug === 'function' && options.debug(id, string, parameters, types)
+   }
 @@ -334,6 +338,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
  
    async function connect() {
@@ -101,10 +107,11 @@ diff --git a/cjs/src/index.js b/cjs/src/index.js
 index f09c61c7e998f411560b95c9a8e1ed6a97972c11..f6a936eb3b8de1260913688061b3e12907395597 100644
 --- a/cjs/src/index.js
 +++ b/cjs/src/index.js
-@@ -206,8 +206,9 @@ function Postgres(a, b) {
+@@ -206,8 +206,10 @@ function Postgres(a, b) {
        ? open.shift()
        : await new Promise((resolve, reject) => {
          const query = { reserve: resolve, reject }
++        options.shared.wait?.(query)
 +        // One owner: a dial's initial request or the shared queue.
          queries.push(query)
 -        closed.length && connect(closed.shift(), query)
@@ -112,7 +119,7 @@ index f09c61c7e998f411560b95c9a8e1ed6a97972c11..f6a936eb3b8de1260913688061b3e129
        })
 
      move(c, reserved)
-@@ -236,6 +237,8 @@ function Postgres(a, b) {
+@@ -236,6 +238,8 @@ function Postgres(a, b) {
      const queries = Queue()
      let savepoints = 0
        , connection
@@ -159,6 +166,31 @@ index f09c61c7e998f411560b95c9a8e1ed6a97972c11..f6a936eb3b8de1260913688061b3e129
          ? c.execute(queries.shift())
          : move(c, reserved)
      }
+@@ -307,4 +313,5 @@
+
+   function move(c, queue) {
++    options.shared.occupancy?.(c, queue === busy || queue === full || queue === reserved)
+     c.queue.remove(c)
+     queue.push(c)
+@@ -338,5 +346,5 @@
+     busy.length
+       ? go(busy.shift(), query)
+-      : queries.push(query)
++      : (options.shared.wait?.(query), queries.push(query))
+   }
+
+@@ -389,4 +397,5 @@
+
+   function connect(c, query) {
++    options.shared.ready?.(query)
+     move(c, connecting)
+     c.connect(query)
+@@ -406,4 +416,5 @@
+     while (ready && queries.length && max-- > 0) {
+       const query = queries.shift()
++      options.shared.ready?.(query)
+       if (query.reserve)
+         return query.reserve(c)
 diff --git a/src/connection.js b/src/connection.js
 index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..2b73713d38605cbc03eef4204f10f64d178f3a1b 100644
 --- a/src/connection.js
@@ -181,6 +213,12 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..2b73713d38605cbc03eef4204f10f64d
      if (stream)
        return queryError(q, Errors.generic('COPY_IN_PROGRESS', 'You cannot execute queries during copy'))
  
+@@ -241,4 +245,5 @@
+       : { string, types, name: q.prepare ? statementId + statementCount++ : '' }
+
++    options.shared.statement?.(string)
+     typeof options.debug === 'function' && options.debug(id, string, parameters, types)
+   }
 @@ -334,6 +338,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
  
    async function connect() {
@@ -262,10 +300,11 @@ diff --git a/src/index.js b/src/index.js
 index c7fba3dace20173f4cb13f3f138bb6d213b43683..eec4a81612d0be295ea4bfdb5811a74b5d03de15 100644
 --- a/src/index.js
 +++ b/src/index.js
-@@ -206,8 +206,9 @@ function Postgres(a, b) {
+@@ -206,8 +206,10 @@ function Postgres(a, b) {
        ? open.shift()
        : await new Promise((resolve, reject) => {
          const query = { reserve: resolve, reject }
++        options.shared.wait?.(query)
 +        // One owner: a dial's initial request or the shared queue.
          queries.push(query)
 -        closed.length && connect(closed.shift(), query)
@@ -273,7 +312,7 @@ index c7fba3dace20173f4cb13f3f138bb6d213b43683..eec4a81612d0be295ea4bfdb5811a74b
        })
 
      move(c, reserved)
-@@ -236,6 +237,8 @@ function Postgres(a, b) {
+@@ -236,6 +238,8 @@ function Postgres(a, b) {
      const queries = Queue()
      let savepoints = 0
        , connection
@@ -320,3 +359,28 @@ index c7fba3dace20173f4cb13f3f138bb6d213b43683..eec4a81612d0be295ea4bfdb5811a74b
          ? c.execute(queries.shift())
          : move(c, reserved)
      }
+@@ -307,4 +313,5 @@
+
+   function move(c, queue) {
++    options.shared.occupancy?.(c, queue === busy || queue === full || queue === reserved)
+     c.queue.remove(c)
+     queue.push(c)
+@@ -338,5 +346,5 @@
+     busy.length
+       ? go(busy.shift(), query)
+-      : queries.push(query)
++      : (options.shared.wait?.(query), queries.push(query))
+   }
+
+@@ -389,4 +397,5 @@
+
+   function connect(c, query) {
++    options.shared.ready?.(query)
+     move(c, connecting)
+     c.connect(query)
+@@ -406,4 +416,5 @@
+     while (ready && queries.length && max-- > 0) {
+       const query = queries.shift()
++      options.shared.ready?.(query)
+       if (query.reserve)
+         return query.reserve(c)
