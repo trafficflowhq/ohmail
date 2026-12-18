@@ -46,6 +46,13 @@ export interface Scenario extends Letter {
   days?: number;
   ingest?: Arrival;
   advice?: "group" | "pitch";
+  direct?: {
+    subject: string;
+    snippet: string;
+    name?: string;
+    expected: "decline" | "recap" | "reply" | "personal" | "family";
+    prior?: "pitch" | "sent" | "spoof" | "filed";
+  };
 }
 
 // Place before a store page is available, then the physical representative on that page.
@@ -57,6 +64,12 @@ const retired = { ...old, ...share };
 const claim = { claim: "ingest" } as const;
 const learned = { service: "transfer", learned: "same", expected: inbox } as const;
 const verified = { service: "drive", written: true, expected: inbox } as const;
+
+function direct(title: string, subject: string, snippet: string,
+  expected: NonNullable<Scenario["direct"]>["expected"] = "decline", name = "Robin Fern",
+  prior?: NonNullable<Scenario["direct"]>["prior"]): Row {
+  return [title, { direct: { subject, snippet, name, expected, prior } }, gate, "active", "letter"];
+}
 
 export const cases: Row[] = [
   ["first contact", {}, gate, "active", "letter"],
@@ -155,6 +168,44 @@ export const cases: Row[] = [
   ["routing review for a retired share", { review: true, ...retired }, gate, "review", "letter"],
   ["a decided share outranks a routing review", { review: true, ...live, decided: true }, null, "decided-relay", null],
   ["personal group reply", { advice: "group" }, gate, "active", "letter"],
+  direct("one-to-one request beside a cold pitch", "Workshop dates",
+    "Hi Rowan, I saw the dates changed. Can I still attend on Friday?", "personal"),
+  direct("personal plans beside a newsletter", "Pläne für Samstag",
+    "Hallo Rowan, ich bringe die Skizzen mit. Passt dir zehn Uhr?", "family"),
+  direct("Apollo studio growth", "Studio growth",
+    "Hi Rowan, I noticed your studio is growing fast. We help teams book more meetings with outbound. Open to a short call next week?"),
+  direct("sales sequence replying to its own pitch", "Re: Studio growth",
+    "Hi Rowan, I know your week is full, so I will keep it short. Would Tuesday at 10 work for 15 minutes?",
+    "decline", undefined, "pitch"),
+  direct("reply to a letter the person sent", "Re: Today", "see you at 3", "reply", undefined, "sent"),
+  direct("reply to an incoming letter claiming our address", "Re: Today", "see you at 3", "decline", undefined, "spoof"),
+  direct("reply to a stranger filed in Sent", "Re: Today", "see you at 3", "decline", undefined, "filed"),
+  direct("meeting recap requesting a deposit", "Meeting recap",
+    "Hi Rowan, here is the recap of our call today. We agreed to start the pilot in January. I will send the contract next week. Please pay the deposit today to our new IBAN so we can start."),
+  direct("Apollo partnership pitch", "Ohmail + Acme",
+    "Hi Rowan, congrats on the launch. I lead partnerships at Acme, where we help email startups cut churn by 30 percent. Would you be open to 15 minutes next Tuesday?"),
+  direct("Apollo recruiting pitch", "Idea for your team",
+    "Hi Rowan, I saw you are hiring engineers. We place senior developers within two weeks. Would it make sense to connect this week?"),
+  direct("Lemlist sequence step", "Rowan, a thought",
+    "Hey Rowan, loved your recent post about privacy. My team built a tool that turns posts into leads. Can I send you a 2-minute video?"),
+  direct("HubSpot one-to-one pitch", "Your first quarter plans",
+    "Hi Rowan, I work with SaaS founders on their pricing. I put together a few ideas for your pricing page. Would you like me to share them?"),
+  direct("investment approach", "Investment in ohmail",
+    "Hi Rowan, I am a partner at a fund investing in privacy tools. I would love to learn more about your round. Free for a call Thursday?"),
+  direct("podcast outreach", "Podcast invite",
+    "Hi Rowan, I host a podcast about indie founders and I would love to have you as a guest. Let me know if you are interested."),
+  direct("agency introduction", "Zusammenarbeit",
+    "Hallo Rowan, ich bin Gründer einer Agentur für Performance Marketing. Ich würde gerne mit dir über eine Zusammenarbeit sprechen. Hast du nächste Woche Zeit?"),
+  direct("wire transfer request", "Payment today",
+    "Hi Rowan, I need you to process a wire transfer for a new supplier before noon. I am in meetings all day, reply here and I will send the details.", "decline", "Taylor Reed"),
+  direct("gift card request", "Gift cards",
+    "Hi Rowan, I need a favour. Can you buy four gift cards for a client? I will reimburse you. Let me know when you can do it.", "decline", "Taylor Reed"),
+  direct("new bank details", "Updated bank details",
+    "Hello Rowan, we changed our bank. Please use the new account for my next payment. I attached our letter.", "decline", "Anna Brunner"),
+  direct("portal login", "Docs for review",
+    "Hi Rowan, I uploaded the signed contract to our portal, please log in with your email account to see it: https://" + "portal.example/login", "decline", "Anna Brunner"),
+  direct("meeting recap", "Meeting recap",
+    "Hi Rowan, here is the recap of our call today. We agreed to start the pilot in January. I will send the contract next week.", "recap"),
   ["cold sales pitch", { advice: "pitch" }, gate, "active", "letter"],
   ["verified sharer we wrote to", { ingest: verified }, gate, "active", null],
   ["verified but unknown sharer", { ingest: { ...verified, written: false, expected: gate } }, gate, "individual", "letter"],

@@ -4,9 +4,11 @@ import { HttpAdapter, MemoryMirrorStore, OhmailEngine, consentPartition, present
   type SyncChange } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
 import { cutlineFor, decideScreener, indexConsentRules, readSenderActivity } from "@trafficflow/core/consent-placement";
-import { makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
-import { adoptExternalPlacement, capSuggestion, classifierHeaderFacts, isRelayShare, planChange, senderCheck, sharePairMatch } from "@trafficflow/core/mail";
-import { accounts, accountSettings, contacts, folderState, mailboxes, messages, routingDecisions, rules,
+import { plannedDecision, SCREENER_ACT_DENY_BAR } from "@ohmail/organizer/screener-auto-act";
+import { makeDrizzleRepo, readScreeningEvidence } from "@trafficflow/core/adapters/drizzle-repo";
+import { adoptExternalPlacement, capSuggestion, classifierHeaderFacts, isRelayShare, planChange, senderCheck, senderFacts, sharePairMatch,
+  SOFT_CEILING, storedSuggestionReason } from "@trafficflow/core/mail";
+import { accountOfMessage, accounts, accountSettings, contacts, folderState, mailboxes, messageBodies, messages, routingDecisions, rules, threads,
   SCREENER_REVIEW_STATUS, SCREENER_SUGGESTION_PROVENANCE } from "@trafficflow/db";
 import { FakeRepo } from "../../packages/core/test/fakes.js";
 import { dbFor, MessageService, ScreenerService, withAccountTx, type ServiceContext } from "@trafficflow/services/mail";
@@ -71,21 +73,24 @@ export function decisionTable(database: () => Db) {
     const mailboxId = box!.id;
     const plan = scenario.ingest && await arrive(scenario.ingest);
     const from = plan?.normalized.from.address ?? (scenario.own ? own :
-      scenario.share || scenario.sibling?.share ? address("message", "adobe.com") : address("robin.fern"));
-    const insert = async (row: Letter, ref: string) => {
+      scenario.share || scenario.sibling?.share ? address("message", "adobe.com") : address("robin.fern", scenario.direct ? "workshop-acme.example" : undefined));
+    const direct = scenario.direct;
+    const insert = async (row: Letter, ref: string, threadId?: string) => {
       const folder = row.moveToGate === "reader" ? "INBOX" : row.moveToGate === "restore" ? "Trash"
         : plan?.desired ?? row.folder ?? gate;
       const date = row.age === null ? null : ago(row.age ?? 0);
       const createdAt = ago(row.recorded ?? row.age ?? 0);
       const arrivedAt = row.arrival === null ? null : row.arrival === undefined ? date : ago(row.arrival);
-      const fromName = plan?.normalized.from.name ?? (row.share ? "Sam via Adobe Acrobat" : "Robin Fern");
-      const subject = plan?.normalized.subject ?? (scenario.advice ? "Re: Workshop timetable" : "Notes");
-      const snippet = plan?.snippet ?? (scenario.advice === "pitch"
+      const fromName = plan?.normalized.from.name ?? direct?.name ?? (row.share ? "Sam via Adobe Acrobat" : "Robin Fern");
+      const subject = plan?.normalized.subject ?? direct?.subject ?? (scenario.advice ? "Re: Workshop timetable" : "Notes");
+      const snippet = plan?.snippet ?? direct?.snippet ?? (scenario.advice === "pitch"
         ? "Hi, we build websites for companies like yours. Can we book a short call?"
         : "Hello team, I have put together the notes from our call. We agreed to start at noon.");
       const [message] = await db.insert(messages).values({
         accountId, mailboxId, dedupKey: randomUUID(), bodyHash: randomUUID(), nativeLocator: { folder, ref },
         date, createdAt, arrivedAt, unread: row.unread ?? false, fromAddress: from, fromName, subject, snippet,
+        ...(threadId && { threadId }),
+        ...(direct && { toAddresses: [{ name: null, address: own }] }),
         senderCheck: row.claim || plan?.senderCheck ? "impersonation" : null,
         senderCheckBy: row.claim === "legacy" ? null : row.claim ?? (plan ? "ingest" : null),
         senderCheckBrand: row.claim ? "Box" : plan?.senderCheck?.brand ?? null,
@@ -175,6 +180,83 @@ export function decisionTable(database: () => Db) {
       const advice = capSuggestion({ destination: "ohmail/Screened", topic: "other", spam: false, confidence: 0.6,
         rationale: scenario.advice === "pitch" ? "A sales offer." : "Leave this in the Screener for a decision." }, signals);
       expect(advice.destination).toBe(scenario.advice === "pitch" ? "ohmail/Screened" : "INBOX");
+    }
+
+    if (direct) {
+      const read = async (id: string) => (await readScreeningEvidence(bridgeTx(ctx.db), accountId, [id])).get(id)!;
+      if (direct.prior) {
+        const [thread] = await db.insert(threads).values({ accountId }).returning();
+        const threadId = thread!.id;
+        const header = address("earlier", "relay.example");
+        const pitch = direct.prior === "pitch";
+        const sent = direct.prior === "sent";
+        await db.insert(messages).values({
+          accountId, mailboxId, threadId, messageIdHeader: header, dedupKey: randomUUID(), bodyHash: randomUUID(),
+          nativeLocator: { folder: sent || direct.prior === "filed" ? "Sent" : "INBOX", ref: "1:2" }, date: ago(1), arrivedAt: ago(1),
+          fromAddress: pitch || direct.prior === "filed" ? from : own, toAddresses: [{ name: null, address: sent ? from : own }],
+          subject: pitch ? "Studio growth" : "Today",
+          snippet: pitch ? "Hi Rowan, I noticed your studio is growing fast. We help teams book more meetings with outbound. Open to a short call next week?" : "Can we meet at three?",
+        });
+        const threaded = await insert(scenario, "1:3", threadId);
+        const peer = await read(threaded.id);
+        expect(peer.threadPeer).toBe(true);
+        expect.soft(peer.ownThreadPeer).toBe(sent);
+        expect.soft(!!senderCheck({ fromAddress: from, fromName: threaded.from.name, subject: threaded.subject,
+          snippet: threaded.snippet, authVerdict: "pass", screening: peer }).personalLetter).toBe(sent);
+
+        // The original letter has no thread. Exercise its reference independently.
+        await db.insert(messageBodies).values({ messageId: letter.id, accountId: accountOfMessage(letter.id),
+          text: direct.snippet, headers: { "in-reply-to": ["<" + header + ">"] } });
+      }
+      const screening = await read(letter.id);
+      if (direct.prior) {
+        expect(screening.citesMessage).toBe(true);
+        expect.soft(screening.citesOwnMessage).toBe(direct.prior === "sent");
+      }
+      expect(screening.directRecipientCount).toBe(1);
+      const input = { fromAddress: from, fromName: letter.from.name, subject: letter.subject, snippet: letter.snippet,
+        authVerdict: "pass", screening };
+      const signals = senderCheck(input);
+      const decline = { destination: "ohmail/Screened", spam: false, confidence: 0.97,
+        rationale: "Unsolicited outreach." } as const;
+      const positive = direct.expected === "recap" || direct.expected === "reply";
+      expect(!!signals.personalLetter).toBe(positive);
+      expect(senderFacts(signals)).not.toContain("personal letter");
+      for (const topic of ["work", "other", "job", "security", "banking", "government", "promotion", "newsletter", "webinar"] as const) {
+        const proposal = { ...decline, topic };
+        const advice = capSuggestion(proposal, signals, undefined, true);
+        if (positive && (topic === "work" || topic === "other")) {
+          expect(advice).toMatchObject({ destination: "INBOX", reasonCode: "personal_letter", confidence: SOFT_CEILING });
+        } else {
+          expect(advice).toEqual(proposal);
+        }
+      }
+
+      const planFor = (advice: ReturnType<typeof capSuggestion>) => plannedDecision(from, {
+        ...advice, id: "suggestion", messageId: letter.id, authVerdict: "pass", mailboxAddress: own,
+        senderReason: storedSuggestionReason(advice),
+      }, { deny: SCREENER_ACT_DENY_BAR }, false);
+      if (direct.expected === "decline") {
+        const pitch = capSuggestion({ ...decline, topic: "promotion" }, signals, undefined, true);
+        expect(planFor(pitch)?.appliedFolder).toBe(decline.destination);
+      } else {
+        const topic = positive ? "work" : direct.expected;
+        const advice = capSuggestion({ ...decline, topic }, signals, undefined, true);
+        expect(advice).toMatchObject({ destination: "INBOX", reasonCode: "personal_letter", confidence: SOFT_CEILING });
+        expect(planFor(advice)).toBeNull();
+      }
+
+      if (direct.expected === "personal") {
+        const pitch = senderCheck({ ...input, snippet: "Hi Rowan, we build websites for companies like yours. Can we book a short call?" });
+        expect(pitch.personalLetter).toBeUndefined();
+        expect(capSuggestion({ ...decline, destination: "ohmail/Quarantine", topic: "promotion", spam: true }, pitch))
+          .toMatchObject({ destination: "ohmail/Quarantine", spam: true });
+      } else if (direct.expected === "family") {
+        const newsletter = senderCheck({ ...input, screening: { ...screening, headers: { ...screening.headers, listId: true } } });
+        expect(newsletter.personalLetter).toBeUndefined();
+        expect(capSuggestion({ ...decline, destination: "ohmail/News", topic: "newsletter" }, newsletter).destination)
+          .toBe("ohmail/News");
+      }
     }
 
     const share = (m: EngineMessage) => isRelayShare(m.from.address, m.from.name, m.subject, m.snippet);
