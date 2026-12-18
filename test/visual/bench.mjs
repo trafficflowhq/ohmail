@@ -6,11 +6,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import { now, world } from "./world.mjs";
 
 // Serve only the window build. No imports of the web shell or the source catalogues.
-function desktopBridge() {
+export function desktopBridge(measure = false) {
   const encode = (value) => new TextEncoder().encode(JSON.stringify(value));
   window.__TAURI_INTERNALS__ = {
     transformCallback: () => 1,
     async invoke(command, payload) {
+      if (measure && command === "ui_vitals") window.listUsable = payload.reported.listUsableMs;
       if (command === "engine_status")
         return {
           state: "serving",
@@ -45,7 +46,7 @@ async function listen(server) {
   await once(server, "listening");
   return server.address().port;
 }
-export async function start(surface) {
+export async function start(surface, root = ".", environment = process.env) {
   if (surface === "desktop") return { origin: "http://localhost", close() {} };
   const api = createServer((request, response) => {
     const data = world("en", false)(request.url);
@@ -61,10 +62,10 @@ export async function start(surface) {
     process.execPath,
     [resolve("node_modules/next/dist/bin/next"), "start", "-p", String(port), "-H", "localhost"],
     {
-      cwd: "apps/webapp",
+      cwd: resolve(root, "apps/webapp"),
       stdio: "ignore",
       env: {
-        ...process.env,
+        ...environment,
         OHMAIL_FLAVOR: "selfhost",
         OHMAIL_INTERNAL_API_ORIGIN: "http://127.0.0.1:" + apiPort,
       },

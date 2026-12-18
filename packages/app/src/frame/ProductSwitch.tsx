@@ -56,7 +56,12 @@ export function ProductSwitch({ kind, onRail }: { kind: SwitcherProps["kind"]; o
     from: previousProduct,
     onRail,
     mail: { word: "ohmail", label: t("products.mail"), keyHint: SWITCH_CHORDS.mail },
-    cal: { word: "ohcal", label: t("products.cal"), keyHint: SWITCH_CHORDS.cal },
+    cal: {
+      preload: product === "mail" ? calendar.preload : undefined,
+      word: "ohcal",
+      label: t("products.cal"),
+      keyHint: SWITCH_CHORDS.cal,
+    },
     onSwitch: switchProduct,
     onWindowMenu: windows ? openMenu : undefined,
   };

@@ -10,6 +10,12 @@
       "node": "./dist/calendar/index.js",
       "default": "./src/calendar/index.ts"
     },
+    "./calendar/standalone": {
+      "types": "./src/calendar/entry.ts",
+      "ohmail-source": "./src/calendar/entry.ts",
+      "node": "./dist/calendar/entry.js",
+      "default": "./src/calendar/entry.ts"
+    },
     "./calmail": {
       "types": "./src/calmail/index.ts",
       "ohmail-source": "./src/calmail/index.ts",

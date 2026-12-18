@@ -104,6 +104,7 @@
          published tree this map and `vite.config.ts`'s alias table are their only resolvers. A
          folder's door resolves as the folder; a moved file by its own name. */
       "@ohmail/app-logic/*": ["../../packages/app-logic/src/*"],
+      "@ohmail/letter-body/copy": ["../../packages/letter-body/src/body-copy.ts"],
       "@ohmail/letter-body/links": ["../../packages/letter-body/src/rendered-links.ts"],
       "@ohmail/letter-body/cache": ["../../packages/letter-body/src/mail-doc-cache.ts"],
       "@ohmail/letter-body/words": ["../../packages/letter-body/src/words.ts"],

@@ -3,6 +3,7 @@
  * `write`'s reading column, `reply` in the reader's parts. Made once per shell (at module scope), so neither
  * component changes identity and neither mounts again.
  */
+import { useEffect } from "react";
 import type { PaneProps } from "../frame/contract.js";
 import { useForwardOpener, useReplyVerbs, useWriting } from "./above.js";
 import { lazyView } from "../frame/lazy-view.js";
@@ -10,7 +11,8 @@ import type { EngineMessage } from "@ohmail/wire";
 import { COMPOSE_SEND_KEY, inlineForwardKey } from "@ohmail/app-logic/writing/mail-send";
 import { copiesOfPressed } from "@ohmail/app-logic/writing/shell-compose";
 import { Outgoing } from "./send/Outgoing.js";
-import { ReplySent, ReplySheet } from "./Reply.js";
+import { ForwardAsk } from "./ForwardAsk.js";
+import { ReplySent, ReplySheet } from "./reply-views.js";
 import { WritePartsContext } from "./parts.js";
 import type { WriteEntry, WriteParts } from "./ports.js";
 
@@ -18,8 +20,22 @@ const loadLetter = () => import("./Letter.js").then(({ Letter }) => ({ default: 
 const LetterView = lazyView(loadLetter);
 export const preloadLetter = LetterView.preload;
 
+export function prepareReply(editor: WriteParts["editor"]) {
+  void ReplySheet.preload().catch(() => {});
+  void editor?.preload?.().catch(() => {});
+}
+
+function useSendPhase() {
+  const writing = useWriting();
+  return (lane: string) => writing.replySendState(lane).phase;
+}
+
 export function writeEntry(parts: WriteParts): WriteEntry {
+  const warmReply = () => prepareReply(parts.editor);
   function Letter(pane: PaneProps) {
+    useEffect(() => {
+      void parts.editor.preload?.().catch(() => {});
+    }, []);
     return (
       <WritePartsContext.Provider value={parts}>
         <LetterView {...pane} />
@@ -31,6 +47,11 @@ export function writeEntry(parts: WriteParts): WriteEntry {
     readonly keysHere?: boolean;
     readonly docked?: boolean;
   }) {
+    // This slot mounts with the reader, before a Reply press.
+    useEffect(warmReply, []);
+    const { reply, forwardAsk } = useWriting();
+    if (!reply || !props.letters.includes(reply.messageId)) return null;
+    if (reply.mode === "forward" && forwardAsk !== null) return <ForwardAsk ask={forwardAsk} />;
     return (
       <WritePartsContext.Provider value={parts}>
         <ReplySheet {...props} />
@@ -38,6 +59,7 @@ export function writeEntry(parts: WriteParts): WriteEntry {
     );
   }
   function Sent(props: { readonly letters: readonly string[]; readonly newestFirst?: boolean }) {
+    if (!useHasOutgoingReply(props.letters)) return null;
     return (
       <WritePartsContext.Provider value={parts}>
         <ReplySent {...props} />
@@ -72,6 +94,7 @@ export function writeEntry(parts: WriteParts): WriteEntry {
       _from?: "menu",
       opener?: HTMLElement,
     ): void => {
+      warmReply();
       if (how === "forward") {
         forwardOpener.current = opener ?? null;
         writing.openForward(messageId);
@@ -86,6 +109,7 @@ export function writeEntry(parts: WriteParts): WriteEntry {
     const writing = useWriting();
     if (!writing.draftReply.offered) return null;
     return (messageId: string): void => {
+      warmReply();
       writing.openReply(messageId, writing.replyTo === messageId && writing.replyAll);
       writing.draftReply.open(messageId);
     };
@@ -100,10 +124,6 @@ export function writeEntry(parts: WriteParts): WriteEntry {
     if (!reply) return null;
     const lane = reply.mode === "forward" ? inlineForwardKey(reply.messageId) : reply.messageId;
     return writing.outgoing(lane) !== null ? null : reply.messageId;
-  }
-  function useSendPhase() {
-    const writing = useWriting();
-    return (lane: string) => writing.replySendState(lane).phase;
   }
   return {
     Letter,

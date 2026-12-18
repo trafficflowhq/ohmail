@@ -1,6 +1,7 @@
+import { prepareScreen } from "./run.mjs";
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { inspectScreen, settleScreen } from "./guard.mjs";
+import { inspectScreen, settleScreen, viewReady } from "./guard.mjs";
 
 let browser: Browser;
 let page: Page;
@@ -263,4 +264,59 @@ it("settles the card entry before capture even with a looping child", async () =
   );
   await page.evaluate(settleScreen);
   expect(await page.locator(".oh-ecard").evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+});
+
+it("waits for the pane and the editor behind their headings and controls", async () => {
+  const head = '<div data-reading-scroll><div class="oh-settingshead-title">Title</div><div class="oh-sheet-run">';
+  const pane = '<div class="oh-settingline">Mode</div>';
+  await page.setContent(head);
+  expect(await page.evaluate(viewReady, "settings-general")).toBe(false);
+  await page.setContent(head + pane + '<div role="status" class="oh-empty">Loading</div>');
+  expect(await page.evaluate(viewReady, "settings-general")).toBe(false);
+  await page.setContent(head + pane);
+  expect(await page.evaluate(viewReady, "settings-general")).toBe(true);
+  await page.setContent('<div class="oh-composer-foot">Send</div>');
+  expect(await page.evaluate(viewReady, "compose")).toBe(false);
+  await page.setContent(head + '<div class="oh-composer"><div contenteditable="true">Body</div></div><div aria-busy="true"></div>');
+  expect(await page.evaluate(viewReady, "compose")).toBe(false);
+  await page.locator("[aria-busy]").evaluate((node) => node.removeAttribute("aria-busy"));
+  expect(await page.evaluate(viewReady, "compose")).toBe(true);
+});
+
+
+it("fails a compose visit with a missing editor before settling the screen", async () => {
+  const probe = await browser.newPage();
+  try {
+    probe.setDefaultTimeout(300);
+    const issues: { rule: string; detail: string }[] = [];
+    const reach = () => probe.setContent('<div class="oh-composer"><footer class="oh-composer-foot"></footer></div>');
+    await prepareScreen(probe, "compose", reach, issues);
+    expect(issues).toEqual([{rule:"unreached", detail:"TimeoutError"}]);
+  } finally {
+    await probe.close();
+  }
+});
+
+it("counts launch scripts through the usable list even when inspection runs late", async () => {
+  const { sample } = await import("./launch-bytes.mjs");
+  const probe = await browser.newPage();
+  try {
+    await probe.setContent('<div class="ob-list">Workshop</div>');
+    await probe.evaluate(() => {
+      const resource = (startTime: number) => ({
+        name: "data:text/javascript,view.js",
+        startTime, decodedBodySize: 30, encodedBodySize: 10,
+      });
+      Object.assign(window, {listUsable: 5});
+      Object.defineProperty(performance, "getEntriesByType", { value: () => [resource(3),resource(5),resource(6)] });
+    });
+    const result = await sample({
+      goto: async () => {},
+      waitForFunction: probe.waitForFunction.bind(probe),
+      evaluate: probe.evaluate.bind(probe),
+    }, "web", "");
+    expect(result).toMatchObject({ files: 2, decoded: 60, encoded: 20, mark: true });
+  } finally {
+    await probe.close();
+  }
 });

@@ -19,6 +19,7 @@ import { rewritesFor } from "../routes.mjs";
 
 interface Rewrite { source: string; destination: string }
 interface WebappConfig {
+  headers?: () => Promise<{ source: string; headers: { key: string; value: string }[] }[]>;
   env?: Record<string, string>;
   rewrites?: () => Promise<Rewrite[]>;
 }
@@ -168,4 +169,11 @@ describe("the managed build is byte-identical in behavior with the flavor unset"
     expect(await cfg.rewrites?.()).toEqual([]);
     expect(cfg.env?.NEXT_PUBLIC_API_BASE).toBeUndefined();
   });
+});
+
+it.each([undefined, "selfhost"])("revalidates the worker on each update check (%s)", async (flavor) => {
+  const config = await loadConfig({ OHMAIL_FLAVOR: flavor, TF_API_ORIGIN: undefined });
+  const rules = await config.headers?.();
+  expect(rules?.find(({ source }) => source === "/sw.js")?.headers)
+    .toContainEqual({ key: "Cache-Control", value: "no-cache" });
 });

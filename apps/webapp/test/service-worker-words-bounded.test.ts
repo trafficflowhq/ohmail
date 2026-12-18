@@ -23,12 +23,14 @@ function workerWith(
   liveFamily: () => string | null = () => "family-current",
   liveOwner = () => "account-current",
   beforeLookup?: () => Promise<void>,
+  assets?: { caches: object; fetch: typeof fetch },
 ) {
   const handlers = new Map<string, Handler[]>();
   const shown: { title: string; options: Record<string, unknown> }[] = [];
   const nudges: unknown[] = [];
   const openWindow = vi.fn(async () => undefined);
   const self = {
+    location: { search: assets ? "?assets" : "" },
     addEventListener: (type: string, h: Handler) => { handlers.set(type, [...(handlers.get(type) ?? []), h]); },
     navigator: { locks },
     cookieStore: { get: async (name: string) => ({
@@ -51,14 +53,28 @@ function workerWith(
     skipWaiting: async () => undefined,
   };
   const caches = { open: async () => ({ match: async () => new Response(JSON.stringify(entry())) }) };
-  runInNewContext(WORKER, { self, caches, crypto: webcrypto, TextEncoder, AbortController, MessageChannel, URL, setTimeout, clearTimeout });
+  runInNewContext(WORKER, { self, caches, ...assets, crypto: webcrypto, TextEncoder, AbortController, MessageChannel, URL, setTimeout, clearTimeout });
   const fire = async (type: string, data: unknown = type === "push" ? boundPush(wake.registration) : undefined): Promise<void> => {
     const waits: Promise<unknown>[] = [];
     for (const h of handlers.get(type) ?? []) h({ data, notification: type === "notificationclick" ? data : undefined, waitUntil: (p) => { waits.push(p); } });
     await Promise.all(waits);
   };
-  return { fire, shown, nudges, openWindow };
+  function dispatch(type: string, fields: object) {
+    const waits: Promise<unknown>[] = [];
+    for (const handle of handlers.get(type) ?? []) {
+      handle({ ...fields, waitUntil: (done) => waits.push(done) });
+    }
+    return Promise.all(waits);
+  }
+  return { handlers, fire, shown, nudges, openWindow, dispatch, scope: self.registration.scope };
 }
+
+it("registers no fetch handler in the notification worker", async () => {
+  const { handlers, dispatch, scope } = workerWith(() => null);
+  expect(handlers.has("push")).toBe(true);
+  expect(handlers.has("fetch")).toBe(false);
+  await expect(dispatch("message", {source: { id: "first", url: scope }, data: "purge"})).resolves.toEqual([]);
+});
 
 const wake = {
   enabled: true, title: "ohmail", body: "New mail",
@@ -302,4 +318,123 @@ it("still focuses the first window for an unrelated notice kind", async () => {
   expect(focus).toHaveBeenCalledOnce();
   expect(navigate).not.toHaveBeenCalled();
   expect(postMessage).not.toHaveBeenCalled();
+});
+
+function assetWorker() {
+  const stores = new Map<string, Map<string, Response>>([["ohmail-notify-v1", new Map()]]);
+  let quota = false;
+  const clients: { id: string; url: string }[] = [];
+  const network = vi.fn(async () => new Response("chunk", { headers: { "Content-Type": "text/javascript" } }));
+  const caches = {
+    keys: async () => [...stores.keys()],
+    delete: async (name: string) => stores.delete(name),
+    async open(name: string) {
+      const store = stores.get(name) ?? new Map<string, Response>();
+      stores.set(name, store);
+      return {
+        match: async (request: Request) => name === "ohmail-notify-v1"
+          ? Response.json(wake) : store.get(request.url)?.clone(),
+        async put(request: Request, response: Response) {
+          if (quota) throw new DOMException("full", "QuotaExceededError");
+          store.set(request.url, response);
+        },
+      };
+    },
+  };
+  const worker = workerWith(() => wake, unlocked, () => false, clients, undefined, undefined, undefined, { caches, fetch: network });
+  async function message(id: string, data: unknown) {
+    const source = { id, url: worker.scope, postMessage: vi.fn() };
+    if (!clients.some((client) => client.id === id)) clients.push(source);
+    await worker.dispatch("message", { source, data });
+  }
+  async function request(path: string, init: RequestInit = {}, clientId = "first", navigation = false) {
+    const request = new Request(new URL(path, worker.scope), init);
+    if (navigation) Object.defineProperty(request, "mode", { value: "navigate" });
+    let reply: Promise<Response> | undefined;
+    const waits = worker.dispatch("fetch", {
+      request, clientId, respondWith(response: Promise<Response>) { reply = response; },
+    });
+    const received = await reply;
+    await waits;
+    return received;
+  }
+  return { ...worker, stores, network, clients, message, request, fill: () => { quota = true; } };
+}
+
+const chunk = "/_next/static/chunks/mail.js";
+it("answers only local static builds and keeps the old tab's chunks through a release", async () => {
+  const w = assetWorker();
+  expect(await w.request(chunk)).toBeUndefined();
+  await w.message("first", { build: "previous" });
+  for (const path of ["/", "/api/bootstrap", "/api/mailboxes", "/__ohmail_notify_state", chunk + "?v=one", chunk + "?_rsc=one", "//other.invalid" + chunk]) {
+    expect(await w.request(path)).toBeUndefined();
+  }
+  expect(await w.request(chunk, {}, "first", true)).toBeUndefined();
+  expect(await w.request(chunk, { headers: { RSC: "1" } })).toBeUndefined();
+  expect(await w.request(chunk, { method: "HEAD" })).toBeUndefined();
+  expect(await w.request(chunk, { method: "POST" })).toBeUndefined();
+  for (const name of ["compose", "calendar", "settings"]) {
+    expect(await (await w.request(chunk + name))?.text()).toBe("chunk");
+  }
+  await w.message("second", { build: "current" });
+  w.network.mockImplementation(async () => new Response(null, { status: 404 }));
+  for (const name of ["compose", "calendar", "settings"]) {
+    expect(await (await w.request(chunk + name))?.text()).toBe("chunk");
+  }
+  expect(w.network).toHaveBeenCalledTimes(3);
+  expect((await w.request(chunk))?.status).toBe(404);
+  expect((await w.request(chunk))?.status).toBe(404);
+  expect(w.network).toHaveBeenCalledTimes(5);
+});
+
+it("keeps live builds and the newest two, then reclaims an abandoned build", async () => {
+  const w = assetWorker();
+  for (const build of ["old", "middle", "latest"]) await w.message(build, { build });
+  expect(w.stores.has("ohmail-assets-old")).toBe(true);
+  w.clients.splice(0);
+  await w.fire("activate");
+  expect([...w.stores.keys()]).toEqual(["ohmail-notify-v1", "ohmail-assets-middle", "ohmail-assets-latest"]);
+});
+
+it("survives an interrupted install, full storage and purge without losing push or notification taps", async () => {
+  const w = assetWorker();
+  await w.fire("install");
+  await w.fire("push");
+  expect(w.shown).toHaveLength(1);
+  await w.message("first", { build: "old" });
+  await w.message("first", { build: "current" });
+  w.fill();
+  expect(await (await w.request(chunk))?.text()).toBe("chunk");
+  expect(w.stores.has("ohmail-assets-old")).toBe(false);
+  await w.message("first", "purge");
+  expect([...w.stores.keys()]).toEqual(["ohmail-notify-v1"]);
+  expect(await w.request(chunk)).toBeUndefined();
+  await w.fire("push");
+  expect(w.shown).toHaveLength(2);
+  await w.fire("notificationclick", { tag: "ohmail-new-mail", data: { wake: wake.registration.proof }, close: vi.fn() });
+  expect(w.openWindow).toHaveBeenCalledOnce();
+});
+
+it("does not store personal responses, fallback HTML or server component streams under a static path", async () => {
+  const w = assetWorker();
+  await w.message("first", { build: "current" });
+  for (const [key, value] of [
+    ["content-type", "text/html"], ["content-type", "application/xhtml+xml"],
+    ["content-type", "text/x-component"], ["cache-control", "private"], ["cache-control", "no-store"],
+  ]) {
+    w.network.mockImplementationOnce(async () => new Response("fallback", { headers: { [key]: value } }));
+    expect(await (await w.request(chunk))?.text()).toBe("fallback");
+  }
+  expect(w.stores.get("ohmail-assets-current")?.size).toBe(0);
+});
+
+it("files a navigation's early script under the arriving page's own build", async () => {
+  const w = assetWorker();
+  await w.message("first", { build: "previous" });
+  const early = w.request(chunk, {}, "arriving");
+  await vi.waitFor(() => expect(w.network).toHaveBeenCalledOnce());
+  await w.message("arriving", { build: "current" });
+  expect(await (await early)?.text()).toBe("chunk");
+  expect(w.stores.get("ohmail-assets-previous")?.size).toBe(0);
+  expect(w.stores.get("ohmail-assets-current")?.size).toBe(1);
 });

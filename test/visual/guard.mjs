@@ -388,3 +388,19 @@ export async function settleScreen() {
     await Promise.allSettled(entries.map((animation) => animation.finished));
   }
 }
+
+// A settings heading and the send controls can mount a chunk ahead of the
+// pane and editor. Check their contents before settling or inspecting a view.
+export function viewReady(name) {
+  const shown = (selector) =>
+    [...document.querySelectorAll(selector)].some(
+      (node) => node.checkVisibility({ visibilityProperty: true }) && node.getClientRects().length,
+    );
+  if (shown('.oh-empty[role="status"]') || document.querySelector('.fr-reading [aria-busy="true"],[data-reading-scroll] [aria-busy="true"]'))
+    return false;
+  if (name === "compose") return shown('.oh-composer [contenteditable="true"]');
+  if (/^(calendar-)?settings-/.test(name) ||
+      ((name === "settings" || name === "calendar-settings") && shown(".oh-settingshead-title")))
+    return shown('[data-reading-scroll] .oh-sheet-run .oh-settingline, [data-reading-scroll] .oh-sheet-run > :not(.oh-empty[role="status"]):not(.view-fail)');
+  return true;
+}

@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ConsentContext, SCREENER_ACKNOWLEDGEMENTS, type ConsentRow } from "@ohmail/app-logic/consent";
 import { WriteAbove } from "../../src/write/above.js";
+import { ReplySheet } from "../../src/write/reply-views.js";
 import { writeEntry } from "../../src/write/entry.js";
 import type { WriteBeside, WriteParts, Writing } from "../../src/write/ports.js";
 import writeEn from "../../messages/write.en.json" with { type: "json" };
@@ -166,6 +167,28 @@ function ForwardWriter({ children }: { children: ReactNode }) {
     </WriteAbove>
   );
 }
+
+it("starts the reply and editor together on reader mount and on a press before either has arrived", () => {
+  const blocked = () => new Promise<void>(() => {});
+  const sheet = vi.spyOn(ReplySheet, "preload").mockImplementation(blocked);
+  const editor = Object.assign(() => null, { preload: vi.fn(blocked) });
+  try {
+    mountReader({
+      letters: [letter("m1", { sensitivity: sensitivity("security_alert") })],
+      open: "m1",
+      parts: { reply: writeEntry({ editor }).reply },
+      words: { ...WORDS.en, ...writeEn },
+      wrapper: ForwardWriter,
+    });
+    expect(sheet).toHaveBeenCalledOnce();
+    expect(editor.preload).toHaveBeenCalledOnce();
+    fireEvent.click(panel().getByRole("button", { name: "Forward" }));
+    expect(sheet).toHaveBeenCalledTimes(2);
+    expect(editor.preload).toHaveBeenCalledTimes(2);
+  } finally {
+    sheet.mockRestore();
+  }
+});
 
 it("returns focus to the reader after closing the forward warning by its backdrop", async () => {
   mountReader({
