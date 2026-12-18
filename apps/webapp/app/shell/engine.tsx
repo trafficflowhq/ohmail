@@ -34,6 +34,7 @@ import { readOwner, readOwnerMarker } from "@ohmail/app-logic/storage/owner-cook
 import { accountCleanupOwed, finishRetiredComposeCleanup, isolateAccountScope, otherAccountCleanup, readIsolatedScope } from "../pending-sign-out-storage";
 import { listenBrowserSession, readSessionFamily } from "../signed-out-signal";
 import { lastRefreshReport, waitForWakeSession } from "../session-refresh";
+import { usePageMarks } from "../bootstrap-answer";
 import { browserWake } from "../browser-wake";
 import { serverHello, type ServerHello } from "../hello";
 import { setDemoStorage } from "@ohmail/app-logic/storage/storage-owner";
@@ -660,7 +661,8 @@ export function EngineProvider({
     const handshake = new AbortController();
     const stream = wake === null ? null : (firstHello?.() ?? serverHello({ signal: handshake.signal }))
       .then((hello) => {
-        return browserWake(wake, hello?.features, mirrorOwnerOf(engine), syncsWhileHidden(), readOwner);
+        return browserWake(wake, hello?.features, mirrorOwnerOf(engine), syncsWhileHidden(), readOwner,
+          () => engine.store.getCursor(), handshake.signal);
       });
     let openWake = wake;
     const stop = startSyncScheduler(engine, {
@@ -711,6 +713,7 @@ export function EngineProvider({
    */
   if (fatal !== null) throw fatal;
 
+  usePageMarks(engine);
   if (binding.status === "resolving" || binding.status === "unauthenticated") {
     return <SessionScreen status={binding.status} />;
   }

@@ -93,7 +93,7 @@ export const DEVICE_SYNC_STAMP_MIN_GAP_MS = 5 * 60_000;
  * (`null`), or read without the field, stamps as before, and the predicates still decide
  * concurrent polls.
  */
-async function stampDeviceSynced(deps: ApiDeps): Promise<void> {
+export async function stampDeviceSynced(deps: ApiDeps): Promise<void> {
   const sessionId = deps.session?.sessionId;
   if (!sessionId) return;
   const last = deps.session?.lastSyncedAt;
@@ -121,6 +121,12 @@ async function stampDeviceSynced(deps: ApiDeps): Promise<void> {
 function withCalendarProviders<T>(deps: ApiDeps, page: T) {
   const providers = deps.services?.calendar?.capabilityProviders;
   return providers ? { ...page, calendarCapabilityProviders: providers } : page;
+}
+
+export function committedTail(result: import("@ohmail/wire").SyncResponse, since?: string): boolean {
+  return !result.hasMore && since !== undefined && result.cursor === since
+    && result.changes.creates.length === 0 && result.changes.updates.length === 0
+    && result.changes.moves.length === 0 && result.changes.deletes.length === 0;
 }
 
 /** §3 — the delta reader. A 410 (expired/malformed cursor) flows through withErrorEnvelope. */
@@ -157,10 +163,7 @@ export const syncRoutes: Route[] = [
       // The COMMITTED horizon is the stamp's whole meaning: only the empty tail — the client
       // presenting a cursor that is already the horizon — proves a committed drain. A page
       // mid-backlog, and the final page itself (handed over but not yet applied), stamp nothing.
-      const emptyTail = !result.hasMore && since !== undefined && result.cursor === since
-        && result.changes.creates.length === 0 && result.changes.updates.length === 0
-        && result.changes.moves.length === 0 && result.changes.deletes.length === 0;
-      if (emptyTail && !peek) await stampDeviceSynced(deps);
+      if (!peek && committedTail(result, since)) await stampDeviceSynced(deps);
       return answer<"GET /sync">()(withCalendarProviders(deps, result), { headers: { [BODY_PRELOAD_LIMIT_HEADER]: String(BODY_PRELOAD_IDS_MAX) } });
     },
   },

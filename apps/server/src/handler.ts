@@ -47,6 +47,7 @@ export interface Pipeline {
   logger: Pick<Logger, "error" | "warn">;
   buildDeps: (req: Request) => ApiDeps;
   ingress?: IngressPolicy | undefined;
+  bootstrap?: boolean;
   clockProgress?: () => Record<string, ClockProgress> | undefined;
   rotationProof?: (req: Request) => Promise<Response>;
 }
@@ -174,13 +175,13 @@ const SESSION_PATHS = new Set(["/auth/refresh", "/auth/refresh/logout", "/auth/s
 /** The return from a provider's sign-in, once per connection made: it never waits behind a busy sync. */
 const OAUTH_RETURN = /^\/(?:mail|mailboxes)\/oauth\/[a-z]+\/(?:callback|complete)$/;
 
-function ingressClass(path: string): IngressClass {
+function ingressClass(path: string, bootstrap: boolean): IngressClass {
   if (path === "/health") return "health";
   if (SESSION_PATHS.has(path)) return "session";
   if (OAUTH_RETURN.test(path)) return "oauthReturn";
   if (path.startsWith("/auth/")) return "signIn";
   if (path === "/search" || path === "/img" || path === "/events" ||
-      path === "/sync" || path === "/sync/snapshot" || path === "/calendar/sync/snapshot" ||
+      (bootstrap && path === "/bootstrap") || path === "/sync" || path === "/sync/snapshot" || path === "/calendar/sync/snapshot" ||
       path.startsWith("/attachments/")) return "expensive";
   return "ordinary";
 }
@@ -207,7 +208,7 @@ const CREDENTIAL_TABLE_MAX = 16_384;
  * and inside it the ordinary and expensive budgets of one credential keep one person's runaway client
  * from spending everybody's. A request the address refuses spends nothing of its credential's.
  */
-function ingressAdmission(policy: IngressPolicy): (identity: string, path: string, credential: string | null) => number | null {
+function ingressAdmission(policy: IngressPolicy, bootstrap: boolean): (identity: string, path: string, credential: string | null) => number | null {
   const windowMs = policy.windowSeconds * 1000;
   const requests: Record<IngressClass, Map<string, number>> = {
     signIn: new Map(), session: new Map(), oauthReturn: new Map(),
@@ -225,7 +226,7 @@ function ingressAdmission(policy: IngressPolicy): (identity: string, path: strin
       credentials.expensive.clear();
     }
     const retry = Math.max(1, Math.ceil(((current + 1) * windowMs - now) / 1000));
-    const kind = ingressClass(path);
+    const kind = ingressClass(path, bootstrap);
     const budget = requests[kind];
     const count = budget.get(identity) ?? 0;
     if (count >= policy[kind] || (count === 0 && budget.size >= ADDRESS_TABLE_MAX)) return retry;
@@ -247,7 +248,7 @@ export function makeDispatch(p: Pipeline): (req: Request, socketClientIp?: strin
   const app = createApp(p.routes);
   const normalize = normalizeOn(p.routes, p.bodyMaxBytes);
   const leftUnread = undrainedOn(p.routes, p.bodyMaxBytes);
-  const ingress = p.ingress ? ingressAdmission(p.ingress) : undefined;
+  const ingress = p.ingress ? ingressAdmission(p.ingress, p.bootstrap === true) : undefined;
   return async (req, socketClientIp) => {
     const requestId = randomUUID();
 

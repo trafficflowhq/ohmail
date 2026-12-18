@@ -1,4 +1,5 @@
 import { clientReportRoutes } from "./client-reports.js";
+import { bootstrapRoutes } from "./bootstrap.js";
 import type { Route } from "../router.js";
 /* The auth surface, whole, from its own mail-safe module — see `auth.ts` for why it moved out of
  * this file. Re-exported below so every consumer of this barrel sees exactly what it did. */
@@ -213,6 +214,7 @@ export const waitlistRoutesGroup: Route[] = waitlistRoutes;
  * additionally step-up-gated and write envelope-encrypted credentials.
  */
 export const apiRoutes: Route[] = [
+  ...bootstrapRoutes,
   ...healthRoutes,
   ...helloRoutes,
   ...internalRoutes,

@@ -195,6 +195,7 @@ describe("a read the person asked for is not held by a full window", () => {
  * and count. A new one fails here until it is a lane door or named exempt with its reason.
  */
 const DOORS: Record<string, { count: number; why: string }> = {
+  "bootstrap-script.ts": { count: 1, why: "One nonce-bound, advertised start before hydration. The session transport adopts its response only for the same account and family." },
   "api-client.ts": { count: 3, why: "the two lane doors: `api()`'s attempt and the transport's first send; the transport's retry after a renewal is not admitted again" },
   "session-refresh.ts": { count: 2, why: "exempt: the renewal writes the session cookies, so it never waits; its answer is reported (`noteAnswer`). And the cache purge after a refusal, a confirmed sign-out or an erase (`purgeSiteCache`): it reads no session, and nothing waits for it" },
   "app-logic/session/session-truth.ts": { count: 1, why: "exempt: the fallback when no transport is registered (no `api-client` loaded, the desktop)" },
@@ -243,4 +244,335 @@ describe("the lane census", () => {
     const planted = "const r = await fetch(`/api/x`); const s = new EventSource('/e');";
     expect((code(planted).match(REQUEST) ?? []).length).toBe(2);
   });
+});
+
+describe("the signed-in first answer", () => {
+  beforeEach(() => { sessionStorage.clear(); });
+  afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); });
+  function response(owner = "acct_A", header = "acct_A") {
+    const res = json(200, {
+      v: 1, seq: "7", session: { scope: "full", user: { accountId: owner, userId: "person", email: "fixture", displayName: "Fixture" } },
+      hello: { product: "ohmail", flavor: "managed", needsSetup: false, features: { accountHeader: true, bootstrap: 1 } },
+      access: { metered: false }, failed: ["consent"], rev: { mailboxes: "7", consent: "7", settings: "7" },
+      mail: { mirror: { mode: "snapshot", page: { asOfSeq: 7, changes: [], window: {}, nextCursor: null } } },
+    });
+    if (header) res.headers.set("x-ohmail-account", header);
+    return res;
+  }
+  async function boot(advertise = true) {
+    await load();
+    const start = await import("../app/bootstrap-answer");
+    const { readOwner } = await import("@ohmail/app-logic/storage/owner-cookie");
+    if (advertise) start.noteBootstrap("acct_A", true);
+    start.beginBootstrap("acct_A", readOwner);
+    return start;
+  }
+  it.each([["future", undefined], ["message", 1]])("refuses a different page request for %s", async (kind, limit) => {
+    vi.stubGlobal("fetch", vi.fn(async () => response()));
+    const start = await boot();
+    expect(await start.firstPage("acct_A", "snapshot", undefined, [String(kind)], limit as number | undefined)).toBeUndefined();
+  });
+  it("shares the initial hello with a concurrent reports read only once", async () => {
+    const send = vi.fn(async () => response());
+    vi.stubGlobal("fetch", send);
+    await boot();
+    const { serverHello } = await import("../app/hello");
+    const [report, shell] = await Promise.all([serverHello(), serverHello()]);
+    expect(report?.features.bootstrap).toBe(1);
+    expect(shell).toEqual(report);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+  it("lets ordinary reads go within the confirm budget and never replaces a consumed read", async () => {
+    let finish!: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { finish = resolve; })));
+    const start = await boot();
+    let returned = false;
+    const result = start.firstRead("/auth/session").then(value => { returned = true; return value; });
+    await vi.advanceTimersByTimeAsync(400);
+    expect(returned).toBe(true);
+    expect(await result).toBeUndefined();
+    finish(response());
+    await vi.advanceTimersByTimeAsync(5);
+    expect(await start.firstRead("/auth/session")).toBeUndefined();
+    expect(await start.firstRead("/hello")).toMatchObject({ product: "ohmail" });
+    expect(start.firstReceipt("acct_A")).toBeUndefined();
+  });
+  it("only advances a wait from the supplied page once its cursor is stored", async () => {
+    const { encodeSeqCursor } = await import("@ohmail/client-engine");
+    vi.stubGlobal("fetch", vi.fn(async () => response()));
+    const start = await boot();
+    expect(await start.firstPage("acct_A", "snapshot")).toBeDefined();
+    expect(start.firstReceipt("acct_A", () => "0")).toBeUndefined();
+    expect(start.firstReceipt("acct_A", () => encodeSeqCursor(7))).toEqual({ seq: "7", receivedAt: Date.now() });
+    expect(start.firstReceipt("acct_A", () => encodeSeqCursor(7))).toBeUndefined();
+  });
+  it("does not relearn refused record kinds from the fallback hello in this build", async () => {
+    const send = vi.fn().mockResolvedValueOnce(json(400, { error: { code: "unsupported_version" } }))
+      .mockResolvedValueOnce(json(200, { product: "ohmail", needsSetup: false, features: { bootstrap: 1 } }));
+    vi.stubGlobal("fetch", send);
+    const start = await boot();
+    expect(await start.firstRead("/hello")).toBeUndefined();
+    const hello = await import("../app/hello");
+    const live = hello.serverHello();
+    await vi.advanceTimersByTimeAsync(3500);
+    expect((await live)?.features.bootstrap).toBe(1);
+    expect(start.canBootstrap("acct_A", "/api")).toBe(false);
+    const again = await boot(false);
+    expect(again.starting()).toBe(false);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+  it("aborts the page request once the engine takes the ordinary path", async () => {
+    let sent: AbortSignal | null | undefined;
+    let finish!: (res: Response) => void;
+    vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) => {
+      sent = init.signal;
+      return new Promise<Response>(resolve => { finish = resolve; });
+    }));
+    const start = await boot();
+    const page = start.firstPage("acct_A", "snapshot");
+    await vi.advanceTimersByTimeAsync(301);
+    expect(await page).toBeUndefined();
+    expect(sent?.aborted).toBe(true);
+    finish(response());
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await start.firstRead("/hello")).toBeUndefined();
+    expect(start.firstReceipt("acct_A")).toBeUndefined();
+  });
+  it.each([400, 404])("clears the old hint before rejecting a changed session (%i)", async status => {
+    let finish!: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { finish = resolve; })));
+    const start = await boot();
+    const reading = start.firstRead("/hello");
+    await vi.advanceTimersByTimeAsync(1);
+    document.cookie = "__Host-tf_owner=acct_B; Path=/; Secure";
+    finish(json(status, {}));
+    expect(await reading).toBeUndefined();
+    expect(start.canBootstrap("acct_A", "/api")).toBe(false);
+  });
+  it("clears an unsupported early hint before the shell claims the answer", async () => {
+    const send = vi.fn(async () => response());
+    vi.stubGlobal("fetch", send);
+    const module = await import("../app/bootstrap-script");
+    await load();
+    const start = await import("../app/bootstrap-answer");
+    const { readOwner } = await import("@ohmail/app-logic/storage/owner-cookie");
+    const script = module.bootstrapScript();
+    const run = () => Function(script)();
+    document.cookie = "__Host-tf_family=family; Path=/; Secure";
+    try {
+      run();
+      expect(send).not.toHaveBeenCalled();
+      start.noteBootstrap("acct_A", true);
+      localStorage.setItem("ohmail.session.mintedAt", "1");
+      run();
+      expect(send).not.toHaveBeenCalled();
+      localStorage.setItem("ohmail.session.mintedAt", String(Date.now()));
+      send.mockResolvedValueOnce(json(404, {}));
+      run();
+      await flush();
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(start.canBootstrap("acct_A", "/api")).toBe(false);
+    } finally {
+      delete window.ohmailEarlyPage;
+      document.cookie = "__Host-tf_family=; Path=/; Secure; Max-Age=0";
+    }
+  });
+  it.each([4999, 5000])("uses the stored page once and tests its age at the real wait (%i)", async age => {
+    const sent: (string | null)[] = [];
+    const answer = Promise.withResolvers<Response>();
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes("/bootstrap?")) return response();
+      sent.push(new Headers(init?.headers).get("x-ohmail-wait"));
+      return sent.length === 1 ? answer.promise : new Promise<Response>(() => {});
+    }));
+    const start = await boot();
+    const { browserWake } = await import("../app/browser-wake");
+    const { encodeSeqCursor } = await import("@ohmail/client-engine");
+    expect(await start.firstPage("acct_A", "snapshot")).toBeDefined();
+    const make = browserWake(vi.fn(), {
+      sse: false, syncWait: true, bootstrap: 1, staging: false, ai: false, pairing: false,
+    }, "acct_A", false, () => "acct_A", () => encodeSeqCursor(7))!;
+    await vi.advanceTimersByTimeAsync(age);
+    const first = make();
+    const frames: string[] = [];
+    for (const name of ["open", "ready", "ping", "sync"] as const) first.addEventListener(name, () => frames.push(name));
+    try {
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sent).toEqual(["7"]);
+      expect(first.readyState).toBe(age < 5000 ? 1 : 0);
+      expect(frames).toEqual(age < 5000 ? ["ready"] : []);
+      answer.resolve(Response.json({ seq: "7" }, { headers: { "x-ohmail-account": "acct_A" } }));
+      await vi.advanceTimersByTimeAsync(1);
+      expect(frames).toEqual(age < 5000 ? ["ready", "ping"] : ["open", "ready"]);
+    } finally { first.close(); }
+    const next = make();
+    try {
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sent).toEqual(["7", "start"]);
+    } finally { next.close(); }
+  });
+  it("reports the refusal category without copying the malformed value", async () => {
+    const send = vi.fn(async () => response("private contents"));
+    vi.stubGlobal("fetch", send);
+    const start = await boot();
+    expect(await start.firstRead("/hello")).toBeUndefined();
+    expect(console.warn).toHaveBeenCalledWith("bootstrap", "account");
+    expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain("private contents");
+  });
+  it("takes an authenticated early page once without a second fetch", async () => {
+    const send = vi.fn(async () => response());
+    vi.stubGlobal("fetch", send);
+    const module = await import("../app/bootstrap-script");
+    await load();
+    const start = await import("../app/bootstrap-answer");
+    const { readOwner } = await import("@ohmail/app-logic/storage/owner-cookie");
+    const script = module.bootstrapScript();
+    const run = () => Function(script)();
+    document.cookie = "__Host-tf_family=family; Path=/; Secure";
+    try {
+      run();
+      expect(send).not.toHaveBeenCalled();
+      start.noteBootstrap("acct_A", true);
+      localStorage.setItem("ohmail.session.mintedAt", "1");
+      run();
+      expect(send).not.toHaveBeenCalled();
+      localStorage.setItem("ohmail.session.mintedAt", String(Date.now()));
+      const answer = await response().json();
+      answer.session.familyId = "family";
+      const res = json(200, answer);
+      res.headers.set("x-ohmail-account", "acct_A");
+      send.mockResolvedValueOnce(res);
+      run();
+      await flush();
+      expect(send).toHaveBeenCalledTimes(1);
+      start.beginBootstrap("acct_A", readOwner);
+      expect(await start.firstRead("/hello")).toMatchObject({ product: "ohmail" });
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(script).not.toContain("acct_A");
+    } finally {
+      document.cookie = "__Host-tf_family=; Path=/; Secure; Max-Age=0";
+    }
+  });
+  it("asks once, names the account and releases a section after one read", async () => {
+    const fetcher = vi.fn(async (_url: string, _init: RequestInit) => response());
+    vi.stubGlobal("fetch", fetcher);
+    const start = await boot();
+    expect(await start.firstRead("/auth/session")).toMatchObject({ scope: "full" });
+    expect(await start.firstRead("/auth/session")).toBeUndefined();
+    expect(await start.firstRead("/consent")).toBeUndefined();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const [url, init] = fetcher.mock.calls[0]!;
+    expect(url).toContain("/api/bootstrap?v=1");
+    expect(init.cache).toBe("no-store");
+    expect(new Headers(init.headers).get("x-ohmail-expected-account")).toBe("acct_A");
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(await start.firstRead("/hello")).toBeUndefined();
+  });
+  it.each([401, 402, 403, 409, 410, 429, 503, 404, 400])("remembers only an unavailable version across reloads (%i)", async status => {
+    const send = vi.fn().mockResolvedValueOnce(json(status, { error: { code: "unsupported_version" } }))
+      .mockResolvedValueOnce(response());
+    vi.stubGlobal("fetch", send);
+    const start = await boot();
+    expect(await start.firstRead("/hello")).toBeUndefined();
+    expect(await start.firstRead("/auth/session")).toBeUndefined();
+    expect(send).toHaveBeenCalledTimes(1);
+    const again = await boot(false);
+    expect(!!await again.firstRead("/hello")).toBe(![400, 404].includes(status));
+    expect(send).toHaveBeenCalledTimes([400, 404].includes(status) ? 1 : 2);
+  });
+  it.each(["body", "header", "missing", "sign-out", "jar", "late", "malformed"])("drops the whole page on a %s mismatch or timeout", async reason => {
+    let finish!: (res: Response) => void;
+    const send = vi.fn(() => new Promise<Response>(resolve => { finish = resolve; }));
+    vi.stubGlobal("fetch", send);
+    const start = await boot();
+    const reading = start.firstRead("/hello");
+    await vi.advanceTimersByTimeAsync(1);
+    if (reason === "jar") document.cookie = "__Host-tf_owner=acct_B; Path=/; Secure";
+    if (reason === "sign-out") (await import("../app/api-client")).blockApiOwner();
+    if (reason === "late") {
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(await reading).toBeUndefined();
+    }
+    const subject = "Synthetic private subject";
+    finish(reason === "malformed" ? json(200, { subject }) :
+      response(reason === "body" ? "acct_B" : "acct_A", reason === "missing" ? "" : reason === "header" ? "acct_B" : "acct_A"));
+    expect(await reading).toBeUndefined();
+    expect(await start.firstPage("acct_A", "snapshot")).toBeUndefined();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify([vi.mocked(console.warn).mock.calls, vi.mocked(console.error).mock.calls])).not.toContain(subject);
+  });
+  it("refuses a malformed optional read before publishing the session", async () => {
+    const data = await response().json();
+    data.mail.mailboxes = { items: "not a list" };
+    const answer = json(200, data);
+    answer.headers.set("x-ohmail-account", "acct_A");
+    vi.stubGlobal("fetch", vi.fn(async () => answer));
+    const start = await boot();
+    expect(await start.firstRead("/auth/session")).toBeUndefined();
+    expect(await start.firstPage("acct_A", "snapshot")).toBeUndefined();
+  });
+  it("falls back for exactly one missing section and revalidates a consumed one", async () => {
+    const send = vi.fn().mockResolvedValueOnce(response())
+      .mockResolvedValueOnce(json(200, { dormancyDays: 30 }))
+      .mockResolvedValueOnce(json(200, { metered: true }));
+    vi.stubGlobal("fetch", send);
+    const start = await boot();
+    const { api } = await import("../app/api-client");
+    expect(await api("/account/access")).toEqual({ metered: false });
+    expect(await api("/consent")).toEqual({ dormancyDays: 30 });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(await api("/account/access")).toEqual({ metered: true });
+    expect(send).toHaveBeenCalledTimes(3);
+    start.dropBootstrap();
+  });
+
+  it("lets the first list paint before speculative bodies while an open goes straight through", async () => {
+    const base = await response().json();
+    base.mail.mirror.page.changes.push({ type: "message", id: "fixture" });
+    const answer = json(200, base);
+    answer.headers.set("x-ohmail-account", "acct_A");
+    vi.stubGlobal("fetch", vi.fn(async () => answer));
+    const start = await boot();
+    expect(await start.firstPage("acct_A", "snapshot")).toBeDefined();
+    const path = "/messages/bodies?ids=fixture";
+    expect(start.afterFirstPaint(path, "high")).toBeUndefined();
+    let ready = false;
+    const paint = start.afterFirstPaint(path);
+    expect(paint).toBeDefined();
+    expect(start.afterFirstPaint("/sync?since=fixture")).toBe(paint);
+    expect(start.afterFirstPaint("/sync?since=fixture&peek=1")).toBeUndefined();
+    const background = paint?.then(() => { ready = true; });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ready).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    await background;
+    expect(ready).toBe(true);
+  });
+});
+
+it("keeps every old read free when the last hello did not advertise a start", async () => {
+  const { client } = await load();
+  const { beginBootstrap, starting } = await import("../app/bootstrap-answer");
+  const { readOwner } = await import("@ohmail/app-logic/storage/owner-cookie");
+  beginBootstrap("acct_A", readOwner);
+  expect(starting()).toBe(false);
+  await client.api("/account/access");
+  expect(sent).toEqual(["/api/account/access"]);
+});
+it("clears the previous hello hint when the account changes or signs out", async () => {
+  const { client } = await load();
+  const hello = await import("../app/hello");
+  const start = await import("../app/bootstrap-answer");
+  vi.stubGlobal("fetch", async () => json(200, { product: "ohmail", needsSetup: false, features: { bootstrap: 1 } }));
+  await hello.serverHello();
+  expect(start.canBootstrap("acct_A", "/api")).toBe(true);
+  expect(start.canBootstrap("acct_B", "/api")).toBe(false);
+  expect(start.canBootstrap("acct_A", "/other")).toBe(false);
+  client.bindApiOwner("acct_B");
+  expect(start.canBootstrap("acct_A", "/api")).toBe(false);
+  client.bindApiOwner("acct_A");
+  await hello.serverHello();
+  expect(start.canBootstrap("acct_A", "/api")).toBe(true);
+  client.blockApiOwner();
+  expect(start.canBootstrap("acct_A", "/api")).toBe(false);
 });

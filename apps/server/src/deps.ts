@@ -942,7 +942,9 @@ export function needsSetupFor(
   db: Db,
   onMinted: (minted: PairingTokenMinted) => void,
 ): () => Promise<boolean> {
-  return async () => {
+  return async (bound?: ApiDeps["db"]) => {
+    // A signed-in start already proved there is an account. Keep its read on its own handle.
+    if (bound) return (await bound.select({ id: users.id }).from(users).limit(1)).length === 0;
     await ensureSetupTokenInvariant(db, { onMinted });
     const row = await db.select({ id: users.id }).from(users).limit(1);
     return row.length === 0;
@@ -1059,6 +1061,7 @@ export function depsFor(req: Request, rt: Runtime): ApiDeps {
     } : {}),
     ...(cfg.clientReports ? { clientReports: storeClientReport } : {}),
     sse: cfg.sse,
+    ...(cfg.bootstrap ? { bootstrap: cfg.bootstrap } : {}),
     // The `/events` push relay: ONE LISTEN for the program, fanned out per account. Built only
     // where streams are held AND a session-capable connection can hold the LISTEN; otherwise the
     // route's poll loop is the only wake source.

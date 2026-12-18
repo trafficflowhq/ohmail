@@ -152,10 +152,10 @@ async function applyEdit(db: Tx, ctx: ServiceContext, change: CheckedEdit, compa
  * sent back, and the stamp its own Undo names; an Undo reopens that settlement only.
  */
 export async function needsActionSettings(
-  ctx: ServiceContext, edit?: unknown, options: { idempotency?: IdempotencyClaim | null; compact?: boolean; replay?: boolean } = {},
+  ctx: ServiceContext, edit?: unknown, options: { idempotency?: IdempotencyClaim | null; compact?: boolean; replay?: boolean; readOnlyFlight?: boolean } = {},
 ): Promise<NeedsActionView> {
   const change = edit === undefined ? null : checkedEdit(edit);
-  return withAccountTx(ctx, async (tx) => {
+  const read = async (tx: LedgerTx) => {
     const accountDb = bridgeTx(tx);
     const claim = change && options.idempotency;
     // A simultaneous retry can pass the first lookup before the first press commits.
@@ -174,5 +174,9 @@ export async function needsActionSettings(
       on: settings.since !== null, screened: settings.screenedSince !== null, aiEnabled: account?.aiEnabled === true,
       excluded: settings.exclusions, recent, ...said,
     };
-  }, { lock: change === null ? "share" : "no key update" });
+  };
+  // A read-only start already has its account binding and a savepoint. FOR SHARE is
+  // unavailable there. Every edit still goes through the account write fence.
+  if (change === null && options.readOnlyFlight) return read(ctx.db as unknown as LedgerTx);
+  return withAccountTx(ctx, read, { lock: change === null ? "share" : "no key update" });
 }

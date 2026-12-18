@@ -238,6 +238,9 @@ class SharedWake implements WakeStreamLike {
       return;
     }
     this.source = s;
+    // A fresh local receipt can open a wait at dial. Its ready event proves
+    // nothing to peers until the real wait answers with open, ping or sync.
+    let awaitingReply = s.readyState === 1;
     for (const event of ["open", "ready", "ping", "sync", "error"] as const) {
       s.addEventListener(event, () => {
         if (this.source !== s || !this.current()) return;
@@ -253,6 +256,8 @@ class SharedWake implements WakeStreamLike {
           return;
         }
         this.state = s.readyState;
+        if (event !== "ready") awaitingReply = false;
+        if (awaitingReply) return this.emit(event);
         const firstProof = !this.proven && event !== "open";
         this.proven = event !== "open" && this.state === 1;
         this.emit(event);

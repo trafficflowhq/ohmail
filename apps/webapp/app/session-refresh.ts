@@ -1415,6 +1415,7 @@ export function isRecoverable(status: number, code?: string): boolean {
  * retry, double-submit a single-use login token, and — on `/auth/refresh` itself — recurse.
  */
 const NEVER_REFRESH = [
+  "/bootstrap",
   "/auth/login",
   "/auth/register",
   "/auth/refresh",

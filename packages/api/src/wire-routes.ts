@@ -15,6 +15,7 @@ import type { Assert, Complete, RouteName, UnboundCall } from "@ohmail/wire";
 
 /** The routes whose request and answer both sides take from the wire. */
 export const WIRE_ROUTES = [
+  "GET /bootstrap",
   "GET /attachments/:id", "POST /attachments/staging", "GET /away-responder", "PUT /away-responder",
   "PATCH /calendar/calendars/:id", "GET /calendar/connect", "GET /calendar/setup", "POST /calendar/connections", "DELETE /calendar/connections/:id",
   "POST /calendar/connections/:id/check", "POST /calendar/connections/:id/sign-in",

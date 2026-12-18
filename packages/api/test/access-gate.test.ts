@@ -1252,3 +1252,12 @@ describe("spendOf — the spend half, or nobody", () => {
     expect(entitlementsPortOf(deps as ApiDeps)).toBeNull();
   });
 });
+
+it("keeps the first page behind the same refusal as the mail read", async () => {
+  const { db, deps } = await depsWith(refusing("payment_required"));
+  const s = await seedSession(db, { now: FIXED_NOW });
+  const get = (path: string) => H(req("GET", path, { bearer: s.token }), { ...deps, bootstrap: { off: [] } });
+  const first = await get("/bootstrap?v=1");
+  expect(first.status).toBe(402);
+  expect(await first.json()).toEqual(await (await get("/sync/snapshot")).json());
+});

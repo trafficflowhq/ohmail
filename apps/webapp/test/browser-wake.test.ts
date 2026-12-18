@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, expect, it, vi } from "vitest";
+import { firstReceipt } from "../app/bootstrap-answer";
 import { browserWake } from "../app/browser-wake";
 import { sessionFetch } from "@ohmail/app-logic/session/session-truth";
 import { serverHello } from "../app/hello";
@@ -7,6 +8,7 @@ import { serverHello } from "../app/hello";
 vi.mock("@ohmail/app-logic/session/session-truth", () => ({ sessionFetch: vi.fn() }));
 vi.mock("../app/session-refresh", () => ({ jarMark: () => "current" }));
 vi.mock("../app/signed-out-signal", () => ({ listenSignedOut: () => () => {}, readSessionFamily: () => "family" }));
+vi.mock("../app/bootstrap-answer", () => ({ firstReceipt: vi.fn() }));
 vi.mock("../app/hello", () => ({ serverHello: vi.fn() }));
 
 const peers = new Set<Channel>();
@@ -80,6 +82,72 @@ it("rechecks stream sharing on a new ready frame and leaves the lock on rollback
     source.dispatchEvent(new Event("ready"));
     await vi.advanceTimersByTimeAsync(1);
     expect(releases()).toBe(1);
+    expect(serverHello).toHaveBeenCalledWith({ signal: expect.any(AbortSignal) });
     expect(source.close).not.toHaveBeenCalled();
   } finally { wake.close(); }
+});
+
+const ordinary = { sse: false, syncWait: true, staging: false, ai: false, pairing: false };
+
+it("starts an ordinary wait without touching the mirror or a receipt", async () => {
+  setup();
+  const stored = vi.fn(() => "cursor");
+  vi.mocked(sessionFetch).mockImplementation(() => new Promise<Response>(() => {}));
+  const wake = browserWake(vi.fn(), ordinary, "scope", false, () => "scope", stored)!();
+  try {
+    await vi.advanceTimersByTimeAsync(1);
+    expect(firstReceipt).not.toHaveBeenCalled();
+    expect(stored).not.toHaveBeenCalled();
+    expect(sessionFetch).toHaveBeenCalledOnce();
+    expect(new Headers(vi.mocked(sessionFetch).mock.calls[0]?.[1]?.headers).get("x-ohmail-wait")).toBe("start");
+    expect(wake.readyState).toBe(0);
+  } finally { wake.close(); }
+});
+
+it("takes a receipt only at lock grant and never tells peers to drain on local ready", async () => {
+  setup();
+  const stored = [vi.fn(() => "first"), vi.fn(() => "second")];
+  const posted = vi.spyOn(Channel.prototype, "postMessage");
+  const receivedAt = Date.now();
+  vi.mocked(firstReceipt).mockImplementation((_owner, read) =>
+    ({ seq: read?.() === "first" ? "17" : "18", receivedAt }));
+  const sent: (string | null)[] = [];
+  const reply = Promise.withResolvers<Response>();
+  vi.mocked(sessionFetch).mockImplementation((_url, init) => {
+    sent.push(new Headers(init?.headers).get("x-ohmail-wait"));
+    return sent.length === 1 ? reply.promise : new Promise<Response>(() => {});
+  });
+  const tabs = stored.map(read => browserWake(vi.fn(), { ...ordinary, bootstrap: 1, syncWaitShared: true },
+    "scope", false, () => "scope", read)!());
+  const leader = tabs[0]!;
+  const follower = tabs[1]!;
+  const frames: string[] = [];
+  for (const name of ["open", "ready", "sync", "ping"] as const) leader.addEventListener(name, () => frames.push(name));
+  try {
+    expect(firstReceipt).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(leader.readyState).toBe(1);
+    expect(frames).toEqual(["ready"]);
+    expect(posted).not.toHaveBeenCalled();
+    expect(sent).toEqual(["17"]);
+    expect(firstReceipt).toHaveBeenCalledOnce();
+    expect(stored[0]).toHaveBeenCalledOnce();
+    expect(stored[1]).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(posted).not.toHaveBeenCalled();
+    expect(follower.readyState).toBe(0);
+    reply.resolve(Response.json({ seq: "17" }, { headers: { "x-ohmail-wait-shared": "1" } }));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(posted).toHaveBeenCalledWith(expect.objectContaining({ t: "sync" }));
+    expect(follower.readyState).toBe(1);
+    leader.close();
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(stored[1]).toHaveBeenCalledOnce();
+    expect(firstReceipt).toHaveBeenCalledTimes(2);
+    expect(sent.at(-1)).toBe("18");
+    expect(follower.readyState).toBe(0);
+  } finally {
+    tabs.forEach(tab => tab.close());
+    posted.mockRestore();
+  }
 });

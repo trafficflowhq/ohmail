@@ -49,7 +49,7 @@ export function changeWait(
   const policy = options.policy ?? page;
   let hold = 0;
   let due = 0;
-  const age = options.receivedAt === undefined ? 0 : Date.now() - options.receivedAt;
+  const age = options.receivedAt === undefined ? Infinity : Date.now() - options.receivedAt;
   const fresh = after !== "start" && age >= 0 && age < 5_000;
   let state = fresh ? 1 : 0;
   let renew = false;

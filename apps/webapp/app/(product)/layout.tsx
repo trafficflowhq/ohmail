@@ -11,6 +11,7 @@ import { cookieFromJar } from "@ohmail/app-logic/storage/cookie-jar";
 import { DEFAULT_LOCALE, normalizeLocale, localeFromProductRequest } from "../shell/locale";
 import { loadCatalog } from "../../i18n/catalog";
 import { firstScreenCatalog } from "../../i18n/first-screen";
+import { bootstrapScript } from "../bootstrap-script";
 import { showMailboxOpening } from "./mailbox/show-opening";
 
 /*
@@ -149,10 +150,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const rememberedOwner = firstPage === "resume" || (firstPage === "wait" && cookieFromJar(cookie, RESUME_COOKIE) !== null)
     ? requestOwner : undefined;
   const deferProductStyles = showMailboxOpening(h);
+  const program = process.env.TF_WEB_BOOTSTRAP === "1" && nonce && owner ? bootstrapScript() : "";
+  const appearance = <AppearanceBoot nonce={nonce} deferLinuxFace={deferLinuxFace} owner={owner} rememberedOwner={rememberedOwner} />;
   return (
     <html lang={locale} suppressHydrationWarning>
       <head>
-        <AppearanceBoot nonce={nonce} deferLinuxFace={deferLinuxFace} owner={owner} rememberedOwner={rememberedOwner} />
+        {program ? <><script nonce={nonce} dangerouslySetInnerHTML={{ __html: program }} />{appearance}</> : appearance}
       </head>
       <body className="mo-canvas app-body today" style={{ backgroundColor: "var(--ground)", margin: 0 }}>
         {deferProductStyles ? null : <ProductStyles />}

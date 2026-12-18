@@ -148,6 +148,7 @@ describe("the projection the sidecar reads matches the table", () => {
     // Clients use the existing consent read. Only the upload adds a route.
     expect(mayRelay("GET", "/consent/settings")).toBe(false);
     expect(mayRelay("POST", "/reports/client")).toBe(true);
+    expect(mayRelay("GET", "/bootstrap")).toBe(false);
     expect(RELAY_ALLOWLIST.length).toBe(214 + 1);
   });
 

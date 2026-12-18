@@ -114,6 +114,7 @@ export function buildProgram(settings: Settings, door: DoorInput, waitShutdown?:
     bodyMaxBytes: door.bodyMaxBytes,
     closeUndrained: door.closeUndrained,
     ingress: settings.network.ingress,
+    bootstrap: !!settings.bootstrap,
     ...(settings.rotationProof ? { rotationProof: dbRotationProof(settings.rotationProof) } : {}),
     logger,
     buildDeps,
