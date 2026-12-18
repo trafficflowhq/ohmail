@@ -121,7 +121,7 @@ describe("what a host stands above every pane", () => {
     visit(address, "#/search");
     expect(screen.getByText("a wide place of another body")).toBeTruthy();
     visit(address, "#/ohbox");
-    expect(screen.getByText(/the list/)).toBeTruthy();
+    expect(screen.getByText("the list, under no place above", { selector: "p" })).toBeTruthy();
     expect(counted("above"), "a place change mounted it again").toEqual({ mounts: 1, live: 1 });
     expect(rail(), "the rail is another node").toBe(railAtFirst);
   });

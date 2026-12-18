@@ -307,20 +307,24 @@ const SUBSCRIPTION_SETTINGS = "apps/webapp/app/shell/notification-settings.ts";
 const HANDOFF = "packages/api/src/routes/settings-handoff.ts";
 const STAFF_ENROLL = "packages/api/src/routes/admin-staff.ts";
 const GOOGLE_MAIL = "packages/api/src/routes/mail-oauth-google.ts";
+const MAIL_REPO = "packages/core/src/adapters/drizzle-repo.ts";
+const HOSTED_SERIES = "packages/services/src/calendar/hosted-series.ts";
 const CALENDAR_FILE_SEND = "apps/desktop/src/main.tsx";
 const CALENDAR_FILE_RECEIVE = "packages/app/src/frame/calendar-file-open.tsx";
 
 /** A protocol field, coordination lock or seal purpose is exempt only at its declaration or wire slot. */
 function protocolPositions(file: string, raw: string): ReadonlySet<number> {
   const positions = new Set<number>();
-  if (![NOTICE_PAGE, NOTICE_WORKER, SUBSCRIPTION_SETTINGS, HANDOFF, STAFF_ENROLL, GOOGLE_MAIL, CALENDAR_FILE_SEND, CALENDAR_FILE_RECEIVE].includes(file)) {
+  if (![MAIL_REPO, HOSTED_SERIES, NOTICE_PAGE, NOTICE_WORKER, SUBSCRIPTION_SETTINGS, HANDOFF, STAFF_ENROLL, GOOGLE_MAIL, CALENDAR_FILE_SEND, CALENDAR_FILE_RECEIVE].includes(file)) {
     return positions;
   }
   const source = ts.createSourceFile(file, raw, ts.ScriptTarget.Latest, true);
   const mark = (value: ts.Expression | undefined, expected: string): void => {
     if (value && ts.isStringLiteral(value) && value.text === expected) positions.add(value.getStart(source));
   };
-  const constant = file === SUBSCRIPTION_SETTINGS
+  const constant = file === HOSTED_SERIES
+    ? { name: "prefix", spelling: "ohmail:hosted-series:", owners: ["encode", "prefix.length", "source?.startsWith(prefix)"] }
+    : file === SUBSCRIPTION_SETTINGS
     ? { name: "SUBSCRIPTION_LOCK", spelling: "ohmail-wake-subscription", owners: ["locks.request(SUBSCRIPTION_LOCK, operation)"] }
     : file === HANDOFF
       ? { name: "PURPOSE", spelling: "ohmail/settings-handoff/1", owners: ["payload?.purpose !== PURPOSE", "purpose: PURPOSE"] }
@@ -341,7 +345,19 @@ function protocolPositions(file: string, raw: string): ReadonlySet<number> {
     if (constant && ts.isIdentifier(node) && node.text === constant.name) {
       const owner = node.parent;
       if (ts.isVariableDeclaration(owner) && owner.name === node) initializer = owner.initializer;
-      else uses.push((ts.isTemplateSpan(owner) ? owner.parent : owner).getText(source));
+      else if (file === HOSTED_SERIES && ts.isBinaryExpression(owner) && owner.left === node &&
+               owner.operatorToken.kind === ts.SyntaxKind.PlusToken && ts.isReturnStatement(owner.parent) &&
+               ts.isCallExpression(owner.right) && owner.right.expression.getText(source) === "JSON.stringify") {
+        uses.push("encode");
+      } else uses.push((ts.isTemplateSpan(owner) ? owner.parent : owner).getText(source));
+    }
+    // The folder exclusion is a SQL pattern. A store call with the same literal must still fail.
+    if (file === MAIL_REPO && ts.isTaggedTemplateExpression(node) && node.tag.getText(source) === "sql" &&
+        ts.isTemplateExpression(node.template)) {
+      const head = node.template.head;
+      const pattern = "lower(prior_folder.desired_folder) not like 'ohmail/%'";
+      const offset = head.getText(source).indexOf(pattern);
+      if (offset >= 0) positions.add(head.getStart(source) + offset + pattern.indexOf("'"));
     }
     if (file === CALENDAR_FILE_SEND && ts.isNewExpression(node) && node.expression.getText(source) === "CustomEvent") {
       mark(node.arguments?.[0], "ohmail:calendar-file");
@@ -552,6 +568,8 @@ describe("the registry of stored keys", () => {
     [STAFF_ENROLL, "ohmail-staff-enroll:v2:", 1],
     [STAFF_ENROLL, "ohmail-staff-enrollment", 2],
     [GOOGLE_MAIL, "ohmail_google_reconnect", 1],
+    ["packages/core/src/adapters/drizzle-repo.ts", "ohmail/%", 1],
+    ["packages/services/src/calendar/hosted-series.ts", "ohmail:hosted-series:", 1],
   ] as const)("distinguishes non-storage uses from storage uses in %s", (file, spelling, count) => {
     const source = read(file)!;
     const stored = `localStorage.getItem("${spelling}");`;

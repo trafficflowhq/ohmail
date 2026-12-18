@@ -447,23 +447,19 @@ const EN = {
   previewMark: (commit: string) => `Preview build ${commit}`,
   previewMarkUnstamped: "Preview build",
   aboutPreviewLabel: "Preview build",
-  aboutPreviewWhy:
-    "A nightly build of the next version. It keeps its own data, apart from an installed ohmail, "
-    + "and the next night's build replaces it.",
+  aboutPreviewWhy: "This nightly build keeps its data separate.",
   aboutPreviewUnstamped: "Built from a checkout",
   aboutPublisher: "Published by",
   aboutPublisherWhy: "The company that writes this app.",
   aboutLicence: "Licence",
-  aboutLicenceWhy:
-    "Free software. The source of this app is published, and you may build it yourself.",
+  aboutLicenceWhy: "You can build the app from its public source code.",
   aboutInstallHead: "This install",
   aboutOpenedThrough: "Opened through",
   aboutDoorLocalValue: "Your own mail server",
   aboutDoorCloudValue: "An ohmail Cloud account",
   aboutDoorServerValue: "Your ohmail server",
-  aboutDoorCloudWhy:
-    "A hosted account. The organizing happens on our servers and this app keeps a copy.",
-  aboutDoorServerWhy: "A server you run does the organizing; this app keeps a copy.",
+  aboutDoorCloudWhy: "ohmail Cloud organizes your mail.",
+  aboutDoorServerWhy: "Your server organizes your mail.",
   aboutDoorHostValue: "Another computer of yours",
   /* THE LAST SENTENCE IS INVARIANT #5's CONTROL, and it is pinned here rather than merely
      written: a paired install never dials the hosted service — its engine talks to one origin,
@@ -473,37 +469,26 @@ const EN = {
   aboutDoorHostWhy: (host: string, machine: string) =>
     `ohmail on ${host} opens your mailbox and organizes it; this ${machine} reads and acts `
     + "through it. Nothing about your mail is sent to us.",
-  aboutDoorLocalWhy:
-    "This computer opens your mailbox directly. Nothing about your mail is sent to us.",
-  aboutMailNote:
-    "Your mail lives in your mailbox, on your own server. ohmail files it into folders there, "
-    + "where every other mail app you own can see them, and keeps a copy on this computer so the "
-    + "app is fast and works offline. Stop using ohmail and your mail is exactly where you left "
-    + "it.",
+  aboutDoorLocalWhy: "This computer connects directly to your mailbox.",
+  aboutMailNote: "This computer keeps an offline copy of your mail.",
   aboutLinksCloud:
     "Privacy and the list of companies we rely on: ohmail.app/privacy and "
     + "ohmail.app/subprocessors. Source: github.com/trafficflowhq/ohmail.",
   aboutLinksLocal: "Privacy: ohmail.app/privacy. Source: github.com/trafficflowhq/ohmail.",
   /* ── THE DIAGNOSTIC FILE: written beside the log, sent by nobody but the person ─────────── */
   diagnosticLabel: "Diagnostic file",
-  diagnosticWhy:
-    "Writes one file about how this install is running: versions, counts, error codes and "
-    + "recent log events, never addresses, subjects or folder names. Nothing is sent.",
+  diagnosticWhy: "The file contains versions, counts and logs without mail content.",
   diagnosticAction: "Write file",
   diagnosticWriting: "Writing…",
-  diagnosticWritten: (path: string) =>
-    `Written to ${path}. Nothing was sent. Attach it to a message to us yourself if you want us `
-    + "to look.",
+  diagnosticWritten: (path: string) => `Saved the file locally at ${path}.`,
   diagnosticFailed: "The file could not be written. Nothing was sent.",
 
   /* ── WHAT THIS INSTALL DOES WITH THE MAILBOX IT NAMES — see `install-role.ts` ────────────── */
   mailboxWhyOrganizes: "The mailbox this copy of ohmail organizes.",
   mailboxWhyReadsNamed: (name: string) =>
     `The mailbox this copy of ohmail reads. ${name} organizes it.`,
-  mailboxWhyReads: "The mailbox this copy of ohmail reads. Another ohmail organizer organizes it.",
-  mailboxWhyReadsNobody:
-    "This copy of ohmail reads the mailbox. Nobody organizes it yet. "
-    + "To organize it here, choose Run setup under Settings → Mailboxes.",
+  mailboxWhyReads: "Another device organizes this mailbox.",
+  mailboxWhyReadsNobody: "Run setup under Settings → Mailboxes to organize mail here.",
   /* THE PAIRED DOOR'S OWN ROW. `mailboxWhyOrganizes` would be the answer here today and it is
      false: the rows this install mirrors are the HOST's organizer rows, so the reader predicate
      sees nothing to object to and the pane claims this machine organizes a mailbox it only
@@ -514,10 +499,8 @@ const EN = {
   /* ── SETTINGS → DESKTOP ──────────────────────────────────────────────────────────────────── */
   paneLabel: "Desktop",
   installConnectedThrough: "Connected through",
-  doorCloudWhy:
-    "A hosted ohmail account. The organizing happens on our servers and this app keeps a copy.",
-  doorLocalWhy:
-    "Your own mail server, opened by this computer. Nothing about your mail is sent to us.",
+  doorCloudWhy: "ohmail Cloud organizes mail and this app keeps a copy.",
+  doorLocalWhy: "This computer connects directly to your mail server.",
   /* ── THE PAIRED DOOR'S "CONNECTED THROUGH" ROW ──────────────────────────────────────────
      The origin appears HERE and nowhere else on screen. The rail names the computer, which is
      what somebody is looking at; this is where they go to tell two machines apart, and two
@@ -649,8 +632,7 @@ const EN = {
   installConnectionUnknown: "Unknown",
   installMailboxCount: (count: number, role: "reader" | "organizer"): string => `${count} · ${role === "reader" ? "reader" : "organizes"}`,
   installSignInAgain: "Sign in again",
-  installSignInAgainWhy:
-    "Your hosted session has gone. Signing in happens in the mail engine on this machine.",
+  installSignInAgainWhy: "Sign in again to resume syncing.",
   /* ── PAIR AGAIN, offered only when the pairing has ended ────────────────────────────────
      "The copy here is kept" is a claim about `enforceMirrorOwner`: a redeem against the SAME
      account over the running engine keeps the mirror, and only a door CHANGE discards it. If the
@@ -742,11 +724,7 @@ const EN = {
      never passes through this window is a HOSTED account's session, which the engine establishes
      itself — so the sentence says that, and keeps the two halves that are measured true: nothing
      secret reaches the settings file (`refuse_secrets`), and nothing of it reaches us. */
-  installPasswordNote:
-    "Your mailbox password goes from this window straight to the mail engine on this computer, "
-    + "which seals it under this install's key. It is never written to the app's settings file, "
-    + "and it never reaches us. A hosted account's session is not typed at all: the engine "
-    + "establishes that itself, and this window never holds it.",
+  installPasswordNote: "This computer stores your mailbox password encrypted.",
 
   /* ── SETTINGS → GENERAL: the mailto row, and the one-time ask over the mail ──────────────── */
   mailtoLabel: "Default mail app",

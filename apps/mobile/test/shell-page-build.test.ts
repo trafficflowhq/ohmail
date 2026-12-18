@@ -1982,7 +1982,7 @@ describe("the built page in a browser", () => {
       },
     );
     try {
-      await page.getByText("The copied mail is in a backup.", { exact: false }).waitFor();
+      await page.getByText("Backups can include local mail. Pairing is excluded.", { exact: true }).waitFor();
       await page.getByText("After uninstall, pairing lasts until relaunch unless revoked under Devices.", { exact: true }).waitFor();
       const share = page.getByRole("button", { name: "Share file" });
       expect(await share.count()).toBe(0);

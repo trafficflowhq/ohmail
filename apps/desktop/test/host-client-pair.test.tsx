@@ -136,7 +136,7 @@ describe("the fragment discipline", () => {
   it("a dead session lands here with the pairing-ended sentence", async () => {
     window.history.replaceState(null, "", "/pair");
     await mount({ ended: "revoked" });
-    expect(hostEl.textContent).toContain("pairing has ended");
+    expect(hostEl.textContent).toContain("Scan a new code on your computer to pair again.");
   });
 });
 
@@ -151,7 +151,7 @@ describe("refusals", () => {
     const bearer = await mount({ onPaired: () => pairedCalls++ });
     expect(pairedCalls).toBe(0);
     expect(bearer.paired()).toBe(false);
-    expect(hostEl.textContent).toContain("Pairing codes work once and expire");
+    expect(hostEl.textContent).toContain("Scan a fresh single-use code from ohmail on your computer.");
   });
 
   it("every other refusal shows the server's own sentence verbatim", async () => {

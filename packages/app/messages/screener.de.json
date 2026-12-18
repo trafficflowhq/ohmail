@@ -308,7 +308,7 @@
     "notSpamOhbox": "→ Ohbox",
     "delete": "Löschen",
     "today": "heute",
-    "toastSharingPending": "Diese Nachricht wird nach „{dest}“ verschoben, sobald du die Aktion nicht mehr rückgängig machen kannst.",
+    "toastSharingPending": "Nach der Frist für „Rückgängig“ geht diese Mail nach „{dest}“.",
     "toastSharing": "Diese Nachricht wird nach „{dest}“ verschoben.",
     "toastFilingAfterUndo": "Nach Ablauf der Frist landen die Mails in {dest}.",
     "toastFiled": "Mails landen in {dest}.",

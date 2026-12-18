@@ -84,6 +84,11 @@ describe("the copy census — the scan itself", () => {
     write("src/record.ts", `${takes}export const say = (text: Record<string, Translator>): string => text.search("title");\n`);
     try {
       expect(filesHandedAReader(tree, ["src"])).toEqual(["src/record.ts"]);
+      for (const root of COPY_CENSUS_ROOTS) fs.mkdirSync(path.join(tree, root), { recursive: true });
+      write("packages/ui/src/sample.tsx", `function props() {
+        return { style: { "--row-width": "Visible phrase" }, title: "--row-width" };
+      }`);
+      expect(scanCopy(tree).map((row) => row.text)).toEqual(["Visible phrase", "--row-width"]);
     } finally {
       fs.rmSync(tree, { recursive: true, force: true });
     }

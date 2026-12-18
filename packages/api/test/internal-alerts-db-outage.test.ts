@@ -231,7 +231,8 @@ describe("the last-resort mail arm never dials the database", () => {
       limiter: dbRecipientLimiter(makePooledDb(urlOf(pooled.port), { acquireTimeoutMs: 300, max: 1 })),
       now: () => new Date(),
     });
-    const res = await run({ ...w.withAlerts(down), alerts: { secret: SECRET, sinks: [], lastResortSinks: [dbArm] } });
+    // Use the same immediate delivery policy on both arms. Only the limiter changes.
+    const res = await run(w.withAlerts(down, { lastResortSinks: [dbArm] }));
     expect(res.status).toBe(503);
     expect(pooled.connections(), "the control dialled the database").toBeGreaterThan(0);
     expect(mailer.sent, "and could not mail").toHaveLength(0);

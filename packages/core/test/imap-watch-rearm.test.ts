@@ -33,6 +33,7 @@ function fakeClient() {
   // are on before its LIST; the fake records what is attached after that LIST, the watch's own.
   let listed = false;
   const client = {
+    capabilities: new Set(["IDLE"]),
     async list(): Promise<never[]> {
       listed = true;
       return [];
@@ -66,13 +67,72 @@ function fakeClient() {
 const aTurn = (): Promise<void> => new Promise((r) => setTimeout(r, 1));
 
 /** Connected over the fake: its LIST names no folder, so `connect()` learns the flat server's `/`. */
-async function adapterWith(client: unknown): Promise<ImapAdapter> {
+async function adapterWith(client: unknown, nowMs = Date.now): Promise<ImapAdapter> {
   const adapter = new ImapAdapter({
     host: "example.invalid", port: 993, secure: true, auth: { user: "u", pass: "p" },
-  }, { client });
+  }, { client, nowMs });
   await adapter.connect();
   return adapter;
 }
+
+describe("INBOX watch health", () => {
+  it("counts a sustained gap, excludes in-flight work and recovers only on INBOX", async () => {
+    let now = 0;
+    let busy = false;
+    const { client, calls } = fakeClient();
+    const socket = {
+      ...client, mailbox: { path: "INBOX" }, idling: false, connectionBusy: () => busy,
+    };
+    const adapter = await adapterWith(socket, () => now);
+    const stop = await adapter.watch(() => undefined);
+    await aTurn();
+    calls.length = 0;
+    expect(adapter.inboxIdleMissing(false)).toBe(false);
+    now += 59_999;
+    expect(adapter.inboxIdleMissing(false)).toBe(false);
+    now++;
+    expect(adapter.inboxIdleMissing(false)).toBe(true);
+    // A visit interrupts IDLE. Only seeing it resume proves recovery.
+    expect(adapter.inboxIdleMissing(true)).toBe(true);
+    socket.idling = true;
+    socket.mailbox.path = "Sent";
+    busy = true; // IDLE itself is a command.
+    expect(adapter.inboxIdleMissing(false)).toBe(true);
+    socket.mailbox.path = "INBOX";
+    expect(adapter.inboxIdleMissing(false)).toBe(false);
+    socket.idling = false;
+    busy = false;
+    expect(adapter.inboxIdleMissing(false)).toBe(false);
+    busy = true;
+    now += 90_000;
+    expect(adapter.inboxIdleMissing(false)).toBe(false);
+    busy = false;
+    now += 90_000;
+    expect(adapter.inboxIdleMissing(true)).toBe(false);
+    now += 90_000;
+    expect(adapter.inboxIdleMissing(false)).toBe(false);
+    now += 60_000;
+    expect(adapter.inboxIdleMissing(false)).toBe(true);
+    await stop();
+    expect(adapter.inboxIdleMissing(false)).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it.each(["disabled", "unsupported"])("excludes a polling watch when IDLE is %s", async (mode) => {
+    let now = 0;
+    const { client } = fakeClient();
+    if (mode === "unsupported") client.capabilities.clear();
+    const adapter = await adapterWith(client, () => now);
+    const stop = await adapter.watch(() => undefined, { idle: mode !== "disabled" });
+    try {
+      expect(adapter.inboxIdleMissing(false)).toBe(false);
+      now += 90_000;
+      expect(adapter.inboxIdleMissing(false)).toBe(false);
+    } finally {
+      await stop();
+    }
+  });
+});
 
 describe("watch — exists-on-INBOX, and nothing else", () => {
   it("selects INBOX under the lock and starts IDLE without waiting for auto-idle", async () => {

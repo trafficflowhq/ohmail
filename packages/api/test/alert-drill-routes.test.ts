@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { asc, eq, like, or } from "drizzle-orm";
 import { createApp, apiRoutes, apiAlertSinkSummary, type ApiDeps } from "@trafficflow/api";
@@ -345,7 +345,9 @@ describe("RISK 3 through the API driver — a drill never consumes a real page",
     return JSON.stringify({ states, runs });
   }
 
-  it("a refused real page stands unpaged, a drill mails, and the next real pass pages at once", async () => {
+  it("a refused real page stands unpaged, a drill mails, and the next real pass pages at once", async ({ onTestFinished }) => {
+    vi.stubEnv("TF_ALERT_CONFIRM_MINUTES", "10");
+    onTestFinished(() => vi.unstubAllEnvs());
     const h = await makeDeps(START);
     await h.db.delete(alertState).where(or(eq(alertState.alertKey, REAL), like(alertState.alertKey, "mail:%")));
     const mail = recorder("mail", "mail");
@@ -353,6 +355,11 @@ describe("RISK 3 through the API driver — a drill never consumes a real page",
     const realPass = () => H(req("POST", "/internal/alerts", { bearer: SECRET }), d);
 
     mail.refuse(true);
+    expect((await realPass()).status).toBe(200);
+    h.clock.advance(10 * MIN - 1);
+    expect((await realPass()).status).toBe(200);
+    expect(mail.messages.flat().some((a) => a.key === REAL), "no page before confirmation").toBe(false);
+    h.clock.advance(1);
     expect((await realPass()).status).toBe(200);
     expect(mail.messages.some((m) => m.some((a) => a.key === REAL)), "the real page was tried").toBe(true);
     const [row] = await h.db.select().from(alertState).where(eq(alertState.alertKey, REAL));

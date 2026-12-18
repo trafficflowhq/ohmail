@@ -1878,6 +1878,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   private watchArmed = false;
   private pollingInbox = false;
   private pollTimer?: ReturnType<typeof setTimeout>;
+  private idleGap: { last: number | null; elapsed: number } | null = null;
 
   /** The callback {@link watch} registered — {@link rearmWatch} rings it for the blind-window catch-up. */
   private watchSignal: ((history?: boolean) => void) | null = null;
@@ -7955,6 +7956,26 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     }
   }
 
+  /** Sampled by worker health. Other commands legitimately interrupt IDLE, so
+   * pause the grace period during work. A periodic visit must not erase a gap. */
+  inboxIdleMissing(visiting: boolean): boolean {
+    const client = this.client as ImapFlow & { connectionBusy?: () => boolean };
+    if (!this.watchArmed || this.pollingInbox || this.closing ||
+        (client.idling && client.mailbox && client.mailbox.path === this.toServerPath("INBOX"))) {
+      this.idleGap = null;
+      return false;
+    }
+    const gap = this.idleGap ??= { last: null, elapsed: 0 };
+    if (visiting || (!client.idling && client.connectionBusy?.())) {
+      gap.last = null;
+    } else {
+      const now = this.now();
+      if (gap.last !== null) gap.elapsed += Math.max(0, now - gap.last);
+      gap.last = now;
+    }
+    return gap.elapsed >= 60_000;
+  }
+
   /**
    * The wake channel is `exists`-on-INBOX, and nothing else. It listened to `exists` + `flags` +
    * `expunge` with no path filter, and both halves were wrong: imapflow emits for the CURRENT
@@ -7987,6 +8008,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       client.options.disableAutoIdle = true;
       client.autoidle?.();
     }
+    this.idleGap = null;
     this.watchArmed = true;
     this.watchSignal = signal;
     this.armHistoryWake();

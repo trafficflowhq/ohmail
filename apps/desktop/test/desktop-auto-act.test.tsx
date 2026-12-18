@@ -252,12 +252,14 @@ describe("filing a held impersonation to Spam, on both desktop doors", () => {
       asked = [];
       await mountPane([ORGANIZER], door);
       expect(switchNamed(IMPERSONATION)!.getAttribute("aria-checked")).toBe("true");
-      expect(hostEl.textContent).toContain(en.desktopScreener.impersonationWhy);
+      const copy = en.settings.screening;
+      expect(hostEl.textContent).toContain(door === "cloud" ? copy.impersonationOn : en.desktopScreener.impersonationWhy);
       await act(async () => { switchNamed(IMPERSONATION)!.click(); });
       await settle();
       const write = asked.find((a) => a.method === "PATCH" && a.url === "/account/screening");
       expect(write?.body, door).toBe(JSON.stringify({ impersonationFiling: false }));
       expect(switchNamed(IMPERSONATION)!.getAttribute("aria-checked")).toBe("false");
+      if (door === "cloud") expect(hostEl.textContent).toContain(copy.impersonationOff);
       await closePane();
     }
   });

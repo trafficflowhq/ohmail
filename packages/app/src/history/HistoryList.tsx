@@ -19,7 +19,7 @@ import "./history.css";
 
 import { MailSelectionFoot } from "../place-list/MailSelectionFoot.js";
 import { useRowContact } from "../place-list/use-row-contact.js";
-import { useRowSelection } from "../place-list/use-row-selection.js";
+import { useMailRowSelection } from "../place-list/use-row-selection.js";
 
 function useMonthPicker(...args: Parameters<typeof useMonthScroll>) {
   const { months } = args[1];
@@ -41,7 +41,7 @@ export function HistoryList({ plan }: PaneProps) {
   const windowed = model.windowed;
   const find = useListFind("history", model.count ?? model.list.rows.length, plan.device === "phone");
   const squareRoom = useSquaresRoom(scroller);
-  const selection = useRowSelection(model.list.rows, undefined, model.list.cursor);
+  const selection = useMailRowSelection(model.list.rows, model.list.verbs, model.list.cursor);
   const contact = useRowContact();
   /* The month on show: the one pressed, else the one the list's top stands in. */
   const [at, setAt] = useState<string | null>(null);

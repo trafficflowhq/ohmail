@@ -78,7 +78,7 @@ it("retries a refused share from the file already written", async () => {
   fireEvent.click(writeFile());
   await screen.findByText(new RegExp(filename));
   fireEvent.click(shareFile());
-  await screen.findByText(/could not open the share sheet/);
+  await screen.findByText("The file stayed on this phone because sharing failed.");
   fireEvent.click(shareFile());
   await screen.findByText(new RegExp(filename));
 

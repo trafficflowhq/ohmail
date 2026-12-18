@@ -244,6 +244,8 @@ export async function runWorkerSupervised(
         standby,
         takingOver,
         mailboxes: connected,
+        idleMissing: stats?.idleMissing,
+        pullOverdue: stats?.pullOverdue,
         accounts: stats?.accounts ?? 0,
         expected,
         quarantined,
