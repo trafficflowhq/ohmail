@@ -25,7 +25,7 @@ import { backStamp } from "./words.js";
 
 import { MailSelectionFoot } from "../place-list/MailSelectionFoot.js";
 import { useRowContact, type RowContact } from "../place-list/use-row-contact.js";
-import { useRowSelection, type RowSelection } from "../place-list/use-row-selection.js";
+import { useMailRowSelection, type RowSelection } from "../place-list/use-row-selection.js";
 
 function PileItem({
   row,
@@ -110,12 +110,11 @@ export function PilesList({ plan }: PaneProps) {
 }
 
 /** The rows a pick can hold: those with a letter. */
-const pickable = (rows: PilesModel["rows"]) =>
-  rows.flatMap(({ key, message }) => (message ? [{ id: key }] : []));
+const pickable = (rows: PilesModel["rows"]) => rows.flatMap(({ message }) => (message ? [message] : []));
 
 function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesModel }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const selection = useRowSelection(pickable(model.rows), undefined, model.cursor);
+  const selection = useMailRowSelection(pickable(model.rows), model.verbs, model.cursor);
   const contact = useRowContact();
   const { cursor } = model;
   const selected = model.rows.find((row) => row.key === model.walk.menuTarget)?.message;

@@ -67,6 +67,7 @@
     color: inherit;
     font-weight: var(--w-mid);
   }
+  .oh-button[data-kind="inline"]:hover:where(:not([aria-pressed="true"])),
   .oh-button[data-kind="two"]:hover:where(:not([aria-pressed="true"])),
   .oh-button[data-kind="quiet"]:hover:where(:not([aria-pressed="true"])) {
     background: var(--oh-hover, var(--hover));
@@ -79,6 +80,20 @@
   .oh-button[data-bare][data-size="s"] {
     width: var(--h-s);
     height: var(--h-s);
+  }
+  .oh-button[data-kind="inline"] {
+    height: var(--s5);
+    padding-inline: var(--s1);
+    background: transparent;
+    color: var(--ink2);
+    font-size: inherit;
+    font-weight: var(--w-mid);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .oh-button[data-kind="inline"][data-bare] {
+    width: var(--s5);
+    padding: 0;
   }
   .oh-button[aria-pressed="true"] {
     background: var(--pick);

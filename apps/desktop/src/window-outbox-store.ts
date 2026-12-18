@@ -14,7 +14,7 @@ import {
   carriedOutboxMarks, decideOutboxRow, outboxNoticeChannel, recordKey, retryAfterMsOf,
   type MirrorRecord, type OutboxRowAct, type OutboxRowVerdict,
 } from "@ohmail/client-engine";
-import { CALENDAR_OUTBOX_TYPE, CALENDAR_SETTLEMENT_TYPE, calendarSettlementExpiry } from "@ohmail/client-engine/calendar-writes";
+import { CALENDAR_OUTBOX_TYPE, CALENDAR_SETTLEMENT_TYPE, calendarSettlementExpiry, type CalendarDecision } from "@ohmail/client-engine/calendar-writes";
 
 export const WINDOW_OUTBOX_PATH = "/local/window/outbox";
 
@@ -206,12 +206,13 @@ export class WindowOutboxStore extends BaseMirrorStore {
     });
   }
 
-  protected override async decideCalendarOnDisk(id: string, decide: (entity: unknown) => unknown) {
+  protected override async decideCalendarOnDisk(id: string, decide: CalendarDecision) {
     if (this.disk === null) return super.decideCalendarOnDisk(id, decide);
     return this.lock(async () => {
       const type = CALENDAR_OUTBOX_TYPE;
-      const prior = (await this.readRows()).find((row) => row.type === type && row.id === id);
-      const next = decide(prior?.entity ?? null);
+      const rows = (await this.readRows()).filter((row) => row.type === type);
+      const prior = rows.find((row) => row.id === id);
+      const next = typeof decide === "function" ? decide(prior?.entity ?? null) : decide.claim(rows);
       if (next === undefined) return { changed: false, rec: prior ?? null };
       const rec: MirrorRecord | null = next === null ? null : { type, id, seq: 0, entity: next };
       if (rec) await this.writeRows([rec], [], prior === undefined);

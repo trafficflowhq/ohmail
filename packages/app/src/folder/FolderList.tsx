@@ -19,7 +19,7 @@ import { useText } from "../text/index.js";
 
 import { MailSelectionFoot } from "../place-list/MailSelectionFoot.js";
 import { useRowContact } from "../place-list/use-row-contact.js";
-import { useRowSelection } from "../place-list/use-row-selection.js";
+import { useMailRowSelection } from "../place-list/use-row-selection.js";
 
 export function FolderList({ plan }: PaneProps) {
   const model = useFolderModel();
@@ -33,7 +33,7 @@ function FolderColumn({
   plan: PaneProps["plan"];
   model: ReturnType<typeof useFolderModel>;
 }) {
-  const selection = useRowSelection(model.list.rows, undefined, model.list.cursor);
+  const selection = useMailRowSelection(model.list.rows, model.list.verbs, model.list.cursor);
   const contact = useRowContact();
   const t = useText("folder");
   const moveWord = useText("ohbox");

@@ -251,6 +251,28 @@ it("honours a provider throttle longer than the usual fallback delay", async () 
   } finally { vi.useRealTimers(); await adapter.close(); }
 });
 
+it("keeps checking a non-IDLE inbox on the inactive cadence when app activity is unavailable", async () => {
+  const { adapter, client } = await connectedWithOwnClient(greenmailConfig());
+  client.capabilities.delete("IDLE");
+  const status = vi.spyOn(client, "status")
+    .mockResolvedValueOnce({ messages: 0, uidNext: 1 } as never)
+    .mockResolvedValue({ messages: 0, uidNext: 2 } as never);
+  const signal = vi.fn();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    const stop = await adapter.watch(signal, { active: async () => { throw new Error("activity unavailable"); } });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(status).toHaveBeenCalledOnce();
+    expect(signal).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(23_000);
+    expect(status).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(status).toHaveBeenCalledTimes(2);
+    expect(signal).toHaveBeenCalledWith("arrival");
+    await stop();
+  } finally { vi.useRealTimers(); await adapter.close(); }
+});
+
 it("backs off quiet foreground checks on a server without IDLE", async () => {
   const { adapter, client } = await connectedWithOwnClient(greenmailConfig());
   client.capabilities.delete("IDLE");

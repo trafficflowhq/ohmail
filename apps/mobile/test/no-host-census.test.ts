@@ -659,8 +659,17 @@ const CONDITION = /\b(while|only|when|solange|nur|wenn)\b/i;
  */
 function organizingPromises(text: string): string[] {
   return text
-    .split(/[.:;?!—]|\s-\s/)
-    .filter((c) => PHONE.test(c) && ORGANIZE.test(c) && !NEGATION.test(c) && !CONDITION.test(c))
+    .split(/[.:;?!—·]|\s-\s/)
+    .filter((c) => {
+      if (!PHONE.test(c) || NEGATION.test(c) || CONDITION.test(c)) return false;
+      if (ORGANIZE.test(c)) return true;
+      // The other device's current role and this phone's next action are separate clauses.
+      // A takeover needs a release, and automatic takeover also needs the app open.
+      if (/\btakes? over\b/i.test(c)) {
+        return !/^(Tap to take over on this phone after release|This phone takes over once free if ohmail is open)$/.test(c.trim());
+      }
+      return false;
+    })
     .map((c) => c.trim());
 }
 
@@ -1054,6 +1063,9 @@ describe("§6 every refusal rule fires — the controls", () => {
     for (const promise of [
       "Organize your mailbox on this phone. Nothing leaves the device.",
       "This phone organizes your mail.",
+      "Another device organizes mail now · This phone takes over.",
+      "Another device organizes mail now · Tap to take over on this phone.",
+      "Only the other device is online · This phone organizes your mail.",
       "Your phone organizes everything for you, all the time.",
       "Dieses Handy organisiert dein Postfach selbst.",
       "Organisiere dein Postfach auf diesem Handy.",

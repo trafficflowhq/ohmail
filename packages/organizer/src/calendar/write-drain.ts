@@ -9,8 +9,8 @@
  * a write sent again after a lost answer names the same object, and the provider's own guard makes
  * it one.
  *
- * A word that waits for the person gives the attempt back; one that waits for time keeps the row
- * owed and ends the drain for the turn; every other word refuses the row, and the rows that waited
+ * A sign-in problem gives the attempt back. A local retry holds just its chain, while a provider
+ * wait holds the connection. A permanent failure refuses the row, and the rows that waited
  * for it, at once. Nothing a provider answered is ever thrown: the drain answers when the
  * connection is next due, and never an invalid time.
  */
@@ -181,7 +181,8 @@ interface Tally {
   orphaned: number;
   unkept: number;
   reason: string | null;
-  /** The provider asked for a wait of its own: the turn ends, and the connection waits it out. */
+  retryEvent?: string;
+  /** A provider wait or a connection outage ends the turn. */
   wait: CalendarWriteWait | null;
 }
 
@@ -212,6 +213,7 @@ async function drain(deps: WriteDrainDeps, input: CalendarWriteDrainInput): Retu
   };
   const reader = input.provider.reader;
   const checkedAccess = new Set<string>();
+  const awaitingRead = new Set<string>();
   let accessChanges = 0;
   let next: number | null = null;
   let more = false;
@@ -221,10 +223,10 @@ async function drain(deps: WriteDrainDeps, input: CalendarWriteDrainInput): Retu
     if (used >= bound) {
       // Its own time is spent: what it left is owed as soon as the time it took has passed again.
       more = true;
-      next = deps.clock.now() + used;
+      next = Math.min(next ?? Infinity, deps.clock.now() + used);
       break;
     }
-    let claim = await claimNext(deps, input, tally, checkedAccess);
+    let claim = await claimNext(deps, input, tally, checkedAccess, awaitingRead);
     if (claim.kind === "check_access") {
       checkedAccess.add(claim.calendarId);
       const access = await reader.readWriteAccess?.(
@@ -248,7 +250,7 @@ async function drain(deps: WriteDrainDeps, input: CalendarWriteDrainInput): Retu
       continue;
     }
     if (claim.kind === "wait") {
-      next = claim.at.getTime();
+      next = Math.min(next ?? Infinity, claim.at.getTime());
       break;
     }
     if (claim.kind !== "claimed") break;
@@ -298,8 +300,21 @@ async function drain(deps: WriteDrainDeps, input: CalendarWriteDrainInput): Retu
     const step = await settle(ctx, claim, answer, tally, input.signal.aborted);
     if (step === "stop") break;
     if (typeof step === "number") {
-      next = step;
-      break;
+      if (tally.wait) {
+        next = step;
+        break;
+      }
+      next = Math.min(next ?? Infinity, step);
+    }
+    // Read back a new Outlook reply or an exhausted attempt before a later
+    // write can supersede it. Both halves of a split depend on that read.
+    if (
+      step === "read" ||
+      (typeof step === "number" && word === "microsoft" && claim.write.op === "answer")
+    ) {
+      if (claim.write.eventId) awaitingRead.add(claim.write.eventId);
+      const source = claim.payload.part?.from?.eventId;
+      if (source) awaitingRead.add(source);
     }
   }
   await prune(input);
@@ -333,16 +348,37 @@ function observingOutlookReply(op: SQLWrapper, payload: SQLWrapper) {
     and ${payload} #>> '{answerDispatch,removed}' is distinct from 'true') is true`;
 }
 
+/** A split holds both the new event and the source until the continuation is safe.
+ * Outlook replies awaiting confirmation have their own scope rules below. */
+function chainHead(outlook: boolean) {
+  const ordinary = outlook
+    ? sql`and not (${observingOutlookReply(sql`prior.op`, sql`prior.payload`)})
+    and (prior.op = 'answer' and ${calWrites.op} = 'answer'
+      and coalesce(prior.next_attempt_at <= now(), true)) is not true`
+    : sql``;
+  return sql`not exists (
+    select 1 from ${calWrites} as prior
+    where prior.account_id = ${calWrites.accountId} and prior.state = 'pending'
+      and (prior.created_at, coalesce((prior.payload->'part'->>'n')::int, 1), prior.id)
+        < (${calWrites.createdAt}, coalesce((${calWrites.payload}->'part'->>'n')::int, 1), ${calWrites.id})
+      and (prior.event_id = ${calWrites.eventId}
+        or prior.payload #>> '{part,from,eventId}' = ${calWrites.eventId}::text
+        or prior.id::text = ${calWrites.payload}->>'after')
+      ${ordinary}
+  )`;
+}
+
 /**
  * The oldest runnable write of this connection, claimed: one more attempt and a lease, in one short
  * transaction that reads the account's switch again. A head too old or tried too often is refused
- * `expired` and the next one is looked at; a head that waits (its time, its lease) holds the queue.
+ * `expired` and the next one is looked at; a sleeping head holds only its event.
  */
 async function claimNext(
   deps: WriteDrainDeps,
   input: CalendarWriteDrainInput,
   tally: Tally,
   checkedAccess: ReadonlySet<string>,
+  awaitingRead: ReadonlySet<string>,
 ): Promise<Claim> {
   const { key } = input;
   const done = await inConnection(input.db, input.key, async ({ tx, held }): Promise<Claim> => {
@@ -351,11 +387,12 @@ async function claimNext(
       (await calendarEnabledAt(tx, key.accountId)) === null
     )
       return { kind: "off" };
+    if (held.errorCode && held.nextPollAt && held.nextPollAt.getTime() > deps.clock.now())
+      return { kind: "wait", at: held.nextPollAt };
     const provider = input.provider.reader.provider;
     const waiting = sql<boolean>`coalesce(${calWrites.nextAttemptAt} > now(), false)`;
-    // A reply to a vanished series has no event left to serialize against. Let other writes
-    // go first while its retry is in the future, then give the receipt its usual orphan check.
-    const parkedOrphan = sql`${waiting} and ${observingOutlookReply(calWrites.op, calWrites.payload)} and not exists (
+    // Live Outlook replies settle on the read. Due orphans still need the orphan check.
+    const observing = sql`(${observingOutlookReply(calWrites.op, calWrites.payload)}) and exists (
       select 1 from ${calEvents}
       where ${calEvents.id} = ${calWrites.eventId} and ${calEvents.accountId} = ${calWrites.accountId}
         and ${calEvents.calendarId} = ${calWrites.calendarId}
@@ -390,6 +427,10 @@ async function claimNext(
             eq(calWrites.accountId, key.accountId),
             eq(calCalendars.connectionId, key.id),
             eq(calWrites.state, "pending"),
+            awaitingRead.size
+              ? or(isNull(calWrites.eventId), notInArray(calWrites.eventId, [...awaitingRead]))
+              : undefined,
+            chainHead(provider === "microsoft"),
             provider === "microsoft"
               ? sql`not (${observingOutlookReply(calWrites.op, calWrites.payload)} and (
             ${calWrites.payload} #>> '{act,scope,kind}' = 'occurrence' or exists (
@@ -422,7 +463,9 @@ async function claimNext(
           ),
         )
         .orderBy(
-          ...(provider === "microsoft" ? [asc(parkedOrphan)] : []),
+          ...(provider === "microsoft" ? [asc(observing)] : []),
+          asc(waiting),
+          asc(sql`case when ${waiting} then ${calWrites.nextAttemptAt} end`),
           asc(calWrites.createdAt),
           asc(sql`coalesce((${calWrites.payload}->'part'->>'n')::int, 1)`),
           asc(calWrites.id),
@@ -1530,10 +1573,6 @@ async function rememberDraftEditVersion(
   if (saved !== true) throw new Error("the draft edit is no longer queued");
 }
 
-/**
- * The write's end, as its answer has it. `"next"`: the drain goes on; `"stop"`: it ends for the
- * turn; a number: it ends, and the connection is owed its next turn then.
- */
 async function rememberAnswerDispatch(
   input: CalendarWriteDrainInput,
   write: ClaimedWrite,
@@ -1571,13 +1610,44 @@ async function rememberAnswerDispatch(
   if (saved !== true) throw new Error("the invitation reply is no longer queued");
 }
 
+/** A lone write still gets its normal read for reconciliation. Protect other
+ * events on this connection from spending attempts during a network outage. */
+async function otherEventsPending(ctx: SettleContext, claim: Extract<Claim, { kind: "claimed" }>) {
+  return inConnection(ctx.db, ctx.key, async ({ tx }) => {
+    const [other] = await tx
+      .select({ id: calWrites.id })
+      .from(calWrites)
+      .innerJoin(
+        calCalendars,
+        and(eq(calCalendars.id, calWrites.calendarId), eq(calCalendars.accountId, calWrites.accountId)),
+      )
+      .where(
+        and(
+          eq(calWrites.accountId, ctx.key.accountId),
+          eq(calCalendars.connectionId, ctx.key.id),
+          eq(calWrites.state, "pending"),
+          sql`${calWrites.eventId} is distinct from ${claim.write.eventId}`,
+          claim.payload.part
+            ? sql`${calWrites.payload} #>> '{part,of}' is distinct from ${claim.payload.part.of}`
+            : undefined,
+        ),
+      )
+      .limit(1);
+    return other !== undefined;
+  });
+}
+
+/**
+ * The write's end, as its answer has it. `"next"`: the drain goes on; `"stop"`: it ends for the
+ * turn. "read" holds this event for the turn's read. A number is the time of a retry.
+ */
 async function settle(
   ctx: SettleContext,
   claim: Extract<Claim, { kind: "claimed" }>,
   answer: Outcome,
   tally: Tally,
   aborted: boolean,
-): Promise<"next" | "stop" | number> {
+): Promise<"next" | "read" | "stop" | number> {
   const w = claim.write;
   if ("moveRefusal" in answer || (claim.finalMove && ("pending" in answer || !answer.ok))) {
     const word = "moveRefusal" in answer ? answer.moveRefusal : "expired";
@@ -1659,18 +1729,32 @@ async function settle(
   const plan = Object.hasOwn(WORD_PLAN, word) ? WORD_PLAN[word as keyof typeof WORD_PLAN] : null;
   if (plan === "reconnect") {
     await settleGivenBack(ctx, w);
+    // A refused request alone cannot establish that the stored sign-in has
+    // expired. Stop writing and let the ordinary read check the credential.
+    if (word !== "sign_in_refused") tally.wait = { word: word as CalendarSyncFault, retryAfterMs: 0 };
     return "stop";
   }
   if (plan === "retry") {
     // A wait the provider named is the connection's, not this write's alone: nothing more of it is asked before it passes.
-    if (answer.retryAfterMs !== null && answer.retryAfterMs > 0)
-      tally.wait = { word: word as CalendarSyncFault, retryAfterMs: answer.retryAfterMs };
+    const delay = writeWait(w.attempts, answer.retryAfterMs);
+    // A timeout or an unknown failure can be specific to one event. Stop
+    // when a second independent chain fails in the same turn.
+    const event = claim.payload.part?.from?.eventId ?? w.eventId ?? w.id;
+    tally.retryEvent ??= event;
+    const network = word === "unavailable" || word === "connection_failed" || word === "host_unresolved";
+    if (
+      word === "throttled" ||
+      (answer.retryAfterMs !== null && answer.retryAfterMs > 0) ||
+      tally.retryEvent !== event ||
+      (network && (await otherEventsPending(ctx, claim)))
+    )
+      tally.wait = { word: word as CalendarSyncFault, retryAfterMs: answer.retryAfterMs || delay };
     if (w.attempts >= WRITE_MAX_ATTEMPTS) {
       tally.refused += 1;
-      await settleRefused(ctx, w, word);
-      return "stop";
+      const done = await settleRefused(ctx, w, word);
+      return done === "gone" || tally.wait ? "stop" : "read";
     }
-    const at = await settleLater(ctx, w, writeWait(w.attempts, answer.retryAfterMs));
+    const at = await settleLater(ctx, w, delay, tally.wait);
     return at === "gone" ? "stop" : at.getTime();
   }
   tally.refused += 1;
@@ -1679,8 +1763,8 @@ async function settle(
 
 /**
  * Applied rows past the days their keys are kept for, and refused rows whose event the store no
- * longer holds (no record carries their mark, so nobody could let them go, and the door's bound
- * would count them for good): each at most a bound a turn. An applied row that an owed or refused
+ * longer holds (no record carries their mark, so nobody could let them go), each at most a bound
+ * a turn. An applied row that an owed or refused
  * write still names as the one it waits for (`after`: a press's first part, its second still to be
  * made) is kept while it does: its second part asks it (the second recheck's second finding). And
  * an applied row that keeps the day it ended a series at (a press's first part, or the letting go

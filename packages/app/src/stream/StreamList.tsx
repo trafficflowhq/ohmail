@@ -39,7 +39,7 @@ import "./stream.css";
 
 import { MailSelectionFoot } from "../place-list/MailSelectionFoot.js";
 import { useRowContact, type RowContact } from "../place-list/use-row-contact.js";
-import { useRowSelection, type RowSelection } from "../place-list/use-row-selection.js";
+import { useMailRowSelection, type RowSelection } from "../place-list/use-row-selection.js";
 
 function ItemRow({
   m,
@@ -137,7 +137,8 @@ export function StreamList({ plan, keysHere }: PaneProps) {
   useZoneNav(useText("shortcuts"), {
     listFocusSelector: '.pl-list .oh-row-open:is([aria-current="true"], [aria-pressed="true"])',
   });
-  const selection = useRowSelection(model.items, model.place, model.openId ?? model.standingId);
+  const cursor = model.openId ?? model.standingId;
+  const selection = useMailRowSelection(model.items, model.verbs, cursor, model.place);
   const elsewhere = useQuickElsewhere(model.place);
   const head = (
     <StreamHead

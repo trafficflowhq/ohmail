@@ -551,6 +551,7 @@ export function attachSection(scope: WorkerScope): void {
           }),
           wokenAt: null,
           attachedRequest: mb.kickStamp,
+          pendingPull: mb.kickStamp === null ? undefined : Date.now(),
           lastVisitEndedAt: null,
           turnMessages: TURN_START_MESSAGES,
           longTurns: false,

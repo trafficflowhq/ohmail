@@ -2557,31 +2557,14 @@ describe("a standing stop request is on the row, and the pane's notes end when t
  */
 describe("the reader row's three states, and the one that had no holder at all", () => {
   const mailboxCopy = (messages as unknown as { mailboxes: Record<string, string> }).mailboxes;
-  /** The sentence every "since" line ends with — the half that must not survive state (a). */
-  /**
-   * THE READS CLAUSE, COMMON TO BOTH FORMS.
-   *
-   * It used to be `readerSinceUnknown` minus its date clause, which was the whole of what a dated
-   * sentence said after the date. A holder sentence now ENDS with what to press (issue #5), so the
-   * two forms share only their opening and a constant taken from either one stops being a
-   * substring of the other — a negative built on it would have gone on passing while saying
-   * nothing. Taken from the plain key and cut at the clause boundary, so it is exactly the part
-   * every form still carries.
-   */
-  const READS_MAILBOX = mailboxCopy.readerReadsOnly!.replace(
-    "; it moves nothing and screens nothing.", "",
-  );
-  /** …and the whole sentence a NAMED holder's dated row renders, press clause included. */
+  /** The undated reader line and the named holder's dated line, including the action. */
+  const READS_MAILBOX = mailboxCopy.readerReadsOnly!;
   const READS_MAILBOX_HOW = mailboxCopy.readerSinceLocalHow!
-    .replace("Since {since} · {name}. ", "");
+    .replace("Since {since}, ", "").replace("{name}", "omarchy");
   /** How every dated sentence on this pane opens. Absent from both holder-less states. */
   const SINCE = "Since ";
 
-  /**
-   * THE ROW'S OWN LABEL AND DESCRIPTION, exactly. `toContain` cannot separate the undated
-   * sentence from the dated one — `readerReadsOnly` IS `readerSinceUnknown` minus its date
-   * clause, so it is a substring of it and a containment check passes for both states.
-   */
+  /** Read the row's own label and description separately. */
   const orgRow = (el: HTMLElement): { label: string; description: string } => {
     /* The role CHIP: its caption is the label, and the node its `aria-describedby` points at is
        the sentence. Read through the description link on purpose — the same path a screen reader
@@ -2620,6 +2603,7 @@ describe("the reader row's three states, and the one that had no holder at all",
     const said = el.textContent ?? "";
     expect(said, "a date line over a holder that was never recorded")
       .not.toContain(READS_MAILBOX);
+    expect(said).not.toContain("files and screens mail");
     expect(said, "the state nobody organizes the mailbox in has no sentence of its own")
       .toContain(mailboxCopy.readerNobodyReads!);
     expect(said, "the row lost the label for the state it is in")
@@ -3238,7 +3222,7 @@ describe("the pane tells the truth about the outage, the holder and the standing
        about, and it opened with " · ." when the name was empty. */
     const named = mailboxCopy.readerSinceLocalHow!;
     expect(said, "the date line ended mid-sentence where the name should be")
-      .toContain(named.slice(named.indexOf("· {name}"))
+      .toContain(named.slice(named.indexOf("{name}"))
         .replace("{name}", mailboxCopy.readerHolderUnknown!));
   });
 
@@ -4195,7 +4179,7 @@ describe("the compact card — the role chip, its description, the quiet verb an
     /* The clause after the date, as the blank-holder case reads it: the date itself is the
        formatter's and is not pinned here. */
     const named = mailboxCopy.readerSinceLocalHow!;
-    expect(c.description).toContain(named.slice(named.indexOf("· {name}")).replace("{name}", "omarchy"));
+    expect(c.description).toContain(named.slice(named.indexOf("{name}")).replace("{name}", "omarchy"));
     expect(buttonExactly(el, mailboxCopy.organizeHereInstead!)).not.toBeNull();
     expect(buttonExactly(el, mailboxCopy.stopOrganizingHandBack!),
       "a reader row grew a stop verb over somebody else's organizing").toBeNull();
@@ -4389,7 +4373,7 @@ describe("a reader row says who organizes the mailbox and what to press", () => 
     const el = await render("local");
     const said = el.textContent ?? "";
     expect(said, "the row named the holder and no way out").toContain(
-      "To organize it here, press Organize here instead",
+      "Press Organize here instead.",
     );
     expect(said).toContain("omarchy");
   });
@@ -4413,7 +4397,7 @@ describe("a reader row says who organizes the mailbox and what to press", () => 
     expect(
       row!.textContent ?? "",
       "the refusal named no holder and no press — the defect issue #5 reports",
-    ).toContain("To organize it here, press Organize here instead");
+    ).toContain("Press Organize here instead.");
     /* AND NOT in the pane's one line, which is for failures that name no mailbox. */
     expect(el.querySelector(".oh-refusal")).toBeNull();
   });

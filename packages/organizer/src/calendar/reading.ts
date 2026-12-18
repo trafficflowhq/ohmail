@@ -700,7 +700,10 @@ const acknowledgedDecline = (apply: ApplyContext) =>
     eq(calWrites.op, "answer"),
     or(
       eq(calWrites.state, "pending"),
-      and(eq(calWrites.state, "refused"), eq(calWrites.refusal, "answer_unconfirmed")),
+      and(
+        eq(calWrites.state, "refused"),
+        inArray(calWrites.refusal, ["answer_unconfirmed", "answer_not_kept", "answer_unverified"]),
+      ),
     ),
     sql`${calWrites.payload} #>> '{answerDispatch,phase}' = 'accepted'`,
     sql`${calWrites.payload} #>> '{act,answer}' = 'declined'`,

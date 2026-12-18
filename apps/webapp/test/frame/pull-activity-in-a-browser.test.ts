@@ -707,3 +707,136 @@ it("fits grouped German counts in the narrow sidebar", async () => {
     expect((await page.locator(".oh-sync-meter").boundingBox())!.width).toBeGreaterThanOrEqual(12);
   } finally {await page.close();}
 });
+
+async function repeatPage(mode: string, width: number) {
+  const page = await browser.newPage({ viewport: { width, height: 844 } });
+  page.setDefaultTimeout(3000);
+  await page.route(origin + "/?*", route => route.fulfill({
+    contentType: "text/html",
+    body: '<html lang="en"><body class="oh-root"><div id="app" style="width:200px"></div></body></html>',
+  }));
+  await page.route(url => url.pathname === "/api/sync", route => route.fulfill({
+    json: { changes: { creates: [], updates: [], moves: [], deletes: [] }, cursor: "7", hasMore: false, serverTime: new Date().toISOString() },
+  }));
+  await page.goto(origin + "/?" + mode);
+  await page.addStyleTag({ content: css });
+  await page.addScriptTag({ content: script });
+  await page.getByRole("button", { name: "Sync activity" }).click();
+  await page.locator(".sync-entry").first().waitFor();
+  return page;
+}
+
+it("keeps unanswered checks neutral and at the same height after repeated pulls", async () => {
+  const page = await repeatPage("steady", 390);
+  try {
+    let posts = 0;
+    await page.route(origin + "/api/sync/pull", route => {
+      posts++;
+      return route.fulfill({
+        json: { mailboxes: Array.from({ length: 8 }, (_, i) => ({ id: String(i), requestedAt: new Date().toISOString() })) },
+      });
+    });
+    const rows = page.locator(".sync-entry");
+    const pull = page.locator(".sync-pull");
+    await pull.click();
+    await expect.poll(() => rows.locator(".sync-checking").count()).toBe(8);
+    const height = await rows.first().evaluate(row => getComputedStyle(row).height);
+    await pull.evaluate(el => { for (let i = 0; i < 5; i++) (el as HTMLElement).click(); });
+    await expect.poll(() => page.locator(".sync-feedback").innerText(), { timeout: 7000 }).toBe("Checking continues");
+    expect(posts).toBe(1);
+    expect(await rows.getByText("Not checked yet", { exact: true }).count()).toBe(8);
+    expect(await rows.getByRole("button", { name: "Try again" }).count()).toBe(8);
+    expect.soft(await rows.locator(".sync-warning, .sync-issue, .sync-checking").count()).toBe(0);
+    expect(await rows.evaluateAll((all, h) => all.every(row => getComputedStyle(row).height === h && row.scrollWidth <= row.clientWidth), height)).toBe(true);
+  } finally {
+    await page.close();
+  }
+}, 12000);
+
+it("keeps one compact action for an actual sign-in problem", async () => {
+  const page = await repeatPage("auth", 1280);
+  try {
+    const rows = page.locator(".sync-entry");
+    const signIn = rows.getByRole("button", { name: "Sign in" });
+    expect(await rows.locator(".sync-warning").count()).toBe(1);
+    expect(await rows.getByRole("button").count()).toBe(1);
+    expect(await signIn.evaluate(el => {
+      const style = getComputedStyle(el);
+      return style.fontSize === getComputedStyle(el.closest(".sync-entry")!).fontSize && style.backgroundColor === "rgba(0, 0, 0, 0)";
+    })).toBe(true);
+    const heights = await rows.evaluateAll(all => all.map(row => getComputedStyle(row).height));
+    expect(heights).toEqual(Array(8).fill(heights[0]));
+  } finally {
+    await page.close();
+  }
+});
+
+it("keeps the rate limit off the rail and ignores further presses during the wait", async () => {
+  const page = await repeatPage("steady", 1280);
+  try {
+    let posts = 0;
+    await page.route(origin + "/api/sync/pull", route => {
+      posts++;
+      return route.fulfill({ status: 429, headers: { "Retry-After": "10" } });
+    });
+    const pull = page.locator(".sync-pull");
+    await pull.click();
+    await expect.poll(() => posts).toBe(1);
+    await expect.poll(() => pull.isEnabled()).toBe(true);
+    expect.soft(await page.getByRole("status").textContent()).toBe("");
+    expect.soft(await page.locator(".sync-feedback, .sync-warning").count()).toBe(0);
+    await pull.click();
+    await page.keyboard.press("p");
+    await page.waitForTimeout(150);
+    expect(posts).toBe(1);
+  } finally {
+    await page.close();
+  }
+});
+
+it("stays offline through repeated presses and checks again on reconnection", async () => {
+  const page = await repeatPage("steady", 1280);
+  try {
+    let posts = 0;
+    await page.route(origin + "/api/sync/pull", route => {
+      posts++;
+      return route.fulfill({ status: 202, json: { mailboxes: [] } });
+    });
+    const pull = page.locator(".sync-pull");
+    const rail = page.locator(".oh-sync-rail .oh-railentry-name");
+    await page.context().setOffline(true);
+    await expect.poll(() => rail.innerText()).toBe("Offline");
+    await pull.click();
+    await page.waitForTimeout(100);
+    expect.soft(await rail.innerText()).toBe("Offline");
+    expect.soft(posts).toBe(0);
+    await page.context().setOffline(false);
+    await pull.click();
+    await expect.poll(() => posts).toBe(1);
+  } finally {
+    await page.close();
+  }
+});
+
+it("holds the result of a failed mailbox through repeated presses inside the retry gap", async () => {
+  const page = await repeatPage("auth", 1280);
+  try {
+    let posts = 0;
+    await page.route(origin + "/api/sync/pull", route => {
+      posts++;
+      return route.fulfill({
+        json: { mailboxes: Array.from({ length: 8 }, (_, i) => ({ id: String(i), requestedAt: new Date(0).toISOString() })) },
+      });
+    });
+    const pull = page.locator(".sync-pull");
+    await pull.click();
+    await expect.poll(() => page.locator(".sync-feedback").innerText(), { timeout: 4000 }).toBe("Couldn’t check Box 6");
+    await pull.click();
+    await page.waitForTimeout(100);
+    expect(posts).toBe(1);
+    expect(await page.locator(".sync-feedback").innerText()).toBe("Couldn’t check Box 6");
+    expect(await page.locator(".sync-checking").count()).toBe(0);
+  } finally {
+    await page.close();
+  }
+}, 8000);

@@ -21,6 +21,68 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.34] — 2026-12-18
+
+### Other calendar events keep saving while one change waits
+
+When a change needs another try, ohcal can save other events on the same connection.
+During an outage, ohcal pauses before trying more events.
+
+Refused changes no longer take up space in the save queue. A new edit can replace
+the fields that were refused. You can review up to 32 refused changes per event and
+800 per account. As the history fills, ohcal dismisses the oldest changes first
+and keeps the records needed to recover interrupted saves.
+
+### Calendar edits can save while Undo is available
+
+You can edit another event while you still have time to undo a deletion. The deletion keeps its
+full Undo window, and changes to the same event or series still go out in order.
+
+### Calendar replies are checked in Outlook and CalDAV
+
+When you answer an invitation for one date or a whole series, ohcal checks the reply your calendar shows. If the calendar still shows a different answer or ohcal cannot verify your reply, you can see which happened.
+
+### Desktop settings use the same wording while translations load
+
+The English descriptions of setup, mailbox connections and diagnostic files now match the ones shown after the desktop app loads its language settings.
+
+### Inboxes keep checking for new mail when app activity is unavailable
+
+On mail servers without instant notifications, ohmail keeps checking for new mail even when it cannot tell whether an app is open. If a refresh request stalls, the worker picks it up on its next mailbox check.
+
+### Checking mail after a disconnect
+
+If a mailbox disconnects while the server picks up your request to check for new mail, the request stays queued for reconnection.
+
+### Repeated presses of Pull new mail share one check
+
+Holding the shortcut or pressing again during a check keeps the current progress visible.
+Mailboxes still waiting for an answer show “Not checked yet”. Only a mailbox with a problem
+gets a warning, with a compact action to retry or sign in.
+
+### Old letters stay out of the Screener
+
+A new letter from the same sender no longer brings an old letter back for review. New letters still wait for review when another device moves them into the Screener, when you restore them from Trash or when you undo a move.
+
+When a shared document needs your decision, the Screener shows the share and any warning about that share, even if the same service sent a newer invoice.
+
+If a share has no arrival time, the app can still show it for review when it was recorded after the first import.
+
+### The Screener recognises personal letters sent just to you
+
+When someone writes to you for the first time, the Screener can now suggest the Ohbox for a
+personal note addressed only to you. The letter stays in the Screener until you decide.
+
+### The German Screener notice fits on one line
+
+The notice now says when the message will move and where it will go in a shorter sentence. You can still undo the move before the timer ends.
+
+### Delete and Backspace move selected mail to Trash
+
+On desktop and web, either key moves the selected messages to Trash in folders, tags, History, Later, Parked, Resurface, News and Receipts. Undo brings them back together.
+
+Mailbox settings and setup now use shorter explanations. On phones, About shows backup information in one line.
+
 ## [2.1.33] — 2026-12-18
 
 ### Pull new mail checks every mailbox together
@@ -24384,7 +24446,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.33...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.34...HEAD
+[2.1.34]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.34
 [2.1.33]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.33
 [2.1.32]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.32
 [2.1.31]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.31

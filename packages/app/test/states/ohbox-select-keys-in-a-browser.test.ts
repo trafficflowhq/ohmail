@@ -10,6 +10,8 @@ import { resolve } from "node:path";
 import type { Browser, BrowserType, Page } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { statesPage } from "./build-states.mjs";
+
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
 const { chromium, webkit } = require_("@playwright/test") as typeof import("@playwright/test");
 
@@ -19,10 +21,12 @@ const ENGINES: [string, BrowserType][] = [
   ["WebKit", webkit],
 ];
 let html = "";
+let lists = "";
 const browsers = new Map<string, Browser>();
 
 beforeAll(async () => {
   const states = (await import("./ohbox-states.mjs")) as { ohboxStatesPage: () => Promise<string> };
+  lists = await statesPage("packages/app/test/states/filter-page.tsx");
   html = await states.ohboxStatesPage();
   for (const [name, engine] of ENGINES) browsers.set(name, await engine.launch());
 }, 120_000);
@@ -181,4 +185,44 @@ describe.each(ENGINES.map(([name]) => name))("the Delete key in %s", (name) => {
       await page.close();
     }
   }, 30_000);
+});
+
+describe.each(ENGINES.map(([name]) => name))("deleting a selection beside an open letter in %s", (name) => {
+  for (const place of ["folder", "history"]) {
+    it.each(["Delete", "Backspace"])(
+      place + " moves only the picks with %s and undoes them together",
+      async (key) => {
+        const page = await browsers.get(name)!.newPage({ viewport: { width: 1440, height: 900 } });
+        try {
+          await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: lists }));
+          await page.goto(ORIGIN + "/?place=" + place);
+          const rows = page.locator(".fr-list .oh-row[data-id]");
+          const ids = () => rows.evaluateAll((all) => all.map((row) => row.getAttribute("data-id")));
+          await rows.nth(4).waitFor({ timeout: 5000 });
+          const before = await ids();
+          const picks = page.locator(".fr-list .oh-selection-circle");
+          await picks.nth(2).click();
+          await picks.nth(3).click();
+          await page.evaluate(() => {
+            const input = document.body.appendChild(document.createElement("input"));
+            input.value = "abc";
+            input.focus();
+            input.setSelectionRange(1, 1);
+          });
+          await page.keyboard.press(key);
+          const field = page.locator("body > input");
+          expect(await field.inputValue()).toBe(key === "Delete" ? "ac" : "bc");
+          expect(await page.locator('.fr-list .oh-selection-circle[aria-pressed="true"]').count()).toBe(2);
+          await field.blur();
+          await page.keyboard.press(key);
+          await expect.poll(ids, { timeout: 2500 }).toEqual(before.filter((_, i) => i !== 2 && i !== 3));
+          await page.getByRole("button", { name: "Undo", exact: true }).click({ timeout: 3000 });
+          await expect.poll(ids).toEqual(before);
+        } finally {
+          await page.close();
+        }
+      },
+      30000,
+    );
+  }
 });

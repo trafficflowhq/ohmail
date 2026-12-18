@@ -267,7 +267,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     expect(text).toContain("Organized by zorin-9950");
     // WHAT THIS MACHINE IS AND IS NOT DOING. The row looks healthy because it IS healthy; what is
     // missing is that nothing here moves or screens anything, and only this sentence says so.
-    expect(text).toContain("This computer reads the mailbox; it moves nothing and screens nothing.");
+    expect(text).toContain("only zorin-9950 files and screens mail.");
     expect(text).toContain("Reading only");
     expect(organizeButton(el), "a reader row offers nothing to press").not.toBeNull();
   });
@@ -395,7 +395,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     const text = el.textContent ?? "";
     expect(text, "an unidentified holder was announced as ohmail Cloud").not.toContain("ohmail Cloud");
     expect(text).toContain("another install");
-    expect(text).toContain("it moves nothing and screens nothing");
+    expect(text).toContain("another installation files and screens mail.");
     expect(organizeButton(el), "an unidentified holder is still a holder to claim from").not.toBeNull();
   });
 
@@ -491,7 +491,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
        outcome's command-line wording has always said and what this pane now says too. The
        sentence still names the other install — it is the half a person needs — and states the
        condition instead of the outcome. */
-    expect(text).toContain("is still organizing the mailbox, it keeps it");
+    expect(text).toContain("unless zorin-9950 is still organizing the mailbox");
     expect(text, "the note promises an outcome the lease decides")
       .not.toContain("becomes a reader and keeps its copy of your mail");
     /* AND IT NAMES THE INSTALL, which is the whole of issue #5 on this path. */
@@ -662,7 +662,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
       await act(async () => { organizeButton(el)!.click(); });
       await act(async () => { confirmButton(el)!.click(); });
       expect(organizeButton(el), "a spent one-shot request still offered its button").toBeNull();
-      expect(el.textContent, "the answer withheld what the press did").toContain("Asked for");
+      expect(el.textContent, "the answer withheld what the press did").toContain("This computer takes over on its next pass unless");
     }
   });
 
@@ -729,7 +729,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     expect(text).toContain("has stopped checking in");
     expect(text).toContain("new mail waits in the inbox");
     expect(text, "a stopped holder was described with the steady-state sentence")
-      .not.toContain("it moves nothing and screens nothing");
+      .not.toContain("files and screens mail.");
     expect(organizeButton(el), "the one state that most needs the claim did not offer it").not.toBeNull();
   });
 });

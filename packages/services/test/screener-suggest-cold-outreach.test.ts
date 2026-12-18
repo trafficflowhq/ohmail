@@ -585,6 +585,66 @@ describe("personal letters sent directly to a few people", () => {
   });
 
   const firm = { ...model, confidence: 0.97, rationale: "Unwanted outreach." };
+  it("only suggests the Ohbox to the sole To recipient and reuses that advice on reload", async () => {
+    const reader = recipient("rowan");
+    for (const copy of [false, true]) {
+      const w = await world({ ...firm, topic: "personal" });
+      const id = await hold(w, {
+        from: letter.from, fromName: "Ash Wren", subject: "Studio rota",
+        text: "Hi Rowan, I can cover your shift this Friday. Could you do mine next week?",
+      });
+      await w.db.update(mailboxes).set({ address: reader.address }).where(eq(mailboxes.id, w.mailboxId));
+      await w.db.update(messages).set({
+        toAddresses: copy ? [] : [reader], ccAddresses: copy ? [reader] : [],
+      }).where(eq(messages.id, id));
+      const expected = copy ? { decision: "no", destination: firm.destination, confidence: firm.confidence }
+        : { decision: "yes", destination: "INBOX", reasonCode: "personal_letter", confidence: 0.5 };
+      const bought = await w.svc.suggest(w.ctx, { senders: [letter.from] });
+      expect(bought.suggestions[0]).toMatchObject(expected);
+      expect((await w.svc.list(w.ctx, {})).items[0]!.aiSuggestion).toMatchObject(expected);
+      expect(w.classifier.seen).toHaveLength(1);
+      expect(await w.db.select().from(rules)).toHaveLength(0);
+    }
+  });
+
+  it("checks the reply destination of a direct meeting recap before asking", async () => {
+    const reader = recipient("rowan");
+    const other = recipient("other").address;
+    for (const reply of [[other], [letter.from, other], ["Ash Wren <" + letter.from.toUpperCase() + ">"]]) {
+      const w = await world({ ...firm, topic: "personal" });
+      const id = await hold(w, { ...letter, subject: "Meeting notes", headers: { "reply-to": reply } });
+      await w.db.update(mailboxes).set({ address: reader.address }).where(eq(mailboxes.id, w.mailboxId));
+      await w.db.update(messages).set({ toAddresses: [reader] }).where(eq(messages.id, id));
+      const bought = await w.svc.suggest(w.ctx, { senders: [letter.from] });
+      const matches = reply.length === 1 && reply[0] !== other;
+      expect(bought.suggestions[0]?.destination).toBe(matches ? "INBOX" : firm.destination);
+      expect(w.classifier.seen).toHaveLength(1);
+      const facts = w.classifier.seen[0]!.senderFacts;
+      if (matches) expect(facts).toContain("alone in To");
+      else expect(facts).toBeUndefined();
+      expect(facts ?? "").not.toContain("personal letter");
+      expect(facts ?? "").not.toContain(other);
+    }
+  });
+
+  it("relies on a stored letter for a direct reply, even when the cited domain is ours", async () => {
+    const reader = recipient("rowan");
+    const reference = recipient("earlier").address;
+    for (const found of [false, true]) {
+      const w = await world(firm);
+      await w.db.update(mailboxes).set({ address: reader.address }).where(eq(mailboxes.id, w.mailboxId));
+      if (found) {
+        const earlier = await seedMessage(w.db, w.accountId, w.mailboxId, { from: reader.address, folder: "Sent" });
+        await w.db.update(messages).set({ messageIdHeader: reference }).where(eq(messages.id, earlier));
+      }
+      const id = await hold(w, { ...letter, subject: "Re: Saturday", text: "Hi Rowan, I can get there at ten.",
+        headers: { "in-reply-to": ["<" + reference + ">"] } });
+      await w.db.update(messages).set({ toAddresses: [reader] }).where(eq(messages.id, id));
+      const bought = await w.svc.suggest(w.ctx, { senders: [letter.from] });
+      expect(bought.suggestions[0]?.destination).toBe(found ? "INBOX" : firm.destination);
+    }
+  });
+
   it.each(["alias", "tag", "catch-all", "second mailbox"])("counts delivery to a visible %s", async kind => {
     const alias = {
       name: null, address: [kind === "tag" ? "reader+plans" : "plans", kind === "alias" ? "studio.example" : "atelier.example"].join("@"),

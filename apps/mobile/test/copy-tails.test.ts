@@ -25,8 +25,8 @@ describe("list tails state only what is on screen", () => {
 
   it("no copy line outside the search screen over-promises search — and the screen states its scope", () => {
     // The search screen owns its scope statements. Elsewhere, the service's hidden-folder
-    // wording follows web parity, and About names the feature without describing its scope.
-    const EXEMPT = new Set(["foldersUseOff", "aboutLiveHere"]);
+    // wording follows web parity.
+    const EXEMPT = new Set(["foldersUseOff"]);
     // The folder button appears when server Search is available and opens Search for that
     // folder. Match its navigation label verbatim to catch any added scope claim.
     const olderSearchLabel = "Older in Search";
@@ -42,9 +42,9 @@ describe("list tails state only what is on screen", () => {
     // The screen's verdict states what it searched (ARCHIVE-024): the whole mailbox.
     expect(Copy.searchWholeSearching).toContain("whole mailbox");
     expect(Copy.searchWhole(3)).toContain("whole mailbox");
-    // About says search is live, beside writing new mail (`about-states-what-ships.test.ts`).
-    expect(Copy.aboutLive("srv")).toContain("search are live");
-    expect(Copy.aboutLiveHere).toContain("search are live");
+    // About no longer advertises search on either connection.
+    expect(Copy).not.toHaveProperty("aboutLive");
+    expect(Copy).not.toHaveProperty("aboutLiveHere");
   });
 });
 

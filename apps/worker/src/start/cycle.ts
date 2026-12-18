@@ -1,3 +1,4 @@
+import { beginCheck, finishPull } from "../pull-receipts.js";
 import { readVisit } from "./visit-reads.js";
 import type { Tx } from "@trafficflow/db";
 import { META_FOLDER } from "@trafficflow/core/adapters/organizer-lease";
@@ -501,6 +502,7 @@ export function cycleSection(scope: WorkerScope): void {
           // one cycle and the next without touching `sync.ts`, `pipeline.ts` or `SyncDeps`.
           /** When THIS visit's scan began — the eager stamp backdates to it (same rule as the pass). */
           const visitStartedMs = Date.now();
+          beginCheck(rt);
 
           /* THE MAIL CYCLE'S FAILURE IS HELD, NOT PROPAGATED — for exactly as long as it takes the
            * request channel below to run. See that block for why. */
@@ -644,6 +646,7 @@ export function cycleSection(scope: WorkerScope): void {
               try {
                 await asDatabaseFault("cycle.stampInboxChecked", () =>
                   stampInboxChecked(scope.forAccount(rt.accountId).db, rt.mailboxId, Date.now() - visitStartedMs, scope.roster));
+                finishPull(rt);
               } catch (err) {
                 scope.noteIfSharedDatabaseFault(err, rt);
                 scope.log.error("mailbox_inbox_stamp_failed", {
@@ -836,13 +839,15 @@ export function cycleSection(scope: WorkerScope): void {
           // synced this pass). ONCE PER ATTACH (`attach()` mints `lastSuccessAt: null`); `woken` joins
           // it (2026-08-26) for the pull spinner. The `catch` is load-bearing and must never rethrow or
           // `continue` — a failed bookkeeping UPDATE would miss the exemptions and walk a row toward `error`.
-          if (firstSuccess || woken) {
+          // An ordinary poll may be the first successful check after a failed wake.
+          if (firstSuccess || woken || rt.checkingPull !== undefined) {
             try {
               // The DB-clock variant, NOT `new Date()`: this stamp is the pull affordance's
               // settle signal and is compared against a `sync_requested_at` the API stamped
               // with SQL `now()` — one clock or the comparison lies (see `stampMailboxSyncNow`).
               await asDatabaseFault("cycle.stampMailboxSync",
                 () => stampMailboxSyncNow(scope.forAccount(rt.accountId).db, [rt.mailboxId], Date.now() - visitStartedMs, scope.roster));
+              finishPull(rt);
             } catch (err) {
               // Swallowed for the MAILBOX, announced for the SHARD — see
               // `noteIfSharedDatabaseFault`. Nothing below changes.

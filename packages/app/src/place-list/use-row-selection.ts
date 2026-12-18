@@ -1,4 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
+import type { EngineMessage } from "@ohmail/wire";
+import type { ListVerbs } from "@ohmail/app-logic/place-list";
+import { deleteKeyBindings } from "@ohmail/app-logic/press/delete-undo";
 import { useOptionalKeyBindings } from "@ohmail/app-logic/keys";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { usePickSet } from "@ohmail/app-logic/ohbox";
@@ -6,8 +9,8 @@ import type { RowProps } from "@ohmail/ui/mail";
 import { useText } from "../text/index.js";
 
 /** `cursor`: the row the list stands on (its open letter or keyboard cursor), where a Shift-click's range starts. */
-export function useRowSelection(
-  order: readonly { readonly id: string }[],
+export function useRowSelection<Row extends { readonly id: string }>(
+  order: readonly Row[],
   scope?: string,
   cursor: string | null = null,
 ) {
@@ -69,3 +72,28 @@ export function useRowSelection(
 }
 
 export type RowSelection = ReturnType<typeof useRowSelection>;
+
+/** A selection takes precedence over the open letter. A refused move keeps the picks. */
+export function useMailRowSelection(
+  rows: readonly EngineMessage[],
+  verbs: ListVerbs | undefined,
+  cursor: string | null,
+  scope?: string,
+) {
+  const selection = useRowSelection(rows, scope, cursor);
+  const ohbox = useText("ohbox");
+  const first = selection.pickedRows[0];
+  useOptionalKeyBindings(
+    first && verbs
+      ? deleteKeyBindings({
+          focused: first,
+          label: ohbox("keySelDelete"),
+          canDelete: true,
+          run: () => {
+            if (verbs.bulkVerbs.run("delete", selection.ids)) selection.clear();
+          },
+        })
+      : [],
+  );
+  return selection;
+}

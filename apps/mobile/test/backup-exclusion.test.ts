@@ -16,11 +16,11 @@ import {
   measureBackupExclusion,
   recordBackupExclusion,
   subscribeBackupExclusion,
-  type BackupExclusion,
   type BackupExclusionNative,
 } from "../src/engine/backup-exclusion";
 import { logBackupExclusion } from "../src/engine/engine-log";
-import { DECKS } from "../src/copy";
+import en from "../../../packages/app/messages/phone.en.json";
+import de from "../../../packages/app/messages/phone.de.json";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
@@ -117,37 +117,32 @@ describe("the one line the device run reads", () => {
 });
 
 describe("the sentence, in both languages", () => {
-  const states: BackupExclusion[] = ["excluded", "included", "unknown"];
+  const decks = { en: en.phoneSettings.onThisPhone.backup, de: de.phoneSettings.onThisPhone.backup };
 
   it("says the mail is out of the backup ONLY where that was measured", () => {
-    for (const [locale, deck] of Object.entries(DECKS)) {
-      const said = Object.fromEntries(states.map((s) => [s, deck.aboutOnDeviceBackup(s)]));
-      // Positive control: the measured-true sentence is the one that states the exclusion.
-      expect(said.excluded, locale).toMatch(/Backups enthalten keine lokalen Mails|Backups exclude local mail/);
-      // And the other two never do — which is the half that goes red if the copy is unconditional.
-      expect(said.included, locale).not.toMatch(/Backups enthalten keine lokalen Mails|Backups exclude local mail/);
-      expect(said.unknown, locale).not.toMatch(/Backups enthalten keine lokalen Mails|Backups exclude local mail/);
-      // Three distinct sentences: a deck that answered one string for every state would state
-      // the same claim under a reading that contradicts it.
+    for (const [locale, said] of Object.entries(decks)) {
+      const excluded = /Backups exclude local mail|Backups enthalten weder lokale Mails/;
+      expect(said.out, locale).toMatch(excluded);
+      expect(said.in, locale).not.toMatch(excluded);
+      expect(said.unknown, locale).not.toMatch(excluded);
       expect(new Set(Object.values(said)).size, locale).toBe(3);
     }
   });
 
   it("states the opposite where the reading was false, and claims nothing where there was none", () => {
-    for (const [locale, deck] of Object.entries(DECKS)) {
-      expect(deck.aboutOnDeviceBackup("included"), locale)
-        .toMatch(/The copied mail is in a backup|Die lokalen Mails sind im Backup enthalten/);
-      expect(deck.aboutOnDeviceBackup("unknown"), locale)
-        .toMatch(/Backup status is unknown|Der Backup-Status ist unbekannt/);
+    for (const [locale, said] of Object.entries(decks)) {
+      expect(said.in, locale).toMatch(/Backups can include local mail|Backups können lokale Mails enthalten/);
+      expect(said.unknown, locale).toMatch(/Mail backup status is unknown|Ob das Backup lokale Mails enthält, ist unbekannt/);
     }
   });
 
-  it("the platform claim left `aboutOnDevice`, so one sentence cannot outlive its build", () => {
-    for (const [locale, deck] of Object.entries(DECKS)) {
-      expect(deck.aboutOnDevice, locale).not.toMatch(/On Android it is excluded|aus beiden ausgenommen/);
-      expect(deck.aboutOnDevice, locale).not.toMatch(/documents|Dokumenten dieser App/);
-      // The pairing half is untouched — the claim that was already true stays stated.
-      expect(deck.aboutOnDevice, locale).toMatch(/never included in a backup|nie in einem Backup/);
+  it("always excludes pairing without guessing from the platform", () => {
+    for (const [locale, said] of Object.entries(decks)) {
+      for (const line of Object.values(said)) {
+        expect(line, locale).not.toMatch(/On Android it is excluded|aus beiden ausgenommen/);
+        expect(line, locale).not.toMatch(/documents|Dokumenten dieser App/);
+        expect(line, locale).toMatch(/Backups exclude local mail and pairing|Pairing is excluded|weder lokale Mails noch die Kopplung|Die Kopplung ist ausgeschlossen/);
+      }
     }
   });
 });
