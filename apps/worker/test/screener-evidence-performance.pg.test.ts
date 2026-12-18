@@ -2,7 +2,8 @@ import { PostgresJsSession } from "drizzle-orm/postgres-js";
 import { vi, afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { accounts, accountSettings, mailboxes, type Tx } from "@trafficflow/db";
+import { ReadDeadlineError, bindDb, accounts, accountSettings, mailboxes, type Tx } from "@trafficflow/db";
+import { dbFor, ScreenerService } from "@trafficflow/services";
 import { makeOwnedDb, type OwnedDb } from "@trafficflow/db/cloud";
 import { MIGRATED_DB_SETUP_BUDGET_MS, MIGRATED_DB_TEARDOWN_BUDGET_MS, realPgAvailable, throwawayDb } from "@trafficflow/db/testing";
 import { readScreeningEvidence } from "@trafficflow/core/adapters/drizzle-repo";
@@ -141,10 +142,31 @@ describe.skipIf(!(await realPgAvailable()))("Screener evidence for a large accou
     // Keep the ten end-to-end samples for comparison with the sixteen millisecond reference.
     console.info("evidence times in ms", times.map(t => t.toFixed(2)).join(", "));
     await checkPageWork(() => readScreeningEvidence(db, accountId, ids, { includeWriting: true }));
+    // A self-hosted worker and API both name the account on the pool.
+    const bound = bindDb(pool.db, { account: accountId }) as unknown as Tx;
+    const [policy] = await bound.execute(sql`select pg_catalog.row_security_active('public.messages') as active`);
+    expect(policy?.active).toBe(false);
+    const read = () => readScreeningEvidence(bound, accountId, ids, { includeWriting: true });
+    expect(await read()).toStrictEqual(await readScreeningEvidence(db, accountId, ids, { includeWriting: true }));
+    await checkPageWork(read);
     const gate = fakeSpendPort(); gate.exclusive();
     const classifier = { async classify() { return { destination: "ohmail/Quarantine" as const, confidence: 0.97, spam: true, rationale: "x", topic: "promotion" as const }; } };
     const res = await screenerAutoSuggestPass(db, { accountId, classifier, credits: gate });
     expect(res.bought).toBe(10);
+
+    // A server without policies still has the whole-page deadline.
+    const ctx = {
+      db: dbFor(pool.db, accountId), accountId, userId: null,
+      now: () => new Date(), requestId: "self-hosted",
+    };
+    const options = { live: true, limit: 200 };
+    await expect(new ScreenerService({ readBudgetMs: 0 }).list(ctx, options)).rejects.toBeInstanceOf(ReadDeadlineError);
+    const start = performance.now();
+    const page = await new ScreenerService({}).list(ctx, options);
+    const elapsed = performance.now() - start;
+    console.info("self-hosted Screener page in ms", elapsed.toFixed(2), page.items.length);
+    expect(page.items.length).toBeGreaterThan(0);
+    expect(elapsed).toBeLessThan(3000);
 
     // The oldest Cc must still match exactly. Only the tagged variant needs the recent window.
     for (const [uid, peer, recipient] of [
