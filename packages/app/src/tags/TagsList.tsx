@@ -17,7 +17,7 @@ import { TagDelete, TagRename } from "./TagAsks.js";
 
 import { MailSelectionFoot } from "../place-list/MailSelectionFoot.js";
 import { useRowContact, type RowContact } from "../place-list/use-row-contact.js";
-import { useRowSelection, type RowSelection } from "../place-list/use-row-selection.js";
+import { useMailRowSelection, type RowSelection } from "../place-list/use-row-selection.js";
 
 export function TagsList({ plan }: PaneProps) {
   const model = useTagsModel();
@@ -27,7 +27,7 @@ export function TagsList({ plan }: PaneProps) {
 function TagsColumn({ plan, model }: { plan: PaneProps["plan"]; model: TagsModel }) {
   const scroller = useRef<HTMLDivElement>(null);
   const { rows, cursor } = model.list;
-  const selection = useRowSelection(rows, undefined, cursor);
+  const selection = useMailRowSelection(rows, model.list.verbs, cursor);
   // While the letter is open its reader already owns the Screening key.
   const selected =
     model.list.openId === null && !selection.active

@@ -97,7 +97,9 @@ it.each([
         const html =
           '<div class="fr-root"><div class="fr-frame" data-rail="' +
           (phone ? "dock" : "wide") +
-          '"><div class="fr-reading"><div id="actions"><button>Reply</button><button>Forward</button></div></div><div class="fr-report">' +
+          '"><div class="fr-reading"><div id="actions"><button>Reply</button><button>Forward</button></div></div><div class="fr-report"' +
+          (phone ? "" : " data-reader") +
+          ">" +
           report +
           '</div></div></div><div class="toast oh-toast on"><span></span><button class="toast-act oh-toast-act">' +
           label +

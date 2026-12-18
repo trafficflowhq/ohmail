@@ -430,6 +430,15 @@ function classify(file: string, raw: string): Door[] {
       const [from, to] = span(src, i + m[0].length - 1);
       return [i, withoutCallbacks(src.slice(from, to))] as [number, string];
     });
+  // beginThreadWrite returns false on a transaction already held for this account.
+  // Only the exact awaited, early-return guard reaches the merge's registered writers.
+  if (file === "packages/db/src/thread-merge.ts" &&
+      src.includes("import { beginThreadWrite } from") &&
+      raw.includes('import { beginThreadWrite } from "./thread-write.js"')) {
+    const guard = "if (!await beginThreadWrite(tx, accountId, held.get(tx)?.accountId)) return;";
+    const at = src.indexOf(guard);
+    if (at >= 0) seamCalls.push([at, "accountId"]);
+  }
   // Everything lexically inside the seam's callback is fenced: the seam runs the fence before it
   // hands the transaction over, which the case below asserts of the seam's own source.
   const doorSpans = hits(src, String.raw`\b(?:withAccountTx|fencedAccountWrite)\s*\(`)
@@ -831,6 +840,26 @@ describe("the erasure fence census", () => {
   });
 
   it("every unfenced writer is on the written allow-list — a new one is red by name", () => {
+    // A merge registers its writers only after the transaction has fenced this account.
+    // With the guard missing, each citation and audit insert must be reported individually.
+    const merge = "packages/db/src/thread-merge.ts";
+    const writers = (text: string) => classify(merge, text).filter((d) => d.op === "insert" &&
+      (d.table === "auditLog" || d.table === "messageThreadCitations"));
+    const helper = read("packages/db/src/thread-write.ts");
+    expect(helper).toContain('import { fenceErased, inTransactionHandle } from "./erasure-fence.js"');
+    const body = withoutComments(helper).split(/async function beginThreadWrite\([^)]*\)\s*\{/)[1];
+    expect(body?.trim().replace(/\s+/g, " ")).toBe([
+      'if (!inTransactionHandle(tx)) throw new Error(" ");',
+      'if (held === accountId) return false;',
+      'if (held !== undefined) throw new Error(" ");',
+      'await fenceErased(tx, dialect(tx), { accountId });',
+      'return true;',
+      '}',
+    ].join(" "));
+    const guarded = read(merge);
+    const missing = guarded.replace("await beginThreadWrite(", "await otherCall(");
+    expect(writers(missing).map((d) => d.cls)).toEqual(Array(5).fill("c-unfenced"));
+    expect(writers(guarded).map((d) => d.cls)).toEqual(Array(5).fill("a-fenced"));
     const unruled = DOORS
       .filter((d) => d.cls === "c-unfenced" && ALLOWLIST[key(d)] === undefined)
       .map((d) => `${d.file}:${d.line} inserts ${d.table}`);

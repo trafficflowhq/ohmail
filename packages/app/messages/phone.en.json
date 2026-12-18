@@ -323,9 +323,9 @@
       "forgetting": "Forgetting a server removes its pairing and local mail.",
       "keychainIos": "After uninstall, pairing lasts until relaunch unless revoked under Devices.",
       "backup": {
-        "out": "Backups exclude local mail.",
-        "in": "The copied mail is in a backup.",
-        "unknown": "Backup status is unknown."
+        "out": "Backups exclude local mail and pairing.",
+        "in": "Backups can include local mail. Pairing is excluded.",
+        "unknown": "Mail backup status is unknown. Pairing is excluded."
       },
       "supportPage": "Support page",
       "deleteAccount": "Delete account",

@@ -216,7 +216,7 @@ export function phoneOverlayCases(fixtures: () => { browser: Browser; ohbox: str
   });
 
   it("opens History from the bottom of Ohbox while Restore draft is visible", async () => {
-    const page = await open("ohbox", "recovery&recovery-detail&many=30");
+    const page = await open("ohbox", "recovery&recovery-detail&many=30&older-history");
     try {
       await restore(page).waitFor();
       const scroller = page.locator(".ob-scroll");

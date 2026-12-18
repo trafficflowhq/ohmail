@@ -74,4 +74,14 @@ it("moves the report above the selected letter only while they overlap", async (
   await settle();
   expect(report.style.marginBottom).toBe("");
   stop?.();
+
+  frame.dataset.rail = "wide";
+  const columns = document.createElement("div");
+  columns.className = "fr-columns";
+  columns.innerHTML = '<div class="fr-main"><div class="fr-reading"></div></div>';
+  frame.prepend(columns);
+  report.append(said("Moved", true));
+  const stopReader = measureReport(report);
+  expect(report.hasAttribute("data-reader")).toBe(true);
+  stopReader?.();
 });

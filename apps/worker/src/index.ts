@@ -125,6 +125,7 @@ import {
 import { screenerAutoSuggestPass } from "@ohmail/organizer/screener-auto-suggest";
 import { refundObligationDrainPass } from "./refund-obligation-drain.js";
 import { mailboxErasurePass } from "./mailbox-erasure-pass.js";
+import { acceptPull, overduePulls, type PullState } from "./pull-receipts.js";
 import { SYNC_KICK_SIGNAL_GAP_MS, startSyncKickBell, syncKickPass, type SyncKickBell } from "./sync-kick.js";
 import { calendarSection, type CalendarRunner } from "./start/calendar.js";
 import { sensitiveBackfillPass } from "./sensitive-backfill.js";
@@ -239,6 +240,8 @@ export interface WorkerStats {
   background?: ReturnType<typeof backgroundWriteStats> & { wakes: number; wakeLoops: number };
   /** Mailboxes connected and in the rotation (a quarantined one is NOT counted). */
   mailboxes: number;
+  idleMissing?: number;
+  pullOverdue?: number;
   /** Accounts whose per-account passes this process runs (its shard's duty). */
   accounts: number;
   /** Enabled mailboxes this process is SUPPOSED to serve, after the cap. */
@@ -358,7 +361,7 @@ export interface WorkerHooks {
   }
 
 /** A mailbox that connected successfully and is now part of the sync rotation. */
-export interface MailboxRuntime {
+export interface MailboxRuntime extends PullState {
   /**
    * The account of the roster row this runtime was attached from, for as long as the runtime lives:
    * everything it reads and writes runs on that account's handle. Never assigned again. A roster
@@ -1677,11 +1680,12 @@ export async function startWorkerWithLock(
           // hastening — before this the kick discarded that and asked for an undifferentiated
           // rotation, so the mailbox whose Sent copy the user is watching for waited behind every
           // other mailbox on the shard exactly as an IDLE-woken one did.
-          kick: (mailboxId, stamp) => {
-            if (runtimes.get(mailboxId)?.attachedRequest === stamp) return;
-            scope.noteWake(mailboxId);
-            kickCycle();
-          },
+          kick: (mailboxId, stamp) => acceptPull(
+            runtimes.get(mailboxId), stamp, scope.closedOwed.has(mailboxId), () => {
+              scope.noteWake(mailboxId);
+              kickCycle();
+            },
+          ),
           // A stamped mailbox nobody here serves yet — a new one — asks for its roster pass now.
           requestRoster: scope.requestRoster, askedFor: syncKickAskedFor,
           selection: scope.selection, unservedCursor, freshSignal: by === "signal",
@@ -1792,6 +1796,9 @@ export async function startWorkerWithLock(
         return {
           ...scope.counters(),
           attaches: scope.attachPool.counts(),
+          pullOverdue: overduePulls(runtimes.values()),
+          idleMissing: [...runtimes.values()].filter((rt) => rt.adapter instanceof ImapAdapter
+            && rt.adapter.inboxIdleMissing(visitStarts.has(rt.mailboxId))).length,
           // NOT in `counters()`, for the same reason `truncated` is not: those fields are also the
           // `worker_heartbeats` payload and that table has no column for either. Both are memory
           // reads, so `/health` still touches no database.

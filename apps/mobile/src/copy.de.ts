@@ -11,7 +11,6 @@ import { DRAFT_REPLY_COST_CREDITS } from "@ohmail/app-logic/writing/draft-reply"
  * never Sie; plain statements, no slogans. Plurals are a ternary on the number.
  */
 
-import type { BackupExclusion } from "./engine/backup-exclusion";
 import type { UnsubSaid, UnsubToast } from "./state/unsub-arms";
 import { isPinFailure } from "./net/host-pinning";
 import type { Deck } from "./copy.en";
@@ -1358,19 +1357,6 @@ export const DE: Deck = {
   buildVersion: (version: string) => `Version ${version}`,
   buildVersionWithCode: (version: string, build: string) => `Version ${version} (${build})`,
   buildCommit: (commit: string) => `Build ${commit}`,
-  aboutLive: (origin: string) =>
-    `Über ${origin} kannst du Mails schreiben und suchen.`,
-  aboutLiveHere:
-    "Auf diesem Handy kannst du Mails schreiben und suchen.",
-  aboutOnDevice:
-    "Die Kopplung ist nie in einem Backup enthalten.",
-
-  aboutOnDeviceBackup: (state: BackupExclusion): string =>
-    state === "excluded"
-      ? "Backups enthalten keine lokalen Mails."
-      : state === "included"
-        ? "Die lokalen Mails sind im Backup enthalten."
-        : "Der Backup-Status ist unbekannt.",
 
   /* --------------------------------------------- the diagnostic file */
 

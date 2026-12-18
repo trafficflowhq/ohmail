@@ -125,7 +125,7 @@ describe("Stop and remove", () => {
     const dialog = screen.getByRole("dialog");
     expect(dialog.textContent).toContain(S.remove.title.replace(/\.$/, ""));
     expect(dialog.textContent).toContain(S.remove.settingsAnswer);
-    expect(dialog.textContent).toContain("Removing it deletes the 2 unsent drafts on this phone.");
+    expect(dialog.textContent).toContain("Removing this mailbox deletes the only copies of your 2 drafts.");
     expect(fake.kinds()).toEqual(["forget.ask"]);
     // The keys land on the safe answer.
     expect(document.activeElement?.textContent).toContain(S.remove.keep);
@@ -398,9 +398,7 @@ describe("the ways out and the ways in", () => {
     await settle();
     const dialog = screen.getByRole("dialog");
     expect(dialog.textContent).toContain(phoneDe.servers.remove.settingsNewer);
-    expect(dialog.textContent).toContain(
-      "Beim Entfernen wird der nicht gesendete Entwurf auf diesem Handy gelöscht.",
-    );
+    expect(dialog.textContent).toContain("Beim Entfernen wird dein nur hier gespeicherter Entwurf gelöscht.");
     expect(within(dialog).getByRole("button", { name: phoneDe.servers.remove.removeAnyway })).toBeTruthy();
   });
 });

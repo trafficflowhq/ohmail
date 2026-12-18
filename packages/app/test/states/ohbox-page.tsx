@@ -492,6 +492,7 @@ function Page() {
       : letters;
   const input: OhboxListInput = {
     demo: false,
+    hasOlderHistory: q.has("older-history"),
     pickScope: q.has("pick-selection") ? "mila" : null,
     resurfacedRows: clear || none ? [] : RESURFACED,
     newForYou: clear || none ? [] : shown(NEW),

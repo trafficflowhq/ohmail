@@ -1132,15 +1132,14 @@ describe("the claims, held to the code", () => {
     // sentence said "deleting the app removes both", which is a claim about an instant at which
     // nothing we wrote can act — so it now says what actually happens, and points at the
     // server-side revoke, which is the remedy that works immediately and from anywhere.
-    expect(Copy.aboutOnDevice).not.toMatch(/app removes both/i);
     const ios = phone.phoneSettings.onThisPhone.keychainIos;
     expect(ios).toContain("After uninstall, pairing lasts until relaunch");
     expect(ios).toContain("revoked under Devices");
-    // …and it still tells the truth about the pairing, which is the other half. What the MAIL
-    // does is no longer a sentence here: `Copy.aboutOnDeviceBackup` derives it from what the
-    // device measured, and `backup-exclusion.test.ts` holds that pair.
-    expect(Copy.aboutOnDevice).toMatch(/never included in a backup/i);
-    expect(Copy.aboutOnDevice).not.toMatch(/On Android it is excluded/);
+    for (const line of Object.values(phone.phoneSettings.onThisPhone.backup)) {
+      expect(line).not.toMatch(/app removes both/i);
+      expect(line).toMatch(/Backups exclude local mail and pairing|Pairing is excluded/);
+      expect(line).not.toMatch(/On Android it is excluded/);
+    }
   });
 
   it("turning wakes off has a sentence for a server that KEPT the row", () => {
