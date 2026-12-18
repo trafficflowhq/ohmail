@@ -156,12 +156,12 @@ function dress(pool: Sql, cell: HandleCell, waitMs: number | null, role: HandleR
   const makeFlight = (deadline?: number): PostgresJsDatabase<typeof schema> => {
     const flight = brandDialect(drizzle(withReadFlight(pool, client, waitMs, deadline), { schema }), "pg");
     if (role === "staff") refuseBinding(flight);
-    else registerBindingDoor(flight, { sessionFor: (values) => boundSession(sessionOf(flight), pool, waitMs, values, true, deadline) });
+    else registerBindingDoor(flight, { sessionFor: (values) => boundSession(sessionOf(flight), pool, waitMs, values, true, deadline) }, pool);
     return flight;
   };
   registerReadFlight(handle, makeFlight(), makeFlight);
   if (role === "staff") refuseBinding(handle);
-  else registerBindingDoor(handle, { sessionFor: (values) => boundSession(sessionOf(handle), pool, waitMs, values, false) });
+  else registerBindingDoor(handle, { sessionFor: (values) => boundSession(sessionOf(handle), pool, waitMs, values, false) }, pool);
   dressed.set(handle, { pool, cell, role });
   return handle;
 }
@@ -1217,7 +1217,7 @@ function boundSession(base: object, pool: Sql, waitMs: number | null, values: Bi
   const session = new PostgresJsSession(client as never, dialect, schema, options);
   const open = <T>(fn: (tx: object) => Promise<T>): FlightBody<T> => (client, rename) => {
     const tx = new PostgresJsTransaction(dialect, new PostgresJsSession(client as never, dialect, schema, options), schema);
-    registerTxDoor(tx, rename);
+    registerTxDoor(tx, rename, pool);
     return fn(tx);
   };
   Object.defineProperty(session, "transaction", {
