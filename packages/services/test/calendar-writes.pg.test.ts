@@ -166,6 +166,70 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
       expect(result.answer.write?.state).toBe("pending");
     }
   });
+  it("sends the retry clock with a mark and confirms only a recent provider settlement", async () => {
+    const w = await world(),
+      c = ctx(w.accountId);
+    const act = update(w, { title: "Later" });
+    const at = new Date();
+    await recordCalendarWrite(c, "first", act);
+    // The facts are read for a request that asks for them (`calendar-facts-asked.pg.test.ts` holds the unasked page).
+    const get = async () =>
+      (await buildEvents(c.db, w.accountId, [w.eventId], undefined, { facts: true })).get(w.eventId)!;
+    await db
+      .update(calWrites)
+      .set({ attempts: 2, nextAttemptAt: at })
+      .where(eq(calWrites.accountId, w.accountId));
+    expect((await get()).writes[0]).toMatchObject({ attempts: 2, nextAttemptAt: at.toISOString() });
+    await db
+      .update(calWrites)
+      .set({ state: "applied", payload: appliedPayloadOf(act), updatedAt: at })
+      .where(eq(calWrites.accountId, w.accountId));
+    await db.update(calEvents).set({ updatedAt: at }).where(eq(calEvents.id, w.eventId));
+    expect((await get()).lastApplied).toEqual({ key: "first", at: at.toISOString() });
+    await db
+      .insert(calWrites)
+      .values({
+        accountId: w.accountId,
+        calendarId: w.calendarId,
+        eventId: randomUUID(),
+        op: "create",
+        idempotencyKey: "first:2",
+        payload: {},
+        state: "pending",
+      });
+    expect((await get()).lastApplied).toBeUndefined();
+    await db
+      .update(calWrites)
+      .set({ state: "refused" })
+      .where(and(eq(calWrites.accountId, w.accountId), eq(calWrites.idempotencyKey, "first:2")));
+    expect((await get()).lastApplied).toBeUndefined();
+    await db
+      .delete(calWrites)
+      .where(and(eq(calWrites.accountId, w.accountId), eq(calWrites.idempotencyKey, "first:2")));
+    for (const payload of [
+      { supersededEdit: "expired" },
+      { replySuperseded: true },
+      { dismissedReply: true },
+      { act: { localOnly: true } },
+    ]) {
+      await db.update(calWrites).set({ payload }).where(eq(calWrites.accountId, w.accountId));
+      expect((await get()).lastApplied).toBeUndefined();
+    }
+    const old = new Date(at.getTime() - 25 * 3600000);
+    await db
+      .update(calWrites)
+      .set({ payload: appliedPayloadOf(act), updatedAt: old })
+      .where(eq(calWrites.accountId, w.accountId));
+    expect((await get()).lastApplied).toBeUndefined();
+    await db.update(calEvents).set({ updatedAt: old }).where(eq(calEvents.id, w.eventId));
+    expect((await get()).lastApplied).toBeUndefined();
+    const plan = await db.transaction(async (tx) => {
+      await tx.execute(sql`set local enable_seqscan=off`);
+      return tx.execute(sql`explain select w.idempotency_key from cal_writes w join cal_events e on e.account_id=w.account_id and e.id=w.event_id and w.updated_at=e.updated_at
+          where w.account_id=${w.accountId} and w.event_id=${w.eventId} and w.state='applied' and w.updated_at>=now()-interval '24 hours'`);
+    });
+    expect(JSON.stringify(plan)).toContain("cal_writes_idempotency_uq");
+  });
   it.each(["google", "microsoft", "caldav"])("explains a recurring meeting refusal before recording a write on %s", async provider => {
     const w = await world({ provider });
     const made = create(w, { repeat: "FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH;COUNT=4" });

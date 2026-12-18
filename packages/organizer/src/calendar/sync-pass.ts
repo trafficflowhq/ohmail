@@ -11,7 +11,7 @@
  */
 import { calendarKey, type ProviderWord } from "@ohmail/cal-providers";
 import { and, eq, ne, or, isNull, notInArray, sql } from "drizzle-orm";
-import { calCalendars, calConnections } from "@trafficflow/db";
+import { calCalendars, calConnections, calWrites } from "@trafficflow/db";
 import {
   oauthIdentityAmbiguous,
   organizerPrincipalAddress,
@@ -31,6 +31,7 @@ import {
   inConnection,
   passDb,
   sweepDisconnectedCalendar,
+  writeOwedNow,
   type ConnectionDb,
   type ConnectionKey,
 } from "./connection.js";
@@ -138,6 +139,13 @@ function upgradeAt(token: string | null): number {
   return Number.isSafeInteger(at) && at > 0 ? at : 0;
 }
 
+interface TurnOptions {
+  readonly budget?: CalendarSyncDeps["turn"];
+  readonly yieldAsked?: () => boolean;
+  readonly save?: true;
+  readonly saveTurnMs?: number;
+}
+
 /**
  * One connection's turn. `signal` ends with the worker's stop, or with the reason
  * `CalendarTurnOverdue` when the turn's own time ran out: the first writes nothing (`halted`), the
@@ -150,10 +158,11 @@ export async function calendarSyncPass(
   deps: CalendarSyncDeps,
   c: DueConnection,
   signal: AbortSignal,
+  opts: TurnOptions = {},
 ): Promise<CalendarSyncOutcome> {
   let readsOn = false;
   try {
-    const outcome = await turnOf(deps, c, signal);
+    const outcome = await turnOf(deps, c, signal, opts);
     readsOn = (outcome.kind === "synced" && outcome.more) || outcome.kind === "halted";
     return outcome;
   } finally {
@@ -250,6 +259,7 @@ async function turnOf(
   deps: CalendarSyncDeps,
   c: DueConnection,
   signal: AbortSignal,
+  opts: TurnOptions,
 ): Promise<CalendarSyncOutcome> {
   const account = passDb(deps.db, c.accountId);
   const key: ConnectionKey = { accountId: c.accountId, id: c.id };
@@ -276,6 +286,24 @@ async function turnOf(
     account,
     key,
     async ({ tx, held }) => {
+      if (opts.save) {
+        const [owed] = await tx
+          .select({ id: calWrites.id })
+          .from(calWrites)
+          .innerJoin(
+            calCalendars,
+            and(eq(calCalendars.id, calWrites.calendarId), eq(calCalendars.accountId, calWrites.accountId)),
+          )
+          .where(
+            and(
+              eq(calWrites.accountId, key.accountId),
+              eq(calCalendars.connectionId, key.id),
+              writeOwedNow(),
+            ),
+          )
+          .limit(1);
+        if (!owed) return { kind: "empty" as const };
+      }
       const on = await calendarEnabledAt(tx, key.accountId);
       if (on === null || word === null || provider === null) {
         await holdConnectionUntil(tx, key, new Date(deps.clock.now() + OFF_RECHECK_MS));
@@ -307,6 +335,8 @@ async function turnOf(
     { lock: "no key update" },
   );
   if (gate === "gone") return { kind: "gone" };
+  if (gate.kind === "empty")
+    return { kind: "synced", calendars: 0, pages: 0, changed: 0, dropped: 0, more: true, writesOwedAt: null };
   if (gate.kind !== "open") return { kind: "off", why: gate.kind };
   // Both gates said yes: the word and the provider are known from here on.
   const w = word!;
@@ -556,6 +586,7 @@ async function turnOf(
   let accessChanges = 0;
   if (deps.drainWrites !== undefined && !identityAmbiguous && (w === "ics" || principal !== null)) {
     const drained = await deps.drainWrites({
+      ...(opts.save && { turnMs: opts.saveTurnMs ?? 5000 }),
       db,
       key,
       provider: p,
@@ -594,8 +625,14 @@ async function turnOf(
     calendars = again;
   }
 
-  const turn = deps.turn ?? { pages: TURN_PAGES, ms: TURN_MS };
-  const budget: TurnBudget = { pagesLeft: turn.pages, deadline: deps.clock.now() + turn.ms };
+  const turn = opts.save
+    ? { pages: 0, ms: 0 }
+    : (opts.budget ?? deps.turn ?? { pages: TURN_PAGES, ms: TURN_MS });
+  const budget: TurnBudget = {
+    yieldAsked: opts.yieldAsked,
+    pagesLeft: turn.pages,
+    deadline: deps.clock.now() + turn.ms,
+  };
   const noticeInput = { db, key, provider: p, connection: signIn.connection, calendars, signal };
   const noticeCoverage = await deps.noticeCoverage?.(noticeInput);
   const reading: ReadingContext = {
@@ -619,7 +656,7 @@ async function turnOf(
   let pages = 0;
   let dropped = 0;
   let read = 0;
-  let more = false;
+  let more = opts.save === true;
   const completed: string[] = [];
   /** A calendar's reading found no place to be kept: it stays due, and the connection looks again shortly. */
   let crowded = false;
@@ -658,7 +695,7 @@ async function turnOf(
       deferred.push(cal.id);
       continue;
     }
-    if (budget.pagesLeft <= 0 || deps.clock.now() >= budget.deadline) {
+    if (budget.yieldAsked?.() || budget.pagesLeft <= 0 || deps.clock.now() >= budget.deadline) {
       more = true;
       break;
     }
@@ -764,6 +801,24 @@ async function turnOf(
     db,
     key,
     async ({ tx, held }) => {
+      if (opts.save) {
+        // A save turn read nothing: the connection's word, its stamps and its wait are the last read's, and only a
+        // read changes them. A write's own next try may ask for the connection sooner than it stands, never later.
+        const nowMs = deps.clock.now();
+        const standing = held.nextPollAt?.getTime() ?? nowMs;
+        const sooner =
+          drainNext === null ? standing : Math.max(nowMs, Math.min(standing, drainNext.getTime()));
+        if (sooner < standing) await holdConnectionUntil(tx, key, new Date(sooner));
+        // A listing this turn asked for keeps its schedule as a read's close would write it, so the read that follows does not ask again.
+        const listing = discoveryAt === undefined ? null : discoveryToken(discoveryAt);
+        if (knownCalDav && listing !== held.listToken) {
+          await tx
+            .update(calConnections)
+            .set({ listToken: listing })
+            .where(and(eq(calConnections.id, key.id), eq(calConnections.accountId, key.accountId)));
+        }
+        return;
+      }
       const [next] = await tx
         .select({
           at: sql<
@@ -808,7 +863,8 @@ async function turnOf(
     { lock: "no key update" },
   );
   if (settled === "gone") return interrupted();
-  deps.memory.failures.delete(key.id);
+  // The count of failed reads is a read's to clear.
+  if (!opts.save) deps.memory.failures.delete(key.id);
 
   const replyWait =
     gate.repliesBefore !== undefined &&
@@ -875,7 +931,15 @@ async function turnOf(
     if (told?.owed === true) remember(deps.memory.noticesOwed, key.id, true);
     else deps.memory.noticesOwed.delete(key.id);
   }
-  return { kind: "synced", calendars: read, pages, changed, dropped, more };
+  return {
+    kind: "synced",
+    calendars: read,
+    pages,
+    changed,
+    dropped,
+    more,
+    ...(deps.drainWrites && { writesOwedAt: drainNext?.getTime() ?? null }),
+  };
 }
 
 /**

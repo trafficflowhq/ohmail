@@ -32,9 +32,10 @@ import {
   mailboxes,
 } from "@trafficflow/db";
 import { writePayloadOf } from "@trafficflow/db/calendar";
-import { calendarPool, passDb, type ConnectionKey } from "../src/calendar/index.js";
+import { calendarPool, connectionsOwingWrites, passDb, type ConnectionKey } from "../src/calendar/index.js";
 import { calendarSyncPass } from "../src/calendar/sync-pass.js";
 import type { CalendarSyncDeps, CalendarWriteDrainInput } from "../src/calendar/types.js";
+import { LIST_EVERY_MS, TURN_HARD_MS } from "../src/calendar/words.js";
 import { calendarWriteDrain, WRITE_MAX_ATTEMPTS, WRITE_PRUNE_PER_TURN } from "../src/calendar/write-drain.js";
 import {
   AVAILABLE,
@@ -298,6 +299,290 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
         .orderBy(asc(calWrites.createdAt));
     return { ...t, due, stored, writes, clock, turn: () => calendarSyncPass(deps, t.due, never) };
   }
+  it("a save drains before reading and reports the first claim delay", async () => {
+    const reader = scriptedReader("caldav", { readings: new Map([["", [{ items: [] }]]]) });
+    const writer = scriptedWriter("caldav");
+    const a = await davAccount(reader, writer);
+    await a.turn();
+    const [cal] = await w.db
+      .select({ calendarId: calCalendars.id })
+      .from(calCalendars)
+      .where(eq(calCalendars.accountId, a.accountId));
+    await press(a.accountId, "fresh-save", create(cal!));
+    await a.due();
+    const capture = capturedLog();
+    const deps = depsFor(w, providersOf({ caldav: { reader, writer, http: silentHttp() } }), {
+      clock: a.clock,
+      drainWrites: calendarWriteDrain({ clock: a.clock, zones: ZONES, log: capture.log, lag: true }),
+    });
+    const before = reader.calls.length;
+    const c = { id: a.connectionId, accountId: a.accountId, provider: "caldav", status: "active" } as const;
+    expect(await calendarSyncPass(deps, c, never, { save: true })).toMatchObject({
+      kind: "synced",
+      pages: 0,
+      more: true,
+      writesOwedAt: null,
+    });
+    expect(reader.calls.length).toBe(before);
+    expect(writer.calls).toHaveLength(1);
+    expect(capture.lines.map((line) => JSON.parse(line))).toContainEqual(
+      expect.objectContaining({ lagMs: expect.any(Number) }),
+    );
+    const plan = await w.sql.begin(async (tx) => {
+      await tx`set local enable_seqscan = off`;
+      return tx`explain select 1 from cal_writes w join cal_calendars c on c.id=w.calendar_id and c.account_id=w.account_id
+        where w.account_id=${a.accountId} and c.connection_id=${a.connectionId} and w.state='pending'
+        and coalesce(w.next_attempt_at<=now(),true) limit 1`;
+    });
+    expect(JSON.stringify(plan)).toContain("cal_writes_pending_idx");
+  });
+
+  it("a save turn's five seconds bound its sending only: its sign-in comes first, and its calendar listing when the hour is over", async () => {
+    const reader = scriptedReader("caldav", { readings: new Map([["", [{ items: [] }]]]) });
+    /** The listings the provider had answered when each write was sent. */
+    const listedBefore: number[] = [];
+    let checks = 0;
+    const checkSignIn = reader.checkSignIn.bind(reader);
+    reader.checkSignIn = async (...args) => {
+      checks++;
+      return checkSignIn(...args);
+    };
+    const writer = scriptedWriter("caldav", {
+      answer: () => {
+        listedBefore.push(reader.lists);
+        return "default";
+      },
+    });
+    const a = await davAccount(reader, writer);
+    await a.turn();
+    const [cal] = await w.db
+      .select({ calendarId: calCalendars.id })
+      .from(calCalendars)
+      .where(eq(calCalendars.accountId, a.accountId));
+    /** What a save turn was given to send in, as the drain was handed it. */
+    const given: (number | undefined)[] = [];
+    const drain = calendarWriteDrain({ clock: a.clock, zones: ZONES, log: capturedLog().log });
+    const deps = depsFor(w, providersOf({ caldav: { reader, writer, http: silentHttp() } }), {
+      clock: a.clock,
+      drainWrites: (input: CalendarWriteDrainInput) => {
+        given.push(input.turnMs);
+        return drain(input);
+      },
+    });
+    const c = { id: a.connectionId, accountId: a.accountId, provider: "caldav", status: "active" } as const;
+    // Listed within the hour: the save turn signs in, sends, and asks the provider nothing else.
+    deps.memory.listedAt.set(a.connectionId, a.clock.now());
+    await press(a.accountId, "save-inside-the-hour", create(cal!));
+    const lists = reader.lists;
+    const reads = reader.calls.length;
+    const asked = checks;
+    expect(await calendarSyncPass(deps, c, never, { save: true })).toMatchObject({
+      kind: "synced",
+      pages: 0,
+    });
+    expect(reader.lists).toBe(lists);
+    expect(checks).toBe(asked);
+    expect(listedBefore).toEqual([lists]);
+    // The hour over: the same turn checks the sign-in's identity and lists the calendars, and only then sends.
+    deps.memory.listedAt.set(a.connectionId, a.clock.now() - LIST_EVERY_MS - 1);
+    await press(a.accountId, "save-after-the-hour", create(cal!));
+    expect(await calendarSyncPass(deps, c, never, { save: true })).toMatchObject({
+      kind: "synced",
+      pages: 0,
+    });
+    expect(reader.lists).toBe(lists + 1);
+    expect(checks).toBe(asked + 1);
+    expect(listedBefore).toEqual([lists, lists + 1]);
+    // Neither turn read an event; the five seconds were the drain's both times, and the turn's own bound is the hard one.
+    expect(reader.calls.length).toBe(reads);
+    expect(given).toEqual([5000, 5000]);
+    expect(TURN_HARD_MS).toBe(90_000);
+  });
+
+  it("names the connections that owe a write now, with a word that changes when the debt does, and nobody else's", async () => {
+    const reader = scriptedReader("caldav", { readings: new Map([["", [{ items: [] }]]]) });
+    const a = await davAccount(reader, scriptedWriter("caldav"));
+    const b = await davAccount(reader, scriptedWriter("caldav"));
+    await a.turn();
+    await b.turn();
+    const pool = calendarPool(w.db);
+    const calOf = async (accountId: string) =>
+      (
+        await w.db
+          .select({ calendarId: calCalendars.id })
+          .from(calCalendars)
+          .where(eq(calCalendars.accountId, accountId))
+      )[0]!;
+    const asked = [a.connectionId, b.connectionId, randomUUID()];
+    // Nothing pressed: nobody owes, whoever is asked about.
+    expect(await connectionsOwingWrites(pool, a.accountId, asked)).toEqual(new Map());
+    expect(await connectionsOwingWrites(pool, a.accountId, [])).toEqual(new Map());
+    await press(a.accountId, "owed-one", create(await calOf(a.accountId)));
+    await press(b.accountId, "theirs", create(await calOf(b.accountId)));
+    // One account's read names its own connection only, though the other's owes too and was asked about.
+    const first = await connectionsOwingWrites(pool, a.accountId, asked);
+    expect([...first.keys()]).toEqual([a.connectionId]);
+    expect(first.get(a.connectionId)).toMatch(/^1:/);
+    expect(await connectionsOwingWrites(pool, a.accountId, asked)).toEqual(first);
+    expect([...(await connectionsOwingWrites(pool, b.accountId, asked)).keys()]).toEqual([b.connectionId]);
+    // A second press is another debt: the word says so.
+    await press(a.accountId, "owed-two", create(await calOf(a.accountId)));
+    const second = await connectionsOwingWrites(pool, a.accountId, asked);
+    expect(second.get(a.connectionId)).toMatch(/^2:/);
+    expect(second.get(a.connectionId)).not.toBe(first.get(a.connectionId));
+    // Held back for a later try, a write is not owed now: the save turn's gate would find nothing either.
+    await w.db
+      .update(calWrites)
+      .set({ nextAttemptAt: sql`now() + interval '5 minutes'` })
+      .where(eq(calWrites.accountId, a.accountId));
+    expect(await connectionsOwingWrites(pool, a.accountId, asked)).toEqual(new Map());
+    const c = { id: a.connectionId, accountId: a.accountId, provider: "caldav", status: "active" } as const;
+    const deps = depsFor(
+      w,
+      providersOf({ caldav: { reader, writer: scriptedWriter("caldav"), http: silentHttp() } }),
+      {
+        clock: a.clock,
+        drainWrites: calendarWriteDrain({ clock: a.clock, zones: ZONES, log: capturedLog().log }),
+      },
+    );
+    const calls = reader.calls.length;
+    expect(await calendarSyncPass(deps, c, never, { save: true })).toMatchObject({
+      kind: "synced",
+      pages: 0,
+      writesOwedAt: null,
+    });
+    expect(reader.calls.length).toBe(calls);
+    await dueNow(a);
+    expect((await connectionsOwingWrites(pool, a.accountId, asked)).get(a.connectionId)).toMatch(/^2:/);
+    // The read is the waiting writes' own index, not a pass over the account's settled ones.
+    const plan = await w.sql.begin(async (tx) => {
+      await tx`set local enable_seqscan = off`;
+      return tx`explain select c.connection_id, count(*)::text || ':' || max(w.created_at)::text
+        from cal_writes w join cal_calendars c on c.id = w.calendar_id and c.account_id = w.account_id
+        where w.account_id = ${a.accountId} and c.connection_id in (${a.connectionId}, ${b.connectionId})
+          and w.state = 'pending' and coalesce(w.next_attempt_at <= now(), true)
+        group by c.connection_id`;
+    });
+    expect(JSON.stringify(plan)).toContain("cal_writes_pending_idx");
+  });
+
+  it("a save turn leaves a failing connection's word, its backoff and its failure count as the last read left them", async () => {
+    const reader = scriptedReader("caldav", { readings: new Map([["", [{ items: [] }]]]) });
+    const writer = scriptedWriter("caldav");
+    const a = await davAccount(reader, writer);
+    await a.turn();
+    const [cal] = await w.db
+      .select({ calendarId: calCalendars.id })
+      .from(calCalendars)
+      .where(eq(calCalendars.accountId, a.accountId));
+    await press(a.accountId, "save-beside-a-failing-read", create(cal!));
+    // The last three reads failed: the connection says so, and is not asked again for ten minutes.
+    await w.db
+      .update(calConnections)
+      .set({ status: "failing", errorCode: "timeout", nextPollAt: sql`now() + interval '10 minutes'` })
+      .where(eq(calConnections.id, a.connectionId));
+    const row = async () =>
+      (
+        await w.db
+          .select({
+            status: calConnections.status,
+            errorCode: calConnections.errorCode,
+            nextPollAt: sql<string>`${calConnections.nextPollAt}::text`,
+            lastReadAt: sql<string | null>`${calConnections.lastReadAt}::text`,
+            lastSyncedAt: sql<string | null>`${calConnections.lastSyncedAt}::text`,
+          })
+          .from(calConnections)
+          .where(eq(calConnections.id, a.connectionId))
+      )[0]!;
+    const before = await row();
+    const deps = depsFor(w, providersOf({ caldav: { reader, writer, http: silentHttp() } }), {
+      clock: a.clock,
+      drainWrites: calendarWriteDrain({ clock: a.clock, zones: ZONES, log: capturedLog().log }),
+    });
+    deps.memory.failures.set(a.connectionId, 3);
+    const c = { id: a.connectionId, accountId: a.accountId, provider: "caldav", status: "failing" } as const;
+    const reads = reader.calls.length;
+    // While the connection waits out its failures the drain sends nothing, as today; and the save turn changes nothing of it.
+    expect(await calendarSyncPass(deps, c, never, { save: true })).toMatchObject({
+      kind: "synced",
+      pages: 0,
+    });
+    expect(writer.calls).toHaveLength(0);
+    expect(reader.calls.length).toBe(reads);
+    expect(await row()).toEqual(before);
+    expect(deps.memory.failures.get(a.connectionId)).toBe(3);
+    // The wait over, the write goes out in a save turn: nothing is read, and the read's health is still what it was.
+    await w.db
+      .update(calConnections)
+      .set({ nextPollAt: sql`now() - interval '1 second'` })
+      .where(eq(calConnections.id, a.connectionId));
+    const due = await row();
+    expect(await calendarSyncPass(deps, c, never, { save: true })).toMatchObject({
+      kind: "synced",
+      pages: 0,
+    });
+    expect(writer.calls).toHaveLength(1);
+    expect(reader.calls.length).toBe(reads);
+    expect(await row()).toEqual(due);
+    expect(due).toMatchObject({ status: "failing", errorCode: "timeout" });
+    expect(deps.memory.failures.get(a.connectionId)).toBe(3);
+    // A read that succeeds is what makes the connection well again.
+    expect(await calendarSyncPass(deps, c, never)).toMatchObject({ kind: "synced" });
+    expect(await row()).toMatchObject({ status: "active", errorCode: null });
+    expect(deps.memory.failures.has(a.connectionId)).toBe(false);
+  });
+
+  it("without the save lane the drain says what it always said: no line for a claim that settled nothing, and no delay on the line", async () => {
+    const reader = scriptedReader("caldav", { readings: new Map([["", [{ items: [] }]]]) });
+    let down = true;
+    const writer = scriptedWriter("caldav", {
+      answer: () => (down ? { ok: false, reason: "unavailable", retryAfterMs: null } : "default"),
+    });
+    const a = await davAccount(reader, writer);
+    await a.turn();
+    const [cal] = await w.db
+      .select({ calendarId: calCalendars.id })
+      .from(calCalendars)
+      .where(eq(calCalendars.accountId, a.accountId));
+    await press(a.accountId, "plain-save", create(cal!));
+    await a.due();
+    const said = (drain: Parameters<typeof calendarWriteDrain>[0]) => {
+      const capture = capturedLog();
+      const deps = depsFor(w, providersOf({ caldav: { reader, writer, http: silentHttp() } }), {
+        clock: a.clock,
+        drainWrites: calendarWriteDrain({ ...drain, log: capture.log }),
+      });
+      const lines = () =>
+        capture.lines
+          .map((line) => JSON.parse(line) as Record<string, unknown>)
+          .filter((line) => Object.values(line).includes("calendar_writes"));
+      const c = { id: a.connectionId, accountId: a.accountId, provider: "caldav", status: "active" } as const;
+      return { lines, turn: () => calendarSyncPass(deps, c, never) };
+    };
+    const plain = said({ clock: a.clock, zones: ZONES, log: capturedLog().log });
+    // The provider is down: the write is claimed, tried and left owed. The drain of today says nothing of it.
+    await plain.turn();
+    expect(writer.calls).toHaveLength(1);
+    expect(plain.lines()).toEqual([]);
+    down = false;
+    await dueNow(a);
+    await a.due();
+    await plain.turn();
+    expect(writer.calls).toHaveLength(2);
+    expect(plain.lines()).toHaveLength(1);
+    expect(plain.lines()[0]).toMatchObject({ applied: 1, refused: 0, expired: 0, count: 0, more: false });
+    expect(plain.lines()[0]).not.toHaveProperty("lagMs");
+
+    // With the lane's switch on (shadow or 1) the same line carries the first claim's delay, also for a claim that settled nothing.
+    down = true;
+    await press(a.accountId, "measured-save", create(cal!));
+    await a.due();
+    const measured = said({ clock: a.clock, zones: ZONES, log: capturedLog().log, lag: true });
+    await measured.turn();
+    expect(measured.lines()).toHaveLength(1);
+    expect(measured.lines()[0]).toMatchObject({ applied: 0, lagMs: expect.any(Number) });
+  });
+
   const retitle = (e: { id: string; updatedAt: Date }, title: string) => ({
     kind: "calendar_event_update",
     eventId: e.id,

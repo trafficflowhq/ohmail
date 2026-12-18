@@ -58,6 +58,18 @@ export interface CalendarSnapshotQuery {
   readonly after: CalendarKeyset | null;
   readonly limit: number;
   readonly excludeSuggestions?: boolean;
+  /** The request asked for the status facts of each change ({@link CalendarBuildAsk.facts}). */
+  readonly facts?: boolean;
+}
+
+/** What a request may ask of the builders beyond the records themselves. */
+export interface CalendarBuildAsk {
+  /**
+   * The status facts of each change on an event's record: the retry clock on a mark and the provider's
+   * settlement. Read and sent only where a request asks (`calendarFacts=1`); not asked, a page sends the
+   * statements and the members it always did.
+   */
+  readonly facts?: boolean;
 }
 
 export interface CalendarFeedPort {
@@ -71,7 +83,7 @@ export interface CalendarFeedPort {
    * answer leaves out is gone, and the reader sends its deletion.
    */
   build<K extends CalendarRecordKind>(
-    db: Db, accountId: string, kind: K, ids: readonly string[],
+    db: Db, accountId: string, kind: K, ids: readonly string[], ask?: CalendarBuildAsk,
   ): Promise<ReadonlyMap<string, CalendarRecords[K]>>;
   /** The span of days a first load serves and a device keeps (`CalendarWindow`). */
   readonly window: CalendarWindow;

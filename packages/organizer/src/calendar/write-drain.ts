@@ -114,6 +114,12 @@ export interface WriteDrainDeps {
   readonly turnMs?: number;
   /** The repeats proven at each place a proof was run (the providers' own table where not said). */
   readonly proven?: ProvenRepeats;
+  /**
+   * Measure how long the first write a drain claims was owed, and say it on the drain's line (`lagMs`), also
+   * for a claim that settled nothing. Only the save lane's switch asks for it: not said, the line is said when
+   * and as it always was.
+   */
+  readonly lag?: boolean;
 }
 
 /** The doubling wait of a write's `attempts`-th try, inside the floor and the ceiling, never below the provider's wish. */
@@ -175,6 +181,7 @@ type Claim =
   | { readonly kind: "none" | "off" | "busy" | "gone" };
 
 interface Tally {
+  lagMs?: number;
   applied: number;
   refused: number;
   expired: number;
@@ -200,7 +207,7 @@ function dueAt(ms: number | null, now: number): Date | null {
 
 async function drain(deps: WriteDrainDeps, input: CalendarWriteDrainInput): ReturnType<CalendarWriteDrain> {
   const started = deps.clock.now();
-  const bound = deps.turnMs ?? TURN_MS;
+  const bound = input.turnMs ?? deps.turnMs ?? TURN_MS;
   const word = input.provider.reader.provider;
   const tally: Tally = {
     applied: 0,
@@ -221,9 +228,10 @@ async function drain(deps: WriteDrainDeps, input: CalendarWriteDrainInput): Retu
     if (input.signal.aborted) break;
     const used = deps.clock.now() - started;
     if (used >= bound) {
-      // Its own time is spent: what it left is owed as soon as the time it took has passed again.
+      // A protected save goes behind the other accounts immediately.
+      // An ordinary turn keeps the pause for the time it just spent.
       more = true;
-      next = Math.min(next ?? Infinity, deps.clock.now() + used);
+      next = Math.min(next ?? Infinity, deps.clock.now() + (input.turnMs === undefined ? used : 0));
       break;
     }
     let claim = await claimNext(deps, input, tally, checkedAccess, awaitingRead);
@@ -318,10 +326,11 @@ async function drain(deps: WriteDrainDeps, input: CalendarWriteDrainInput): Retu
     }
   }
   await prune(input);
-  if (tally.applied + tally.refused + tally.expired + tally.orphaned > 0) {
+  if (tally.lagMs !== undefined || tally.applied + tally.refused + tally.expired + tally.orphaned > 0) {
     deps.log.info("calendar_writes", {
       accountId: input.key.accountId,
       kind: word,
+      ...(tally.lagMs !== undefined && { lagMs: tally.lagMs }),
       applied: tally.applied,
       refused: tally.refused,
       expired: tally.expired,
@@ -837,6 +846,12 @@ async function claimNext(
         head.attempts > 0 &&
         head.eventId !== null &&
         !(await anotherMayHaveEnded(tx, key.accountId, { id: head.id, eventId: head.eventId }, endsAt));
+      if (deps.lag) {
+        tally.lagMs ??= Math.max(
+          0,
+          deps.clock.now() - Math.max(head.createdAt.getTime(), head.nextAttemptAt?.getTime() ?? 0),
+        );
+      }
       return {
         kind: "claimed",
         write: {

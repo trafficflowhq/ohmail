@@ -7,12 +7,12 @@ import { and, eq, isNull } from "drizzle-orm";
 import { calendarDelta, invitationCalendarId, invitationStanding } from "@trafficflow/db";
 import { calEvents } from "@trafficflow/db/mail";
 import type { CalendarFeedPort } from "../calendar-port.js";
-import { CALENDAR_BUILDERS, calendarEnabledAt } from "./feed.js";
+import { buildCalendarRecords, calendarEnabledAt } from "./feed.js";
 import { CALENDAR_WINDOW, calendarSnapshotPage } from "./snapshot.js";
 
 export const calendarFeed: CalendarFeedPort = {
   enabledAt: calendarEnabledAt,
-  build: (db, accountId, kind, ids) => CALENDAR_BUILDERS[kind](db, accountId, ids),
+  build: (db, accountId, kind, ids, ask) => buildCalendarRecords(db, accountId, kind, ids, ask),
   window: CALENDAR_WINDOW,
   snapshotPage: calendarSnapshotPage,
   async recordMailAnswer(tx, row, answer) {

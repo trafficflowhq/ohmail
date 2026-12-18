@@ -216,6 +216,11 @@ export interface GetChangesOptions {
    */
   calendar?: CalendarFeedPort;
   /**
+   * The request asked for the status facts of each calendar change (`calendarFacts=1`). ABSENT: the
+   * builders are told nothing, and an event's record is read and sent as it always was.
+   */
+  calendarFacts?: boolean;
+  /**
    * The account's named devices as the store this copy mirrors knows them ({@link withHeldDevices}).
    * ABSENT: the settings record counts this store's own devices.
    */
@@ -336,6 +341,8 @@ export interface GetSnapshotOptions {
    * does not know.
    */
   calendar?: CalendarFeedPort;
+  /** The request asked for the status facts of each calendar change; as {@link GetChangesOptions.calendarFacts}. */
+  calendarFacts?: boolean;
   /** On a mirror, serve its calendar only once the snapshot for this switch has been copied. */
   calendarReadFor?: string | null;
   /** The account's named devices as the store this copy mirrors knows them; as {@link GetChangesOptions.devices}. */
@@ -907,7 +914,11 @@ export class SyncService {
         ids.push(r.entityId);
         liveIds.set(kind, ids);
       }
-      for (const [kind, ids] of liveIds) builtCalendar.set(kind, await calendarPort.build(db, accountId, kind, ids));
+      for (const [kind, ids] of liveIds) {
+        builtCalendar.set(kind, opts.calendarFacts === true
+          ? await calendarPort.build(db, accountId, kind, ids, { facts: true })
+          : await calendarPort.build(db, accountId, kind, ids));
+      }
     }
 
     const prefetched2 = new Map<EntityType, Map<string, unknown>>([
@@ -1128,12 +1139,13 @@ export class SyncService {
     // named once like `tailOnly`: the mail's page 1 stays the one `cursor === null` block.
     const calendarOnly = cursor === null && (opts.calendarOnly || opts.phase === "calendar") && port !== undefined;
     if (cursor !== null && cursor.phase === "calendar") {
-      return this.calendarSnapshotPage(ctx, { served: await servedCalendar(), cursor, span: null, asOfSeq, gen, limit, excludeSuggestions: opts.calendarOnly === true });
+      return this.calendarSnapshotPage(ctx, { served: await servedCalendar(), cursor, span: null, asOfSeq, gen, limit, excludeSuggestions: opts.calendarOnly === true, facts: opts.calendarFacts === true });
     }
     if (calendarOnly) {
       const served = await servedCalendar();
       const page = await this.calendarSnapshotPage(ctx, {
         served, cursor: null, span: opts.span ?? null, asOfSeq, gen, limit, excludeSuggestions: opts.calendarOnly === true,
+        facts: opts.calendarFacts === true,
       });
       if (opts.calendarOnly) {
         page.changes.unshift({
@@ -1561,6 +1573,7 @@ export class SyncService {
     gen: number | null;
     limit: number;
     excludeSuggestions: boolean;
+    facts: boolean;
   }): Promise<SnapshotResponse> {
     const { served, cursor, asOfSeq, gen } = p;
     const seq = Number(asOfSeq);
@@ -1575,6 +1588,7 @@ export class SyncService {
       now, window: served.window, span, after: cursor?.event ?? null, limit: Math.min(p.limit, remaining),
       ...(rankAt === undefined ? {} : { rankAt }),
       ...(p.excludeSuggestions ? { excludeSuggestions: true } : {}),
+      ...(p.facts ? { facts: true } : {}),
     });
     const budget = new PageByteBudget(PAGE_MAX_ROW_BYTES);
     const changes: SyncChange[] = [];

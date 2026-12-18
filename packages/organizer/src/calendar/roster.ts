@@ -11,7 +11,7 @@
  */
 import { and, asc, eq, gt, inArray, isNull, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { calConnections } from "@trafficflow/db";
-import { hasSavedCalendars, unboundPool, type CalendarPool } from "./connection.js";
+import { inCalendarSlot, hasSavedCalendars, unboundPool, type CalendarPool } from "./connection.js";
 import type { DueConnection } from "./types.js";
 import { CALDAV_DISCOVERY_CEILING_MS, CALDAV_LEGACY_LOOKUP_FAULTS, ROSTER_EXCEPT_MAX } from "./words.js";
 
@@ -48,7 +48,12 @@ const lookupDue = (now: Date): SQL<boolean> => sql<boolean>`(
  * before the cut, so rows that cannot run never fill a read and hide the ones that can.
  */
 export async function loadDueConnections(
-  pool: CalendarPool, now: Date, limit: number, shard: ShardRule, except: readonly string[] = [],
+  pool: CalendarPool,
+  now: Date,
+  limit: number,
+  shard: ShardRule,
+  except: readonly string[] = [],
+  prefer?: readonly string[],
 ): Promise<DueConnection[]> {
   const db = unboundPool(pool);
   const due: DueConnection[] = [];
@@ -56,21 +61,44 @@ export async function loadDueConnections(
   let offset = 0;
   while (due.length < limit) {
     const remaining = limit - due.length;
-    const rows = await db.select({
-      id: calConnections.id, accountId: calConnections.accountId, provider: calConnections.provider,
-      status: calConnections.status, nextPollAt: calConnections.nextPollAt, lookupDue: lookup,
-    }).from(calConnections)
-      .where(and(
-        or(dueAt(now), lookup, legacyAt(now), eq(calConnections.status, "removing")),
-        shard(calConnections.accountId),
-        except.length === 0 ? undefined : notInArray(calConnections.id, except.slice(0, ROSTER_EXCEPT_MAX)),
-      ))
-      .orderBy(sql`${calConnections.nextPollAt} asc nulls first`, asc(calConnections.id))
-      .limit(remaining).offset(offset);
+    const rows = await inCalendarSlot(pool, async () =>
+      db
+        .select({
+          id: calConnections.id,
+          accountId: calConnections.accountId,
+          provider: calConnections.provider,
+          status: calConnections.status,
+          nextPollAt: calConnections.nextPollAt,
+          lookupDue: lookup,
+        })
+        .from(calConnections)
+        .where(
+          and(
+            or(dueAt(now), lookup, legacyAt(now), eq(calConnections.status, "removing")),
+            shard(calConnections.accountId),
+            except.length === 0
+              ? undefined
+              : notInArray(calConnections.id, except.slice(0, ROSTER_EXCEPT_MAX)),
+          ),
+        )
+        .orderBy(
+          ...(prefer?.length ? [sql`(${inArray(calConnections.accountId, [...prefer])}) desc`] : []),
+          sql`${calConnections.nextPollAt} asc nulls first`,
+          asc(calConnections.id),
+        )
+        .limit(remaining)
+        .offset(offset),
+    );
     if (rows.length === 0) break;
     for (const row of rows) {
       const { id, accountId, provider, status, nextPollAt, lookupDue } = row;
-      if (status === "removing" || lookupDue || nextPollAt === null || nextPollAt <= now || await hasSavedCalendars(pool, row)) {
+      if (
+        status === "removing" ||
+        lookupDue ||
+        nextPollAt === null ||
+        nextPollAt <= now ||
+        (await hasSavedCalendars(pool, row))
+      ) {
         due.push({ id, accountId, provider, status: status as DueConnection["status"] });
       }
     }
@@ -92,12 +120,20 @@ export async function dueAmong(pool: CalendarPool, now: Date, ids: readonly stri
   if (ids.length === 0) return new Set();
   const db = unboundPool(pool);
   const among = inArray(calConnections.id, [...ids]);
-  const rows = await db.select({
-    id: calConnections.id, accountId: calConnections.accountId, nextPollAt: calConnections.nextPollAt,
-  }).from(calConnections).where(and(among, or(dueAt(now), legacyAt(now))));
+  const rows = await inCalendarSlot(pool, async () =>
+    db
+      .select({
+        id: calConnections.id,
+        accountId: calConnections.accountId,
+        nextPollAt: calConnections.nextPollAt,
+      })
+      .from(calConnections)
+      .where(and(among, or(dueAt(now), legacyAt(now)))),
+  );
   const due = new Set<string>();
   for (const row of rows) {
-    if (row.nextPollAt === null || row.nextPollAt <= now || await hasSavedCalendars(pool, row)) due.add(row.id);
+    if (row.nextPollAt === null || row.nextPollAt <= now || (await hasSavedCalendars(pool, row)))
+      due.add(row.id);
   }
   return due;
 }

@@ -136,6 +136,10 @@ export const syncRoutes: Route[] = [
       // account, so it never stamps the device caught up. Only a request that says so is one: every
       // other ask, filtered or not and from any client of any age, stamps exactly as it always has.
       const peek = url.searchParams.get("peek") === "1";
+      // `calendarFacts=1`: the status facts of each calendar change (the retry clock on a mark, the
+      // provider's settlement on a record). A closed set at the read, here and at the three doors below:
+      // exactly `1` asks, and a request that does not ask is built as it always was.
+      const calendarFacts = url.searchParams.get("calendarFacts") === "1";
 
       const calendar = deps.services?.calendar;
       const result = await sync(deps).getChanges(serviceContext(deps, req), {
@@ -143,6 +147,7 @@ export const syncRoutes: Route[] = [
         ...(limit !== undefined && !Number.isNaN(limit) ? { limit } : {}),
         ...(types ? { types } : {}),
         ...(calendar ? { calendar } : {}),
+        ...(calendar && calendarFacts ? { calendarFacts } : {}),
       });
       // The COMMITTED horizon is the stamp's whole meaning: only the empty tail — the client
       // presenting a cursor that is already the horizon — proves a committed drain. A page
@@ -184,6 +189,7 @@ export const syncRoutes: Route[] = [
       // The kinds named, read only for the calendar's gate; the mail phases serve every kind as before.
       const types = calendar ? parseTypes(url.searchParams.get("types")) : undefined;
       const span = phase === "calendar" ? namedCalendarSpan(url.searchParams.get("from"), url.searchParams.get("to")) : undefined;
+      const calendarFacts = url.searchParams.get("calendarFacts") === "1";
 
       const context = serviceContext(deps, req);
       const result = await sync(deps).getSnapshot(context, {
@@ -192,6 +198,7 @@ export const syncRoutes: Route[] = [
         ...(phase ? { phase } : {}),
         ...(types ? { types } : {}),
         ...(calendar ? { calendar } : {}),
+        ...(calendar && calendarFacts ? { calendarFacts } : {}),
         ...(span ? { span } : {}),
       });
       const response = answer<"GET /sync/snapshot">()(result);
@@ -242,6 +249,7 @@ export const calendarSyncRoutes: Route[] = [
       const limit = pagingNumber(query.get("limit"));
       const result = await sync(deps).getChanges(serviceContext(deps, req), {
         since, limit, calendar: deps.services?.calendar, calendarOnly: true,
+        ...(query.get("calendarFacts") === "1" ? { calendarFacts: true } : {}),
       });
       if (!result.hasMore && since === result.cursor) await stampDeviceSynced(deps);
       return answer<"GET /calendar/sync">()(result);
@@ -260,6 +268,7 @@ export const calendarSyncRoutes: Route[] = [
       const span = namedCalendarSpan(query.get("from"), query.get("to"));
       return answer<"GET /calendar/sync/snapshot">()(await sync(deps).getSnapshot(serviceContext(deps, req), {
         cursor, limit, span: span ?? undefined, calendar: deps.services?.calendar, calendarOnly: true,
+        ...(query.get("calendarFacts") === "1" ? { calendarFacts: true } : {}),
       }));
     },
   },
