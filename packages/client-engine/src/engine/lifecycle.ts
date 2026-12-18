@@ -34,6 +34,12 @@ import { EngineTrash } from "./trash.js";
 const MAX_UNDO_MS = 5_000;
 
 export abstract class EngineLifecycle extends EngineTrash {
+  cursorResetCount = 0;
+
+  /** Includes a failed first read that a later wake recovered. */
+  get startupStoreFailed(): boolean {
+    return this.loadFailed;
+  }
   // ── lifecycle ────────────────────────────────────────────────────────────
 
   private localReadFinished = false;
@@ -972,6 +978,7 @@ export abstract class EngineLifecycle extends EngineTrash {
           this.replacingMirror = true;
           this.notify();
           await this.store.resetForBootstrap(); // cursor → "0"
+          this.cursorResetCount++;
           // The wipe re-put every carried row on disk, a closed tab's among them: adopt what is orphaned.
           await this.adoptOrphanedOutbox();
           // The wipe took the held-release answer too; the settle's bell asks for it again.

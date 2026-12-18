@@ -99,10 +99,13 @@ export function buildProgram(settings: Settings, door: DoorInput): Program {
   };
 
   let clockProgress: (() => Record<string, ClockProgress> | undefined) | undefined;
+  // A disabled report route discards even an oversized body before the host applies its ceiling.
+  const routes = cfg.clientReports ? cfg.chosen.routes : cfg.chosen.routes.map((route) =>
+    route.pattern === "/reports/client" ? { ...route, options: { ...route.options, bodyMaxBytes: 0 } } : route);
   const dispatch = makeDispatch({
     // The calendar's routes only beside the calendar's port: one member says both (`buildServices`).
     // With them the two routes a calendar's provider rings, whose door is in the same bag.
-    routes: services.calendar !== undefined ? [...cfg.chosen.routes, ...calendarRoutes, ...calendarNoticeRoutes] : cfg.chosen.routes,
+    routes: services.calendar !== undefined ? [...routes, ...calendarRoutes, ...calendarNoticeRoutes] : routes,
     bodyMaxBytes: door.bodyMaxBytes,
     closeUndrained: door.closeUndrained,
     ingress: settings.network.ingress,

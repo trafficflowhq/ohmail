@@ -1099,6 +1099,8 @@ function noteSessionMinted(): void {
   clearAccountErased();
   mintedHere = Date.now();
   mintsHere += 1;
+  if (typeof window !== "undefined" && window.dispatchEvent)
+    window.dispatchEvent(new Event("ohmail:session-minted"));
   durableSet(SESSION_MINTED_KEY, String(mintedHere), "session-mint");
   // A sign-in's mint is recorded as a renewal's is: a live page's answer, never a dead page's.
   noteAnswer();

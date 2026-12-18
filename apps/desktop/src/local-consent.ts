@@ -38,6 +38,7 @@ const hostedConsent = consentVia(bridgeFetch, true);
 
 export const consentOverBridge: ConsentTransport = {
   ...hostedConsent,
+  reportView: () => window,
   state: async (grant) => {
     if (grant) {
       // Wait for the relay to withdraw the grant before the actual read can fail in the bridge.

@@ -2905,6 +2905,8 @@ export const accountSettings = pgTable("account_settings", {
   needsActionScreenedAt: timestamp("needs_action_screened_at", { withTimezone: true }),
   needsActionOff: jsonb("needs_action_off").$type<{ settledAt: string; since: string; screenedSince: string | null }>(),
   uiPreferences: jsonb("ui_preferences"),
+  faultReportsAt: timestamp("fault_reports_at", { withTimezone: true }),
+  faultReportsAskedAt: timestamp("fault_reports_asked_at", { withTimezone: true }),
 });
 
 /**

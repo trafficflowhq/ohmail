@@ -73,6 +73,9 @@ export type UnboundCall =
   | "POST /calendar/oauth/microsoft/complete"
   | "POST /calendar/oauth/microsoft/start"
   | "GET /consent"
+  // packages/app-logic/src/session/fault-reports.ts
+  | "POST /reports/client"
+  // apps/webapp/app/api-client.ts
   | "GET /consent/reset"
   | "POST /consent/reset"
   | "GET /consent/seed"

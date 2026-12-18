@@ -63,6 +63,7 @@ export interface ServerHello {
   features: {
     staging: boolean; ai: boolean; pairing: boolean;
     sse?: boolean;
+    clientReports?: true;
     accountHeader?: boolean; remoteImages?: boolean;
     /** Its search takes a person, unread and the days; read as `=== true`, as `remoteImages` is. */
     searchPeople?: boolean;
@@ -104,6 +105,7 @@ export async function serverHello(opts: { signal?: AbortSignal } = {}): Promise<
      * having answered — `false`, not `null`. That difference is what the disclosure hangs on.
      */
     setAccountHeaderCapability(h.features?.accountHeader === true);
+    for (const listener of reportListeners) listener(h.features?.clientReports === true);
     return h as ServerHello;
   } catch {
     return null;
@@ -111,4 +113,16 @@ export async function serverHello(opts: { signal?: AbortSignal } = {}): Promise<
     clearTimeout(timer);
     opts.signal?.removeEventListener("abort", onAbort);
   }
+}
+
+const reportListeners = new Set<(enabled: boolean) => void>();
+
+/** The current session can lose the feature at any handshake. */
+export function watchReportCapability(listener: (enabled: boolean) => void, check: () => void) {
+  reportListeners.add(listener);
+  window.addEventListener("ohmail:session-minted", check);
+  return () => {
+    reportListeners.delete(listener);
+    window.removeEventListener("ohmail:session-minted", check);
+  };
 }

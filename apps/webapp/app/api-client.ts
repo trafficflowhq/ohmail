@@ -1303,7 +1303,8 @@ async function attempt<T>(
       signal: opts.signal,
       cache: "no-store",
       // The sign-out's requests: the browser finishes them for a tab closed at the press.
-      keepalive: (path === SIGN_OUT_PATH && opts.headers?.[CLEAR_LOGOUT_HEADER] === undefined)
+      ...(path === "/reports/client" ? { redirect: "error" as const, referrerPolicy: "no-referrer" as const } : {}),
+      keepalive: path === "/reports/client" || (path === SIGN_OUT_PATH && opts.headers?.[CLEAR_LOGOUT_HEADER] === undefined)
         || opts.signingOutOf !== undefined,
     };
     res = await sendRequest(url, init, () => fetch(url, init));
@@ -2984,6 +2985,8 @@ export interface ScreeningWindowWire {
 }
 
 export interface ConsentStateWire {
+  faultReports?: boolean;
+  faultReportsAsked?: boolean;
   screenerAcknowledgements?: number;
   /** ISO timestamp, or null while the seed review has never been confirmed. */
   seedConfirmedAt: string | null;
@@ -3396,6 +3399,10 @@ export const consent = {
   changePreference: (preference: import("@trafficflow/core/ui-preferences").PreferenceOperation, id: string, expectedOwner?: string) =>
     api<import("@trafficflow/core/ui-preferences").PreferenceEntry>("/consent/settings", {
       expectedOwner, method: "PATCH", headers: { "Idempotency-Key": id }, body: { preference },
+    }),
+  setFaultReports: (faultReports: boolean, expectedOwner?: string) =>
+    api<{ faultReports: boolean; faultReportsAsked: boolean }>("/consent/settings", {
+      expectedOwner, method: "PATCH", body: { faultReports, faultReportsAsked: true },
     }),
   setDraftReplies: (draftReplies: boolean, expectedOwner?: string) =>
     api<{ draftReplies: boolean }>("/consent/settings", { expectedOwner, method: "PATCH", body: { draftReplies } }),

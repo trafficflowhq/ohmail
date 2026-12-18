@@ -1016,6 +1016,7 @@ export default defineConfig({
       { find: "@trafficflow/core/url-escapes", replacement: r("../../packages/core/src/url-escapes.ts") },
       { find: "@trafficflow/core/image-dimensions", replacement: r("../../packages/core/src/image-dimensions.ts") },
       { find: "@trafficflow/core/away-scope", replacement: r("../../packages/core/src/away-scope.ts") },
+      { find: "@trafficflow/core/client-reports", replacement: r("../../packages/core/src/client-reports.ts") },
       { find: "@trafficflow/core/calendar-privacy", replacement: r("../../packages/core/src/calendar-privacy.ts") },
       { find: "@trafficflow/core/ui-preferences", replacement: r("../../packages/core/src/ui-preferences.ts") },
       { find: "@trafficflow/core/screener-acknowledgements", replacement: r("../../packages/core/src/screener-acknowledgements.ts") },

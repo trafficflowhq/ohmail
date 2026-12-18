@@ -2,7 +2,7 @@ import {
   writeUiPreference, buildSeedReview, confirmSeed, consentSettings, cutlineCounts, mailboxFoldersOff,
   effectiveMailboxSignatures, effectiveScreeningWindows,
   resetScreeningState, setAutoAct, setAutoSuggest, setBlockAutoUnsubscribe, setBlockRemoteImages,
-  setBlockTrackingPixels,
+  setFaultReports, setBlockTrackingPixels,
   setDormancyDays, setFoldersEnabled, setLocale, setMailboxFoldersEnabled, setMailboxSignature,
   acknowledgeScreener, setDraftReplies, setOnboardingCompleted, setResurfaceTime, setSubjectHeading, setThemeFace,
   unmovedReport, readProfileChange, readMailboxProfileChanges, type ProfileChangeWire,
@@ -171,6 +171,8 @@ interface ConsentSettingsBody {
   resurfaceTime?: unknown;
   draftReplies?: unknown;
   acknowledgeScreener?: unknown;
+  faultReports?: unknown;
+  faultReportsAsked?: unknown;
   /**
    * `true` — the first-run flow has been LEFT, by finishing it or by cancelling it (mail 0083).
    * The only accepted value is `true`: there is no "un-complete onboarding" instruction, and a
@@ -204,6 +206,11 @@ async function applyConsentSettings(
   onboardingCompletedAt?: string;
   dormancyChange?: ProfileChangeWire; signatureChanges?: Record<string, ProfileChangeWire>;
 }> {
+  const reports = "faultReports" in body || "faultReportsAsked" in body;
+  if (("faultReports" in body && typeof body.faultReports !== "boolean") ||
+      ("faultReportsAsked" in body && body.faultReportsAsked !== true)) {
+    throw new ServiceError("validation_failed", 400, "Invalid report choice");
+  }
   const hasAuto = "autoSuggest" in body;
   const hasAct = "autoAct" in body;
   const hasDormancy = "dormancyDays" in body;
@@ -222,7 +229,7 @@ async function applyConsentSettings(
   const hasResurfaceTime = "resurfaceTime" in body;
   const hasSubjectHeading = "subjectHeading" in body;
   const hasOnboarding = "onboardingCompleted" in body;
-  if (!hasAuto && !hasAct && !hasDormancy && !hasScope && !hasImages && !hasPixels && !hasAutoUnsub
+  if (!reports && !hasAuto && !hasAct && !hasDormancy && !hasScope && !hasImages && !hasPixels && !hasAutoUnsub
       && !hasFolders && !hasFolderMailboxes && !hasSignatures && !hasSignaturesHtml
       && !hasLocale && !hasThemeFace && !hasResurfaceTime && !hasSubjectHeading && !hasDraftReplies
       && !hasOnboarding && !hasAcknowledgement) {
@@ -690,6 +697,7 @@ async function applyConsentSettings(
     if (hasSubjectHeading) {
       out.subjectHeading = (await setSubjectHeading(txCtx, body.subjectHeading)).subjectHeading;
     }
+    if (reports) Object.assign(out, await setFaultReports(txCtx, body.faultReports as boolean | undefined));
     if (hasOnboarding) {
       // Inside the SHARED transaction like every knob above it, which is what makes the flow's
       // last act atomic with anything it writes alongside — a cancel that also parks a dial
@@ -872,6 +880,8 @@ export const consentRoutes: Route[] = [
         // subject once at the head for both a null and a server too old to carry the field.
         uiPreferences: settings.uiPreferences,
         subjectHeading: settings.subjectHeading,
+        ...(deps.hello?.features.clientReports === true
+          ? { faultReports: settings.faultReports, faultReportsAsked: settings.faultReportsAsked } : {}),
         // WHEN THE FIRST-RUN FLOW WAS LAST LEFT, or `null` for "never" (mail 0083). It rides THIS
         // response rather than a route of its own for `dormancyDays`'s reason: the flow's step is
         // DERIVED from truth-conditions and a client that had to ask two endpoints to place
@@ -911,6 +921,10 @@ export const consentRoutes: Route[] = [
     handler: async (req, deps) => {
       const ctx = serviceContext(deps, req);
       const body = await readBody<ConsentSettingsBody & { preference?: unknown }>(req.clone());
+      if (body && typeof body === "object" && ("faultReports" in body || "faultReportsAsked" in body)
+          && deps.hello?.features.clientReports !== true) {
+        throw new ServiceError("validation_failed", 400, "Reports unavailable");
+      }
       if (body && typeof body === "object" && Object.hasOwn(body, "preference")) {
         const key = req.headers.get("idempotency-key");
         if (!key || key.length > 128 || Object.keys(body).length !== 1) {
