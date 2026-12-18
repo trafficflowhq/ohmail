@@ -551,3 +551,5 @@ export class CalendarActKeys {
     if (this.last.get(eventId) === key) this.last.delete(eventId);
   }
 }
+
+export { hasCalendarCapabilities } from "./calendar-capabilities.js";

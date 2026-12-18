@@ -73,6 +73,7 @@ export interface CalendarBuildAsk {
 }
 
 export interface CalendarFeedPort {
+  readonly capabilityProviders?: readonly string[];
   /**
    * When the account switched its calendar on, `null` while it is off. One keyed read, asked only
    * by a page that holds a calendar change.

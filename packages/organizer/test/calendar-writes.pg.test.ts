@@ -21,7 +21,10 @@ import {
   type WriteAnswer,
   type WriteTarget,
 } from "@ohmail/cal-providers";
-import { makeReader, makeWriter } from "@ohmail/cal-providers/microsoft";
+// @ts-expect-error plain module
+import { startMsDouble } from "../../cal-providers/test/support/ms-double-server.mjs";
+import { fixedHostRequest } from "@ohmail/cal-providers/request";
+import { microsoftHosts, makeReader, makeWriter } from "@ohmail/cal-providers/microsoft";
 import {
   calAttendees,
   calCalendars,
@@ -176,6 +179,7 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     o: {
       tag?: string;
       clock?: () => number;
+      fixes?: boolean;
       turnMs?: number;
       signal?: AbortSignal;
       word?: "google" | "microsoft" | "caldav";
@@ -184,6 +188,7 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     } = {},
   ) =>
     calendarWriteDrain({
+      fixes: o.fixes,
       clock: { now: o.clock ?? (() => Date.now()) },
       zones: ZONES,
       log: capturedLog().log,
@@ -242,6 +247,80 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
       .update(calWrites)
       .set({ nextAttemptAt: sql`now() - interval '1 second'` })
       .where(and(eq(calWrites.accountId, a.accountId), eq(calWrites.state, "pending")));
+
+  it("finds a lost Outlook create after the transaction deduplication window closes", async () => {
+    const a = await account("microsoft");
+    const methods: string[] = [];
+    const server = await startMsDouble({
+      port: 0,
+      forgetTransactions: true,
+      prepare(seed: { events: unknown[] }) {
+        seed.events = [];
+      },
+      seen({ method }: { method: string }) {
+        methods.push(method);
+      },
+    });
+    try {
+      const transport = fixedHostRequest(microsoftHosts(server.base), {
+        writes: true,
+        policy: { kind: "own-network" },
+        resolver: { resolve: async () => ["127.0.0.1"] },
+      });
+      let lost = false;
+      const writer = makeWriter({
+        fixes: true,
+        clock: { now: Date.now },
+        zones: ZONES,
+        graphBase: server.base,
+        http: {
+          async request(url, o) {
+            const answer = await transport.request(url, o);
+            if (!lost && answer.arrived && answer.status === 201) {
+              lost = true;
+              return { arrived: false, reason: "timeout" };
+            }
+            return answer;
+          },
+        },
+      });
+      const send = () =>
+        run(
+          a,
+          {
+            ...writer,
+            create: (c, _cal, req, signal) =>
+              writer.create(
+                {
+                  ...c,
+                  credential: {
+                    kind: "bearer",
+                    accessToken: async () => ({ ok: true, token: server.token }),
+                  },
+                },
+                { id: "cal-studio" },
+                req,
+                signal,
+              ),
+          },
+          { word: "microsoft", fixes: true },
+        );
+      await press(a.accountId, "lost-create", create(a));
+      await send();
+      expect(lost).toBe(true);
+      expect(await rows(a)).toMatchObject([{ state: "pending", attempts: 1 }]);
+      await dueNow(a);
+      await send();
+      expect(await rows(a)).toMatchObject([{ state: "applied", attempts: 2 }]);
+      expect(methods).toEqual(["POST", "GET"]);
+      const result = await fetch(server.origin + "/__double/state", {
+        headers: { Authorization: "Bearer " + server.token },
+      });
+      expect(await result.json()).toMatchObject({ events: 1 });
+    } finally {
+      await server.close();
+    }
+  });
 
   /**
    * A CalDAV account whose turns run as the worker runs them (the drain composed, then the reading),
@@ -4031,6 +4110,84 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
       expect(await rows(a)).toMatchObject([{ key: "decline", state: "applied", refusal: null }]);
     },
   );
+
+  it("drains only the reviewed moved Outlook deletion and stops if it changed", async () => {
+    const word = "microsoft";
+    const a = await account(word);
+    await w.db.update(calEvents).set({ repeatRule: "FREQ=DAILY;COUNT=5" }).where(eq(calEvents.id, a.eventId));
+    const at = String(Date.UTC(2026, 10, 20, 9));
+    const version = '"exception-v3"';
+    const providerId = "moved-occurrence";
+    const [child] = await w.db
+      .insert(calEvents)
+      .values({
+        accountId: a.accountId,
+        calendarId: a.calendarId,
+        providerId,
+        versionTag: version,
+        uid: "uid-1",
+        recurrenceId: at,
+        occurrenceAt: new Date(Number(at)),
+        title: "Moved lesson",
+        startKind: "instant",
+        startLocal: ["20261120", "110000Z"].join("T"),
+        endKind: "instant",
+        endLocal: ["20261120", "120000Z"].join("T"),
+        startsAt: new Date(["2026-11-20", "11:00:00Z"].join("T")),
+        endsAt: new Date(["2026-11-20", "12:00:00Z"].join("T")),
+      })
+      .returning({ id: calEvents.id, updatedAt: calEvents.updatedAt });
+    const act = {
+      kind: "calendar_event_delete",
+      eventId: child!.id,
+      base: child!.updatedAt.toISOString(),
+      scope: { kind: "occurrence", at },
+      audience: { organizer: null, guests: [] },
+    };
+    const exception = { id: child!.id, providerId, version, occurrence: at };
+    const queued = async (key: string) => {
+      const row = await recordWrite(w, { accountId: a.accountId, key, act });
+      await w.db
+        .update(calWrites)
+        .set({
+          eventId: a.eventId,
+          baseVersionTag: '"v1"',
+          payload: sql`${calWrites.payload} || ${JSON.stringify({ exception })}::jsonb`,
+        })
+        .where(eq(calWrites.id, row.id));
+    };
+    const writer = scriptedWriter(word, { answer: () => ({ ok: true, items: [] }) });
+    await queued("reviewed");
+    await run(a, writer, { word, fixes: true });
+    expect(writer.calls).toHaveLength(1);
+    expect(writer.calls[0]).toMatchObject({
+      kind: "remove",
+      target: {
+        id: "evt-1",
+        version: '"v1"',
+        exception: { id: providerId, version, occurrence: { kind: "instant", epochMs: Number(at) } },
+      },
+    });
+    expect((await rows(a)).map((r) => [r.key, r.state])).toEqual([["reviewed", "applied"]]);
+    await queued("changed");
+    await w.db.update(calEvents).set({ versionTag: '"newer"' }).where(eq(calEvents.id, child!.id));
+    await run(a, writer, { word, fixes: true });
+    expect(writer.calls).toHaveLength(1);
+    expect((await rows(a)).at(-1)).toMatchObject({
+      key: "changed",
+      state: "refused",
+      refusal: "version_stale",
+    });
+    await w.db.update(calEvents).set({ versionTag: version }).where(eq(calEvents.id, child!.id));
+    await queued("disabled");
+    await run(a, writer, { word, fixes: false });
+    expect(writer.calls).toHaveLength(1);
+    expect((await rows(a)).at(-1)).toMatchObject({
+      key: "disabled",
+      state: "refused",
+      refusal: "not_available_yet",
+    });
+  });
 
   it.each(["google", "microsoft", "caldav"] as const)(
     "drains the exact reviewed exception on %s and refuses a copy changed in the queue",

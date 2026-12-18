@@ -773,7 +773,8 @@ export function parseWritePayload(v: unknown): CalendarWritePayload | null {
   if (transfer === null || (transfer && (part || v.after))) return null;
   if (exception && (
     exception.id !== act.eventId ||
-    !(act.kind === "calendar_event_update" && act.audience || act.kind === "calendar_event_answer" && exceptionBaseOf(act.base)) ||
+    !(act.kind === "calendar_event_update" && act.audience || act.kind === "calendar_event_answer" && exceptionBaseOf(act.base) ||
+      act.kind === "calendar_event_delete" && act.scope.kind === "occurrence" && act.audience && !act.after && !v.after && !part) ||
     (act.scope.kind !== "record" && (act.scope.at !== exception.occurrence || exception.masterReceipt !== undefined))
   )) return null;
   return { v: CALENDAR_WRITE_PAYLOAD_VERSION, act, after: v.after, part, ...(exception && { exception }),

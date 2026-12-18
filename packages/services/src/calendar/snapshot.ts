@@ -1,3 +1,4 @@
+import type { CalendarSwitches } from "@ohmail/cal-core";
 /**
  * THE FIRST LOAD'S CALENDAR PHASE: one page of the calendar as it stands, read for a device that
  * holds none of it, by the same builders the feed sends a change with.
@@ -93,8 +94,8 @@ function nearestRows(db: Db, accountId: string, span: CalendarSpanMs, rankAt: nu
 }
 
 /** Built records of one kind, in the order of `ids`; an id gone by the build is left out. */
-async function built<K extends CalendarRecordKind>(db: Db, accountId: string, kind: K, ids: readonly string[], facts = false): Promise<CalendarSnapshotRecord[]> {
-  const records = await buildCalendarRecords(db, accountId, kind, ids, facts ? { facts } : undefined);
+async function built<K extends CalendarRecordKind>(db: Db, accountId: string, kind: K, ids: readonly string[], facts = false, switches: CalendarSwitches = {}): Promise<CalendarSnapshotRecord[]> {
+  const records = await buildCalendarRecords(db, accountId, kind, ids, facts ? { facts } : undefined, switches);
   return ids.flatMap((id) => {
     const r = records.get(id);
     return r === undefined ? [] : [{ kind, id, entity: r, updatedAt: r.updatedAt }];
@@ -102,7 +103,7 @@ async function built<K extends CalendarRecordKind>(db: Db, accountId: string, ki
 }
 
 /** The phase's first page leads with the account's small calendar state: connections, calendars, open suggestions. */
-async function leadRecords(db: Db, accountId: string, excludeSuggestions: boolean): Promise<CalendarSnapshotRecord[]> {
+async function leadRecords(db: Db, accountId: string, excludeSuggestions: boolean, switches: CalendarSwitches): Promise<CalendarSnapshotRecord[]> {
   const connections = await db.select({ id: calConnections.id }).from(calConnections)
     .where(eq(calConnections.accountId, accountId)).orderBy(asc(calConnections.createdAt), asc(calConnections.id));
   const calendars = await db.select({ id: calCalendars.id }).from(calCalendars)
@@ -111,14 +112,14 @@ async function leadRecords(db: Db, accountId: string, excludeSuggestions: boolea
     .where(and(eq(calSuggestions.accountId, accountId), eq(calSuggestions.state, "open")))
     .orderBy(desc(calSuggestions.createdAt), desc(calSuggestions.id)).limit(CALENDAR_SNAPSHOT_SUGGESTIONS);
   return [
-    ...await built(db, accountId, "calendar_connection", connections.map((r) => r.id)),
-    ...await built(db, accountId, "calendar", calendars.map((r) => r.id)),
+    ...await built(db, accountId, "calendar_connection", connections.map((r) => r.id), false, switches),
+    ...await built(db, accountId, "calendar", calendars.map((r) => r.id), false, switches),
     ...await built(db, accountId, "calendar_suggestion", suggestions.map((r) => r.id)),
   ];
 }
 
 /** One page of the calendar's phase; the reader charges it to the page and cuts the events. */
-export async function calendarSnapshotPage(db: Db, accountId: string, q: CalendarSnapshotQuery): Promise<CalendarSnapshotSlice> {
+export async function calendarSnapshotPage(db: Db, accountId: string, q: CalendarSnapshotQuery, switches: CalendarSwitches = {}): Promise<CalendarSnapshotSlice> {
   const span = q.span ?? windowSpan(q.now, q.window);
   const after = q.after;
   const { exception, exceptionInSpan, heldRows } = calendarSpanQueries(db, span);
@@ -142,12 +143,12 @@ export async function calendarSnapshotPage(db: Db, accountId: string, q: Calenda
     .limit(q.limit);
   const keysetOf = (r: { id: string; startsAt: Date }): CalendarKeyset => ({ startsAtMs: r.startsAt.getTime(), id: r.id });
   const keys = new Map(rows.map((r) => [r.id, keysetOf(r)]));
-  const events = (await built(db, accountId, "calendar_event", rows.map((r) => r.id), q.facts === true))
+  const events = (await built(db, accountId, "calendar_event", rows.map((r) => r.id), q.facts === true, switches))
     .map((r) => ({ ...r, keyset: keys.get(r.id)! }));
   const lastRow = rows[rows.length - 1];
   return {
     span,
-    lead: after === null ? await leadRecords(db, accountId, q.excludeSuggestions === true) : [],
+    lead: after === null ? await leadRecords(db, accountId, q.excludeSuggestions === true, switches) : [],
     events,
     full: rows.length === q.limit,
     readTo: lastRow === undefined ? null : keysetOf(lastRow),

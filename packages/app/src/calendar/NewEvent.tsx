@@ -1,3 +1,4 @@
+import { hasCalendarCapabilities } from "@ohmail/app-logic/calendar/offers";
 import {
   useLayoutEffect,
   useMemo,
@@ -34,6 +35,7 @@ import { fragmentOf, routeOf } from "../frame/route.js";
 import { useText, useTimeZone, type Text } from "../text/index.js";
 import { useDiscardReport, type DraftWriteFailure } from "./draft-undo.js";
 import { letterEventSeed } from "./use-new-event.js";
+import { calendarOffers } from "./editable-event.js";
 import { useCreateEvent } from "./use-create-event.js";
 import { useNewDraft } from "./new-event-draft.js";
 import { repeatRefusal } from "./repeat.js";
@@ -132,10 +134,9 @@ function EventForm(props: Props & { initial?: CalendarDraftSeed; sourceLetter?: 
     setFailure(null);
   };
   const connection = target && connections.get(target.connectionId);
-  const provider = connection?.provider;
   const iCloud = connection !== undefined && wayOfConnection(connection) === "icloud";
   const inviteesRefused = recovered?.calendar === target?.id && recovered?.inviteesRefused;
-  const canInvite = !!target && (provider !== "caldav" || target.autoSchedule === true) && !inviteesRefused;
+  const canInvite = !!target && calendarOffers(connection, target, "guests") && !inviteesRefused;
   const { invitees, invitation, proposedGuests, saveWithoutGuests } = useNewInvitees(
     draft.invitees,
     suggestions,
@@ -157,7 +158,7 @@ function EventForm(props: Props & { initial?: CalendarDraftSeed; sourceLetter?: 
     void create({ ...draft, invitees }, target, recovered?.writeId);
   };
   const refusal = failure ?? (recovered?.calendar === target?.id ? recovered?.reason : undefined) ?? refused;
-  const noInvitations = target && provider === "caldav" && !canInvite && !inviteesRefused;
+  const noInvitations = target && connection?.provider === "caldav" && !canInvite && !inviteesRefused;
   const draftCalendar = chosen ?? target?.id ?? null;
   useNewDraftDeparture(written, draftCalendar, recovered, discardReport, busy, request, committed);
   return (
@@ -184,8 +185,9 @@ function EventForm(props: Props & { initial?: CalendarDraftSeed; sourceLetter?: 
         edit={{
           canInvite,
           canAddAlert: target !== undefined,
-          canAddSecondAlert: extraAlert || (provider !== "microsoft" && !draft.allDay),
-          showCall: provider === "caldav" || callNotSupported,
+          canAddSecondAlert:
+            extraAlert || (calendarOffers(connection, target, "reminders_many") && !draft.allDay),
+          showCall: calendarOffers(connection, target, "call_link") || callNotSupported,
           inviteesAbove: card,
           invitation,
           proposedGuests,
@@ -332,7 +334,6 @@ function draftLimits(
   t: Text,
   e: Text,
 ) {
-  const provider = connection?.provider;
   const start = draftTimes(draft, zone).times?.start;
   const badRule = repeatRefusal(draft.repeat, start, connection?.repeatShapes, t);
   const formDraft =
@@ -340,8 +341,10 @@ function draftLimits(
       ? { ...draft, alarms: defaultAlarmsOf(target, draft.allDay) }
       : draft;
   const extraAlert = (formDraft.alarms?.length ?? 0) > 1;
-  const tooManyAlerts = provider === "microsoft" && (draft.alarms?.length ?? 0) > 1;
-  const callNotSupported = !!draft.callLink?.trim() && provider !== "caldav";
+  const tooManyAlerts =
+    !calendarOffers(connection, target, "reminders_many") &&
+    ((hasCalendarCapabilities(connection) ? formDraft : draft).alarms?.length ?? 0) > 1;
+  const callNotSupported = !!draft.callLink?.trim() && !calendarOffers(connection, target, "call_link");
   const ready =
     !!target && !badRule && !tooManyAlerts && !callNotSupported && !!fieldsOfDraft(draft, target, zone);
   const refused = badRule ?? (tooManyAlerts || callNotSupported ? e("fault.notAllowed") : null);

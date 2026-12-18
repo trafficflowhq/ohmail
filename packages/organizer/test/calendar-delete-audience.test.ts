@@ -525,3 +525,32 @@ it.each(["google", "microsoft"])(
     });
   },
 );
+
+it("carries a confirmed Outlook cancellation message for one meeting only with fixes", () => {
+  const event = { ...single(true), original: null, deleteGuests: [{ address: guest, name: null }] };
+  const cancellationMessage = "Practice cancelled";
+  const removeMeeting = (fixes: boolean) =>
+    writeCallOf({
+      place: "microsoft",
+      organizer,
+      owners: new Set([organizer]),
+      access: "owner",
+      to: null,
+      zones,
+      now: Date.UTC(2026, 10, 15),
+      event,
+      base: event.versionTag,
+      fixes,
+      act: {
+        kind: "calendar_event_delete",
+        eventId: "kiln",
+        base,
+        scope: { kind: "record" },
+        audience: { organizer, guests: [guest] },
+        cancellationMessage,
+      },
+    });
+  expect(removeMeeting(false)).toMatchObject({ kind: "remove" });
+  expect(removeMeeting(false)).not.toHaveProperty("target.cancellationMessage");
+  expect(removeMeeting(true)).toMatchObject({ kind: "remove", target: { cancellationMessage } });
+});

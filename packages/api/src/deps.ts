@@ -194,7 +194,8 @@ export interface ApiServices {
    * then sends no calendar record and turns none into a deletion.
    */
   calendar?: CalendarFeedPort;
-  calendarProviderFixes?: boolean;
+  calendarProviderFixes?: import("@trafficflow/services/calendar").CalendarRollout;
+  calendarCapabilities?: import("@trafficflow/services/calendar").CalendarRollout;
   /**
    * Place suggestions for the calendar's place field, built beside the calendar where a geocoder is
    * set. ABSENT, `POST /calendar/places/suggest` answers `off` and `/hello` does not offer them.

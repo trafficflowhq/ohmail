@@ -125,6 +125,7 @@ export interface CalendarConnectionRecord {
   serverHost: string | null;
   /** Rule shapes the server has verified for creating events on this connection. */
   repeatShapes?: readonly string[];
+  capabilities?: readonly string[];
   consentedAt: ISODateTime | null;
   lastSyncedAt: ISODateTime | null;
   /** Scheduled check time. Older servers and saved device records may omit it. */
@@ -149,6 +150,7 @@ export interface CalendarRecord {
   nativeMove?: true;
   /** The CalDAV server sends invitations when this calendar stores an event with guests. */
   autoSchedule?: true;
+  capabilities?: readonly string[];
   /**
    * The reminders every new event of this calendar starts with, whatever its kind. Where the calendar
    * keeps an event at a time and a whole day apart (the two lists below), these are only the reminders
@@ -427,6 +429,8 @@ export type CalendarWriteFault =
   | CalendarSyncFault
   /** The provider's copy changed since the copy the change was made on. Nothing was overwritten. */
   | "version_stale"
+  /** A reviewed occurrence removal reached a worker where it is disabled. */
+  | "not_available_yet"
   /** No version to make the change against, and none could be read. Nothing was sent. */
   | "version_unknown"
   /** The event is no longer at the provider. */

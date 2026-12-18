@@ -1,3 +1,4 @@
+import { capabilitiesOf, providerOptions, refusalFor } from "../capabilities.js";
 /**
  * A CalDAV calendar, written: a new object as a member named from the write's own key under the
  * collection a reading stored (`If-None-Match: *`), a stored object changed or removed against the
@@ -206,6 +207,7 @@ function exceptionMatchesTarget(target: WriteTarget): boolean {
 }
 
 export function makeWriter(deps: AdapterDeps): CalendarWriter {
+  const offers = providerOptions("caldav:collection");
   const stale = (status: number) => status === 412 || (deps.fixes === true && status === 409);
   function refusalOf(res: HttpResponse, gone: ProviderRefusal | WriteRefusal): Refusal {
     const wait = retryAfterMs(res, deps.clock);
@@ -342,7 +344,10 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     if (answer.status < 200 || answer.status >= 300) return refusalOf(answer, "not_found");
     const capabilities = davCapabilities(answer);
     if (requireCalendarAccess && !capabilities.includes("calendar-access")) return refused("read_only");
-    return offersScheduling(capabilities);
+    return capabilitiesOf("caldav:collection", {
+      access: "owner",
+      autoSchedule: offersScheduling(capabilities),
+    }).has("guests");
   }
 
   /**
@@ -413,7 +418,10 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     was: EventTime,
     then: SeriesContinuation,
   ): Continuation | Refusal {
-    if (then.change.attendees !== undefined) return refused("field_unwritable");
+    if (then.change.attendees !== undefined)
+      return refused(
+        deps.fixes && !offers.has("guests_on_series") ? refusalFor("guests_on_series") : "field_unwritable",
+      );
     const uid = uuidOf(then.key);
     const collection = addressOf(cal.id);
     if (uid === null || collection === null) return refused("not_found");
@@ -697,7 +705,11 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
           target.occurrence !== null ||
           heldEvent(stood.text)?.rules.length
         )
-          return refused("field_unwritable");
+          return refused(
+            deps.fixes && !offers.has("guests_on_series")
+              ? refusalFor("guests_on_series")
+              : "field_unwritable",
+          );
         const sends = await sendsInvitations(s, place.collection);
         if (sends !== true) return sends === false ? refused("invitees_unsupported") : sends;
       }
@@ -772,6 +784,8 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     },
 
     async remove(c, cal, target, signal) {
+      if (deps.fixes && target.cancellationMessage && !offers.has("cancel_message"))
+        return refused(refusalFor("cancel_message"));
       const opened = caldavSession(deps, c, signal);
       if (!opened.ok) return opened;
       const s = opened.session;

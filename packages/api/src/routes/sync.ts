@@ -118,6 +118,11 @@ async function stampDeviceSynced(deps: ApiDeps): Promise<void> {
   }
 }
 
+function withCalendarProviders<T>(deps: ApiDeps, page: T) {
+  const providers = deps.services?.calendar?.capabilityProviders;
+  return providers ? { ...page, calendarCapabilityProviders: providers } : page;
+}
+
 /** §3 — the delta reader. A 410 (expired/malformed cursor) flows through withErrorEnvelope. */
 export const syncRoutes: Route[] = [
   {
@@ -156,7 +161,7 @@ export const syncRoutes: Route[] = [
         && result.changes.creates.length === 0 && result.changes.updates.length === 0
         && result.changes.moves.length === 0 && result.changes.deletes.length === 0;
       if (emptyTail && !peek) await stampDeviceSynced(deps);
-      return answer<"GET /sync">()(result, { headers: { [BODY_PRELOAD_LIMIT_HEADER]: String(BODY_PRELOAD_IDS_MAX) } });
+      return answer<"GET /sync">()(withCalendarProviders(deps, result), { headers: { [BODY_PRELOAD_LIMIT_HEADER]: String(BODY_PRELOAD_IDS_MAX) } });
     },
   },
   /**
@@ -252,7 +257,7 @@ export const calendarSyncRoutes: Route[] = [
         ...(query.get("calendarFacts") === "1" ? { calendarFacts: true } : {}),
       });
       if (!result.hasMore && since === result.cursor) await stampDeviceSynced(deps);
-      return answer<"GET /calendar/sync">()(result);
+      return answer<"GET /calendar/sync">()(withCalendarProviders(deps, result));
     },
   },
   {

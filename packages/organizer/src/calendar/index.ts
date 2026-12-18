@@ -15,3 +15,4 @@ export { newCalendarSyncMemory } from "./memory.js";
 export { rowsOfObject, occurrenceKey, uidOf, type EventRowValues, type InviteeValues, type AlarmValues, type MappedRow, type MapContext, type MapRefusal } from "./map.js";
 export * from "./words.js";
 export * from "./types.js";
+export { parseCalendarRollout, type CalendarRollout } from "@ohmail/cal-core";

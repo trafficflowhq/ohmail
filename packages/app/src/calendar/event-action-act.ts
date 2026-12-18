@@ -1,6 +1,7 @@
+import { hasCalendarCapabilities } from "@ohmail/app-logic/calendar/offers";
 import { eventTimeOf, resizeTime, type ZoneSource } from "@ohmail/app-logic/calendar";
 import type { CalendarAct, CalendarRemoveScope } from "@ohmail/wire";
-import { editBase, type EditableEvent } from "./editable-event.js";
+import { calendarOffers, editBase, type EditableEvent } from "./editable-event.js";
 import type { CalendarEventFace } from "./faces.js";
 import { changedTimes, type EventChange } from "./event-time-change.js";
 import { eventUpdate, type guestUpdate } from "./guest-update.js";
@@ -22,11 +23,13 @@ export function reviewedEventAct(
   if (change.kind === "delete")
     return {
       kind: "calendar_event_delete",
-      ...stamped,
+      ...(scope.kind === "occurrence" && current.removalDay
+        ? { eventId: current.removalDay.id, base: current.removalDay.updatedAt }
+        : stamped),
       scope,
       ...(scope.kind !== "following" &&
-        current.connection?.provider === "microsoft" &&
-        record.repeat &&
+        calendarOffers(current.connection, current.calendar, "cancel_message") &&
+        (hasCalendarCapabilities(current.connection) || record.repeat) &&
         audience.guests.length > 0 &&
         cancellationMessage && { cancellationMessage }),
       ...((record.repeat || audience.guests.length > 0) && { audience }),

@@ -22,7 +22,7 @@ import { draftTimes, type EventDraft } from "./event-draft.js";
 import { DraftTimeNotice } from "./DraftTimeNotice.js";
 import { draftWhen, eventWhen } from "./event-words.js";
 import { EditQuestions } from "./EditQuestions.js";
-import type { EditableEvent } from "./editable-event.js";
+import { calendarOffers, type EditableEvent } from "./editable-event.js";
 import { useMoveChooser, type CalendarChooser, type EventCalendarMove } from "./DraftCalendarMenu.js";
 import type { CalendarEventFace } from "./faces.js";
 import { useEditDraft, type EditRecovery } from "./kept-event-edit.js";
@@ -48,26 +48,40 @@ interface Props {
   readonly finish: () => void;
 }
 
-export function EditEvent({
-  port,
-  actionItems,
-  move,
-  connection,
-  original,
-  exception,
-  allowed,
-  calendar,
-  face,
-  when,
-  today,
-  recovered,
-  storageKey,
-  beforeRestore,
-  card,
-  placement,
-  scopeAnchor,
-  finish,
-}: Props) {
+function editOptions(
+  { connection, calendar, original }: Props,
+  { initial, patch, draft }: ReturnType<typeof useEditDraft>,
+) {
+  const timeEditable =
+    initial.timeEditable &&
+    (original.start.kind !== "floating" || calendarOffers(connection, calendar, "floating_time"));
+  // The scope question offers one day only for an unchanged, applicable rule.
+  const scopeDraft =
+    patch?.private !== undefined &&
+    !calendarOffers(connection, calendar, "private_on_occurrence") &&
+    draft.repeat
+      ? { ...draft, repeat: undefined }
+      : draft;
+  return { timeEditable, scopeDraft };
+}
+
+export function EditEvent(props: Props) {
+  const {
+    port,
+    actionItems,
+    move,
+    connection,
+    original,
+    exception,
+    allowed,
+    calendar,
+    face,
+    when,
+    today,
+    card,
+    placement,
+    scopeAnchor,
+  } = props;
   const ordinaryOnly = allowed()?.sharedCopy === true;
   const { commands, plan } = useFrame();
   const t = useText("calendar");
@@ -76,14 +90,14 @@ export function EditEvent({
     original,
     exception,
     calendar,
-    canWriteCall: connection?.provider === "caldav",
-    recovered,
-    storageKey,
+    canWriteCall: calendarOffers(connection, calendar, "call_link"),
+    recovered: props.recovered,
+    storageKey: props.storageKey,
     face,
     zone,
     port,
-    beforeRestore,
-    finish,
+    beforeRestore: props.beforeRestore,
+    finish: props.finish,
   });
   const { snapshot, initial, draft, setDraft, dirty, patch } = edit;
   const duplicate = useOpenNewDraft(port);
@@ -101,6 +115,7 @@ export function EditEvent({
   };
   const sourceZone = original.start.kind === "instant" ? "UTC" : original.start.zone;
   const draftZone = draft.zone ?? sourceZone ?? zone;
+  const { timeEditable, scopeDraft } = editOptions(props, edit);
   const panel = (
     <EditorActionBar
       items={actionItems}
@@ -108,7 +123,7 @@ export function EditEvent({
       duplicate={() => duplicate(draftForDuplicate(snapshot.shown, face, zone), calendar.id)}
       blocked={blocked}
       ordinaryOnly={ordinaryOnly}
-      timeZone={initial.timeEditable && !original.repeat && !draft.allDay ? draftZone : undefined}
+      timeZone={timeEditable && !original.repeat && !draft.allDay ? draftZone : undefined}
       draft={draft}
       change={change}
     />
@@ -153,7 +168,7 @@ export function EditEvent({
               ordinaryOnly,
             }}
             zone={draftZone}
-            timeEditable={initial.timeEditable}
+            timeEditable={timeEditable}
             issue={
               draftTimeChanged(draft, initial.draft) ? draftTimes(draft, draft.zone ?? zone).issue : null
             }
@@ -161,7 +176,11 @@ export function EditEvent({
         }
       />
       {!phone && <div className="cal-event-panel cal-edit-panel">{panel}</div>}
-      <EditQuestions anchor={card} {...saving} {...{ scopeAnchor, draft, original, exception, port, face }} />
+      <EditQuestions
+        anchor={card}
+        {...saving}
+        {...{ scopeAnchor, draft: scopeDraft, original, exception, port, face }}
+      />
     </>
   );
 }
@@ -249,7 +268,7 @@ function EditorContents({
     <>
       <div className="cal-edit-fields" inert={blocked}>
         <DraftTimeNotice issue={issue} />
-        {!ordinaryOnly && provider === "caldav" && !calendar.autoSchedule && (
+        {!ordinaryOnly && provider === "caldav" && !calendarOffers(connection, calendar, "guests") && (
           <RefusalLine start>{t("edit.noInvitations")}</RefusalLine>
         )}
         <DraftFields
@@ -273,8 +292,7 @@ function EditorContents({
             sentGuests: sentInvitees(host.engine.store.get<CalendarEventRecord>("calendar_event", shown.id)),
             canInvite:
               !ordinaryOnly &&
-              (provider !== "caldav" || calendar.autoSchedule === true) &&
-              !original.repeat &&
+              calendarOffers(connection, calendar, original.repeat ? "guests_on_series" : "guests") &&
               original.invitees.every(
                 ({ address, role, resource }) =>
                   address.toLowerCase() === original.organizer?.address.toLowerCase() ||
@@ -284,8 +302,9 @@ function EditorContents({
             canAddAlert:
               (!ordinaryOnly || !!original.repeat) &&
               original.alarms.every(({ method }) => method === "notice"),
-            canAddSecondAlert: !ordinaryOnly && provider !== "microsoft" && !draft.allDay,
-            showCall: !ordinaryOnly && provider === "caldav",
+            canAddSecondAlert:
+              !ordinaryOnly && calendarOffers(connection, calendar, "reminders_many") && !draft.allDay,
+            showCall: !ordinaryOnly && calendarOffers(connection, calendar, "call_link"),
           }}
         />
       </div>

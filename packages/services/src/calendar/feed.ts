@@ -1,3 +1,4 @@
+import { capabilitiesOf, providerEnabled, reviewedRemoval, type CalendarRollout, type CalendarSwitches } from "@ohmail/cal-core";
 import { calendarOriginalOf, connectedAttendee, oauthIdentityAmbiguous, organizerPrincipalAddress, verifiedOrganizer } from "@trafficflow/db/calendar";
 /**
  * THE CALENDAR'S BUILDERS FOR THE SYNC FEED, one per record kind (`port.ts` hands them to the
@@ -30,7 +31,7 @@ type Builders = {
 };
 
 /** What a request may ask of the builders beyond the records themselves (`CalendarBuildAsk` of the port). */
-export interface EventBuildAsk {
+export interface EventBuildAsk extends CalendarSwitches {
   /** The status facts of each change: the retry clock on a mark, the provider's settlement on the record. Not asked: not read, not sent. */
   readonly facts?: boolean;
 }
@@ -82,7 +83,7 @@ function repeatCapability(provider: CalendarProvider, serverUrl: string | null, 
   return shapes.length ? { repeatShapes: shapes } : {};
 }
 
-async function buildConnections(db: Db, accountId: string, ids: readonly string[]): Promise<Map<string, CalendarConnectionRecord>> {
+async function buildConnections(db: Db, accountId: string, ids: readonly string[], capabilities: CalendarRollout = false): Promise<Map<string, CalendarConnectionRecord>> {
   if (ids.length === 0) return new Map();
   const rows = await db.select({
     id: calConnections.id, provider: calConnections.provider, label: calConnections.label, status: calConnections.status,
@@ -97,6 +98,7 @@ async function buildConnections(db: Db, accountId: string, ids: readonly string[
     status: isCalendarConnectionStatus(r.status) ? r.status : "failing",
     errorCode: r.errorCode === null ? null : asCalendarSyncFault(r.errorCode),
     grantMailboxId: r.mailboxId,
+    ...(r.provider && providerEnabled(capabilities, r.provider) && { capabilities: [...capabilitiesOf(r.provider === "caldav" ? "caldav:collection" : r.provider, { access: "owner" }, capabilities)] }),
     ...repeatCapability(r.provider as CalendarProvider, r.serverUrl, r.sourceHost),
     // A subscription's host is kept apart from its sealed address; a CalDAV server's is read off its
     // address, or kept beside it where only the host is held (a desktop's copy).
@@ -169,12 +171,12 @@ function servedDefaults(own: { all: CalendarAlarm[]; day?: CalendarAlarm[] } | u
   return { defaultAlarms: shared, defaultTimedAlarms: all, defaultDayAlarms: day };
 }
 
-async function buildCalendars(db: Db, accountId: string, ids: readonly string[]): Promise<Map<string, CalendarRecord>> {
+async function buildCalendars(db: Db, accountId: string, ids: readonly string[], capabilities: CalendarRollout = false): Promise<Map<string, CalendarRecord>> {
   if (ids.length === 0) return new Map();
   const rows = await db.select({
     id: calCalendars.id, connectionId: calCalendars.connectionId, name: calCalendars.name, color: calCalendars.color, localColor: calCalendars.localColor,
     access: calCalendars.access, nativeMove: calCalendars.nativeMove, autoSchedule: calCalendars.autoSchedule, shown: calCalendars.shown, timeZone: calCalendars.timeZone, availabilityKey: calCalendars.availabilityKey,
-    organizerAddresses: calConnections.organizerAddresses,
+    organizerAddresses: calConnections.organizerAddresses, ...(capabilities && { provider: calConnections.provider }),
     windowStart: calCalendars.windowStart, windowEnd: calCalendars.windowEnd, lastSyncedAt: calCalendars.lastSyncedAt,
     errorCode: calCalendars.errorCode, updatedAt: calCalendars.updatedAt,
   }).from(calCalendars).innerJoin(calConnections, and(
@@ -190,6 +192,7 @@ async function buildCalendars(db: Db, accountId: string, ids: readonly string[])
     ...(r.access === "subscribed" && { subscribed: true as const }),
     ...(r.nativeMove && { nativeMove: true as const }),
     ...(r.autoSchedule && r.organizerAddresses?.length && { autoSchedule: true as const }),
+    ...(r.provider && providerEnabled(capabilities, r.provider) && { capabilities: [...capabilitiesOf(r.provider === "caldav" ? "caldav:collection" : r.provider, { access: r.access, autoSchedule: !!(r.autoSchedule && r.organizerAddresses?.length) }, capabilities)] }),
     shown: r.shown,
     timeZone: r.access === "busy" && r.timeZone !== null ? zoneForAvailability(r.timeZone, r.availabilityKey) : r.timeZone,
     window: r.windowStart !== null && r.windowEnd !== null ? { from: String(r.windowStart), to: String(r.windowEnd) } : null,
@@ -400,6 +403,10 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
       repeat: rules.length > 0 || excluded.length > 0 || added.length > 0 ? { rules, excluded, added } : null,
       ...((copy?.personalSeries || organized.has(r.id) || (editable.has(r.id) && !invitees.has(r.id) && r.myAnswer === null)) &&
         { personalSeries: true as const }),
+      // An older device reads only the master's scopes. Permission for a changed day
+      // belongs to that child, so it cannot authorize a different occurrence.
+      ...(reviewedRemoval(ask, r.provider) && r.recurrenceId && !r.thisAndFuture &&
+        r.versionTag && !r.partial && !r.heldBack && r.status !== "cancelled" && { deleteScopes: ["occurrence"] as const }),
       ...(copy ? { deleteMembers: copy.deleteMembers, deleteScopes: copy.deleteScopes }
         : source && { deleteMembers: source.members, ...(deleteScopes.length > 0 && { deleteScopes }) }),
       busy: r.busy,
@@ -465,10 +472,13 @@ export const CALENDAR_BUILDERS: Builders = {
 
 /** The feed's build: every kind by its builder, and an event's status facts only where the request asked for them. */
 export function buildCalendarRecords<K extends CalendarRecordKind>(
-  db: Db, accountId: string, kind: K, ids: readonly string[], ask?: EventBuildAsk,
+  db: Db, accountId: string, kind: K, ids: readonly string[], ask?: EventBuildAsk, switches: CalendarSwitches = {},
 ): Promise<Map<string, CalendarRecords[K]>> {
-  if (kind === "calendar_event" && ask?.facts === true) {
-    return buildEvents(db, accountId, ids, PROVEN_REPEATS, { facts: true }) as Promise<Map<string, CalendarRecords[K]>>;
+  const { capabilities } = switches;
+  if (capabilities && kind === "calendar_connection") return buildConnections(db, accountId, ids, capabilities) as Promise<Map<string, CalendarRecords[K]>>;
+  if (capabilities && kind === "calendar") return buildCalendars(db, accountId, ids, capabilities) as Promise<Map<string, CalendarRecords[K]>>;
+  if (kind === "calendar_event" && (capabilities || ask?.facts === true)) {
+    return buildEvents(db, accountId, ids, PROVEN_REPEATS, { facts: ask?.facts, ...switches }) as Promise<Map<string, CalendarRecords[K]>>;
   }
   return CALENDAR_BUILDERS[kind](db, accountId, ids);
 }
