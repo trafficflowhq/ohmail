@@ -682,6 +682,161 @@ it("wakes an offline calendar change on reconnect and sends it once under its or
 });
 
 
+describe("a network that comes and goes", () => {
+  afterEach(() => vi.useRealTimers());
+  const network = () => new MutationRejectedError("offline", { status: null, code: "network", retryable: true });
+
+  /** One owed change on a device whose every send fails as the network does, and the reconnects it hears in ten seconds. */
+  async function tenSeconds(reconnects: number) {
+    const store = new MemoryMirrorStore();
+    await store.load();
+    const online = new EventTarget();
+    const began = Date.now();
+    const sent: number[] = [];
+    const { t } = transport(async () => {
+      sent.push(Date.now() - began);
+      throw network();
+    });
+    const queue = new CalendarWriteQueue(store, t, { uuid: () => "flapping", now: Date.now, online });
+    const stop = queue.activate();
+    try {
+      await queue.press(update("e1", "Later"));
+      await vi.advanceTimersByTimeAsync(0);
+      for (let n = 0; n < 20; n++) {
+        if (n < reconnects) online.dispatchEvent(new Event("online"));
+        await vi.advanceTimersByTimeAsync(500);
+      }
+      return { sent, owed: queue.owed().length };
+    } finally {
+      stop();
+    }
+  }
+
+  it("twenty reconnects in ten seconds send an owed change once more than no reconnect at all", async () => {
+    vi.useFakeTimers();
+    const quiet = await tenSeconds(0);
+    const flapping = await tenSeconds(20);
+    // By its own clock the change is tried after one, two and four seconds: the press, then three more in ten seconds.
+    expect(quiet.sent).toEqual([0, 1000, 3000, 7000]);
+    // The first reconnect sends it at once; the nineteen that follow in those ten seconds send nothing.
+    expect(flapping.sent.length).toBeLessThanOrEqual(quiet.sent.length + 1);
+    expect(flapping.sent.slice(0, 2)).toEqual([0, 0]);
+    expect(flapping.owed).toBe(1);
+  });
+
+  it("a reconnect never sends early a change its server asked to wait, and the change goes once when its time comes", async () => {
+    vi.useFakeTimers();
+    const store = new MemoryMirrorStore();
+    await store.load();
+    const online = new EventTarget();
+    const began = Date.now();
+    const sent: number[] = [];
+    let busy = true;
+    const { t } = transport(async (act, key) => {
+      sent.push(Date.now() - began);
+      if (busy) throw new MutationRejectedError("later", { status: 503, retryable: true, code: "temporary" });
+      return echo(record(act.eventId), key);
+    });
+    const queue = new CalendarWriteQueue(store, t, { uuid: () => "asked-to-wait", now: Date.now, online });
+    const stop = queue.activate();
+    try {
+      await queue.press(update("e1", "Later"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent).toEqual([0]);
+      busy = false;
+      for (let n = 0; n < 9; n++) {
+        online.dispatchEvent(new Event("online"));
+        await vi.advanceTimersByTimeAsync(100);
+      }
+      // Nine reconnects inside the second the server asked for: nothing was sent.
+      expect(sent).toEqual([0]);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(sent).toEqual([0, 1000]);
+      expect(queue.owed()).toEqual([]);
+    } finally {
+      stop();
+    }
+  });
+
+  it("a change pressed while the network is away goes at the first reconnect, though another was sent on one a moment ago", async () => {
+    vi.useFakeTimers();
+    const store = new MemoryMirrorStore();
+    await store.load();
+    // Two events the device holds: a change of one does not wait behind a change of the other.
+    await store.commitLocal(
+      ["e1", "e2"].map((id) => ({ type: "calendar_event", id, entity: record(id) })),
+      [],
+    );
+    const online = new EventTarget();
+    const sent: string[] = [];
+    let connected = false;
+    const { t } = transport(async (act, key) => {
+      sent.push(key);
+      if (!connected) throw network();
+      return echo(record(act.eventId), key);
+    });
+    let n = 0;
+    const queue = new CalendarWriteQueue(store, t, { uuid: () => `press-${++n}`, now: Date.now, online });
+    const stop = queue.activate();
+    try {
+      await queue.press(update("e1", "First"));
+      await vi.advanceTimersByTimeAsync(0);
+      online.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sent).toEqual(["press-1", "press-1"]);
+      await queue.press(update("e2", "Second"));
+      await vi.advanceTimersByTimeAsync(1);
+      connected = true;
+      online.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(1);
+      // The second change had never been sent on a reconnect: it goes now. The first keeps the time its own clock gave it.
+      expect(sent.filter((key) => key === "press-2").length).toBeGreaterThanOrEqual(1);
+      expect(sent.filter((key) => key === "press-1")).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(queue.owed()).toEqual([]);
+      expect(sent.filter((key) => key === "press-1")).toHaveLength(3);
+    } finally {
+      stop();
+    }
+  });
+
+  it("a change that first goes out on a reconnect is not sent again by the reconnects that follow", async () => {
+    vi.useFakeTimers();
+    const store = new MemoryMirrorStore();
+    await store.load();
+    await store.commitLocal(
+      ["e1", "e2"].map((id) => ({ type: "calendar_event", id, entity: record(id) })),
+      [],
+    );
+    const online = new EventTarget();
+    const began = Date.now();
+    const sent: { key: string; at: number }[] = [];
+    const { t } = transport(async (_act, key) => {
+      sent.push({ key, at: Date.now() - began });
+      throw network();
+    });
+    let n = 0;
+    const queue = new CalendarWriteQueue(store, t, { uuid: () => `press-${++n}`, now: Date.now, online });
+    const stop = queue.activate();
+    try {
+      await queue.press(update("e1", "First"));
+      await vi.advanceTimersByTimeAsync(0);
+      await queue.press(update("e2", "Second"));
+      for (let turn = 0; turn < 20; turn++) {
+        online.dispatchEvent(new Event("online"));
+        await vi.advanceTimersByTimeAsync(500);
+      }
+      const of = (key: string) => sent.filter((row) => row.key === key).map((row) => row.at);
+      // The first: its press, the first reconnect, then its own clock.
+      expect(of("press-1")).toEqual([0, 0, 2000, 6000]);
+      // The second went out for the first time on the second reconnect; no later reconnect sent it, its own clock did.
+      expect(of("press-2")).toEqual([500, 1500, 3500, 7500]);
+    } finally {
+      stop();
+    }
+  });
+});
+
 it("lets one tab dispatch an expired deletion even when both tabs wake at once", async () => {
   const factory = new IDBFactory();
   const first = new IndexedDbMirrorStore({ owner: "acct-cal", factory });
@@ -1019,4 +1174,346 @@ it.each(["browser", "phone"])("checks for earlier changes that reached disk just
     store.close();
     other.close();
   }
+});
+describe("calendar change stages", () => {
+  const event = "event",
+    key = "pressed",
+    act = update(event, "Kiln check");
+  const write = { key, id: "receipt", state: "pending", reason: null } as const;
+  const taken = {
+    key,
+    reference: { type: "event", id: event },
+    expiresAt: 5000,
+    result: { kind: "taken", write },
+  } as const;
+  const lastApplied = { key, at: BASE };
+  const stage = (writes: CalendarWriteMark[], proof?: typeof lastApplied) =>
+    eventsWithWrites([record(event, { writes, lastApplied: proof })], [])[0]?.stage;
+
+  it("distinguishes receipt, retry, checking and an applied press", () => {
+    expect(stage([mark(act, { key })])).toEqual({ at: "server", key, writeId: "w-1", wait: "provider" });
+    expect(stage([mark(act, { key, attempts: 2, nextAttemptAt: BASE })])).toMatchObject({
+      wait: "retry",
+      attempts: 2,
+      nextAt: BASE,
+    });
+    expect(stage([mark(act, { key, replyUnconfirmed: true })])).toMatchObject({ wait: "checking" });
+    expect(stage([], lastApplied)).toEqual({ at: "provider", key, confirmedAt: BASE });
+    for (const state of ["pending", "refused"] as const) {
+      const other = record("continuation", { writes: [mark(act, { key: key + ":2", part: 2, state })] });
+      expect(eventsWithWrites([record(event, { lastApplied }), other], [])[0]?.stage?.at).not.toBe(
+        "provider",
+      );
+    }
+  });
+
+  it("never treats accepted transport, a vanished mark or matching text as proof", () => {
+    for (const r of [record(event), record(event, { lastApplied: { key: "older", at: BASE } })]) {
+      expect(eventsWithWrites([r], [], new Map(), [taken])[0]?.stage).toEqual({
+        at: "server",
+        key,
+        writeId: "receipt",
+        wait: "provider",
+      });
+    }
+    expect(stage([])).toBeUndefined();
+    expect(stage([mark(act, { state: "refused", key })], lastApplied)).toBeUndefined();
+    expect(eventsWithWrites([record(event, { lastApplied })], [], new Map(), [taken])[0]?.stage?.at).toBe(
+      "provider",
+    );
+  });
+
+  /**
+   * A device that pressed a change on the event, as far as our server's answer: the queue over its mirror, a clock
+   * the test moves, and the server's later copies of the record laid in as its sync reads them back.
+   */
+  async function afterPress(answer: (r: CalendarEventRecord) => { answer: CalendarWriteAnswer; seq: number | null }, over: Partial<CalendarEventRecord> = {}) {
+    const store = new MemoryMirrorStore();
+    const held = record(event, over);
+    await store.commitLocal([{ type: "calendar_event", id: event, entity: held }], []);
+    const { t } = transport(async () => answer(held));
+    const clock = { now: 1000 };
+    const q = new CalendarWriteQueue(store, t, { uuid: () => key, now: () => clock.now });
+    await q.press(act);
+    await q.flush();
+    let seq = 7;
+    const readBack = (next: CalendarEventRecord) =>
+      store.applyChanges([{ type: "calendar_event", op: "update", id: next.id, entity: next, seq: ++seq, updatedAt: next.updatedAt }]);
+    const stageOf = (id = event) => q.events().find((e) => e.record.id === id)?.stage;
+    return { q, clock, readBack, stageOf, held };
+  }
+  const LATER = new Date(Date.parse(BASE) + 60_000).toISOString();
+  const waiting = { at: "server", key, writeId: "receipt", wait: "provider" };
+  /** Our server's answer to the press: the write it recorded, and the record with that write's mark. */
+  const recorded = (r: CalendarEventRecord) => ({
+    answer: { write, events: [{ ...r, writes: [mark(act, { key, id: write.id })] }] },
+    seq: 7,
+  });
+
+  it("a write the read-back shows done stops waiting at once, with the provider's proof or without it", async () => {
+    // The provider took it and a later reading stamped the event again: the record comes back without the mark and without proof.
+    const restamped = await afterPress(recorded);
+    try {
+      expect(restamped.stageOf()).toEqual(waiting);
+      await restamped.readBack(record(event, { title: "Kiln check", updatedAt: LATER }));
+      expect(restamped.stageOf()).toBeUndefined();
+    } finally {
+      restamped.q.suspend();
+    }
+    // The same with the settlement's proof on the copy read back: the provider has it.
+    const proven = await afterPress(recorded);
+    try {
+      await proven.readBack(record(event, { updatedAt: LATER, lastApplied: { key, at: LATER } }));
+      expect(proven.stageOf()).toEqual({ at: "provider", key, confirmedAt: LATER });
+    } finally {
+      proven.q.suspend();
+    }
+    // A press our server found already done answers so: nothing waits, whatever the mirror holds.
+    const replayed = await afterPress((r) => ({ answer: { write: { ...write, state: "applied" }, events: [r] }, seq: 7 }));
+    try {
+      expect(replayed.stageOf()).toBeUndefined();
+    } finally {
+      replayed.q.suspend();
+    }
+  });
+
+  it("a change our server let go waits for nothing, and an older change's proof still stands", async () => {
+    const older = { key: "older", at: BASE };
+    // Let go at the door: the answer names no write.
+    const letGo = await afterPress((r) => ({ answer: { write: null, events: [r] }, seq: 7 }), { lastApplied: older });
+    try {
+      expect(letGo.stageOf()).toEqual({ at: "provider", key: "older", confirmedAt: BASE });
+    } finally {
+      letGo.q.suspend();
+    }
+    // Recorded, then let go before the provider had it: the mark leaves, the event was never stamped, the older proof is its own.
+    const dismissed = await afterPress(recorded, { lastApplied: older });
+    try {
+      expect(dismissed.stageOf()).toEqual(waiting);
+      await dismissed.readBack(record(event, { lastApplied: older }));
+      expect(dismissed.stageOf()).toEqual({ at: "provider", key: "older", confirmedAt: BASE });
+    } finally {
+      dismissed.q.suspend();
+    }
+  });
+
+  it("a press of two parts whose second part was let go says what its first part's record holds, and waits for nothing", async () => {
+    const second = record("continuation", { writes: [mark(act, { key: key + ":2", id: "second", part: 2 })] });
+    const pressed = await afterPress((r) => ({
+      answer: { write, events: [{ ...r, writes: [mark(act, { key, id: write.id })] }, second] },
+      seq: 7,
+    }));
+    try {
+      // The first part settled; the second still owed: not the provider's yet.
+      await pressed.readBack(record(event, { updatedAt: LATER, lastApplied: { key, at: LATER } }));
+      expect(pressed.stageOf()?.at).not.toBe("provider");
+      // The second part deleted: its mark is gone from its record, and the first part's proof is all there is.
+      await pressed.readBack(record("continuation"));
+      expect(pressed.stageOf()).toEqual({ at: "provider", key, confirmedAt: LATER });
+      expect(pressed.stageOf("continuation")).toBeUndefined();
+    } finally {
+      pressed.q.suspend();
+    }
+  });
+
+  it("an answer that brought no copy of the record waits for the read-back a bounded time, not the receipt's five minutes", async () => {
+    const unseen = await afterPress(() => ({ answer: { write, events: [] }, seq: null }));
+    try {
+      expect(unseen.stageOf()).toEqual(waiting);
+      unseen.clock.now += 29_000;
+      expect(unseen.stageOf()).toEqual(waiting);
+      // The read-back never came (a move took the record elsewhere, the sync is behind): the device stops saying it waits.
+      unseen.clock.now += 2_000;
+      expect(unseen.stageOf()).toBeUndefined();
+      // The receipt itself is kept its five minutes: a replay of the press is still answered from it.
+      expect(unseen.q.result(key)).toEqual({ kind: "taken" });
+    } finally {
+      unseen.q.suspend();
+    }
+    // Read back with its mark inside the bound, it is the mark that speaks from then on, and its leaving that settles.
+    const seen = await afterPress(() => ({ answer: { write, events: [] }, seq: null }));
+    try {
+      await seen.readBack(record(event, { writes: [mark(act, { key, id: write.id, attempts: 1, nextAttemptAt: LATER })] }));
+      seen.clock.now += 60_000;
+      expect(seen.stageOf()).toMatchObject({ at: "server", wait: "retry", attempts: 1 });
+      await seen.readBack(record(event, { updatedAt: LATER }));
+      expect(seen.stageOf()).toBeUndefined();
+    } finally {
+      seen.q.suspend();
+    }
+  });
+
+  it("a receipt whose answer brought no mark stops speaking at the first later copy of the record, done or still owed", async () => {
+    /** A second send under the press's key: our server found it recorded, and answers no change's number and no copy. */
+    const replayed = () => ({ answer: { write, events: [] }, seq: null });
+    // Two seconds on the provider has taken it: the plain read-back shows the change done, no mark and no proof.
+    const done = await afterPress(replayed);
+    try {
+      expect(done.stageOf()).toEqual(waiting);
+      done.clock.now += 2_000;
+      await done.readBack(record(event, { title: "Kiln check", updatedAt: LATER }));
+      expect(done.stageOf()).toBeUndefined();
+    } finally {
+      done.q.suspend();
+    }
+    // Read back still owed, then done, both inside the receipt's 30 s: the mark speaks, then nothing does.
+    const owed = await afterPress(replayed);
+    try {
+      await owed.readBack(record(event, { writes: [mark(act, { key, id: write.id })] }));
+      expect(owed.stageOf()).toEqual(waiting);
+      owed.clock.now += 2_000;
+      await owed.readBack(record(event, { title: "Kiln check", updatedAt: LATER }));
+      expect(owed.stageOf()).toBeUndefined();
+    } finally {
+      owed.q.suspend();
+    }
+    // An answer whose own copy of the record carries no mark (a move's): that copy is the answer's, not the read-back.
+    const moved = await afterPress((r) => ({ answer: { write, events: [r] }, seq: 7 }));
+    try {
+      expect(moved.stageOf()).toEqual(waiting);
+      moved.clock.now += 2_000;
+      expect(moved.stageOf()).toEqual(waiting);
+      await moved.readBack(record(event, { updatedAt: LATER }));
+      expect(moved.stageOf()).toBeUndefined();
+    } finally {
+      moved.q.suspend();
+    }
+    // With the provider's proof on the copy read back, the proof speaks at once.
+    const proven = await afterPress(replayed);
+    try {
+      proven.clock.now += 2_000;
+      await proven.readBack(record(event, { updatedAt: LATER, lastApplied: { key, at: LATER } }));
+      expect(proven.stageOf()).toEqual({ at: "provider", key, confirmedAt: LATER });
+    } finally {
+      proven.q.suspend();
+    }
+  });
+
+  it("lists both refusals oldest first and keeps the old recovery choice", () => {
+    const writes = [
+      mark(act, { key, state: "refused", reason: "read_only" }),
+      mark(act, { key: "later", id: "later", state: "refused", reason: "version_stale" }),
+    ];
+    const shown = eventsWithWrites([record(event, { writes })], [])[0]!;
+    expect(shown.refusal).toBe("version_stale");
+    expect(shown.refusals?.map((r) => r.word)).toEqual(["read_only", "version_stale"]);
+  });
+
+  it("reports insertion then storage, network loss, server retry and receipt before sync", async () => {
+    const store = new MemoryMirrorStore();
+    await store.commitLocal([{ type: "calendar_event", id: event, entity: record(event) }], []);
+    let failure: number | null = null;
+    const { t } = transport(async () => {
+      if (failure !== 0)
+        throw new MutationRejectedError("later", {
+          status: failure,
+          retryable: true,
+          code: failure ? "temporary" : "network",
+        });
+      return { answer: { write, events: [] }, seq: null };
+    });
+    const q = new CalendarWriteQueue(store, t, { uuid: () => key, now: () => 1000 });
+    const press = q.press(act);
+    try {
+      expect(q.events()[0]?.stage).toMatchObject({ at: "device", saved: false });
+      await press;
+      await q.flush();
+      expect(q.events()[0]?.stage).toMatchObject({ at: "device", saved: true, wait: "offline" });
+      failure = 503;
+      q.resume();
+      await q.flush();
+      expect(q.events()[0]?.stage).toMatchObject({ wait: "retry", nextAt: 2000 });
+      failure = 0;
+      q.resume();
+      await q.flush();
+      expect(q.events()[0]?.stage).toMatchObject({ at: "server", wait: "provider", writeId: write.id });
+    } finally {
+      q.suspend();
+    }
+  });
+
+  it("names undo, another window, a paused queue and pending recovery actions", async () => {
+    const store = new MemoryMirrorStore();
+    const { t } = transport(async () => echo(record(event), key));
+    let running = true;
+    const q = new CalendarWriteQueue(store, t, { uuid: () => key, now: () => 10, mayRun: () => running });
+    const held = await q.holdDelete(
+      { kind: "calendar_event_delete", eventId: event, base: BASE, scope: { kind: "record" } },
+      1000,
+    );
+    try {
+      expect(q.deviceActs()[0]?.wait).toBe("undo");
+      await held.undo();
+      const put = async (claimedUntil: number) =>
+        store.commitLocal(
+          [
+            {
+              type: "calendar_event",
+              id: event,
+              entity: record(event, { writes: [mark(act, { state: "refused", reason: "read_only" })] }),
+            },
+            {
+              type: CALENDAR_OUTBOX_TYPE,
+              id: key,
+              entity: {
+                v: 1,
+                at: 0,
+                n: 0,
+                key,
+                claimedUntil,
+                act: { kind: "calendar_write_retry", writeId: "w-1" },
+              },
+            },
+          ],
+          [],
+        );
+      await put(500);
+      expect(q.events()[0]?.stage).toMatchObject({ wait: "other_window", nextAt: 500 });
+      running = false;
+      await put(0);
+      expect(q.events()[0]?.stage).toMatchObject({ wait: "paused" });
+      expect(q.events()[0]?.waiting).toBeNull();
+    } finally {
+      q.suspend();
+    }
+  });
+
+  it("distinguishes failure to store from a refusal and leaves a restarted view clear", async () => {
+    const store = new MemoryMirrorStore();
+    await store.commitLocal([{ type: "calendar_event", id: event, entity: record(event) }], []);
+    const { t } = transport(async () => {
+      throw new MutationRejectedError("refusal", { status: 400, code: "validation_failed" });
+    });
+    const queue = () => new CalendarWriteQueue(store, t, { uuid: () => key, now: () => 10 });
+    const q = queue();
+    vi.spyOn(store, "commitLocal").mockRejectedValueOnce(new Error("disk"));
+    await expect(q.press(act)).rejects.toMatchObject({ name: "CalendarNotStoredError" });
+    await q.press({
+      kind: "calendar_event_answer",
+      eventId: event,
+      base: BASE,
+      answer: "accepted",
+      scope: { kind: "record" },
+    });
+    await q.flush();
+    expect(q.events()[0]?.refusal).toBe("validation_failed");
+    expect(queue().events()[0]?.refusal).toBeNull();
+    expect(store.get("calendar_settlement", key)).toMatchObject({
+      result: { answer: { answer: "accepted" } },
+    });
+  });
+});
+
+it("calendar change stages keep the previous wire reader", async () => {
+  const event = record("event", {
+    lastApplied: { key: "first", at: BASE },
+    writes: [mark(update("event", "Later"), { attempts: 2, nextAttemptAt: BASE })],
+  });
+  const adapter = new HttpAdapter({
+    baseUrl: "https://calendar.example.test",
+    fetch: async () => Response.json({ write: null, events: [event] }),
+  });
+  const result = await adapter.writeCalendar(update("event", "Later"), "press");
+  expect(result.answer.events).toEqual([event]);
+  expect(eventsWithWrites(result.answer.events, [])[0]?.stage).toMatchObject({ wait: "retry" });
 });

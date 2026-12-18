@@ -19,7 +19,7 @@ import type {
 } from "../calendar-port.js";
 import { CALENDAR_RANGE_SLACK_MS } from "./event-range.js";
 import { DAY_MS } from "./time.js";
-import { CALENDAR_BUILDERS } from "./feed.js";
+import { buildCalendarRecords } from "./feed.js";
 
 /** What a first load serves and a device keeps: a year back, two ahead, at most ten thousand events. */
 export const CALENDAR_WINDOW: CalendarWindow = { daysBack: 366, daysAhead: 731, maxRows: 10_000 };
@@ -93,8 +93,8 @@ function nearestRows(db: Db, accountId: string, span: CalendarSpanMs, rankAt: nu
 }
 
 /** Built records of one kind, in the order of `ids`; an id gone by the build is left out. */
-async function built<K extends CalendarRecordKind>(db: Db, accountId: string, kind: K, ids: readonly string[]): Promise<CalendarSnapshotRecord[]> {
-  const records = await CALENDAR_BUILDERS[kind](db, accountId, ids);
+async function built<K extends CalendarRecordKind>(db: Db, accountId: string, kind: K, ids: readonly string[], facts = false): Promise<CalendarSnapshotRecord[]> {
+  const records = await buildCalendarRecords(db, accountId, kind, ids, facts ? { facts } : undefined);
   return ids.flatMap((id) => {
     const r = records.get(id);
     return r === undefined ? [] : [{ kind, id, entity: r, updatedAt: r.updatedAt }];
@@ -142,7 +142,7 @@ export async function calendarSnapshotPage(db: Db, accountId: string, q: Calenda
     .limit(q.limit);
   const keysetOf = (r: { id: string; startsAt: Date }): CalendarKeyset => ({ startsAtMs: r.startsAt.getTime(), id: r.id });
   const keys = new Map(rows.map((r) => [r.id, keysetOf(r)]));
-  const events = (await built(db, accountId, "calendar_event", rows.map((r) => r.id)))
+  const events = (await built(db, accountId, "calendar_event", rows.map((r) => r.id), q.facts === true))
     .map((r) => ({ ...r, keyset: keys.get(r.id)! }));
   const lastRow = rows[rows.length - 1];
   return {

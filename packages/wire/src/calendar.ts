@@ -252,6 +252,8 @@ export interface CalendarEventRecord {
    * first. The record itself is the provider's copy; what waits rides here, beside it.
    */
   writes: CalendarWriteMark[];
+  /** A recent provider settlement that stamped this very copy of the event. */
+  lastApplied?: { key: string; at: ISODateTime };
   updatedAt: ISODateTime;
 }
 
@@ -602,6 +604,8 @@ export type CalendarReason =
  * second half of a two-part act whose first half is done (a series ended, the new one not made).
  */
 export interface CalendarWriteMark {
+  attempts?: number;
+  nextAttemptAt?: ISODateTime;
   id: string;
   key: string;
   state: "pending" | "refused";

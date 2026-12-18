@@ -23,11 +23,17 @@ import { intlZones } from "@ohmail/cal-core/time/zones";
 import { personalSeriesOf, cloudDeleteMembers, seriesDeleteMembers, storedObjectFacts } from "@ohmail/cal-providers/series";
 import { availabilityOf, zoneForAvailability } from "./availability.js";
 import { hostedSeriesOf } from "./hosted-series.js";
-import { writeMarksOf } from "./write-marks.js";
+import { writeFactsOf, writeMarksOf, type LastApplied } from "./write-marks.js";
 
 type Builders = {
   [K in CalendarRecordKind]: (db: Db, accountId: string, ids: readonly string[]) => Promise<Map<string, CalendarRecords[K]>>;
 };
+
+/** What a request may ask of the builders beyond the records themselves (`CalendarBuildAsk` of the port). */
+export interface EventBuildAsk {
+  /** The status facts of each change: the retry clock on a mark, the provider's settlement on the record. Not asked: not read, not sent. */
+  readonly facts?: boolean;
+}
 
 const ZONES = intlZones();
 
@@ -232,7 +238,7 @@ export function hideIdentityOf(
   return attendee === null ? null : { attendee, organizer };
 }
 
-export async function buildEvents(db: Db, accountId: string, ids: readonly string[], proven: ProvenRepeats = PROVEN_REPEATS): Promise<Map<string, CalendarEventRecord>> {
+export async function buildEvents(db: Db, accountId: string, ids: readonly string[], proven: ProvenRepeats = PROVEN_REPEATS, ask: EventBuildAsk = {}): Promise<Map<string, CalendarEventRecord>> {
   if (ids.length === 0) return new Map();
   const rows = await db.select({
     access: calCalendars.access, provider: calConnections.provider, versionTag: calEvents.versionTag, principal: calConnections.principal, organizerAddresses: calConnections.organizerAddresses, partial: calEvents.partial, availabilityKey: calCalendars.availabilityKey, id: calEvents.id, calendarId: calEvents.calendarId, uid: calEvents.uid, recurrenceId: calEvents.recurrenceId,
@@ -286,7 +292,10 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
   }));
   const found = detailed.map((r) => r.id);
   const alarms = await alarmsBy(db, accountId, "eventId", found);
-  const marks = await writeMarksOf(db, accountId, found);
+  // The status facts ride the marks' own statement, and only for a request that asked for them.
+  const { marks, applied } = ask.facts === true
+    ? await writeFactsOf(db, accountId, found)
+    : { marks: await writeMarksOf(db, accountId, found), applied: new Map<string, LastApplied>() };
   const invitees = new Map<string, CalendarInvitee[]>();
   if (found.length > 0) {
     const people = await db.select({
@@ -414,6 +423,7 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
       ...(r.portableCopy && { portableCopy: true as const }),
       ...(r.googleDefaultEvent && { googleDefaultEvent: true as const }),
       writes: marks.get(r.id) ?? [],
+      ...(applied.get(r.id)?.at === r.updatedAt.toISOString() && { lastApplied: applied.get(r.id) }),
       updatedAt: r.updatedAt.toISOString(),
     };
     const visible = r.access === "busy" ? availabilityOf(record, r.availabilityKey) : record;
@@ -452,6 +462,16 @@ export const CALENDAR_BUILDERS: Builders = {
   calendar_event: buildEvents,
   calendar_suggestion: buildSuggestions,
 };
+
+/** The feed's build: every kind by its builder, and an event's status facts only where the request asked for them. */
+export function buildCalendarRecords<K extends CalendarRecordKind>(
+  db: Db, accountId: string, kind: K, ids: readonly string[], ask?: EventBuildAsk,
+): Promise<Map<string, CalendarRecords[K]>> {
+  if (kind === "calendar_event" && ask?.facts === true) {
+    return buildEvents(db, accountId, ids, PROVEN_REPEATS, { facts: true }) as Promise<Map<string, CalendarRecords[K]>>;
+  }
+  return CALENDAR_BUILDERS[kind](db, accountId, ids);
+}
 
 /** When the account switched its calendar on, `null` while it is off or never was. */
 export async function calendarEnabledAt(db: Db, accountId: string): Promise<Date | null> {

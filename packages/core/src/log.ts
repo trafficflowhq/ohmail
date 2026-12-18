@@ -213,6 +213,7 @@ export const ALLOWED_FIELDS: readonly string[] = [
   "closed",
   // ── counts and roster arithmetic (the worker's roster pass, kickstart, thread backfill) ──
   "accounts", "accountsAffected", "mailboxes", "maxMailboxes", "selected", "serving",
+  "lagMs", "waitMs", "lane", "save", "yields",
   "dropped", "unexplained", "examined", "resolved", "rerouted", "pruned", "count", "more",
   // The agree's sweep (`organizer_agree_sweep`): slices one drain ran, and whether the window is done.
   "slices", "done",

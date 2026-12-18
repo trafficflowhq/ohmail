@@ -8,7 +8,7 @@
 export { calendarTurnFailed, isProviderWord, parkConnection } from "./sync-pass.js";
 export { loadDueConnections, type ShardRule } from "./roster.js";
 export {
-  calendarPool, inConnection, passDb, LIVE_STATUSES,
+  calendarPool, connectionsOwingWrites, inConnection, passDb, LIVE_STATUSES,
   type CalendarPool, type ConnectionDb, type ConnectionKey, type ConnectionTx, type HeldConnection,
 } from "./connection.js";
 export { newCalendarSyncMemory } from "./memory.js";

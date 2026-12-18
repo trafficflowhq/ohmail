@@ -774,3 +774,23 @@ it("anchors the large Ohbox rows above the footer and preserves their roles", ()
   expect.soft(mail).toMatch(/Text\(label\)\.font\(WidgetType\.semibold\(\)\)\.foregroundStyle\(\.secondary\)/);
   expect.soft(mail).toMatch(/Text\(count\.formatted\(\)\)\.font\(WidgetType\.bold\(\)\)/);
 });
+
+it("keeps the installed calendar outbox act list on both phones", () => {
+  const expected = [
+    "calendar_event_create",
+    "calendar_event_update",
+    "calendar_event_delete",
+    "calendar_event_move",
+    "calendar_event_answer",
+    "calendar_write_retry",
+    "calendar_write_dismiss",
+  ];
+  for (const file of ["ios/Keeper.swift", "android/src/main/java/app/ohmail/shell/Keeper.kt"]) {
+    const source = readFileSync(
+      new URL("../modules/ohmail-shell/" + file, import.meta.url),
+      "utf8",
+    );
+    const acts = source.slice(source.indexOf('"calendar_event_create"')).split(/[\])]/)[0]!;
+    expect(acts.match(/calendar_\w+/g)).toEqual(expected);
+  }
+});

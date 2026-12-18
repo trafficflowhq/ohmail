@@ -754,6 +754,8 @@ export interface WorkerConfig {
  */
 export interface WorkerCalendarConfig {
   readonly fixes?: true;
+  readonly saveLane?: "shadow" | "1";
+  readonly readLanes?: 1 | 2;
   /** What the calendar's requests may reach: `cloud` on a managed worker whatever any variable says. */
   readonly policy: "cloud" | "own-network";
   /** Google's registration, or `null`: Google's calendars are then not served. */
@@ -786,6 +788,17 @@ export function calendarConfigFrom(env: NodeJS.ProcessEnv, o: { readonly managed
     throw new WorkerConfigError("OHMAIL_CALENDAR", "OHMAIL_CALENDAR must be 1 (the calendar on) or unset");
   }
   if (word !== "1") return null;
+  // Unset, empty and `0` are off (a compose file hands an unset variable as an empty word); any other word refuses the start.
+  const laneWord = env.OHCAL_SAVE_LANE || "0";
+  if (laneWord !== "0" && laneWord !== "shadow" && laneWord !== "1") {
+    throw new WorkerConfigError("OHCAL_SAVE_LANE", "OHCAL_SAVE_LANE must be shadow, 1, 0 or unset");
+  }
+  const saveLane = laneWord === "0" ? undefined : laneWord;
+  // The readers' word belongs to a save lane that is on: off, it is not read, so one left behind never refuses the start.
+  const reads = (saveLane && env.OHCAL_READ_LANES) || "1";
+  if (reads !== "1" && !(reads === "2" && saveLane === "1")) {
+    throw new WorkerConfigError("OHCAL_READ_LANES", "OHCAL_READ_LANES must be 1 or, with OHCAL_SAVE_LANE=1, 2");
+  }
   const clientId = (env.OHCAL_GOOGLE_CLIENT_ID ?? "").trim();
   const clientSecret = (env.OHCAL_GOOGLE_CLIENT_SECRET ?? "").trim();
   if ((clientId === "") !== (clientSecret === "")) {
@@ -803,6 +816,7 @@ export function calendarConfigFrom(env: NodeJS.ProcessEnv, o: { readonly managed
   }
   return {
     ...(fixes === "1" && { fixes: true }),
+    ...(saveLane && { saveLane, readLanes: reads === "2" ? 2 as const : 1 as const }),
     policy: !o.managed && env.OHCAL_ALLOW_PRIVATE === "1" ? "own-network" : "cloud",
     google: clientId === "" ? null : { clientId, clientSecret },
     microsoft: microsoftOn ? { graphBase: graphBase === "" ? null : graphBase } : null,

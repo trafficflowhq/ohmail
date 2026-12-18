@@ -36,9 +36,14 @@ export interface DueConnection extends ConnectionKey {
 export type CalendarSyncOutcome =
   | { readonly kind: "off"; readonly why: "calendar_off" | "provider_off" | "parked" }
   | {
-    readonly kind: "synced"; readonly calendars: number; readonly pages: number;
-    readonly changed: number; readonly dropped: number; readonly more: boolean;
-  }
+      readonly kind: "synced";
+      readonly calendars: number;
+      readonly pages: number;
+      readonly changed: number;
+      readonly dropped: number;
+      readonly more: boolean;
+      readonly writesOwedAt?: number | null;
+    }
   | { readonly kind: "stopped"; readonly word: CalendarSyncFault }
   | { readonly kind: "backed_off"; readonly word: CalendarSyncFault; readonly untilMs: number }
   | { readonly kind: "halted" }
@@ -62,6 +67,7 @@ export interface CalendarOAuth {
  * connection waits it out under that word, its readings too.
  */
 export interface CalendarWriteDrainInput {
+  readonly turnMs?: number;
   readonly db: ConnectionDb;
   readonly key: ConnectionKey;
   readonly provider: CalendarProvider;

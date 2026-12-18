@@ -101,6 +101,7 @@ const MAX_RECURRENCE_CHARS = 8 * 1024 * 1024;
 
 /** What one turn may still spend: pages, and a moment to end by. */
 export interface TurnBudget {
+  readonly yieldAsked?: () => boolean;
   pagesLeft: number;
   readonly deadline: number;
 }
@@ -399,7 +400,12 @@ async function readOnce(
       if ((await saveProgress(progress, reading, named)) === "gone") return { kind: "gone" };
       return { kind: "more", pages, changed };
     }
-    if (ctx.budget.pagesLeft <= 0 || msLeft <= 0 || (ms && pages >= 2 && lastPageMs > msLeft)) {
+    if (
+      ctx.budget.yieldAsked?.() ||
+      ctx.budget.pagesLeft <= 0 ||
+      msLeft <= 0 ||
+      (ms && pages >= 2 && lastPageMs > msLeft)
+    ) {
       // Only now is a place needed: a reading that ended inside its turn never asked for one.
       if (!kept) kept = (await placeFree(ctx)) && keepReading(memory, cal.id, reading);
       if (!kept) {

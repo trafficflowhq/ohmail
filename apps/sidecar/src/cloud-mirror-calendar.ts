@@ -11,6 +11,7 @@
  * whose parent the copy does not hold is skipped, never a key violation that wedges the page. The
  * account's erasure stamp is read first, as for every row the account owns.
  */
+import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, type SQLWrapper } from "drizzle-orm";
 import type { Dialect } from "@trafficflow/db/dialect";
 import {
@@ -70,6 +71,7 @@ function marksOf(world: LocalWorld, r: CalendarEventRecord) {
   return r.writes.filter((m: CalendarWriteMark) => isWriteUuid(m.id) && /^[\x21-\x7e]{1,64}$/.test(m.key)).map((m: CalendarWriteMark) => ({
     id: m.id, accountId: world.accountId, calendarId: r.calendarId, eventId: r.id, op: opOf(m.act),
     payload: m.act === null ? {} : writePayloadOf(m.act, null, m.part === null ? null : { of: m.key.replace(/:2$/, ""), n: m.part }),
+    attempts: m.attempts ?? 0, nextAttemptAt: asDate(m.nextAttemptAt),
     idempotencyKey: m.key, state: m.state, refusal: m.reason, createdAt: asDate(m.at) ?? new Date(0), updatedAt: asDate(m.at) ?? new Date(0),
   }));
 }
@@ -205,6 +207,15 @@ const event: KindStore<"calendar_event"> = {
       await tx.delete(calWrites).where(and(eq(calWrites.accountId, world.accountId), eq(calWrites.eventId, r.id)));
       const marks = marksOf(world, r);
       if (marks.length > 0) await tx.insert(calWrites).values(marks).onConflictDoNothing();
+      const proof = r.lastApplied;
+      if (proof && proof.at === r.updatedAt && /^[\x21-\x7e]{1,66}$/.test(proof.key)) {
+        // Only a hosted copy reads this row. It never enters the local provider queue.
+        await tx.insert(calWrites).values({
+          id: randomUUID(), accountId: world.accountId, calendarId: r.calendarId, eventId: r.id,
+          op: "update", state: "applied", attempts: 1, idempotencyKey: proof.key,
+          payload: { hosted: true }, createdAt: body.updatedAt, updatedAt: body.updatedAt,
+        }).onConflictDoNothing();
+      }
     }
     return true;
   },

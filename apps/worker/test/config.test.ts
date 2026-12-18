@@ -266,6 +266,80 @@ describe("the calendar's settings", () => {
     expect(refusal({ ...ON, OHCAL_GOOGLE_CLIENT_SECRET: "calendar-google-fixture" }).configVar).toBe("OHCAL_GOOGLE_CLIENT_ID");
   });
 
+  it("only allows a second calendar reader beside a protected save lane", () => {
+    for (const value of ["true", " 1", "2", "on", "off", "Shadow"])
+      expect(refusal({ ...ON, OHCAL_SAVE_LANE: value }).configVar).toBe("OHCAL_SAVE_LANE");
+    // The readers' word is read beside a save lane that is on, and only there (off: the case below).
+    for (const value of ["0", "3", " 1", "two"])
+      expect(refusal({ ...ON, OHCAL_SAVE_LANE: "1", OHCAL_READ_LANES: value }).configVar).toBe("OHCAL_READ_LANES");
+    for (const value of ["0", "2", "3", " 1", "two"])
+      expect(refusal({ ...ON, OHCAL_SAVE_LANE: "shadow", OHCAL_READ_LANES: value }).configVar).toBe("OHCAL_READ_LANES");
+    expect(loadConfig({ ...BASE, ...ON, OHCAL_SAVE_LANE: "shadow" }).calendar).toMatchObject({
+      saveLane: "shadow",
+    });
+    expect(
+      loadConfig({ ...BASE, ...ON, OHCAL_SAVE_LANE: "1", OHCAL_READ_LANES: "2" }).calendar,
+    ).toMatchObject({ saveLane: "1", readLanes: 2 });
+  });
+  it("reads an empty or zero save lane as off, so switching it off never stops the worker", () => {
+    // A compose file hands every variable it names, set or not, as an empty word; `0` is how a switch is turned off.
+    const unset = loadConfig({ ...BASE, ...ON }).calendar;
+    expect(unset).not.toHaveProperty("saveLane");
+    expect(unset).not.toHaveProperty("readLanes");
+    for (const value of ["", "0"]) {
+      expect(loadConfig({ ...BASE, ...ON, OHCAL_SAVE_LANE: value }).calendar).toEqual(unset);
+      expect(loadConfig({ ...BASE, ...ON, OHCAL_SAVE_LANE: value, OHCAL_READ_LANES: "" }).calendar).toEqual(unset);
+      expect(loadConfig({ ...BASE, ...ON, OHCAL_SAVE_LANE: value, OHCAL_READ_LANES: "1" }).calendar).toEqual(unset);
+    }
+    expect(loadConfig({ ...BASE, ...ON, OHCAL_SAVE_LANE: "1", OHCAL_READ_LANES: "" }).calendar).toMatchObject({ saveLane: "1", readLanes: 1 });
+    // With the calendar itself off, neither word is read at all.
+    expect(loadConfig({ ...BASE, OHCAL_SAVE_LANE: "0" }).calendar).toBeNull();
+  });
+  it("does not read the readers' word while the save lane is off, so a word left behind never stops the worker", () => {
+    // After a trial with two readers the lane is switched off by its own word alone; the readers' word stays in the file.
+    const unset = loadConfig({ ...BASE, ...ON }).calendar;
+    for (const lane of [undefined, "", "0"]) {
+      for (const readers of ["2", "0", "1", "", "3", " 1", "two"]) {
+        const env = { ...BASE, ...ON, ...(lane !== undefined && { OHCAL_SAVE_LANE: lane }), OHCAL_READ_LANES: readers };
+        expect(loadConfig(env).calendar, `lane ${String(lane)}, readers ${readers}`).toEqual(unset);
+      }
+    }
+    // Beside a lane that is on it is still read: one reader with a lane that only counts, two only with a lane that runs.
+    expect(loadConfig({ ...BASE, ...ON, OHCAL_SAVE_LANE: "shadow", OHCAL_READ_LANES: "1" }).calendar).toMatchObject({ saveLane: "shadow", readLanes: 1 });
+    expect(refusal({ ...ON, OHCAL_SAVE_LANE: "shadow", OHCAL_READ_LANES: "2" }).configVar).toBe("OHCAL_READ_LANES");
+    expect(refusal({ ...ON, OHCAL_SAVE_LANE: "1", OHCAL_READ_LANES: "two" }).configVar).toBe("OHCAL_READ_LANES");
+  });
+  it("reads the provider fixes switch and the save lane's each by its own word, together or alone", () => {
+    const plain = { policy: "cloud", google: null, microsoft: null, noticeOrigin: null };
+    const word = (name: string, value: string | undefined) => (value === undefined ? {} : { [name]: value });
+    // Both on: the calendar's settings carry both, the lane that only counts and the lane that runs alike.
+    for (const lane of ["shadow", "1"]) {
+      expect(loadConfig({ ...BASE, ...ON, OHCAL_PROVIDER_FIXES: "1", OHCAL_SAVE_LANE: lane }).calendar, lane)
+        .toStrictEqual({ ...plain, fixes: true, saveLane: lane, readLanes: 1 });
+    }
+    expect(loadConfig({ ...BASE, ...ON, OHCAL_PROVIDER_FIXES: "1", OHCAL_SAVE_LANE: "1", OHCAL_READ_LANES: "2" }).calendar)
+      .toStrictEqual({ ...plain, fixes: true, saveLane: "1", readLanes: 2 });
+    // One on, the other unset, empty or 0: only the one that is on, and nothing of the other.
+    for (const off of [undefined, "", "0"]) {
+      expect(loadConfig({ ...BASE, ...ON, OHCAL_PROVIDER_FIXES: "1", ...word("OHCAL_SAVE_LANE", off) }).calendar, `fixes on, lane ${String(off)}`)
+        .toStrictEqual({ ...plain, fixes: true });
+      for (const lane of ["shadow", "1"]) {
+        expect(loadConfig({ ...BASE, ...ON, OHCAL_SAVE_LANE: lane, ...word("OHCAL_PROVIDER_FIXES", off) }).calendar, `lane ${lane}, fixes ${String(off)}`)
+          .toStrictEqual({ ...plain, saveLane: lane, readLanes: 1 });
+      }
+    }
+    // A mistyped word refuses the start by its own variable's name, whatever the other switch says.
+    for (const lane of [undefined, "", "0", "shadow", "1"]) {
+      expect(refusal({ ...ON, OHCAL_PROVIDER_FIXES: "on", ...word("OHCAL_SAVE_LANE", lane) }).configVar, `lane ${String(lane)}`)
+        .toBe("OHCAL_PROVIDER_FIXES");
+    }
+    for (const fixes of [undefined, "", "0", "1"]) {
+      expect(refusal({ ...ON, OHCAL_SAVE_LANE: "on", ...word("OHCAL_PROVIDER_FIXES", fixes) }).configVar, `fixes ${String(fixes)}`)
+        .toBe("OHCAL_SAVE_LANE");
+      expect(refusal({ ...ON, OHCAL_SAVE_LANE: "1", OHCAL_READ_LANES: "two", ...word("OHCAL_PROVIDER_FIXES", fixes) }).configVar, `readers, fixes ${String(fixes)}`)
+        .toBe("OHCAL_READ_LANES");
+    }
+  });
   it("serves Microsoft by its switch alone, at its own address unless a person's own worker names another", () => {
     expect(loadConfig({ ...BASE, ...ON, OHCAL_MICROSOFT: "1" }).calendar?.microsoft).toEqual({ graphBase: null });
     expect(loadConfig({ ...BASE, ...ON, OHCAL_MICROSOFT: "1", OHCAL_MS_GRAPH_BASE: "http://127.0.0.1:8822/v1.0" }).calendar?.microsoft)

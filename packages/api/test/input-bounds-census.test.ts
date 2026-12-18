@@ -1311,6 +1311,8 @@ const QUERY_PARAM_READS: Readonly<Record<string, number>> = {
   "routes/sync.ts#to": 2,
   // The delta filters by the kinds named; the snapshot reads them for the calendar's gate alone.
   "routes/sync.ts#types": 2,
+  // The four doors a calendar record leaves by, each comparing with exactly `1`.
+  "routes/sync.ts#calendarFacts": 4,
   "routes/triage.ts#cursor": 2,
   // Read twice in a ternary: once to test for presence, once to use.
   "routes/devices.ts#cursor": 2,
@@ -1534,6 +1536,7 @@ const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
   "routes/sync.ts#types": "closed-set",
   // A side read's mark: only the exact value "1" means anything; any other value is the ordinary read.
   "routes/sync.ts#peek": "closed-set",
+  "routes/sync.ts#calendarFacts": "closed-set",
   // The span the calendar's phase alone loads: two instants of at most 40 characters, each in the
   // years 0001 to 9999 and at most a year apart (`namedCalendarSpan`), before any query.
   "routes/sync.ts#from": "length-capped",

@@ -37,8 +37,15 @@ const DEFERRED_ACT_VERSION = 2;
 const ATTEMPT_MS = 15_000;
 const CLAIM_MS = 30_000;
 const RECEIPT_MS = 5 * 60_000;
+/** How long a receipt alone may say a change waits at our server: the time the read-back of its record is given to arrive. */
+const RECEIPT_WAIT_MS = 30_000;
 const RETRY_BASE_MS = 1000;
 const RETRY_CAP_MS = 30_000;
+/**
+ * A network that comes and goes says "online" many times a minute. A change sent on one such word is not sent
+ * again on the next ones for this long: it keeps the time its own doubling wait gave it.
+ */
+const RECONNECT_QUIET_MS = 15_000;
 
 type CalendarOutboxRecord = {
   readonly key: string;
@@ -114,6 +121,12 @@ type PressOrder = Pick<CalendarOutboxRecord, "at" | "n" | "key">;
 const inPressOrder = (a: PressOrder, b: PressOrder) =>
   a.at - b.at || a.n - b.n || (a.key < b.key ? -1 : 1);
 
+export class CalendarNotStoredError extends Error {
+  override readonly name = "CalendarNotStoredError";
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : "Calendar storage failed", { cause });
+  }
+}
 export class CalendarWriteQueue {
   // These are the queue's current insertions. The sender reads only durable rows.
   private readonly inserting = new Map<string, CalendarOutboxRecord>();
@@ -128,7 +141,12 @@ export class CalendarWriteQueue {
   private running = true;
   private attempt: AbortController | null = null;
   // The first owed press holds its dependants through nextReady, even after an unrelated success.
-  private readonly retries = new Map<string, { delay: number; at: number }>();
+  /** `lifted`: when a reconnect last cut this change's wait short. */
+  private readonly retries = new Map<string, { delay: number; at: number; offline: boolean; lifted?: number }>();
+  private offline = false;
+  /** When a reconnect last ended the hold the network's absence had put on every change. */
+  private released: number | undefined;
+  private sendingKey?: string;
   private retryDelay = 0;
   private retryAt = 0;
 
@@ -165,9 +183,44 @@ export class CalendarWriteQueue {
     for (const row of this.inserting.values()) {
       if (!rows.has(row.key)) rows.set(row.key, row);
     }
-    return [...rows.values()].sort(inPressOrder).flatMap((r) =>
-      r.act.kind === "calendar_write_retry" || r.act.kind === "calendar_write_dismiss" || isProposal(r.act)
-        ? [] : [{ key: r.key, act: r.act }]);
+    if (!rows.size) return [];
+    const ordered = [...rows.values()].sort(inPressOrder);
+    const now = this.opts.now();
+    const { ready } = this.select(
+      ordered.map((entity) => ({ id: entity.key, entity })),
+      now,
+    );
+    const claimed = ordered.reduce(
+      (end, r) => (r.key === this.sendingKey ? end : Math.max(end, r.claimedUntil ?? 0)),
+      0,
+    );
+    return ordered.flatMap((r) => {
+      if (isProposal(r.act)) return [];
+      const retry = this.retries.get(r.key);
+      let wait: DeviceAct["wait"] = "sending";
+      let nextAt: number | undefined;
+      if (!this.mayRun()) wait = "paused";
+      else if (r.key !== this.sendingKey) {
+        if (r.notBefore !== undefined && r.notBefore > now) {
+          wait = "undo";
+          nextAt = r.notBefore;
+        } else if (claimed > now) {
+          wait = "other_window";
+          nextAt = claimed;
+        } else if (this.retryAt > now || (retry && retry.at > now)) {
+          wait = (this.retryAt > now ? this.offline : retry?.offline) ? "offline" : "retry";
+          nextAt = Math.max(this.retryAt, retry?.at ?? 0);
+        } else if (ready?.key !== r.key) wait = "behind";
+      }
+      // These live facts must not become part of an act copied to storage or transport.
+      const device: DeviceAct = { key: r.key, act: r.act };
+      Object.defineProperties(device, {
+        saved: { value: !this.inserting.has(r.key) },
+        wait: { value: wait },
+        nextAt: { value: nextAt },
+      });
+      return [device];
+    });
   }
 
   private forgetRefusals(record: CalendarEventRecord): void {
@@ -180,7 +233,30 @@ export class CalendarWriteQueue {
   events(): EventWithWrites[] {
     const records = this.store.entries<CalendarEventRecord | null>("calendar_event").map((e) => e.entity).filter((e): e is CalendarEventRecord => e !== null);
     for (const record of records) this.forgetRefusals(record);
-    return eventsWithWrites(records, this.deviceActs(), this.refused);
+    const now = this.opts.now();
+    let copyOf: ((reference: CalendarSettlement["reference"]) => number) | undefined;
+    const receipts = this.store
+      .entries<CalendarSettlement>(CALENDAR_SETTLEMENT_TYPE)
+      .flatMap(({ id, entity }) =>
+        // A receipt speaks only until the record is read back: with its mark there the mark speaks, and with the
+        // mark gone the write is settled or let go, whatever proof came with it. Read back is a copy later than the
+        // one held when the receipt was made; where none comes, the receipt's own bound ends it.
+        entity?.result?.kind === "taken" && entity.reference && (entity.waitUntil ?? 0) > now && calendarSettlementExpiry(entity) > now &&
+        !(entity.seenSeq !== undefined && (copyOf ??= this.copySeqs())(entity.reference) > entity.seenSeq)
+          ? [{ ...entity, key: id }]
+          : [],
+      );
+    return eventsWithWrites(records, this.deviceActs(), this.refused, receipts);
+  }
+
+  /** The mirror's number of the copy it holds of the record a receipt speaks for: 0 where it holds none. */
+  private copySeqs(): (reference: CalendarSettlement["reference"]) => number {
+    const seqs = new Map<string, number>();
+    for (const { id, entity, seq } of this.store.entries<CalendarEventRecord | null>("calendar_event")) {
+      seqs.set(`event:${id}`, seq);
+      for (const mark of entity?.writes ?? []) seqs.set(`write:${mark.id}`, seq);
+    }
+    return (reference) => seqs.get(`${reference.type}:${reference.id}`) ?? 0;
   }
 
   /**
@@ -231,7 +307,7 @@ export class CalendarWriteQueue {
 
   activate(): () => void {
     this.running = true;
-    this.opts.online?.addEventListener("online", this.resume);
+    this.opts.online?.addEventListener("online", this.reconnected);
     const unlisten = this.store.outboxNotices?.()?.listen((notice) => {
       if (notice.t === "calendar-changed") this.followDisk();
     });
@@ -239,7 +315,7 @@ export class CalendarWriteQueue {
     return () => {
       this.running = false;
       unlisten?.();
-      this.opts.online?.removeEventListener("online", this.resume);
+      this.opts.online?.removeEventListener("online", this.reconnected);
       this.suspend();
     };
   }
@@ -248,6 +324,28 @@ export class CalendarWriteQueue {
     this.retries.clear();
     this.retryAt = 0;
     this.retryDelay = 0;
+    this.followDisk();
+  };
+
+  /**
+   * The network is back. A change that waited for it goes now, once: the reconnects that follow within
+   * {@link RECONNECT_QUIET_MS} leave it to its own wait, which doubles as before. A change its server asked to
+   * wait keeps its time whatever the network says. Each send rides its press's key, so one our server already
+   * took is answered from its record, never recorded twice.
+   */
+  private reconnected = (): void => {
+    const now = this.opts.now();
+    for (const [key, wait] of this.retries) {
+      if (!wait.offline || wait.at <= now) continue;
+      if (wait.lifted !== undefined && now - wait.lifted < RECONNECT_QUIET_MS) continue;
+      this.retries.set(key, { ...wait, at: now, lifted: now });
+    }
+    // The hold on every change was the network's absence, not a server's word: it ends with it. A change that
+    // goes out for the first time because of that has had its reconnect, as one whose own wait was cut short.
+    if (this.offline && this.retryAt > now) {
+      this.retryAt = 0;
+      this.released = now;
+    }
     this.followDisk();
   };
 
@@ -302,7 +400,7 @@ export class CalendarWriteQueue {
       if (eventId !== null) this.refused.delete(eventId);
     } catch (err) {
       if (eventId !== null) this.keys.forget(eventId, key);
-      throw err;
+      throw new CalendarNotStoredError(err);
     } finally {
       this.inserting.delete(key);
       this.opts.onChange?.();
@@ -408,9 +506,12 @@ export class CalendarWriteQueue {
           return;
         }
       }
-      const outcome = await this.sendOne(record, claim);
+      this.sendingKey = record.key;
+      const outcome = await this.sendOne(record, claim).finally(() => {
+        this.sendingKey = undefined;
+      });
       if (outcome !== true) {
-        if (active()) this.retry(record.key, outcome);
+        if (active()) this.retry(record.key, outcome === "offline" ? "global" : outcome, outcome === "offline");
         continue;
       }
       this.retries.delete(record.key);
@@ -419,13 +520,19 @@ export class CalendarWriteQueue {
     }
   }
 
-  private retry(key?: string, scope: "global" | "chain" = "global"): void {
+  private retry(key?: string, scope: "global" | "chain" = "global", offline = false): void {
     if (!this.mayRun()) return;
     const prior = key === undefined ? this.retryDelay : this.retries.get(key)?.delay ?? 0;
     const delay = Math.min(RETRY_CAP_MS, prior ? prior * 2 : RETRY_BASE_MS);
     const at = this.opts.now() + delay;
-    if (key !== undefined) this.retries.set(key, { delay, at });
-    if (scope === "global") this.retryAt = at;
+    const known = key === undefined ? undefined : this.retries.get(key);
+    const lifted = known === undefined && offline ? this.released : known?.lifted;
+    if (key !== undefined) this.retries.set(key, { delay, at, offline, ...(lifted !== undefined && { lifted }) });
+    if (scope === "global") {
+      this.retryAt = at;
+      this.offline = offline;
+    }
+    this.opts.onChange?.();
     // A storage failure exits the drain. Transport failures return to selection for the next wake.
     if (key === undefined) {
       this.retryDelay = delay;
@@ -459,14 +566,20 @@ export class CalendarWriteQueue {
         ? (receipt === undefined ? { ...row, claimedUntil: 0 } : null) : undefined, receipt);
   }
 
-  private remember(r: CalendarOutboxRecord, claim: number | undefined, result: CalendarResult): CalendarSettlement {
+  /** `unseenAt`: said for an answer that did not bring the write's mark, with the number of the answer's own change (0: none). */
+  private remember(r: CalendarOutboxRecord, claim: number | undefined, result: CalendarResult, unseenAt?: number): CalendarSettlement {
     const act = r.act;
     const reference = "recordId" in act
       ? { type: "event" as const, id: act.recordId }
       : "eventId" in act
         ? { type: "event" as const, id: act.eventId }
       : { type: "write" as const, id: act.writeId };
-    const receipt = { expiresAt: this.opts.now() + RECEIPT_MS, reference, result };
+    const now = this.opts.now();
+    const receipt = {
+      expiresAt: now + RECEIPT_MS, reference, result,
+      // The answer's own copy is laid at its change's number just after this: only a later copy is the read-back.
+      ...(unseenAt !== undefined && { waitUntil: now + RECEIPT_WAIT_MS, seenSeq: Math.max(unseenAt, this.copySeqs()(reference)) }),
+    };
     this.settlements.set(r.key, { claim, receipt });
     return receipt;
   }
@@ -484,7 +597,7 @@ export class CalendarWriteQueue {
   }
 
   /** Leave the original act owed on a transient failure and say which changes must wait. */
-  private async sendOne(r: CalendarOutboxRecord, claim: number | undefined): Promise<true | "global" | "chain"> {
+  private async sendOne(r: CalendarOutboxRecord, claim: number | undefined): Promise<true | "global" | "chain" | "offline"> {
     const ctrl = new AbortController();
     this.attempt = ctrl;
     const deadline = setTimeout(() => ctrl.abort(), ATTEMPT_MS);
@@ -499,7 +612,11 @@ export class CalendarWriteQueue {
     } catch (err) {
       if (ctrl.signal.aborted || !this.mayRun() || !(err instanceof MutationRejectedError) || calendarWriteMayRetry(err)) {
         await this.settle(r, claim);
-        return ctrl.signal.aborted || !this.mayRun() ? "global" : retryScope(err);
+        if (ctrl.signal.aborted || !this.mayRun()) return "global";
+        return (err instanceof MutationRejectedError && err.code === "network") ||
+          (typeof navigator !== "undefined" && navigator.onLine === false)
+          ? "offline"
+          : retryScope(err);
       }
       if (r.needsReview === false) {
         await this.store.decideCalendarRow(r.key, (row) =>
@@ -511,10 +628,10 @@ export class CalendarWriteQueue {
       const word = refusalWordOf(err.code);
       const eventId = eventOf(r.act);
       if (eventId !== null) {
-        this.refused.set(eventId, { word, ...(r.act.kind === "calendar_event_answer" && { answer: r.act }) });
+        this.refused.set(eventId, { word, key: r.key, at: new Date(r.at).toISOString(), ...(r.act.kind === "calendar_event_answer" && { answer: r.act }) });
         this.keys.forget(eventId, r.key);
       }
-      return this.finish(r, claim, this.remember(r, claim, { kind: "refused", word }));
+      return this.finish(r, claim, this.remember(r, claim, { kind: "refused", word, ...(r.act.kind === "calendar_event_answer" && { answer: r.act }) }));
     } finally {
       clearTimeout(deadline);
       this.attempt = null;
@@ -526,10 +643,14 @@ export class CalendarWriteQueue {
     const write = answered.answer.write;
     const eventId = eventOf(r.act);
     if (write?.state === "refused" && eventId !== null) this.keys.forget(eventId, r.key);
-    const receipt = this.remember(r, claim, write?.state === "refused"
-      ? { kind: "refused", word: writeFaultOf(write.reason) } : { kind: "taken" });
-    // Lay the answered events into the mirror before retiring the local overlay.
     const seq = answered.seq;
+    // A write still owed whose mark this answer does not bring: the receipt stands in for it until the read-back.
+    const unseen = write?.state === "pending" &&
+      !(seq !== null && answered.answer.events.some((e) => e.writes.some((m) => m.id === write.id)));
+    const receipt = this.remember(r, claim, write?.state === "refused"
+      ? { kind: "refused", word: writeFaultOf(write.reason), write, ...(r.act.kind === "calendar_event_answer" && { answer: r.act }) }
+      : { kind: "taken", ...(write && {write}) }, unseen ? seq ?? 0 : undefined);
+    // Lay the answered events into the mirror before retiring the local overlay.
     if (seq !== null && answered.answer.events.length > 0) {
       await this.store.applyChanges(answered.answer.events.map((e): SyncChange => ({
         type: "calendar_event", op: "update", id: e.id, entity: e, seq, updatedAt: e.updatedAt,
