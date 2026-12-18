@@ -509,3 +509,14 @@ it("uses the alert credential until a dedicated health credential is set", () =>
   expect(settings.staff?.admin?.recoverySecret).toBeUndefined();
   expect(loadSettings(PLAIN_ENV, PROCESS_DOOR).healthDetailSecret).toBeNull();
 });
+
+it("reads the calendar provider fixes switch on both deployments: unset, empty and 0 are off, 1 is on, anything else refuses the start by name", () => {
+  for (const base of [PLAIN_ENV, MANAGED_ENV]) {
+    const read = (value: string) => loadSettings(env(base, { OHCAL_PROVIDER_FIXES: value }), PROCESS_DOOR);
+    expect(read("1").calendar.fixes).toBe(true);
+    expect(loadSettings(env(base), PROCESS_DOOR).calendar.fixes).toBeUndefined();
+    // Turning it off by writing 0, or a compose file that passes an empty value, must never stop the API.
+    for (const off of ["", "0"]) expect(read(off).calendar.fixes, JSON.stringify(off)).toBeUndefined();
+    for (const value of [" 1", "1 ", "01", "true", "on", "yes", "2", " "]) expect(() => read(value), JSON.stringify(value)).toThrow(/OHCAL_PROVIDER_FIXES/);
+  }
+});

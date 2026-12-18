@@ -18,7 +18,7 @@ import {
   type ChangeInput,
 } from "@trafficflow/db";
 import {
-  CALENDAR_ADDRESS_MAX_BYTES, CALENDAR_OCCURRENCE_KEY_MAX_BYTES, CALENDAR_PROVIDER_ID_MAX_BYTES, CALENDAR_UID_MAX_BYTES,
+  CALENDAR_ADDRESS_MAX_BYTES, CALENDAR_DEFAULT_ALARM, CALENDAR_OCCURRENCE_KEY_MAX_BYTES, CALENDAR_PROVIDER_ID_MAX_BYTES, CALENDAR_UID_MAX_BYTES,
   fitsCalendarBytes, isWriteUuid, writePayloadOf,
 } from "@trafficflow/db/calendar";
 import {
@@ -139,10 +139,17 @@ const calendar: KindStore<"calendar"> = {
     await tx.delete(calAlarms).where(and(
       eq(calAlarms.accountId, world.accountId), eq(calAlarms.calendarId, r.id), isNull(calAlarms.eventId),
     ));
-    if (r.defaultAlarms.length > 0) {
-      await tx.insert(calAlarms).values(r.defaultAlarms.map((a) => ({
-        accountId: world.accountId, calendarId: r.id, minutesBefore: a.minutesBefore, method: a.method,
-      })));
+    // A record that keeps the two kinds of reminders apart is stored as the Cloud stores it: each kind under its own word. Its
+    // `defaultAlarms` is then only what both lists share (for a build that knows one list) and is served again from the two.
+    const apart = r.defaultTimedAlarms !== undefined || r.defaultDayAlarms !== undefined;
+    const own = apart
+      ? [
+        ...(r.defaultTimedAlarms ?? []).map((a) => ({ minutesBefore: a.minutesBefore, method: CALENDAR_DEFAULT_ALARM.timed })),
+        ...(r.defaultDayAlarms ?? []).map((a) => ({ minutesBefore: a.minutesBefore, method: CALENDAR_DEFAULT_ALARM.day })),
+      ]
+      : r.defaultAlarms.map((a) => ({ minutesBefore: a.minutesBefore, method: a.method }));
+    if (own.length > 0) {
+      await tx.insert(calAlarms).values(own.map((a) => ({ accountId: world.accountId, calendarId: r.id, ...a })));
     }
     return true;
   },

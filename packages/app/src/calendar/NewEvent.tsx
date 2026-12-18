@@ -40,6 +40,7 @@ import { repeatRefusal } from "./repeat.js";
 import { DraftTimeNotice } from "./DraftTimeNotice.js";
 import { DraftFields, readDraftEntry, type NewEventDraft } from "./DraftFields.js";
 import {
+  defaultAlarmsOf,
   draftCalendars,
   draftCalendarIsReadOnly,
   draftTimes,
@@ -336,7 +337,7 @@ function draftLimits(
   const badRule = repeatRefusal(draft.repeat, start, connection?.repeatShapes, t);
   const formDraft =
     target && draft.alarms === undefined
-      ? { ...draft, alarms: target.defaultAlarms.map((alarm) => alarm.minutesBefore) }
+      ? { ...draft, alarms: defaultAlarmsOf(target, draft.allDay) }
       : draft;
   const extraAlert = (formDraft.alarms?.length ?? 0) > 1;
   const tooManyAlerts = provider === "microsoft" && (draft.alarms?.length ?? 0) > 1;

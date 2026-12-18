@@ -287,6 +287,7 @@ export function calendarSection(scope: WorkerScope): void {
   const enabled = servedProviders(cfg);
   // Made once, and a fault of the composition refuses the start here rather than at the first turn.
   const providers = makeCalendarProviders({
+    fixes: cfg.fixes === true,
     clock, zones, resolver: nodeHostResolver, policy: { kind: cfg.policy }, enabled,
     microsoft: cfg.microsoft === null ? null : { graphBase: cfg.microsoft.graphBase ?? MS_GRAPH_BASE },
     // The worker is where a person's writes reach their provider; nothing else composes a writer.

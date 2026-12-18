@@ -20,7 +20,7 @@ import {
 } from "@ohmail/cal-core";
 import { describe, expect, it } from "vitest";
 import { ruleOfRecurrence } from "../src/microsoft/convert.js";
-import { makeReader, MS_GRAPH_BASE } from "../src/microsoft/index.js";
+import { makeReader, makeExchangeInvitations, MS_GRAPH_BASE } from "../src/microsoft/index.js";
 import type { ChangeItem, Connection } from "../src/port.js";
 import type { ProviderRefusal } from "../src/refusals.js";
 import { hopOf, type HttpPort } from "../src/request/index.js";
@@ -1227,4 +1227,21 @@ describe("Microsoft: the list of calendars", () => {
     expect(await circle.reader.listCalendars(signedIn(), never)).toEqual(refusal("page_link_refused"));
     expect(circle.sent.length).toBe(2);
   });
+});
+
+it.each([500, 502, 503])("keeps Retry-After on a %i reading and invitation lookup", async (status) => {
+  const response = { status, headers: { "retry-after": "120" } };
+  for (const fixes of [false, true]) {
+    const { http, sent } = serving({ [FIRST]: response, [BASE + "/me/translateExchangeIds"]: response });
+    const deps = { http, clock: { now: () => NOW }, zones, graphBase: BASE, fixes };
+    const expected =
+      status === 503 ? refusal("throttled", 120000) : refusal("unavailable", fixes ? 120000 : null);
+    expect
+      .soft(await makeReader(deps).readChanges(signedIn(), cal, null, firstPage, never))
+      .toEqual(expected);
+    expect
+      .soft(await makeExchangeInvitations(deps).eventOfItem(signedIn(), "a".repeat(20), never))
+      .toEqual(expected);
+    expect(sent).toHaveLength(2);
+  }
 });

@@ -1321,6 +1321,7 @@ packages/cal-providers/test/google-reader.test.ts	data	reads data files (json): 
 packages/cal-providers/test/google-repeat-proof.live.test.ts	data	recorded expansion days for the Google writer, through the shared helper for credentials and cleanup ledgers	none	cal-write	
 packages/cal-providers/test/google.live.test.ts	data	recorded Google calendar lists and events, through the shared helper for credentials and cleanup ledgers	none	cal-write	
 packages/cal-providers/test/ics.live.test.ts	data	read-only subscription responses, through the shared helper for credentials and cleanup ledgers	none	cal-write	
+packages/cal-providers/test/microsoft-parity.test.ts	data	reads data files (json) through its helpers: the Microsoft double's seed	none	cal-write	
 packages/cal-providers/test/microsoft-reader.test.ts	data	reads data files (json) through its helpers: the Microsoft double's seed	none	cal-read	
 packages/cal-providers/test/microsoft-shared-calendar.test.ts	data	reads data files (json): the Microsoft double's seed, to add a calendar another person shares	none	cal-write	
 packages/cal-providers/test/microsoft-writer.test.ts	data	reads data files (json) through its helpers: the Microsoft double's seed	none	cal-write	
@@ -1330,6 +1331,7 @@ packages/cal-providers/test/night.test.ts	source-text	reads the live entries and
 packages/cal-providers/test/providers.test.ts	data	reads data files (json): the apps' manifests	none	cal-read	
 packages/cal-providers/test/repeat-proof.live.test.ts	data	recorded CalDAV expansion and stored rules, through the shared helper for credentials and cleanup ledgers	none	cal-write	
 packages/cal-providers/test/repeat-proof.test.ts	data	reads data files (json): the repeat proof's recorded answers, the bench's and (once recorded) Google's	none	cal-write	
+packages/cal-providers/test/request-log.test.ts	data	reads data files (json) through its helpers: the Microsoft double's seed	none	cal-write	
 packages/cal-providers/test/support/test/bench-census.test.ts	data	reads data files (json): the recorded exchanges and the Microsoft double's seed	none	cal-read	
 packages/cal-providers/test/support/test/caldav-test-client.test.ts	data	reads data files through its helper calendar-test-accounts.ts: the accounts and bench files an environment variable names	none	cal-read	
 packages/cal-providers/test/support/test/calendar-test-accounts.test.ts	data	reads files it wrote itself	none	cal-read	

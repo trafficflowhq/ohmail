@@ -14,7 +14,7 @@
  * A report may name the collection it was asked of among its members, and an address outside the
  * collection; the first is no member, the second is listed as what it is and never fetched.
  */
-import { DEFAULT_LIMITS, MAX_ZONE_NAME_CHARS, readCalendar } from "@ohmail/cal-core";
+import { eventOf, exactSeconds, nominalDays, parseComponents, DEFAULT_LIMITS, MAX_ZONE_NAME_CHARS, readCalendar } from "@ohmail/cal-core";
 import { MAX_CALENDAR_NAME_CHARS, MAX_PAGE_LIMIT, MAX_VALIDATOR_CHARS, TOKEN_MAX_CHARS } from "../limits.js";
 import type { CalendarInfo } from "../port.js";
 import { addressOf, ask, askDiscovery, bodyOf, collectionOptions, davCapabilities, finding, isSelf, isUnder, knownAt, offersMove, offersScheduling, propfindOf, refuse, sameMemberKey, schedulingAnswer, scopeOf, xmlText, type Asked, type Refused, type Session } from "./ask.js";
@@ -28,8 +28,11 @@ const ACCESS = "<D:current-user-privilege-set/><D:share-access/>";
 const COLLECTION_ACCESS = propfindOf(ACCESS + "<D:owner/>");
 /** Optional probes share a budget so a slow collection leaves time for reads and writes. */
 const ACCESS_PROBE_BUDGET_MS = 5_000;
-const HOME = propfindOf(
-  "<D:resourcetype/><D:displayname/><C:supported-calendar-component-set/><CS:getctag/><D:sync-token/><A:calendar-color/>" + ACCESS + "<D:owner/><C:calendar-timezone-id/><C:calendar-timezone/>",
+/** The reminders a new event starts with (draft-daboo-valarm-extensions-04, section 11): one property for events at a time, one for whole days. */
+const DEFAULT_ALARMS = ["default-alarm-vevent-datetime", "default-alarm-vevent-date"] as const;
+const homeRequest = (fixes = false) => propfindOf(
+  "<D:resourcetype/><D:displayname/><C:supported-calendar-component-set/><CS:getctag/><D:sync-token/><A:calendar-color/>" + ACCESS + "<D:owner/><C:calendar-timezone-id/><C:calendar-timezone/>" +
+    (fixes ? DEFAULT_ALARMS.map((name) => `<C:${name}/>`).join("") : ""),
 );
 /** A colour as servers keep it: six digits, or eight with how opaque it is. */
 const COLOUR = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i;
@@ -114,8 +117,30 @@ function zoneOf(response: DavResponse): string | null {
   return read.ok ? (read.calendar.timezones[0]?.tzid ?? null) : null;
 }
 
+/**
+ * The reminders one default-alarm property names, as minutes before the start; `undefined` where the
+ * response does not carry the property at all. Its value is "one or more VALARM components or the
+ * empty string" (an empty one says no reminder). Read are the ones a notice can stand for: an alarm
+ * that shows or sounds (`DISPLAY`, `AUDIO`), counted back from the start in whole minutes. A mailed
+ * one, Apple's `ACTION:NONE` and a moment of its own are no reminder of a new event here.
+ */
+function defaultAlarms(response: DavResponse, name: (typeof DEFAULT_ALARMS)[number]): number[] | undefined {
+  const held = [CALDAV, CALENDARSERVER, APPLE_ICAL].map((ns) => propOf(response, ns, name)).find((p) => p !== null);
+  if (held === undefined || held === null) return undefined;
+  const parsed = parseComponents(held.text, DEFAULT_LIMITS);
+  if (!parsed.ok || parsed.dropped.length) return [];
+  const event = eventOf({ name: "VEVENT", properties: [], components: parsed.components });
+  const minutes = new Set<number>();
+  for (const { action, trigger } of event.alarms) {
+    if ((action !== "DISPLAY" && action !== "AUDIO") || trigger?.kind !== "relative" || trigger.to !== "START") continue;
+    const before = -(nominalDays(trigger.duration) * 1440 + exactSeconds(trigger.duration) / 60);
+    if (Number.isInteger(before) && before >= 0 && before <= 366 * 1440) minutes.add(before || 0);
+  }
+  return [...minutes].sort((a, b) => a - b);
+}
+
 /** A home named by the signed-in principal may locate itself with a redirect. */
-export const askHome = (s: Session, home: string) => askDiscovery(finding(s), home, "1", HOME);
+export const askHome = (s: Session, home: string) => askDiscovery(finding(s), home, "1", homeRequest(s.deps.fixes));
 
 /** The home's children that are calendars for events (RFC 4791 sections 4.2 and 5.2.3), in the order the server lists them. */
 export async function calendarsOf(s: Session, home: string, principal: string): Promise<{
@@ -131,6 +156,15 @@ export async function calendarsOf(s: Session, home: string, principal: string): 
   const needsAccess = new Set<string>();
   let incomplete = discoveryIncomplete(asked.answer);
   let answeredHome = false;
+  // "The server will first inspect the properties on the calendar collection": the home's are the default of a calendar that carries none.
+  const homeOwn = s.deps.fixes
+    ? asked.answer.responses.find((response) => {
+        const id = addressOf(response.href, asked.url);
+        return id !== null && isSelf(scope, id);
+      })
+    : undefined;
+  const defaultsOf = (response: DavResponse, name: (typeof DEFAULT_ALARMS)[number]): number[] =>
+    defaultAlarms(response, name) ?? (homeOwn === undefined ? undefined : defaultAlarms(homeOwn, name)) ?? [];
   for (const response of asked.answer.responses) {
     const id = addressOf(response.href, asked.url);
     if (id === null) { incomplete = true; continue; }
@@ -168,6 +202,10 @@ export async function calendarsOf(s: Session, home: string, principal: string): 
       ...(subscribed && { subscribed: true as const }),
       byToken: textOf(response, DAV, "sync-token") !== "",
       zone: zoneOf(response),
+      ...(s.deps.fixes && {
+        defaultReminders: defaultsOf(response, DEFAULT_ALARMS[0]),
+        defaultDayReminders: defaultsOf(response, DEFAULT_ALARMS[1]),
+      }),
     });
   }
   if (needsAccess.size > 0) {

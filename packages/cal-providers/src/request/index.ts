@@ -98,6 +98,7 @@ export interface HttpPort {
 
 /** What every adapter is made from. One zone source for the program, one clock, one way out. */
 export interface AdapterDeps {
+  readonly fixes?: boolean;
   readonly http: HttpPort;
   readonly clock: Clock;
   readonly zones: ZoneSource;

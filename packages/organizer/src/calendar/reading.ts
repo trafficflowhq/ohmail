@@ -242,7 +242,9 @@ async function readOnce(
   };
 
   // Read whole under an older reader, paced. A resumed re-read already took its start.
-  const newerReader = tracksWholeWait && cal.readerRevision !== readerRevisionFor(cal.access, ctx.word);
+  const newerReader =
+    tracksWholeWait &&
+    cal.readerRevision !== readerRevisionFor(cal.access, ctx.word, ctx.provider.reader.revision);
   const revise =
     newerReader &&
     since !== null &&
@@ -358,6 +360,8 @@ async function readOnce(
     shown: ms ? r.seen : null,
     halted: deps.halted,
     ...(ms && { outlook: "mirror" as const }),
+    // A reader of another revision reads Outlook's notes whole: an event whose version stands takes them too.
+    ...(ctx.provider.reader.revision && { notesCompared: true as const }),
     ...(ctx.word === "google" && { googleSnapshot: r.mode === "whole" ? r.generation : null }),
   });
 
@@ -957,7 +961,10 @@ async function finishReading(
         lastReadAt: sql`now()`,
         // A whole reading by this program's readers needs no other.
         ...(reading.mode === "whole" && (ctx.word === "google" || ctx.word === "microsoft")
-          ? { readerRevision: readerRevisionFor(cal.access, ctx.word), wholeReadWait: null }
+          ? {
+              readerRevision: readerRevisionFor(cal.access, ctx.word, ctx.provider.reader.revision),
+              wholeReadWait: null,
+            }
           : {}),
         ...(wrote || cleared ? { errorCode: null, lastSyncedAt: sql`now()`, updatedAt: sql`now()` } : {}),
       })

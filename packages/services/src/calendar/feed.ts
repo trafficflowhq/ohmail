@@ -8,7 +8,7 @@ import { calendarOriginalOf, connectedAttendee, oauthIdentityAmbiguous, organize
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { calAlarms, calAttendees, calCalendars, calConnections, calEvents, calSettings, calSuggestions } from "@trafficflow/db/mail";
 import { readOwnAddresses } from "@trafficflow/db";
-import { asCalendarSyncFault, isCalendarConnectionStatus } from "@trafficflow/db/calendar";
+import { CALENDAR_DEFAULT_ALARM, asCalendarSyncFault, isCalendarConnectionStatus } from "@trafficflow/db/calendar";
 import type {
   CalendarAccess, CalendarAlarm, CalendarAlarmMethod, CalendarAnswer, CalendarConnectionRecord, CalendarEventRecord,
   CalendarEventStatus, CalendarInvitee, CalendarInviteeRole, CalendarProvider, CalendarRecord, CalendarRecordKind,
@@ -124,6 +124,45 @@ async function alarmsBy(db: Db, accountId: string, column: "eventId" | "calendar
   return out;
 }
 
+/**
+ * Each calendar's own reminders. Where a calendar's rows keep the two kinds apart (a row under either
+ * word of {@link CALENDAR_DEFAULT_ALARM}), `all` is the list of an event at a time and `day` the list
+ * of a whole day, which may be empty; else `day` is absent, and the one list is every new event's, as before.
+ */
+async function defaultAlarmsBy(db: Db, accountId: string, ids: readonly string[]): Promise<Map<string, { all: CalendarAlarm[]; day?: CalendarAlarm[] }>> {
+  const out = new Map<string, { all: CalendarAlarm[]; day?: CalendarAlarm[] }>();
+  if (ids.length === 0) return out;
+  const rows = await db.select({ owner: calAlarms.calendarId, minutesBefore: calAlarms.minutesBefore, method: calAlarms.method })
+    .from(calAlarms)
+    // A calendar's own reminders name no event.
+    .where(and(eq(calAlarms.accountId, accountId), inArray(calAlarms.calendarId, [...ids]), isNull(calAlarms.eventId)))
+    .orderBy(calAlarms.minutesBefore, calAlarms.id);
+  for (const r of rows) {
+    if (r.owner === null) continue;
+    const held = out.get(r.owner) ?? { all: [] };
+    if (r.method === CALENDAR_DEFAULT_ALARM.day) (held.day ??= []).push({ minutesBefore: r.minutesBefore, method: "notice" });
+    else {
+      if (r.method === CALENDAR_DEFAULT_ALARM.timed) held.day ??= [];
+      held.all.push({ minutesBefore: r.minutesBefore, method: methodOf(r.method) });
+    }
+    out.set(r.owner, held);
+  }
+  return out;
+}
+
+/**
+ * A calendar's reminders as its record carries them. Two lists kept apart ride under their own names,
+ * and `defaultAlarms` (all that a build before them reads, for every new event) holds only what both
+ * share: such a build never puts a timed event's reminder on a whole day.
+ */
+function servedDefaults(own: { all: CalendarAlarm[]; day?: CalendarAlarm[] } | undefined): Pick<CalendarRecord, "defaultAlarms" | "defaultTimedAlarms" | "defaultDayAlarms"> {
+  if (own === undefined) return { defaultAlarms: [] };
+  const { all, day } = own;
+  if (day === undefined) return { defaultAlarms: all };
+  const shared = all.filter((a) => day.some((d) => d.minutesBefore === a.minutesBefore && d.method === a.method));
+  return { defaultAlarms: shared, defaultTimedAlarms: all, defaultDayAlarms: day };
+}
+
 async function buildCalendars(db: Db, accountId: string, ids: readonly string[]): Promise<Map<string, CalendarRecord>> {
   if (ids.length === 0) return new Map();
   const rows = await db.select({
@@ -135,7 +174,7 @@ async function buildCalendars(db: Db, accountId: string, ids: readonly string[])
   }).from(calCalendars).innerJoin(calConnections, and(
     eq(calConnections.id, calCalendars.connectionId), eq(calConnections.accountId, calCalendars.accountId),
   )).where(and(eq(calCalendars.accountId, accountId), inArray(calCalendars.id, [...ids])));
-  const alarms = await alarmsBy(db, accountId, "calendarId", rows.map((r) => r.id));
+  const alarms = await defaultAlarmsBy(db, accountId, rows.map((r) => r.id));
   return new Map(rows.map((r) => [r.id, {
     id: r.id,
     connectionId: r.connectionId,
@@ -148,7 +187,7 @@ async function buildCalendars(db: Db, accountId: string, ids: readonly string[])
     shown: r.shown,
     timeZone: r.access === "busy" && r.timeZone !== null ? zoneForAvailability(r.timeZone, r.availabilityKey) : r.timeZone,
     window: r.windowStart !== null && r.windowEnd !== null ? { from: String(r.windowStart), to: String(r.windowEnd) } : null,
-    defaultAlarms: alarms.get(r.id) ?? [],
+    ...servedDefaults(alarms.get(r.id)),
     lastSyncedAt: iso(r.lastSyncedAt),
     errorCode: r.errorCode === null ? null : asCalendarSyncFault(r.errorCode),
     updatedAt: r.updatedAt.toISOString(),

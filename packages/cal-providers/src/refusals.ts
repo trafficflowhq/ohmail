@@ -104,3 +104,17 @@ const WRITE_KNOWN: ReadonlySet<string> = new Set<string>([...PROVIDER_REFUSALS, 
 /** A write's word as a word of the two lists: one this version does not know, or a status with no word, reads as `unknown`. */
 export const asWriteRefusal = (word: string): ProviderRefusal | WriteRefusal =>
   (WRITE_KNOWN.has(word) ? (word as ProviderRefusal | WriteRefusal) : "unknown");
+
+/** Only after any conditional write has been compared with the current copy. */
+export function statusWord(status: number, context: { readonly fixes?: boolean }): ProviderRefusal | WriteRefusal {
+  if (!context.fixes) return "unknown";
+  switch (status) {
+    case 405: return "read_only";
+    case 408:
+    case 425: return "timeout";
+    case 409: return "version_stale";
+    case 422: return "field_unwritable";
+    case 423: return "unavailable";
+    default: return "unknown";
+  }
+}

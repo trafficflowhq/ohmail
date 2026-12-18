@@ -24,6 +24,8 @@ import type { CalendarNotices, CalendarReader, CalendarWriter, Clock, ProviderWo
 import { fixedHostRequest, namedHostRequest, type AdapterDeps, type AddressPolicy, type HttpPort } from "./request/index.js";
 
 export interface ProviderDeps {
+  /** Opt in to provider corrections with OHCAL_PROVIDER_FIXES=1. Absent keeps the original requests and refusals. */
+  readonly fixes?: boolean;
   readonly clock: Clock;
   /** ONE zone source for the program, for as long as it runs: a source keeps what it made. */
   readonly zones: ZoneSource;
@@ -88,7 +90,7 @@ function hostedBase(graphBase: string): void {
 
 export function makeCalendarProviders(deps: ProviderDeps): CalendarProviders {
   const way = { resolver: deps.resolver, policy: deps.policy, writes: deps.writes };
-  const adapter = (http: HttpPort): AdapterDeps => ({ http, clock: deps.clock, zones: deps.zones });
+  const adapter = (http: HttpPort): AdapterDeps => ({ http, clock: deps.clock, zones: deps.zones, fixes: deps.fixes === true });
 
   const made = new Map<ProviderWord, CalendarProvider>();
   for (const word of deps.enabled) {

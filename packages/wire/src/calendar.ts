@@ -149,8 +149,19 @@ export interface CalendarRecord {
   nativeMove?: true;
   /** The CalDAV server sends invitations when this calendar stores an event with guests. */
   autoSchedule?: true;
-  /** The reminders a new event of this calendar starts with. */
+  /**
+   * The reminders every new event of this calendar starts with, whatever its kind. Where the calendar
+   * keeps an event at a time and a whole day apart (the two lists below), these are only the reminders
+   * both lists hold: a build that knows this one list never puts one kind's reminder on the other.
+   */
   defaultAlarms: CalendarAlarm[];
+  /**
+   * The reminders a new event at a time starts with, where the calendar keeps them apart from those of
+   * a whole day. Absent (with `defaultDayAlarms`), every new event starts with `defaultAlarms`.
+   */
+  defaultTimedAlarms?: CalendarAlarm[];
+  /** The reminders a new whole-day event starts with, where the calendar keeps the two kinds apart. */
+  defaultDayAlarms?: CalendarAlarm[];
   lastSyncedAt: ISODateTime | null;
   errorCode: CalendarSyncFault | null;
   updatedAt: ISODateTime;

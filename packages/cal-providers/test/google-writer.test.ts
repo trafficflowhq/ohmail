@@ -1,3 +1,4 @@
+import { writeStatuses } from "./support/write-status.js";
 /**
  * Google's calendar, written, against a stand-in of Google's events API answering as Google's own
  * reference says it does (an id given on insert is the event's id; a second insert of it is 409; a
@@ -2840,4 +2841,201 @@ it("clears both clocks when making a timed event all day", async () => {
   const saved = await g.writer.change(connection, calendar, target(item), change, never);
   expect(word(saved)).toBe("ok");
   expect(saved.ok && saved.items[0]).toMatchObject({ kind: "upsert", event: change });
+});
+
+writeStatuses("google", NOW, async (status, fixes, wait) => {
+  const g = google({
+    fixes,
+    refuse: (s) => (s.method === "PATCH" ? { status, headers: { "retry-after": wait } } : null),
+  });
+  const result = await g.writer.change(
+    connection,
+    calendar,
+    target(g.plant("kiln")),
+    { summary: "Updated" },
+    never,
+  );
+  expect(g.sent.filter((s) => s.method === "PATCH")).toHaveLength(1);
+  if (status === 409 && fixes) expect(g.sent.at(-1)?.method).toBe("GET");
+  return result;
+});
+
+/**
+ * A MOVE WHOSE ANSWER WAS LOST. Google's Events page (read on 2026-12-18): "If the organizer changes (for
+ * example via the move operation) and the original organizer is not on the attendee list, it will leave
+ * behind a cancelled event where only the id property is guaranteed to be populated", "the get method
+ * always returns them", and "such cancelled events will eventually disappear". So the calendar an event
+ * left answers its id with a cancelled event, later with 404, or with the guest's copy of an organizer
+ * who is a guest too. The destination holds the event with its calendar as organizer (`organizer.self`).
+ */
+/** The source calendar as the organizer of its own event. */
+const OWN = { email: "studio@example.test", self: true };
+/** As the worker hands it over: the copy the store holds on the calendar the event leaves is its organizer's. */
+const movingTarget = (original: { id: string; version: string }, retry: boolean) => ({
+  ...target(original),
+  audience: { organizer: OWN.email, guests: [] },
+  organizerCopy: true as const,
+  ...(retry && { retryMove: true as const }),
+});
+it.each([
+  ["nothing (404)", undefined],
+  ["a cancelled event", "cancelled"],
+  ["the organizer's own guest copy", "guest"],
+] as const)(
+  "confirms a Google move after a lost answer without moving it again, where the calendar it left answers %s",
+  async (_, moveLeaves) => {
+    const g = google({ fixes: true, loseMove: () => true, moveLeaves });
+    const original = g.plant("moving", { organizer: OWN });
+    const move = (retry: boolean) =>
+      g.writer.moveEvent(connection, calendar, { id: "second" }, movingTarget(original, retry), never);
+    expect(word(await move(false))).toBe("connection_failed");
+    expect(g.destinations.get("second")?.size).toBe(1);
+    expect(await move(true)).toMatchObject({
+      ok: true,
+      items: [{ id: original.id, calendarOrganizer: true }],
+    });
+    // One move, and on the retry one look at each calendar.
+    expect(g.sent.map((s) => s.method)).toEqual(["GET", "POST", "GET", "GET"]);
+    expect(g.sent.at(-1)?.url).toContain("/calendars/second/events/moving");
+    expect(g.destinations.get("second")?.size).toBe(1);
+  },
+);
+
+it.each([
+  ["nothing (404)", "gone", "event_gone"],
+  ["a cancelled event", "cancelled", "version_unknown"],
+] as const)(
+  "never confirms a move that did not happen: the source answers %s and the destination holds a guest's copy under the same id",
+  async (_, source, answer) => {
+    const g = google({ fixes: true });
+    const original = g.plant("shared", { organizer: OWN });
+    // Somebody deleted the event, and the other calendar is a guest of it: it holds a copy under the same id.
+    const copy = {
+      ...g.records.get("shared"),
+      organizer: { email: OWN.email },
+      attendees: [{ email: "second@example.test", self: true }],
+    };
+    g.destinations.set("second", new Map([["shared", copy]]));
+    g.records.clear();
+    if (source === "cancelled")
+      g.left.set("shared", { kind: "calendar#event", id: "shared", etag: '"left"', status: "cancelled" });
+    const result = await g.writer.moveEvent(
+      connection,
+      calendar,
+      { id: "second" },
+      movingTarget(original, true),
+      never,
+    );
+    // As today for an event that is gone: nothing is confirmed, and nothing is sent.
+    expect(word(result)).toBe(answer);
+    expect(g.sent.map((s) => s.method)).toEqual(["GET", "GET"]);
+  },
+);
+
+it("does not take a cancelled event in the destination for a move, nor a destination that cannot be read", async () => {
+  const g = google({ fixes: true });
+  const original = g.plant("left", { organizer: OWN });
+  g.records.clear();
+  g.destinations.set(
+    "second",
+    new Map([
+      [
+        "left",
+        {
+          kind: "calendar#event",
+          id: "left",
+          etag: '"x"',
+          status: "cancelled",
+          organizer: { email: "second", self: true },
+        },
+      ],
+    ]),
+  );
+  expect(
+    word(
+      await g.writer.moveEvent(connection, calendar, { id: "second" }, movingTarget(original, true), never),
+    ),
+  ).toBe("event_gone");
+  // A destination that answers 503 settles nothing: the write is tried again, the event is not called gone.
+  const down = google({
+    fixes: true,
+    refuse: (s) => (s.url.includes("/calendars/second/") ? { status: 503 } : undefined),
+  });
+  const other = down.plant("left", { organizer: OWN });
+  down.records.clear();
+  expect(
+    word(
+      await down.writer.moveEvent(connection, calendar, { id: "second" }, movingTarget(other, true), never),
+    ),
+  ).toBe("unavailable");
+});
+
+it("never confirms a move that did not happen: the calendar holds a guest's copy of an event the destination organizes", async () => {
+  // The other calendar organizes the event and this one is its guest: each holds a copy under the same id, and nothing was moved.
+  const retried = async (fixes: boolean) => {
+    const g = google({ fixes });
+    const original = g.plant("visit", {
+      organizer: { email: "second" },
+      attendees: [{ email: OWN.email, self: true }],
+    });
+    g.destinations.set(
+      "second",
+      new Map([["visit", { ...g.records.get("visit"), organizer: { email: "second", self: true } }]]),
+    );
+    // The stored copy was a guest's, so the worker does not call it the organizer's.
+    const guestCopy = {
+      ...target(original),
+      audience: { organizer: "second", guests: [OWN.email] },
+      retryMove: true as const,
+    };
+    const result = await g.writer.moveEvent(connection, calendar, { id: "second" }, guestCopy, never);
+    return { answer: word(result), sent: g.sent.map((s) => `${s.method} ${new URL(s.url).pathname}`) };
+  };
+  const on = await retried(true);
+  // A guest's copy that was a guest's copy before is no trace of a move: the destination is not asked, nothing
+  // is confirmed from it, and the retry takes the course it takes with the fixes off.
+  expect(on.sent.filter((line) => line.includes("/calendars/second/"))).toEqual([]);
+  expect(on).toEqual(await retried(false));
+});
+
+it("moves an event that is still where it was on a retry, once", async () => {
+  const g = google({ fixes: true });
+  const original = g.plant("still", { organizer: OWN });
+  expect(
+    await g.writer.moveEvent(connection, calendar, { id: "second" }, movingTarget(original, true), never),
+  ).toMatchObject({ ok: true });
+  expect(g.sent.map((s) => s.method)).toEqual(["GET", "POST"]);
+});
+
+it("with the fixes off a retried move looks nowhere else, as before", async () => {
+  const g = google({ fixes: false, loseMove: () => true, moveLeaves: "cancelled" });
+  const original = g.plant("moving", { organizer: OWN });
+  const move = (retry: boolean) =>
+    g.writer.moveEvent(connection, calendar, { id: "second" }, movingTarget(original, retry), never);
+  expect(word(await move(false))).toBe("connection_failed");
+  expect(word(await move(true))).toBe("version_unknown");
+  expect(g.sent.map((s) => s.method)).toEqual(["GET", "POST", "GET"]);
+});
+
+it.each([
+  [true, true, 2],
+  [true, false, 1],
+  [false, true, 1],
+] as const)("reports a deleted Google event with fixes %s and retry %s", async (fixes, retry, count) => {
+  const g = google({ fixes });
+  const original = g.plant("deleted");
+  g.records.clear();
+  const result = await g.writer.moveEvent(
+    connection,
+    calendar,
+    { id: "second" },
+    {
+      ...target(original),
+      audience: { organizer: null, guests: [] },
+      ...(retry && { retryMove: true as const }),
+    },
+    never,
+  );
+  expect(word(result)).toBe("event_gone");
+  expect(g.sent.map((s) => s.method)).toEqual(Array(count).fill("GET"));
 });

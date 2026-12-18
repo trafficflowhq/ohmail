@@ -10,7 +10,7 @@ import { mailboxes } from "@trafficflow/db";
 import {
   calAlarms, calCalendars, calConnections, calEvents, calSettings, calSuggestions, calWrites,
 } from "@trafficflow/db/mail";
-import type { CalendarTableName } from "@trafficflow/db/calendar";
+import { CALENDAR_DEFAULT_ALARM, type CalendarTableName } from "@trafficflow/db/calendar";
 import { zoneForAvailability } from "./availability.js";
 import type { Db } from "../context.js";
 
@@ -69,6 +69,27 @@ export interface CalendarExport {
 
 const countOf = sql<number>`count(*)::int`;
 
+/**
+ * A calendar's default alerts as the export says them. The two words the store keeps a CalDAV
+ * calendar's timed and whole-day reminders under ({@link CALENDAR_DEFAULT_ALARM}) are the store's
+ * own: both are notices, and a reminder both kinds hold is said once. Every other row is carried as
+ * it is stored.
+ */
+function exportedAlerts(rows: readonly { minutesBefore: number; method: string }[]): Array<{ minutesBefore: number; method: string }> {
+  const out: Array<{ minutesBefore: number; method: string }> = [];
+  const said = new Set<number>();
+  for (const { minutesBefore, method } of rows) {
+    if (method !== CALENDAR_DEFAULT_ALARM.timed && method !== CALENDAR_DEFAULT_ALARM.day) {
+      out.push({ minutesBefore, method });
+      continue;
+    }
+    if (said.has(minutesBefore)) continue;
+    said.add(minutesBefore);
+    out.push({ minutesBefore, method: "notice" });
+  }
+  return out;
+}
+
 /** The account's calendar as the export carries it, or `null` when it holds none. */
 export async function calendarExport(db: Db, accountId: string): Promise<CalendarExport | null> {
   const [s] = await db.select({
@@ -117,7 +138,7 @@ export async function calendarExport(db: Db, accountId: string): Promise<Calenda
         name: k.name, color: k.color, access: k.access === "subscribed" ? "reader" : k.access, shown: k.shown,
         timeZone: k.access === "busy" && k.timeZone !== null ? zoneForAvailability(k.timeZone, k.availabilityKey) : k.timeZone,
         newEvents: s?.newEventsCalendarId === k.id,
-        defaultAlerts: alerts.filter((a) => a.calendarId === k.id).map((a) => ({ minutesBefore: a.minutesBefore, method: a.method })),
+        defaultAlerts: exportedAlerts(alerts.filter((a) => a.calendarId === k.id)),
       })),
     })),
     notCarried: { events: events?.n ?? 0, pendingWrites: writes?.n ?? 0, suggestions: suggestions?.n ?? 0 },

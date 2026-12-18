@@ -93,7 +93,8 @@ function monthDayOf(pattern, date) {
 // ---------------------------------------------------------------------------------------------- the mailbox
 
 class Mailbox {
-  constructor(seed, base) {
+  constructor(seed, base, deterministic) {
+    this.deterministic = deterministic;
     this.seed = seed;
     this.base = base;
     this.generation = 0;
@@ -120,7 +121,7 @@ class Mailbox {
   }
   #touch(e) {
     e._rev = ++this.rev;
-    e.changeKey = randomBytes(12).toString("base64");
+    e.changeKey = this.deterministic ? `revision-${this.rev}` : randomBytes(12).toString("base64");
     e.lastModifiedDateTime = stamp(Date.UTC(2026, 10, 13, 12, 0, this.rev));
     return e;
   }
@@ -132,7 +133,7 @@ class Mailbox {
     const me = { emailAddress: { name: this.seed.user.name, address: this.seed.user.address } };
     const isOrganizer = input.isOrganizer ?? true;
     const e = {
-      id: id ?? `evt-${++this.sequence}-${randomBytes(6).toString("hex")}`,
+      id: id ?? `evt-${++this.sequence}-${this.deterministic ? "fixed" : randomBytes(6).toString("hex")}`,
       calendarId,
       createdDateTime: stamp(Date.UTC(2026, 10, 13, 12, 0, 0)),
       categories: input.categories ?? [],
@@ -141,7 +142,7 @@ class Mailbox {
       originalEndTimeZone: input.end.timeZone ?? "UTC",
       reminderMinutesBeforeStart: input.reminderMinutesBeforeStart ?? 15,
       isReminderOn: input.isReminderOn ?? true,
-      hasAttachments: false,
+      hasAttachments: input.hasAttachments ?? false,
       subject: input.subject ?? "",
       bodyPreview: input.bodyPreview ?? String(input.body?.content ?? "").replace(/<[^>]*>/g, "").slice(0, 255),
       body: input.body ?? { contentType: "html", content: input.bodyPreview ? `<p>${input.bodyPreview}</p>` : "" },
@@ -156,7 +157,7 @@ class Mailbox {
       type: input.recurrence ? "seriesMaster" : "singleInstance",
       isOnlineMeeting: input.isOnlineMeeting ?? false,
       onlineMeetingProvider: input.isOnlineMeeting ? (input.onlineMeetingProvider ?? "teamsForBusiness") : "unknown",
-      onlineMeeting: null,
+      onlineMeeting: input.onlineMeeting ?? null,
       allowNewTimeProposals: input.allowNewTimeProposals ?? true,
       responseStatus: { response: isOrganizer ? "organizer" : "notResponded", time: "0001-01-01T00:00:00Z" },
       start: { dateTime: input.start.dateTime.slice(0, 19), timeZone: input.start.timeZone ?? "UTC" },
@@ -304,6 +305,10 @@ class Mailbox {
     if (!e) return undefined;
     for (const k of ["subject", "body", "categories", "importance", "sensitivity", "isAllDay", "showAs", "location", "attendees", "allowNewTimeProposals", "reminderMinutesBeforeStart", "isReminderOn"]) if (patch[k] !== undefined) e[k] = patch[k];
     for (const k of ["start", "end"]) if (patch[k]?.dateTime) e[k] = { dateTime: patch[k].dateTime.slice(0, 19), timeZone: patch[k].timeZone ?? e[k].timeZone };
+    if (patch.isAllDay !== undefined) {
+      e.originalStartTimeZone = e.start.timeZone;
+      e.originalEndTimeZone = e.end.timeZone;
+    }
     if (patch.body) e.bodyPreview = String(patch.body.content ?? "").replace(/<[^>]*>/g, "").slice(0, 255);
     if (patch.recurrence !== undefined && e.type !== "exception") {
       e.recurrence = patch.recurrence;
@@ -334,7 +339,7 @@ class Mailbox {
     if (!master) return false;
     this.events.delete(id);
     master.cancelledOccurrences.push(id);
-    master.changeKey = randomBytes(12).toString("base64");
+    master.changeKey = this.deterministic ? `revision-${this.rev + 1}` : randomBytes(12).toString("base64");
     gone(id, master.calendarId);
     return true;
   }
@@ -378,7 +383,26 @@ function escHtml(text) {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
-function handler(box, token, hosts, log, htmlEventBodies) {
+/**
+ * A body as Exchange hands it out (the `exchange` option). Without the text preference it is markup,
+ * whatever it was written as: a body written as text comes back in the wrapper Exchange converts text
+ * with. With the preference it is text. Graph's "Get event": "If the header is not specified, the body
+ * property is returned in HTML format."
+ */
+function exchangeBody(body, wantsText) {
+  if (!body || typeof body.content !== "string") return body;
+  if (body.contentType === "text") {
+    if (wantsText) return { contentType: "text", content: body.content };
+    if (body.content === "") return { contentType: "html", content: "" };
+    const lines = escHtml(body.content).replaceAll("\r\n", "\n").replaceAll("\n", "<br>\r\n");
+    return { contentType: "html", content: `<html>\r\n<head>\r\n<meta http-equiv="Content-Type" content="text/html; charset=utf-8">\r\n<meta name="Generator" content="Microsoft Exchange Server">\r\n<!-- converted from text -->\r\n<style><!-- .EmailQuote { margin-left: 1pt; padding-left: 4pt; border-left: #800000 2px solid; } --></style></head>\r\n<body>\r\n<font size="2"><span style="font-size:11pt;"><div class="PlainText">${lines}</div></span></font>\r\n</body>\r\n</html>\r\n` };
+  }
+  if (!wantsText || body.keepMarkup) return { contentType: "html", content: body.content };
+  const text = body.content.replace(/<br\s*\/?>(\r?\n)?/gi, "\n").replace(/<\/p>|<\/div>/gi, "\n").replace(/<[^>]*>/g, "").replaceAll("&nbsp;", " ").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+  return { contentType: "text", content: text.replace(/^\s+|\s+$/g, "") };
+}
+
+function handler(box, token, hosts, log, htmlEventBodies, exchange, seen) {
   return async (req, res) => {
     const requestId = randomUUID();
     const send = (status, body, headers = {}) => {
@@ -421,6 +445,7 @@ function handler(box, token, hosts, log, htmlEventBodies) {
     if (!path.startsWith("/v1.0/me/")) return done(fail(400, "BadRequest", `Resource not found for the segment '${path.split("/").filter(Boolean)[0] ?? ""}'.`), "outside-v1");
 
     box.counts.requests++;
+    seen({ method: req.method, path, prefer: req.headers.prefer ?? null, body });
     if (box.throttle.count > 0) {
       box.throttle.count--;
       return done(fail(429, "TooManyRequests", "Please retry again later.", { "Retry-After": String(box.throttle.retryAfter) }), "throttled");
@@ -428,6 +453,14 @@ function handler(box, token, hosts, log, htmlEventBodies) {
 
     const rest = path.slice("/v1.0/me".length);
     const prefer = String(req.headers.prefer ?? "");
+    const wantsText = prefer.includes('outlook.body-content-type="text"');
+    const asExchange = (record, text = wantsText) => (exchange ? { ...record, body: exchangeBody(record.body, text) } : record);
+    const asRequested = (record) => {
+      if (exchange) return asExchange(record, wantsText && !exchange.pagesKeepMarkup);
+      if (prefer.includes('outlook.body-content-type="text"') && record.body?.contentType === "html" && !record.body.keepMarkup)
+        return { ...record, body: { contentType: "text", content: record.body.content.replace(/<[^>]*>/g, "") } };
+      return record;
+    };
     const zoneName = /outlook\.timezone="([^"]+)"/.exec(prefer)?.[1];
     if (zoneName && !ianaOf(zoneName)) return done(fail(400, "TimeZoneNotSupportedException", "A valid TimeZone value must be specified."), "bad-zone");
     const calendarOf = (id) => (id === undefined ? box.defaultCalendar() : box.calendars.find((c) => c.id === decodeURIComponent(id)));
@@ -479,7 +512,7 @@ function handler(box, token, hosts, log, htmlEventBodies) {
       const page = all.slice(state.o, state.o + size);
       const more = state.o + size < all.length;
       const link = more ? { "@odata.nextLink": `${deltaUrl}?$skiptoken=${encodeState({ ...state, o: state.o + size })}` } : { "@odata.deltaLink": `${deltaUrl}?$deltatoken=${encodeState({ k: "delta", g: state.g, c: state.c, s: state.s, e: state.e, since: state.snap })}` };
-      return done(send(200, { "@odata.context": `${box.base}/$metadata#Collection(event)`, ...link, value: page }), route);
+      return done(send(200, { "@odata.context": `${box.base}/$metadata#Collection(event)`, ...link, value: page.map(asRequested) }), route);
     }
 
     // GET …/calendarView
@@ -519,7 +552,7 @@ function handler(box, token, hosts, log, htmlEventBodies) {
       if (!calendar.canEdit) return done(fail(403, "ErrorAccessDenied", "Access is denied. Check credentials and try again."), route);
       if (!body.start?.dateTime || !body.end?.dateTime) return done(fail(400, "ErrorPropertyValidationFailure", "At least one property failed validation."), route);
       if (body.recurrence && !PATTERNS.includes(body.recurrence.pattern?.type)) return done(fail(501, "DoubleDoesNotImplement", "The double does not implement this recurrence pattern."), route);
-      return done(send(201, { "@odata.context": `${box.base}/$metadata#users('me')/calendars('${calendar.id}')/events/$entity`, ...box.renderStored(box.create(calendar.id, body), zoneName) }), route);
+      return done(send(201, { "@odata.context": `${box.base}/$metadata#users('me')/calendars('${calendar.id}')/events/$entity`, ...asExchange(box.renderStored(box.create(calendar.id, body), zoneName)) }), route);
     }
 
     // …/events/{id}[/accept|/tentativelyAccept|/decline|/instances]
@@ -560,7 +593,7 @@ function handler(box, token, hosts, log, htmlEventBodies) {
             return done(fail(501, "DoubleDoesNotImplement", "Unsupported event expansion."), route);
         }
         const exceptions = box.events.values().filter((event) => event.seriesMasterId === id);
-        const record = shown();
+        const record = exchange ? asExchange(shown()) : asRequested(shown());
         if (htmlEventBodies && record.body?.contentType === "text" && !prefer.includes('outlook.body-content-type="text"')) {
           record.body = { contentType: "html", content: `<p>${escHtml(record.body.content)}</p>` };
         }
@@ -577,7 +610,8 @@ function handler(box, token, hosts, log, htmlEventBodies) {
       if (req.method === "PATCH") {
         if (stale) return done(fail(412, "ErrorIrresolvableConflict", "The send or update operation could not be performed because the change key passed in the request does not match the current change key for the item."), route);
         if (body.recurrence && !PATTERNS.includes(body.recurrence.pattern?.type)) return done(fail(501, "DoubleDoesNotImplement", "The double does not implement this recurrence pattern."), route);
-        return done(send(200, { "@odata.context": `${box.base}/$metadata#users('me')/events/$entity`, ...box.renderStored(box.update(id, body), zoneName) }), route);
+        // Graph's "Update event" does not say what format a PATCH answers the body in: markup as a read does, or (`writesAnswerText`) text.
+        return done(send(200, { "@odata.context": `${box.base}/$metadata#users('me')/events/$entity`, ...asExchange(box.renderStored(box.update(id, body), zoneName), wantsText || exchange?.writesAnswerText === true) }), route);
       }
       if (req.method === "DELETE") {
         if (stale) return done(fail(412, "ErrorIrresolvableConflict", "The send or update operation could not be performed because the change key passed in the request does not match the current change key for the item."), route);
@@ -618,12 +652,13 @@ function writeEnv(pairs, drop = []) {
  * Starts the double on 127.0.0.1. `port` 0 takes a free one (a test's own double).
  * Resolves to its Graph base address, its token, and `close()`.
  */
-export function startMsDouble({ port = 8822, token = randomBytes(32).toString("base64url"), seedPath = join(HERE, "ms-seed.json"), log = () => {}, htmlEventBodies = false } = {}) {
+export function startMsDouble({ port = 8822, token = randomBytes(32).toString("base64url"), seedPath = join(HERE, "ms-seed.json"), log = () => {}, htmlEventBodies = false, deterministic = false, prepare = () => {}, exchange = null, seen = () => {} } = {}) {
   const seed = JSON.parse(readFileSync(seedPath, "utf8"));
   return new Promise((resolve, reject) => {
     const hosts = [];
-    const box = new Mailbox(seed, "");
-    const server = createServer((req, res) => handler(box, token, hosts, log, htmlEventBodies)(req, res).catch(() => res.headersSent || (res.writeHead(500), res.end())));
+    prepare(seed);
+    const box = new Mailbox(seed, "", deterministic);
+    const server = createServer((req, res) => handler(box, token, hosts, log, htmlEventBodies, exchange, seen)(req, res).catch(() => res.headersSent || (res.writeHead(500), res.end())));
     server.once("error", reject);
     server.listen(port, "127.0.0.1", () => {
       const at = server.address().port;
