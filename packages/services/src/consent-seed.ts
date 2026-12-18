@@ -1,3 +1,4 @@
+import { cleanDisplayName } from "@trafficflow/core/mailbox-address";
 import { readUiPreferences, type UiPreferences } from "@trafficflow/core/ui-preferences";
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { HISTORIC_LETTER_MAX_RECIPIENTS, OUT_OF_OFFICE, SEED_SCAN_LIMIT, hasMachineSentHeaders, isRobotAddress } from "@trafficflow/core/seed-filters";
@@ -222,8 +223,7 @@ export function parseAddressList(line: string): Array<{ address: string; name: s
  */
 function displayName(raw: string): string | null {
   const decoded = repairLatin1Mojibake(decodeEncodedWords(raw.trim()));
-  const s = decoded.trim().replace(/^"|"$/g, "").trim();
-  return s || null;
+  return cleanDisplayName(decoded) || null;
 }
 
 /**

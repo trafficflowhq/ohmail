@@ -173,6 +173,7 @@ export function RichEditor({
   placeholder,
   editable,
   focusAtMount,
+  replacingLetter,
   onSendKey,
   onLeaveKey,
   onHandle,
@@ -195,7 +196,7 @@ export function RichEditor({
       extensions: [...DRAWN, HistorySelection.configure({ visible: () => historyVisible.current })],
       content: richToHtml(value),
       editable,
-      immediatelyRender: false,
+      immediatelyRender: replacingLetter === true,
       /* A draft put back through the default parser collapses runs of spaces and strips a leading
          one, so an indent the author typed inside a paragraph vanishes on reload. Parsing keeps the
          spaces as written (line breaks still read as breaks), which is what a letter's lines are. */

@@ -14,7 +14,7 @@
  * And beside them, off the engine's own list of waiting sends: the SENDS THAT ASK before they go (`useAskingSends`).
  */
 import type { EngineDraft } from "@ohmail/wire";
-import { useMemo, useSyncExternalStore } from "react";
+import { useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import {
   NO_WAITING,
   draftsList,
@@ -48,16 +48,23 @@ export function useComposerLists(engine: OhmailEngine, reader: EntityReader, der
     const paints = new Set(
       waiting.flatMap((w) => (w.paintId !== null && w.paintId !== w.draftId ? [w.paintId] : [])),
     );
+    // The reader already overlays local changes on the account mirror. An absent
+    // row can be an optimistic delete, even before its tombstone reaches the store.
     return at(
       derived,
-      draftsList(reader).filter((d) => !paints.has(d.id) && !engine.draftDeliveryConfirmed?.(d.id)),
+      draftsList(reader).filter(
+        (d) =>
+          !paints.has(d.id) &&
+          !engine.draftDeliveryConfirmed?.(d.id) &&
+          !(d.pendingCreate && engine.createdDraftOf?.(d.pendingCreate)),
+      ),
     );
   }, [engine, reader, derived, waiting]);
   return useMemo(() => ({ mailboxes, drafts, fallbackMailboxId }), [mailboxes, drafts, fallbackMailboxId]);
 }
 
 /** The appointment and queued-send rows beside the composer, read only while Drafts or Write is visible. */
-export function useDraftSendLists() {
+export function useDraftSendLists(drafts?: readonly EngineDraft[]) {
   const engine = useEngine();
   const reader = engine.read();
   const derived = useDerivedVersion();
@@ -67,7 +74,28 @@ export function useDraftSendLists() {
     () => new Set(sends.flatMap((w) => (w.draftId === null ? [] : [w.draftId]))),
     [sends],
   );
-  return { scheduled, waiting };
+  // Only the list needs a stable React key. A held send checks the
+  // confirmed row by reference, so never decorate or copy that row.
+  const previous = useMemo(
+    () => ({ engine, rows: new Map<string, { key: string; create?: string }>() }),
+    [engine],
+  );
+  const keys = useMemo(() => {
+    const current = new Map<string, string>();
+    for (const [id, entry] of previous.rows) {
+      const made = entry.create && previous.engine.createdDraftOf?.(entry.create);
+      current.set(made ? made.id : id, entry.key);
+    }
+    return at(derived, current);
+  }, [derived, previous]);
+  useLayoutEffect(() => {
+    previous.rows.clear();
+    for (const d of drafts ?? []) {
+      const key = keys.get(d.id) ?? d.id;
+      if (d.pendingCreate || key !== d.id) previous.rows.set(d.id, { key, create: d.pendingCreate });
+    }
+  }, [drafts, keys, previous]);
+  return { scheduled, waiting, listKey: (id: string) => keys.get(id) ?? id };
 }
 
 /**

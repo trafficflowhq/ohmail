@@ -148,8 +148,6 @@ export interface RowProps {
   own?: { label: string; icon?: IconName; onPress?: () => void };
   /** Where a waiting sender's mail would go, at the end of the last line: accepted by one press, or chosen. */
   place?: RowPlace;
-  /** Sender rows keep their routing action by the name. */
-  senderLayout?: boolean;
   /** Under a finger: the verb at each side, and how far the list's layer says the row is pulled. */
   swipe?: RowSwipe;
   /** Keep focus on the primary control when opening from the text beside it. */
@@ -248,7 +246,6 @@ export function Row(props: RowProps) {
       data-unread={unread ? "" : undefined}
       data-open={open ? "" : undefined}
       data-cursor={props.cursor ? "" : undefined}
-      data-sender-layout={props.senderLayout ? "" : undefined}
       data-picked={picked ? "" : undefined}
       data-located={props.located ? "" : undefined}
       data-leaving={slotted ? undefined : leaving}
@@ -268,7 +265,6 @@ export function Row(props: RowProps) {
       {listing ? <div className="oh-row-open" {...primary} /> : null}
       <RowFace {...props} />
       <RowFirst {...props} />
-      {props.senderLayout && place && !place.byName ? <RowPlaceFace place={place} room /> : null}
       {hasSecond ? <RowSecond {...props} id={section ? secondId : undefined} /> : null}
       {own ? <OwnRoom own={own} /> : null}
       {tick ? <RowTickMark tick={tick} /> : null}
@@ -353,14 +349,9 @@ function RowFace({ people, peopleMore, peopleLabel, sign, entry, unread, tick, s
  */
 function RowBeside(props: RowProps & { place: RowPlace; travel?: CSSProperties }) {
   return (
-    <span
-      className="oh-row-beside"
-      data-sender-layout={props.senderLayout ? "" : undefined}
-      style={props.travel}
-    >
+    <span className="oh-row-beside" style={props.travel}>
       <RowFirst {...props} onWhen={undefined} twin />
-      {props.senderLayout && !props.place.byName ? <RowPlaceFace place={props.place} /> : null}
-      <span className="oh-row-second" data-place={props.senderLayout ? undefined : ""}>
+      <span className="oh-row-second" data-place="">
         <span className="oh-row-subject" aria-hidden="true">
           {props.subject}
         </span>
@@ -369,7 +360,7 @@ function RowBeside(props: RowProps & { place: RowPlace; travel?: CSSProperties }
             {props.preview}
           </span>
         ) : null}
-        {props.senderLayout ? null : <RowPlaceFace place={props.place} />}
+        <RowPlaceFace place={props.place} />
       </span>
     </span>
   );

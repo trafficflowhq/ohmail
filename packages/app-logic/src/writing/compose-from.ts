@@ -9,6 +9,7 @@
  * `connected`. Pure: the view renders from these functions and `AppShell` builds the mutation from them.
  */
 
+import { cleanDisplayName } from "@trafficflow/core/mailbox-address";
 import type { EmailAddress } from "@ohmail/wire";
 import { defaultFrom, type FromOption } from "@ohmail/client-engine";
 import { parseRecipients } from "./compose.js";
@@ -425,8 +426,10 @@ export function replyEnvelopeOnWire(
 /** Quote display names that would otherwise change the boundaries of a chip. */
 export function formatRecipientLine(list: readonly EmailAddress[]): string {
   return list
-    .map(({ name, address }) => {
-      if (!name || /[\r\n]/.test(name)) return address;
+    .map(({ name: raw, address }) => {
+      if (!raw || /[\r\n]/.test(raw)) return address;
+      const name = cleanDisplayName(raw);
+      if (!name) return address;
       const display = /[<>,;"\\]/.test(name) ? `"${name.replace(/["\\]/g, "\\$&")}"` : name;
       return `${display} <${address}>`;
     })

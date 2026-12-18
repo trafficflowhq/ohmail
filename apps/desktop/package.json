@@ -1,6 +1,6 @@
 {
   "name": "@ohmail/desktop",
-  "version": "2.1.31",
+  "version": "2.1.32",
   "private": true,
   "type": "module",
   "description": "ohmail for macOS, Windows and Linux \u2014 a Tauri v2 shell around the ohmail client UI: a standalone client that carries its own mail engine and speaks IMAP to your own server. One directory also builds the served host-client bundle its host mode hands to phones.",
@@ -44,6 +44,7 @@
     "@tiptap/react": "^3.29.2",
     "@tiptap/starter-kit": "^3.29.2",
     "dompurify": "^3.4.13",
+    "entities": "8.0.0",
     "parse5": "7.3.0",
     "pdfjs-dist": "6.2.108",
     "react": "19.2.3",

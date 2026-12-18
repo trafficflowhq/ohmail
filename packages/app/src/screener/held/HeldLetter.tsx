@@ -8,8 +8,15 @@
 import type { EmailAddress, EngineMessage } from "@ohmail/wire";
 import { useEffect, useState } from "react";
 import { useDemoMode } from "@ohmail/app-logic/engine";
-import { usePresentedMirror } from "@ohmail/app-logic/reading";
-import { isProtected, letterPictures, useLetterBody } from "@ohmail/app-logic/reader";
+import { useLiveBody, usePresentedMirror } from "@ohmail/app-logic/reading";
+import {
+  emptiedForSpace,
+  isProtected,
+  letterPictures,
+  useJunkRefill,
+  useLetterBody,
+  useStoreLetterBody,
+} from "@ohmail/app-logic/reader";
 import { HELD_BODY_STALL_MS } from "@ohmail/app-logic/screener";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { RefusalLine } from "@ohmail/ui/base";
@@ -17,6 +24,7 @@ import { BlockedImages, LetterViews, Message, MessageHead } from "@ohmail/ui/mai
 import { useFrame } from "../../frame/commands.js";
 import { useSignal } from "../../frame/feeds.js";
 import { NONE } from "../../host/index.js";
+import { TextState } from "../../reader/Letter.js";
 import { LetterFiles } from "../../reader/files/Files.js";
 import type { LetterControl, LetterNotice } from "../../reader/index.js";
 import { useText } from "../../text/index.js";
@@ -51,6 +59,7 @@ interface HeldLetterProps {
   letter: HeldLetterOf;
   position?: { at: number; total: number };
   showBody?: boolean;
+  stored?: { mailboxId?: string };
   from: EmailAddress;
   /** What ohmail measured about the sender: a claim keeps every picture back. */
   checked: unknown;
@@ -101,6 +110,7 @@ function HeldLetterContent({
   from,
   position,
   checked,
+  stored,
   segment,
   invites,
   onPerson,
@@ -112,11 +122,7 @@ function HeldLetterContent({
   const bodyWords = useText("body");
   const { host } = useFrame();
   const scheme = useSignal(host.device.appearance).scheme;
-  const asMessage = toMessage.bind(null, useDemoMode());
-  const body = useLetterBody(asMessage(letter));
-  const { waiting, failed, retry } = useHeldBodyStall(letter.id, body.state, onRetry);
-  const presented = usePresentedMirror();
-  const message = presented?.get<EngineMessage>("message", letter.id);
+  const { message, source, body, live, refillExpired, status } = useHeldContent(letter, stored, onRetry);
   const { invitation } = useScreenerBeside();
   const readerInvitation = letters === NONE ? undefined : letters.invitation;
   const Invitation = invites && segment === "waiting" ? (readerInvitation ?? NONE) : NONE;
@@ -191,10 +197,10 @@ function HeldLetterContent({
         ) : null
       }
     >
-      {failed ? (
-        <RefusalLine way={{ label: t("retry"), onPress: retry }}>{t("place.bodyFailed")}</RefusalLine>
+      {status.failed ? (
+        <RefusalLine way={{ label: t("retry"), onPress: status.retry }}>{t("place.bodyFailed")}</RefusalLine>
       ) : null}
-      {waiting && !failed ? (
+      {status.waiting && !status.failed ? (
         <p className="oh-text" role="status">
           {bodyWords("loading")}
         </p>
@@ -202,7 +208,10 @@ function HeldLetterContent({
       {body.state === "withheld" && body.withheld === "too_large" ? (
         <RefusalLine>{bodyWords("withheldTooLarge")}</RefusalLine>
       ) : null}
-      {text}
+      {message && source.state === "withheld" && source.withheld !== "too_large" ? (
+        <TextState message={message} body={source} live={live} refillExpired={refillExpired} />
+      ) : null}
+      {body.state === "full" || body.state === "snippet" ? text : null}
       {/* A kept-out sender's letter, once its text (and so its headers' posture) has arrived. */}
       {segment !== "waiting" && body.state === "full" ? (
         <HeldUnsubscribe
@@ -214,6 +223,35 @@ function HeldLetterContent({
       ) : null}
     </Message>
   );
+}
+
+function useHeldContent(
+  letter: HeldLetterOf,
+  stored: HeldLetterProps["stored"],
+  onRetry: HeldLetterProps["onRetry"],
+) {
+  const { host } = useFrame();
+  const asMessage = toMessage.bind(null, useDemoMode());
+  const mirrored = useLetterBody(asMessage(letter));
+  const presented = usePresentedMirror();
+  const local = presented?.get<EngineMessage>("message", letter.id);
+  // The queue can name a letter outside the local window. Keep its body only while it is open.
+  const remote =
+    stored && !local
+      ? { ...asMessage(letter), mailboxId: stored.mailboxId ?? "", folder: "ohmail/Screener" as const }
+      : null;
+  const fetched = useStoreLetterBody(remote);
+  const message = local ?? remote;
+  const source = fetched?.body ?? mirrored;
+  const refillExpired = useJunkRefill(message ?? asMessage(letter), source);
+  const wire = host.wires.liveBody;
+  const live = useLiveBody(letter.id, emptiedForSpace(source) && wire !== NONE ? wire : undefined);
+  const body =
+    "kind" in live.live && live.live.kind === "loaded"
+      ? { ...source, state: "full" as const, text: live.live.text, html: live.live.html }
+      : source;
+  const status = useHeldBodyStall(letter.id, body.state, fetched?.retry ?? onRetry);
+  return { message, source, body, live, refillExpired, status };
 }
 
 function useHeldBodyStall(

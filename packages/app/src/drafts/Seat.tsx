@@ -17,8 +17,8 @@ import { useDiscardWords } from "./words.js";
 
 /** Drafts and Write share these columns and the account's one composer. */
 export function DraftsSeat({ children }: { readonly children: ReactNode }) {
-  const { scheduled, waiting } = useDraftSendLists();
   const composer = useComposer();
+  const { scheduled, waiting, listKey } = useDraftSendLists(composer.drafts);
   const focusComposer = useWindowHost()?.focusComposer;
   const { state } = useMailState();
   const { commands, host, route } = useFrame();
@@ -39,6 +39,7 @@ export function DraftsSeat({ children }: { readonly children: ReactNode }) {
   const heldHere = unresolvedSendRows(COMPOSE_SEND_KEY, host.session.scope);
   const door: DraftsDoor = {
     waiting,
+    listKey,
     heldHere,
     open: (d) => {
       const opening = ++press.current;
@@ -74,6 +75,10 @@ export function DraftsSeat({ children }: { readonly children: ReactNode }) {
     },
     decide: composer.decideDraftDiscard,
     withdrawWaiting: composer.withdrawDraftWaiting,
+    createdDraftId: composer.createdDraftId,
+    discardInReview: composer.discardInReview,
+    saving: composer.savingDraft,
+    saved: composer.savedDraft,
     discard: (id, shown) => composer.discardDraftRow(id, shown, true),
     cancelSchedule: composer.cancelSchedule,
     editScheduled: composer.editScheduled,

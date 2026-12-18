@@ -1,3 +1,5 @@
+import { avatarLetter, cleanDisplayName } from "@trafficflow/core/mailbox-address";
+import { decodeHTMLStrict } from "entities/decode";
 import type {
   EmailAddress,
   EngineDraft,
@@ -228,13 +230,13 @@ export function bodyOf(
     return { text: m.body, state: "full", html: null, loadedRemoteContent: false, unsubscribe: "no_header", unsubscribeUrl: null };
   }
   const rec = reader.get<MessageBodyRecord>("message_body", m.id);
-  if (!rec) return { text: m.snippet, state: "snippet", html: null, loadedRemoteContent: false, unsubscribe: "no_header", unsubscribeUrl: null };
+  if (!rec) return { text: decodeHTMLStrict(m.snippet), state: "snippet", html: null, loadedRemoteContent: false, unsubscribe: "no_header", unsubscribeUrl: null };
   if (rec.state === "ready" && rec.withheld != null) {
     // The server answered and the answer is "not holding it" — see the header block. The
     // snippet is the text because it is the only text there is, exactly as loading/failed
     // below; what differs is that this state is TERMINAL and no Retry can change it.
     return {
-      text: m.snippet,
+      text: decodeHTMLStrict(m.snippet),
       state: "withheld",
       // WHICH policy emptied it (mail 0065 widened the set) — the surface owes each member its
       // own sentence, and a selector that flattened them would make that sentence unwritable.
@@ -247,7 +249,7 @@ export function bodyOf(
   }
   if (rec.state === "ready") {
     return {
-      text: rec.text,
+      text: rec.html ? decodeHTMLStrict(rec.text) : rec.text,
       state: "full",
       html: rec.html ?? null,
       loadedRemoteContent: m.remoteContent === "loaded" || rec.loadedRemoteContent === true,
@@ -258,7 +260,7 @@ export function bodyOf(
   // Loading and failed both keep the snippet on screen — it is the only text there is — and
   // differ in what the surface says about it. Neither may read as "this is the whole mail".
   return {
-    text: m.snippet,
+    text: decodeHTMLStrict(m.snippet),
     state: rec.state === "loading" ? "loading" : "failed",
     html: null,
     loadedRemoteContent: false,
@@ -1907,13 +1909,13 @@ export function screenerWaitingNames(reader: EntityReader, messageId: string): b
 function storeRow(
   s: ScreenerWaitingSenderDTO, now: Date, locale: string, zone: string, ai: ScreenerSenderDTO["ai"],
 ): ScreenerSenderDTO {
-  const name = s.name || s.address;
+  const name = cleanDisplayName(s.name) || null;
   const time = messageDisplayTime({ date: s.receivedAt === "" ? null : s.receivedAt } as EngineMessage, now, zone, locale);
   return {
     ...(s.share ? { share: s.share } : {}),
-    id: s.messageId, segment: "waiting", from: { name: s.name, address: s.address },
+    id: s.messageId, segment: "waiting", from: { name, address: s.address },
     ...(s.mailboxId ? { mailboxId: s.mailboxId } : {}),
-    initial: (name.trim()[0] ?? "?").toUpperCase(), time, scope: "sender", ai,
+    initial: avatarLetter(name, s.address), time, scope: "sender", ai,
     held: [{
       id: s.messageId, subject: s.subject, time, body: s.snippet, snippet: s.snippet, bodyState: "snippet",
       // Its conversation, so the row joins that conversation's row like a mirrored one.
@@ -2147,18 +2149,18 @@ export function screenerSegments(
       const rep = segment === "waiting" ? (gateRep ?? newestFirst[0]) : newestFirst[0];
       if (!rep) continue;
       const gatePhysical = (rep.physicalFolder ?? rep.folder) === FOLDER_OF_VIEW.screener;
-      const name = rep.from.name || rep.from.address;
+      const name = cleanDisplayName(rep.from.name) || null;
       const screened = segment === "screened_out" ? messageStampWithBand(rep, now, zone, locale) : null;
       const dto: ScreenerSenderDTO = {
         id: rep.id,
         segment,
-        from: rep.from,
+        from: { name, address: rep.from.address },
         /* WHICH OF THE ACCOUNT'S MAILBOXES THE STRANGER WROTE TO — the representative's own, the
            same fact `ScreenerItem.mailboxId` puts on the wire. Off the message and never its
            To/Cc: a header answer is absent on a Bcc, names the list on list mail, and misses a
            plus or catch-all address (`shell/mailbox-label.ts`, which resolves it). */
         mailboxId: rep.mailboxId,
-        initial: (name.trim()[0] ?? "?").toUpperCase(),
+        initial: avatarLetter(name, rep.from.address),
         time: screened?.text ?? messageDisplayTime(rep, now, zone, locale),
         scope: "sender",
         // The advice on record, off the mirror's `screener_suggestion` rows — `/sync` carries

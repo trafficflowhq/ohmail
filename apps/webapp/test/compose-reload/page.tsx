@@ -56,6 +56,12 @@ const engine = new OhmailEngine({
     withdrawSend: async () => ({ outcome: "unsupported" }),
     mutate: async (mutation, opts) => {
       const result = await submit(mutation, opts.idempotencyKey);
+      if (result && "refuse" in result && result.refuse === "draft_changed")
+        throw new MutationRejectedError("This draft changed", {
+          code: result.refuse,
+          status: 409,
+          retryable: false,
+        });
       if (!result) throw new MutationRejectedError("Offline", { code: "network", retryable: true });
       return result;
     },
@@ -73,7 +79,12 @@ viewport.resize(innerWidth, innerHeight);
 const { host } = fakeHost({
   engine,
   scope,
-  service: "self",
+  service:
+    location.search === "?service=managed"
+      ? "managed"
+      : location.search === "?service=ownComputer"
+        ? "ownComputer"
+        : "self",
   window: viewport,
   above: MailGround,
   places: mailPlaces(),

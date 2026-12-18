@@ -21,6 +21,30 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.32] — 2026-12-18
+
+### Recipient names lose stray quotation marks
+
+Names in messages, contacts and drafts appear without surrounding quotation marks. The circle beside a name uses its first letter or number, falling back to the address when the name contains only punctuation.
+
+### The Screener opens the whole letter
+
+On the web and desktop, a waiting letter opens with its text, formatting and files even when only its preview is on the device. If Cloud storage was full, you can load the letter from your mail server.
+
+The subject has more room beside the suggested destination. One click still accepts it. The other choices appear on hover or keyboard focus.
+
+### The Screener keeps names and addresses together
+
+Waiting mail now uses the same sender line as Ohbox, even on a phone. The subject has more room beside the suggested destination. You can still file the mail with one click.
+
+### Old sharing notices stay out of Waiting
+
+A new file share or signature request no longer brings older mail from the same service back into the Screener. Previews and plain text now show accented letters correctly when a sender used HTML character references.
+
+### Switching drafts keeps your edits
+
+On desktop and web, you can switch between saved drafts while changes save in the background. The Drafts list shows your latest recipients, subject and message as you type. The draft you edited last stays at the top. If your account refuses to discard a draft, it stays visible with an explanation.
+
 ## [2.1.31] — 2026-12-17
 
 ### See the last check for each mailbox
@@ -24338,7 +24362,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.31...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.32...HEAD
+[2.1.32]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.32
 [2.1.31]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.31
 [2.1.30]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.30
 [2.1.28]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.28

@@ -1,4 +1,5 @@
-import { relayShareOfRowSql, relayShareSql, shareNotices } from "./relay-share.js";
+import { cleanDisplayName } from "@trafficflow/core/mailbox-address";
+import { relaySenderSql, relayShareOfRowSql, relayShareSql, shareNotices } from "./relay-share.js";
 import { sharePairMatch, SCREENER_WEBINAR_REASON } from "@trafficflow/core/mail";
 import type { ScreenerTopic } from "@ohmail/wire";
 import { and, desc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
@@ -23,7 +24,7 @@ import {
   // `@trafficflow/db` for why the transactional core and the eligibility read live there.
   senderIsActiveSql, activeSenderKeysSql, activeSenderMessageSql, cutlineInstant, senderIsDecidedSql, senderIsOwnSql, heldSortKey, type CutlineSet, notGoneSql, readGoneMailboxIds,
   senderHasHeldArrivalSql, screenerSuggestedSenderExists,
-  senderHasHeldClaimSql, heldClaimKeysSql, heldForIdentitySql, heldArrivedInsideSql, heldRowById, applyScreenerDecision, parseDecisionScope, confirmedScreenerRows, AccountErasedError, readAccountErasedAt, domainOf, ruleNamesSenderSql, ruleSetNamesSenderSql,
+  senderHasHeldClaimSql, heldClaimKeysSql, heldClaimInsideSql, heldForIdentitySql, heldArrivedInsideSql, heldRowById, applyScreenerDecision, parseDecisionScope, confirmedScreenerRows, AccountErasedError, readAccountErasedAt, domainOf, ruleNamesSenderSql, ruleSetNamesSenderSql,
   readRequestEligibility, decisionCanBeApplied, readListAddresses, readListAddressesLetIn, mailboxTakesPressSql,
   readListClaimsFiledAlone, listOutstandingForAccount, inTransactionHandle, onServerPool,
   OrganizedElsewhereError, MailboxNotFoundError, ringFilingDoorbell,
@@ -1661,14 +1662,14 @@ export class ScreenerReadService {
   // The return type is INFERRED: the subquery's row type is what makes `reps.fromAddress` and
   // `reps.rank` typed at the two call sites, and any annotation wide enough to write by hand
   // erases it to `{ [x: string]: any }`.
-  protected heldSenderReps(ctx: ServiceContext, extra: SQL | undefined, gone: readonly string[]) {
-    const { d, sortKey, filters, window } = this.heldWindow(ctx, extra, undefined, gone);
+  protected heldSenderReps(ctx: ServiceContext, extra: SQL | undefined, gone: readonly string[], cutline: CutlineSet) {
+    const { d, sortKey, filters, window } = this.heldWindow(ctx, extra, cutline, gone);
     // scoped-by: `filters` leads with eq(messages.accountId, ctx.accountId)
     const reps = ctx.db.select({
       ...HELD_COLUMNS, ...window,
-      relay: sql<number>`case when ${relayShareSql()} then 1 else 0 end`.as("relay_share"),
     }).from(messages)
       .innerJoin(folderState, eq(folderState.messageId, messages.id))
+      .leftJoin(mailboxes, and(eq(mailboxes.id, messages.mailboxId), eq(mailboxes.accountId, ctx.accountId)))
       .where(and(...filters))
       .as("reps");
     return { reps, sortKey, d };
@@ -1720,11 +1721,46 @@ export class ScreenerReadService {
     const live = notGoneSql(d, messages.mailboxId, gone);
     if (live) filters.push(live);
     if (extra) filters.push(extra);
+    const relay = relayShareOfRowSql(sql`${messages.id}`, sql`${messages.fromAddress}`);
+    const review = hasScreenerReview(messages.accountId, messages.id);
+    const row = {
+      folder: sql`${folderState.desiredFolder}`, deletedAt: sql`${messages.deletedAt}`, date: sql`${messages.date}`,
+      arrivedAt: sql`${messages.arrivedAt}`, recordedAt: sql`${messages.createdAt}`, mailboxId: sql`${messages.mailboxId}`,
+      importDone: sql`${mailboxes.initialImportCompletedAt}`,
+    };
+    const arrival = cutline && heldArrivedInsideSql(d, row, cutline);
+    const active = cutline && activeSenderMessageSql(d, cutline, {
+      at: cutlineInstant({ date: row.date, arrivedAt: row.recordedAt }),
+      unread: sql`${messages.unread}`, mailboxId: row.mailboxId,
+    });
+    // Without a provider arrival or an ingest check, only a letter recorded
+    // strictly after the first import finished can use the store's clock.
+    const recorded = cutline ? activeSenderMessageSql(d, cutline, {
+      at: row.recordedAt, unread: sql`false`, mailboxId: row.mailboxId,
+    }) : sql`true`;
+    const undated = cutline ? sql`(${row.arrivedAt} is null and ${messages.senderCheckBy} is null and ${recorded}
+      and ${row.importDone} is not null and ${row.recordedAt} > ${row.importDone})` : sql`false`;
+    if (cutline) {
+      // A relay speaks for many people. Check each notice before ranking so another
+      // letter cannot revive it, even when the new letter has an older Date header.
+      const claim = heldClaimInsideSql(d, {
+        ...row, senderCheck: sql`${messages.senderCheck}`, by: sql`${messages.senderCheckBy}`,
+        unconfirmed: sql`${messages.unconfirmedHold}`,
+      }, cutline);
+      const mixed = relaySenderSql(d, ctx.accountId, sql`${messages.fromAddress}`, gone);
+      filters.push(sql`((${folderState.decidedAt} is null
+        and (${active} or ${arrival} or ${claim} or ${review} or ${undated})) or not ${mixed})`);
+    }
+    // Only this notice can override a decision about the service.
+    const individual = sql`(${messages.unconfirmedHold} is true or ${undated})`;
+    // A newer invoice must not stand in for a held share with an older Date.
+    const sharePriority = sql<number>`case when ${individual} and ${relay} then 1 else 0 end`;
     const window = {
+      relay: sharePriority.as("relay_share"),
       // Decoded by the column's own reader, so the cursor carries the key the page sorted by.
       sortKey: sortKey.mapWith(messages.date).as("sort_key"),
       rank: sql<number>`row_number() over (
-        partition by ${sender} order by ${sortKey} desc, ${messages.id} desc
+        partition by ${sender} order by ${sharePriority} desc, ${sortKey} desc, ${messages.id} desc
       )`.as("rank"),
       /* THE IDENTITY FACT FOR THE SENDER, over the same partition (mail 0148): any held message
          marked, and the brand of the newest marked one. A max of a case and a first_value, which
@@ -1733,7 +1769,7 @@ export class ScreenerReadService {
       senderMarked: sql<number>`max(case when ${heldForIdentitySql({ senderCheck: messages.senderCheck, unconfirmed: messages.unconfirmedHold })} then 1 else 0 end) over (
         partition by ${sender}
       )`.as("sender_marked"),
-      reviewHeld: sql<number>`max(case when ${relayShareOfRowSql(sql`${messages.id}`, sql`${messages.fromAddress}`)} or ${hasScreenerReview(messages.accountId, messages.id)} then 1 else 0 end)
+      reviewHeld: sql<number>`max(case when ${review} then 1 else 0 end)
         over (partition by ${sender})`.as("review_held"),
       senderHeld: sql<number>`max(case when ${messages.unconfirmedHold} is true then 1 else 0 end) over (
         partition by ${sender}
@@ -1744,20 +1780,11 @@ export class ScreenerReadService {
       )`.as("sender_marked_brand"),
       /* A held letter is already in a presented folder. For its sender, unread or recent
          held mail can answer the activity check without visiting the other folders. */
-      heldActive: (d.name === "pg" && cutline
-        ? sql<number>`max(case when ${activeSenderMessageSql(d, cutline, {
-          at: cutlineInstant({ date: sql`${messages.date}`, arrivedAt: sql`${messages.createdAt}` }),
-          unread: sql`${messages.unread}`, mailboxId: sql`${messages.mailboxId}`,
-        })} then 1 else 0 end) over (partition by ${sender})`
+      heldActive: (d.name === "pg" && active
+        ? sql<number>`max(case when ${active} then 1 else 0 end) over (partition by ${sender})`
         : sql<number>`0`).as("held_active"),
-      /* A held letter that arrived inside the cutline (`heldArrivedInsideSql`), over the same
-         partition: the partition is the sender's held rows, so no per-sender probe is needed. */
-      heldArrival: (cutline
-        ? sql<number>`max(case when ${heldArrivedInsideSql(d, {
-          folder: sql`${folderState.desiredFolder}`, deletedAt: sql`${messages.deletedAt}`, date: sql`${messages.date}`,
-          arrivedAt: sql`${messages.arrivedAt}`, recordedAt: sql`${messages.createdAt}`, mailboxId: sql`${messages.mailboxId}`,
-          importDone: sql`${mailboxes.initialImportCompletedAt}`,
-        }, cutline)} then 1 else 0 end) over (partition by ${sender})`
+      heldArrival: (arrival
+        ? sql<number>`max(case when ${arrival} then 1 else 0 end) over (partition by ${sender})`
         : sql<number>`0`).as("held_arrival"),
     };
     return { d, sortKey, filters, window };
@@ -1914,7 +1941,8 @@ export class ScreenerReadService {
     const active = cutline && (useSets ? sql`${sender} in (select sender from active_senders)` : senderIsActiveSql(d, ctx.accountId, sender, cutline, gone));
     // A held letter that arrived inside the cutline whatever its Date, as the gate dated it.
     const arrival = useSets ? sql`(${reps.heldArrival} = 1 or ${reps.heldActive} = 1)` : sql`${reps.heldArrival} = 1`;
-    const review = eq(reps.reviewHeld, 1);
+    // The representative's own share has already passed its window before ranking.
+    const review = sql`(${reps.reviewHeld} = 1 or ${reps.relay} = 1)`;
     return [
       eq(reps.rank, 1),
       active ? sql`(${arrival} or ${claim} or ${active} or ${review})` : undefined,
@@ -2185,7 +2213,8 @@ export class ScreenerService extends ScreenerReadService {
      */
     // A removed mailbox's held mail is no representative: its decision could never be applied.
     const gone = await readGoneMailboxIds(asTx(ctx), ctx.accountId);
-    const { reps, d } = this.heldSenderReps(ctx, inArray(sql`lower(${messages.fromAddress})`, senders), gone);
+    const { reps, d } = this.heldSenderReps(ctx, inArray(sql`lower(${messages.fromAddress})`, senders), gone,
+      cutlinesOf(await effectiveScreeningWindows(ctx), ctx.now()));
     const senderKey = sql`lower(${reps.fromAddress})`;
     // scoped-by: `heldSenderReps` leads its predicate with eq(messages.accountId, ctx.accountId)
     const rows = (await ctx.db.select().from(reps).where(and(
@@ -2877,7 +2906,7 @@ export class ScreenerService extends ScreenerReadService {
       now: ctx.now(),
     });
     const sender = sql`lower(${messages.fromAddress})`;
-    const { reps, d } = this.heldSenderReps(ctx, inArray(sender, rows.map((r) => r.fromAddress.toLowerCase())), gone);
+    const { reps, d } = this.heldSenderReps(ctx, inArray(sender, rows.map((r) => r.fromAddress.toLowerCase())), gone, cutline);
     const eligible = await ctx.db.select({ id: messages.id, from: messages.fromAddress }).from(messages)
       .innerJoin(reps, and(eq(reps.messageId, messages.id), eq(reps.rank, 1))).where(and(
         eq(messages.accountId, ctx.accountId),
@@ -3195,7 +3224,7 @@ function toItem(
     messageId: r.messageId,
     mailboxId: r.mailboxId,
     threadId: r.threadId,
-    sender: { name: r.fromName, address: r.fromAddress },
+    sender: { name: cleanDisplayName(r.fromName) || null, address: r.fromAddress },
     subject: r.subject,
     snippet: r.snippet,
     // The instant the row sorted by: an undated message says when it arrived, never its write time.

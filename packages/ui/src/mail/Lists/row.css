@@ -1390,12 +1390,8 @@
     color: inherit;
   }
 
-  .oh-row-identity {
-    display: contents;
-  }
-
   /* The Screener's choices may cover only metadata: the sender keeps clear of them, on one line, even before hover. */
-  :root:not([data-device="phone"]) .oh-row-identity {
+  .oh-row-identity {
     display: flex;
     align-items: center;
     gap: var(--s2);
@@ -1405,25 +1401,25 @@
   }
 
   /* The name keeps its whole length; the address beside it gives way first. */
-  :root:not([data-device="phone"]) .oh-row-identity:has(.oh-row-address) .oh-row-who {
+  .oh-row-identity:has(.oh-row-address) .oh-row-who {
     min-width: 0;
     max-width: 100%;
     flex-shrink: 0;
   }
 
-  :root:not([data-device="phone"]) .oh-row-identity .oh-row-address {
+  .oh-row-identity .oh-row-address {
     flex: 0 1 auto;
     max-width: 100%;
   }
 
-  :root:not([data-device="phone"]) .oh-row-identity .oh-row-address-words {
+  .oh-row-identity .oh-row-address-words {
     display: block;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  :root:not([data-device="phone"]) .oh-row-identity .oh-address-domain {
+  .oh-row-identity .oh-address-domain {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;

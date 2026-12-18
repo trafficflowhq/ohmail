@@ -324,3 +324,19 @@ it.each([false, true])("a stored-only waiting row shows a mirrored hold (routing
   expect(segments.source).toBe("store");
   expect(segments.waiting.map((row) => row.ai?.dest ?? null)).toEqual(["screener"]);
 });
+
+it("uses the address for a Screener sender named only with punctuation", async () => {
+  const { engine } = rig(() => page(["x"], { items: [{ ...item("x"), name: "..." }] }));
+  await engine.start();
+  await engine.refreshScreenerWaiting();
+  expect(screenerSegments(engine.read(), NOW).waiting[0]?.initial).toBe("X");
+});
+
+it("reads names from a cached letter without changing the stored input", async () => {
+  const store = new MemoryMirrorStore();
+  const letter = msg("old", { from: { name: "'Anna Beispiel'", address: "x@example.com" } });
+  await store.applyChanges([{ type: "message", id: letter.id, op: "create", seq: 1, updatedAt: NOW.toISOString(), entity: letter }]);
+  await store.load();
+  expect(store.get<EngineMessage>("message", letter.id)?.from.name).toBe("Anna Beispiel");
+  expect(letter.from.name).toBe("'Anna Beispiel'");
+});
