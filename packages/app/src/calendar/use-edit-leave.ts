@@ -1,3 +1,4 @@
+import { hasCalendarCapabilities } from "@ohmail/app-logic/calendar/offers";
 import { useLayoutEffect, useRef, useState } from "react";
 import { pressAndHear, type CalendarEventRecord, type CalendarPort } from "@ohmail/app-logic/calendar";
 import type { CalendarChangeScope, CalendarEventFields } from "@ohmail/wire";
@@ -10,7 +11,13 @@ import { patchOnScope } from "./edit-draft.js";
 import { useRefusedDraft } from "./draft-undo.js";
 import type { EventEditSnapshot } from "./kept-event-edit.js";
 import { repeatRefusal } from "./repeat.js";
-import { editBase, editSchedule, editVersions, type EditableEvent } from "./editable-event.js";
+import {
+  calendarOffers,
+  editBase,
+  editSchedule,
+  editVersions,
+  type EditableEvent,
+} from "./editable-event.js";
 
 type Choice = "save" | "mine" | "theirs" | "cancel";
 type Consent = {
@@ -54,6 +61,20 @@ function useEditQuestions(
     ) {
       clear();
       fail(e("refusal.changed"));
+      return false;
+    }
+    const offers = (word: Parameters<typeof calendarOffers>[2]) =>
+      calendarOffers(current.connection, current.calendar, word);
+    if (
+      hasCalendarCapabilities(current.connection) &&
+      (((change.alarms?.length ?? 0) > 1 && !offers("reminders_many")) ||
+        (change.callLink && !offers("call_link")) ||
+        (change.start?.kind === "floating" && !offers("floating_time")) ||
+        (change.invitees && !offers(current.record.repeat ? "guests_on_series" : "guests")) ||
+        (scope?.kind === "occurrence" && change.private !== undefined && !offers("private_on_occurrence")))
+    ) {
+      clear();
+      fail(e("fault.notAllowed"));
       return false;
     }
     const version = editVersions(current);

@@ -341,8 +341,8 @@ describe("CalDAV's writer", () => {
     },
   );
 
-  async function ownedSeries(timed = false, now = () => NOW) {
-    const b = await bench({ autoSchedule: true }, now);
+  async function ownedSeries(timed = false, now = () => NOW, fixes = false) {
+    const b = await bench({ autoSchedule: true }, now, fixes);
     const withGuests = personalText([
       "SEQUENCE:4",
       `ORGANIZER:mailto:${organizer}`,
@@ -619,6 +619,58 @@ describe("CalDAV's writer", () => {
     ).toBe("version_stale");
     expect(b.writes()).toHaveLength(0);
   });
+
+  it.each(["one", "following", "all", "excluded day", "changed day"])(
+    "uses the repeat refusal for a series with %s",
+    async (scope) => {
+      const b = await ownedSeries(false, () => NOW, true);
+      const change = { attendees: [] };
+      let result: WriteAnswer;
+      if (scope.endsWith("day")) {
+        const changed = scope === "changed day";
+        const text = changed
+          ? b.target.text.replace(
+              "END:VCALENDAR",
+              [
+                "BEGIN:VEVENT",
+                "UID:pottery",
+                "RECURRENCE-ID;VALUE=DATE:20261117",
+                "DTSTART;VALUE=DATE:20261117",
+                "DTEND;VALUE=DATE:20261118",
+                "END:VEVENT",
+                "END:VCALENDAR",
+              ].join("\r\n"),
+            )
+          : b.target.text.replace("SUMMARY:", "EXDATE;VALUE=DATE:20261117\r\nSUMMARY:");
+        b.dav.put("studio", "kiln.ics", text, b.target.version);
+        result = await b.writer.change(
+          b.connection,
+          b.cal,
+          { ...b.target, text, occurrence: null },
+          { start: plainDate(2026, 11, 17), end: plainDate(2026, 11, 18) },
+          never,
+        );
+      } else
+        result =
+          scope === "following"
+            ? await b.writer.endSeries(
+                b.connection,
+                b.cal,
+                b.target,
+                { then: { ...b.then, change }, mayBeDone: false },
+                never,
+              )
+            : await b.writer.change(
+                b.connection,
+                b.cal,
+                { ...b.target, occurrence: scope === "all" ? null : cut },
+                change,
+                never,
+              );
+      expect(word(result)).toBe("repeat_unsupported");
+      expect(b.writes()).toHaveLength(0);
+    },
+  );
 
   it.each(["one", "following", "all"])(
     "refuses changes to attendees of a confirmed recurring %s edit",

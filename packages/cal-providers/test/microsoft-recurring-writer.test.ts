@@ -2416,3 +2416,86 @@ writeStatuses("microsoft", 0, async (status, fixes, wait) => {
   if (status === 409 && fixes) expect(g.reads("/me/events/master")).toHaveLength(1);
   return result;
 });
+
+it("deletes only the reviewed moved Outlook day and rejects a stale copy", async () => {
+  const day = { ...occurrence, type: "exception", start: continuation.start, end: continuation.end };
+  const others = new Set([master.id, day.id, "another-day"]);
+  const fixture = graph((method, path) => {
+    if (method === "DELETE") {
+      others.delete(path.split("/").at(-1)!);
+      return 204;
+    }
+    return path.endsWith("/master") ? { ...master, exceptionOccurrences: [day] } : day;
+  }, true);
+  const remove = (version: string) =>
+    fixture.writer.remove(
+      connection,
+      cal,
+      { ...target, exception: { id: day.id, version, occurrence: cut } },
+      signal,
+    );
+  expect(await remove("older")).toMatchObject({ ok: false, reason: "version_stale" });
+  expect(fixture.writes()).toHaveLength(0);
+  expect(await remove(day["@odata.etag"])).toMatchObject({
+    ok: true,
+    items: [{ kind: "cancelled_occurrence", uid: master.iCalUId }],
+  });
+  expect(fixture.writes()).toMatchObject([
+    { method: "DELETE", path: "/me/events/some-day", tag: day["@odata.etag"] },
+  ]);
+  expect([...others]).toEqual([master.id, "another-day"]);
+});
+
+it("uses the current tag of a single event read earlier by changeKey", async () => {
+  const single = { ...master, type: "singleInstance", recurrence: null, "@odata.etag": 'W/"refreshed"' };
+  const fixture = graph((method) => (method === "PATCH" ? { ...single, subject: "Practice" } : single), true);
+  const change = (version: string) =>
+    fixture.writer.change(
+      connection,
+      cal,
+      { id: single.id, text: null, version, occurrence: null },
+      { summary: "Practice" },
+      signal,
+    );
+  expect(await change("older")).toMatchObject({ ok: false, reason: "version_stale" });
+  expect(await change(single.changeKey)).toMatchObject({ ok: true });
+  expect(fixture.writes()).toMatchObject([{ method: "PATCH", tag: single["@odata.etag"] }]);
+});
+
+it.each([master["@odata.etag"], 'W/"after-removal"'])(
+  "settles a reviewed moved day already removed from Outlook with master tag %s",
+  async (tag) => {
+    const fixture = graph(
+      (_method, path) =>
+        path.endsWith("/master") ? { ...master, "@odata.etag": tag, exceptionOccurrences: [] } : 404,
+      true,
+    );
+    const answer = await fixture.writer.remove(
+      connection,
+      cal,
+      { ...target, exception: { id: occurrence.id, version: occurrence["@odata.etag"], occurrence: cut } },
+      signal,
+    );
+    expect(answer).toMatchObject({
+      ok: true,
+      items: [{ kind: "cancelled_occurrence", uid: master.iCalUId, originalStart: cut }],
+    });
+    expect(fixture.writes()).toHaveLength(0);
+  },
+);
+
+it.each([409, { value: [null] }])("never posts after an inconclusive transaction scan", async (failure) => {
+  const fixture = graph(() => failure, true);
+  const answer = await fixture.writer.create(
+    connection,
+    cal,
+    {
+      key: { hex: "b".repeat(32) },
+      event: { ...draft, rule: null, organizer: null, attendees: [] },
+      recover: true,
+    },
+    signal,
+  );
+  expect(answer).toMatchObject({ ok: false, reason: failure === 409 ? "version_stale" : "unreadable" });
+  expect(fixture.writes()).toHaveLength(0);
+});

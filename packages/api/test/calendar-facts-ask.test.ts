@@ -42,8 +42,9 @@ async function world() {
     accountId: s.accountId, entityType: "calendar_event", entityId: randomUUID(), op: "update",
   }));
   const served: ApiDeps = { ...deps, services: { ...deps.services, calendar: port } as ApiDeps["services"] };
-  const get = async (path: string): Promise<number> => (await H(req("GET", path, { bearer: s.token }), served)).status;
-  return { asked, get };
+  const read = async (path: string): Promise<Response> => (await H(req("GET", path, { bearer: s.token }), served));
+  const get = async (path: string) => (await read(path)).status;
+  return { asked, get, read, port };
 }
 
 describe("the status facts of a calendar change are asked for by the request", () => {
@@ -67,4 +68,20 @@ describe("the status facts of a calendar change are asked for by the request", (
     for (const other of ["true", "0", "", "yes", "11"]) expect(await get(`${path}&calendarFacts=${other}`)).toBe(200);
     expect(asked).toEqual([`${word} facts`, ...Array.from({ length: 5 }, () => `${word} plain`)]);
   });
+});
+
+it.each(["/sync", "/calendar/sync"])("reports enabled calendar providers on every %s tail", async (path) => {
+  const { read, port } = await world();
+  const first = await (await read(path + "?since=0")).json();
+  expect(first.calendarCapabilityProviders).toBeUndefined();
+  const tail = async () => (await read(path + "?since=" + encodeURIComponent(first.cursor))).json();
+  Object.assign(port, { capabilityProviders: ["microsoft", "google"] });
+  expect(await tail()).toMatchObject({
+    calendarCapabilityProviders: ["microsoft", "google"],
+    changes: { updates: [], creates: [] },
+  });
+  Object.assign(port, { capabilityProviders: ["google"] });
+  expect((await tail()).calendarCapabilityProviders).toEqual(["google"]);
+  Object.assign(port, { capabilityProviders: undefined });
+  expect((await tail()).calendarCapabilityProviders).toBeUndefined();
 });

@@ -1,3 +1,4 @@
+import { providerOptions, refusalFor } from "../capabilities.js";
 /**
  * Google's calendar, written: a new event under an id made from the write's own key, a change and
  * a removal against the version a reading stored, the account's own answer to an invitation, and
@@ -204,7 +205,8 @@ export function bodyOf(f: EventChange, series: boolean): Json | "field_unwritabl
   if (f.summary !== undefined) body.summary = f.summary;
   if (f.description !== undefined) body.description = f.description ?? "";
   if (f.location !== undefined) body.location = f.location ?? "";
-  if (f.url !== undefined && f.url !== null) return "field_unwritable";
+  if (f.url !== undefined && f.url !== null && !providerOptions("google").has("call_link"))
+    return refusalFor("call_link");
   if (f.start !== undefined || f.end !== undefined) {
     if (f.start === undefined || f.end === undefined) return "field_unwritable";
     const start = timeJson(f.start, series);
@@ -248,6 +250,7 @@ function errorReasons(body: Uint8Array): string[] {
 }
 
 export function makeWriter(deps: AdapterDeps): CalendarWriter {
+  const offers = providerOptions("google");
   /** A status that is no success, as a write's word. Only Google's machine codes are used. */
   const stale = (status: number) => status === 412 || (deps.fixes === true && status === 409);
   function refusalOf(res: HttpResponse, gone: ProviderRefusal | WriteRefusal): Refusal {
@@ -819,11 +822,14 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     const key = writeId(target.writeKey);
     if (key === null || target.audience === undefined) return refused("version_stale");
     if (change.attendees !== undefined && !sameGuests(change.attendees, target.audience.guests))
-      return refused("version_stale");
+      return refused(
+        deps.fixes && !offers.has("guests_on_series") ? refusalFor("guests_on_series") : "version_stale",
+      );
     const whole = target.occurrence === null;
     if (!whole && change.rule !== undefined) return refused("repeat_unsupported");
     // Google applies a more restrictive instance visibility to the entire recurring event.
-    if (!whole && change.private !== undefined) return refused("field_unwritable");
+    if (!whole && change.private !== undefined && !offers.has("private_on_occurrence"))
+      return refused(refusalFor("private_on_occurrence"));
     const body = bodyOf(change, whole);
     if (body === "field_unwritable") return refused(body);
     const master = await readEvent(token, events, target.id, signal);
@@ -1398,6 +1404,8 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     },
 
     async remove(c, cal, target, signal) {
+      if (deps.fixes && target.cancellationMessage && !offers.has("cancel_message"))
+        return refused(refusalFor("cancel_message"));
       // Never let an occurrence without its series context fall through to a whole-event deletion.
       if (target.occurrence !== null && !target.recurringSeries) return refused("repeat_unsupported");
       const events = eventsOf(cal);

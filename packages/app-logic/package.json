@@ -16,6 +16,12 @@
       "node": "./dist/calendar/index.js",
       "default": "./src/calendar/index.ts"
     },
+    "./calendar/offers": {
+      "types": "./src/calendar/offers.ts",
+      "ohmail-source": "./src/calendar/offers.ts",
+      "node": "./dist/calendar/offers.js",
+      "default": "./src/calendar/offers.ts"
+    },
     "./calendar/alerts": {
       "types": "./src/calendar/alerts/index.ts",
       "ohmail-source": "./src/calendar/alerts/index.ts",

@@ -1,3 +1,4 @@
+import { calendarProvidersFor, type CalendarSwitches } from "@ohmail/cal-core";
 /**
  * THE PORT a composition that keeps a calendar hands the feed's reader (`ApiServices.calendar`):
  * the switch, the builders, the window and the first load's pages. A composition that keeps none
@@ -25,3 +26,15 @@ export const calendarFeed: CalendarFeedPort = {
     return copy ? calendarDelta(row.accountId, "calendar_event", copy.id, "update") : undefined;
   },
 };
+
+export function calendarFeedFor(options: CalendarSwitches): CalendarFeedPort {
+  if (!options.capabilities) return calendarFeed;
+  return {
+    ...calendarFeed,
+    capabilityProviders: calendarProvidersFor(options.capabilities),
+    build: (db, accountId, kind, ids, ask) => buildCalendarRecords(db, accountId, kind, ids, ask, options),
+    snapshotPage: (db, accountId, q) => calendarSnapshotPage(db, accountId, q, options),
+  };
+}
+
+export const capabilityFeed = calendarFeedFor({ capabilities: true, fixes: true });

@@ -540,7 +540,7 @@ export function calendarSection(scope: WorkerScope): void {
   const enabled = servedProviders(cfg);
   // Made once, and a fault of the composition refuses the start here rather than at the first turn.
   const providers = makeCalendarProviders({
-    fixes: cfg.fixes === true,
+    fixes: cfg.fixes,
     clock, zones, resolver: nodeHostResolver, policy: { kind: cfg.policy }, enabled,
     microsoft: cfg.microsoft === null ? null : { graphBase: cfg.microsoft.graphBase ?? MS_GRAPH_BASE },
     // The worker is where a person's writes reach their provider; nothing else composes a writer.
@@ -562,7 +562,7 @@ export function calendarSection(scope: WorkerScope): void {
     halted: () => scope.stopped,
     log: scope.log,
     // A person's writes reach their provider in the turn that reads it, before the reading.
-    drainWrites: calendarWriteDrain({ clock, zones, log: scope.log, ...(cfg.saveLane !== undefined && { lag: true }) }),
+    drainWrites: calendarWriteDrain({ clock, zones, fixes: cfg.fixes, log: scope.log, ...(cfg.saveLane !== undefined && { lag: true }) }),
     ...(cfg.noticeOrigin === null ? {} : {
       notices: (input) => calendarNoticesPass(noticeDeps, input),
       noticeCoverage: (input) => calendarNoticeCoverage(noticeDeps, input),

@@ -1,3 +1,4 @@
+import { providerEnabled, reviewedRemoval, type CalendarRollout, capabilitiesOf, refusalFor, type CalendarCapability } from "@ohmail/cal-core";
 import { changedSeriesAudience, limitCalendarRefusals, type CalendarTransfer, type SeriesCancellation } from "@trafficflow/db/calendar";
 import { deleteAudienceOf, sameDeleteAudience } from "@ohmail/cal-core";
 import { cloudDeleteMembers, implicitSeriesEnd } from "@ohmail/cal-providers/series";
@@ -82,11 +83,27 @@ function momentOf(t: CalendarTime): number | null {
   return ms;
 }
 
-function checkProviderTimes(cal: HeldCalendar, fields: Partial<CalendarEventFields>, fixes?: boolean): void {
-  if (fixes && (cal.provider === "google" || cal.provider === "microsoft") &&
-    (fields.start?.kind === "floating" || fields.end?.kind === "floating")) {
-    throw new ServiceError("validation_failed", 400, "this calendar cannot keep a floating time", { reason: "field_unwritable" });
-  }
+function checkProviderFields(
+  cal: HeldCalendar, fields: Partial<CalendarEventFields>, options: { fixes?: CalendarRollout; capabilities?: CalendarRollout },
+  scope?: "record" | "occurrence" | "following", series = false, message?: string,
+): void {
+  const enabled = providerEnabled(options.capabilities, cal.provider);
+  if (!enabled && !providerEnabled(options.fixes, cal.provider)) return;
+  const allowed = capabilitiesOf(cal.provider === "caldav" ? "caldav:collection" : cal.provider, {
+    access: cal.access, autoSchedule: !!(cal.autoSchedule && cal.organizerAddresses?.length),
+  });
+  const requireOption = (word: CalendarCapability) => {
+    if (!allowed.has(word)) throw new ServiceError("validation_failed", 400,
+      word === "floating_time" ? "this calendar cannot keep a floating time" : "this calendar cannot keep this change",
+      { reason: refusalFor(word) });
+  };
+  if (fields.start?.kind === "floating" || fields.end?.kind === "floating") requireOption("floating_time");
+  if (!enabled) return;
+  if (fields.callLink) requireOption("call_link");
+  if ((fields.alarms?.length ?? 0) > 1) requireOption("reminders_many");
+  if (fields.invitees && (scope || fields.invitees.length)) requireOption(series ? "guests_on_series" : "guests");
+  if (scope === "occurrence" && fields.private !== undefined) requireOption("private_on_occurrence");
+  if (message) requireOption("cancel_message");
 }
 
 /** The fields an act names, held to the calendar's rules and written in their one spelling. */
@@ -268,6 +285,7 @@ interface HeldCalendar {
   readonly connectionId: string;
   readonly provider: string;
   readonly access: string;
+  readonly autoSchedule?: boolean;
   readonly nativeMove: boolean;
   readonly mailboxId: string | null;
   /** The connection's stored address (CalDAV): where its series are proven. */
@@ -281,8 +299,8 @@ interface HeldCalendar {
  * The calendar of this account, and its connection held as the fence orders it: a connection that
  * waits for the person (signed out, being removed) takes no write. Another account's id is not found.
  */
-async function holdCalendar(tx: Tx, accountId: string, calendarId: string): Promise<HeldCalendar> {
-  const [cal] = await tx.select({ id: calCalendars.id, connectionId: calCalendars.connectionId, access: calCalendars.access, nativeMove: calCalendars.nativeMove })
+async function holdCalendar(tx: Tx, accountId: string, calendarId: string, capabilities?: CalendarRollout): Promise<HeldCalendar> {
+  const [cal] = await tx.select({ id: calCalendars.id, connectionId: calCalendars.connectionId, access: calCalendars.access, ...(capabilities && { autoSchedule: calCalendars.autoSchedule }), nativeMove: calCalendars.nativeMove })
     .from(calCalendars).where(and(eq(calCalendars.id, calendarId), eq(calCalendars.accountId, accountId))).limit(1);
   if (cal === undefined) throw notFound();
   let status: string;
@@ -518,11 +536,11 @@ export async function enqueueCalendarWrite(
     readonly now?: number;
     /** The repeats proven at each place (the providers' own table where not said), as the drain takes them. */
     readonly proven?: ProvenRepeats;
-    readonly fixes?: boolean;
+    readonly fixes?: CalendarRollout; readonly capabilities?: CalendarRollout;
     readonly originSession?: string;
   } = {},
 ): Promise<EnqueuedCalendarWrite> {
-  const shapes = { fixes: o.fixes, now: o.now ?? Date.now(), proven: o.proven ?? PROVEN_REPEATS, originSession: o.originSession };
+  const shapes = { fixes: o.fixes, capabilities: o.capabilities, now: o.now ?? Date.now(), proven: o.proven ?? PROVEN_REPEATS, originSession: o.originSession };
   const accountId = fencedAccountOf(db);
   if (accountId === undefined) throw new Error("a calendar write is recorded inside its account's fenced transaction");
   if (!isWriteKey(input.key)) throw new ServiceError("idempotency_key_required", 400, "a calendar write carries a key of its own");
@@ -551,11 +569,11 @@ export async function enqueueCalendarWrite(
 
 async function recordCreate(
   tx: Tx, accountId: string, key: string, act: Extract<CalendarEventAct, { kind: "calendar_event_create" }>,
-  o: { readonly now: number; readonly proven: ProvenRepeats; readonly originSession?: string; readonly fixes?: boolean },
+  o: { readonly now: number; readonly proven: ProvenRepeats; readonly originSession?: string; readonly fixes?: CalendarRollout; readonly capabilities?: CalendarRollout },
 ): Promise<EnqueuedCalendarWrite> {
-  const cal = await holdCalendar(tx, accountId, act.calendarId);
+  const cal = await holdCalendar(tx, accountId, act.calendarId, o.capabilities);
   assertWritable(cal);
-  checkProviderTimes(cal, act.event, o.fixes);
+  checkProviderFields(cal, act.event, o);
   const mailAnswer = act.invitationMessageId
     ? await reviewedInvitationCopy(tx, accountId, act.invitationMessageId, act)
     : null;
@@ -899,12 +917,12 @@ async function reconcileOutlookReply(
 
 async function recordOnEvent(
   tx: Tx, accountId: string, key: string, act: Exclude<CalendarEventAct, { kind: "calendar_event_create" }>,
-  o: { readonly now: number; readonly proven: ProvenRepeats; readonly resendOf?: string; readonly originSession?: string; readonly fixes?: boolean },
+  o: { readonly now: number; readonly proven: ProvenRepeats; readonly resendOf?: string; readonly originSession?: string; readonly fixes?: CalendarRollout; readonly capabilities?: CalendarRollout },
 ): Promise<EnqueuedCalendarWrite> {
   const [seen] = await tx.select({ calendarId: calEvents.calendarId }).from(calEvents)
     .where(and(eq(calEvents.id, act.eventId), eq(calEvents.accountId, accountId))).limit(1);
   if (seen === undefined) throw notFound();
-  const cal = await holdCalendar(tx, accountId, seen.calendarId);
+  const cal = await holdCalendar(tx, accountId, seen.calendarId, o.capabilities);
   if (act.kind === "calendar_event_delete" && act.hide) {
     const [access] = await dialect(tx).forUpdate(tx.select({ role: calCalendars.access })
       .from(calCalendars).where(and(eq(calCalendars.accountId, accountId), eq(calCalendars.id, cal.id),
@@ -917,7 +935,8 @@ async function recordOnEvent(
   if (act.kind === "calendar_event_delete" && act.localOnly)
     return recordLocalRemoval(tx, accountId, cal, key, act, selected);
   assertWritable(cal);
-  if (act.kind === "calendar_event_update") checkProviderTimes(cal, act.change, o.fixes);
+  if (act.kind === "calendar_event_update") checkProviderFields(cal, act.change, o, act.scope.kind, writeRowOf(selected) === "series" || act.scope.kind !== "record");
+  if (act.kind === "calendar_event_delete" && act.cancellationMessage) checkProviderFields(cal, {}, o, act.scope.kind, false, act.cancellationMessage);
   if (cal.provider === "caldav" && selected.partial) throw readOnly("this calendar copy is incomplete");
   const own = await ownOrganizerAddresses(tx, accountId, cal.principal, cal.organizerAddresses);
   const selectedDay = writeRowOf(selected) === "day";
@@ -936,7 +955,9 @@ async function recordOnEvent(
   const exceptionEdit = act.kind === "calendar_event_update" && act.audience && selectedDay;
   let event = selected;
   let exception: CalendarWriteException | undefined;
-  if (exceptionEdit || exceptionAnswer) {
+  const exceptionDelete = reviewedRemoval(o, cal.provider) && selectedDay &&
+    act.kind === "calendar_event_delete" && act.scope.kind === "occurrence" && !!act.audience;
+  if (exceptionEdit || exceptionAnswer || exceptionDelete) {
     const unavailable = selected.partial || selected.status === "cancelled" || selected.heldBack;
     const invited = isAttendeeCopy(selected, own, cal.access, cal.provider);
     if (unavailable || (exceptionAnswer ? !invited || selected.myAnswer === null : invited)) throw readOnly("this occurrence is view only");
@@ -1123,9 +1144,15 @@ async function recordOnEvent(
         seriesCancellation = { overrides: changed.overrides, message: act.cancellationMessage ?? "" };
       }
     }
-    if (!event.versionTag || Date.parse(act.base) !== ms(event.updatedAt) ||
+    if (exceptionDelete && act.kind === "calendar_event_delete") {
+      const changed = await changedSeriesAudience(tx, accountId, { ...event, calendarId: cal.id });
+      const day = changed?.members.find(member => String(member.at) === selected.recurrenceId);
+      const reviewed = day && deleteAudienceOf([{ ...day, at: null }], act.scope);
+      if (!reviewed || !act.audience || !sameDeleteAudience(reviewed.audience, act.audience)) refusal = "version_stale";
+    }
+    if (!event.versionTag || Date.parse(act.base) !== ms(selected.updatedAt) ||
       !(seriesCancellation || confirmedDeleteAudience(d.place, { ...event, deleteGuests,
-        unchangedSeries: days === 0 || (act.kind === "calendar_event_delete" && act.scope.kind === "occurrence" &&
+        unchangedSeries: !!exceptionDelete || days === 0 || (act.kind === "calendar_event_delete" && act.scope.kind === "occurrence" &&
           days === excludedOf(event).length) }, series,
         act.kind === "calendar_event_delete" ? act.scope : { kind: "record" }, act.audience, ZONES) ||
         (act.kind === "calendar_event_delete" && act.audience === undefined &&
@@ -1429,14 +1456,14 @@ async function withStoredRooms(tx: Tx, accountId: string, act: CalendarEventAct)
 
 export async function recordCalendarWrite(
   ctx: ServiceContext, key: string, body: unknown,
-  o: { readonly proven?: ProvenRepeats; readonly fixes?: boolean } = {},
+  o: { readonly proven?: ProvenRepeats; readonly fixes?: CalendarRollout; readonly capabilities?: CalendarRollout } = {},
 ): Promise<{ answer: CalendarWriteAnswer; seq: bigint | null }> {
   const act = checkedAct(body);
   await requireCalendarOn(ctx);
   const done = await withAccountTx(ctx, async (tx) => {
     const kept = await withStoredRooms(tx, ctx.accountId, act);
     const q = await enqueueCalendarWrite(tx, { key, act: kept }, {
-      now: ctx.now().getTime(), proven: o.proven, fixes: o.fixes,
+      now: ctx.now().getTime(), proven: o.proven, fixes: o.fixes, capabilities: o.capabilities,
       originSession: ctx.sessionId ? createHash("sha256").update(ctx.sessionId).digest("hex") : undefined,
     });
     const seqs = q.changes.length > 0 ? await recordCalendarChanges(tx, ctx.accountId, q.changes) : [];

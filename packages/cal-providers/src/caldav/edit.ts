@@ -71,7 +71,10 @@ const DAY_SECONDS = DAY_MS / 1000;
 
 export type Edited =
   | { readonly ok: true; readonly text: string }
-  | { readonly ok: false; readonly reason: "left_out" | "field_unwritable" | "not_found" };
+  | {
+      readonly ok: false;
+      readonly reason: "left_out" | "field_unwritable" | "not_found" | "repeat_unsupported";
+    };
 
 const plain = (name: string, value: string): Property => ({ name, params: [], value });
 
@@ -267,6 +270,17 @@ export function changedObjectText(
 ): Edited {
   const stored = storedOf(text);
   if (!stored.ok) return stored;
+  if (fixes && stored.master.rules.length && (change.rule !== undefined || change.start !== undefined)) {
+    const overrides = stored.cal.events.filter((e) => e.uid === stored.master.uid && e.recurrenceId !== null);
+    const exclusions = stored.master.excluded.length + stored.master.added.length;
+    const shifted = change.start !== undefined && clockDelta(stored.master.start, change.start) !== 0;
+    // A reviewed override can move with its master. No other day may lose its original key.
+    if (
+      (change.rule !== undefined && (exclusions || overrides.length)) ||
+      (shifted && (exclusions || overrides.length > (reviewed ? 1 : 0)))
+    )
+      return { ok: false, reason: "repeat_unsupported" };
+  }
   const next = applied(stored.master.component, change, fixes);
   if (next === "field_unwritable") return { ok: false, reason: next };
   const sequenced = revised(next, change, nowMs, stored.master);

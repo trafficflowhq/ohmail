@@ -1,4 +1,4 @@
-import { intlZones, parseRRule, plainDate, wall, zoned } from "@ohmail/cal-core";
+import { providerEnabled, intlZones, parseRRule, plainDate, wall, zoned } from "@ohmail/cal-core";
 import { expect, it } from "vitest";
 import * as dav from "../src/caldav/index.js";
 import * as googleApi from "../src/google/index.js";
@@ -268,3 +268,13 @@ it.each(["google", "microsoft", "caldav"] as const)("pins twelve %s acts", async
   else expect(changes).toEqual([]);
   await expect(original).toMatchFileSnapshot(`./requests/${provider}.snap`);
 });
+
+it.each(["google", "caldav:caldav.icloud.com", "caldav:dav.example.test"] as const)(
+  "leaves every request to %s untouched with Microsoft alone enabled",
+  async (place) => {
+    const provider = place === "google" ? "google" : "caldav";
+    const enabled = providerEnabled(["microsoft"], place);
+    expect(enabled).toBe(false);
+    expect(await script(provider, enabled)).toEqual(await script(provider));
+  },
+);

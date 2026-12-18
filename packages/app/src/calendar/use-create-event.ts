@@ -1,3 +1,4 @@
+import { hasCalendarCapabilities } from "@ohmail/app-logic/calendar/offers";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
   pressAndHear,
@@ -20,7 +21,7 @@ import { fieldsOfDraft } from "./event-draft.js";
 import { closeEventDraft, fadeRejectedEvent } from "./event-save-motion.js";
 import { eventWhen, guestNames } from "./event-words.js";
 import { calendarViewWords } from "./use-agenda-panel.js";
-import { sharedCalDav } from "./editable-event.js";
+import { calendarOffers, sharedCalDav } from "./editable-event.js";
 import { reportCopy } from "./copy-report.js";
 import { repeatRefusal } from "./repeat.js";
 
@@ -57,7 +58,7 @@ export function useCreateEvent(
       return;
     }
     const dav = connection?.provider === "caldav";
-    if (dav && actual.autoSchedule !== true && draft.invitees?.length) {
+    if (!calendarOffers(connection, actual, "guests") && draft.invitees?.length) {
       setFailure(e("fault.inviteesUnsupported"));
       return;
     }
@@ -68,11 +69,14 @@ export function useCreateEvent(
       setFailure(badRule);
       return;
     }
-    if (event.callLink && connection?.provider !== "caldav") {
+    if (event.callLink && !calendarOffers(connection, actual, "call_link")) {
       setFailure(e("fault.notAllowed"));
       return;
     }
-    if (connection?.provider === "microsoft" && (draft.alarms?.length ?? 0) > 1) {
+    if (
+      !calendarOffers(connection, actual, "reminders_many") &&
+      ((hasCalendarCapabilities(connection) ? event : draft).alarms?.length ?? 0) > 1
+    ) {
       setFailure(e("fault.notAllowed"));
       return;
     }

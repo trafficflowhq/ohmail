@@ -66,7 +66,7 @@ type Fields = Extract<Act, { kind: "calendar_event_create" }>["event"];
 type Time = Fields["start"];
 
 /** A word a write is refused with, from either list, or the queue's own. */
-export type WriteWord = ProviderRefusal | WriteRefusal | "content_refused";
+export type WriteWord = ProviderRefusal | WriteRefusal | "content_refused" | "not_available_yet";
 
 /**
  * The stored event a write names, as the drain read it under the account's binding. Its version is
@@ -342,6 +342,7 @@ export function secondPartHolds(
  * rule names (`seriesProven`).
  */
 export function writeCallOf(o: {
+  readonly fixes?: boolean;
   readonly place: ProofPlace | null;
   readonly act: Act;
   readonly event: StoredEvent | null;
@@ -584,6 +585,7 @@ export function writeCallOf(o: {
               ...o.event,
               // Excluded dates have no guests. A remaining day still has the master's audience.
               unchangedSeries:
+                (o.fixes && o.place === "microsoft" && !!o.exception && act.scope.kind === "occurrence") ||
                 o.event.changedDays === 0 ||
                 (act.scope.kind === "occurrence" &&
                   Array.isArray(o.event.excludedDates) &&
@@ -762,7 +764,7 @@ export function writeCallOf(o: {
                 ...target,
                 audience: deleteAudience,
                 ...(o.place === "microsoft" &&
-                seriesRow &&
+                (seriesRow || o.fixes) &&
                 deleteAudience.guests.length &&
                 act.cancellationMessage
                   ? { cancellationMessage: act.cancellationMessage }

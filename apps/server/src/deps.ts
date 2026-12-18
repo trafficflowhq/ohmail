@@ -45,7 +45,7 @@ import {
 // The policy TYPE lives on the mail entry (the sidecar imports it there too); the full barrel
 // above is still loaded by this app — which is exactly why the explicit allowance below exists.
 import type { MailboxAllowancePolicy } from "@trafficflow/services/mail";
-import { calendarFeed } from "@trafficflow/services/calendar";
+import { calendarFeedFor } from "@trafficflow/services/calendar";
 import { makePlaceSuggester } from "@trafficflow/api/calendar";
 import { makeCalendarNoticeDoor } from "@trafficflow/api/calendar-notices";
 import type { PairingTokenMinted } from "@trafficflow/services";
@@ -426,8 +426,9 @@ export function buildServices(cfg: Wiring, door: DoorInput, parts: BagParts): Ap
     // and `/hello` all read THIS member, so the three cannot disagree; absent, nothing calendar
     // leaves this program and every answer is the one it gave before there was a calendar.
     ...(cfg.calendar.enabled ? {
-      calendar: calendarFeed,
-      ...(cfg.calendar.fixes && { calendarProviderFixes: true }),
+      calendar: calendarFeedFor({ capabilities: cfg.calendar.capabilities, fixes: cfg.calendar.fixes }),
+      ...(cfg.calendar.capabilities && { calendarCapabilities: cfg.calendar.capabilities }),
+      ...(cfg.calendar.fixes && { calendarProviderFixes: cfg.calendar.fixes }),
       calendarConnect: { policy: cfg.calendar.policy, ceremonies: cfg.calendar.connect },
       ...(chosen.flavor === "managed" ? {
         calendarOAuth: { origin: MANAGED_API_ORIGIN, google: cfg.calendar.google },

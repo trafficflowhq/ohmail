@@ -1,3 +1,4 @@
+import { providerOptions, refusalFor } from "../capabilities.js";
 /**
  * Microsoft's calendar by Graph, written: a new event under a `transactionId` made from the write's
  * own key (Graph's own guard: the same id hands the first event back), a change and a removal
@@ -403,8 +404,10 @@ function timeJson(t: EventTime, dayZone = "UTC"): Json | null {
 function bodyOf(f: EventChange, dayZone?: string): Json | "field_unwritable" | "repeat_unsupported" {
   const body: Json = {};
   if (f.rule !== undefined && f.rule !== null) return "repeat_unsupported";
-  if (f.url !== undefined && f.url !== null) return "field_unwritable";
-  if (f.alarms !== undefined && f.alarms.length > 1) return "field_unwritable";
+  if (f.url !== undefined && f.url !== null && !providerOptions("microsoft").has("call_link"))
+    return refusalFor("call_link");
+  if (f.alarms !== undefined && f.alarms.length > 1 && !providerOptions("microsoft").has("reminders_many"))
+    return refusalFor("reminders_many");
   if (f.summary !== undefined) body.subject = f.summary;
   if (f.description !== undefined) body.body = { contentType: "text", content: f.description ?? "" };
   if (f.location !== undefined) body.location = { displayName: f.location ?? "" };
@@ -442,6 +445,7 @@ function transactionOf(key: WriteKey): string | null {
 }
 
 export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
+  const offers = providerOptions("microsoft");
   const base = graphBaseOf(deps.graphBase);
 
   const stale = (status: number) => status === 412 || (deps.fixes === true && status === 409);
@@ -801,13 +805,16 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     );
   }
 
-  async function uniqueMatch<T extends object>(
+  async function uniqueMatch<T extends object, Empty = never>(
     token: string,
     first: string,
     match: (raw: unknown) => T | Refusal | null | Promise<T | Refusal | null>,
     signal: AbortSignal,
     missing: "version_stale" | "event_gone" = "version_stale",
-  ): Promise<T | Refusal> {
+    scan?: { empty: Empty },
+  ): Promise<T | Refusal | Empty> {
+    // Only a complete transaction scan may certify absence for another create.
+    let selected: T | null = null;
     let url = first;
     const seen = new Set<string>();
     for (let page = 0; page < MAX_PAGES_PER_CALL; page++) {
@@ -817,17 +824,16 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       if (res.status !== 200) return refusalOf(res, "event_gone");
       const answer = jsonOf(res.body);
       if (!Array.isArray(answer?.value)) return refused("unreadable");
-      let selected: T | null = null;
       for (const raw of answer.value) {
         const hit = await match(raw);
         if (hit === null) continue;
         if ("ok" in hit) return hit as Refusal;
-        if (selected !== null) return refused("version_stale");
+        if (selected !== null) return refused(scan ? "version_unknown" : "version_stale");
         selected = hit;
       }
-      if (selected !== null) return selected;
+      if (!scan && selected !== null) return selected;
       const next = answer["@odata.nextLink"];
-      if (next === undefined || next === null) return refused(missing);
+      if (next === undefined || next === null) return selected ?? (scan ? scan.empty : refused(missing));
       if (typeof next !== "string" || !insideBase(next, base) || seen.has(next))
         return refused("page_link_refused");
       url = next;
@@ -1828,7 +1834,10 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     body: Json,
     signal: AbortSignal,
   ): Promise<WriteAnswer> {
-    if (!onlyConfirmedGuests(target.audience, change)) return refused("version_stale");
+    if (!onlyConfirmedGuests(target.audience, change))
+      return refused(
+        deps.fixes && !offers.has("guests_on_series") ? refusalFor("guests_on_series") : "version_stale",
+      );
     const whole = target.occurrence === null;
     const checkMasterAudience = whole || target.exception === undefined;
     const master = await readMaster(token, id, target, signal, whole, checkMasterAudience);
@@ -1874,7 +1883,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     if (now.status !== 200) return refusalOf(now, "event_gone");
     const held = itemOf(now);
     if (held === null || held.item === null || held.item.kind !== "upsert") return refused("version_unknown");
-    if (held.item.version !== target.version) {
+    if (held.item.version !== target.version && !(deps.fixes && held.raw.changeKey === target.version)) {
       // An earlier attempt of this very change may have landed and its answer been lost: an event that
       // already holds the change is done, and nothing is sent again.
       if (!deps.fixes || !(notes || flags) || target.sharedCopy || target.audience)
@@ -1974,7 +1983,13 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       : refused("version_stale");
   }
 
-  function findCopy(token: string, calendar: string, transactionId: string, signal: AbortSignal) {
+  function findCopy<Empty = never>(
+    token: string,
+    calendar: string,
+    transactionId: string,
+    signal: AbortSignal,
+    scan?: { empty: Empty },
+  ) {
     const url = new URL(`${base.href}/me/calendars/${calendar}/events`);
     url.searchParams.set("$select", continuationFields);
     url.searchParams.set("$orderby", "createdDateTime desc");
@@ -1983,11 +1998,21 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       token,
       url.href,
       (raw) => {
+        if (
+          scan &&
+          (!isRecord(raw) ||
+            typeof raw.id !== "string" ||
+            !raw.id ||
+            (raw.transactionId != null && typeof raw.transactionId !== "string"))
+        )
+          return refused("unreadable");
         if (!isRecord(raw) || raw.transactionId !== transactionId) return null;
         const record = recordOf(raw, deps.zones, deps.clock.now());
         return record.kind === "item" && record.item.kind === "upsert" ? record.item : refused("unreadable");
       },
       signal,
+      undefined,
+      scan,
     );
   }
 
@@ -2105,9 +2130,17 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       const signedIn = await bearerOf(c, signal);
       if (!signedIn.ok) return signedIn;
       if (req.recover) {
-        const found = await findCopy(signedIn.token, calendar, transactionId, signal);
-        if (!("ok" in found)) return answered([found]);
-        if (found.reason !== "version_stale") return found;
+        const found = await findCopy(
+          signedIn.token,
+          calendar,
+          transactionId,
+          signal,
+          deps.fixes ? { empty: null } : undefined,
+        );
+        if (found !== null) {
+          if (!("ok" in found)) return answered([found]);
+          if (deps.fixes || found.reason !== "version_stale") return found;
+        }
       }
       const res = await send(
         signedIn.token,
@@ -2172,15 +2205,26 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       if (!signedIn.ok) return signedIn;
       if (target.seriesCancellation && target.occurrence === null)
         return cancelChangedSeries(signedIn.token, id, target, signal);
+      const reviewedDay = deps.fixes && target.occurrence !== null && target.exception !== undefined;
       const master = target.recurringSeries
         ? await readMaster(signedIn.token, id, target, signal, true)
         : null;
+      // A removal can change the master tag. Only the missing-child read
+      // below may settle that case without the reviewed master version.
+      const unlistedDay =
+        reviewedDay &&
+        master &&
+        !("ok" in master) &&
+        Array.isArray(master.raw.exceptionOccurrences) &&
+        master.raw.exceptionOccurrences.every(
+          (raw: unknown) => isRecord(raw) && typeof raw.id === "string" && raw.id !== target.exception?.id,
+        );
       if (
         master &&
         !("ok" in master) &&
-        (master.item.version !== target.version ||
+        ((!unlistedDay && master.item.version !== target.version) ||
           !Array.isArray(master.raw.exceptionOccurrences) ||
-          master.raw.exceptionOccurrences.length > 0)
+          (!reviewedDay && master.raw.exceptionOccurrences.length > 0))
       )
         return refused("version_stale");
       let pre =
@@ -2190,16 +2234,30 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
             ? master
             : master.pre;
       let result: ChangeItem = { kind: "gone", id: target.id };
-      const cancel = target.cancellationMessage !== undefined && !!target.audience?.guests.length;
+      const cancel =
+        offers.has("cancel_message") &&
+        target.cancellationMessage !== undefined &&
+        !!target.audience?.guests.length;
       if (cancel && master && !("ok" in master) && master.raw.isOrganizer !== true)
         return refused("read_only");
       if (master && !("ok" in master) && target.occurrence !== null) {
-        const day = await readInstance(signedIn.token, id, target, master.series, signal);
+        const day = reviewedDay
+          ? await readException(signedIn.token, target, master, signal)
+          : await readInstance(signedIn.token, id, target, master.series, signal);
+        if (unlistedDay && "ok" in day && day.reason === "event_gone" && master.item.event.uid)
+          return answered([
+            { kind: "cancelled_occurrence", uid: master.item.event.uid, originalStart: target.occurrence },
+          ]);
+        if (master.item.version !== target.version) return refused("version_stale");
         if ("ok" in day) return day;
         const originalStart = day.item.event.recurrenceId;
         const uid = master.item.event.uid;
         id = segment(day.item.id);
-        if (day.isException || !uid || !originalStart || !id) return refused("version_stale");
+        if (
+          reviewedDay ? !matchesException(day, target) || !selectedStillListed(master, day) : day.isException
+        )
+          return refused("version_stale");
+        if (!uid || !originalStart || !id) return refused("version_stale");
         if (cancel && day.raw.isOrganizer !== true) return refused("read_only");
         pre = day.pre;
         result = { kind: "cancelled_occurrence", uid, originalStart };

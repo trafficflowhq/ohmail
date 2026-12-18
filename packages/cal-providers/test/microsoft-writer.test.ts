@@ -422,3 +422,58 @@ it.each([
   const [item] = await held(created.id);
   checkTrip(item?.kind === "upsert" ? item.event : undefined);
 });
+
+it.each([
+  [1, "later", "ok", 0],
+  [1, "duplicate", "version_unknown", 0],
+  [10, "duplicate", "version_unknown", 0],
+  [1, "absent", "ok", 1],
+] as const)(
+  "checks the entire transaction list with page size %i and a %s match",
+  async (eventsPageSize, scenario, reason, posts) => {
+    const server = await startMsDouble({
+      port: 0,
+      eventsPageSize,
+      forgetTransactions: true,
+      prepare(seed: { events: unknown[] }) {
+        seed.events = [];
+      },
+    });
+    try {
+      const http = fixedHostRequest(microsoftHosts(server.base), {
+        writes: true,
+        resolver: NOBODY,
+        policy: { kind: "own-network" },
+      });
+      const calls: string[] = [];
+      const fixed = makeWriter({
+        clock: { now: () => NOW },
+        zones,
+        graphBase: server.base,
+        fixes: true,
+        http: {
+          request(url, o) {
+            calls.push(o.method);
+            return http.request(url, o);
+          },
+        },
+      });
+      const connection: Connection = {
+        ...signedIn(),
+        credential: { kind: "bearer", accessToken: async () => ({ ok: true, token: server.token }) },
+      };
+      const create = (hex: string, recover = false) =>
+        fixed.create(connection, studio, { key: { hex }, event: draft(), recover }, never);
+      const other = KEY.split("").reverse().join("");
+      expect(word(await create(scenario === "absent" ? other : KEY))).toBe("ok");
+      expect(word(await create(scenario === "duplicate" ? KEY : other))).toBe("ok");
+      calls.length = 0;
+      const recovered = await create(KEY, true);
+      expect.soft(calls.filter((method) => method === "POST")).toHaveLength(posts);
+      expect.soft(calls.filter((method) => method === "GET")).toHaveLength(eventsPageSize === 1 ? 2 : 1);
+      expect(word(recovered)).toBe(reason);
+    } finally {
+      await server.close();
+    }
+  },
+);

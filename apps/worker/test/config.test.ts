@@ -236,16 +236,30 @@ describe("the calendar's settings", () => {
     expect(loadConfig({ ...BASE, ...ON }).calendar).toEqual({ policy: "cloud", google: null, microsoft: null, noticeOrigin: null });
   });
 
-  it("reads the provider fixes switch: unset, empty and 0 are off, 1 is on, anything else refuses the start by name", () => {
+  it.each([
+    [" ", undefined],
+    ["  ", undefined],
+    ["microsoft", ["microsoft"]],
+    [" google, caldav,,ics ,google ", ["google", "caldav", "ics"]],
+    [", ,", undefined],
+  ] as const)("reads a provider selection %s even with empty entries", (value, expected) => {
+    expect(loadConfig({ ...BASE, ...ON, OHCAL_PROVIDER_FIXES: value }).calendar?.fixes).toEqual(expected);
+  });
+  it("names an unknown provider when refusing the fixes switch", () => {
+    expect(refusal({ ...ON, OHCAL_PROVIDER_FIXES: "google,unknown" }).message).toMatch(
+      /OHCAL_PROVIDER_FIXES.*unknown/,
+    );
+  });
+  it("reads the provider fixes switch: unset, empty and 0 are off, 1 is on, malformed values refuse the start by name", () => {
     expect(loadConfig({ ...BASE, ...ON }).calendar?.fixes).toBeUndefined();
     // Turning it off by writing 0, or a compose file that passes an empty value, must never stop the worker.
-    for (const off of ["", "0"]) {
+    for (const off of ["", " ", "0"]) {
       expect(loadConfig({ ...BASE, ...ON, OHCAL_PROVIDER_FIXES: off }).calendar, JSON.stringify(off))
         .toEqual({ policy: "cloud", google: null, microsoft: null, noticeOrigin: null });
       expect(loadConfig({ ...BASE, OHCAL_PROVIDER_FIXES: off }).calendar, JSON.stringify(off)).toBeNull();
     }
     expect(loadConfig({ ...BASE, ...ON, OHCAL_PROVIDER_FIXES: "1" }).calendar?.fixes).toBe(true);
-    for (const bad of [" 1", "1 ", "01", "true", "on", "yes", "2", " "]) {
+    for (const bad of [" 1", "1 ", "01", "true", "on", "yes", "2"]) {
       expect(refusal({ ...ON, OHCAL_PROVIDER_FIXES: bad }).configVar, JSON.stringify(bad)).toBe("OHCAL_PROVIDER_FIXES");
       expect(refusal({ OHCAL_PROVIDER_FIXES: bad }).configVar, JSON.stringify(bad)).toBe("OHCAL_PROVIDER_FIXES");
     }

@@ -5346,3 +5346,81 @@ it.each(["google", "microsoft"] as const)(
     expect(choices.queryByRole("menuitem", { name: "This and following" })).toBeNull();
   },
 );
+
+it.each(["google", "microsoft"] as const)(
+  "offers edits while a capable %s connection is failing",
+  async (provider) => {
+    const world = eventWorld(meeting());
+    world.put("calendar_connection", "conn-1", {
+      ...connectionRecord({ provider, status: "failing" }),
+      capabilities: ["guests"],
+    });
+    mountFrame("#/cal/week/2026-11-16/e/firing", world, NONE);
+    expect(await screen.findByRole("button", { name: "Edit" })).toBeTruthy();
+  },
+);
+
+it.each(["microsoft", "caldav"] as const)(
+  "uses the served %s limits when editing an alert or guest",
+  async (provider) => {
+    const world = eventWorld(meeting({ alarms: [{ minutesBefore: 15, method: "notice" }] }));
+    world.put("calendar_connection", "conn-1", {
+      ...connectionRecord({ provider }),
+      capabilities: ["guests", "reminders_many"],
+    });
+    world.put("calendar", "cal-1", {
+      ...calendarRecord(),
+      autoSchedule: true,
+      capabilities: provider === "microsoft" ? ["guests"] : ["reminders_many"],
+    });
+    mountFrame("#/cal/week/2026-11-16/e/firing", world, NONE, { words: calmail });
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    const form = within(screen.getByRole("dialog", { name: "Edit event" }));
+    expect(!!form.queryByRole("button", { name: "and another" })).toBe(provider === "caldav");
+    expect(!!form.queryByRole("button", { name: "Invitees" })).toBe(provider === "microsoft");
+  },
+);
+
+it("still offers an invitation answer on a CalDAV calendar without scheduling", async () => {
+  const record = meeting({ organizer, invitees: [guest], myAnswer: "none" });
+  const world = eventWorld(record);
+  world.put("calendar_connection", "conn-1", {
+    ...connectionRecord({ provider: "caldav" }),
+    capabilities: [],
+  });
+  world.put("calendar", "cal-1", { ...calendarRecord({ access: "owner" }), capabilities: [] });
+  mountFrame("#/cal/week/2026-11-16/e/firing", world, NONE, { calendarOnly: true, words: invitationsEn });
+  const card = within(await screen.findByRole("dialog", { name: record.title }));
+  expect(card.getByRole("button", { name: "Yes" })).toBeTruthy();
+});
+
+it("includes the cancellation note on one meeting only when the calendar accepts it", () => {
+  for (const provider of ["microsoft", "google", "caldav"] as const) {
+    const connection = connectionRecord({ provider });
+    const current = {
+      record: meeting({ organizer, invitees: [guest] }),
+      exception: null,
+      connection,
+      calendar: calendarRecord(),
+    } as EditableEvent;
+    const act = (event: EditableEvent) =>
+      reviewedEventAct(
+        { kind: "delete" },
+        {} as CalendarEventFace,
+        event,
+        { kind: "record" },
+        ZURICH,
+        readerZones(),
+        () => "unused",
+        { organizer: organizer.address, guests: [guest.address] },
+        "Practice cancelled",
+      );
+    expect(act(current)).not.toHaveProperty("cancellationMessage");
+    const capable = act({
+      ...current,
+      connection: { ...connection, capabilities: provider === "microsoft" ? ["cancel_message"] : [] },
+    });
+    if (provider === "microsoft") expect(capable).toHaveProperty("cancellationMessage", "Practice cancelled");
+    else expect(capable).not.toHaveProperty("cancellationMessage");
+  }
+});

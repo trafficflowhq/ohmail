@@ -15,7 +15,7 @@
  * connection is next due, and never an invalid time.
  */
 import { and, asc, eq, inArray, isNull, notInArray, or, sql, type SQLWrapper } from "drizzle-orm";
-import type { ZoneSource } from "@ohmail/cal-core";
+import { providerEnabled, type CalendarRollout, type ZoneSource } from "@ohmail/cal-core";
 import {
   asWriteRefusal,
   proofPlaceOf,
@@ -120,6 +120,7 @@ export interface WriteDrainDeps {
    * and as it always was.
    */
   readonly lag?: boolean;
+  readonly fixes?: CalendarRollout;
 }
 
 /** The doubling wait of a write's `attempts`-th try, inside the floor and the ceiling, never below the provider's wish. */
@@ -133,7 +134,11 @@ type Outcome =
   | WriteAnswer
   | ReturnType<typeof moveRefusal>
   | typeof retryTransfer
-  | { readonly ok: false; readonly reason: "content_refused"; readonly retryAfterMs: null };
+  | {
+      readonly ok: false;
+      readonly reason: "content_refused" | "not_available_yet";
+      readonly retryAfterMs: null;
+    };
 
 /** The second part of a press, as the first part's claim reads it: its row, and what it asks. */
 interface Second {
@@ -1075,7 +1080,14 @@ async function reviewedExceptionOf(
   if (
     !exception ||
     !master ||
-    (act.kind !== "calendar_event_update" && act.kind !== "calendar_event_answer") ||
+    (act.kind !== "calendar_event_update" &&
+      act.kind !== "calendar_event_answer" &&
+      !(
+        provider === "microsoft" &&
+        act.kind === "calendar_event_delete" &&
+        act.scope.kind === "occurrence" &&
+        act.audience
+      )) ||
     writeRowOf(master) !== "series"
   )
     return "stale";
@@ -1126,6 +1138,7 @@ async function carryOut(
   word: ProviderWord,
   claim: Extract<Claim, { kind: "claimed" }>,
 ): Promise<Outcome> {
+  const fixes = providerEnabled(deps.fixes, word);
   const refused = (reason: WriteWord): Outcome => ({ ok: false, reason, retryAfterMs: null }) as Outcome;
   const writer = input.provider.writer;
   const writable = claim.write.calendarAccess === "owner" || claim.write.calendarAccess === "writer";
@@ -1160,6 +1173,16 @@ async function carryOut(
       return refused("unknown");
     }
   }
+  // A reviewed removal can still be queued when this worker rolls back.
+  if (
+    !fixes &&
+    word === "microsoft" &&
+    reply.kind === "calendar_event_delete" &&
+    reply.scope.kind === "occurrence" &&
+    reply.audience &&
+    claim.payload.exception
+  )
+    return refused("not_available_yet");
   if (claim.exception === "stale") return refused("version_stale");
   if (!writable && !progress) return refused("read_only");
   const part = claim.payload.part;
@@ -1196,14 +1219,18 @@ async function carryOut(
   const paired = submitted.kind === "calendar_event_create" ? null : exceptionBaseOf(submitted.base);
   // An occurrence answer whose payload names a reviewed exception is valid for every
   // provider. The writer receives the series plus that exact child target.
-  const reviewedAnswer =
-    submitted.kind === "calendar_event_answer" &&
+  const reviewedDay =
+    (submitted.kind === "calendar_event_answer" ||
+      (fixes &&
+        word === "microsoft" &&
+        submitted.kind === "calendar_event_delete" &&
+        !!submitted.audience)) &&
     submitted.scope.kind === "occurrence" &&
     claim.payload.exception !== undefined;
   if (
     (!claim.exception && (paired || submitted.eventId !== claim.write.eventId)) ||
     (claim.exception &&
-      (!claim.write.eventId || (submitted.kind !== "calendar_event_update" && !reviewedAnswer)))
+      (!claim.write.eventId || (submitted.kind !== "calendar_event_update" && !reviewedDay)))
   )
     return refused("content_refused");
   let act =
@@ -1252,6 +1279,7 @@ async function carryOut(
     if (access !== "owner" && access !== "writer") to = null;
   }
   const call = writeCallOf({
+    fixes,
     place: claim.place,
     act,
     event: claim.event,
@@ -1395,7 +1423,11 @@ async function carryOut(
         return await writer.create(
           input.connection,
           cal,
-          { key: { hex: claim.write.id.replaceAll("-", "") }, event: call.draft },
+          {
+            key: { hex: claim.write.id.replaceAll("-", "") },
+            event: call.draft,
+            ...(fixes && word === "microsoft" && claim.write.attempts > 1 && { recover: true }),
+          },
           input.signal,
         );
       case "change":
@@ -1729,10 +1761,10 @@ async function settle(
     return (await settleRefused(ctx, w, "expired")) === "gone" ? "stop" : "next";
   }
   // The act itself is no shape this version writes: refused at once, nothing was sent.
-  if (answer.reason === "content_refused") {
+  if (answer.reason === "content_refused" || answer.reason === "not_available_yet") {
     tally.refused += 1;
     tally.reason = answer.reason;
-    return (await settleRefused(ctx, w, "content_refused")) === "gone" ? "stop" : "next";
+    return (await settleRefused(ctx, w, answer.reason)) === "gone" ? "stop" : "next";
   }
   const word = asWriteRefusal(answer.reason);
   tally.reason = word;
