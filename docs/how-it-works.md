@@ -1,6 +1,6 @@
 # How ohmail works
 
-How ohmail organizes your mailbox, connects calendars, and uses models, and where your mail is and what the app talks to.
+What ohmail does, how it organizes your mailbox, connects calendars and uses models, and where your mail is and what the app talks to.
 
 ## Finding your way around
 
@@ -8,6 +8,30 @@ Ohbox holds mail from people you have let in. The Screener holds new senders
 until you decide; News and Receipts collect the mail you send there. Search
 finds mail across these places. Settings has separate panes for your account,
 mailboxes, rules and the other choices available to your installation.
+
+## What it does
+
+- **The Screener.** People who write to you for the first time wait here until you decide, once, for that address or the whole domain. Anyone you wrote to first goes straight in.
+- **News and Receipts.** Newsletters get their own list, with a line where you stopped. Orders, tickets and invoices get theirs, out of the Ohbox.
+- **Conversations, read as you see them.** A conversation is one row in the Ohbox, which is your `Inbox` folder. Open it and its unread messages sit on a tinted panel. Beside them is one square per message, and a square settles once you have seen its message.
+- **Search** answers as you type, forgives typos, covers your whole mailbox and says how long it took.
+- **Keyboard first.** Every verb has a key: <kbd>j</kbd> and <kbd>k</kbd> to move, <kbd>e</kbd> to park, <kbd>a</kbd> to answer later, <kbd>z</kbd> to undo, <kbd>g</kbd> and a letter to jump. <kbd>?</kbd> shows the whole sheet.
+- **Your mailbox stays the source of truth.** Filing is a real IMAP move into a few plain folders, and your rules are stored in the mailbox itself. Mail, its IMAP folders and the organizer profile travel with your mailbox. Piles, Resurface timers, learned patterns, tag assignments, notes and snippets stay where they were made ([below](#how-ohmail-organizes-inside-your-mailbox)).
+- **Rules you can read.** Every decision is a rule under Settings › Rules that you can change or revoke. Moving a message yourself teaches the rule that filed it.
+- **AI only if you want it.** Standalone Desktop uses your own Anthropic, OpenAI or OpenCode Go key, or a local model through Ollama. Cloud uses its built-in AI and your plan credits; a self-hosted server uses the provider its operator configures. Suggestions and drafts are optional in each mode. Automatic asking and filing are off until enabled.
+- **Impersonations go to Spam.** A waiting message that presents itself as a company it cannot be from goes to Spam on its own, without AI and without a rule, and stays in ohmail's own Spam. The Screener lists each one with its reason and Put back. Messages with a code in them stay where you see them. You can switch it off.
+- **Answer Later, Park and Resurface.** Queue the mail you owe a reply and answer it one at a time in the Reply Run. Or put mail away until the day it should come back.
+- **History.** Every message you own, newest first, with the months and years on the side to jump anywhere.
+- **Spam.** What you mark as spam goes to your provider's Junk folder or, if there isn’t one, to Quarantine. ohmail deletes nothing on its own.
+- **Lists.** When a confirmed list offers one-click unsubscribe, screening it out can send the request. Turn it off with **Unsubscribe when I screen out or mark spam** in Settings. A sent unsubscribe request cannot be undone.
+- **Calendar invites** as an event card, **Send later**, **Send + Done** and **Undo** (<kbd>z</kbd>) for filing actions.
+- **Tracking pixels.** Recognized tracking pixels are blocked by default. You can turn blocking off; then they load with pictures.
+- **Your system's mail app.** ohmail can be your default mail app, so a `mailto:` link opens a new message, already filled in.
+- **On your phone.** Apps for iPhone (not yet available in the EU) and Android, linked from the [README](../README.md#desktop-and-phone).
+- **Two looks.** The oh. face is the default everywhere. mono is opt-in: tiling and keyboard-first, in a choice of colour palettes such as Tokyo Night, Everforest, Gruvbox, Nord and Rosé Pine, picked under Settings › General. On the desktop app on Omarchy, mono follows your system theme.
+- **English and German**, throughout. The [changelog](../CHANGELOG.md) is the full list.
+
+**Where it runs.** ohmail Cloud ([ohmail.app](https://ohmail.app)) is managed and paid, with AI included, for web, desktop and phone. Your own server is free, runs with Docker Compose and HTTPS, uses the AI you bring, and serves web, desktop and phone ([self-hosting](self-host/README.md)). The desktop app is free and uses the AI you bring; it can also serve your other devices: turn on Settings → Devices and keep the computer awake, then use Tailscale to open ohmail in a browser or pair your phone.
 
 ## Signing out
 
@@ -51,7 +75,7 @@ Action is a place in ohmail, not a folder. Letters in Action stay where they’r
 screened in, your rules and which ones you removed, notification choices, away
 reply, signature and tag names — as a small versioned-JSON message, so they live in your mailbox rather
 than in any ohmail database and move with it (see "Your mailbox stays the source of truth"
-above). The format is specified in
+under [What it does](#what-it-does)). The format is specified in
 [docs/organizer-profile.md](organizer-profile.md) and implemented in
 `packages/core/src/adapters/organizer-profile.ts`; deleting the message only
 resets ohmail's settings, never your mail.
