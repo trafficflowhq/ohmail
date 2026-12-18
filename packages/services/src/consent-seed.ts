@@ -718,6 +718,8 @@ export async function consentSettings(
   resurfaceTime: string | null;
   draftReplies: boolean;
   screenerAcknowledgements: number;
+  faultReports: boolean;
+  faultReportsAsked: boolean;
   /**
    * mail 0083 — WHEN the first-run flow was last left, by finishing it or by cancelling it.
    *
@@ -796,6 +798,8 @@ export async function consentSettings(
     draftReplies: row?.draftReplies ?? true,
     screenerAcknowledgements: row?.screenerAcknowledgements ?? 0,
     resurfaceTime: RESURFACE_TIME_RE.test(row?.resurfaceTime ?? "") ? row!.resurfaceTime : null,
+    faultReports: row?.faultReportsAt != null,
+    faultReportsAsked: row?.faultReportsAskedAt != null,
     // NULL and an absent row both mean "this account has never left the first-run flow", which is
     // the state that OPENS it. That is the safe direction here in the sense that matters: the
     // worst case of a wrongly-null read is a flow that offers itself again to somebody who has
@@ -1811,3 +1815,20 @@ export async function setOnboardingCompleted(
    account may be shown the review again, and `confirmSeed` writes only what is new. A guard
    whose condition has stopped meaning "refuse" is worse than no guard: the next caller to
    reach for it would reintroduce the wall by name. */
+
+/** An acknowledgement alone never grants permission. An answered question stays answered. */
+export async function setFaultReports(ctx: ServiceContext, choice?: boolean) {
+  const at = ctx.now();
+  return bridgeTx(ctx.db).transaction(async (tx) => {
+    await fenceErasedAccount(tx, dialect(ctx.db), ctx.accountId);
+    const update = choice === undefined ? {} : { faultReportsAt: choice ? at : null };
+    const [row] = await tx.insert(accountSettings)
+      .values({accountId: ctx.accountId, ...update, faultReportsAskedAt: at, updatedAt: at})
+      .onConflictDoUpdate({
+        target: accountSettings.accountId,
+        set: { ...update, faultReportsAskedAt: sql`coalesce(${accountSettings.faultReportsAskedAt}, excluded.fault_reports_asked_at)`, updatedAt: at },
+      }).returning({ agreed: accountSettings.faultReportsAt });
+    await recordSettingsChange(tx, ctx.accountId);
+    return { faultReports: row?.agreed != null, faultReportsAsked: true };
+  });
+}

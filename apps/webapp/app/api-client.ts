@@ -21,6 +21,7 @@ import {
 import { sessionEndedResponse, SyncAbortedError } from "@ohmail/client-engine";
 import { registerSessionTransport, sessionMayAsk } from "@ohmail/app-logic/session/session-truth";
 import type { TravelledChangeWire } from "./shell/travelled-change";
+import { afterFirstPaint, bootstrapLead, bootstrapStatus, bootstrapUrl, dropBootstrap, forgetBootstrap, firstRead, noteBootstrap, starting } from "./bootstrap-answer";
 import { readOwner, readOwnerMarker, rememberOwner } from "@ohmail/app-logic/storage/owner-cookie";
 import { refusedFactsOf, verdictOf } from "./access-verdict";
 import { RETURN_DEBOUNCE_MS, readStoredVerdict, storeVerdict } from "@ohmail/app-logic/doors/wall-lift";
@@ -298,6 +299,8 @@ let binding: OwnerBinding = { kind: "public" };
 let boundFamily: string | null = null;
 
 export function bindApiOwner(accountId: string | null, familyId = readSessionFamily()): void {
+  if (!accountId || (binding.kind === "bound" && binding.owner !== accountId)) forgetBootstrap();
+  if (!accountId || (binding.kind === "bound" && (binding.owner !== accountId || boundFamily !== familyId))) dropBootstrap("binding");
   boundFamily = accountId === null ? null : familyId;
   binding = accountId === null ? { kind: "public" } : { kind: "bound", owner: accountId };
 }
@@ -332,6 +335,8 @@ export function pendApiOwner(owner: string | null): void {
  * itself, and the sign-in that follows — still goes out.
  */
 export function blockApiOwner(): void {
+  forgetBootstrap();
+  dropBootstrap("blocked");
   binding = { kind: "blocked" };
 }
 
@@ -653,9 +658,14 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
   if (opts.expectedOwner === null) throw ownerRefusal("absent");
   // THE RESUME LANE (`shell/resume-lane.ts`), before every wait and question below: a read it held
   // asks them all after its wait. Its slot is given back at the first answer, not after a retry.
+  if (starting() && !opts.asked && !opts.ceremony && (opts.method ?? "GET") === "GET") {
+    const paint = afterFirstPaint(path);
+    if (paint) await paint;
+  }
   const entry = webLane.enter({
     path,
-    free: (opts.method ?? "GET") !== "GET" || writesSessionCookies(path) || path === SIGN_OUT_PATH,
+    free: (opts.method ?? "GET") !== "GET" || writesSessionCookies(path) || path === SIGN_OUT_PATH
+      || (path === "/account/access" && starting()),
     urgent: opts.ceremony === true,
     asked: opts.asked === true,
     signal: opts.signal ?? null,
@@ -726,7 +736,17 @@ async function admitted<T>(path: string, opts: RequestOptions, ticket: LaneTicke
   // was in flight. Both are the same question — see {@link apiOwnerHolds}.
   mustHold();
   // Every write this client sends moves the access door's join stamp (`accessRead`).
-  if ((opts.method ?? "GET") !== "GET") writesSent += 1;
+  if ((opts.method ?? "GET") !== "GET") {
+    writesSent += 1;
+    dropBootstrap("write");
+  } else if (starting() && !opts.asked && !opts.signal && (path !== "/auth/session" || opts.ceremony)) {
+    const initial = await firstRead(path);
+    if (initial !== undefined) {
+      mustHold();
+      ticket.done(true);
+      return initial as T;
+    }
+  }
 
   /*
    * A cookie-writing request takes the lock, and does not recover under it.
@@ -790,6 +810,7 @@ async function admitted<T>(path: string, opts: RequestOptions, ticket: LaneTicke
   }
 
   if (opts.mayProceed?.() === false) throw ownerRefusal("mismatch");
+  const helloOwner = path === "/hello" ? readOwner() : null;
   const mintsAtSend = sessionMints();
   const jarAtSend = jarMark();
   try {
@@ -797,6 +818,12 @@ async function admitted<T>(path: string, opts: RequestOptions, ticket: LaneTicke
     const answer = await hearing<T>(path, opts, seen, ticket);
     mustHold();
     checkAnswerOwner(path, seen.account, ceremony);
+    if (helloOwner && helloOwner === readOwner() && binding.kind !== "blocked") {
+      const hello = answer as Partial<import("./hello").ServerHello> | null;
+      if (hello?.product === "ohmail" && typeof hello.needsSetup === "boolean") {
+        noteBootstrap(helloOwner, hello.features?.bootstrap === 1);
+      }
+    }
     return answer;
   } catch (err) {
     // ONE refresh, ONE retry. The access cookie lives fifteen minutes and nothing renewed it,
@@ -956,7 +983,7 @@ async function sessionTransport(url: string, init?: RequestInit, owner?: string 
   // renewal is not admitted again.
   // The engine marks the reads the person waits for (an open, an attachment, a search) `priority: "high"`.
   const entry = path === null ? null : webLane.enter({
-    path, free: press || writesSessionCookies(path), asked: init?.priority === "high", signal: init?.signal ?? null,
+    path: bootstrapLead(path), free: press || writesSessionCookies(path), asked: init?.priority === "high", signal: init?.signal ?? null,
   });
   const ticket = entry instanceof Promise ? await entry : entry;
   try {
@@ -967,9 +994,14 @@ async function sessionTransport(url: string, init?: RequestInit, owner?: string 
       init = withFreshCsrf({ ...init, headers, method: "POST", body: JSON.stringify(read.body), cache: "no-store" });
       url = read.path;
     }
+    if (path === "/bootstrap") {
+      // Keep the lead until the body and identity are accepted, even on a transport error.
+      url = await bootstrapUrl(url, init?.signal, ticket);
+      return await transported(url, init, path, press, null, expected, family);
+    }
     return await transported(url, init, path, press, ticket, expected, family);
   } finally {
-    ticket?.done(false);
+    if (path !== "/bootstrap") ticket?.done(false);
   }
 }
 
@@ -979,10 +1011,11 @@ async function transported(
 ): Promise<Response> {
   const holds = () => path !== null && apiOwnerHolds(path)
     && (expected === null || (readOwner() === expected && sessionFamilyHolds(family)));
-  const syncRead = expected !== null && !press && (path === "/sync" || path === "/sync/snapshot");
+  const syncRead = expected !== null && !press && (path === "/sync" || path === "/sync/snapshot" || path === "/bootstrap");
   const checked = (res: Response): Response => {
     const seen = res.headers.get(OWNER_HEADER);
     if (syncRead && (!holds() || sessionEnded())) {
+      if (path === "/bootstrap") bootstrapStatus(expected, res.status);
       void res.body?.cancel().catch(() => undefined);
       throw new SyncAbortedError("the browser session changed while sync was in flight");
     }
@@ -1002,10 +1035,10 @@ async function transported(
   // the renewed jar's token. Another tab's wait that ended on a jar naming no account (a sign-out
   // elsewhere) changes nothing: the request goes as it would have without it, refused as it came.
   let waited = ticket?.waited === true;
-  if (renews && refreshInFlight()) {
+  if ((renews || path === "/bootstrap") && refreshInFlight()) {
     await refreshSettled();
     waited = true;
-  } else if (renews && path !== null) {
+  } else if ((renews || path === "/bootstrap") && path !== null) {
     waited = (await otherTabRenewalSettled() && namesAnAccount(path)) || waited;
   }
   if (syncRead && !holds()) throw new SyncAbortedError("the browser session changed before sync");
@@ -1303,7 +1336,8 @@ async function attempt<T>(
       signal: opts.signal,
       cache: "no-store",
       // The sign-out's requests: the browser finishes them for a tab closed at the press.
-      keepalive: (path === SIGN_OUT_PATH && opts.headers?.[CLEAR_LOGOUT_HEADER] === undefined)
+      ...(path === "/reports/client" ? { redirect: "error" as const, referrerPolicy: "no-referrer" as const } : {}),
+      keepalive: path === "/reports/client" || (path === SIGN_OUT_PATH && opts.headers?.[CLEAR_LOGOUT_HEADER] === undefined)
         || opts.signingOutOf !== undefined,
     };
     res = await sendRequest(url, init, () => fetch(url, init));
@@ -2984,6 +3018,8 @@ export interface ScreeningWindowWire {
 }
 
 export interface ConsentStateWire {
+  faultReports?: boolean;
+  faultReportsAsked?: boolean;
   screenerAcknowledgements?: number;
   /** ISO timestamp, or null while the seed review has never been confirmed. */
   seedConfirmedAt: string | null;
@@ -3397,6 +3433,10 @@ export const consent = {
     api<import("@trafficflow/core/ui-preferences").PreferenceEntry>("/consent/settings", {
       expectedOwner, method: "PATCH", headers: { "Idempotency-Key": id }, body: { preference },
     }),
+  setFaultReports: (faultReports: boolean, expectedOwner?: string) =>
+    api<{ faultReports: boolean; faultReportsAsked: boolean }>("/consent/settings", {
+      expectedOwner, method: "PATCH", body: { faultReports, faultReportsAsked: true },
+    }),
   setDraftReplies: (draftReplies: boolean, expectedOwner?: string) =>
     api<{ draftReplies: boolean }>("/consent/settings", { expectedOwner, method: "PATCH", body: { draftReplies } }),
   /** The review list. Reads, and writes nothing — the list is an offer. */
@@ -3481,7 +3521,8 @@ function accessRead(fresh: boolean): Promise<AccountAccess> {
       || (Date.now() - held.at < RETURN_DEBOUNCE_MS && held.writes === writesSent);
     if (!fresh || joinable) return held.answer;
   }
-  const answer = api<AccountAccess>("/account/access");
+  // The page-only answer leaves this live verdict to its own gate.
+  const answer = api<AccountAccess>("/account/access", starting() ? { asked: true } : undefined);
   const entry = { owner, answer, settled: false, at: Date.now(), writes: writesSent };
   accessHeld = entry;
   void answer.then(

@@ -13,7 +13,8 @@ const REFUSED = { ...FAULT_KEYS, ...REFUSAL_KEYS };
 export const calendarRefusalSentence = (
   word: keyof typeof REFUSED,
   action?: "delete",
-): CalendarSentenceKey => (action === "delete" ? "deleteRefused" : REFUSED[word]);
+): CalendarSentenceKey =>
+  action === "delete" && word !== "not_available_yet" ? "deleteRefused" : REFUSED[word];
 
 export interface Heard {
   readonly key: string;

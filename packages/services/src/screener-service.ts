@@ -27,7 +27,7 @@ import {
   senderHasHeldArrivalSql, screenerSuggestedSenderExists,
   heldRowById, applyScreenerDecision, parseDecisionScope, confirmedScreenerRows, AccountErasedError, readAccountErasedAt, domainOf, ruleNamesSenderSql,
   readRequestEligibility, decisionCanBeApplied, readListAddresses, readListAddressesLetIn, mailboxTakesPressSql,
-  readListClaimsFiledAlone, listOutstandingForAccount, inTransactionHandle, onServerPool,
+  readListClaimsFiledAlone, listOutstandingForAccount, inTransactionHandle, onServerPool, carryBinding, readFlightOf,
   OrganizedElsewhereError, MailboxNotFoundError, ringFilingDoorbell,
   type AppliedScreenerRow, type RequestEligibility, type OrganizedBy,
   type Tx,
@@ -153,6 +153,8 @@ const DECIDABLE_FOLDERS: ReadonlySet<string> = new Set<Destination>(DESTINATIONS
  * form. Nobody has to remember this one.
  */
 export interface ScreenerDeps {
+  /** Total time allowed for a pooled page, including checkout and advice rechecks. */
+  readBudgetMs?: number;
   /**
    * The IMAP write-path adapter for the inline re-route (OUTSIDE the tx).
    * OPTIONAL: the serverless API constructs the service WITHOUT one — the DB
@@ -867,6 +869,17 @@ export class ScreenerReadService extends WaitingReader {
    * can see is {@link ScreenerDeps}.
    */
   async list(ctx: ServiceContext, opts: { cursor?: string; limit?: number; live?: boolean } = {}): Promise<ScreenerPage> {
+    const deadline = Date.now() + (this.deps.readBudgetMs ?? 15_000);
+    const flight = readFlightOf(ctx.db, { deadline });
+    if (!flight) return this.readPage(ctx, opts);
+    // Keep the page and its advice checks on one reservation. A timeout fails both.
+    return bridgeTx(flight).transaction(async (tx) => {
+      await dialect(flight).disableLocalJit(tx);
+      return this.readPage({ ...ctx, db: carryBinding(flight, tx) }, opts);
+    }, { accessMode: "read only" });
+  }
+
+  private async readPage(ctx: ServiceContext, opts: { cursor?: string; limit?: number; live?: boolean }): Promise<ScreenerPage> {
     const limit = clampLimit(opts.limit);
     const after = opts.cursor ? decodeScreenerCursor(opts.cursor) : null;
     // ONE bounded query: the representative per sender, the order, the keyset and the LIMIT are

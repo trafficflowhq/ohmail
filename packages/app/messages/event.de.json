@@ -35,7 +35,8 @@
       "earlier": "Eine frühere Änderung dieses Termins wurde nicht gespeichert, darum wurde diese nicht gesendet.",
       "chained": "Erneut drücken, sobald die Änderung davor erledigt ist.",
       "expired": "Diese Änderung hat zu lange gewartet und wurde nicht gesendet.",
-      "unknown": "Die Änderung wurde nicht gespeichert."
+      "unknown": "Die Änderung wurde nicht gespeichert.",
+      "notAvailableYet": "Dieser Termin der Serie kann noch nicht gelöscht werden. Er ist wieder in deinem Kalender."
     },
     "refusal": {
       "changed": "Der Termin wurde geändert. Öffne ihn erneut, um die aktuelle Version zu sehen.",

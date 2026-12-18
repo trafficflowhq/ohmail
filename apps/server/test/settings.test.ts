@@ -509,3 +509,71 @@ it("uses the alert credential until a dedicated health credential is set", () =>
   expect(settings.staff?.admin?.recoverySecret).toBeUndefined();
   expect(loadSettings(PLAIN_ENV, PROCESS_DOOR).healthDetailSecret).toBeNull();
 });
+
+it("reads the calendar provider fixes switch on both deployments: unset, empty and 0 are off, 1 is on, malformed values refuse the start by name", () => {
+  for (const base of [PLAIN_ENV, MANAGED_ENV]) {
+    const read = (value: string) => loadSettings(env(base, { OHCAL_PROVIDER_FIXES: value }), PROCESS_DOOR);
+    expect(read("1").calendar.fixes).toBe(true);
+    expect(loadSettings(env(base), PROCESS_DOOR).calendar.fixes).toBeUndefined();
+    // Turning it off by writing 0, or a compose file that passes an empty value, must never stop the API.
+    for (const off of ["", " ", "0"]) expect(read(off).calendar.fixes, JSON.stringify(off)).toBeUndefined();
+    for (const value of [" 1", "1 ", "01", "true", "on", "yes", "2"]) expect(() => read(value), JSON.stringify(value)).toThrow(/OHCAL_PROVIDER_FIXES/);
+  }
+});
+
+for (const variable of ["OHCAL_PROVIDER_FIXES", "OHCAL_CAPABILITIES"] as const) {
+  it.each([
+    [undefined, undefined],
+    ["", undefined],
+    ["   ", undefined],
+    ["0", undefined],
+    ["1", true],
+    ["microsoft", ["microsoft"]],
+    [" google , caldav,,ics ,google ", ["google", "caldav", "ics"]],
+  ] as const)(`starts with ${variable} set to %s`, (value, expected) => {
+    const settings = loadSettings(
+      env(PLAIN_ENV, {
+        ...(variable === "OHCAL_CAPABILITIES" && { OHCAL_PROVIDER_FIXES: "1" }),
+        ...(value !== undefined && { [variable]: value }),
+      }),
+      PROCESS_DOOR,
+    );
+    expect(
+      variable === "OHCAL_CAPABILITIES" ? settings.calendar.capabilities : settings.calendar.fixes,
+    ).toEqual(expected);
+  });
+  it.each([", ,", "true", "yes", "2", " 1", "1 ", "google,unknown", "0,microsoft", "1,caldav"])(
+    `refuses ${variable} set to %s`,
+    (value) => {
+      expect(() =>
+        loadSettings(env(PLAIN_ENV, { OHCAL_PROVIDER_FIXES: "1", [variable]: value }), PROCESS_DOOR),
+      ).toThrow(new RegExp(variable + (value.includes("unknown") ? ".*unknown" : "")));
+    },
+  );
+}
+it.each([
+  ["1", "0"],
+  ["microsoft", "google"],
+  ["google,caldav", "caldav"],
+  ["1", "google,microsoft"],
+])("refuses capabilities %s without matching fixes %s", (capabilities, fixes) => {
+  expect(() =>
+    loadSettings(
+      env(PLAIN_ENV, { OHCAL_CAPABILITIES: capabilities, OHCAL_PROVIDER_FIXES: fixes }),
+      PROCESS_DOOR,
+    ),
+  ).toThrow(/OHCAL_CAPABILITIES.*OHCAL_PROVIDER_FIXES/);
+});
+
+it.each([{ TF_BOOTSTRAP: "yes" }, { TF_BOOTSTRAP_OFF: "session", TF_BOOTSTRAP: "1" }, { TF_BOOTSTRAP_OFF: "consent,unknown", TF_BOOTSTRAP: "1" }])(
+  "names a malformed first-page switch at boot", bad => {
+    expect(refusal(env(PLAIN_ENV, bad))).toContain(Object.keys(bad)[0]);
+  });
+
+it.each([undefined, "", "  ", "0"])("leaves the first page unavailable with %s and ignores inactive options", value => {
+  expect(loadSettings({ ...PLAIN_ENV, TF_BOOTSTRAP: value, TF_BOOTSTRAP_OFF: "unknown" }, PROCESS_DOOR).bootstrap).toBeUndefined();
+});
+it.each(["", " , ", ",consent, ,"])("skips empty first-page entries in %s", value => {
+  expect(loadSettings({ ...PLAIN_ENV, TF_BOOTSTRAP: "1", TF_BOOTSTRAP_OFF: value }, PROCESS_DOOR).bootstrap)
+    .toEqual({ off: value.includes("consent") ? ["consent"] : [] });
+});

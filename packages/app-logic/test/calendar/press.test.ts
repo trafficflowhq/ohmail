@@ -4,6 +4,9 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import {
+  OhmailEngine,
+  encodeSeqCursor,
+  type EngineAdapter,
   HttpAdapter,
   IndexedDbMirrorStore,
   MemoryMirrorStore,
@@ -12,7 +15,14 @@ import {
 } from "@ohmail/client-engine";
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import type { CalendarWriteTransport } from "@ohmail/client-engine/calendar-writes";
-import type { CalendarAct, CalendarWriteAnswer, CalendarWriteMark } from "@ohmail/wire";
+import { calendarOffers, connectionAllowsCalendarWrites } from "../../src/calendar/offers.js";
+import type {
+  CalendarConnectionRecord,
+  CalendarRecord,
+  CalendarAct,
+  CalendarWriteAnswer,
+  CalendarWriteMark,
+} from "@ohmail/wire";
 import {
   calendarPortOf,
   calendarRefusalSentence,
@@ -644,4 +654,94 @@ it("draws only the changed occurrence while a generated occurrence edit is pendi
 
 it("reports rejected event contents without suggesting another change is pending", () => {
   expect(calendarRefusalSentence("content_refused")).toBe("fault.notKept");
+});
+
+it("explains a moved day returned after the worker rolled back", () => {
+  expect(calendarRefusalSentence("not_available_yet", "delete")).toBe("fault.notAvailableYet");
+});
+
+it("restores the original offers on the first empty sync after a partial or full rollback", async () => {
+  const store = new MemoryMirrorStore();
+  const providers = ["google", "microsoft"] as const;
+  let enabled: readonly string[] | undefined = providers;
+  const updatedAt = new Date().toISOString();
+  let first = true;
+  const sync = async () => {
+    const creates = first
+      ? [
+          {
+            type: "settings",
+            op: "update",
+            id: "prefs",
+            seq: 1,
+            updatedAt,
+            entity: { calendarEnabledAt: updatedAt },
+          },
+          ...providers.map((provider, index) => ({
+            type: "calendar_connection",
+            op: "create",
+            id: provider,
+            updatedAt,
+            seq: index + 2,
+            entity: { id: provider, provider, status: "failing", capabilities: [] },
+          })),
+        ]
+      : [];
+    first = false;
+    return {
+      changes: { creates, updates: [], moves: [], deletes: [] },
+      cursor: encodeSeqCursor(3),
+      hasMore: false,
+      serverTime: updatedAt,
+      ...(enabled && { calendarCapabilityProviders: enabled }),
+    };
+  };
+  const engine = new OhmailEngine({
+    store,
+    adapter: {
+      sync,
+      fetchBody: async () => null,
+      mutate: async () => ({ changes: [], seq: null }),
+    } as unknown as EngineAdapter,
+  });
+  await engine.syncOnce();
+  const cached = providers.map((provider) =>
+    store.get<CalendarConnectionRecord>("calendar_connection", provider)!,
+  );
+  const calendar = { capabilities: [], autoSchedule: true } as unknown as CalendarRecord;
+  const offers = () =>
+    cached.map((connection) => [
+      connectionAllowsCalendarWrites(connection),
+      calendarOffers(connection, calendar, "guests"),
+    ]);
+  const before = store.version();
+  expect(offers()).toEqual([
+    [true, false],
+    [true, false],
+  ]);
+  const version = engine.read().version();
+  enabled = ["microsoft"];
+  await engine.syncOnce();
+  expect(offers()).toEqual([
+    [false, true],
+    [true, false],
+  ]);
+  expect(engine.read().version()).not.toBe(version);
+  enabled = undefined;
+  await engine.syncOnce();
+  expect(offers()).toEqual([
+    [false, true],
+    [false, true],
+  ]);
+  expect(store.version()).toBe(before);
+  expect(cached.map((row) => row.capabilities)).toEqual([[], []]);
+  const rolledBack = engine.read().version();
+  await engine.syncOnce();
+  expect(engine.read().version()).toBe(rolledBack);
+  enabled = providers;
+  await engine.syncOnce();
+  expect(offers()).toEqual([
+    [true, false],
+    [true, false],
+  ]);
 });

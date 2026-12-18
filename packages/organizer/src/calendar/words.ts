@@ -96,13 +96,16 @@ export const MASS_DROP_RETRY_MS = MINUTE;
 /** Microsoft's unknown `gone` reads the window whole again, at most this often per calendar. */
 export const FORCED_REREAD_EVERY_MS = 15 * MINUTE;
 /**
- * A calendar read under an older revision gets a paced whole read when next due.
+ * A calendar read under another revision gets a paced whole read when next due.
  * Shared writable calendars also refresh the distinction between organizer and guest copies.
  * Google refreshes copy eligibility from the calendar's default reminders.
+ * A reader that names a revision of its own (`CalendarReader.revision`: Outlook's notes read as text)
+ * stands a hundred apart for each, so that no later step of this table meets it: a calendar is read
+ * whole once when such a reader takes over, and once more when it is taken away again.
  */
-export function readerRevisionFor(access: string, provider: string) {
-  if (provider === "google") return access === "writer" ? 5 : 4;
-  return access === "writer" ? 3 : 1;
+export function readerRevisionFor(access: string, provider: string, reader = 0): number {
+  const step = provider === "google" ? (access === "writer" ? 5 : 4) : access === "writer" ? 3 : 1;
+  return step + 100 * reader;
 }
 /** Of those, one pass of a connection begins at most this many: an account's calendars are read again one at a time. */
 export const REREADS_PER_PASS = 1;

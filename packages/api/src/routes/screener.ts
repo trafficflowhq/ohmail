@@ -4,6 +4,7 @@ import {
   UNSCREENED_CURSOR_MAX_CHARS,
   autoFiledSummary, undoAutoFiled, AUTO_FILED_PAGE_MAX, whyStayed, WHY_STAYED_IDS_MAX,
 } from "@trafficflow/services/mail";
+import { ReadDeadlineError } from "@trafficflow/db";
 import { serviceContext } from "../context.js";
 import { answer, jsonResponse } from "../responses.js";
 import {
@@ -315,7 +316,18 @@ export const screenerRoutes: Route[] = [
       // `live=1` (exactly "1"): the caller presents a removed mailbox's mail itself, so the page
       // leaves those senders out and names the mailboxes (`gone`). An older client asks without it.
       const live = url.searchParams.get("live") === "1";
-      const page = await screener(deps).list(serviceContext(deps, req), { cursor, limit, live });
+      const ctx = serviceContext(deps, req);
+      let page;
+      try {
+        page = await screener(deps).list(ctx, { cursor, limit, live });
+      } catch (err) {
+        if (!(err instanceof ReadDeadlineError)) throw err;
+        const failure = new ServiceError("db_busy", 503, "The Screener took too long to load. Try again shortly.", { retryAfter: 5 }, true);
+        // Both the fault table and the structured log take their class from the name.
+        failure.name = "ScreenerPageDeadlineError";
+        failure.cause = err;
+        throw failure;
+      }
       // `suggestable` is the set a control may offer — `{ senders, maxPerRequest, … }`, and no
       // price: the figure a person consents to is the dry run's `quotedCredits` over that set.
       //

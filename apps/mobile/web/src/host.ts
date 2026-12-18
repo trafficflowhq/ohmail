@@ -125,7 +125,7 @@ export function phoneHost(engine: Engine, facts: PhoneFacts, has: PhoneSupplies)
       gapLetters: mailFetch ? gapLettersVia(mailFetch) : NONE,
       liveBody: mailFetch ? liveBodyVia(mailFetch) : NONE,
       away: accountFetch ? phoneAwayWire(accountFetch) : NONE, profileImport: NONE,
-      consent: mailFetch ? consentVia(mailFetch) : NONE,
+      consent: mailFetch ? { ...consentVia(mailFetch), reportView: () => window } : NONE,
       images: pictures ? imagePipeVia(mailFetch) : NONE,
       olderBody: mailFetch ? olderBodyVia(mailFetch) : NONE,
       junk: mailFetch ? junkVia(mailFetch) : NONE,

@@ -1,3 +1,4 @@
+import { attributed } from "../cost-meter.js";
 import type { Tx } from "@trafficflow/db";
 import {
   claimHeartbeat, refreshHeartbeat, markHeartbeatStopping, type LastResortReport, lastResortLogLines, runAlertPass, lastResortSucceeded,
@@ -5,6 +6,7 @@ import {
 } from "@trafficflow/db/cloud";
 import { type UnservedBreakdown, type DegradedCauses, anyDegradedCause } from "../health.js";
 import { leaderLockKeyFor, LockLostError } from "../leader-lock.js";
+import { clientReportPrunePass } from "../client-report-prune.js";
 import { apiFaultPrunePass } from "../api-fault-prune.js";
 import { alertGapPrunePass } from "../alert-gap-prune.js";
 import { alertDrillPass } from "../alert-drill-pass.js";
@@ -343,6 +345,7 @@ export function heartbeatSection(scope: WorkerScope): void {
         // them could only ever delete rows they were about to ignore — and if it throws, the
         // pass has already delivered. It swallows its own faults; see the module.
         await apiFaultPrunePass(scope.roster as unknown as Tx, new Date(), scope.log);
+        await clientReportPrunePass(scope.roster as unknown as Tx, new Date(), scope.log);
         // `alert_driver_gaps`' hundred days, on the same terms.
         await alertGapPrunePass(scope.roster as unknown as Tx, new Date(), scope.log);
         // A drill the API queued for this driver (`alert-drill-pass.ts`): last, after every line of
@@ -354,10 +357,10 @@ export function heartbeatSection(scope: WorkerScope): void {
         logLastResort(await lastResortFailed(scope.alertLastResort, err, lastResortCtx()));
       }
     }
-    scope.beat = beat;
+    scope.beat = attributed("heartbeat.pulse", beat);
     scope.unservedBreakdown = unservedBreakdown;
     scope.degradedCauses = degradedCauses;
     scope.counters = counters;
-    scope.pulse = pulse;
-    scope.alertPass = alertPass;
+    scope.pulse = attributed("heartbeat.pulse", pulse);
+    scope.alertPass = attributed("alert", alertPass);
 }

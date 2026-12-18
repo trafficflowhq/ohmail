@@ -1,3 +1,4 @@
+import { parseCalendarRollout, requireCalendarFixes, type CalendarRollout } from "@trafficflow/services/calendar";
 import {
   resolveCloudInstallId,
   type KeyProvider, type KekEnvIdentity, type MicrosoftDeviceClient,
@@ -146,7 +147,9 @@ export interface Settings {
   keyRing: { provider: KeyProvider; identity: KekEnvIdentity | null; error: string | null; retiredThrough: number };
   /** `release` is what `GET /hello` states, null where the door's build stated none; `version` is `/health`'s label. */
   build: { version: string; source: BuildIdentitySource; error: string | null; release: string | null };
+  clientReports?: boolean;
   sse: SseConfig;
+  bootstrap?: { off: string[] };
   customerMail: CustomerMail | null;
   storage: StorageConfig | null;
   ai:
@@ -196,6 +199,8 @@ export interface Settings {
    */
   calendar: {
     enabled: boolean;
+    fixes?: CalendarRollout;
+    capabilities?: CalendarRollout;
     policy: "cloud" | "own-network";
     connect: Record<"google" | "microsoft", { on: boolean; configured: boolean }>;
     google: { clientId: string; clientSecret: string } | null;
@@ -412,13 +417,23 @@ function loadBuild(
   return { ...id, error: null };
 }
 
-/**
- * The `/events` block. `always`: served, at the self-hosted cadence, and no variable is read.
- * `behind-flag`: off unless `TF_SSE=1`, a slower poll, a lifetime the operator may set. Whether a
- * stream is held open is the door's, on both.
- */
+function waitSetting(env: NodeJS.ProcessEnv, name: string, min: number, max: number): number | undefined {
+  const word = trimmed(env, name);
+  if (!word || word === "0") return undefined;
+  const value = Number(word);
+  if (!/^[1-9][0-9]*$/.test(word) || value < min || value > max) {
+    throw new Error(name + " must be zero or a decimal integer between " + min + " and " + max);
+  }
+  return value;
+}
+
+/** Both hosts can share a wake. Only the managed wait path uses the numeric overrides. */
 function loadSse(env: NodeJS.ProcessEnv, door: SettingsDoorInput, events: Chosen["events"], listener: boolean): SseConfig {
-  if (events === "always") return { ...SELF_HOST_SSE, ...(door.sseHolds ? {} : { holds: false }) };
+  const waitShared = waitSetting(env, "TF_SYNC_WAIT_SHARED", 1, 1) ? { waitShared: true } : {};
+  const waitWebMaxMs = waitSetting(env, "TF_SYNC_WAIT_WEB_MAX_MS", 1_000, 100_000) ?? 24_000;
+  // At most twice the default number of slots can require a simultaneous recheck.
+  const waitMax = waitSetting(env, "TF_SYNC_WAIT_MAX", 1, 100);
+  if (events === "always") return { ...SELF_HOST_SSE, ...waitShared, ...(door.sseHolds ? {} : { holds: false }) };
   const wait = present(env, "TF_SYNC_WAIT") ? trimmed(env, "TF_SYNC_WAIT") === "1" : listener;
   const pollMs = present(env, "TF_SSE_POLL_MS") ? Number(env.TF_SSE_POLL_MS) : PROD_SSE_POLL_MS;
   if (!Number.isInteger(pollMs) || pollMs < 1_000) throw new Error("TF_SSE_POLL_MS must be an integer >= 1000");
@@ -431,7 +446,9 @@ function loadSse(env: NodeJS.ProcessEnv, door: SettingsDoorInput, events: Chosen
       : `TF_SSE_LIFETIME_MS must be an integer between 5000 and ${max}`);
   }
   return {
-    ...DEFAULT_SSE, pollMs, lifetimeMs,
+    ...DEFAULT_SSE, pollMs, lifetimeMs, ...waitShared,
+    ...(waitWebMaxMs !== 24_000 ? { waitWebMaxMs } : {}),
+    ...(waitMax !== undefined ? { waitMax } : {}),
     enabled: trimmed(env, "TF_SSE") === "1" ? true : DEFAULT_SSE_ENABLED,
     holds: door.sseHolds,
     ...(door.door === "process" && door.sseHolds && wait ? { wait: true } : {}),
@@ -637,6 +654,8 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput, pu
     keyRing,
     // A blank release is none: `/hello` must never state an empty one.
     build,
+    clientReports: rolloutEnabled("TF_CLIENT_REPORTS", env.TF_CLIENT_REPORTS),
+    ...startSettings(env),
     sse: loadSse(env, door, chosen.events, database.listenUrl !== null),
     customerMail,
     storage: loadStorageConfig(env, origin.appOrigin ?? DEFAULT_APP_URL),
@@ -691,6 +710,21 @@ function loadGoogleMail(env: NodeJS.ProcessEnv): Settings["googleMail"] {
   return { clientId, clientSecret, onboarding: word === "1" };
 }
 
+function rolloutEnabled(name: string, word: string | undefined): boolean {
+  if (!word?.trim() || word === "0") return false;
+  if (word !== "1") throw new Error(`${name} must be 1, 0 or unset`);
+  return true;
+}
+
+function startSettings(env: NodeJS.ProcessEnv): Pick<Settings, "bootstrap"> {
+  if (!rolloutEnabled("TF_BOOTSTRAP", env.TF_BOOTSTRAP)) return {};
+  const off = env.TF_BOOTSTRAP_OFF?.split(",").map(name => name.trim()).filter(Boolean) ?? [];
+  const optional = new Set(["mailboxes", "screener", "consent", "calendar", "ai", "organizer", "away",
+    "screening", "profiles", "timeline", "seed"]);
+  if (off.some(name => !optional.has(name))) throw new Error("TF_BOOTSTRAP_OFF names an unknown section");
+  return { bootstrap: { off } };
+}
+
 /**
  * THE CALENDAR'S SETTINGS. The word is read on its exact spelling, as the other switches: a mistyped
  * value keeps the calendar off. The two connect switches are stricter, because off is their safe
@@ -699,6 +733,10 @@ function loadGoogleMail(env: NodeJS.ProcessEnv): Settings["googleMail"] {
  * configured, and its sign-in built (`offeredWays` in the services' connect door).
  */
 function loadCalendar(env: NodeJS.ProcessEnv, privateDials: boolean): Settings["calendar"] {
+  // Apply the same provider selection as the worker before advertising any new actions.
+  const fixes = parseCalendarRollout("OHCAL_PROVIDER_FIXES", env.OHCAL_PROVIDER_FIXES);
+  const capabilities = parseCalendarRollout("OHCAL_CAPABILITIES", env.OHCAL_CAPABILITIES);
+  requireCalendarFixes({ fixes, capabilities });
   const offered = (name: string): boolean => {
     // As it stands, unpadded, like the private switch below: a padded 1 is not the word, and is refused.
     const word = env[name] ?? "";
@@ -709,6 +747,8 @@ function loadCalendar(env: NodeJS.ProcessEnv, privateDials: boolean): Settings["
   const clientSecret = trimmed(env, "OHCAL_GOOGLE_CLIENT_SECRET");
   const google = clientId && clientSecret ? { clientId, clientSecret } : null;
   return {
+    ...(fixes && { fixes }),
+    ...(capabilities && { capabilities }),
     enabled: trimmed(env, "OHMAIL_CALENDAR") === "1",
     google,
     // Exactly `1`, unpadded, as the worker reads the same variable: the two programs then agree, and

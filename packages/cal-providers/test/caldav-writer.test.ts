@@ -1,3 +1,4 @@
+import { writeStatuses } from "./support/write-status.js";
 /**
  * A CalDAV calendar, written, at the bench's stand-in of a CalDAV server (a server of this test's
  * own on 127.0.0.1 that answers PUT and DELETE as RFC 4791 and RFC 7232 say: `If-None-Match: *` on
@@ -46,7 +47,7 @@ afterEach(async () => {
   for (const s of servers.splice(0)) await s.close();
 });
 
-async function bench(options: StandInOptions = {}, now = () => NOW) {
+async function bench(options: StandInOptions = {}, now = () => NOW, fixes = false) {
   const dav = await startCalDavStandIn(options);
   servers.push(dav);
   dav.addCalendar("studio");
@@ -57,6 +58,7 @@ async function bench(options: StandInOptions = {}, now = () => NOW) {
     credential: { kind: "basic", user: dav.options.user, password: () => dav.options.password },
   };
   const writer: CalendarWriter = makeWriter({
+    fixes,
     http: namedHostRequest({ writes: true, resolver, policy: { kind: "own-network" } }),
     clock: { now },
     zones: ZONES,
@@ -339,8 +341,8 @@ describe("CalDAV's writer", () => {
     },
   );
 
-  async function ownedSeries(timed = false, now = () => NOW) {
-    const b = await bench({ autoSchedule: true }, now);
+  async function ownedSeries(timed = false, now = () => NOW, fixes = false) {
+    const b = await bench({ autoSchedule: true }, now, fixes);
     const withGuests = personalText([
       "SEQUENCE:4",
       `ORGANIZER:mailto:${organizer}`,
@@ -617,6 +619,58 @@ describe("CalDAV's writer", () => {
     ).toBe("version_stale");
     expect(b.writes()).toHaveLength(0);
   });
+
+  it.each(["one", "following", "all", "excluded day", "changed day"])(
+    "uses the repeat refusal for a series with %s",
+    async (scope) => {
+      const b = await ownedSeries(false, () => NOW, true);
+      const change = { attendees: [] };
+      let result: WriteAnswer;
+      if (scope.endsWith("day")) {
+        const changed = scope === "changed day";
+        const text = changed
+          ? b.target.text.replace(
+              "END:VCALENDAR",
+              [
+                "BEGIN:VEVENT",
+                "UID:pottery",
+                "RECURRENCE-ID;VALUE=DATE:20261117",
+                "DTSTART;VALUE=DATE:20261117",
+                "DTEND;VALUE=DATE:20261118",
+                "END:VEVENT",
+                "END:VCALENDAR",
+              ].join("\r\n"),
+            )
+          : b.target.text.replace("SUMMARY:", "EXDATE;VALUE=DATE:20261117\r\nSUMMARY:");
+        b.dav.put("studio", "kiln.ics", text, b.target.version);
+        result = await b.writer.change(
+          b.connection,
+          b.cal,
+          { ...b.target, text, occurrence: null },
+          { start: plainDate(2026, 11, 17), end: plainDate(2026, 11, 18) },
+          never,
+        );
+      } else
+        result =
+          scope === "following"
+            ? await b.writer.endSeries(
+                b.connection,
+                b.cal,
+                b.target,
+                { then: { ...b.then, change }, mayBeDone: false },
+                never,
+              )
+            : await b.writer.change(
+                b.connection,
+                b.cal,
+                { ...b.target, occurrence: scope === "all" ? null : cut },
+                change,
+                never,
+              );
+      expect(word(result)).toBe("repeat_unsupported");
+      expect(b.writes()).toHaveLength(0);
+    },
+  );
 
   it.each(["one", "following", "all"])(
     "refuses changes to attendees of a confirmed recurring %s edit",
@@ -2355,4 +2409,80 @@ describe("CalDAV's writer on another principal's calendar shared to edit", () =>
     ]);
     expect(textOf(b.dav, "raku.ics")).toContain("SUMMARY:Raku firing\\, moved");
   });
+});
+
+it("settles a CalDAV create conflict when the checked member is missing", async () => {
+  const b = await bench({}, () => NOW, true);
+  b.dav.refuseNextWriteOf(UID + ".ics", 409);
+  const answer = await b.writer.create(b.connection, b.cal, { key: { hex: KEY }, event: draft() }, never);
+  expect(b.writes()).toHaveLength(1);
+  expect(b.dav.seen.at(-1)?.method).toBe("REPORT");
+  expect(word(answer)).toBe("version_stale");
+});
+
+async function refusedEdit(status: number, fixes: boolean, wait: string, body = "") {
+  const b = await bench({}, () => NOW, fixes);
+  const created = await b.writer.create(b.connection, b.cal, { key: { hex: KEY }, event: draft() }, never);
+  const item = created.ok && created.items[0];
+  if (!item || item.kind !== "upsert") throw new Error("missing event");
+  b.dav.refuseNextWriteOf(UID + ".ics", status, body, wait);
+  const result = await b.writer.change(
+    b.connection,
+    b.cal,
+    { ...item, occurrence: null },
+    { summary: "Updated" },
+    never,
+  );
+  expect(b.writes()).toHaveLength(2);
+  if (status === 409 && fixes) expect(b.dav.seen.at(-1)?.method).toBe("REPORT");
+  return result;
+}
+writeStatuses("caldav", NOW, refusedEdit);
+it.each([
+  "valid-calendar-data",
+  "valid-calendar-object-resource",
+  "supported-calendar-component",
+  "supported-calendar-data",
+  "max-resource-size",
+  "other",
+])("interprets the DAV precondition %s", async (name) => {
+  const xml = `<error xmlns="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><c:${name}/></error>`;
+  expect(word(await refusedEdit(403, true, "", xml))).toBe(
+    name === "other" ? "read_only" : name === "max-resource-size" ? "too_large" : "field_unwritable",
+  );
+  expect(word(await refusedEdit(403, false, "", xml))).toBe("read_only");
+});
+
+it.each([
+  ["CONFIDENTIAL", true],
+  ["PRIVATE", true],
+  ["X-LOCAL", false],
+] as const)("keeps stored class %s when changing a title", async (cls, hidden) => {
+  const b = await bench({}, () => NOW, true);
+  const made = await b.writer.create(b.connection, b.cal, { key: { hex: KEY }, event: draft() }, never);
+  const item = made.ok && made.items[0];
+  if (!item || item.kind !== "upsert" || !item.text) throw new Error("missing event");
+  const text = item.text.replace("CLASS:PUBLIC", "CLASS:" + cls);
+  expect(text).toContain("CLASS:" + cls);
+  b.dav.put("studio", UID + ".ics", text, item.version);
+  const changed = await b.writer.change(
+    b.connection,
+    b.cal,
+    { ...item, text, occurrence: null },
+    { summary: "Updated", private: hidden, busy: true },
+    never,
+  );
+  const after = changed.ok && changed.items[0];
+  if (!after || after.kind !== "upsert") throw new Error("missing edit");
+  expect(after.event.summary).toBe("Updated");
+  expect(after.text).toContain("CLASS:" + cls);
+  const toggled = await b.writer.change(
+    b.connection,
+    b.cal,
+    { ...after, occurrence: null },
+    { private: !hidden },
+    never,
+  );
+  expect(toggled.ok).toBe(true);
+  expect(textOf(b.dav, UID + ".ics")).toContain(hidden ? "CLASS:PUBLIC" : "CLASS:PRIVATE");
 });

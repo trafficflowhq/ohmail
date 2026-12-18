@@ -55,6 +55,8 @@ export const helloRoutes: Route[] = [
       // release (`client-identity.ts`): how many are on which build. A reading for the operator,
       // never an input to a rule.
       (deps.logger ?? silentLogger).info("hello_served", { flavor: hello.flavor, ...clientIdentityOf(req.headers) });
+      const wait = deps.sse?.wait && deps.sse.holds !== false && deps.changeWake;
+      const maxMs = wait && deps.sse ? Math.min(deps.sse.lifetimeMs, deps.sse.waitWebMaxMs ?? 24_000) : 0;
       return helloResponse(200, {
         product: "ohmail",
         flavor: hello.flavor,
@@ -68,7 +70,10 @@ export const helloRoutes: Route[] = [
         },
         features: {
           sse: hello.features.sse,
-          ...(deps.sse?.wait && deps.sse.holds !== false && deps.changeWake ? { syncWait: true } : {}),
+          ...(wait ? { syncWait: true } : {}),
+          ...(maxMs > 24_000 ? { syncWaitMaxMs: maxMs } : {}),
+          ...(deps.sse?.waitShared && (wait || hello.features.sse) ? { syncWaitShared: true } : {}),
+          ...(deps.bootstrap ? { bootstrap: 1 as const } : {}),
           staging: hello.features.staging,
           ai: hello.features.ai,
           pairing: hello.features.pairing,
@@ -82,6 +87,7 @@ export const helloRoutes: Route[] = [
           forwardParts: true,
           // Only where the composition keeps a calendar: absent, the answer is the one it always was.
           ...(hello.features.calendar === true ? { calendar: true } : {}),
+          ...(hello.features.clientReports === true ? { clientReports: true as const } : {}),
           ...(hello.features.placeSuggestions === true ? { placeSuggestions: true as const } : {}),
           // `POST /messages/:id/invitation/answer` is mounted in every table; a fact of this build.
           invitationAnswer: true,

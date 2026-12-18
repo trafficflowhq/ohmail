@@ -99,6 +99,8 @@ export interface SyncChange<T = unknown, K extends string = RecordKind> {
 export type MirrorChange<T = unknown> = SyncChange<T, string>;
 
 export interface SyncResponse<K extends string = RecordKind> {
+  /** Current even on an empty page. Absence restores the original calendar controls. */
+  calendarCapabilityProviders?: readonly string[];
   changes: {
     creates: SyncChange<unknown, K>[];
     updates: SyncChange<unknown, K>[];

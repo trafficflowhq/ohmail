@@ -1099,6 +1099,8 @@ function noteSessionMinted(): void {
   clearAccountErased();
   mintedHere = Date.now();
   mintsHere += 1;
+  if (typeof window !== "undefined" && window.dispatchEvent)
+    window.dispatchEvent(new Event("ohmail:session-minted"));
   durableSet(SESSION_MINTED_KEY, String(mintedHere), "session-mint");
   // A sign-in's mint is recorded as a renewal's is: a live page's answer, never a dead page's.
   noteAnswer();
@@ -1413,6 +1415,7 @@ export function isRecoverable(status: number, code?: string): boolean {
  * retry, double-submit a single-use login token, and — on `/auth/refresh` itself — recurse.
  */
 const NEVER_REFRESH = [
+  "/bootstrap",
   "/auth/login",
   "/auth/register",
   "/auth/refresh",

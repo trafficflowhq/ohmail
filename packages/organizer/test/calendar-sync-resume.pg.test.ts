@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import * as signIn from "../src/calendar/sign-in.js";
 import { eq } from "drizzle-orm";
 import { calCalendars, calConnections } from "@trafficflow/db";
 import { Secret } from "@ohmail/cal-providers";
@@ -25,6 +26,57 @@ describe.skipIf(!AVAILABLE)("resuming the first calendar reading", () => {
   }, 90_000);
   afterAll(async () => {
     await world?.close();
+  });
+
+  it("yields to a save at the first page and resumes without repeating requests", async () => {
+    const t = await seedConnection(world, {
+      provider: "caldav",
+      serverUrl: "https://dav.example.test/",
+      credential: { kind: "basic", user: "fixture", password: new Secret("fixture") },
+    });
+    const reader = scriptedReader("caldav", {
+      readings: new Map([["", Array.from({ length: 4 }, () => ({ items: [] }))]]),
+    });
+    const deps = depsFor(world, providersOf({ caldav: { reader, http: silentHttp() } }));
+    const signal = new AbortController().signal;
+    expect(
+      await calendarSyncPass(deps, t.due, signal, { yieldAsked: () => reader.calls.length === 1 }),
+    ).toMatchObject({ more: true, pages: 1 });
+    expect(await calendarSyncPass(deps, t.due, signal, { budget: { pages: 1, ms: 10000 } })).toMatchObject({
+      more: true,
+      pages: 1,
+    });
+    expect(await calendarSyncPass(deps, t.due, signal)).toMatchObject({ more: false, pages: 2 });
+    expect(reader.calls.map((c) => c.cursor)).toEqual([null, "1", "2", "3"]);
+  });
+
+  it("an empty save leaves even a missing credential untouched", async () => {
+    const t = await seedConnection(world, { provider: "caldav", credential: null });
+    const reader = scriptedReader("caldav", { readings: new Map() });
+    const deps = depsFor(world, providersOf({ caldav: { reader, http: silentHttp() } }));
+    const row = () =>
+      world.db
+        .select({ status: calConnections.status, updated: calConnections.updatedAt })
+        .from(calConnections)
+        .where(eq(calConnections.id, t.connectionId));
+    const before = await row();
+    const transactions = vi.spyOn(world.db, "transaction");
+    const credentials = vi.spyOn(signIn, "sealedCredentialOf");
+    expect(await calendarSyncPass(deps, t.due, new AbortController().signal, { save: true })).toEqual({
+      kind: "synced",
+      calendars: 0,
+      pages: 0,
+      changed: 0,
+      dropped: 0,
+      more: true,
+      writesOwedAt: null,
+    });
+    const counts = [transactions.mock.calls.length, credentials.mock.calls.length];
+    transactions.mockRestore();
+    credentials.mockRestore();
+    expect(counts).toEqual([1, 0]);
+    expect(await row()).toEqual(before);
+    expect([reader.calls.length, reader.lists]).toEqual([0, 0]);
   });
 
   it.each(["throttled", "unavailable", "timeout"] as const)(

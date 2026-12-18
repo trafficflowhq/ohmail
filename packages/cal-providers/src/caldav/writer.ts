@@ -1,3 +1,4 @@
+import { capabilitiesOf, providerOptions, refusalFor } from "../capabilities.js";
 /**
  * A CalDAV calendar, written: a new object as a member named from the write's own key under the
  * collection a reading stored (`If-None-Match: *`), a stored object changed or removed against the
@@ -37,7 +38,7 @@ import type {
   WriteReply,
   WriteTarget,
 } from "../port.js";
-import type { ProviderRefusal, WriteRefusal } from "../refusals.js";
+import { statusWord, type ProviderRefusal, type WriteRefusal } from "../refusals.js";
 import {
   retryAfterMs,
   sendableTag,
@@ -81,6 +82,7 @@ import {
   seriesGoesOnFrom,
   uidOfText,
 } from "./edit.js";
+import { errorConditions } from "./multistatus.js";
 import { caldavSession } from "./reader.js";
 import { fetchMembers, type Fetched } from "./report.js";
 
@@ -205,17 +207,35 @@ function exceptionMatchesTarget(target: WriteTarget): boolean {
 }
 
 export function makeWriter(deps: AdapterDeps): CalendarWriter {
+  const offers = providerOptions("caldav:collection");
+  const stale = (status: number) => status === 412 || (deps.fixes === true && status === 409);
   function refusalOf(res: HttpResponse, gone: ProviderRefusal | WriteRefusal): Refusal {
     const wait = retryAfterMs(res, deps.clock);
     if (res.status >= 300 && res.status < 400) return refused("redirect_invalid");
     if (res.status === 401) return refused("sign_in_refused");
-    if (res.status === 403) return refused("read_only");
+    if (res.status === 403) {
+      const conditions = deps.fixes ? errorConditions(res.body) : [];
+      if (conditions.includes("max-resource-size")) return refused("too_large");
+      if (
+        conditions.some((name) =>
+          [
+            "valid-calendar-data",
+            "valid-calendar-object-resource",
+            "supported-calendar-component",
+            "supported-calendar-data",
+          ].includes(name),
+        )
+      )
+        return refused("field_unwritable");
+      return refused("read_only");
+    }
     if (res.status === 404 || res.status === 410) return refused(gone);
     if (res.status === 400 || res.status === 415 || res.status === 422) return refused("field_unwritable");
     if (res.status === 413 || res.status === 507) return refused("too_large");
     if (res.status === 429 || (res.status === 503 && wait !== null)) return refused("throttled", wait);
     if (res.status >= 500) return refused("unavailable", wait);
-    return refused("unknown");
+    const reason = statusWord(res.status, deps);
+    return refused(reason, reason === "unavailable" ? wait : null);
   }
 
   async function send(
@@ -324,7 +344,10 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     if (answer.status < 200 || answer.status >= 300) return refusalOf(answer, "not_found");
     const capabilities = davCapabilities(answer);
     if (requireCalendarAccess && !capabilities.includes("calendar-access")) return refused("read_only");
-    return offersScheduling(capabilities);
+    return capabilitiesOf("caldav:collection", {
+      access: "owner",
+      autoSchedule: offersScheduling(capabilities),
+    }).has("guests");
   }
 
   /**
@@ -395,7 +418,10 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     was: EventTime,
     then: SeriesContinuation,
   ): Continuation | Refusal {
-    if (then.change.attendees !== undefined) return refused("field_unwritable");
+    if (then.change.attendees !== undefined)
+      return refused(
+        deps.fixes && !offers.has("guests_on_series") ? refusalFor("guests_on_series") : "field_unwritable",
+      );
     const uid = uuidOf(then.key);
     const collection = addressOf(cal.id);
     if (uid === null || collection === null) return refused("not_found");
@@ -413,6 +439,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       then.createdAtMs ?? deps.clock.now(),
       deps.zones,
       c,
+      deps.fixes,
     );
     if (!made.ok) return refused(made.reason === "not_found" ? "event_gone" : made.reason);
     return { collection, member, uid, text: made.text };
@@ -459,17 +486,17 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     if (hear !== true) return hear;
     const res = await send(s, "PUT", member, text, { kind: "new" });
     if ("ok" in res) return res;
-    if (res.status !== 412 && res.status !== 200 && res.status !== 201 && res.status !== 204)
+    if (!stale(res.status) && res.status !== 200 && res.status !== 201 && res.status !== 204)
       return refusalOf(res, "not_found");
-    if (options.sendLegacy && res.status !== 412)
+    if (options.sendLegacy && !stale(res.status))
       return { answer: await afterWrite(s, collection, member, res, text), rollbackTag: null };
     const now = await readMember(s, collection, member);
     if (failedRead(now)) return now;
     if (now === "gone") return refused(options.sendLegacy ? "unknown" : "unavailable");
     if (!continuationHolds(made, now, change, options.compare))
       return refused(options.sendLegacy && !options.compare ? "unknown" : "version_stale");
-    const tag = res.status === 412 ? null : res.header("etag");
-    const verified = res.status === 412 ? null : writtenTag(tag, now, text);
+    const tag = stale(res.status) ? null : res.header("etag");
+    const verified = stale(res.status) ? null : writtenTag(tag, now, text);
     const items = itemsOf(member, now);
     return {
       answer:
@@ -574,11 +601,19 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       const scheduling = await sendsInvitations(s, place.collection, true);
       if (typeof scheduling !== "boolean") return scheduling;
     }
-    const text = changedObjectText(current.text, change, deps.clock.now(), deps.zones);
+    const text = changedObjectText(
+      current.text,
+      change,
+      deps.clock.now(),
+      deps.zones,
+      undefined,
+      undefined,
+      deps.fixes,
+    );
     if (!text.ok) return refused(text.reason === "not_found" ? "event_gone" : text.reason);
     const res = await send(s, "PUT", place.member, text.text, { kind: "unchanged", tag: version });
     if ("ok" in res) return res;
-    if (res.status === 412) return refused("version_stale");
+    if (stale(res.status)) return refused("version_stale");
     if (res.status !== 200 && res.status !== 201 && res.status !== 204) return refusalOf(res, "event_gone");
     return afterWrite(s, place.collection, place.member, res, text.text);
   }
@@ -630,12 +665,12 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
         );
       const res = await send(s, "PUT", member, text.text, { kind: "new" });
       if ("ok" in res) return res;
-      if (res.status === 412) {
+      if (stale(res.status)) {
         // The member is there: an earlier attempt of this very write made it, if its UID is ours. Read where it was written.
         const now = await readMember(s, collection, member);
         if (failedRead(now)) return now;
-        if (now === "gone") return refused("unknown");
-        return uidOfText(now.text) === uid ? answered(itemsOf(member, now)) : refused("unknown");
+        if (now !== "gone" && uidOfText(now.text) === uid) return answered(itemsOf(member, now));
+        return refused(res.status === 409 ? "version_stale" : "unknown");
       }
       if (res.status !== 201 && res.status !== 204 && res.status !== 200) return refusalOf(res, "not_found");
       return afterWrite(s, collection, member, res, text.text);
@@ -670,7 +705,11 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
           target.occurrence !== null ||
           heldEvent(stood.text)?.rules.length
         )
-          return refused("field_unwritable");
+          return refused(
+            deps.fixes && !offers.has("guests_on_series")
+              ? refusalFor("guests_on_series")
+              : "field_unwritable",
+          );
         const sends = await sendsInvitations(s, place.collection);
         if (sends !== true) return sends === false ? refused("invitees_unsupported") : sends;
       }
@@ -702,6 +741,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
               deps.zones,
               target.exception?.occurrence,
               schedule,
+              deps.fixes,
             )
           : dayChangedText(
               stood.text,
@@ -711,6 +751,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
               deps.zones,
               target.exception !== undefined,
               schedule,
+              deps.fixes,
             );
       if (!text.ok) return refused(text.reason === "not_found" ? "event_gone" : text.reason);
       const wanted = target.personalSeries || target.recurringSeries ? text.text : undefined;
@@ -737,12 +778,14 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       }
       const res = await send(s, "PUT", place.member, text.text, { kind: "unchanged", tag: stood.tag });
       if ("ok" in res) return res;
-      if (res.status === 412) return checkStale();
+      if (stale(res.status)) return checkStale();
       if (res.status !== 200 && res.status !== 201 && res.status !== 204) return refusalOf(res, "event_gone");
       return afterWrite(s, place.collection, place.member, res, text.text);
     },
 
     async remove(c, cal, target, signal) {
+      if (deps.fixes && target.cancellationMessage && !offers.has("cancel_message"))
+        return refused(refusalFor("cancel_message"));
       const opened = caldavSession(deps, c, signal);
       if (!opened.ok) return opened;
       const s = opened.session;
@@ -769,7 +812,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
           return dayOfAnotherCopy(stood.text, was, deps.zones) ? refused("version_stale") : answered([]);
         const res = await send(s, "PUT", place.member, text.text, { kind: "unchanged", tag: stood.tag });
         if ("ok" in res) return res;
-        if (res.status === 412) return afterStaleDay(s, place.collection, place.member, was, null);
+        if (stale(res.status)) return afterStaleDay(s, place.collection, place.member, was, null);
         if (res.status !== 200 && res.status !== 201 && res.status !== 204)
           return refusalOf(res, "event_gone");
         return afterWrite(s, place.collection, place.member, res, text.text);
@@ -792,7 +835,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       // Gone already is what a removal wants.
       if (res.status === 200 || res.status === 204) return wrote([{ kind: "gone", id: target.id }]);
       if (res.status === 404 || res.status === 410) return answered([{ kind: "gone", id: target.id }]);
-      if (res.status === 412) return afterStale(s, place.collection, place.member, null);
+      if (stale(res.status)) return afterStale(s, place.collection, place.member, null);
       return refusalOf(res, "event_gone");
     },
 
@@ -933,12 +976,12 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       if ("ok" in res) return res;
       if (res.status === 200 || res.status === 201 || res.status === 204)
         return afterWrite(s, place.collection, place.member, res, text.text);
-      if (res.status === 412 || (created !== null && canRollBack(res.status))) {
+      if (stale(res.status) || (created !== null && canRollBack(res.status))) {
         const now = await readMember(s, place.collection, place.member);
         if (created !== null && failedRead(now) && canRetryCleanup(now.reason)) return now;
         if (!failedRead(now) && now !== "gone") {
           if (
-            res.status === 412 &&
+            stale(res.status) &&
             req.mayBeDone &&
             (!(target.personalSeries || target.recurringSeries) || sameSchedule(text.text, now.text)) &&
             seriesEndsBefore(now.text, was, deps.zones)
@@ -950,7 +993,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
             if (retry !== null) return retry;
           }
         }
-        if (res.status === 412)
+        if (stale(res.status))
           return failedRead(now) ? now : refused(now === "gone" ? "event_gone" : "version_stale");
       }
       return refusalOf(res, "event_gone");

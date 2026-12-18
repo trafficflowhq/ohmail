@@ -403,6 +403,19 @@ function idOf(raw: Json): string | Left {
   return id.length > MAX_PROVIDER_ID_CHARS ? leftOut(id, "uid_too_long") : id;
 }
 
+/**
+ * A body asked for as text may be longer than a line of an event may be, which leaves the whole event
+ * out; in markup the same event was always read, by its preview. Such a record is read by its preview
+ * still: the reader asks this where it asks for text.
+ */
+export function previewWhereTooLong<T>(raw: T): T {
+  if (!isRecord(raw) || !isRecord(raw.body)) return raw;
+  const { contentType, content } = raw.body;
+  return contentType === "text" && typeof content === "string" && content.length > MAX_LINE_CHARS
+    ? ({ ...raw, body: null } as T)
+    : raw;
+}
+
 /** The event a record's fields make, in the shape its kind gives it. `nowMs` stands in for a stamp the record does not carry. */
 function upsertOf(raw: Json, id: string, shape: Shape, nowMs: number): Upsert | LeftReason {
   const body = isRecord(raw.body) ? raw.body : null;

@@ -27,7 +27,7 @@ export {
   type CalWriteOp, type CalWriteState,
 } from "./writes.js";
 export {
-  CALENDAR_WRITE_LIMITS, CALENDAR_WRITE_PAYLOAD_VERSION, CONTINUED_FIELDS, appliedPayloadOf, calendarActFingerprint, changedDaysOf, endedDayOf, exceptionBaseOf, isOccurrenceKey, isSeriesRow, isWriteKey,
+  CALENDAR_DEFAULT_ALARM, CALENDAR_WRITE_LIMITS, CALENDAR_WRITE_PAYLOAD_VERSION, CONTINUED_FIELDS, appliedPayloadOf, calendarActFingerprint, changedDaysOf, endedDayOf, exceptionBaseOf, isOccurrenceKey, isSeriesRow, isWriteKey,
   isWriteUuid, parseCalendarAct, parseWritePayload, isAttendeeCopy, sharedCalDavCalendar, sharedCopyNeedsProtection, verifiedOrganizer, writeActRefusal, writePayloadOf, writeRowOf,
   type CalendarTransfer, type CalendarTransferProgress, type CalendarWriteActRefusal, type CalendarWriteContinuation, type CalendarWriteException, type CalendarWritePayload, type CalendarWriteRow, type CalendarWriteRowFacts,
   type ContinuedField,

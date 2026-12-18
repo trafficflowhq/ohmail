@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { createApp, apiRoutes, type ApiDeps, type ChangeWakeHub, type SseConfig } from "@trafficflow/api";
 import { users } from "@trafficflow/db";
 import { resetSseCounters, sseLiveCounts } from "../src/routes/events.js";
@@ -298,4 +298,126 @@ describe("one change wait with streaming disabled", () => {
     expect(d.feed.live(ACCT)).toBe(0);
     expect(sseLiveCounts().total).toBe(0);
   });
+});
+
+it("clamps browser holds, leaves named streams alone and recovers a missed notice", async () => {
+  const { deps, db } = await makeDeps();
+  const feed = fakeHub();
+  let max = "8";
+  pollOn(db, async () => [{ max, live: true }]);
+  vi.useFakeTimers();
+  try {
+    const read = (ms?: string, suffix = "") => app.handle(req("GET", "/events" + suffix, {
+      headers: { "x-ohmail-wait": "8", ...(ms ? { "x-ohmail-wait-ms": ms } : {}) },
+    }), {
+      ...deps, session: PRESET_SESSION, idempotency: null, changeWake: feed.hub,
+      sse: { wait: true, waitWebMaxMs: 55_000, lifetimeMs: 200_000, pollMs: 100, heartbeatMs: 100 },
+    });
+    for (const [ms, suffix, bound] of [
+      ["0", "", 1_000], ["999999", "", 55_000], [undefined, "", 24_000],
+      ["1000", "?stream=cloud-door", 120_000], ["1000", "?stream=native-phone", 180_000],
+    ] as const) {
+      const pending = read(ms, suffix);
+      await vi.advanceTimersByTimeAsync(bound - 1);
+      expect(feed.live(ACCT)).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(feed.live(ACCT)).toBe(0);
+      expect(await (await pending).json()).toEqual({ seq: max });
+    }
+    const pending = read("55000");
+    await vi.advanceTimersByTimeAsync(1);
+    max = "9";
+    await vi.advanceTimersByTimeAsync(23_999);
+    expect(await (await pending).json()).toEqual({ seq: max });
+  } finally { vi.useRealTimers(); }
+});
+
+it("frees the slot on abort during a slow timed recheck", async () => {
+  const { deps, db } = await makeDeps();
+  const feed = fakeHub();
+  const stop = new AbortController();
+  let finish!: () => void;
+  let reads = 0;
+  pollOn(db, async () => {
+    if (++reads === 2) await new Promise<void>((resolve) => { finish = resolve; });
+    return [{ max: "8", live: true }];
+  });
+  vi.useFakeTimers();
+  try {
+    const pending = app.handle(new Request(req("GET", "/events", {
+      headers: { "x-ohmail-wait": "8", "x-ohmail-wait-ms": "100000" },
+    }), { signal: stop.signal }), {
+      ...deps, session: PRESET_SESSION, idempotency: null, changeWake: feed.hub,
+      sse: { wait: true, waitWebMaxMs: 100_000, lifetimeMs: 100_000, pollMs: 100, heartbeatMs: 100 },
+    });
+    await vi.advanceTimersByTimeAsync(24_001);
+    expect(reads).toBe(2);
+    stop.abort();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sseLiveCounts().total).toBe(0);
+    expect((await pending).status).toBe(204);
+  } finally { finish?.(); vi.useRealTimers(); }
+});
+
+it("spreads first rechecks earlier without extending the missed notice bound", async () => {
+  const { deps, db } = await makeDeps();
+  const feed = fakeHub();
+  let reads = 0;
+  pollOn(db, async () => [{ max: String(++reads), live: true }]);
+  vi.useFakeTimers();
+  const draw = vi.spyOn(Math, "random").mockReturnValue(0.5);
+  const stop = new AbortController();
+  try {
+    const pending = app.handle(new Request(req("GET", "/events", {
+      headers: { "x-ohmail-wait": "1", "x-ohmail-wait-ms": "100000" },
+    }), { signal: stop.signal }), {
+      ...deps, session: PRESET_SESSION, idempotency: null, changeWake: feed.hub,
+      sse: { wait: true, waitWebMaxMs: 100_000, lifetimeMs: 100_000, pollMs: 100, heartbeatMs: 100 },
+    });
+    await vi.advanceTimersByTimeAsync(22_499);
+    expect(reads).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(reads).toBe(2);
+    expect(await (await pending).json()).toEqual({ seq: "2" });
+  } finally { stop.abort(); draw.mockRestore(); vi.useRealTimers(); }
+});
+
+it.each([false, true])("answers a held JSON wait at shutdown without waiting for grace, extended %s", async (extended) => {
+  const { deps, db } = await makeDeps();
+  const feed = fakeHub();
+  const stop = new AbortController();
+  const client = new AbortController();
+  pollOn(db, async () => [{ max: "8", live: true }]);
+  vi.useFakeTimers();
+  try {
+    const pending = app.handle(new Request(req("GET", "/events", {
+      headers: { "x-ohmail-wait": "8", ...(extended ? { "x-ohmail-wait-ms": "100000" } : {}) },
+    }), { signal: client.signal }), {
+      ...deps, session: PRESET_SESSION, idempotency: null, changeWake: feed.hub, waitShutdown: stop.signal,
+      sse: { wait: true, waitWebMaxMs: 100_000, lifetimeMs: 100_000, pollMs: 100, heartbeatMs: 100 },
+    });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(feed.live(ACCT)).toBe(1);
+    stop.abort();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(feed.live(ACCT)).toBe(0);
+    expect(sseLiveCounts().total).toBe(0);
+    const response = await pending;
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ seq: "8" });
+  } finally { client.abort(); vi.useRealTimers(); }
+});
+
+it("returns the current browser wait capabilities with an answer and omits disabled options", async () => {
+  const { deps, db } = await makeDeps();
+  const feed = fakeHub();
+  pollOn(db, async () => [{ max: "8", live: true }]);
+  for (const enabled of [true, false]) {
+    const response = await app.handle(req("GET", "/events", { headers: { "x-ohmail-wait": "start" } }), {
+      ...deps, session: PRESET_SESSION, idempotency: null, changeWake: feed.hub,
+      sse: { wait: true, waitShared: enabled, waitWebMaxMs: enabled ? 100_000 : undefined, lifetimeMs: 55_000, pollMs: 100, heartbeatMs: 100 },
+    });
+    expect(response.headers.get("x-ohmail-wait-ms")).toBe(enabled ? "55000" : null);
+    expect(response.headers.get("x-ohmail-wait-shared")).toBe(enabled ? "1" : null);
+  }
 });

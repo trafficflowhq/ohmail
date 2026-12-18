@@ -108,3 +108,20 @@ describe("the self-host AI variables", () => {
     expect(guides.some((g) => g.includes("TF_AI_ALLOW_PRIVATE"))).toBe(true);
   });
 });
+
+it.each([
+  ["TF_CLIENT_REPORTS", ["api"]],
+  ["OHCAL_PROVIDER_FIXES", ["api", "organizer"]],
+  ["OHCAL_CAPABILITIES", ["api"]],
+  ["OHCAL_SAVE_LANE", ["organizer"]],
+  ["OHCAL_READ_LANES", ["organizer"]],
+  ["TF_WORKER_METER", ["organizer"]],
+  ["TF_WORKER_COST_LOG_MS", ["organizer"]],
+] as const)("forwards %s only to its readers with an empty default", (name, readers) => {
+  const services = servicesOf(COMPOSE);
+  for (const [service, { environment }] of Object.entries(services)) {
+    const expected = readers.some(reader => reader === service) ? "${" + name + ":-}" : undefined;
+    expect(environment?.[name], service).toBe(expected);
+  }
+  for (const reader of readers) expect(services).toHaveProperty(reader);
+});

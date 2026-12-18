@@ -94,6 +94,17 @@
       "refusedOther": "Not applied — {name} did not take this change. Save it again.",
       "refusedOtherUnknown": "Not applied — the install that organizes this mailbox did not take this change. Save it again."
     },
+    "reports": {
+      "title": "Send fault reports",
+      "detail": "If you turn this on, ohmail sends counts of app launches and faults by type, the app version, platform, operating system, app language, loading time in broad ranges and the screen name. Reports never include mail, addresses or what you type. Your choice applies to every device signed in to this account.",
+      "failed": "Couldn’t save your choice about fault reports. Please try again.",
+      "local": "Reports go to your own server and stay there.",
+      "question": "Help us find faults?",
+      "explain": "If you agree, ohmail sends counts of app launches and faults by type, the app version, platform, operating system, app language, loading time in broad ranges and the screen name. Reports never include mail, addresses or what you type. Your choice applies to every device signed in to this account. You can change this in Settings at any time.",
+      "yes": "Send reports",
+      "no": "Not now",
+      "privacy": "Privacy"
+    },
     "images": {
       "title": "Load images in messages",
       "failed": "Couldn't save that — try again."

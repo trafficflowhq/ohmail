@@ -110,13 +110,15 @@ const txDoors = new WeakMap<object, (values: BindingValues) => Promise<void>>();
  * server pool's from here on, and says so to every transaction opened on it or on a view of it
  * ({@link onServerPool}).
  */
-export function registerBindingDoor(handle: object, door: BindingDoor): void {
+export function registerBindingDoor(handle: object, door: BindingDoor, pool?: object): void {
+  if (pool) poolKeys.set(handle, poolKeyOf(pool));
   doors.set(handle, door);
   Object.defineProperty(handle, SERVER_POOL_BRAND, { value: true, enumerable: false, configurable: false, writable: false });
 }
 
 /** Register how the transaction `tx` is named again (the flight that opened it does). */
-export function registerTxDoor(tx: object, rename: (values: BindingValues) => Promise<void>): void {
+export function registerTxDoor(tx: object, rename: (values: BindingValues) => Promise<void>, pool?: object): void {
+  if (pool) poolKeys.set(tx, poolKeyOf(pool));
   txDoors.set(tx, rename);
 }
 

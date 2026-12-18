@@ -598,3 +598,21 @@ describe("POST /sync/pull — the worker doorbell behind Pull-new-mail", () => {
     expect(body.mailboxes).toEqual([]);
   });
 });
+
+it("answers the same mail.mirror.page on a signed-in start", async () => {
+  const { db, deps } = await makeDeps();
+  const s = await seedSession(db, { now: FIXED_NOW });
+  await seedMessage(db, { accountId: s.accountId, date: FIXED_NOW });
+  const get = (path: string) => H(req("GET", path, { bearer: s.token }), {
+    ...deps, bootstrap: { off: [] }, hello: {
+      flavor: "managed", needsSetup: false,
+      auth: { password: true, totp: true, webauthn: true, publicSignup: false },
+      features: { sse: false, staging: false, ai: false, pairing: false, remoteImages: false, scheduleFiles: false },
+    },
+  });
+  const bundled = await get("/bootstrap?v=1");
+  expect(bundled.status).toBe(200);
+  const direct = await get("/sync/snapshot?limit=40");
+  expect(direct.status).toBe(200);
+  expect((await bundled.json()).mail.mirror.page).toEqual(await direct.json());
+});

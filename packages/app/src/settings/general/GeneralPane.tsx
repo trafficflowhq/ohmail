@@ -147,58 +147,86 @@ function paletteName(slug: string | null, g: Text): string {
 function MessagesSheet({ model, t, g }: { model: GeneralModel; t: Text; g: Text }) {
   const { imageQuality, afterVerb, subject, threadOrder, mailboxChip, images, pixels } = model;
   const imagesWrite = useServerWrite();
+  const reportsWrite = useServerWrite();
+  const reports = model.reports;
   const pixelsWrite = useServerWrite();
-  const failed = imagesWrite.failed ? t("images.failed") : pixelsWrite.failed ? t("pixels.failed") : null;
-  return (
-    <SettingsSheet title={g("messages")} wants={failed ? { word: t("notSaved"), line: failed } : undefined}>
-      <SettingLine label={g("subject")} />
-      <SettingTiles label={g("subject")}>
-        <SettingTile
-          name={g("subjectHead")}
-          on={subject.value === "head"}
-          onPress={() => subject.set("head")}
-        >
-          <SubjectPicture each={false} g={g} />
-        </SettingTile>
-        <SettingTile
-          name={g("subjectEach")}
-          on={subject.value === "each"}
-          onPress={() => subject.set("each")}
-        >
-          <SubjectPicture each g={g} />
-        </SettingTile>
-      </SettingTiles>
-      <SettingLine label={g("threadOrder")} narrow="under">
-        <Seg
-          label={g("threadOrder")}
-          value={threadOrder.value}
-          onChange={threadOrder.set}
-          options={[
-            { value: "bottom", label: g("threadOrderBottom") },
-            { value: "top", label: g("threadOrderTop") },
-          ]}
-        />
-      </SettingLine>
-      <SettingLine label={g("mailboxChip")} toggle={{ on: mailboxChip.value, onChange: mailboxChip.set }} />
-      <SettingLine label={t("imageQuality")} narrow="under">
-        <Seg
-          label={t("imageQualityAria")}
-          value={imageQuality.value}
-          onChange={(next) => next !== imageQuality.value && imageQuality.set(next)}
-          options={imageQuality.choices.map((id) => ({ value: id, label: t(`imageQualityLevel.${id}`) }))}
-        />
-      </SettingLine>
-      <SettingLine label={t("afterVerb")} narrow="under">
-        <Seg
-          label={t("afterVerbAria")}
-          value={afterVerb.value}
-          onChange={(next) => next !== afterVerb.value && afterVerb.set(next)}
-          options={afterVerb.choices.map((id) => ({ value: id, label: t(`afterVerbChoice.${id}`) }))}
-        />
-      </SettingLine>
+  const failed =
+    reports && reportsWrite.failed
+      ? t("reports.failed")
+      : imagesWrite.failed
+        ? t("images.failed")
+        : pixelsWrite.failed
+          ? t("pixels.failed")
+          : null;
+  const failure = failed ? { word: t("notSaved"), line: failed } : undefined;
+  const privacy = (
+    <>
       {images ? <ImagesLines images={images} write={imagesWrite} t={t} /> : null}
       {pixels ? <PixelsLines pixels={pixels} write={pixelsWrite} t={t} /> : null}
-    </SettingsSheet>
+    </>
+  );
+  return (
+    <>
+      <SettingsSheet title={g("messages")} wants={reports ? undefined : failure}>
+        <SettingLine label={g("subject")} />
+        <SettingTiles label={g("subject")}>
+          <SettingTile
+            name={g("subjectHead")}
+            on={subject.value === "head"}
+            onPress={() => subject.set("head")}
+          >
+            <SubjectPicture each={false} g={g} />
+          </SettingTile>
+          <SettingTile
+            name={g("subjectEach")}
+            on={subject.value === "each"}
+            onPress={() => subject.set("each")}
+          >
+            <SubjectPicture each g={g} />
+          </SettingTile>
+        </SettingTiles>
+        <SettingLine label={g("threadOrder")} narrow="under">
+          <Seg
+            label={g("threadOrder")}
+            value={threadOrder.value}
+            onChange={threadOrder.set}
+            options={[
+              { value: "bottom", label: g("threadOrderBottom") },
+              { value: "top", label: g("threadOrderTop") },
+            ]}
+          />
+        </SettingLine>
+        <SettingLine label={g("mailboxChip")} toggle={{ on: mailboxChip.value, onChange: mailboxChip.set }} />
+        <SettingLine label={t("imageQuality")} narrow="under">
+          <Seg
+            label={t("imageQualityAria")}
+            value={imageQuality.value}
+            onChange={(next) => next !== imageQuality.value && imageQuality.set(next)}
+            options={imageQuality.choices.map((id) => ({ value: id, label: t(`imageQualityLevel.${id}`) }))}
+          />
+        </SettingLine>
+        <SettingLine label={t("afterVerb")} narrow="under">
+          <Seg
+            label={t("afterVerbAria")}
+            value={afterVerb.value}
+            onChange={(next) => next !== afterVerb.value && afterVerb.set(next)}
+            options={afterVerb.choices.map((id) => ({ value: id, label: t(`afterVerbChoice.${id}`) }))}
+          />
+        </SettingLine>
+        {!reports ? privacy : null}
+      </SettingsSheet>
+      {reports ? (
+        <SettingsSheet title={t("reports.privacy")} wants={failure}>
+          {privacy}
+          <SettingLine
+            label={t("reports.title")}
+            description={t("reports.detail") + (reports.self ? " " + t("reports.local") : "")}
+            off={reportsWrite.pending}
+            toggle={{ on: reports.enabled, onChange: (next) => reportsWrite.run(() => reports.set(next)) }}
+          />
+        </SettingsSheet>
+      ) : null}
+    </>
   );
 }
 

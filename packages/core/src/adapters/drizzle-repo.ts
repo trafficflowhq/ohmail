@@ -12,7 +12,7 @@ import { classifierHeaderFacts } from "../classify-prompt.js";
 import { customMailDomain, type ScreeningEvidence } from "../sender-check.js";
 import { and, asc, desc, eq, exists, getTableColumns, gt, gte, inArray, isNotNull, isNull, lte, ne, notExists, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { AnyPgColumn, PgInsertValue } from "drizzle-orm/pg-core";
-import { lockSettingsStamp, readAccountSettings, accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, knownOrDecidedCorrespondents, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, threadAnchorResolver, lockThreadStructure, assertThreadStructure, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, readHistoricalOwnAddresses, messageInResolvedSentSql, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upsertPersonContacts, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite, keepNeedsActionSignature, onServerPool, inTransactionHandle,
+import { lockSettingsStamp, readAccountSettings, accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, knownOrDecidedCorrespondents, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, threadAnchorResolver, lockThreadStructure, assertThreadStructure, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, readHistoricalOwnAddresses, messageInResolvedSentSql, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upsertPersonContacts, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite, keepNeedsActionSignature, onServerPool, inTransactionHandle, bindingOf, poolKeyOf,
   notGoneSql, mailboxCountsAsOwn, mailboxProfileMirror, isOrganizerKind,
   isOrganizerRole, type OrganizedBy, type CutlineFacts, type AccountRelations,
   type CutlineSet, hasScreenerReview, resolveCutline, senderIsActiveSql,
@@ -1105,21 +1105,27 @@ export const KNOWN_LOCATOR_PAGE_ROWS = 5_000;
  * Sent-shaped names or the mailbox's recorded `sent_folder`, read with the range or bound once
  * for a paged scan; `coalesce` again, for an unrecorded one.
  */
-function inboxCopyOfSentRow(recordedSent: string | null | SQL): SQL {
+function inboxCopyOfSentRow(recordedSent: string | null | SQL, pgRange: boolean): SQL {
   const sent = [...SENT_SHAPED_PATHS];
   const recorded = (folder: SQL) => sql`coalesce(${folder} = ${recordedSent}, false)`;
-  return and(
+  const copy = [
     eq(messageInstances.folder, "INBOX"),
     eq(messageInstances.isPrimary, false),
     or(
       inArray(sql`coalesce(lower(${messages.nativeLocator}->>'folder'), '')`, sent),
       recorded(sql`${messages.nativeLocator}->>'folder'`),
     ),
-    or(
-      isNull(folderState.desiredFolder), inArray(sql`lower(${folderState.desiredFolder})`, sent),
-      recorded(sql`${folderState.desiredFolder}`),
-    ),
-  )!;
+  ];
+  const staysSent = [
+    inArray(sql`lower(${folderState.desiredFolder})`, sent),
+    recorded(sql`${folderState.desiredFolder}`),
+  ];
+  if (!pgRange) return and(...copy, or(isNull(folderState.desiredFolder), ...staysSent))!;
+  // Only a possible Sent copy needs its filing decision. No row means no move away.
+  return sql`case when ${and(...copy)} then coalesce((
+    select ${or(...staysSent)}
+    from ${folderState} where ${folderState.messageId} = ${messageInstances.messageId}
+  ), true) else false end`;
 }
 
 /**
@@ -1410,26 +1416,38 @@ async function recordedSentForLocators(db: Db, mailboxId: string): Promise<strin
 }
 
 async function knownLocatorPage(
-  db: Db, mailboxId: string, recordedSent: string | null | SQL, filters: SQL[], limit: number, bounded: boolean,
+  db: Db, mailboxId: string, recordedSent: string | null | SQL, filters: SQL[], limit: number, bounded: boolean, pgRange = false,
 ): Promise<KnownLocator[]> {
   // Long IDs can still be compared by the indexed dedup path. The scan need not
   // retain the full header just to exclude an already-known UID from body fetches.
   const messageIdHeader = bounded
     ? sql<string | null>`case when length(${messages.messageIdHeader}) <= 1024 then ${messages.messageIdHeader} end`
     : messages.messageIdHeader;
-  const rows = await db.select({
+  const fields = {
     folder: messageInstances.folder,
     uid: messageInstances.uid,
     // Read the epoch as text before the SQLite driver can decode it as a number.
     uidvalidity: sql<string>`cast(${messageInstances.uidvalidity} as text)`,
     messageIdHeader,
-    observedSeen: flagState.observedSeen,
-    unread: messages.unread,
-  }).from(messageInstances)
-    .innerJoin(messages, eq(messages.id, messageInstances.messageId))
-    .leftJoin(flagState, eq(flagState.messageId, messageInstances.messageId))
-    .leftJoin(folderState, eq(folderState.messageId, messageInstances.messageId))
-    .where(and(eq(messageInstances.mailboxId, mailboxId), sql`not (${inboxCopyOfSentRow(recordedSent)})`, ...filters))
+  };
+  // Keep the keyset walk's exact text for the desktop plan policy. Only a Postgres
+  // range needs to force message lookups inside the small ordered instance scan.
+  const page = pgRange
+    ? db.select({
+      ...fields,
+      observedSeen: sql<boolean | null>`(select ${flagState.observedSeen} from ${flagState}
+        where ${flagState.messageId} = ${messageInstances.messageId})`.mapWith(flagState.observedSeen),
+      unread: sql<boolean>`${messages.unread}`.mapWith(messages.unread),
+    }).from(messageInstances).innerJoin(pgOnly(sql`lateral (
+      select message_id_header, native_locator, unread from ${messages}
+      where ${messages.id} = ${messageInstances.messageId} limit 1
+    ) as messages`), sql`true`)
+    : db.select({ ...fields, observedSeen: flagState.observedSeen, unread: messages.unread }).from(messageInstances)
+      .innerJoin(messages, eq(messages.id, messageInstances.messageId))
+      .leftJoin(flagState, eq(flagState.messageId, messageInstances.messageId))
+      .leftJoin(folderState, eq(folderState.messageId, messageInstances.messageId));
+  const rows = await page
+    .where(and(eq(messageInstances.mailboxId, mailboxId), sql`not (${inboxCopyOfSentRow(recordedSent, pgRange)})`, ...filters))
     .orderBy(asc(messageInstances.folder), asc(messageInstances.uidvalidity), asc(messageInstances.uid))
     .limit(limit);
   return rows.map((row) => ({
@@ -4524,7 +4542,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
       eq(messageInstances.folder, folder),
       eq(messageInstances.uidvalidity, BigInt(epoch)),
       gte(messageInstances.uid, from), lte(messageInstances.uid, through),
-    ], limit, true);
+    ], limit, true, this.d.name === "pg");
   }
 
   async listKnownLocators(mailboxId: string, maxRows = Number.POSITIVE_INFINITY): Promise<KnownLocator[]> {
@@ -4826,20 +4844,24 @@ function priorReadLetterAtDomain(accountId: string, d: ReturnType<typeof dialect
   return priorReadLetterWhere(accountId, sql`${d.domainOf(sql`campaign_history.from_address`)} = ${d.domainOf(address)}`, other);
 }
 
+function readHistorySql(): SQL {
+  return sql`(campaign_history.unread = false or campaign_history.open_read_at is not null)
+      and campaign_history.deleted_at is null
+      and prior_folder.desired_folder not in ('ohmail/Quarantine', 'Trash')
+      and prior_folder.desired_folder is distinct from campaign_mailbox.trash_folder
+      and prior_folder.desired_folder is distinct from campaign_mailbox.junk_folder
+      and prior_folder.observed_folder is distinct from campaign_mailbox.junk_folder
+      and prior_folder.observed_folder is distinct from campaign_mailbox.trash_folder`;
+}
+
 function priorReadLetterWhere(accountId: string, match: SQL, other?: SQL): SQL<boolean> {
   return sql<boolean>`exists (
     select 1 from ${messages} campaign_history
-    join ${folderState} campaign_folder on campaign_folder.message_id = campaign_history.id
+    join ${folderState} prior_folder on prior_folder.message_id = campaign_history.id
     join ${mailboxes} campaign_mailbox on campaign_mailbox.id = campaign_history.mailbox_id
     where campaign_history.account_id = ${accountId}
       and ${match}
-      and (campaign_history.unread = false or campaign_history.open_read_at is not null)
-      and campaign_history.deleted_at is null
-      and campaign_folder.desired_folder not in ('ohmail/Quarantine', 'Trash')
-      and campaign_folder.desired_folder is distinct from campaign_mailbox.trash_folder
-      and campaign_folder.desired_folder is distinct from campaign_mailbox.junk_folder
-      and campaign_folder.observed_folder is distinct from campaign_mailbox.junk_folder
-      and campaign_folder.observed_folder is distinct from campaign_mailbox.trash_folder
+      and ${readHistorySql()}
       ${other === undefined ? sql`` : sql`and campaign_history.id <> ${other}`}
   )`;
 }
@@ -4849,27 +4871,108 @@ function priorReadLetterWhere(accountId: string, match: SQL, other?: SQL): SQL<b
  * for overflow with an index-only probe. A truncated search cannot establish that a sender is a
  * stranger. Err on the side of review instead of overlooking an older exchange.
  */
+const SENDER_HISTORY_LIMIT = 200;
+const DOMAIN_HISTORY_LIMIT = 64;
+
 function protectedHistory(accountId: string, match: SQL, sender: boolean): SQL<boolean> {
   // A busy domain can span many unrelated senders. Only the non-bulk check uses this shorter range.
-  const limit = sender ? 200 : 64;
-  const range = sql`prior_letter.account_id = ${accountId} and prior_letter.id <> ${messages.id} and ${match}`;
+  const limit = sender ? SENDER_HISTORY_LIMIT : DOMAIN_HISTORY_LIMIT;
+  const range = sql`campaign_history.account_id = ${accountId} and campaign_history.id <> ${messages.id} and ${match}`;
+  return sql<boolean>`case when exists (
+    select 1 from ${messages} campaign_history where ${range} limit 1 offset ${limit}
+  ) then true else exists (
+    select 1 from ${messages} campaign_history
+    join ${folderState} prior_folder on prior_folder.message_id = campaign_history.id
+    ${sender ? sql`join ${mailboxes} campaign_mailbox on campaign_mailbox.id = campaign_history.mailbox_id` : sql``}
+    where ${range} and campaign_history.deleted_at is null and ${keptHistorySql(sender)}
+  ) end`;
+}
+
+function keptHistorySql(sender: boolean): SQL {
   const excluded = ["promotions", "junk", "spam", "trash", "drafts", "sent", "werbung", "papierkorb"];
   const leaf = sql`'/' || replace(lower(prior_folder.desired_folder), '.', '/')`;
-  const kept = sender ? sql`(
+  return sender ? sql`(
     lower(prior_folder.desired_folder) not like 'ohmail/%'
     and not (${sql.join(excluded.map(name => sql`${leaf} like ${"%/" + name}`), sql` or `)})
-    and prior_folder.desired_folder is distinct from prior_box.junk_folder
-    and prior_folder.desired_folder is distinct from prior_box.trash_folder
-    and prior_folder.desired_folder is distinct from prior_box.sent_folder
+    and prior_folder.desired_folder is distinct from campaign_mailbox.junk_folder
+    and prior_folder.desired_folder is distinct from campaign_mailbox.trash_folder
+    and prior_folder.desired_folder is distinct from campaign_mailbox.sent_folder
   )` : sql`prior_folder.desired_folder = 'INBOX'`;
-  return sql<boolean>`case when exists (
-    select 1 from ${messages} prior_letter where ${range} limit 1 offset ${limit}
-  ) then true else exists (
-    select 1 from ${messages} prior_letter
-    join ${folderState} prior_folder on prior_folder.message_id = prior_letter.id
-    ${sender ? sql`join ${mailboxes} prior_box on prior_box.id = prior_letter.mailbox_id` : sql``}
-    where ${range} and prior_letter.deleted_at is null and ${kept}
-  ) end`;
+}
+
+// The lock is installed before service startup. Only a role subject to it needs
+// grouped reads. Self-hosted pools still bind accounts but can seek the indexes.
+const historyPolicies = new WeakMap<object, boolean>();
+async function groupScreeningHistory(db: Tx, accountId: string): Promise<boolean> {
+  if (!onServerPool(db) || bindingOf(db)?.account !== accountId) return false;
+  const pool = poolKeyOf(db);
+  const known = historyPolicies.get(pool);
+  if (known !== undefined) return known;
+  const [policy] = await dialect(db).exec(db, sql`select pg_catalog.row_security_active('public.messages')`);
+  const active = policy?.[0] === true;
+  historyPolicies.set(pool, active);
+  return active;
+}
+
+/**
+ * Row security can turn each expression-index probe into a walk of the account.
+ * Group the requested senders and domains in one pass. Count even deleted and
+ * unfiled copies for overflow. Only two matching ids can ever be needed for a
+ * fact: each judged letter excludes itself, never two different letters.
+ */
+function pageHistory(d: Dialect, accountId: string, ids: readonly string[]): SQL {
+  const domain = d.domainOf(sql`campaign_history.from_address`);
+  const matches = (opened: boolean) => sql`array(
+    select candidate.id
+    from unnest(${opened ? sql`read_ids` : sql`live_ids`}) candidate(id)
+    join ${messages} campaign_history on campaign_history.id = candidate.id
+      and campaign_history.account_id = ${accountId}
+    join lateral (
+      select desired_folder, observed_folder from ${folderState}
+      where message_id = candidate.id limit 1
+    ) prior_folder on true
+    left join ${mailboxes} campaign_mailbox on campaign_mailbox.id = campaign_history.mailbox_id
+    where ${opened ? sql`campaign_mailbox.id is not null and ${readHistorySql()}`
+      : sql`case when by_sender then campaign_mailbox.id is not null and ${keptHistorySql(true)}
+          else ${keptHistorySql(false)} end`}
+    limit 2
+  )`;
+  return pgOnly(sql`(
+    with wanted as materialized (
+      select id, lower(from_address) as sender, ${d.domainOf(sql`from_address`)} as host from ${messages}
+      where account_id = ${accountId} and ${inArray(sql`id`, [...ids])}
+    ), history as (
+      select campaign_history.id, lower(campaign_history.from_address) as sender, domains.host,
+        campaign_history.deleted_at is null as live,
+        (campaign_history.unread = false or campaign_history.open_read_at is not null) as opened
+      from ${messages} campaign_history
+      join (select distinct host from wanted) domains on domains.host = ${domain}
+      where campaign_history.account_id = ${accountId}
+    ), buckets as (
+      select by_sender, name, count(*) - 1 as others,
+        array_agg(id) filter (where live) as live_ids,
+        array_agg(id) filter (where live and opened) as read_ids
+      from history
+      cross join lateral (values (true, sender), (false, host)) parts(by_sender, name)
+      where not by_sender or name in (select sender from wanted)
+      group by by_sender, name
+    ), facts as materialized (
+      select by_sender, name,
+        case when others > (case when by_sender then ${SENDER_HISTORY_LIMIT}::int else ${DOMAIN_HISTORY_LIMIT}::int end)
+          then null else ${matches(false)} end as kept,
+        ${matches(true)} as opened
+      from buckets
+    ), answers as materialized (
+      select w.id,
+        s.kept is null or w.id <> any(s.kept) as has_sender,
+        h.kept is null or w.id <> any(h.kept) as has_domain,
+        w.id <> any(s.opened) as read_sender, w.id <> any(h.opened) as read_domain
+      from wanted w
+      join facts s on s.by_sender and s.name = w.sender
+      join facts h on not h.by_sender and h.name = w.host
+    )
+    select * from answers
+  ) page_history`);
 }
 
 function screeningAddress(address: string): string {
@@ -4877,7 +4980,7 @@ function screeningAddress(address: string): string {
 }
 
 /** A Sent copy at any date can veto Spam. It cannot grant consent to admit or teach a rule. */
-async function exactSentRecipients(db: Tx, accountId: string, senders: string[]): Promise<Set<string>> {
+async function exactSentRecipients(db: Tx, accountId: string, senders: string[], grouped: boolean): Promise<Set<string>> {
   const wanted = new Set(senders.map(screeningAddress));
   if (!wanted.size) return wanted;
   const d = dialect(db);
@@ -4886,22 +4989,34 @@ async function exactSentRecipients(db: Tx, accountId: string, senders: string[])
   // the indexed recipient probe ahead of the Sent-instance test on Postgres.
   const addresses = new Set([...wanted, ...senders.map(sender => sender.trim().toLowerCase())]);
   const candidates = d.jsonArrayElements(d.castJsonb(sql`${JSON.stringify([...addresses])}`), "screening_recipient");
-  const probe = (on: Tx) => on.select({ address: sql<string>`${candidates.text}`.as("screening_address") })
-    .from(candidates.from).where(sql`exists (
-      select 1 from ${messages} m where m.account_id = ${accountId}
-        and ${d.search.recipient({ accountId, address: candidates.text })}
-        and exists (
-          select 1 from ${messageInstances} mi join ${mailboxes} mb on mb.id = mi.mailbox_id
-          where mb.account_id = ${accountId} and mi.message_id = m.id
-            and ${inSentFolderSql(sql`mi.folder`, sql`mb.sent_folder`)}
-          limit 1 offset 0
-        )
-      limit 1 offset 0
-    )`);
-  // The planner prices each address's probe on the GIN's default containment estimate, so a page of
-  // fifty strangers costs past JIT's threshold, and a stock Postgres then compiles for longer than
-  // the probes run (measured 7 of 11 ms on 330k letters). On the pool's own handle the probe runs in
-  // a read-only transaction of its own with JIT off; a caller's transaction is left as it is.
+  const sent = sql`exists (
+    select 1 from ${messageInstances} mi join ${mailboxes} mb on mb.id = mi.mailbox_id
+    where mb.account_id = ${accountId} and mi.message_id = m.id
+      and ${inSentFolderSql(sql`mi.folder`, sql`mb.sent_folder`)}
+    limit 1 offset 0
+  )`;
+  const probe = (on: Tx) => {
+    if (grouped) {
+      // Row security can prevent the array containment probe using its index. Match the
+      // same stored recipient keys in one pass, then verify Sent placement only for hits.
+      return on.selectDistinct({ address: sql<string>`m.address` }).from(pgOnly(sql`(
+        select copies.id, ${candidates.text} as address
+        from (
+          select id, unnest(recipient_keys) as recipient from ${messages}
+          where account_id = ${accountId}
+        ) copies join ${candidates.from}
+          on copies.recipient = ${accountId}::text || ':' || lower(${candidates.text})
+        offset 0
+      ) m`))
+        .where(sent);
+    }
+    return on.select({ address: sql<string>`${candidates.text}`.as("screening_address") })
+      .from(candidates.from).where(sql`exists (
+        select 1 from ${messages} m where m.account_id = ${accountId}
+          and ${d.search.recipient({ accountId, address: candidates.text })} and ${sent}
+        limit 1 offset 0
+      )`);
+  };
   const exact = onServerPool(db) && !inTransactionHandle(db)
     ? await db.transaction(async (tx) => {
       await d.disableLocalJit(tx);
@@ -4916,7 +5031,7 @@ async function exactSentRecipients(db: Tx, accountId: string, senders: string[])
  * It asks nothing of the letters being judged, so it starts beside their own read; the caller keeps
  * only the senders that still need a Sent veto.
  */
-async function taggedSentRecipients(db: Tx, accountId: string): Promise<Set<string>> {
+async function taggedSentRecipients(db: Tx, accountId: string, grouped: boolean): Promise<Set<string>> {
   const found = new Set<string>();
   // Use the physical folder and descending IMAP UIDs so the locator index can stop after
   // the latest copies. A tag is meaningful only in the local part of an address.
@@ -4929,10 +5044,19 @@ async function taggedSentRecipients(db: Tx, accountId: string): Promise<Set<stri
     const recent = db.select({ messageId: messageInstances.messageId }).from(messageInstances)
       .where(and(eq(messageInstances.mailboxId, box.id), eq(messageInstances.folder, box.path ?? box.recorded ?? "Sent")))
       .orderBy(desc(messageInstances.uidvalidity), desc(messageInstances.uid)).limit(2_000).as("recent_sent");
-    const tagged = await db.select({ to: messages.toAddresses, cc: messages.ccAddresses })
-      .from(recent).innerJoin(messages, eq(messages.id, recent.messageId))
-      .where(and(eq(messages.accountId, accountId),
-        sql`(cast(${messages.toAddresses} as text) like '%+%' or cast(${messages.ccAddresses} as text) like '%+%')`));
+    // Check the tag on just the recent ids. Pushing the text filter below the join
+    // can scan all messages once for each mailbox under row security.
+    const tagged = grouped
+      ? await db.select({ to: sql<unknown>`copy.to_addresses`, cc: sql<unknown>`copy.cc_addresses` })
+        .from(recent).innerJoin(pgOnly(sql`lateral (
+          select to_addresses, cc_addresses from ${messages}
+          where account_id = ${accountId} and id = ${recent.messageId} limit 1
+        ) copy`), sql`true`)
+        .where(sql`(cast(copy.to_addresses as text) like '%+%' or cast(copy.cc_addresses as text) like '%+%')`)
+      : await db.select({ to: messages.toAddresses, cc: messages.ccAddresses })
+        .from(recent).innerJoin(messages, eq(messages.id, recent.messageId))
+        .where(and(eq(messages.accountId, accountId),
+          sql`(cast(${messages.toAddresses} as text) like '%+%' or cast(${messages.ccAddresses} as text) like '%+%')`));
     for (const copy of tagged) {
       for (const address of [...addressesOf(copy.to), ...addressesOf(copy.cc)]) {
         found.add(screeningAddress(address));
@@ -5005,10 +5129,11 @@ export async function readScreeningEvidence(
       ${sentOnly ? sql`and ${sentByPerson(sql`peer`)}` : sql``}
   )`;
   // The tagged Sent recipients depend on no letter here: read beside the letters themselves.
-  const taggedRead = opts.includeWriting ? taggedSentRecipients(db, accountId) : Promise.resolve(new Set<string>());
+  const grouped = await groupScreeningHistory(db, accountId);
+  const taggedRead = opts.includeWriting ? taggedSentRecipients(db, accountId, grouped) : Promise.resolve(new Set<string>());
   // Settled on every path, so a failure of the letters' read leaves no rejection unhandled.
   taggedRead.catch(() => undefined);
-  const rows = await db
+  const lettersQuery = db
     .select({
       id: messages.id,
       fromAddress: messages.fromAddress,
@@ -5025,9 +5150,13 @@ export async function readScreeningEvidence(
       junkFolder: mailboxes.junkFolder,
       unsubscribe: d.jsonGet(messageBodies.headers, "list-unsubscribe").as("classifier_unsubscribe"),
       listId: d.jsonGet(messageBodies.headers, "list-id").as("classifier_list_id"),
-      previouslyRead: priorReadLetter(accountId, sql`lower(${messages.fromAddress})`, sql`${messages.id}`),
-      senderHistory: protectedHistory(accountId, sql`lower(prior_letter.from_address) = lower(${messages.fromAddress})`, true),
-      domainHistory: protectedHistory(accountId, sql`${d.domainOf(sql`prior_letter.from_address`)} = ${d.domainOf(messages.fromAddress)}`, false),
+      previouslyRead: grouped ? sql<boolean>`page_history.read_sender`
+        : priorReadLetter(accountId, sql`lower(${messages.fromAddress})`, sql`${messages.id}`),
+      senderHistory: grouped ? sql<boolean>`page_history.has_sender`
+        : protectedHistory(accountId, sql`lower(campaign_history.from_address) = lower(${messages.fromAddress})`, true),
+      domainHistory: grouped ? sql<boolean>`page_history.has_domain`
+        : protectedHistory(accountId, sql`${d.domainOf(sql`campaign_history.from_address`)} = ${d.domainOf(messages.fromAddress)}`, false),
+      readDomain: grouped ? sql<boolean>`page_history.read_domain` : sql<boolean>`false`,
       contentType: d.jsonGet(messageBodies.headers, "content-type").as("screening_type"),
       listPost: d.jsonGet(messageBodies.headers, "list-post").as("screening_post"),
       calendar: sql<boolean>`exists (
@@ -5060,7 +5189,11 @@ export async function readScreeningEvidence(
         eq(messageBodies.messageId, messages.id),
         d.name === "pg" ? eq(messageBodies.accountId, messages.accountId) : undefined,
       ),
-    )
+    );
+  const withHistory = grouped
+    ? lettersQuery.innerJoin(pageHistory(d, accountId, messageIds), sql`page_history.id = ${messages.id}`)
+    : lettersQuery;
+  const rows = await withHistory
     .where(and(eq(messages.accountId, accountId), inArray(messages.id, [...messageIds])));
   // A personal letter from an already protected domain needs no additional Sent veto.
   // A bulk sender at that domain still needs its own address checked.
@@ -5123,7 +5256,10 @@ export async function readScreeningEvidence(
       return domain !== "" && !row.previouslyRead && !writtenDomains.has(domain);
     }).map((row) => row.id);
     const readDomains = new Set<string>();
-    if (domainCandidates.length > 0) {
+    if (grouped) {
+      const candidates = new Set(domainCandidates);
+      for (const row of rows) if (row.readDomain && candidates.has(row.id)) readDomains.add(row.id);
+    } else if (domainCandidates.length > 0) {
       const read = await db.select({
         id: messages.id,
         read: priorReadLetterAtDomain(accountId, d, sql`${messages.fromAddress}`, sql`${messages.id}`),
@@ -5136,7 +5272,7 @@ export async function readScreeningEvidence(
   // At most three queries in flight (the tagged read may still be), all on the caller's handle
   // regardless of page size.
   const [exact, tagged, history] = await Promise.all([
-    exactSentRecipients(db, accountId, senders),
+    exactSentRecipients(db, accountId, senders, grouped),
     taggedRead,
     readThreadAndDomainHistory(),
   ]);

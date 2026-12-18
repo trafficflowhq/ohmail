@@ -135,7 +135,7 @@ export interface OnboardingMailbox {
 
 /** The one reading of "is the import over" every setup surface takes. */
 export function importOverOf(mb: OnboardingMailbox): boolean {
-  return mb.importOver ?? (mb.initialImportCompletedAt !== null);
+  return mb.importOver ?? mb.initialImportCompletedAt !== null;
 }
 
 /** The account-level facts, from `GET /consent`. */
@@ -267,9 +267,11 @@ export function onboardingPath(
   // put "somebody else organizes this" into the walk for a mailbox this machine organizes, one Back
   // press from a claim button firing `organize` against itself. The re-entry case the clause serves is
   // unaffected: a mailbox this account consented to and another install has since taken is a `reader`.
-  if (mb
-      && Boolean(mb.organizedBy && (mb.organizedBy.kind || mb.organizedBy.name))
-      && (!mb.organizeConsentedAt || mb.organizerRole === "reader")) {
+  if (
+    mb &&
+    Boolean(mb.organizedBy && (mb.organizedBy.kind || mb.organizedBy.name)) &&
+    (!mb.organizeConsentedAt || mb.organizerRole === "reader")
+  ) {
     out.push("elsewhere");
   }
   out.push("consent");
@@ -323,17 +325,21 @@ export type ProbeSending =
    * certificate of a server on this computer that may be trusted.
    */
   | {
-    state: "refused"; host: string; reason: string;
-    tls?: { kind: string; plaintext?: "offered" | "not_private"; certificate?: { sha256: string } };
-  }
+      state: "refused";
+      host: string;
+      reason: string;
+      tls?: { kind: string; plaintext?: "offered" | "not_private"; certificate?: { sha256: string } };
+    }
   | { state: "not_configured" };
 
 /** The sending verdict as one line: which sentence, which mark, and the host it names. */
 export type SendingLine =
   | { state: "ok"; key: "sendingOk"; host: string }
   | {
-    state: "bad"; key: "sendingRefused" | "sendingRefusedAuth" | "sendingRefusedTls" | "sendingRefusedNoTls"; host: string;
-  }
+      state: "bad";
+      key: "sendingRefused" | "sendingRefusedAuth" | "sendingRefusedTls" | "sendingRefusedNoTls";
+      host: string;
+    }
   | { state: "off"; key: "sendingNotSet" };
 
 /**
@@ -350,15 +356,32 @@ export function sendingLine(sending: ProbeSending | undefined): SendingLine | nu
   if (sending === undefined) return null;
   if (sending.state === "not_configured") return { state: "off", key: "sendingNotSet" };
   if (sending.state === "ok") return { state: "ok", key: "sendingOk", host: sending.host };
-  const key = sending.reason === "auth"
-    ? "sendingRefusedAuth"
-    : sending.reason !== "tls" ? "sendingRefused"
-      // A server with no encryption at all has no certificate to have refused.
-      : sending.tls?.kind === "tls_unavailable" ? "sendingRefusedNoTls" : "sendingRefusedTls";
+  const key =
+    sending.reason === "auth"
+      ? "sendingRefusedAuth"
+      : sending.reason !== "tls"
+        ? "sendingRefused"
+        : // A server with no encryption at all has no certificate to have refused.
+          sending.tls?.kind === "tls_unavailable"
+          ? "sendingRefusedNoTls"
+          : "sendingRefusedTls";
   return { state: "bad", key, host: sending.host };
 }
 
 /** The outgoing consent a test's sending verdict offers: a server with no encryption on this network. */
 export function sendingPlaintextOffered(sending: ProbeSending | undefined): boolean {
-  return sending?.state === "refused" && sending.tls?.kind === "tls_unavailable" && sending.tls.plaintext === "offered";
+  return (
+    sending?.state === "refused" &&
+    sending.tls?.kind === "tls_unavailable" &&
+    sending.tls.plaintext === "offered"
+  );
+}
+
+/** Only the original setup summary may offer the optional question. */
+export function askForReports(
+  how: "run" | "again" | "add",
+  completed: string | null | undefined,
+  asked: boolean | undefined,
+): boolean {
+  return how === "run" && !completed && asked === false;
 }

@@ -1,3 +1,4 @@
+import { meter, attributed, byReason } from "../cost-meter.js";
 import { type Tx, AccountErasedError } from "@trafficflow/db";
 import { plantReopenedCatchUp, dropUntoldCatchUps } from "@trafficflow/db/cloud";
 import { hostKeyOf } from "../attach-pool.js";
@@ -13,11 +14,14 @@ import type { WorkerScope } from "./scope.js";
 const MANAGED_MAILBOX_CAPACITY_TARGET = 60;
 
 /** The roster and the faster request scan can see the same stamp before it is acknowledged. */
-export function wakeForRequest(scope: WorkerScope, mailboxId: string, stamp: string): false | void {
+export function wakeForRequest(
+  scope: WorkerScope, mailboxId: string, stamp: string,
+  cause: "doorbell.signal" | "doorbell.floor" | "roster.request",
+): false | void {
   const rt = scope.runtimes.get(mailboxId);
   if (!rt) return false;
   return acceptPull(rt, stamp, scope.closedOwed.has(mailboxId), () => {
-    scope.noteWake(mailboxId);
+    scope.noteWake(mailboxId, cause);
     scope.kickCycle();
     rt.attachedRequest = stamp;
   });
@@ -345,7 +349,7 @@ export function rosterSection(scope: WorkerScope): void {
           };
           // A stalled request scan must not leave a connected mailbox waiting for the next poll.
           // Refresh the lease first. Only the request scan acknowledges a stamp.
-          if (mb.status === "connected" && mb.kickStamp !== null) wakeForRequest(scope, mb.mailboxId, mb.kickStamp);
+          if (mb.status === "connected" && mb.kickStamp !== null) wakeForRequest(scope, mb.mailboxId, mb.kickStamp, "roster.request");
           // Converge the row onto reality — but only about a mailbox that has actually SYNCED. This
           // mailbox is attached; if its row still says `error` the recovery write failed or was
           // fenced, and until this line NOTHING retried it (the old comment claimed "the next roster
@@ -410,6 +414,7 @@ export function rosterSection(scope: WorkerScope): void {
       // these outcomes without occupying the serialized queue.
       if (onInitialAttaches) onInitialAttaches(scope.attachPool.settled(scheduled));
 
+      meter()?.refreshRoster(scope.dutyMailboxes, desired);
       scope.dutyAccounts = accountsOf(served);
       scope.dutyMailboxes = served;
 
@@ -540,9 +545,11 @@ export function rosterSection(scope: WorkerScope): void {
      * fourteen identical passes to the queue — they append one, and `rosterPendingSince` keeps
      * the age of the OLDEST of them, which is the number worth reporting.
      */
+    let timerRequest = false;
     function requestRoster(): void {
       if (scope.stopped) return;
       if (!scope.rosterPending) {
+        timerRequest = meter()?.context.getStore() === "roster.timer";
         scope.rosterPending = true;
         scope.rosterPendingSince = Date.now();
       }
@@ -595,7 +602,7 @@ export function rosterSection(scope: WorkerScope): void {
             "connected in this window were not adopted until now",
         });
       }
-      await reconcileRoster();
+      await byReason(timerRequest ? "roster.timer" : "roster.request", () => reconcileRoster());
     }
 
     /**
@@ -628,7 +635,7 @@ export function rosterSection(scope: WorkerScope): void {
         });
       }
     }
-    scope.reconcileRoster = reconcileRoster;
+    scope.reconcileRoster = attributed("roster.request", reconcileRoster);
     scope.requestRoster = requestRoster;
     scope.yieldToRoster = yieldToRoster;
 }

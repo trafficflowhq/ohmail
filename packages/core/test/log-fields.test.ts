@@ -19,6 +19,7 @@
 import { describe, expect, it } from "vitest";
 import { fixturePassword } from "../../../test/support/fixture-credentials.js";
 import { createLogger } from "../src/log.js";
+import { costFields, workerCostWakes } from "../src/cost-fields.js";
 import { aiBootFields } from "../src/ai/transports/host.js";
 
 /**
@@ -36,6 +37,21 @@ function capture(fn: (log: ReturnType<typeof createLogger>) => void): string {
 }
 
 describe("the real logger emits the fields call sites pass", () => {
+
+  it("keeps the repair step, counters and duration bucket on the stored worker lines", () => {
+    const lines = capture((log) => {
+      log.error("thread_anchor_repair_failed", { repairStep: "roots", err: new Error("private") });
+      log.info("thread_anchor_repair_pass", {
+        scanned: 128, examined: 2, changed: 3, repairOutcome: "page", durationBucket: "under_second",
+      });
+    });
+    expect(lines).not.toContain("droppedFields");
+    expect(lines).not.toContain("private");
+    const [fault, summary] = lines.split("\n").map((line) => JSON.parse(line));
+    expect(fault.repairStep).toBe("roots");
+    expect(summary).toMatchObject({ scanned: 128, examined: 2, changed: 3, repairOutcome: "page", durationBucket: "under_second" });
+  });
+
   const PHASES = ["connectMs", "leaseMs", "foldersMs", "kickstartMs", "watchMs", "attachMs"] as const;
 
   it("emits every attachment phase duration, and drops none of them", () => {
@@ -663,4 +679,9 @@ describe("the self-host alert clock's boot line reaches the drain whole", () => 
     expect(out.droppedFields, JSON.stringify(out)).toBeUndefined();
     expect([out.everyMs, out.alertSinks]).toEqual([60_000, ["webhook", "telegram", "mail"]]);
   });
+});
+
+it("keeps every worker wake cause and drops any other label", () => {
+  const wakes = Object.fromEntries(workerCostWakes.map((cause, i) => [cause, i + 1]));
+  expect(costFields({ wakes: { ...wakes, unknown: 1 } }).wakes).toEqual(wakes);
 });

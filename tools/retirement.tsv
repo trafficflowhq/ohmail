@@ -1179,6 +1179,7 @@ apps/worker/test/proposal-cron.test.ts	source-text	reads source as text (ts)	lay
 apps/worker/test/provider-refusal-soft-block.e2e.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	worker	
 apps/worker/test/push-wake-binding.pg.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	worker	
 apps/worker/test/push-wake-content-free.test.ts	source-text	reads source as text (ts)	layer 1	worker	
+apps/worker/test/quiet-cost-ratchet.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	worker	
 apps/worker/test/reader-cycle-authority.pg.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	worker	
 apps/worker/test/refund-obligation-composition.test.ts	source-text	reads source as text (ts)	layer 1	worker	
 apps/worker/test/release-stranded-claim.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	worker	
@@ -1229,6 +1230,7 @@ packages/api/test/admin-sync-roster.test.ts	source-text	reads source as text (ts
 packages/api/test/approvals.test.ts	behaviour	HTTP approval queue and decision routes	none	route-removal	gone:packages/api/src/routes/approvals.ts
 packages/api/test/attachment-staging.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/api/test/client-identity.test.ts	source-text	walks source files: where the client's name is spelled	layer 1	services-proof	
+packages/api/test/client-reports.test.ts	source-text	compares the report vocabulary with the database schema and migration checks	layer 1	services-proof	
 packages/api/test/cloud-health-markers-from-the-journal.test.ts	data	through packages/api/test/journal-marker-derivation.ts: reads the migrations	none	services-proof	
 packages/api/test/db-busy.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/api/test/desktop-host.test.ts	source-text	reads source as text (js, ts)	layer 1	services-proof	
@@ -1319,6 +1321,7 @@ packages/cal-providers/test/google-reader.test.ts	data	reads data files (json): 
 packages/cal-providers/test/google-repeat-proof.live.test.ts	data	recorded expansion days for the Google writer, through the shared helper for credentials and cleanup ledgers	none	cal-write	
 packages/cal-providers/test/google.live.test.ts	data	recorded Google calendar lists and events, through the shared helper for credentials and cleanup ledgers	none	cal-write	
 packages/cal-providers/test/ics.live.test.ts	data	read-only subscription responses, through the shared helper for credentials and cleanup ledgers	none	cal-write	
+packages/cal-providers/test/microsoft-parity.test.ts	data	reads data files (json) through its helpers: the Microsoft double's seed	none	cal-write	
 packages/cal-providers/test/microsoft-reader.test.ts	data	reads data files (json) through its helpers: the Microsoft double's seed	none	cal-read	
 packages/cal-providers/test/microsoft-shared-calendar.test.ts	data	reads data files (json): the Microsoft double's seed, to add a calendar another person shares	none	cal-write	
 packages/cal-providers/test/microsoft-writer.test.ts	data	reads data files (json) through its helpers: the Microsoft double's seed	none	cal-write	
@@ -1328,6 +1331,7 @@ packages/cal-providers/test/night.test.ts	source-text	reads the live entries and
 packages/cal-providers/test/providers.test.ts	data	reads data files (json): the apps' manifests	none	cal-read	
 packages/cal-providers/test/repeat-proof.live.test.ts	data	recorded CalDAV expansion and stored rules, through the shared helper for credentials and cleanup ledgers	none	cal-write	
 packages/cal-providers/test/repeat-proof.test.ts	data	reads data files (json): the repeat proof's recorded answers, the bench's and (once recorded) Google's	none	cal-write	
+packages/cal-providers/test/request-log.test.ts	data	reads data files (json) through its helpers: the Microsoft double's seed	none	cal-write	
 packages/cal-providers/test/support/test/bench-census.test.ts	data	reads data files (json): the recorded exchanges and the Microsoft double's seed	none	cal-read	
 packages/cal-providers/test/support/test/caldav-test-client.test.ts	data	reads data files through its helper calendar-test-accounts.ts: the accounts and bench files an environment variable names	none	cal-read	
 packages/cal-providers/test/support/test/calendar-test-accounts.test.ts	data	reads files it wrote itself	none	cal-read	
@@ -1809,6 +1813,7 @@ test/source-scan.test.ts	source-text	reads source as text (mjs, ts)	layer 5	unas
 test/stored-keys-registry.test.ts	source-text	walks source files: every stored name has a row in the registry	layer 5	wire	
 test/tag-hues.test.ts	source-text	reads source as text (css, ts, tsx)	layer 5	unassigned	
 test/test-budget-census.test.ts	source-text	reads source as text (mjs, ts)	layer 5	unassigned	
+test/tools/phone-wait-imports.test.ts	source-text	checks the runtime import closure of the phone drain cadence	bundle contents	tools	
 test/transport-frame-cap-one-home.test.ts	source-text	reads source as text (rs, ts)	layer 5	unassigned	
 test/umbrel-draft-says-it-is-stale.test.ts	data	reads data files (json, md, yml)	none	unassigned	
 test/umbrel-pre-start-upgrade.test.ts	data	reads data files (env)	none	unassigned	

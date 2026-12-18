@@ -71,6 +71,13 @@ export interface CalendarRef {
 }
 
 export interface CalendarInfo {
+  /**
+   * The reminders a new event of this calendar starts with, in minutes before its start: those of an
+   * event at a time, and those of a whole day. Both absent where the listing did not ask for them.
+   * They are read and kept beside the calendar; nothing writes them to the provider.
+   */
+  readonly defaultReminders?: readonly number[];
+  readonly defaultDayReminders?: readonly number[];
   readonly id: string;
   readonly name: string | null;
   readonly color: string | null;
@@ -214,6 +221,11 @@ export interface IncompleteDiscovery {
 }
 
 export interface CalendarReader {
+  /**
+   * Above 0 where this reader's answers are not those of the provider's reader before it (Outlook's
+   * notes read as text): a calendar read whole under another revision is read whole once more, paced.
+   */
+  readonly revision?: number;
   /** Resolve conflicting snapshots against the current copy. A refusal leaves the reading's token where it was. */
   verifySelfResponse?(
     c: Connection,
@@ -369,7 +381,26 @@ export interface MasterEditReceipt {
 
 /** The stored object a write is made on, as a reading handed it out. */
 export interface WriteTarget {
+  /**
+   * The event's own clock, handed in where a timed event becomes whole days: Outlook is told the days
+   * from midnight to midnight on that clock. A new whole-day event has no clock to name (Graph's list
+   * of calendars carries no zone) and is told in UTC.
+   */
+  readonly originalZone?: string;
+  /**
+   * The notes the change was made on, handed in with a change of an event's notes: the store's, while
+   * its row stands as the device held it; left out where the row was written since. A writer that can
+   * only replace a body whole (Microsoft) writes where the provider's text is these very notes, and
+   * nowhere else: a store that holds a preview of them would write the preview back as the whole.
+   */
+  readonly storedNotes?: string | null;
   readonly retryMove?: true;
+  /**
+   * A move: the copy the store holds on the calendar the event leaves is its organizer's (Google's
+   * `organizer.self`). Only then can a guest's copy found there on a retry be what the move left
+   * behind; a copy that was a guest's before says nothing of a move.
+   */
+  readonly organizerCopy?: true;
   /** A copy-and-delete move can omit notifications when it has no guests. */
   readonly moving?: true;
   /** The separately stored occurrence the person selected, in the series' original clock. */

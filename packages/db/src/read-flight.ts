@@ -7,7 +7,7 @@
 import { bindLike, rootOf } from "./bound.js";
 
 const flights = new WeakMap<object, object>();
-const boundedFlights = new WeakMap<object, (deadline: number) => object>();
+const boundedFlights = new WeakMap<object, (deadline: number, accessMode?: "read only", signal?: AbortSignal) => object>();
 
 export class ReadDeadlineError extends Error {
   constructor() {
@@ -19,7 +19,7 @@ export class ReadDeadlineError extends Error {
 const viewFlights = new WeakMap<object, object>();
 
 /** Pair `handle` with its read-flight handle. */
-export function registerReadFlight(handle: object, flight: object, bounded?: (deadline: number) => object): void {
+export function registerReadFlight(handle: object, flight: object, bounded?: (deadline: number, accessMode?: "read only", signal?: AbortSignal) => object): void {
   flights.set(handle, flight);
   if (bounded) boundedFlights.set(handle, bounded);
 }
@@ -28,12 +28,15 @@ export function registerReadFlight(handle: object, flight: object, bounded?: (de
  * The read-flight handle paired with `db`, or `undefined` for a handle that has none. Read-only.
  * A bound view is answered with its pool's flight, bound as the view is. An absolute deadline
  * in epoch milliseconds also applies to standalone statements and closes a flight that is
- * still waiting at the deadline.
+ * still waiting at the deadline. The explicit access mode documents a caller's requirement
+ * for BEGIN READ ONLY. Both registered flight factories already enforce it, including when
+ * the deadline is omitted. No flight ever opts into writes. For bounded flights a caller
+ * can advance the deadline to now by aborting the request signal.
  */
-export function readFlightOf<T extends object>(db: T, options?: { deadline: number }): T | undefined {
-  if (options) {
+export function readFlightOf<T extends object>(db: T, options?: { deadline?: number; accessMode?: "read only" }, signal?: AbortSignal): T | undefined {
+  if (options?.deadline !== undefined) {
     const root = rootOf(db);
-    const flight = boundedFlights.get(root)?.(options.deadline);
+    const flight = boundedFlights.get(root)?.(options.deadline, options.accessMode, signal);
     return (flight && root !== db ? bindLike(flight, db) : flight) as T | undefined;
   }
   const own = flights.get(db);

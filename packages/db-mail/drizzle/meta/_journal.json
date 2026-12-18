@@ -1653,6 +1653,13 @@
       "when": 1797448979506,
       "tag": "0255_inbox_checked_at",
       "breakpoints": true
+    },
+    {
+      "idx": 236,
+      "version": "7",
+      "when": 1797587834469,
+      "tag": "0256_fault_reports",
+      "breakpoints": true
     }
   ]
 }

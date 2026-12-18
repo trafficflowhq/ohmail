@@ -3,6 +3,7 @@ import {
   type AccessPort, type AiPricingMarker, type EntitlementsComposition, type ParkedAccountsReader,
   type SpendPort, type Tx,
 } from "@trafficflow/db";
+import { storeClientReport } from "@trafficflow/db/cloud";
 import type { AccountsAtCapReader, PlaneOpsReader, RetiredKekReferences } from "@trafficflow/db/cloud";
 import {
   HOSTED_IMAP_ADMISSION, webhookAlertSink, telegramAlertSink, refusingAlertSink,
@@ -44,7 +45,7 @@ import {
 // The policy TYPE lives on the mail entry (the sidecar imports it there too); the full barrel
 // above is still loaded by this app — which is exactly why the explicit allowance below exists.
 import type { MailboxAllowancePolicy } from "@trafficflow/services/mail";
-import { calendarFeed } from "@trafficflow/services/calendar";
+import { calendarFeedFor } from "@trafficflow/services/calendar";
 import { makePlaceSuggester } from "@trafficflow/api/calendar";
 import { makeCalendarNoticeDoor } from "@trafficflow/api/calendar-notices";
 import type { PairingTokenMinted } from "@trafficflow/services";
@@ -425,7 +426,9 @@ export function buildServices(cfg: Wiring, door: DoorInput, parts: BagParts): Ap
     // and `/hello` all read THIS member, so the three cannot disagree; absent, nothing calendar
     // leaves this program and every answer is the one it gave before there was a calendar.
     ...(cfg.calendar.enabled ? {
-      calendar: calendarFeed,
+      calendar: calendarFeedFor({ capabilities: cfg.calendar.capabilities, fixes: cfg.calendar.fixes }),
+      ...(cfg.calendar.capabilities && { calendarCapabilities: cfg.calendar.capabilities }),
+      ...(cfg.calendar.fixes && { calendarProviderFixes: cfg.calendar.fixes }),
       calendarConnect: { policy: cfg.calendar.policy, ceremonies: cfg.calendar.connect },
       ...(chosen.flavor === "managed" ? {
         calendarOAuth: { origin: MANAGED_API_ORIGIN, google: cfg.calendar.google },
@@ -939,7 +942,9 @@ export function needsSetupFor(
   db: Db,
   onMinted: (minted: PairingTokenMinted) => void,
 ): () => Promise<boolean> {
-  return async () => {
+  return async (bound?: ApiDeps["db"]) => {
+    // A signed-in start already proved there is an account. Keep its read on its own handle.
+    if (bound) return (await bound.select({ id: users.id }).from(users).limit(1)).length === 0;
     await ensureSetupTokenInvariant(db, { onMinted });
     const row = await db.select({ id: users.id }).from(users).limit(1);
     return row.length === 0;
@@ -1054,7 +1059,9 @@ export function depsFor(req: Request, rt: Runtime): ApiDeps {
         log: (line) => rt.logger.info("search_account_relations", { detail: line }),
       })).through === "views" ? searchThroughViews : rt.services.search,
     } : {}),
+    ...(cfg.clientReports ? { clientReports: storeClientReport } : {}),
     sse: cfg.sse,
+    ...(cfg.bootstrap ? { bootstrap: cfg.bootstrap } : {}),
     // The `/events` push relay: ONE LISTEN for the program, fanned out per account. Built only
     // where streams are held AND a session-capable connection can hold the LISTEN; otherwise the
     // route's poll loop is the only wake source.
@@ -1164,6 +1171,7 @@ export function depsFor(req: Request, rt: Runtime): ApiDeps {
       },
       features: {
         // Whether `GET /events` streams: off is 503 `sse_disabled`, held nothing is 204.
+        ...(cfg.clientReports ? { clientReports: true } : {}),
         sse: cfg.sse.enabled === true && cfg.sse.holds !== false,
         // Reads the BAG, not the settings: the descriptor must announce what the routes DO.
         staging: rt.services.attachmentStaging !== undefined,

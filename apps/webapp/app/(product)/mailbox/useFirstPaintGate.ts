@@ -2,9 +2,10 @@
 
 import { useEffect, useLayoutEffect, useState } from "react";
 import { account, type AccessRefusedFacts } from "../../api-client";
-import { refusedFactsOf } from "../../access-verdict";
+import { refusedFactsOf, verdictOf } from "../../access-verdict";
 import { FIRST_PAINT_VERDICT_MS, readStoredVerdict } from "@ohmail/app-logic/doors/wall-lift";
 import { readOwner } from "@ohmail/app-logic/storage/owner-cookie";
+import { beginBootstrap, dropBootstrap } from "../../bootstrap-answer";
 import { webLane } from "@ohmail/app-logic/session/resume-lane";
 
 /**
@@ -23,6 +24,7 @@ export function useFirstPaintGate(
   serverDemo: boolean,
   resolvedDemo: boolean,
   onRefused: (facts: AccessRefusedFacts) => void,
+  edgeOwner?: string | null,
 ): FirstPaint {
   // The first paint matches the prerender. The live verdict uses the browser's resolved mode.
   const [phase, setPhase] = useState<FirstPaint>(serverDemo ? "open" : "hydrating");
@@ -39,16 +41,24 @@ export function useFirstPaintGate(
      */
     const wasOpen = readStoredVerdict(readOwner()) === "open";
     const release = webLane.confirming({ alongsideHello: wasOpen });
+    if (window.ohmailPageEnabled) beginBootstrap(edgeOwner ?? readOwner(), readOwner);
     if (wasOpen) {
       setPhase("open");
       return release;
     }
     setPhase("asking");
     let live = true;
-    const open = (): void => { if (live) setPhase("open"); };
+    let approved = false;
+    const open = (): void => {
+      if (!live) return;
+      // A timeout may expose the ordinary mirror. Only a positive verdict admits a new page.
+      if (!approved) dropBootstrap("access");
+      setPhase("open");
+    };
     const bound = setTimeout(open, FIRST_PAINT_VERDICT_MS);
     void account.access({ fresh: true })
       .then((a) => {
+        approved = verdictOf(a) === "open";
         const facts = refusedFactsOf(a);
         if (live && facts !== null) {
           release();   // the wall, not the mail: no confirm comes

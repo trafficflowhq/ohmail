@@ -333,3 +333,30 @@ it("advertises bounded waits only with the shared listener and without requiring
   expect((await hello(true)).features).toMatchObject({ sse: false, syncWait: true });
   expect((await hello(false)).features.syncWait).toBeUndefined();
 });
+
+it("only advertises optional reports on a server that accepts them", async () => {
+  const { deps } = await makeDeps();
+  for (const enabled of [false, true]) {
+    const hello = { ...MANAGED, features: { ...MANAGED.features, clientReports: enabled } };
+    const result = await H(req("GET", "/hello"), { ...deps, hello });
+    expect((await result.json()).features.clientReports).toBe(enabled || undefined);
+  }
+});
+
+it("advertises only effective browser waits and explicit sharing", async () => {
+  const { deps } = await makeDeps();
+  const answer = async (lifetimeMs: number, waitShared = false) => (await (await H(req("GET", "/hello"), {
+    ...deps, hello: MANAGED, changeWake: { subscribe: () => () => {} },
+    sse: { wait: true, lifetimeMs, waitWebMaxMs: 100_000, waitShared, pollMs: 8000, heartbeatMs: 15000 },
+  })).json()).features;
+  expect(await answer(55_000, true)).toMatchObject({ syncWait: true, syncWaitMaxMs: 55_000, syncWaitShared: true });
+  expect(await answer(200_000)).toMatchObject({ syncWaitMaxMs: 100_000 });
+  expect(await answer(24_000)).not.toHaveProperty("syncWaitMaxMs");
+  expect(await answer(24_000)).not.toHaveProperty("syncWaitShared");
+});
+
+it("advertises the first page only on a server serving it", async () => {
+  const { deps } = await makeDeps();
+  const response = await H(req("GET", "/hello"), { ...deps, hello: MANAGED, bootstrap: { off: [] } });
+  expect((await response.json()).features.bootstrap).toBe(1);
+});

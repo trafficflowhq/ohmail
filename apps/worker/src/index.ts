@@ -1,4 +1,5 @@
 import { createScreenerSampler, scheduleScreenerSample, type ScreenerSample } from "./screener-sample.js";
+import { meter, byReason, startMeter } from "./cost-meter.js";
 import { and, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import {
@@ -345,6 +346,7 @@ export interface WorkerStats {
 }
 
 export interface RunningWorker {
+  costWindow?: () => ReturnType<NonNullable<ReturnType<typeof meter>>["window"]>;
   stop(): Promise<void>;
   stats(): WorkerStats;
 }
@@ -670,6 +672,7 @@ export async function startWorkerWithLock(
   /** The same, for the timers: the startup catch must be able to disarm them (see below). */
   scope.stopTimers = null as (() => void) | null;
   let running: RunningWorker | undefined;
+  const endMeter = startMeter(!!config.meter, config.costLogMs ?? 0, config.logger, config.shardIndex ?? 0);
 
   try {
     if (config.entitlements) {
@@ -860,6 +863,7 @@ export async function startWorkerWithLock(
     const selection = selectionOf(config);
     const makeAdapter = config.adapterFactory
       ?? ((cfg, ctx) => new ImapAdapter(cfg, {
+        ...meter()?.socket(ctx.mailboxId),
         onConnectionError: ctx.onConnectionError,
         historyStore: binding.forAccount(ctx.accountId).repo.imapHistoryStore(ctx.accountId, ctx.mailboxId),
         log: (event, detail) => { log.info(event, { ...detail, mailboxId: ctx.mailboxId, accountId: ctx.accountId }); },
@@ -1385,7 +1389,7 @@ export async function startWorkerWithLock(
       if (earliest === null) return;
       // An idle rotation needs a wake. A running rotation admits due imports
       // directly under its lane limits.
-      importTimer = setTimeout(() => kickCycle(), Math.max(0, earliest - Date.now()));
+      importTimer = setTimeout(() => { scope.noteWake(undefined, "import.timer"); kickCycle(); }, Math.max(0, earliest - Date.now()));
     }
     function kickCycle(options?: { poll?: boolean; visit?: Iterable<string> }): void {
       pollOwed ||= options?.poll === true;
@@ -1399,7 +1403,7 @@ export async function startWorkerWithLock(
         const visits = new Set(visitsOwed);
         pollOwed = false;
         visitsOwed.clear();
-        await scope.cycle(poll, visits);
+        await byReason("cycle.overhead", () => scope.cycle(poll, visits));
         armImportTimer();
       }).catch((err: unknown) => {
         // A DATABASE FAULT THAT ESCAPED THE ROTATION LOOP IS STILL THE SHARD-WIDE CONDITION.
@@ -1555,7 +1559,7 @@ export async function startWorkerWithLock(
       scope.verifying = true;
       void (async () => {
         try {
-          const held = await lock.verify();
+          const held = await byReason("heartbeat.verify", () => lock.verify());
           if (scope.stopped) return;
           scope.verifyErrors = 0;
           if (!held) { handleLockLoss(new LockLostError("heartbeat found the lock no longer held", "LOCK_NOT_HELD")); return; }
@@ -1615,7 +1619,7 @@ export async function startWorkerWithLock(
       });
     }
 
-    scope.pollTimer = setInterval(() => { kickCycle({ poll: true }); }, config.pollIntervalMs);
+    scope.pollTimer = setInterval(() => { scope.noteWake(undefined, "timer.poll"); kickCycle({ poll: true }); }, config.pollIntervalMs);
     // Takeover kick. `setInterval` fires for the FIRST time only after a full period, so without this
     // a standby that just won the lock waits `pollIntervalMs` (60 s) before its first cycle — measured
     // across a real rolling deploy as a 68 s gap between the outgoing instance's last cycle and the
@@ -1631,8 +1635,10 @@ export async function startWorkerWithLock(
     // and left it there: during a measured ten-minute cycle that produced
     // fourteen identical queued passes, none of which could run, while `expected` in the
     // heartbeat kept reporting a duty computed before the customer's mailbox existed.
-    scope.rosterTimer = setInterval(() => { scope.requestRoster(); }, rosterIntervalMs);
-    cancelSample = scheduleScreenerSample(() => { void sampler.run(scope.dutyAccounts); });
+    scope.rosterTimer = setInterval(() => { byReason("roster.timer", scope.requestRoster); }, rosterIntervalMs);
+    cancelSample = scheduleScreenerSample(() => {
+      void byReason("screener.sample", () => sampler.run(scope.dutyAccounts));
+    });
     // The alert pass runs OFF the serial queue: it is four aggregate reads and must not wait
     // behind a slow IMAP cycle — the cycle being slow is one of the things it reports on.
     scope.alertTimer = setInterval(() => { void scope.alertPass(); }, alertIntervalMs);
@@ -1646,16 +1652,16 @@ export async function startWorkerWithLock(
      * by config (`TF_API_CRON_URL` + `TF_API_CRON_SECRET`), so a self-hosted compose stays quiet.
      */
     if (config.apiCron && shardIndex === 0) {
-      scope.apiCron = startApiCron({
-        baseUrl: config.apiCron.baseUrl, secret: config.apiCron.secret, log,
-        ...config.apiCron.schedule,
+      scope.apiCron = byReason("api_cron", () => startApiCron({
+        baseUrl: config.apiCron!.baseUrl, secret: config.apiCron!.secret, log,
+        ...config.apiCron!.schedule,
         // One clock per pass: a row an API program drives on its own clock is left to it while one leads.
         apiLeads: () => apiClocksLead(db),
-      });
+      }));
     }
     // The 5xx poll, on this worker's own platform credential (`TF_SIGNAL_*`): deployment-wide, so shard 0.
     if (config.signals && shardIndex === 0) {
-      scope.signalPoll = startPlatformSignalPoll({ db: db as unknown as Tx, signals: config.signals, log });
+      scope.signalPoll = byReason("signal_poll", () => startPlatformSignalPoll({ db: db as unknown as Tx, signals: config.signals!, log }));
     }
     // Enforced sync (mail 0049): a short scan for mailboxes the API stamped `sync_requested_at`. OFF
     // the serial queue like the alert pass — it is one indexed read plus a compare-and-clear, no
@@ -1676,7 +1682,13 @@ export async function startWorkerWithLock(
     const syncKickFloorMs = config.syncKickFloorMs ?? SYNC_KICK_EVERY_MS;
     scope.syncKickBell = startSyncKickBell({
       pass: async (by) => {
-        const scanned = await syncKickPass({
+        const floor = by === "floor" ? meter() : undefined;
+        const found: string[] | undefined = floor ? [] : undefined;
+        const cause = by === "signal" ? "doorbell.signal" : "doorbell.floor";
+        const scanned = await byReason(cause, () => syncKickPass({
+          onStamp: found && ((id, account) => {
+            found.push(account ?? scope.dutyMailboxes.find(box => box.mailboxId === id)?.accountId ?? "");
+          }),
           db: db as unknown as Tx,
           rosterDb: binding.roster,
           forAccount: (accountId) => binding.forAccount(accountId).db as unknown as Tx,
@@ -1686,7 +1698,7 @@ export async function startWorkerWithLock(
           // hastening — before this the kick discarded that and asked for an undifferentiated
           // rotation, so the mailbox whose Sent copy the user is watching for waited behind every
           // other mailbox on the shard exactly as an IDLE-woken one did.
-          kick: (mailboxId, stamp) => wakeForRequest(scope, mailboxId, stamp),
+          kick: (mailboxId, stamp) => wakeForRequest(scope, mailboxId, stamp, cause),
           // A stamped mailbox nobody here serves yet — a new one — asks for its roster pass now.
           requestRoster: scope.requestRoster, askedFor: syncKickAskedFor,
           selection: scope.selection, unservedCursor, freshSignal: by === "signal",
@@ -1696,7 +1708,8 @@ export async function startWorkerWithLock(
           // decides, and it honours a release first.
           leasePressed: () => { scope.requestRoster(); },
           log,
-        });
+        }));
+        if (found) floor?.floor(found, Date.now());
         if (scanned.kicked.length > 0 || scanned.rosterFor.length > 0) {
           log.info("sync_kick", { kind: by, count: scanned.kicked.length, cleared: scanned.cleared, mailboxes: scanned.rosterFor.length });
         }
@@ -1704,6 +1717,7 @@ export async function startWorkerWithLock(
       floorMs: syncKickFloorMs,
       gapMs: SYNC_KICK_SIGNAL_GAP_MS,
       source: changeSignals,
+      onSignal: id => meter()?.signal(id),
       owns: (accountId) => {
         for (const rt of runtimes.values()) if (rt.accountId === accountId) return true;
         return false;
@@ -1793,6 +1807,7 @@ export async function startWorkerWithLock(
 
     scope.teardown = null as Promise<void> | null;
     running = {
+      ...(config.meter && { costWindow: () => meter()!.window() }),
       stats(): WorkerStats {
         return {
           ...scope.counters(),
@@ -1882,6 +1897,7 @@ export async function startWorkerWithLock(
             // dark behind a lock nobody holds a worker for.
             try { await owned.close(); } catch (err) { log.error("db_pool_close_failed", { err }); }
             try { await lock.release(); } catch (err) { log.error("lock_release_failed", { err }); }
+            endMeter();
           }
         })();
         return scope.teardown;
@@ -1905,6 +1921,7 @@ export async function startWorkerWithLock(
     // The lock guard and its pulse now start BEFORE the initial roster pass, so a startup
     // failure after that point leaves an armed timer holding the event loop open and writing
     // to a pool that is about to close. `stopTimers` is set once they exist.
+    endMeter();
     scope.stopTimers?.();
     // An attach still running holds a connection and may still write: end it before closing anything.
     scope.attachPoolRef?.abortAll();

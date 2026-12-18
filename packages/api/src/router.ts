@@ -174,6 +174,9 @@ export type ReplayDisposition =
    * matches. The guard is the mechanism, not the key.
    */
   | "guarded"
+  /** Anonymous aggregate observations. Never retried or linked to a replay identifier.
+   * A new arrival outside the rate limit counts as a new observation. */
+  | "counted"
   /**
    * A replay mints an EQUIVALENT artefact that expires on its own and costs nothing durable — a
    * short-lived link to the caller's own page, an OAuth ceremony row with a consumption stamp. A

@@ -210,6 +210,7 @@ export const RELAY_ALLOWLIST: readonly RelaySpec[] = [
   { method: "POST", pattern: "/notify-rules" },
   { method: "POST", pattern: "/pair" },
   { method: "POST", pattern: "/push/subscriptions" },
+  { method: "POST", pattern: "/reports/client" },
   { method: "POST", pattern: "/rules" },
   { method: "POST", pattern: "/screener/:id" },
   { method: "POST", pattern: "/screener/auto-filed/undo" },

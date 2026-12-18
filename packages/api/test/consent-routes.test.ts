@@ -1506,3 +1506,21 @@ describe("the onboarding-consent routes", () => {
     expect(addresses).not.toContain("secret@elsewhere.test");
   });
 });
+
+it("answers the same consent on a signed-in start", async () => {
+  const { db, deps } = await makeDeps();
+  const s = await seedSession(db, { now: FIXED_NOW });
+  await seedMailbox(db, s);
+  const get = (path: string) => H(req("GET", path, { bearer: s.token }), {
+    ...deps, bootstrap: { off: [] }, hello: {
+      flavor: "managed", needsSetup: false,
+      auth: { password: true, totp: true, webauthn: true, publicSignup: false },
+      features: { sse: false, staging: false, ai: false, pairing: false, remoteImages: false, scheduleFiles: false },
+    },
+  });
+  const bundled = await get("/bootstrap?v=1");
+  expect(bundled.status).toBe(200);
+  const direct = await get("/consent");
+  expect(direct.status).toBe(200);
+  expect((await bundled.json()).consent).toEqual(await direct.json());
+});

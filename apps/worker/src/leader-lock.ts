@@ -1,3 +1,4 @@
+import { observeStatements } from "@trafficflow/db/cloud";
 import { randomInt } from "node:crypto";
 import postgres from "postgres";
 import { onNotice } from "@trafficflow/db";
@@ -152,6 +153,7 @@ export async function acquireLeaderLock(
     onnotice: onNotice,
   });
 
+  observeStatements(sql);
   const abandon = (): void => { released = true; void sql.end({ timeout: 0 }); };
   opts.signal?.addEventListener("abort", abandon, { once: true });
   let backendPid = 0;

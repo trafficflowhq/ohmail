@@ -1,3 +1,4 @@
+import { providerOptions, refusalFor } from "../capabilities.js";
 /**
  * Microsoft's calendar by Graph, written: a new event under a `transactionId` made from the write's
  * own key (Graph's own guard: the same id hands the first event back), a change and a removal
@@ -50,7 +51,7 @@ import type {
   WriteReply,
   WriteTarget,
 } from "../port.js";
-import type { ProviderRefusal, WriteRefusal } from "../refusals.js";
+import { statusWord, type ProviderRefusal, type WriteRefusal } from "../refusals.js";
 import {
   retryAfterMs,
   sendableTag,
@@ -65,7 +66,15 @@ import {
   sameAudience,
   sameCancellationAudience,
 } from "../write-compare.js";
-import { dayOfSeries, recordOf, ruleOfRecurrence, seriesOfRecord, type SeriesClock } from "./convert.js";
+import {
+  dayOfSeries,
+  previewWhereTooLong,
+  recordOf,
+  ruleOfRecurrence,
+  seriesOfRecord,
+  type SeriesClock,
+} from "./convert.js";
+import { bodyReplaceable, sameNotes } from "./notes.js";
 import { graphBaseOf, insideBase } from "./graph.js";
 import { graphAuthorization, stamp, type MicrosoftDeps } from "./reader.js";
 import { dateOfTime, priorDate, recurrenceFor } from "../repeat-shapes.js";
@@ -371,10 +380,10 @@ const pad = (n: number, w = 2): string => String(n).padStart(w, "0");
 const MIDNIGHT = "00:00:00";
 
 /** A time as Graph writes it: a clock time and the zone it is told in. A clock time with no zone is no time Graph keeps. */
-function timeJson(t: EventTime): Json | null {
+function timeJson(t: EventTime, dayZone = "UTC"): Json | null {
   switch (t.kind) {
     case "date":
-      return { dateTime: `${pad(t.year, 4)}-${pad(t.month)}-${pad(t.day)}T${MIDNIGHT}`, timeZone: "UTC" };
+      return { dateTime: `${pad(t.year, 4)}-${pad(t.month)}-${pad(t.day)}T${MIDNIGHT}`, timeZone: dayZone };
     case "instant": {
       const iso = new Date(t.epochMs).toISOString();
       return { dateTime: iso.slice(0, 19), timeZone: "UTC" };
@@ -392,18 +401,20 @@ function timeJson(t: EventTime): Json | null {
 }
 
 /** The fields of a draft or a change as Graph's event, field by field from the typed values. */
-function bodyOf(f: EventChange): Json | "field_unwritable" | "repeat_unsupported" {
+function bodyOf(f: EventChange, dayZone?: string): Json | "field_unwritable" | "repeat_unsupported" {
   const body: Json = {};
   if (f.rule !== undefined && f.rule !== null) return "repeat_unsupported";
-  if (f.url !== undefined && f.url !== null) return "field_unwritable";
-  if (f.alarms !== undefined && f.alarms.length > 1) return "field_unwritable";
+  if (f.url !== undefined && f.url !== null && !providerOptions("microsoft").has("call_link"))
+    return refusalFor("call_link");
+  if (f.alarms !== undefined && f.alarms.length > 1 && !providerOptions("microsoft").has("reminders_many"))
+    return refusalFor("reminders_many");
   if (f.summary !== undefined) body.subject = f.summary;
   if (f.description !== undefined) body.body = { contentType: "text", content: f.description ?? "" };
   if (f.location !== undefined) body.location = { displayName: f.location ?? "" };
   if (f.start !== undefined || f.end !== undefined) {
     if (f.start === undefined || f.end === undefined) return "field_unwritable";
-    const start = timeJson(f.start);
-    const end = timeJson(f.end);
+    const start = timeJson(f.start, dayZone);
+    const end = timeJson(f.end, dayZone);
     if (start === null || end === null || (f.start.kind === "date") !== (f.end.kind === "date"))
       return "field_unwritable";
     body.start = start;
@@ -434,8 +445,10 @@ function transactionOf(key: WriteKey): string | null {
 }
 
 export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
+  const offers = providerOptions("microsoft");
   const base = graphBaseOf(deps.graphBase);
 
+  const stale = (status: number) => status === 412 || (deps.fixes === true && status === 409);
   function refusalOf(res: HttpResponse, gone: ProviderRefusal | WriteRefusal): Refusal {
     const wait = retryAfterMs(res, deps.clock);
     if (res.status >= 300 && res.status < 400) return refused("redirect_invalid");
@@ -446,7 +459,8 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     if (res.status === 429 || res.status === 509 || (res.status === 503 && wait !== null))
       return refused("throttled", wait);
     if (res.status >= 500) return refused("unavailable", wait);
-    return refused("unknown");
+    const reason = statusWord(res.status, deps);
+    return refused(reason, reason === "unavailable" ? wait : null);
   }
 
   async function send(
@@ -791,13 +805,16 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     );
   }
 
-  async function uniqueMatch<T extends object>(
+  async function uniqueMatch<T extends object, Empty = never>(
     token: string,
     first: string,
     match: (raw: unknown) => T | Refusal | null | Promise<T | Refusal | null>,
     signal: AbortSignal,
     missing: "version_stale" | "event_gone" = "version_stale",
-  ): Promise<T | Refusal> {
+    scan?: { empty: Empty },
+  ): Promise<T | Refusal | Empty> {
+    // Only a complete transaction scan may certify absence for another create.
+    let selected: T | null = null;
     let url = first;
     const seen = new Set<string>();
     for (let page = 0; page < MAX_PAGES_PER_CALL; page++) {
@@ -807,17 +824,16 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       if (res.status !== 200) return refusalOf(res, "event_gone");
       const answer = jsonOf(res.body);
       if (!Array.isArray(answer?.value)) return refused("unreadable");
-      let selected: T | null = null;
       for (const raw of answer.value) {
         const hit = await match(raw);
         if (hit === null) continue;
         if ("ok" in hit) return hit as Refusal;
-        if (selected !== null) return refused("version_stale");
+        if (selected !== null) return refused(scan ? "version_unknown" : "version_stale");
         selected = hit;
       }
-      if (selected !== null) return selected;
+      if (!scan && selected !== null) return selected;
       const next = answer["@odata.nextLink"];
-      if (next === undefined || next === null) return refused(missing);
+      if (next === undefined || next === null) return selected ?? (scan ? scan.empty : refused(missing));
       if (typeof next !== "string" || !insideBase(next, base) || seen.has(next))
         return refused("page_link_refused");
       url = next;
@@ -1616,6 +1632,21 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     );
   }
 
+  /** Leave the richer Graph value alone when its calendar boolean is already right. */
+  function keepFlags(body: Json, event: Upsert["event"]): Json {
+    if (!deps.fixes) return body;
+    const patch = { ...body };
+    if (body.showAs !== undefined && (body.showAs === "busy") === (event.transparency !== "TRANSPARENT"))
+      delete patch.showAs;
+    if (
+      body.sensitivity !== undefined &&
+      (body.sensitivity === "private") ===
+        (event.classification === "PRIVATE" || event.classification === "CONFIDENTIAL")
+    )
+      delete patch.sensitivity;
+    return patch;
+  }
+
   async function patchOccurrence(
     token: string,
     target: WriteTarget,
@@ -1629,9 +1660,9 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     if (notesUnwritable(day.raw, change)) return refused("field_unwritable");
     const id = segment(day.item.id);
     if (id === null) return refused("unreadable");
-    const res = await send(token, "PATCH", eventUrl(id), body, signal, day.pre);
+    const res = await send(token, "PATCH", eventUrl(id), keepFlags(body, day.item.event), signal, day.pre);
     if ("ok" in res) return res;
-    if (res.status === 412) return refused("version_stale");
+    if (stale(res.status)) return refused("version_stale");
     if (res.status !== 200) return refusalOf(res, "event_gone");
     const saved = instanceOf(jsonOf(res.body), target, master.series, subset);
     return saved !== null && !("ok" in saved) && saved.item.id === day.item.id
@@ -1758,9 +1789,16 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       if (!next) return refused("repeat_unsupported");
       body.recurrence = next;
     }
-    const res = await send(token, "PATCH", eventUrl(id), body, signal, master.pre);
+    const res = await send(
+      token,
+      "PATCH",
+      eventUrl(id),
+      keepFlags(body, master.item.event),
+      signal,
+      master.pre,
+    );
     if ("ok" in res) return res;
-    if (res.status === 412) return refused("version_stale");
+    if (stale(res.status)) return refused("version_stale");
     if (res.status !== 200) return refusalOf(res, "event_gone");
     const saved = itemOf(res);
     if (saved?.item?.kind !== "upsert" || saved.item.id !== target.id) return refused("unavailable");
@@ -1796,7 +1834,10 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     body: Json,
     signal: AbortSignal,
   ): Promise<WriteAnswer> {
-    if (!onlyConfirmedGuests(target.audience, change)) return refused("version_stale");
+    if (!onlyConfirmedGuests(target.audience, change))
+      return refused(
+        deps.fixes && !offers.has("guests_on_series") ? refusalFor("guests_on_series") : "version_stale",
+      );
     const whole = target.occurrence === null;
     const checkMasterAudience = whole || target.exception === undefined;
     const master = await readMaster(token, id, target, signal, whole, checkMasterAudience);
@@ -1829,18 +1870,29 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     token: string,
     id: string,
     target: WriteTarget,
-    notes: boolean,
+    change: EventChange,
     signal: AbortSignal,
     url = eventUrl(id),
-  ): Promise<Precondition | Refusal> {
-    if (!target.sharedCopy && !target.audience && sendableTag(target.version) && !notes)
+  ): Promise<(MatchTag & { item?: Upsert }) | WriteAnswer> {
+    const notes = change.description !== undefined;
+    const flags = deps.fixes && (change.private !== undefined || change.busy !== undefined);
+    if (!target.sharedCopy && !target.audience && sendableTag(target.version) && !notes && !flags)
       return { kind: "unchanged", tag: target.version };
     const now = await send(token, "GET", url, null, signal);
     if ("ok" in now) return now;
     if (now.status !== 200) return refusalOf(now, "event_gone");
     const held = itemOf(now);
     if (held === null || held.item === null || held.item.kind !== "upsert") return refused("version_unknown");
-    if (held.item.version !== target.version) return refused("version_stale");
+    if (held.item.version !== target.version && !(deps.fixes && held.raw.changeKey === target.version)) {
+      // An earlier attempt of this very change may have landed and its answer been lost: an event that
+      // already holds the change is done, and nothing is sent again.
+      if (!deps.fixes || !(notes || flags) || target.sharedCopy || target.audience)
+        return refused("version_stale");
+      if (notes) return afterStale(token, "", target.id, change, signal, url);
+      return alreadyHolds(change, held.item.event, deps.zones)
+        ? answered([held.item])
+        : refused("version_stale");
+    }
     if (
       target.sharedCopy &&
       (held.item.audienceIncomplete ||
@@ -1853,10 +1905,49 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       if (held.item.audienceIncomplete || !sameAudience(target.audience, held.item.event))
         return refused("version_stale");
     }
-    if (notes && isRecord(held.raw.body) && String(held.raw.body.contentType).toLowerCase() === "html")
-      return refused("field_unwritable");
     const tag = typeof held.raw["@odata.etag"] === "string" ? held.raw["@odata.etag"] : "";
-    return sendableTag(tag) ? { kind: "unchanged", tag } : refused("version_unknown");
+    if (notes && deps.fixes) {
+      // The body is replaced whole and as text: only where that loses nothing, and only where the notes
+      // the store holds are the whole of it (a store that read markup holds a preview of 255 characters).
+      if (!bodyReplaceable(held.raw) || target.storedNotes === undefined) return refused("field_unwritable");
+      const text = await readAsText(token, url, signal);
+      if ("ok" in text) return text;
+      if (text.raw["@odata.etag"] !== tag) return refused("version_stale");
+      if (text.notes === undefined || !sameNotes(text.notes, target.storedNotes))
+        return refused("field_unwritable");
+    } else if (notes && isRecord(held.raw.body) && String(held.raw.body.contentType).toLowerCase() === "html")
+      return refused("field_unwritable");
+    return sendableTag(tag)
+      ? { kind: "unchanged", tag, ...(flags && { item: held.item }) }
+      : refused("version_unknown");
+  }
+
+  /**
+   * The event with its body asked for as text. `notes` is that text where Graph answered in text and
+   * the event keeps all of it, `null` for an empty one; `undefined` where the answer is markup still
+   * or the text is longer than an event's notes may be: there is then no whole text to compare or keep.
+   */
+  async function readAsText(
+    token: string,
+    url: string,
+    signal: AbortSignal,
+  ): Promise<
+    { readonly item: Upsert; readonly raw: Json; readonly notes: string | null | undefined } | Refusal
+  > {
+    const res = await send(token, "GET", url, null, signal, undefined, {
+      prefer: 'outlook.body-content-type="text"',
+    });
+    if ("ok" in res) return res;
+    if (res.status !== 200) return refusalOf(res, "event_gone");
+    const raw = jsonOf(res.body);
+    if (raw === null) return refused("unreadable");
+    const one = recordOf(previewWhereTooLong(raw), deps.zones, deps.clock.now());
+    if (one.kind !== "item" || one.item.kind !== "upsert") return refused("version_unknown");
+    const body = isRecord(raw.body) ? raw.body : null;
+    const text =
+      body !== null && body.contentType === "text" && typeof body.content === "string" ? body.content : null;
+    const notes = one.item.event.description;
+    return { item: one.item, raw, notes: text !== null && (notes ?? "") === text ? notes : undefined };
   }
 
   async function afterStale(
@@ -1867,6 +1958,17 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     signal: AbortSignal,
     url = eventUrl(id),
   ): Promise<WriteAnswer> {
+    if (deps.fixes && change !== null && change.description !== undefined) {
+      // Notes are compared as text, the way they were written: in markup they would never be found.
+      const text = await readAsText(token, url, signal);
+      if ("ok" in text) return text;
+      const { description, ...rest } = change;
+      return text.notes !== undefined &&
+        sameNotes(text.notes, description) &&
+        alreadyHolds(rest, text.item.event, deps.zones)
+        ? answered([text.item])
+        : refused("version_stale");
+    }
     const now = await send(token, "GET", url, null, signal);
     if ("ok" in now) return now;
     if (now.status === 404 || now.status === 410)
@@ -1881,7 +1983,13 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       : refused("version_stale");
   }
 
-  function findCopy(token: string, calendar: string, transactionId: string, signal: AbortSignal) {
+  function findCopy<Empty = never>(
+    token: string,
+    calendar: string,
+    transactionId: string,
+    signal: AbortSignal,
+    scan?: { empty: Empty },
+  ) {
     const url = new URL(`${base.href}/me/calendars/${calendar}/events`);
     url.searchParams.set("$select", continuationFields);
     url.searchParams.set("$orderby", "createdDateTime desc");
@@ -1890,11 +1998,21 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       token,
       url.href,
       (raw) => {
+        if (
+          scan &&
+          (!isRecord(raw) ||
+            typeof raw.id !== "string" ||
+            !raw.id ||
+            (raw.transactionId != null && typeof raw.transactionId !== "string"))
+        )
+          return refused("unreadable");
         if (!isRecord(raw) || raw.transactionId !== transactionId) return null;
         const record = recordOf(raw, deps.zones, deps.clock.now());
         return record.kind === "item" && record.item.kind === "upsert" ? record.item : refused("unreadable");
       },
       signal,
+      undefined,
+      scan,
     );
   }
 
@@ -2012,9 +2130,17 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       const signedIn = await bearerOf(c, signal);
       if (!signedIn.ok) return signedIn;
       if (req.recover) {
-        const found = await findCopy(signedIn.token, calendar, transactionId, signal);
-        if (!("ok" in found)) return answered([found]);
-        if (found.reason !== "version_stale") return found;
+        const found = await findCopy(
+          signedIn.token,
+          calendar,
+          transactionId,
+          signal,
+          deps.fixes ? { empty: null } : undefined,
+        );
+        if (found !== null) {
+          if (!("ok" in found)) return answered([found]);
+          if (deps.fixes || found.reason !== "version_stale") return found;
+        }
       }
       const res = await send(
         signedIn.token,
@@ -2036,7 +2162,10 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       const id = segment(target.id);
       if (id === null) return refused("not_found");
       const { rule: _rule, ...fields } = change;
-      const body = bodyOf(target.recurringSeries ? fields : change);
+      const body = bodyOf(
+        target.recurringSeries ? fields : change,
+        deps.fixes ? target.originalZone : undefined,
+      );
       if (typeof body === "string") return refused(body);
       const signedIn = await bearerOf(c, signal);
       if (!signedIn.ok) return signedIn;
@@ -2044,12 +2173,25 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       const calendar = target.sharedCopy ? segment(cal.id) : null;
       if (target.sharedCopy && calendar === null) return refused("not_found");
       const url = calendar === null ? eventUrl(id) : `${base.href}/me/calendars/${calendar}/events/${id}`;
-      const pre = await standing(signedIn.token, id, target, change.description !== undefined, signal, url);
+      const pre = await standing(signedIn.token, id, target, change, signal, url);
       if ("ok" in pre) return pre;
-      const res = await send(signedIn.token, "PATCH", url, body, signal, pre);
+      const patch = pre.item ? keepFlags(body, pre.item.event) : body;
+      if (pre.item && !Object.keys(patch).length) return answered([pre.item]);
+      const res = await send(signedIn.token, "PATCH", url, patch, signal, {
+        kind: "unchanged",
+        tag: pre.tag,
+      });
       if ("ok" in res) return res;
-      if (res.status === 412) return afterStale(signedIn.token, id, target.id, change, signal, url);
+      if (stale(res.status)) return afterStale(signedIn.token, id, target.id, change, signal, url);
       if (res.status !== 200) return refusalOf(res, "event_gone");
+      if (deps.fixes && change.description !== undefined) {
+        // Graph does not say what format a PATCH answers the body in, and markup would be kept as a
+        // preview: the notes that are kept are read back as text. Where that fails the write is not
+        // repeated: the next attempt finds the event holding it.
+        const back = await readAsText(signedIn.token, url, signal);
+        if ("ok" in back) return back;
+        return back.notes === undefined ? refused("unavailable") : wrote([back.item]);
+      }
       const held = itemOf(res);
       return held === null ? refused("unreadable") : wrote(held.item === null ? [] : [held.item]);
     },
@@ -2063,40 +2205,67 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       if (!signedIn.ok) return signedIn;
       if (target.seriesCancellation && target.occurrence === null)
         return cancelChangedSeries(signedIn.token, id, target, signal);
+      const reviewedDay = deps.fixes && target.occurrence !== null && target.exception !== undefined;
       const master = target.recurringSeries
         ? await readMaster(signedIn.token, id, target, signal, true)
         : null;
+      // A removal can change the master tag. Only the missing-child read
+      // below may settle that case without the reviewed master version.
+      const unlistedDay =
+        reviewedDay &&
+        master &&
+        !("ok" in master) &&
+        Array.isArray(master.raw.exceptionOccurrences) &&
+        master.raw.exceptionOccurrences.every(
+          (raw: unknown) => isRecord(raw) && typeof raw.id === "string" && raw.id !== target.exception?.id,
+        );
       if (
         master &&
         !("ok" in master) &&
-        (master.item.version !== target.version ||
+        ((!unlistedDay && master.item.version !== target.version) ||
           !Array.isArray(master.raw.exceptionOccurrences) ||
-          master.raw.exceptionOccurrences.length > 0)
+          (!reviewedDay && master.raw.exceptionOccurrences.length > 0))
       )
         return refused("version_stale");
       let pre =
         master === null
-          ? await standing(signedIn.token, id, target, false, signal)
+          ? await standing(signedIn.token, id, target, {}, signal)
           : "ok" in master
             ? master
             : master.pre;
       let result: ChangeItem = { kind: "gone", id: target.id };
-      const cancel = target.cancellationMessage !== undefined && !!target.audience?.guests.length;
+      const cancel =
+        offers.has("cancel_message") &&
+        target.cancellationMessage !== undefined &&
+        !!target.audience?.guests.length;
       if (cancel && master && !("ok" in master) && master.raw.isOrganizer !== true)
         return refused("read_only");
       if (master && !("ok" in master) && target.occurrence !== null) {
-        const day = await readInstance(signedIn.token, id, target, master.series, signal);
+        const day = reviewedDay
+          ? await readException(signedIn.token, target, master, signal)
+          : await readInstance(signedIn.token, id, target, master.series, signal);
+        if (unlistedDay && "ok" in day && day.reason === "event_gone" && master.item.event.uid)
+          return answered([
+            { kind: "cancelled_occurrence", uid: master.item.event.uid, originalStart: target.occurrence },
+          ]);
+        if (master.item.version !== target.version) return refused("version_stale");
         if ("ok" in day) return day;
         const originalStart = day.item.event.recurrenceId;
         const uid = master.item.event.uid;
         id = segment(day.item.id);
-        if (day.isException || !uid || !originalStart || !id) return refused("version_stale");
+        if (
+          reviewedDay ? !matchesException(day, target) || !selectedStillListed(master, day) : day.isException
+        )
+          return refused("version_stale");
+        if (!uid || !originalStart || !id) return refused("version_stale");
         if (cancel && day.raw.isOrganizer !== true) return refused("read_only");
         pre = day.pre;
         result = { kind: "cancelled_occurrence", uid, originalStart };
       }
       if ("ok" in pre)
-        return pre.reason === "event_gone" && target.occurrence === null ? answered([result]) : pre;
+        return !pre.ok && pre.reason === "event_gone" && target.occurrence === null
+          ? answered([result])
+          : pre;
       const res = cancel
         ? await send(
             signedIn.token,
@@ -2110,8 +2279,8 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       if ("ok" in res) return res;
       if (res.status === 204 || res.status === 200 || (cancel && res.status === 202)) return wrote([result]);
       if (res.status === 404 || res.status === 410) return answered([result]);
-      if (res.status === 412 && target.occurrence !== null) return refused("version_stale");
-      if (res.status === 412) return afterStale(signedIn.token, id, target.id, null, signal);
+      if (stale(res.status) && target.occurrence !== null) return refused("version_stale");
+      if (stale(res.status)) return afterStale(signedIn.token, id, target.id, null, signal);
       return refusalOf(res, "event_gone");
     },
 
@@ -2174,7 +2343,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
           master.pre,
         );
         if ("ok" in res) return res;
-        if (res.status === 412) return refused("version_stale");
+        if (stale(res.status)) return refused("version_stale");
         if (res.status !== 200) return refusalOf(res, "event_gone");
         const saved = itemOf(res);
         if (saved?.item?.kind !== "upsert" || saved.item.id !== target.id || !holdsEnd(saved.raw, last))
@@ -2190,7 +2359,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
           (removed.status >= 200 && removed.status < 300)
         )
           return wrote([saved.item, { kind: "gone", id: reviewed.item.id }]);
-        return removed.status === 412 ? refused("version_stale") : refusalOf(removed, "event_gone");
+        return stale(removed.status) ? refused("version_stale") : refusalOf(removed, "event_gone");
       }
       if (!target.recurringSeries || req.then === null || target.occurrence === null)
         return refused("repeat_unsupported");
@@ -2359,7 +2528,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
         );
         return "ok" in finished ? finished : wrote(finished);
       }
-      if (res.status === 412 && req.mayBeDone) {
+      if (stale(res.status) && req.mayBeDone) {
         const live = await readMaster(token, id, target, signal);
         if (!("ok" in live) && live.item.version !== master.item.version && holdsEnd(live.raw, last))
           return recoverEnd(live);
@@ -2368,7 +2537,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
         const retry = await cleanContinuation(false);
         if (retry !== null) return retry;
       }
-      return res.status === 412 ? refused("version_stale") : refusalOf(res, "event_gone");
+      return stale(res.status) ? refused("version_stale") : refusalOf(res, "event_gone");
     },
 
     async continueSeries(c, cal, req, signal) {

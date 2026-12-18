@@ -212,9 +212,19 @@ function nameTheAccount(res: Response, deps: ApiDeps, route: Route | null): Resp
  * per-request container (PGlite in tests, pooled Postgres in `apps/web`).
  */
 export function createApp(routes: Route[]): App {
+  const ordinary = routes.filter(route => route.pattern !== "/bootstrap");
   return {
     async handle(req: Request, deps: ApiDeps): Promise<Response> {
-      const { res, route } = await dispatch(routes, req, deps);
+      if (deps.bootstrap && new URL(req.url).pathname.replace(/\/+$/, "") === "/bootstrap") {
+        // Session middleware writes only to the start's own request context.
+        deps = { ...deps, bootstrap: { ...deps.bootstrap, routes } };
+      }
+      const { res, route } = await dispatch(deps.bootstrap ? routes : ordinary, req, deps);
+      if (route?.pattern === "/bootstrap") {
+        res.headers.set("Cache-Control", "private, no-store");
+        res.headers.delete("ETag");
+        if (res.status === 401) return stampRequestId(new Response(null, { status: 401, headers: res.headers }), deps);
+      }
       return stampRequestId(nameTheAccount(res, deps, route), deps);
     },
   };

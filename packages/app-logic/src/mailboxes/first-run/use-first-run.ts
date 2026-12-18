@@ -5,7 +5,7 @@
  * door's word, the ground's facts and the route's words; nothing is read from the old shell.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { OnboardingDoor, OnboardingFacts } from "../../doors/onboarding.js";
+import { askForReports, type OnboardingDoor, type OnboardingFacts } from "../../doors/onboarding.js";
 import type { FirstRunSubjectState } from "../../doors/first-run-subject.js";
 import { subjectOf } from "../connect/subject.js";
 import type { MailboxId } from "../connect/types.js";
@@ -65,6 +65,7 @@ export interface FirstRun {
   readonly pull: Pull;
   readonly decide: Decide;
   readonly acts: StageActions;
+  readonly askReports?: (asked?: boolean) => boolean;
   readonly rerun: boolean;
   readonly add: boolean;
   readonly list: boolean;
@@ -262,6 +263,7 @@ export function useFirstRun(input: FirstRunInput): FirstRun {
   return {
     rows,
     subject: found.state,
+    askReports: (asked) => askForReports(input.how, facts.account.onboardingCompletedAt, asked),
     mailbox,
     bulk,
     agreementMailboxIds: mailboxIds,

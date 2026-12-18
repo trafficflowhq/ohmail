@@ -13,7 +13,9 @@ import { CHANGE_LOG_CHANNEL, calConnections, changeWakePayload } from "@trafficf
 import { makeChangeWakeHub } from "@trafficflow/db/cloud";
 import { PG_TEST_URL } from "@trafficflow/db/testing";
 import type { Db, ServiceContext } from "@trafficflow/services";
-import { CALENDAR_BUILDERS, recordCalendarWrite } from "@trafficflow/services/calendar";
+import { CALENDAR_BUILDERS, calendarFeed, recordCalendarWrite } from "@trafficflow/services/calendar";
+import { CalendarWriteQueue, type CalendarWriteTransport } from "../packages/client-engine/src/calendar-writes.js";
+import { MemoryMirrorStore } from "../packages/client-engine/src/index.js";
 import {
   CALENDAR_RING_GAP_MS, CALENDAR_RING_SETTLE_MS, CALENDAR_TICK_MS, ROSTER_LIMIT, calendarPool, loadDueConnections,
 } from "../packages/organizer/src/calendar/index.js";
@@ -71,10 +73,11 @@ describe.skipIf(!AVAILABLE)("a press, from the door to the provider", () => {
       seeded = { accountId, connectionId: row!.id };
     }
     const drain = calendarWriteDrain({ clock: { now: () => Date.now() }, zones: ZONES, log: capturedLog().log });
-    const deps = depsFor(w, providersOf({ caldav: { reader, writer: scriptedWriter("caldav"), http: silentHttp() } }), { drainWrites: drain });
+    const writer = scriptedWriter("caldav");
+    const deps = depsFor(w, providersOf({ caldav: { reader, writer, http: silentHttp() } }), { drainWrites: drain });
     const due = { accountId: seeded.accountId, id: seeded.connectionId, provider: "caldav", status: "active" as const };
     const c = {
-      ...seeded, deps,
+      ...seeded, deps, writer,
       turn: () => calendarSyncPass(deps, due, never),
       stored: async (): Promise<StoredEvent[]> => {
         const rows = await w.sql<{ id: string }[]>`select e.id from cal_events e
@@ -144,6 +147,92 @@ describe.skipIf(!AVAILABLE)("a press, from the door to the provider", () => {
       await hub.end();
     }
   }, 200_000);
+
+  it("a press settles on the device from what the provider's taking left in the store: the device's queue, the door, the worker's turn and the feed, no stamp set by hand", async () => {
+    const tag = `s5-${randomUUID().slice(0, 6)}`;
+    const c = await connectionOf(null, tag, 1);
+    const [e] = await c.stored();
+    /** The event's record as the feed builds it for a device: for one that asks for the status facts, or for one that does not. */
+    const copy = async (facts: boolean) =>
+      (await calendarFeed.build(dbFor(w.db as unknown as Db, c.accountId), c.accountId, "calendar_event", [e!.id], facts ? { facts } : undefined)).get(e!.id)!;
+    // The device: its mirror, read from the feed, and its queue, whose transport is the services' door itself.
+    const store = new MemoryMirrorStore();
+    let seq = 0;
+    const readBack = async (record: Awaited<ReturnType<typeof copy>>) =>
+      store.applyChanges([{ type: "calendar_event", op: "update", id: record.id, entity: record, seq: ++seq, updatedAt: record.updatedAt }]);
+    await readBack(await copy(false));
+    const keys = [`${tag}-first`, `${tag}-second`];
+    const minted = [...keys];
+    const transport: CalendarWriteTransport = {
+      async writeCalendar(act, key) {
+        const done = await recordCalendarWrite(ctx(c.accountId), key, act);
+        return { answer: done.answer, seq: done.seq === null ? null : ++seq };
+      },
+      async retryCalendarWrite() { throw new Error("not asked"); },
+      async dismissCalendarWrite() { throw new Error("not asked"); },
+    };
+    const q = new CalendarWriteQueue(store, transport, { uuid: () => minted.shift()!, now: () => Date.now() });
+    const shown = () => q.events().find((x) => x.record.id === e!.id);
+    try {
+      await q.press(retitle(e!, "Kiln check, early"));
+      await q.flush();
+      // Our server has it: the door's answer laid the record with the write's mark into the mirror.
+      expect(shown()?.stage).toMatchObject({ at: "server", key: keys[0], wait: "provider" });
+      // The worker's turn: its drain sends the write, the provider takes it, and the settlement stamps the write and the event together.
+      expect((await c.turn()).kind).toBe("synced");
+      expect(await writesOf(c.accountId)).toEqual([{ key: keys[0], state: "applied" }]);
+      // Read back as every shipped device reads, without the ask: the mark is gone, so nothing waits and nothing is claimed.
+      const plain = await copy(false);
+      expect(plain).not.toHaveProperty("lastApplied");
+      expect(plain.title).toBe("Kiln check, early");
+      await readBack(plain);
+      expect(shown()?.stage).toBeUndefined();
+      // Read back by a device that asks: the proof names this very press, at the stamp the copy carries.
+      const proven = await copy(true);
+      expect(proven.lastApplied).toEqual({ key: keys[0], at: proven.updatedAt });
+      await readBack(proven);
+      expect(shown()?.stage).toEqual({ at: "provider", key: keys[0], confirmedAt: proven.updatedAt });
+      // A second change, pressed on that copy: owed at our server while the first one's proof stands, then the provider's own.
+      await q.press(retitle({ id: e!.id, base: proven.updatedAt }, "Kiln check, late"));
+      await q.flush();
+      expect(shown()?.stage).toMatchObject({ at: "server", key: keys[1], wait: "provider" });
+      expect((await c.turn()).kind).toBe("synced");
+      const second = await copy(true);
+      expect(second.lastApplied).toEqual({ key: keys[1], at: second.updatedAt });
+      expect(second.updatedAt).not.toBe(proven.updatedAt);
+      await readBack(second);
+      expect(shown()?.stage).toEqual({ at: "provider", key: keys[1], confirmedAt: second.updatedAt });
+      expect(shown()?.record.title).toBe("Kiln check, late");
+    } finally {
+      q.suspend();
+    }
+  }, 120_000);
+
+  it("a press a phone sends again and again under its key is one write: recorded once, answered alike, and sent to the provider once", async () => {
+    const tag = `r6-${randomUUID().slice(0, 6)}`;
+    const c = await connectionOf(null, tag, 1);
+    const [e] = await c.stored();
+    const key = `${tag}-resent`;
+    const act = retitle(e!, "Kiln check, resent");
+    // The device's network comes and goes: its sends reach the door, their answers are lost, and it sends again.
+    // Ten one after another, then ten at once.
+    const answers = [];
+    for (let n = 0; n < 10; n++) answers.push(await recordCalendarWrite(ctx(c.accountId), key, act));
+    answers.push(...await Promise.all(Array.from({ length: 10 }, () => recordCalendarWrite(ctx(c.accountId), key, act))));
+    expect(await writesOf(c.accountId)).toEqual([{ key, state: "pending" }]);
+    expect(new Set(answers.map((a) => a.answer.write!.id)).size).toBe(1);
+    expect(tally(answers.map((a) => a.answer.write!.state))).toEqual({ pending: 20 });
+    const before = c.writer.calls.length;
+    expect((await c.turn()).kind).toBe("synced");
+    expect(c.writer.calls.length - before).toBe(1);
+    expect(await writesOf(c.accountId)).toEqual([{ key, state: "applied" }]);
+    // Sent once more after the provider took it: still the one write, now done, and nothing goes out again.
+    const late = await recordCalendarWrite(ctx(c.accountId), key, act);
+    expect(late.answer.write).toMatchObject({ id: answers[0]!.answer.write!.id, state: "applied" });
+    expect((await c.turn()).kind).toBe("synced");
+    expect(c.writer.calls.length - before).toBe(1);
+    expect(await writesOf(c.accountId)).toEqual([{ key, state: "applied" }]);
+  }, 120_000);
 
   it("records every press made at once on two connections of one account while their turns run beside them, and carries every one out", async () => {
     const tag = randomUUID().slice(0, 6);

@@ -1,3 +1,4 @@
+import { parseCalendarRollout, type CalendarRollout } from "@ohmail/organizer/calendar-sync";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { hostname } from "node:os";
 import {
@@ -342,6 +343,8 @@ export const DEFAULT_MAX_SYNC_FAILURES = 3;
 export const DEFAULT_ALERT_INTERVAL_MS = 60_000;
 
 export interface WorkerConfig {
+  meter?: boolean;
+  costLogMs?: number;
   databaseUrl: string;          // session-mode / direct URL (NOT the transaction pooler)
   /**
    * Where this host asks about money, or `null` on a deployment that meters nothing. The organizer
@@ -751,6 +754,9 @@ export interface WorkerConfig {
  * type: the start file composes the providers from these words.
  */
 export interface WorkerCalendarConfig {
+  readonly fixes?: CalendarRollout;
+  readonly saveLane?: "shadow" | "1";
+  readonly readLanes?: 1 | 2;
   /** What the calendar's requests may reach: `cloud` on a managed worker whatever any variable says. */
   readonly policy: "cloud" | "own-network";
   /** Google's registration, or `null`: Google's calendars are then not served. */
@@ -775,11 +781,29 @@ export interface WorkerCalendarConfig {
  * Never the values in a message: each refusal names its variable.
  */
 export function calendarConfigFrom(env: NodeJS.ProcessEnv, o: { readonly managed: boolean }): WorkerCalendarConfig | null {
+  // Unset, empty and 0 are off, so that turning it off never stops the start; a word that is neither is a mistake and is named.
+  let fixes: CalendarRollout | undefined;
+  try {
+    fixes = parseCalendarRollout("OHCAL_PROVIDER_FIXES", env.OHCAL_PROVIDER_FIXES);
+  } catch (error) {
+    throw new WorkerConfigError("OHCAL_PROVIDER_FIXES", (error as Error).message);
+  }
   const word = (env.OHMAIL_CALENDAR ?? "").trim();
   if (word !== "" && word !== "0" && word !== "1") {
     throw new WorkerConfigError("OHMAIL_CALENDAR", "OHMAIL_CALENDAR must be 1 (the calendar on) or unset");
   }
+  // Blank compose values are absent. Keep nonblank words exact, including any padding.
+  const laneWord = env.OHCAL_SAVE_LANE?.trim() ? env.OHCAL_SAVE_LANE : "0";
+  if (laneWord !== "0" && laneWord !== "shadow" && laneWord !== "1") {
+    throw new WorkerConfigError("OHCAL_SAVE_LANE", "OHCAL_SAVE_LANE must be shadow, 1, 0 or unset");
+  }
   if (word !== "1") return null;
+  const saveLane = laneWord === "0" ? undefined : laneWord;
+  // The readers' word belongs to a save lane that is on: off, it is not read, so one left behind never refuses the start.
+  const reads = saveLane && env.OHCAL_READ_LANES?.trim() ? env.OHCAL_READ_LANES : "1";
+  if (reads !== "1" && !(reads === "2" && saveLane === "1")) {
+    throw new WorkerConfigError("OHCAL_READ_LANES", "OHCAL_READ_LANES must be 1 or, with OHCAL_SAVE_LANE=1, 2");
+  }
   const clientId = (env.OHCAL_GOOGLE_CLIENT_ID ?? "").trim();
   const clientSecret = (env.OHCAL_GOOGLE_CLIENT_SECRET ?? "").trim();
   if ((clientId === "") !== (clientSecret === "")) {
@@ -796,6 +820,8 @@ export function calendarConfigFrom(env: NodeJS.ProcessEnv, o: { readonly managed
     throw new WorkerConfigError("OHCAL_MS_GRAPH_BASE", "OHCAL_MS_GRAPH_BASE is set while OHCAL_MICROSOFT is not 1");
   }
   return {
+    ...(fixes && { fixes }),
+    ...(saveLane && { saveLane, readLanes: reads === "2" ? 2 as const : 1 as const }),
     policy: !o.managed && env.OHCAL_ALLOW_PRIVATE === "1" ? "own-network" : "cloud",
     google: clientId === "" ? null : { clientId, clientSecret },
     microsoft: microsoftOn ? { graphBase: graphBase === "" ? null : graphBase } : null,
@@ -1347,6 +1373,12 @@ export function loadConfig(
   if (shardIndex >= shards) {
     throw new WorkerConfigError("TF_SHARD_INDEX", `TF_SHARD_INDEX must be < TF_SHARDS (got ${shardIndex} of ${shards})`);
   }
+  const meter = env.TF_WORKER_METER?.trim() || "0";
+  if (meter !== "0" && meter !== "1") throw new WorkerConfigError("TF_WORKER_METER", "TF_WORKER_METER must be 0 or 1");
+  const costLogMs = optInt(env, "TF_WORKER_COST_LOG_MS", 0);
+  if (costLogMs && (costLogMs < 60_000 || costLogMs > 2_147_483_647)) {
+    throw new WorkerConfigError("TF_WORKER_COST_LOG_MS", "TF_WORKER_COST_LOG_MS must be zero or a timer of at least 60000 ms");
+  }
   const pollIntervalMs = pollIntervalMsFrom(env);
   const rosterIntervalMs = optInt(env, "TF_ROSTER_INTERVAL_MS", DEFAULT_ROSTER_INTERVAL_MS);
   const syncBlockGraceMs = syncBlockGraceMsFrom(env);
@@ -1389,6 +1421,7 @@ export function loadConfig(
     kek: ring.kek,
     kekRetiredThrough: ring.kekRetiredThrough,
     pollIntervalMs,
+    meter: meter === "1", costLogMs,
     imapIdle: env.TF_IMAP_IDLE?.trim() !== "0",
     sentDomain: env.TF_SENT_DOMAIN ?? "trafficflow.ch",
     maxMailboxes: optInt(env, "TF_MAX_MAILBOXES", DEFAULT_MAX_MAILBOXES),

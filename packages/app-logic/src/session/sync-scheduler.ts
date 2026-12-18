@@ -1,3 +1,4 @@
+import { WAKE_STREAM_REASK_MS } from "./wake-delay.js";
 import type { CalendarSetupAdapter } from "@ohmail/client-engine";
 import type { CalendarHostTransport } from "@ohmail/client-engine/calendar-writes";
 import type { MessageBodyWire, MutationAnswer } from "@ohmail/wire";
@@ -81,10 +82,18 @@ export interface SyncStatus {
 
 /** A live engine before its first tick, and the permanent value for the demo. */
 export const SYNC_SETTLED: SyncStatus = {
-  bootstrapping: false, failures: 0, terminal: false, refused: false, ownerLost: false,
+  bootstrapping: false,
+  failures: 0,
+  terminal: false,
+  refused: false,
+  ownerLost: false,
 };
 export const SYNC_BOOTSTRAPPING: SyncStatus = {
-  bootstrapping: true, failures: 0, terminal: false, refused: false, ownerLost: false,
+  bootstrapping: true,
+  failures: 0,
+  terminal: false,
+  refused: false,
+  ownerLost: false,
 };
 
 /**
@@ -98,12 +107,14 @@ export const SYNC_BOOTSTRAPPING: SyncStatus = {
  * why the safety of the narrower comparison was a coincidence rather than a guarantee.
  */
 export function sameSyncStatus(a: SyncStatus, b: SyncStatus): boolean {
-  return a.bootstrapping === b.bootstrapping
-    && a.failures === b.failures
-    && a.terminal === b.terminal
-    && a.refused === b.refused
-    && a.ownerLost === b.ownerLost
-    && (a.standingDown === true) === (b.standingDown === true);
+  return (
+    a.bootstrapping === b.bootstrapping &&
+    a.failures === b.failures &&
+    a.terminal === b.terminal &&
+    a.refused === b.refused &&
+    a.ownerLost === b.ownerLost &&
+    (a.standingDown === true) === (b.standingDown === true)
+  );
 }
 
 /**
@@ -170,7 +181,7 @@ export const PRESS_CONFIRM_WAIT_MS = 20_000;
  * a minute apart forever: "gave up" is a state a mail client must never enter silently, and
  * the alternative to a slow retry is a mailbox that stays wrong until someone reloads.
  */
-export const BACKOFF_CAP_MS = 60_000;
+export const BACKOFF_CAP_MS = WAKE_STREAM_REASK_MS;
 
 /**
  * How long a coded refusal must stand before the app calls it a revoked session. One coded 401 used to latch
@@ -286,20 +297,21 @@ export class ForeignSessionError extends Error {
  * change into something a reader checks against a list; the imported types
  * are the package's own, so a rename over there fails here.
  */
-type GatedAdapter = EngineAdapter & Partial<CalendarHostTransport & CalendarSetupAdapter> & {
-  snapshot?: SnapshotFn;
-  listMessages?: ListOlderFn;
-  /* The Trash pair, named here for the reason above and NOT as one field: the engine binds them
+type GatedAdapter = EngineAdapter &
+  Partial<CalendarHostTransport & CalendarSetupAdapter> & {
+    snapshot?: SnapshotFn;
+    listMessages?: ListOlderFn;
+    /* The Trash pair, named here for the reason above and NOT as one field: the engine binds them
      independently, so an object literal that forwards the list and forgets the verb produces a
      Trash view whose every Restore button is dead — on the live path only. */
-  listTrash?: ListTrashFn;
-  restoreFromTrash?: RestoreFromTrashFn;
-  /* History's month rail — structural like the rest; forgetting it leaves History on the mirror. */
-  timeline?: () => Promise<StoreTimeline | null>;
-  /* One message by id, for a link to mail the window evicted. */
-  getMessage?: MessageByIdFn;
-  suggestPlaces?: PlaceSuggestTransport["suggestPlaces"];
-};
+    listTrash?: ListTrashFn;
+    restoreFromTrash?: RestoreFromTrashFn;
+    /* History's month rail — structural like the rest; forgetting it leaves History on the mirror. */
+    timeline?: () => Promise<StoreTimeline | null>;
+    /* One message by id, for a link to mail the window evicted. */
+    getMessage?: MessageByIdFn;
+    suggestPlaces?: PlaceSuggestTransport["suggestPlaces"];
+  };
 
 /**
  * Whose mirror is this, and may it merge? `SyncResponse` carries no account identity, so whatever session
@@ -327,6 +339,7 @@ export function mayReadIdentity(state: SyncIdentity): boolean {
 }
 
 export interface SyncGate {
+  observeRows?(listener: (() => void) | null): void;
   /** The account this gate's mirror is named for; null for an un-named, in-memory engine. */
   readonly owner: string | null;
   /** Wrap the engine's transport. Call once, at construction, on the adapter you pass in. */
@@ -367,6 +380,7 @@ export interface SyncGate {
  * this repository keeps paying for — the shipped path becomes the one no test drives.
  */
 export function createSyncGate(mirrorOwner: string | null): SyncGate {
+  let rows: (() => void) | null = null;
   let mayContinue: (() => boolean) | null = null;
   /** The account the server named for this engine, or `null` while nobody has said. */
   let confirmedFor: string | null = null;
@@ -488,24 +502,23 @@ export function createSyncGate(mirrorOwner: string | null): SyncGate {
    * signature so the capability's own types survive the wrap — a rename in
    * `@ohmail/client-engine` fails here rather than being erased into `any`.
    */
-  const gatedRead = <A extends unknown[], R>(
-    fn: (...args: A) => Promise<R>,
-    what: string,
-  ): ((...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
-    refuseIfForeign(what);
-    const answer = await fn(...args);
-    /*
-     * And again when the answer lands: the check above is at REQUEST time, and mid-flight another
-     * tab can rewrite the jar — the response belongs to whoever the jar named when the server read
-     * it. One check, not two: capturing the marker at issue and comparing at arrival was written
-     * and removed — every change it could detect is one `identity()` has already turned into
-     * `contradicted`/`revoked` on this same line; a guard whose verdict is always somebody else's
-     * cannot be watched fail. Not caught: a round trip inside one flight (A→B→A) — that needs the
-     * server to name the account it answered for; filed as its own gap row.
-     */
-    refuseIfForeign(what);
-    return answer;
-  };
+  const gatedRead =
+    <A extends unknown[], R>(fn: (...args: A) => Promise<R>, what: string): ((...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
+      refuseIfForeign(what);
+      const answer = await fn(...args);
+      /*
+       * And again when the answer lands: the check above is at REQUEST time, and mid-flight another
+       * tab can rewrite the jar — the response belongs to whoever the jar named when the server read
+       * it. One check, not two: capturing the marker at issue and comparing at arrival was written
+       * and removed — every change it could detect is one `identity()` has already turned into
+       * `contradicted`/`revoked` on this same line; a guard whose verdict is always somebody else's
+       * cannot be watched fail. Not caught: a round trip inside one flight (A→B→A) — that needs the
+       * server to name the account it answered for; filed as its own gap row.
+       */
+      refuseIfForeign(what);
+      return answer;
+    };
 
   /**
    * A page of the log, wrapped — `sync`'s own rule rather than
@@ -517,24 +530,23 @@ export function createSyncGate(mirrorOwner: string | null): SyncGate {
    * no failure count, no retry armed. A {@link ForeignSessionError} there
    * would be counted as a network failure and arm a backoff for a tab that has already stopped.
    */
-  const gatedPage = <A extends unknown[], R>(
-    fn: (...args: A) => Promise<R>,
-    what: string,
-  ): ((...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
-    const refuse = (why: string): never => {
-      throw new SyncAbortedError(`${what}: ${why}`);
+  const gatedPage =
+    <A extends unknown[], R>(fn: (...args: A) => Promise<R>, what: string): ((...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
+      const refuse = (why: string): never => {
+        throw new SyncAbortedError(`${what}: ${why}`);
+      };
+      if (identity() !== "holds") {
+        refuse("this mirror's account is not the one this browser's session belongs to");
+      }
+      const page = await fn(...args);
+      // {@link gatedRead}'s arrival rule, and a page needs it more than a read does: this one is
+      // written STRAIGHT INTO the mirror on disk, where there is no tombstone for a row that
+      // should never have arrived. Same question as the departure check, asked again — see
+      // `gatedRead` for why a marker comparison beside it would be a guard that never decides.
+      if (identity() !== "holds") refuse("the session changed while the page was in flight");
+      return page;
     };
-    if (identity() !== "holds") {
-      refuse("this mirror's account is not the one this browser's session belongs to");
-    }
-    const page = await fn(...args);
-    // {@link gatedRead}'s arrival rule, and a page needs it more than a read does: this one is
-    // written STRAIGHT INTO the mirror on disk, where there is no tombstone for a row that
-    // should never have arrived. Same question as the departure check, asked again — see
-    // `gatedRead` for why a marker comparison beside it would be a guard that never decides.
-    if (identity() !== "holds") refuse("the session changed while the page was in flight");
-    return page;
-  };
 
   /**
    * A PRESS THAT IS NOT A MUTATION — `gatedRead`'s wrapper on `mutate`'s rule. `holds`, not
@@ -544,26 +556,33 @@ export function createSyncGate(mirrorOwner: string | null): SyncGate {
    * It throws {@link ForeignSessionError}, not {@link MutationRejectedError}: there is no outbox
    * to hold it, so a refused press has not happened and the surface says so.
    */
-  const confirmed = (ms: number): Promise<void> => new Promise((resolve) => {
-    const done = (): void => { clearTimeout(timer); openers.delete(done); resolve(); };
-    const timer = setTimeout(done, ms);
-    openers.add(done);
-  });
-  const gatedPress = <A extends unknown[], R>(
-    fn: (...args: A) => Promise<R>,
-    what: string,
-  ): ((...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
-    if (identity() === "unconfirmed") await confirmed(PRESS_CONFIRM_WAIT_MS);
-    if (identity() !== "holds") throw new ForeignSessionError(what);
-    const out = await fn(...args);
-    // The arrival check `gatedRead` carries, for the reason it carries it — with the press's own
-    // stake: the answer is re-read straight into this mirror.
-    if (identity() !== "holds") throw new ForeignSessionError(what);
-    return out;
-  };
+  const confirmed = (ms: number): Promise<void> =>
+    new Promise((resolve) => {
+      const done = (): void => {
+        clearTimeout(timer);
+        openers.delete(done);
+        resolve();
+      };
+      const timer = setTimeout(done, ms);
+      openers.add(done);
+    });
+  const gatedPress =
+    <A extends unknown[], R>(fn: (...args: A) => Promise<R>, what: string): ((...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
+      if (identity() === "unconfirmed") await confirmed(PRESS_CONFIRM_WAIT_MS);
+      if (identity() !== "holds") throw new ForeignSessionError(what);
+      const out = await fn(...args);
+      // The arrival check `gatedRead` carries, for the reason it carries it — with the press's own
+      // stake: the answer is re-read straight into this mirror.
+      if (identity() !== "holds") throw new ForeignSessionError(what);
+      return out;
+    };
 
   return {
     owner: mirrorOwner,
+    observeRows(listener) {
+      rows = listener;
+    },
     identity,
     confirm(accountId) {
       confirmedFor = accountId;
@@ -599,32 +618,81 @@ export function createSyncGate(mirrorOwner: string | null): SyncGate {
         // gate that hid the transport would have quietly turned their control cases into
         // tautologies. See {@link transportOf}.
         transport: adapter,
-        ...(calendarSetup ? { calendarSetupTransport: () => ({
-          calendarWays: gatedPress(calendarSetup.calendarWays, "reading calendar connection options"),
-          ...(calendarSetup.calendarConnections ? {
-            calendarConnections: gatedPress(calendarSetup.calendarConnections, "reading calendar connections"),
-          } : {}),
-          connectCalendar: gatedPress(calendarSetup.connectCalendar, "connecting a calendar"),
-          removeCalendarConnection: gatedPress(calendarSetup.removeCalendarConnection, "removing a calendar connection"),
-          checkCalendarConnection: gatedPress(calendarSetup.checkCalendarConnection, "checking a calendar connection"),
-          signInCalendarAgain: gatedPress(calendarSetup.signInCalendarAgain, "signing in to a calendar"),
-          setCalendar: gatedPress(calendarSetup.setCalendar, "saving a calendar"),
-          ...(calendarSetup.saveCalendarSettings ? {
-            saveCalendarSettings: gatedPress(calendarSetup.saveCalendarSettings, "saving calendar settings"),
-          } : {}),
-        }) } : {}),
+        ...(calendarSetup
+          ? {
+              calendarSetupTransport: () => ({
+                calendarWays: gatedPress(calendarSetup.calendarWays, "reading calendar connection options"),
+                ...(calendarSetup.calendarConnections
+                  ? {
+                      calendarConnections: gatedPress(
+                        calendarSetup.calendarConnections,
+                        "reading calendar connections",
+                      ),
+                    }
+                  : {}),
+                connectCalendar: gatedPress(calendarSetup.connectCalendar, "connecting a calendar"),
+                removeCalendarConnection: gatedPress(
+                  calendarSetup.removeCalendarConnection,
+                  "removing a calendar connection",
+                ),
+                checkCalendarConnection: gatedPress(
+                  calendarSetup.checkCalendarConnection,
+                  "checking a calendar connection",
+                ),
+                signInCalendarAgain: gatedPress(
+                  calendarSetup.signInCalendarAgain,
+                  "signing in to a calendar",
+                ),
+                setCalendar: gatedPress(calendarSetup.setCalendar, "saving a calendar"),
+                ...(calendarSetup.saveCalendarSettings
+                  ? {
+                      saveCalendarSettings: gatedPress(
+                        calendarSetup.saveCalendarSettings,
+                        "saving calendar settings",
+                      ),
+                    }
+                  : {}),
+              }),
+            }
+          : {}),
         ...(adapter.setSuggestionDismissed
-          ? { setSuggestionDismissed: gatedPress(adapter.setSuggestionDismissed.bind(adapter), "changing a calendar suggestion") } : {}),
+          ? {
+              setSuggestionDismissed: gatedPress(
+                adapter.setSuggestionDismissed.bind(adapter),
+                "changing a calendar suggestion",
+              ),
+            }
+          : {}),
         ...(adapter.calendarSettings
-          ? { calendarSettings: gatedPress(adapter.calendarSettings.bind(adapter), "reading calendar settings") } : {}),
+          ? {
+              calendarSettings: gatedPress(
+                adapter.calendarSettings.bind(adapter),
+                "reading calendar settings",
+              ),
+            }
+          : {}),
         ...(adapter.mailProposal
-          ? { mailProposal: gatedPress(adapter.mailProposal.bind(adapter), "sending a calendar proposal") } : {}),
+          ? { mailProposal: gatedPress(adapter.mailProposal.bind(adapter), "sending a calendar proposal") }
+          : {}),
         ...(adapter.writeCalendar
-          ? { writeCalendar: gatedPress(adapter.writeCalendar.bind(adapter), "saving a calendar change") } : {}),
+          ? { writeCalendar: gatedPress(adapter.writeCalendar.bind(adapter), "saving a calendar change") }
+          : {}),
         ...(adapter.retryCalendarWrite
-          ? { retryCalendarWrite: gatedPress(adapter.retryCalendarWrite.bind(adapter), "retrying a calendar change") } : {}),
+          ? {
+              retryCalendarWrite: gatedPress(
+                adapter.retryCalendarWrite.bind(adapter),
+                "retrying a calendar change",
+              ),
+            }
+          : {}),
         ...(adapter.dismissCalendarWrite
-          ? { dismissCalendarWrite: gatedPress(adapter.dismissCalendarWrite.bind(adapter), "dismissing a calendar change") } : {}),
+          ? {
+              dismissCalendarWrite: gatedPress(
+                adapter.dismissCalendarWrite.bind(adapter),
+                "dismissing a calendar change",
+              ),
+            }
+          : {}),
         sync: async (params: SyncParams): Promise<SyncResponse> => {
           /*
            * IDENTITY FIRST, BEFORE THE CLAIM — and the order is the point. This refusal is
@@ -648,6 +716,7 @@ export function createSyncGate(mirrorOwner: string | null): SyncGate {
           if (identity() !== "holds") {
             throw new SyncAbortedError("the session changed while the page was in flight");
           }
+          if (rows && Object.values(page.changes).some((group) => group.length > 0)) rows();
           return page;
         },
         /**
@@ -713,7 +782,8 @@ export function createSyncGate(mirrorOwner: string | null): SyncGate {
          */
         fetchBody: gatedRead(
           // Every argument forwarded: an open's `{ urgent }` is its read's priority on the wire.
-          (...args: Parameters<GatedAdapter["fetchBody"]>): Promise<MessageBodyWire | null> => adapter.fetchBody(...args),
+          (...args: Parameters<GatedAdapter["fetchBody"]>): Promise<MessageBodyWire | null> =>
+            adapter.fetchBody(...args),
           "a message body",
         ),
 
@@ -802,10 +872,11 @@ export function createSyncGate(mirrorOwner: string | null): SyncGate {
          */
         ...(adapter.searchAddressServer
           ? {
-            searchAddressServer: gatedRead(
-              adapter.searchAddressServer.bind(adapter), "a server-side address search",
-            ),
-          }
+              searchAddressServer: gatedRead(
+                adapter.searchAddressServer.bind(adapter),
+                "a server-side address search",
+              ),
+            }
           : {}),
 
         /**
@@ -839,11 +910,21 @@ export function createSyncGate(mirrorOwner: string | null): SyncGate {
          * content-free one; a contradicted loop is terminal and has nothing to report anyway.
          */
         ...(adapter.reportSyncFailure
-          ? { reportSyncFailure: gatedRead(adapter.reportSyncFailure.bind(adapter), "a window's sync-failure report") }
+          ? {
+              reportSyncFailure: gatedRead(
+                adapter.reportSyncFailure.bind(adapter),
+                "a window's sync-failure report",
+              ),
+            }
           : {}),
         /** A Search's timings for the door's log: forwarded and gated as the failure report above is. */
         ...(adapter.reportSearchPhases
-          ? { reportSearchPhases: gatedRead(adapter.reportSearchPhases.bind(adapter), "a Search's timings report") }
+          ? {
+              reportSearchPhases: gatedRead(
+                adapter.reportSearchPhases.bind(adapter),
+                "a Search's timings report",
+              ),
+            }
           : {}),
 
         /**
@@ -877,11 +958,8 @@ export function createSyncGate(mirrorOwner: string | null): SyncGate {
          */
         ...(adapter.snapshot
           ? {
-            snapshot: gatedPage(
-              adapter.snapshot.bind(adapter),
-              "the cold-start snapshot",
-            ),
-          }
+              snapshot: gatedPage(adapter.snapshot.bind(adapter), "the cold-start snapshot"),
+            }
           : {}),
 
         /**
@@ -964,11 +1042,21 @@ export function createSyncGate(mirrorOwner: string | null): SyncGate {
         /* Whether a forward's Remove is offered: forwarded, bound and spread on the same rule, or the
            live web never offers it while the bare-adapter suites stay green. */
         ...(adapter.forwardPartsAnnounced
-          ? { forwardPartsAnnounced: gatedRead(adapter.forwardPartsAnnounced.bind(adapter), "whether your server sends only the files you kept") }
+          ? {
+              forwardPartsAnnounced: gatedRead(
+                adapter.forwardPartsAnnounced.bind(adapter),
+                "whether your server sends only the files you kept",
+              ),
+            }
           : {}),
         /* Whether Send later may carry files: the same rule, or the live window never offers it. */
         ...(adapter.scheduleFilesAnnounced
-          ? { scheduleFilesAnnounced: gatedRead(adapter.scheduleFilesAnnounced.bind(adapter), "whether your server keeps files for a later send") }
+          ? {
+              scheduleFilesAnnounced: gatedRead(
+                adapter.scheduleFilesAnnounced.bind(adapter),
+                "whether your server keeps files for a later send",
+              ),
+            }
           : {}),
 
         /**
@@ -1003,7 +1091,12 @@ export function createSyncGate(mirrorOwner: string | null): SyncGate {
         /* "NOT NOW" — the third of the pair's verbs, gated like the press: it writes the
            account's own dismissal record, and the re-read lands in this mirror. */
         ...(adapter.dismissHeldRelease
-          ? { dismissHeldRelease: gatedPress(adapter.dismissHeldRelease.bind(adapter), "dismissing the held-mail offer") }
+          ? {
+              dismissHeldRelease: gatedPress(
+                adapter.dismissHeldRelease.bind(adapter),
+                "dismissing the held-mail offer",
+              ),
+            }
           : {}),
         /* OHBOX MAIL FROM SENDERS NOBODY DECIDED ABOUT — the pair, at the same two strengths and
            for the same reason: the read is a summary of the caller's own Ohbox, the press moves
@@ -1013,17 +1106,32 @@ export function createSyncGate(mirrorOwner: string | null): SyncGate {
           ? { unscreened: gatedRead(adapter.unscreened.bind(adapter), "the undecided senders in your Ohbox") }
           : {}),
         ...(adapter.screenUnscreened
-          ? { screenUnscreened: gatedPress(adapter.screenUnscreened.bind(adapter), "screening mail from senders you have not decided about") }
+          ? {
+              screenUnscreened: gatedPress(
+                adapter.screenUnscreened.bind(adapter),
+                "screening mail from senders you have not decided about",
+              ),
+            }
           : {}),
         /* THE SCREENER'S QUEUE FROM THE STORE — a read of the caller's own held senders, gated like
            the two reads above. Without it the live web path would count the Screener off the
            windowed mirror, which is what this read exists to replace. */
         ...(adapter.screenerWaiting
-          ? { screenerWaiting: gatedRead(adapter.screenerWaiting.bind(adapter), "the senders waiting in your Screener") }
+          ? {
+              screenerWaiting: gatedRead(
+                adapter.screenerWaiting.bind(adapter),
+                "the senders waiting in your Screener",
+              ),
+            }
           : {}),
         /* WHAT WAITS ON THE ORGANIZER — the caller's own requests, gated like the reads above. */
         ...(adapter.organizerRequests
-          ? { organizerRequests: gatedRead(adapter.organizerRequests.bind(adapter), "what waits on the organizer") }
+          ? {
+              organizerRequests: gatedRead(
+                adapter.organizerRequests.bind(adapter),
+                "what waits on the organizer",
+              ),
+            }
           : {}),
         /* WHAT THE SCREENER FILED ON ITS OWN, and Put back — a read of the caller's own filings and a
            press that moves mail, at the two strengths the pairs above take. */
@@ -1031,7 +1139,12 @@ export function createSyncGate(mirrorOwner: string | null): SyncGate {
           ? { autoFiled: gatedRead(adapter.autoFiled.bind(adapter), "what your Screener filed on its own") }
           : {}),
         ...(adapter.undoAutoFiled
-          ? { undoAutoFiled: gatedPress(adapter.undoAutoFiled.bind(adapter), "putting back what your Screener filed") }
+          ? {
+              undoAutoFiled: gatedPress(
+                adapter.undoAutoFiled.bind(adapter),
+                "putting back what your Screener filed",
+              ),
+            }
           : {}),
       } satisfies GatedAdapter & { transport: EngineAdapter };
     },
@@ -1152,6 +1265,11 @@ interface OnlineSource {
  * {@link WAKE_STREAM_REASK_MS}), anything else is a transient the browser is already retrying natively.
  */
 export interface WakeStreamLike {
+  readonly silenceMs?: number;
+  readonly missed?: () => void;
+  readonly hiddenGraceMs?: number;
+  silent?(): void;
+  settled?(): void;
   readonly readyState: number;
   addEventListener(type: "open" | "ready" | "ping" | "sync" | "error", listener: () => void): void;
   close(): void;
@@ -1174,7 +1292,7 @@ export const WAKE_STREAM_SILENCE_MS = 30_000;
  * cap refuses while dead connections hold slots, and those free within the server's bounds. The
  * wall's own minute (the terminal probe's floor), so a flag-off host costs one refusal a minute.
  */
-export const WAKE_STREAM_REASK_MS = BACKOFF_CAP_MS;
+export { WAKE_STREAM_REASK_MS };
 
 export interface SyncSchedulerOptions {
   /** Called on every settled tick and on the first one, with the value the UI renders. */
@@ -1269,10 +1387,12 @@ export interface SyncSchedulerOptions {
  * REFUSAL_CONFIRM_MS}), and on every wake after (`lastProbeAt`).
  */
 function isTerminalRefusal(err: unknown): boolean {
-  return err instanceof MutationRejectedError
-    && err.retryable === false
-    && (err.status === 401 || err.status === 403)
-    && err.code !== null;
+  return (
+    err instanceof MutationRejectedError &&
+    err.retryable === false &&
+    (err.status === 401 || err.status === 403) &&
+    err.code !== null
+  );
 }
 
 /** The service's own refusal of the ACCOUNT — our envelope's code, never a bare status. */
@@ -1327,27 +1447,24 @@ export function reviveStandingDown(): void {
  * `engine.store`, because only the engine holds the listeners: a bare `store.load()` hydrates without publishing and
  * the cached mail stays invisible until a network round trip completes.
  */
-export function startSyncScheduler(
-  engine: OhmailEngine,
-  options: SyncSchedulerOptions = {},
-): () => void {
+export function startSyncScheduler(engine: OhmailEngine, options: SyncSchedulerOptions = {}): () => void {
   const pollMs = options.pollMs ?? POLL_MS;
   const hiddenPollMs = options.hiddenPollMs ?? HIDDEN_POLL_MS;
   const wakeSafetyPollMs = options.wakeSafetyPollMs ?? WAKE_SAFETY_POLL_MS;
-  const wakeStreamSilenceMs = options.wakeStreamSilenceMs ?? WAKE_STREAM_SILENCE_MS;
   const wakeFactory = options.wake ?? null;
   const waitForWake = options.waitForWake;
   const base = options.backoffBaseMs ?? BACKOFF_BASE_MS;
   const cap = options.backoffCapMs ?? BACKOFF_CAP_MS;
   const random = options.random ?? Math.random;
-  const report = options.report
-    ?? ((message: string, err: unknown) => { console.error(message, err); });
-  const visibility = options.visibility !== undefined
-    ? options.visibility
-    : (typeof document === "undefined" ? null : document);
-  const online = options.online !== undefined
-    ? options.online
-    : (typeof window === "undefined" ? null : window);
+  const report =
+    options.report ??
+    ((message: string, err: unknown) => {
+      console.error(message, err);
+    });
+  const visibility =
+    options.visibility !== undefined ? options.visibility : typeof document === "undefined" ? null : document;
+  const online =
+    options.online !== undefined ? options.online : typeof window === "undefined" ? null : window;
   const canReachNetwork = (): boolean => online === null || browserOnlineNow();
 
   let stopped = false;
@@ -1399,7 +1516,9 @@ export function startSyncScheduler(
   let terminalByServer = false;
   let terminalByIdentity = false;
   /** Re-derive the union after either bit moves. Never assign `terminal` any other way. */
-  const settleTerminal = (): void => { terminal = terminalByServer || terminalByIdentity; };
+  const settleTerminal = (): void => {
+    terminal = terminalByServer || terminalByIdentity;
+  };
   /** Stood down by a `402` — see {@link SyncStatus.standingDown}. Cleared only by the revive. */
   let standingDown = false;
   /**
@@ -1484,8 +1603,7 @@ export function startSyncScheduler(
    */
   const mayRunNow = (): boolean => !stopped && (!terminal || revalidating);
 
-  const mayRequest = (): boolean =>
-    mayRunNow() && (gate?.identity() ?? "holds") === "holds";
+  const mayRequest = (): boolean => mayRunNow() && (gate?.identity() ?? "holds") === "holds";
 
   /** The wake stream, when this build has one and the tab is visible. */
   let stream: WakeStreamLike | null = null;
@@ -1519,6 +1637,7 @@ export function startSyncScheduler(
    * otherwise wait out the whole safety cadence. One, not N: the follow-up reads everything.
    */
   let pendingWake = false;
+  let pendingStream = false;
   const lane = options.lane ?? null;
   /** A return's hold on the lane's lead for its delta; released when that drain settles. */
   let reserved: (() => void) | null = null;
@@ -1549,7 +1668,40 @@ export function startSyncScheduler(
    */
   const identityHolds = (): boolean => (gate?.identity() ?? "holds") === "holds";
 
+  let hiding: ReturnType<typeof setTimeout> | undefined;
+  let unannounced: ReturnType<typeof setTimeout> | undefined;
+  let announcements = 0;
+  let sawRows = false;
+  const announced = () => {
+    announcements++;
+    clearTimeout(unannounced);
+    unannounced = undefined;
+  };
+  gate?.observeRows?.(() => {
+    sawRows = true;
+  });
+
+  // A wake can drain a whole backlog. Judge only unrelated reads, once per
+  // successful drain, and give the wake five seconds from the start of that read.
+  const drain = async (fromStream: boolean) => {
+    const started = Date.now();
+    const generation = announcements;
+    const missed = !fromStream && !bootstrapping && streamOpen ? stream?.missed : undefined;
+    sawRows = false;
+    await engine.syncOnce();
+    if (!stopped && missed && sawRows && generation === announcements && !unannounced) {
+      unannounced = setTimeout(
+        () => {
+          unannounced = undefined;
+          missed();
+        },
+        Math.max(0, started + 5000 - Date.now()),
+      );
+    }
+  };
+
   const closeStream = (): void => {
+    clearTimeout(hiding);
     const s = stream;
     stream = null;
     streamOpen = false;
@@ -1582,27 +1734,37 @@ export function startSyncScheduler(
   const openStream = (makeStream: () => WakeStreamLike | null): void => {
     try {
       const s = makeStream();
-      if (s === null) { streamDead = true; return; }
+      if (s === null) {
+        streamDead = true;
+        return;
+      }
       stream = s;
       const watch = (): void => {
         if (streamWatchdog !== null) clearTimeout(streamWatchdog);
-        streamWatchdog = setTimeout(() => {
-          streamWatchdog = null;
-          // A reconnect in flight (CONNECTING after `error`) is the error arm's to judge.
-          if (stream !== s || stopped || s.readyState !== WAKE_STREAM_OPEN) return;
-          closeStream();
-          armFloor();
-          if (watchdogRedials >= 1) return;
-          watchdogRedials += 1;
-          connectStream();
-        }, wakeStreamSilenceMs);
+        streamWatchdog = setTimeout(
+          () => {
+            streamWatchdog = null;
+            // A reconnect in flight (CONNECTING after `error`) is the error arm's to judge.
+            if (stream !== s || stopped || s.readyState !== WAKE_STREAM_OPEN) return;
+            s.silent?.();
+            closeStream();
+            armFloor();
+            if (watchdogRedials >= 1) return;
+            watchdogRedials += 1;
+            connectStream();
+          },
+          options.wakeStreamSilenceMs ?? s.silenceMs ?? WAKE_STREAM_SILENCE_MS,
+        );
       };
       /** A delivered frame: the stream is listening and the poll may relax. False when it was refused. */
       const onFrame = (): boolean => {
         if (stream !== s || stopped) return false;
         // A frame can arrive on a connection the browser re-established under a jar that has
         // since changed; the open check below is the first line and this is the second.
-        if (!identityHolds()) { closeStream(); return false; }
+        if (!identityHolds()) {
+          closeStream();
+          return false;
+        }
         if (s.readyState === WAKE_STREAM_OPEN) {
           streamOpen = true;
           watch();
@@ -1620,19 +1782,30 @@ export function startSyncScheduler(
          * was opened with. So an open here can be a connection to another account's stream that
          * nothing in this window requested.
          */
-        if (!identityHolds()) { closeStream(); return; }
+        if (!identityHolds()) {
+          closeStream();
+          return;
+        }
+        announced();
         streamRefusedAt = null;
         // Headers only: the poll relaxes on the first FRAME, and the watchdog waits for one.
         watch();
         // Drain once on every open, not only the first: a reconnect (the server cycles streams
         // before its platform ceiling; a network blip) is a window in which wakes were missed,
         // and this is what closes it. Bounded by the server's retry hint, so it cannot storm.
-        wake();
+        wakeFrom(true);
       });
-      s.addEventListener("ready", () => { onFrame(); });
-      s.addEventListener("ping", () => { onFrame(); });
+      s.addEventListener("ready", () => {
+        onFrame();
+      });
+      s.addEventListener("ping", () => {
+        onFrame();
+      });
       s.addEventListener("sync", () => {
-        if (onFrame()) wake();
+        if (onFrame()) {
+          announced();
+          wakeFrom(true);
+        }
       });
       s.addEventListener("error", () => {
         if (stream !== s || stopped) return;
@@ -1696,7 +1869,10 @@ export function startSyncScheduler(
     // `ownerLost` is READ, not latched: the gate is the only owner of that state, and a flag
     // kept here would go on claiming a lost marker after a confirm had taken it back.
     options.onStatus?.({
-      bootstrapping, failures, terminal, refused: refusedAt !== null,
+      bootstrapping,
+      failures,
+      terminal,
+      refused: refusedAt !== null,
       ownerLost: (gate?.identity() ?? "holds") === "revoked",
       standingDown,
     });
@@ -1708,13 +1884,13 @@ export function startSyncScheduler(
     timer = null;
   };
 
-  const arm = (ms: number): void => {
+  const arm = (ms: number, fromStream = false): void => {
     disarm();
     if (stopped || terminal || standingDown || !canReachNetwork()) return;
     timerDueAt = Date.now() + ms;
     timer = setTimeout(() => {
       timer = null;
-      void tick();
+      void tick(fromStream);
     }, ms);
   };
 
@@ -1764,7 +1940,7 @@ export function startSyncScheduler(
     return visible() ? d : Math.max(d, hiddenPollMs);
   };
 
-  async function tick(): Promise<void> {
+  async function tick(fromStream = false): Promise<void> {
     if (stopped || running || standingDown) return;
     if (terminal && !revalidating) return;
     running = true;
@@ -1871,7 +2047,7 @@ export function startSyncScheduler(
         closeStream();
         return;
       }
-      await engine.syncOnce();
+      await drain(fromStream);
       if (stopped) return;
       // What waits on the organizer is read on this cadence, floor-bounded; the engine owns no timer.
       engine.pollWaitingOnOrganizer?.();
@@ -1893,8 +2069,9 @@ export function startSyncScheduler(
       failures = 0;
       bootstrapping = false;
       const steady = steadyDelay();
-      arm(visible() ? options.foregroundPollDelay?.(steady, pollMs) ?? steady : steady);
+      arm(visible() ? (options.foregroundPollDelay?.(steady, pollMs) ?? steady) : steady);
       // A stream deferred for renewal can connect after a settled poll. A refused stream still waits a minute.
+      if (stream?.settled && visible() && identityHolds()) stream.settled();
       if (streamRefusedAt !== null || wakePreparation === "deferred") connectStream();
       // THE EAGER BODY PASS, kicked from the one place that knows a drain just SETTLED cleanly.
       // Fire-and-forget: the settle must publish and re-arm without waiting on background
@@ -2001,12 +2178,14 @@ export function startSyncScheduler(
       publish();
       if (pendingWake) {
         pendingWake = false;
+        const fromWake = pendingStream;
+        pendingStream = false;
         // The queued follow-up, and only after a CLEAN settle in a state where an immediate
         // drain is legitimate: a failure's backoff owns the retry (honouring a wake there
         // would let a wake burst defeat the backoff), a refusal window owns its confirm, and
         // a hidden tab owns its cadence. The follow-up reads everything, so one is enough.
         if (!stopped && !terminal && refusedAt === null && failures === 0 && visible()) {
-          arm(0);
+          arm(0, fromWake);
         }
       }
     }
@@ -2021,10 +2200,12 @@ export function startSyncScheduler(
    * follow-up (see `pendingWake`); a wake on a HIDDEN tab never accelerates it past its own
    * cadence — the hidden state's whole contract is "once a minute, whatever happens".
    */
-  const wake = (): void => {
+  const wake = () => wakeFrom(false);
+  const wakeFrom = (fromStream: boolean): void => {
     if (stopped || standingDown) return;
     if (running) {
       pendingWake = true;
+      pendingStream ||= fromStream;
       return;
     }
     if (terminal) {
@@ -2033,7 +2214,9 @@ export function startSyncScheduler(
       if (!drainsOnWake()) return;
       lastProbeAt = Date.now();
       revalidating = true;
-      void tick().finally(() => { revalidating = false; });
+      void tick(fromStream).finally(() => {
+        revalidating = false;
+      });
       return;
     }
     if (refusedAt !== null) {
@@ -2058,7 +2241,7 @@ export function startSyncScheduler(
       if (timer === null) arm(hiddenPollMs);
       return;
     }
-    void tick();
+    void tick(fromStream);
   };
 
   /**
@@ -2069,10 +2252,12 @@ export function startSyncScheduler(
    */
   const onVisibility = (): void => {
     watchdogRedials = 0;
+    clearTimeout(hiding);
     if (visible()) {
       wakeAndDial(wake);
     } else {
-      closeStream();
+      if (stream?.hiddenGraceMs) hiding = setTimeout(closeStream, stream.hiddenGraceMs);
+      else closeStream();
       // The hidden cadence is the one re-arm that legitimately pushes a drain OUT (8 s → 60 s),
       // so it cannot go through `armFloor`. It is no longer conditional on a timer already
       // being armed, though: that read as "slow down whatever is pending" and silently meant
@@ -2087,7 +2272,9 @@ export function startSyncScheduler(
     if (stopped || !standingDown) return;
     standingDown = false;
     publish();
-    wakeAndDial(() => { void tick(); });
+    wakeAndDial(() => {
+      void tick();
+    });
   };
   REVIVERS.add(revive);
 
@@ -2101,7 +2288,9 @@ export function startSyncScheduler(
    * Heard on `window` in the capture phase, so before any `document` listener whatever the mount
    * order: the return's delta holds the lead before another surface's read reaches the lane.
    */
-  const reserveOnReturn = (): void => { if (visible()) reserve(); };
+  const reserveOnReturn = (): void => {
+    if (visible()) reserve();
+  };
   const firstHearer = lane !== null && visibility !== null && typeof window !== "undefined" ? window : null;
   firstHearer?.addEventListener("visibilitychange", reserveOnReturn, true);
   visibility?.addEventListener("visibilitychange", onVisibility);
@@ -2174,6 +2363,8 @@ export function startSyncScheduler(
   return () => {
     stopped = true;
     REVIVERS.delete(revive);
+    gate?.observeRows?.(null);
+    clearTimeout(unannounced);
     stopHearingRenewals?.();
     stopHearingPushes?.();
     stopLocalWakes?.();

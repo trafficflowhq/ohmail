@@ -98,6 +98,13 @@ export function BrowserGeneralPane({ language, textSize, captureOwner, showMessa
       canFetchImages && consent.trackingPixelsKnown
         ? { blocked: consent.blockTrackingPixels, fromComputer, set: consent.setBlockTrackingPixels }
         : null,
+    reports: consent.setFaultReports
+      ? {
+          enabled: consent.faultReports === true,
+          self: host.capabilities.service === "self",
+          set: consent.setFaultReports,
+        }
+      : undefined,
     defaultMail: null,
   };
   return (

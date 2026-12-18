@@ -1,3 +1,4 @@
+import type { FirstPageRead } from "@ohmail/app/host";
 import {
   HttpAdapter,
   IndexedDbMirrorStore,
@@ -10,6 +11,7 @@ import {
 } from "@ohmail/client-engine";
 import { DEMO_NOW, FixturesAdapter } from "@ohmail/testing/adapter";
 import { ERASED_DECLARATION, erasedAwareFetch } from "@ohmail/app-logic/session/account-erased";
+import { afterFirstPaint, firstPage, firstRead, starting } from "../bootstrap-answer";
 import { clientDeclaration } from "./client-declaration";
 import { RELOAD_REMEDY, updateAwareFetch } from "./update-answer";
 import { createSyncGate, registerSyncGate, type WakeStreamLike } from "@ohmail/app-logic/session/sync-scheduler";
@@ -250,6 +252,8 @@ export function createEngine(
   const apiBase = env.NEXT_PUBLIC_API_BASE;
   if (!apiBase) throw new EngineUnarmedError();
 
+  const initial: FirstPageRead | undefined = owner && isolatedScope === undefined && starting()
+    ? (mode, since, types, limit) => firstPage(owner, mode, since, types, limit) : undefined;
   const persist = isolatedScope === undefined && owner !== null && typeof indexedDB !== "undefined";
   if (persist) sayNoWebLocks();
   if (persist && !retiredSignOutStorageHeld()) {
@@ -324,6 +328,7 @@ export function createEngine(
       adapter: gate.guard(
         new HttpAdapter({
           baseUrl: apiBase, stageAttachments: true, mayAsk: sessionMayAsk,
+          firstPage: initial,
           ...(owner ? {
             saveCalendarSettings: (body) => api<CalendarSettingsWire>("/calendar/settings", {
               method: "PATCH", body, expectedOwner: owner, expectedFamily: boundApiFamily(owner) ?? undefined,
@@ -333,6 +338,13 @@ export function createEngine(
           headers: () => ({ ...ERASED_DECLARATION, ...clientDeclaration() }),
           fetch: updateAwareFetch(erasedAwareFetch(
             async (url, init) => {
+              if (owner && starting() && url.startsWith(apiBase + "/") && (init?.method ?? "GET") === "GET") {
+                const path = url.slice(apiBase.length);
+                const body = await firstRead(path, owner);
+                if (body !== undefined) return Response.json(body);
+                const paint = afterFirstPaint(path, init?.priority);
+                if (paint) await paint;
+              }
               const response = await sessionFetch(url, init, owner);
               if (wakesWindow(url, init?.method, response)) {
                 store?.outboxNotices()?.post({ t: "sync-committed" });

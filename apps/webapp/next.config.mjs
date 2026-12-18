@@ -680,6 +680,11 @@ export async function githubStars(fetcher = fetch) {
   }
 }
 
+// Validate at startup. The dynamic product layout reads the switch at render time.
+const webStart = process.env.TF_WEB_BOOTSTRAP;
+if (webStart?.trim() && webStart !== "0" && webStart !== "1") {
+  throw new Error("TF_WEB_BOOTSTRAP must be 1, 0 or unset");
+}
 const selfhost = selfHostFlavor(process.env);
 if (selfhost && (process.env[API_ORIGIN_VAR] ?? "").trim() !== "") {
   // Two owners of the origin split at once: the flavor hands it to the reverse proxy, the

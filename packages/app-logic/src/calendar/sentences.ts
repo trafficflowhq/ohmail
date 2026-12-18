@@ -42,6 +42,7 @@ export const FAULT_KEYS = {
   move_copy_left: "fault.moveCopyLeft",
   move_unresolved: "fault.moveUnresolved",
   move_destination_unavailable: "fault.moveDestinationUnavailable",
+  not_available_yet: "fault.notAvailableYet",
   version_stale: "fault.stale",
   version_unknown: "fault.versionUnknown",
   earlier_refused: "fault.earlier",

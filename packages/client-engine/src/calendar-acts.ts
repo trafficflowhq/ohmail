@@ -10,9 +10,9 @@
  * Behind an entry of its own: the phone's engine, which keeps no calendar, never reaches it.
  */
 import type {
-  CalendarEventAct, CalendarRemoveScope, CalendarEventFields, CalendarEventRecord, CalendarWriteMark, CalendarTime, CalendarWriteFault, ISODateTime,
+  CalendarAct, CalendarEventAct, CalendarRemoveScope, CalendarEventFields, CalendarEventRecord, CalendarWriteMark, CalendarTime, CalendarWriteFault, ISODateTime,
 } from "@ohmail/wire";
-import type { CalendarRefusalWord } from "./calendar-receipts.js";
+import type { CalendarSettlement, CalendarRefusalWord } from "./calendar-receipts.js";
 
 /** The instant a record this device made stands at until our server has it. */
 const NOT_YET: ISODateTime = new Date(0).toISOString();
@@ -163,15 +163,132 @@ export function applyCalendarActs(records: readonly CalendarEventRecord[], acts:
   return [...byId.values()];
 }
 
+export type CalendarStage =
+  | {
+      at: "device";
+      saved: boolean;
+      wait: "sending" | "undo" | "offline" | "retry" | "other_window" | "behind" | "paused";
+      nextAt?: number;
+    }
+  | {
+      at: "server";
+      key: string;
+      writeId?: string;
+      wait: "provider" | "retry" | "checking";
+      attempts?: number;
+      nextAt?: string;
+    }
+  | { at: "provider"; key: string; confirmedAt: string };
+
+type RefusedChange = {
+  key: string | null;
+  word: CalendarWriteFault | CalendarRefusalWord;
+  writeId: string | null;
+  at: string;
+};
+
+function deviceStage(d: DeviceAct): CalendarStage {
+  return {
+    at: "device",
+    saved: d.saved ?? true,
+    wait: d.wait ?? "sending",
+    ...(d.nextAt !== undefined && { nextAt: d.nextAt }),
+  };
+}
+
+function markStage(w: CalendarWriteMark): CalendarStage {
+  return {
+    at: "server",
+    key: w.key,
+    writeId: w.id,
+    wait: w.replyUnconfirmed ? "checking" : w.attempts && w.nextAttemptAt ? "retry" : "provider",
+    ...(w.attempts !== undefined && { attempts: w.attempts }),
+    ...(w.nextAttemptAt && { nextAt: w.nextAttemptAt }),
+  };
+}
+
+type Receipt = CalendarSettlement & { key: string };
+
+/**
+ * Match a press across pages and its two parts. A receipt handed here is one whose record has not been read back
+ * yet: it says the change waits at our server, and nothing more. Once the record is read back the record speaks
+ * (its mark while the write is owed, the provider's proof where it came, nothing where neither is there), so the
+ * queue hands a receipt on only until a later copy of its record is in the mirror, for a bounded time where none
+ * comes, and never one whose write our server let go or found done.
+ */
+function changeFacts(
+  records: readonly CalendarEventRecord[],
+  device: readonly DeviceAct[],
+  receipts: readonly Receipt[],
+) {
+  const open = new Set<string>();
+  const byWrite = new Map<string, string>();
+  const received = new Map<string, Receipt>();
+  const here = new Map<string, CalendarStage>();
+  const stages = new Map<CalendarEventAct, CalendarStage>();
+  for (const record of records) {
+    for (const mark of record.writes) {
+      open.add(mark.key);
+      if (mark.part === 2) open.add(mark.key.replace(/:2$/, ""));
+      byWrite.set(mark.id, record.id);
+      if (mark.state === "pending" && mark.act) stages.set(mark.act, markStage(mark));
+    }
+  }
+  for (const receipt of receipts) {
+    if (receipt.result.kind !== "taken" || receipt.result.write?.state !== "pending") continue;
+    const ref = receipt.reference;
+    const id = ref.type === "event" ? ref.id : byWrite.get(ref.id);
+    if (!id) continue;
+    const previous = received.get(id);
+    if (!previous || previous.expiresAt <= receipt.expiresAt) received.set(id, receipt);
+  }
+  for (const d of device) {
+    const stage = deviceStage(d);
+    if ("eventId" in d.act) {
+      stages.set(d.act, stage);
+      here.set(d.act.eventId, stage);
+    } else {
+      const id = byWrite.get(d.act.writeId);
+      if (id) here.set(id, stage);
+    }
+  }
+  function eventStage(
+    record: CalendarEventRecord,
+    marks: readonly CalendarWriteMark[],
+  ): CalendarStage | undefined {
+    const local = here.get(record.id);
+    if (local) return local;
+    const receipt = received.get(record.id);
+    const write = receipt?.result.write;
+    const key = write?.key ?? receipt?.key;
+    const match = receipt && marks.find((w) => w.key === key || w.id === write?.id);
+    const pending = marks.length ? [...marks].reverse().find((w) => w.state === "pending") : undefined;
+    const proof = record.lastApplied?.at === record.updatedAt ? record.lastApplied : undefined;
+    if (receipt && !match && proof?.key !== key) {
+      return { at: "server", key: key!, wait: "provider", ...(write && { writeId: write.id }) };
+    }
+    if (pending) return markStage(pending);
+    if (proof && !open.has(proof.key) && !open.has(proof.key.replace(/:2$/, ""))) {
+      return { at: "provider", key: proof.key, confirmedAt: proof.at };
+    }
+    return undefined;
+  }
+  return { eventStage, stages };
+}
 /** One act this device still holds, under the key it was pressed with. */
 export interface DeviceAct {
   readonly key: string;
-  readonly act: CalendarEventAct;
+  readonly act: CalendarAct;
+  readonly saved?: boolean;
+  readonly wait?: Extract<CalendarStage,{at:"device"}>["wait"];
+  readonly nextAt?: number;
 }
 
 type Answer = Extract<CalendarEventAct, { kind: "calendar_event_answer" }>;
 
 export interface CalendarDeviceRefusal {
+  readonly key?: string;
+  readonly at?: string;
   readonly word: CalendarRefusalWord;
   readonly answer?: Answer;
 }
@@ -181,6 +298,7 @@ const occurrenceEdit = (act: CalendarEventAct | null): act is Update & { scope: 
   act?.kind === "calendar_event_update" && act.scope.kind === "occurrence";
 
 export interface OccurrenceEdit {
+  readonly stage?: CalendarStage;
   readonly at: string;
   readonly change: Update["change"];
   readonly waiting: "device" | "provider";
@@ -191,6 +309,7 @@ export interface OccurrenceEdit {
  * alone (`at`, the day's key). `answer` is what the day shows while it waits or stays unconfirmed.
  */
 export interface DayAnswer {
+  readonly stage?: CalendarStage;
   readonly at: string;
   readonly answer: CalendarEventRecord["myAnswer"];
   readonly waiting: "device" | "provider" | null;
@@ -221,6 +340,8 @@ function isRecordAnswer(record: CalendarEventRecord, act: CalendarEventAct | nul
 
 /** An event as a view draws it: the record with every waiting write laid over, where it waits, and why one was refused. */
 export interface EventWithWrites {
+  readonly stage?: CalendarStage;
+  readonly refusals?: readonly RefusedChange[];
   readonly record: CalendarEventRecord;
   /** The stored answer of an occurrence before waiting replies are applied. */
   readonly providerAnswer?: CalendarEventRecord["myAnswer"];
@@ -244,6 +365,7 @@ export interface EventWithWrites {
 export function eventsWithWrites(
   records: readonly CalendarEventRecord[], device: readonly DeviceAct[],
   refused: ReadonlyMap<string, CalendarDeviceRefusal> = new Map(),
+  receipts: readonly Receipt[] = [],
 ): EventWithWrites[] {
   const original = new Map(records.map((r) => [r.id, r] as const));
   const exceptionMarks = new Map<string, CalendarWriteMark[]>();
@@ -273,7 +395,8 @@ export function eventsWithWrites(
     return answer?.reason === "answer_unconfirmed" && answer.act ? [answer.act] : [];
   });
   const base = applyCalendarActs(records, [...pending, ...heldAnswers]);
-  const local = device.map((d) => d.act);
+  const { eventStage, stages } = changeFacts(records, device, receipts);
+  const local = device.flatMap(({ act }) => ("eventId" in act ? [act] : []));
   const localAnswers = new Set(local.flatMap((act) => {
     const record = original.get(act.eventId);
     return record && isRecordAnswer(record, act) ? [record.id] : [];
@@ -284,7 +407,7 @@ export function eventsWithWrites(
       return (!occurrenceEdit(act) || record?.recurrenceId) && dayAnswerOf(record, act) === null;
     }).map((act) => act.eventId),
   );
-  const edits = pendingOccurrenceEdits(pending, local, original);
+  const edits = pendingOccurrenceEdits(pending, local, original, stages);
   const shown = applyCalendarActs(base, local);
   const hidden = new Map<string, CalendarRemoveScope[]>();
   for (const act of [...pending, ...local]) {
@@ -297,11 +420,16 @@ export function eventsWithWrites(
     const provider = marksByRecord.get(record.id);
     const all = provider?.marks ?? [];
     const days = new Map<string, DayAnswer>();
+    // Keep transient status off the serialized answer.
+    function day(source: CalendarEventAct | null, value: DayAnswer) {
+      if (source && value.waiting) Object.defineProperty(value, "stage", { value: stages.get(source) });
+      days.set(value.at, value);
+    }
     for (const w of all) {
       const act = dayAnswerOf(record, w.act, w.reason === "answer_changed");
       if (act === null) continue;
       const waiting = w.state === "pending";
-      days.set(act.at, {
+      day(w.act, {
         at: act.at,
         answer: w.reason === "answer_changed" ? "none" : waiting || w.reason === "answer_unconfirmed" ? act.answer : null,
         waiting: waiting ? "provider" : null,
@@ -317,9 +445,9 @@ export function eventsWithWrites(
       at: rejectedDay.at, answer: null, waiting: null, refusal: rejected.word,
       refusedWriteId: null, asked: rejectedDay.answer,
     });
-    for (const { act: done } of device) {
+    for (const done of local) {
       const act = dayAnswerOf(record, done);
-      if (act !== null) days.set(act.at, { at: act.at, answer: act.answer, waiting: "device", refusal: null, refusedWriteId: null });
+      if (act !== null) day(done, { at: act.at, answer: act.answer, waiting: "device", refusal: null, refusedWriteId: null });
     }
     const recordRefusal = rejected?.answer && !isRecordAnswer(record, rejected.answer)
       ? undefined : rejected?.word;
@@ -340,8 +468,22 @@ export function eventsWithWrites(
     }
     const removals = hidden.get(record.id);
     const occurrenceEdits = edits.get(record.id);
+    const stage = eventStage(record, all);
+    const refusals: RefusedChange[] = all.flatMap((w) =>
+      w.state === "refused" ? [{ key: w.key, word: w.reason ?? "unknown", writeId: w.id, at: w.at }] : [],
+    );
+    if (rejected)
+      refusals.push({
+        key: rejected.key ?? null,
+        word: rejected.word,
+        writeId: null,
+        at: rejected.at ?? record.updatedAt,
+      });
+    if (refusals.length > 1) refusals.sort((a, b) => a.at.localeCompare(b.at));
     return {
       record,
+      ...(stage && { stage }),
+      ...(refusals.length && { refusals }),
       ...(stored?.recurrenceId && { providerAnswer: stored.myAnswer }),
       ...(removals && { removals }),
       ...(occurrenceEdits && { occurrenceEdits }),
@@ -359,12 +501,13 @@ function pendingOccurrenceEdits(
   pending: readonly CalendarEventAct[],
   local: readonly CalendarEventAct[],
   original: ReadonlyMap<string, CalendarEventRecord>,
+  stages: ReadonlyMap<CalendarEventAct, CalendarStage>,
 ) {
   const edits = new Map<string, OccurrenceEdit[]>();
   const add = (acts: readonly CalendarEventAct[], waiting: OccurrenceEdit["waiting"]) => {
     for (const act of acts) {
       if (!occurrenceEdit(act) || !original.get(act.eventId)?.repeat) continue;
-      const edit = { at: act.scope.at, change: act.change, waiting };
+      const edit = { at: act.scope.at, change: act.change, waiting, stage: stages.get(act) };
       const list = edits.get(act.eventId);
       if (list) list.push(edit);
       else edits.set(act.eventId, [edit]);
@@ -408,3 +551,5 @@ export class CalendarActKeys {
     if (this.last.get(eventId) === key) this.last.delete(eventId);
   }
 }
+
+export { hasCalendarCapabilities } from "./calendar-capabilities.js";

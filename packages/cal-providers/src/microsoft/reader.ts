@@ -49,6 +49,7 @@ import { retryAfterMs, type AdapterDeps, type Authorization, type HttpResponse }
 import {
   dayOfSeries,
   recordBounds,
+  previewWhereTooLong,
   recordOf,
   selfResponseOf,
   seriesOfRecord,
@@ -163,7 +164,7 @@ function saysStateGone(body: Uint8Array): boolean {
  * Microsoft's only. `continued`: the request carried the state of an earlier answer (a token, a next
  * page), which is what a 410 or that code is then about. A 410's Location is never followed.
  */
-function refusalOf(answer: HttpResponse, wait: number | null, continued: boolean): Refused {
+function refusalOf(answer: HttpResponse, wait: number | null, continued: boolean, fixes = false): Refused {
   const { status } = answer;
   if (continued && (status === 410 || (status >= 400 && status < 500 && saysStateGone(answer.body))))
     return refuse("token_gone");
@@ -172,7 +173,7 @@ function refusalOf(answer: HttpResponse, wait: number | null, continued: boolean
   if (status === 404 || status === 410) return refuse("not_found");
   // 429, and 509 for a spent bandwidth allowance; a busy service that names a wait asks to be left alone as well.
   if (status === 429 || status === 509 || (status === 503 && wait !== null)) return refuse("throttled", wait);
-  if (status >= 500) return refuse("unavailable");
+  if (status >= 500) return refuse("unavailable", fixes ? wait : null);
   return refuse("unknown");
 }
 
@@ -268,6 +269,7 @@ function defaultOwner(entries: readonly Json[]): string | undefined {
 }
 
 export function makeReader(deps: MicrosoftDeps): CalendarReader {
+  const textBody = deps.fixes ? 'outlook.body-content-type="text"' : null;
   // A base that is no address is a fault of the composing program: loud, and before any request.
   const base = graphBaseOf(deps.graphBase);
   const slices = new WeakMap<
@@ -298,9 +300,14 @@ export function makeReader(deps: MicrosoftDeps): CalendarReader {
     });
     if (!answer.arrived) return { ...refuse(answer.reason), status: null };
     if (answer.status !== 200)
-      return { ...refusalOf(answer, retryAfterMs(answer, deps.clock), continued), status: answer.status };
+      return {
+        ...refusalOf(answer, retryAfterMs(answer, deps.clock), continued, deps.fixes),
+        status: answer.status,
+      };
     const json = jsonOf(answer.body);
-    return json === null ? { ...refuse("unreadable"), status: 200 } : { ok: true, json };
+    return json === null
+      ? { ...refuse("unreadable"), status: 200 }
+      : { ok: true, json: textBody ? previewWhereTooLong(json) : json };
   }
 
   /**
@@ -320,7 +327,13 @@ export function makeReader(deps: MicrosoftDeps): CalendarReader {
     continued: boolean,
     signal: AbortSignal,
   ): Promise<ViewPage | Refused> {
-    const answer = await ask(token, url, `odata.maxpagesize=${limit}`, continued, signal);
+    const answer = await ask(
+      token,
+      url,
+      `odata.maxpagesize=${limit}${textBody ? ", " + textBody : ""}`,
+      continued,
+      signal,
+    );
     if (!answer.ok) return refuse(answer.reason, answer.retryAfterMs);
     const records = answer.json.value;
     if (!Array.isArray(records)) return refuse("unreadable");
@@ -329,7 +342,9 @@ export function makeReader(deps: MicrosoftDeps): CalendarReader {
     if (present(next) === present(last)) return refuse("unreadable");
     const more = present(next);
     const link = more ? nextOf(next, url) : nextOf(last, null);
-    return typeof link === "string" ? { records, more, link } : link;
+    return typeof link === "string"
+      ? { records: textBody ? records.map(previewWhereTooLong) : records, more, link }
+      : link;
   }
 
   /** Read a changed day by its own address when the page omits its original start or organizer flag. */
@@ -394,6 +409,8 @@ export function makeReader(deps: MicrosoftDeps): CalendarReader {
 
   return {
     provider: "microsoft",
+    // Notes read as text are not what the earlier reader stored: a calendar is read whole once under this one.
+    ...(deps.fixes && { revision: 1 }),
 
     async checkSignIn(c, signal) {
       const list = await calendarList(c, signal);
@@ -443,7 +460,7 @@ export function makeReader(deps: MicrosoftDeps): CalendarReader {
       const current = await ask(
         signedIn.token,
         `${base.href}/me/calendars/${calendar}/events/${id}`,
-        null,
+        textBody,
         false,
         signal,
       );
@@ -554,7 +571,7 @@ export function makeReader(deps: MicrosoftDeps): CalendarReader {
             const master = await ask(
               signedIn.token,
               `${base.href}/me/calendars/${where.calendar}/events/${one.seriesSegment}`,
-              null,
+              textBody,
               false,
               signal,
             );
