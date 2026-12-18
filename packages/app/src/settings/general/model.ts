@@ -70,6 +70,7 @@ export interface GeneralModel {
   readonly images: ServerSwitch | null;
   /** Block tracking pixels: under the same gate, for the same reason the other way round (it rests on). */
   readonly pixels: ServerSwitch | null;
+  readonly reports?: { enabled: boolean; self: boolean; set(next: boolean): Promise<void> };
   /** The host's own line about which app opens mail links on this computer (`features.defaultMail`). */
   readonly defaultMail: (() => ReactNode) | null;
 }

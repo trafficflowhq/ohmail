@@ -146,6 +146,7 @@ export interface Settings {
   keyRing: { provider: KeyProvider; identity: KekEnvIdentity | null; error: string | null; retiredThrough: number };
   /** `release` is what `GET /hello` states, null where the door's build stated none; `version` is `/health`'s label. */
   build: { version: string; source: BuildIdentitySource; error: string | null; release: string | null };
+  clientReports?: boolean;
   sse: SseConfig;
   customerMail: CustomerMail | null;
   storage: StorageConfig | null;
@@ -637,6 +638,7 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput, pu
     keyRing,
     // A blank release is none: `/hello` must never state an empty one.
     build,
+    clientReports: env.TF_CLIENT_REPORTS === "1",
     sse: loadSse(env, door, chosen.events, database.listenUrl !== null),
     customerMail,
     storage: loadStorageConfig(env, origin.appOrigin ?? DEFAULT_APP_URL),

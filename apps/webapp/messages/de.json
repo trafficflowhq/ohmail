@@ -2068,6 +2068,17 @@
       "refusedOther": "Nicht übernommen — {name} hat diese Änderung nicht angenommen. Speichere sie noch einmal.",
       "refusedOtherUnknown": "Nicht übernommen — die Installation, die dieses Postfach organisiert, hat diese Änderung nicht angenommen. Speichere sie noch einmal."
     },
+    "reports": {
+      "title": "Fehlerberichte senden",
+      "detail": "Wenn du zustimmst, meldet ohmail die Anzahl der App-Starts und der Fehler je Fehlerart, die App-Version, die Plattform, das Betriebssystem, die Sprache der App, die Ladezeit in groben Stufen und den Namen der Ansicht. Die Berichte enthalten nie Mails, Adressen oder das, was du eingibst. Deine Wahl gilt für alle Geräte, auf denen du mit diesem Account angemeldet bist.",
+      "failed": "Deine Wahl zu Fehlerberichten konnte nicht gespeichert werden. Bitte versuche es erneut.",
+      "local": "Die Berichte gehen an deinen eigenen Server und bleiben dort.",
+      "question": "Hilfst du uns, Fehler zu finden?",
+      "explain": "Wenn du zustimmst, meldet ohmail die Anzahl der App-Starts und der Fehler je Fehlerart, die App-Version, die Plattform, das Betriebssystem, die Sprache der App, die Ladezeit in groben Stufen und den Namen der Ansicht. Die Berichte enthalten nie Mails, Adressen oder das, was du eingibst. Deine Wahl gilt für alle Geräte, auf denen du mit diesem Account angemeldet bist. Du kannst das jederzeit in den Einstellungen ändern.",
+      "yes": "Berichte senden",
+      "no": "Jetzt nicht",
+      "privacy": "Datenschutz"
+    },
     "images": {
       "title": "Bilder in Nachrichten laden",
       "failed": "Das ließ sich nicht speichern — versuch es nochmal."

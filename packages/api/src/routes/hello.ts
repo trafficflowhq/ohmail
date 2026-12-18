@@ -82,6 +82,7 @@ export const helloRoutes: Route[] = [
           forwardParts: true,
           // Only where the composition keeps a calendar: absent, the answer is the one it always was.
           ...(hello.features.calendar === true ? { calendar: true } : {}),
+          ...(hello.features.clientReports === true ? { clientReports: true as const } : {}),
           ...(hello.features.placeSuggestions === true ? { placeSuggestions: true as const } : {}),
           // `POST /messages/:id/invitation/answer` is mounted in every table; a fact of this build.
           invitationAnswer: true,

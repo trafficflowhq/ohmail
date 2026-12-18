@@ -34,6 +34,7 @@ const mailboxes = ["workshop", "personal", "association"].map((id) => ({
   syncBlockedReason: null,
   syncBlockedSince: null,
   lastSyncAt: stamp(-1),
+  organizeConsentedAt: stamp(-180),
   initialImportCompletedAt: stamp(-180),
   createdAt: stamp(-8000),
 }));
@@ -257,6 +258,7 @@ export function world(language, empty) {
       needsSetup: false,
       flavor: "selfhost",
       features: {
+        clientReports: true,
         calendar: true,
         ai: true,
         accountHeader: true,
@@ -265,7 +267,7 @@ export function world(language, empty) {
         remoteImages: true,
       },
     },
-    "/account/ai": { aiEnabled: true },
+    "/account/ai": { aiEnabled: true, aiAnswered: true },
     "/messages": { items: letters, nextCursor: null, total: letters.length },
     "/messages/ohbox/triage": {},
     "/messages/ohbox": letters[0],
@@ -286,8 +288,11 @@ export function world(language, empty) {
     },
     "/auth/session": { scope: "full", user },
     "/mailboxes": { items: mailboxes },
+    "/reports/client": {},
     "/consent/settings": {},
     "/consent": {
+      faultReports: false,
+      faultReportsAsked: false,
       seedConfirmedAt: stamp(-8000),
       screeningResetAt: null,
       dormancyDays: 60,
@@ -400,8 +405,16 @@ export function world(language, empty) {
       calendarWindow: { daysBack: 366, daysAhead: 731, maxRows: 10000 },
     },
   };
-  return (path) => {
+  return (path, body) => {
     const name = path.split("?")[0];
+    if (name === "/consent/settings" && body) {
+      const choice = JSON.parse(typeof body === "string" ? body : new TextDecoder().decode(Uint8Array.from(body)));
+      if (typeof choice.faultReports === "boolean") {
+        const echo = {faultReports: choice.faultReports, faultReportsAsked: true};
+        Object.assign(routes["/consent"], echo);
+        return echo;
+      }
+    }
     if (name.endsWith("/attachments")) return { items: [] };
     if (name.endsWith("/profile-import")) return { state: "none" };
     if (name.startsWith("/messages/") && name.endsWith("/body"))

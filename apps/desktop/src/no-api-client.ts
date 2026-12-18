@@ -631,6 +631,8 @@ export interface ScreeningWindowWire {
 }
 
 export interface ConsentStateWire {
+    faultReports?: boolean;
+    faultReportsAsked?: boolean;
     screenerAcknowledgements?: number;
     seedConfirmedAt: string | null;
     screeningResetAt: string | null;
@@ -751,6 +753,7 @@ export const consent: {
     acknowledgeScreener: (acknowledgement: ScreenerAcknowledgement, expectedOwner?: string) => Promise<{
         screenerAcknowledgements: number;
     }>;
+    setFaultReports: (enabled: boolean, expectedOwner?: string) => Promise<{ faultReports: boolean; faultReportsAsked: boolean }>;
     setDraftReplies: (draftReplies: boolean, expectedOwner?: string) => Promise<{ draftReplies: boolean }>;
     setAutoSuggest: (enabled: boolean) => Promise<{
         autoSuggestAt: string | null;

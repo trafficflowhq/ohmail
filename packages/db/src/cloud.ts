@@ -518,3 +518,4 @@ export {
   POOLER_ROOT_CA, type PgTransport,
 } from "./pg-tls.js";
 export { readDbTls, type DbTlsReading } from "./pg-tls-reading.js";
+export * from "./client-reports.js";

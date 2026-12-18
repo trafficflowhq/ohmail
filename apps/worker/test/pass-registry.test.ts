@@ -101,6 +101,7 @@ const IN_WORKER_PASSES: readonly string[] = [
   "alert-gap-prune.ts::alertGapPrunePass",
   "alert-drill-pass.ts::alertDrillPass",
   "api-fault-prune.ts::apiFaultPrunePass",
+  "client-report-prune.ts::clientReportPrunePass",
   "refund-obligation-drain.ts::refundObligationDrainPass",
   "retention-prune.ts::retentionPrunePass",
   "retention-prune.ts::signInRetentionPass",

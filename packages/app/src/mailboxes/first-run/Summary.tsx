@@ -2,9 +2,10 @@
  * The hand-off shows how many senders still wait, or the reader's relationship to its organizer.
  * Open ohmail and the optional pairing action still end the setup run.
  */
-import { useRef, useState, type ReactNode } from "react";
+import { useContext, useRef, useState, type ReactNode } from "react";
 import { Button, Page, Sentence } from "@ohmail/ui/base";
-import { SettingLine, SettingNote } from "@ohmail/ui/mail";
+import { ConsentContext } from "@ohmail/app-logic/consent";
+import { SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
 import { holderName } from "@ohmail/app-logic/mailboxes/first-run/rules";
 import { readerHolder } from "@ohmail/app-logic/reading/reader-holder";
 import { useSetupPort } from "../../calsetup/use-setup-port.js";
@@ -115,6 +116,7 @@ export function Summary(props: StepProps): ReactNode {
             {slots.calendar !== NONE && mailbox !== null
               ? slots.calendar({ mailboxId: mailbox.id, provider: mailbox.provider ?? "" })
               : null}
+            <ReportQuestion run={run} />
           </div>
         }
         acts={
@@ -172,5 +174,39 @@ export function Pair({ run, say, slots }: StepProps): ReactNode {
         </Sentence>
       </Page>
     </StepForm>
+  );
+}
+
+function ReportQuestion({ run }: Pick<StepProps, "run">) {
+  const consent = useContext(ConsentContext);
+  const t = useText("settings");
+  const [pending, setPending] = useState(false);
+  const report = useReport();
+  const save = consent?.setFaultReports;
+  if (!save || !run.askReports?.(consent.faultReportsAsked)) return null;
+  function choose(next: boolean) {
+    if (pending || !save) return;
+    setPending(true);
+    void save(next)
+      .catch(() => report(t("notSaved")))
+      .finally(() => setPending(false));
+  }
+  return (
+    <SettingsSheet
+      title={t("reports.question")}
+      note={{
+        line: t("reports.explain"),
+        acts: (
+          <>
+            <Button kind="two" disabled={pending} onPress={() => choose(true)}>
+              {t("reports.yes")}
+            </Button>
+            <Button kind="two" disabled={pending} onPress={() => choose(false)}>
+              {t("reports.no")}
+            </Button>
+          </>
+        ),
+      }}
+    />
   );
 }

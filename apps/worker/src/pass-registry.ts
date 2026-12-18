@@ -577,6 +577,15 @@ export const WORKER_PASSES: readonly WorkerPass[] = [
     fence: "leader lock",
   },
   {
+    name: "client_report_prune",
+    module: `${W}/client-report-prune.ts`, entry: "clientReportPrunePass",
+    triggers: ["interval"],
+    cadence: "on the alert pass",
+    budget: "one indexed range scan on the hour bucket",
+    owns: "remove anonymous report counts older than 35 days",
+    fence: "leader lock",
+  },
+  {
     name: "api_fault_prune",
     module: `${W}/api-fault-prune.ts`, entry: "apiFaultPrunePass",
     triggers: ["interval"],

@@ -10,6 +10,7 @@
  * that has to be turned on is off during the incident.
  */
 import { useEffect, useLayoutEffect } from "react";
+import { reportTimeout } from "./report-events.js";
 import { takeClientEngineVitals } from "@ohmail/client-engine";
 
 /**
@@ -133,9 +134,7 @@ function flushStartupOnce(): void {
 
 /** A clock, or `null` where the runtime has none — nothing here invents a number. */
 function nowMs(): number | null {
-  return typeof performance === "object" && typeof performance.now === "function"
-    ? performance.now()
-    : null;
+  return typeof performance === "object" && typeof performance.now === "function" ? performance.now() : null;
 }
 
 /**
@@ -178,6 +177,7 @@ export function startupMarks(): Record<UiStartupMark, number | null> {
 export function recordInteraction(kind: UiInteraction, ms: number): void {
   if (!Number.isFinite(ms) || ms < 0) return;
   if (kind !== "search" && ms > INTERACTION_TIMEOUT_MS) {
+    reportTimeout(kind);
     timeouts[kind] += 1;
     return;
   }
@@ -225,10 +225,12 @@ let pendingSearch: number | null = null;
 function expirePending(now: number): void {
   if (pendingOpen !== null && now - pendingOpen.at > INTERACTION_TIMEOUT_MS) {
     pendingOpen = null;
+    reportTimeout("open");
     timeouts.open += 1;
   }
   if (pendingSwitch !== null && now - pendingSwitch.at > INTERACTION_TIMEOUT_MS) {
     pendingSwitch = null;
+    reportTimeout("switch");
     timeouts.switch += 1;
   }
 }
@@ -364,7 +366,10 @@ export function placeSwitchKey(at: { readonly place: string; readonly sub: strin
  * its answer, are committed, and `false` while what it shows is still a placeholder. Every seat calls it once with the
  * address it stands at; the frame's `go` started the mark (the contract's recipe for a seat).
  */
-export function useSwitchEnded(at: { readonly place: string; readonly sub: string | null }, onScreen: boolean): void {
+export function useSwitchEnded(
+  at: { readonly place: string; readonly sub: string | null },
+  onScreen: boolean,
+): void {
   const key = placeSwitchKey(at);
   useSwitchEnd(onScreen ? key : null);
   /* A seat that leaves takes its place off the screen: a way back to it is a switch again, whether or not the place
@@ -497,7 +502,10 @@ function startSampler(): void {
      own; all five are passive — this arms an instrument, it never answers the gesture. */
   if (typeof document !== "undefined" && detachArming === null) {
     const arm = (): void => armUiVitalsSampler();
-    const press = (): void => { noteInput(); armUiVitalsSampler(); };
+    const press = (): void => {
+      noteInput();
+      armUiVitalsSampler();
+    };
     const opts = { capture: true, passive: true } as const;
     const events = ["wheel", "scroll", "visibilitychange"] as const;
     const presses = ["pointerdown", "keydown"] as const;

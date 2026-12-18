@@ -1,3 +1,4 @@
+import { clientReportRoutes } from "./client-reports.js";
 import type { Route } from "../router.js";
 /* The auth surface, whole, from its own mail-safe module — see `auth.ts` for why it moved out of
  * this file. Re-exported below so every consumer of this barrel sees exactly what it did. */
@@ -228,6 +229,7 @@ export const apiRoutes: Route[] = [
   ...syncRoutes,
   ...eventsRoutes,
   ...pushRoutes,
+  ...clientReportRoutes,
   ...mailboxRoutes,
   ...mailboxOAuthRoutes,
   ...googleMailOAuthRoutes,

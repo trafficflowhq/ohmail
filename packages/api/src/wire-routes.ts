@@ -56,6 +56,7 @@ export const UNBOUND_CALLS = [
   "POST /auth/step-up/webauthn/verify", "POST /auth/verify-email", "POST /auth/verify-email/resend", "POST /auth/verify-email/resend-public",
   "POST /calendar/oauth/google/complete", "POST /calendar/oauth/google/start",
   "POST /calendar/oauth/microsoft/complete", "POST /calendar/oauth/microsoft/start",
+  "POST /reports/client",
   "GET /consent", "GET /consent/reset", "POST /consent/reset",
   "GET /consent/seed", "POST /consent/seed", "PATCH /consent/settings", "GET /devices", "DELETE /devices/:id",
   "POST /devices/revoke-web-sessions", "GET /events", "GET /folders/:id/summary", "GET /health", "GET /img",

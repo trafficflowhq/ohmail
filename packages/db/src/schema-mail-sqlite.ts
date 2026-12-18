@@ -2323,6 +2323,8 @@ export const accountSettings = sqliteTable("account_settings", {
    * re-stamps, so the value is the LAST completion. Read as `IS NOT NULL`, like every stamp on
    * this row bar {@link screeningBaselineAt}.
    */
+  faultReportsAt: integer("fault_reports_at", { mode: "timestamp_ms" }),
+  faultReportsAskedAt: integer("fault_reports_asked_at", { mode: "timestamp_ms" }),
   onboardingCompletedAt: integer("onboarding_completed_at", { mode: "timestamp_ms" }),
   /**
    * Screening scope — `'window'` (the default) or `'all_time'` (mail 0083). "All time" is a MODE,

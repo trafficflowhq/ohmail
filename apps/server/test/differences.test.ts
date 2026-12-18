@@ -403,3 +403,16 @@ it("defaults to waits only on a holding process with a session connection and ho
   expect(managedDeps(managed(configured)).sse?.wait).not.toBe(true);
   expect(managedDeps(managedProcess({ ...configured, TF_SYNC_WAIT: "0" })).sse?.wait).not.toBe(true);
 });
+
+it("offers reports on both hosts only for an explicit one, and discards disabled bodies before sizing", async () => {
+  for (const [make, deps] of [[plain, plainDeps], [managed, managedDeps]] as const) {
+    const disabled = make();
+    expect(deps(disabled).hello!.features.clientReports).toBeUndefined();
+    expect(deps(make({ TF_CLIENT_REPORTS: "yes" })).hello!.features.clientReports).toBeUndefined();
+    const enabled = make({ TF_CLIENT_REPORTS: "1" });
+    expect(deps(enabled).hello!.features.clientReports).toBe(true);
+    const oversized = () => new Request("https://example.invalid/reports/client", { method: "POST", headers: { "content-type": "application/json" }, body: " ".repeat(2049) });
+    expect((await enabled.dispatch(oversized())).status).toBe(413);
+    expect([401, 403, 404]).toContain((await disabled.dispatch(oversized())).status);
+  }
+});
