@@ -13,7 +13,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import type { CalendarNotices, Connection, ProviderRefusal } from "@ohmail/cal-providers";
-import type { Tx } from "@trafficflow/db";
+import { checkBackgroundWrite, type Tx } from "@trafficflow/db";
 import { MICROSOFT_MAILBOX_NOTICE_RESOURCE, NOTICE_WORD_BYTES, calPushChannels, isNoticeChannelId, noticeWordDigest } from "@trafficflow/db/cloud";
 import { inConnection, type ConnectionDb, type ConnectionKey } from "@ohmail/organizer/calendar-sync";
 
@@ -121,8 +121,8 @@ export async function openChannel(t: ChannelTurn, calendar: { readonly id: strin
     }
     const { resourceId, expiresAtMs } = answer.value;
     const kept = await inConnection(t.db, t.key, async ({ tx }) => {
-      await tx.update(calPushChannels).set({ resourceId, expiresAt: new Date(expiresAtMs) })
-        .where(and(ofConnection(t.key), eq(calPushChannels.provider, provider), eq(calPushChannels.channelId, ask.id)));
+      checkBackgroundWrite("channel_open", await tx.update(calPushChannels).set({ resourceId, expiresAt: new Date(expiresAtMs) })
+        .where(and(ofConnection(t.key), eq(calPushChannels.provider, provider), eq(calPushChannels.channelId, ask.id))).returning({ one: sql`1` }));
     });
     return kept === "gone" ? "gone" : { ok: true };
   }
@@ -164,8 +164,8 @@ export async function renewChannel(t: ChannelTurn, channel: StandingChannel): Pr
     return { ok: false, reason: answer.reason, retryAfterMs: answer.retryAfterMs, ended: false };
   }
   const kept = await inConnection(t.db, t.key, async ({ tx }) => {
-    await tx.update(calPushChannels).set({ expiresAt: new Date(answer.value) })
-      .where(and(ofConnection(t.key), eq(calPushChannels.provider, t.notices.provider), eq(calPushChannels.channelId, channel.channelId)));
+    checkBackgroundWrite("channel_renew", await tx.update(calPushChannels).set({ expiresAt: new Date(answer.value) })
+      .where(and(ofConnection(t.key), eq(calPushChannels.provider, t.notices.provider), eq(calPushChannels.channelId, channel.channelId))).returning({ one: sql`1` }));
   });
   return kept === "gone" ? "gone" : { ok: true };
 }

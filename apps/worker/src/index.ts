@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import {
+  backgroundWriteStats,
   recordAiUse,
   pruneIdempotencyKeys, noticeSinkFor, setNoticeSink, accounts, accountSettings, mailboxCredentials, mailboxes,
   messages, folderState, junkSweepCandidateWhere, closeStoodDownAppointments,
@@ -235,6 +236,7 @@ export const SUGGEST_OWED_MARK_GAP_MS = 30_000;
 
 /** Live scheduling counters for the health endpoint. */
 export interface WorkerStats {
+  background?: ReturnType<typeof backgroundWriteStats> & { wakes: number; wakeLoops: number };
   /** Mailboxes connected and in the rotation (a quarantined one is NOT counted). */
   mailboxes: number;
   /** Accounts whose per-account passes this process runs (its shard's duty). */
@@ -1808,6 +1810,7 @@ export async function startWorkerWithLock(
           // memory read and `/health` still touches no database, which is the one thing that
           // endpoint may never do. It is NOT part of `counters()`: those fields go into
           // `worker_heartbeats` as well, and that table has no column for this one.
+          background: { ...scope.wakeStats(), ...backgroundWriteStats() },
           escalatedMessages: [...runtimes.values()]
             .reduce((n, r) => n + (r.deps.deadLetters?.escalated ?? 0), 0),
           // Derived rather than stored, so it cannot drift from the streak the pass actually

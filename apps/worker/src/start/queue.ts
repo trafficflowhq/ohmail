@@ -99,10 +99,29 @@ export function queueSection(scope: WorkerScope): void {
       scope.kickCycle();
     }
 
+    // Bound history to the threshold plus one, including when a provider floods us.
+    const wakes = new Map<string, number[]>();
+    let totalWakes = 0;
+    let loopUntil = 0;
+    let pruneAt = 0;
+    // Total traffic includes productive mailboxes. Only uninterrupted wakes count toward a loop.
+    scope.noteCheckCompleted = (mailboxId) => { wakes.delete(mailboxId); };
+    scope.wakeStats = () => ({ wakes: totalWakes, wakeLoops: Number(loopUntil > Date.now()) });
     scope.arrivals = new WeakSet<MailboxRuntime>();
     function noteWake(mailboxId: string, reason?: "arrival"): void {
       const rt = scope.runtimes.get(mailboxId);
       if (!rt) return;
+      const now = Date.now();
+      if (now >= pruneAt) {
+        for (const [id, times] of wakes) if (times[times.length - 1]! <= now - 60_000) wakes.delete(id);
+        pruneAt = now + 60_000;
+      }
+      totalWakes++;
+      const times = wakes.get(mailboxId) ?? [];
+      times.push(now);
+      if (times.length > 13) times.shift();
+      if (times.length === 13 && times[0]! > now - 60_000) loopUntil = now + 60_000;
+      wakes.set(mailboxId, times);
       // A press, a history timer or an app action always wins, in either order.
       if (reason !== "arrival") scope.arrivals.delete(rt);
       else if (rt.wokenAt === null) scope.arrivals.add(rt);

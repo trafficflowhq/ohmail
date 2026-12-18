@@ -1,6 +1,6 @@
 import { and, eq, gt, inArray, isNotNull, lt, lte, notInArray, sql } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
-import { drafts, outboundSends, recordChange, type Tx } from "@trafficflow/db";
+import { checkBackgroundWrite, drafts, outboundSends, recordChange, type Tx } from "@trafficflow/db";
 import { createLogger, type Logger } from "@trafficflow/core/mail";
 import {
   bridgeTx, assertPassWalk, bridgeDb, rosterAccountDb, passContext, type Db, type PassRoster, type PassRosterRow, type OpenPassSendAdapter, type PassContext,
@@ -231,8 +231,14 @@ export async function runScheduledSendPass(
  * SAME key), so it matches only a row this pass claimed and did not move past.
  */
 async function rearm(ctx: PassContext, row: ClaimedRow): Promise<void> {
-  await bridgeTx(ctx.db).update(drafts).set({ status: "scheduled", updatedAt: ctx.now() })
-    .where(and(eq(drafts.id, row.id), eq(drafts.status, "draft"), eq(drafts.sendKey, row.sendKey)));
+  const pending = and(eq(drafts.id, row.id), eq(drafts.status, "draft"), eq(drafts.sendKey, row.sendKey));
+  const db = bridgeTx(ctx.db);
+  const changed = await db.update(drafts).set({ status: "scheduled", updatedAt: ctx.now() })
+    .where(pending).returning({ id: drafts.id });
+  // A reservation already in flight belongs to recovery. Report only an unchanged claim.
+  if (!changed.length && (await db.select({ id: drafts.id }).from(drafts).where(pending)).length) {
+    checkBackgroundWrite("scheduled_send", changed);
+  }
 }
 
 /**
@@ -578,7 +584,7 @@ async function claimDue(
       return taken;
     };
 
-    const due = phase === "recovery" ? [] : await pagedScan(
+    let due = phase === "recovery" ? [] : await pagedScan(
       () => and(eq(drafts.status, "scheduled"), lte(drafts.sendAt, now), isNotNull(drafts.sendKey)),
       batch,
     );
@@ -598,9 +604,13 @@ async function claimDue(
 
     if (due.length > 0) {
       // scoped-by: `due` ids come from this pass's own scheduled-and-due scan above (a worker pass serving every account by design)
-      await tx.update(drafts)
+      const changed = await tx.update(drafts)
         .set({ status: "draft", updatedAt: now })
-        .where(inArray(drafts.id, due.map((r) => r.id)));
+        .where(inArray(drafts.id, due.map((r) => r.id))).returning({ id: drafts.id });
+      if (!checkBackgroundWrite("scheduled_send", changed, due.length, log)) {
+        const claimed = new Set(changed.map((r) => r.id));
+        due = due.filter((r) => claimed.has(r.id));
+      }
     }
     // A recovered 'sending' row is left exactly as found: `SendService.send` owns it from here.
 

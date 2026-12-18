@@ -18,7 +18,7 @@ import { applyTextSize, readTextSize } from "@ohmail/app-logic/text/text-size";
 import { Frame } from "@ohmail/app/frame";
 import { useThemeLook } from "@ohmail/app/mail";
 import { NONE, type HostContract } from "@ohmail/app/host";
-import type { Messages } from "@ohmail/app/text";
+import type { PageCatalogue } from "./page-catalogue";
 import { Button } from "@ohmail/ui/base";
 import { useText } from "@ohmail/app/text";
 import { ThemeProvider } from "@ohmail/ui/theme";
@@ -77,8 +77,7 @@ export interface PhonePageProps {
   readonly readAccount?: (signal: AbortSignal) => ReturnType<typeof readHostedUser>;
   readonly readDrafting?: (signal: AbortSignal) => Promise<boolean | null>;
   readonly language: PhoneLanguageDoor;
-  /** The page's catalogue in both languages; German is drawn filled over English. */
-  readonly catalogue: { readonly en: Messages; readonly de: Messages };
+  readonly catalogue: PageCatalogue;
   readonly timeZone: string;
   /** Starts the engine's sync loop, telling each status; answers its stop. */
   readonly sync: (status: (s: SyncStatus) => void) => () => void;

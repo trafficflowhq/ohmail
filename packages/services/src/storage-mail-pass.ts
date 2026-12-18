@@ -1,5 +1,6 @@
 import { and, desc, eq, gt, gte, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import {
+  checkBackgroundWrite,
   accountSettings, accountStorage, fencedAccountWrite, inPlaneRounds, storageEmptyingNow, users,
   type AccessVerdict, type EntitlementsPort, type StorageOffer, type Tx,
 } from "@trafficflow/db";
@@ -244,7 +245,7 @@ async function oneAccount(
   if (anyFailed) {
     // Handed back for the next run; the mailer's own key keeps a half-sent account from a second copy.
     // scoped-by: `mine` names the account, the level and the cap
-    await tx.delete(storageMailSent).where(mine);
+    checkBackgroundWrite("storage_notice", await tx.delete(storageMailSent).where(mine).returning({ one: sql`1` }), 1, log);
     result.faults += 1;
     log.error("storage_mail_send_failed", {
       accountId: o.accountId, kind: o.level, reason: "the claim was handed back; the next run sends it again",
@@ -260,7 +261,10 @@ async function oneAccount(
     return;
   }
   // scoped-by: `mine` names the account, the level and the cap
-  await tx.update(storageMailSent).set({ deliveredAt: deps.now() }).where(mine);
+  if (!checkBackgroundWrite("storage_notice", await tx.update(storageMailSent).set({ deliveredAt: deps.now() }).where(mine).returning({ one: sql`1` }), 1, log)) {
+    result.faults += 1;
+    return;
+  }
   result.sent[o.level] += 1;
 }
 

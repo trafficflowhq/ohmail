@@ -2,6 +2,7 @@ import type { AuthVerdict, UnsubscribeHeaderState } from "@ohmail/wire";
 import { and, eq, sql } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 import {
+  checkBackgroundWrite,
   assertOrganizerRole, senderScreenedOutByPersonSql,
   accountSettings, mailboxes, messages, messageBodies, folderState, unsubscribeRecords,
   unsubscribeExamined, type Tx,
@@ -977,7 +978,7 @@ export class UnsubscribeService {
     ctx: ServiceContext, id: string,
     outcome: { state: "sent" | "refused" | "failed"; refusal: string | null; httpStatus?: number },
   ): Promise<void> {
-    await asTx(ctx).update(unsubscribeRecords).set({
+    checkBackgroundWrite("unsubscribe", await asTx(ctx).update(unsubscribeRecords).set({
       state: outcome.state,
       refusal: outcome.refusal,
       httpStatus: outcome.httpStatus ?? null,
@@ -985,7 +986,7 @@ export class UnsubscribeService {
     }).where(and(
       eq(unsubscribeRecords.id, id),
       eq(unsubscribeRecords.accountId, ctx.accountId),
-    ));
+    )).returning({ one: sql`1` }));
   }
 
   /**

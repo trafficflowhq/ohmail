@@ -1,11 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import postgres from "postgres";
+import { runtimePg } from "../../../test/support/runtime-pg.js";
 import { eq } from "drizzle-orm";
 import { drafts, mailboxes, outboundSends, scheduledSendFiles, bindDb } from "@trafficflow/db";
-import { makeOwnedDb } from "@trafficflow/db/cloud";
-import { runMigrations } from "@trafficflow/db/admin";
-import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
+import { makeOwnedDb, passRosterFor } from "@trafficflow/db/cloud";
+import { realPgAvailable } from "@trafficflow/db/testing";
 import { StaticKeyProvider, type OpenSendAdapter, type OutboundMessage } from "@trafficflow/core";
 import { DraftsService, ScheduleService, dbFor, keepScheduledFilesSealed, runScheduledSendPass } from "../src/index.js";
 import type { ScheduledFilesKeeping, ServiceContext, StagedAttachmentSource } from "../src/index.js";
@@ -30,11 +29,15 @@ import type { ScheduledFilesKeeping, ServiceContext, StagedAttachmentSource } fr
  */
 const PG_UP = await realPgAvailable();
 
-// The factory's handle: the pass binds each appointment's account, and the binder takes a server
-// handle only from the factory that registered its door. `sqlB` is a second session's raw client.
-const owned = makeOwnedDb(PG_TEST_URL);
-const dbA = owned.db;
-const sqlB = postgres(PG_TEST_URL, { max: 10, onnotice: () => {} });
+const api = runtimePg(PG_UP);
+// Arranging contention requires a separate transaction that can hold the fixture row.
+let dbA: typeof api.db;
+let sqlB: ReturnType<typeof api.fixtureSql>;
+
+async function runPass(deps: Parameters<typeof runScheduledSendPass>[1]) {
+  const walk = bindDb(api.db, { account: null });
+  return runScheduledSendPass(walk, { ...deps, roster: await passRosterFor(walk, "drafts") });
+}
 
 const NOW = new Date("2026-08-28T12:00:00.000Z");
 const DUE = new Date("2026-08-28T12:30:00.000Z");
@@ -68,13 +71,17 @@ async function seeded(
     to: [{ name: null, address: "you@example.com" }], status: "draft",
     createdAt: NOW, updatedAt: NOW,
   }).returning();
-  const ctx: ServiceContext = { db: dbFor(dbA, accountId), accountId, userId: null, now: () => NOW, requestId: "r" };
+  const ctx: ServiceContext = { db: dbFor(api.db, accountId), accountId, userId: null, now: () => NOW, requestId: "r" };
   await schedules.schedule(ctx, d!.id, sendAt.toISOString(), files ? { files, surfaceMaxTotalBytes: null, ...(keeping ? { keeping } : {}) } : undefined);
   return { ctx, accountId, draftId: d!.id, mailboxId: mb!.id };
 }
 
-beforeAll(async () => { if (PG_UP) await runMigrations(PG_TEST_URL); }, 120_000);
-afterAll(async () => { await owned.close(); await sqlB.end({ timeout: 5 }); });
+beforeAll(() => {
+  if (!PG_UP) return;
+  dbA = api.fixtures;
+  sqlB = api.fixtureSql();
+});
+afterAll(async () => { await sqlB?.end({ timeout: 5 }); });
 
 describe.skipIf(!PG_UP)("cancel vs the scheduled-send claim, across two real connections", () => {
   it("a cancel blocked behind an UNCOMMITTED claim re-evaluates and answers 409 — never a false 'cancelled'", async () => {
@@ -121,7 +128,7 @@ describe.skipIf(!PG_UP)("cancel vs the scheduled-send claim, across two real con
     // Assertions are scoped to THIS account: the shared :5433 database accumulates residue
     // rows from earlier (including killed) runs, and the pass legitimately claims those — a
     // global `claimed === 0` here would be an assertion about other tests' leftovers.
-    await runScheduledSendPass(bindDb(dbA, { account: null }), {
+    await runPass({
       openSendAdapter: fake.factory, now: () => new Date(DUE.getTime() + 60_000),
     });
     const [row] = await dbA.select().from(drafts).where(eq(drafts.id, w.draftId));
@@ -150,7 +157,7 @@ describe.skipIf(!PG_UP)("cancel vs the scheduled-send claim, across two real con
     // until the release below.
     const fake = fakeAdapter();
     const started = Date.now();
-    const r1 = await runScheduledSendPass(bindDb(dbA, { account: null }), {
+    const r1 = await runPass({
       openSendAdapter: fake.factory, now: () => new Date(DUE.getTime() + 60_000),
     });
     expect(Date.now() - started, "the claim blocked behind a held row lock").toBeLessThan(2_000);
@@ -162,7 +169,7 @@ describe.skipIf(!PG_UP)("cancel vs the scheduled-send claim, across two real con
 
     // Released ⇒ the next pass takes it and the appointment is kept — the skip deferred the
     // send by one cycle, it did not lose it.
-    const r2 = await runScheduledSendPass(bindDb(dbA, { account: null }), {
+    const r2 = await runPass({
       openSendAdapter: fake.factory, now: () => new Date(DUE.getTime() + 120_000),
     });
     expect(r2).toMatchObject({ claimed: 1, sent: 1 });
@@ -190,7 +197,7 @@ describe.skipIf(!PG_UP)("cancel vs the scheduled-send claim, across two real con
 
     // The claim window's recovery sends the letter once, with its file.
     const fake = fakeAdapter();
-    await runScheduledSendPass(bindDb(dbA, { account: null }), { openSendAdapter: fake.factory, now: () => new Date(DUE.getTime() + 11 * 60_000) });
+    await runPass({ openSendAdapter: fake.factory, now: () => new Date(DUE.getTime() + 11 * 60_000) });
     const mine = fake.state.delivered.filter((m) => m.subject === "the appointment" && m.attachments?.length);
     expect(mine.map((m) => m.attachments!.map((a) => a.filename))).toEqual([["a.pdf"]]);
   });
@@ -199,7 +206,7 @@ describe.skipIf(!PG_UP)("cancel vs the scheduled-send claim, across two real con
     const w = await seeded([{ filename: "b.png", contentType: "image/png", content: Buffer.from("png") }]);
     await schedules.cancel(w.ctx, w.draftId);
     expect(await dbA.select().from(scheduledSendFiles).where(eq(scheduledSendFiles.draftId, w.draftId))).toHaveLength(0);
-    await runScheduledSendPass(bindDb(dbA, { account: null }), { openSendAdapter: fakeAdapter().factory, now: () => new Date(DUE.getTime() + 60_000) });
+    await runPass({ openSendAdapter: fakeAdapter().factory, now: () => new Date(DUE.getTime() + 60_000) });
     expect(await dbA.select().from(outboundSends).where(eq(outboundSends.accountId, w.accountId))).toHaveLength(0);
   });
 
@@ -213,8 +220,8 @@ describe.skipIf(!PG_UP)("cancel vs the scheduled-send claim, across two real con
     const files = { open: keeping.sealer.open.bind(keeping.sealer), tidy: true };
     const at = (): Date => new Date(DUE.getTime() + 60_000);
     await Promise.all([
-      runScheduledSendPass(bindDb(dbA, { account: null }), { openSendAdapter: fake.factory, now: at, files }),
-      runScheduledSendPass(bindDb(dbA, { account: null }), { openSendAdapter: fake.factory, now: at, files }),
+      runPass({ openSendAdapter: fake.factory, now: at, files }),
+      runPass({ openSendAdapter: fake.factory, now: at, files }),
     ]);
     const mine = fake.state.delivered.filter((m) => m.attachments?.some((a) => a.filename === "c.pdf"));
     expect(mine, "the sealed letter was delivered other than once").toHaveLength(1);
@@ -240,7 +247,7 @@ describe.skipIf(!PG_UP)("editing originals vs booking a scheduled send", () => {
     await dbA.update(drafts).set({ forwardSources: sources }).where(eq(drafts.id, w.draftId));
     const keeping = keepScheduledFilesSealed(new StaticKeyProvider({ 1: randomBytes(32) }));
     if (keeping.atRest !== "sealed") throw new Error("a server's keeping is sealed");
-    const secondConnection = makeOwnedDb(PG_TEST_URL);
+    const secondConnection = makeOwnedDb(api.databaseUrl);
     try {
       const secondDevice = { ...w.ctx, db: dbFor(secondConnection.db, w.accountId) };
       const draftsService = new DraftsService();
@@ -277,18 +284,38 @@ describe.skipIf(!PG_UP)("editing originals vs booking a scheduled send", () => {
         now: () => new Date(DUE.getTime() + 60_000),
         files: { open: keeping.sealer.open.bind(keeping.sealer), tidy: true },
       };
-      const accountDb = bindDb(dbA, { account: null });
-      await runScheduledSendPass(accountDb, pass);
+      await runPass(pass);
       expect(fake.state.delivered).toEqual([]);
 
       const [remaining] = originals;
       const { draft } = await schedules.schedule(w.ctx, w.draftId, DUE.toISOString(), { keeping, files: [remaining!] });
       expect(draft).toMatchObject({ status: "scheduled", sendFiles: 1, forwardSources: sources.slice(0, 1) });
       await expect(draftsService.update(secondDevice, w.draftId, { forwardSources: [] })).rejects.toMatchObject({ httpStatus: 409 });
-      expect(await runScheduledSendPass(accountDb, pass)).toMatchObject({ sent: 1, failed: 0 });
+      expect(await runPass(pass)).toMatchObject({ sent: 1, failed: 0 });
       expect(fake.state.delivered.map(({ attachments }) => attachments)).toEqual([[remaining]]);
     } finally {
       await secondConnection.close();
+    }
+  });
+
+  it("keeps an appointment queued when the database suppresses its claim", async () => {
+    const w = await seeded();
+    const fake = fakeAdapter();
+    await sqlB`create function omit_claim() returns trigger language plpgsql as
+      $$ begin return null; end $$`;
+    await sqlB`create trigger omit_claim before update on drafts
+      for each row when (old.status = 'scheduled' and new.status = 'draft') execute function omit_claim()`;
+    try {
+      const result = await runPass({
+        mailboxIds: [w.mailboxId], openSendAdapter: fake.factory, now: () => new Date(DUE.getTime() + 60_000),
+      });
+      expect(result).toMatchObject({ claimed: 0, sent: 0, failed: 0 });
+      expect(fake.state.delivered).toEqual([]);
+      const [row] = await dbA.select({ status: drafts.status }).from(drafts).where(eq(drafts.id, w.draftId));
+      expect(row?.status).toBe("scheduled");
+    } finally {
+      await sqlB`drop trigger omit_claim on drafts`;
+      await sqlB`drop function omit_claim()`;
     }
   });
 });

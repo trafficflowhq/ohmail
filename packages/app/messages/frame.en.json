@@ -226,6 +226,7 @@
     "filingNow": "Filing {count}",
     "indexingNow": "Indexing {percent}%",
     "pull": "Pull new mail",
+    "pullingShort": "Checking",
     "pulling": "Checking…",
     "pullAria": "Pull new mail — check the mail server now",
     "checkingDelayedCloud": "ohmail Cloud hasn’t checked mail since {since}",

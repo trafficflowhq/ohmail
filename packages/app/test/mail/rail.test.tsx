@@ -451,7 +451,8 @@ describe("sync activity", () => {
     const button = trigger();
     button.focus();
     fireEvent.keyDown(button, { key: "p" });
-    expect(button.textContent).toBe(frameEn.sync.pulling);
+    expect(button.querySelector(".oh-railentry-name")?.textContent).toBe("Checking");
+    expect(button.title).toBe(frameEn.sync.pulling);
     fireEvent.click(button);
     expect(ring.requestPull).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -573,8 +574,14 @@ describe("sync activity", () => {
     const total = first.hostedMessageCount + second.hostedMessageCount + filed.hostedMessageCount;
     show([active("First", first), active("Second", second), active("Filed", filed)]);
     await answered();
-    expect(trigger().textContent).toBe("Loading mail60%");
-    expect(trigger().querySelector(".oh-sync-fill")?.getAttribute("style")).toContain("60%");
+    expect(trigger().querySelector(".oh-railentry-name")?.textContent).toBe("150 of 250");
+    expect(trigger().title).toContain("Loading mail");
+    expect(trigger().title).toContain("60%");
+    expect(trigger().querySelector<HTMLElement>(".oh-sync-fill")!.style.transform).toBe("scaleX(0.6)");
+    const description = trigger().getAttribute("aria-describedby");
+    expect(description && document.getElementById(description)?.textContent).toBe(
+      "Loading mail · 150 of 250 · 60%",
+    );
     fireEvent.click(details());
     await answered();
     expect(panel().getByText(`${formatCount(done)} of ${formatCount(total)} messages`)).toBeTruthy();
@@ -603,8 +610,16 @@ describe("sync activity", () => {
       expect(panel().getByText("7 so far")).toBeTruthy();
       expect(document.querySelector(".sync-total")?.textContent).toContain(whole + " · 1 mailbox counting");
       expect(panel().getByText("· 1 mailbox counting")).toBeTruthy();
-      expect(trigger().textContent).toBe(`Loading mail${percent}%`);
-      expect(trigger().querySelector(".oh-sync-fill")?.getAttribute("style")).toContain(`${percent}%`);
+      expect(trigger().querySelector(".oh-railentry-name")?.textContent).toBe(
+        `${formatCount(done)} of ${formatCount(total)}`,
+      );
+      expect(trigger().title).toContain("Loading mail");
+      expect(trigger().title).toContain(`${percent}%`);
+      expect(
+        parseFloat(
+          trigger().querySelector<HTMLElement>(".oh-sync-fill")!.style.transform.slice("scaleX(".length),
+        ),
+      ).toBeCloseTo(done / total, 6);
       for (const box of [first, second]) {
         expect(
           panel().getByText(`${formatCount(box.messageCount)} of ${formatCount(box.hostedMessageCount)}`),

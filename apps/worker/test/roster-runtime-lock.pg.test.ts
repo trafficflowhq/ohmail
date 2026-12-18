@@ -1,47 +1,28 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { runtimePg } from "../../../test/support/runtime-pg.js";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { accounts, folderState, mailboxCredentials, mailboxes, messages, type Tx } from "@trafficflow/db";
-import { makeOwnedDb, readLock, type OwnedDb } from "@trafficflow/db/cloud";
-import { MIGRATOR_ROLE, ownServersAvailable, startLockGround, type LockGround } from "@trafficflow/db/testing";
+import type { OwnedDb } from "@trafficflow/db/cloud";
+import { ownServersAvailable } from "@trafficflow/db/testing";
 import { searchIndexOwedAccounts } from "@trafficflow/core/mail";
 import { htmlWordsOwedAccounts } from "@ohmail/organizer/html-words-backfill";
 import { senderCheckReentered, senderCheckRetirement } from "@ohmail/organizer/sender-check-backfill";
+import { silentLogger } from "@trafficflow/core";
 import { syncKickPass } from "../src/sync-kick.js";
-import { loadAttachHosts } from "../src/mailboxes.js";
+import { loadAttachHosts, stampMailboxSyncNow } from "../src/mailboxes.js";
 import { bindWorker, type WorkerBinding } from "../src/start/bind.js";
 
 const own = ownServersAvailable("apps/worker/test/roster-runtime-lock.pg.test.ts");
-const database = "ground";
 
 describe.skipIf(!own)("worker scheduling under the forced account lock", () => {
-  let ground: LockGround;
-  let worker: OwnedDb;
-  let migrator: OwnedDb;
+  const worker = runtimePg();
+  let migrator: Pick<OwnedDb, "db">;
   let binding: WorkerBinding;
 
-  beforeAll(async () => {
-    ground = await startLockGround(17, "worker_runtime", database);
-    await ground.setup(database);
-    await ground.makeRoles(database);
-    await ground.setup(database, MIGRATOR_ROLE, { lock: "apply" });
-    worker = makeOwnedDb(ground.urlAs(database, "ohmail_worker"), { role: "worker" });
-    migrator = makeOwnedDb(ground.urlAs(database, MIGRATOR_ROLE));
+  beforeAll(() => {
+    migrator = { db: worker.fixtures };
     binding = bindWorker(worker.db);
-    const login = ground.connectAs(database, "ohmail_worker");
-    try {
-      const lock = await readLock(login, { role: "ohmail_worker" });
-      expect(lock.verdict).toBe("locked");
-      expect(lock.role.bypass).toBe(false);
-    } finally {
-      await login.end();
-    }
-  }, 120_000);
-
-  afterAll(async () => {
-    await worker?.close();
-    await migrator?.close();
-    ground?.stop();
   });
 
   async function mailbox(name: "A" | "B", withMail: boolean) {
@@ -65,6 +46,40 @@ describe.skipIf(!own)("worker scheduling under the forced account lock", () => {
   }
 
   const forAccount = (accountId: string): Tx => binding.forAccount(accountId).db as unknown as Tx;
+
+  it("persists completion stamps for two independent accounts", async () => {
+    const a = await mailbox("A", false);
+    const b = await mailbox("B", false);
+    const ids = [a.mailboxId, b.mailboxId];
+    for (const { accountId, mailboxId } of [a, b]) {
+      await stampMailboxSyncNow(binding.forAccount(accountId).db, [mailboxId], 0);
+    }
+    const stamps = await migrator.db.select({ at: mailboxes.lastSyncAt }).from(mailboxes).where(inArray(mailboxes.id, ids));
+    expect(stamps.filter((row) => row.at !== null)).toHaveLength(2);
+  });
+
+  it("reports a denied acknowledgement without interrupting another mailbox or blaming a newer request", async () => {
+    const a = await mailbox("A", false);
+    const b = await mailbox("B", false);
+    const ids = [a.mailboxId, b.mailboxId];
+    const stamp = (ids: string[], at: Date) =>
+      migrator.db.update(mailboxes).set({ syncRequestedAt: at }).where(inArray(mailboxes.id, ids));
+    await stamp(ids, new Date(1));
+    const warn = vi.fn();
+    const scan = (kick: () => Promise<void>) => syncKickPass({
+      db: worker.db as unknown as Tx, rosterDb: binding.roster,
+      forAccount: () => forAccount(b.accountId),
+      served: () => ids, kick, log: { ...silentLogger, warn },
+    });
+    expect((await scan(async () => {})).cleared).toBe(1);
+    expect(warn).toHaveBeenCalledWith("background_write_short", expect.objectContaining({
+      operation: "sync_ack", expected: 1, actual: 0,
+    }));
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(a.mailboxId);
+    warn.mockClear();
+    expect((await scan(async () => { await stamp([a.mailboxId], new Date(2)); })).cleared).toBe(0);
+    expect(warn).not.toHaveBeenCalled();
+  });
 
   it("spends each served pull once under the worker role and leaves other mailboxes queued", async () => {
     const a = await mailbox("A", false);

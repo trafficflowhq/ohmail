@@ -1,12 +1,31 @@
 import type { Ref } from "react";
-import { Button } from "../../base/index.js";
+import { ActivityLine, Button, Icon } from "../../base/index.js";
 import { RailEntry } from "./RailEntry.js";
 import "./sync-trigger.css";
 
-export function SyncMeter({ percent, overall }: { percent: number; overall?: boolean }) {
+export function SyncMeter({
+  percent,
+  overall,
+  compact,
+}: {
+  percent: number | null;
+  overall?: boolean;
+  compact?: boolean;
+}) {
+  if (percent === null)
+    return (
+      <span className="oh-sync-track" data-compact={compact ? "" : undefined}>
+        <ActivityLine />
+      </span>
+    );
   return (
-    <span aria-hidden="true" className="oh-sync-meter" data-overall={overall ? "" : undefined}>
-      <span className="oh-sync-fill" style={{ width: percent + "%" }} />
+    <span
+      aria-hidden="true"
+      className="oh-sync-meter"
+      data-overall={overall ? "" : undefined}
+      data-compact={compact ? "" : undefined}
+    >
+      <span className="oh-sync-fill" style={{ transform: `scaleX(${percent / 100})` }} />
     </span>
   );
 }
@@ -23,6 +42,9 @@ export function SyncTrigger({
   syncing,
   issue,
   percent,
+  checkingLabel,
+  counter,
+  done,
   open,
   toggle,
 }: {
@@ -36,53 +58,53 @@ export function SyncTrigger({
   syncing: boolean;
   issue?: string;
   percent: number | null;
+  checkingLabel?: string;
+  counter?: string;
+  done?: boolean;
   open: boolean;
   toggle: () => void;
 }) {
   const badge = issue ? <span className="oh-sync-problem" aria-hidden="true" /> : null;
-  return phone ? (
-    <span className="oh-sync-phone" data-moving={syncing ? "" : undefined}>
-      <Button
-        ref={trigger}
-        kind="quiet"
-        icon="pull"
-        label={title}
-        opens="dialog"
-        expanded={open}
-        onPress={toggle}
-      />
-      {badge}
-    </span>
-  ) : (
-    <div className="oh-railfoot-tools oh-sync-rail" data-loading={loading ? "" : undefined}>
+  const progress = !!checkingLabel || (!issue && (syncing || busy || loading));
+  const hint = issue
+    ? `${label} · ${issue}`
+    : counter && percent !== null
+      ? `${label} · ${counter} · ${Math.floor(percent)}%`
+      : label;
+  return (
+    <div
+      className={phone ? "oh-railfoot-tools oh-sync-phone" : "oh-railfoot-tools oh-sync-rail"}
+      data-progress={progress ? "" : undefined}
+      data-loading={loading ? "" : undefined}
+    >
       <RailEntry
         kind="tool"
-        icon="pull"
+        icon={issue && !checkingLabel ? "warn" : loading ? "download" : "pull"}
+        sign={done ? <Icon name="check" size={20} className="oh-sync-tick" /> : undefined}
         wrapLabel
         label={action.label}
         shortcut={action.shortcut}
         keyHint={action.shortcut}
         busy={busy}
-        syncing={syncing}
-        title={issue ?? action.label}
+        syncing={progress}
+        title={hint}
         onPress={action.run}
-        count={percent === null ? undefined : percent + "%"}
         status={{
-          description: issue,
+          description: checkingLabel || loading ? hint : issue,
           mark: (
             <>
               {badge}
-              {percent !== null ? <SyncMeter overall percent={percent} /> : null}
+              {progress ? <SyncMeter overall percent={percent} /> : null}
             </>
           ),
         }}
       >
-        {label}
+        {checkingLabel ?? counter ?? label}
       </RailEntry>
       <Button
         ref={trigger}
         kind="quiet"
-        size="s"
+        size={phone ? undefined : "s"}
         icon="down"
         label={title}
         opens="dialog"

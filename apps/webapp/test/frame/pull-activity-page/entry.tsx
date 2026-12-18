@@ -14,6 +14,7 @@ import { MailStateContext, useMailStateBinding, type MailboxFacts } from "@ohmai
 import { FrameContext, type FrameInner } from "../../../../../packages/app/src/frame/commands.js";
 
 import { createFeed } from "../../../../../packages/app/src/frame/feeds.js";
+import { ListHead } from "@ohmail/ui/mail";
 import { PhoneActivity } from "../../../../../packages/app/src/frame/SyncActivity.js";
 import mailboxEn from "../../../../../packages/app/messages/mailboxes.en.json";
 import mailboxDe from "../../../../../packages/app/messages/mailboxes.de.json";
@@ -61,6 +62,14 @@ if (mode === "loading")
     messageCount: 12400,
     hostedMessageCount: 31000,
   });
+if (mode === "download" || mode === "unknown" || mode === "confirmed") {
+  rows.push({ ...rows[0]!, id: "home", address: ["home", "mail.example"].join("@") });
+  rows.push({ ...rows[0]!, id: "old", address: ["old", "mail.example"].join("@"), lastSyncAt: new Date(Date.now() - 120000).toISOString() });
+  Object.assign(rows[0]!, {
+    lastSyncAt: null, initialImportCompletedAt: null, messageCount: 138,
+    hostedMessageCount: mode === "unknown" ? undefined : 326,
+  });
+}
 if (mode === "slow") {
   rows.push({ ...rows[0]!, id: "home", displayName: "Home", lastSyncAt: null });
   Object.assign(rows[0]!, { lastSyncAt: null, inboxCheckedAt: checked });
@@ -104,13 +113,17 @@ const frame = {
 
 function Activity() {
   const mail = useMailStateBinding({ scope: "account", probe, mirrored: 0 });
-  const pull = usePullNewMail(probe);
+  const binding = usePullNewMail(probe);
+  const pull = mode === "checking" ? {...binding, pulling:true} : mode === "done" ? {...binding,result:{key:"pullCurrent"}} : binding;
+  if (mode === "confirmed") {
+    pull.checks = new Map([["work", {since:Date.parse(checked), answer:{...rows[0]!, inboxCheckedAt:checked}}]]);
+  }
   if (!mode) return <Foot pull={pull} />;
   return (
     <FrameContext.Provider value={frame}>
       <MailStateContext.Provider value={mail}>
         <PullContext.Provider value={pull}>
-          {phone ? <PhoneActivity /> : <Foot pull={pull} />}
+          {phone ? <ListHead title="Ohbox" below={<PhoneActivity />} search={<input type="search" />} /> : <Foot pull={pull} />}
         </PullContext.Provider>
       </MailStateContext.Provider>
     </FrameContext.Provider>

@@ -1,5 +1,6 @@
 import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import {
+  checkBackgroundWrite,
   accountSettings, approvals, contactOnlyHeldWhere, drafts, folderState, mailboxes,
   messageStates, messages, recordChange, recordRuleDelta, rules as rulesTbl,
   AccountErasedError, readAccountErasedAt,
@@ -182,21 +183,23 @@ export async function gateReleasePass(
       .orderBy(asc(rulesTbl.id))
       .limit(batch);
 
+    let armed = 0;
     for (const r of armable) {
       /* THE RELEASE SHAPE, ONE INSTANT FOR BOTH COLUMNS — `isReleaseRun` compares `getTime()`, so
          two clock reads a millisecond apart would write a pair that is never a release run and the
          gate would go on holding the mail. `retro_moved` is reset with the cursor because this
          re-opens the WALK. */
-      await tx.update(rulesTbl)
+      if (!checkBackgroundWrite("rule_release", await tx.update(rulesTbl)
         .set({
           releaseHeldAt: now, retroRequestedAt: now,
           retroDoneAt: null, retroCursor: null, retroMoved: 0, updatedAt: now,
         })
-        .where(and(eq(rulesTbl.id, r.id), eq(rulesTbl.accountId, accountId)));
+        .where(and(eq(rulesTbl.id, r.id), eq(rulesTbl.accountId, accountId))).returning({ one: sql`1` }))) continue;
       // THE DELTA, IN THE SAME BLOCK AS THE WRITE — `releaseHeld` does it this way and
       // `rule-state-delta-census.test.ts` refuses a rule write whose block has no door call. A
       // client renders `release_held_at` and the retro cursor, so a mirror that never heard of
       // this would show the rule as it stood until something else touched it.
+      armed++;
       await recordRuleDelta(tx as unknown as LedgerTx, accountId, [r.id], "update");
     }
 
@@ -248,7 +251,7 @@ export async function gateReleasePass(
       });
     }
 
-    return { armed: armable.length, released: rows.length, selected: selected.length };
+    return { armed, released: rows.length, selected: selected.length };
   });
 
   out.rulesArmed = page.armed;
