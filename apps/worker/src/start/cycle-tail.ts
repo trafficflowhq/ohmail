@@ -1263,6 +1263,8 @@ export function cycleTailSection(scope: WorkerScope): void {
           if (row?.taken) return true;
         }
         return false;
+      }, ({ scanned, examined, changed }) => {
+        scope.log.info("thread_anchor_repair_pass", { scanned, examined, changed });
       });
       if (!more || scope.stopped) return;
       continuing.add(accountId);

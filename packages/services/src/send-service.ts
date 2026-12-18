@@ -1500,7 +1500,9 @@ export class SendAgainUnchecked extends ServiceError {
 }
 
 /** Inside `reserve`: the held attempt moved under the press; the press looks again. */
-class HeldMoved extends Error {}
+class HeldMoved extends Error {
+  override readonly name = "HeldMoved";
+}
 
 /**
  * Mark of a reservation that sends a held message again (`retry_refusal`): an earlier attempt of

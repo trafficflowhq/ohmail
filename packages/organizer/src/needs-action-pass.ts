@@ -378,7 +378,10 @@ async function consentAllows(consent: ReturnType<typeof modelConsentGate>): Prom
   return consent.allowed();
 }
 
-class ActionBudgetExpired extends Error {}
+/** The cycle ran out of time before the next dispatch. Leave the letter for another turn. */
+export class ActionBudgetExpired extends Error {
+  override readonly name = "ActionBudgetExpired";
+}
 
 type Ask = NonNullable<ClassifierPort["rewriteScreener"]>;
 

@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fileURLToPath } from "node:url";
 import {
-  makeAnthropicClient, makeHaikuClassifier, makeSonnetDrafter,
+  makeAnthropicClient, makeHaikuClassifier, makeSonnetDrafter, ModelDeclinedError,
   type ClassifierInput, type DraftInput, type LogFields, type Logger,
 } from "@trafficflow/core";
 import { aiProviderLine, loadConfig, WorkerConfigError } from "../src/config.js";
 import { anthropicKey, openAiKey } from "../../../test/support/fixture-credentials.js";
+import { makeClassifierCircuit, ClassifierFaultError } from "../src/ai-circuit.js";
 import { readSource } from "./_start-function.js";
 
 /**
@@ -85,7 +86,68 @@ describe("only ANTHROPIC_API_KEY — the 0.26.1 composition, on the wire", () =>
   });
 });
 
+it.each([true, false])("keeps a billed attempt on either failed classification (first billed %s)", async firstBilled => {
+  const charged = () => new Response(JSON.stringify({
+    content: [{ type: "text", text: "invalid" }], usage: { input_tokens: 12, output_tokens: 3 },
+  }));
+  const rejected = () => new Response("{}", { status: 400 });
+  const accepted = () => new Response(JSON.stringify({
+    content: [{ type: "text", text: JSON.stringify({ destination: "ohmail/News", confidence: 0.9, rationale: "bulk", spam: false }) }],
+  }));
+  const responses = [firstBilled ? charged : rejected, accepted, firstBilled ? rejected : charged, accepted, rejected, rejected];
+  vi.stubGlobal("fetch", async () => responses.shift()!());
+  const cfg = loadConfig({ ...BASE, ANTHROPIC_API_KEY: KEY });
+  const circuit = makeClassifierCircuit(cfg.classifier!);
+  const release = vi.fn(async () => "settled" as const);
+  await circuit.meter("mailbox", {
+    async spend() { return { verdict: "ok", charged: true, attempt: "charged" }; },
+    release,
+  }).spend("account", "classify_ingest", "mail");
+  const retry = () => circuit.port("mailbox")!.classify(input(), { ingestAttemptKey: "mail" });
+  await expect(retry()).rejects.toBeInstanceOf(ClassifierFaultError);
+  await circuit.port("other")!.classify(input());
+  await expect(retry()).rejects.toBeInstanceOf(ModelDeclinedError);
+  expect(circuit.state()).toMatchObject({ open: false, consecutiveFaults: 1 });
+  expect(release).not.toHaveBeenCalled();
+  // A later outage must not refund the billed attempt either.
+  await circuit.port("other")!.classify(input());
+  for (let i = 0; i < 2; i++) {
+    await expect(circuit.port("other")!.classify(input())).rejects.toBeInstanceOf(ClassifierFaultError);
+  }
+  expect(circuit.state().open).toBe(true);
+  expect(release).not.toHaveBeenCalled();
+});
+
 describe("a self-host provider", () => {
+  it("counts rejected requests and unusable answers from concurrent calls with their own status", async () => {
+    const { log, lines } = capturingLogger();
+    const responses = [400, 503, 200];
+    vi.stubGlobal("fetch", async () => new Response("{}", { status: responses.shift() }));
+    const cfg = loadConfig({ ...BASE, ...OLLAMA });
+    const circuit = makeClassifierCircuit(cfg.classifier!, { log, faultThreshold: 3 });
+    const port = circuit.port()!;
+    // The third reply is readable but missing its answer. None of these calls succeeds.
+    await Promise.all(responses.slice().map(async () => {
+      await expect(port.screen!(input())).rejects.toBeInstanceOf(ClassifierFaultError);
+    }));
+    expect(circuit.state()).toMatchObject({ open: true, opens: 1, consecutiveFaults: 3, lastSuccessAt: null });
+    const faults = lines.filter(line => line.event === "classifier_fault").map(line => line.fields);
+    expect(faults.map(f => f.consecutiveFaults)).toEqual([1, 2, 3]);
+    expect(faults.map(({ outcome, code }) => ({ outcome, code }))).toEqual(expect.arrayContaining([
+      { outcome: "request", code: 400 },
+      { outcome: "server", code: 503 },
+      { outcome: "invalid_response", code: 200 },
+    ]));
+  });
+
+  it("treats an oversized request as one decline on the configured transport", async () => {
+    vi.stubGlobal("fetch", async () => new Response("", { status: 413 }));
+    const cfg = loadConfig({ ...BASE, ...OLLAMA });
+    const circuit = makeClassifierCircuit(cfg.classifier!);
+    await expect(circuit.port()!.classify(input())).rejects.toBeInstanceOf(ModelDeclinedError);
+    expect(circuit.state()).toMatchObject({ opens: 0, consecutiveFaults: 0, lastSuccessAt: null });
+  });
+
   it("builds the classifier and the drafter, no proposer, and its ai_call line carries no cost", async () => {
     const { seen, fetchImpl } = recorder();
     vi.stubGlobal("fetch", fetchImpl);

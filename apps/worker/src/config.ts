@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { hostname } from "node:os";
 import {
   keyProviderFromEnvOptional, kekFingerprintFromEnv, kekEnvIdentity, kekRetiredThroughFromEnv,
@@ -569,7 +570,7 @@ export interface WorkerConfig {
    * `circuit.port()` per cycle, so a model outage degrades to rules-only instead of stalling ingest
    * and quarantining mailboxes.
    */
-  classifier?: ClassifierPort;
+  classifier?: WorkerClassifier;
   /** The INJECTED DraftPort the workflow runtime's `draft_reply` tool calls.
    *  A live model needs an Anthropic key = deployment config (like classify/draft),
    *  so this is optional: absent ⇒ a `draft_reply` step fails cleanly (reversible
@@ -1627,11 +1628,28 @@ export interface AiUsageRelay {
   arm(): void;
 }
 
-function makeAiUsageRelay(log?: () => Logger): AiUsageRelay {
+/** Each concurrent classifier call sees only its own final transport report. */
+export interface ClassifierCallReport {
+  status?: number | null;
+  billed?: boolean;
+}
+
+export interface WorkerClassifier extends ClassifierPort {
+  readonly providerCalls?: AsyncLocalStorage<ClassifierCallReport>;
+}
+
+function makeAiUsageRelay(providerCalls: NonNullable<WorkerClassifier["providerCalls"]>, log?: () => Logger): AiUsageRelay {
   const claimed = new WeakSet<AnthropicCallReport>();
   let armed = false;
   return {
     onUsage(report) {
+      const call = providerCalls.getStore();
+      if (call && report.attempts > 0) {
+        call.status = report.status;
+        // The transport can report paid usage before the classifier rejects an unusable answer.
+        call.billed ||= (report.costMicroUsd ?? 0) > 0 || (report.inputTokens ?? 0) > 0
+          || (report.outputTokens ?? 0) > 0 || (report.cacheReadTokens ?? 0) > 0 || (report.cacheWriteTokens ?? 0) > 0;
+      }
       const l = log?.();
       l?.info("ai_call", { ...report });
       if (armed && !claimed.has(report)) {
@@ -1651,7 +1669,8 @@ function loadAiPorts(
   log?: () => Logger,
 ): Pick<WorkerConfig, "classifier" | "drafter" | "proposer" | "aiUsage"> {
   if (ai === null) return {};
-  const aiUsage = makeAiUsageRelay(log);
+  const providerCalls = new AsyncLocalStorage<ClassifierCallReport>();
+  const aiUsage = makeAiUsageRelay(providerCalls, log);
   // A hung model call blocks the worker's SERIAL cycle queue, and therefore every other
   // mailbox in this process — so the per-attempt deadline here is a liveness property of the
   // whole worker, not a per-request nicety. Two retries at 30 s bounds one classify at ~90 s
@@ -1661,7 +1680,7 @@ function loadAiPorts(
     // A self-hosted operator's model: its desktop transport as two ports, and no proposer —
     // `unconfiguredProposer` runs the cron cleanly, as on the desktop. One call, no retry.
     const { classifier, drafter } = portsOf(transportFor(ai, { fetchImpl: fetch, timeoutMs, onUsage: aiUsage.onUsage }));
-    return { classifier, drafter, aiUsage };
+    return { classifier: { ...classifier, providerCalls }, drafter, aiUsage };
   }
   const client = makeAnthropicClient({
     apiKey: ai.apiKey,
@@ -1676,7 +1695,10 @@ function loadAiPorts(
     onUsage: aiUsage.onUsage,
   });
   return {
-    classifier: makeHaikuClassifier({ client, ...(ai.classifyModel ? { model: ai.classifyModel } : {}) }),
+    classifier: {
+      ...makeHaikuClassifier({ client, ...(ai.classifyModel ? { model: ai.classifyModel } : {}) }),
+      providerCalls,
+    },
     drafter: makeSonnetDrafter(client, ai.draftModel ? { model: ai.draftModel } : {}),
     proposer: makeOpusProposer(client),
     aiUsage,

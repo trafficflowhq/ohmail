@@ -1,14 +1,19 @@
-import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { mailboxes, mailboxCredentials, messages, folderState, accounts, rules, contacts } from "@trafficflow/db";
-import { makeDb } from "@trafficflow/db/cloud";
+import { needsActionLetters, setNeedsAction, messageBodies, mailboxes, mailboxCredentials, messages, folderState, accounts, rules, contacts } from "@trafficflow/db";
+import { makeDb, workerHeartbeats } from "@trafficflow/db/cloud";
 import { StaticKeyProvider, createLogger, type ClassifierPort, type Logger } from "@trafficflow/core";
+import { needsActionPass } from "@ohmail/organizer/needs-action-pass";
+import { makeClassifierCircuit } from "../src/ai-circuit.js";
+import { fakeSpendPort } from "../../../packages/organizer/test/_spendport.js";
 import { startWorker } from "../src/index.js";
 import { FakeAdapterFleet } from "../../../packages/organizer/test/_fakeadapter.js";
 import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
 import { ORGANIZER_CONSENT } from "../../../packages/organizer/test/_workerdb.js";
-import type { WorkerConfig } from "../src/config.js";
+import { loadConfig, type WorkerConfig } from "../src/config.js";
+import { DEFAULT_OLLAMA } from "@trafficflow/core/ai-transports";
+import { anthropicKey } from "../../../test/support/fixture-credentials.js";
 
 /**
  * **AN ANTHROPIC OUTAGE MUST NOT STOP MAIL.**
@@ -99,6 +104,117 @@ describe("a dead model degrades to rules-only routing and never breaks a mailbox
   afterEach(async () => {
     for (const c of closers.splice(0)) { try { await c(); } catch { /* ignore */ } }
   }, ISOLATED_DB_RESET_BUDGET_MS);
+
+  it("two slices ending inside dispatch leave the circuit and the letter ready to retry", async () => {
+    const db = makeDb(DB);
+    const { accountId, mailboxId } = await seedAccount(db);
+    const [sender] = await db.select().from(contacts).where(eq(contacts.accountId, accountId));
+    const now = new Date();
+    await db.update(accounts).set({ aiEnabled: true }).where(eq(accounts.id, accountId));
+    await setNeedsAction(db, accountId, true, new Date(now.getTime() - 60_000));
+    const folder = "ohmail/Receipts";
+    const [letter] = await db.insert(messages).values({
+      accountId, mailboxId, bodyHash: randomUUID(), dedupKey: randomUUID(), fromAddress: sender!.address,
+      subject: "Payment declined", snippet: "Update your card.", authVerdict: "pass",
+      date: now, arrivedAt: now, nativeLocator: { folder, ref: "1:1" },
+    }).returning();
+    const messageId = letter!.id;
+    await db.insert(folderState).values({
+      messageId, accountId, desiredFolder: folder, observedFolder: folder,
+      lastSetBy: "us", reconcileStatus: "reconciled", conflict: false,
+    });
+    await db.insert(messageBodies).values({ messageId, accountId, text: "Update your card." });
+
+    const credits = fakeSpendPort();
+    credits.exclusive();
+    credits.budget(5);
+    const { logger: log, events } = collectingLogger();
+    let expired = false;
+    let sends = 0;
+    const circuit = makeClassifierCircuit({
+      ...DEAD_CLASSIFIER,
+      async rewriteScreener(_request, call) {
+        // The pass checked before entering the circuit. Time runs out at the transport check.
+        expired = true;
+        await call!.beforeDispatch!();
+        sends++;
+        return { needsAction: false, reason: "", deadline: "" };
+      },
+    }, { log });
+    const run = (until?: () => boolean) => needsActionPass(db, {
+      accountId, classifier: circuit.port(), credits, log, until, now: () => now,
+    });
+    for (let slice = 0; slice < 2; slice++) {
+      expired = false;
+      const result = await run(() => expired);
+      expect.soft(expired).toBe(true);
+      expect.soft(result.stopped).toBeUndefined();
+      expect.soft(result.asked).toBe(0);
+      const [row] = await db.select().from(needsActionLetters).where(eq(needsActionLetters.messageId, messageId));
+      expect.soft(row).toMatchObject({ verdict: "pending", attempts: 0 });
+      expect.soft(circuit.state()).toMatchObject({ open: false, consecutiveFaults: 0, opens: 0, lastSuccessAt: null });
+    }
+    const warnings = events().map(line => line.event);
+    expect.soft(warnings).not.toContain("needs_action_model_failed");
+    expect.soft(warnings).not.toContain("classifier_fault");
+    expect(credits.releases.map(r => r.refund)).toEqual([true, true]);
+    expect(sends).toBe(0);
+    expect((await run()).asked).toBe(1);
+    expect(sends).toBe(1);
+  });
+
+  it.each([
+    ["anthropic", 400, { error: { type: "invalid_request_error", message: "credit balance too low" } }],
+    ["ollama", 404, { error: "model not found" }],
+    ["anthropic", 200, { content: [] }],
+    ["ollama", 200, { message: {} }],
+  ] as const)("opens on two %s replies with status %i, reports the outage and delivers by rules", async (provider, status, body) => {
+    const db = makeDb(DB);
+    const { accountId, mailboxId } = await seedAccount(db);
+    const [sender] = await db.select().from(contacts).where(eq(contacts.accountId, accountId));
+    const fleet = new FakeAdapterFleet();
+    fleet.behave(mailboxId, {
+      deliver: [{ from: sender!.address, subject: "Ordinary letter", messageId: randomUUID() }],
+    });
+    const { logger, events } = collectingLogger();
+    const reply = vi.fn(async () => new Response(JSON.stringify(body), { status }));
+    // Only the configured provider captures this fetch. The worker itself uses its usual dependencies.
+    vi.stubGlobal("fetch", reply);
+    let classifier: WorkerConfig["classifier"];
+    try {
+      classifier = loadConfig({
+        DATABASE_URL_SESSION: DB,
+        TF_AI_PROVIDER: provider,
+        ...(provider === "ollama"
+          ? { OLLAMA_BASE_URL: DEFAULT_OLLAMA.baseUrl, TF_AI_ALLOW_PRIVATE: "1" }
+          : { ANTHROPIC_API_KEY: anthropicKey("classifier-outage") }),
+      }).classifier;
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    const worker = await startWorker(cfgFor(fleet, { classifier, logger, lockHeartbeatMs: 500 }));
+    closers.push(() => worker.stop());
+
+    await until("the circuit to open before a third call", async () =>
+      events().some(line => line.event === "classifier_circuit_open") || reply.mock.calls.length > 2 ? true : null);
+    expect(reply).toHaveBeenCalledTimes(2);
+    expect(events().filter(line => line.event === "classifier_fault").map(line => line.code)).toEqual([status, status]);
+    expect(events().filter(line => line.event === "classifier_circuit_open")).toHaveLength(1);
+    const beat = await until("the leader heartbeat to report the outage", async () => {
+      const [row] = await db.select().from(workerHeartbeats).where(eq(workerHeartbeats.leader, true));
+      return row?.aiCircuitOpenSince ?? null;
+    });
+    expect(beat).toBeInstanceOf(Date);
+    const filed = await until("the previously blocked letter to be filed", async () => {
+      const [row] = await db.select({ folder: folderState.desiredFolder }).from(messages)
+        .innerJoin(folderState, eq(folderState.messageId, messages.id))
+        .where(and(eq(messages.mailboxId, mailboxId), eq(messages.subject, "Ordinary letter")));
+      return row ?? null;
+    });
+    expect(filed.folder).toBe("INBOX");
+    expect(reply).toHaveBeenCalledTimes(2);
+    expect(events().some(line => line.event === "mailbox_quarantined")).toBe(false);
+  }, 40_000);
 
   it("delivers and FILES the mail by rules, keeps the mailbox connected, and refunds the abandoned credit", async () => {
     const db = makeDb(DB);

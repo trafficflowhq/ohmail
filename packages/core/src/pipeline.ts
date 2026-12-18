@@ -1800,7 +1800,10 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
           // the model proposes on this unclear residue; it never itself moves the message.
           ohboxBar: deps.ohboxBar,
         };
-        result = await (consent ? classifier.classify(input, { beforeDispatch: consent.beforeDispatch }) : classifier.classify(input));
+        result = await classifier.classify(input, {
+          ingestAttemptKey: attemptKey,
+          ...(consent ? { beforeDispatch: consent.beforeDispatch } : {}),
+        });
       } catch (err) {
         // Rethrow, deliberately, and do NOT refund — two decisions. The rethrow: a classifier
         // FAULT, not out-of-credits. Degrading would file by rules and never look again, making a

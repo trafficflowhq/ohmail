@@ -1,7 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import type { SpendPort } from "@trafficflow/db";
 import {
-  makeAnthropicClient, makeHaikuClassifier, ModelDeclinedError, type AnthropicCallReport,
+  silentLogger, makeAnthropicClient, makeHaikuClassifier, ModelDeclinedError, type AnthropicCallReport,
 } from "@trafficflow/core";
 import { makeClassifierCircuit, ClassifierFaultError } from "../src/ai-circuit.js";
 
@@ -99,6 +99,18 @@ describe("a Haiku 5.5 refusal at the worker's classify door", () => {
     expect({ declines, faults, opens: circuit.state().opens }).toEqual({ declines: 30, faults: 0, opens: 0 });
     // The first cycle charged and the decline refunded it; the rest were `duplicate`s that charged nothing.
     expect(a.refunds).toEqual(["attempt:classify-A-M"]);
+  });
+
+  it("counts final server errors and logs only the outcome and code alongside the counters", async () => {
+    const warn = vi.fn();
+    const circuit = makeClassifierCircuit(liveShapedClassifier([]), { log: { ...silentLogger, warn } });
+    for (let faults = 1; faults <= 2; faults++) {
+      await expect(circuit.port()!.classify(input("down"))).rejects.toBeInstanceOf(ClassifierFaultError);
+    }
+    expect(circuit.state()).toMatchObject({ open: true, consecutiveFaults: 2, opens: 1 });
+    expect(warn.mock.calls).toEqual([1, 2].map(consecutiveFaults => [
+      "classifier_fault", { consecutiveFaults, threshold: 2, outcome: "server", code: 529 },
+    ]));
   });
 
   it("CONTROL: a real provider outage with no success between still trips and refunds", async () => {

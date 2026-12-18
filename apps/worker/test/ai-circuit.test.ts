@@ -1,7 +1,8 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { NeedsActionSenderExcluded, sourceFor } from "@trafficflow/db";
 import type { SpendOutcome, SpendPort } from "@trafficflow/db";
-import { ModelDeclinedError, type ClassifierPort, type ClassifierResult } from "@trafficflow/core";
+import { AnthropicApiError, AnthropicTransportError, ModelDeclinedError, silentLogger, type ClassifierPort, type ClassifierResult } from "@trafficflow/core";
+import { ActionBudgetExpired } from "@ohmail/organizer/needs-action-pass";
 import { makeClassifierCircuit, ClassifierFaultError } from "../src/ai-circuit.js";
 
 /**
@@ -595,3 +596,165 @@ describe("a deliberate Needs action stop never opens the circuit", () => {
   });
 });
 
+
+describe("retries of one ingest classification", () => {
+  it("counts rate limits only globally and still recognizes input-specific server and transport failures", async () => {
+    const faults = [
+      new AnthropicApiError(429, null, null, "limited"),
+      new AnthropicApiError(500, null, null, "server error"),
+      new AnthropicTransportError("connection lost"),
+    ];
+    const circuit = makeClassifierCircuit({
+      async classify(input) {
+        if (input.subject === "healthy") return RESULT;
+        throw faults.shift();
+      },
+    });
+    const retry = () => circuit.port("mbx-1")!.classify(INPUT, { ingestAttemptKey: KEY });
+    for (let i = 0; i < 2; i++) {
+      await expect(retry()).rejects.toBeInstanceOf(ClassifierFaultError);
+      await circuit.port("other")!.classify({ ...INPUT, subject: "healthy" });
+    }
+    await expect(retry()).rejects.toBeInstanceOf(ModelDeclinedError);
+    expect(circuit.state()).toMatchObject({ consecutiveFaults: 1, opens: 0 });
+  });
+
+  it("ignores budget stops and other messages, then refunds just the repeated rejection once", async () => {
+    const gate = fakeGate();
+    const warn = vi.fn();
+    const stop = new ActionBudgetExpired();
+    const circuit = makeClassifierCircuit({
+      async classify(input, call) {
+        await call?.beforeDispatch?.();
+        if (input.subject === "healthy") return RESULT;
+        throw new AnthropicApiError(400, null, null, "filtered");
+      },
+    }, { log: { ...silentLogger, warn } });
+    const metered = circuit.meter("mbx-1", gate);
+    const retry = () => circuit.port("mbx-1")!.classify(INPUT, { ingestAttemptKey: KEY });
+    const healthy = () => circuit.port("other")!.classify({ ...INPUT, subject: "healthy" });
+    await expect(circuit.port("mbx-1")!.classify(INPUT, { ingestAttemptKey: "another" }))
+      .rejects.toBeInstanceOf(ClassifierFaultError);
+    await healthy();
+    for (let i = 0; i < 2; i++) {
+      await expect(circuit.port("mbx-1")!.classify(INPUT, {
+        ingestAttemptKey: KEY, beforeDispatch: async () => { throw stop; },
+      })).rejects.toBe(stop);
+    }
+    expect(circuit.state().consecutiveFaults).toBe(0);
+    await metered.spend(ACCOUNT, "classify_ingest", KEY);
+    await expect(retry()).rejects.toBeInstanceOf(ClassifierFaultError);
+    expect(gate.refundedAttempts).toEqual([]);
+    await healthy();
+    await circuit.meter("pending", gate).spend(ACCOUNT, "classify_ingest", "pending:mail");
+    await metered.spend(ACCOUNT, "classify_ingest", KEY);
+    warn.mockClear();
+    await expect(retry()).rejects.toBeInstanceOf(ModelDeclinedError);
+    expect(warn.mock.calls).toEqual([["classifier_message_declined", { outcome: "request", code: 400 }]]);
+    expect(gate.refundedAttempts).toEqual([SOURCE]);
+    expect(circuit.state().open).toBe(false);
+
+    // A new provider outage still trips at two consecutive faults, even for this same mail.
+    await healthy();
+    await expect(retry()).rejects.toBeInstanceOf(ClassifierFaultError);
+    await expect(retry()).rejects.toBeInstanceOf(ClassifierFaultError);
+    expect(circuit.state()).toMatchObject({ open: true, opens: 1, consecutiveFaults: 2 });
+    expect(gate.refundedAttempts).toEqual([SOURCE, sourceFor("classify_ingest", "pending:mail")]);
+  });
+});
+
+describe("provider outcomes", () => {
+  it("passes a named budget stop through even during a half-open probe", async () => {
+    const c = clock();
+    let probe = false;
+    const stop = new ActionBudgetExpired();
+    const circuit = makeClassifierCircuit({
+      async classify() {
+        if (probe) throw stop;
+        throw new AnthropicTransportError("connection lost");
+      },
+    }, { now: c.now, faultThreshold: 1, cooldownMs: 100 });
+    await expect(circuit.port()!.classify(INPUT)).rejects.toBeInstanceOf(ClassifierFaultError);
+    c.advance(100);
+    probe = true;
+    const pending = circuit.state();
+    await expect(circuit.port()!.classify(INPUT)).rejects.toBe(stop);
+    expect(stop.name).toBe("ActionBudgetExpired");
+    expect(circuit.state()).toEqual(pending);
+    expect(circuit.port()).toBeDefined();
+  });
+
+  it("propagates a budget stop at dispatch without disturbing a pending provider fault", async () => {
+    const stop = new ActionBudgetExpired();
+    const circuit = makeClassifierCircuit({
+      async classify(_input, call) {
+        await call?.beforeDispatch?.();
+        throw new AnthropicTransportError("connection lost");
+      },
+    });
+    await expect(circuit.port()!.classify(INPUT)).rejects.toBeInstanceOf(ClassifierFaultError);
+    const pending = circuit.state();
+    await expect(circuit.port()!.classify(INPUT, {
+      beforeDispatch: async () => { throw stop; },
+    })).rejects.toBe(stop);
+    expect(circuit.state()).toEqual(pending);
+    await expect(circuit.port()!.classify(INPUT)).rejects.toBeInstanceOf(ClassifierFaultError);
+    expect(circuit.state().open).toBe(true);
+  });
+
+  it("counts a bad request because the same status can mean the shared balance ran out", async () => {
+    const rejected = new AnthropicApiError(400, null, null, "invalid request");
+    const circuit = makeClassifierCircuit({ async classify() { throw rejected; } });
+    for (let i = 0; i < 2; i++) {
+      await expect(circuit.port()!.classify(INPUT)).rejects.toBeInstanceOf(ClassifierFaultError);
+    }
+    expect(circuit.state()).toMatchObject({ open: true, consecutiveFaults: 2, opens: 1, lastSuccessAt: null });
+  });
+
+  it("counts an unknown dispatch error even if it borrows the budget stop's name", async () => {
+    const error = new Error("unrecognized failure");
+    error.name = "ActionBudgetExpired";
+    const circuit = makeClassifierCircuit({
+      async classify(_input, call) {
+        await call?.beforeDispatch?.();
+        return RESULT;
+      },
+    });
+    for (let i = 0; i < 2; i++) {
+      await expect(circuit.port()!.classify(INPUT, {
+        beforeDispatch: async () => { throw error; },
+      })).rejects.toBeInstanceOf(ClassifierFaultError);
+    }
+    expect(circuit.state().open).toBe(true);
+  });
+
+  it("refunds an oversized request as a decline without clearing an earlier provider fault", async () => {
+    const gate = fakeGate();
+    let oversized = false;
+    const circuit = makeClassifierCircuit({
+      async classify() {
+        if (oversized) throw new AnthropicApiError(413, null, null, "too large");
+        throw new AnthropicTransportError("connection lost");
+      },
+    });
+    await expect(circuit.port()!.classify(INPUT)).rejects.toBeInstanceOf(ClassifierFaultError);
+    const pending = circuit.state();
+    oversized = true;
+    await circuit.meter("mbx-1", gate).spend(ACCOUNT, "classify_ingest", KEY);
+    await expect(circuit.port("mbx-1")!.classify(INPUT)).rejects.toBeInstanceOf(ModelDeclinedError);
+    expect(gate.refundedAttempts).toEqual([SOURCE]);
+    expect(circuit.state()).toEqual(pending);
+  });
+
+  it.each([
+    [new AnthropicTransportError("connection lost"), "transport", null],
+    [new AnthropicApiError(429, null, null, "limited"), "rate_limit", 429],
+    [new AnthropicApiError(401, null, null, "unauthorized"), "auth", 401],
+    [new AnthropicApiError(403, null, null, "forbidden"), "auth", 403],
+  ] as const)("counts the final %s outcome once", async (failure, outcome, code) => {
+    const warn = vi.fn();
+    const circuit = makeClassifierCircuit({ async classify() { throw failure; } }, { log: { ...silentLogger, warn } });
+    await expect(circuit.port()!.classify(INPUT)).rejects.toBeInstanceOf(ClassifierFaultError);
+    expect(warn.mock.calls).toEqual([["classifier_fault", { consecutiveFaults: 1, threshold: 2, outcome, code }]]);
+  });
+});
