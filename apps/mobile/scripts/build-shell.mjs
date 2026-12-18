@@ -25,6 +25,7 @@
  * A build without --bench refuses a bundle that carries the bench's marker.
  */
 import { build } from "esbuild";
+import { fillOver } from "../../../packages/app/src/text/fill.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -95,7 +96,7 @@ export function pageCatalogue(messages = MESSAGES, namespaces = PAGE_NAMESPACES)
       out[lang][ns] = file[ns];
     }
   }
-  return out;
+  return { en: out.en, de: fillOver(out.en, out.de) };
 }
 
 /** The apps a page can be built for; each has its `web/src/mounted.<app>.ts`. */
@@ -113,18 +114,37 @@ function mountedOf(app) {
   };
 }
 
-/** Answers a page's catalogue import (`./catalogue` in its own folder) with {@link pageCatalogue}, read at build time. */
-const catalogueOf = (folder, namespaces) => ({
-  name: "shell-catalogue",
-  setup(b) {
-    b.onResolve({ filter: /^\.\/catalogue$/ }, (args) =>
-      args.resolveDir === folder ? { path: CATALOGUE_MODULE, namespace: "shell-catalogue" } : undefined);
-    b.onLoad({ filter: /.*/, namespace: "shell-catalogue" }, () => ({
-      contents: `export default ${JSON.stringify(pageCatalogue(MESSAGES, namespaces))};`,
-      loader: "js",
-    }));
-  },
-});
+/** Keep the page in one chunk. Only its two local, manifest-verified language files are external. */
+function catalogueOf(folder, namespaces, out, page) {
+  const messages = pageCatalogue(MESSAGES, namespaces);
+  function emit(locale) {
+    const source = `export default ${JSON.stringify(messages[locale])};`;
+    const hash = createHash("sha256").update(source).digest("hex").slice(0, 16);
+    const file = `${page}-${locale}-${hash}.js`;
+    writeFileSync(join(out, file), source);
+    return `./${file}`;
+  }
+  const refusal = (m) => page === "door" ? m.phoneRefusal.unknown : m.viewError.title;
+  const recovery = { en: refusal(messages.en), de: refusal(messages.de) };
+  const en = emit("en");
+  const de = emit("de");
+  return {
+    name: "shell-catalogue",
+    setup(b) {
+      b.onResolve({ filter: /^\.\/catalogue$/ }, (args) =>
+        args.resolveDir === folder ? { path: CATALOGUE_MODULE, namespace: "shell-catalogue" } : undefined);
+      b.onResolve({ filter: /.*/, namespace: "shell-catalogue" }, ({ path }) =>
+        path === en || path === de ? { path, external: true } : undefined);
+      b.onLoad({ filter: /.*/, namespace: "shell-catalogue" }, () => ({
+        contents: `export const recovery = ${JSON.stringify(recovery)};
+        export default async function load(locale) {
+          return (await (locale === "de" ? import("${de}") : import("${en}"))).default;
+        }`,
+        loader: "js",
+      }));
+    },
+  };
+}
 
 /** What the page's policy must say, directive by directive, for the build to ship it. */
 const REQUIRED = {
@@ -215,14 +235,14 @@ export async function buildShell({ out = SHELL_OUT, bench = false, app = "ohmail
   const inputs = await page({
     out, name: "shell", entry: join(WEB, "src", "main.tsx"), template: { file: "index.html", markup: template },
     define: { __OHMAIL_BENCH__: bench ? "true" : "false" },
-    plugins: [catalogueOf(join(WEB, "src"), app === "ohmail" ? PAGE_NAMESPACES : CALENDAR_NAMESPACES), mounted],
+    plugins: [catalogueOf(join(WEB, "src"), app === "ohmail" ? PAGE_NAMESPACES : CALENDAR_NAMESPACES, out, "shell"), mounted],
   });
   const js = readFileSync(join(out, "shell.js"), "utf8");
   if (!bench && js.includes(BENCH_MARKER)) throw new Error("build-shell: the bench's door is in a release page");
   const doorInputs = await page({
     out, name: "door", entry: join(WEB, "src", "door", "main.tsx"), template: { file: "door.html", markup: doorTemplate },
     define: { __OHMAIL_CALENDAR_DOOR__: app === "ohcal" ? "true" : "false" },
-    plugins: [catalogueOf(join(WEB, "src", "door"), DOOR_NAMESPACES)],
+    plugins: [catalogueOf(join(WEB, "src", "door"), DOOR_NAMESPACES, out, "door")],
   });
   if (readFileSync(join(out, "door.js"), "utf8").includes(BENCH_MARKER)) throw new Error("build-shell: the bench's door is in the door's page");
   const files = Object.fromEntries(

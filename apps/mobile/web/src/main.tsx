@@ -7,7 +7,8 @@ import type { MailWidgetRecord } from "../../src/calendar/mail-widget-record";
  * bridge, answers the host contract for its setting and mounts the frame over it.
  */
 import { bridge, kept } from "./boot";
-import catalogue from "./catalogue";
+import load, { recovery } from "./catalogue";
+import { openCatalogue } from "./page-catalogue";
 import mounted, { calendarBuild } from "./mounted";
 import { createRoot, type Root } from "react-dom/client";
 import { createPortal } from "react-dom";
@@ -57,6 +58,8 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
   const { words, refused } = await bridge.request("kept", {});
   const config = await bridge.request("config", {});
   if ((config.app === "ohcal") !== calendarBuild) throw new Error("Phone app and page disagree");
+  // Read the local language alongside the mailbox, before mounting either.
+  const opening = openCatalogue(load, config.language);
   const calendarOnly = calendarBuild;
   if (calendarOnly) {
     await kept.adopt([], []);
@@ -259,6 +262,12 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
       listen: read,
       pushWakes: (woke) => signals.wake.subscribe(() => woke()),
     });
+  const catalogue = await opening;
+  if (!catalogue) {
+    root.render(<p role="alert">{recovery[config.language]}</p>);
+    await bridge.request("ready", { place: frame.address.read() });
+    return;
+  }
   root.render(
     <portalRenderer.Provider value={createPortal}>
       <NetworkContext.Provider value={signals.online}>
@@ -267,7 +276,6 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
           readAccount={readAccount}
           readDrafting={readDrafting}
           language={{
-            locale: config.language,
             choice: config.languageChoice ?? null,
             async set(choice) {
               const { language } = await bridge.request("act", { act: "language.set", choice });

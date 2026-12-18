@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { makeTestDb } from "@trafficflow/db/testing";
 import {
-  accounts, changeLog, drafts, mailboxes, outboundSends, outboundSendFingerprints, outboundSentCopies, scheduledSendFiles, bindDb,
+  backgroundWriteStats, accounts, changeLog, drafts, mailboxes, outboundSends, outboundSendFingerprints, outboundSentCopies, scheduledSendFiles, bindDb,
 } from "@trafficflow/db";
 import { StaticKeyProvider, createLogger, type OpenSendAdapter, type OutboundMessage, type SendOptions } from "@trafficflow/core";
 import { DbAcquireTimeoutError, runKekRewrap } from "@trafficflow/db/cloud";
@@ -418,6 +418,7 @@ describe("runScheduledSendPass", () => {
     const { db, A, ctx, draftId } = await setup();
     await schedules.schedule(ctx, draftId, iso(AT));
     const [before] = await db.select().from(drafts).where(eq(drafts.id, draftId));
+    const faults = backgroundWriteStats().shortWrites;
     const ambiguous = fakeAdapter({
       sendThrows: () => new Error("write EPIPE after DATA"),
       probeThrows: () => new Error("the Sent probe could not read the folder either"),
@@ -426,6 +427,7 @@ describe("runScheduledSendPass", () => {
       openSendAdapter: ambiguous.factory, now: () => new Date(AT.getTime() + 60_000),
     });
     expect(r).toMatchObject({ claimed: 1, deferred: 1, failed: 0, sent: 0, unverified: 0 });
+    expect(backgroundWriteStats().shortWrites).toBe(faults);
     expect(ambiguous.state.opened, "the envelope was offered — that is what makes it ambiguous")
       .toHaveLength(1);
 

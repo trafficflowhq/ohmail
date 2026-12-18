@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, isNotNull, ne, notInArray, sql } from "drizzle-orm";
-import { mailboxes, type Tx } from "@trafficflow/db";
+import { checkBackgroundWrite, mailboxes, type Tx } from "@trafficflow/db";
 import { silentLogger, type Logger } from "@trafficflow/core";
 import { shardFilter, type MailboxSelection } from "./mailboxes.js";
 
@@ -144,7 +144,17 @@ export async function syncKickPass(deps: SyncKickDeps): Promise<SyncKickResult> 
         sql`${mailboxes.syncRequestedAt} = ${row.requestedAtText}::timestamptz`,
       ))
       .returning({ id: mailboxes.id });
-    if (done.length > 0) cleared += 1;
+    if (done.length > 0) {
+      cleared += 1;
+      continue;
+    }
+    // A replacement stamp or a concurrent clear is a successful race. Only the roster
+    // can tell us if the original request survived a denied account write.
+    const [stillOwed] = await (deps.rosterDb ?? deps.db)
+      .select({ id: mailboxes.id }).from(mailboxes)
+      .where(and(eq(mailboxes.id, row.id), eq(mailboxes.accountId, row.accountId),
+        sql`${mailboxes.syncRequestedAt} = ${row.requestedAtText}::timestamptz`));
+    if (stillOwed) checkBackgroundWrite("sync_ack", done, 1, deps.log);
   }
   return { kicked, cleared, rosterFor };
 }

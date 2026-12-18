@@ -1,5 +1,6 @@
 import { and, asc, eq, gt, isNull, sql } from "drizzle-orm";
 import {
+  checkBackgroundWrite,
   applyBodyBytesDelta, auditLog, bodyBytesOf, mailboxes, messageBodies, messages, recordChange,
   type Tx, auditAction, mailboxPass, markPassDone, passMark,
 } from "@trafficflow/db";
@@ -643,10 +644,10 @@ async function repairOne(
     }).from(messageBodies).where(eq(messageBodies.messageId, messageId)).limit(1);
     const storedText = fresh.textBody;
     const storedHtml = prepareHtmlForStorage(fresh.htmlBody);
-    await tx.update(messageBodies).set({
+    if (!checkBackgroundWrite("body_repair", await tx.update(messageBodies).set({
       text: storedText,
       html: storedHtml,
-    }).where(eq(messageBodies.messageId, messageId));
+    }).where(eq(messageBodies.messageId, messageId)).returning({ one: sql`1` }))) return false;
     // The restored body's words replace the damaged ones in its search document (mail 0125).
     await reindexMessageSearch(tx as unknown as Tx, accountId, messageId);
 
@@ -669,7 +670,7 @@ async function repairOne(
     // stores the html while still withholding the message from a model. Writing what the
     // classifier said is what makes this row identical to one the fixed pipeline would have
     // written at ingest, which is the only definition of "repaired" worth having.
-    await tx.update(messages).set({
+    checkBackgroundWrite("message_repair", await tx.update(messages).set({
       sensitivityCategory: verdict.category,
       noAi: verdict.flags.no_ai,
       noKb: verdict.flags.no_kb,
@@ -677,7 +678,7 @@ async function repairOne(
       priority: verdict.flags.priority,
       snippet: snippetOf(fresh),
       updatedAt: now,
-    }).where(eq(messages.id, messageId));
+    }).where(eq(messages.id, messageId)).returning({ one: sql`1` }));
 
     // The mirror holds the snippet and the sensitivity flags, so without a delta the client would
     // keep rendering the redacted preview and the sensitive badge until it next rebuilt from

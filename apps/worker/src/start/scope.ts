@@ -195,6 +195,8 @@ export interface WorkerScope {
   attachDeadlineMs: number;
   attachPool: AttachPool;
   wakeAccount: (accountId: string) => void;
+  noteCheckCompleted: (mailboxId: string) => void;
+  wakeStats: () => { wakes: number; wakeLoops: number };
   noteWake: (mailboxId: string, reason?: "arrival") => void;
   arrivals: WeakSet<MailboxRuntime>;
   wakeSignal: Promise<void>;   // changes

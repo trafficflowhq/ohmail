@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import {
-  accounts, awayReplies, awayResponders, awaySenderState, folderState, mailboxes, messageBodies,
+  backgroundWriteStats, accounts, awayReplies, awayResponders, awaySenderState, folderState, mailboxes, messageBodies,
   messages,
   bindDb,
 } from "@trafficflow/db";
@@ -148,6 +148,7 @@ const senderRows = async (accountId: string) =>
 
 describe.skipIf(!PG_UP)("the away pass and the erasure fence", () => {
   it("RESERVE — erasure lands before the reservation: nothing sent, no correspondent row", async () => {
+    const faults = backgroundWriteStats().shortWrites;
     const s = await seed();
     await arrive(s, "colleague@them.test");
     const r = recorder();
@@ -166,6 +167,7 @@ describe.skipIf(!PG_UP)("the away pass and the erasure fence", () => {
 
     expect(erased, "the sweep never ran — the window was not opened").toBe(true);
     expect(r.delivered, "MAIL WAS SENT FROM AN ERASED ACCOUNT").toHaveLength(0);
+    expect(backgroundWriteStats().shortWrites).toBe(faults);
     expect(out.sent).toBe(0);
     expect(out.refusedErased, "the refusal was not recorded").toBe(1);
     // The two rows the defect recreated. Both carry the correspondent's address, and the sweep

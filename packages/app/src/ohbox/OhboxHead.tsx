@@ -64,7 +64,8 @@ export function OhboxHead({
         title={t("title")}
         hot={model.mayState && unread > 0}
         lead={plan.rail === "dock" ? <ProductSwitch kind="round" /> : undefined}
-        below={
+        below={!displayOnly && (phone || plan.device === "fold") && pull !== NONE ? <PhoneActivity /> : null}
+        search={
           displayOnly ? undefined : (
             <QuickFind place="ohbox" matched={model.navRows.length} phone={phone} elsewhere={elsewhere} />
           )
@@ -73,7 +74,6 @@ export function OhboxHead({
           <>
             {displayOnly ? null : <ActionCircle />}
             <OhboxDoor model={model} beside={beside} />
-            {!displayOnly && (phone || plan.device === "fold") && pull !== NONE ? <PhoneActivity /> : null}
             <Button
               ref={menuButton}
               kind="quiet"

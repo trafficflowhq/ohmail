@@ -1,5 +1,6 @@
-/** The page's sentences: no file holds them; `scripts/build-shell.mjs` answers this module at build time (`PAGE_NAMESPACES`). */
-import type { Messages } from "@ohmail/app/text";
+/** Supplied by the shell build for this page's allowed namespaces. */
+import type { LoadCatalogue } from "./page-catalogue";
 
-declare const catalogue: { readonly en: Messages; readonly de: Messages };
-export default catalogue;
+export declare const recovery: Record<"en" | "de", string>;
+declare const load: LoadCatalogue;
+export default load;

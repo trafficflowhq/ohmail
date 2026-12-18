@@ -4436,6 +4436,7 @@
     "filingNow": "Einsortieren {count}",
     "indexingNow": "Indexierung {percent} %",
     "pull": "Neue Mails abrufen",
+    "pullingShort": "Prüfe Mails",
     "pulling": "Wird geprüft…",
     "pullAria": "Neue Mails abrufen — den Mailserver jetzt prüfen",
     "checkingDelayedCloud": "ohmail Cloud hat seit {since} keine Mail geprüft",

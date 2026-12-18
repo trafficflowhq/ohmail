@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { makeTestDb } from "@trafficflow/db/testing";
 import {
   accountSettings, accountStorage, accounts, users,
@@ -85,6 +85,18 @@ const setBytes = (db: Db, accountId: string, bytes: number, trimmedAt: Date | nu
   db.update(accountStorage).set({ bytes, lastHuskedAt: trimmedAt }).where(eq(accountStorage.accountId, accountId));
 
 describe("the storage mails", () => {
+  it("counts a refused delivery stamp as a fault even after a successful handoff", async () => {
+    const w = await setup({ bytes: 3.6 * GB });
+    await w.db.execute(sql`create function omit_stamp() returns trigger language plpgsql as
+      $$ begin return null; end $$`);
+    await w.db.execute(sql`create trigger omit_stamp before update on storage_mail_sent
+      for each row execute function omit_stamp()`);
+    const result = await w.run();
+    expect(w.spy.only("storage_near")).toBeDefined();
+    expect(result.faults).toBe(1);
+    expect(result.sent.near).toBe(0);
+  });
+
   it("mails once at 90% of a cap: the numbers, the fitted choice with its price, Settings › Storage, no token", async () => {
     const w = await setup({ bytes: 3.6 * GB });
     const first = await w.run();

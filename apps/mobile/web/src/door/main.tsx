@@ -12,11 +12,12 @@ import { portalRenderer } from "@ohmail/ui/portal-renderer";
 import { DoorStage, type DoorDevice } from "@ohmail/app/doors/stage";
 import { NONE } from "@ohmail/app/host/contract";
 import { browserWindowFacts } from "@ohmail/app/host/browser/window-facts";
-import { fillOver, TextProvider } from "@ohmail/app/text";
+import { TextProvider, type Messages, type Locale } from "@ohmail/app/text";
 import { systemAppearance } from "../appearance";
 import { pagePort } from "../port";
 import { createDoorBridge, type DoorBridge } from "./bridge";
-import catalogue from "./catalogue";
+import load, { recovery } from "./catalogue";
+import { openCatalogue } from "../page-catalogue";
 import { doorHandle, type DoorHandle } from "./handle";
 import { keyboardRoom } from "./keyboard-room";
 import { pages } from "./pages";
@@ -37,7 +38,9 @@ function device(win: Window, appearance: DoorDevice["appearance"]): DoorDevice {
   };
 }
 
-function Door({ door, made }: { door: DoorHandle; made: () => DoorDevice }) {
+function Door({ door, made, locale, messages }: {
+  door: DoorHandle; made: () => DoorDevice; locale: Locale; messages: Messages;
+}) {
   const route = useSyncExternalStore(door.route.subscribe, door.route.read);
   useEffect(() => {
     // Told once, when the first frame has been drawn: native lifts its cover.
@@ -48,9 +51,8 @@ function Door({ door, made }: { door: DoorHandle; made: () => DoorDevice }) {
   // The stage stands above the keyboard, so a step's press is never under it (the iPhone lays the page out under it).
   useEffect(() => keyboardRoom(window, door.facts.keyboard, document.documentElement), [door]);
   const Page = pages[route];
-  const messages = door.config.language === "de" ? fillOver(catalogue.en, catalogue.de) : catalogue.en;
   return (
-    <TextProvider locale={door.config.language} messages={messages} timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}>
+    <TextProvider locale={locale} messages={messages} timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}>
       <DoorStage device={made}>{Page === NONE ? null : <Page door={door} />}</DoorStage>
     </TextProvider>
   );
@@ -75,11 +77,19 @@ async function start(bridge: DoorBridge, element: HTMLElement): Promise<void> {
       return;
     }
   }
+  const catalogue = await openCatalogue(load, config.language);
+  const root = createRoot(element);
+  if (!catalogue) {
+    root.render(<p role="alert">{recovery[config.language]}</p>);
+    await bridge.request("ready", config.erasedCalendarScopes === null ? { calendarPrepared: "unverified" } : {});
+    return;
+  }
+  const { locale, messages } = catalogue;
   const door = doorHandle(bridge, config);
   let held: DoorDevice | null = null;
-  createRoot(element).render(
+  root.render(
     <portalRenderer.Provider value={createPortal}>
-      <Door door={door} made={() => (held ??= device(window, appearance))} />
+      <Door door={door} locale={locale} messages={messages} made={() => (held ??= device(window, appearance))} />
     </portalRenderer.Provider>,
   );
 }

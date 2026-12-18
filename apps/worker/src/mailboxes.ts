@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
+  checkBackgroundWrite,
   lockThreadStructure, mailboxes, mailboxCredentials, isOrganizerRole, organizerDisplayName, capabilitiesColumn, type Tx,
   organizerKindColumn, closedSetValue, fenceErased, lockSettingsStamp, MailboxErasedError,
   type OrganizerRole, type OrganizerKind, type OrganizerState,
@@ -1811,8 +1812,21 @@ export async function stampMailboxSync(
   db: WorkerDb, mailboxIds: string[], now: Date,
 ): Promise<void> {
   if (mailboxIds.length === 0) return;
-  await db.update(mailboxes).set({ lastSyncAt: now })
-    .where(mailboxRowsInIdOrder(dialect(db), inArray(mailboxes.id, mailboxIds)));
+  checkBackgroundWrite("sync_stamp", await db.update(mailboxes).set({ lastSyncAt: now })
+    .where(mailboxRowsInIdOrder(dialect(db), inArray(mailboxes.id, mailboxIds))), new Set(mailboxIds).size);
+}
+
+/** A removal during the visit is normal. Recheck only misses on the roster,
+ * which can still see mailboxes hidden from a wrongly scoped writer. */
+async function checkVisitStamp(
+  roster: WorkerDb, operation: "sync_stamp" | "inbox_stamp", ids: string[], changed: { id: string }[],
+): Promise<void> {
+  const missing = new Set(ids);
+  for (const row of changed) missing.delete(row.id);
+  if (!missing.size) return;
+  const live = await roster.select({ id: mailboxes.id }).from(mailboxes)
+    .where(and(inArray(mailboxes.id, [...missing]), rosterEnabled, isNull(mailboxes.erasedAt)));
+  checkBackgroundWrite(operation, changed, changed.length + live.length);
 }
 
 /**
@@ -1826,20 +1840,23 @@ export async function stampMailboxSync(
  * that could not have seen its mail — so the caller passes how long ago its scan started and the write is `now() - elapsed`. The Date-taking form survives for callers that mean a SPECIFIC instant (alert tests).
  */
 export async function stampMailboxSyncNow(
-  db: WorkerDb, mailboxIds: string[], backdateMs = 0,
+  db: WorkerDb, mailboxIds: string[], backdateMs = 0, roster: WorkerDb = db,
 ): Promise<void> {
   if (mailboxIds.length === 0) return;
-  // A pass-end batch spans accounts. Keep the same row lock order as a Screener press.
-  await db.update(mailboxes)
+  // Each account batch keeps the same row lock order as a Screener press.
+  const changed = await db.update(mailboxes)
     .set({ lastSyncAt: scanStart(mailboxes.lastSyncAt, backdateMs) })
-    .where(mailboxRowsInIdOrder(dialect(db), inArray(mailboxes.id, mailboxIds)));
+    .where(mailboxRowsInIdOrder(dialect(db), inArray(mailboxes.id, mailboxIds)))
+    .returning({ id: mailboxes.id });
+  await checkVisitStamp(roster, "sync_stamp", mailboxIds, changed);
 }
 
 /** A partial visit settles a pull but says nothing about flag reconciliation or filing lag. */
-export async function stampInboxChecked(db: WorkerDb, mailboxId: string, backdateMs: number): Promise<void> {
-  await db.update(mailboxes)
+export async function stampInboxChecked(db: WorkerDb, mailboxId: string, backdateMs: number, roster: WorkerDb = db): Promise<void> {
+  const changed = await db.update(mailboxes)
     .set({ inboxCheckedAt: scanStart(mailboxes.inboxCheckedAt, backdateMs) })
-    .where(eq(mailboxes.id, mailboxId));
+    .where(eq(mailboxes.id, mailboxId)).returning({ id: mailboxes.id });
+  await checkVisitStamp(roster, "inbox_stamp", [mailboxId], changed);
 }
 
 function scanStart(column: typeof mailboxes.lastSyncAt | typeof mailboxes.inboxCheckedAt, backdateMs: number) {

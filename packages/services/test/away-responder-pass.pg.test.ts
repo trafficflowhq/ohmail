@@ -1,6 +1,7 @@
+import { runtimePg } from "../../../test/support/runtime-pg.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import postgres from "postgres";
-import { makeOwnedDb, type OwnedDb } from "@trafficflow/db/cloud";
+import { passRosterFor, type OwnedDb } from "@trafficflow/db/cloud";
 import { bindDb } from "@trafficflow/db";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
@@ -8,8 +9,7 @@ import {
   accounts, awayReplies, awayResponders, awaySenderState, folderState, mailboxes, messageBodies,
   messages,
 } from "@trafficflow/db";
-import { runMigrations } from "@trafficflow/db/admin";
-import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
+import { realPgAvailable } from "@trafficflow/db/testing";
 import type { OutboundMessage, SendAdapter } from "@trafficflow/core";
 import { runAwayResponderPass } from "../src/away-responder-pass.js";
 
@@ -61,26 +61,23 @@ const ENABLED_AT = new Date("2026-09-02T11:00:00.000Z");
 /** TWO clients, so the two passes below are genuinely two connections. */
 /** The catalog's and the constraints' own reads and writes, in SQL as the schema states them. */
 let clientA: ReturnType<typeof postgres>;
-let ownedA: OwnedDb;
-let ownedB: OwnedDb;
+const api = runtimePg(PG_UP);
 let dbA: OwnedDb["db"];
 let dbB: OwnedDb["db"];
 
-beforeAll(async () => {
+beforeAll(() => {
   if (!PG_UP) return;
-  await runMigrations(PG_TEST_URL);
-  clientA = postgres(PG_TEST_URL, { max: 4 });
-  ownedA = makeOwnedDb(PG_TEST_URL);
-  ownedB = makeOwnedDb(PG_TEST_URL);
-  dbA = ownedA.db;
-  dbB = ownedB.db;
+  clientA = api.fixtureSql();
+  dbA = api.db;
+  dbB = api.anotherConnection();
 });
 
-afterAll(async () => {
-  await clientA?.end({ timeout: 5 });
-  await ownedA?.close();
-  await ownedB?.close();
-});
+afterAll(async () => { await clientA?.end({ timeout: 5 }); });
+
+async function runPass(db: OwnedDb["db"], deps: Parameters<typeof runAwayResponderPass>[1]) {
+  const walk = bindDb(db, { account: null });
+  return runAwayResponderPass(walk, { ...deps, roster: await passRosterFor(walk, "away_responders") });
+}
 
 /**
  * A LOG SPY, and it exists because of a mutation that stayed GREEN.
@@ -130,12 +127,12 @@ async function seed(throttle: "always" | "per_message" | "per_day" | "per_week")
   // No `users` row: the pass never reads one, and a fixture that seeds tables its subject does not
   // touch is a fixture that breaks when THOSE tables change. `accounts` is here only because
   // `mailboxes.account_id` references it.
-  await dbA.insert(accounts).values({ id: accountId, name: "away pg" });
-  const [mb] = await dbA.insert(mailboxes).values({
+  await api.fixtures.insert(accounts).values({ id: accountId, name: "away pg" });
+  const [mb] = await api.fixtures.insert(mailboxes).values({
     accountId, provider: "imap", address: `me-${accountId}@away.test`,
     organizerRole: "organizer", status: "connected",
   }).returning();
-  await dbA.insert(awayResponders).values({
+  await api.fixtures.insert(awayResponders).values({
     accountId, enabled: true, body: "Back Monday.", audience: "screened_in",
     throttle, enabledAt: ENABLED_AT, updatedAt: ENABLED_AT,
   });
@@ -144,14 +141,14 @@ async function seed(throttle: "always" | "per_message" | "per_day" | "per_week")
 
 async function arrive(s: Seeded, from: string, subject: string): Promise<string> {
   const at = new Date(NOW.getTime() - 60_000);
-  const [m] = await dbA.insert(messages).values({
+  const [m] = await api.fixtures.insert(messages).values({
     accountId: s.accountId, mailboxId: s.mailboxId,
     messageIdHeader: `<${randomUUID()}@them.test>`,
     bodyHash: randomUUID(), dedupKey: randomUUID(),
     subject, fromAddress: from, date: at, createdAt: at,
   }).returning();
-  await dbA.insert(messageBodies).values({ messageId: m!.id, accountId: m!.accountId, text: "hello", headers: {} });
-  await dbA.insert(folderState).values({
+  await api.fixtures.insert(messageBodies).values({ messageId: m!.id, accountId: m!.accountId, text: "hello", headers: {} });
+  await api.fixtures.insert(folderState).values({
     /* INBOX — the Ohbox pile's real folder. "ohmail/Ohbox" is a string no product source
        writes, so this row was a placement the router cannot produce (mail 0096). */
     messageId: m!.id, accountId: m!.accountId, desiredFolder: "INBOX", observedFolder: "INBOX", lastSetBy: "us",
@@ -160,7 +157,7 @@ async function arrive(s: Seeded, from: string, subject: string): Promise<string>
 }
 
 const ledgerRows = async (s: Seeded) =>
-  dbA.select().from(awayReplies).where(eq(awayReplies.accountId, s.accountId));
+  api.fixtures.select().from(awayReplies).where(eq(awayReplies.accountId, s.accountId));
 
 describe.skipIf(!PG_UP)("the reservation, under two real connections", () => {
   /**
@@ -180,10 +177,10 @@ describe.skipIf(!PG_UP)("the reservation, under two real connections", () => {
     const spyB = logSpy();
 
     const [ra, rb] = await Promise.all([
-      runAwayResponderPass(bindDb(dbA, { account: null }), {
+      runPass(dbA, {
         openSendAdapter: a.factory, now: () => NOW, mailboxIds: [s.mailboxId], log: spyA.log,
       }),
-      runAwayResponderPass(bindDb(dbB, { account: null }), {
+      runPass(dbB, {
         openSendAdapter: b.factory, now: () => NOW, mailboxIds: [s.mailboxId], log: spyB.log,
       }),
     ]);
@@ -210,16 +207,16 @@ describe.skipIf(!PG_UP)("the reservation, under two real connections", () => {
     const b = recorder();
 
     await Promise.all([
-      runAwayResponderPass(bindDb(dbA, { account: null }), {
+      runPass(dbA, {
         openSendAdapter: a.factory, now: () => NOW, mailboxIds: [s.mailboxId],
       }),
-      runAwayResponderPass(bindDb(dbB, { account: null }), {
+      runPass(dbB, {
         openSendAdapter: b.factory, now: () => NOW, mailboxIds: [s.mailboxId],
       }),
     ]);
 
     expect(await ledgerRows(s)).toHaveLength(1);
-    const state = await dbA.select().from(awaySenderState)
+    const state = await api.fixtures.select().from(awaySenderState)
       .where(eq(awaySenderState.accountId, s.accountId));
     expect(state).toHaveLength(1);
   });
@@ -244,10 +241,10 @@ describe.skipIf(!PG_UP)("the throttle, under two real connections", () => {
     const b = recorder();
 
     const [ra, rb] = await Promise.all([
-      runAwayResponderPass(bindDb(dbA, { account: null }), {
+      runPass(dbA, {
         openSendAdapter: a.factory, now: () => NOW, mailboxIds: [s.mailboxId],
       }),
-      runAwayResponderPass(bindDb(dbB, { account: null }), {
+      runPass(dbB, {
         openSendAdapter: b.factory, now: () => NOW, mailboxIds: [s.mailboxId],
       }),
     ]);
@@ -270,10 +267,10 @@ describe.skipIf(!PG_UP)("the throttle, under two real connections", () => {
     const b = recorder();
 
     await Promise.all([
-      runAwayResponderPass(bindDb(dbA, { account: null }), {
+      runPass(dbA, {
         openSendAdapter: a.factory, now: () => NOW, mailboxIds: [s.mailboxId],
       }),
-      runAwayResponderPass(bindDb(dbB, { account: null }), {
+      runPass(dbB, {
         openSendAdapter: b.factory, now: () => NOW, mailboxIds: [s.mailboxId],
       }),
     ]);
@@ -297,10 +294,10 @@ describe.skipIf(!PG_UP)("the throttle, under two real connections", () => {
     const b = recorder();
 
     await Promise.all([
-      runAwayResponderPass(bindDb(dbA, { account: null }), {
+      runPass(dbA, {
         openSendAdapter: a.factory, now: () => NOW, mailboxIds: [s.mailboxId],
       }),
-      runAwayResponderPass(bindDb(dbB, { account: null }), {
+      runPass(dbB, {
         openSendAdapter: b.factory, now: () => NOW, mailboxIds: [s.mailboxId],
       }),
     ]);
@@ -308,11 +305,11 @@ describe.skipIf(!PG_UP)("the throttle, under two real connections", () => {
     expect(a.delivered.length + b.delivered.length).toBe(1);
 
     // Change the TEXT and a later run answers again — the state row was advanced, not merely set.
-    await dbA.update(awayResponders).set({ body: "Back Tuesday." })
+    await api.fixtures.update(awayResponders).set({ body: "Back Tuesday." })
       .where(eq(awayResponders.accountId, s.accountId));
     await arrive(s, "colleague@them.test", "three");
     const c = recorder();
-    await runAwayResponderPass(bindDb(dbA, { account: null }), {
+    await runPass(dbA, {
       openSendAdapter: c.factory, now: () => new Date(NOW.getTime() + 1000),
       mailboxIds: [s.mailboxId],
     });
@@ -330,7 +327,7 @@ describe.skipIf(!PG_UP)("the finalize is a compare-and-swap", () => {
     const s = await seed("always");
     const id = await arrive(s, "colleague@them.test", "the roof");
     const a = recorder();
-    await runAwayResponderPass(bindDb(dbA, { account: null }), {
+    await runPass(dbA, {
       openSendAdapter: a.factory, now: () => NOW, mailboxIds: [s.mailboxId],
     });
 
@@ -338,7 +335,7 @@ describe.skipIf(!PG_UP)("the finalize is a compare-and-swap", () => {
     expect(before.outcome).toBe("sent");
 
     // Replay exactly what the pass's own finalize issues, as a late writer would.
-    await dbB.update(awayReplies)
+    await bindDb(dbB, { account: s.accountId }).update(awayReplies)
       .set({ outcome: "unverified", reason: "Error" })
       .where(and(
         eq(awayReplies.accountId, s.accountId),

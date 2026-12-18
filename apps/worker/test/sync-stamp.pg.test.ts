@@ -1,14 +1,11 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import postgres from "postgres";
-import { drizzle } from "drizzle-orm/postgres-js";
-import { brandDialect } from "@trafficflow/db/dialect";
 import { eq, sql as dsql } from "drizzle-orm";
-import { runMigrations } from "@trafficflow/db/admin";
-import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
-import { accounts, mailboxes } from "@trafficflow/db";
-import { schema } from "@trafficflow/db/cloud";
+import { runtimePg } from "../../../test/support/runtime-pg.js";
+import { bindWorker, type WorkerBinding } from "../src/start/bind.js";
+import { realPgAvailable } from "@trafficflow/db/testing";
+import { accounts, backgroundWriteStats, mailboxes } from "@trafficflow/db";
 import { evaluateAlerts } from "@trafficflow/db/cloud";
 import { stampMailboxSync, stampMailboxSyncNow, stampInitialImportComplete } from "../src/mailboxes.js";
 import { readSource } from "./_start-function.js";
@@ -44,14 +41,14 @@ const MIN = 60_000;
 const ago = (ms: number): Date => new Date(NOW.getTime() - ms);
 
 describe.skipIf(!AVAILABLE)("stampMailboxSync — the writer last_sync_at never had", () => {
-  let db: ReturnType<typeof drizzle<typeof schema>>;
-  let sql: ReturnType<typeof postgres>;
-
-  beforeAll(async () => {
-    await runMigrations(PG_TEST_URL);
-    sql = postgres(PG_TEST_URL, { max: 2, onnotice: () => {} });
-    db = brandDialect(drizzle(sql, { schema }), "pg");
-  }, 60_000);
+  const worker = runtimePg();
+  let db: typeof worker.db;
+  let binding: WorkerBinding;
+  beforeAll(() => {
+    db = worker.fixtures;
+    binding = bindWorker(worker.db);
+  });
+  const scoped = (row: { accountId: string }) => binding.forAccount(row.accountId).db;
 
   /**
    * READ THE LAG RULE OVER THIS CASE'S OWN ACCOUNT, THROUGH THE RULE'S OWN SEAM.
@@ -81,6 +78,18 @@ describe.skipIf(!AVAILABLE)("stampMailboxSync — the writer last_sync_at never 
     return { accountId, id: mb!.id };
   };
 
+  it("ignores a mailbox removed during a pass but counts a surviving mailbox hidden from the writer", async () => {
+    const live = await seedMailbox(MIN);
+    const removed = await seedMailbox(MIN);
+    const other = await seedMailbox(MIN);
+    await db.delete(mailboxes).where(eq(mailboxes.id, removed.id));
+    const before = backgroundWriteStats().shortWrites;
+    await stampMailboxSyncNow(scoped(live), [live.id, removed.id], 0, binding.roster);
+    expect(backgroundWriteStats().shortWrites).toBe(before);
+    await stampMailboxSyncNow(scoped(live), [live.id, other.id], 0, binding.roster);
+    expect(backgroundWriteStats().shortWrites).toBe(before + 1);
+  });
+
   it("THE REGRESSION: a mailbox that just synced is no longer reported as lagging", async () => {
     // Created an hour ago and never stamped — which before the writer existed described EVERY
     // mailbox in production, including ones actively syncing.
@@ -94,7 +103,7 @@ describe.skipIf(!AVAILABLE)("stampMailboxSync — the writer last_sync_at never 
     // delta over whatever else the deployment happens to hold while the case runs.
     expect(lagBefore!.count, "the scoped read must see this case's one mailbox and nothing else").toBe(1);
 
-    await stampMailboxSync(db, [mb.id], NOW);
+    await stampMailboxSync(scoped(mb), [mb.id], NOW);
 
     const lagAfter = await lagOf(mb.accountId);
     expect((lagAfter?.count ?? 0), "the stamped mailbox must drop out of the lag set").toBe(0);
@@ -104,7 +113,7 @@ describe.skipIf(!AVAILABLE)("stampMailboxSync — the writer last_sync_at never 
     // The other direction. Stamping must not have turned the rule off — a stamp older than
     // the threshold is still a lag, which is the only reason the alert is worth keeping.
     const mb = await seedMailbox(5 * MIN);
-    await stampMailboxSync(db, [mb.id], ago(45 * MIN));
+    await stampMailboxSync(scoped(mb), [mb.id], ago(45 * MIN));
 
     // Scoped for the same reason, and it buys a sharper assertion: unscoped, `oldestSeconds` is
     // the worst lag in the deployment, so a co-tenant's older row satisfies the bound while this
@@ -120,7 +129,8 @@ describe.skipIf(!AVAILABLE)("stampMailboxSync — the writer last_sync_at never 
     const b = await seedMailbox(MIN);
     const c = await seedMailbox(MIN);
 
-    await stampMailboxSync(db, [a.id, b.id], NOW);
+    // The self-hosted writer can also receive a single batch spanning accounts.
+    await stampMailboxSync(worker.fixtures, [a.id, b.id], NOW);
 
     const [ra] = await db.select().from(mailboxes).where(eq(mailboxes.id, a.id));
     const [rb] = await db.select().from(mailboxes).where(eq(mailboxes.id, b.id));
@@ -145,12 +155,12 @@ describe.skipIf(!AVAILABLE)("stampMailboxSync — the writer last_sync_at never 
     const mb = await seedMailbox(MIN);
 
     // First stamp lands on a NULL column.
-    await stampMailboxSyncNow(db, [mb.id]);
+    await stampMailboxSyncNow(scoped(mb), [mb.id]);
     const [first] = await db.select().from(mailboxes).where(eq(mailboxes.id, mb.id));
     expect(first!.lastSyncAt).not.toBeNull();
 
     // A backdated write must not regress the fresher value.
-    await stampMailboxSyncNow(db, [mb.id], 60_000);
+    await stampMailboxSyncNow(scoped(mb), [mb.id], 60_000);
     const [afterBackdate] = await db.select().from(mailboxes).where(eq(mailboxes.id, mb.id));
     expect(afterBackdate!.lastSyncAt!.getTime()).toBeGreaterThanOrEqual(first!.lastSyncAt!.getTime());
 
@@ -160,11 +170,9 @@ describe.skipIf(!AVAILABLE)("stampMailboxSync — the writer last_sync_at never 
     // this scan never covered (review round 5). Seeded in SQL off the database's own clock, so
     // no host clock shapes the fixture.
     await db.update(mailboxes)
-      // `dsql`, because this file's `sql` is the postgres-js CLIENT — the bare tag would
-      // EXECUTE a query and hand its pending promise to the column mapper.
       .set({ lastSyncAt: dsql`now() + interval '10 minutes'` })
       .where(eq(mailboxes.id, mb.id));
-    await stampMailboxSyncNow(db, [mb.id], 60_000);
+    await stampMailboxSyncNow(scoped(mb), [mb.id], 60_000);
     const [decayed] = await db.select({
       inFuture: dsql<boolean>`${mailboxes.lastSyncAt} > now() + interval '1 second'`,
       // The sharp half: the surviving value is the BACKDATED candidate (~now()-60s), not now().
@@ -186,7 +194,7 @@ describe.skipIf(!AVAILABLE)("stampMailboxSync — the writer last_sync_at never 
     // silence the lag alert for every account at once, which is the exact failure the alert
     // exists to catch — so the guard is asserted rather than assumed.
     const mb = await seedMailbox(MIN);
-    await stampMailboxSync(db, [], NOW);
+    await stampMailboxSync(scoped(mb), [], NOW);
     const [row] = await db.select().from(mailboxes).where(eq(mailboxes.id, mb.id));
     expect(row!.lastSyncAt).toBeNull();
   });
@@ -203,7 +211,7 @@ describe.skipIf(!AVAILABLE)("stampMailboxSync — the writer last_sync_at never 
     const [before] = await db.select().from(mailboxes).where(eq(mailboxes.id, mb.id));
     expect(before!.initialImportCompletedAt, "a fresh mailbox has not finished its first import").toBeNull();
 
-    await stampInitialImportComplete(db, mb.id, ago(30 * MIN));
+    await stampInitialImportComplete(scoped(mb), mb.id, ago(30 * MIN));
     const [after] = await db.select().from(mailboxes).where(eq(mailboxes.id, mb.id));
     expect(after!.initialImportCompletedAt, "the first no-backlog cycle did not stamp the marker").not.toBeNull();
     const stampedAt = after!.initialImportCompletedAt!.getTime();
@@ -213,7 +221,7 @@ describe.skipIf(!AVAILABLE)("stampMailboxSync — the writer last_sync_at never 
     // import "finished" to now, and the floor would flap true→false→true forever after a
     // clear-to-re-run. A blanket `UPDATE … SET initial_import_completed_at = now()` passes the
     // assertion above and fails this one.
-    await stampInitialImportComplete(db, mb.id, NOW);
+    await stampInitialImportComplete(scoped(mb), mb.id, NOW);
     const [again] = await db.select().from(mailboxes).where(eq(mailboxes.id, mb.id));
     expect(again!.initialImportCompletedAt!.getTime(), "a later cycle overwrote the once-only stamp")
       .toBe(stampedAt);
@@ -222,7 +230,7 @@ describe.skipIf(!AVAILABLE)("stampMailboxSync — the writer last_sync_at never 
   it("stampInitialImportComplete stamps only the mailbox that drained, not the whole table", async () => {
     const a = await seedMailbox(MIN);
     const b = await seedMailbox(MIN);
-    await stampInitialImportComplete(db, a.id, NOW);
+    await stampInitialImportComplete(scoped(a), a.id, NOW);
     const [ra] = await db.select().from(mailboxes).where(eq(mailboxes.id, a.id));
     const [rb] = await db.select().from(mailboxes).where(eq(mailboxes.id, b.id));
     expect(ra!.initialImportCompletedAt).not.toBeNull();
@@ -253,15 +261,16 @@ describe("the worker actually calls it", () => {
   // API stamps with SQL `now()`, so the cycle's stamps must come off the DATABASE's clock. A
   // mutation that reintroduces `new Date()` here re-inserts the worker host's wall clock into
   // that comparison and turns this anchor red.
-  const BATCHED = "stampMailboxSyncNow(roster, [...synced], Date.now() - passStartedMs)";
-  const IMMEDIATE = "stampMailboxSyncNow(forAccount(rt.accountId).db, [rt.mailboxId], Date.now() - visitStartedMs)";
+  const BATCHED = "stampMailboxSyncNow(forAccount(accountId).db, [...synced], Date.now() - passStartedMs, roster)";
+  const IMMEDIATE = "stampMailboxSyncNow(forAccount(rt.accountId).db, [rt.mailboxId], Date.now() - visitStartedMs, roster)";
   const IMPORT_DONE = "stampInitialImportComplete(forAccount(rt.accountId).db, rt.mailboxId, new Date())";
 
   it("every mailbox that completed a cycle is collected and stamped", () => {
     // A writer nobody calls leaves the column exactly as broken as it was. The collection
     // point is the SUCCESS branch of the rotation loop, beside the in-memory `lastSuccessAt`
     // the worker already maintained and never persisted.
-    expect(src).toMatch(/rt\.lastSuccessAt = new Date\(\);\s*\n\s*synced\.add\(rt\.mailboxId\);/);
+    expect(src).toMatch(/rt\.lastSuccessAt = new Date\(\);\s*\n\s*const synced = syncedByAccount\.get\(rt\.accountId\) \?\? new Set<string>\(\);\s*synced\.add\(rt\.mailboxId\);\s*syncedByAccount\.set\(rt\.accountId, synced\);/);
+    expect(src).toContain("for (const [accountId, synced] of syncedByAccount)");
     expect(src).toContain(IMMEDIATE);
     expect(src).toContain(BATCHED);
   });
@@ -297,7 +306,7 @@ describe("the worker actually calls it", () => {
     // answerable, and the catch then announces the shard-wide condition without counting
     // anything against the mailbox. Measured: without this a database outage landing while every
     // lane was past `runSyncCycle` left `/health` reporting `degraded: false` throughout.
-    const inbox = "stampInboxChecked(forAccount(rt.accountId).db, rt.mailboxId, Date.now() - visitStartedMs)";
+    const inbox = "stampInboxChecked(forAccount(rt.accountId).db, rt.mailboxId, Date.now() - visitStartedMs, roster)";
     for (const call of [inbox, BATCHED, IMMEDIATE, IMPORT_DONE]) {
       const at = src.indexOf(call);
       expect(src.slice(at - 300, at), `${call} does not name the database as its origin`)
