@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { dialect } from "@trafficflow/db/dialect";
 import {
   accountSettings,
   accounts,
@@ -198,4 +200,20 @@ it("reads the current Sent exemption and observed flags in the same range statem
   }
   await db.update(mailboxes).set({ sentFolder: null }).where(eq(mailboxes.id, mailboxId));
   expect(await read(mailboxId)).toEqual(visible);
+});
+
+it("keeps the exact whole-mailbox statement used by the device plan policy", async () => {
+  const { db, repo, mailboxId } = await fixture();
+  const queries: string[] = [];
+  const session = (db as unknown as { session: { logger: { logQuery(query: string): void } } }).session;
+  session.logger = { logQuery: (query) => { queries.push(query); } };
+  await repo.listKnownLocators(mailboxId);
+  await repo.listKnownLocators(mailboxId, 100);
+  const pages = queries.filter((query) => query.includes('from "message_instances"'));
+  expect(pages).toHaveLength(2);
+  const digest = createHash("sha256").update(JSON.stringify(pages)).digest("hex");
+  // Exact texts of the unbounded and bounded walks captured before the range optimization.
+  expect(digest).toBe(dialect(db).name === "sqlite"
+    ? "5d553619852a3c38b3219443a02954c18e1110be04230c364e37a19b3a9cdd59"
+    : "0a62c82ddfce6f35fe5515b73f051000cca3771a1b0062805613608a43a263f3");
 });
