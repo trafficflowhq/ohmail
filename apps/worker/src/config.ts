@@ -792,15 +792,15 @@ export function calendarConfigFrom(env: NodeJS.ProcessEnv, o: { readonly managed
   if (word !== "" && word !== "0" && word !== "1") {
     throw new WorkerConfigError("OHMAIL_CALENDAR", "OHMAIL_CALENDAR must be 1 (the calendar on) or unset");
   }
-  if (word !== "1") return null;
-  // Unset, empty and `0` are off (a compose file hands an unset variable as an empty word); any other word refuses the start.
-  const laneWord = env.OHCAL_SAVE_LANE || "0";
+  // Blank compose values are absent. Keep nonblank words exact, including any padding.
+  const laneWord = env.OHCAL_SAVE_LANE?.trim() ? env.OHCAL_SAVE_LANE : "0";
   if (laneWord !== "0" && laneWord !== "shadow" && laneWord !== "1") {
     throw new WorkerConfigError("OHCAL_SAVE_LANE", "OHCAL_SAVE_LANE must be shadow, 1, 0 or unset");
   }
+  if (word !== "1") return null;
   const saveLane = laneWord === "0" ? undefined : laneWord;
   // The readers' word belongs to a save lane that is on: off, it is not read, so one left behind never refuses the start.
-  const reads = (saveLane && env.OHCAL_READ_LANES) || "1";
+  const reads = saveLane && env.OHCAL_READ_LANES?.trim() ? env.OHCAL_READ_LANES : "1";
   if (reads !== "1" && !(reads === "2" && saveLane === "1")) {
     throw new WorkerConfigError("OHCAL_READ_LANES", "OHCAL_READ_LANES must be 1 or, with OHCAL_SAVE_LANE=1, 2");
   }

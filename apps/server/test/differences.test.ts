@@ -404,11 +404,18 @@ it("defaults to waits only on a holding process with a session connection and ho
   expect(managedDeps(managedProcess({ ...configured, TF_SYNC_WAIT: "0" })).sse?.wait).not.toBe(true);
 });
 
+it.each([undefined, "", "   ", "0", "1"])("reads TF_CLIENT_REPORTS set to %s on both hosts", value => {
+  for (const [make, deps] of [[plain, plainDeps], [managed, managedDeps]] as const) {
+    const server = value === undefined ? make() : make({ TF_CLIENT_REPORTS: value });
+    expect(deps(server).hello!.features.clientReports).toBe(value === "1" ? true : undefined);
+  }
+});
+
 it("offers reports on both hosts only for an explicit one, and discards disabled bodies before sizing", async () => {
   for (const [make, deps] of [[plain, plainDeps], [managed, managedDeps]] as const) {
     const disabled = make();
     expect(deps(disabled).hello!.features.clientReports).toBeUndefined();
-    expect(deps(make({ TF_CLIENT_REPORTS: "yes" })).hello!.features.clientReports).toBeUndefined();
+    expect(() => make({ TF_CLIENT_REPORTS: "yes" })).toThrow("TF_CLIENT_REPORTS");
     const enabled = make({ TF_CLIENT_REPORTS: "1" });
     expect(deps(enabled).hello!.features.clientReports).toBe(true);
     const oversized = () => new Request("https://example.invalid/reports/client", { method: "POST", headers: { "content-type": "application/json" }, body: " ".repeat(2049) });
@@ -426,7 +433,7 @@ it("validates the optional browser wait ceiling and process budget at boot", () 
 
 it("reads the browser wait switches strictly and treats zero as unset", () => {
   const defaults = managedDeps(managedProcess({})).sse;
-  for (const value of ["", "   ", "0"]) {
+  for (const value of [undefined, "", "   ", "0"]) {
     const sse = managedDeps(managedProcess({
       TF_SYNC_WAIT_WEB_MAX_MS: value, TF_SYNC_WAIT_SHARED: value, TF_SYNC_WAIT_MAX: value,
     })).sse;
@@ -435,8 +442,8 @@ it("reads the browser wait switches strictly and treats zero as unset", () => {
   expect(managedDeps(managedProcess({ TF_SYNC_WAIT_MAX: "100", TF_SYNC_WAIT_WEB_MAX_MS: "1000" })).sse)
     .toMatchObject({ waitMax: 100, waitWebMaxMs: 1000 });
   for (const [name, invalid] of Object.entries({
-    TF_SYNC_WAIT_MAX: ["101", "1e2", "1.0", "0x20", "00", "-1"],
-    TF_SYNC_WAIT_WEB_MAX_MS: ["999", "1e5", "0x186a0", "30000.0", "+55000"],
+    TF_SYNC_WAIT_MAX: ["bad", "101", "1e2", "1.0", "0x20", "00", "-1"],
+    TF_SYNC_WAIT_WEB_MAX_MS: ["bad", "999", "1e5", "0x186a0", "30000.0", "+55000"],
     TF_SYNC_WAIT_SHARED: ["true", "yes", "2", "01"],
   })) {
     for (const value of invalid) expect(() => managedProcess({ [name]: value })).toThrow(name);

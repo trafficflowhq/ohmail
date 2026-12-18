@@ -76,7 +76,8 @@ export function parseCalendarRollout(
       throw new Error(`${name} has an unknown provider: ${word}`);
     names.add(word);
   }
-  return names.size ? [...names] : undefined;
+  if (!names.size) throw new Error(`${name} must name at least one provider`);
+  return [...names];
 }
 
 export function calendarProvidersFor(selection?: CalendarRollout): readonly string[] {
