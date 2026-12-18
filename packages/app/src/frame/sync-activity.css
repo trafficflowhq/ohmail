@@ -132,7 +132,7 @@
   display: inline-grid;
   place-items: center;
   min-width: var(--s5);
-  min-height: var(--h-s);
+  min-height: var(--s5);
   cursor: help;
 }
 .sync-reason {

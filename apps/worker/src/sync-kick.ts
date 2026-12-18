@@ -30,11 +30,11 @@ export interface SyncKickDeps {
   served: () => Iterable<string>;
   /**
    * Trigger an out-of-band ingest/reconcile for one served mailbox. The worker wires this to an
-   * immediate cycle request (which returns void); it is AWAITED so the compare-and-clear below can
+   * immediate cycle request. Return false if the mailbox detached during the scan. Await so the clear can
    * only run once the kick has been issued, which is what makes a stamp that changes mid-kick
    * observable — and testable — rather than a race. Called at most once per stamped mailbox per pass.
    */
-  kick: (mailboxId: string, stamp: string) => void | Promise<void>;
+  kick: (mailboxId: string, stamp: string) => void | false | Promise<void | false>;
   /**
    * Ask for a roster pass, for a stamped mailbox this process does not serve — a mailbox created a
    * moment ago waits for the roster otherwise. Called once per OBSERVED stamp value per mailbox
@@ -123,7 +123,7 @@ export async function syncKickPass(deps: SyncKickDeps): Promise<SyncKickResult> 
     // request for a cycle, so it is safe to issue before the clear even if the clear then misses.
     try {
       if (row.pressed !== null || row.released !== null) deps.leasePressed?.(row.id);
-      await deps.kick(row.id, row.requestedAtText);
+      if (await deps.kick(row.id, row.requestedAtText) === false) continue;
       kicked.push(row.id);
       accepted.push(row);
     } catch (err) {

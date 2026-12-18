@@ -6,7 +6,7 @@ import { classifierHeaderFacts } from "../classify-prompt.js";
 import { customMailDomain, type ScreeningEvidence } from "../sender-check.js";
 import { and, asc, desc, eq, exists, getTableColumns, gt, gte, inArray, isNotNull, isNull, lte, ne, notExists, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { AnyPgColumn, PgInsertValue } from "drizzle-orm/pg-core";
-import { lockSettingsStamp, readAccountSettings, accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, knownOrDecidedCorrespondents, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, threadAnchorResolver, lockThreadStructure, assertThreadStructure, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, readHistoricalOwnAddresses, messageInResolvedSentSql, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upsertPersonContacts, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite, keepNeedsActionSignature, onServerPool, inTransactionHandle } from "@trafficflow/db";
+import { lockSettingsStamp, readAccountSettings, accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, knownOrDecidedCorrespondents, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, threadAnchorResolver, lockThreadStructure, assertThreadStructure, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, readHistoricalOwnAddresses, senderIsOwnSql, messageInResolvedSentSql, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upsertPersonContacts, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite, keepNeedsActionSignature, onServerPool, inTransactionHandle } from "@trafficflow/db";
 import type {
   RepoPort, RoutingPort, ExternalOverrideInput, ExternalOverrideOutcome,
   StoredMessage, MessageIdCandidate, InsertedMessage, InsertMessageInput, FolderStateRow, FlagStateRow,
@@ -4935,12 +4935,24 @@ const MAILING_HEADERS = [
   "x-mandrill-user", "x-mailer-id", "x-feedback-id", "feedback-id",
 ];
 
+/** Only an absent Reply-To or one unambiguous reply to the author can support a direct note. */
+function replyToMismatch(value: unknown, from: string): boolean {
+  if (value == null) return false;
+  const lines = headerArray(value);
+  if (!Array.isArray(lines) || lines.length !== 1 || typeof lines[0] !== "string") return true;
+  const raw = lines[0].trim();
+  const angle = /^[^<>@,;]*<([^<>]+)>$/u.exec(raw);
+  return (angle?.[1] ?? raw).trim().toLowerCase() !== from.trim().toLowerCase();
+}
+
 /** Match visible addresses only. A delivery header can identify an alias, never add a recipient. */
 function directRecipientCount(row: {
-  recipients: ReadonlySet<string>; mailboxAddress: string; delivered: unknown; original: unknown;
+  recipients: ReadonlySet<string>; soleTo: boolean; mailboxAddress: string; delivered: unknown; original: unknown;
   envelope: unknown; envelopeTo: unknown;
 }, own: ReadonlySet<string>): number {
-  if (row.recipients.has(screeningAddress(row.mailboxAddress))) return row.recipients.size;
+  const addressed = row.recipients.has(screeningAddress(row.mailboxAddress));
+  if (row.recipients.size === 1) return row.soleTo && addressed ? 1 : 0;
+  if (addressed) return row.recipients.size;
   for (const address of row.recipients) if (own.has(address)) return row.recipients.size;
   for (const value of [row.delivered, row.original, row.envelope, row.envelopeTo]) {
     for (const line of headerLines(value)) {
@@ -4960,6 +4972,25 @@ export async function readScreeningEvidence(
 ): Promise<Map<string, ScreeningEvidence>> {
   if (messageIds.length === 0) return new Map();
   const d = dialect(db);
+  // An incoming peer still protects a conversation from Spam. For a personal suggestion,
+  // require both our From address and a Sent copy, whether primary or another instance.
+  const sentByPerson = (letter: SQLWrapper) => sql<boolean>`(
+    ${senderIsOwnSql(d, accountId, sql`lower(${letter}.from_address)`)}
+    and exists (
+      select 1 from ${mailboxes} box where box.id = ${letter}.mailbox_id and box.account_id = ${accountId}
+        and (${inSentFolderSql(sql`${letter}.native_locator->>'folder'`, sql`box.sent_folder`)}
+          or exists (
+            select 1 from ${messageInstances} mi where mi.account_id = ${accountId}
+              and mi.message_id = ${letter}.id and mi.mailbox_id = box.id
+              and ${inSentFolderSql(sql`mi.folder`, sql`box.sent_folder`)}
+          ))
+    )
+  )`;
+  const threadPeer = (sentOnly: boolean) => sql<boolean>`exists (
+    select 1 from ${messages} peer where peer.account_id = ${accountId}
+      and peer.thread_id = ${messages.threadId} and peer.id <> ${messages.id} and peer.deleted_at is null
+      ${sentOnly ? sql`and ${sentByPerson(sql`peer`)}` : sql``}
+  )`;
   // The tagged Sent recipients depend on no letter here: read beside the letters themselves.
   const taggedRead = opts.includeWriting ? taggedSentRecipients(db, accountId) : Promise.resolve(new Set<string>());
   // Settled on every path, so a failure of the letters' read leaves no rejection unhandled.
@@ -4991,13 +5022,12 @@ export async function readScreeningEvidence(
           and (lower(part.content_type) like 'text/calendar%' or lower(part.filename) like '%.ics')
       )`,
       ownHeader: messages.messageIdHeader,
+      replyTo: d.jsonGet(messageBodies.headers, "reply-to").as("screening_reply_to"),
       reply: d.jsonGet(messageBodies.headers, "in-reply-to").as("screening_reply"),
       refs: d.jsonGet(messageBodies.headers, "references").as("screening_refs"),
       // Even a first message can have a thread id. Look for another live letter in this account.
-      threadPeer: sql<boolean>`exists (
-        select 1 from ${messages} peer where peer.account_id = ${accountId}
-          and peer.thread_id = ${messages.threadId} and peer.id <> ${messages.id} and peer.deleted_at is null
-      )`,
+      threadPeer: threadPeer(false),
+      ownThreadPeer: threadPeer(true),
       campaignText: sql<string | null>`case when length(${messageBodies.text}) <= ${CAMPAIGN_TEXT_LIMIT}
         then ${messageBodies.text} else substr(${messageBodies.text}, 1, ${CAMPAIGN_TEXT_LIMIT / 2})
           || ' ' || substr(${messageBodies.text}, length(${messageBodies.text}) - ${CAMPAIGN_TEXT_LIMIT / 2} + 1) end`,
@@ -5030,8 +5060,10 @@ export async function readScreeningEvidence(
     }, row.attachments);
     const bulk = headers.listId || headers.listUnsubscribe || headers.bulk || headers.listPrecedence;
     const protectedDomain = Boolean(row.domainHistory) && !!customMailDomain(row.fromAddress) && !bulk;
-    const recipients = new Set([...addressesOf(row.to), ...addressesOf(row.cc)].map(screeningAddress));
-    return { ...row, headers, protectedDomain, recipients };
+    const to = addressesOf(row.to);
+    const cc = addressesOf(row.cc);
+    const recipients = new Set([...to, ...cc].map(screeningAddress));
+    return { ...row, headers, protectedDomain, recipients, soleTo: to.length === 1 && cc.length === 0 };
   });
   const senders = opts.includeWriting
     ? letters.filter(row => !row.senderHistory && !row.protectedDomain).map(row => row.fromAddress)
@@ -5045,16 +5077,22 @@ export async function readScreeningEvidence(
     if (ids.length) {
       for (const own of await readHistoricalOwnAddresses(db, accountId)) ownDomains.add(own.slice(own.lastIndexOf("@") + 1));
     }
-    const cited = new Set(ids.filter(id => {
+    const cited = new Set<string>();
+    const citedSent = new Set<string>();
+    const ownReferences = new Set(ids.filter(id => {
       const folded = foldMessageIdDomain(id);
       return folded.includes("@") && ownDomains.has(folded.slice(folded.lastIndexOf("@") + 1));
     }));
     for (let start = 0; start < ids.length; start += 400) {
-      const matches = await db.select({ header: messages.messageIdHeader }).from(messages).where(and(
+      const matches = await db.select({ header: messages.messageIdHeader, sent: sentByPerson(messages) }).from(messages).where(and(
         eq(messages.accountId, accountId), isNull(messages.deletedAt),
         inArray(messages.messageIdHeader, ids.slice(start, start + 400)),
       ));
-      for (const match of matches) if (match.header) cited.add(match.header);
+      for (const match of matches) {
+        if (!match.header) continue;
+        cited.add(match.header);
+        if (match.sent) citedSent.add(match.header);
+      }
     }
     const writtenDomains = new Set<string>();
     if (opts.includeWriting && rows.some((row) => customMailDomain(row.fromAddress))) {
@@ -5079,7 +5117,7 @@ export async function readScreeningEvidence(
       }).from(messages).where(and(eq(messages.accountId, accountId), inArray(messages.id, domainCandidates)));
       for (const row of read) if (row.read) readDomains.add(row.id);
     }
-    return { references, cited, writtenDomains, readDomains };
+    return { references, cited, citedSent, ownReferences, writtenDomains, readDomains };
   }
 
   // At most three queries in flight (the tagged read may still be), all on the caller's handle
@@ -5089,7 +5127,7 @@ export async function readScreeningEvidence(
     taggedRead,
     readThreadAndDomainHistory(),
   ]);
-  const { references, cited, writtenDomains, readDomains } = history;
+  const { references, cited, citedSent, ownReferences, writtenDomains, readDomains } = history;
   const needOwn = letters.some(row => row.recipients.size >= 2 && !row.recipients.has(screeningAddress(row.mailboxAddress)));
   const own = new Set(needOwn ? [...await readOwnAddresses(db, accountId)].map(screeningAddress) : []);
   const wanted = new Set(senders.map(screeningAddress));
@@ -5109,7 +5147,12 @@ export async function readScreeningEvidence(
         listPost: headerLines(row.listPost).length > 0,
         calendar: Boolean(row.calendar) || headerLines(row.contentType).some(value => /text\/calendar|\.ics\b/iu.test(value)),
         domainInOhbox: Boolean(row.domainHistory) && !!customMailDomain(row.fromAddress),
-        threadPeer: Boolean(row.threadPeer) || references.get(row.id)?.some(id => cited.has(id)) === true,
+        replyToMismatch: replyToMismatch(row.replyTo, row.fromAddress),
+        threadPeer: Boolean(row.threadPeer),
+        ownThreadPeer: Boolean(row.ownThreadPeer),
+        citesOwnMessage: references.get(row.id)?.some(id => citedSent.has(id)),
+        citesMessage: references.get(row.id)?.some(id => cited.has(id)),
+        citesOwnDomain: references.get(row.id)?.some(id => ownReferences.has(id)),
         readFromDomain: readDomains.has(row.id),
         campaignText: row.campaignText ?? undefined,
         headers: row.headers,

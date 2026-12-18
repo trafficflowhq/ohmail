@@ -11,7 +11,6 @@ import { DRAFT_REPLY_COST_CREDITS } from "@ohmail/app-logic/writing/draft-reply"
  * compile — and `test/copy-parity.test.ts` adds what a type cannot see. No `as const`.
  */
 
-import type { BackupExclusion } from "./engine/backup-exclusion";
 import type { UnsubSaid, UnsubToast } from "./state/unsub-arms";
 import { isPinFailure } from "./net/host-pinning";
 
@@ -1834,27 +1833,6 @@ const TABLE = {
   buildVersionWithCode: (version: string, build: string) => `Version ${version} (${build})`,
   /** The commit the artifact was built from, beside the version — see `src/build-info.ts`. */
   buildCommit: (commit: string) => `Build ${commit}`,
-  /** The About block — states what is real on this build, no more. */
-  aboutLive: (origin: string) =>
-    `Writing and search are live through ${origin}.`,
-  /** The same block on the standalone door, which is paired with nothing: the phone dials the mail server itself. */
-  aboutLiveHere:
-    "Writing and search are live on this phone.",
-  // Pairing is always excluded. Mail depends on the measured backup state.
-  aboutOnDevice:
-    "The pairing is never included in a backup.",
-
-  /**
-   * AND THE MAIL — one sentence per measured state, chosen by what the device answered rather
-   * than by which platform this is. "Not measured" has its own line: an app that cannot read the
-   * exclusion has not earned the claim, and stating the opposite would be just as false.
-   */
-  aboutOnDeviceBackup: (state: BackupExclusion): string =>
-    state === "excluded"
-      ? "Backups exclude local mail."
-      : state === "included"
-        ? "The copied mail is in a backup."
-        : "Backup status is unknown.",
 
   /* --------------------------------------------- the diagnostic file */
 

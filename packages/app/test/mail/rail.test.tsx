@@ -308,6 +308,21 @@ describe("the rail's foot, fed by the ground", () => {
 });
 
 describe("Pull new mail by key", () => {
+  it("ignores a held pull key even after the previous request has finished", async () => {
+    const ring = ringOf();
+    mount({ mailboxes: async () => [mailbox("work", "Work")], ring });
+    await answered();
+    fireEvent.keyDown(document.body, { key: "p" });
+    await act(async () => ring.answer());
+    await answered();
+    fireEvent.keyDown(document.body, { key: "p", repeat: true });
+    expect(ring.requestPull).toHaveBeenCalledOnce();
+    fireEvent.keyUp(document.body, { key: "p" });
+    fireEvent.keyDown(document.body, { key: "p" });
+    expect(ring.requestPull).toHaveBeenCalledTimes(2);
+    await act(async () => ring.answer());
+  });
+
   it("p pulls new mail, with the button's one flight: a second press while the first is out rings nothing", async () => {
     const ring = ringOf();
     mount({ mailboxes: async () => [mailbox("mila", "Mila Brunner")], ring });

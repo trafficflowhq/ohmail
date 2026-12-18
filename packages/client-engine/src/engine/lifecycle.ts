@@ -15,7 +15,7 @@ import type { WindowSearchPhases } from "../search-phases.js";
 import { SHADOW_DRAIN_BOUND, shadowAgrees, shadowKeysOf } from "../shadow.js";
 import { OUTBOX_PROTOCOL, type OutboxNotice } from "../store.js";
 import {
-  CursorExpiredError, FEED_SINCE_ID,
+  CursorExpiredError, FEED_SINCE_ID, MutationRejectedError,
   isProtectedMessage, OUTBOX_ABANDONED_TYPE, OUTBOX_TYPE,
   SnapshotCursorRefusedError, type SyncChange,
 } from "../types.js";
@@ -188,13 +188,17 @@ export abstract class EngineLifecycle extends EngineTrash {
     void sink(record).catch(() => { /* the log is a courtesy */ });
   }
 
-  async requestPull(opts?: { mailboxIds?: readonly string[] }): Promise<PullRing | null> {
+  async requestPull(
+    opts?: { mailboxIds?: readonly string[] },
+    onRateLimit?: (retryAfterMs: number | null) => void,
+  ): Promise<PullRing | null> {
     if (this.calendarOnly) return null;
     const ring = this.adapter.requestPull?.bind(this.adapter);
     if (!ring) return null;
     try {
       return await ring(opts);
-    } catch {
+    } catch (error) {
+      if (error instanceof MutationRejectedError && error.status === 429) onRateLimit?.(error.retryAfterMs);
       return null;
     }
   }

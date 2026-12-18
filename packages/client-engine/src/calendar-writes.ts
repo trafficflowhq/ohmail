@@ -6,7 +6,7 @@
  *
  * A record per act at seq 0 in the mirror: `/sync` has no word for it, so no delta
  * contradicts it and the windowed prune never takes it. A reload reads the records back and sends
- * them again, in the order they were pressed, under their own keys: our server makes one row of
+ * them again, in press order for related changes, under their own keys: our server makes one row of
  * one key, whatever arrives twice.
  *
  * Our server's answer carries the records of the events the act touched, each with its writes, and
@@ -17,14 +17,17 @@
 import type {
   CalendarAct, CalendarEventAct, CalendarEventRecord, CalendarProposalAct, CalendarSettingsWire, CalendarWriteAnswer,
 } from "@ohmail/wire";
+import { keepsWrite } from "./adapters/refusal-shape.js";
 import { CalendarActKeys, eventsWithWrites, type CalendarDeviceRefusal, type DeviceAct, type EventWithWrites } from "./calendar-acts.js";
 import {
   calendarSettlementExpiry, refusalWordOf, writeFaultOf, type CalendarResult, type CalendarSettlement,
 } from "./calendar-receipts.js";
+import { calendarChains, nextReady } from "./changes.js";
 import type { MirrorStore } from "./store.js";
 import { CALENDAR_OUTBOX_TYPE, CALENDAR_SETTLEMENT_TYPE, MutationRejectedError, type SyncChange } from "./types.js";
 
 /** The mirror's client-local type of a calendar act this device still owes our server. */
+export type { CalendarDecision } from "./store.js";
 export { CALENDAR_OUTBOX_TYPE, CALENDAR_SETTLEMENT_TYPE, calendarSettlementExpiry };
 export { refusalWordOf, writeFaultOf, type CalendarRefusalWord } from "./calendar-receipts.js";
 /** The ordinary outbox shape. Older builds do not send the deferred shape. */
@@ -76,6 +79,11 @@ function isProposal(act: CalendarAct | CalendarProposalAct): act is CalendarProp
   return act.kind === "calendar_event_propose" || act.kind === "calendar_proposal_keep";
 }
 
+const knownActs = new Set<CalendarOutboxRecord["act"]["kind"]>([
+  "calendar_event_create", "calendar_event_update", "calendar_event_move", "calendar_event_answer",
+  "calendar_event_delete", "calendar_write_retry", "calendar_write_dismiss", "calendar_event_propose", "calendar_proposal_keep",
+]);
+
 function isRecord(v: unknown): v is CalendarOutboxRecord {
   if (!v || typeof v !== "object") return false;
   const record = v as Partial<CalendarOutboxRecord>;
@@ -91,7 +99,19 @@ export function calendarWriteMayRetry(error: MutationRejectedError): boolean {
   return error.retryable || (error.status === 402 && error.code === "subscription_required");
 }
 
-const inPressOrder = (a: CalendarOutboxRecord, b: CalendarOutboxRecord) =>
+/** Only a temporary response about this write lets another chain try the connection. */
+function retryScope(error: unknown): "global" | "chain" {
+  if (!(error instanceof MutationRejectedError) || error.status === null || error.retryAfterMs !== null ||
+    keepsWrite(error.code) || [401, 402, 403, 408, 423, 429].includes(error.status) ||
+    ["network", "timeout", "unreadable_response", "rate_limited", "subscription_required"].includes(error.code ?? "")) {
+    return "global";
+  }
+  return "chain";
+}
+
+type PressOrder = Pick<CalendarOutboxRecord, "at" | "n" | "key">;
+
+const inPressOrder = (a: PressOrder, b: PressOrder) =>
   a.at - b.at || a.n - b.n || (a.key < b.key ? -1 : 1);
 
 export class CalendarWriteQueue {
@@ -107,6 +127,8 @@ export class CalendarWriteQueue {
   private wake: ReturnType<typeof setTimeout> | null = null;
   private running = true;
   private attempt: AbortController | null = null;
+  // The first owed press holds its dependants through nextReady, even after an unrelated success.
+  private readonly retries = new Map<string, { delay: number; at: number }>();
   private retryDelay = 0;
   private retryAt = 0;
 
@@ -148,9 +170,16 @@ export class CalendarWriteQueue {
         ? [] : [{ key: r.key, act: r.act }]);
   }
 
+  private forgetRefusals(record: CalendarEventRecord): void {
+    for (const mark of record.writes) {
+      if (mark.state === "refused") this.keys.forget(mark.act?.eventId ?? record.id, mark.key);
+    }
+  }
+
   /** Every event the mirror holds, with what waits for it and where. */
   events(): EventWithWrites[] {
     const records = this.store.entries<CalendarEventRecord | null>("calendar_event").map((e) => e.entity).filter((e): e is CalendarEventRecord => e !== null);
+    for (const record of records) this.forgetRefusals(record);
     return eventsWithWrites(records, this.deviceActs(), this.refused);
   }
 
@@ -216,6 +245,7 @@ export class CalendarWriteQueue {
   }
 
   resume = (): void => {
+    this.retries.clear();
     this.retryAt = 0;
     this.retryDelay = 0;
     this.followDisk();
@@ -244,6 +274,10 @@ export class CalendarWriteQueue {
     const at = this.opts.now();
     const heldDelete = delay !== undefined && act.kind === "calendar_event_delete" &&
       !act.localOnly && act.scope.kind === "record" && !act.audience?.guests.length;
+    // A sync can arrive between presses without the calendar being open.
+    const target = eventOf(act);
+    const current = target === null ? null : this.store.get<CalendarEventRecord>("calendar_event", target);
+    if (current) this.forgetRefusals(current);
     // Undo can remove a held deletion, so it never becomes the predecessor of a later act.
     const stamped = isProposal(act) || act.kind === "calendar_write_retry" || act.kind === "calendar_write_dismiss" ||
       (delay !== undefined && !heldDelete) ? act : this.keys.stamp(act, key, {
@@ -287,7 +321,7 @@ export class CalendarWriteQueue {
     return cancelled;
   }
 
-  /** Send in press order; a flush already under way is joined. */
+  /** Send ready changes in press order. Join a flush already under way. */
   flush(): Promise<void> {
     if (this.sending !== null) return this.sending;
     this.sending = this.sendAll().catch(() => this.retry()).finally(() => {
@@ -300,19 +334,49 @@ export class CalendarWriteQueue {
     return this.sending;
   }
 
+  private select(entries: readonly { id: string; entity: unknown }[], now: number) {
+    const ordered: PressOrder[] = [];
+    let globalUntil = this.retryAt;
+    for (const { id, entity } of entries) {
+      if (entity == null) continue;
+      const press = entity as PressOrder;
+      if (press.key !== id || !Number.isFinite(press.at) || !Number.isFinite(press.n)) return {};
+      ordered.push(press);
+      if (isRecord(entity) && this.settlements.get(id)?.claim !== entity.claimedUntil) {
+        globalUntil = Math.max(globalUntil, entity.claimedUntil ?? 0);
+      }
+    }
+    // A newer app may have queued a change whose dependencies we cannot know.
+    const rows: CalendarOutboxRecord[] = [];
+    for (const row of ordered.sort(inPressOrder)) {
+      if (!isRecord(row) || !knownActs.has(row.act.kind)) break;
+      if (row.needsReview !== true) rows.push(row);
+    }
+    return nextReady(rows, now,
+      calendarChains(rows, (id) => this.store.get<CalendarEventRecord>("calendar_event", id)),
+      { globalUntil, until: (row) => Math.max(row.notBefore ?? 0, this.retries.get(row.key)?.at ?? 0) });
+  }
+
   private async sendAll(): Promise<void> {
     this.clearWake();
     const generation = this.generation;
     const active = () => generation === this.generation && this.mayRun();
-    const shared = this.store.sharedDiskName?.() != null;
+    const shared = this.store.sharedDiskName?.() != null || this.store.calendarClaims;
+    const refresh = async () => {
+      if (await this.store.refreshCalendarOutbox?.(this.opts.now()) && active()) this.opts.onChange?.();
+    };
     if (!active()) return;
-    if (shared && await this.store.refreshCalendarOutbox?.(this.opts.now()) && active()) this.opts.onChange?.();
+    if (shared) await refresh();
     while (active()) {
-      const next = this.owed().find((row) => row.needsReview !== true);
-      if (!next) return;
-      const delay = Math.max(next.notBefore ?? 0, this.retryAt) - this.opts.now();
-      if (delay > 0) {
-        this.wakeAfter(delay);
+      const now = this.opts.now();
+      const entries = this.store.entries(CALENDAR_OUTBOX_TYPE);
+      if (this.retries.size) {
+        const owed = new Set(entries.map(({ id }) => id));
+        for (const key of this.retries.keys()) if (!owed.has(key)) this.retries.delete(key);
+      }
+      const { ready: next, wakeAt } = this.select(entries, now);
+      if (!next) {
+        if (wakeAt !== undefined) this.wakeAfter(wakeAt - now);
         return;
       }
       const settled = this.settlements.get(next.key);
@@ -324,44 +388,49 @@ export class CalendarWriteQueue {
       let record = next;
       let claim: number | undefined;
       if (shared || next.v === DEFERRED_ACT_VERSION) {
-        let wait = 0;
-        await this.store.decideCalendarRow(next.key, (row) => {
-          if (!active() || !isRecord(row)) return;
-          const now = this.opts.now();
-          wait = Math.max(row.notBefore ?? 0, row.claimedUntil ?? 0) - now;
-          if (wait > 0) return;
-          claim = now + CLAIM_MS;
-          record = { ...row, claimedUntil: claim };
-          return record;
+        const changed = await this.store.decideCalendarRow(next.key, {
+          claim: (rows) => {
+            if (!active()) return;
+            const at = this.opts.now();
+            const { ready } = this.select(rows, at);
+            if (ready?.key !== next.key) return;
+            claim = at + CLAIM_MS;
+            record = { ...ready, claimedUntil: claim };
+            return record;
+          },
         });
-        if (!active()) {
-          if (claim !== undefined) await this.settle(record, claim);
-          return;
-        }
-        if (wait > 0) {
-          this.wakeAfter(wait);
-          return;
-        }
-        if (claim === undefined) {
-          this.opts.onChange?.();
+        if (!changed) {
+          if (active() && shared) await refresh();
           continue;
         }
+        if (!active()) {
+          await this.settle(record, claim);
+          return;
+        }
       }
-      const sent = await this.sendOne(record, claim);
-      if (!sent) {
-        this.retry();
-        return;
+      const outcome = await this.sendOne(record, claim);
+      if (outcome !== true) {
+        if (active()) this.retry(record.key, outcome);
+        continue;
       }
+      this.retries.delete(record.key);
       this.retryDelay = 0;
       this.retryAt = 0;
     }
   }
 
-  private retry(): void {
+  private retry(key?: string, scope: "global" | "chain" = "global"): void {
     if (!this.mayRun()) return;
-    this.retryDelay = Math.min(RETRY_CAP_MS, this.retryDelay ? this.retryDelay * 2 : RETRY_BASE_MS);
-    this.retryAt = this.opts.now() + this.retryDelay;
-    this.wakeAfter(this.retryDelay);
+    const prior = key === undefined ? this.retryDelay : this.retries.get(key)?.delay ?? 0;
+    const delay = Math.min(RETRY_CAP_MS, prior ? prior * 2 : RETRY_BASE_MS);
+    const at = this.opts.now() + delay;
+    if (key !== undefined) this.retries.set(key, { delay, at });
+    if (scope === "global") this.retryAt = at;
+    // A storage failure exits the drain. Transport failures return to selection for the next wake.
+    if (key === undefined) {
+      this.retryDelay = delay;
+      this.wakeAfter(delay);
+    }
   }
 
   private wakeAfter(delay: number): void {
@@ -402,7 +471,7 @@ export class CalendarWriteQueue {
     return receipt;
   }
 
-  private async finish(r: CalendarOutboxRecord, claim: number | undefined, receipt: CalendarSettlement): Promise<boolean> {
+  private async finish(r: CalendarOutboxRecord, claim: number | undefined, receipt: CalendarSettlement): Promise<true> {
     await this.settle(r, claim, receipt);
     this.settlements.delete(r.key);
     this.opts.onChange?.();
@@ -414,8 +483,8 @@ export class CalendarWriteQueue {
     return this.transport.mailProposal(act, key, signal);
   }
 
-  /** False leaves the original act owed and holds later acts behind it. */
-  private async sendOne(r: CalendarOutboxRecord, claim: number | undefined): Promise<boolean> {
+  /** Leave the original act owed on a transient failure and say which changes must wait. */
+  private async sendOne(r: CalendarOutboxRecord, claim: number | undefined): Promise<true | "global" | "chain"> {
     const ctrl = new AbortController();
     this.attempt = ctrl;
     const deadline = setTimeout(() => ctrl.abort(), ATTEMPT_MS);
@@ -430,7 +499,7 @@ export class CalendarWriteQueue {
     } catch (err) {
       if (ctrl.signal.aborted || !this.mayRun() || !(err instanceof MutationRejectedError) || calendarWriteMayRetry(err)) {
         await this.settle(r, claim);
-        return false;
+        return ctrl.signal.aborted || !this.mayRun() ? "global" : retryScope(err);
       }
       if (r.needsReview === false) {
         await this.store.decideCalendarRow(r.key, (row) =>
@@ -452,9 +521,11 @@ export class CalendarWriteQueue {
     }
     if (ctrl.signal.aborted || !this.mayRun()) {
       await this.settle(r, claim);
-      return false;
+      return "global";
     }
     const write = answered.answer.write;
+    const eventId = eventOf(r.act);
+    if (write?.state === "refused" && eventId !== null) this.keys.forget(eventId, r.key);
     const receipt = this.remember(r, claim, write?.state === "refused"
       ? { kind: "refused", word: writeFaultOf(write.reason) } : { kind: "taken" });
     // Lay the answered events into the mirror before retiring the local overlay.

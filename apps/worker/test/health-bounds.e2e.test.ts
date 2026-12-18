@@ -129,6 +129,16 @@ describe("/health bounds", () => {
     return alerts.filter((alert) => alert.kind === "worker_degraded");
   }
 
+  it("reports pull and watch counts only on detailed health", async () => {
+    await seedMailbox(makeDb(DB));
+    const sup = await runWorkerSupervised(cfgFor(new FakeAdapterFleet()));
+    closers.push(() => sup.stop());
+    const body = await waitForBody(sup.healthPort, (b) => b.mailboxes === 1, 10_000, "one attachment");
+    expect(body).toMatchObject({ idleMissing: 0, pullOverdue: 0, healthy: true });
+    const publicRead = await fetch(`http://127.0.0.1:${sup.healthPort}/health`);
+    expect(await publicRead.json()).toEqual({ ok: true });
+  });
+
   it("degrades when every mailbox is waiting for sign-in", async () => {
     const db = makeDb(DB);
     await failedSignIn(db);

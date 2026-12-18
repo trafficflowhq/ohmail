@@ -146,7 +146,7 @@ export function SyncActivity({
           close={close}
           sheet={sheet}
           busy={pull.pulling}
-          run={pull.pull}
+          run={sheet && host.wires.mailboxes === NONE && host.reads.mailboxes === NONE ? run : pull.pull}
         />
       </Menu>
     </>
@@ -296,7 +296,7 @@ function SyncDetails({
                 row={row}
                 snapshot={snapshot}
                 close={close}
-                manualRetry={check ? pull.pull : undefined}
+                manualRetry={check ? (pull.retry ?? pull.pull) : undefined}
               />
             ) : !waiting && loading ? (
               <span className="sync-download" title={t("loadingMail")}>
@@ -343,7 +343,6 @@ function Problem({
   const t = useText("sync");
   const box = useText("mailboxes");
   const wire = host.wires.mailboxes;
-  if (!row.issue && !manualRetry) return null;
   const auth = row.issue === "waitingSignIn";
   // A row retry needs a verified id. An account pull takes no id.
   const retry = snapshot?.rows.find((item) => item.id === row.m.id);
@@ -363,14 +362,28 @@ function Problem({
       });
     }
   };
+  if (!row.issue) {
+    return (
+      <span className="sync-kind">
+        {t("notChecked")}
+        <Button
+          kind="inline"
+          icon="pull"
+          label={box("tryAgain")}
+          disabled={!!retry?.erasure}
+          onPress={press}
+        />
+      </span>
+    );
+  }
   return (
     <div className="sync-line sync-issue">
-      <span className="sync-warning" role="img" aria-label={t(row.issue ?? "notChecked")} tabIndex={0}>
+      <span className="sync-warning" role="img" aria-label={t(row.issue)} tabIndex={0}>
         <Icon name="warn" size={16} />
-        <span className="sync-reason">{t(row.issue ?? "notChecked")}</span>
+        <span className="sync-reason">{t(row.issue)}</span>
       </span>
       <Button
-        size="s"
+        kind="inline"
         disabled={!auth && (!!retry?.erasure || (!manualRetry && (!retry || wire === NONE)))}
         onPress={press}
       >

@@ -870,24 +870,42 @@ export function inviteesOf(event: CalEvent): CalEvent["attendees"] {
   return event.attendees.filter((a) => !organizersOwn(event.organizer, a));
 }
 
-/** Does the account's line already hold that answer, for the series (`was` null) or for one day of it with a component of its own? */
-export function answerHolds(
+/** Only the matching attendee on the exact event can confirm an invitation reply. */
+export function savedAnswer(
   text: string,
+  uid: string | null,
   was: EventTime | null,
   as: string,
-  reply: PartStat,
   platform: ZoneSource,
-): boolean {
+): PartStat | null {
   const stored = storedOf(text);
-  if (!stored.ok) return false;
-  let event: CalEvent = stored.master;
+  if (!stored.ok || !uid || stored.master.uid !== uid || stored.master.recurrenceId !== null) return null;
+  if (
+    stored.cal.events.some((event) => event.uid !== uid) ||
+    stored.cal.events.filter((event) => event.recurrenceId === null).length !== 1
+  )
+    return null;
+  let event = stored.master;
   if (was !== null) {
     const found = dayOf(stored, was, platform);
-    if (found === null || found.day === null || found.day.event.recurrenceId === null) return false;
-    event = found.day.event;
+    const exact = found && reviewedDay(stored, found.day, found.zones);
+    if (!exact) return null;
+    event = exact.event;
   }
   const wanted = as.trim().toLowerCase();
-  return event.attendees.some((a) => a.email === wanted && (a.partstat ?? "NEEDS-ACTION") === reply);
+  const own = event.attendees.filter((a) => a.email === wanted);
+  if (own.length !== 1) return null;
+  const status = own[0]!.partstat ?? "NEEDS-ACTION";
+  switch (status) {
+    case "ACCEPTED":
+    case "TENTATIVE":
+    case "DECLINED":
+    case "NEEDS-ACTION":
+    case "DELEGATED":
+      return status;
+    default:
+      return null;
+  }
 }
 
 /** The UID of a stored object's events, where they all have one. */

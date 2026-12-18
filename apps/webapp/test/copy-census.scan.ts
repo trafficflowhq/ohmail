@@ -226,6 +226,14 @@ export function scanCopy(repo: string): CopyFinding[] {
           return;
         }
         if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+          // A custom property name in a returned style object is structural. Still read its value.
+          if (ts.isPropertyAssignment(node.parent) && node.parent.name === node &&
+              /^--[a-z][a-z0-9-]*$/.test(node.text)) {
+            let container: ts.Node = node.parent.parent;
+            while (ts.isAsExpression(container.parent) || ts.isParenthesizedExpression(container.parent) ||
+                   ts.isConditionalExpression(container.parent)) container = container.parent;
+            if (ts.isPropertyAssignment(container.parent) && container.parent.name.getText(sf) === "style") return;
+          }
           if (isProse(node.text)) push("return", node, node.text);
           return;
         }

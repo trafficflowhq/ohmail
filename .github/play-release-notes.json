@@ -1,10 +1,10 @@
 [
   {
     "language": "en-US",
-    "text": "You can check all your mailboxes for new mail at once."
+    "text": "Other calendar events keep saving while one change waits.\nCalendar edits can save while Undo is available.\nCalendar replies are checked in Outlook and CalDAV."
   },
   {
     "language": "de-DE",
-    "text": "Du kannst alle deine Postfächer gleichzeitig auf neue Mails prüfen."
+    "text": "Das sind die 3 Änderungen in ohmail 2.1.34.\nDie englische Überschrift lautet „Other calendar events keep saving while one change waits“.\nDie englische Überschrift lautet „Calendar edits can save while Undo is available“.\nDie englische Überschrift lautet „Calendar replies are checked in Outlook and CalDAV“."
   }
 ]

@@ -25,9 +25,12 @@ export const CALENDAR_WRITE_LIMITS = {
   alarms: 5,
   /** A reminder at most four weeks before its event. */
   alarmMinutes: 40_320,
-  /** Writes waiting or refused, per account and per event. */
+  /** Writes waiting for the provider, per account and per event. */
   openPerAccount: 200,
   openPerEvent: 8,
+  /** Reviewable refusals, oldest dismissed first. Recovery records reserve space until resolved. */
+  refusedPerAccount: 800,
+  refusedPerEvent: 32,
   titleChars: 1_000,
   placeChars: 2_000,
   notesChars: 32_000,

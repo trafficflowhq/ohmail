@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { mailboxes, mailboxCredentials } from "@trafficflow/db";
 import { makeDb } from "@trafficflow/db/cloud";
@@ -126,6 +126,35 @@ describe("worker roster reconciliation", () => {
   afterEach(async () => {
     for (const c of closers.splice(0)) { try { await c(); } catch { /* ignore */ } }
   }, ISOLATED_DB_RESET_BUDGET_MS);
+
+  it("visits an attached mailbox with an old request on one roster pass even when the request scan stalls", async () => {
+    const db = makeDb(DB);
+    const fleet = new FakeAdapterFleet();
+    const { mailboxId } = await seedMailbox(db);
+    const rosterIntervalMs = 600_123;
+    const timers = vi.spyOn(globalThis, "setInterval");
+    let tick: (() => void) | undefined;
+    try {
+      const worker = await startWorker(cfgFor(fleet, {
+        pollIntervalMs: 600_000, rosterIntervalMs, syncKickFloorMs: 600_000,
+      }));
+      closers.push(() => worker.stop());
+      tick = timers.mock.calls.find(([, ms]) => ms === rosterIntervalMs)?.[0] as (() => void) | undefined;
+    } finally {
+      timers.mockRestore();
+    }
+    await waitFor(async () => (await rowOf(db, mailboxId)).lastSyncAt !== null, 8000, "the initial visit");
+    const before = fleet.indicesOf(mailboxId, "sync_start").length;
+    const requested = new Date(Date.now() - 60 * 60_000);
+    await db.update(mailboxes).set({
+      lastSyncAt: null, inboxCheckedAt: null, syncRequestedAt: requested,
+    }).where(eq(mailboxes.id, mailboxId));
+    expect(tick).toBeTypeOf("function");
+    tick!();
+    await waitFor(() => fleet.indicesOf(mailboxId, "sync_start").length > before, 5000, "a visit on the roster wake");
+    // Only the request scan can acknowledge the exact stamp.
+    expect((await rowOf(db, mailboxId)).syncRequestedAt).toEqual(requested);
+  }, 30_000);
 
   it("picks up an account registered AFTER startup, with no restart (the real timing)", async () => {
     const db = makeDb(DB);

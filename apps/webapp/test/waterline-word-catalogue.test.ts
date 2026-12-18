@@ -105,6 +105,12 @@ describe("the catalogues keep the waterline and unread apart", () => {
       });
 
       it("no other key writes a bare \"new\" beside a count", () => {
+        // A manual refresh counts only messages that arrived during that pull. Require the
+        // complete noun in both plural arms, including when the count is one.
+        const arrived = locale === "de"
+          ? "{count, plural, one {# neue Mail} other {# neue Mails}}"
+          : "{count, plural, one {# new message} other {# new messages}}";
+        expect(at(CATALOGUE[locale], "sync.pullArrived")).toBe(arrived);
         const hits: string[] = [];
         const walk = (o: unknown, prefix: string): void => {
           if (o == null || typeof o !== "object") return;
@@ -112,6 +118,7 @@ describe("the catalogues keep the waterline and unread apart", () => {
             const dotted = prefix ? `${prefix}.${k}` : k;
             if (typeof v === "string") {
               if (BARE_NEW.test(v) && !(WATERLINE_KEYS as readonly string[]).includes(dotted)
+                  && !(dotted === "sync.pullArrived" && v === arrived)
                   && !(dotted in BARE_NEW_EXEMPT)
                   && !(locale === "de" && dotted in BARE_NEW_EXEMPT_DE)) {
                 hits.push(`${dotted}  ${JSON.stringify(v)}`);

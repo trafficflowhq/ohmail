@@ -35,6 +35,9 @@ export interface HealthSnapshot {
   standby: boolean;
   /** Mailboxes CONNECTED and in the sync rotation. */
   mailboxes: number;
+  /** Watch and pull gaps are diagnostics only. Neither changes readiness. */
+  idleMissing?: number;
+  pullOverdue?: number;
   /** Accounts this process is responsible for (its shard). */
   accounts: number;
   /** Enabled mailboxes this process is SUPPOSED to serve, after the cap. */

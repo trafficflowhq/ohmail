@@ -67,6 +67,31 @@ const spam: CheckedSuggestion = {
   topic: "promotion", destination: "ohmail/Quarantine", confidence: 0.95, spam: true, rationale: "Cold sales outreach.",
 };
 
+it("distinguishes a one-to-one request from a sales pitch by the same named sender", () => {
+  const sender = { subject: "Your website", fromName: "Robin Fern", count: 1 };
+  const note = check({ ...sender, snippet: "Hello Rowan, I noticed the workshop dates changed. Can I still attend on Friday?" });
+  const pitch = check({ ...sender, snippet: "Hello Rowan, we help brands and startups grow their search traffic. I would love to send you a free audit of your website." });
+  expect(capSuggestion(decline, note, undefined, true)).toEqual(decline);
+  expect(capSuggestion({ ...decline, topic: "personal" }, note, undefined, true)).toMatchObject({
+    destination: "INBOX", confidence: SOFT_CEILING, reasonCode: "personal_letter",
+  });
+  expect(pitch.personalLetter).toBeUndefined();
+  expect(pitch.salesPitch).toBe(true);
+  const personal = { ...decline, topic: "personal" } as const;
+  expect(capSuggestion(personal, pitch)).toEqual(personal);
+  expect(capSuggestion(spam, pitch)).toEqual({ ...spam, confidence: SOFT_CEILING });
+  expect(capSuggestion(spam, pitch, undefined, true)).toEqual(spam);
+  expect(capSuggestion(decline, pitch)).toEqual(decline);
+});
+
+it("keeps a cold follow-up out of the Ohbox even when sent to one person", () => {
+  const signals = check({ subject: "Letzte Frage", fromName: "Robin Fern",
+    snippet: "Hallo Rowan, ich wollte wissen, ob du noch interessiert bist." });
+  expect(signals.coldOutreach).toBe(true);
+  expect(capSuggestion(decline, signals)).toEqual(decline);
+  expect(capSuggestion(spam, signals, undefined, true)).toMatchObject(spam);
+});
+
 it.each(Object.entries(letters))("keeps the model and filing boundaries for %s", (_, letter) => {
   const signals = check(letter);
   const reply = /^(?:Re|AW):/u.test(letter.subject);
@@ -92,14 +117,14 @@ it.each(Object.entries(letters))("keeps the model and filing boundaries for %s",
 
   const inbox: CheckedSuggestion = { ...decline, destination: "INBOX", confidence: 0.7, rationale: "A direct note." };
   expect(capSuggestion(inbox, signals)).toEqual(inbox);
-  for (const topic of ["promotion", "work", "job", "other"] as const) {
+  for (const topic of ["promotion", "work", "job", "security", "banking", "government", "other"] as const) {
     const review = topic === "other";
     const answer = review
       ? { ...decline, topic, confidence: 0.6, rationale: "Leave this in the Screener until you decide." }
       : { ...decline, topic };
     for (const auto of [false, true]) {
       const result = capSuggestion(answer, signals, undefined, auto);
-      if (letter.group && topic !== "promotion") {
+      if (letter.group && (topic === "work" || topic === "other")) {
         expect(result).toEqual({ destination: "INBOX", confidence: SOFT_CEILING, spam: false, rationale: "", reasonCode: "personal_letter" });
       } else if (review) {
         expect(result).toMatchObject({ destination: "ohmail/Screener", confidence: 0, rationale: "" });

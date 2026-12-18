@@ -323,9 +323,9 @@
       "forgetting": "Wenn du den Server vergisst, werden Kopplung und lokale Mails gelöscht.",
       "keychainIos": "Nach dem Löschen bleibt die Kopplung bis zum App-Start oder Widerruf unter „Geräte“.",
       "backup": {
-        "out": "Backups enthalten keine lokalen Mails.",
-        "in": "Die lokalen Mails sind im Backup enthalten.",
-        "unknown": "Der Backup-Status ist unbekannt."
+        "out": "Backups enthalten weder lokale Mails noch die Kopplung.",
+        "in": "Backups können lokale Mails enthalten. Die Kopplung ist ausgeschlossen.",
+        "unknown": "Ob das Backup lokale Mails enthält, ist unbekannt. Die Kopplung ist ausgeschlossen."
       },
       "supportPage": "Support-Seite",
       "deleteAccount": "Account löschen",

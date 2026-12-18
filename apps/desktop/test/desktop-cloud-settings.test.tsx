@@ -637,7 +637,7 @@ describe("the panes whose ceremony is a browser's — a door, not a form", () =>
     // The password change is the Account door's: the web keeps it in Settings → Account.
     expect(pane.textContent).not.toMatch(/password/i);
     // The copy says where the button goes BEFORE it is pressed.
-    expect(pane.textContent).toContain("open in your browser");
+    expect(pane.textContent).toContain("Set up your authenticator and recovery codes in your browser.");
 
     expect(nativeOpen).not.toHaveBeenCalled();
     await click(within(pane).getByRole("button", { name: "Open in browser" }));
@@ -655,7 +655,7 @@ describe("the panes whose ceremony is a browser's — a door, not a form", () =>
   it("says so plainly when the computer would not open one", async () => {
     const nativeOpen = await mountBrowserSection("account");
     nativeOpen.mockRejectedValueOnce(new Error("no browser"));
-    expect(el.textContent).toContain("changing your password");
+    expect(el.textContent).toContain("Change your password or delete your account in your browser.");
     await click(button("Open in browser"));
     await waitFor(() => expect(el.textContent).toContain("would not open a browser"));
     expect(nativeOpen.mock.calls).toEqual([[{ key: "account" }]]);

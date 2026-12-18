@@ -1,16 +1,17 @@
+import { writeMarksOf } from "../src/calendar/write-marks.js";
 import { buildEvents } from "../src/calendar/feed.js";
 import { BENCH_CALDAV_PLACE, BENCH_PROVEN_REPEATS } from "../../cal-providers/test/support/bench-proven-repeats.js";
 import { DEFAULT_LIMITS, formatRRule, instant, intlZones, parseRRule, readCalendar, storedTimeOf } from "@ohmail/cal-core";
 import { changedTeamsRequest } from "../../cal-core/test/corpus/changed-teams.js";
 import { availabilityOf } from "../src/calendar/availability.js";
 import { randomUUID } from "node:crypto";
-import { dbFor } from "../src/context.js";
+import { bridgeTx, dbFor, withAccountTx } from "../src/context.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { accounts, calAlarms, calAttendees, calCalendars, calConnections, calEvents, calSettings, calWrites, changeLog, invitationCalendarId, mailboxes, messageInvitations } from "@trafficflow/db";
 import { makeOwnedDb, type OwnedDb } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
-import { appliedPayloadOf, CALENDAR_WRITE_LIMITS, writePayloadOf } from "@trafficflow/db/calendar";
+import { appliedPayloadOf, CALENDAR_WRITE_LIMITS, limitCalendarRefusals, writePayloadOf } from "@trafficflow/db/calendar";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import type { CalendarEventAct, CalendarEventFields } from "@ohmail/wire";
 import { endedRule, proofPlaceOf } from "@ohmail/cal-providers";
@@ -298,6 +299,95 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     expect(answer.events[0]!.title).toBe("Kiln check");
     expect(answer.events[0]!.writes.map((m) => [m.state, m.reason, m.act?.kind])).toEqual([["refused", "version_stale", "calendar_event_update"]]);
     expect((await pollOf(w)).getTime()).toBe(before.getTime());
+  });
+
+  it("bounds an older device's chain of refusals and preserves the original receipt", async () => {
+    const w = await world();
+    const c = ctx(w.accountId);
+    const stale = new Date(Date.parse(w.updatedAt) - 60_000).toISOString();
+    const first = update(w, { title: "First" }, stale);
+    const initial = await recordCalendarWrite(c, "old", first);
+    let latest = initial.answer;
+    for (let i = 0; i < 34; i++) {
+      latest = (await recordCalendarWrite(c, `later-${i}`, update(w, { title: "Later" }, stale, latest.write!.key))).answer;
+      expect(latest.write?.reason).toBe("earlier_refused");
+    }
+    const marks = latest.events[0]!.writes;
+    expect(marks).toHaveLength(32);
+    expect(marks[0]).toMatchObject({ key: "later-2", state: "refused", reason: "earlier_refused" });
+    expect(marks.at(-1)?.key).toBe("later-33");
+    expect((await rowsOf(w.accountId)).filter(r => r.state === "refused")).toHaveLength(32);
+    expect((await recordCalendarWrite(c, "old", first)).answer.write).toEqual(initial.answer.write);
+    expect(await refusal(retryCalendarWrite(c, marks[0]!.id))).toBe("409 calendar_write_left");
+    const dismissed = await dismissCalendarWrite(c, marks[0]!.id);
+    expect(dismissed.answer.events[0]!.writes).toEqual([]);
+    expect((await recordCalendarWrite(c, "fresh", update(w, { place: "Garden" }))).answer.write?.state).toBe("pending");
+  });
+
+  it("dismisses the oldest account refusal with an expired mark when another event fills history", async () => {
+    const w = await world();
+    const c = ctx(w.accountId);
+    const other = randomUUID();
+    const old = update({ ...w, eventId: other }, { title: "Oldest" });
+    await db.insert(calWrites).values(Array.from({ length: 800 }, (_, i) => {
+      const eventId = i ? randomUUID() : other;
+      return {
+        accountId: w.accountId, calendarId: w.calendarId, eventId, op: "update", state: "refused", refusal: "content_refused",
+        idempotencyKey: `history-${i}`, createdAt: new Date(Date.now() - 5000 + i),
+        payload: writePayloadOf(i ? update({ ...w, eventId }, { title: "Later" }) : old, null, null),
+      };
+    }));
+    // A pending creation reserves room for recovery without dismissing an unrelated refusal.
+    await recordCalendarWrite(c, "creation", create(w));
+    expect((await rowsOf(w.accountId)).filter(r => r.state === "refused")).toHaveLength(800);
+    const stale = new Date(Date.parse(w.updatedAt) - 60_000).toISOString();
+    await recordCalendarWrite(c, "new", update(w, { title: "New" }, stale));
+    const rows = await rowsOf(w.accountId);
+    expect(rows.filter(r => r.state === "refused")).toHaveLength(800);
+    const marks = async () => (await writeMarksOf(c.db, w.accountId, [other])).get(other);
+    expect(await marks()).toEqual([expect.objectContaining({ key: "history-0", state: "refused", reason: "expired", act: null })]);
+    const id = rows.find(r => r.key === "history-0")!.id;
+    expect(await refusal(retryCalendarWrite(c, id))).toBe("409 calendar_write_left");
+    await dismissCalendarWrite(c, id);
+    expect(await marks()).toBeUndefined();
+  });
+
+  it("holds the history limit when two transactions refuse writes at once", async () => {
+    const w = await world();
+    const row = (i: number) => ({
+      accountId: w.accountId, calendarId: w.calendarId, eventId: w.eventId, op: "update",
+      state: "refused", refusal: "content_refused", idempotencyKey: `history-${i}`,
+      payload: writePayloadOf(update(w, { title: "Old" }), null, null),
+    });
+    await db.insert(calWrites).values(Array.from({ length: 31 }, (_, i) => row(i)));
+    let arrived = 0;
+    let release!: () => void;
+    const together = new Promise<void>(resolve => { release = resolve; });
+    await Promise.all([31, 32].map(i => withAccountTx(ctx(w.accountId), async handle => {
+      const tx = bridgeTx(handle);
+      await tx.insert(calWrites).values(row(i));
+      if (++arrived === 2) release();
+      await together;
+      await limitCalendarRefusals(tx, w.accountId, []);
+    })));
+    expect((await rowsOf(w.accountId)).filter(r => r.state === "refused")).toHaveLength(32);
+  });
+
+  it("bounds marks from an older worker while preserving every pending edit", async () => {
+    const w = await world();
+    await db.insert(calWrites).values(Array.from({ length: 40 }, (_, i) => ({
+      accountId: w.accountId, calendarId: w.calendarId, eventId: w.eventId, op: "update", state: "refused", refusal: "version_stale",
+      idempotencyKey: `old-${i}`, createdAt: new Date(Date.now() - 5000 + i),
+      payload: writePayloadOf(update(w, { title: "Old" }), null, null),
+    })));
+    const legacy = (await writeMarksOf(ctx(w.accountId).db, w.accountId, [w.eventId])).get(w.eventId)!;
+    expect(legacy).toHaveLength(32);
+    expect(legacy[0]?.key).toBe("old-8");
+    const answer = (await recordCalendarWrite(ctx(w.accountId), "pending", update(w, { place: "Garden" }))).answer;
+    const marks = answer.events[0]!.writes;
+    expect(marks.filter(m => m.state === "refused")).toHaveLength(32);
+    expect(marks[0]?.key).toBe("old-8");
+    expect(marks.at(-1)).toMatchObject({ state: "pending", key: "pending" });
   });
 
   it.each(["event", "account"])("excludes every replaced edit from the %s limit", async (scope) => {
@@ -1571,6 +1661,44 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     expect((await rowsOf(w.accountId)).length).toBe(0);
   });
 
+  it.each(["event", "account"])("keeps unrelated refusals recoverable outside the pending %s limit", async (scope) => {
+    const w = await world();
+    const c = ctx(w.accountId);
+    const first = await recordCalendarWrite(c, "title", update(w, { title: "Not saved" }));
+    const id = first.answer.write!.id;
+    await db.update(calWrites).set({ state: "refused", refusal: "field_unwritable", attempts: 1 }).where(eq(calWrites.id, id));
+    const limit = scope === "event" ? CALENDAR_WRITE_LIMITS.openPerEvent : CALENDAR_WRITE_LIMITS.openPerAccount;
+    await db.insert(calWrites).values(Array.from({ length: limit - 1 }, (_, i) => ({
+      accountId: w.accountId, calendarId: w.calendarId, eventId: scope === "event" ? w.eventId : null,
+      op: "update", state: "pending", idempotencyKey: `waiting-${i}`, payload: {},
+    })));
+    const saved = await recordCalendarWrite(c, "place", update(w, { place: "Hall" }, w.updatedAt, "title"));
+    expect(saved.answer.write?.state).toBe("pending");
+    expect(saved.answer.events[0]!.writes.find(mark => mark.id === id)?.state).toBe("refused");
+    expect(await refusal(retryCalendarWrite(c, id))).toBe("409 calendar_writes_full");
+    await dismissCalendarWrite(c, id);
+    expect((await rowsOf(w.accountId)).some(row => row.id === id)).toBe(false);
+    expect(await refusal(recordCalendarWrite(c, "extra", update(w, { place: "Elsewhere" })))).toBe("409 calendar_writes_full");
+  });
+
+  it("retries a refused chain only when every follower fits", async () => {
+    const w = await world();
+    const c = ctx(w.accountId);
+    const first = await recordCalendarWrite(c, "first", update(w, { title: "First" }));
+    const second = await recordCalendarWrite(c, "second", update(w, { place: "Hall" }, w.updatedAt, "first"));
+    await db.update(calWrites).set({ state: "refused", refusal: "field_unwritable" }).where(eq(calWrites.id, first.answer.write!.id));
+    await db.update(calWrites).set({ state: "refused", refusal: "earlier_refused" }).where(eq(calWrites.id, second.answer.write!.id));
+    await db.insert(calWrites).values(Array.from({ length: CALENDAR_WRITE_LIMITS.openPerEvent - 1 }, (_, i) => ({
+      accountId: w.accountId, calendarId: w.calendarId, eventId: w.eventId,
+      op: "update", state: "pending", idempotencyKey: `waiting-${i}`, payload: {},
+    })));
+    expect(await refusal(retryCalendarWrite(c, first.answer.write!.id))).toBe("409 calendar_writes_full");
+    expect((await rowsOf(w.accountId)).filter(row => row.state === "refused")).toHaveLength(2);
+    await db.update(calWrites).set({ state: "applied" }).where(and(eq(calWrites.accountId, w.accountId), eq(calWrites.idempotencyKey, "waiting-0")));
+    await retryCalendarWrite(c, first.answer.write!.id);
+    expect((await rowsOf(w.accountId)).filter(row => row.state === "pending")).toHaveLength(CALENDAR_WRITE_LIMITS.openPerEvent);
+  });
+
   it("keeps at most eight writes of one event waiting, and two hundred of an account", async () => {
     const w = await world();
     for (let i = 0; i < CALENDAR_WRITE_LIMITS.openPerEvent; i++) await recordCalendarWrite(ctx(w.accountId), `e-${i}`, update(w, { title: `t${i}` }));
@@ -1580,6 +1708,12 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
       accountId: v.accountId, calendarId: v.calendarId, eventId: null, op: "update", payload: {}, idempotencyKey: `seed-${i}`, state: i % 2 === 0 ? "pending" : "refused",
     }));
     await db.insert(calWrites).values(rows);
+    // Refusals no longer consume the other half of the pending budget.
+    const remaining = rows.filter(row => row.state === "refused").length;
+    await db.insert(calWrites).values(rows.slice(0, remaining - 1).map((row, i) => ({
+      ...row, idempotencyKey: `extra-${i}`, state: "pending",
+    })));
+    expect((await recordCalendarWrite(ctx(v.accountId), "last", create(v))).answer.write?.state).toBe("pending");
     expect(await refusal(recordCalendarWrite(ctx(v.accountId), "a-over", create(v)))).toBe("409 calendar_writes_full");
   });
 

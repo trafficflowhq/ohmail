@@ -78,6 +78,23 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.34" date="2026-12-18">
+      <description>
+        <ul>
+          <li>Other calendar events keep saving while one change waits</li>
+          <li>Calendar edits can save while Undo is available</li>
+          <li>Calendar replies are checked in Outlook and CalDAV</li>
+          <li>Desktop settings use the same wording while translations load</li>
+          <li>Inboxes keep checking for new mail when app activity is unavailable</li>
+          <li>Checking mail after a disconnect</li>
+          <li>Repeated presses of Pull new mail share one check</li>
+          <li>Old letters stay out of the Screener</li>
+          <li>The Screener recognises personal letters sent just to you</li>
+          <li>The German Screener notice fits on one line</li>
+          <li>Delete and Backspace move selected mail to Trash</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.33" date="2026-12-18">
       <description>
         <ul>
@@ -122,33 +139,6 @@
           <li>The sender's name and address share one line again</li>
           <li>The Screener opens again on mailboxes with a large Sent folder</li>
           <li>Select a range from the open sender in Screener</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.28" date="2026-12-17">
-      <description>
-        <ul>
-          <li>Address results refresh when indexing finishes</li>
-          <li>Delete one meeting in a series in ohcal</li>
-          <li>More room for names on phones and for News on unfolded screens</li>
-          <li>A browser whose sign-in ran out opens the sign-in page, not the landing again</li>
-          <li>Copy a verification code from an open message</li>
-          <li>Older mail links appear only when there is more to see</li>
-          <li>Mail opens in your saved language on a new browser</li>
-          <li>The phone app keeps loading letters after its sign-in renews</li>
-          <li>Pull new mail with one click</li>
-          <li>Queued letters stay in the Ohbox after a reload</li>
-          <li>The conversation stays where you read it after you send</li>
-          <li>The reply editor shows keyboard focus</li>
-          <li>Clicking a sender in a list opens the letter</li>
-          <li>Screener choices fit beside the suggested destination</li>
-          <li>The Screener skips removed mailboxes</li>
-          <li>Shorter settings and a readable mailbox count</li>
-          <li>The Screener checks who shared a document</li>
-          <li>Choose whose shared files go straight to the Ohbox</li>
-          <li>Shift-click picks the letters from the one you are on</li>
-          <li>Download totals stay on the sync card</li>
-          <li>Subscribe explains what to do after your trial ends</li>
         </ul>
       </description>
     </release>

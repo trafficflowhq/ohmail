@@ -906,6 +906,26 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     }
     if (definitelyRefused(res.status) || res.status === 404 || res.status === 410 || res.status === 429) {
       await req.rememberDispatch?.({ phase: "ready" }, sending);
+      if (res.status === 409 || res.status === 412) return refused("version_stale");
+      if (res.status === 422) return refused("field_unwritable");
+      if (res.status === 400 || res.status === 403) {
+        const error = jsonOf(res.body)?.error;
+        const code = isRecord(error) && typeof error.code === "string" ? error.code.toLowerCase() : "";
+        switch (code) {
+          case "authorization_requestdenied":
+          case "insufficientprivileges":
+            return refused("answer_scope_missing");
+          case "errorcalendariscancelledforaccept":
+          case "errorcalendariscancelledfordecline":
+          case "errorcalendariscancelledfortentative":
+          case "erroritemnotfound":
+            return refused("event_gone");
+          case "errorcalendarisorganizerforaccept":
+          case "errorcalendarisorganizerfordecline":
+          case "errorcalendarisorganizerfortentative":
+            return refused("read_only");
+        }
+      }
       return refusalOf(res, "event_gone");
     }
     return sending;
@@ -1878,6 +1898,40 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     );
   }
 
+  const answerInvitation: CalendarWriter["answer"] = async (c, _cal, target, req, signal) => {
+    if (req.observeReply && req.dispatch?.phase === "ready") return refused("unreadable");
+    if (target.occurrence !== null && !target.recurringSeries) return refused("repeat_unsupported");
+    const id = segment(target.id);
+    if (id === null) return refused("not_found");
+    const signedIn = await bearerOf(c, signal);
+    if (!signedIn.ok) return signedIn;
+    const { token } = signedIn;
+    if (target.occurrence === null && req.dispatch && req.dispatch.phase !== "ready")
+      return confirmAnswer(token, target, req.dispatch, null, req.reply, signal, req.observeReply);
+    if (target.occurrence === null && req.observeReply)
+      return confirmAnswer(
+        token,
+        target,
+        { phase: "sending", id: target.id, source: target.id },
+        null,
+        req.reply,
+        signal,
+        true,
+      );
+    const now = await read(token, id, signal);
+    if ("ok" in now) return now;
+    if (now.status !== 200) return refusalOf(now, "event_gone");
+    const held = itemOf(now);
+    if (target.occurrence !== null) return answerInstance(token, id, held?.raw, target, req, signal);
+    if (!held?.item || held.item.kind !== "upsert") return refused("unreadable");
+    if (held.item.id !== target.id) return refused("version_stale");
+    if (held.raw.isCancelled === true) return refused("version_stale");
+    if (held.item.selfResponse === req.reply) return answered([held.item]);
+    if (!matchesAnswerVersion(target.version, held.item, held.raw)) return refused("version_stale");
+    const sent = await sendAnswer(token, target.id, target.id, req, signal);
+    return "ok" in sent ? sent : confirmAnswer(token, target, sent, null, req.reply, signal);
+  };
+
   return {
     provider: "microsoft",
 
@@ -2061,38 +2115,13 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       return refusalOf(res, "event_gone");
     },
 
-    async answer(c, _cal, target, req, signal) {
-      if (req.observeReply && req.dispatch?.phase === "ready") return refused("unreadable");
-      if (target.occurrence !== null && !target.recurringSeries) return refused("repeat_unsupported");
-      const id = segment(target.id);
-      if (id === null) return refused("not_found");
-      const signedIn = await bearerOf(c, signal);
-      if (!signedIn.ok) return signedIn;
-      const { token } = signedIn;
-      if (target.occurrence === null && req.dispatch && req.dispatch.phase !== "ready")
-        return confirmAnswer(token, target, req.dispatch, null, req.reply, signal, req.observeReply);
-      if (target.occurrence === null && req.observeReply)
-        return confirmAnswer(
-          token,
-          target,
-          { phase: "sending", id: target.id, source: target.id },
-          null,
-          req.reply,
-          signal,
-          true,
-        );
-      const now = await read(token, id, signal);
-      if ("ok" in now) return now;
-      if (now.status !== 200) return refusalOf(now, "event_gone");
-      const held = itemOf(now);
-      if (target.occurrence !== null) return answerInstance(token, id, held?.raw, target, req, signal);
-      if (!held?.item || held.item.kind !== "upsert") return refused("unreadable");
-      if (held.item.id !== target.id) return refused("version_stale");
-      if (held.raw.isCancelled === true) return refused("version_stale");
-      if (held.item.selfResponse === req.reply) return answered([held.item]);
-      if (!matchesAnswerVersion(target.version, held.item, held.raw)) return refused("version_stale");
-      const sent = await sendAnswer(token, target.id, target.id, req, signal);
-      return "ok" in sent ? sent : confirmAnswer(token, target, sent, null, req.reply, signal);
+    async answer(c, cal, target, req, signal) {
+      const result = await answerInvitation(c, cal, target, req, signal);
+      // Graph can take time to show a reply. Only classify a later check of an acknowledged POST.
+      if (!req.observeReply || req.dispatch?.phase !== "accepted") return result;
+      if (result.ok) return result.answerPending ? refused("answer_not_kept") : result;
+      if (result.reason === "throttled" || result.retryAfterMs !== null) return result;
+      return refused("answer_unverified");
     },
 
     async endSeries(c, cal, target, req, signal) {

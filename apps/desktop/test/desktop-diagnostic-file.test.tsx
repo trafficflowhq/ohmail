@@ -8,7 +8,7 @@
  */
 import { getByRole } from "@testing-library/react";
 import { readFileSync } from "node:fs";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -29,12 +29,14 @@ const host = globalThis as unknown as Host;
 const HOST_NAME = "imap.kestrel-mail.example";
 const WRITTEN = "/home/ann/.local/share/app.ohmail/logs/ohmail-diagnostics.json";
 let saved: string[] = [];
+let commands: string[] = [];
 let root: Root | null = null;
 let el: HTMLDivElement | null = null;
 
 function shell(opts: { refuseSave?: boolean } = {}): void {
   host.__TAURI_INTERNALS__ = {
     invoke: (command, payload) => {
+      commands.push(command);
       if (command === "diagnostic_facts") {
         return Promise.resolve({
           os: "linux",
@@ -70,8 +72,9 @@ async function press(node: HTMLDivElement, name = en.desktopDoor.diagnosticActio
   }
 }
 
-beforeEach(() => { saved = []; });
+beforeEach(() => { saved = []; commands = []; });
 afterEach(async () => {
+  vi.restoreAllMocks();
   if (root) await act(() => { root?.unmount(); });
   el?.remove();
   root = null;
@@ -82,6 +85,7 @@ afterEach(async () => {
 describe("the desktop's diagnostic file row", () => {
   it("one press writes the builder's file through the shell and names where it is", async () => {
     shell();
+    const network = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Unexpected diagnostic request"));
     const node = await render(en, "en");
     expect(node.textContent).toContain(en.desktopDoor.diagnosticWhy);
     await press(node);
@@ -92,12 +96,15 @@ describe("the desktop's diagnostic file row", () => {
     expect(saved[0]).toContain('"imap_connect_failed"');
     expect(saved[0]).not.toContain(HOST_NAME);
     expect(node.textContent).toContain(en.desktopDoor.diagnosticWritten.replace("{path}", WRITTEN));
-    expect(node.textContent).toContain("Nothing was sent.");
+    expect(node.textContent).toContain(`Saved the file locally at ${WRITTEN}.`);
+    expect(commands).toEqual(["diagnostic_facts", "diagnostic_save"]);
+    expect(network).not.toHaveBeenCalled();
     // The identity went through the durable door and the next press writes under the same one.
     expect(JSON.parse(localStorage.getItem("ohmail.diagnostics.install") ?? "{}").id).toMatch(/^[0-9a-f]{32}$/);
     await press(node);
     const installOf = (t: string) => (JSON.parse(t) as { sections: { k: string; hash?: string }[] }).sections.find((x) => x.k === "install")?.hash;
     expect(installOf(saved[1]!)).toBe(installOf(saved[0]!));
+    expect(network).not.toHaveBeenCalled();
   });
 
   it("the same row speaks German under a German catalogue", async () => {

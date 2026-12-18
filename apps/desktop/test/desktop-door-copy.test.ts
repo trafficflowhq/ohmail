@@ -180,8 +180,8 @@ describe("with a German catalogue set, the standalone window answers German", ()
    *    into: the local door's form is in this window and `enterLocalDoor` sends the password from
    *    here down the bridge. What never passes through this window is a HOSTED account's session
    *    — the engine establishes that itself and the shell holds no credential of any kind,
-   *    which is why `REQUIRED_CLOUD_VARS` names no token. The two halves that stayed are the
-   *    settings file (`refuse_secrets` refuses any payload carrying one) and "never reaches us".
+   *    which is why `REQUIRED_CLOUD_VARS` names no token. The short note states only what this
+   *    computer stores. The first-run explanation also says the password is never sent to us.
    *  · "a key held in this computer's keychain" omitted the file. `resolve_install_key` asks the
    *    FILE FIRST and returns from it, and a key read from the keystore is mirrored into that
    *    file on the way past — so after the first launch the file is what answers. A sentence
@@ -191,13 +191,9 @@ describe("with a German catalogue set, the standalone window answers German", ()
    * and the Windows build sets no mode, so "only your account can read it" is not true of every
    * build this copy ships in.
    */
-  it("the password sentence names the window it is typed into, and the file the key is in", () => {
-    expect(DOOR_COPY.installPasswordNote).toBe(
-      "Your mailbox password goes from this window straight to the mail engine on this computer, "
-      + "which seals it under this install's key. It is never written to the app's settings file, "
-      + "and it never reaches us. A hosted account's session is not typed at all: the engine "
-      + "establishes that itself, and this window never holds it.",
-    );
+  it("the password note promises local encryption and the credential detail names the file", () => {
+    expect(DOOR_COPY.installPasswordNote).toBe("This computer stores your mailbox password encrypted.");
+    expect(DE.desktopDoor!.installPasswordNote).toBe("Dieser Computer speichert dein Postfachpasswort verschlüsselt.");
     /* THE HALF THAT WAS FALSE, named as a needle so the sentence cannot drift back to it. */
     expect(DOOR_COPY.installPasswordNote).not.toContain("never passes through the app's window");
     expect(DOOR_COPY.credReadyWhy("PC")).toContain("file beside the app's data");

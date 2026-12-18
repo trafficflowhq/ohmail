@@ -1,7 +1,9 @@
 import type { Cursor } from "@ohmail/wire";
 import type { MirrorRecord } from "./apply.js";
 import { mirrorDbName } from "./idb.js";
-import { BaseMirrorStore, keyMayCarry, wipeKeepUnion } from "./store.js";
+import { calendarSettlementExpiry, type CalendarSettlement } from "./calendar-receipts.js";
+import { CALENDAR_OUTBOX_TYPE, CALENDAR_SETTLEMENT_TYPE } from "./types.js";
+import { BaseMirrorStore, type CalendarDecision, keyMayCarry, wipeKeepUnion } from "./store.js";
 
 /**
  * The SQL-backed mirror — the React Native arm of {@link BaseMirrorStore},
@@ -290,6 +292,72 @@ export class SqlMirrorStore extends BaseMirrorStore {
     if (keys.length === 0) return;
     const db = await this.open();
     await db.batch(keys.map((key) => ({ sql: "DELETE FROM entities WHERE key = ?", params: [key] })));
+  }
+
+  readonly calendarClaims = true;
+
+  protected override async readCalendarOutboxRange(now: number): Promise<MirrorRecord[]> {
+    const db = await this.open();
+    const rows = await db.all(
+      "SELECT record FROM entities WHERE key GLOB ? OR key GLOB ?",
+      [`${CALENDAR_OUTBOX_TYPE}:*`, `${CALENDAR_SETTLEMENT_TYPE}:*`],
+    );
+    const kept: MirrorRecord[] = [];
+    const expired: SqlStatement[] = [];
+    for (const { record } of rows) {
+      const row = JSON.parse(String(record)) as MirrorRecord;
+      if (row.type === CALENDAR_SETTLEMENT_TYPE && calendarSettlementExpiry(row.entity) <= now) {
+        expired.push({ sql: "DELETE FROM entities WHERE key = ? AND record = ?", params: [`${row.type}:${row.id}`, String(record)] });
+      } else if (row.entity !== null) kept.push(row);
+    }
+    if (expired.length) await db.batch(expired);
+    return kept;
+  }
+
+  protected override async decideCalendarOnDisk(id: string, decide: CalendarDecision, receipt?: CalendarSettlement) {
+    const db = await this.open();
+    const key = `${CALENDAR_OUTBOX_TYPE}:${id}`;
+    const read = async () => {
+      const raw = (await db.all("SELECT record FROM entities WHERE key = ?", [key]))[0]?.record;
+      return raw ? JSON.parse(String(raw)) as MirrorRecord : null;
+    };
+    if (typeof decide !== "function") {
+      // The executor cannot call back inside a batch. Compare the ordered snapshot in the
+      // claim statement itself, so even an insertion between the read and update loses the claim.
+      const snapshot = "SELECT json_group_array(record) AS records FROM (SELECT record FROM entities WHERE key GLOB ? ORDER BY key)";
+      const pattern = `${CALENDAR_OUTBOX_TYPE}:*`;
+      const raw = String((await db.all(snapshot, [pattern]))[0]!.records);
+      const rows = (JSON.parse(raw) as string[]).map((record) => JSON.parse(record) as MirrorRecord);
+      const prior = rows.find((row) => row.id === id);
+      const entity = decide.claim(rows);
+      if (!prior || !entity) return { changed: false, rec: prior ?? null };
+      const rec = { ...prior, entity };
+      const changed = await db.all(`UPDATE entities SET record = ? WHERE key = ? AND (${snapshot}) = ? RETURNING key`,
+        [JSON.stringify(rec), key, pattern, raw]);
+      return changed.length ? { changed: true, rec } : { changed: false, rec: await read() };
+    }
+
+    const prior = await read();
+    const next = decide(prior?.entity ?? null);
+    if (!prior || next === undefined) return { changed: false, rec: prior };
+    const rec = next === null ? null : { ...prior, entity: next };
+    const match = [key, JSON.stringify(prior)];
+    const remove = "DELETE FROM entities WHERE key = ? AND record = ?";
+    if (receipt && rec === null) {
+      const settled = { type: CALENDAR_SETTLEMENT_TYPE, id, seq: 0, entity: receipt };
+      const target = [`${settled.type}:${id}`, JSON.stringify(settled)];
+      await db.batch([
+        { sql: "INSERT OR REPLACE INTO entities (key, record) SELECT ?, ? FROM entities WHERE key = ? AND record = ?",
+          params: [...target, ...match] },
+        { sql: remove, params: match },
+      ]);
+      const stored = await db.all("SELECT key FROM entities WHERE key = ? AND record = ?", target);
+      return stored.length ? { changed: true, rec } : { changed: false, rec: await read() };
+    }
+    const changed = rec === null
+      ? await db.all(`${remove} RETURNING key`, match)
+      : await db.all("UPDATE entities SET record = ? WHERE key = ? AND record = ? RETURNING key", [JSON.stringify(rec), ...match]);
+    return changed.length ? { changed: true, rec } : { changed: false, rec: await read() };
   }
 
   /**

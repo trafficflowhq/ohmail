@@ -1,7 +1,7 @@
 /** A long list and a small queue on the same mail frame used by the phone and desktop. */
 import { createRoot } from "react-dom/client";
 import { Frame } from "../../src/frame/Frame.js";
-import { NONE } from "../../src/host/index.js";
+import { NONE, type ConsentWire } from "../../src/host/index.js";
 import { MailGround, mailPlaces, mailReader } from "../../src/mail/index.js";
 import { letterBody } from "../../src/reader/body/index.js";
 import { TextProvider } from "../../src/text/index.js";
@@ -9,6 +9,9 @@ import { fakeMail, letter } from "../reader/support/fake-mail.js";
 import { fakeHost } from "../support/fake-host.js";
 import { fakeAddress, fakeWindow } from "../support/fake-window.js";
 import { FRAME_WORDS } from "../support/frame-words.js";
+import folders from "../../messages/folder.en.json" with { type: "json" };
+import historyWords from "../../messages/history.en.json" with { type: "json" };
+import trash from "../../messages/trash.en.json" with { type: "json" };
 import news from "../../messages/news.en.json" with { type: "json" };
 import receipts from "../../messages/receipts.en.json" with { type: "json" };
 import reader from "../../messages/reader.en.json" with { type: "json" };
@@ -22,8 +25,26 @@ const phone = innerWidth < 600;
 const screened = place === "screened";
 const later = place === "later";
 const locale = later || screened ? "de" : "en";
-const path = screened ? "screener/screened" : later ? "triage" : place === "news" ? "reads" : "receipts";
-const folder = later ? "INBOX" : place === "news" ? "ohmail/News" : "ohmail/Receipts";
+const path =
+  place === "folder"
+    ? "folder/workshops"
+    : place === "history"
+      ? "history"
+      : screened
+        ? "screener/screened"
+        : later
+          ? "triage"
+          : place === "news"
+            ? "reads"
+            : "receipts";
+const folder =
+  place === "folder"
+    ? "Workshops"
+    : later || place === "history"
+      ? "INBOX"
+      : place === "news"
+        ? "ohmail/News"
+        : "ohmail/Receipts";
 const long = query.has("long");
 const original = long ? 19 : 1;
 const extra: Record<string, unknown> = {};
@@ -69,6 +90,13 @@ const letters = Array.from({ length: long ? 85 : 5 }, (_, i) => {
       : {}),
   });
 });
+if (place === "folder")
+  extra["folder:workshops"] = {
+    id: "workshops",
+    name: folder,
+    mailboxId: letters[0]!.mailboxId,
+    mailbox: letters[0]!.from.address,
+  };
 const mail = fakeMail(screened ? [] : letters, [], {}, extra);
 const device = fakeWindow(phone ? "phone" : "desktop");
 device.resize(innerWidth, innerHeight);
@@ -78,6 +106,21 @@ const { host } = fakeHost({
   service: "self",
   scope: "acct-1",
   places: mailPlaces(),
+  ...(place === "folder"
+    ? {
+        wires: {
+          consent: {
+            state: async () => ({
+              foldersEnabledAt: letters[0]!.date,
+              seedConfirmedAt: letters[0]!.date,
+              dormancyDays: 30,
+              blockRemoteImagesAt: null,
+              loadTrackingPixelsAt: null,
+            }),
+          } as unknown as ConsentWire,
+        },
+      }
+    : {}),
   above: MailGround,
   reader: mailReader({ body: letterBody, look: NONE }),
   window: device,
@@ -86,7 +129,16 @@ const { host } = fakeHost({
 const messages =
   locale === "de"
     ? { ...FRAME_WORDS.de, ...deutsch, ...piles }
-    : { ...FRAME_WORDS.en, ...shared, ...news, ...receipts, ...reader };
+    : {
+        ...FRAME_WORDS.en,
+        ...shared,
+        ...news,
+        ...receipts,
+        ...reader,
+        ...folders,
+        ...historyWords,
+        ...trash,
+      };
 createRoot(document.getElementById("root")!).render(
   <TextProvider locale={locale} messages={messages} timeZone="Europe/Zurich">
     <Frame host={host} />

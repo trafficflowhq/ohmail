@@ -298,6 +298,47 @@ describe("CalDAV's writer", () => {
   const guest = ["potter", "example.test"].join("@");
   const hiddenGuest = ["extra", "example.test"].join("@");
   const forkName = `${UID}.ics`;
+  it.each([
+    ["ACCEPTED", null, "different", "answer_not_kept"],
+    ["TENTATIVE", cut, "different", "answer_not_kept"],
+    ["DECLINED", null, "missing", "answer_unverified"],
+    ["ACCEPTED", cut, "missing", "answer_unverified"],
+    ["TENTATIVE", null, "failed", "answer_unverified"],
+    ["DECLINED", cut, "replaced", "answer_unverified"],
+    ["ACCEPTED", null, 409, "version_stale"],
+    ["TENTATIVE", null, 423, "unavailable"],
+    ["DECLINED", null, 405, "read_only"],
+  ] as const)(
+    "checks the saved CalDAV %s reply for %j when the result is %s",
+    async (reply, occurrence, result, expected) => {
+      const b = await bench({ autoSchedule: true });
+      const name = "meeting.ics";
+      const text = personalText([
+        `ORGANIZER:mailto:${organizer}`,
+        `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${guest}`,
+      ]);
+      b.dav.put("studio", name, text);
+      if (typeof result === "number") b.dav.refuseNextWriteOf(name, result);
+      else
+        b.dav.afterNextWrite(() => {
+          if (result === "failed") return b.dav.answerNext(503);
+          const saved = textOf(b.dav, name);
+          const changed =
+            result === "replaced"
+              ? saved.replaceAll("UID:pottery", "UID:other")
+              : result === "missing"
+                ? saved.replaceAll(guest, hiddenGuest)
+                : saved.replace(`PARTSTAT=${reply}`, "PARTSTAT=NEEDS-ACTION");
+          b.dav.put("studio", name, changed);
+        });
+      const target = { id: b.member(name), version: '"studio-meeting.ics-1"', text, occurrence };
+      expect(word(await b.writer.answer(b.connection, b.cal, target, { as: guest, reply }, never))).toBe(
+        expected,
+      );
+      expect(b.writes()).toHaveLength(1);
+    },
+  );
+
   async function ownedSeries(timed = false, now = () => NOW) {
     const b = await bench({ autoSchedule: true }, now);
     const withGuests = personalText([

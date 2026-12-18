@@ -1,8 +1,14 @@
+import {
+  claimInside, decideScreener, isHeldClaim, isResurfaced, isUnconfirmedHold, letterIsActive, messageMs,
+  type ScreeningWindow,
+} from "./screener-decision.js";
 import type { EngineMessage, Folder, RuleEntity as RuleDTO } from "@ohmail/wire";
 import { authScreens, counterpartyEvidence, isRelayShare, type CounterpartyEvidence, type CounterpartyMessage } from "./sender-headers.js";
 import { ORGANIZED_FOLDERS, isConsentingDestination } from "./destinations.js";
 import { bodyTermOf, compareRules, effectForDestination, personConsentRule, personDomainConsentRule,
   placingRule, ruleMatchKey, sharedProviderAllowRefusal, subjectTermOf, type OrderedRule } from "./rule-order.js";
+export { decideScreener, isUnconfirmedHold, messageMs as heldSortMs, senderWaits } from "./screener-decision.js";
+
 const DEFAULT_DORMANCY_DAYS = 60;
 
 /** Every folder the product presents, both News spellings. A Sent folder or a user's own tree is not a place. */
@@ -275,14 +281,6 @@ export function placeMessage(index: ConsentIndex, m: EngineMessage, bodyText: (i
   return { rule: placed.rule?.of ?? null, undecided: placed.undecided?.of ?? null };
 }
 
-/**
- * A HELD CLAIM: a company claim, or a letter the gate holds for want of confirmation
- * (`held`) — the server's `heldForIdentitySql`, read off the wire's mark, never derived.
- */
-function isHeldClaim(m: EngineMessage): boolean {
-  return m.senderCheck?.reason === "impersonation" || isUnconfirmedHold(m);
-}
-
 /** The senders a claim at the gate is held for inside the cutline ({@link claimInside}) — the server's
  *  `senderHasHeldClaimSql` with its cutoff, and like it not a row the person skip takes ({@link personSkip}). */
 function sendersWithAHeldClaim(
@@ -329,44 +327,10 @@ function personSkip(index: ConsentIndex, m: EngineMessage, key: string): boolean
   return personConsented(index, m, key) && !authScreens(m.authVerdict);
 }
 
-/**
- * IS THIS HELD CLAIM INSIDE THE CUTLINE — the server's `heldClaimInsideSql` over the wire: a fact the
- * store wrote at ingest by its record time (`arrivedAt`, `messages.created_at`) once the mailbox's first
- * import had finished, a backfilled fact never, a fact from an older build by its arrival key. A hold
- * for want of confirmation (`held`) is dated by its record time alone, a first import's included.
- */
-function claimInside(m: EngineMessage, cutoff: number, imports: ConsentOptions["firstImportDoneAt"]): boolean {
-  const recorded = m.arrivedAt == null ? Number.NaN : Date.parse(m.arrivedAt);
-  if (isUnconfirmedHold(m)) return Number.isFinite(recorded) && recorded >= cutoff;
-  const by = m.senderCheck?.by;
-  if (by === "backfill") return false;
-  if (by !== "ingest") return storeInstantOf(m) >= cutoff;
-  if (!Number.isFinite(recorded) || recorded < cutoff) return false;
-  return recordedAfterFirstImport(m, imports);
-}
-
-/** Recorded (`arrivedAt`, `messages.created_at`) after its mailbox's first import finished. */
-function recordedAfterFirstImport(m: EngineMessage, imports: ConsentOptions["firstImportDoneAt"]): boolean {
-  // An own key only: the record is the shell's, and an inherited name is no mailbox.
-  const done = imports !== undefined && Object.prototype.hasOwnProperty.call(imports, m.mailboxId)
-    ? imports[m.mailboxId] : undefined;
-  if (done === undefined) return true;
-  const recorded = m.arrivedAt == null ? Number.NaN : Date.parse(m.arrivedAt);
-  const doneMs = done === null ? Number.NaN : Date.parse(done);
-  return Number.isFinite(recorded) && Number.isFinite(doneMs) && recorded > doneMs;
-}
-
-function messageMs(m: EngineMessage): number | null {
-  const header = m.date === null ? Number.NaN : new Date(m.date).getTime();
-  if (Number.isFinite(header)) return header;
-  const arrived = m.arrivedAt == null ? Number.NaN : new Date(m.arrivedAt).getTime();
-  return Number.isFinite(arrived) ? arrived : null;
-}
-
 /** The cutoff both halves of the cutline measure from. See {@link ConsentOptions.baselineAt}. */
 export function cutlineFor(
   opts: ConsentOptions,
-): { cutoff: number; baselined: boolean; allTime: boolean } {
+): ScreeningWindow {
   const now = opts.now ?? new Date();
   const raw = opts.baselineAt == null ? null : new Date(opts.baselineAt).getTime();
   /* "All time" is no cutoff, and it is the FIRST test, before the baseline
@@ -450,27 +414,10 @@ export function readSenderActivity(
     if (own.has(key)) continue;
     if (out.get(key) === "active") continue;
     // Per message, by its own mailbox's window: active in ANY mailbox is active.
-    out.set(key, letterIsActive(m, key, cutOf(m.mailboxId), opts, index, hasDecision) ? "active" : "dormant");
+    const skip = index !== null && isHeldClaim(m) && personSkip(index, m, key);
+    out.set(key, letterIsActive(m, cutOf(m.mailboxId), opts.firstImportDoneAt, skip, hasDecision) ? "active" : "dormant");
   }
   return out;
-}
-
-/** The same test for a sender's activity and for a notice that must qualify on its own. */
-function letterIsActive(
-  m: EngineMessage, key: string, { cutoff, baselined, allTime }: Cutline, opts: ConsentOptions,
-  index: ConsentIndex | null, hasDecision: (m: EngineMessage) => boolean,
-): boolean {
-  if (allTime) return true;
-  // A held claim uses the gate's clock. A held arrival also counts after the first import.
-  if (m.folder === "ohmail/Screener") {
-    if (isHeldClaim(m) && claimInside(m, cutoff, opts.firstImportDoneAt)
-        && !(index !== null && personSkip(index, m, key))) return true;
-    if (m.sortAt != null && Date.parse(m.sortAt) >= cutoff
-        && recordedAfterFirstImport(m, opts.firstImportDoneAt) && !hasDecision(m)) return true;
-  }
-  const ms = messageMs(m);
-  const recent = ms !== null && ms >= cutoff;
-  return recent || (m.unread && !baselined);
 }
 
 export interface PlacementInput {
@@ -606,129 +553,37 @@ export function partitionMail({
     }
 
     const key = senderKey(m.from.address);
-    /* The user is not one of their own correspondents: their mail is never History (a queue of
-       people who have not been screened) and never a Screener decision. Held at the gate it
-       presents in the INBOX — nothing moves on the server; elsewhere it keeps its place. A letter
-       claiming their address that its provider failed is no own mail: it presents at the gate,
-       where the router held it, for a person to decide (`failedAtGate`). */
-    if (own.has(key)) {
-      placeOf.set(m.id, m.folder === "ohmail/Screener" && !authScreens(m.authVerdict) ? "INBOX" : m.folder);
-      continue;
+    const ours = own.has(key);
+    const removed = gone.has(m.mailboxId);
+    const standing = ours ? null : decision(m);
+    if (!removed && standing !== null && isConsentingDestination(standing)) consentedSenders.add(key);
+
+    // Avoid rule and body lookups for rows that never enter screening.
+    const screen = !ours && !isResurfaced(m) && UNDECIDED_RESIDENCES.has(m.folder);
+    const placed = screen ? placement(m) : null;
+    const active = activity.get(key) === "active";
+    const askStore = screen && !removed && standing === null && placed === null && (rulesOnly || active);
+    const result = decideScreener({
+      letter: m, window: cutOf(m.mailboxId), imports: opts.firstImportDoneAt, rulesOnly,
+      own: ours, gone: removed, active, standing, placed,
+      share: shares.has(m.id), relay: relays.has(key), heldClaim: heldClaim.has(key),
+      review: routingReviews?.has(m.id) === true,
+      personSkip: screen && isHeldClaim(m) && personSkip(index, m, key),
+      notWaiting: askStore && notWaiting(m, key), heldAhead: heldAhead.has(key),
+    });
+    placeOf.set(m.id, result.place);
+    if (!screen) continue;
+    if (result.place === null) {
+      historyIds.add(m.id);
+      if (removed && m.folder === "ohmail/Screener") goneHeld.add(m.id);
     }
-    const decided = decision(m);
-    /* "Yes, I hear from this person" is core's one list (`isConsentingDestination`), which the
-       server's queue SQL is pinned to: Screened and Quarantine are decisions that are not consent. */
-    const consented = decided !== null && isConsentingDestination(decided);
-    if (consented && !gone.has(m.mailboxId)) consentedSenders.add(key);
-
-    /**
-     * A RESURFACED ROW IS THE USER'S OWN ACT, AND THE CUTLINE KEEPS ITS HANDS OFF: Rule 1 above says consent comes
-     * from the user's own actions — and snoozing a message and scheduling THIS moment for its return is nothing else.
-     * Yet this partition used to weigh the row by its SENDER like any other undecided-residence mail: an active
-     * undecided sender's resurfaced row presented in the Screener (a queue of sender rows, where no pin exists), and
-     * a dormant one's was deleted from the projected list entirely (History). Either way the Ohbox's pinned group —
-     * the state's only home, `ohboxView.resurfaced` — never saw it, so a message the user explicitly asked to see
-     * again was, at the very moment they asked to see it, in NO list at all. Reachable by search, filed nowhere:
-     * measured on a live mailbox. So a resurfaced row keeps its place — the INBOX when it sits at the gate.
-     */
-
-    /**
-     * `ohboxView` pins it from any folder; what this exemption owes it is to stay OUT of the Screener grouping and
-     * OUT of History's deletion. The sender's own standing is untouched — their other mail still queues or rests
-     * exactly as before, and reading the pinned row (which clears the state to `none`) hands this one back to the
-     * ordinary rules below. Only `resurfaced`: the bottom piles are each a visible home of their own, so their rows
-     * are never orphaned by this loop.
-     */
-    // Held at the gate it presents in the INBOX, so the pin is its one surface and no waiting row holds it.
-    if (isResurfaced(m)) { placeOf.set(m.id, m.folder === "ohmail/Screener" ? "INBOX" : m.folder); continue; }
-
-    // An explicit placement is already an answer. Never second-guessed.
-    if (!UNDECIDED_RESIDENCES.has(m.folder)) { placeOf.set(m.id, m.folder); continue; }
-
-    // With the cutline unknown every sender counts as active, and an unruled one keeps its
-    // folder (the `rulesOnly` arm) rather than being queued or retired.
-    const active = rulesOnly || activity.get(key) === "active";
-    /**
-     * A RULE THAT HAS NOT MOVED THE MAIL CHANGES NOTHING A PERSON SEES, in either residence and in
-     * every posture. A letter presents at its folder as the wire states it — the server's desired
-     * folder, else where it is — so a move the organizer plans shows the moment it is written, and
-     * a rule nothing carried out (a Move press that left the backlog, a reader's store, a mailbox
-     * nothing organizes) shows nothing. An admission changes the sender's STANDING — decided: never
-     * queued, never cut to History — and never a letter's place. One projection stays: a DENY
-     * rule's mail, the person's own answer, on the screened-out shelf — never a letter whose place
-     * is decided, which the arm below keeps first.
-     */
-    const placed = placement(m);
-    const share = shares.has(m.id);
-    const relay = relays.has(key);
-    if (m.folder === "INBOX" && m.placeDecided === true) {
-      // A LETTER WHOSE PLACE IS DECIDED STAYS WHERE IT IS: the person's own move, or the gate's
-      // admission of an answer to their writing. A later letter from the address waits at the gate
-      // and never pulls this one back, a screen-out of its author never shelves it, and it is
-      // neither queued, cut nor counted; `cutlineCounts` leaves the same row out of its residences.
-      placeOf.set(m.id, m.folder);
-    } else if (gone.has(m.mailboxId)) {
-      // A REMOVED MAILBOX'S LETTER, counted nowhere: a rule's screen-out keeps its shelf, an admitted
-      // sender's INBOX letter stays in the INBOX, and the rest is History. Never at the gate, and
-      // never the Ohbox on the page's silence: no page names who waits there.
-      if (placed !== null && effectForDestination(placed) === "deny") placeOf.set(m.id, placed);
-      else if (m.folder === "INBOX" && consented) placeOf.set(m.id, "INBOX");
-      else {
-        placeOf.set(m.id, null);
-        historyIds.add(m.id);
-        if (m.folder === "ohmail/Screener") goneHeld.add(m.id);
-      }
-    } else if (relay && m.placeDecided) {
-      placeOf.set(m.id, null);
-      historyIds.add(m.id);
-    } else if (m.folder === "ohmail/Screener" && routingReviews?.has(m.id)) {
-      placeOf.set(m.id, m.folder);
-      if (!rulesOnly) activeUndecided.add(key);
-    } else if (m.folder === "ohmail/Screener" && isUnconfirmedHold(m)
-        && claimInside(m, cutOf(m.mailboxId).cutoff, opts.firstImportDoneAt)
-        && (share || !personSkip(index, m, key))) {
-      // The gate kept this letter for individual review despite the sender's standing.
-      placeOf.set(m.id, "ohmail/Screener");
-      if (!rulesOnly) activeUndecided.add(key);
-    } else if (relay && (m.folder === "ohmail/Screener" || (placed === null && decided === null))
-        && !letterIsActive(m, key, cutOf(m.mailboxId), opts, index, () => decided !== null)) {
-      // Neither a share nor an invoice can borrow another letter's activity.
-      placeOf.set(m.id, null);
-      historyIds.add(m.id);
-    } else if (placed !== null || decided !== null) {
-      placeOf.set(m.id, placed !== null && effectForDestination(placed) === "deny" ? placed : m.folder);
-      if (m.folder === "ohmail/Screener" && !active) retiredDecided.add(key);
-      // A claim the gate holds makes a decided sender waiting again: the queue lists
-      // them, so the count does, as `cutlineCounts` does on the server's `senderHasHeldClaimSql`.
-      if (!rulesOnly && heldClaim.has(key)) activeUndecided.add(key);
-    } else if (decided === null && (rulesOnly || active) && notWaiting(m, key)) {
-      // THE STORE HAS ANSWERED FOR THIS SENDER: not waiting (a correspondent, a contact, decided
-      // elsewhere), so their mail presents in the Ohbox, never at the gate. The count keeps asking
-      // the cutline's own question, which is the one the SQL twin answers. EXCEPT a sender this copy
-      // holds at the gate while the page was read ahead of it ({@link heldAheadOfTheCopy}): kept at
-      // the gate until the rule lands or the copy catches up, never released early to the Ohbox.
-      if (!rulesOnly) activeUndecided.add(key);
-      // A held letter its provider failed stays where the router held it: a forged contact's
-      // letter never presents in the Ohbox as theirs (`failedAtGate`).
-      const failed = m.folder === "ohmail/Screener" && authScreens(m.authVerdict);
-      placeOf.set(m.id, heldAhead.has(key) || failed ? "ohmail/Screener" : "INBOX");
-    } else if (rulesOnly) {
-      placeOf.set(m.id, m.folder);
-    } else if (active) {
-      // The COUNTS keep the cutline's own question — senders with no rule still owed a decision —
-      // because that is the one `cutlineCounts` answers in SQL and the parity test pins. Only the
-      // PLACE moves here; a ruled sender is `decided` on both sides of that pin.
-      if (decided === null) activeUndecided.add(key);
-      placeOf.set(m.id, "ohmail/Screener");
-    } else {
-      dormantUndecided.add(key);
-      placeOf.set(m.id, null);
-      historyIds.add(m.id);
-    }
+    if (result.retired) retiredDecided.add(key);
+    if (result.count === "active") activeUndecided.add(key);
+    if (result.count === "dormant") dormantUndecided.add(key);
 
     // The thread anchor is the newest message from a CONSENTED sender, wherever it presents.
-    const place = placeOf.get(m.id);
-    if (m.threadId && place !== null && place !== undefined && consentedSenders.has(key)
+    const place = result.place;
+    if (m.threadId && place !== null && consentedSenders.has(key)
         && isConsentingDestination(place)) {
       const held = consentedByThread.get(m.threadId);
       if (!held || byDateDesc(m, held) < 0) consentedByThread.set(m.threadId, m);
@@ -828,20 +683,6 @@ function senderKey(address: string): string {
 export function domainOfAddress(address: string): string | null {
   const at = address.lastIndexOf("@");
   return at < 0 || at === address.length - 1 ? null : address.slice(at + 1).trim().toLowerCase();
-}
-
-function isUnconfirmedHold(m: EngineMessage): boolean {
-  return m.unconfirmedHold === true || m.senderCheck?.held === true;
-}
-
-function storeInstantOf(m: EngineMessage): number {
-  const instant = m.sortAt ?? m.date;
-  const time = instant ? Date.parse(instant) : 0;
-  return Number.isFinite(time) ? time : 0;
-}
-
-function isResurfaced(m: EngineMessage): boolean {
-  return (m.triage?.state as string | undefined) === "resurfaced";
 }
 
 function byDateDesc(a: EngineMessage, b: EngineMessage): number {

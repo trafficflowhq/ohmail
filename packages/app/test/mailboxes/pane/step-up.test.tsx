@@ -64,7 +64,7 @@ describe("remove, behind the one dialog", () => {
     open(A);
     press(M.remove);
     await settle();
-    expect(screen.getByText(/The calendar connection that uses this Apple ID stays/)).toBeTruthy();
+    expect(screen.getByText("The calendar connection for this Apple ID stays active.")).toBeTruthy();
     expect(pane.writes()).toEqual([]);
   });
 

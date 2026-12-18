@@ -6,10 +6,22 @@ import {
   authRetryDeadline, loadRosterMailboxes, resumeParkedMailbox, markMailboxReleased, type EnabledMailbox, loadAttachHosts, accountsOf,
   deleteParkedPushRows, markMailboxSyncBlocked, clearMailboxSyncBlock,
 } from "../mailboxes.js";
+import { acceptPull } from "../pull-receipts.js";
 import { sample } from "./sample.js";
 import type { WorkerScope } from "./scope.js";
 
 const MANAGED_MAILBOX_CAPACITY_TARGET = 60;
+
+/** The roster and the faster request scan can see the same stamp before it is acknowledged. */
+export function wakeForRequest(scope: WorkerScope, mailboxId: string, stamp: string): false | void {
+  const rt = scope.runtimes.get(mailboxId);
+  if (!rt) return false;
+  return acceptPull(rt, stamp, scope.closedOwed.has(mailboxId), () => {
+    scope.noteWake(mailboxId);
+    scope.kickCycle();
+    rt.attachedRequest = stamp;
+  });
+}
 
 /** The worker's start function, one section: the roster pass, the blocks it writes down, and how a cycle yields to it. */
 export function rosterSection(scope: WorkerScope): void {
@@ -331,6 +343,9 @@ export function rosterSection(scope: WorkerScope): void {
             releaseRequestedAt: mb.releaseRequestedAt,
             organizerReleasedAt: mb.organizerReleasedAt,
           };
+          // A stalled request scan must not leave a connected mailbox waiting for the next poll.
+          // Refresh the lease first. Only the request scan acknowledges a stamp.
+          if (mb.status === "connected" && mb.kickStamp !== null) wakeForRequest(scope, mb.mailboxId, mb.kickStamp);
           // Converge the row onto reality — but only about a mailbox that has actually SYNCED. This
           // mailbox is attached; if its row still says `error` the recovery write failed or was
           // fenced, and until this line NOTHING retried it (the old comment claimed "the next roster

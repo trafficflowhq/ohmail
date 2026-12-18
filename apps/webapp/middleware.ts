@@ -6,7 +6,7 @@ import { forwardApi, isApiPath, WEB_CLIENT_IP } from "./app/api-forward";
 import { HANDLER_PATHS, REFRESH_SCOPED_PATHS, routedPath, zoneCaseVariantOf, zonePathOf } from "./routes.mjs";
 import { armedZone, resolveLandingZone, zoneRequestHeaders, zoneTarget } from "./landing-zone.mjs";
 import { newNonce, nonceCsp } from "./app/security-headers";
-import { cookieFromJar, cookieFromStore } from "@ohmail/app-logic/storage/cookie-jar";
+import { cookieFromJar, cookieFromStore, HOST_PREFIX } from "@ohmail/app-logic/storage/cookie-jar";
 import { isOwnerShaped, OWNER_COOKIE, OWNER_SIGNED_OUT, pendingSignOutCookie } from "@ohmail/app-logic/storage/owner-cookie";
 import {
   APP_ROUTE, DOOR_ROUTE, RESUME_COOKIE, RESUME_ROUTE, SESSION_COOKIE, SIGNED_OUT_COOKIE, firstPageUnasked,
@@ -489,7 +489,7 @@ function credentialPage(request: NextRequest): NextResponse {
  */
 function expireAccountMarker(response: NextResponse): void {
   const expired = `${OWNER_COOKIE}=; Path=/; Max-Age=0; SameSite=Strict; Secure`;
-  response.headers.append("Set-Cookie", `__Host-${expired}`);
+  response.headers.append("Set-Cookie", `${HOST_PREFIX}${expired}`);
   response.headers.append("Set-Cookie", expired);
 }
 

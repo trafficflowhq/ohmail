@@ -138,6 +138,7 @@ export function useMailRailFoot(): RailFootModel {
         group: "app",
         label: keys("pull"),
         disabled: !binding.available || binding.pulling,
+        when: (event) => !event.repeat,
         run: () => binding.pull(),
       },
     ],

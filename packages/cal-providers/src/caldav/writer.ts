@@ -61,7 +61,7 @@ import {
   type Session,
 } from "./ask.js";
 import {
-  answerHolds,
+  savedAnswer,
   answeredObjectText,
   changedObjectText,
   continuedObjectText,
@@ -817,17 +817,25 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       if (!text.ok) return refused(text.reason === "not_found" ? "not_found" : text.reason);
       const res = await send(s, "PUT", place.member, text.text, { kind: "unchanged", tag: stood.tag });
       if ("ok" in res) return res;
-      if (res.status === 412) {
-        // Refused for its version: done where the account's line already says it (an earlier attempt landed); else another copy.
-        const now = await readMember(s, place.collection, place.member);
-        if (failedRead(now)) return now;
-        if (now === "gone") return refused("event_gone");
-        return answerHolds(now.text, was, req.as, reply, deps.zones)
-          ? answered(itemsOf(place.member, now))
-          : refused("version_stale");
+      if (res.status === 409) return refused("version_stale");
+      if (res.status === 405) return refused("read_only");
+      if (res.status === 423) return refused("unavailable", retryAfterMs(res, deps.clock));
+      const stale = res.status === 412;
+      if (!stale && res.status !== 200 && res.status !== 201 && res.status !== 204)
+        return refusalOf(res, "event_gone");
+      // A successful PUT alone cannot prove the server kept the attendee line.
+      const now = await readMember(s, place.collection, place.member);
+      if (failedRead(now)) return stale ? now : refused("answer_unverified");
+      if (now === "gone") return refused(stale ? "event_gone" : "answer_unverified");
+      const saved = savedAnswer(now.text, uidOfText(stood.text), was, req.as, deps.zones);
+      if (saved !== reply) {
+        if (stale) return refused("version_stale");
+        return refused(saved === null ? "answer_unverified" : "answer_not_kept");
       }
-      if (res.status !== 200 && res.status !== 201 && res.status !== 204) return refusalOf(res, "event_gone");
-      return afterWrite(s, place.collection, place.member, res, text.text);
+      const items = itemsOf(place.member, now);
+      return !stale && writtenTag(res.header("etag"), now, text.text) !== null
+        ? wrote(items)
+        : answered(items);
     },
 
     async endSeries(c, cal, target, req, signal) {

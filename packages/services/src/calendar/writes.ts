@@ -1,4 +1,4 @@
-import { changedSeriesAudience, type CalendarTransfer, type SeriesCancellation } from "@trafficflow/db/calendar";
+import { changedSeriesAudience, limitCalendarRefusals, type CalendarTransfer, type SeriesCancellation } from "@trafficflow/db/calendar";
 import { deleteAudienceOf, sameDeleteAudience } from "@ohmail/cal-core";
 import { cloudDeleteMembers, implicitSeriesEnd } from "@ohmail/cal-providers/series";
 import { repeatDeleteScopes } from "@ohmail/cal-providers/repeat-shapes";
@@ -17,7 +17,7 @@ import { repeatDeleteScopes } from "@ohmail/cal-providers/repeat-shapes";
  * reaches every device the way any write does, and nothing is sent.
  */
 import { createHash } from "node:crypto";
-import { and, desc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { calAlarms, calAttendees, calCalendars, calConnections, calEvents, calWrites, changeLog, messageInvitations, messages } from "@trafficflow/db/mail";
 import { fenceErased, fencedAccountOf, recordCalendarChanges, invitationCalendarId, invitationStanding, readOwnAddresses, sameAddress, storedAuthScreens, type CalendarChange, type LedgerTx, type Tx } from "@trafficflow/db";
 import {
@@ -354,25 +354,26 @@ async function planFreshEdit(
   if (!replace.size) return { replaced: [] };
   const dependents = await tx.select({ id: calWrites.id }).from(calWrites).where(and(
     eq(calWrites.accountId, accountId), inArray(calWrites.state, ["pending", "refused"]),
-    inArray(sql<string>`${calWrites.payload}->>'after'`, [...replace]),
+    // Refusals can outnumber the pending slots. Bind the ids as one array.
+    sql`${calWrites.payload}->>'after' = any(${sql.param([...replace])}::text[])`,
   ));
   if (dependents.some(({ id }) => !replace.has(id))) return { replaced: [] };
   return { replaced: covered.filter(({ row }) => replace.has(row.id)) };
 }
 
-async function openCount(tx: Tx, accountId: string, eventId: string | null, replacing: string[] = []): Promise<number> {
+/** Only pending writes need room. A refusal stays recoverable until a covering
+ * edit replaces it or it is dismissed. Retrying it needs room again. */
+async function openCount(tx: Tx, accountId: string, eventId: string | null): Promise<number> {
   const [row] = await tx.select({ n: sql<number>`count(*)::int` }).from(calWrites).where(and(
-    eq(calWrites.accountId, accountId), inArray(calWrites.state, ["pending", "refused"]),
-    sql`${calWrites.payload}->>'replySuperseded' is distinct from 'true'`,
-    ...(eventId === null ? [] : [eq(calWrites.eventId, eventId)]),
-    replacing.length ? notInArray(calWrites.id, replacing) : undefined,
+    eq(calWrites.accountId, accountId), eq(calWrites.state, "pending"),
+    eventId === null ? undefined : eq(calWrites.eventId, eventId),
   ));
   return Number(row?.n ?? 0);
 }
 
-async function assertRoom(tx: Tx, accountId: string, eventId: string | null, replacing: string[] = [], waitingForEdit = false): Promise<void> {
-  if (await openCount(tx, accountId, null, replacing) >= L.openPerAccount
-    || (eventId !== null && await openCount(tx, accountId, eventId, replacing) >= L.openPerEvent)) {
+async function assertRoom(tx: Tx, accountId: string, eventId: string | null, waitingForEdit = false): Promise<void> {
+  if (await openCount(tx, accountId, null) >= L.openPerAccount
+    || (eventId !== null && await openCount(tx, accountId, eventId) >= L.openPerEvent)) {
     throw new ServiceError("calendar_writes_full", 409, "too many calendar writes are waiting", undefined, waitingForEdit);
   }
 }
@@ -522,9 +523,16 @@ export async function enqueueCalendarWrite(
   const known = await replayed(tx, accountId, input.key, act);
   if (known !== null) return known;
   try {
-    return act.kind === "calendar_event_create"
+    const result = act.kind === "calendar_event_create"
       ? await recordCreate(tx, accountId, input.key, act, shapes)
       : await recordOnEvent(tx, accountId, input.key, act, shapes);
+    const reserve = act.kind === "calendar_event_create" || act.kind === "calendar_event_answer" || act.kind === "calendar_event_move"
+      || ("scope" in act && act.scope.kind === "following");
+    if (result.receipt.state !== "refused" && !reserve) return result;
+    const changes = [...result.changes];
+    if (!await limitCalendarRefusals(tx, accountId, changes))
+      throw new ServiceError("calendar_writes_full", 409, "too many calendar writes need recovery");
+    return { ...result, changes };
   } catch (err) {
     const code = storeCode(err);
     if (code === PARENT_GONE) throw notFound();
@@ -1080,8 +1088,7 @@ async function recordOnEvent(
   let refusal = fresh ? null : standingWrite.refusal;
   // A rapid series of edits can fill every slot before the worker returns. Leave the next
   // press durable on the device until its pending predecessor frees a slot.
-  const retiring = o.resendOf === undefined ? replaced.map(({ row }) => row.id) : [o.resendOf];
-  await assertRoom(tx, accountId, event.id, retiring,
+  await assertRoom(tx, accountId, event.id,
     act.kind === "calendar_event_update" && after !== null && refusal === null);
   if (series && act.kind === "calendar_event_update" &&
       !(event.versionTag && (exception && cal.provider !== "caldav"
@@ -1483,7 +1490,7 @@ async function heldWrite(tx: Tx, accountId: string, writeId: string, holdEvent =
  */
 async function refusedForItsCopy(tx: Tx, accountId: string, row: Pick<WriteRowHeld, "refusal" | "payload">): Promise<boolean> {
   let at = row;
-  for (let hops = 0; hops <= L.openPerEvent; hops++) {
+  for (let hops = 0; hops <= L.refusedPerEvent; hops++) {
     if (at.refusal === "version_stale" || at.refusal === "answer_changed") return true;
     const after = at.refusal === "earlier_refused" ? parseWritePayload(at.payload)?.after ?? null : null;
     if (after === null) return false;
@@ -1535,6 +1542,13 @@ async function rearmWrite(
     )).returning({ eventId: calWrites.eventId });
     for (const r of back) if (r.eventId !== null) touched.add(r.eventId);
   }
+  // Check the entire rearmed chain in this transaction, including a split's new event.
+  if (await openCount(tx, accountId, null) > L.openPerAccount)
+    throw new ServiceError("calendar_writes_full", 409, "too many calendar writes are waiting");
+  for (const eventId of touched) {
+    if (await openCount(tx, accountId, eventId) > L.openPerEvent)
+      throw new ServiceError("calendar_writes_full", 409, "too many calendar writes are waiting");
+  }
   return [...touched];
 }
 
@@ -1552,8 +1566,8 @@ const mayHaveLanded = (row: { readonly attempts: number; readonly refusal: strin
 async function waitsOnUndone(tx: Tx, accountId: string, row: Pick<WriteRowHeld, "payload">): Promise<boolean> {
   const after = parseWritePayload(row.payload)?.after ?? null;
   if (after === null) return false;
-  const [prev] = await tx.select({ state: calWrites.state }).from(calWrites).where(and(eq(calWrites.id, after), eq(calWrites.accountId, accountId))).limit(1);
-  return prev !== undefined && prev.state !== "applied";
+  const [prev] = await tx.select({ state: calWrites.state, payload: calWrites.payload }).from(calWrites).where(and(eq(calWrites.id, after), eq(calWrites.accountId, accountId))).limit(1);
+  return prev !== undefined && (prev.state !== "applied" || supersededEdit(prev.payload) !== null);
 }
 
 async function resendOutlookReply(
@@ -1678,6 +1692,12 @@ export async function dismissCalendarWrite(ctx: ServiceContext, writeId: string)
   const done = await withAccountTx(ctx, async (tx) => {
     const t = bridgeTx(tx);
     const row = await heldWrite(t, ctx.accountId, writeId);
+    if (row.state === "applied" && row.payload && typeof row.payload === "object" && "dismissedRefusal" in row.payload) {
+      await t.update(calWrites).set({ payload: sql`${calWrites.payload} - 'dismissedRefusal'` })
+        .where(and(eq(calWrites.accountId, ctx.accountId), eq(calWrites.id, row.id)));
+      const seqs = row.eventId ? await recordCalendarChanges(tx, ctx.accountId, [{ kind: "calendar_event", id: row.eventId, op: "update" }]) : [];
+      return { eventId: row.eventId, seq: seqs.at(-1) ?? null };
+    }
     if (!(row.state === "refused" || (row.state === "pending" && row.attempts === 0))) {
       throw new ServiceError("calendar_write_left", 409, "the write is under way or done");
     }
