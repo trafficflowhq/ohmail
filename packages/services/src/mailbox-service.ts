@@ -2640,7 +2640,7 @@ export class MailboxService {
     requested: number;
     /** The NEWEST effective stamp — a convenience for logging; the per-mailbox list is the contract. */
     requestedAt: string;
-    mailboxes: Array<{ id: string; requestedAt: string }>;
+    mailboxes: Array<{ id: string; requestedAt: string; retryCount?: number }>;
     /**
      * Whether anything will serve this request now ({@link MailboxDTO.fetching}'s fact, once): the
      * request is kept either way, and a client whose answer says `behind` can stop waiting and say so.
@@ -2653,8 +2653,7 @@ export class MailboxService {
     const newest = rows.reduce<string | null>(
       (acc, r) => (acc === null || r.requestedAt > acc ? r.requestedAt : acc), null,
     );
-    // The rows' own rule, over all of the account's rows: a mailbox in error is fetched and is not
-    // rung above, and an account with nothing to fetch is told nothing.
+    // The rows' own rule, over all of the account's rows: an account with nothing to fetch is told nothing.
     const standing = await this.standingFor(ctx);
     const all = standing
       ? await ctx.db.select({ status: mailboxes.status, syncBlockedReason: mailboxes.syncBlockedReason })
@@ -2670,7 +2669,7 @@ export class MailboxService {
   }
 
   /** Queue a bounded check for all connected mailboxes or one Settings row. */
-  private async queuePull(ctx: ServiceContext, mailboxId?: string): Promise<Array<{ id: string; requestedAt: string }>> {
+  private async queuePull(ctx: ServiceContext, mailboxId?: string): Promise<Array<{ id: string; requestedAt: string; retryCount?: number }>> {
     // The kick scan serves one ordinary bounded batch out of turn. The rate limit lives in the UPDATE's
     // predicate: a stamp younger than {@link MailboxService.PULL_MIN_GAP_MS} is left standing — the
     // column IS the state. One transaction, row locks first, DB clock throughout: PER MAILBOX (a
@@ -2696,22 +2695,26 @@ export class MailboxService {
        * it for a re-derived predicate would stamp a mailbox connected mid-statement without
        * reporting it. IN ID ORDER: a Screener press takes the account's rows so, and in this
        * scan's order the two met crosswise (40P01). */
-      // A Settings retry may queue a failed connection without releasing its backoff.
-      const eligible = mailboxId === undefined
-        ? eq(mailboxes.status, "connected")
-        : and(eq(mailboxes.id, mailboxId), or(
-            eq(mailboxes.status, "connected"),
-            and(eq(mailboxes.status, "error"), or(
-              eq(mailboxes.errorCode, "connect"),
-              eq(mailboxes.errorCode, "timeout"),
-              eq(mailboxes.errorCode, "sync"),
-            )),
-          ));
+      // Match the worker's authRetryDeadline. After a day of rejected sign-ins
+      // the mailbox needs credentials, so leave its wait and stamp untouched.
+      const clock = dialect(ctx.db);
+      const retryable = mailboxId === undefined
+        ? or(
+            isNull(mailboxes.errorCode),
+            ne(mailboxes.errorCode, "auth"),
+            isNull(mailboxes.failedAt),
+            sql`${mailboxes.failedAt} > ${clock.now()} - ${clock.interval(24 * 60 * 60_000)}`,
+          )
+        : inArray(mailboxes.errorCode, ["connect", "timeout", "sync"]);
+      const eligible = or(eq(mailboxes.status, "connected"), and(eq(mailboxes.status, "error"), retryable));
       const mine = await dialect(ctx.db).forUpdate(tx.select({
         id: mailboxes.id,
         standing: mailboxes.syncRequestedAt,
+        status: mailboxes.status,
+        retryCount: mailboxes.retryCount,
       }).from(mailboxes)
-        .where(and(eq(mailboxes.accountId, ctx.accountId), eligible))
+        .where(and(eq(mailboxes.accountId, ctx.accountId), eligible,
+          mailboxId === undefined ? undefined : eq(mailboxes.id, mailboxId)))
         .orderBy(asc(mailboxes.id))
         .limit(accountMailboxesProbe()));
       refuseOverAccountMailboxes(mine, "this account");
@@ -2720,10 +2723,19 @@ export class MailboxService {
       // the worker's `stampMailboxSyncNow` write are the same clock. The age predicate is
       // DB-side too: no host clock decides anything here.
       const stamped = await tx.update(mailboxes)
-        .set({ syncRequestedAt: dialect(ctx.db).now() })
+        .set({
+          syncRequestedAt: dialect(ctx.db).now(),
+          // Release a wait only with a new stamp. A failed retry inside the
+          // gap must keep the wait the worker just reinstated.
+          ...(mailboxId === undefined ? { retryAfter: null } : {}),
+        })
         .where(and(
+          eq(mailboxes.accountId, ctx.accountId),
           inArray(mailboxes.id, mine.map((m) => m.id)),
-          sql`(${mailboxes.syncRequestedAt} is null or ${mailboxes.syncRequestedAt} < ${dialect(ctx.db).now()} - ${dialect(ctx.db).interval(gapSeconds * 1000)})`,
+          or(
+            isNull(mailboxes.syncRequestedAt),
+            sql`${mailboxes.syncRequestedAt} < ${dialect(ctx.db).now()} - ${dialect(ctx.db).interval(gapSeconds * 1000)}`,
+          ),
         ))
         .returning({
           id: mailboxes.id,
@@ -2734,6 +2746,7 @@ export class MailboxService {
       );
       return mine.map((m) => ({
         id: m.id,
+        ...(m.status === "error" ? { retryCount: m.retryCount } : {}),
         requestedAt: freshly.get(m.id) ?? wireInstant(m.standing),
       })).filter((m): m is { id: string; requestedAt: string } => m.requestedAt !== null);
     });

@@ -12,6 +12,9 @@
     background: var(--sheet);
     color: var(--ink);
   }
+  .oh-sync-rail .oh-railentry:not(:has(.oh-sync-meter)) .oh-railentry-name {
+    white-space: nowrap;
+  }
   .oh-sync-rail .oh-sync-meter {
     position: absolute;
     inset: auto var(--s4) var(--s1);

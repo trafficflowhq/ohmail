@@ -67,7 +67,28 @@ if (mode === "slow") {
 }
 if (mode === "failed") Object.assign(rows[0]!, { status: "error", errorCode: "auth" });
 if (mode === "offline") Object.assign(rows[0]!, { unreachableSince: checked });
-const probe = async () => rows;
+if (mode === "late") {
+  rows[0]!.lastSyncAt = new Date(Date.now() - 600_000).toISOString();
+  rows.push({ ...rows[0]!, id: "home" });
+  window.addEventListener("finish-checks", () => {
+    for (const row of rows) row.inboxCheckedAt = new Date().toISOString();
+  });
+}
+if (mode === "manual") {
+  for (const id of ["home", "away", "retry"]) rows.push({ ...rows[0]!, id, lastSyncAt: null });
+}
+if (mode === "manual") rows[2]!.displayName = "International correspondence and archived business projects";
+let reads = 0;
+const probe = async (opts?: { pull?: boolean }) => {
+  if (mode !== "manual" || !opts?.pull) return rows;
+  reads++;
+  return rows.map((row) => {
+    if (row.id === "home" && reads === 1) return row;
+    if (row.id === "away" || row.id === "retry")
+      return { ...row, status: "error" as const, errorCode: row.id === "away" ? "auth" : "timeout", failedAt: new Date().toISOString() };
+    return { ...row, inboxCheckedAt: new Date().toISOString() };
+  });
+};
 const frame = {
   api: {
     plan: { device: phone ? "phone" : "desktop" },

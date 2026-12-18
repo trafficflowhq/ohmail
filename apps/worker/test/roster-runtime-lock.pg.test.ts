@@ -7,6 +7,7 @@ import { MIGRATOR_ROLE, ownServersAvailable, startLockGround, type LockGround } 
 import { searchIndexOwedAccounts } from "@trafficflow/core/mail";
 import { htmlWordsOwedAccounts } from "@ohmail/organizer/html-words-backfill";
 import { senderCheckReentered, senderCheckRetirement } from "@ohmail/organizer/sender-check-backfill";
+import { syncKickPass } from "../src/sync-kick.js";
 import { loadAttachHosts } from "../src/mailboxes.js";
 import { bindWorker, type WorkerBinding } from "../src/start/bind.js";
 
@@ -64,6 +65,20 @@ describe.skipIf(!own)("worker scheduling under the forced account lock", () => {
   }
 
   const forAccount = (accountId: string): Tx => binding.forAccount(accountId).db as unknown as Tx;
+
+  it("spends each served pull once under the worker role and leaves other mailboxes queued", async () => {
+    const a = await mailbox("A", false);
+    const b = await mailbox("B", false);
+    const ids = [a.mailboxId, b.mailboxId];
+    await migrator.db.update(mailboxes).set({ syncRequestedAt: new Date() }).where(inArray(mailboxes.id, ids));
+    const scan = (served: string[]) => syncKickPass({
+      db: worker.db as unknown as Tx, rosterDb: binding.roster, forAccount,
+      served: () => served, kick: () => undefined,
+    });
+    expect((await scan([a.mailboxId])).kicked).toEqual([a.mailboxId]);
+    expect((await scan(ids)).kicked).toEqual([b.mailboxId]);
+    expect((await scan(ids)).kicked).toEqual([]);
+  });
 
   it("classifies scheduled mailboxes by their own IMAP hosts", async () => {
     const a = await mailbox("A", false);

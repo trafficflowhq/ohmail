@@ -345,7 +345,22 @@ for (const engine of [chromium, webkit]) {
         expect(await entries.getByText("Live").count()).toBe(0);
       } else if (mode === "server") {
         expect(await trigger.innerText()).toBe("1 von 8 unerreichbar");
-        expect(await trigger.locator(".oh-railentry-name").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        const measure = () => trigger.evaluate(el => {
+          const style = getComputedStyle(el);
+          return [style.fontSize, style.paddingInline, style.columnGap];
+        });
+        const approved = await measure();
+        const description = await trigger.getAttribute("aria-describedby");
+        expect(description).toBeTruthy();
+        await trigger.evaluate(el => el.removeAttribute("aria-describedby"));
+        expect(await measure()).toEqual(approved);
+        await trigger.evaluate((el, id) => el.setAttribute("aria-describedby", id!), description);
+        expect(await trigger.locator(".oh-sync-problem").evaluate(el => getComputedStyle(el).position)).toBe("static");
+        const label = trigger.locator(".oh-railentry-name");
+        expect(await label.evaluate(el => [getComputedStyle(el).whiteSpace, getComputedStyle(el).textOverflow])).toEqual(["nowrap", "ellipsis"]);
+        await page.locator("#app").evaluate(el => el.style.width = "320px");
+        expect(await label.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await page.locator("#app").evaluate(el => el.style.width = "200px");
       } else if (mode === "auth") {
         if (!phone) expect(await trigger.innerText()).toBe("1 needs sign-in");
         expect(await entries.first().textContent()).toContain(
@@ -384,3 +399,125 @@ for (const engine of [chromium, webkit]) {
     }
   });
 }
+
+it.each(["en", "de"])("shows each manual check as it finishes in %s", async (lang) => {
+  const page = await browser.newPage();
+  const de = lang === "de";
+  try {
+    await page.route(origin + "/?manual", (route) => route.fulfill({
+      contentType: "text/html",
+      body: `<html lang="${lang}"><body class="oh-root"><div id="app" style="width:200px"></div></body></html>`,
+    }));
+    await page.route(origin + "/api/sync/pull", (route) => route.fulfill({
+      json: { mailboxes: ["work", "home", "away", "retry"].map(id => ({id, requestedAt: new Date().toISOString()})) },
+    }));
+    await page.route((url) => url.pathname === "/api/sync", (route) => route.fulfill({
+      json: { changes: { creates: [], updates: [], moves: [], deletes: [] }, cursor: "7", hasMore: false, serverTime: new Date().toISOString() },
+    }));
+    await page.goto(origin + "/?manual");
+    await page.addStyleTag({content:css});
+    await page.addScriptTag({content:script});
+    await page.locator(".oh-sync-rail .oh-railentry").click();
+    await page.locator(".oh-sync-rail > .oh-button").click();
+    const rows = page.locator(".sync-entry");
+    const checking = rows.getByText(de ? "Wird geprüft…" : "Checking…", {exact:true});
+    const checked = rows.getByText(de ? "Gerade geprüft" : "Checked just now", {exact:true});
+    await expect.poll(() => checking.count(), {timeout:1500}).toBe(4);
+    await expect.poll(() => checked.count(), {timeout:3500}).toBe(1);
+    expect(await checking.count()).toBe(1);
+    expect(await rows.getByRole("button", {name:de ? "Anmelden" : "Sign in"}).isVisible()).toBe(true);
+    expect(await rows.getByRole("button", {name:de ? "Erneut versuchen" : "Try again"}).isEnabled()).toBe(true);
+    await expect.poll(() => checked.count(), {timeout:3500}).toBe(2);
+    expect(await checking.count()).toBe(0);
+    const feedback = page.locator(".sync-feedback");
+    expect(await feedback.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await feedback.getAttribute("title")).toBe(await feedback.textContent());
+    const retry = page.waitForRequest(origin + "/api/sync/pull", {timeout:2500});
+    await rows.getByRole("button", {name:de ? "Erneut versuchen" : "Try again"}).click();
+    expect((await retry).method()).toBe("POST");
+  } finally {
+    await page.close();
+  }
+}, 15000);
+
+it.each(["en", "de"])("keeps the rail and card pull on one line across widths in %s", async (lang) => {
+  const page = await browser.newPage();
+  try {
+    await page.route(origin + "/?ready", (route) => route.fulfill({
+      contentType: "text/html",
+      body: `<html lang="${lang}"><body class="oh-root"><div id="app" style="width:200px"></div></body></html>`,
+    }));
+    for (const width of [1024,1280,1440,900,390]) {
+      await page.setViewportSize({width,height:800});
+      await page.goto(origin + "/?ready");
+      await page.addStyleTag({content:css});
+      await page.addScriptTag({content:script});
+      await page.getByRole("button", {name: lang === "de" ? "Synchronisierung" : "Sync activity"}).click();
+      await page.locator(".sync-footer").waitFor();
+      const styles = await page.locator(".oh-sync-rail .oh-railentry-name, .sync-pull .oh-menu-word, .sync-kind").evaluateAll(nodes => nodes.map(node => {
+        const style = getComputedStyle(node);
+        return style.whiteSpace === "nowrap" && (node.scrollWidth <= node.clientWidth || style.textOverflow === "ellipsis");
+      }));
+      expect(styles).toEqual(Array(width < 600 ? 2 : 3).fill(true));
+      expect(await page.locator(".sync-footer").evaluate(el => getComputedStyle(el).flexWrap)).toBe("nowrap");
+    }
+  } finally {
+    await page.close();
+  }
+}, 20000);
+
+it("offers retry at the pull deadline and replaces it with late results", async () => {
+  const page = await browser.newPage({ viewport: { width: 900, height: 800 } });
+  try {
+    await page.route(origin + "/?late", (route) => route.fulfill({
+      contentType: "text/html",
+      body: '<html lang="en"><body class="oh-root"><div id="app" style="width:200px"></div></body></html>',
+    }));
+    await page.route(origin + "/api/sync/pull", (route) => route.fulfill({
+      json: { mailboxes: ["work", "home"].map(id => ({id, requestedAt: new Date().toISOString()})) },
+    }));
+    await page.route((url) => url.pathname === "/api/sync", (route) => route.fulfill({
+      json: { changes: { creates: [], updates: [], moves: [], deletes: [] }, cursor: "7", hasMore: false, serverTime: new Date().toISOString() },
+    }));
+    await page.goto(origin + "/?late");
+    await page.addStyleTag({content:css});
+    await page.addScriptTag({content:script});
+    const rail = page.locator(".oh-sync-rail .oh-railentry-name");
+    await rail.click();
+    await page.locator(".oh-sync-rail > .oh-button").click();
+    await expect.poll(() => rail.innerText(), {timeout:7000}).toBe("Checking continues");
+    expect(await rail.evaluate(el => getComputedStyle(el).whiteSpace)).toBe("nowrap");
+    const rows = page.locator(".sync-entry");
+    expect(await rows.getByText("Checking…", {exact:true}).count()).toBe(0);
+    expect(await rows.getByText("Not checked yet", {exact:true}).count()).toBe(2);
+    expect(await rows.getByRole("button", {name:"Try again"}).count()).toBe(2);
+    await page.evaluate(() => window.dispatchEvent(new Event("finish-checks")));
+    await expect.poll(() => rows.getByText("Checked just now", {exact:true}).count(), {timeout:7000}).toBe(2);
+    expect(await rows.getByRole("button", {name:"Try again"}).count()).toBe(0);
+  } finally {
+    await page.close();
+  }
+}, 18000);
+
+it.each([390, 1024])("keeps checks visible when pulling from the card at %i", async (width) => {
+  const page = await browser.newPage({ viewport: { width, height: 800 } });
+  try {
+    await page.route(origin + "/?ready", (route) => route.fulfill({
+      contentType: "text/html",
+      body: '<html lang="en"><body class="oh-root"><div id="app" style="width:200px"></div></body></html>',
+    }));
+    await page.route(origin + "/api/sync/pull", (route) => route.fulfill({
+      json: { mailboxes: [{ id: "work", requestedAt: new Date().toISOString() }] },
+    }));
+    await page.route((url) => url.pathname === "/api/sync", (route) => route.fulfill({ status: 503 }));
+    await page.goto(origin + "/?ready");
+    await page.addStyleTag({content:css});
+    await page.addScriptTag({content:script});
+    await page.getByRole("button", { name: "Sync activity" }).click();
+    await page.locator(".sync-footer .sync-pull").click();
+    await expect.poll(() => page.locator(".sync-entry").getByText("Checking…").count()).toBe(1);
+    expect(await page.locator(".sync-footer .sync-pull").isDisabled()).toBe(true);
+  } finally {
+    await page.close();
+  }
+});

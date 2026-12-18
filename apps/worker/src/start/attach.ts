@@ -550,6 +550,7 @@ export function attachSection(scope: WorkerScope): void {
             },
           }),
           wokenAt: null,
+          attachedRequest: mb.kickStamp,
           lastVisitEndedAt: null,
           turnMessages: TURN_START_MESSAGES,
           longTurns: false,
