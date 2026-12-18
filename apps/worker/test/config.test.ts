@@ -291,3 +291,20 @@ it("allows the worker to turn off INBOX IDLE without changing the fleet limit", 
 it("keeps the existing IDLE connection by default when it avoids extra polls", () => {
   expect(loadConfig(BASE).imapIdle).toBe(true);
 });
+
+describe("worker cost counters", () => {
+  it("defaults to off and permits a silent meter", () => {
+    expect(loadConfig(BASE)).toMatchObject({ meter: false, costLogMs: 0 });
+    expect(loadConfig({ ...BASE, TF_WORKER_METER: "" }).meter).toBe(false);
+    expect(loadConfig({ ...BASE, TF_WORKER_METER: "   " }).meter).toBe(false);
+    expect(loadConfig({ ...BASE, TF_WORKER_METER: "1" })).toMatchObject({ meter: true, costLogMs: 0 });
+    expect(loadConfig({ ...BASE, TF_WORKER_METER: "0", TF_WORKER_COST_LOG_MS: "60000" }))
+      .toMatchObject({ meter: false, costLogMs: 60000 });
+  });
+  it.each(["1", "59999", "-1", "NaN", "2147483648"])("refuses unsafe log interval %s", value => {
+    expect(refusal({ TF_WORKER_COST_LOG_MS: value }).configVar).toBe("TF_WORKER_COST_LOG_MS");
+  });
+  it("refuses an unknown meter setting", () => {
+    expect(refusal({ TF_WORKER_METER: "yes" }).configVar).toBe("TF_WORKER_METER");
+  });
+});

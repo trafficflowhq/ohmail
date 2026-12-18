@@ -1,3 +1,4 @@
+import { type Wake } from "../cost-meter.js";
 import type { KeyProvider, Logger, MicrosoftClientCredentials, MicrosoftClientKind, OAuthTokenProvider } from "@trafficflow/core";
 import type { SignatureCheck } from "@trafficflow/core/adapters/dkim";
 import type { MailboxAdapter } from "@trafficflow/core/adapters/imap";
@@ -197,7 +198,7 @@ export interface WorkerScope {
   wakeAccount: (accountId: string) => void;
   noteCheckCompleted: (mailboxId: string) => void;
   wakeStats: () => { wakes: number; wakeLoops: number };
-  noteWake: (mailboxId: string, reason?: "arrival") => void;
+  noteWake: (mailboxId: string | undefined, cause: Wake, reason?: "arrival") => void;
   arrivals: WeakSet<MailboxRuntime>;
   wakeSignal: Promise<void>;   // changes
   fireWake: () => void;   // changes

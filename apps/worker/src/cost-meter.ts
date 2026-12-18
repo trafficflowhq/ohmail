@@ -1,0 +1,240 @@
+import { ImapAdapter, type MailboxAdapter } from "@trafficflow/core/adapters/imap";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { setStatementSink, type StatementClass } from "@trafficflow/db/cloud";
+import { type Logger, workerCostReasons, workerCostVerbs, workerCostWakes } from "@trafficflow/core";
+
+export const reasons = workerCostReasons;
+type Reason = (typeof reasons)[number];
+export type Wake = (typeof workerCostWakes)[number];
+type Turn = "inbox" | "arrival" | "full" | "import";
+type Counts = Record<string, number>;
+const increment = (table: Counts, word: string) => {
+  table[word] = (table[word] ?? 0) + 1;
+};
+const verbs = new Set(workerCostVerbs);
+function counters() {
+  return {
+    statements: 0,
+    transactions: 0,
+    classes: {} as Counts,
+    reasons: {} as Record<string, Counts>,
+    commands: 0,
+    verbs: {} as Counts,
+    wakes: {} as Counts,
+    turns: {} as Counts,
+    floor_found_unsignalled: 0,
+    opened: 0,
+    reconnects: 0,
+    socketPeak: 0,
+    poolPeak: 0,
+    poolWaitMs: 0,
+    idleMs: 0,
+    attachedMs: 0,
+  };
+}
+
+type Assignment = { mailboxId: string; accountId: string };
+type Fleet = () => Iterable<{ adapter: MailboxAdapter }>;
+function capabilityCounts() {
+  return { mailboxes: 0, idle: 0, condstore: 0, qresync: 0, listStatus: 0, listStatusAndCondstore: 0 };
+}
+
+class Meter {
+  constructor(private readonly shard: number) {}
+  private fleet?: Fleet;
+
+  observeFleet(current: Fleet) {
+    this.fleet = current;
+  }
+
+  // Count the live roster once per window. Reconnects replace a runtime and cannot inflate coverage.
+  private coverage() {
+    const counts = {
+      all: capabilityCounts(),
+      gmail: capabilityCounts(),
+      microsoft: capabilityCounts(),
+      icloud: capabilityCounts(),
+      gmx_other: capabilityCounts(),
+      other: capabilityCounts(),
+    };
+    for (const { adapter } of this.fleet?.() ?? []) {
+      if (!(adapter instanceof ImapAdapter)) continue;
+      const caps = adapter.workerCapabilities();
+      for (const row of [counts.all, counts[caps.family]]) {
+        row.mailboxes++;
+        if (caps.idle) row.idle++;
+        if (caps.condstore) row.condstore++;
+        if (caps.qresync) row.qresync++;
+        if (caps.listStatus) row.listStatus++;
+        if (caps.listStatus && caps.condstore) row.listStatusAndCondstore++;
+      }
+    }
+    return counts;
+  }
+
+  readonly context = new AsyncLocalStorage<Reason>();
+  private counts = counters();
+  private readonly seen = new Set<string>();
+  private readonly retries = new WeakSet<Assignment>();
+  private readonly signals = new Map<string, number>();
+  private readonly busy = new Set<object>();
+  private readonly waiting = new WeakMap<object, number>();
+  private sockets = 0;
+  private idle = 0;
+  private attached = 0;
+  private start = Date.now();
+  private last = this.start;
+  private cpu = process.cpuUsage();
+
+  statement = (kind: StatementClass) => {
+    const c = this.counts;
+    c.statements++;
+    if (kind === "begin") c.transactions++;
+    increment(c.classes, kind);
+    increment((c.reasons[this.context.getStore() ?? "unattributed"] ??= {}), kind);
+  };
+  occupancy = (connection: object, active: boolean) => {
+    if (active) this.busy.add(connection);
+    else this.busy.delete(connection);
+    this.counts.poolPeak = Math.max(this.counts.poolPeak, this.busy.size);
+  };
+  wait = (query: object) => {
+    this.waiting.set(query, Date.now());
+  };
+  ready = (query: object) => {
+    const start = this.waiting.get(query);
+    if (start !== undefined) {
+      this.counts.poolWaitMs += Date.now() - start;
+      this.waiting.delete(query);
+    }
+  };
+  wake(cause: Wake) {
+    increment(this.counts.wakes, cause);
+  }
+  turn(kind: Turn) {
+    increment(this.counts.turns, kind);
+  }
+  signal(account: string) {
+    this.signals.set(account, Date.now());
+  }
+  floor(accounts: string[], at: number) {
+    if (accounts.some((id) => (this.signals.get(id) ?? -Infinity) < at - 2000))
+      this.counts.floor_found_unsignalled++;
+  }
+  detach(
+    { mailboxId, accountId }: Assignment,
+    remaining: ReadonlyMap<string, Assignment>,
+    duty: readonly Assignment[],
+  ) {
+    if (remaining.has(mailboxId)) return;
+    // A retry gets a new runtime. Remember only the live assignment, never a retired id.
+    if (this.seen.delete(mailboxId)) {
+      const row = duty.find((box) => box.mailboxId === mailboxId && box.accountId === accountId);
+      if (row) this.retries.add(row);
+    }
+    if (!this.signals.has(accountId)) return;
+    for (const rt of remaining.values()) if (rt.accountId === accountId) return;
+    this.signals.delete(accountId);
+  }
+  refreshRoster(previous: readonly Assignment[], desired: ReadonlyMap<string, Assignment>) {
+    for (const old of previous) {
+      if (!this.retries.has(old)) continue;
+      const next = desired.get(old.mailboxId);
+      if (next?.accountId === old.accountId) this.retries.add(next);
+    }
+  }
+  beginAttach(box: Assignment) {
+    if (this.retries.has(box)) this.seen.add(box.mailboxId);
+  }
+  private integrate(now: number) {
+    const dt = Math.max(0, now - this.last);
+    this.counts.idleMs += this.idle * dt;
+    this.counts.attachedMs += this.attached * dt;
+    this.last = now;
+  }
+  socket(mailbox: string) {
+    let open = false;
+    let attached = false;
+    let idle = false;
+    const state = (next: boolean, idling: boolean) => {
+      this.integrate(Date.now());
+      this.attached += Number(next) - Number(attached);
+      this.idle += Number(idling) - Number(idle);
+      attached = next;
+      idle = idling;
+    };
+    return {
+      onSocketState: (event: "open" | "watch" | "unwatch" | "close") => {
+        if (event === "open" && !open) {
+          open = true;
+          this.counts.opened++;
+          if (this.seen.has(mailbox)) this.counts.reconnects++;
+          this.seen.add(mailbox);
+          this.counts.socketPeak = Math.max(++this.sockets, this.counts.socketPeak);
+        }
+        if (event === "watch") state(true, false);
+        if (event === "unwatch" || event === "close") state(false, false);
+        if (event === "close" && open) {
+          open = false;
+          this.sockets--;
+        }
+      },
+      onCommand: (verb: string) => {
+        const word = verb.startsWith("UID ") ? verb.slice(4) : verb;
+        increment(this.counts.verbs, verbs.has(word) ? verb : "OTHER");
+        this.counts.commands++;
+        if (attached && (verb === "IDLE" || idle)) state(true, verb === "IDLE");
+      },
+    };
+  }
+  window() {
+    const now = Date.now();
+    this.integrate(now);
+    const cpu = process.cpuUsage(this.cpu);
+    const window = {
+      ...this.counts,
+      shard: this.shard,
+      elapsedMs: now - this.start,
+      cpuUs: cpu.user + cpu.system,
+      rssKiB: process.resourceUsage().maxRSS,
+    };
+    this.cpu = process.cpuUsage();
+    this.start = now;
+    this.counts = { ...counters(), poolPeak: this.busy.size, socketPeak: this.sockets };
+    // A bad capability snapshot must not roll this interval into the next one.
+    return { ...window, capabilities: this.coverage() };
+  }
+}
+
+let active: Meter | undefined;
+export const meter = () => active;
+export function byReason<T>(reason: Reason, fn: () => T): T {
+  return active ? active.context.run(reason, fn) : fn();
+}
+export function attributed<A extends unknown[], T>(reason: Reason, fn: (...args: A) => T) {
+  return active ? (...args: A) => byReason(reason, () => fn(...args)) : fn;
+}
+
+export function startMeter(enabled: boolean, logMs: number, log?: Logger, shard = 0) {
+  if (!enabled) return () => {};
+  const current = (active = new Meter(shard));
+  setStatementSink(current.statement, current);
+  const timer = logMs
+    ? setInterval(() => {
+        try {
+          log?.info("worker_cost_window", current.window());
+        } catch {
+          // A failed sample must never interrupt mailbox sync.
+        }
+      }, logMs)
+    : undefined;
+  timer?.unref();
+  return () => {
+    clearInterval(timer);
+    if (active === current) {
+      active = undefined;
+      setStatementSink();
+    }
+    current.context.disable();
+  };
+}
