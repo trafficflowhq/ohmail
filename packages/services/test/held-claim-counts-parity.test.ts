@@ -212,7 +212,11 @@ describe("a mailbox removed with its copy kept asks nothing", () => {
     expect(erased.walk).toEqual(["I.held", "B.live"]);
     const stood = await removedMailboxWorld("stood-down");
     const page = await new HttpAdapter({ baseUrl: "http://world.test", fetch: stood.serve() }).screenerWaiting({ limit: 50 });
-    expect(page.items.map((i) => stood.nameOf(i.messageId)).sort()).toEqual(["A.held", "B.second", "C.held", "D.live", "E.claim", "I.held"]);
+    // A recent Inbox letter in the second mailbox cannot revive the old hold in the first.
+    expect(page.items.map((i) => stood.nameOf(i.messageId)).sort()).toEqual(["A.held", "B.second", "C.held", "E.claim", "I.held"]);
+    const engine = await stood.engine();
+    const part = consentPartition(engine.read(), { now: WORLD_NOW, ownAddresses: [stood.own] });
+    expect(part.placeOf.get(stood.idOf("D.live"))).toBeNull();
     expect(page.gone).toEqual([]);
   });
 

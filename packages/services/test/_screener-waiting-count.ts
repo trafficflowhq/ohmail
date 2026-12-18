@@ -16,9 +16,9 @@ import type { ServiceContext } from "../src/context.js";
  *   d  held in m1, 200 days old (dormant)         -> neither
  *   e  held in m1, recent, decided by a rule      -> neither
  *   f  held in m1, recent, decision in flight     -> neither
- *   g  held in m1, 200 days old, but recent INBOX mail in m2 (active through the other mailbox) -> m1
+ *   g  held in m1, 200 days old, recent INBOX mail in m2 -> neither
  *
- * So m1 counts 3 (a, c, g) and m2 counts 2 (b, c); the account's queue is 4 (a, b, c, g).
+ * So Each mailbox counts two senders. The account sees three because one waits in both.
  */
 export const NOW = new Date("2026-10-20T09:00:00.000Z");
 const DAY = 86_400_000;

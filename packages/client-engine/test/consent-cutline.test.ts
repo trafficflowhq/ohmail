@@ -847,17 +847,20 @@ describe("a thread does not fragment across the Ohbox and History", () => {
    */
   it("a waiting row prefers gate-physical mail, and is marked when it has none", async () => {
     // Mixed residence: the newest message is in the INBOX, the older one is at the gate.
+    const expired = msg({ id: "expired", from: "both@example.com", folder: "ohmail/Screener", date: OLD });
     const mixed = await mirrorOf([
-      msg({ id: "p-gate", from: "both@example.com", folder: "ohmail/Screener", date: OLD }),
+      expired,
+      { ...expired, id: "p-gate", date: new Date(Date.parse(RECENT) - 1000).toISOString() },
       msg({ id: "p-inbox", from: "both@example.com", folder: "INBOX", date: RECENT, unread: true }),
     ]);
     const mixedPart = consentPartition(mixed, opts);
+    expect(mixedPart.placeOf.get(expired.id)).toBeNull();
     const mixedWaiting = screenerSegments(presentationReader(mixed, mixedPart), NOW).waiting;
     expect(mixedWaiting).toHaveLength(1);
     // The id is the gate message, not the newer INBOX one a naive "newest wins" would pick.
     expect(mixedWaiting[0]!.id).toBe("p-gate");
     expect(mixedWaiting[0]!.gatePhysical).toBe(true);
-    // The row still speaks for the sender's whole bag — the INBOX message is previewable.
+    // The Inbox message remains previewable. The expired hold stays in History.
     expect(mixedWaiting[0]!.held.map((h) => h.id).sort()).toEqual(["p-gate", "p-inbox"]);
 
     // INBOX only: the partition presents them at the gate, and there is no id the gate would

@@ -9,24 +9,24 @@ import { waitingFixture } from "./_screener-waiting-count.js";
  * THE WAITING SENDERS OF ONE MAILBOX (R20-03). Setup for an added mailbox said "37 senders are
  * waiting" — the whole install's queue — one screen after counting that mailbox's own 24. The
  * first decision's sentence names the Screener's queue, so its count is the queue's own statement
- * (activity in any mailbox, decided and own excluded, in-flight decisions subtracted) narrowed to
+ * (individually active holds, decided and own excluded, in-flight decisions subtracted) narrowed to
  * senders with held mail in the mailbox. A sender held in two mailboxes counts in each.
  *
- * Mutations watched: drop the mailbox filter (the first mailbox reads 4); drop the cutline term (d counts);
- * drop the in-flight subtraction (f counts); limit activity to the mailbox (g is lost).
+ * Mutations watched: drop the mailbox filter (the first mailbox reads 3); drop the cutline term (d counts);
+ * drop the in-flight subtraction (f counts); use sender activity alone (g returns).
  */
 
 describe("ScreenerReadService.waitingCount", () => {
   it("counts each mailbox's own waiting senders", async () => {
     const w = await waitingFixture(await makeTestDb());
-    expect(await w.svc.waitingCount(w.ctx(), w.m1)).toEqual({ senders: 3 });
+    expect(await w.svc.waitingCount(w.ctx(), w.m1)).toEqual({ senders: 2 });
     expect(await w.svc.waitingCount(w.ctx(), w.m2)).toEqual({ senders: 2 });
   });
 
   it("equals the queue's own senders with held mail in that mailbox, walking every page", async () => {
     const w = await waitingFixture(await makeTestDb());
     const listed = await w.listed();
-    expect(new Set(listed)).toEqual(new Set(["a@x.test", "b@x.test", "c@x.test", "g@x.test"]));
+    expect(new Set(listed)).toEqual(new Set(["a@x.test", "b@x.test", "c@x.test"]));
     for (const mb of [w.m1, w.m2]) {
       const here = [];
       for (const s of listed) if (await w.heldIn(mb, s)) here.push(s);
@@ -37,7 +37,7 @@ describe("ScreenerReadService.waitingCount", () => {
   it("CONTROL: on a single mailbox it equals the queue's total", async () => {
     const w = await waitingFixture(await makeTestDb(), { single: true });
     const page = await w.svc.list(w.ctx());
-    expect(page.total).toBe(4);
+    expect(page.total).toBe(3);
     expect(await w.svc.waitingCount(w.ctx(), w.m1)).toEqual({ senders: page.total });
   });
 

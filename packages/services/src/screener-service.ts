@@ -1,8 +1,9 @@
+import { senderWaits } from "@trafficflow/core/consent-placement";
 import { cleanDisplayName } from "@trafficflow/core/mailbox-address";
 import { relaySenderSql, relayShareOfRowSql, relayShareSql, shareNotices } from "./relay-share.js";
 import { sharePairMatch, SCREENER_WEBINAR_REASON } from "@trafficflow/core/mail";
 import type { ScreenerTopic } from "@ohmail/wire";
-import { and, desc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { ScreenerQuoteGrant } from "@ohmail/wire";
 import {
@@ -1662,7 +1663,7 @@ export class ScreenerReadService {
   // The return type is INFERRED: the subquery's row type is what makes `reps.fromAddress` and
   // `reps.rank` typed at the two call sites, and any annotation wide enough to write by hand
   // erases it to `{ [x: string]: any }`.
-  protected heldSenderReps(ctx: ServiceContext, extra: SQL | undefined, gone: readonly string[], cutline: CutlineSet) {
+  protected heldSenderReps(ctx: ServiceContext, extra: SQL | undefined, gone: readonly string[], cutline: CutlineSet | undefined) {
     const { d, sortKey, filters, window } = this.heldWindow(ctx, extra, cutline, gone);
     // scoped-by: `filters` leads with eq(messages.accountId, ctx.accountId)
     const reps = ctx.db.select({
@@ -1721,7 +1722,11 @@ export class ScreenerReadService {
     const live = notGoneSql(d, messages.mailboxId, gone);
     if (live) filters.push(live);
     if (extra) filters.push(extra);
-    const relay = relayShareOfRowSql(sql`${messages.id}`, sql`${messages.fromAddress}`);
+    // Moves into the Screener also stamp ordinary holds. Only a stamped
+    // relay needs the account's share history to retire its letter.
+    const mixed = relaySenderSql(d, ctx.accountId, sql`${messages.fromAddress}`, gone);
+    filters.push(sql`case when ${folderState.decidedAt} is null then true else not ${mixed} end`);
+    const relay = relayShareOfRowSql(d, sql`${messages.id}`, sql`${messages.fromAddress}`);
     const review = hasScreenerReview(messages.accountId, messages.id);
     const row = {
       folder: sql`${folderState.desiredFolder}`, deletedAt: sql`${messages.deletedAt}`, date: sql`${messages.date}`,
@@ -1741,15 +1746,13 @@ export class ScreenerReadService {
     const undated = cutline ? sql`(${row.arrivedAt} is null and ${messages.senderCheckBy} is null and ${recorded}
       and ${row.importDone} is not null and ${row.recordedAt} > ${row.importDone})` : sql`false`;
     if (cutline) {
-      // A relay speaks for many people. Check each notice before ranking so another
-      // letter cannot revive it, even when the new letter has an older Date header.
+      // Qualify each letter before ranking. Mail elsewhere cannot revive an old hold.
       const claim = heldClaimInsideSql(d, {
         ...row, senderCheck: sql`${messages.senderCheck}`, by: sql`${messages.senderCheckBy}`,
         unconfirmed: sql`${messages.unconfirmedHold}`,
       }, cutline);
-      const mixed = relaySenderSql(d, ctx.accountId, sql`${messages.fromAddress}`, gone);
-      filters.push(sql`((${folderState.decidedAt} is null
-        and (${active} or ${arrival} or ${claim} or ${review} or ${undated})) or not ${mixed})`);
+      // Only a share notice may substitute its recording time for a missing arrival.
+      filters.push(sql`(${active} or ${arrival} or ${claim} or ${review} or (${undated} and ${relay}))`);
     }
     // Only this notice can override a decision about the service.
     const individual = sql`(${messages.unconfirmedHold} is true or ${undated})`;
@@ -1943,14 +1946,13 @@ export class ScreenerReadService {
     const arrival = useSets ? sql`(${reps.heldArrival} = 1 or ${reps.heldActive} = 1)` : sql`${reps.heldArrival} = 1`;
     // The representative's own share has already passed its window before ranking.
     const review = sql`(${reps.reviewHeld} = 1 or ${reps.relay} = 1)`;
-    return [
-      eq(reps.rank, 1),
-      active ? sql`(${arrival} or ${claim} or ${active} or ${review})` : undefined,
-      // A decided sender is waiting again while the gate holds such a claim of theirs.
-      sql`(not ${senderIsDecidedSql(d, ctx.accountId, sender)} or ${review} ${claim ? sql`or ${claim}` : sql``})`,
-      // The account is not one of its own correspondents: its mail at the gate is no decision.
-      sql`not ${senderIsOwnSql(d, ctx.accountId, sender)}`,
-    ];
+    const waiting = senderWaits<SQL>({
+      other: sql`not ${senderIsOwnSql(d, ctx.accountId, sender)}`,
+      undecided: sql`not ${senderIsDecidedSql(d, ctx.accountId, sender)}`,
+      review,
+      ...(active && claim ? { activity: { arrival, active, claim } } : {}),
+    }, (...terms) => or(...terms)!, (...terms) => and(...terms)!);
+    return [eq(reps.rank, 1), waiting];
   }
 
   /**
