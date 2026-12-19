@@ -4922,7 +4922,7 @@ async function groupScreeningHistory(db: Tx, accountId: string): Promise<boolean
  */
 function pageHistory(d: Dialect, accountId: string, ids: readonly string[]): SQL {
   const domain = d.domainOf(sql`campaign_history.from_address`);
-  const matches = (opened: boolean) => sql`array(
+  const matches = (opened: boolean) => pgOnly(sql`array(
     select candidate.id
     from unnest(${opened ? sql`read_ids` : sql`live_ids`}) candidate(id)
     join ${messages} campaign_history on campaign_history.id = candidate.id
@@ -4936,7 +4936,7 @@ function pageHistory(d: Dialect, accountId: string, ids: readonly string[]): SQL
       : sql`case when by_sender then campaign_mailbox.id is not null and ${keptHistorySql(true)}
           else ${keptHistorySql(false)} end`}
     limit 2
-  )`;
+  )`);
   return pgOnly(sql`(
     with wanted as materialized (
       select id, lower(from_address) as sender, ${d.domainOf(sql`from_address`)} as host from ${messages}
@@ -5129,7 +5129,7 @@ export async function readScreeningEvidence(
       ${sentOnly ? sql`and ${sentByPerson(sql`peer`)}` : sql``}
   )`;
   // The tagged Sent recipients depend on no letter here: read beside the letters themselves.
-  const grouped = await groupScreeningHistory(db, accountId);
+  const grouped = d.name === "pg" && await groupScreeningHistory(db, accountId);
   const taggedRead = opts.includeWriting ? taggedSentRecipients(db, accountId, grouped) : Promise.resolve(new Set<string>());
   // Settled on every path, so a failure of the letters' read leaves no rejection unhandled.
   taggedRead.catch(() => undefined);

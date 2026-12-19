@@ -10,6 +10,7 @@ import {
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
 import { makeTestDb } from "@trafficflow/db/testing";
+import { readScreeningEvidence } from "@trafficflow/core/adapters/drizzle-repo";
 import { SCREENING_AUTH_VERDICTS } from "@trafficflow/core/mail";
 import { ScreenerService, type ServiceContext } from "../src/index.js";
 
@@ -132,6 +133,44 @@ export const ctxOf = (w: World): ServiceContext => ({
   db: w.db as unknown as ServiceContext["db"], accountId: w.accountId, userId: null,
   now: () => NOW, requestId: `same-${randomUUID().slice(0, 8)}`,
 });
+
+/** The letter under review never counts as its own history, even when already read. */
+export async function checkPageHistory(db: Db) {
+  const accountId = randomUUID();
+  const mailboxId = randomUUID();
+  const at = String.fromCharCode(64);
+  await db.insert(accounts).values({ id: accountId });
+  await db.insert(mailboxes).values({ id: mailboxId, accountId, provider: "imap", address: "me" + at + "fixture.invalid" });
+  const letter = async (sender: string, folder: string) => {
+    const id = randomUUID();
+    await db.insert(messages).values({
+      id, accountId, mailboxId, bodyHash: id, dedupKey: id, fromAddress: sender, unread: false,
+    });
+    await db.insert(folderState).values({
+      accountId, messageId: id, desiredFolder: folder, observedFolder: folder,
+      lastSetBy: "external", reconcileStatus: "settled",
+    });
+    return id;
+  };
+  const alone = await letter("one" + at + "alone.invalid", "INBOX");
+  const pair = await letter("two" + at + "pair.invalid", "INBOX");
+  await letter("Two" + at + "pair.invalid", "INBOX");
+  const neighbor = await letter("three" + at + "neighbor.invalid", GATE);
+  await letter("other" + at + "neighbor.invalid", "Archive");
+  for (const includeWriting of [false, true]) {
+    const rows = await readScreeningEvidence(db, accountId, [alone, pair, neighbor], { includeWriting });
+    expect(rows.size).toBe(3);
+    expect(rows.get(alone)).toMatchObject({
+      senderHistory: false, domainInOhbox: false, previouslyRead: false, readFromDomain: false,
+    });
+    expect(rows.get(pair)).toMatchObject({
+      senderHistory: true, domainInOhbox: true, previouslyRead: true, readFromDomain: false,
+    });
+    expect(rows.get(neighbor)).toMatchObject({
+      senderHistory: false, domainInOhbox: false, previouslyRead: false, readFromDomain: true,
+    });
+  }
+}
 
 /** Every cutline form `list` can hand the page. */
 function cutlines(w: World): Array<[string, CutlineSet | undefined]> {
