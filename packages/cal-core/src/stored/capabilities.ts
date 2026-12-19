@@ -84,6 +84,13 @@ export function calendarProvidersFor(selection?: CalendarRollout): readonly stri
   return selection === true ? providers : selection || [];
 }
 
+/** Only known provider names belong in health details. */
+export function calendarSwitchHealth(options: CalendarSwitches) {
+  const fixes = providers.filter((name) => providerEnabled(options.fixes, name));
+  const capabilities = providers.filter((name) => providerEnabled(options.capabilities, name));
+  return { fixes, capabilities, "default-alarm-vevent-datetime": fixes.includes("caldav") };
+}
+
 export function requireCalendarFixes({ capabilities, fixes }: CalendarSwitches): void {
   for (const provider of calendarProvidersFor(capabilities)) {
     if (!providerEnabled(fixes, provider))
