@@ -194,7 +194,9 @@ describe("a waiting row", () => {
     expect(column().queryByRole("button", { name: /^Apply/ })).toBeNull();
     fireEvent.click(review);
 
-    expect(screen.getByRole("menu").textContent).toContain("AI left this letter for you to review.");
+    expect(screen.getByRole("menu").textContent).toContain(
+      "The Screener leaves this letter for you to review.",
+    );
     expect(asked.decided).toBeUndefined();
     fireEvent.click(screen.getByRole("menuitem", { name: "Receipts" }));
     expect(asked.decided).toEqual([{ id: "rowan", dest: "receipts", read: false, scope: "sender" }]);

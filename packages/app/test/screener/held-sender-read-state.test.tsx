@@ -19,8 +19,8 @@ it("announces the visual read state of each held sender", () => {
   const read = screen.getByRole("button", { name: /^Second correspondent:/ });
   expect(unread.parentElement!.hasAttribute("data-unread")).toBe(true);
   expect(read.parentElement!.hasAttribute("data-unread")).toBe(false);
-  expect(unread.getAttribute("aria-description")).toBe("Unread");
-  expect(read.getAttribute("aria-description")).toBe("Read");
+  expect(unread.getAttribute("aria-description")).toBe("Unread · Screening in the menu");
+  expect(read.getAttribute("aria-description")).toBe("Read · Screening in the menu");
 });
 
 for (const segment of ["screened", "spam"] as const) {
@@ -39,7 +39,7 @@ for (const segment of ["screened", "spam"] as const) {
       { at: `#/screener/${segment}` },
     );
     const shown = screen.getByRole("button", { name: /^Decided correspondent:/ });
-    expect(shown.getAttribute("aria-description")).toBe("Read");
+    expect(shown.getAttribute("aria-description")).toBe("Read · Screening in the menu");
     expect(shown.parentElement!.hasAttribute("data-unread")).toBe(false);
   });
 }

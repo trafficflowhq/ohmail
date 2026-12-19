@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   AI_START,
   AiPane,
@@ -13,6 +13,7 @@ import {
 import { dayStamp } from "@ohmail/app-logic/text/format";
 import { drawn, said } from "./words.js";
 
+beforeAll(AiPane.preload);
 afterEach(cleanup);
 
 const run = (...events: Parameters<typeof aiStep>[1][]): AiState => events.reduce(aiStep, AI_START);
