@@ -678,6 +678,46 @@ describe.skipIf(!AVAILABLE)("a series written through the worker's turn, at the 
     const theDay = (text: string, was: string) => partsOf(text).components.find((c) => c.name === "VEVENT" && c.text.includes(`\r\nRECURRENCE-ID;TZID=${ZURICH}:${was}\r\n`));
     const otherDays = (text: string, was: string) => partsOf(text).components.filter((c) => !(c.name === "VEVENT" && c.text.includes(`\r\nRECURRENCE-ID;TZID=${ZURICH}:${was}\r\n`)));
 
+    it("writes only the middle day of a floating series with its own privacy and reminders", async () => {
+      const original = [
+        "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Example//EN", "BEGIN:VEVENT", "UID:daily",
+        "DTSTAMP:20261217T120000Z", "DTSTART:20261218T000100", "DTEND:20261218T010100",
+        "SUMMARY:Daily", "RRULE:FREQ=DAILY;COUNT=3", "BEGIN:VALARM", "ACTION:DISPLAY",
+        "DESCRIPTION:Daily", "TRIGGER:-PT10M", "END:VALARM", "END:VEVENT", "END:VCALENDAR", "",
+      ].join("\r\n");
+      const b = await bench({ "daily.ics": original });
+      const [series] = await b.rows("daily.ics");
+      const at = "|20261219T0001|false";
+      await b.press("middle-day", {
+        kind: "calendar_event_update", ...on(series!), scope: { kind: "occurrence", at },
+        change: { title: "Changed0", private: true, alarms: [10, 30] }, audience: { organizer: null, guests: [] },
+      });
+      const from = b.dav.seen.length;
+      expect((await b.turn()).kind).toBe("synced");
+      expect(await b.writes()).toEqual([["middle-day", "applied", null]]);
+      const writes = b.written(from);
+      expect(writes.map((r) => r.method)).toEqual(["PUT"]);
+      const [master, day] = partsOf(writes[0]!.body).components;
+      expect(master).toEqual(partsOf(original).components[0]);
+      expect(day!.text).toContain("RECURRENCE-ID:20261219T000100\r\n");
+      expect(day!.text).toContain("DTSTART:20261219T000100\r\n");
+      expect(day!.text).not.toContain("RRULE");
+      expect(day!.text).toContain("SUMMARY:Changed0\r\n");
+      expect(day!.text).toContain("CLASS:PRIVATE\r\n");
+      expect(day!.text).toContain("TRIGGER:-PT10M\r\n");
+      expect(day!.text).toContain("TRIGGER:-PT30M\r\n");
+      expect((await b.rows("daily.ics")).map((r) => [r.recurrenceId, r.title])).toEqual([
+        ["", "Daily"], [at, "Changed0"],
+      ]);
+      const [current] = await b.rows("daily.ics");
+      await b.press("last-day", {
+        kind: "calendar_event_update", ...on(current!), scope: { kind: "occurrence", at: "|20261220T0001|false" },
+        change: { title: "Last day" }, audience: { organizer: null, guests: [] },
+      });
+      expect((await b.turn()).kind).toBe("synced");
+      expect(await b.writes()).toContainEqual(["last-day", "applied", null]);
+    });
+
     it("changes one day in a component of its own, written after the series; the series and every other day go back byte for byte", async () => {
       const b = await bench({ "weekly.ics": WEEKLY });
       const [series] = await b.rows("weekly.ics");

@@ -11,6 +11,8 @@ import {
  */
 const SECRET = "x".repeat(32);
 const snap: HealthSnapshot = {
+  meter: { active: true },
+  dav: { fixes: ["caldav"], capabilities: [], "default-alarm-vevent-datetime": true },
   version: "sha", buildError: null, leader: true, standby: false, mailboxes: 9, accounts: 2, expected: 9,
   quarantined: 1, awaitingSignIn: 1, awaitingCredentials: 1, truncated: 0, escalatedMessages: 3, degraded: true,
   degradedReason: "roster_shortfall",

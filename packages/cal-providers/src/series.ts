@@ -18,6 +18,7 @@ import {
   movedDateFilters,
   movedDateEnd,
   instant,
+  keyTimeOf,
   momentOrUtc,
   newEventComponent,
   plainDate,
@@ -536,19 +537,22 @@ export function cancelledDaysOf(events: readonly CalEvent[], own: CalEvent): Eve
   );
 }
 
-/**
- * Is the day the key names (a moment's key, as the store keys a day) one of the series' own: a day
- * its rule names from its start, and not one it excludes? `null` for a key told otherwise (a clock
- * time whose moment cannot be said): the series' server is the one to say.
- */
+/** Use the same clock as the CalDAV writer for ordering floating days. Keep the original key for identity. */
+function occurrencePosition(key: string, zones: ZoneSource): number | null {
+  const time = keyTimeOf(key, null);
+  if (time?.kind === "floating") return momentOrUtc(time, zones);
+  return time?.kind === "instant" && Number.isSafeInteger(time.epochMs) ? time.epochMs : null;
+}
+
+/** Does the rule include this day? Leave keys in unknown zones to the server. */
 export function isDayOf(
   series: StoredSeries,
   excluded: readonly EventTime[],
   key: string,
   zones: ZoneSource,
 ): boolean | null {
-  if (!/^-?\d{1,16}$/.test(key) || !Number.isSafeInteger(Number(key))) return null;
-  const at = Number(key);
+  const at = occurrencePosition(key, zones);
+  if (at === null) return series.first.kind === "floating" ? false : null;
   const made = newEventComponent({
     uid: "day",
     dtstamp: instant(0),
@@ -608,8 +612,9 @@ export function seriesDeleteMembers(
     let at = null;
     if (event.recurrenceId) {
       const key = recurrenceKeyString(recurrenceKeyOf(event.recurrenceId, zones));
-      at = Number(key);
-      if (!/^-?\d+$/.test(key) || !Number.isSafeInteger(at) || seen.has(at)) return null;
+      if ((event.recurrenceId.kind === "floating") !== (master.start?.kind === "floating")) return null;
+      at = occurrencePosition(key, zones);
+      if (at === null || seen.has(at)) return null;
       seen.add(at);
     }
     result.push({ at, range: event.thisAndFuture, organizer, guests });
@@ -642,6 +647,11 @@ export function confirmedDeleteAudience(
   const members = place?.startsWith("caldav:")
     ? seriesDeleteMembers(event.original, platform, repeating)
     : cloudDeleteMembers(place, event, repeating, scope);
+  if (place?.startsWith("caldav:") && scope.kind === "occurrence" && scope.at.startsWith("|")) {
+    const at = occurrencePosition(scope.at, platform);
+    if (at === null) return null;
+    scope = { kind: "occurrence", at: String(at) };
+  }
   const actual = members && deleteAudienceOf(members, scope)?.audience;
   if (!actual) return null;
   const confirmed =

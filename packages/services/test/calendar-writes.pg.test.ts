@@ -1003,6 +1003,57 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
   const following = (series: { id: string; updatedAt: Date }, newEventId: string, change: Partial<CalendarEventFields>, base = series.updatedAt.toISOString()): CalendarEventAct =>
     ({ kind: "calendar_event_update", eventId: series.id, base, scope: { kind: "following", at: DEC_14, newEventId }, change });
 
+  async function daily(provider: string, kind: "floating" | "zoned") {
+    const w = await world({ provider });
+    const zone = kind === "floating" ? null : "Europe/Zurich";
+    const start = "20261218T000100", end = "20261218T010100", rule = "FREQ=DAILY;COUNT=3";
+    const original = weeklyOriginal(start, end, rule);
+    await db.update(calEvents).set({
+      startKind: kind, startLocal: start, startZone: zone, endKind: kind, endLocal: end, endZone: zone,
+      startsAt: new Date(Date.UTC(2026, 11, 18, zone ? -1 : 0, 1)), endsAt: new Date(Date.UTC(2026, 11, 20, zone ? 0 : 1, 1)),
+      repeatRule: rule, original: provider !== "caldav" ? null : zone ? original : original.replaceAll(";TZID=Europe/Zurich", ""),
+    }).where(eq(calEvents.id, w.eventId));
+    await db.insert(calAlarms).values({ accountId: w.accountId, eventId: w.eventId, calendarId: null, minutesBefore: 10, method: "notice" });
+    return w;
+  }
+
+  it.each([
+    ["caldav", "floating"], ["google", "floating"], ["microsoft", "floating"], ["caldav", "zoned"],
+  ] as const)("records the middle day alone on %s with a %s start", async (provider, kind) => {
+    const w = await daily(provider, kind);
+    const at = kind === "floating" ? "|20261219T0001|false" : String(Date.UTC(2026, 11, 18, 23, 1));
+    const act = {
+      kind: "calendar_event_update", scope: { kind: "occurrence", at }, eventId: w.eventId, base: w.updatedAt,
+      change: { title: "Changed0", private: true, alarms: [10, 30] }, audience: { organizer: null, guests: [] },
+    };
+    const result = await record(ctx(w.accountId), "middle-day", act);
+    expect(result.answer.write).toMatchObject({ state: "pending", reason: null });
+    expect(await rowsOf(w.accountId)).toMatchObject([{ op: "update", payload: { act } }]);
+  });
+
+  it("refuses a day outside the floating series and a change with the wrong guests", async () => {
+    const w = await daily("caldav", "floating");
+    const act = { kind: "calendar_event_update", eventId: w.eventId, base: w.updatedAt,
+      change: { title: "New title" }, audience: { organizer: null, guests: [] } };
+    const c = ctx(w.accountId);
+    await expect(record(c, "outside", { ...act, scope: { kind: "occurrence", at: "|20261221T0001|false" } }))
+      .rejects.toMatchObject({ httpStatus: 400, code: "validation_failed" });
+    const result = await record(c, "wrong-guests", { ...act, scope: { kind: "occurrence", at: "|20261219T0001|false" },
+      audience: { organizer: ORGANIZER, guests: [ME] } });
+    expect(result.answer.write).toMatchObject({ state: "refused", reason: "version_stale" });
+  });
+
+  it("keeps the repeat checks for the whole floating series", async () => {
+    const w = await daily("caldav", "floating");
+    const act = { kind: "calendar_event_update", scope: { kind: "record" }, eventId: w.eventId,
+      base: w.updatedAt, audience: { organizer: null, guests: [] } };
+    const c = ctx(w.accountId);
+    await expect(record(c, "new-rule", { ...act, change: { repeat: "FREQ=DAILY;COUNT=4" } }))
+      .rejects.toMatchObject({ httpStatus: 400, code: "validation_failed", details: { reason: "repeat_unsupported" } });
+    const result = await record(c, "new-title", { ...act, change: { title: "New title" } });
+    expect(result.answer.write).toMatchObject({ state: "pending", reason: null });
+  });
+
   it.each(["caldav", "google", "microsoft"])("records the three scopes of a timed series owned by this account on %s", async (provider) => {
     const w = await world({ provider });
     const owner = ["owner", "example.test"].join("@");
