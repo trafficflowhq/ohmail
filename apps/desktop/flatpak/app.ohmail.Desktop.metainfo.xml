@@ -78,6 +78,14 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.38" date="2026-12-19">
+      <description>
+        <ul>
+          <li>Large account deletions leave more time for sync</li>
+          <li>Editing one day of a repeating event</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.37" date="2026-12-19">
       <description>
         <ul>
@@ -118,17 +126,6 @@
           <li>The Screener recognises personal letters sent just to you</li>
           <li>The German Screener notice fits on one line</li>
           <li>Delete and Backspace move selected mail to Trash</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.33" date="2026-12-18">
-      <description>
-        <ul>
-          <li>Pull new mail checks every mailbox together</li>
-          <li>An invitation protects an unfinished signup</li>
-          <li>A quieter way to follow mail sync</li>
-          <li>Mailbox details show the latest successful sync</li>
-          <li>The Screener opens faster during a large import</li>
         </ul>
       </description>
     </release>

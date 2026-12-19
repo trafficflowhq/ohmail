@@ -164,15 +164,12 @@ describe.skipIf(!ownServersAvailable(file))("worker pages with account policies"
       for (const generic of [false, true]) {
         const plan = await explain(tx, deletion, generic);
         expect.soft(visits(plan, "messages")).toBe(0);
-        // With an unknown limit Postgres can hash the page and scan the outer delete target.
-        // The page itself must still stop after the first thousand index entries.
+        // Even with an unknown limit, only the page and its delete targets should be read.
         const page = bodyPage(plan)!;
         expect(page["Actual Rows"]).toBe(1000);
         expect(scanned(page, "message_bodies")).toBe(1000);
         expect(JSON.stringify(page)).toContain("message_bodies_account_idx");
-        // Allow one pass over the remaining fixture after four deletes, plus the page read.
-        if (generic) expect(scanned(plan, "message_bodies")).toBeLessThanOrEqual(68000 + 1000);
-        else expect.soft(scanned(plan, "message_bodies")).toBeLessThanOrEqual(2000);
+        expect.soft(scanned(plan, "message_bodies")).toBeLessThanOrEqual(2000);
       }
     });
   });

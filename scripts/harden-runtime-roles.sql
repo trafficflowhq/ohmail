@@ -129,6 +129,7 @@ BEGIN
               ('ohmail_api',    'invites',            'SELECT INSERT UPDATE'),
               ('ohmail_api',    'waitlist',           'SELECT INSERT UPDATE'),
               ('ohmail_api',    'worker_topology',    'SELECT'),
+              ('ohmail_api',    'client_reports',     'SELECT INSERT UPDATE'),
               ('ohmail_worker', 'staff_users',        ''),
               ('ohmail_worker', 'staff_sessions',     'SELECT UPDATE DELETE'),
               ('ohmail_worker', 'staff_role_grants',  ''),
@@ -137,7 +138,8 @@ BEGIN
               ('ohmail_worker', 'invites',            'SELECT UPDATE DELETE'),
               ('ohmail_worker', 'waitlist',           ''),
               ('ohmail_worker', 'oauth_provider_config', 'SELECT'),
-              ('ohmail_worker', 'worker_topology',    'SELECT')
+              ('ohmail_worker', 'worker_topology',    'SELECT'),
+              ('ohmail_worker', 'client_reports',     'SELECT DELETE')
             ) AS v(role, tbl, verbs)
            GROUP BY v.role
         ) per_role)

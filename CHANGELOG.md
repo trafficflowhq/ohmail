@@ -21,6 +21,17 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.38] — 2026-12-19
+
+### Large account deletions leave more time for sync
+
+When you delete a large account, the server can look up each batch of
+message bodies without scanning the remaining bodies again.
+
+### Editing one day of a repeating event
+
+You can now save changes to one day of a repeating event that has no time zone.
+
 ## [2.1.37] — 2026-12-19
 
 ### Open Write faster on the web
@@ -24492,7 +24503,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.37...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.38...HEAD
+[2.1.38]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.38
 [2.1.37]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.37
 [2.1.36]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.36
 [2.1.35]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.35

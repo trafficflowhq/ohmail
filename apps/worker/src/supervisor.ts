@@ -1,3 +1,4 @@
+import { calendarSwitchHealth } from "@ohmail/cal-core";
 import { silentLogger, type Logger } from "@trafficflow/core";
 import { pgTransportOf, verifiedHandshakes } from "@trafficflow/db/cloud";
 import {
@@ -207,6 +208,8 @@ export async function runWorkerSupervised(
     };
   }
 
+  const meter = { active: !!config.meter };
+  const dav = calendarSwitchHealth({ fixes: config.calendar?.fixes });
   const health: HealthServer = await startHealthServer({
     port: config.healthPort ?? DEFAULT_HEALTH_PORT,
     snapshot: () => {
@@ -240,6 +243,7 @@ export async function runWorkerSupervised(
         // which one made it. Resolved once at boot (`loadConfig`), not per probe.
         version: config.buildVersion ?? "dev",
         buildError: config.buildError ?? null,
+        meter, dav,
         leader,
         ...(leader && stats?.screener ? { screener: stats.screener } : {}),
         standby,

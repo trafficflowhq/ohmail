@@ -73,6 +73,7 @@ export interface CalendarBuildAsk {
 }
 
 export interface CalendarFeedPort {
+  readonly switchHealth?: ReturnType<typeof import("@ohmail/cal-core").calendarSwitchHealth>;
   readonly capabilityProviders?: readonly string[];
   /**
    * When the account switched its calendar on, `null` while it is off. One keyed read, asked only
