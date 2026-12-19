@@ -6,7 +6,7 @@ import { StaticKeyProvider } from "@trafficflow/core";
 import { randomUUID } from "node:crypto";
 import { runWorkerSupervised } from "../src/supervisor.js";
 import { acquireLeaderLock } from "../src/leader-lock.js";
-import { DEFAULT_SERVING_NOTHING_MAX_MS, type WorkerConfig } from "../src/config.js";
+import { DEFAULT_SERVING_NOTHING_MAX_MS, loadConfig, type WorkerConfig } from "../src/config.js";
 import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
 import { FakeAdapterFleet } from "../../../packages/organizer/test/_fakeadapter.js";
 import { DbDoor, surviveDriverWriteRace } from "./_dbdoor.js";
@@ -111,6 +111,24 @@ describe("/health bounds", () => {
 
   const closers: Array<() => Promise<void>> = [];
   afterEach(async () => { for (const c of closers.splice(0)) { try { await c(); } catch { /* ignore */ } } }, ISOLATED_DB_RESET_BUDGET_MS);
+
+  it.each([
+    [undefined, undefined, false, []],
+    ["1", "1", true, ["google", "microsoft", "caldav", "ics"]],
+    ["0", "caldav", false, ["caldav"]],
+    ["1", "google", true, ["google"]],
+  ] as const)("reports startup meter %s and provider fixes %s", async (meter, selection, active, fixes) => {
+    const config = loadConfig({
+      DATABASE_URL_SESSION: DB, OHMAIL_CALENDAR: "1", TF_WORKER_METER: meter, OHCAL_PROVIDER_FIXES: selection,
+    });
+    const sup = await runWorkerSupervised(cfgFor(new FakeAdapterFleet(), { calendar: config.calendar, meter: config.meter }));
+    closers.push(() => sup.stop());
+    const { body } = await health(sup.healthPort);
+    expect(body).toMatchObject({
+      meter: { active },
+      dav: { fixes, capabilities: [], "default-alarm-vevent-datetime": fixes.some(name => name === "caldav") },
+    });
+  });
 
   async function failedSignIn(db: Db): Promise<string> {
     const { mailboxId } = await seedMailbox(db);
