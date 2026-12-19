@@ -1,5 +1,4 @@
-import { hasCalendarCapabilities } from "@ohmail/app-logic/calendar/offers";
-import { cachedDeleteScopes, matchingRemovalAudience } from "@ohmail/app-logic/calendar/offers";
+import { cachedDeleteScopes, cloudRemovalScopes } from "@ohmail/app-logic/calendar/offers";
 export { calendarOffers } from "@ohmail/app-logic/calendar/offers";
 import {
   deleteAudienceOf,
@@ -205,19 +204,18 @@ export function removableEvent(
       !writableRecord(changed, own, current.calendar.access, current.connection)
     )
       return null;
+    const provider = current.connection?.provider;
     if (
-      hasCalendarCapabilities(current.connection) &&
-      current.connection.provider === "microsoft" &&
-      changed.id !== record.id &&
-      changed.deleteScopes?.includes("occurrence") &&
-      matchingRemovalAudience(record, key) &&
+      (provider === "google" || provider === "microsoft") &&
+      record.deleteMembers?.length &&
       record.deleteScopes?.includes("record") &&
-      cachedDeleteScopes(record, current.connection, zones).includes("occurrence")
+      (!record.deleteScopes.includes("occurrence") || changed.id !== record.id)
     ) {
+      const deleteScopes = cloudRemovalScopes(record, changed, provider, key, zones);
       return {
         ...current,
-        removalDay: changed,
-        record: { ...record, deleteScopes: ["record", "occurrence"] as const },
+        removalDay: changed.id === record.id ? undefined : changed,
+        record: { ...record, deleteScopes },
       };
     }
     if (!record.deleteMembers || !record.deleteScopes?.length) {

@@ -203,7 +203,7 @@ async function calendar(page, visit) {
   }
 }
 
-async function screener(page, visit) {
+async function screener(page, visit, surface) {
   for (const [id, suffix] of [
     ["waiting", ""],
     ["decided", "/screened"],
@@ -222,6 +222,28 @@ async function screener(page, visit) {
         await shown(page, '[role="menu"]');
       }
     });
+    const viewport = page.viewportSize();
+    if (id === "waiting" && surface === "web" && viewport.width === 390) {
+      // Keep the touch pointer while rotating the tablet beside the reader.
+      for (const [width, height] of [[768, 1024], [1024, 768], [1180, 820], [1366, 1024]]) {
+        await visit("screener-tablet-" + width, async () => {
+          await page.setViewportSize({ width, height });
+          await page.waitForFunction(() => {
+            const rows = document.querySelectorAll(".sc-scroll .oh-row");
+            const tools = document.querySelector(".sc-tools");
+            if (!tools || rows.length < 2) return false;
+            return [...rows].every((row) => {
+              const chip = row.querySelector(".sc-mailbox-badge > *");
+              return row.getBoundingClientRect().top >= tools.getBoundingClientRect().bottom
+                && row.querySelector(".oh-row-address")?.clientWidth > 0
+                && row.querySelector(".oh-row-preview")?.clientWidth > 0
+                && chip && chip.scrollWidth <= chip.clientWidth;
+            });
+          });
+        });
+      }
+      await page.setViewportSize(viewport);
+    }
   }
   await page.keyboard.press("Escape");
 }
@@ -406,7 +428,7 @@ export async function tour(page, visit, { state, surface, origin }) {
     }
     return;
   }
-  await screener(page, visit);
+  await screener(page, visit, surface);
   for (const [id, path, selector] of [
     ["search", "search?q=Workshop", ".sr-list .oh-row"],
     ["history", "history", ".history-head"],

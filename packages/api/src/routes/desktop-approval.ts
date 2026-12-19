@@ -78,9 +78,12 @@ const approvalRoutes = (phoneOnly: boolean): Route[] => [
     cost: "ceremony",
     options: { stepUp: true },
     handler: async (req, deps, params) => {
-      const body = await readBody<{ deviceCode?: unknown; requestBrowserCode?: unknown; bindingCode?: unknown }>(req);
+      const body = await readBody<{
+        deviceCode?: unknown; requestBrowserCode?: unknown; bindingCode?: unknown; totpCode?: unknown; totpProof?: unknown;
+      }>(req);
       const result = await auth(deps).confirmDesktopApproval(serviceContext(deps, req), params.id!,
-        body?.deviceCode, deps.hello?.flavor === "managed", body?.requestBrowserCode === true, body?.bindingCode);
+        body?.deviceCode, deps.hello?.flavor === "managed", body?.requestBrowserCode === true, body?.bindingCode,
+        body?.totpCode !== undefined || body?.totpProof !== undefined ? { code: body.totpCode, proof: body.totpProof } : undefined);
       return json(result, 200);
     },
   },

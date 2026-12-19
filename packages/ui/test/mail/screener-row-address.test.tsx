@@ -169,3 +169,49 @@ for (const width of [360, 420]) {
     }
   }, 30_000);
 }
+
+it("keeps the address and preview beside a long sender and suggestion on a touch tablet", async () => {
+  const row = renderToStaticMarkup(
+    <Row
+      {...options}
+      who={name}
+      address={address}
+      people={[{ name, address }]}
+      subject="Workshop plans for the autumn exhibition and the opening weekend"
+      preview="Could you confirm the opening hours?"
+      when="26. Okt."
+      tag={<span>Personal</span>}
+      place={{ word: "Kein Vorschlag", choose: { label: "Wählen" }, choices: [] }}
+      listing={{ name: "Workshop", selected: false }}
+    />,
+  );
+  const page = await browser.newPage();
+  try {
+    await page.setContent(`<!doctype html><html data-face="paper" data-device="fold" data-touch="1">
+      <head><style>${await entryCss("mail")}</style></head>
+      <body class="oh-root"><div style="width:300px">${row}</div></body></html>`);
+    await page.evaluate(() => document.fonts.ready);
+    const layout = await page.locator(".oh-row-slot").evaluate((slot) => {
+      const box = (selector: string) => slot.querySelector(selector)!.getBoundingClientRect();
+      const row = box(".oh-row");
+      const who = box(".oh-row-who");
+      const address = box(".oh-row-address-words");
+      const subject = box(".oh-row-subject");
+      const preview = box(".oh-row-preview");
+      const choice = box(".oh-row-beside button");
+      return {
+        sender: who.width > 0 && address.width > 0 && who.right <= address.left && address.top < who.bottom,
+        subject: subject.width > 0 && subject.top >= who.bottom && subject.right <= choice.left,
+        preview: preview.width > 0 && preview.top >= subject.bottom && preview.right <= choice.left,
+        control:
+          choice.height >= 44 &&
+          choice.top >= address.bottom &&
+          choice.right <= row.right &&
+          choice.bottom <= row.bottom,
+      };
+    });
+    expect(layout).toEqual({ sender: true, subject: true, preview: true, control: true });
+  } finally {
+    await page.close();
+  }
+}, 30_000);

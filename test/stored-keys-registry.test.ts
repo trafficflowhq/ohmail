@@ -309,13 +309,18 @@ const STAFF_ENROLL = "packages/api/src/routes/admin-staff.ts";
 const GOOGLE_MAIL = "packages/api/src/routes/mail-oauth-google.ts";
 const MAIL_REPO = "packages/core/src/adapters/drizzle-repo.ts";
 const HOSTED_SERIES = "packages/services/src/calendar/hosted-series.ts";
+const HELLO = "apps/webapp/app/hello.ts";
+const REFRESH = "apps/webapp/app/session-refresh.ts";
+const WAKE = "packages/app-logic/src/session/shared-wake.ts";
+const MIRROR = "packages/client-engine/src/idb.ts";
+const VITALS = "packages/app-logic/src/session/ui-vitals.ts";
 const CALENDAR_FILE_SEND = "apps/desktop/src/main.tsx";
 const CALENDAR_FILE_RECEIVE = "packages/app/src/frame/calendar-file-open.tsx";
 
 /** A protocol field, coordination lock or seal purpose is exempt only at its declaration or wire slot. */
 function protocolPositions(file: string, raw: string): ReadonlySet<number> {
   const positions = new Set<number>();
-  if (![MAIL_REPO, HOSTED_SERIES, NOTICE_PAGE, NOTICE_WORKER, SUBSCRIPTION_SETTINGS, HANDOFF, STAFF_ENROLL, GOOGLE_MAIL, CALENDAR_FILE_SEND, CALENDAR_FILE_RECEIVE].includes(file)) {
+  if (![HELLO, REFRESH, WAKE, MIRROR, VITALS, MAIL_REPO, HOSTED_SERIES, NOTICE_PAGE, NOTICE_WORKER, SUBSCRIPTION_SETTINGS, HANDOFF, STAFF_ENROLL, GOOGLE_MAIL, CALENDAR_FILE_SEND, CALENDAR_FILE_RECEIVE].includes(file)) {
     return positions;
   }
   const source = ts.createSourceFile(file, raw, ts.ScriptTarget.Latest, true);
@@ -342,6 +347,22 @@ function protocolPositions(file: string, raw: string): ReadonlySet<number> {
   const uses: string[] = [];
   let initializer: ts.Expression | undefined;
   const visit = (node: ts.Node): void => {
+    if (file === HELLO && ts.isCallExpression(node) &&
+        ["window.addEventListener", "window.removeEventListener"].includes(node.expression.getText(source)))
+      mark(node.arguments[0], "ohmail:session-minted");
+    if (file === REFRESH && ts.isNewExpression(node) && node.expression.getText(source) === "Event")
+      mark(node.arguments?.[0], "ohmail:session-minted");
+    if (file === WAKE && ts.isStringLiteral(node) && node.text === "ohmail-wait:" &&
+        ts.isBinaryExpression(node.parent) && node.parent.getText(source) === '"ohmail-wait:" + this.tab.owner')
+      positions.add(node.getStart(source));
+    // Performance marks live only on the document timeline. A store call with the same name still needs a row.
+    if ((file === MIRROR || file === VITALS) && ts.isCallExpression(node) &&
+        node.expression.getText(source) === "performance.mark") {
+      const name = node.arguments[0];
+      if (file === MIRROR) mark(name, "ohmail.firstBodyValue");
+      if (file === VITALS && name && ts.isTemplateExpression(name) && name.head.text === "ohmail.")
+        positions.add(name.getStart(source));
+    }
     if (constant && ts.isIdentifier(node) && node.text === constant.name) {
       const owner = node.parent;
       if (ts.isVariableDeclaration(owner) && owner.name === node) initializer = owner.initializer;
@@ -563,6 +584,11 @@ describe("the registry of stored keys", () => {
   });
 
   it.each([
+    [HELLO, "ohmail:session-minted", 2],
+    [REFRESH, "ohmail:session-minted", 1],
+    [WAKE, "ohmail-wait:", 1],
+    [MIRROR, "ohmail.firstBodyValue", 1],
+    [VITALS, "ohmail.", 1],
     [CALENDAR_FILE_SEND, "ohmail:calendar-file", 1],
     [CALENDAR_FILE_RECEIVE, "ohmail:calendar-file", 2],
     [STAFF_ENROLL, "ohmail-staff-enroll:v2:", 1],

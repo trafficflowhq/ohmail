@@ -16,7 +16,7 @@ import {
   withheldKeyOf,
 } from "@ohmail/app-logic/reader";
 import { useLiveBody } from "@ohmail/app-logic/reading";
-import { endOpen } from "@ohmail/app-logic/session/ui-vitals";
+import { endOpen, markLetterShell } from "@ohmail/app-logic/session/ui-vitals";
 import { useFrame } from "../frame/commands.js";
 import { useSignal } from "../frame/feeds.js";
 import { useMailboxStatus } from "../frame/room.js";
@@ -238,6 +238,7 @@ function useLetterContent(
   /* THE OPEN'S MEASURE ENDS HERE, in the commit that put the opened letter's text in the document: never on a text
      still owed (its snippet, its loading), which would report the wait as over. Held as on screen until it leaves. */
   useLayoutEffect(() => {
+    if (opened) markLetterShell(message.id);
     if (!opened || !textDrawn || body.state === "snippet" || body.state === "loading") return undefined;
     return endOpen(message.id);
   }, [opened, textDrawn, message.id, body.state]);

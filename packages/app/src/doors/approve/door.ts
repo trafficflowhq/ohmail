@@ -19,6 +19,7 @@ export interface ApproveAsked {
   readonly networkUnknown?: boolean;
   readonly legacyApproval?: boolean;
   readonly codeRequired?: boolean;
+  readonly authenticator?: boolean;
   readonly bindingRequired?: boolean;
   readonly browserCodeAvailable?: boolean;
   /** The account the confirm signs it in to, while the page is settled on it. */
@@ -59,6 +60,7 @@ export interface ApproveDoor {
   readonly state: ApproveState;
   copyCode?(): void;
   readonly copied?: boolean | undefined;
+  switchCode?(): void;
   confirm(code?: string): void;
   deny(): void;
   /** The second factor, as the shell answers it, and what its answers do. */

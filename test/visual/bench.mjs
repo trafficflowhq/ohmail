@@ -90,7 +90,7 @@ export async function start(surface, root = ".", environment = process.env) {
   throw Error("The built web application did not start");
 }
 
-export async function openPage(browser, { origin, surface, width, language }, state) {
+export async function openPage(browser, { origin, surface, width, language, fixedTime = true }, state) {
   const phone = width <= 412;
   const page = await browser.newPage({
     viewport: { width, height: phone ? 844 : 768 },
@@ -103,7 +103,8 @@ export async function openPage(browser, { origin, surface, width, language }, st
   });
   page.setDefaultTimeout(4000);
   if (state.startsWith("calendar-")) await page.clock.install({ time: now });
-  else await page.clock.setFixedTime(now);
+  // Timing runs need native Performance entries, which the fixed clock stubs out.
+  else if (fixedTime) await page.clock.setFixedTime(now);
   const desktop = surface === "desktop";
   // The desktop reads storage before mounting. The web server reads the cookie
   // before rendering the initial document, including signed-out pages.

@@ -1,4 +1,5 @@
 import { useContext, useMemo, useSyncExternalStore } from "react";
+import { CheckingSavedList } from "@ohmail/app-logic/session";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { PULL_KEY, pullChecked, usePull, type PullBinding } from "@ohmail/app-logic/session/pull-new-mail";
 import { syncMayRead } from "@ohmail/app-logic/session/sync-scheduler";
@@ -90,6 +91,7 @@ function MailActivity({ pull, syncing, header = false, menu }: MailProps & Phone
     syncing === true &&
     !active.some((row) => row.m.initialImportCompletedAt === null);
   const warning = catchingUp ? null : notice;
+  const held = useContext(CheckingSavedList) && !warning;
   const loadingRows = active.some((row) => row.loading);
   const total = canLoad ? loadingTotal(state, rows, loadingRows) : null;
   const loading = !!total || loadingRows;
@@ -100,7 +102,8 @@ function MailActivity({ pull, syncing, header = false, menu }: MailProps & Phone
   const name = box?.displayName?.trim() || box?.address;
   const feedback = manualFeedback(pull, t, canLoad && !issue && !rosterFailed, name);
   const moving =
-    !pull.result && !pull.arrived && (catchingUp || (canLoad && (pull.pulling || syncing || loading)));
+    held ||
+    (!pull.result && !pull.arrived && (catchingUp || (canLoad && (pull.pulling || syncing || loading))));
   const current =
     state.settled &&
     !state.owed &&
@@ -127,12 +130,12 @@ function MailActivity({ pull, syncing, header = false, menu }: MailProps & Phone
       run={run}
       triggerProps={{
         label: feedback ?? (moving && !loading && !issue ? t("pulling") : label),
-        checkingLabel: pull.pulling && !warning ? t("pullingShort") : undefined,
+        checkingLabel: (held || pull.pulling) && !warning ? t("pullingShort") : undefined,
         counter,
         done: !!feedback && (!!pull.arrived || pull.result?.key === "pullCurrent"),
         loading: loading && !feedback && !issue,
         action: { label: t("pull"), shortcut: PULL_KEY, run, feedback },
-        busy: pull.pulling,
+        busy: held || pull.pulling,
         syncing: moving,
         issue: warning ? t(warning) : issue ? t("syncIssue") : undefined,
         percent: counter ? percent : null,

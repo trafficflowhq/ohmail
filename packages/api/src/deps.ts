@@ -842,6 +842,7 @@ export interface HelloConfig {
   };
   /** The optional surfaces a client may rely on here. */
   features: {
+    startVeto?: string[];
     /** `GET /events` streams (SSE enabled server-side); off, clients poll `/sync`. */
     sse: boolean;
     /** `POST /attachments/staging` mints upload grants (object storage is armed). */
