@@ -192,6 +192,21 @@ describe("the anchor contract", () => {
     expect(a[0]!.textContent!.endsWith("…")).toBe(true);
   });
 
+  it("uses a simple Markdown label, without trusting a claimed destination", async () => {
+    const el = await render(
+      "Bitte [hier öffnen](https://shop.example/a(b)?v=1), [bank.example](https://shop.example/pay). " +
+      "[Nein](javascript:alert(1)) [Nein](data:text/plain,abc)",
+    );
+    const links = anchors();
+    expect(links.map((a) => a.textContent)).toEqual(["hier öffnen", "shop.example"]);
+    expect(links[0]!.href).toBe("https://shop.example/a(b)?v=1");
+    expect(links[0]!.title).toContain("shop.example");
+    expect(links[1]!.href).toBe("https://shop.example/pay");
+    expect(el.textContent).toContain("hier öffnen, shop.example.");
+    expect(el.textContent).toContain("[Nein](javascript:alert(1))");
+    expect(el.textContent).toContain("[Nein](data:text/plain,abc)");
+  });
+
   it("CASE 3 — every anchor opens in a new tab, severed from this document", async () => {
     // THE GUARD. Mutation: drop `rel="noopener noreferrer"` from the `<a>` in `BodyText`. With
     // `target="_blank"` and no `rel`, the opened page gets `window.opener` — a handle back onto

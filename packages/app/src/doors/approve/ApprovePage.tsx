@@ -33,6 +33,16 @@ const refusalOf = (said: (string | null)[]): readonly [string] | readonly [strin
   return second === undefined ? [first] : [first, second];
 };
 
+function instructions(asked: ApproveAsked): string {
+  if (asked.authenticator) return "authenticatorCode";
+  if (asked.otherNetwork && !asked.legacyApproval) {
+    if (!asked.browserCodeAvailable) return "sameNetworkRequired";
+    return asked.bindingRequired ? "bindingCode" : "browserCodeOffer";
+  }
+  if (!asked.codeRequired) return "onlyYours";
+  return asked.networkUnknown ? "networkUnknown" : "deviceCode";
+}
+
 /** The page's line where there is a computer to confirm: its facts, the line that matters, and the time left. */
 function AskLine({ state, t }: { state: Extract<ApproveState, { at: "ask" }>; t: Text }): ReactNode {
   const { asked } = state;
@@ -42,21 +52,7 @@ function AskLine({ state, t }: { state: Extract<ApproveState, { at: "ask" }>; t:
       <Fact>{whenOf(asked, t)}</Fact>
       {asked.account !== null ? <Fact>{t("signsIn", { email: asked.account })}</Fact> : null}
       <Break />
-      <Heavy>
-        {t(
-          asked.otherNetwork && !asked.legacyApproval
-            ? asked.browserCodeAvailable
-              ? asked.bindingRequired
-                ? "bindingCode"
-                : "browserCodeOffer"
-              : "sameNetworkRequired"
-            : asked.codeRequired
-              ? asked.networkUnknown
-                ? "networkUnknown"
-                : "deviceCode"
-              : "onlyYours",
-        )}
-      </Heavy>
+      <Heavy>{t(instructions(asked))}</Heavy>
       <Break />
       {/* A busy server's wait stands where the time left stands: Confirm stays live meanwhile. */}
       <Fact>
@@ -95,7 +91,7 @@ function Ask({
           <>
             {needsCode && !asked.networkUnknown ? (
               <input
-                aria-label={t("deviceCode")}
+                aria-label={t(instructions(asked))}
                 inputMode="numeric"
                 autoComplete="off"
                 maxLength={6}
@@ -106,11 +102,28 @@ function Ask({
             ) : null}
             <Button
               size="l"
-              onPress={() => (needsCode ? door.confirm(code) : door.confirm())}
+              onPress={() => {
+                if (asked.authenticator) setCode("");
+                if (needsCode) door.confirm(code);
+                else door.confirm();
+              }}
               disabled={blocked || (state.busy && !waiting)}
             >
               {state.busy && !waiting ? t("working") : t("confirm")}
             </Button>
+            {door.switchCode ? (
+              <Button
+                kind="two"
+                size="l"
+                disabled={state.busy || state.factor}
+                onPress={() => {
+                  setCode("");
+                  door.switchCode?.();
+                }}
+              >
+                {t(asked.authenticator ? "useDevice" : "useAuthenticator")}
+              </Button>
+            ) : null}
             <Button kind="two" size="l" onPress={door.deny} disabled={state.busy}>
               {t("deny")}
             </Button>

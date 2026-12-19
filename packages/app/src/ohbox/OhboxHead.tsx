@@ -3,12 +3,13 @@
  * setting is on and something there is unread, the Screener's doorbell, and the list's menu with Pull new mail and
  * Mark all read.
  */
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { OhboxListModel } from "@ohmail/app-logic/ohbox";
 import { sharedNotOrganizedWhy } from "@ohmail/app-logic/mail-state/mail-state";
 import { useAccountDisplay } from "../mail-state/account-display.js";
 import { organizingNoticeKey, usePersistedIdSet } from "@ohmail/app-logic/storage/persisted-ui";
 import { Button, guardRepeatPress, Menu, MenuItem } from "@ohmail/ui/base";
+import { useActivityTrigger } from "../frame/sync-activity.js";
 import { PhoneActivity } from "../frame/SyncActivity.js";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { Doorbell, ListHead } from "@ohmail/ui/mail";
@@ -47,7 +48,8 @@ export function OhboxHead({
   const [menuOpen, setMenuOpen] = useState(false);
   const close = () => setMenuOpen(false);
   const shortcuts = useShortcutsMenu(close);
-  const menuButton = useRef<HTMLButtonElement>(null);
+  const activity = useActivityTrigger();
+  const menuButton = activity.trigger;
   if (displayOnly && menuOpen) setMenuOpen(false);
   /* The engine's unread letters: Mark all read names them as soon as rows stand, as the shipped head did. The hot
      dot is a claim about the mailbox and waits until the Ohbox may say it. */
@@ -57,6 +59,8 @@ export function OhboxHead({
   const checked = useLastMailCheckLabel(menuOpen && pull !== NONE);
   const markAll = onMarkAllRead && unread > 0 ? () => onMarkAllRead(model.unreadIds) : null;
   const phone = plan.device === "phone";
+  const phoneSync = phone && !displayOnly && pull !== NONE;
+  if (!phoneSync && activity.open) activity.close();
   return (
     <>
       {!displayOnly ? <NotOrganizingNotice beside={beside} /> : null}
@@ -64,7 +68,7 @@ export function OhboxHead({
         title={t("title")}
         hot={model.mayState && unread > 0}
         lead={plan.rail === "dock" ? <ProductSwitch kind="round" /> : undefined}
-        below={!displayOnly && (phone || plan.device === "fold") && pull !== NONE ? <PhoneActivity /> : null}
+        below={!displayOnly && plan.device === "fold" && pull !== NONE ? <PhoneActivity /> : null}
         search={
           displayOnly ? undefined : (
             <QuickFind place="ohbox" matched={model.navRows.length} phone={phone} elsewhere={elsewhere} />
@@ -74,14 +78,11 @@ export function OhboxHead({
           <>
             {displayOnly ? null : <ActionCircle />}
             <OhboxDoor model={model} beside={beside} />
-            <Button
-              ref={menuButton}
-              kind="quiet"
-              icon="more"
-              label={t("list.menu")}
-              opens="menu"
-              expanded={menuOpen}
-              onPress={() => setMenuOpen((open) => !open)}
+            <OhboxActions
+              activity={activity}
+              phoneSync={phoneSync}
+              open={menuOpen}
+              toggle={() => setMenuOpen((open) => !open)}
             />
           </>
         }
@@ -111,6 +112,17 @@ export function OhboxHead({
             {pull.busy ? ts("pulling") : failedMailbox ? ts("pullMailboxFailed") : t("list.pull")}
           </MenuItem>
         ) : null}
+        {phoneSync && (
+          <MenuItem
+            icon="clock"
+            onPress={() => {
+              close();
+              activity.toggle();
+            }}
+          >
+            {ts("activity")}
+          </MenuItem>
+        )}
         {onMarkAllRead !== null ? (
           <MenuItem
             icon="read"
@@ -128,6 +140,38 @@ export function OhboxHead({
         {shortcuts.item}
       </Menu>
     </>
+  );
+}
+
+function OhboxActions({
+  activity,
+  phoneSync,
+  open,
+  toggle,
+}: {
+  activity: ReturnType<typeof useActivityTrigger>;
+  phoneSync: boolean;
+  open: boolean;
+  toggle: () => void;
+}) {
+  const t = useText("ohbox");
+  const actions = (
+    <Button
+      ref={activity.trigger}
+      kind="quiet"
+      icon="more"
+      label={t("list.menu")}
+      opens="menu"
+      expanded={open}
+      onPress={toggle}
+    />
+  );
+  if (!phoneSync) return actions;
+  return (
+    <span className="ob-actions">
+      {actions}
+      <PhoneActivity menu={activity} />
+    </span>
   );
 }
 

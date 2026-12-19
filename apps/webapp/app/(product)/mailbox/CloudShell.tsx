@@ -1,11 +1,13 @@
 "use client";
 
 import type { MailboxProbe } from "@ohmail/app-logic/mail-state/mail-state-binding";
-import { useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { useTranslations } from "next-intl";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { OhboxStartupContext } from "@ohmail/app/mail";
+import { useLocale, useTranslations } from "next-intl";
 import { toMailboxFacts } from "./mailbox-facts";
 import { buildToken } from "@ohmail/app-logic/doors/app-update";
 import { startBuildWatch } from "@ohmail/app-logic/doors/build-watch";
+import { mountStartScope } from "@ohmail/app-logic/session";
 import { mirrorOwnerOf, reviveStandingDown } from "@ohmail/app-logic/session/sync-scheduler";
 import { isCalendarFragment, routeOf, type AnyPlaceId } from "@ohmail/app/frame";
 import { useLocalCopyPending } from "@ohmail/app-logic/engine/context";
@@ -157,6 +159,7 @@ export function CloudShell({ calendarViews, demo, drawMail, edgeOwner, settingsA
    * is what stops the hydration mismatch `useDemoMode` exists to prevent.
    */
   const resolvedDemo = useResolvedDemoModeFrom(demo);
+  useLayoutEffect(() => resolvedDemo ? undefined : mountStartScope(tabAccount), [resolvedDemo]);
   useEffect(() => {
     if (!resolvedDemo) discardLegacyDeviceSignIn();
   }, [resolvedDemo]);
@@ -171,6 +174,7 @@ export function CloudShell({ calendarViews, demo, drawMail, edgeOwner, settingsA
   const [accountCleanup, showAccountCleanup] = useState<AccountCleanup | null>(null);
   /** The server-confirmed account, for the Help & contact pane's diagnostics block. */
   const [account, setAccount] = useState<{ id: string; address: string | null; displayName?: string } | null>(null);
+  const startLocale = useLocale();
   const confirmFaceOwner = useContext(ConfirmBrowserFaceOwner);
   const onConfirmed = useCallback((accountId: string, address?: string, familyId?: string, displayName?: string) => {
     // A sign-out pending on this jar: the tab is leaving, and nothing is bound for this answer.
@@ -398,6 +402,7 @@ export function CloudShell({ calendarViews, demo, drawMail, edgeOwner, settingsA
       drawMail={settingsAccount || wakeSession ? "confirmed" : drawMail}
       edgeOwner={edgeOwner}
       firstHello={firstHello}
+      startLocale={startLocale}
     >
       <AccountCleanupContext.Provider value={showAccountCleanup}>
         <WebFrame words={words} />
@@ -430,6 +435,7 @@ function SignedInFrame({ words }: { words: WebWords }) {
      parts, the look of the theme it stands under and its two ways back. */
   const frame = useBrowserMail(webRecover, WEB_MAIL_PARTS);
   const { address } = frame;
+  const startup = useContext(OhboxStartupContext);
   const localCopyPending = useLocalCopyPending();
   const host = useCloudMailHost(engine, words, frame);
   const { account } = host.session;
@@ -448,8 +454,9 @@ function SignedInFrame({ words }: { words: WebWords }) {
   // Keep an incoming Calendar link while the handshake and this mirror's sign-in are being confirmed.
   if (calendarPending && isCalendarFragment(fragment)) return <MailboxOpening />;
   if (localCopyPending) {
-    const { place, stage } = routeOf(fragment);
-    if (stage === null && LOCAL_LISTS.has(place)) return <MailboxOpening network={false} />;
+    const { place, stage, open } = routeOf(fragment);
+    const held = place === "ohbox" && !open && startup?.launch.saved;
+    if (!held && stage === null && LOCAL_LISTS.has(place)) return <MailboxOpening network={false} />;
   }
   return (
     <LinkWarningPathContext.Provider value="/link-warning">

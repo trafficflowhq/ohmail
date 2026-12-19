@@ -47,7 +47,22 @@ export abstract class EngineLocalSearch extends EngineBodies {
    * costs the messages that actually moved ({@link SearchIndex.refresh}), which on an ordinary
    * drain is a page of mail and usually none at all.
    */
+  private waitingForText = false;
+  private searchDeadline = 0;
+
   protected searchIndex(): SearchIndex | null {
+    if (this.restoringBodies) {
+      if (!this.waitingForText) {
+        this.waitingForText = true;
+        this.searchDeadline = Date.now() + 2000;
+        const cancel = this.scheduleBurstNotify(2000, () => {
+          this.searchIndexRev++;
+          this.notify();
+        });
+        void this.restoringBodies.then(cancel);
+      }
+      if (Date.now() < this.searchDeadline) return null;
+    }
     const cache = this.searchCache;
     const version = this.readerView.version();
     if (cache !== null && cache.version === version) return cache.index;
@@ -144,6 +159,7 @@ export abstract class EngineLocalSearch extends EngineBodies {
    * nothing is in flight; it never rejects and never blocks the caller's frame.
    */
   async warmSearchIndex(): Promise<void> {
+    if (this.restoringBodies) await this.restoringBodies;
     if (this.searchBuild === null && this.searchCache?.version === this.readerView.version()) return;
     this.startSearchBuild();
     await this.searchBuild?.done;

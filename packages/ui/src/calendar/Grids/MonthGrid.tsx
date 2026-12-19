@@ -46,6 +46,7 @@ export interface MonthGridProps {
   /** The seven weekdays in short, in the week's order. */
   weekdays: string[];
   weeks: MonthGridWeek[];
+  compact?: boolean;
   /** The weeks as one run that scrolls: a row's height and the whole run's, in px. Left out: the weeks share the sheet. */
   run?: { rowHeight: number; height: number };
   /** A press on a date: its day. */
@@ -107,6 +108,7 @@ function Week({ week, props }: { week: MonthGridWeek; props: MonthGridProps }) {
           className="oh-mo-n"
           style={{ gridColumn: i + 1 }}
           data-out={d.outside ? "" : undefined}
+          data-weekend={props.compact && d.weekend ? "" : undefined}
           data-today={d.today ? "" : undefined}
           data-picked={d.picked && !d.today ? "" : undefined}
         >
@@ -158,7 +160,7 @@ export function MonthGrid(props: MonthGridProps) {
   const numbers = weeks.some((w) => w.weekNumber) ? "" : undefined;
   const rows = weeks.map((w) => <Week key={w.id} week={w} props={props} />);
   return (
-    <div className={cx("oh-cal-sheet", "oh-mo")}>
+    <div className={cx("oh-cal-sheet", "oh-mo")} data-compact={props.compact ? "" : undefined}>
       <div className="oh-mo-wd">
         {weekdays.map((name, i) => (
           <span key={i} className="oh-mo-wd-name">

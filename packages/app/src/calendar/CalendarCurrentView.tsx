@@ -59,7 +59,7 @@ export function CurrentView({
             ? {
                 ...acts,
                 pick: (day) => {
-                  setPhoneDay();
+                  setPhoneDay(day, day);
                   acts.pick(day);
                 },
               }
@@ -67,11 +67,10 @@ export function CurrentView({
         }
         edge={edge}
         run={monthRun}
+        onCloseDay={setPhoneDay ? () => setPhoneDay() : undefined}
         onSlot={timeProps.onSlot}
         createDay={timeProps.onSlot ? createDay : undefined}
-        pickedDay={
-          input.device === "phone" ? (drafting ? (route.words.draftDay ?? phoneDay) : phoneDay) : undefined
-        }
+        pickedDay={drafting && phoneDay ? (route.words.draftDay ?? phoneDay) : phoneDay}
         selection={timeProps.monthSelection}
         {...(timeProps.onDrag ? { onDrag: timeProps.onDrag } : {})}
       />

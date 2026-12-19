@@ -54,6 +54,7 @@ export interface ClaimedWrite {
   /** The press fingerprint and optional series end retained after settlement. */
   readonly kept: Readonly<Record<string, string>>;
   readonly draftSession?: string;
+  readonly editBase?: string;
   /** A provider observation can close a pending reply or an unchanged unconfirmed receipt. */
   readonly observedReply?: { readonly state: "pending" | "refused"; readonly revision: string };
 }
@@ -411,7 +412,12 @@ export async function settleApplied(
         refusal: null,
         nextAttemptAt: null,
         updatedAt: sql`now()`,
-        payload: draftSession ? { ...w.kept, draftSession, draftVersion: version } : w.kept,
+        payload: {
+          ...w.kept,
+          ...(draftSession && { draftSession, draftVersion: version }),
+          // Finding the requested value already at the provider does not prove who changed it.
+          ...(written && version && !unkept && w.editBase && { editBase: w.editBase, editVersion: version }),
+        },
       })
       .where(claimed(w, ctx.key.accountId))
       .returning({ id: calWrites.id });
@@ -487,9 +493,10 @@ export async function settleApplied(
     if (!(err instanceof ObjectRefused)) throw err;
     // The provider holds the write and the store cannot hold its answer: the write is done all the same.
     try {
+      unkept += 1;
       const done = await applyChunk(apply, [], close);
       if (!done.ok) return "gone";
-      return { changed: done.changed, unkept: unkept + 1 };
+      return { changed: done.changed, unkept };
     } catch (err) {
       if (err instanceof ReplyChanged) return "gone";
       throw err;

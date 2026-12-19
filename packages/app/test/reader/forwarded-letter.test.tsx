@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, beforeAll, expect, it } from "vitest";
 import { MailGround, mailReader } from "../../src/mail/index.js";
 import { letterBody } from "../states/reader-body-part.mjs";
 import { letter, mountReader, WORDS } from "./support/mail.js";
 
+beforeAll(letterBody.preload);
 afterEach(cleanup);
 
 const headers = ["From: Ada", "Sent: Monday", "Subject: The itinerary"];

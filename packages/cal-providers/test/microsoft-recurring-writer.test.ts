@@ -2499,3 +2499,31 @@ it.each([409, { value: [null] }])("never posts after an inconclusive transaction
   expect(answer).toMatchObject({ ok: false, reason: failure === 409 ? "version_stale" : "unreadable" });
   expect(fixture.writes()).toHaveLength(0);
 });
+
+it("cancels a moved Outlook date with its own guest list on an ordinary connection", async () => {
+  const day = {
+    ...occurrence,
+    type: "exception",
+    attendees: [],
+    start: continuation.start,
+    end: continuation.end,
+  };
+  const fixture = graph((method, path) => {
+    if (method === "DELETE") return 204;
+    return path.endsWith("/master") ? { ...master, exceptionOccurrences: [day] } : day;
+  });
+  const answer = await fixture.writer.remove(
+    connection,
+    cal,
+    {
+      ...target,
+      audience: { ...audience, guests: [] },
+      exception: { id: day.id, version: day["@odata.etag"], occurrence: cut },
+    },
+    signal,
+  );
+  expect(answer).toMatchObject({ ok: true, items: [{ kind: "cancelled_occurrence" }] });
+  expect(fixture.writes()).toMatchObject([
+    { method: "DELETE", path: "/me/events/some-day", tag: day["@odata.etag"] },
+  ]);
+});

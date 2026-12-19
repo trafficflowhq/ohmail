@@ -2,9 +2,10 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql, type 
 import {
   accountSettings, autoReplyByUsWhere, folderState, hasAdvisoryHoldReason, heldSortKey, mailboxFolders, mailboxes, messageBodies,
   messageInstances, messages, notFailedAuthSql, readListAddresses, readOwnAddresses, ruleMatchKeySql,
-  rules as rulesTbl, threads, type Tx,
+  rules as rulesTbl, threads, type AccountRelations, type Tx,
 } from "@trafficflow/db";
-import { dialect } from "@trafficflow/db/dialect";
+import { dialect, pgOnly } from "@trafficflow/db/dialect";
+import { MAX_STORED_ADDRESS_CHARS } from "./stored-values.js";
 import {
   autoReplySuppression, DEFAULT_OHBOX_POLICY, evaluateRules, isDeliveryReportShape, isListOrBulkMail, type Rule,
 } from "./rules.js";
@@ -71,6 +72,7 @@ export async function correspondentsAmong(db: Tx, args: {
   /** Each sender's referenced ids, or `"held"`: read them off the mail the gate holds from them. */
   references?: ReadonlyMap<string, readonly string[]> | "held";
   arms?: "reply" | "all";
+  relations?: AccountRelations;
 }): Promise<Map<string, CorrespondentEvidence>> {
   const out = new Map<string, CorrespondentEvidence>();
   const senders = [...new Set(args.senders.map((s) => s.trim().toLowerCase()).filter(Boolean))];
@@ -106,8 +108,22 @@ export async function correspondentsAmong(db: Tx, args: {
   }
   if (replyOnly) return out;
 
+  // Seek one recipient key at a time before opening Sent copies. Older,
+  // oversized addresses have no key and still need the original JSON check.
+  const d = dialect(db);
+  let candidates: SQL | undefined;
+  if (d.name === "pg" && args.relations?.through === "views" && senders.every(s => s.length <= MAX_STORED_ADDRESS_CHARS)) {
+    const wanted = d.jsonArrayElements(d.castJsonb(sql`${JSON.stringify(senders)}`), "wanted");
+    candidates = pgOnly(sql`${messages.id} in (
+      select copies.id from ${wanted.from} cross join lateral (
+        select id from ${sql.raw(args.relations.messages)} m where m.account_id = ${args.accountId}
+          and ${d.search.recipient({ accountId: args.accountId, address: wanted.text })}
+        offset 0
+      ) copies
+    )`);
+  }
   const asked = new Set(senders);
-  for (const r of await sentCopiesAddressedTo(db, scope, senders)) {
+  for (const r of await sentCopiesAddressedTo(db, scope, senders, CORRESPONDENT_SCAN_ROWS, candidates)) {
     const at = sentAtOf(r);
     for (const a of [...addressesOf(r.to), ...addressesOf(r.cc)]) {
       if (asked.has(a)) keep(a, { sentAt: at, via: "wrote", named: true });
@@ -123,7 +139,7 @@ export async function hasWrittenTo(db: Tx, accountId: string, address: string): 
 }
 
 function sentCopiesAddressedTo(
-  db: Tx, { ownWriting, arrival }: OwnWritingScope, senders: readonly string[], limit = CORRESPONDENT_SCAN_ROWS,
+  db: Tx, { ownWriting, arrival }: OwnWritingScope, senders: readonly string[], limit: number, candidates?: SQL,
 ) {
   const d = dialect(db);
   const to = d.jsonArrayElements(messages.toAddresses, "co_to");
@@ -136,7 +152,7 @@ function sentCopiesAddressedTo(
     .innerJoin(messageInstances, eq(messageInstances.messageId, messages.id))
     .innerJoin(mailboxes, eq(mailboxes.id, messages.mailboxId))
     .leftJoin(accountSettings, eq(accountSettings.accountId, messages.accountId))
-    .where(and(...ownWriting, sql`(
+    .where(and(...ownWriting, candidates, sql`(
       exists (select 1 from ${to.from} where lower(${to.value}->>'address') in ${wanted})
       or exists (select 1 from ${cc.from} where lower(${cc.value}->>'address') in ${wanted})
     )`))

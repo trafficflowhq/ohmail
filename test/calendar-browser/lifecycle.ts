@@ -139,7 +139,7 @@ async function dragTrip(
   const part = grip === "end" ? chip.locator('[data-cal-resize="end"]') : chip;
   await part.scrollIntoViewIfNeeded();
   const source = await cellPoint(part, grip === "end" ? 0.5 : 0.18);
-  if (view === "month" && !phone && grip === "move") source.x = (await cellPoint(grid(page, kind, from))).x;
+  if (view === "month" && grip === "move") source.x = (await cellPoint(grid(page, kind, from))).x;
   const drag = await hold(browser, source, view !== "month" && grip === "end");
   if (view !== "month") await reachDay(browser, drag.move, view, from, 1, source.y);
   const target = await cellPoint(grid(page, kind, end), phone ? 0.5 : 0.65);

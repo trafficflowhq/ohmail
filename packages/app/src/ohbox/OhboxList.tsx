@@ -1,3 +1,4 @@
+import { markStartup } from "@ohmail/app-logic/session/ui-vitals";
 import { RowPlaceMenu } from "../reader/actions/RowPlaceMenu.js";
 /**
  * THE OHBOX'S LIST: its head, its own scroller with the three groups (Resurfaced, New, Earlier), the end of the
@@ -5,12 +6,7 @@ import { RowPlaceMenu } from "../reader/actions/RowPlaceMenu.js";
  * space (the headings are items in it), so a list of thousands mounts only what is on screen.
  */
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import {
-  useEngineOrNull,
-  useLocalCopyPending,
-  useMirrorReplacing,
-  useSyncStatus,
-} from "@ohmail/app-logic/engine/context";
+import { useEngineOrNull, useLocalCopyPending, useMirrorReplacing } from "@ohmail/app-logic/engine/context";
 import { useOhboxModel } from "@ohmail/app-logic/ohbox";
 import { quickTerms, useQuickState } from "@ohmail/app-logic/lists/quick-find";
 import { useFirstScreen } from "./first-screen.js";
@@ -31,17 +27,10 @@ import { OhboxGroup } from "./OhboxGroup.js";
 import { OhboxHead } from "./OhboxHead.js";
 import { OhboxSelection } from "./OhboxSelection.js";
 import { SquaresRoomContext, useSquaresRoom } from "./squares-run.js";
-import {
-  OhboxStartupContext,
-  SavedOhboxList,
-  takeSavedOhbox,
-  type OhboxStartup,
-  type SavedOhbox,
-} from "./SavedOhbox.js";
+import { OhboxStartupContext, SavedOhboxList, showJumpBack, type OhboxStartup } from "./SavedOhbox.js";
+import { positionOf, useHandoff } from "./handoff.js";
 import "./ohbox.css";
 
-/** The way back stands once the list is this far from its top, or half a screen where that is more. */
-const BACK_FROM_PX = 240;
 const rowVersion = (model: ReturnType<typeof useOhboxModel>) =>
   JSON.stringify([
     model.groupedResurfaced.map((row) => row.key),
@@ -51,7 +40,8 @@ const rowVersion = (model: ReturnType<typeof useOhboxModel>) =>
 
 /** A pane of the frame: it takes `PaneProps` only. What a shell stands over it or first in it is `beside`'s. */
 export function OhboxList(props: PaneProps) {
-  if (useLocalCopyPending()) return null;
+  const startup = useContext(OhboxStartupContext);
+  if (useLocalCopyPending() && !(startup?.mirror && startup.launch.saved)) return null;
   return <OhboxListContents {...props} />;
 }
 
@@ -75,7 +65,7 @@ function useJumpBack(scroller: ReturnType<typeof useOhboxModel>["listScrollerRef
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const look = () => setFar(el.scrollTop > Math.max(BACK_FROM_PX, el.clientHeight / 2));
+    const look = () => setFar(showJumpBack(el));
     look();
     el.addEventListener("scroll", look, { passive: true });
     return () => el.removeEventListener("scroll", look);
@@ -91,117 +81,42 @@ function OhboxListContents({ plan }: PaneProps) {
   return <OhboxPresentation plan={plan} {...presentation} />;
 }
 
-type ListModel = ReturnType<typeof useOhboxModel>;
-const positionOf = (model: ListModel, id: string) =>
-  model.navRows.findIndex(({ members }) => members.some((message) => message.id === id));
-
-/** Match the old position by message even if the conversation is now folded under another row. */
-function handoffAnchor(model: ListModel, saved: SavedOhbox) {
-  const { anchor } = saved;
-  const at = positionOf(model, anchor.id);
-  if (at >= 0) return { at, offset: anchor.offset };
-  const rows = saved.groups.flatMap((group) => group.rows);
-  const original = rows.findIndex((row) => row.id === anchor.id);
-  const shift = anchor.offset - (rows[original]?.offset ?? anchor.offset);
-  for (let distance = 1; distance < rows.length; distance++) {
-    for (const index of [original + distance, original - distance]) {
-      const row = rows[index];
-      if (!row) continue;
-      const at = positionOf(model, row.id);
-      if (at >= 0) return { at, offset: row.offset === undefined ? anchor.offset : row.offset + shift };
-    }
-  }
-  return null;
-}
-
 function OhboxHandoff({
   startup,
   ...presentation
 }: Pick<PaneProps, "plan"> & ReturnType<typeof useListPresentation> & { startup: OhboxStartup }) {
   const t = useText("ohbox");
   const { model, replacing } = presentation;
-  const saved = startup.launch.saved;
-  const restored = useRef(saved !== null);
-  const sync = useSyncStatus();
-  const printed = !replacing && (model.surface === "content" || model.surface === "empty");
-  const pressed = startup.launch.pressed;
-  const position = saved ? positionOf(model, saved.anchor.id) : -1;
-  const settled = model.listInput.settled;
-  // With an open pending, wait for the conversation's current target to be known. Without one,
-  // an anchor already in the live rows lets us reveal those rows while the read continues.
-  const ready = printed && (!saved || settled || sync.failures > 0 || (position >= 0 && pressed === null));
-  const [revealed, setRevealed] = useState(false);
-  const seeking = useRef(false);
-
-  useLayoutEffect(() => {
-    if (!ready) return;
-    const el = model.listScrollerRef.current;
-    if (el && saved) {
-      const target = saved.atTop ? null : handoffAnchor(model, saved);
-      const row = target && model.navRows[target.at];
-      const node =
-        row &&
-        Array.from(el.querySelectorAll<HTMLElement>(".oh-row[data-id]")).find(
-          (node) => node.dataset.id === row.openTarget.id,
-        );
-      if (node && target) {
-        const preview = el.parentElement?.querySelector(".ob-held .ob-scroll");
-        const top = (preview ?? el).getBoundingClientRect().top;
-        el.scrollTop += node.getBoundingClientRect().top - top - target.offset;
-      } else if (target && !seeking.current) {
-        const index = target.at - model.groupedResurfaced.length;
-        if (index >= 0) {
-          seeking.current = true;
-          model.win.scrollTo(
-            index < model.newCount ? model.newBase + index : model.prevBase + index - model.newCount,
-          );
-          return;
-        }
-      }
-      startup.launch.saved = null;
-      setRevealed(true);
-    }
-    if (settled && startup.launch.pressed !== null) {
-      const at = positionOf(model, startup.launch.pressed);
-      startup.launch.pressed = null;
-      const row = model.navRows[at];
-      if (row) model.pressRow(row);
-    }
-  }, [model, ready, saved, settled, startup.launch]);
-
-  const held = revealed ? null : saved;
-
-  useEffect(() => {
-    if (!ready || held) return;
-    const scroller = model.listScrollerRef.current;
-    if (!scroller) return;
-    const save = () => {
-      const snapshot = takeSavedOhbox(scroller);
-      if (snapshot || model.surface === "empty") startup.save(snapshot);
-    };
-    let timer: ReturnType<typeof setTimeout>;
-    const queue = () => {
-      clearTimeout(timer);
-      timer = setTimeout(save, 250);
-    };
-    queue();
-    scroller.addEventListener("scroll", queue, { passive: true });
-    const off = startup.onLeave?.(save);
-    return () => {
-      off?.();
-      clearTimeout(timer);
-      scroller.removeEventListener("scroll", queue);
-    };
-  }, [startup, ready, held, model.surface, model.listScrollerRef, model.all]);
-
+  const { held, ready, restored, jumpWhileHeld } = useHandoff(startup, model, replacing);
   if (replacing && model.all.length === 0 && !held) return null;
   return (
     <OhboxPresentation
       {...presentation}
       preparing={Boolean(held && ready)}
-      restored={restored.current}
-      counts={model.mayState}
-      held={held && <SavedOhboxList saved={held} title={t("title")} startup={startup} />}
+      jumpWhileHeld={jumpWhileHeld}
+      restored={restored}
+      counts={startup.mirror || model.mayState}
+      held={
+        held && (
+          <SavedOhboxList
+            saved={held}
+            phone={startup.mirror && presentation.plan.device === "phone"}
+            title={t("title")}
+            startup={startup}
+            head={
+              startup.released && (
+                <OhboxHead
+                  model={model}
+                  beside={presentation.beside}
+                  plan={presentation.plan}
+                  onMarkAllRead={null}
+                  elsewhere={0}
+                />
+              )
+            }
+          />
+        )
+      }
     />
   );
 }
@@ -213,12 +128,14 @@ function OhboxPresentation({
   replacing,
   held,
   preparing = false,
+  jumpWhileHeld,
   restored = false,
   counts = true,
 }: Pick<PaneProps, "plan"> &
   ReturnType<typeof useListPresentation> & {
     held?: React.ReactNode;
     preparing?: boolean;
+    jumpWhileHeld?: () => void;
     restored?: boolean;
     counts?: boolean;
   }) {
@@ -246,6 +163,13 @@ function OhboxPresentation({
   const coldPhone = plan.device === "phone" && !returning && !restored && !model.selected;
   const rows = <OhboxRows {...{ model, beside, replacing, counts, elsewhere, coldPhone }} />;
   const waiting = held && !preparing;
+  // Compare the first printed live list across hosts, including a list still behind the saved viewport.
+  const printed = !waiting && !replacing && (model.surface === "content" || model.surface === "empty");
+  const handedOff = restored && !held;
+  useLayoutEffect(() => {
+    if (printed) markStartup("listCommitted");
+    if (handedOff) markStartup("handoffDone");
+  }, [printed, handedOff]);
   return (
     <div
       className="ob-list"
@@ -293,14 +217,15 @@ function OhboxPresentation({
           </ListTouch>
         )}
       </div>
-      {held ? null : (
+      {held && !jumpWhileHeld ? null : (
         <JumpBack
           label={t("end.top")}
           to="top"
-          shown={far}
+          shown={Boolean(jumpWhileHeld) || far}
           lifted={model.picked.size > 0}
           onPress={() => {
-            if (scroller.current) scroller.current.scrollTop = 0;
+            if (jumpWhileHeld) jumpWhileHeld();
+            else if (scroller.current) scroller.current.scrollTop = 0;
           }}
         />
       )}

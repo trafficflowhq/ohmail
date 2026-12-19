@@ -24,7 +24,10 @@ import { SignedOutPage } from "@ohmail/app/doors/signed-out";
 import { NONE } from "@ohmail/app/host";
 import { WebDoor } from "../(product)/door-device";
 import { useTranslations } from "next-intl";
-import { OhmailEngine } from "@ohmail/client-engine";
+import { startEnabled } from "@ohmail/app-logic/session";
+import { readStoredVerdict } from "@ohmail/app-logic/doors/wall-lift";
+import { MirrorViewport, listDestination, mirrorStart, type MirrorLaunch } from "@ohmail/app/mail";
+import { IndexedDbMirrorStore, OhmailEngine } from "@ohmail/client-engine";
 import { isDemoRequested } from "../demo-mode";
 import { CONFIRM_ATTEMPTS, nextConfirmDelay } from "@ohmail/app-logic/session/confirm-schedule";
 import { cloudLane, cloudPushWakes, cloudWakeStream, createEngine, EngineUnarmedError, syncsWhileHidden } from "./engine-config";
@@ -166,6 +169,7 @@ export function EngineProvider({
   drawMail,
   edgeOwner,
   firstHello,
+  startLocale = "en",
   localWakes,
   children,
 }: {
@@ -186,6 +190,7 @@ export function EngineProvider({
   /** The web can preload a remembered mirror while its session is still being checked. */
   drawMail?: "now" | "wait" | "confirmed";
   edgeOwner?: string | null;
+  startLocale?: string;
   /** The web shell shares its capability handshake with the wake stream. */
   firstHello?: () => Promise<ServerHello | null>;
   localWakes?: (onWake: () => void) => () => void;
@@ -252,6 +257,7 @@ export function EngineProvider({
    */
   const [browserPass, setBrowserPass] = useState(false);
   useAfterHydration(() => {
+    if (!provided) markStartup("hostReady");
     setBrowserPass(true);
   }, []);
 
@@ -553,6 +559,18 @@ export function EngineProvider({
   const warmMirror = warmOf(binding);
   const engine = binding.status === "ready" ? binding.engine : warmMirror?.engine ?? null;
   const live = warmMirror !== null || (binding.status === "ready" && binding.demo === false);
+  const warmMayPaint = warmMirror !== null && (edgeOwner === undefined
+    ? drawMail !== "wait"
+    : drawMail === "now" && edgeOwner === warmMirror.owner && browserOwner === edgeOwner && readOwner() === edgeOwner);
+  const [viewport, setViewport] = useState<{ engine: OhmailEngine; startup: MirrorLaunch } | null>(null);
+  const initialPaint = useRef<{engine: OhmailEngine; allowed: boolean} | null>(null);
+  useAfterHydration(() => {
+    if (!engine || initialPaint.current?.engine === engine) return;
+    initialPaint.current = { engine, allowed: warmMayPaint && drawMail === "now" && !!edgeOwner };
+  }, [engine, warmMayPaint, drawMail, edgeOwner]);
+  const launch = viewport && viewport.engine === engine ? viewport.startup : null;
+  const startup = launch && ((warmMayPaint || binding.status === "ready") && edgeOwner === readOwner() && edgeOwner &&
+    !accountCleanupOwed(edgeOwner) && readStoredVerdict(edgeOwner) !== "closed") ? launch : null;
 
   /**
    * THE ENGINE-READY STARTUP MARK — there is an engine to read mail through.
@@ -659,7 +677,23 @@ export function EngineProvider({
     // (visible only) and survives the stream's absence byte-identically.
     const wake = cloudWakeStream();
     const handshake = new AbortController();
-    const stream = wake === null ? null : (firstHello?.() ?? serverHello({ signal: handshake.signal }))
+    const store = engine.store;
+    if (!provided && store instanceof IndexedDbMirrorStore) {
+      store.onBodiesHydrated = () => markStartup("bodiesHydrated");
+    }
+    const owner = mirrorOwnerOf(engine);
+    const trial = !provided && owner !== null &&
+      (startEnabled(window, "savedList","web") || startEnabled(window, "bodiesAfterList","web")) && store instanceof IndexedDbMirrorStore;
+    const hello = wake || trial ? firstHello?.() ?? serverHello({signal: handshake.signal}) : null;
+    let source: MirrorLaunch | null = null;
+    if (trial) {
+      const allowed = initialPaint.current?.engine === engine && initialPaint.current.allowed;
+      const mayShow = () => allowed && !engine.localCopyRead() && !handshake.signal.aborted && readOwner() === owner &&
+        !accountCleanupOwed(owner) && listDestination(location.hash);
+      source = mirrorStart(window, store, "web", owner, startLocale, mayShow, hello);
+      if (source) setViewport({ engine, startup: source });
+    }
+    const stream = wake === null || !hello ? null : hello
       .then((hello) => {
         return browserWake(wake, hello?.features, mirrorOwnerOf(engine), syncsWhileHidden(), readOwner,
           () => engine.store.getCursor(), handshake.signal);
@@ -697,6 +731,7 @@ export function EngineProvider({
       lane: cloudLane(),
     });
     return () => {
+      source?.stop();
       handshake.abort();
       stop();
     };
@@ -731,9 +766,6 @@ export function EngineProvider({
     return <SessionScreen status="resolving" />;
   }
 
-  const warmMayPaint = warmMirror !== null && (edgeOwner === undefined
-    ? drawMail !== "wait"
-    : drawMail === "now" && edgeOwner === warmMirror.owner && browserOwner === edgeOwner && readOwner() === edgeOwner);
   if (binding.status === "unconfirmed" && !warmMayPaint) {
     return <UnconfirmedGate onRetry={retryConfirm} />;
   }
@@ -769,7 +801,7 @@ export function EngineProvider({
         waitForLocalCopy: live && (drawMail === "now" || drawMail === "wait"),
       }}
     >
-      {children}
+      {provided ? children : <MirrorViewport source={startup}>{children}</MirrorViewport>}
       {/* The re-auth surface, live engines only — the demo has no session
           and the desktop's store never leaves its resting value. And only
           once this mount has confirmed something: `ready`, never `warm`,

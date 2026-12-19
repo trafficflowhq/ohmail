@@ -44,6 +44,7 @@ import {
 import { BootStatus } from "./BootStatus.js";
 import { useTranslations } from "use-intl";
 import { OhboxStartupContext, SavedOhboxList, type OhboxStartup } from "@ohmail/app/mail";
+import { markStartup } from "@ohmail/app-logic/session/ui-vitals";
 import { forgetStartList, keepStartList, openStartList } from "./start-list.js";
 import { WindowOpening } from "../../webapp/app/shell/BootSkeleton";
 import {
@@ -954,6 +955,7 @@ function GateScreens({
   );
   const startingStatus = shell?.kind === "status" ? shell.status : null;
   const startKey = secondary ? undefined : startingStatus?.startupListKey;
+  useLayoutEffect(() => { if (startKey) markStartup("hostReady"); }, [startKey]);
   const warming = !overlay && routeNow.view === "ohbox" && routeNow.messageId === null && !routeNow.firstRun;
   const retired = Boolean(accessRefused || accountEnded || hostedSessionGone
     || hostedPreAuth || startingStatus?.state === "no_key" || startingStatus?.state === "not_configured");

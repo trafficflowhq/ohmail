@@ -158,7 +158,7 @@ function useInvitationRemoval(
     (!confirmed.recurrenceId || (whole && occurrence === confirmed.recurrenceId));
   if (!active) return {};
   const label = t("actions.removeFromCalendar");
-  const canDeclineThis = !confirmed.recurrenceId && !!reply?.invitation(confirmed.id);
+  const canDeclineThis = !!reply?.invitation(confirmed.id);
   const canDeclineAll = !!whole && whole.myAnswer !== "declined" && !!reply?.invitation(whole.id);
   const choose = (value: "hide" | "decline", scope: "record" | "occurrence") => {
     if (!choice) return;
@@ -179,6 +179,7 @@ function useInvitationRemoval(
       if (target && (scope === "record" && occurrence !== null ? canDeclineAll : canDeclineThis))
         void reply?.answer(target.id, "declined", {
           base: target.updatedAt,
+          seriesBase: target.recurrenceId ? choice.seriesBase : undefined,
           copy: { calendarId: choice.calendarId, attendee: choice.attendee },
           occurrence: scope === "occurrence" ? occurrence : null,
         });
@@ -272,6 +273,7 @@ function InvitationRemovalQuestion({
     <CalendarRecordScope
       anchor={choice.anchor}
       question={t(choice.choose === "hide" ? "actions.hideInOhcal" : "actions.declineNotify")}
+      follows={t("actions.invitationScope")}
       occurrence={choice.choose === "hide" || canDeclineThis}
       record={choice.choose === "hide" ? allowHideAll : canDeclineAll}
       onClose={close}

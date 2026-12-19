@@ -1,3 +1,4 @@
+import { beforeAll } from "vitest";
 import type { PropsWithChildren } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import { DoorsContext } from "@ohmail/app-logic/reader/doors";
@@ -8,6 +9,8 @@ import { ReaderInvitation } from "../../app/components/ReaderInvitation";
 import { fillFrom } from "../../app/shell/locale";
 import en from "../../messages/en.json";
 import de from "../../messages/de.json";
+
+beforeAll(letterBody.preload);
 
 const catalogs = { en, de: fillFrom(en, de) as AbstractIntlMessages };
 const doors = { files: undefined, pictures: undefined };

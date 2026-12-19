@@ -268,7 +268,13 @@ export function cycleSection(scope: WorkerScope): void {
           const rb = rank(b);
           if (ra !== rb) return ra - rb;
           if (ra === 4) return dueAt(a) - dueAt(b);
-          if (ra === 1 || ra === -2) return (a.wokenAt ?? 0) - (b.wokenAt ?? 0);
+          // Within each kind of visit, serve requested checks before
+          // background wakes. Keep the oldest wake first within each group.
+          if (ra === -2 || ra === 0 || ra === 1) {
+            const priority = Number(b.pendingPull !== undefined) - Number(a.pendingPull !== undefined);
+            if (priority || ra === 0) return priority;
+            return (a.wokenAt ?? 0) - (b.wokenAt ?? 0);
+          }
           return 0;
         });
       }
@@ -841,7 +847,10 @@ export function cycleSection(scope: WorkerScope): void {
           // it (2026-08-26) for the pull spinner. The `catch` is load-bearing and must never rethrow or
           // `continue` — a failed bookkeeping UPDATE would miss the exemptions and walk a row toward `error`.
           // An ordinary poll may be the first successful check after a failed wake.
-          if (firstSuccess || woken || rt.checkingPull !== undefined) {
+          // A poll completed inside a long rotation is newer than the batch's
+          // start. Publish it while the other visits are still running.
+          if (firstSuccess || woken || rt.checkingPull !== undefined
+            || (dueLanes.has(rt.mailboxId) && !importLanes.has(rt.mailboxId))) {
             try {
               // The DB-clock variant, NOT `new Date()`: this stamp is the pull affordance's
               // settle signal and is compared against a `sync_requested_at` the API stamped
@@ -855,7 +864,7 @@ export function cycleSection(scope: WorkerScope): void {
               scope.noteIfSharedDatabaseFault(err, rt);
               scope.log.error("mailbox_sync_stamp_failed", {
                 mailboxId: rt.mailboxId, accountId: rt.accountId, count: 1, err,
-                reason: "this mailbox's first-or-woken cycle completed but last_sync_at could " +
+                reason: "this mailbox's cycle completed but last_sync_at could " +
                   "not be written — the batched write at the end of this pass covers the same " +
                   "row, and the mailbox keeps serving either way",
               });

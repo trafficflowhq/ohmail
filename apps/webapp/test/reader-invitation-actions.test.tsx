@@ -26,9 +26,12 @@ const nativeEvent = {
   invitees: [{ address: MAILBOX.address, name: null, role: "required", answer: "none" }] as const,
 } satisfies CalendarEventRecord;
 Element.prototype.animate ??= () => ({ cancel() {} }) as Animation;
-// Load the same two modules as mountMailPage before timing the first interaction.
+// Fake clock ticks cannot finish the calendar view's dynamic import.
 beforeAll(async () => {
   await Promise.all([import("../app/(product)/mailbox/CloudShell"), import("../app/(product)/providers")]);
+  const { calendar } = await import("@ohmail/app/calendar");
+  calendar.preload?.();
+  await vi.dynamicImportSettled();
 }, 120_000);
 afterEach(closeMailPage);
 

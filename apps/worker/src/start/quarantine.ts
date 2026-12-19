@@ -137,7 +137,7 @@ export function quarantineSection(scope: WorkerScope): void {
     const recoverableReadBreaches = new WeakSet<object>();
     const closedOwed = new Map<string, MailboxRuntime>();
     const runtimeCloses = new WeakMap<MailboxRuntime, { reason: unknown; seenAt: number }>();
-    const connectionFaults = new WeakSet<MailboxRuntime>();
+    const connectionFaults = new WeakMap<MailboxRuntime, { err: unknown }>();
     const closeGrace = new Map<string, { expiresAt: number; retryPending: boolean }>();
 
     function grantCloseRetry(mailboxId: string, accountId: string, seenAt = performance.now()): boolean {
@@ -165,6 +165,18 @@ export function quarantineSection(scope: WorkerScope): void {
       if (closedOwed.get(mailboxId) !== rt) return;
       closedOwed.delete(mailboxId);
       if (scope.stopped || scope.runtimes.get(mailboxId) !== rt) return;
+      const fault = connectionFaults.get(rt);
+      if (fault) {
+        // The visit has finished deciding whether it retained the failed read.
+        const { err } = fault;
+        const progress = (typeof err === "object" && err !== null && recoverableReadBreaches.has(err))
+          || breachSetAside(err, rt.deps.deadLetters);
+        await scope.detach(rt, progress
+          ? "the cycle checkpointed before the connection retired; the next roster pass re-attaches it"
+          : "the provider connection emitted an error");
+        if (!scope.stopped && !progress) await quarantineMailbox(mailboxId, accountId, err, "sync");
+        return;
+      }
       const close = runtimeCloses.get(rt);
       await scope.detach(rt, close
         ? "the provider connection closed"
@@ -195,34 +207,18 @@ export function quarantineSection(scope: WorkerScope): void {
         return;
       }
       if (imapCloseOf(err) !== undefined) {
-        if (atError && noteImapClose(atError, err)) {
-          void scope.serialize(() => detachClosedConnection(atError)).catch((err: unknown) => {
-            scope.log.error("connection_error_handling_failed", { mailboxId, accountId, err });
-          });
-        }
-        return;
+        if (!atError || !noteImapClose(atError, err)) return;
+      } else {
+        scope.log.error("mailbox_connection_error", { mailboxId, accountId, err });
+        if (!atError || connectionFaults.has(atError)) return;
+        // A socket can emit an error and then close. Keep the first fault
+        // and stop accepting requests on this connection immediately.
+        connectionFaults.set(atError, { err });
+        closedOwed.set(mailboxId, atError);
+        scope.nudgeCycle();
       }
-      // A socket can emit a real error and then close. Let the error own that retirement.
-      if (atError) {
-        connectionFaults.add(atError);
-        if (runtimeCloses.delete(atError) && closedOwed.get(mailboxId) === atError) closedOwed.delete(mailboxId);
-      }
-      scope.log.error("mailbox_connection_error", { mailboxId, accountId, err });
-      void scope.serialize(async () => {
-        if (!atError || scope.stopped || scope.runtimes.get(mailboxId) !== atError) return;
-        const rt = atError;
-        /* After the cycle on this queue: a breach whose message the cycle set aside is progress,
-           so the mailbox is re-attached by the next roster pass and not quarantined. */
-        const progress = (typeof err === "object" && err !== null && recoverableReadBreaches.has(err))
-          || breachSetAside(err, rt.deps.deadLetters);
-        if (progress) {
-          await scope.detach(rt, "the cycle checkpointed before the connection retired; the next roster pass re-attaches it");
-          return;
-        }
-        await scope.detach(rt, "the provider connection emitted an error");
-        await quarantineMailbox(mailboxId, accountId, err, "sync");
-      }).catch((e: unknown) => {
-        scope.log.error("connection_error_handling_failed", { mailboxId, accountId, err: e });
+      void scope.serialize(() => detachClosedConnection(atError)).catch((err: unknown) => {
+        scope.log.error("connection_error_handling_failed", { mailboxId, accountId, err });
       });
     }
     scope.quarantineMailbox = quarantineMailbox;

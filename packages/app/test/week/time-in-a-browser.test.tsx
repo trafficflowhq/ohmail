@@ -703,6 +703,7 @@ it("holds and extends a Month selection across dates on a phone", async () => {
   const page = await browser!.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
   try {
     await dayHours(page, "month", undefined, true, "&device=phone");
+    await page.locator('.oh-mo-date[aria-current="date"]').tap();
     const cdp = await page.context().newCDPSession(page);
     const center = async (day: string) => {
       const box = (await page.locator(`.cal-mo-pick [data-cal-drop-day="${day}"]`).boundingBox())!;

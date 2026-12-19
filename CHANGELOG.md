@@ -21,6 +21,65 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.39] — 2026-12-19
+
+### Delete a calendar event right after editing it
+
+You can delete an event as soon as you save an edit, even on older desktop apps.
+If someone else changed the event at the calendar provider, ohcal still asks you to review it first.
+
+### See events across a month on your phone
+
+In ohcal, choose Month to scroll through the weeks. Events show their
+calendar colours, and trips stretch across the days they cover. Tap a date
+or a count to see the day's agenda. Today takes you back to this month.
+
+### Sign in on a new device with your authenticator app
+
+When ohmail Cloud asks for the digits shown in ohmail, you can now
+choose your authenticator app instead. Enter its current code in the
+browser, then enter the code the browser shows in ohmail on your new
+device. If you missed the original digits, starting sign-in again in
+ohmail shows a new code.
+
+### Inbox checks get a turn sooner
+
+On Cloud and your own server, requested inbox checks take priority
+over background wakes. A slow mail server no longer holds up the
+last sync time for mailboxes that finish another poll while it runs.
+
+### Newsletter links stay short in plain text
+
+When a newsletter is too large to show with its layout, you can tap
+the link text or a short site name. Long tracking links no longer
+fill the screen, even in rows of aligned text.
+
+### Open ohcal from ohmail on your phone
+
+When Calendar is available for your account, tap the calendar button
+beside Ohbox to open ohcal. Tap Mail in ohcal to return to ohmail.
+
+### More room for mail on phones
+
+Pull down in the Ohbox to check for new mail. The sync row is gone.
+Open Sync activity from the three dots to check each mailbox or try
+again. A dot on the menu button shows when a mailbox needs attention.
+
+### Delete one date from a repeating meeting
+
+In ohcal you can delete one date even if another meeting in the series has moved. You can also end the series where the calendar can keep earlier changes. If you were invited, you can decline just the selected date.
+
+### The Screener opens faster on large mailboxes
+
+Opening the Screener could time out while it checked past mail for
+stored suggestions. It now looks up the senders and domains on the
+page and keeps the same suggestions and order.
+
+### The Screener keeps sender details together on tablets
+
+A long name leaves room for the address on the same line. The subject
+and preview each have a line beside the suggestion, even in portrait.
+
 ## [2.1.38] — 2026-12-19
 
 ### Large account deletions leave more time for sync
@@ -24503,7 +24562,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.38...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.39...HEAD
+[2.1.39]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.39
 [2.1.38]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.38
 [2.1.37]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.37
 [2.1.36]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.36

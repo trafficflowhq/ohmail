@@ -499,8 +499,32 @@ export const STORED_KEYS = [
     words: false, erased: "sign-out", mark: "kept",
   },
   {
+    key: "ohmail.bootstrap.api", store: "localStorage", owner: "web",
+    at: ["apps/webapp/app/bootstrap-script.ts"],
+    holds: "the account and API origin that support the first mailbox request",
+    words: false, erased: "sign-out", mark: "kept",
+  },
+  {
+    key: "ohmail.bootstrap.unsupported.", family: true, store: "sessionStorage", owner: "web",
+    at: ["apps/webapp/app/bootstrap-script.ts"],
+    holds: "which build's first mailbox request this tab should skip after a refusal",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "ohmail-wake:", family: true, store: "channel", owner: "web",
+    at: ["packages/app-logic/src/session/shared-wake.ts"],
+    holds: "the channel that shares an account's wake events across tabs",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "ohmail:calendar-notices:", family: true, store: "localStorage", owner: "web",
+    at: ["packages/app/src/calendar/connection-notice.ts"],
+    holds: "dismissed calendar connection notices for one account",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
     key: "ohmail.session.mintedAt", store: "localStorage", owner: "web",
-    at: ["apps/webapp/app/session-refresh.ts"],
+    at: ["apps/webapp/app/session-refresh.ts", "apps/webapp/app/bootstrap-script.ts"],
     holds: "when this browser's jar last received a session",
     words: false, erased: "sign-out", mark: "kept",
   },
@@ -649,6 +673,24 @@ export const STORED_KEYS = [
     words: false, erased: "sign-out", mark: "kept",
   },
   {
+    key: "ohmail.switch.savedList", store: "localStorage", owner: "web",
+    at: ["packages/app-logic/src/session/start-switches.ts"],
+    holds: "the local override for showing the saved Ohbox viewport at startup",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "ohmail.switch.bodiesAfterList", store: "localStorage", owner: "web",
+    at: ["packages/app-logic/src/session/start-switches.ts"],
+    holds: "the local override for reading cached letter bodies after the list",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "ohmail.startVeto.", family: true, store: "localStorage", owner: "web",
+    at: ["packages/app-logic/src/session/start-switches.ts"],
+    holds: "the last server veto of startup switches for each account",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
     key: "ohmail.switch.shellCache", store: "localStorage", owner: "web",
     at: ["apps/webapp/app/shell-cache.ts"],
     holds: "the local override for caching immutable web build files",
@@ -683,6 +725,18 @@ export const STORED_KEYS = [
     at: ["apps/webapp/app/session-gate.ts"],
     holds: "the reason's word for 15 s after a refusal emptied the jar",
     words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "__startView", store: "indexedDB", owner: "engine",
+    at: ["packages/client-engine/src/idb.ts"],
+    holds: "the last visible Ohbox rows and scroll position for this account",
+    words: true, erased: "both", mark: "kept",
+  },
+  {
+    key: "message_body:", family: true, store: "indexedDB", owner: "engine",
+    at: ["packages/client-engine/src/idb.ts"],
+    holds: "cached letter bodies by message id in the account mirror",
+    words: true, erased: "both", mark: "kept",
   },
   {
     key: "__calendarOnly", store: "indexedDB", owner: "engine",
@@ -734,7 +788,7 @@ export const STORED_KEYS = [
   },
   {
     key: "tf_family", store: "cookie", owner: "server",
-    at: ["packages/api/src/cookies.ts", "packages/api/src/routes/session-lifecycle.ts", "apps/webapp/app/signed-out-signal.ts", "apps/webapp/public/sw.js"],
+    at: ["packages/api/src/cookies.ts", "packages/api/src/routes/session-lifecycle.ts", "apps/webapp/app/signed-out-signal.ts", "apps/webapp/public/sw.js", "apps/webapp/app/bootstrap-script.ts"],
     holds: "the host-only session family marker readable by the browser for matching session changes",
     words: false, erased: "sign-out", mark: "kept",
   },
@@ -764,7 +818,7 @@ export const STORED_KEYS = [
   },
   {
     key: "__Host-", family: true, store: "cookie", owner: "server",
-    at: ["packages/api/src/cookies.ts", "apps/sidecar/src/cloud-signin.ts", "packages/app-logic/src/storage/cookie-jar.ts", "packages/client-engine/src/adapters/http-adapter.ts"],
+    at: ["packages/api/src/cookies.ts", "apps/sidecar/src/cloud-signin.ts", "packages/app-logic/src/storage/cookie-jar.ts", "packages/client-engine/src/adapters/http-adapter.ts", "apps/webapp/app/bootstrap-script.ts"],
     holds: "the prefix under which each session cookie is also set and read",
     words: false, erased: "sign-out", mark: "kept",
   },

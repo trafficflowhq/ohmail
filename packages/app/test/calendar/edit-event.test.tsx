@@ -5510,3 +5510,180 @@ it.each(["transfer", "stale"] as const)(
     expect(press).not.toHaveBeenCalled();
   },
 );
+
+for (const provider of ["google", "microsoft", "caldav"] as const) {
+  it.each([true, false])(
+    "offers one day and following on a changed " + provider + " meeting with guests %s",
+    async (invited) => {
+      const at = String(Date.UTC(2026, 10, 23, 8));
+      const guests = invited ? [guest] : [];
+      const member = { organizer: organizer.address, guests, range: false };
+      const series = meeting({
+        organizer,
+        ownOrganizer: true,
+        invitees: guests,
+        repeat: { rules: ["FREQ=WEEKLY;BYDAY=MO"], added: [], excluded: [] },
+        deleteScopes: provider === "caldav" ? ["record", "occurrence", "following"] : ["record"],
+        deleteMembers: [
+          { ...member, at: null },
+          { ...member, at: Number(at) },
+        ],
+      });
+      const day = meeting({
+        organizer,
+        ownOrganizer: true,
+        invitees: guests,
+        id: "changed",
+        recurrenceId: at,
+        title: "Early kiln check",
+        occurrenceAt: new Date(Number(at)).toISOString(),
+        startsAt: new Date(Number(at) - 3600000).toISOString(),
+        endsAt: new Date(Number(at)).toISOString(),
+        start: { kind: "zoned", value: ["20261123", "080000"].join("T"), zone: ZURICH },
+        end: { kind: "zoned", value: ["20261123", "090000"].join("T"), zone: ZURICH },
+      });
+      const world = eventWorld(series);
+      world.put("calendar_connection", "conn-1", connectionRecord({ provider }));
+      world.put("calendar_event", day.id, day);
+      const press = vi.fn(async () => ({ key: "remove" }));
+      world.port.press = press;
+      mountFrame("#/cal/week/2026-11-23/e/firing@" + at, world, NONE, { words: calmail });
+      const card = within(await screen.findByRole("dialog", { name: day.title }));
+      fireEvent.click(card.getByRole("button", { name: invited ? "Cancel meeting" : "Delete event" }));
+      const menu = within(screen.getByRole("dialog", { name: /^Delete / }));
+      expect(menu.getByRole("menuitem", { name: "All events" })).toBeTruthy();
+      expect(menu.getByRole("menuitem", { name: "This and following" })).toBeTruthy();
+      fireEvent.click(menu.getByRole("menuitem", { name: "Only this event" }));
+      if (invited) fireEvent.click(await screen.findByRole("button", { name: "Send cancellation" }));
+      await vi.waitFor(() =>
+        expect(press).toHaveBeenCalledWith(
+          expect.objectContaining({
+            kind: "calendar_event_delete",
+            eventId: provider === "caldav" ? series.id : day.id,
+            scope: { kind: "occurrence", at },
+            audience: { organizer: organizer.address, guests: guests.map((g) => g.address) },
+          }),
+        ),
+      );
+    },
+  );
+
+  it("declines just the changed " + provider + " invitation without cancelling for others", async () => {
+    const at = String(Date.UTC(2026, 10, 23, 8));
+    const copy = { organizer, invitees: [guest], myAnswer: "accepted" as const, hideAttendee: guest.address };
+    const record = meeting({ ...copy, repeat: { rules: ["FREQ=WEEKLY"], added: [], excluded: [] } });
+    const world = openWithMailboxes(
+      record,
+      async () => [mailbox(guest.address)],
+      "#/cal/week/2026-11-23/e/firing@" + at,
+    );
+    const day = meeting({
+      ...copy,
+      id: "changed",
+      recurrenceId: at,
+      title: "Changed invitation",
+      start: { kind: "zoned", value: ["20261123", "090000"].join("T"), zone: ZURICH },
+      end: { kind: "zoned", value: ["20261123", "100000"].join("T"), zone: ZURICH },
+      startsAt: new Date(Number(at)).toISOString(),
+      endsAt: new Date(Number(at) + 3600000).toISOString(),
+      occurrenceAt: new Date(Number(at)).toISOString(),
+    });
+    act(() => {
+      world.put("calendar_connection", "conn-1", connectionRecord({ provider }));
+      world.put("calendar_event", day.id, day);
+    });
+    const press = vi.fn(async () => ({ key: "reply" }));
+    world.port.press = press;
+    const card = within(await screen.findByRole("dialog", { name: day.title }));
+    fireEvent.click(card.getByRole("button", { name: "Event actions" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Decline and notify organizer" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Only this event" }));
+    expect(press).toHaveBeenCalledTimes(1);
+    expect(press).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "calendar_event_answer",
+        answer: "declined",
+        eventId: day.id,
+        scope: { kind: "occurrence", at },
+        base: day.updatedAt + "/" + record.updatedAt,
+      }),
+    );
+  });
+}
+
+it.each(["google", "microsoft"] as const)(
+  "offers one %s occurrence after an earlier exception",
+  async (provider) => {
+    const at = Date.UTC(2026, 10, 23, 8);
+    const member = { organizer: organizer.address, guests: [guest], range: false };
+    const record = meeting({
+      organizer,
+      ownOrganizer: true,
+      invitees: [guest],
+      repeat: { rules: ["FREQ=WEEKLY;BYDAY=MO"], added: [], excluded: [] },
+      deleteScopes: ["record"],
+      deleteMembers: [
+        { ...member, at: null },
+        { ...member, at: Date.UTC(2026, 10, 16, 8) },
+      ],
+    });
+    const world = eventWorld(record);
+    world.put("calendar_connection", "conn-1", connectionRecord({ provider }));
+    mountFrame("#/cal/week/2026-11-23/e/firing@" + at, world, NONE, { words: calmail });
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel event" }));
+    const menu = within(screen.getByRole("dialog", { name: /^Delete / }));
+    expect(menu.getByRole("menuitem", { name: "Only this event" })).toBeTruthy();
+    if (provider === "google")
+      expect(menu.getByRole("menuitem", { name: "This and following" })).toBeTruthy();
+    else expect(menu.getByText(/earlier changes/)).toBeTruthy();
+  },
+);
+
+it("confirms only the guests of the selected Google date when they differ", async () => {
+  const at = Date.UTC(2026, 10, 23, 8);
+  const member = { organizer: organizer.address, range: false };
+  const series = meeting({
+    organizer,
+    ownOrganizer: true,
+    invitees: [guest],
+    repeat: { rules: ["FREQ=WEEKLY"], added: [], excluded: [] },
+    deleteScopes: ["record"],
+    deleteMembers: [
+      { ...member, at: null, guests: [guest] },
+      { ...member, at, guests: [] },
+    ],
+  });
+  const world = eventWorld(series);
+  world.put("calendar_connection", "conn-1", connectionRecord({ provider: "google" }));
+  world.put(
+    "calendar_event",
+    "quiet",
+    meeting({
+      id: "quiet",
+      organizer,
+      ownOrganizer: true,
+      recurrenceId: String(at),
+      occurrenceAt: new Date(at).toISOString(),
+      startsAt: new Date(at).toISOString(),
+      endsAt: new Date(at + 3600000).toISOString(),
+      start: { kind: "zoned", value: ["20261123", "090000"].join("T"), zone: ZURICH },
+      end: { kind: "zoned", value: ["20261123", "100000"].join("T"), zone: ZURICH },
+    }),
+  );
+  const press = vi.fn(async () => ({ key: "remove" }));
+  world.port.press = press;
+  mountFrame("#/cal/week/2026-11-23/e/firing@" + at, world, NONE, { words: calmail });
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel event" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Only this event" }));
+  await vi.waitFor(() =>
+    expect(press).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "calendar_event_delete",
+        eventId: "quiet",
+        scope: { kind: "occurrence", at: String(at) },
+        audience: { organizer: organizer.address, guests: [] },
+      }),
+    ),
+  );
+});

@@ -284,6 +284,12 @@ const receiptShown = (c: HTMLElement): boolean => c.textContent!.includes(en.del
 describe("Delete your account wipes this browser's copy of that account", () => {
   it("the verified erase shows its receipt and clears this account without signing in again", async () => {
     const seeded = await seedThisBrowser();
+    const { IndexedDbMirrorStore } = await import("@ohmail/client-engine");
+    const store = new IndexedDbMirrorStore({owner:OWNER});
+    await store.load();
+    const stamp = {scope:OWNER,locale:"en"};
+    await store.writeStartView(stamp, {groups:[]});
+    expect(await store.readStartView(stamp, () => true)).not.toBeNull();
     expect(await mirrorsLeft()).toEqual([`ohmail-mirror:${OWNER}`]);
 
     const c = await eraseThroughThePage();
@@ -295,6 +301,8 @@ describe("Delete your account wipes this browser's copy of that account", () => 
     expect(rig.asked.filter((a) => a === "POST /api/auth/login"), "the confirmation signed in again").toEqual([]);
     expect(rig.asked.filter((a) => a === "POST /api/auth/step-up/totp")).toHaveLength(1);
     expect(await mirrorsLeft(), "the erased account's mirror is still in this browser").toEqual([]);
+    expect(await store.readStartView(stamp, () => true)).toBeNull();
+    store.close();
     expect(seeded.keys.filter((k) => localStorage.getItem(k) !== null), "account-keyed storage survived").toEqual([]);
     expect(seeded.prefs.filter(held), "the account's preferences or this tab's notes about it survived").toEqual([]);
     expect(document.cookie.includes("tf_owner="), "the name went with the mail").toBe(false);

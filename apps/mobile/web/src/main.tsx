@@ -1,3 +1,7 @@
+import { markStartup, startEnabled, rememberStartVeto } from "@ohmail/app-logic/session";
+import { startPhoneViewport } from "./start-viewport";
+import { listDestination, MirrorViewport } from "@ohmail/app/mail";
+import { KeptIdbStore } from "./kept-store";
 import { postureWindow } from "@ohmail/app/host/browser";
 import type { MailWidgetRecord } from "../../src/calendar/mail-widget-record";
 /**
@@ -14,7 +18,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { createPortal } from "react-dom";
 import { phoneCalendarPort } from "./calendar-port";
 import { calendarSetupPortOf } from "@ohmail/app-logic/calendar/setup";
-import { isCalendarPlace, routeOf } from "@ohmail/app/frame";
+import { CompanionSwitchContext, isCalendarPlace, routeOf } from "@ohmail/app/frame";
 import { NONE } from "@ohmail/app/host";
 import { portalRenderer } from "@ohmail/ui/portal-renderer";
 import { mailboxTotalOf, readSearchBy } from "@ohmail/app-logic/search";
@@ -57,6 +61,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
   // native set. The scope is native's word, never the storage's: every mailbox's page writes the same storage.
   const { words, refused } = await bridge.request("kept", {});
   const config = await bridge.request("config", {});
+  markStartup("hostReady");
   if ((config.app === "ohcal") !== calendarBuild) throw new Error("Phone app and page disagree");
   // Read the local language alongside the mailbox, before mounting either.
   const opening = openCatalogue(load, config.language);
@@ -86,6 +91,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
     }
   }
   const { engine, store } = createPhoneEngine(config, bridge);
+  if (!calendarOnly) store.onBodiesHydrated = () => markStartup("bodiesHydrated");
   // The emulator bench's door, in a page built for the bench alone (the build drops this branch otherwise).
   // The other app (the frame's switch takes this port), and the last place it opened this one at: held until a seat
   // that draws the place takes it.
@@ -192,15 +198,48 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
   const readAccount = !calendarOnly && hasHostedAccount(config.setting)
     ? (signal: AbortSignal) => readHostedUser(accountSession(read, signal), config.accountId, "full")
     : undefined;
+  const readFeatures = async (signal?: AbortSignal) => {
+    const response = await read("/hello", { signal });
+    if (!response.ok) return null;
+    const hello = await response.json() as { features?: { ai?: unknown; calendar?: unknown } } | null;
+    return hello?.features;
+  };
+  const trial = !calendarOnly && (startEnabled(window, "savedList", "phone") || startEnabled(window, "bodiesAfterList", "phone"));
+  const features = trial && config.setting !== "standalone" ? (async () => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    try {
+      const response = await read("/hello", { signal: controller.signal });
+      if (response.ok) {
+        const answer = await response.json() as { product?: string; features?: { startVeto?: string[]; ai?: unknown } };
+        if (answer?.product === "ohmail") return answer.features ?? {};
+      }
+    } catch {
+      // An offline start still has its local switches.
+    } finally {
+      clearTimeout(timeout);
+    }
+    return undefined;
+  })() : null;
   const readDrafting = !calendarOnly && config.setting === "selfHosted"
     ? async (signal: AbortSignal): Promise<boolean | null> => {
+        if (features) {
+          const ai = (await features)?.ai;
+          return typeof ai === "boolean" ? ai : null;
+        }
         const response = await read("/hello", { signal });
         if (!response.ok) return null;
-        const hello = await response.json() as { features?: { ai?: unknown } } | null;
+        const hello = await response.json() as { product?: string; features?: { ai?: unknown; startVeto?: string[] } } | null;
+        if (hello?.product === "ohmail") rememberStartVeto(window, config.scope, hello.features?.startVeto);
         const ai = hello?.features?.ai;
         return typeof ai === "boolean" ? ai : null;
       }
     : undefined;
+  const companion = companionSwitch(other, config.os, signals, async () => {
+    if (config.setting === "standalone" || (await readFeatures())?.calendar !== true) return false;
+    const said = await engine.calendarTransport()?.calendarSettings();
+    return typeof said?.enabledAt === "string" || said?.unconfigured === true;
+  });
   const host = phoneHost(engine, facts, {
     calendarOnly,
     mailboxWires: mountedPlaces.mailboxWires,
@@ -231,7 +270,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
     frame: frame.calendar !== NONE ? {
       ...glassFrame,
       calendar: {
-        ...frame.calendar, CompanionSwitch: companionSwitch(other, config.os),
+        ...frame.calendar,
         writeDraft: (draft) => { void other.open({ to: "compose", draft }).catch(() => undefined); },
         writeGuests: async (to, subject) => { await bridge.request("act", { act: "calendar.guests", to, subject }); },
       },
@@ -268,34 +307,44 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
     await bridge.request("ready", { place: frame.address.read() });
     return;
   }
+  // The native lock unmounts the routes. A refused session never mounts this WebView.
+  const startup = trial && store instanceof KeptIdbStore
+    ? startPhoneViewport(window, store, config.scope, config.language,
+      () => !engine.localCopyRead() && !arrived && !widget && listDestination(frame.address.read()),
+      features)
+    : null;
   root.render(
+    <MirrorViewport source={startup}>
     <portalRenderer.Provider value={createPortal}>
       <NetworkContext.Provider value={signals.online}>
-        <PhonePage
-          host={host}
-          readAccount={readAccount}
-          readDrafting={readDrafting}
-          language={{
-            choice: config.languageChoice ?? null,
-            async set(choice) {
-              const { language } = await bridge.request("act", { act: "language.set", choice });
-              if (language === undefined) throw new Error("The phone did not confirm its language");
-              return language;
-            },
-          }}
-          catalogue={catalogue}
-          timeZone={timeZone}
-          sync={sync}
-          openServers={() => bridge.request("act", { act: "openServers" })}
-          drawn={() => bridge.request("ready", { place: frame.address.read() }).catch(() => {})}
-          noticeChoices={() => storedNoticeChoices(localStorage, config.app === "ohcal", config.scope)}
-          widgets={widgets}
-          widgetRefresh={widgetRefresh}
-          sendMailWidget={sendMailWidget}
-          wantsMailWidgetDetails={wantsMailWidgetDetails}
-        />
+        <CompanionSwitchContext.Provider value={companion}>
+          <PhonePage
+            host={host}
+            readAccount={readAccount}
+            readDrafting={readDrafting}
+            language={{
+              choice: config.languageChoice ?? null,
+              async set(choice) {
+                const { language } = await bridge.request("act", { act: "language.set", choice });
+                if (language === undefined) throw new Error("The phone did not confirm its language");
+                return language;
+              },
+            }}
+            catalogue={catalogue}
+            timeZone={timeZone}
+            sync={sync}
+            openServers={() => bridge.request("act", { act: "openServers" })}
+            drawn={() => bridge.request("ready", { place: frame.address.read() }).catch(() => {})}
+            noticeChoices={() => storedNoticeChoices(localStorage, config.app === "ohcal", config.scope)}
+            widgets={widgets}
+            widgetRefresh={widgetRefresh}
+            sendMailWidget={sendMailWidget}
+            wantsMailWidgetDetails={wantsMailWidgetDetails}
+          />
+        </CompanionSwitchContext.Provider>
       </NetworkContext.Provider>
-    </portalRenderer.Provider>,
+    </portalRenderer.Provider>
+    </MirrorViewport>,
   );
 }
 

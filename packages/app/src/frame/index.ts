@@ -2,6 +2,7 @@
 export * from "./contract.js";
 export { FRAME_NAMESPACES } from "./namespaces.js";
 export { SearchIndexProgress } from "./sync-activity.js";
+export { CompanionSwitchContext } from "./ProductSwitch.js";
 export { Frame } from "./Frame.js";
 export { FrameReports, useWindowReport } from "./WindowReports.js";
 export {

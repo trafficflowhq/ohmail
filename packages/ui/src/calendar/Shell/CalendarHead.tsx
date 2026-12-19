@@ -41,7 +41,7 @@ export interface CalendarHeadProps {
   /** The span before and after. Left out in a place that is no span. */
   before?: Way;
   after?: Way;
-  today?: Way & { keyHint?: string; alwaysOnPhone?: boolean };
+  today?: Way & { keyHint?: string; alwaysOnPhone?: boolean; floating?: boolean };
   /** The view is not on today: on the phone Today then stands in the title line. */
   away?: boolean;
   /** The views: a view switch. */
@@ -161,6 +161,7 @@ export function CalendarHead(p: CalendarHeadProps) {
       className="oh-calhead"
       data-away={p.away ? "" : undefined}
       data-week={p.week ? "" : undefined}
+      data-floating-today={p.today?.floating ? "" : undefined}
       data-phone-navigation={p.today?.alwaysOnPhone ? "" : undefined}
     >
       {p.switcher}
@@ -218,9 +219,9 @@ export function CalendarHead(p: CalendarHeadProps) {
             data-always={p.today.alwaysOnPhone ? "" : undefined}
           >
             <Button
-              kind="two"
-              size="s"
-              icon={p.today.alwaysOnPhone ? "calendar" : undefined}
+              kind={p.today.floating ? "ink" : "two"}
+              size={p.today.floating ? undefined : "s"}
+              icon={p.today.alwaysOnPhone && !p.today.floating ? "calendar" : undefined}
               label={p.today.alwaysOnPhone ? p.today.label : undefined}
               keyHint={p.today.keyHint}
               shortcut={p.today.shortcut}

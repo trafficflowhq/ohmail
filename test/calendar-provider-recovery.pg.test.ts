@@ -284,6 +284,58 @@ describe.skipIf(!AVAILABLE)("calendar recovery from the device through writable 
     return { a, signedIn, calendar, reader, writer, http, read, apply, importEvent, writes, close, service };
   }
 
+  it.each([1, 2])("deletes a CalDAV event from its create revision after %i applied edits", async (count) => {
+    const f = await adapterFixture("caldav");
+    try {
+      const made = create(f.a, "First title");
+      const eventId = made.eventId;
+      const copy = async () => (await CALENDAR_BUILDERS.calendar_event(f.service.db, f.a.accountId, [eventId])).get(eventId)!;
+      await recordCalendarWrite(f.service, "create-event", made);
+      await run(f.a, f.writer, f);
+      const base = (await copy()).updatedAt;
+      for (let i = 1; i <= count; i++) {
+        await recordCalendarWrite(f.service, `edit-${i}`, update({ eventId, base: (await copy()).updatedAt }, `Title ${i}`));
+        await run(f.a, f.writer, f);
+      }
+      expect((await copy()).updatedAt).not.toBe(base);
+      expect((await f.read())[0]?.event.summary).toBe(`Title ${count}`);
+      if (count > 1) {
+        const stale = await recordCalendarWrite(f.service, "old-edit", update({ eventId, base }, "Old title"));
+        expect(stale.answer.write?.reason).toBe("version_stale");
+      }
+      const removed = await recordCalendarWrite(f.service, "remove-event", {
+        kind: "calendar_event_delete", eventId, base, scope: { kind: "record" },
+      });
+      expect(removed.answer.write).toMatchObject({ state: "pending", reason: null });
+      await run(f.a, f.writer, f);
+      expect(f.writes.at(-1)?.method).toBe("DELETE");
+      expect(await f.read()).toEqual([]);
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("preserves an intervening CalDAV change even after a later applied edit", async () => {
+    const f = await adapterFixture("caldav");
+    try {
+      const { item, account } = await f.importEvent("Original", "10000000000000000000000000000000");
+      const deletion = { kind: "calendar_event_delete", eventId: account.eventId, base: account.base, scope: { kind: "record" } };
+      const remote = await f.writer.change(f.signedIn, f.calendar, { ...item, occurrence: null }, { summary: "Remote" }, never);
+      expect(remote.ok).toBe(true);
+      const changed = await f.apply((await f.read())[0]!);
+      const first = await recordCalendarWrite(f.service, "before-edit", deletion);
+      expect(first.answer.write?.reason).toBe("version_stale");
+      await recordCalendarWrite(f.service, "own-edit", update({ ...account, base: changed.updatedAt.toISOString() }, "Edited"));
+      await run(f.a, f.writer, f);
+      expect((await f.read())[0]?.event.summary).toBe("Edited");
+      const second = await recordCalendarWrite(f.service, "after-edit", deletion);
+      expect(second.answer.write?.reason).toBe("version_stale");
+      expect(f.writes.some(write => write.method === "DELETE")).toBe(false);
+    } finally {
+      await f.close();
+    }
+  });
+
   it.each(writableProviders)(
     "replays a create, edit and delete once through the %s writer after losing the create acknowledgement",
     async (word) => {

@@ -78,6 +78,22 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.39" date="2026-12-19">
+      <description>
+        <ul>
+          <li>Delete a calendar event right after editing it</li>
+          <li>See events across a month on your phone</li>
+          <li>Sign in on a new device with your authenticator app</li>
+          <li>Inbox checks get a turn sooner</li>
+          <li>Newsletter links stay short in plain text</li>
+          <li>Open ohcal from ohmail on your phone</li>
+          <li>More room for mail on phones</li>
+          <li>Delete one date from a repeating meeting</li>
+          <li>The Screener opens faster on large mailboxes</li>
+          <li>The Screener keeps sender details together on tablets</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.38" date="2026-12-19">
       <description>
         <ul>
@@ -109,23 +125,6 @@
         <ul>
           <li>One rejected message no longer holds up your mailbox</li>
           <li>AI filing stays available when Action pauses</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.34" date="2026-12-18">
-      <description>
-        <ul>
-          <li>Other calendar events keep saving while one change waits</li>
-          <li>Calendar edits can save while Undo is available</li>
-          <li>Calendar replies are checked in Outlook and CalDAV</li>
-          <li>Desktop settings use the same wording while translations load</li>
-          <li>Inboxes keep checking for new mail when app activity is unavailable</li>
-          <li>Checking mail after a disconnect</li>
-          <li>Repeated presses of Pull new mail share one check</li>
-          <li>Old letters stay out of the Screener</li>
-          <li>The Screener recognises personal letters sent just to you</li>
-          <li>The German Screener notice fits on one line</li>
-          <li>Delete and Backspace move selected mail to Trash</li>
         </ul>
       </description>
     </release>

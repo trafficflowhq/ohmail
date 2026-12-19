@@ -349,6 +349,20 @@ describe("the page says when the computer asked from another network", () => {
     expect(dialog(el)).toBeNull();
   });
 
+  it.each([
+    ["iOS", "de", "Auf diesem Gerät anmelden", "ohmail-App"],
+    ["Android", "en", "Sign in on this device", "ohmail app"],
+    ["Linux", "en", "Sign in ohmail on this computer", "ohmail app"],
+    ["Windows", "de", "ohmail auf diesem Computer anmelden", "ohmail-App"],
+  ] as const)("names the device and the pairing code on %s in %s", async (platform, locale, title, source) => {
+    readAnswers = [() => Promise.resolve(facts({ platform, network: "same", codeRequired: true }))];
+    const el = await mount(ID, locale);
+    await waitFor(() => el.querySelector("input") !== null, "device code");
+    expect(el.textContent).toContain(title);
+    expect(el.querySelector("input")?.getAttribute("aria-label")).toContain(source);
+    expect(el.textContent).not.toMatch(/authenticator|authentifikator/i);
+  });
+
   it("allows the same network after entering the code shown by the device", async () => {
     readAnswers = [() => Promise.resolve(facts({ network: "same", codeRequired: true }))];
     confirmAnswers = [() => Promise.resolve({ approved: true })];
@@ -598,6 +612,47 @@ describe("the page settles whose browser this is before it asks for the request"
       && accountLine(el) !== "", "the request and the account line");
     expect(el.textContent).not.toMatch(LOST);
     expect(replaced).toEqual([]);
+  });
+
+  it("submits only the chosen authenticator proof, handles a typo and shows the return code", async () => {
+    realRead = true;
+    document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
+    document.cookie = "__Host-tf_csrf=c1; path=/; Secure";
+    const totpProof = "a".repeat(32);
+    const browserCode = "7".repeat(6);
+    let attempts = 0;
+    wire((method, url, body) => {
+      if (url === "/api/auth/session") return { status: 200, body: session(ACCT) };
+      if (url === READ) return { status: 200, body: facts({ network: "same", codeRequired: true, totpProof }) };
+      if (method === "POST" && url === READ + "/confirm") {
+        const data = JSON.parse(String(body));
+        if (data.totpProof !== totpProof || data.deviceCode || data.bindingCode || !data.totpCode) return UNAUTHORIZED;
+        attempts++;
+        if (attempts === 1) return { status: 401, body: { error: { code: "credential_refused", message: "wrong" } } };
+        return { status: 200, body: { approved: true, browserCode } };
+      }
+      return UNAUTHORIZED;
+    });
+    const el = await mount();
+    await waitFor(() => el.querySelector("input") !== null, "the code prompt");
+    const input = el.querySelector("input")!;
+    const enter = (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await enter("1".repeat(6));
+    await press(button(el, "Use authenticator app"));
+    expect(input.value).toBe("");
+    expect(input.getAttribute("aria-label")).toContain("authenticator app");
+    await enter("2".repeat(6));
+    await press(button(el, "Confirm"));
+    await waitFor(() => el.textContent!.includes("next code"), "fresh code guidance");
+    expect(attempts).toBe(1);
+    await enter("3".repeat(6));
+    await press(button(el, "Confirm"));
+    await waitFor(() => el.textContent!.includes(browserCode), "return code");
+    expect(attempts).toBe(2);
+    expect(sent.some(path => path.includes(totpProof) || path.includes(browserCode))).toBe(false);
   });
 
   it("sends the device proof in the confirm body and fetches the code after a committed retry", async () => {

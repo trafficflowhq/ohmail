@@ -18,16 +18,24 @@ import tagsEn from "../../messages/tags.en.json" with { type: "json" };
 import { bodyDouble, fakeMail, letter, WORDS } from "../reader/support/mail.js";
 import { fakeHost } from "../support/fake-host.js";
 import { fakeAddress, fakeWindow } from "../support/fake-window.js";
+import { pullDown } from "../touch/touch-world.js";
+import mailboxesEn from "../../messages/mailboxes.en.json" with { type: "json" };
 import { chromium, pageOf } from "../support/browser-page.js";
 
 const READER = mailReader({ body: bodyDouble().body, look: NONE });
-const MESSAGES = { ...WORDS.en, ...tagsEn, cursor: frameEn.cursor, sync: frameEn.sync } as Messages;
+const MESSAGES = {
+  ...WORDS.en,
+  ...tagsEn,
+  mailboxes: mailboxesEn.mailboxes,
+  cursor: frameEn.cursor,
+  sync: frameEn.sync,
+} as Messages;
 const O = ohboxEn.ohbox.list;
 
 let rings = 0;
 /** An answer to the pull the test holds open: one flight at a time. */
 let answer: (() => void) | null = null;
-function seat(canPull: boolean, window = fakeWindow("phone")) {
+function seat(canPull: boolean, window = fakeWindow("phone"), issue = false) {
   const mail = fakeMail([letter("a")]);
   Object.assign(mail.engine, {
     pullAvailable: () => canPull,
@@ -47,6 +55,27 @@ function seat(canPull: boolean, window = fakeWindow("phone")) {
     above: MailGround,
     reader: READER,
     window,
+    mailboxes: issue
+      ? async () => [
+          {
+            id: "work",
+            address: "work",
+            displayName: "Work",
+            status: "error",
+            errorCode: "connect",
+            disabledReason: null,
+            syncBlockedReason: null,
+            syncBlockedSince: null,
+            lastSyncAt: null,
+            createdAt: "2026-11-02T00:00:00.000Z",
+            organizerRole: "organizer",
+            organizedBy: null,
+            organizerChecked: true,
+            organizeConsentedAt: "2026-11-02T00:00:00.000Z",
+            initialImportCompletedAt: "2026-11-02T00:00:00.000Z",
+          },
+        ]
+      : NONE,
     address: fakeAddress("#/ohbox"),
   });
   render(
@@ -90,11 +119,12 @@ describe("Pull new mail at the Ohbox, over the ground's one binding", () => {
     seat(false);
     openMenu();
     expect(pullItem()).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: frameEn.sync.activity })).toBeNull();
   });
 });
 
-it("preserves the phone header activity markup", async () => {
-  seat(true);
+it("preserves the fold header activity markup", async () => {
+  seat(true, fakeWindow("fold"));
   const button = screen.getByRole("button", { name: "Sync activity" });
   const header = button.closest(".oh-sync-phone")!;
   const { createHash } = await import("node:crypto");
@@ -107,10 +137,60 @@ it("preserves the phone header activity markup", async () => {
   expect(rings).toBe(0);
 });
 
-it("the phone arrow opens a sheet and leaves the pull to its action", async () => {
+function openActivity() {
+  openMenu();
+  fireEvent.click(screen.getByRole("menuitem", { name: frameEn.sync.activity }));
+}
+
+it("keeps phone search directly under the title during a pull", async () => {
   seat(true);
-  const button = screen.getByRole("button", { name: "Sync activity" });
-  fireEvent.click(button);
+  const list = document.querySelector(".ob-scroll")!;
+  expect(document.querySelector(".oh-sync-phone")).toBeNull();
+  pullDown(list.querySelector(".oh-sheet")!, 160);
+  expect(rings).toBe(1);
+  expect(document.querySelector(".tc-pull[data-held]")).toBeTruthy();
+  expect(document.querySelector(".oh-sync-phone")).toBeNull();
+  openActivity();
+  fireEvent.click(screen.getByRole("menuitem", { name: "Collapse" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: O.menu }));
+  await act(async () => answer?.());
+});
+
+it("marks a broken mailbox beside Ohbox actions even with activity closed", async () => {
+  seat(true, fakeWindow("phone"), true);
+  const mark = await screen.findByRole("img", { name: frameEn.sync.syncIssue });
+  expect(mark.closest(".oh-listhead-aside")).toBeTruthy();
+  openActivity();
+  expect(screen.getByText("work")).toBeTruthy();
+  expect(screen.getByText(mailboxesEn.mailboxes.tryAgain)).toBeTruthy();
+  fireEvent.click(screen.getByRole("menuitem", { name: "Collapse" }));
+  expect(mark.isConnected).toBe(true);
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 844 } });
+    await page.setContent(
+      pageOf(
+        { root: 'data-device="phone" data-touch="1"', html: document.querySelector(".ob-list")!.outerHTML },
+        "",
+        ["packages/app/src/ohbox/ohbox.css"],
+      ),
+    );
+    const dot = await page.locator(".ob-actions .oh-sync-problem").boundingBox();
+    const button = await page.getByRole("button", { name: O.menu }).boundingBox();
+    expect(dot!.width).toBeGreaterThan(0);
+    expect(dot!.x).toBeGreaterThan(button!.x + button!.width / 2);
+    expect(dot!.x + dot!.width).toBeLessThanOrEqual(button!.x + button!.width);
+    expect(dot!.y).toBeGreaterThanOrEqual(button!.y);
+    expect(dot!.y + dot!.height).toBeLessThan(button!.y + button!.height / 2);
+  } finally {
+    await browser.close();
+  }
+});
+
+it("the phone menu opens a sheet and leaves the pull to its action", async () => {
+  seat(true);
+  openActivity();
   const dialog = screen.getByRole("dialog", { name: "Sync activity" });
   expect(dialog.hasAttribute("data-sheet")).toBe(true);
   expect(rings).toBe(0);
@@ -133,7 +213,7 @@ it("anchors the header card and shows p at a laptop width with a fine pointer", 
   expect(document.activeElement).toBe(trigger);
 });
 
-it.each([390, 360])("gives search a full field and a gap above the list at %i", async (width) => {
+it.each([390, 360, 412])("gives search a full field and a gap above the list at %i", async (width) => {
   seat(true);
   const browser = await chromium.launch();
   try {
@@ -156,4 +236,14 @@ it.each([390, 360])("gives search a full field and a gap above the list at %i", 
   } finally {
     await browser.close();
   }
+});
+
+it("preserves the desktop Ohbox header markup", async () => {
+  seat(true, fakeWindow("desktop"));
+  const header = screen.getByRole("button", { name: O.menu }).closest(".oh-listhead")!;
+  const { createHash } = await import("node:crypto");
+  const stable = header.outerHTML.replace(/«r[0-9a-z]+»/g, "id").replace(/_r_[a-z0-9]+_/g, "id");
+  expect(createHash("sha256").update(stable).digest("hex")).toBe(
+    "6fa6f0e8779832b8f0ad88b0cc794026e7568061f06f0f576512308b6477d80a",
+  );
 });

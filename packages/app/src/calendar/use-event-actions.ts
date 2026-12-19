@@ -105,6 +105,8 @@ function guestsFor(
   const { record } = current;
   if (change.kind !== "delete" && change.kind !== "calendar") return editGuestUpdate(current, {}, scope);
   if (!record.repeat) return removalGuestUpdate(current, record);
+  if (scope.kind === "occurrence" && current.removalDay)
+    return removalGuestUpdate(current, current.removalDay);
   const audience =
     change.kind === "calendar"
       ? seriesMoveAudience(record)

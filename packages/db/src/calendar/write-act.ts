@@ -343,7 +343,8 @@ export function parseCalendarAct(v: unknown): CalendarEventAct | null {
       const hide = v.hide === true;
       if (Object.hasOwn(v, "hide") && (!hide || v.localOnly !== true || Object.hasOwn(v, "cancelledBy"))) return null;
       const b = based(v, ["scope"], ["audience", "localOnly", "cancellationMessage", "cancelledBy", "hide", "copy"],
-        hide && scope?.kind === "occurrence");
+        (hide && scope?.kind === "occurrence") ||
+        (!!scope && scope.kind !== "record" && !!v.audience && !v.localOnly && !v.after));
       if (b === null || scope === null) return null;
       const copy = attendeeCopyOf(v.copy);
       if (hide ? copy === null : Object.hasOwn(v, "copy")) return null;
@@ -774,7 +775,8 @@ export function parseWritePayload(v: unknown): CalendarWritePayload | null {
   if (exception && (
     exception.id !== act.eventId ||
     !(act.kind === "calendar_event_update" && act.audience || act.kind === "calendar_event_answer" && exceptionBaseOf(act.base) ||
-      act.kind === "calendar_event_delete" && act.scope.kind === "occurrence" && act.audience && !act.after && !v.after && !part) ||
+      act.kind === "calendar_event_delete" && (act.scope.kind === "occurrence" ||
+        (act.scope.kind === "following" && exceptionBaseOf(act.base))) && act.audience && !act.after && !v.after && !part) ||
     (act.scope.kind !== "record" && (act.scope.at !== exception.occurrence || exception.masterReceipt !== undefined))
   )) return null;
   return { v: CALENDAR_WRITE_PAYLOAD_VERSION, act, after: v.after, part, ...(exception && { exception }),

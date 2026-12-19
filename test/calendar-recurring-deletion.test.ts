@@ -367,3 +367,45 @@ it.each(scopes)("removes the selected Microsoft dates under %s", async (kind) =>
   ]);
   expect(remaining).toEqual(expected[kind]);
 });
+
+it("cancels only the reviewed Google exception and keeps a different date intact", async () => {
+  const g = google();
+  const master = g.plant("studio", {
+    organizer: { email: organizer }, attendees: [{ email: guest }], recurrence: ["RRULE:" + rule],
+    start: { date: "2026-11-02" }, end: { date: "2026-11-03" },
+  });
+  const child = {
+    ...g.records.get(master.id), id: "second", etag: '"second"', recurrence: undefined,
+    recurringEventId: master.id, originalStartTime: { date: "2026-11-09" },
+    start: { date: "2026-11-10" }, end: { date: "2026-11-11" },
+  };
+  g.records.set(child.id, child);
+  const occurrence = { kind: "instant" as const, epochMs: day(9) };
+  const remove = (version: string) => g.writer.remove(connection, { id: "cal-1" }, {
+    ...master, text: null, recurringSeries: true, occurrence, audience: { organizer, guests: [guest] },
+    exception: { id: child.id, version, occurrence },
+  }, signal);
+  expect(await remove('"old"')).toMatchObject({ ok: false, reason: "version_stale" });
+  expect(await remove(child.etag)).toMatchObject({ ok: true, items: [{ kind: "cancelled_occurrence" }] });
+  expect(g.sent.filter(s => s.method !== "GET").map(s => [s.method, s.url.split("/events/")[1], s.ifMatch]))
+    .toEqual([["DELETE", "second?sendUpdates=all", child.etag]]);
+  expect(g.records.get(master.id)?.recurrence).toEqual(["RRULE:" + rule]);
+});
+
+it("ends a Google series after an earlier changed date without touching it", async () => {
+  const g = google();
+  const master = g.plant("studio", {
+    organizer: { email: organizer }, attendees: [{ email: guest }], recurrence: ["RRULE:" + rule],
+    start: { date: "2026-11-02" }, end: { date: "2026-11-03" },
+  });
+  const child = {
+    ...g.records.get(master.id), id: "first", etag: '"moved"', recurrence: undefined,
+    recurringEventId: master.id, originalStartTime: { date: "2026-11-02" },
+    start: { date: "2026-11-03" }, end: { date: "2026-11-04" },
+  };
+  g.records.set(child.id, child);
+  const send = request("google", "following", master.id, master.version);
+  expect(await send(g.writer, connection, "cal-1")).toMatchObject({ ok: true });
+  expect(g.records.get(master.id)?.recurrence).toEqual(["RRULE:FREQ=WEEKLY;UNTIL=20261108"]);
+  expect(g.records.get(child.id)).toEqual(child);
+});
