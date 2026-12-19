@@ -985,9 +985,12 @@ export class ScreenerReadService extends WaitingReader {
       return advice && !advice.failed ? [advice.letter?.messageId ?? row.messageId] : [];
     });
     // The same Sent history the purchase read, so stored advice is rechecked on the inputs it was bought on.
-    const evidence = await readScreeningEvidence(asTx(ctx), ctx.accountId, advisedIds, { includeWriting: true });
+    const relations = await this.deps.accountRelations?.(ctx.db);
+    const evidence = await readScreeningEvidence(asTx(ctx), ctx.accountId, advisedIds, {
+      includeWriting: true, relations,
+    });
     const checked = senderSignalsByMessage(evidenceRows, await conversationsOf(asTx(ctx), ctx.accountId, evidenceRows), evidence);
-    const lists = await markCorrespondents(asTx(ctx), ctx.accountId, evidenceRows, checked);
+    const lists = await markCorrespondents(asTx(ctx), ctx.accountId, evidenceRows, checked, relations);
     const alone = await claimsAloneAmong(ctx, pageRows, checked, lists);
     const shares = await shareNotices(ctx, pageRows, true);
     const items = pageRows.map((r) => {
@@ -3035,10 +3038,11 @@ export async function markCorrespondents(
   accountId: string,
   rows: readonly { messageId: string; fromAddress: string; fromName?: string | null; subject?: string; snippet?: string; markedBrand?: string | null }[],
   checked: ReadonlyMap<string, SenderSignals>,
+  relations?: AccountRelations,
 ): Promise<ReadonlySet<string>> {
   if (rows.length === 0) return new Set();
   const senders = [...new Set(rows.map((row) => row.fromAddress.trim().toLowerCase()))];
-  const found = await correspondentsAmong(db, { accountId, senders, references: "held" });
+  const found = await correspondentsAmong(db, { accountId, senders, references: "held", relations });
   const lists = new Set((await readListAddresses(db, accountId, senders)).keys());
   for (const row of rows) {
     const sender = row.fromAddress.trim().toLowerCase();

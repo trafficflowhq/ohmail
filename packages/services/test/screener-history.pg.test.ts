@@ -3,7 +3,7 @@ import { readScreeningEvidence } from "@trafficflow/core/adapters/drizzle-repo";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import postgres from "postgres";
-import { closePooledDbs, makePooledDb } from "@trafficflow/db/cloud";
+import { ACCOUNT_VIEW_RELATIONS, closePooledDbs, makePooledDb } from "@trafficflow/db/cloud";
 import { lockedQueryGroundAvailable, startLockedQueryGround, type LockedQueryGround } from "../../db/test/_locked-query-ground.js";
 import { bridgeTx, dbFor, type ServiceContext } from "../src/context.js";
 import { ScreenerReadService } from "../src/screener-service.js";
@@ -40,13 +40,14 @@ async function seed(db: postgres.Sql) {
       jsonb_build_object('folder', case when i between 8001 and 50000 then 'Sent' else 'INBOX' end, 'ref', '1:' || i),
       jsonb_build_array(jsonb_build_object('address', case
         when i = 8001 then ${"sender306" + at + "shop306.invalid"}
+        when i = 8002 then ${"Sender308" + at + "shop308.invalid"}
         when i = 49999 then ${"sender307+tag" + at + "shop307.invalid"}
         when i between 8001 and 50000 then 'past' || i%9000 || ${at + "history.invalid"} else b.address end)),
       i <= 8000 or i between 50100 and 50664 or i%3 = 0, t.id, '<note' || i || ${at + "fixture.invalid>"}
     from generate_series(1,100000) i
     join mailboxes b on b.id = (${db.array(boxIds)}::uuid[])[1 + i%8]
     left join threads t on t.account_id = b.account_id and t.subject = (i-7800)::text
-    cross join lateral (select (case when i <= 8000 then '2026-11-09' else '2025-01-01' end)::timestamptz
+    cross join lateral (select (case when i <= 8000 or i = 8002 then '2026-11-09' else '2025-01-01' end)::timestamptz
       + i * interval '1 second' as stamp) s`;
   await db`insert into folder_state (account_id, message_id, desired_folder, observed_folder, last_set_by, reconcile_status)
     select account_id, id, folder, folder, 'external', 'settled' from messages
@@ -103,6 +104,7 @@ async function seed(db: postgres.Sql) {
 }
 
 interface Node {
+  "Index Name"?: string;
   "Relation Name"?: string;
   "Actual Loops": number;
   "Actual Rows": number;
@@ -183,6 +185,38 @@ describe.skipIf(!available)("Screener history under the API's row policies", () 
       expect(facts("public").domainInOhbox).toBe(false);
       expect(facts("pair")).toMatchObject({ previouslyRead: true, senderHistory: true, domainInOhbox: true });
       expect(facts("neighbor").readFromDomain).toBe(true);
+    }
+  }, 60_000);
+
+  it("uses the account view for domain and Sent history without changing the page", async () => {
+    // The isolated role has the policies and account reader but no views.
+    if (!ground.docker) {
+      const [role] = await api`select current_user as name`;
+      await owner`create view ohmail.messages as select * from public.messages
+        where account_id = ohmail.current_account()`;
+      await owner`grant select on ohmail.messages to ${owner(role!.name)}`;
+    }
+    const statements: { query: string; params: unknown[] }[] = [];
+    const db = statementSeam(ctx.db, (query, params) => {
+      if (/page_history|screening_recipient|co_to/.test(query)) statements.push({ query, params });
+      return null;
+    });
+    const indexed = new ScreenerReadService({ accountRelations: async () => ACCOUNT_VIEW_RELATIONS });
+    const page = await indexed.list({ ...ctx, db }, opts);
+    expect(page).toStrictEqual(await service.list(ctx, opts));
+    expect(page.items.filter(row => row.aiSuggestion)).toHaveLength(200);
+    expect(page.items.find(row => row.sender.address.startsWith("Sender308" + at))?.aiSuggestion)
+      .toMatchObject({ reasonCode: "correspondent" });
+    expect(statements).toHaveLength(3);
+    for (const { query, params } of statements) {
+      const scans = await api.begin("read only", async tx => {
+        await tx`select set_config('ohmail.account', ${account}, true)`;
+        await tx`set local jit = off`;
+        const [row] = await tx.unsafe("explain (analyze, buffers, format json) " + query, params as never[]);
+        return nodes(row!["QUERY PLAN"][0].Plan);
+      });
+      const index = query.includes("page_history") ? "messages_account_from_domain_idx" : "messages_recipient_keys_column_idx";
+      expect(scans.map(n => n["Index Name"])).toContain(index);
     }
   }, 60_000);
 

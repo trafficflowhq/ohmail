@@ -22,15 +22,17 @@ import { SyncStatus } from "./SyncStatus.js";
 import { ActivityCard, type ActivitySource } from "./ActivityCard.js";
 import "./sync-activity.css";
 
-export function PhoneActivity() {
+type PhoneMenu = { menu?: ReturnType<typeof useActivityTrigger> };
+
+export function PhoneActivity({ menu }: PhoneMenu) {
   const pull = usePull();
   const frame = useContext(FrameContext);
-  return pull && frame ? <PhoneTrigger pull={pull} feed={frame.foot} /> : null;
+  return pull && frame ? <PhoneTrigger menu={menu} pull={pull} feed={frame.foot} /> : null;
 }
 
-function PhoneTrigger({ pull, feed }: { pull: PullBinding; feed: FrameInner["foot"] }) {
+function PhoneTrigger({ pull, feed, menu }: PhoneMenu & { pull: PullBinding; feed: FrameInner["foot"] }) {
   const foot = useSyncExternalStore(feed.subscribe, feed.read, feed.read);
-  return <SyncActivity header pull={pull} syncing={foot?.pull?.syncing} />;
+  return <MailActivity header menu={menu} pull={pull} syncing={foot?.pull?.syncing} />;
 }
 
 type MailProps = { pull: PullBinding; syncing?: boolean; header?: boolean };
@@ -62,20 +64,13 @@ function SourceActivity({ source, header = false }: { source: ActivitySource; he
   );
 }
 
-function MailActivity({
-  pull,
-  syncing,
-  header = false,
-}: {
-  pull: PullBinding;
-  syncing?: boolean;
-  header?: boolean;
-}) {
+function MailActivity({ pull, syncing, header = false, menu }: MailProps & PhoneMenu) {
   const { host, plan } = useFrame();
   const sheet = header && (plan.device === "phone" || plan.pointer === "coarse");
   const { state, mailboxes, importOver, rosterFailed } = useMailState();
   const t = useText("sync");
-  const control = useActivityTrigger();
+  const local = useActivityTrigger();
+  const control = menu ?? local;
   const { trigger, open, close } = control;
   const snapshot = useActivitySnapshot(host, open, trigger);
   const rows = (snapshot?.rows ?? mailboxes ?? []).map((row) => {
@@ -128,6 +123,7 @@ function MailActivity({
     <ActivityCard
       control={control}
       header={header}
+      fromMenu={!!menu}
       run={run}
       triggerProps={{
         label: feedback ?? (moving && !loading && !issue ? t("pulling") : label),
