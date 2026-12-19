@@ -402,18 +402,21 @@ async function healMissingEnabledAt(db: Db, at: Date, id?: string): Promise<void
  * a store that cannot take this write is not the per-account fault the loop above contains, and a
  * tick that dies here is safe to repeat — the ledger is what makes a reply at-most-once, not this.
  */
-async function markConsidered(db: Db, accountIds: readonly string[], at: Date): Promise<void> {
-  if (accountIds.length === 0) return;
+async function markConsidered(db: Db, walked: readonly string[], at: Date): Promise<void> {
+  if (walked.length === 0) return;
+  // One liveResponders page, or a single account on the roster path.
+  if (walked.length > AWAY_ACCOUNTS_PER_RUN) throw new RangeError("Away rotation exceeds one page");
   const tx = bridgeTx(db);
-  const pending = new Set(accountIds);
+  const accountIds = new Set(walked);
+  const pending = () => inArray(awayResponders.accountId, [...accountIds]);
   const changed = await tx.update(awayResponders)
     .set({ lastConsideredAt: at })
-    .where(inArray(awayResponders.accountId, [...pending])).returning({ id: awayResponders.accountId });
-  for (const row of changed) pending.delete(row.id);
-  if (pending.size) {
+    .where(pending()).returning({ id: awayResponders.accountId });
+  for (const row of changed) accountIds.delete(row.id);
+  if (accountIds.size) {
     // An erasure during the walk legitimately removes the responder.
     const remaining = await tx.select({ id: awayResponders.accountId }).from(awayResponders)
-      .where(inArray(awayResponders.accountId, [...pending]));
+      .where(pending());
     checkBackgroundWrite("away_rotation", changed, changed.length + remaining.length);
   }
 }

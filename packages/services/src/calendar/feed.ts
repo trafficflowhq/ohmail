@@ -111,11 +111,9 @@ async function buildConnections(db: Db, accountId: string, ids: readonly string[
   }]));
 }
 
-async function alarmsBy(db: Db, accountId: string, column: "eventId" | "calendarId", ids: readonly string[]): Promise<Map<string, CalendarAlarm[]>> {
-  const out = new Map<string, CalendarAlarm[]>();
-  if (ids.length === 0) return out;
+function alarmRows(db: Db, accountId: string, column: "eventId" | "calendarId", ids: readonly string[]) {
   const owner = column === "eventId" ? calAlarms.eventId : calAlarms.calendarId;
-  const rows = await db.select({ owner, minutesBefore: calAlarms.minutesBefore, method: calAlarms.method })
+  return db.select({ owner, minutesBefore: calAlarms.minutesBefore, method: calAlarms.method })
     .from(calAlarms)
     .where(and(
       eq(calAlarms.accountId, accountId), inArray(owner, [...ids]),
@@ -123,6 +121,12 @@ async function alarmsBy(db: Db, accountId: string, column: "eventId" | "calendar
       ...(column === "calendarId" ? [isNull(calAlarms.eventId)] : []),
     ))
     .orderBy(calAlarms.minutesBefore, calAlarms.id);
+}
+
+async function eventAlarmsBy(db: Db, accountId: string, ids: readonly string[]): Promise<Map<string, CalendarAlarm[]>> {
+  const out = new Map<string, CalendarAlarm[]>();
+  if (ids.length === 0) return out;
+  const rows = await alarmRows(db, accountId, "eventId", ids);
   for (const r of rows) {
     if (r.owner === null) continue;
     const list = out.get(r.owner) ?? [];
@@ -140,11 +144,7 @@ async function alarmsBy(db: Db, accountId: string, column: "eventId" | "calendar
 async function defaultAlarmsBy(db: Db, accountId: string, ids: readonly string[]): Promise<Map<string, { all: CalendarAlarm[]; day?: CalendarAlarm[] }>> {
   const out = new Map<string, { all: CalendarAlarm[]; day?: CalendarAlarm[] }>();
   if (ids.length === 0) return out;
-  const rows = await db.select({ owner: calAlarms.calendarId, minutesBefore: calAlarms.minutesBefore, method: calAlarms.method })
-    .from(calAlarms)
-    // A calendar's own reminders name no event.
-    .where(and(eq(calAlarms.accountId, accountId), inArray(calAlarms.calendarId, [...ids]), isNull(calAlarms.eventId)))
-    .orderBy(calAlarms.minutesBefore, calAlarms.id);
+  const rows = await alarmRows(db, accountId, "calendarId", ids);
   for (const r of rows) {
     if (r.owner === null) continue;
     const held = out.get(r.owner) ?? { all: [] };
@@ -294,7 +294,7 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
       ? [[source.id, { members, place: proofPlaceOf("caldav", source.serverUrl) }] as const] : [];
   }));
   const found = detailed.map((r) => r.id);
-  const alarms = await alarmsBy(db, accountId, "eventId", found);
+  const alarms = await eventAlarmsBy(db, accountId, found);
   // The status facts ride the marks' own statement, and only for a request that asked for them.
   const { marks, applied } = ask.facts === true
     ? await writeFactsOf(db, accountId, found)
