@@ -44,8 +44,8 @@ describe("the copied roles' script", () => {
   });
 
   it("is the kit's file and data, byte for byte", () => {
-    expect(sha256(SCRIPT)).toBe("bb8d43cec928af86a5427098787bfd4299370c9511d52a3b18bc7e7684339f72");
-    expect(sha256(RULE)).toBe("4ed007862e34621491d694888fa120479db9b0e478a4e87f5deba6df015396f7");
+    expect(sha256(SCRIPT)).toBe("83029056cb1cb317f520a2d6a1cab2bba9a152471e6b670b8114ac27aed2c9c0");
+    expect(sha256(RULE)).toBe("12ab612cfeef74bd9b5e823be7b1bf6ed2ae90e061033a0d5da9d30305b726f5");
   });
 
   it("carries the four markers its sections are cut by, once each and in order", () => {
@@ -98,6 +98,14 @@ describe("the rule the script writes, against the lock's list", () => {
   it("lets runtime readers see the topology marker without changing the fleet width", () => {
     expect([...granted("ohmail_worker", "worker_topology")]).toEqual(["SELECT"]);
     expect([...granted("ohmail_api", "worker_topology")]).toEqual(["SELECT"]);
+  });
+
+  it("reserves report increments for the API and expiry for the worker", () => {
+    for (const role of ["ohmail_api", "ohmail_api_next"])
+      expect([...granted(role, "client_reports")]).toEqual(["SELECT", "INSERT", "UPDATE"]);
+    expect([...granted("ohmail_worker", "client_reports")]).toEqual(["SELECT", "DELETE"]);
+    for (const role of ["ohmail_admin", "plane_runtime"])
+      expect(granted(role, "client_reports").size).toBe(0);
   });
 
   it("the deadlines by role are the setup's table, cell for cell", () => {

@@ -1050,7 +1050,9 @@ async function recordOnEvent(
     const cloud = d.place === "google" || d.place === "microsoft";
     const checkingStoredSeries = (cloud && act.kind === "calendar_event_answer") ||
       (act.kind === "calendar_event_move" && act.audience !== undefined && (cloud || cal.provider === "caldav"));
-    if (!reviewedDelete && !masterPatch) assertProven(d, rule, first, seriesEdit || checkingStoredSeries);
+    // A floating occurrence keeps its own clock and leaves the stored rule untouched.
+    const floatingEdit = first.kind === "floating" && act.kind === "calendar_event_update" && act.scope.kind === "occurrence";
+    if (!reviewedDelete && !masterPatch && !floatingEdit) assertProven(d, rule, first, seriesEdit || checkingStoredSeries);
   }
   if (act.kind === "calendar_event_update" && act.scope.kind === "record") {
     const c = act.change;

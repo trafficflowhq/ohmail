@@ -409,9 +409,14 @@ function erasurePage(table: PgTable, where: SQL | undefined, limit: number | und
   if (keys.length === 0) throw new Error(`account erasure has no primary key for ${config.name}`);
   const qualified = sql.join(keys.map((column) => sql`${column}`), sql`, `);
   const names = sql.join(keys.map((column) => sql.identifier(column.name)), sql`, `);
-  return and(where, sql`(${qualified}) in (with page as materialized (
+  const page = sql`with page as materialized (
     select ${qualified} from ${table} where ${where} order by ${qualified} limit ${limit}
-  ) select ${names} from page)`);
+  ) select ${names} from page`;
+  // With an unknown limit a generic plan can hash the page and scan every body.
+  // An array of at most one slice lets the delete probe the unique message keys.
+  return and(where, table === messageBodies
+    ? sql`${qualified} = any(array(${page}))`
+    : sql`(${qualified}) in (${page})`);
 }
 
 interface SignupExpiry extends ErasureOptions {
