@@ -32,6 +32,7 @@ export interface ThrottleKeys {
    * not linkable. No throttle row carries it.
    */
   approvalNetwork(requestId: string, unit: string): string;
+  approvalTotp(requestId: string, sessionId: string): string;
   approvalCode(requestId: string, sessionId: string, nonce: string): string;
   approvalLaunch(requestId: string, origin: string, expiresAt: string): string;
 }
@@ -46,6 +47,7 @@ export function throttleKeys(keyProvider: ThrottleKeyProvider): ThrottleKeys {
     address: (email) => mac("address", email), client: (ip) => mac("client", ip),
     staffFactor: (id) => mac("staff-factor", id),
     approvalNetwork: (requestId, unit) => mac("approval-network", `${requestId} ${unit}`),
+    approvalTotp: (requestId, sessionId) => mac("approval-totp", `${requestId} ${sessionId}`),
     approvalCode: (requestId, sessionId, nonce) => {
       const digest = mac("approval-code", JSON.stringify([requestId, sessionId, nonce]));
       return String(100000 + Number.parseInt(digest.slice(0, 12), 16) % 900000);

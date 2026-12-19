@@ -69,6 +69,7 @@ export const helloRoutes: Route[] = [
           publicSignup: hello.auth.publicSignup,
         },
         features: {
+          ...(hello.features.startVeto?.length ? { startVeto: hello.features.startVeto } : {}),
           sse: hello.features.sse,
           ...(wait ? { syncWait: true } : {}),
           ...(maxMs > 24_000 ? { syncWaitMaxMs: maxMs } : {}),

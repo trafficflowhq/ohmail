@@ -577,3 +577,9 @@ it.each(["", " , ", ",consent, ,"])("skips empty first-page entries in %s", valu
   expect(loadSettings({ ...PLAIN_ENV, TF_BOOTSTRAP: "1", TF_BOOTSTRAP_OFF: value }, PROCESS_DOOR).bootstrap)
     .toEqual({ off: value.includes("consent") ? ["consent"] : [] });
 });
+
+it("keeps startup vetoes optional and trims the configured list", () => {
+  expect(loadSettings(env(PLAIN_ENV), PROCESS_DOOR).startVeto).toBeUndefined();
+  expect(loadSettings(env(PLAIN_ENV, { TF_START_VETO: " savedList, ,bodiesAfterList " }), PROCESS_DOOR)
+    .startVeto).toEqual(["savedList", "bodiesAfterList"]);
+});

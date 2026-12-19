@@ -530,7 +530,7 @@ export function writeCallOf(o: {
     const floatingEdit =
       first?.kind === "floating" && act.kind === "calendar_event_update" && act.scope.kind === "occurrence";
     const checkingStoredSeries =
-      (cloud && act.kind === "calendar_event_answer") ||
+      (act.kind === "calendar_event_answer" && (cloud || (caldav && act.scope.kind === "occurrence"))) ||
       (act.kind === "calendar_event_move" &&
         act.audience !== undefined &&
         (cloud || (caldav && !act.copyThenRemove)));
@@ -588,7 +588,8 @@ export function writeCallOf(o: {
               ...o.event,
               // Excluded dates have no guests. A remaining day still has the master's audience.
               unchangedSeries:
-                (o.fixes && o.place === "microsoft" && !!o.exception && act.scope.kind === "occurrence") ||
+                (cloud && !!o.exception && act.scope.kind !== "record") ||
+                (o.place === "google" && reviewedDelete && act.scope.kind === "following") ||
                 o.event.changedDays === 0 ||
                 (act.scope.kind === "occurrence" &&
                   Array.isArray(o.event.excludedDates) &&

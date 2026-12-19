@@ -97,12 +97,31 @@ export abstract class EngineLifecycle extends EngineTrash {
           this.restoreOutbox();
           await this.discardObsoleteRefusals();
         }
-        // The bodies the load restored are bodies this session holds, and the bound is theirs to
-        // pay too — count them, then trim ONCE, before anybody is told. See {@link
-        // OhmailEngine.countRestoredBodies}.
+        // Disk residents count toward the same bound, but can include tombstones until read.
         this.countRestoredBodies();
-        await this.trimBodyCache();
-        await this.refreshSentReplies();
+        if (this.store.bodiesAfterList) {
+          await this.trimBodyCache();
+          this.restoringBodies = this.store.bodiesAfterList.then(async () => {
+            await this.store.loadResidentBodies?.();
+            this.heldBodies.clear();
+            this.countRestoredBodies();
+            await this.trimBodyCache();
+            await this.refreshSentReplies();
+            this.store.onBodiesHydrated?.();
+            this.placementBodyVersion = this.store.version();
+            this.searchIndexRev++;
+          }).catch(() => {
+            // A failed local read must not turn into a network sweep.
+            this.bodyRestoreFailed = true;
+          }).finally(() => {
+            this.restoringBodies = null;
+            this.notify();
+          });
+        } else {
+          await this.trimBodyCache();
+          await this.refreshSentReplies();
+          this.store.onBodiesHydrated?.();
+        }
         this.localReadFinished = true;
         this.notify();
       })

@@ -202,6 +202,17 @@
   min-height: 0;
 }
 
+/* A long mailbox label must leave room for the sender and date in a tablet column. */
+:root[data-device="fold"][data-touch="1"] .sc-mailbox-badge {
+  flex: none;
+  max-inline-size: 35%;
+}
+:root[data-device="fold"][data-touch="1"] .sc-mailbox-badge > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* The mailbox gives way before the sender's name and address. Below a few letters' room the chip wraps
    out of the line, under its foot, and takes its gap with it. */
 :root[data-device="phone"] .sc-mailbox-badge {

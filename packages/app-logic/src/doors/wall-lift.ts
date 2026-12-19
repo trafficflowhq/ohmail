@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { IndexedDbMirrorStore } from "@ohmail/client-engine";
+import { startEnabled } from "../session/start-switches.js";
 import { markWallLifted } from "../session/access-window.js";
 import { durableSessionSet, durableSet } from "../storage/durable.js";
 
@@ -45,8 +47,16 @@ export function readStoredVerdict(owner: string | null): StoredVerdict | null {
   }
 }
 
-export function storeVerdict(owner: string | null, verdict: StoredVerdict): void {
-  if (owner !== null) durableSet(verdictKey(owner), verdict, "access.verdict");
+export function storeVerdict(
+  owner: string | null,
+  verdict: StoredVerdict,
+  host: "web" | "desktop" = "web",
+): void {
+  if (owner === null) return;
+  durableSet(verdictKey(owner), verdict, "access.verdict");
+  if (host === "web" && verdict === "closed" && startEnabled(globalThis, "savedList", host)) {
+    void IndexedDbMirrorStore.forgetStartView(owner).catch(() => {});
+  }
 }
 
 /** How long the first paint waits for the verdict before it paints the mirror anyway. */
@@ -82,8 +92,12 @@ export function handoffIsRecent(owner: string | null, now = Date.now()): boolean
     const raw = globalThis.sessionStorage?.getItem(HANDOFF_KEY);
     if (!raw) return false;
     const kept = JSON.parse(raw) as { owner?: unknown; at?: unknown };
-    return kept.owner === owner && typeof kept.at === "number" && now - kept.at >= 0
-      && now - kept.at <= HANDOFF_FRESH_MS;
+    return (
+      kept.owner === owner &&
+      typeof kept.at === "number" &&
+      now - kept.at >= 0 &&
+      now - kept.at <= HANDOFF_FRESH_MS
+    );
   } catch {
     return false;
   }
@@ -112,7 +126,9 @@ export function useAccessSchedule(opts: {
   const armed = useRef(false);
   const lastRead = useRef(0);
   const latest = useRef(opts);
-  useEffect(() => { latest.current = opts; });
+  useEffect(() => {
+    latest.current = opts;
+  });
   const minute = opts.minute;
 
   const readOnce = useCallback(async (): Promise<boolean> => {
@@ -123,13 +139,17 @@ export function useAccessSchedule(opts: {
     try {
       const open = await Promise.race([
         read(),
-        new Promise<false>((resolve) => { bound = setTimeout(() => resolve(false), LIFT_READ_BOUND_MS); }),
+        new Promise<false>((resolve) => {
+          bound = setTimeout(() => resolve(false), LIFT_READ_BOUND_MS);
+        }),
       ]);
       if (open) {
         if (alive.current) latest.current.onOpen?.();
         return true;
       }
-    } catch { /* no answer is not an answer: the schedule asks again */ } finally {
+    } catch {
+      /* no answer is not an answer: the schedule asks again */
+    } finally {
       clearTimeout(bound);
     }
     return false;
@@ -143,7 +163,11 @@ export function useAccessSchedule(opts: {
     for (let i = 0; i < LIFT_POLL_MAX && alive.current; i += 1) {
       if (i > 0) await wait(LIFT_POLL_MS);
       if (!alive.current) break;
-      if (await readOnce()) { polling.current = false; if (alive.current) setCheck("idle"); return; }
+      if (await readOnce()) {
+        polling.current = false;
+        if (alive.current) setCheck("idle");
+        return;
+      }
     }
     polling.current = false;
     if (alive.current) setCheck("pending");
@@ -151,7 +175,10 @@ export function useAccessSchedule(opts: {
 
   const onReturn = useCallback((): void => {
     if (polling.current || latest.current.read === undefined) return;
-    if (armed.current) { void poll(); return; }
+    if (armed.current) {
+      void poll();
+      return;
+    }
     const floor = latest.current.returnFloor?.() ?? RETURN_DEBOUNCE_MS;
     const last = Math.max(lastRead.current, latest.current.lastAsked?.() ?? 0);
     if (Date.now() - last < floor) return;
@@ -164,14 +191,23 @@ export function useAccessSchedule(opts: {
       const billed = new URLSearchParams(window.location.search).get("billing") === "success";
       if (billed || handoffIsRecent(latest.current.owner)) void poll();
     }
-    const onVisibility = (): void => { if (document.visibilityState === "visible") onReturn(); };
+    const onVisibility = (): void => {
+      if (document.visibilityState === "visible") onReturn();
+    };
     window.addEventListener("focus", onReturn);
     document.addEventListener("visibilitychange", onVisibility);
-    const clock = minute === null ? undefined : setInterval(() => {
-      if (document.visibilityState === "visible" && !polling.current && latest.current.read !== undefined) {
-        void readOnce();
-      }
-    }, minute);
+    const clock =
+      minute === null
+        ? undefined
+        : setInterval(() => {
+            if (
+              document.visibilityState === "visible" &&
+              !polling.current &&
+              latest.current.read !== undefined
+            ) {
+              void readOnce();
+            }
+          }, minute);
     return () => {
       alive.current = false;
       window.removeEventListener("focus", onReturn);
@@ -184,7 +220,9 @@ export function useAccessSchedule(opts: {
     armed.current = true;
     rememberHandoff(latest.current.owner);
   }, []);
-  const checkAgain = useCallback(() => { void poll(); }, [poll]);
+  const checkAgain = useCallback(() => {
+    void poll();
+  }, [poll]);
   return { check, armPoll, checkAgain };
 }
 
@@ -201,7 +239,13 @@ export function useWallLift(opts: {
   const { lifts, onLifted, scope, owner } = opts;
   return useAccessSchedule({
     read: onLifted === undefined ? undefined : lifts,
-    onOpen: onLifted === undefined ? undefined : () => { markWallLifted(scope); onLifted(); },
+    onOpen:
+      onLifted === undefined
+        ? undefined
+        : () => {
+            markWallLifted(scope);
+            onLifted();
+          },
     minute: WALL_READ_MS,
     owner,
   });

@@ -430,7 +430,6 @@ packages/app-logic/src/doors/setup-resume.ts	no-restricted-globals	5	lift-a
 packages/app-logic/src/doors/setup-resume.ts	prettier	1	lift-a
 packages/app-logic/src/doors/wall-lift.ts	no-restricted-globals	7	lift-a
 packages/app-logic/src/doors/wall-lift.ts	no-restricted-properties	2	ruling:scope-switch-global-this
-packages/app-logic/src/doors/wall-lift.ts	prettier	1	lift-a
 packages/app-logic/src/engine/context.ts	prettier	1	lift-a
 packages/app-logic/src/geometry/ui-zoom.ts	no-restricted-properties	2	ruling:scope-switch-global-this
 packages/app-logic/src/geometry/ui-zoom.ts	prettier	1	lift-a

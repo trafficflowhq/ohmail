@@ -160,6 +160,14 @@ export function EventActionQuestion({ actions }: { readonly actions: EventAction
       : when
         ? t("edit.now", { when })
         : face.title;
+  const limit =
+    change.kind !== "delete"
+      ? null
+      : !question.scopes.includes("occurrence")
+        ? t("actions.noSingleDelete")
+        : !question.scopes.includes("following")
+          ? t("actions.noFollowingDelete")
+          : null;
   const options = [
     { id: "occurrence" as const, label: t("edit.onlyThisEvent"), keyHint: "1" },
     { id: "following" as const, label: t("edit.following"), keyHint: "2" },
@@ -179,19 +187,21 @@ export function EventActionQuestion({ actions }: { readonly actions: EventAction
                 : length && when
                   ? when
                   : t("actions.moveWhen", { when: when ?? face.title }),
-            follows: editScopeLine(
-              repeatLine(
-                question.repeatRule,
-                question.repeatStart.value,
+            follows:
+              limit ??
+              editScopeLine(
+                repeatLine(
+                  question.repeatRule,
+                  question.repeatStart.value,
+                  t,
+                  locale,
+                  question.repeatStart.zone,
+                ),
+                change.kind !== "delete" && question.changedOccurrence,
+                question.firstOccurrence,
                 t,
-                locale,
-                question.repeatStart.zone,
+                change.kind !== "delete" && question.movedAcross,
               ),
-              change.kind !== "delete" && question.changedOccurrence,
-              question.firstOccurrence,
-              t,
-              change.kind !== "delete" && question.movedAcross,
-            ),
             scopes: options
               .filter((option) => question.scopes.includes(option.id))
               .map((option) => ({ ...option, onPress: () => chooseScope(option.id) })),

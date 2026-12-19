@@ -2205,9 +2205,9 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       if (!signedIn.ok) return signedIn;
       if (target.seriesCancellation && target.occurrence === null)
         return cancelChangedSeries(signedIn.token, id, target, signal);
-      const reviewedDay = deps.fixes && target.occurrence !== null && target.exception !== undefined;
+      const reviewedDay = target.occurrence !== null && target.exception !== undefined;
       const master = target.recurringSeries
-        ? await readMaster(signedIn.token, id, target, signal, true)
+        ? await readMaster(signedIn.token, id, target, signal, true, !reviewedDay)
         : null;
       // A removal can change the master tag. Only the missing-child read
       // below may settle that case without the reviewed master version.
@@ -2224,7 +2224,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
         !("ok" in master) &&
         ((!unlistedDay && master.item.version !== target.version) ||
           !Array.isArray(master.raw.exceptionOccurrences) ||
-          (!reviewedDay && master.raw.exceptionOccurrences.length > 0))
+          (target.occurrence === null && master.raw.exceptionOccurrences.length > 0))
       )
         return refused("version_stale");
       let pre =
@@ -2254,7 +2254,11 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
         const uid = master.item.event.uid;
         id = segment(day.item.id);
         if (
-          reviewedDay ? !matchesException(day, target) || !selectedStillListed(master, day) : day.isException
+          reviewedDay
+            ? !matchesException(day, target) ||
+              !selectedStillListed(master, day) ||
+              !sameOrganizer(day.item, master.item)
+            : day.isException
         )
           return refused("version_stale");
         if (!uid || !originalStart || !id) return refused("version_stale");
@@ -2327,6 +2331,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
         if (!pattern) return refused("repeat_unsupported");
         const reviewed = target.exception ? await readException(token, target, master, signal, true) : null;
         if (reviewed !== null && "ok" in reviewed) return reviewed;
+        if (reviewed && !matchesException(reviewed, target)) return refused("version_stale");
         const recurrenceTimeZone = filled(recurrence.range.recurrenceTimeZone);
         const range = {
           type: "endDate",

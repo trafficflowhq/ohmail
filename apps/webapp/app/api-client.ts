@@ -2220,9 +2220,11 @@ export const auth = {
   recoverDesktopApproval: (id: string, signal: AbortSignal) =>
     api<DesktopApprovalDTO>(`/auth/desktop-approval/${encodeURIComponent(id)}?recover=1`, { signal }),
 
-  confirmDesktopApproval: (id: string, deviceCode?: string, requestBrowserCode = false) =>
+  confirmDesktopApproval: (id: string, code?: string, requestBrowserCode = false, totpProof?: string) =>
     api<{ approved: true; browserCode?: string }>(`/auth/desktop-approval/${encodeURIComponent(id)}/confirm`, {
-      method: "POST", body: requestBrowserCode ? { requestBrowserCode, bindingCode: deviceCode } : { deviceCode },
+      method: "POST",
+      body: totpProof ? { totpCode: code, totpProof }
+        : requestBrowserCode ? { requestBrowserCode, bindingCode: code } : { deviceCode: code },
     }),
 
   denyDesktopApproval: (id: string) =>
@@ -2233,6 +2235,7 @@ export const auth = {
 
 /** What the approval page shows. `ipClass` is a network class, never an address. */
 export interface DesktopApprovalDTO {
+  totpProof?: string;
   legacyApproval?: boolean;
   browserCodeAvailable?: boolean;
   bindingRequired?: boolean;

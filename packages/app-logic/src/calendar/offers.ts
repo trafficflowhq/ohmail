@@ -102,7 +102,38 @@ export function cachedDeleteScopes(
   return skipped ? scopes.filter((scope) => scope !== "following") : scopes;
 }
 
-// Outlook checks both organizer copies under their own tags. A different audience needs a new review.
+/** A changed cloud series carries only the scopes safe for every date on older clients.
+ * Resolve the pressed date against the full list of exceptions, including those off screen. */
+export function cloudRemovalScopes(
+  record: CalendarEventRecord,
+  day: CalendarEventRecord,
+  provider: "google" | "microsoft",
+  key: string,
+  zones: ZoneSource,
+): NonNullable<CalendarEventRecord["deleteScopes"]> {
+  const repeat = record.repeat;
+  const first = eventTimeOf(record.start);
+  const changes = record.deleteMembers?.filter((m) => m.at !== null) ?? [];
+  if (!first || !repeat || repeat.rules.length !== 1 || repeat.added.length || changes.some((m) => m.range))
+    return ["record"];
+  const selected = changes.find((m) => String(m.at) === key);
+  if (
+    !!selected !== (day.id !== record.id) ||
+    (selected && selected.organizer !== record.deleteMembers?.find((m) => m.at === null)?.organizer)
+  )
+    return ["record"];
+  const scopes = reviewedDeleteScopes(provider, parseRRule(repeat.rules[0]!), first, zones, Date.now());
+  // Outlook can reset earlier exceptions when its recurrence is replaced. A later
+  // changed date needs its own reviewed version before it can be removed.
+  const canEnd =
+    Number(key) === Date.parse(record.startsAt) ||
+    (!repeat.excluded.length &&
+      (!selected || matchingRemovalAudience(record, key)) &&
+      changes.every((m) => m.at === Number(key) || (provider === "google" && m.at! < Number(key))));
+  return canEnd ? scopes : scopes.filter((scope) => scope !== "following");
+}
+
+// Check both organizer copies under their own tags.
 export function matchingRemovalAudience(record: CalendarEventRecord, key: string) {
   const members = record.deleteMembers ?? [];
   const day = members.find((m) => m.at !== null && String(m.at) === key);

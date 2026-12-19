@@ -412,9 +412,14 @@ export function eventsWithWrites(
   const hidden = new Map<string, CalendarRemoveScope[]>();
   for (const act of [...pending, ...local]) {
     if (act.kind !== "calendar_event_delete" || act.hide || act.scope.kind === "record") continue;
-    const scopes = hidden.get(act.eventId);
+    // The grid reads removals from the master, even when the press names a moved day.
+    const selected = original.get(act.eventId);
+    const series = selected?.recurrenceId && records.find(r =>
+      r.calendarId === selected.calendarId && r.uid === selected.uid && !r.recurrenceId && r.repeat);
+    const id = series ? series.id : act.eventId;
+    const scopes = hidden.get(id);
     if (scopes) scopes.push(act.scope);
-    else hidden.set(act.eventId, [act.scope]);
+    else hidden.set(id, [act.scope]);
   }
   return shown.map((record) => {
     const provider = marksByRecord.get(record.id);

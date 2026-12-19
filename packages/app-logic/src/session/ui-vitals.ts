@@ -35,8 +35,18 @@ type BoundedInteraction = "open" | "switch";
  */
 export const INTERACTION_TIMEOUT_MS = 30_000;
 
-/** The three startup marks, in the order a launch reaches them. */
-export type UiStartupMark = "shellPainted" | "listUsable" | "engineReady";
+/** Times from the document origin. The first live rows still decide listUsable. */
+export type UiStartupMark =
+  | "shellPainted"
+  | "listUsable"
+  | "engineReady"
+  | "hostReady"
+  | "listCommitted"
+  | "handoffDone"
+  | "savedListPainted"
+  | "firstAction"
+  | "bodiesHydrated"
+  | "settled";
 
 /**
  * The last hundred readings per interaction.
@@ -100,6 +110,13 @@ const rings: Record<UiInteraction, Ring> = {
 };
 
 const startup: Record<UiStartupMark, number | null> = {
+  hostReady: null,
+  listCommitted: null,
+  handoffDone: null,
+  savedListPainted: null,
+  firstAction: null,
+  bodiesHydrated: null,
+  settled: null,
   shellPainted: null,
   listUsable: null,
   engineReady: null,
@@ -159,7 +176,75 @@ export function markStartup(mark: UiStartupMark): void {
   const at = nowMs();
   if (at === null) return;
   startup[mark] = at;
+  if (typeof performance !== "undefined") performance.mark?.(`ohmail.${mark}`);
+  if (mark === "listUsable") {
+    for (const ready of listListeners) ready();
+    listListeners.clear();
+    if (timingArmed || (globalThis as { ohmailStartupBench?: boolean }).ohmailStartupBench === true)
+      observeQuiet();
+  }
   flushStartupOnce();
+}
+
+const listListeners = new Set<() => void>();
+
+/** Only disk work may proceed on the fallback deadline. Network work still needs a live list. */
+export function waitForList(): Promise<void> {
+  return startup.listUsable === null
+    ? new Promise((resolve) => listListeners.add(resolve))
+    : Promise.resolve();
+}
+
+/** A visible list gets the first frame, even where idle callbacks are unavailable. */
+export function idleAfterList(): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const elapsed = (nowMs() ?? 0) - (startup.hostReady ?? nowMs() ?? 0);
+    const finish = () => {
+      clearTimeout(deadline);
+      listListeners.delete(idle);
+      resolve();
+    };
+    const idle = () =>
+      afterPaint(() => {
+        if (typeof requestIdleCallback === "function") requestIdleCallback(finish, { timeout: 2000 });
+        else setTimeout(finish, 0);
+      });
+    const deadline = setTimeout(finish, Math.max(0, 5000 - elapsed));
+    if (startup.listUsable === null) listListeners.add(idle);
+    else idle();
+  });
+}
+
+let timingArmed = false;
+export function armStartupTiming(): void {
+  timingArmed = true;
+}
+
+let stopQuiet: (() => void) | undefined;
+function observeQuiet(): void {
+  if (
+    typeof PerformanceObserver === "undefined" ||
+    !PerformanceObserver.supportedEntryTypes?.includes("resource")
+  )
+    return;
+  let timer: ReturnType<typeof setTimeout>;
+  const arm = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      stopQuiet?.();
+      markStartup("settled");
+    }, 2000);
+  };
+  const observer = new PerformanceObserver(arm);
+  observer.observe({ type: "resource" });
+  const deadline = setTimeout(() => stopQuiet?.(), 30000);
+  stopQuiet = () => {
+    clearTimeout(deadline);
+    observer.disconnect();
+    clearTimeout(timer);
+    stopQuiet = undefined;
+  };
+  arm();
 }
 
 /** What the startup marks currently hold — for a test, and for the report. */
@@ -203,6 +288,8 @@ const bodiesShown = new Map<string, { panes: number; since: number | null }>();
  * comes first. Taken by the first open after it, and only within {@link OPEN_INPUT_WINDOW_MS}.
  */
 let lastInput: number | null = null;
+let pressedLetter: string | null = null;
+let committedShell: { id: string; at: number } | null = null;
 /** An open marked this long after the last press is not that press's open. */
 export const OPEN_INPUT_WINDOW_MS = 5_000;
 /** The route key of the view on screen, or `null` while the shell shows a placeholder. */
@@ -249,6 +336,9 @@ export function beginOpen(messageId: string): void {
   expirePending(at);
   const press = lastInput !== null && at - lastInput <= OPEN_INPUT_WINDOW_MS ? lastInput : null;
   lastInput = null;
+  pressedLetter = press === null ? null : messageId;
+  if (press !== null && committedShell?.id === messageId && committedShell.at >= press)
+    markStartup("firstAction");
   const shown = bodiesShown.get(messageId);
   if (shown === undefined) {
     pendingOpen = { id: messageId, at: press ?? at };
@@ -270,6 +360,15 @@ export function noteInput(): void {
 /** The reading was closed: an open still waiting is abandoned, and records nothing — not a timeout. */
 export function abandonOpen(): void {
   pendingOpen = null;
+  pressedLetter = null;
+  committedShell = null;
+}
+
+export function markLetterShell(messageId: string): void {
+  const at = nowMs();
+  if (at === null) return;
+  committedShell = { id: messageId, at };
+  if (pressedLetter === messageId) markStartup("firstAction");
 }
 
 /**
@@ -692,6 +791,17 @@ export function resetUiVitalsForTest(): void {
   rings.open = newRing();
   rings.switch = newRing();
   rings.search = newRing();
+  listListeners.clear();
+  timingArmed = false;
+  stopQuiet?.();
+  startup.hostReady =
+    startup.listCommitted =
+    startup.handoffDone =
+    startup.savedListPainted =
+    startup.firstAction =
+    startup.bodiesHydrated =
+    startup.settled =
+      null;
   startup.shellPainted = null;
   startup.listUsable = null;
   startup.engineReady = null;
@@ -701,6 +811,8 @@ export function resetUiVitalsForTest(): void {
   activeUntil = 0;
   pendingOpen = null;
   bodiesShown.clear();
+  pressedLetter = null;
+  committedShell = null;
   lastInput = null;
   viewShown = null;
   timeouts.open = 0;

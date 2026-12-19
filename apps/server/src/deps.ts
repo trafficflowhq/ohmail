@@ -1170,6 +1170,7 @@ export function depsFor(req: Request, rt: Runtime): ApiDeps {
         publicSignup: cfg.origin.authConfig.publicSignup && rt.customerMail() !== null,
       },
       features: {
+        ...(cfg.startVeto?.length ? { startVeto: cfg.startVeto } : {}),
         // Whether `GET /events` streams: off is 503 `sse_disabled`, held nothing is 204.
         ...(cfg.clientReports ? { clientReports: true } : {}),
         sse: cfg.sse.enabled === true && cfg.sse.holds !== false,

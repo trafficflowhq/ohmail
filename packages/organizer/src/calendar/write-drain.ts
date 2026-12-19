@@ -573,10 +573,24 @@ async function claimNext(
         payload.act.kind === "calendar_event_update" ||
         ((payload.act.kind === "calendar_event_delete" || payload.act.kind === "calendar_event_move") &&
           (provider === "google" || provider === "microsoft"));
+      const deletingDay =
+        (provider === "google" || provider === "microsoft") &&
+        payload.act.kind === "calendar_event_delete" &&
+        payload.act.audience &&
+        payload.act.scope.kind === "occurrence"
+          ? { at: payload.act.scope.at, eventId: payload.act.eventId }
+          : undefined;
       const event =
         head.eventId === null
           ? undefined
-          : await storedEventOf(tx, key.accountId, head.calendarId, head.eventId, readDeleteGuests);
+          : await storedEventOf(
+              tx,
+              key.accountId,
+              head.calendarId,
+              head.eventId,
+              readDeleteGuests,
+              deletingDay,
+            );
       // A series' row can leave the mirror before the final read of its acknowledged decline.
       const removedMaster =
         provider === "microsoft" &&
@@ -992,6 +1006,7 @@ async function storedEventOf(
   calendarId: string,
   eventId: string,
   readDeleteGuests = false,
+  deletingDay?: { at: string; eventId: string },
 ): Promise<StoredEvent | undefined> {
   const query = tx
     .select({
@@ -1046,7 +1061,7 @@ async function storedEventOf(
               eq(calEvents.accountId, accountId),
               eq(calEvents.calendarId, calendarId),
               eq(calEvents.uid, event.uid),
-              sql`${calEvents.recurrenceId} <> ''`,
+              deletingDay ? eq(calEvents.recurrenceId, deletingDay.at) : sql`${calEvents.recurrenceId} <> ''`,
             ),
           );
   const deleteGuests =
@@ -1054,7 +1069,12 @@ async function storedEventOf(
       ? await tx
           .select({ address: calAttendees.address, name: calAttendees.name })
           .from(calAttendees)
-          .where(and(eq(calAttendees.accountId, accountId), eq(calAttendees.eventId, eventId)))
+          .where(
+            and(
+              eq(calAttendees.accountId, accountId),
+              eq(calAttendees.eventId, deletingDay?.eventId ?? eventId),
+            ),
+          )
       : undefined;
   return {
     ...event,
@@ -1083,9 +1103,9 @@ async function reviewedExceptionOf(
     (act.kind !== "calendar_event_update" &&
       act.kind !== "calendar_event_answer" &&
       !(
-        provider === "microsoft" &&
+        (provider === "google" || provider === "microsoft") &&
         act.kind === "calendar_event_delete" &&
-        act.scope.kind === "occurrence" &&
+        act.scope.kind !== "record" &&
         act.audience
       )) ||
     writeRowOf(master) !== "series"
@@ -1180,6 +1200,7 @@ async function carryOut(
     reply.kind === "calendar_event_delete" &&
     reply.scope.kind === "occurrence" &&
     reply.audience &&
+    !exceptionBaseOf(reply.base) &&
     claim.payload.exception
   )
     return refused("not_available_yet");
@@ -1217,16 +1238,13 @@ async function carryOut(
   }
   const submitted = claim.payload.act;
   const paired = submitted.kind === "calendar_event_create" ? null : exceptionBaseOf(submitted.base);
-  // An occurrence answer whose payload names a reviewed exception is valid for every
-  // provider. The writer receives the series plus that exact child target.
   const reviewedDay =
-    (submitted.kind === "calendar_event_answer" ||
-      (fixes &&
-        word === "microsoft" &&
-        submitted.kind === "calendar_event_delete" &&
-        !!submitted.audience)) &&
-    submitted.scope.kind === "occurrence" &&
-    claim.payload.exception !== undefined;
+    claim.payload.exception !== undefined &&
+    ((submitted.kind === "calendar_event_answer" && submitted.scope.kind === "occurrence") ||
+      (submitted.kind === "calendar_event_delete" &&
+        !!submitted.audience &&
+        ((paired && (word === "google" || word === "microsoft") && submitted.scope.kind !== "record") ||
+          (fixes && word === "microsoft" && submitted.scope.kind === "occurrence"))));
   if (
     (!claim.exception && (paired || submitted.eventId !== claim.write.eventId)) ||
     (claim.exception &&
