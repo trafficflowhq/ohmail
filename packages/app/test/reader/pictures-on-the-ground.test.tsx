@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRemoteImages } from "@ohmail/app-logic/reader/remote-images";
 import { createSyncGate, registerSyncGate } from "@ohmail/app-logic/session/sync-scheduler";
 import { OWNER_COOKIE } from "@ohmail/app-logic/storage/owner-cookie";
@@ -84,6 +84,8 @@ function loads() {
     return [url.searchParams.get("u")];
   });
 }
+
+beforeAll(letterBody.preload);
 
 beforeEach(() => {
   localStorage.clear();

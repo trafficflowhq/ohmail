@@ -4920,8 +4920,20 @@ async function groupScreeningHistory(db: Tx, accountId: string): Promise<boolean
  * unfiled copies for overflow. Only two matching ids can ever be needed for a
  * fact: each judged letter excludes itself, never two different letters.
  */
-function pageHistory(d: Dialect, accountId: string, ids: readonly string[]): SQL {
+function pageHistory(d: Dialect, accountId: string, ids: readonly string[], view?: SQL): SQL {
   const domain = d.domainOf(sql`campaign_history.from_address`);
+  // Seek each distinct domain once through the account view. Offset zero keeps
+  // the indexed lookup ahead of the joins, even for a page of rare senders.
+  const history = view ? pgOnly(sql`
+      from (select distinct host from wanted) domains
+      cross join lateral (
+        select id, from_address, deleted_at, unread, open_read_at from ${view} campaign_history
+        where campaign_history.account_id = ${accountId} and ${domain} = domains.host
+        offset 0
+      ) campaign_history`) : sql`
+      from ${messages} campaign_history
+      join (select distinct host from wanted) domains on domains.host = ${domain}
+      where campaign_history.account_id = ${accountId}`;
   const matches = (opened: boolean) => pgOnly(sql`array(
     select candidate.id
     from unnest(${opened ? sql`read_ids` : sql`live_ids`}) candidate(id)
@@ -4945,9 +4957,7 @@ function pageHistory(d: Dialect, accountId: string, ids: readonly string[]): SQL
       select campaign_history.id, lower(campaign_history.from_address) as sender, domains.host,
         campaign_history.deleted_at is null as live,
         (campaign_history.unread = false or campaign_history.open_read_at is not null) as opened
-      from ${messages} campaign_history
-      join (select distinct host from wanted) domains on domains.host = ${domain}
-      where campaign_history.account_id = ${accountId}
+      ${history}
     ), buckets as (
       select by_sender, name, count(*) - 1 as others,
         array_agg(id) filter (where live) as live_ids,
@@ -4980,7 +4990,7 @@ function screeningAddress(address: string): string {
 }
 
 /** A Sent copy at any date can veto Spam. It cannot grant consent to admit or teach a rule. */
-async function exactSentRecipients(db: Tx, accountId: string, senders: string[], grouped: boolean): Promise<Set<string>> {
+async function exactSentRecipients(db: Tx, accountId: string, senders: string[], grouped: boolean, view?: SQL): Promise<Set<string>> {
   const wanted = new Set(senders.map(screeningAddress));
   if (!wanted.size) return wanted;
   const d = dialect(db);
@@ -4996,7 +5006,7 @@ async function exactSentRecipients(db: Tx, accountId: string, senders: string[],
     limit 1 offset 0
   )`;
   const probe = (on: Tx) => {
-    if (grouped) {
+    if (grouped && !view) {
       // Row security can prevent the array containment probe using its index. Match the
       // same stored recipient keys in one pass, then verify Sent placement only for hits.
       return on.selectDistinct({ address: sql<string>`m.address` }).from(pgOnly(sql`(
@@ -5012,7 +5022,7 @@ async function exactSentRecipients(db: Tx, accountId: string, senders: string[],
     }
     return on.select({ address: sql<string>`${candidates.text}`.as("screening_address") })
       .from(candidates.from).where(sql`exists (
-        select 1 from ${messages} m where m.account_id = ${accountId}
+        select 1 from ${view ?? messages} m where m.account_id = ${accountId}
           and ${d.search.recipient({ accountId, address: candidates.text })} and ${sent}
         limit 1 offset 0
       )`);
@@ -5105,7 +5115,7 @@ export async function readScreeningEvidence(
   db: Tx,
   accountId: string,
   messageIds: readonly string[],
-  opts: { includeWriting?: boolean } = {},
+  opts: { includeWriting?: boolean; relations?: AccountRelations } = {},
 ): Promise<Map<string, ScreeningEvidence>> {
   if (messageIds.length === 0) return new Map();
   const d = dialect(db);
@@ -5129,6 +5139,7 @@ export async function readScreeningEvidence(
       ${sentOnly ? sql`and ${sentByPerson(sql`peer`)}` : sql``}
   )`;
   // The tagged Sent recipients depend on no letter here: read beside the letters themselves.
+  const view = d.name === "pg" && opts.relations?.through === "views" ? sql.raw(opts.relations.messages) : undefined;
   const grouped = d.name === "pg" && await groupScreeningHistory(db, accountId);
   const taggedRead = opts.includeWriting ? taggedSentRecipients(db, accountId, grouped) : Promise.resolve(new Set<string>());
   // Settled on every path, so a failure of the letters' read leaves no rejection unhandled.
@@ -5191,7 +5202,7 @@ export async function readScreeningEvidence(
       ),
     );
   const withHistory = grouped
-    ? lettersQuery.innerJoin(pageHistory(d, accountId, messageIds), sql`page_history.id = ${messages.id}`)
+    ? lettersQuery.innerJoin(pageHistory(d, accountId, messageIds, view), sql`page_history.id = ${messages.id}`)
     : lettersQuery;
   const rows = await withHistory
     .where(and(eq(messages.accountId, accountId), inArray(messages.id, [...messageIds])));
@@ -5272,7 +5283,7 @@ export async function readScreeningEvidence(
   // At most three queries in flight (the tagged read may still be), all on the caller's handle
   // regardless of page size.
   const [exact, tagged, history] = await Promise.all([
-    exactSentRecipients(db, accountId, senders, grouped),
+    exactSentRecipients(db, accountId, senders, grouped, view),
     taggedRead,
     readThreadAndDomainHistory(),
   ]);
@@ -6254,9 +6265,19 @@ export class WaitingReader {
   protected heldSenderKeys(ctx: WaitingContext, mailboxId: string | undefined, cutline: CutlineSet | undefined, gone: readonly string[]) {
     // A mailbox narrows the held rows only; activity, decided and own stay account-wide.
     const { d, filters, window } = this.heldWindow(ctx, mailboxId === undefined ? undefined : eq(messages.mailboxId, mailboxId), cutline, gone);
-    // scoped-by: `filters` leads with eq(messages.accountId, ctx.accountId)
-    const held = ctx.db.select({ messageId: messages.id, fromAddress: messages.fromAddress, ...window })
-      .from(messages).innerJoin(folderState, eq(folderState.messageId, messages.id));
+    // Start with the held folder. Otherwise Postgres can check the cutline and
+    // review status of every message before it joins the held ids.
+    const held = d.name === "pg" && onServerPool(ctx.db)
+      ? ctx.db.select({
+        messageId: sql<string>`${messages.id}`.as("id"),
+        fromAddress: sql<string>`${messages.fromAddress}`.as("from_address"), ...window,
+      }).from(folderState).innerJoin(pgOnly(sql`lateral (
+        select id, account_id, mailbox_id, from_address, date, created_at, arrived_at, unread,
+          deleted_at, sender_check, sender_check_by, sender_check_brand, unconfirmed_hold
+        from ${messages} where account_id = ${ctx.accountId} and id = ${folderState.messageId} limit 1
+      ) as messages`), sql`true`)
+      : ctx.db.select({ messageId: messages.id, fromAddress: messages.fromAddress, ...window })
+        .from(messages).innerJoin(folderState, eq(folderState.messageId, messages.id));
     const dated = cutline ? held.leftJoin(mailboxes, and(
       eq(mailboxes.id, messages.mailboxId), eq(mailboxes.accountId, ctx.accountId),
     )) : held;

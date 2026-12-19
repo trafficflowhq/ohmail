@@ -5646,10 +5646,10 @@ export function MessageBody({
         {/* Before the mount the sanitizer is not asked yet: this text is a stand-in for the
             frame about to replace it, and its top is no top (the read rule waits, `reader-seen.ts`). */}
         {mounted ? null : <span data-body-pending="" hidden />}
-        <BodyText text={text} htmlFold={mail.historyAt} subject={subject} envelope={envelope} onOpenEnvelope={onOpenEnvelope} />
         <p className="mb-note">
           {mail.state === "oversize" ? COPY.oversize : COPY.unsupported}
         </p>
+        <BodyText text={text} htmlFold={mail.historyAt} subject={subject} envelope={envelope} onOpenEnvelope={onOpenEnvelope} />
       </>
     );
   }
