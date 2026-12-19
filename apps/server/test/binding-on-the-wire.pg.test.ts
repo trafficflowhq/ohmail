@@ -18,7 +18,7 @@ import { buildProgram, type Program } from "../src/program.js";
 import { loadSettings } from "../src/settings.js";
 import { PROCESS_DOOR, env, fixture, functionDoor, functionInput, processInput, recordingLogger } from "./_envs.js";
 import { KEY_RING_V1 } from "../../../test/support/key-ring-env.js";
-import { doorOf, namedBy, refusedOf, statementText, unmetOf } from "../../../test/support/wire-doors.js";
+import { doorOf, namedBy, refusedOf, statementText, unmetClockReads, unmetOf } from "../../../test/support/wire-doors.js";
 
 /**
  * THE BINDING AT EVERY DOOR OF THE API, READ OFF THE WIRE.
@@ -355,7 +355,7 @@ describe.skipIf(!PG_UP)("the binding at every door of the API, on the wire (the 
     await settled();
     const flights = flightsOf(wire.read());
     const digests = [...people.map((p) => p.digest), ...(asked.bearer !== undefined ? [hashToken(asked.bearer)] : [])];
-    expect(refusedOf("api", flights, digests, met), `${method} ${path}`).toEqual([]);
+    expect(refusedOf("api", flights, digests, met, path), `${method} ${path}`).toEqual([]);
     return { status: res.status, text, flights };
   }
 
@@ -699,16 +699,23 @@ describe.skipIf(!PG_UP)("the binding at every door of the API, on the wire (the 
         expect(r.flights.filter((f) => f.keyed)).toEqual([]);
 
         const mine = r.flights.filter((f) => f.account === a.accountId || f.account === b.accountId);
-        expect(inTurn(mine)).toEqual([a.accountId, b.accountId, a.accountId]);
-        // Each letter is named only in flights of its own account, or on the walk that claimed it.
+        // Claims and deliveries each visit A, B, A. Only identifiers come back from the walk.
+        const claims = mine.slice(0, due.length);
+        expect(claims.map((f) => f.account)).toEqual(due.map(({ who }) => who.accountId));
+        for (const [i, { draft }] of due.entries()) {
+          const claim = claims[i]!;
+          expect(carries(claim, draft)).toBe(true);
+          expect(claim.statements.some((q) => namedBy(q).writes === "drafts")).toBe(true);
+        }
+        expect(inTurn(mine.slice(due.length))).toEqual([a.accountId, b.accountId, a.accountId]);
         for (const { who, draft } of due) {
           const naming = r.flights.filter((f) => carries(f, draft));
           expect(naming.some((f) => f.account === who.accountId)).toBe(true);
           expect(naming.filter((f) => f.account !== null && f.account !== who.accountId)).toEqual([]);
         }
-        // The walk names a letter only in the claim, beside every letter it claimed.
+        // No claim sends even one draft ID on the walk.
         for (const { draft } of due) {
-          expect(r.flights.filter((f) => f.account === null && carries(f, draft) && !due.every((d) => carries(f, d.draft)))).toEqual([]);
+          expect(r.flights.filter((f) => f.account === null && carries(f, draft))).toEqual([]);
         }
         // The dial's read of a mailbox's credential rides the letter's account, never the walk.
         const dials = mine.filter((f) => f.statements.some((s) => s.includes("\"mailbox_credentials\"")));
@@ -719,6 +726,7 @@ describe.skipIf(!PG_UP)("the binding at every door of the API, on the wire (the 
       it("a pass's dial reads a mailbox's credential under the account of the row it dials for, never on the walk", async () => {
         const [a, b] = [A(), B()];
         const now = Date.now();
+        const copies = new Map<string, string>();
         for (const who of [a, b]) {
           // A reservation stranded mid-send, for the reconciling pass.
           const at = new Date(now - 11 * MINUTE);
@@ -737,6 +745,7 @@ describe.skipIf(!PG_UP)("the binding at every door of the API, on the wire (the 
             accountId: who.accountId, idempotencyKey: `owed-${randomUUID().slice(0, 8)}`, mintedMessageId: minted,
             providerMessageId: minted, status: "sent",
           }).returning();
+          copies.set(s!.id, who.accountId);
           await seed.insert(outboundSentCopies).values({
             sendId: s!.id, accountId: who.accountId, mailboxId: who.mailboxId,
             rawB64: Buffer.from(`Message-ID: ${minted}\r\n\r\nhi\r\n`).toString("base64"), nextAttemptAt: new Date(now - MINUTE),
@@ -745,6 +754,13 @@ describe.skipIf(!PG_UP)("the binding at every door of the API, on the wire (the 
         for (const path of ["/internal/sends/reconcile/run", "/internal/sends/sent-copies/run", "/internal/away/run"]) {
           const r = await through(arm(), arm().forA, "GET", path, { bearer: CLOCK_WORD });
           expect(r.status, `${path}: ${r.text}`).toBe(200);
+          if (path === "/internal/sends/sent-copies/run") {
+            for (const [sendId, account] of copies) {
+              const named = r.flights.filter((f) => carries(f, sendId));
+              expect(named.some((f) => f.statements.some((q) => namedBy(q).writes === "outbound_sent_copies"))).toBe(true);
+              expect(named.every((f) => f.account === account && !f.keyed)).toBe(true);
+            }
+          }
           const dials = r.flights.filter((f) => f.statements.some((s) => namedBy(s).reads.includes("mailbox_credentials")));
           // The credential of each of the two mailboxes is read, in a flight that names its own account.
           for (const [own, other] of [[a, b], [b, a]] as const) {
@@ -821,6 +837,10 @@ describe.skipIf(!PG_UP)("the binding at every door of the API, on the wire (the 
       ];
       const completed = new Set<string>();
       it.each(clocks)("the other clocks' routes: every statement on the walk of %s is one the lists admit", async (path) => {
+        if (path === "/internal/mailboxes/smtp-size") {
+          // Both mailboxes must be due on each pool, even after the first pool stamped them.
+          await seed.update(mailboxes).set({ smtpSizeProbedAt: null }).where(inArray(mailboxes.id, [A().mailboxId, B().mailboxId]));
+        }
         const r = await through(arm(), arm().forA, "GET", path, { bearer: CLOCK_WORD });
         expect(r.status, `${path}: ${r.text}`).toBe(200);
         if (path === UNSUB_DRAIN_CRON_PATH) expect(r.flights, path).toEqual([]);
@@ -829,6 +849,20 @@ describe.skipIf(!PG_UP)("the binding at every door of the API, on the wire (the 
         const walk = afterTypeDiscovery(r.flights);
         if (path === "/internal/sends/reconcile/run") expect(walk.length, path).toBeGreaterThan(0);
         for (const f of walk) expect(["nothing", "account"], path).toContain(doorOf(f));
+        if (path === "/internal/away/run") {
+          const stamps = walk.filter((f) => f.statements.some((q) => q.includes('set "last_considered_at"')));
+          for (const who of [A(), B()]) {
+            expect(stamps.filter((f) => carries(f, who.accountId)).map((f) => f.account)).toEqual([who.accountId]);
+          }
+        }
+        if (path === "/internal/mailboxes/smtp-size") {
+          for (const who of [A(), B()]) {
+            const probe = walk.filter((f) => carries(f, who.mailboxId));
+            expect(probe.some((f) => f.statements.some((q) => namedBy(q).reads.includes("mailbox_credentials")))).toBe(true);
+            expect(probe.some((f) => f.statements.some((q) => namedBy(q).writes === "mailboxes"))).toBe(true);
+            expect(probe.every((f) => f.account === who.accountId)).toBe(true);
+          }
+        }
         completed.add(path);
         if (completed.size === clocks.length) walked.add(title);
       }, 120_000);
@@ -836,10 +870,19 @@ describe.skipIf(!PG_UP)("the binding at every door of the API, on the wire (the 
       if (at === 0) {
         it("the alert clock reads mailbox evidence only under its account", async () => {
           expect(arm().staffed).toBe(false);
-          // A server with one role reads its alert pass on the pool's own handle.
-          const r = await through(arm(), arm().forA, "GET", "/internal/alerts/run", { bearer: CLOCK_WORD });
-          expect(r.status, r.text).toBe(200);
-          expect(r.flights.filter((f) => f.account !== null)).toEqual([]);
+          // Put B in the warning tier so both the lag count and its denominator run.
+          const mailbox = eq(mailboxes.id, B().mailboxId);
+          const [before] = await seed.select({ lastSyncAt: mailboxes.lastSyncAt }).from(mailboxes).where(mailbox);
+          await seed.update(mailboxes).set({ lastSyncAt: new Date(Date.now() - 45 * MINUTE) }).where(mailbox);
+          try {
+            const r = await through(arm(), arm().forA, "GET", "/internal/alerts/run", { bearer: CLOCK_WORD });
+            expect(r.status, r.text).toBe(200);
+            expect(r.flights.filter((f) => f.account !== null)).toEqual([]);
+            const counts = r.flights.filter((f) => f.statements.some((q) => q.includes('from "mailboxes"') && q.includes("count(")));
+            expect(counts.map((f) => doorOf(f))).toEqual(["nothing", "nothing"]);
+          } finally {
+            await seed.update(mailboxes).set({ lastSyncAt: before!.lastSyncAt }).where(mailbox);
+          }
 
           // Only a stale candidate requires mailbox evidence. Read it under that account alone.
           const a = A();
@@ -908,5 +951,6 @@ describe.skipIf(!PG_UP)("the binding at every door of the API, on the wire (the 
     // Asked only of a whole run: a filtered one walks part of the doors.
     if (walked.size < ARMS.length) return;
     expect(unmetOf("server", met)).toEqual([]);
+    expect(unmetClockReads(met)).toEqual([]);
   });
 });

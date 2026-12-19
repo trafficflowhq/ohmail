@@ -9,7 +9,7 @@ import {
   apiFaultWindow, poolerRefusalsInWindow, ENTITLEMENTS_FAULT_GRAIN, ENTITLEMENTS_FAULT_ROUTE_PREFIX,
   type ApiFaultArm, type ApiFaultRouteCount,
 } from "./api-faults.js";
-import { staleBrowserSessions } from "./roster-db.js";
+import { alertRoster, staleBrowserSessions } from "./roster-db.js";
 import type { Tx } from "./change-log.js";
 import type { Alert, AlertClass, AlertKind, AlertSeverity } from "./alert-types.js";
 import type {
@@ -1175,7 +1175,8 @@ export async function evaluateAlertsWithScope(
     or(ne(mailboxes.status, "error"), isNull(mailboxes.errorCode), ne(mailboxes.errorCode, "auth"),
       isNull(mailboxes.failedAt), gt(mailboxes.failedAt, signInCut)),
   );
-  const laggingByAccount = await db
+  const roster = alertRoster(db);
+  const laggingByAccount = await roster
     .select({
       accountId: mailboxes.accountId,
       count: sql<number>`count(*)::int`,
@@ -1249,7 +1250,7 @@ export async function evaluateAlertsWithScope(
   const laggingAccounts = onDuty
     .filter((r) => Number(r.count) - Number(r.criticalCount) > 0).length;
   if (warningCount > 0) {
-    const [dutyRow] = await db
+    const [dutyRow] = await roster
       .select({ n: sql<number>`count(distinct ${mailboxes.accountId})::int` })
       .from(mailboxes)
       .where(syncDuty);

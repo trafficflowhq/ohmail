@@ -26,4 +26,4 @@ export {
 
 export { sendInvitationProposal } from "./proposals.js";
 
-export { parseCalendarRollout, requireCalendarFixes, type CalendarRollout } from "@ohmail/cal-core";
+export { calendarSwitchHealth, parseCalendarRollout, requireCalendarFixes, type CalendarRollout } from "@ohmail/cal-core";

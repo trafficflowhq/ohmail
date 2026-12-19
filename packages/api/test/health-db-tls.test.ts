@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createApp, apiRoutes, type ApiDeps } from "@trafficflow/api";
+import { calendarFeedFor } from "@trafficflow/services/calendar";
 import { makeDeps, req } from "./helpers.js";
 
 /**
@@ -14,6 +15,27 @@ const H = (r: Request, d: ApiDeps): Promise<Response> => {
   r.headers.set("authorization", `Bearer ${detailSecret}`);
   return app.handle(r, { ...d, session: null, health: { version: "v", ...d.health, detailSecret } });
 };
+
+const allProviders = ["google", "microsoft", "caldav", "ics"];
+it.each([
+  [undefined, undefined, [], []],
+  [true, true, allProviders, allProviders],
+  [["caldav"], undefined, ["caldav"], []],
+  [["caldav"], ["caldav"], ["caldav"], ["caldav"]],
+  [["google"], ["google"], ["google"], ["google"]],
+] as const)("GET /health reports calendar fixes %j and capabilities %j", async (calendarProviderFixes, calendarCapabilities, fixes, capabilities) => {
+  const { deps } = await makeDeps();
+  const res = await H(req("GET", "/health"), {
+    ...deps, services: {
+      ...deps.services, calendarProviderFixes, calendarCapabilities,
+      calendar: calendarFeedFor({ fixes: calendarProviderFixes, capabilities: calendarCapabilities }),
+    },
+  });
+  expect(await res.json()).toMatchObject({
+    dav: { fixes, capabilities, "default-alarm-vevent-datetime": fixes.some(name => name === "caldav") },
+    feed: { capabilities },
+  });
+});
 
 describe("GET /health — dbTls", () => {
   it("publishes both hops on the healthy branch, and asks for the backend once the probe reached it", async () => {
