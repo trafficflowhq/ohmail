@@ -49,3 +49,13 @@
 .ob-list[data-preparing] > :not(.ob-held) {
   visibility: hidden;
 }
+
+.ob-actions {
+  position: relative;
+  display: flex;
+}
+.ob-sync-problem {
+  position: absolute;
+  top: var(--s1);
+  right: var(--s1);
+}

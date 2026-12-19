@@ -776,6 +776,15 @@ describe("the calendar frame", () => {
     ).toBeNull();
   });
 
+  it("returns to Ohbox after opening Calendar from Mail on a phone", () => {
+    const { engine, port } = mirror();
+    const { address } = mount(engine, port, "#/ohbox", "phone", false, true);
+    fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
+    expect(address.read()).toBe("#/cal/agenda");
+    fireEvent.click(screen.getByRole("button", { name: "Mail" }));
+    expect(address.read()).toBe("#/ohbox");
+  });
+
   it("opens Agenda on a phone's first switch to Calendar and remembers a later view", () => {
     const { engine, port } = mirror();
     const { address } = mount(engine, port, "#/ohbox", "phone");

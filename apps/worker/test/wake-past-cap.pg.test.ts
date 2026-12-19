@@ -243,6 +243,53 @@ describe("the wake cap", () => {
       await ringer;
     }
   }, 120_000);
+  it("takes a requested check ahead of an ordinary queued wake", async () => {
+    const db = makeDb(DB);
+    const fleet = new FakeAdapterFleet();
+    const held = await seedMailbox(db);
+    const ordinary = await seedMailbox(db);
+    const pull = await seedMailbox(db);
+    const ids = [held, ordinary, pull].map(s => s.mailboxId);
+    await warm(db, fleet, [held, ordinary, pull], { cycleLanes: 1, syncKickFloorMs: 100 });
+    await quiet(fleet, ids);
+    const release = parkSync(fleet, held.mailboxId);
+    releases.push(release);
+    fleet.signal.get(held.mailboxId)!();
+    await waitFor(() => fleet.syncInFlight === 1, 10_000, "the occupied slot");
+    fleet.signal.get(ordinary.mailboxId)!();
+    await db.update(mailboxes).set({ syncRequestedAt: new Date() }).where(eq(mailboxes.id, pull.mailboxId));
+    await waitFor(async () => {
+      const [row] = await db.select({ pending: mailboxes.syncRequestedAt }).from(mailboxes)
+        .where(eq(mailboxes.id, pull.mailboxId));
+      return row?.pending === null;
+    }, 10_000, "request accepted");
+    const starts = (id: string) => fleet.indicesOf(id, "sync_start");
+    const before = starts(ordinary.mailboxId).length;
+    release();
+    await waitFor(() => starts(ordinary.mailboxId).length > before && fleet.syncInFlight === 0,
+      10_000, "ordinary wake served");
+    await quiet(fleet, ids);
+    expect(starts(pull.mailboxId).length).toBeGreaterThan(1);
+    expect(starts(pull.mailboxId).at(-1)).toBeLessThan(starts(ordinary.mailboxId).at(-1)!);
+  }, 60_000);
+
+  it("retires a failed socket even while another mailbox holds the rotation", async () => {
+    const db = makeDb(DB);
+    const fleet = new FakeAdapterFleet();
+    const held = await seedMailbox(db);
+    const idle = await seedMailbox(db);
+    const worker = await warm(db, fleet, [held, idle]);
+    releases.push(parkSync(fleet, held.mailboxId));
+    fleet.signal.get(held.mailboxId)!();
+    await waitFor(() => fleet.syncInFlight === 1, 10_000, "the held visit");
+    fleet.killConnection(idle.mailboxId, "ECONNRESET");
+    fleet.closeConnection(idle.mailboxId);
+    await waitFor(() => worker.stats().quarantined === 1, 5_000, "failed socket retired");
+    expect(worker.stats().mailboxes).toBe(1);
+    expect(fleet.syncInFlight).toBe(1);
+    expect(fleet.indicesOf(idle.mailboxId, "connect")).toHaveLength(1);
+  }, 60_000);
+
   it("detaches and re-dials a closed connection while another lane holds the pass, and the late queue entry leaves the new one", async () => {
     const db = makeDb(DB);
     const fleet = new FakeAdapterFleet();

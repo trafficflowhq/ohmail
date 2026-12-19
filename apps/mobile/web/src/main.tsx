@@ -14,7 +14,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { createPortal } from "react-dom";
 import { phoneCalendarPort } from "./calendar-port";
 import { calendarSetupPortOf } from "@ohmail/app-logic/calendar/setup";
-import { isCalendarPlace, routeOf } from "@ohmail/app/frame";
+import { CompanionSwitchContext, isCalendarPlace, routeOf } from "@ohmail/app/frame";
 import { NONE } from "@ohmail/app/host";
 import { portalRenderer } from "@ohmail/ui/portal-renderer";
 import { mailboxTotalOf, readSearchBy } from "@ohmail/app-logic/search";
@@ -192,15 +192,23 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
   const readAccount = !calendarOnly && hasHostedAccount(config.setting)
     ? (signal: AbortSignal) => readHostedUser(accountSession(read, signal), config.accountId, "full")
     : undefined;
+  const readFeatures = async (signal?: AbortSignal) => {
+    const response = await read("/hello", { signal });
+    if (!response.ok) return null;
+    const hello = await response.json() as { features?: { ai?: unknown; calendar?: unknown } } | null;
+    return hello?.features;
+  };
   const readDrafting = !calendarOnly && config.setting === "selfHosted"
     ? async (signal: AbortSignal): Promise<boolean | null> => {
-        const response = await read("/hello", { signal });
-        if (!response.ok) return null;
-        const hello = await response.json() as { features?: { ai?: unknown } } | null;
-        const ai = hello?.features?.ai;
+        const ai = (await readFeatures(signal))?.ai;
         return typeof ai === "boolean" ? ai : null;
       }
     : undefined;
+  const companion = companionSwitch(other, config.os, signals, async () => {
+    if (config.setting === "standalone" || (await readFeatures())?.calendar !== true) return false;
+    const said = await engine.calendarTransport()?.calendarSettings();
+    return typeof said?.enabledAt === "string" || said?.unconfigured === true;
+  });
   const host = phoneHost(engine, facts, {
     calendarOnly,
     mailboxWires: mountedPlaces.mailboxWires,
@@ -231,7 +239,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
     frame: frame.calendar !== NONE ? {
       ...glassFrame,
       calendar: {
-        ...frame.calendar, CompanionSwitch: companionSwitch(other, config.os),
+        ...frame.calendar,
         writeDraft: (draft) => { void other.open({ to: "compose", draft }).catch(() => undefined); },
         writeGuests: async (to, subject) => { await bridge.request("act", { act: "calendar.guests", to, subject }); },
       },
@@ -271,29 +279,31 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
   root.render(
     <portalRenderer.Provider value={createPortal}>
       <NetworkContext.Provider value={signals.online}>
-        <PhonePage
-          host={host}
-          readAccount={readAccount}
-          readDrafting={readDrafting}
-          language={{
-            choice: config.languageChoice ?? null,
-            async set(choice) {
-              const { language } = await bridge.request("act", { act: "language.set", choice });
-              if (language === undefined) throw new Error("The phone did not confirm its language");
-              return language;
-            },
-          }}
-          catalogue={catalogue}
-          timeZone={timeZone}
-          sync={sync}
-          openServers={() => bridge.request("act", { act: "openServers" })}
-          drawn={() => bridge.request("ready", { place: frame.address.read() }).catch(() => {})}
-          noticeChoices={() => storedNoticeChoices(localStorage, config.app === "ohcal", config.scope)}
-          widgets={widgets}
-          widgetRefresh={widgetRefresh}
-          sendMailWidget={sendMailWidget}
-          wantsMailWidgetDetails={wantsMailWidgetDetails}
-        />
+        <CompanionSwitchContext.Provider value={companion}>
+          <PhonePage
+            host={host}
+            readAccount={readAccount}
+            readDrafting={readDrafting}
+            language={{
+              choice: config.languageChoice ?? null,
+              async set(choice) {
+                const { language } = await bridge.request("act", { act: "language.set", choice });
+                if (language === undefined) throw new Error("The phone did not confirm its language");
+                return language;
+              },
+            }}
+            catalogue={catalogue}
+            timeZone={timeZone}
+            sync={sync}
+            openServers={() => bridge.request("act", { act: "openServers" })}
+            drawn={() => bridge.request("ready", { place: frame.address.read() }).catch(() => {})}
+            noticeChoices={() => storedNoticeChoices(localStorage, config.app === "ohcal", config.scope)}
+            widgets={widgets}
+            widgetRefresh={widgetRefresh}
+            sendMailWidget={sendMailWidget}
+            wantsMailWidgetDetails={wantsMailWidgetDetails}
+          />
+        </CompanionSwitchContext.Provider>
       </NetworkContext.Provider>
     </portalRenderer.Provider>,
   );

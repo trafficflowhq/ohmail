@@ -5971,8 +5971,8 @@
     "storageEmpty": "Keine Speichernutzung verfügbar",
     "subscriptionEmpty": "Noch kein Tarif",
     "companion": {
-      "title": "ohmail öffnen",
-      "line": "Du findest ohmail im App Store dieses Telefons.",
+      "title": "{app} öffnen",
+      "line": "Du findest {app} im App Store dieses Telefons.",
       "failed": "Dieses Telefon konnte die App nicht öffnen.",
       "appStore": "App Store öffnen",
       "playStore": "Google Play öffnen",

@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode, KeyboardEvent } from "react";
 import { PULL_KEY } from "@ohmail/app-logic/session/pull-new-mail";
-import { Menu } from "@ohmail/ui/base";
+import { Menu, MenuItem } from "@ohmail/ui/base";
 import { SyncTrigger } from "@ohmail/ui/sync-trigger";
 import { useText } from "../text/index.js";
 import { useFrame } from "./commands.js";
@@ -9,6 +9,7 @@ import { SyncFooter } from "./SyncFooter.js";
 export function ActivityCard({
   control,
   header,
+  fromMenu,
   run,
   triggerProps,
   footer,
@@ -16,6 +17,7 @@ export function ActivityCard({
 }: {
   control: ReturnType<typeof useActivityTrigger>;
   header: boolean;
+  fromMenu?: boolean;
   run: () => void;
   triggerProps: Omit<ComponentProps<typeof SyncTrigger>, "trigger" | "phone" | "title" | "open" | "toggle">;
   footer: Omit<ComponentProps<typeof SyncFooter>, "close" | "sheet">;
@@ -27,14 +29,20 @@ export function ActivityCard({
   const { trigger, at, open, close, toggle } = control;
   return (
     <>
-      <SyncTrigger
-        trigger={trigger}
-        phone={header}
-        {...triggerProps}
-        title={t("activity")}
-        open={open}
-        toggle={toggle}
-      />
+      {fromMenu ? (
+        triggerProps.issue && (
+          <span className="oh-sync-problem ob-sync-problem" role="img" aria-label={triggerProps.issue} />
+        )
+      ) : (
+        <SyncTrigger
+          trigger={trigger}
+          phone={header}
+          {...triggerProps}
+          title={t("activity")}
+          open={open}
+          toggle={toggle}
+        />
+      )}
       <Menu
         open={open}
         portal
@@ -47,6 +55,11 @@ export function ActivityCard({
         label={t("activity")}
         onKey={(event) => pullShortcut(event, run)}
       >
+        {fromMenu && (
+          <MenuItem icon="down" onPress={close}>
+            {t("collapse")}
+          </MenuItem>
+        )}
         {children}
         <SyncFooter {...footer} close={close} sheet={sheet} />
       </Menu>

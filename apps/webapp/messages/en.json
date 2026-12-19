@@ -5971,8 +5971,8 @@
     "storageEmpty": "No storage usage to show",
     "subscriptionEmpty": "No plan yet",
     "companion": {
-      "title": "Open ohmail",
-      "line": "You can get ohmail from this phone’s app store.",
+      "title": "Open {app}",
+      "line": "You can get {app} from this phone’s app store.",
       "failed": "This phone could not open the app.",
       "appStore": "Open the App Store",
       "playStore": "Open Google Play",
