@@ -36,8 +36,10 @@ import { useCalendarOwnAddresses } from "./own-addresses.js";
 import { useFrame } from "../frame/commands.js";
 import type { AnyPlaceId, CalendarPlaceId, Route } from "../frame/contract.js";
 import { isCalendarPlace } from "../frame/product.js";
-import { useText } from "../text/index.js";
+import { useLocale, useTimeZone, useText } from "../text/index.js";
 import { AGENDA_DAYS, AGENDA_MORE } from "../agenda/index.js";
+import { saveStatus, useSaveTimes } from "./save-status.js";
+import { useMailPatterns, useSelectedChange } from "./patterns.js";
 import { faceOf, type CalendarEventFace } from "./faces.js";
 import { calendarTones } from "./tones.js";
 import type { CalendarViewSettings } from "./view.js";
@@ -208,7 +210,8 @@ export function useSources(port: CalendarPort | typeof NONE) {
     port === NONE ? zero : port.version,
     port === NONE ? zero : port.version,
   );
-  const switched = useCalendarSwitched();
+  const preview = useMailPatterns();
+  const switched = useCalendarSwitched() && !preview;
   const records = useMemo(() => {
     void version;
     if (port === NONE || switched)
@@ -229,17 +232,40 @@ export function useSources(port: CalendarPort | typeof NONE) {
     const calendars = read<CalendarRecord>("calendar");
     return { calendars, tones: calendarTones(calendars), connections, events: port.events() };
   }, [host.engine, port, version, switched]);
+  const accounts = useText("calsettings");
+  const locale = useLocale();
+  const zone = useTimeZone();
+  const selected = useSelectedChange();
+  const visible = useSaveTimes(records.events, preview);
   const faceWords = useMemo(
     () => ({
+      ...(preview && {
+        selected,
+        statusOf: (o: import("@ohmail/app-logic/calendar").ShownOccurrence, id: string) => {
+          const stage = o.writes.stage;
+          return stage
+            ? saveStatus(
+                stage,
+                visible(id) || visible(o.record.id),
+                records.connections.get(o.calendar.connectionId),
+                o.calendar.name,
+                words,
+                accounts,
+                locale,
+                zone,
+              )
+            : null;
+        },
+      }),
       busy: () => mailWords("busy"),
       waitingDevice: words("waiting.device"),
       waitingProvider: words("waiting.provider"),
       notSaved: words("notSaved"),
       replyUnconfirmed: words("replyUnconfirmed"),
     }),
-    [words, mailWords],
+    [words, mailWords, preview, selected, visible, records.connections, accounts, locale, zone],
   );
-  return useMemo(() => ({ ...records, faceWords }), [records, faceWords]);
+  return useMemo(() => ({ ...records, faceWords, visible }), [records, faceWords, visible]);
 }
 
 /**

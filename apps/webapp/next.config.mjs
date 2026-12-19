@@ -768,7 +768,10 @@ const nextConfig = {
   },
 
   async headers() {
-    return headerRules(gaId, headerZone, stagingUploadSource(stagingOrigin));
+    return [
+      ...headerRules(gaId, headerZone, stagingUploadSource(stagingOrigin)),
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
+    ];
   },
 
   async rewrites() {

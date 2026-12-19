@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   MemoryMirrorStore, NAMED_FEED_KINDS, OhmailEngine, encodeSeqCursor,
   type EngineAdapter, type SyncChange, type SyncResponse,
@@ -290,4 +290,38 @@ describe("a span read on purpose, and the window a server states", () => {
     await engine.syncOnce();
     expect(live(store, "calendar_event")).toEqual(["near"]);
   });
+});
+
+it.each(["failed","stalled"])("publishes a %s calendar read and accepts another read", async kind=>{
+  vi.useFakeTimers();
+  try {
+    const s = server();
+    const snapshot = vi.fn(s.adapter.snapshot!).mockImplementationOnce(async ()=>{
+      if(kind==="failed") throw new Error("unavailable");
+      return new Promise<never>(()=>{});
+    });
+    const engine=new OhmailEngine({adapter:{...s.adapter,snapshot},store:new MemoryMirrorStore(),now:()=>NOW});
+    const loading=engine.readCalendar();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await loading).toMatchObject({kind});
+    expect(engine.calendarRead()).toMatchObject({kind});
+    await engine.readCalendar();
+    expect(snapshot).toHaveBeenCalledTimes(2);
+  } finally {vi.useRealTimers();}
+});
+
+it("keeps the prior rows through a failed calendar switch and retires them only after the replacement lands",async()=>{
+  const s=server();
+  const store=await warm(day(-2));
+  await store.applyChanges([event("prior",1,9)]);
+  const engine=new OhmailEngine({adapter:s.adapter,store,now:()=>NOW});
+  const stop=engine.observeCalendar();
+  s.next([settings(11,day(-1))]);
+  s.refuseCalendar(1);
+  await engine.syncOnce();
+  expect(live(store,"calendar_event")).toEqual(["prior"]);
+  s.serveCalendar([event("replacement",1,11)]);
+  expect(await engine.readCalendar()).toMatchObject({kind:"ok"});
+  expect(live(store,"calendar_event")).toEqual(["replacement"]);
+  stop();
 });

@@ -8,7 +8,9 @@
 import { createElement } from "react";
 import { linkHref, useRenderedLinks } from "@ohmail/letter-body/links";
 import { lazyView, LoadFailed } from "../frame/lazy-view.js";
-import { preloadLetter, writeEntry } from "./entry.js";
+import { letterBody } from "../reader/body/index.js";
+import { ReplySheet } from "./reply-views.js";
+import { preloadLetter, prepareReply, writeEntry } from "./entry.js";
 import type { WriteEntry } from "./ports.js";
 
 /** Make an editor with its own lazy load and retry state. */
@@ -30,7 +32,35 @@ export const MailRichEditor = createMailRichEditor();
 
 /** Warm the same code-split views an early Write or Reply opens directly. */
 export const prepareWriting = async (): Promise<void> => {
-  await Promise.all([preloadLetter(), MailRichEditor.preload()]);
+  const results = await Promise.allSettled([
+    preloadLetter(),
+    MailRichEditor.preload(),
+    letterBody.preload(),
+    ReplySheet.preload(),
+  ]);
+  for (const result of results) if (result.status === "rejected") throw result.reason;
 };
+
+/** Delegate once for virtual rows, the reader panel and both rail layouts. */
+export function listenForWriting(root: HTMLElement) {
+  function intent(event: Event) {
+    const target = event.target as Element;
+    if (target.closest(".oh-row[data-message-id]")) {
+      void letterBody.preload().catch(() => {});
+    } else if (
+      target.closest('button[data-id="reply"], button[data-id="reply_all"], button[data-id="forward"]')
+    ) {
+      prepareReply(MailRichEditor);
+    } else if (target.closest(".oh-rail-write button, .oh-dock-write")) {
+      void preloadLetter().catch(() => {});
+      void MailRichEditor.preload().catch(() => {});
+    }
+  }
+  const events = ["pointerenter", "pointerdown", "focus"];
+  for (const name of events) root.addEventListener(name, intent, true);
+  return () => {
+    for (const name of events) root.removeEventListener(name, intent, true);
+  };
+}
 
 export const WRITE: WriteEntry = writeEntry({ editor: MailRichEditor });

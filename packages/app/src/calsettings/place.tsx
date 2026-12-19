@@ -4,7 +4,7 @@
  * Settings it says so in one line.
  */
 import { Empty } from "@ohmail/ui/base";
-import { useSetupPort } from "../calsetup/index.js";
+import { useSetupPort } from "../calsetup/use-setup-port.js";
 import { useFrame } from "../frame/commands.js";
 import type { PaneProps, PlaceEntry, PlacePanes } from "../frame/contract.js";
 import { NONE } from "../host/index.js";
@@ -28,7 +28,7 @@ function useCalendarBeside() {
   };
 }
 
-function CalSettingsList(props: PaneProps) {
+export function CalSettingsList(props: PaneProps) {
   const t = useText("calsettings");
   const { commands, plan } = useFrame();
   const columns = useSettingsColumns();
@@ -54,7 +54,7 @@ function CalSettingsList(props: PaneProps) {
   return <List {...props} />;
 }
 
-function CalSettingsReading(props: PaneProps) {
+export function CalSettingsReading(props: PaneProps) {
   const columns = useSettingsColumns();
   const beside = useCalendarBeside();
   const setup = useSetupPort();

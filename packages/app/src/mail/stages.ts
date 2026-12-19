@@ -15,7 +15,8 @@
  */
 import type { FrameStages } from "../frame/contract.js";
 import { NONE } from "../host/index.js";
-import { firstRunStage, useFirstRunSeat, type FirstRunParts } from "../mailboxes/first-run/index.js";
+import { lazyView } from "../frame/lazy-view.js";
+import type { FirstRunParts } from "../mailboxes/first-run/slots.js";
 
 /** What a host alone can hand the mail's stages, by stage. */
 export interface MailStageParts {
@@ -33,6 +34,12 @@ export const NO_STAGE_PARTS: MailStageParts = {
 /** The mail's stages over one host's parts. Call it once per mount: an entry made again is a body mounted again. */
 export function mailStages(parts: MailStageParts): FrameStages {
   return {
-    firstRun: firstRunStage({ ...parts.firstRun, ground: useFirstRunSeat }),
+    firstRun: {
+      id: "firstRun",
+      Body: lazyView(async () => {
+        const { firstRunStage, useFirstRunSeat } = await import("../mailboxes/first-run/index.js");
+        return { default: firstRunStage({ ...parts.firstRun, ground: useFirstRunSeat }).Body };
+      }),
+    },
   };
 }

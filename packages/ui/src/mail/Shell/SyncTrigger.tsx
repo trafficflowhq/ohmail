@@ -35,6 +35,7 @@ export function SyncTrigger({
   trigger,
   action,
   phone,
+  iconOnly,
   label,
   title,
   loading,
@@ -51,6 +52,7 @@ export function SyncTrigger({
   trigger: Ref<HTMLButtonElement>;
   action: { label: string; shortcut: string; run: () => void; feedback?: string };
   phone: boolean;
+  iconOnly?: boolean;
   label: string;
   title: string;
   loading: boolean;
@@ -83,6 +85,7 @@ export function SyncTrigger({
         sign={done ? <Icon name="check" size={20} className="oh-sync-tick" /> : undefined}
         wrapLabel
         label={action.label}
+        iconOnly={iconOnly}
         shortcut={action.shortcut}
         keyHint={action.shortcut}
         busy={busy}

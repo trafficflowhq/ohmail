@@ -2705,7 +2705,7 @@ export class MailboxService {
             isNull(mailboxes.failedAt),
             sql`${mailboxes.failedAt} > ${clock.now()} - ${clock.interval(24 * 60 * 60_000)}`,
           )
-        : inArray(mailboxes.errorCode, ["connect", "timeout", "sync"]);
+        : or(eq(mailboxes.errorCode, "connect"), eq(mailboxes.errorCode, "timeout"), eq(mailboxes.errorCode, "sync"));
       const eligible = or(eq(mailboxes.status, "connected"), and(eq(mailboxes.status, "error"), retryable));
       const mine = await dialect(ctx.db).forUpdate(tx.select({
         id: mailboxes.id,

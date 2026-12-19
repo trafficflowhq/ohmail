@@ -14,38 +14,27 @@
 import { useEffect } from "react";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { markStartup, useUiVitals } from "@ohmail/app-logic/session/ui-vitals";
+import { useFrameElement } from "../../frame/FrameRoot.js";
 import { useFrame } from "../../frame/index.js";
-import { NONE } from "../../host/index.js";
-import { prepareWriting } from "../../write/rich-entry.js";
-import { preloadMailSettings } from "../panes.js";
+import { listenForWriting } from "../../write/rich-entry.js";
+import { warmViews } from "./warm-views.js";
 
 export function useStartupMarks(): void {
   useUiVitals();
   const { pulled, state: mailState } = useMailState();
-  const { host, route } = useFrame();
+  const { host } = useFrame();
+  const frame = useFrameElement();
+  useEffect(() => {
+    if (frame?.current) return listenForWriting(frame.current);
+  }, [frame]);
   const usable = pulled > 0 || mailState.settled;
-  const demo = host.session.today !== NONE;
   useEffect(() => {
     if (!usable) return;
     markStartup("listUsable");
-    if (route.place !== "ohbox") return;
-    // Give the enabled list a paint before preparing any optional views.
-    let frame = requestAnimationFrame(() => {
-      const began = performance.getEntriesByName?.("bootstrap-started")[0];
-      const preload = () => {
-        if (
-          began &&
-          performance.now() - began.startTime < 2000 &&
-          !performance.getEntriesByName("bootstrap-painted").length
-        ) {
-          frame = requestAnimationFrame(preload);
-          return;
-        }
-        void prepareWriting().catch(() => {});
-        if (!demo) preloadMailSettings();
-      };
-      frame = requestAnimationFrame(preload);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [usable, route.place, demo]);
+    const root = frame?.current;
+    const win = root?.ownerDocument.defaultView;
+    if (!win || !root) return;
+    win.dispatchEvent(new Event("ohmailListUsable"));
+    return warmViews(win, host, root);
+  }, [frame, host, usable]);
 }

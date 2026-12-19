@@ -213,7 +213,6 @@ const RAIL: PlaceRail = {
   label: "title",
   keyHint: "g ,",
   keyLabel: "goSettings",
-  preload: preloadMailSettings,
 };
 
 const SAVED_MAILBOXES = { ...paneOf("mailboxes", { Body: SavedProfileSettings }), listed: () => true };
@@ -234,7 +233,13 @@ export function mailSettings(parts: MailPaneParts, Above?: SettingsAbove): Place
   const sections = parts.folders === NONE && parts.mailboxes !== NONE ? panes : useAccountPanes;
   const place: PlaceEntry = {
     ...settingsPlaceWith(sections, useSettingsBeside, Above, SettingsList, SettingsReading),
-    rail: RAIL,
+    rail: {
+      ...RAIL,
+      preload() {
+        preloadMailSettings();
+        if (panes.general !== NONE) void panes.general.preload?.().catch(() => {});
+      },
+    },
   };
   rememberSettingsMenu(place, panes);
   return place;

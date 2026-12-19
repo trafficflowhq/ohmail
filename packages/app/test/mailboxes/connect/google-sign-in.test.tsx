@@ -82,6 +82,9 @@ describe("the Gmail tile", () => {
     expect(screen.queryByLabelText(J.appPasswordLabel)).toBeNull();
     expect(screen.queryByRole("textbox", { name: J.mailboxUser })).toBeNull();
     expect(screen.getByText(M.googleUnverifiedNote)).toBeTruthy();
+    expect(screen.getByText(M.googleUnverifiedNote).textContent).toContain(
+      "ohmail never sees your Google password.",
+    );
     press(M.googleContinue);
     await settle();
     expect(of("start").map((call) => call.sent)).toEqual([{ provider: "google", purpose: "join" }]);

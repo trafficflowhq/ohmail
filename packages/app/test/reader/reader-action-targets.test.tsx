@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ConsentContext, SCREENER_ACKNOWLEDGEMENTS, type ConsentRow } from "@ohmail/app-logic/consent";
 import { WriteAbove } from "../../src/write/above.js";
+import { ReplySheet } from "../../src/write/reply-views.js";
 import { writeEntry } from "../../src/write/entry.js";
 import type { WriteBeside, WriteParts, Writing } from "../../src/write/ports.js";
 import writeEn from "../../messages/write.en.json" with { type: "json" };
@@ -167,6 +168,28 @@ function ForwardWriter({ children }: { children: ReactNode }) {
   );
 }
 
+it("starts the reply and editor together on reader mount and on a press before either has arrived", () => {
+  const blocked = () => new Promise<void>(() => {});
+  const sheet = vi.spyOn(ReplySheet, "preload").mockImplementation(blocked);
+  const editor = Object.assign(() => null, { preload: vi.fn(blocked) });
+  try {
+    mountReader({
+      letters: [letter("m1", { sensitivity: sensitivity("security_alert") })],
+      open: "m1",
+      parts: { reply: writeEntry({ editor }).reply },
+      words: { ...WORDS.en, ...writeEn },
+      wrapper: ForwardWriter,
+    });
+    expect(sheet).toHaveBeenCalledOnce();
+    expect(editor.preload).toHaveBeenCalledOnce();
+    fireEvent.click(panel().getByRole("button", { name: "Forward" }));
+    expect(sheet).toHaveBeenCalledTimes(2);
+    expect(editor.preload).toHaveBeenCalledTimes(2);
+  } finally {
+    sheet.mockRestore();
+  }
+});
+
 it("returns focus to the reader after closing the forward warning by its backdrop", async () => {
   mountReader({
     letters: [letter("m1", { sensitivity: sensitivity("security_alert") })],
@@ -211,6 +234,21 @@ it.each(sizes.flatMap((size) => [1, 2].map((count) => ({ size, count }))))(
   },
 );
 
+it("marks blind recipients on the same line as To on a phone", async () => {
+  mountReader({
+    letters: [
+      letter("m1", { from: sender, folder: "Sent", physicalFolder: "Sent", to: [first], sentBcc: [third] }),
+    ],
+    host: { mailboxes: async () => [ownMailbox] },
+    open: "m1",
+    size: "phone",
+  });
+  await screen.findByRole("button", { name: /^You / });
+  const row = screen.getByRole("button", { name: first.name }).closest("p")!;
+  expect(row.textContent).toContain("to Ari, Bcc Sage");
+  expect(row.querySelectorAll("[data-recipient-field]")).toHaveLength(1);
+});
+
 it.each(sizes)("shows the blind audience and its details on the sender's Sent letter on %s", async (size) => {
   mountReader({
     letters: [
@@ -229,7 +267,7 @@ it.each(sizes)("shows the blind audience and its details on the sender's Sent le
   });
   await screen.findByRole("button", { name: /^You / });
   const hiddenRecipient = screen.getByRole("button", { name: third.name });
-  expect(hiddenRecipient.closest("p")?.textContent).toContain("bcc");
+  expect(hiddenRecipient.closest("p")?.textContent).toContain(size === "phone" ? "Bcc Sage" : "bcc");
   fireEvent.click(screen.getByRole("button", { name: /Show the exact date/ }));
   expect(screen.getByText("Bcc", { selector: "dt" })).toBeTruthy();
 });

@@ -1,3 +1,4 @@
+import { CalendarActivity } from "./CalendarActivity.js";
 import { useMemo, useRef, useState } from "react";
 import {
   addDays,
@@ -358,16 +359,19 @@ function calendarHeadBar(
             }
       }
       bell={
-        waiting ? (
-          <Doorbell
-            count={String(waiting)}
-            ink={phone}
-            word={t("toAnswer")}
-            label={t("waiting", { count: waiting })}
-            expanded={route.words.panel === "invitations"}
-            onPress={invitations}
-          />
-        ) : undefined
+        <>
+          {phone && <CalendarActivity header />}
+          {waiting ? (
+            <Doorbell
+              count={String(waiting)}
+              ink={phone}
+              word={t("toAnswer")}
+              label={t("waiting", { count: waiting })}
+              expanded={route.words.panel === "invitations"}
+              onPress={invitations}
+            />
+          ) : undefined}
+        </>
       }
       more={{
         label: t("more"),

@@ -11,6 +11,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { userEvent } from "../../../testing/src/keyboard.js";
 import { EngineContext } from "@ohmail/app-logic/engine";
 import { SYNC_SETTLED, SYNC_FAILURE_STREAK, type SyncStatus } from "@ohmail/app-logic/session/sync-scheduler";
+import { SyncActivity } from "../../src/frame/SyncActivity.js";
 import { SearchIndexProgress } from "../../src/frame/sync-activity.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OhmailEngine } from "@ohmail/client-engine";
@@ -401,6 +402,60 @@ describe("sync activity", () => {
   const trigger = () => rail().getByRole("button", { name: /Pull new mail|Loading mail/ });
   const details = () => rail().getByRole("button", { name: "Sync activity" });
   const panel = () => within(screen.getByRole("dialog", { name: "Sync activity" }));
+
+  it("preserves the mail trigger and open activity card markup", async () => {
+    show([active("work")]);
+    await answered();
+    fireEvent.click(details());
+    await answered();
+    const card = await screen.findByRole("dialog", { name: "Sync activity" });
+    const trigger = details().closest(".oh-sync-rail")!;
+    const { createHash } = await import("node:crypto");
+    const stable = (trigger.outerHTML + card.outerHTML)
+      .replace(/«r[0-9a-z]+»/g, "id")
+      .replace(/_r_[a-z0-9]+_/g, "id");
+    expect(createHash("sha256").update(stable).digest("hex")).toMatchInlineSnapshot(
+      `"fa2e0068d1993c89dbf349c8813cd6af00d39d097c4ec4976524ee09de7c6b81"`,
+    );
+  });
+
+  it("preserves the activity footer markup after one mailbox fails", async () => {
+    const row = active("Work", { syncBlockedReason: "provider_unavailable" });
+    const pull = {
+      available: true,
+      pulling: false,
+      pull: vi.fn(),
+      result: { key: "pullMailboxFailed", mailboxId: row.id },
+    };
+    const { address } = mount({
+      mailboxes: async () => [row],
+      places: {
+        ohbox: {
+          ...stub("ohbox", ""),
+          panes: { kind: "wide", Wide: () => <SyncActivity header pull={pull} /> },
+        },
+        settings: stub("settings", "Settings"),
+      },
+    });
+    await answered();
+    fireEvent.click(screen.getByRole("button", { name: "Sync activity" }));
+    await answered();
+    const card = screen.getByRole("dialog", { name: "Sync activity" });
+    const footer = card.querySelector(".sync-footer")!;
+    const failed = footer.previousElementSibling!;
+    expect(failed.textContent).toContain("Mailboxes");
+    const { createHash } = await import("node:crypto");
+    const stable = (failed.outerHTML + footer.outerHTML)
+      .replace(/«r[0-9a-z]+»/g, "id")
+      .replace(/_r_[a-z0-9]+_/g, "id");
+    expect(createHash("sha256").update(stable).digest("hex")).toBe(
+      "be386be963ffac23161f6a7899bcf65c68c5785b5e9a3dd9205754ca06f5f00a",
+    );
+    fireEvent.click(failed);
+    expect(address.read()).toContain("mailboxes");
+    expect(address.read()).toContain(row.id);
+    expect(pull.pull).not.toHaveBeenCalled();
+  });
 
   const formatCount = new Intl.NumberFormat("en").format;
   const filing = (due: number, deferred = 0) => ({

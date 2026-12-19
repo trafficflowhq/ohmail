@@ -53,6 +53,7 @@ async function pane(flavor: "selfhost" | "managed", ai: boolean, hosted = false)
       } : {}),
     }));
   });
+  await act(() => vi.dynamicImportSettled());
   for (let i = 0; i < 6; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
   unmount = async () => { await act(async () => root.unmount()); host.remove(); };
   return host;

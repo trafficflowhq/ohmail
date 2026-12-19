@@ -12,7 +12,7 @@ import {
 import { AwaySettings, type AwaySettingsProps } from "./AwaySettings.js";
 import { BrowserGeneralPane, type GeneralSettingsProps } from "./GeneralSettings.js";
 
-interface LocaleControls {
+export interface LocaleControls {
   locale: AppLocale;
   locales: readonly AppLocale[];
   setLocale: (next: AppLocale) => Promise<void>;

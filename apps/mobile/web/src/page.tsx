@@ -19,7 +19,7 @@ import { Frame } from "@ohmail/app/frame";
 import { useThemeLook } from "@ohmail/app/mail";
 import { NONE, type HostContract } from "@ohmail/app/host";
 import type { PageCatalogue } from "./page-catalogue";
-import { Button } from "@ohmail/ui/base";
+import { Button, Empty } from "@ohmail/ui/base";
 import { useText } from "@ohmail/app/text";
 import { ThemeProvider } from "@ohmail/ui/theme";
 import type { NoticeChoices } from "./engine-package";
@@ -62,6 +62,8 @@ function PhoneCalendarFrame({ host, openServers }: { readonly host: HostContract
     () => host.engine.calendarServerUnavailable(),
   );
   if (unavailable) {
+    const entry=host.features.calendar;
+    if(entry!==NONE && entry.views==="mail-patterns") return <main><Empty label={t("calendarServerUnavailable")} act={openServers ? {label:servers("title"),onPress:()=>void openServers().catch(()=>undefined)}:undefined}/></main>;
     return (
       <main>
         <p role="status">{t("calendarServerUnavailable")}</p>

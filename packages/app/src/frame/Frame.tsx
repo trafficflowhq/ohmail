@@ -65,20 +65,11 @@ import { Scoped } from "./scope.js";
 import { useStageEntry } from "./stage-entry.js";
 import "./touch-keys.css";
 
-function updateSearchFocus(
-  focus: FrameInner["searchFocus"],
-  pointer: LayoutPlan["pointer"],
-  from: Route,
-  next: Route,
-  how?: GoHow,
-) {
-  if (next.place === "search" && next.open === null && how?.history !== "dismiss-preview") {
-    const select = how?.selectSearch === true;
-    // A touch navigation press opens Search without summoning the keyboard.
-    focus.set(pointer !== "coarse" || from.place === "search" || select ? { select } : null);
-  } else if (next.place !== "search" && from.place === "search") {
-    focus.set(null);
-  }
+import { updateSearchFocus } from "./search-focus.js";
+function closeEvent(host: FrameHost, here: Route) {
+  const next = fragmentOf({ ...here, open: null });
+  if (calendarOf(host)?.views === "mail-patterns") host.device.address.write(next, "replace", "closed");
+  else host.device.address.write(next, "push");
 }
 
 function useCommands(
@@ -182,8 +173,7 @@ function useCommands(
         if (ref === null) {
           // Only a repeated click on the calendar under the pointer is the rest of the press that opened the event.
           if (how?.repeated === true && arrival.pressing()) return;
-          if (isCalendarPlace(here.place))
-            host.device.address.write(fragmentOf({ ...here, open: null }), "push");
+          if (isCalendarPlace(here.place)) closeEvent(host, here);
           return;
         }
         const open = eventRefString(ref);

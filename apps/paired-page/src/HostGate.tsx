@@ -141,6 +141,8 @@ function PairedGeneralPane() {
   return <BrowserGeneralSettings locale={useContext(PairedLocaleContext)} textRoot={pairedTextRoot} />;
 }
 
+PairedGeneralPane.preload = BrowserGeneralSettings.preload;
+
 function PairedScreenerPane() {
   const { host } = useFrame();
   const ohbox = useOhboxPreference(host.wires.screening);

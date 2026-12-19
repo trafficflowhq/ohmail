@@ -1,3 +1,4 @@
+import { SaveMark, type SaveMarkKind } from "./SaveMark.js";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   CSSProperties,
@@ -23,6 +24,7 @@ export type EventChipState = "plain" | "to-answer" | "from-mail" | "draft" | "ma
 
 interface EventChipCommon {
   recordId?: string;
+  saveMark?: SaveMarkKind;
   saving?: boolean;
   title: string;
   /** Whose it is; `null` while it is on no calendar. */
@@ -111,7 +113,11 @@ function tail(p: EventChipProps): ReactNode {
         </span>
       ) : null}
       {p.viewOnly ? LOCK : null}
-      {p.saving ? <span className="oh-cal-save" aria-hidden /> : null}
+      {p.saveMark ? (
+        <SaveMark kind={p.saveMark} />
+      ) : p.saving ? (
+        <span className="oh-cal-save" aria-hidden />
+      ) : null}
       {p.waits ? <span className="oh-cal-wait" aria-hidden /> : null}
     </>
   );

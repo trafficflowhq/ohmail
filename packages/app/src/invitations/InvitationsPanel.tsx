@@ -1,3 +1,4 @@
+import { CalendarList } from "../calendar/patterns.js";
 /**
  * THE INVITATIONS, a panel beside the view: To answer, Changed, Answered. The row it stands on is the open event, and
  * the calendar goes to its day. An answer goes through the calendar's writes door and nothing else; once our server has
@@ -100,7 +101,9 @@ function PanelOn({
   return (
     <SidePanel label={t("title")} head={head} arrives="slide">
       {all.length === 0 ? (
-        <Empty label={t("empty")} />
+        <CalendarList>
+          <Empty label={t("empty")} />
+        </CalendarList>
       ) : clear ? (
         <Empty mark={t("mark")} label={t("allAnswered", { count: groups.answered.length })} />
       ) : null}

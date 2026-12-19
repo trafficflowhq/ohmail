@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, within } from "@testing-library/react";
 import {
   act, installConfirmEnv, mountCloudShell, refresh204, rememberOwner, scriptRefresh,
@@ -112,6 +112,7 @@ async function fillConnect(closed = false) {
   const pane = within(view.getByRole("region", { name: messages.settings!.mailboxes }));
   expect(pane.getByRole("group", { name: messages.mailboxes!.modeCloud })).toBeTruthy();
   await click(pane.getByRole("button", { name: messages.mailboxes!.connect }));
+  await act(() => vi.dynamicImportSettled());
   type(view.getByLabelText(copy.address!), ADDRESS);
   await click(view.getByRole("button", { name: messages.providerPicker!.otherShort }));
   type(view.getByLabelText(copy.imapHost!), "imap.example.test");

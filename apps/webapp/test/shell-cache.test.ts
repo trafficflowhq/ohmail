@@ -1,0 +1,110 @@
+/** @vitest-environment jsdom */
+import { afterEach, expect, it, vi } from "vitest";
+import { buildId } from "../app/build-id";
+import { mountShellCache } from "../app/shell-cache";
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+function browser() {
+  vi.useFakeTimers();
+  const postMessage = vi.fn();
+  const worker = { postMessage, scriptURL: "/sw.js" };
+  const register = vi.fn(async () => ({ active: worker }));
+  const serviceWorker = Object.assign(new EventTarget(), {
+    register,
+    getRegistration: vi.fn(async () => ({ active: worker })),
+    controller: null as typeof worker | null,
+  });
+  vi.stubGlobal("navigator", { serviceWorker });
+  return { postMessage, register, serviceWorker, worker };
+}
+
+it("registers only on idle after the list, then identifies the page without asking for push", async () => {
+  const { register, postMessage } = browser();
+  localStorage.setItem("ohmail.switch.shellCache", "on");
+  const close = mountShellCache();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(register).not.toHaveBeenCalled();
+  window.dispatchEvent(new Event("ohmailListUsable"));
+  expect(register).not.toHaveBeenCalled();
+  await vi.runAllTimersAsync();
+  expect(register).toHaveBeenCalledWith("/sw.js?assets");
+  expect(postMessage).toHaveBeenCalledWith({ build: buildId() });
+  close();
+});
+
+it("checks in with an existing worker and purges it on switch-off", async () => {
+  const { serviceWorker, worker, register, postMessage } = browser();
+  serviceWorker.controller = worker;
+  const close = mountShellCache();
+  window.dispatchEvent(new Event("pageshow"));
+  serviceWorker.dispatchEvent(new Event("controllerchange"));
+  expect(postMessage).not.toHaveBeenCalled();
+  expect(register).not.toHaveBeenCalled();
+  localStorage.setItem("ohmail.switch.shellCache", "on");
+  window.dispatchEvent(new StorageEvent("storage", { key: "ohmail.switch.shellCache" }));
+  expect(postMessage).toHaveBeenLastCalledWith({ build: buildId() });
+  worker.scriptURL = "/sw.js?assets";
+  localStorage.setItem("ohmail.switch.shellCache", "off");
+  window.dispatchEvent(new StorageEvent("storage", { key: "ohmail.switch.shellCache" }));
+  expect(postMessage).toHaveBeenLastCalledWith("purge");
+  expect(register).toHaveBeenCalledWith("/sw.js");
+  close();
+});
+
+it("replaces an asset controller in place when disabled", () => {
+  const { serviceWorker, register, worker, postMessage } = browser();
+  serviceWorker.controller = { ...worker, scriptURL: "/sw.js?assets" };
+  const close = mountShellCache();
+  window.dispatchEvent(new Event("pageshow"));
+  serviceWorker.dispatchEvent(new Event("controllerchange"));
+  expect(postMessage).toHaveBeenCalledTimes(1);
+  expect(register).toHaveBeenCalledTimes(1);
+  expect(postMessage).toHaveBeenCalledWith("purge");
+  expect(register).toHaveBeenCalledWith("/sw.js");
+  close();
+});
+
+it("leaves a fresh launch alone without touching a push registration after the list", async () => {
+  const { serviceWorker, register, postMessage } = browser();
+  const close = mountShellCache();
+  expect(serviceWorker.getRegistration).not.toHaveBeenCalled();
+  window.dispatchEvent(new Event("ohmailListUsable"));
+  await vi.runAllTimersAsync();
+  expect(serviceWorker.getRegistration).not.toHaveBeenCalled();
+  expect(postMessage).not.toHaveBeenCalled();
+  expect(register).not.toHaveBeenCalled();
+  close();
+});
+
+
+it("removes just build caches even when the retiring controller never finishes purge", async () => {
+  const { serviceWorker, register, worker, postMessage } = browser();
+  const names = ["ohmail-assets-old", "ohmail-assets-new", "ohmail-notify-v1", "other"];
+  const remove = vi.fn(async (_name: string) => true);
+  vi.stubGlobal("caches", { keys: async () => names, delete: remove });
+  serviceWorker.controller = { ...worker, scriptURL: "/sw.js?assets" };
+  const close = mountShellCache();
+  serviceWorker.controller = worker;
+  serviceWorker.dispatchEvent(new Event("controllerchange"));
+  await vi.runAllTimersAsync();
+  expect(postMessage).toHaveBeenCalledTimes(1);
+  expect(register).toHaveBeenCalledWith("/sw.js");
+  expect(remove.mock.calls).toEqual([["ohmail-assets-old"], ["ohmail-assets-new"]]);
+  close();
+});
+
+it("does not touch Cache Storage for a plain notification controller", () => {
+  const { serviceWorker, worker } = browser();
+  serviceWorker.controller = worker;
+  const names = vi.fn(async () => []);
+  vi.stubGlobal("caches", { keys: names });
+  const close = mountShellCache();
+  window.dispatchEvent(new Event("pageshow"));
+  expect(names).not.toHaveBeenCalled();
+  close();
+});

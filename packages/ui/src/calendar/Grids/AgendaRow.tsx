@@ -1,3 +1,5 @@
+import { SaveMark, type SaveMarkKind } from "./SaveMark.js";
+import { useKeysFollowStop } from "../../mail/Lists/row-stop.js";
 import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode, Ref } from "react";
 import { cssPoint } from "../../base/ui-zoom.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
@@ -18,6 +20,7 @@ export interface AgendaRowProps {
   mark: AgendaMark;
   title: string;
   recordId?: string;
+  saveMark?: SaveMarkKind;
   saving?: boolean;
   /** What stands where the time does: the hours, "all day", "until 10:00", or the day in a list across many days. */
   time: string;
@@ -47,6 +50,8 @@ export interface AgendaRowProps {
   tailAtEnd?: boolean;
   /** The accessible name, where the words drawn do not say enough. */
   label?: string;
+  listing?: { position: number; total: number; stop: boolean; select: () => void; description?: string };
+  hold?: import("react").HTMLAttributes<HTMLDivElement>;
   onOpen?: () => void;
   /** A right click, the menu key or Shift F10: the row's menu, where the pointer is. */
   onMenu?: (at: { x: number; y: number }) => void;
@@ -76,6 +81,7 @@ function gutter(mark: AgendaMark): ReactNode {
  * the event and opens it there; the open row is marked and nothing moves under the press.
  */
 export function AgendaRow(p: AgendaRowProps) {
+  const stop = useKeysFollowStop(p.listing?.stop);
   const tone = p.mark.kind === "draft" || (p.tinted && p.mark.kind === "calendar") ? p.mark.tone : null;
   const own = toneOf(tone);
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -99,7 +105,11 @@ export function AgendaRow(p: AgendaRowProps) {
     ? {}
     : {
         role: "button",
-        tabIndex: 0,
+        tabIndex: p.listing && !p.listing.stop ? -1 : 0,
+        "data-stop": p.listing ? "" : undefined,
+        "aria-current": p.listing && p.open ? true : undefined,
+        "aria-description": p.listing?.description,
+        onFocus: p.listing?.select,
         "aria-expanded": p.open ?? false,
         "aria-label": p.label,
         onClick: p.onOpen,
@@ -107,9 +117,9 @@ export function AgendaRow(p: AgendaRowProps) {
         onPointerDown: p.onPointerDown,
         onContextMenu: p.onContextMenu ?? menu,
       };
-  return (
+  const row = (
     <div
-      ref={p.ref}
+      ref={p.listing ? stop : p.ref}
       className={cx("oh-erow", own.className)}
       data-tone={own["data-tone"]}
       data-record={p.recordId}
@@ -123,13 +133,18 @@ export function AgendaRow(p: AgendaRowProps) {
       data-cursor={p.cursor ? "" : undefined}
       data-draft={p.draft ? "" : undefined}
       data-tail={p.tail ? (p.tailAtEnd ? "end" : "") : undefined}
+      {...p.hold}
       {...press}
     >
       <span className="oh-erow-mark">{gutter(p.mark)}</span>
       <span className="oh-erow-first">
         <span className="oh-erow-title">{p.title}</span>
         <span className="oh-erow-room" />
-        {p.saving ? <span className="oh-cal-save" aria-hidden /> : null}
+        {p.saveMark ? (
+          <SaveMark kind={p.saveMark} />
+        ) : p.saving ? (
+          <span className="oh-cal-save" aria-hidden />
+        ) : null}
         {p.waits ? <span className="oh-cal-wait" aria-hidden /> : null}
         {p.tag}
         <time className="oh-erow-time">{p.time}</time>
@@ -146,5 +161,12 @@ export function AgendaRow(p: AgendaRowProps) {
         </span>
       ) : null}
     </div>
+  );
+  return p.listing ? (
+    <div ref={p.ref} role="listitem" aria-posinset={p.listing.position} aria-setsize={p.listing.total}>
+      {row}
+    </div>
+  ) : (
+    row
   );
 }

@@ -1,6 +1,7 @@
 /** Somebody the head names, optionally with a contact action. */
 export interface HeadPerson {
   name: string;
+  fieldLabel?: string;
   title?: string;
   textOnly?: boolean;
   own?: boolean;

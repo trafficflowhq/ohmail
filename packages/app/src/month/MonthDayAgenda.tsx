@@ -1,7 +1,8 @@
+import { HeldRow } from "../calendar/HeldRow.js";
+import { CalendarList } from "../calendar/patterns.js";
 import { usePendingEvents } from "../calendar/CalendarFirstStep.js";
 import { useMemo } from "react";
 import { GroupHeading } from "@ohmail/ui/mail";
-import { AgendaRow } from "@ohmail/ui/calendar";
 import {
   agendaDays,
   clockTime,
@@ -72,12 +73,15 @@ export function PickedDay({
               "timeEditable" in r.item &&
               r.item.timeEditable === true;
             return (
-              <AgendaRow
+              <HeldRow
                 key={r.key}
+                eventId={r.item.id}
+                day={input.anchor}
                 mark={{ kind: "calendar", tone: r.item.tone }}
                 title={r.item.title}
                 recordId={r.item.ref.event}
-                saving={!!r.item.status && !r.item.status.failed}
+                saveMark={r.item.status?.mark}
+                saving={!!r.item.status && !r.item.status.confirmed && !r.item.status.failed}
                 time={words}
                 second={[r.item.second, ...r.item.people].filter(Boolean).join(" · ") || undefined}
                 now={now}
@@ -97,7 +101,10 @@ export function PickedDay({
           })}
         </div>
       ) : (
-        <p className="cal-mo-none">{pending ?? t("nothing")}</p>
+        <CalendarList
+          label={t("nothing")}
+          legacy={<p className="cal-mo-none">{pending ?? t("nothing")}</p>}
+        />
       )}
     </section>
   );

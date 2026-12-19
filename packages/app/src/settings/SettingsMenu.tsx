@@ -71,7 +71,12 @@ export function SettingsMenu({ menu, current, phone, leading, calendarFirst, too
             </GroupHeading>
             <Rows label={heading}>
               {panes.map((pane) => (
-                <div key={pane.id} role="listitem">
+                <div
+                  key={pane.id}
+                  role="listitem"
+                  onPointerEnter={() => void pane.preload?.().catch(() => {})}
+                  onFocus={() => void pane.preload?.().catch(() => {})}
+                >
                   <PaneRow
                     pane={pane}
                     name={name(pane)}

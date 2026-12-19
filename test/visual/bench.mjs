@@ -6,11 +6,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import { now, world } from "./world.mjs";
 
 // Serve only the window build. No imports of the web shell or the source catalogues.
-function desktopBridge() {
+export function desktopBridge(measure = false) {
   const encode = (value) => new TextEncoder().encode(JSON.stringify(value));
   window.__TAURI_INTERNALS__ = {
     transformCallback: () => 1,
     async invoke(command, payload) {
+      if (measure && command === "ui_vitals") window.listUsable = payload.reported.listUsableMs;
       if (command === "engine_status")
         return {
           state: "serving",
@@ -45,10 +46,10 @@ async function listen(server) {
   await once(server, "listening");
   return server.address().port;
 }
-export async function start(surface) {
+export async function start(surface, root = ".", environment = process.env) {
   if (surface === "desktop") return { origin: "http://localhost", close() {} };
   const api = createServer((request, response) => {
-    const data = world("en", false)(request.url);
+    const data = world("en", false, environment.OHCAL_VIEWS === "mail-patterns")(request.url);
     response.writeHead(data ? 200 : 404, { "content-type": "application/json" });
     response.end(JSON.stringify(data ?? {}));
   });
@@ -61,10 +62,10 @@ export async function start(surface) {
     process.execPath,
     [resolve("node_modules/next/dist/bin/next"), "start", "-p", String(port), "-H", "localhost"],
     {
-      cwd: "apps/webapp",
+      cwd: resolve(root, "apps/webapp"),
       stdio: "ignore",
       env: {
-        ...process.env,
+        ...environment,
         OHMAIL_FLAVOR: "selfhost",
         OHMAIL_INTERNAL_API_ORIGIN: "http://127.0.0.1:" + apiPort,
       },
@@ -90,7 +91,7 @@ export async function start(surface) {
 }
 
 export async function openPage(browser, { origin, surface, width, language }, state) {
-  const phone = width === 390;
+  const phone = width <= 412;
   const page = await browser.newPage({
     viewport: { width, height: phone ? 844 : 768 },
     hasTouch: phone,
@@ -101,17 +102,21 @@ export async function openPage(browser, { origin, surface, width, language }, st
     serviceWorkers: "block",
   });
   page.setDefaultTimeout(4000);
-  await page.clock.setFixedTime(now);
+  if (state.startsWith("calendar-")) await page.clock.install({ time: now });
+  else await page.clock.setFixedTime(now);
   const desktop = surface === "desktop";
   // The desktop reads storage before mounting. The web server reads the cookie
   // before rendering the initial document, including signed-out pages.
   if (desktop) await page.addInitScript((locale) => localStorage.setItem("ohmail.locale", locale), language);
   else await page.context().addCookies([{ url: origin, name: "ohmail.locale", value: language }]);
   const signedOut = state === "signin";
-  const model = world(language, state === "empty");
+  const model = world(language, state === "empty", state === "calendar-preview");
   const unknown = new Set();
   function answer(path, body) {
     const json = signedOut && path.startsWith("/auth/session") ? null : model(path, body);
+    if (state === "calendar-read" && path.split("?")[0] === "/sync") {
+      json.changes.creates = json.changes.creates.filter((row) => row.type !== "calendar_event");
+    }
     if (json === undefined) unknown.add(path.split("?")[0]);
     return json
       ? { status: 200, json }

@@ -3,6 +3,8 @@
  * letters imports it and hands it to `readerEntry`; one that does not, never downloads the renderer.
  */
 import type { ReaderBody } from "../ports.js";
-import { LetterBody } from "./LetterBody.js";
+import { lazyView } from "../../frame/lazy-view.js";
 
-export const letterBody: ReaderBody = LetterBody;
+export const letterBody = lazyView(() =>
+  import("./LetterBody.js").then((m) => ({ default: m.LetterBody })),
+) satisfies ReaderBody;

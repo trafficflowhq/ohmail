@@ -59,6 +59,7 @@ it("opens the calendar's first step before a signed-in account sets up Calendar"
   await vi.waitFor(() => expect(server.on("GET /api/calendar/settings").length).toBeGreaterThan(0));
   expect(products().getByRole("button", { name: "ohmail · Mail" }).getAttribute("aria-current")).toBe("true");
   fireEvent.click(products().getByRole("button", { name: "ohcal · Calendar" }));
+  await act(() => vi.dynamicImportSettled());
   await tick(0);
   expect(location.hash).toBe("#/cal/week");
   expect(document.documentElement.dataset.product).toBe("cal");
@@ -71,6 +72,7 @@ it("opens the calendar's first step before a signed-in account sets up Calendar"
   await tick(0);
   expect(location.hash).toBe("#/ohbox");
   fireEvent.click(products().getByRole("button", { name: "ohcal · Calendar" }));
+  await act(() => vi.dynamicImportSettled());
   await tick(0);
   expect(location.hash).toBe("#/cal/week");
 
@@ -80,6 +82,7 @@ it("opens the calendar's first step before a signed-in account sets up Calendar"
   expect(location.hash).toBe("#/cal/calendars/calaccounts");
   await act(() => vi.dynamicImportSettled());
   await tick(0);
+  await act(() => vi.dynamicImportSettled());
   const useCalendar = screen.getByRole("switch", { name: "Use ohcal" });
   expect(useCalendar.getAttribute("aria-checked")).toBe("false");
   fireEvent.click(useCalendar);
@@ -91,6 +94,7 @@ it("opens the calendar's first step before a signed-in account sets up Calendar"
   fireEvent.click(products().getByRole("button", { name: "ohmail · Mail" }));
   await tick(0);
   fireEvent.click(products().getByRole("button", { name: "ohcal · Calendar" }));
+  await act(() => vi.dynamicImportSettled());
   await tick(0);
   expect(location.hash).toBe("#/cal/week");
   const firstStep = within(screen.getByRole("region", { name: "Calendar" }));
@@ -152,6 +156,7 @@ it("opens the week and returns to the same dated Month for an account with a cal
   await mountMailPage();
 
   fireEvent.click(products().getByRole("button", { name: "ohcal · Calendar" }));
+  await act(() => vi.dynamicImportSettled());
   await tick(0);
   expect(location.hash).toBe("#/cal/week");
   expect(screen.getByRole("region", { name: "The week's hours" })).toBeTruthy();
@@ -168,6 +173,7 @@ it("opens the week and returns to the same dated Month for an account with a cal
   await tick(0);
   expect(products().getByRole("button", { name: "ohmail · Mail" }).getAttribute("aria-current")).toBe("true");
   fireEvent.click(products().getByRole("button", { name: "ohcal · Calendar" }));
+  await act(() => vi.dynamicImportSettled());
   await tick(0);
   expect(location.hash).toBe(month);
   expect(screen.getByRole("region", { name: "Month" })).toBeTruthy();
@@ -208,6 +214,7 @@ it("creates on the signed-in calendar when the preferences request fails", async
   });
   await mountMailPage();
   fireEvent.click(products().getByRole("button", { name: "ohcal · Calendar" }));
+  await act(() => vi.dynamicImportSettled());
   await tick(0);
   const create = screen.getByRole("button", { name: "New event" });
   fireEvent.click(create);
@@ -247,6 +254,7 @@ it("keeps the results at the same scroll offset when returning from Calendar", a
   fireEvent.scroll(resultsScroller(), { target: { scrollTop: 280 } });
 
   fireEvent.click(products().getByRole("button", { name: "ohcal · Calendar" }));
+  await act(() => vi.dynamicImportSettled());
   await tick(0);
   expect(screen.queryByRole("list", { name: "Search" })).toBeNull();
   fireEvent.click(products().getByRole("button", { name: "ohmail · Mail" }));
@@ -258,12 +266,14 @@ it("keeps the results at the same scroll offset when returning from Calendar", a
   expect(resultsScroller().scrollTop).toBe(280);
 
   fireEvent.click(products().getByRole("button", { name: "ohcal · Calendar" }));
+  await act(() => vi.dynamicImportSettled());
   await tick(0);
   fireEvent.click(products().getByRole("button", { name: "ohmail · Mail" }));
   await tick(0);
   expect(location.hash).toBe(searchAddress);
   expect(screen.getByText("Searching your whole mailbox…")).toBeTruthy();
   fireEvent.click(products().getByRole("button", { name: "ohcal · Calendar" }));
+  await act(() => vi.dynamicImportSettled());
   await tick(0);
   fireEvent.click(products().getByRole("button", { name: "ohmail · Mail" }));
   await tick(1000);
@@ -465,6 +475,7 @@ it("explains unavailable From mail detection on a self-hosted server with dated 
   expect(hits.getAllByRole("button", { name: /Glass workshop/ })).toHaveLength(2);
 
   fireEvent.click(products().getByRole("button", { name: "ohcal · Calendar" }));
+  await act(() => vi.dynamicImportSettled());
   await tick(0);
   fireEvent.click(screen.getByRole("button", { name: "From mail" }));
   await tick(0);

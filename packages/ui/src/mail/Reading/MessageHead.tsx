@@ -267,6 +267,11 @@ export function MessageHead({
     </header>
   );
 }
+
+function separator({ fieldLabel }: HeadPerson) {
+  return fieldLabel ? `, ${fieldLabel} ` : ", ";
+}
+
 function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details?: HeadDetails }) {
   const line = useRef<HTMLParagraphElement>(null);
   const returnTo = useRef<string | null>(null);
@@ -346,7 +351,7 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
               <span>{group.word} </span>
               {people.map((person, at) => (
                 <Fragment key={at}>
-                  {at ? <span className="oh-messagehead-sep">, </span> : null}
+                  {at ? <span className="oh-messagehead-sep">{separator(person)}</span> : null}
                   <MessageHeadPerson person={person} />
                 </Fragment>
               ))}

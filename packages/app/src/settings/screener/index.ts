@@ -1,5 +1,8 @@
 /** Settings › Screener. A shell builds the model from its wires; {@link screenerOffers} says which parts it may hold. */
-export { ScreenerPane } from "./ScreenerPane.js";
+import { lazyView } from "../../frame/lazy-view.js";
+export const ScreenerPane = lazyView(() =>
+  import("./ScreenerPane.js").then((m) => ({ default: m.ScreenerPane })),
+);
 export { UnsubscribeSwitch } from "./SuggestSheet.js";
 export {
   screenerHasAny,

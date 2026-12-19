@@ -42,6 +42,7 @@ interface HeldCalendarAct {
 }
 
 export interface CalendarPort {
+  letGo?(key: string): Promise<void>;
   /** A new event's id, minted on the device. */
   newId(): string;
   /** Makes the act durable on this device under a new key. It says nothing of our server's answer. */

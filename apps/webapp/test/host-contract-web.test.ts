@@ -212,3 +212,9 @@ describe("the web shell's account and pictures, in every setting", () => {
     expect(imagesFrom === "none" || imagesFrom === unsubscribeFrom).toBe(true);
   });
 });
+
+it("hands calendar views through only on the preview server", () => {
+  const facts = {...managed, server:{...managed.server,calendar:true}};
+  expect(webHost(engine,facts,has).features.calendar).toBe(has.frame.calendar);
+  expect(webHost(engine,{...facts,calendarViews:"mail-patterns"},has).features.calendar).toMatchObject({views:"mail-patterns"});
+});

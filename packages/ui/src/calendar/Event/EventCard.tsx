@@ -1,3 +1,4 @@
+import { SaveMark, type SaveMarkKind } from "../Grids/SaveMark.js";
 import {
   Fragment,
   useRef,
@@ -59,12 +60,13 @@ export interface EventCardProps {
   /** What it overlaps, what changed: a tag each. A hot one waits for you. */
   tags?: readonly { text: string; hot?: boolean; tone?: CalendarTone }[];
   /** A sync waiting or failure, shown before the event details. */
-  status?: { text: string; failed: boolean };
+  status?: { text: string; failed: boolean; mark?: SaveMarkKind; confirmed?: boolean };
   /** An event of your own: Edit. In a sheet from the foot the verbs at the foot carry it. */
   edit?: Way;
   headActions?: ReactNode;
   /** Nothing to edit: the same place says why. */
   why?: { text: string; locked?: boolean };
+  back?: string;
   close: Way;
   /** On an invitation: the answers, at the end of the head. */
   answers?: ReactNode;
@@ -113,13 +115,7 @@ const PULL_TO_CLOSE = 80;
 export function EventCard(p: EventCardProps) {
   const own = toneOf(p.tone);
   const frame = p.frame ?? "card";
-  const esc = (event: KeyboardEvent<HTMLDivElement>) => {
-    p.onKeyDown?.(event);
-    if (event.defaultPrevented || event.key !== "Escape") return;
-    event.stopPropagation();
-    p.close.onPress?.(event as never);
-  };
-  const pulls = useSheetPull(frame === "sheet", p.close);
+  const pulls = useSheetPull(frame === "sheet" && !p.back, p.close);
   const why = p.why ? (
     <span className="oh-tag oh-ecard-tag oh-ecard-why">
       {p.why.locked ? <Icon name="lock" size={16} className="oh-ecard-lock" /> : null}
@@ -132,6 +128,7 @@ export function EventCard(p: EventCardProps) {
       className={cx("oh-ecard", own.className)}
       data-tone={own["data-tone"]}
       data-frame={frame === "card" ? undefined : frame}
+      data-back={p.back ? "" : undefined}
       data-editing={p.titleInput ? "" : undefined}
       tabIndex={p.titleInput ? -1 : undefined}
       data-neutral-head={p.neutralHead ? "" : undefined}
@@ -145,17 +142,25 @@ export function EventCard(p: EventCardProps) {
       role="dialog"
       aria-label={p.title}
       aria-keyshortcuts={p.keyShortcuts}
-      onKeyDown={esc}
+      onKeyDown={(event) => cardKeys(p, event)}
       {...pulls}
     >
-      {frame === "sheet" ? <i className="oh-ecard-grab" aria-hidden /> : null}
+      {p.back ? (
+        <Button kind="quiet" icon="back" onPress={p.close.onPress}>
+          {p.back}
+        </Button>
+      ) : frame === "sheet" ? (
+        <i className="oh-ecard-grab" aria-hidden />
+      ) : null}
       <div
         className="oh-ecard-head"
         data-act={frame !== "card" || p.headActions ? undefined : p.edit ? "edit" : p.why ? "why" : undefined}
       >
-        <span className="oh-ecard-close">
-          <Button kind="quiet" size="s" icon="x" label={p.close.label} onPress={p.close.onPress} />
-        </span>
+        {!p.back && (
+          <span className="oh-ecard-close">
+            <Button kind="quiet" size="s" icon="x" label={p.close.label} onPress={p.close.onPress} />
+          </span>
+        )}
         {p.headActions ? (
           <div className="oh-ecard-head-actions">{p.headActions}</div>
         ) : frame !== "card" ? null : p.edit ? (
@@ -240,21 +245,26 @@ function EventHeading({ title }: { title: string }) {
 
 function CardRows({ status, rows }: Pick<EventCardProps, "status" | "rows">) {
   if (!status && !rows?.length) return null;
+  const marked = !!status?.mark || !!status?.confirmed;
   return (
     <dl className="oh-ecard-rows">
       {status ? (
         <div className="oh-ecard-row">
-          <dt className="oh-ecard-term" />
+          <dt className="oh-ecard-term" hidden={marked} />
           <dd className="oh-ecard-value">
             <span className="oh-ecard-status" data-failed={status.failed ? "" : undefined}>
-              <Icon name={status.failed ? "warn" : "clock"} size={16} />
+              {status.mark ? (
+                <SaveMark kind={status.mark} />
+              ) : status.confirmed ? null : (
+                <Icon name={status.failed ? "warn" : "clock"} size={16} />
+              )}
               {status.text}
             </span>
           </dd>
         </div>
       ) : null}
       {rows?.map((row) => (
-        <CardRow key={row.label} row={row} />
+        <CardRow key={row.label} row={row} marked={marked} />
       ))}
     </dl>
   );
@@ -294,10 +304,10 @@ function useSheetPull(on: boolean, close: Way) {
 }
 
 /** One row of the card: its term, and its value with what the value carries. */
-function CardRow({ row: r }: { row: EventCardRow }) {
+function CardRow({ row: r, marked }: { row: EventCardRow; marked: boolean }) {
   return (
     <div className="oh-ecard-row">
-      <dt className="oh-ecard-term" style={{ whiteSpace: "nowrap" }}>
+      <dt className="oh-ecard-term" hidden={marked && !r.label} style={{ whiteSpace: "nowrap" }}>
         {r.label}
       </dt>
       <dd className="oh-ecard-value" data-stacked={r.call ? "" : undefined}>
@@ -362,4 +372,11 @@ function CardRow({ row: r }: { row: EventCardRow }) {
       </dd>
     </div>
   );
+}
+
+function cardKeys(p: EventCardProps, event: KeyboardEvent<HTMLDivElement>) {
+  p.onKeyDown?.(event);
+  if (event.defaultPrevented || event.key !== "Escape") return;
+  event.stopPropagation();
+  p.close.onPress?.(event as never);
 }

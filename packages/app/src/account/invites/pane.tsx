@@ -11,9 +11,11 @@ import type { PaneBodyProps, PaneSheet, SettingsPane } from "../../settings/cont
 import { PANE_FACTS, paneOf } from "../../settings/facts.js";
 import { accountBodies } from "../bodies.js";
 import type { FactorSlot, QrSlot } from "../contract.js";
-import { InvitesPane } from "./InvitesPane.js";
+import { lazyView } from "../../frame/lazy-view.js";
 import type { InvitesDoor } from "./model.js";
 import { useInvites } from "./use-invites.js";
+
+const InvitesPane = lazyView(() => import("./InvitesPane.js").then((m) => ({ default: m.InvitesPane })));
 
 /** What only a host can hand the Invites section. */
 export interface InvitesPaneParts {
@@ -38,7 +40,7 @@ export function invitesPane(parts: InvitesPaneParts): SettingsPane {
     return draws(useFrame().host) ? <Drawn sheet={sheet} /> : null;
   }
   return {
-    ...paneOf("invites", { Body }),
+    ...paneOf("invites", { preload: InvitesPane.preload, Body }),
     hasFoot: true,
     listed: (host) => PANE_FACTS.invites.listed(host) && draws(host),
   };
