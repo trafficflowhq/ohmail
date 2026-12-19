@@ -5,13 +5,13 @@ import { cleanup, render, screen, fireEvent } from "@testing-library/react";
 import { useTranslations } from "use-intl";
 
 const asked = vi.hoisted(() => [] as string[]);
-vi.mock("../../webapp/messages/en.json", () => {
+vi.mock("../../webapp/messages/en.json", async () => {
   asked.push("en");
-  return { default: { settings: { general: "General" } } };
+  return { ...await vi.importActual("../../webapp/messages/en.json") };
 });
-vi.mock("../../webapp/messages/de.json", () => {
+vi.mock("../../webapp/messages/de.json", async () => {
   asked.push("de");
-  return { default: { settings: { general: "Allgemein" } } };
+  return { ...await vi.importActual("../../webapp/messages/de.json") };
 });
 
 afterEach(() => {

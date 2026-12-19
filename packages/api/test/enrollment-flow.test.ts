@@ -440,6 +440,7 @@ describe("an enrollment session is fenced to the enrollment surface", () => {
     const { deps } = await makeDeps();
     const e = await register(deps, "sweep@x.example");
     const id = randomUUID();
+    deps.bootstrap = { off: [] };
     const fenced = apiRoutes.filter((r) => !r.options?.public && !r.options?.enrollmentOk);
     expect(fenced.length).toBeGreaterThan(80);           // the sweep is not vacuous
 

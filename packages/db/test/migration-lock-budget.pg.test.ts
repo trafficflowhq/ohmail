@@ -21,6 +21,8 @@ describe.skipIf(!up)("setup stops waiting on a contested relation", () => {
     try {
       // Restore the relation and journal to just before the bare column add.
       await probe`alter table outbound_sends drop column sent_bcc`;
+      // The retry also replays 0255, another unconditional column add.
+      await probe`alter table mailboxes drop column inbox_checked_at`;
       await probe`delete from drizzle_mail.__drizzle_migrations where created_at >= ${String(pending.when)}`;
       await reader.begin(async (tx) => {
         await tx`select id from outbound_sends limit 1`;

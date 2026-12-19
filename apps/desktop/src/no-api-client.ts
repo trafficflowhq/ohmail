@@ -1119,6 +1119,7 @@ export interface AuthorizeRequestDTO {
 }
 
 export interface DesktopApprovalDTO {
+    totpProof?: string;
     legacyApproval?: boolean;
     browserCodeAvailable?: boolean;
     bindingRequired?: boolean;

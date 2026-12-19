@@ -110,17 +110,25 @@ describe("refusedOf holds a statement against its door's list", () => {
     expect(refusals("api", flightOf(["", ""], `select 1 from "contacts"`, `select 1 from "auth_throttle"`))).toEqual(["nothing read contacts"]);
   });
 
+  it("the worker stamps mailboxes only under an account", () => {
+    const stamp = `update "mailboxes" set "last_sync_at" = $1`;
+    const clear = `update "mailboxes" set "sync_requested_at" = $1 where ("mailboxes"."id" = $2 and "mailboxes"."sync_requested_at" = $3::timestamptz) returning "id"`;
+    expect(refusals("worker", flightOf(["", ""], stamp))).toEqual(["nothing write mailboxes"]);
+    expect(refusals("worker", flightOf(null, clear))).toEqual(["plain write mailboxes"]);
+  });
+
   it("an owed row admits exactly its login, door, table and verb, and only the statements it lists, and is recorded as met", () => {
     const met = new Set<string>();
-    // Owed: the worker's batch stamp writes `mailboxes` on the view that names no account, by the texts its row lists.
-    const stamp = OWED.find((r) => r.login === "worker" && r.door === "nothing" && r.verb === "write" && r.table === "mailboxes")!;
-    expect(stamp.statements.length, "the row lists what it admits").toBeGreaterThan(0);
-    // Its own text, with its white space laid out otherwise, is the row's.
-    const sentText = stamp.statements[0]!.replace(/\(\$…\)/g, "($1, $2)").replace(/#/g, "7");
+    // The retention walk reads the accounts whose fingerprints expired.
+    const walk = OWED.find((r) => r.login === "worker" && r.door === "nothing" && r.verb === "read" && r.table === "outbound_send_fingerprints")!;
+    expect(walk.statements.length, "the row lists what it admits").toBeGreaterThan(0);
+    const sentText = walk.statements[0]!;
     expect(refusals("worker", flightOf(["", ""], `  ${sentText.replace(/ /g, "\n  ")} `), met)).toEqual([]);
-    expect([...met]).toEqual(["worker nothing write mailboxes"]);
-    // Another statement on the same table, door and verb is no statement of the row's: refused, and not met.
+    expect([...met]).toEqual(["worker nothing read outbound_send_fingerprints"]);
+    // Another statement on the same table, door and verb is refused and does not count.
     const other = new Set<string>();
+    expect(refusals("worker", flightOf(["", ""], `select * from "outbound_send_fingerprints"`), other))
+      .toEqual(["nothing read outbound_send_fingerprints"]);
     expect(refusals("worker", flightOf(["", ""], `update "mailboxes" set "status" = $1`), other)).toEqual(["nothing write mailboxes"]);
     expect(other.size).toBe(0);
     // A table no row names is not admitted by its neighbour.

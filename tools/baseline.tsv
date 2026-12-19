@@ -63,8 +63,6 @@ apps/desktop/test/desktop-access-state.test.tsx	ohmail/package-borders:apps/weba
 apps/desktop/test/desktop-account-erased-card.test.tsx	ohmail/package-borders:apps/webapp	1	desktop-layer
 apps/desktop/test/desktop-ai-verdict.test.tsx	ohmail/declared-dependency	1	desktop-layer
 apps/desktop/test/desktop-ai-verdict.test.tsx	ohmail/package-borders:apps/webapp	3	desktop-layer
-apps/desktop/test/desktop-ai.test.ts	ohmail/declared-dependency	1	desktop-layer
-apps/desktop/test/desktop-ai.test.ts	ohmail/package-borders:apps/webapp	1	desktop-layer
 apps/desktop/test/desktop-attachment-preview.test.ts	ohmail/package-borders:apps/webapp	2	desktop-layer
 apps/desktop/test/desktop-attachment-spotlight.test.tsx	ohmail/package-borders:apps/webapp	2	desktop-layer
 apps/desktop/test/desktop-auto-act.test.tsx	ohmail/package-borders:apps/webapp	1	desktop-layer
@@ -137,8 +135,6 @@ apps/desktop/test/desktop-mailboxes.test.ts	ohmail/package-borders:apps/webapp	3
 apps/desktop/test/desktop-mailto.test.tsx	ohmail/package-borders:apps/webapp	1	desktop-layer
 apps/desktop/test/desktop-manage-link-press.test.tsx	ohmail/declared-dependency	1	desktop-layer
 apps/desktop/test/desktop-manage-link-press.test.tsx	ohmail/package-borders:apps/webapp	1	desktop-layer
-apps/desktop/test/desktop-native.test.ts	ohmail/declared-dependency	1	desktop-layer
-apps/desktop/test/desktop-native.test.ts	ohmail/package-borders:apps/webapp	1	desktop-layer
 apps/desktop/test/desktop-ohbox-open-saves-the-read.test.tsx	ohmail/declared-dependency	2	desktop-layer
 apps/desktop/test/desktop-ohbox-open-saves-the-read.test.tsx	ohmail/package-borders:apps/webapp	4	desktop-layer
 apps/desktop/test/desktop-open-attachment.test.ts	ohmail/package-borders:apps/webapp	2	desktop-layer

@@ -177,7 +177,7 @@ describe.skipIf(!PG_UP)("the Screener list consults the cutline", () => {
    * The sync had begun to read the provider's Junk folder into Spam, and a recent junk letter
    * naming the same address made that sender active. The row is the mirror's own shape
    * (`pipeline.passive.test.ts`): desired Spam, observed in the provider's folder, `'external'`.
-   * News still makes the sender active for consent counts. Neither folder revives a hold.
+   * News can make the sender active, but only a qualifying hold puts them in Waiting.
    */
   it("a recent letter in Spam does not put a retired sender's old held mail back in Waiting", async () => {
     const { accountId } = await seed("window");
@@ -193,14 +193,26 @@ describe.skipIf(!PG_UP)("the Screener list consults the cutline", () => {
         messageId: m!.id, accountId: m!.accountId, desiredFolder: desired, observedFolder: observed,
         lastSetBy: by, reconcileStatus: "reconciled", conflict: false,
       });
+      return m!;
     };
     await recent("ancient@ex.test", "ohmail/Quarantine", "Junk", "external");
     const opts = { baselineAt: BASELINE, dormancyDays: DORMANCY, scope: "window" } as const;
     expect(await listed(accountId)).toEqual(["fresh@ex.test", "undated@ex.test"]);
-    expect((await cutlineCounts(ctx(accountId), opts)).activeUndecidedSenders).toBe(2);
+    expect(await cutlineCounts(ctx(accountId), opts)).toMatchObject({
+      activeUndecidedSenders: 2, dormantUndecidedSenders: 3,
+    });
 
-    await recent("unreadold@ex.test", "ohmail/News", "ohmail/News", "us");
-    expect(await listed(accountId)).toEqual(["fresh@ex.test", "undated@ex.test"]);
+    const news = await recent("unreadold@ex.test", "ohmail/News", "ohmail/News", "us");
+    const waiting = await listed(accountId);
+    expect(waiting).toEqual(["fresh@ex.test", "undated@ex.test"]);
+    expect(await cutlineCounts(ctx(accountId), opts)).toMatchObject({
+      activeUndecidedSenders: 2, dormantUndecidedSenders: 2,
+    });
+
+    // The same recent letter qualifies when it is itself held.
+    await db.update(folderState).set({ desiredFolder: "ohmail/Screener", observedFolder: "ohmail/Screener" })
+      .where(eq(folderState.messageId, news.id));
+    expect(await listed(accountId)).toEqual([...waiting, news.fromAddress].sort());
     expect((await cutlineCounts(ctx(accountId), opts)).activeUndecidedSenders).toBe(3);
   });
 

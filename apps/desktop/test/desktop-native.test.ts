@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -23,9 +23,9 @@ import {
   commandOfMenuPayload,
   viewOfMenuPayload,
 } from "../src/native.js";
-import { NextIntlClientProvider } from "next-intl";
+import { DesktopTestLocale } from "./_test-locale.js";
 
-import en from "../../webapp/messages/en.json";
+import { AiProviderForm } from "../src/DesktopAiSettings.js";
 import { DesktopSettings } from "../src/DesktopSettings.js";
 import type { HostedSession } from "../src/doors.js";
 import { MACHINE_WORD } from "../src/platform.js";
@@ -181,6 +181,7 @@ describe("the badge and the notification", () => {
 });
 
 describe("Settings → this install", () => {
+  beforeAll(() => AiProviderForm.preload());
   const h = React.createElement;
   let hostEl: HTMLDivElement;
   let root: Root;
@@ -215,8 +216,8 @@ describe("Settings → this install", () => {
          let this file assert words the app does not ship. */
       root.render(
         h(
-          NextIntlClientProvider,
-          { locale: "en", messages: en as never, timeZone: "Europe/Zurich" },
+          DesktopTestLocale,
+          { timeZone: "Europe/Zurich" },
           h(DesktopSettings, {
             status,
             session,

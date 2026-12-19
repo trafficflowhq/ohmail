@@ -9,7 +9,7 @@ import {
 import { closePooledDbs, makePooledDb, staffRoleGrants, staffSessions, staffUsers } from "@trafficflow/db/cloud";
 import { ensureSearchExtensions, runMigrations } from "@trafficflow/db/admin";
 import {
-  PG_TEST_URL, carries, flightsOf, keyEquals, realPgAvailable, recordPgWire, type PgWireFlight,
+  MIGRATED_DB_SETUP_BUDGET_MS, MIGRATED_DB_TEARDOWN_BUDGET_MS, throwawayDb, carries, flightsOf, keyEquals, realPgAvailable, recordPgWire, type PgWireFlight,
 } from "@trafficflow/db/testing";
 import { decryptMailboxCredential, upsertMessageSearch } from "@trafficflow/core/mail";
 import { ALLOW_ANY_PROBE_HOST, createApp, apiRoutes, UNSUB_DRAIN_CRON_PATH } from "@trafficflow/api";
@@ -42,6 +42,8 @@ import { doorOf, namedBy, refusedOf, statementText, unmetClockReads, unmetOf } f
  */
 const wire = recordPgWire();
 const PG_UP = await realPgAvailable();
+// The SMTP probe samples due mailboxes at random. Keep other files out of its batch.
+const ground = throwawayDb("server_wire");
 
 const POOLER = (process.env.TF_POOLER_ADDRESS ?? "").trim();
 const POOLER_PORT = Number(POOLER.slice(POOLER.lastIndexOf(":") + 1));
@@ -90,7 +92,7 @@ const NOTE = "provider outage cleared, release the backoff";
 
 /** The test database under a connection name of this file's, at `at` when given (the pooler). */
 const named = (name: string, at?: string): string => {
-  const u = new URL(PG_TEST_URL);
+  const u = new URL(ground.url);
   u.searchParams.set("application_name", name);
   if (at !== undefined) u.host = at;
   return u.toString();
@@ -169,7 +171,7 @@ describe.skipIf(!PG_UP)("the binding at every door of the API, on the wire (the 
     // Before a program is built: its token source keeps the `fetch` it was made with.
     vi.stubGlobal("fetch", tokenEndpoint);
     await new Promise<void>((resolve) => { hangsUp.listen(0, "127.0.0.1", resolve); });
-    await runMigrations(PG_TEST_URL);
+    await ground.create(runMigrations);
     seed = makePooledDb(named("wire-seed"));
     holder = makePooledDb(named("wire-holder"), { max: 1 });
     await ensureSearchExtensions(seed as never, { concurrently: false });
@@ -270,7 +272,7 @@ describe.skipIf(!PG_UP)("the binding at every door of the API, on the wire (the 
         between: first.handle, origin: "https://api.ohmail.app", staffed: true, pooled: false,
       });
     }
-  }, 180_000);
+  }, MIGRATED_DB_SETUP_BUDGET_MS);
 
   afterAll(async () => {
     const ids = people.map((p) => p.accountId);
@@ -298,7 +300,8 @@ describe.skipIf(!PG_UP)("the binding at every door of the API, on the wire (the 
     await closePooledDbs();
     await new Promise<void>((resolve) => { hangsUp.close(() => resolve()); });
     vi.unstubAllGlobals();
-  }, 60_000);
+    await ground.drop();
+  }, MIGRATED_DB_TEARDOWN_BUDGET_MS);
 
   // ── What a request wrote ─────────────────────────────────────────────────────────────────────
 

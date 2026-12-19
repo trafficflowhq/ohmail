@@ -1,14 +1,14 @@
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ThemeProvider } from "@ohmail/ui";
-import { NextIntlClientProvider } from "next-intl";
+import { DesktopTestLocale } from "./_test-locale.js";
 
-import en from "../../webapp/messages/en.json";
+import { en } from "../../../test/support/web-catalogues.js";
 
 import { clearAiProvider, readAiStatus, saveAiSettings, verifyAiProvider, type LocalAiStatus } from "../src/local-ai.js";
-import { DesktopAiSettings } from "../src/DesktopAiSettings.js";
+import { AiProviderForm, DesktopAiSettings } from "../src/DesktopAiSettings.js";
 import { LocalSuggest } from "../src/local-suggest.js";
 
 /**
@@ -119,6 +119,8 @@ function engine(answer: (req: Asked) => { status: number; body: string }): {
   return { asked, peak: () => peak };
 }
 
+beforeAll(() => AiProviderForm.preload());
+
 let root: Root | null = null;
 let mount: HTMLElement | null = null;
 
@@ -132,8 +134,8 @@ async function render(node: React.ReactElement): Promise<HTMLElement> {
        against words the app does not ship. */
     root!.render(
       h(
-        NextIntlClientProvider,
-        { locale: "en", messages: en as never, timeZone: "Europe/Zurich" },
+        DesktopTestLocale,
+        { timeZone: "Europe/Zurich" },
         h(ThemeProvider, { storageKey: "ohmail.theme" }, node),
       ),
     );
@@ -798,8 +800,8 @@ describe("the model form reads the engine once, however the host wrote its callb
       act(async () => {
         r.render(
           h(
-            NextIntlClientProvider,
-            { locale: "en", messages: en as never, timeZone: "Europe/Zurich" },
+            DesktopTestLocale,
+            { timeZone: "Europe/Zurich" },
             // A NEW ARROW EVERY TIME, which is what a host writes without thinking about it.
             h(DesktopAiSettings, { door: "local" as const, onStatus: (s: LocalAiStatus | null) => void s }),
           ),
