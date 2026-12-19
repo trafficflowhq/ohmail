@@ -815,19 +815,27 @@ describe.skipIf(!PG_UP)("the binding at every door of the API, on the wire (the 
         }
       }, 60_000);
 
-      it("the other clocks' routes: every statement on their walk is one the lists admit", async () => {
-        for (const path of [
-          "/internal/sends/reconcile/run", "/internal/sends/sent-copies/run", "/internal/away/run", "/internal/sessions/reap",
-          UNSUB_DRAIN_CRON_PATH, "/internal/mailboxes/smtp-size", "/internal/security-notices/run",
-        ]) {
-          const r = await through(arm(), arm().forA, "GET", path, { bearer: CLOCK_WORD });
-          expect(r.status, `${path}: ${r.text}`).toBe(200);
-          if (path === UNSUB_DRAIN_CRON_PATH) expect(r.flights, path).toEqual([]);
-          expect(r.flights.filter((f) => f.keyed), path).toEqual([]);
-          // What a pass does for one row names that row's account and no key; the rest is its walk.
-          for (const f of r.flights) expect(["nothing", "account"], path).toContain(doorOf(f));
-        }
-        if (!arm().staffed) {
+      const clocks = [
+        "/internal/sends/reconcile/run", "/internal/sends/sent-copies/run", "/internal/away/run", "/internal/sessions/reap",
+        UNSUB_DRAIN_CRON_PATH, "/internal/mailboxes/smtp-size", "/internal/security-notices/run",
+      ];
+      const completed = new Set<string>();
+      it.each(clocks)("the other clocks' routes: every statement on the walk of %s is one the lists admit", async (path) => {
+        const r = await through(arm(), arm().forA, "GET", path, { bearer: CLOCK_WORD });
+        expect(r.status, `${path}: ${r.text}`).toBe(200);
+        if (path === UNSUB_DRAIN_CRON_PATH) expect(r.flights, path).toEqual([]);
+        expect(r.flights.filter((f) => f.keyed), path).toEqual([]);
+        // What a pass does for one row names that row's account and no key; the rest is its walk.
+        const walk = afterTypeDiscovery(r.flights);
+        if (path === "/internal/sends/reconcile/run") expect(walk.length, path).toBeGreaterThan(0);
+        for (const f of walk) expect(["nothing", "account"], path).toContain(doorOf(f));
+        completed.add(path);
+        if (completed.size === clocks.length) walked.add(title);
+      }, 120_000);
+
+      if (at === 0) {
+        it("the alert clock reads mailbox evidence only under its account", async () => {
+          expect(arm().staffed).toBe(false);
           // A server with one role reads its alert pass on the pool's own handle.
           const r = await through(arm(), arm().forA, "GET", "/internal/alerts/run", { bearer: CLOCK_WORD });
           expect(r.status, r.text).toBe(200);
@@ -850,9 +858,8 @@ describe.skipIf(!PG_UP)("the binding at every door of the API, on the wire (the 
             await seed.update(sessions).set({ lastSyncedAt: prior!.synced, lastSeenAt: prior!.seen })
               .where(eq(sessions.id, prior!.id));
           }
-        }
-        walked.add(title);
-      }, 120_000);
+        }, 120_000);
+      }
 
       it("a staff route: the operators' tables ride the door's word and no account; the act rides the account its row names", async () => {
         const x = arm();
