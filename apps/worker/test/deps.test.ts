@@ -597,6 +597,7 @@ describe("worker dependency boundary", () => {
       "screener-cron-press.race.pg.test.ts",
       // The impersonation filing is listed and put back through the same doors, and its claim that no
       // one-click request is sent is the unsubscribe drain's own. The import boundary still holds.
+      "screener-evidence-performance.pg.test.ts",
       "screener-impersonation.test.ts",
       // Putting back a letter the act filed by a rule Ohmail taught is the person's press,
       // `withScreenerRuleRelease` over `MessageService` and `RulesService.update`: the claim is that

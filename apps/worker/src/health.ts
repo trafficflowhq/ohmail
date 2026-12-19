@@ -18,7 +18,7 @@ import { MIN_SERVING_NOTHING_MAX_MS } from "./config.js";
  * THREE must match (fingerprint covers the whole ring; `kekActiveVersion` persists as `key_version`). */
 export interface HealthSnapshot {
   meter: { active: boolean };
-  dav: ReturnType<typeof import("@ohmail/cal-core").calendarSwitchHealth>;
+  dav: ReturnType<typeof import("./start/calendar.js").calendarSwitchHealth>;
   screener?: import("./screener-sample.js").ScreenerSample;
   /**
    * WHICH BUILD IS ANSWERING — the commit sha, or `"dev"` when nothing said. Named `version`, not

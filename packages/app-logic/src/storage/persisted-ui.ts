@@ -186,6 +186,11 @@ export const UI_KEYS = {
 /** Dismissal is kept only when the frame names an account. */
 export const ORGANIZING_NOTICE_PREFIX = "ohmail.ui.ohbox.organizingNotice.notNow.";
 
+export function calendarNoticesKey(scope: string): string {
+  if (typeof scope !== "string" || scope === "") throw new Error("ohmail: a calendar notice has no owner");
+  return "ohmail:calendar-notices:" + scope;
+}
+
 export function organizingNoticeKey(scope: string): string {
   if (typeof scope !== "string" || scope === "") throw new Error("ohmail: an organizing notice has no owner");
   return `${ORGANIZING_NOTICE_PREFIX}${scope}`;

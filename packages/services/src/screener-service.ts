@@ -856,7 +856,9 @@ export class ScreenerReadService extends WaitingReader {
   constructor(protected readonly deps: ScreenerDeps) {
     super(
       deps.accountRelations ? (db) => deps.accountRelations!(bridgeDb(db)) : undefined,
-      (d, source, rule, sender) => sql`exists (select 1 ${source} and ${ruleNamesSenderSql(d, rule, sender)})`,
+      (d, source, rule, sender) => sql`exists (select 1 ${source} and ${ruleNamesSenderSql(d, {
+        kind: rule.kind, match: rule.match, destination: rule.destination,
+      }, sender)})`,
     );
     this.learning = deps.learning ?? new LearningService();
   }
@@ -875,6 +877,7 @@ export class ScreenerReadService extends WaitingReader {
     // Keep the page and its advice checks on one reservation. A timeout fails both.
     return bridgeTx(flight).transaction(async (tx) => {
       await dialect(flight).disableLocalJit(tx);
+      // NO-CREDENTIAL-REPORT: this read-only page loads stored advice without contacting a provider.
       return this.readPage({ ...ctx, db: carryBinding(flight, tx) }, opts);
     }, { accessMode: "read only" });
   }

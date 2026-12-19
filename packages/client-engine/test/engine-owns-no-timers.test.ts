@@ -19,6 +19,8 @@ const CADENCES = ["../../../packages/app-logic/src/session/sync-scheduler.ts", "
   .map((rel) => fileURLToPath(new URL(rel, import.meta.url)));
 /** Admitted timers, by the text on their line: why each cannot outlive its own await. */
 const ADMITTED: Record<string, string> = {
+  'timer = setTimeout(() => { live = false; resolve({kind: "stalled"}); }, 20_000);':
+    "the calendar read deadline: cleared when its page read or the deadline settles",
   "timer = setTimeout(() => { timedOut = true; resolve({ r: null }); }, deadlineMs);":
     "the dispatch deadline: raced against one mutation and cleared in the same function when it settles",
   "const ceilingTimer = setTimeout(() => end(), this.holdCeilingMs);":

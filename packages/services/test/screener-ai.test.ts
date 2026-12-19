@@ -835,10 +835,25 @@ describe("AUTOMATIC: the opt-in's batch is not a press", () => {
     await seedMessage(w.db, w.accountId, w.mailboxId, { from: delivered });
     const acquire = vi.spyOn(suggestLaneGate, "acquire").mockResolvedValueOnce(false);
     try {
-      const result = await svc.suggest(w.ctx, { senders: [ORDINARY, delivered] });
-      expect(result.stopped).toBe("spend_unavailable");
-      expect(result.deferred).toBe(outside ? undefined : true);
+      const ask = () => svc.suggest(w.ctx, { senders: [ORDINARY, delivered] });
+      if (outside) {
+        // Only the current letter reaches the gate, so a refusal serves nobody.
+        await expect(ask()).rejects.toMatchObject({ code: "ai_unavailable", httpStatus: 503 });
+        expect(acquire).toHaveBeenCalledTimes(1);
+        expect(await w.stored()).toEqual([]);
+        expect(classifier.calls).toBe(0);
+        expect(w.credits.spends).toHaveLength(0);
+        const retry = await ask();
+        expect(retry.skipped).toEqual([{ sender: ORDINARY, reason: "not_held" }]);
+        expect(retry.suggestions).toMatchObject([{ sender: delivered }]);
+        expect(retry.deferred).toBeUndefined();
+      } else {
+        const result = await ask();
+        expect(result.stopped).toBe("spend_unavailable");
+        expect(result.deferred).toBe(true);
+      }
       expect((await w.stored()).filter((r) => r.status === "retry_due")).toHaveLength(outside ? 0 : 1);
+      expect(w.credits.spends).toHaveLength(1);
       expect(classifier.calls).toBe(1);
     } finally {
       acquire.mockRestore();

@@ -235,11 +235,12 @@ export async function runScheduledSendPass(
  * SAME key), so it matches only a row this pass claimed and did not move past.
  */
 async function rearm(ctx: PassContext, row: ClaimedRow): Promise<void> {
-  const pending = and(eq(drafts.id, row.id), eq(drafts.status, "draft"), eq(drafts.sendKey, row.sendKey));
+  const pending = and(eq(drafts.accountId, row.accountId), eq(drafts.id, row.id), eq(drafts.status, "draft"), eq(drafts.sendKey, row.sendKey));
   const db = bridgeTx(ctx.db);
+  // scoped-by: pending names the claimed account, draft and send key.
   const changed = await db.update(drafts).set({ status: "scheduled", updatedAt: ctx.now() })
     .where(pending).returning({ id: drafts.id });
-  // A reservation already in flight belongs to recovery. Report only an unchanged claim.
+  // scoped-by: recheck the same account and claim. A reservation in flight belongs to recovery.
   if (!changed.length && (await db.select({ id: drafts.id }).from(drafts).where(pending)).length) {
     checkBackgroundWrite("scheduled_send", changed);
   }

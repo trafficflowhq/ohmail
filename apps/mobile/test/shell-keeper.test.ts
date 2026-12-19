@@ -18,6 +18,8 @@ import { DEVICE_UNDER_KEPT, KEPT_FAMILIES, isKept } from "../src/shell/kept-fami
 
 /** The registry's other `localStorage` names, each classed a device's: the look, the layout, the session's own state. */
 const DEVICE_KEYS = [
+  "ohmail.bootstrap.api", "ohmail.startVeto.", "ohmail:calendar-notices:",
+  "ohmail.switch.savedList", "ohmail.switch.bodiesAfterList", "ohmail.switch.shellCache",
   "ohmail.calendar.display.", "ohmail.ui.calendar.dayAgendaClosed",
   "ohmail.theme", "ohmail.face", "ohmail.face.scope", "ohmail.face.account", "ohmail.face.account.owner",
   "ohmail.faceOffer", "ohmail.layout", "ohmail.palette", "ohmail.palette.css",

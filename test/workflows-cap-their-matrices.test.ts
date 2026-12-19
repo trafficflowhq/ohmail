@@ -141,6 +141,8 @@ describe("the hosted jobs each event starts", () => {
       "needs.version.outputs.promote_public": "yes",
       // The dispatch fixture represents a release the fence has accepted.
       "needs.fence.outputs.fence": "fenced",
+      "inputs.play_operation": event === "workflow_dispatch" ? "none" : null,
+      "inputs.app": event === "workflow_dispatch" ? "ohmail" : null,
       "vars.OHCAL_PLAY_UPLOAD": "", "github.event.deleted": false, "inputs.play_version_code": "", ...PLAN, ...extra,
     };
   };
