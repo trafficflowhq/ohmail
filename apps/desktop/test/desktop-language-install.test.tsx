@@ -117,6 +117,7 @@ beforeAll(async () => {
   await prepareWriting();
   await import("../../../packages/app/src/settings/place.js");
   await import("../../../packages/app/src/settings/SettingsReading.js");
+  await import("../../../packages/app/src/settings/browser/adapters.js");
 });
 
 beforeEach(() => {

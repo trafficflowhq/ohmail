@@ -33,7 +33,7 @@ export function CalendarPanels({
     const panel = (
       <Invitations route={route} plan={plan} keysHere={false} onClose={onClose} compact={compact} />
     );
-    return plan.device === "phone" ? <div className="cal-invitations">{panel}</div> : panel;
+    return <div className={plan.device === "phone" ? "cal-invitations" : "cal-body-panel"}>{panel}</div>;
   }
   if (!agendaPanel.visible || where.place === "agenda") return null;
   return (

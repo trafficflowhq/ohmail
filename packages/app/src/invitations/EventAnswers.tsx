@@ -7,7 +7,11 @@ import {
   type CalendarPort,
   type CalendarRecord,
 } from "@ohmail/app-logic/calendar";
-import { invitedByOthers, type InvitationAnswer } from "@ohmail/app-logic/calendar/invitations";
+import {
+  invitedByOthers,
+  repliesUnsupported,
+  type InvitationAnswer,
+} from "@ohmail/app-logic/calendar/invitations";
 import { NONE } from "../host/index.js";
 import { useFrame, useReport } from "../frame/commands.js";
 import { useCalendarOwnAddresses } from "../calendar/own-addresses.js";
@@ -53,7 +57,7 @@ export function useInvitationAnswer(port: CalendarPort | typeof NONE) {
       "calendar_connection",
       calendar.connectionId,
     );
-    return viewOnlyOf(calendar, connection) ? null : record;
+    return viewOnlyOf(calendar, connection) || repliesUnsupported(calendar, connection) ? null : record;
   };
   const answer = async (
     recordId: string,

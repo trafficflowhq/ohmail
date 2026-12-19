@@ -185,7 +185,12 @@ function InvitationContent({
           {event(row.replyUnconfirmed ? "replyUnconfirmed" : `waiting.${row.waiting}`)}
         </p>
       ) : null}
-      {row.viewOnly ? (
+      {row.repliesUnsupported ? (
+        !row.cancelled &&
+        row.refusal !== "invitees_unsupported" && (
+          <RefusalLine>{event("fault.repliesUnsupported")}</RefusalLine>
+        )
+      ) : row.viewOnly ? (
         <RefusalLine>{event(row.connectionStopped ? "refusal.connection" : "refusal.readOnly")}</RefusalLine>
       ) : null}
       {row.cancelled || row.viewOnly ? null : (

@@ -317,6 +317,34 @@ describe.skipIf(!AVAILABLE)("a press on a series, from the door to the server", 
     };
   }
 
+  it("deletes one date when its own edit settles during the undo window", async () => {
+    const b = await bench({ "daily.ics": memberText({
+      uid: "daily-lesson", tz: null, start: "20261225", end: "20261226",
+      rule: "FREQ=DAILY;COUNT=7", summary: "Lesson",
+    }) });
+    const [series] = await b.rows("daily.ics");
+    const scope = { kind: "occurrence", at: String(Date.UTC(2026, 11, 27)) };
+    const audience = { organizer: null, guests: [] };
+    const reviewed = { ...on(series!), scope, audience };
+    expect(await b.door("edit-day", {
+      kind: "calendar_event_update", ...reviewed, change: { title: "Edited lesson" },
+    })).toBe("pending");
+    const deletion = { kind: "calendar_event_delete", ...reviewed };
+    expect(await b.turn()).toBe("synced");
+    expect(await b.rows("daily.ics")).toHaveLength(2);
+    expect(await b.door("other-date", {
+      ...deletion, scope: { kind: "occurrence", at: String(Date.UTC(2026, 11, 28)) },
+    })).toBe("refused version_stale");
+    expect(await b.door("whole-series", { ...deletion, scope: { kind: "record" } })).toBe("refused version_stale");
+    expect(await b.door("remove-day", deletion)).toBe("pending");
+    expect(await b.turn()).toBe("synced");
+    expect(await b.rows("daily.ics")).toHaveLength(1);
+    expect(b.held().get("daily.ics")).toContain("EXDATE");
+    expect(daysOf(b.held().get("daily.ics")!)).toEqual([
+      "2026-12-25", "2026-12-26", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31",
+    ]);
+  });
+
   it("edits a guestless annual all-day event on a calendar shared with write access", async () => {
     const b = await bench({ anniversary: memberText({
       uid: "annual-reminder", tz: null, start: "20261226", end: "20261227", rule: "FREQ=YEARLY", summary: "Annual reminder",

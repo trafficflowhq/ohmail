@@ -259,6 +259,10 @@
     font-size: var(--t-meta);
     font-weight: var(--w-text);
   }
+  /* Keep the provider together beside a wrapping calendar name. */
+  .oh-menu-item > .oh-csq ~ .oh-menu-item-note {
+    flex: none;
+  }
   .oh-menu-item > .oh-key {
     margin-left: auto;
   }

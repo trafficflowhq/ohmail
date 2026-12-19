@@ -26,6 +26,30 @@ async function newEventChoices(
 }
 
 export function calendarChoiceCases(browser: () => Browser) {
+  it("keeps a short provider name together beside a long calendar name on a phone", async () => {
+    const page = await browser().newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    });
+    try {
+      await openCalRestPage(page, "screen=week&viewport&state=long-calendar&device=phone");
+      await page.getByRole("button", { name: "New event", exact: true }).click();
+      await page.getByRole("dialog", { name: "New event" }).getByRole("button", { name: "Calendar" }).click();
+      const row = page.getByRole("menuitemradio", { name: /Orchard planning/ });
+      const provider = row.getByText("Google", { exact: true });
+      await browserExpect(provider).toBeVisible();
+      const lines = await provider.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return new Set([...range.getClientRects()].map((rect) => rect.top)).size;
+      });
+      expect(lines).toBe(1);
+    } finally {
+      await page.close();
+    }
+  });
+
   it.each([
     [1024, 440, "desktop"],
     [390, 440, "phone"],

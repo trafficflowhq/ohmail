@@ -52,6 +52,10 @@ function locateCard(
   const cardHeight = card.offsetHeight;
   if (!width || !height || !origin.width || !cardWidth || !cardHeight) return null;
   const scale = origin.width / width;
+  const report =
+    !reading && card.hasAttribute("data-editing")
+      ? view.closest(".fr-frame")?.querySelector(".fr-report > .oh-report")
+      : null;
   const anchors = [
     ...view.querySelectorAll<HTMLElement>(reading ? ".fr-list .oh-erow[data-open]" : OPEN_EVENT),
   ];
@@ -73,7 +77,19 @@ function locateCard(
     const box = visibleBox(whole, bounds);
     if (box) {
       const pixel = 1 / (scale * (view.ownerDocument.defaultView?.devicePixelRatio ?? 1));
-      return besideEvent({ anchor, box, whole, bounds, width, height, card, cardWidth, cardHeight, pixel });
+      return besideEvent({
+        anchor,
+        box,
+        whole,
+        bounds,
+        width,
+        height,
+        card,
+        cardWidth,
+        cardHeight,
+        pixel,
+        report: report ? boxIn(report, origin, scale) : null,
+      });
     }
   }
   return null;
@@ -90,6 +106,7 @@ function besideEvent({
   cardWidth,
   cardHeight,
   pixel,
+  report,
 }: {
   anchor: HTMLElement;
   box: Box;
@@ -101,6 +118,7 @@ function besideEvent({
   cardWidth: number;
   cardHeight: number;
   pixel: number;
+  report: Box | null;
 }): Seat {
   const right = box.right + GAP;
   const left = box.left - GAP - cardWidth;
@@ -131,7 +149,10 @@ function besideEvent({
           : clamp(centre - cardWidth / 2, EDGE, width - cardWidth - EDGE);
   const short = whole.bottom - whole.top <= SHORT_CHIP && beside;
   const firstLine = short ? (box.top + box.bottom) / 2 - FIRST_LINE : box.top;
-  const y = side === "b" ? below : side === "t" ? above : clamp(firstLine, short ? EDGE : min, max);
+  let y = side === "b" ? below : side === "t" ? above : clamp(firstLine, short ? EDGE : min, max);
+  if (report && x < report.right && x + cardWidth > report.left && y < report.bottom) {
+    y = Math.max(EDGE, Math.min(y, report.top - cardHeight - EDGE));
+  }
   const head = card.querySelector<HTMLElement>(".oh-ecard-head");
   const placement: CardPlacement = { side, style: { left: x, top: y } };
   if (side === "o") return { card: placement, anchor };
@@ -214,6 +235,8 @@ export function useEventPlacement(
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
     observer?.observe(view);
     observer?.observe(element);
+    const report = !reading && element.closest(".fr-frame")?.querySelector(".fr-report");
+    if (report) observer?.observe(report);
     return () => {
       win.cancelAnimationFrame(frame);
       observer?.disconnect();

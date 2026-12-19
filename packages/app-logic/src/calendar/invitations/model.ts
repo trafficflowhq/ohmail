@@ -5,7 +5,7 @@
  */
 import { momentOrUtc, type ZoneSource } from "@ohmail/cal-core";
 import type { CalendarConnectionRecord, CalendarEventRecord, CalendarRecord } from "@ohmail/wire";
-import { connectionAllowsCalendarWrites, viewOnlyOf } from "../offers.js";
+import { calendarOffers, connectionAllowsCalendarWrites, viewOnlyOf } from "../offers.js";
 import { dayOfIso } from "../grid/days.js";
 import { addDays, daySpanOf } from "../spans/days.js";
 import { occurrencesIn, type OccurrenceInput, type ShownOccurrence } from "../window.js";
@@ -56,11 +56,20 @@ export function invitedByOthers(
   );
 }
 
+export function repliesUnsupported(
+  calendar: CalendarRecord,
+  connection: CalendarConnectionRecord | undefined,
+) {
+  return connection?.provider === "caldav" && !calendarOffers(connection, calendar, "guests");
+}
+
 function rowOf(o: ShownOccurrence, input: InvitationsInput): InvitationRow {
   const { record, writes, calendar } = o;
   const connection = input.connections.get(calendar.connectionId);
   /* As the views name it: the series' event, and a changed day by the key our server stored. */
   const key = o.occurrence.source === "override" ? record.recurrenceId : o.key;
+  const viewOnly = viewOnlyOf(calendar, connection);
+  const unsupported = !viewOnly && repliesUnsupported(calendar, connection);
   const span = daySpanOf(o.occurrence, input.zone, input.zones);
   const end = o.occurrence.end;
   const endDay =
@@ -80,7 +89,8 @@ function rowOf(o: ShownOccurrence, input: InvitationsInput): InvitationRow {
     ...(writes.replyUnconfirmed && { replyUnconfirmed: true }),
     refusal: writes.refusal,
     refusedWriteId: writes.refusedWriteId,
-    viewOnly: viewOnlyOf(calendar, connection),
+    viewOnly: viewOnly || unsupported,
+    ...(unsupported && { repliesUnsupported: true }),
     connectionStopped: connection !== undefined && !connectionAllowsCalendarWrites(connection),
     when: span && endDay && endDay !== span.first ? { ...span, endDay } : span,
     place: record.place,
