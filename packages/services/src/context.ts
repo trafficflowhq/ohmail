@@ -43,7 +43,11 @@ export type ContextDb = BoundDb | UnboundDb;
 
 /** An internal pass discovers only IDs before it can bind the row's account. */
 export interface PassRosterRow { readonly accountId: string; readonly id: string }
-export type PassRoster = (limit: number, offset?: number, priority?: "recovery") => Promise<PassRosterRow[]>;
+export interface PassRoster {
+  (limit: number, offset?: number, priority?: "recovery"): Promise<PassRosterRow[]>;
+  /** The walk can still count the entire queue and sweep expired files. */
+  readonly wholeStore?: boolean;
+}
 
 /**
  * A context's handle for `accountId`, which the caller read from a row and never from a request:

@@ -6,6 +6,7 @@ import {
   bridgeTx, assertPassWalk, bridgeDb, rosterAccountDb, passContext, type Db, type PassRoster, type PassRosterRow, type OpenPassSendAdapter, type PassContext,
   type UnboundDb,
 } from "./context.js";
+import { RosterClaimFailures } from "./roster-claim-failures.js";
 import { ServiceError } from "./errors.js";
 import {
   readScheduledFiles, SCHEDULE_FILES_MAX_AHEAD_MS, SCHEDULED_FILES_UNREADABLE, SCHEDULED_FILES_UNREADABLE_KEPT,
@@ -161,7 +162,7 @@ interface ClaimedRow {
 }
 
 /**
- * One bounded pass. Never throws for a per-row fault — one broken appointment must not stop the rest.
+ * A broken delivery stays local to its appointment. Claim faults reach the clock after delivery.
  *
  * THE WALK AND THE ROWS. `walk` is the handle the pass walks on: it names no account, and only what
  * reads or claims across accounts runs on it (the tidy's read of overdue appointments, the claim,
@@ -186,9 +187,11 @@ export async function runScheduledSendPass(
   const startedAt = now().getTime();
   const readRoster = deps.roster;
   const roster = await readRoster?.(SCHEDULED_SEND_SCAN_ACCOUNTS * SCHEDULED_SEND_SCAN_FACTOR);
-  if (deps.files?.tidy) await tidyKeptFiles(walk, now(), log, roster);
+  const fileRoster = readRoster?.wholeStore ? undefined : roster;
+  if (deps.files?.tidy) await tidyKeptFiles(walk, now(), log, fileRoster);
+  const failures = new RosterClaimFailures();
   const rows = readRoster && roster
-    ? await claimFromRoster(walk, now(), batch, deps, log, roster,
+    ? await claimFromRoster(walk, now(), batch, deps, log, failures, roster,
       await readRoster(batch * SCHEDULED_SEND_SCAN_FACTOR, 0, "recovery"))
     : await claimDue(walk, now(), batch, deps.accountEligible, log, deps.mailboxIds);
   result.claimed = rows.length;
@@ -212,7 +215,7 @@ export async function runScheduledSendPass(
   if (rows.some((r) => r.sendFiles > 0)) {
     const opts = { ...(deps.mailboxIds ? { mailboxIds: deps.mailboxIds } : {}), vacuum: !deps.files };
     try {
-      if (roster) {
+      if (fileRoster) {
         for (const accountId of new Set(rows.filter((row) => row.sendFiles > 0).map((row) => row.accountId))) {
           await sweepScheduledSendFiles(rosterAccountDb(walk, { accountId }), opts, accountId);
         }
@@ -223,6 +226,7 @@ export async function runScheduledSendPass(
       log.warn("scheduled_send_files_sweep_failed", { err });
     }
   }
+  failures.rethrow();
   return result;
 }
 
@@ -455,12 +459,12 @@ export const SCHEDULED_SEND_SCAN_ACCOUNTS = 200;
  * flip, per distinct account: an ineligible account's rows stay `'scheduled'`, dialled the cycle
  * after the suspension lifts, never counted toward the batch.
  *
- * ON THE WALK, whole: one transaction reads and flips the due rows of every account, so it names
- * none, and the eligibility read rides inside it.
+ * A roster commits one claim at a time. A fault skips that account for both queues so earlier
+ * claims still reach the sender. Without a roster, the walk claims the batch in one transaction.
  */
 async function claimFromRoster(
   walk: UnboundDb, now: Date, batch: number, deps: ScheduledSendPassDeps, log: Logger,
-  roster: PassRosterRow[], recovery: PassRosterRow[],
+  failures: RosterClaimFailures, roster: PassRosterRow[], recovery: PassRosterRow[],
 ): Promise<ClaimedRow[]> {
   const out: ClaimedRow[] = [];
   const verdicts = new Map<string, boolean>();
@@ -473,24 +477,29 @@ async function claimFromRoster(
   const claim = async (rows: PassRosterRow[], through: number, phase: "scheduled" | "recovery") => {
     const accounts = new Set<string>();
     for (const row of rows) {
-      if (out.length >= through || accounts.size >= SCHEDULED_SEND_SCAN_ACCOUNTS) break;
-      if (verdicts.get(row.accountId) === false) continue;
+      if (failures.exhausted || out.length >= through || accounts.size >= SCHEDULED_SEND_SCAN_ACCOUNTS) break;
+      if (failures.has(row.accountId) || verdicts.get(row.accountId) === false) continue;
       if (phase === "recovery") {
         if (attemptedRecovery.has(row.id)) continue;
         attemptedRecovery.add(row.id);
       }
       accounts.add(row.accountId);
-      const scoped = rosterAccountDb(walk, row);
-      const claimed = await claimDue(scoped, now, 1, eligible, log, deps.mailboxIds, row, phase);
-      if (phase === "scheduled" && claimed.length > 0) attemptedRecovery.add(row.id);
-      out.push(...claimed);
+      try {
+        const scoped = rosterAccountDb(walk, row);
+        const claimed = await claimDue(scoped, now, 1, eligible, log, deps.mailboxIds, row, phase);
+        if (phase === "scheduled" && claimed.length > 0) attemptedRecovery.add(row.id);
+        out.push(...claimed);
+      } catch (err) {
+        failures.record(err, row.accountId);
+        log.error("scheduled_send_claim_failed", { accountId: row.accountId, err });
+      }
     }
     if (out.length < through && accounts.size >= SCHEDULED_SEND_SCAN_ACCOUNTS) {
       log.error("scheduled_send_scan_saturated", { count: accounts.size });
     }
   };
-  // Reserve the first opportunity for a stranded send even when every scheduled slot is due.
-  await claim(recovery, Math.min(1, batch), "recovery");
+  // Keep the hosted recovery slot and the single-role server's due-first order.
+  if (!deps.roster?.wholeStore) await claim(recovery, Math.min(1, batch), "recovery");
   await claim(roster, batch, "scheduled");
   await claim(recovery, batch, "recovery");
   return out;
