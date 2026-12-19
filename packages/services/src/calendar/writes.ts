@@ -14,7 +14,7 @@ import { repeatDeleteScopes } from "@ohmail/cal-providers/repeat-shapes";
  *
  * A change is only ever written onto the copy it was made on. The device says which copy it held
  * (`base`, the record's `updatedAt`, and `after`, its own previous act on the event); where the
- * store's copy has moved on since, the act is recorded REFUSED (`version_stale`), so the conflict
+ * store's copy has moved on without an unbroken chain of our own edits, a delete is refused (`version_stale`), so the conflict
  * reaches every device the way any write does, and nothing is sent.
  */
 import { createHash } from "node:crypto";
@@ -430,6 +430,30 @@ async function insertRow(tx: Tx, values: typeof calWrites.$inferInsert): Promise
 
 const ms = (d: Date): number => d.getTime();
 
+/** Walk back from the locked copy. A provider read or a missing receipt breaks the chain. */
+async function onlyOwnEdits(
+  tx: Tx, accountId: string, event: { id: string; updatedAt: Date; versionTag: string | null }, base: number,
+): Promise<boolean> {
+  if (!event.versionTag || !(base < ms(event.updatedAt))) return false;
+  const edits = await tx.select({
+    at: calWrites.updatedAt, before: calWrites.baseVersionTag,
+    base: sql<string>`${calWrites.payload}->>'editBase'`, version: sql<string>`${calWrites.payload}->>'editVersion'`,
+  }).from(calWrites).where(and(
+    eq(calWrites.accountId, accountId), eq(calWrites.eventId, event.id), eq(calWrites.state, "applied"),
+    eq(calWrites.op, "update"), sql`${calWrites.updatedAt} > ${new Date(base).toISOString()}`,
+    sql`${calWrites.payload}->>'editBase' is not null`,
+  )).orderBy(desc(calWrites.updatedAt));
+  let at = ms(event.updatedAt);
+  let version: string | null = event.versionTag;
+  for (const edit of edits) {
+    if (ms(edit.at) !== at || edit.version !== version) return false;
+    at = Date.parse(edit.base);
+    if (at === base) return true;
+    version = edit.before;
+  }
+  return false;
+}
+
 /**
  * Was the act made on the copy the store holds? `base` is the record's `updatedAt` as the device
  * held it. Where it is older, the device's own previous act on the event (`after`) may explain it:
@@ -437,11 +461,13 @@ const ms = (d: Date): number => d.getTime();
  * owed (this one then waits for it), or refused (and this one is refused with it).
  */
 async function standing(
-  tx: Tx, accountId: string, event: { id: string; updatedAt: Date }, act: Extract<CalendarEventAct, { base: string }>,
+  tx: Tx, accountId: string, event: { id: string; updatedAt: Date; versionTag: string | null }, act: Extract<CalendarEventAct, { base: string }>,
   exact = false, outlookReply = false,
 ): Promise<{ after: string | null; refusal: CalendarWriteFault | null }> {
-  const current = Date.parse(act.base) === ms(event.updatedAt);
-  if (exact) return { after: null, refusal: current ? null : "version_stale" };
+  const base = Date.parse(act.base);
+  const current = base === ms(event.updatedAt) || (act.kind === "calendar_event_delete" &&
+    act.scope.kind === "record" && await onlyOwnEdits(tx, accountId, event, base));
+  if (exact || (act.kind === "calendar_event_delete" && !current)) return { after: null, refusal: current ? null : "version_stale" };
   if (act.kind === "calendar_event_update" && act.personalSeries && !current) return { after: null, refusal: "version_stale" };
   if (current && act.after === undefined) return { after: null, refusal: null };
   if (act.after !== undefined) {
@@ -1157,7 +1183,8 @@ async function recordOnEvent(
       const reviewed = day && deleteAudienceOf([{ ...day, at: null }], act.scope);
       if (!reviewed || !act.audience || !sameDeleteAudience(reviewed.audience, act.audience)) refusal = "version_stale";
     }
-    if (!event.versionTag || Date.parse(paired?.[0] ?? act.base) !== ms(selected.updatedAt) ||
+    const wholeDelete = act.kind === "calendar_event_delete" && act.scope.kind === "record";
+    if (!event.versionTag || (!wholeDelete && Date.parse(paired?.[0] ?? act.base) !== ms(selected.updatedAt)) ||
       !(seriesCancellation || confirmedDeleteAudience(d.place, { ...event, deleteGuests,
         unchangedSeries: !!exceptionDelete || days === 0 ||
           (cal.provider === "google" && reviewedDelete && act.scope.kind === "following") ||
