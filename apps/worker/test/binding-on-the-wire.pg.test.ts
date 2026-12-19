@@ -9,7 +9,7 @@ import { startWorker } from "../src/index.js";
 import type { WorkerConfig } from "../src/config.js";
 import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
 import { FakeAdapterFleet } from "../../../packages/organizer/test/_fakeadapter.js";
-import { doorOf, namedBy, refusedOf, unmetOf } from "../../../test/support/wire-doors.js";
+import { doorOf, namedBy, refusedOf, statementText, unmetOf } from "../../../test/support/wire-doors.js";
 
 /**
  * THE BINDING AT EVERY DOOR OF THE ORGANIZER, READ OFF THE WIRE.
@@ -174,12 +174,22 @@ describe("the binding at every door of the organizer, on the wire (the worker, r
     const bound = flights.filter((f) => f.account !== null);
     expect(new Set(bound.map((f) => f.account))).toEqual(new Set([a.accountId, b.accountId]));
 
+    const clears = flights.filter((f) => f.statements.some((q) => /^update "mailboxes" set "sync_requested_at"/i.test(q)));
+    expect(clears.map((f) => f.account)).toEqual([a.accountId]);
+
     // ── What is done for one account never carries the other's ids ──
     for (const [own, other] of [[a, b], [b, a]] as const) {
-      // One mailbox's statement never rides the roster's view: a flight that names no account and carries this mailbox's id carries the other's too.
-      expect(flights.filter((f) => doorOf(f) === "nothing" && carries(f, own.mailboxId) && !carries(f, other.mailboxId))).toEqual([]);
+      // Between attaches the roster can name just one mailbox only to exclude it.
+      for (const f of flights.filter((f) => doorOf(f) === "nothing" && carries(f, own.mailboxId) && !carries(f, other.mailboxId))) {
+        expect(f.statements.map(statementText)).toEqual([
+          'select "id", "sync_requested_at"::text from "mailboxes" where ("mailboxes"."sync_requested_at" is not null'
+          + ' and "mailboxes"."status" <> $1 and "mailboxes"."id" not in ($2))'
+          + ' order by "mailboxes"."sync_requested_at" desc, "mailboxes"."id" desc limit $3',
+        ]);
+      }
       const theirs = bound.filter((f) => f.account === own.accountId);
       expect(theirs.filter((f) => carries(f, other.accountId) || carries(f, other.mailboxId))).toEqual([]);
+      expect(theirs.some((f) => f.statements.some((q) => /^update "mailboxes" set "last_sync_at"/i.test(q)))).toBe(true);
       // The visit: the mailbox's own rows are read and written under its account, its letters stored there.
       expect(theirs.some((f) => carries(f, own.mailboxId))).toBe(true);
       const storing = flights.filter((f) => f.statements.some((s) => namedBy(s).writes === "messages"));

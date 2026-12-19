@@ -11,6 +11,7 @@ import { byReason } from "../cost-meter.js";
  * (`config.calendar` null) nothing is made and no timer runs.
  */
 import { randomInt } from "node:crypto";
+export { calendarSwitchHealth } from "@ohmail/cal-core";
 import { intlZones } from "@ohmail/cal-core";
 import { MS_GRAPH_BASE, makeCalendarProviders, type ProviderWord } from "@ohmail/cal-providers";
 import type { Logger } from "@trafficflow/core";

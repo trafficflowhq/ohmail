@@ -5,7 +5,7 @@ import { act, renderHook } from "@testing-library/react";
 import { accounts, folderState, mailboxes, messages, rules } from "@trafficflow/db";
 import { runMigrations } from "@trafficflow/db/admin";
 import { makeOwnedDb } from "@trafficflow/db/cloud";
-import { makeTestDb, realPgAvailable, TEST_DIALECT_ENV, throwawayDb } from "@trafficflow/db/testing";
+import { MIGRATED_DB_SETUP_BUDGET_MS, MIGRATED_DB_TEARDOWN_BUDGET_MS, makeTestDb, realPgAvailable, TEST_DIALECT_ENV, throwawayDb } from "@trafficflow/db/testing";
 import { dbFor, MessageService, RulesService, type Db } from "@trafficflow/services";
 import { ruleRetroPass } from "@ohmail/organizer/rule-retro";
 import { FixturesAdapter } from "@ohmail/testing/adapter";
@@ -26,13 +26,13 @@ beforeAll(async () => {
     await disposable.create(runMigrations);
     owned = makeOwnedDb(disposable.url);
   }
-});
+}, MIGRATED_DB_SETUP_BUDGET_MS);
 afterAll(async () => {
   if (owned) {
     await owned.close();
     await disposable.drop();
   }
-});
+}, MIGRATED_DB_TEARDOWN_BUDGET_MS);
 
 it.each([true, false])(
   "waits for a queued receipt before refiling four other letters when accepted is %s",

@@ -10,7 +10,7 @@
  */
 
 import {
-  ACCOUNT_ERASED, clientHeaders, ERASED_ANSWER_HEADER, isCredentialRefusal, isSessionRefusal, readRefreshAnswer,
+  ACCOUNT_ERASED, clientHeaders, ERASED_ANSWER_HEADER, isCredentialRefusal, isDesktopApprovalConfirm, isSessionRefusal, readRefreshAnswer,
   REFRESH_REVOKED, sessionEndedResponse,
 } from "@ohmail/client-engine";
 import type { SessionRenewalDoor } from "@ohmail/client-engine";
@@ -178,7 +178,7 @@ function windowEndOf(expiresIn: number | undefined): number | null {
 /** May a 401 here be renewed and the request sent again? Read below the origin and the `/api` mount. */
 function mayRenewFor(url: string): boolean {
   const route = url.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, "").replace(/^\/api(?=\/)/, "");
-  return !NEVER_RENEW.some((p) => route.startsWith(p));
+  return !isDesktopApprovalConfirm(route) && !NEVER_RENEW.some((p) => route.startsWith(p));
 }
 
 /** The same loose-init fetch shape the engine's HttpAdapter and the desktop manager ride. */

@@ -44,6 +44,7 @@ export {
   CREDENTIAL_REFUSED,
   ERASED_ANSWER_HEADER,
   isCredentialRefusal,
+  isDesktopApprovalConfirm,
   isSessionRefusal,
   readRefreshAnswer,
   REFRESH_MISSING,

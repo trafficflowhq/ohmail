@@ -277,10 +277,6 @@ export const OWED: readonly OwedRow[] = [
   owed("worker", "nothing", "read", "outbound_send_fingerprints", "worker", "walks",
     "packages/db/src/send-fingerprints.ts (expiredFingerprintAccounts)",
     "bounded fingerprint retention pages through account IDs before using each account’s own handle"),
-  // One statement over many accounts, on the roster's view.
-  owed("worker", "nothing", "write", "mailboxes", "worker", "walks",
-    "apps/worker/src/start/cycle.ts (stampMailboxSyncNow, the batch), mailbox-erasure-pass.ts",
-    "every mailbox a cycle visited is stamped in one statement; the roster's view reads `mailboxes` and writes none"),
   owed("worker", "nothing", "write", "push_subscriptions", "none", "walks",
     "apps/worker/src/mailboxes.ts (deleteParkedPushRows)", "the push rows of every parked account go in one statement; met only with a parked account"),
   owed("worker", "nothing", "write", "credit_refund_obligations", "none", "walks",
@@ -299,8 +295,6 @@ export const OWED: readonly OwedRow[] = [
   // Outside any transaction: the start file's own handle, where it still names one mailbox or one account.
   owed("worker", "plain", "read", "mailboxes", "worker", "walks",
     "apps/worker/src/sync-kick.ts", "the stamped mailboxes this process serves are read on the pool's own handle"),
-  owed("worker", "plain", "write", "mailboxes", "worker", "walks",
-    "apps/worker/src/sync-kick.ts", "and one mailbox's stamp is cleared there: under the lock it clears nothing, and the mailbox is kicked again each scan"),
   owed("worker", "plain", "read", "account_storage_holds", "none", "walks",
     "apps/worker/src/storage-cap.ts, packages/db/src/storage-hold.ts (heldStorageLimitOf)", "one account's held limit is read on the pool's own handle; needs a metered host"),
   owed("worker", "plain", "write", "account_storage_holds", "none", "walks",

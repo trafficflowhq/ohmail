@@ -279,11 +279,11 @@ describe("every route that checks a factor or a single-use credential is never r
     const v = census(RUNTIME, SCAN, mayRefreshFor);
     for (const key of ["POST /auth/login", "POST /auth/step-up/totp", "POST /auth/step-up/webauthn/verify", "POST /pair/redeem",
       "POST /auth/2fa/totp/verify", "POST /auth/2fa/recovery-codes/verify", "POST /auth/refresh",
-      "POST /auth/password", "POST /auth/step-up/recovery-code"]) {
+      "POST /auth/password", "POST /auth/step-up/recovery-code", "POST /auth/desktop-approval/:id/confirm"]) {
       expect(v.credential.has(key), `${key} is not derived as a credential route`).toBe(true);
     }
-    // Lapsed sessions on these must still recover: a mint, a step-up gated confirm, a read.
-    for (const key of ["POST /pair", "POST /auth/desktop-link", "POST /auth/desktop-approval/:id/confirm", "GET /mailboxes"]) {
+    // Lapsed sessions on these must still recover: a mint, a denial, a read.
+    for (const key of ["POST /pair", "POST /auth/desktop-link", "POST /auth/desktop-approval/:id/deny", "GET /auth/desktop-approval/:id", "GET /mailboxes"]) {
       expect(v.credential.has(key), `${key} checks no credential and was derived as one`).toBe(false);
       expect(mayRefreshFor(pathOf(key.slice(key.indexOf(" ") + 1))), `${key} no longer refreshes`).toBe(true);
     }

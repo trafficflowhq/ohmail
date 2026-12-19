@@ -39,6 +39,7 @@
 import {
   clientHeaders,
   isCredentialRefusal,
+  isDesktopApprovalConfirm,
   isSessionRefusal,
   readRefreshAnswer,
 } from "@ohmail/client-engine";
@@ -240,7 +241,7 @@ function windowEndOf(expiresIn: number | undefined): number | null {
 /** May a 401 here be renewed and the request sent again? Read below the origin, where the URL names one. */
 function mayRenewFor(url: string): boolean {
   const route = url.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, "");
-  return !NEVER_RENEW.some((p) => route.startsWith(p));
+  return !isDesktopApprovalConfirm(route) && !NEVER_RENEW.some((p) => route.startsWith(p));
 }
 
 /** The same loose-init shape `bridge-fetch.ts` uses, satisfying both http-adapter declarations. */

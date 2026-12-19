@@ -230,7 +230,8 @@ describe("the schema split matches the journal split", () => {
     // 38 → 39: `account_closures` (cloud 0104) — an account closed by staff, as above.
     // 39 → 40: `cal_push_channels` (cloud 0105) — a calendar's notice channels, as above.
     // 40 → 41: `worker_topology` (cloud 0108) holds the verified host worker width.
-    expect(declaredTables("schema-cloud.ts").size).toBe(41);
+    // 41 -> 42: client_reports (cloud 0113) counts reports across installations.
+    expect(declaredTables("schema-cloud.ts").size).toBe(42);
   });
 
   /**

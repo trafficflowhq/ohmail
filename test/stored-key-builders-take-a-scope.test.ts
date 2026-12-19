@@ -31,7 +31,7 @@ import { readingAlongKey } from "@ohmail/app-logic/reading/reading-along";
 import { toldDevicesKey } from "@ohmail/app-logic/notices/use-notices";
 import { bootCacheKey } from "@ohmail/app-logic/session/boot-cache";
 import { CONSENT_BOOT_SCOPE } from "@ohmail/app-logic/consent/consent-state";
-import { foldersOpenedKey, mailOriginalKey, organizingNoticeKey, pendingPreferencesKey, searchSortKey, subjectDisplayKey } from "@ohmail/app-logic/storage/persisted-ui";
+import { calendarNoticesKey, foldersOpenedKey, mailOriginalKey, organizingNoticeKey, pendingPreferencesKey, searchSortKey, subjectDisplayKey } from "@ohmail/app-logic/storage/persisted-ui";
 import { imageQualityKeyFor } from "@ohmail/app-logic/write/image-quality";
 import { seedNotNowKey } from "@ohmail/app-logic/mailboxes/first-run/seed-offer";
 import { pileNoteNotNowKey } from "@ohmail/app-logic/lists/pile-note";
@@ -74,6 +74,7 @@ const BUILDERS: Record<string, (scope: Scope) => string> = {
 
 /** The families that exist only for an identified account. */
 const KEPT_FOR_SOMEBODY: Record<string, (scope: string) => string> = {
+  calendarNotices: calendarNoticesKey,
   ohboxPicks: ohboxPicksKey,
   organizingNoticePutOff: organizingNoticeKey,
   newsScreeningPutOff: (s) => pileNoteNotNowKey("news", s),
@@ -85,8 +86,12 @@ const KEPT_FOR_SOMEBODY: Record<string, (scope: string) => string> = {
   filingUndo: filingUndoKey,
 };
 
-/** The hosts' own families: each named by the session's account or a page's, never by a view's scope. */
+/** The hosts' own families: named by the session, page or build, never by a view's scope. */
 const HOSTS_OWN: Record<string, string> = {
+  "ohmail.bootstrap.unsupported.": "the tab remembers a refused bootstrap for this build",
+  "ohmail-assets-": "the service worker caches public assets by build",
+  "ohmail-wake:": "the session shares wake events between tabs of one account",
+  "ohmail.startVeto.": "the session keeps each account's server veto of startup switches",
   "ohmail.lifecycle.": "the web host marks an account's catch-up notice shown, under the session's account",
   "ohmail.access.": "the web host's wall keeps whether this device last found the session's account open",
   "ohmail.revoke.owed.": "the resume page keeps a wipe it still owes after a revoke",

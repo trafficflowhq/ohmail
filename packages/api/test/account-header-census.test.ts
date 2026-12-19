@@ -174,7 +174,7 @@ async function headerFor(
   base: ApiDeps, route: Route, init: { bearer?: string; headers?: Record<string, string> },
 ): Promise<{ status: number; account: string | null }> {
   const r = req(route.method, pathFor(route, randomUUID()), init);
-  const res = await app.handle(r, { ...base, session: null, idempotency: null, sse: FAST_SSE });
+  const res = await app.handle(r, { ...base, bootstrap: { off: [] }, session: null, idempotency: null, sse: FAST_SSE });
   await res.body?.cancel().catch(() => {});
   return { status: res.status, account: res.headers.get(ACCOUNT_HEADER) };
 }

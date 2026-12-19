@@ -1,4 +1,4 @@
-import { calendarSwitchHealth } from "@ohmail/cal-core";
+import { calendarSwitchHealth } from "./start/calendar.js";
 import { silentLogger, type Logger } from "@trafficflow/core";
 import { pgTransportOf, verifiedHandshakes } from "@trafficflow/db/cloud";
 import {

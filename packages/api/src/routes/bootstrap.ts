@@ -1,6 +1,7 @@
 import { assertBinding, readFlightOf } from "@trafficflow/db";
 import type { BootstrapAnswer, BootstrapMirror, SyncResponse } from "@ohmail/wire";
 import type { ApiDeps } from "../deps.js";
+import { pagingNumber } from "../query-bounds.js";
 import { withSessionAcquireCeiling } from "../middleware.js";
 import { answer, errorResponse, type Refused } from "../responses.js";
 import { accessRefusedMayReach, unverifiedMayReach, type Route } from "../router.js";
@@ -128,7 +129,7 @@ export const bootstrapRoutes: Route[] = [{
     if (kinds && (kinds.length !== VALID_TYPE_LIST.length || !VALID_TYPE_LIST.every(kind => kinds.includes(kind)))) {
       return errorResponse("unsupported_version", 400, "Unsupported record types.");
     }
-    const limit = Number(query.get("limit") ?? BOOTSTRAP_PAGE_MAX);
+    const limit = pagingNumber(query.get("limit")) ?? (query.has("limit") ? 0 : BOOTSTRAP_PAGE_MAX);
     if (!Number.isInteger(limit) || limit < 1 || limit > BOOTSTRAP_PAGE_MAX) return errorResponse("validation_failed", 400, "Invalid page size.");
     const since = query.get("since");
     const page = query.get("part") === "page";

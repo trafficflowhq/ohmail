@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as React from "react";
+import { waitFor } from "@testing-library/react";
 import { createRoot, type Root } from "react-dom/client";
 import { DesktopTestLocale } from "./_test-locale.js";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
@@ -91,6 +92,7 @@ function fakeShell(initial: EngineStatus): {
   healthStatus(code: number): void;
   healthAsks(): number;
   signins(): number;
+  pulls(): number;
   /** What `POST /cloud/signin` answers from now on; a signed-in 200 until told otherwise. */
   signinAnswers(status: number, body: string): void;
   /** How many times the window asked the shell's updater (`update_press`). */
@@ -103,6 +105,7 @@ function fakeShell(initial: EngineStatus): {
   let healthCode = 200;
   let healthAsks = 0;
   let signins = 0;
+  let pulls = 0;
   const callbacks = new Map<number, (payload: unknown) => void>();
   let next = 1;
   host.__TAURI_INTERNALS__ = {
@@ -118,6 +121,10 @@ function fakeShell(initial: EngineStatus): {
       if (command === "plugin:event|listen") return null;
       if (command === "engine_request") {
         const url = String(payload?.url ?? "");
+        if (url === "/sync/pull" && payload?.method === "POST") {
+          pulls++;
+          return encode(200, JSON.stringify({ requested: 0, mailboxes: [] }));
+        }
         if (url === "/health") {
           healthAsks++;
           return encode(healthCode, healthCode === 200 ? JSON.stringify(health) : "{}");
@@ -140,6 +147,7 @@ function fakeShell(initial: EngineStatus): {
     healthStatus: (code) => { healthCode = code; },
     healthAsks: () => healthAsks,
     signins: () => signins,
+    pulls: () => pulls,
     signinAnswers: (code, body) => { signin = { status: code, body }; },
     updatePresses: () => updatePresses,
   };
@@ -294,9 +302,17 @@ describe("the hosted auth gate", () => {
     expect(shell.healthAsks(), "mounted without re-asking the engine").toBeGreaterThan(asksBeforeSignIn);
   });
 
-  /* The rail's Pull new mail is the frame's: an entry in the rail's foot, found by its words. */
-  const pullControl = (el: HTMLElement): HTMLElement | null =>
-    [...el.querySelectorAll<HTMLElement>("button")].find((b) => (b.textContent ?? "").includes("Pull new mail")) ?? null;
+  // The visible text reports sync status. The action keeps its accessible name.
+  async function pressPull(el: HTMLElement, shell: ReturnType<typeof fakeShell>) {
+    const button = await waitFor(() => {
+      const control = el.querySelector<HTMLButtonElement>('.oh-sync-rail button[aria-label="Pull new mail"]');
+      expect(control).not.toBeNull();
+      return control!;
+    });
+    expect(shell.pulls()).toBe(0);
+    await act(async () => { button.click(); });
+    await waitFor(() => expect(shell.pulls()).toBe(1));
+  }
 
   it("the mounted mail app carries the Pull-new-mail control — on BOTH doors", async () => {
     /* THE REGRESSION: the control gated itself on `apiConfigured()` from `app/api-client`,
@@ -313,23 +329,16 @@ describe("the hosted auth gate", () => {
     shell.health({ signedIn: true });
     const cloudDoor = await render();
     expect(mounted(cloudDoor)).toBe(true);
-    expect(
-      pullControl(cloudDoor),
-      "the hosted door's rail has no Pull-new-mail control",
-    ).not.toBeNull();
-    expect(pullControl(cloudDoor)!.textContent).toContain("Pull new mail");
+    await pressPull(cloudDoor, shell);
 
     // The standalone door: the same shell over `mode: "local"` — no hosted session to gate on.
     await act(async () => { root!.unmount(); });
     mountPoint?.remove();
     root = null;
-    fakeShell({ ...CLOUD_SERVING, mode: "local" });
+    const local = fakeShell({ ...CLOUD_SERVING, mode: "local" });
     const localDoor = await render();
     expect(mounted(localDoor)).toBe(true);
-    expect(
-      pullControl(localDoor),
-      "the standalone door's rail has no Pull-new-mail control",
-    ).not.toBeNull();
+    await pressPull(localDoor, local);
   });
 });
 

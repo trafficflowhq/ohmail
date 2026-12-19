@@ -242,6 +242,7 @@ export async function runOwedSentCopyPass(walk: UnboundDb, deps: OwedSentCopyPas
           out.deferred = progress.deferred;
           rows.push(...claimed);
         } catch (err) {
+          // Log the failed claim and skip this account for the rest of the pass.
           skipAccount(candidate.accountId, err);
         }
         if (rows.length >= SENT_COPY_PASS_WINDOW) break;
@@ -569,6 +570,7 @@ export async function runOwedSentCopyPass(walk: UnboundDb, deps: OwedSentCopyPas
         try {
           row = await claimFilesCopy(rosterAccountDb(walk, candidate), now(), deps.accountEligible, sends, out, takenFrom, candidate);
         } catch (err) {
+          // Log the failed claim and skip this account for the rest of the pass.
           skipAccount(candidate.accountId, err);
         }
       }
