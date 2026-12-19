@@ -87,7 +87,7 @@ describe("the delete admission reads the verb reader, and nothing about Use fold
         'const trash = () => {\n    close();\n    verbs.act("delete");',
         'acknowledgements.remember?.("moveToTrash");\n    trash();',
         'return press.deleting.remove({ id: m.id, mailboxId: m.mailboxId })',
-        'refusal: (mailboxIds) => readerMoveRefusal(',
+        'refusal: (mailboxIds) =>\n      readerMoveRefusal(',
         'mailboxIds.map((id) => id ?? "")',
       ],
     },

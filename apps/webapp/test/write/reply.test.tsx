@@ -18,7 +18,7 @@ import { resetComposerForTest } from "@ohmail/app-logic/writing/compose";
 import { writeReplyDraft, writeReplyMeta } from "@ohmail/app-logic/writing/mail-send";
 import { UNDO_MS } from "@ohmail/app-logic/press";
 import en from "../../messages/en.json";
-import { act, message, replyDraft, stubDom, waitFor } from "../_draft-shell.js";
+import { act, message, replyDraft, storeWith, stubDom, waitFor } from "../_draft-shell.js";
 import type { DraftReplyWire } from "@ohmail/app-logic/writing/draft-reply";
 import { mountWriting, openSignature, rounds, unmountWritings, type WritingWorld } from "../_write-1-writing.js"; // Write over parts that stay (share write-1): today's words and keys leave
 
@@ -1436,6 +1436,8 @@ async function discardedReplyIgnoresLateRead() {
   expect(world.replyTo()).toBe("m1");
   const body = Promise.withResolvers<{ body: string; html: string; replyAlternate: NonNullable<EngineDraft["replyAlternate"]> }>();
   const read = vi.spyOn(world.engine, "readDraftBody").mockImplementation(() => body.promise);
+  // The mirror now carries the bounded sync page. Keep its sequence ahead of the earlier row.
+  await act(async () => { await storeWith([], [withheld], world.engine.store); });
   await act(async () => world.now().openDraft(withheld));
   expect(read).toHaveBeenCalledWith(withheld.id);
   await act(async () => { await world.engine.mutate({ kind: "draft_discard", draftId: withheld.id }); });

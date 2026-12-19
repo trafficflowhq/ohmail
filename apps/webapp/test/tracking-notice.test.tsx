@@ -31,7 +31,7 @@
 import { fireEvent, within } from "@testing-library/react";
 import { Frame } from "../../../packages/app/src/frame/index.js";
 import { MailGround, mailPlaces } from "../../../packages/app/src/mail/index.js";
-import { readerEntry, type ReaderBody } from "../../../packages/app/src/reader/index.js";
+import { readerEntry } from "../../../packages/app/src/reader/index.js";
 import { TextProvider } from "../../../packages/app/src/text/index.js";
 import { fakeMail } from "../../../packages/app/test/reader/support/mail.js";
 import { issue, receipt } from "../../../packages/app/test/streams/registered-world.js";
@@ -85,9 +85,10 @@ interface CardOpts {
 }
 
 async function mountStreamCards(cards: readonly CardOpts[], place: "news" | "receipts", locale: "en" | "de" = "en") {
-  const { letterBody } = await vi.importActual<{ letterBody: ReaderBody }>(
+  const { letterBody } = await vi.importActual<typeof import("../../../packages/app/src/reader/body/index.js")>(
     "../../../packages/app/src/reader/body/index.js",
   );
+  await letterBody.preload();
   const make = place === "news" ? issue : receipt;
   const letters = cards.map(({ amount, subject }, i) => make(`notice-${i}`, 20 - i, {
     body: undefined, ...(amount === undefined ? {} : { amount }), ...(subject === undefined ? {} : { subject }),

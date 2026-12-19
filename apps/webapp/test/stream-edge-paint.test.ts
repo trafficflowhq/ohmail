@@ -273,7 +273,9 @@ for (const width of [390, 358, 386, 620]) {
         await page.addStyleTag({ content: `[data-receipts] [data-stream-window-item] { inline-size: ${width}px }` });
         expect((await card.boundingBox())!.width).toBeCloseTo(width, 0);
       }
-      const sender = card.getByRole("button", { name: /^Open-Air Kino Seeblick / });
+      const sender = touch
+        ? card.locator(".oh-messagehead-sender")
+        : card.getByRole("button", { name: /^Open-Air Kino Seeblick / });
       await sender.waitFor();
       await page.evaluate(async () => { await document.fonts.ready; });
       const pieces = [
@@ -315,6 +317,8 @@ for (const width of [390, 358, 386, 620]) {
       expect(subjectBox.x + subjectBox.width).toBeLessThanOrEqual(amountBox.x);
 
       if (touch) {
+        // A folded phone card opens the letter from the sender line.
+        expect(await sender.getByRole("button", { name: /^Open-Air Kino Seeblick / }).count()).toBe(0);
         // Force less than fourteen characters of actual address room in the mounted sender.
         await page.addStyleTag({ content: "[data-receipts] .oh-messagehead-address { inline-size: 60px !important }" });
         // The header's ResizeObserver remeasures the address after the width override.

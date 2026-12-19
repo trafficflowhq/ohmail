@@ -42,9 +42,11 @@ const body = "Friday before noon.";
 async function write(page: Page, desktop = false) {
   page.setDefaultTimeout(5000);
   await page.goto(origin + (desktop ? "?desktop" : "") + "#/compose");
+  await editor(page).waitFor();
   const to = page.getByRole("combobox", { name: "To", exact: true });
   await to.fill(["friend", "example.invalid"].join("@"));
   await to.press("Enter");
+  await page.locator('[data-line-id="to"] [data-person]').waitFor();
   await page.getByLabel("Subject", { exact: true }).fill(subject);
   await editor(page).fill(body);
 }
@@ -190,7 +192,7 @@ it.each([
       await expect.poll(() => attempts, { timeout: 8000 }).toBe(2);
       release();
       await page.waitForFunction(() =>
-        (window as unknown as { engine: OhmailEngine }).engine.hasLateResults(),
+        (window as unknown as { engine?: OhmailEngine }).engine?.hasLateResults(),
       );
       if (delay) {
         await page.waitForTimeout(delay);

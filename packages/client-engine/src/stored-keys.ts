@@ -688,7 +688,7 @@ export const STORED_KEYS = [
     key: "ohmail.startVeto.", family: true, store: "localStorage", owner: "web",
     at: ["packages/app-logic/src/session/start-switches.ts"],
     holds: "the last server veto of startup switches for each account",
-    words: false, erased: "never", mark: "kept",
+    words: false, erased: "sign-out", mark: "kept",
   },
   {
     key: "ohmail.switch.shellCache", store: "localStorage", owner: "web",

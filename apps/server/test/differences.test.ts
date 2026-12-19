@@ -416,7 +416,11 @@ it("offers reports on both hosts only for an explicit one, and discards disabled
     const disabled = make();
     expect(deps(disabled).hello!.features.clientReports).toBeUndefined();
     expect(() => make({ TF_CLIENT_REPORTS: "yes" })).toThrow("TF_CLIENT_REPORTS");
+    expect(() => make({ TF_CLIENT_REPORTS_PHONES: "yes" })).toThrow("TF_CLIENT_REPORTS_PHONES");
+    const phones = make({ TF_CLIENT_REPORTS: "1", TF_CLIENT_REPORTS_PHONES: "1" });
+    expect(deps(phones).hello!.features.clientReportsPhones).toBe(true);
     const enabled = make({ TF_CLIENT_REPORTS: "1" });
+    expect(deps(enabled).hello!.features.clientReportsPhones).toBeUndefined();
     expect(deps(enabled).hello!.features.clientReports).toBe(true);
     const oversized = () => new Request("https://example.invalid/reports/client", { method: "POST", headers: { "content-type": "application/json" }, body: " ".repeat(2049) });
     expect((await enabled.dispatch(oversized())).status).toBe(413);

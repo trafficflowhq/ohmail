@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { settleFirstPaint } from "../_first-paint.js";
 import { within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import en from "../../messages/en.json";
@@ -30,6 +31,7 @@ it("names the mailbox that the Ohbox setup prompt will organize before asking fo
   });
   const page = await mountMailPage();
   await press(page.getByRole("button", { name: en.ohbox.organizingNotice.setup }));
+  await settleFirstPaint();
   const stage = within(page.getByRole("dialog", { name: en.frame.landmark.stage }));
 
   expect((stage.getByRole("button", { name: en.onboarding.agree }) as HTMLButtonElement).disabled).toBe(false);

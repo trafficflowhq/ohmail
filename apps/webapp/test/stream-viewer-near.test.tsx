@@ -1,12 +1,16 @@
 /** @vitest-environment jsdom */
 import type { EngineMessage } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { issue, mountStreamFrame, receipt } from "../../../packages/app/test/streams/registered-world.js";
 import { letterBody } from "@ohmail/app/reader/body";
 import { STREAM_CARD_ESTIMATE_PX, openingCount } from "@ohmail/app-logic/lists/stream-window";
 import { NEAR_SEED } from "@ohmail/app-logic/lists/stream-near";
+
+beforeAll(async () => {
+  await letterBody.preload();
+});
 
 /**
  * A CARD BUILDS ITS RENDERED VIEWER ONLY NEAR THE SCREEN (`stream-near.ts`, the stream card's viewer in `packages/app/src/stream`).

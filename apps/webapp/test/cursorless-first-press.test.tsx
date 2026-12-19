@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { screen, within } from "@testing-library/react";
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -16,6 +16,10 @@ import messages from "../messages/en.json";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 import { CURSOR_HINT_MS } from "@ohmail/app-logic/keys";
 import { reportPress, reportSays } from "./ohbox/_finders.js";
+
+beforeAll(async () => {
+  await import("./_mail-shell.js");
+});
 
 /**
  * ══════════════════════════════════════════════════════════════════════════════════════════════
@@ -117,7 +121,7 @@ const address = (id: string): string => `p${id}@example.invalid`;
 
 const msg = (id: string): EngineMessage => ({
   id, accountId: "a1", mailboxId: "mb1", threadId: `t-${id}`, folder: "INBOX",
-  subject: `Subject ${id}`, from: { address: address(id), name: `Person ${id}` },
+  subject: `Subject ${id}`, snippet: `Snippet ${id}`, from: { address: address(id), name: `Person ${id}` },
   to: [], cc: [], labels: [], date: "2026-09-08T09:00:00.000Z", unread: false,
   updatedAt: "2026-09-08T09:00:00.000Z",
 } as unknown as EngineMessage);

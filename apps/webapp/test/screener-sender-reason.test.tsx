@@ -429,7 +429,7 @@ describe("the sender card lists the mail covered by the decision", () => {
     const row = rowOf(stranger);
     expect(row.textContent).toContain(chip);
     expect(row.textContent).not.toContain(heldLabel);
-    expect(row.querySelector(".oh-row-open")?.getAttribute("aria-description")).toBe(`${readState} · ${chip}`);
+    expect(row.querySelector(".oh-row-open")?.getAttribute("aria-description")).toBe(`${readState} · ${chip} · ${locale === "de" ? "Einordnen im Menü" : "Screening in the menu"}`);
     expect(reading().queryByText(chip, { exact: true })).toBeNull();
   });
 });

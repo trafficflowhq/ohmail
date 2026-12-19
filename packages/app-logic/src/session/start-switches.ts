@@ -44,7 +44,8 @@ export function startScope(): string | null {
   return currentScope?.() ?? null;
 }
 
-const vetoKey = (scope: string) => "ohmail.startVeto." + scope;
+export const START_VETO_PREFIX = "ohmail.startVeto.";
+const vetoKey = (scope: string) => START_VETO_PREFIX + scope;
 const listeners = new Set<(scope: string, names: string[]) => void>();
 
 export function lastStartVeto(page: Pick<Window, "localStorage">, scope: string): string[] {

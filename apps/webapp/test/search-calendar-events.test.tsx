@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { settleFirstPaint } from "./_first-paint.js";
 import { fireEvent, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { CalendarSettingsWire } from "@ohmail/wire";
@@ -68,6 +69,7 @@ it.each([true, false])("uses only matching visible events from the mirror when C
   }
   fireEvent.click(screen.getByRole("button", { name: "2 events" }));
   await tick(0);
+  await settleFirstPaint();
   expect(location.hash).toBe("#/cal/find?q=Woodwork");
   expect(screen.getByRole("button", { name: /Woodwork/ })).toBeTruthy();
   expect(screen.getByRole("button", { name: /Workshop/ })).toBeTruthy();

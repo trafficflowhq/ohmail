@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { DoorsContext } from "@ohmail/app-logic/reader/doors";
 import type { ScreenerSenderDTO } from "@ohmail/wire";
 import DOMPurify from "dompurify";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import readerWords from "../../../packages/app/messages/reader.en.json" with { type: "json" };
 import { Frame } from "../../../packages/app/src/frame/index.js";
 import { NONE } from "../../../packages/app/src/host/index.js";
@@ -14,6 +14,10 @@ import { TextProvider } from "../../../packages/app/src/text/index.js";
 import { fakeHost, SEAM_AT_REST } from "../../../packages/app/test/support/fake-host.js";
 import { fakeAddress, fakeAppearance } from "../../../packages/app/test/support/fake-window.js";
 import { BESIDE, TestConsent, modelOf, screenerEngine, sender, WORDS } from "../../../packages/app/test/screener/screener-world.js";
+
+beforeAll(async () => {
+  await letterBody.preload();
+});
 
 const designed = '<table width="600" bgcolor="#ffffff" cellpadding="0"><tr><td><h1>Designed</h1><p>Original body</p></td></tr></table>';
 const reader = mailReader({ body: letterBody, look: NONE });

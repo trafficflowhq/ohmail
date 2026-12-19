@@ -206,15 +206,15 @@ describe("Settings → Screener: the window and its mode", () => {
     }
   });
 
-  it("says quiet senders' mail, read or unread, is in History — never that unread always shows", async () => {
-    for (const [locale, msgs, history, readOrUnread, unreadShows] of [
-      ["en", en, /History/, /read or unread/, /unread always shows/i],
-      ["de", de, /Historie/, /gelesen oder ungelesen/, /Ungelesenes wird immer angezeigt/i],
+  it("says earlier senders' mail stays in History — never that unread always shows", async () => {
+    for (const [locale, msgs, history, unreadShows] of [
+      ["en", en, "Mail from earlier senders stays in History.", /unread always shows/i],
+      ["de", de, "Mails älterer Absender bleiben im Verlauf.", /Ungelesenes wird immer angezeigt/i],
     ] as const) {
       const { host, root } = await mount({ days: 60, scope: "window", messages: msgs as never, locale });
       const text = await details(host, locale);
-      expect(text, locale).toMatch(history);
-      expect(text, locale).toMatch(readOrUnread);
+      expect(text, locale).toContain(history);
+      expect(msgs.settings.dormancy.microcopy, locale).toBe(history);
       expect(text, locale).not.toMatch(unreadShows);
       await drop(root, host);
     }

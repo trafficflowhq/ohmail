@@ -1,10 +1,8 @@
+import type { HelloConfig } from "./deps.js";
+
 /**
- * WHO IS ASKING, as a count and nothing else. Every ohmail client names its kind and release on every
- * request, `x-ohmail-client: <kind>/<release>`. The one reader of it on the server is `GET /hello`
- * (`routes/hello.ts`), which writes the pair on its `hello_served` line: how many people are still on
- * which build. No other line carries it, and nothing reads it to decide anything: no route, gate, rate
- * or answer depends on it, and it reaches no `ApiDeps` field, no service context and no table. A
- * client that lies gets a wrong count and nothing more.
+ * Clients declare their kind and release on each request. Hello counts both, and the optional
+ * report rollout uses the kind. The declaration is self-reported and cannot establish consent.
  *
  * Held to a closed form, so a hostile value cannot reach a log line: at most {@link MAX_BYTES} bytes,
  * one value, a kind from {@link CLIENT_KINDS}, a release of three small numbers or `dev`. Anything
@@ -38,4 +36,10 @@ export function clientIdentityOf(headers: Headers): ClientIdentity {
   const [kind, release] = parts as [string, string];
   if (!(CLIENT_KINDS as readonly string[]).includes(kind) || !RELEASE.test(release)) return UNKNOWN;
   return { clientKind: kind as ClientKind, clientRelease: release };
+}
+
+export function reportsEnabled(hello: HelloConfig | undefined, kind: ClientIdentity["clientKind"]): boolean {
+  if (!hello?.features.clientReports) return false;
+  return kind === "web" || kind === "desktop-window" || kind === "desktop-engine" ||
+    hello.features.clientReportsPhones === true;
 }

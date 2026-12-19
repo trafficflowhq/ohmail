@@ -238,11 +238,13 @@ describe("the copy is a claim, in both catalogues", () => {
       expect(copyDe[k], `de is missing mailboxes.${k}`).toBeTruthy();
       expect(copyDe[k], `de.${k} was left in English`).not.toBe(copy[k]);
     }
-    for (const k of ["removeEraseChoice", "removeEraseWhat", "removeCopyErased", "removeErased", "erasingLeft"]) {
+    for (const k of ["removeEraseChoice", "removeCopyErased", "removeErased", "erasingLeft"]) {
       expect(copy[k], `${k} does not say whose copy goes`).toMatch(/ohmail's copy/);
     }
-    expect(copy.removeEraseWhat).toMatch(/your own mail server/);
-    expect(copyDe.removeEraseWhat).toMatch(/Mailserver/);
+    expect(copy.removeEraseWhat).toBe("Only the copy in ohmail is permanently deleted.");
+    expect(copyDe.removeEraseWhat).toBe("Nur die Kopie in ohmail wird unwiderruflich gelöscht.");
+    expect(copy.removeMailSafe).toBe("All messages and folders stay on your mail server.");
+    expect(copyDe.removeMailSafe).toBe("Alle Nachrichten und Ordner bleiben auf deinem Mailserver.");
   });
 
   it("the sentences that say ohmail never erases mail stay true: they are about the mail server", () => {

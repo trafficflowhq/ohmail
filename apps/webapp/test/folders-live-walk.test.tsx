@@ -1,11 +1,15 @@
 /** @vitest-environment jsdom */
 import { getByRole, getByTitle, queryByRole, within } from "@testing-library/dom";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import {
   ISO, act, answerConsentWith, answerSyncWith, installShellEnv, mailbox, mountShell,
   teardownShellEnv, textOf, tick,
 } from "./fixtures/live-walk-shell";
+
+beforeAll(async () => {
+  await import("./_mail-shell.js");
+});
 
 /**
  * FOLDERS, WALKED THROUGH THE SHIPPED SHELL — the foundation stage end to end
@@ -126,8 +130,8 @@ describe("flag on — the rail group, the view, the lens", () => {
     const unread = list.getByRole("button", { name: /subject of fm-new/ }).parentElement!;
     const read = list.getByRole("button", { name: /subject of fm-old/ }).parentElement!;
     expect(list.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toEqual([unread, read]);
-    expect(unread.querySelector(".oh-row-open")?.getAttribute("aria-description")).toBe("unread");
-    expect(read.querySelector(".oh-row-open")?.getAttribute("aria-description")).toBe("read");
+    expect(unread.querySelector(".oh-row-open")?.getAttribute("aria-description")).toBe("unread · Screening in the menu");
+    expect(read.querySelector(".oh-row-open")?.getAttribute("aria-description")).toBe("read · Screening in the menu");
   });
 
   it("History shows the folder-filed old read mail, badged with its folder — and the folder keeps it", async () => {
@@ -143,6 +147,6 @@ describe("flag on — the rail group, the view, the lens", () => {
     await goHash("#/folder/fd1");
     const list = within(getByRole(el, "list", { name: "Acme" }));
     const read = list.getByRole("button", { name: /subject of fm-old/ }).parentElement!;
-    expect(read.querySelector(".oh-row-open")?.getAttribute("aria-description")).toBe("read");
+    expect(read.querySelector(".oh-row-open")?.getAttribute("aria-description")).toBe("read · Screening in the menu");
   });
 });
