@@ -125,6 +125,7 @@ export interface CalendarConnectionRecord {
   serverHost: string | null;
   /** Rule shapes the server has verified for creating events on this connection. */
   repeatShapes?: readonly string[];
+  capabilities?: readonly string[];
   consentedAt: ISODateTime | null;
   lastSyncedAt: ISODateTime | null;
   /** Scheduled check time. Older servers and saved device records may omit it. */
@@ -149,8 +150,20 @@ export interface CalendarRecord {
   nativeMove?: true;
   /** The CalDAV server sends invitations when this calendar stores an event with guests. */
   autoSchedule?: true;
-  /** The reminders a new event of this calendar starts with. */
+  capabilities?: readonly string[];
+  /**
+   * The reminders every new event of this calendar starts with, whatever its kind. Where the calendar
+   * keeps an event at a time and a whole day apart (the two lists below), these are only the reminders
+   * both lists hold: a build that knows this one list never puts one kind's reminder on the other.
+   */
   defaultAlarms: CalendarAlarm[];
+  /**
+   * The reminders a new event at a time starts with, where the calendar keeps them apart from those of
+   * a whole day. Absent (with `defaultDayAlarms`), every new event starts with `defaultAlarms`.
+   */
+  defaultTimedAlarms?: CalendarAlarm[];
+  /** The reminders a new whole-day event starts with, where the calendar keeps the two kinds apart. */
+  defaultDayAlarms?: CalendarAlarm[];
   lastSyncedAt: ISODateTime | null;
   errorCode: CalendarSyncFault | null;
   updatedAt: ISODateTime;
@@ -241,6 +254,8 @@ export interface CalendarEventRecord {
    * first. The record itself is the provider's copy; what waits rides here, beside it.
    */
   writes: CalendarWriteMark[];
+  /** A recent provider settlement that stamped this very copy of the event. */
+  lastApplied?: { key: string; at: ISODateTime };
   updatedAt: ISODateTime;
 }
 
@@ -414,6 +429,8 @@ export type CalendarWriteFault =
   | CalendarSyncFault
   /** The provider's copy changed since the copy the change was made on. Nothing was overwritten. */
   | "version_stale"
+  /** A reviewed occurrence removal reached a worker where it is disabled. */
+  | "not_available_yet"
   /** No version to make the change against, and none could be read. Nothing was sent. */
   | "version_unknown"
   /** The event is no longer at the provider. */
@@ -591,6 +608,8 @@ export type CalendarReason =
  * second half of a two-part act whose first half is done (a series ended, the new one not made).
  */
 export interface CalendarWriteMark {
+  attempts?: number;
+  nextAttemptAt?: ISODateTime;
   id: string;
   key: string;
   state: "pending" | "refused";

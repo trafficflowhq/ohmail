@@ -1,3 +1,4 @@
+import { THREAD_REPAIR_INDEXES } from "./thread-repair-indexes.js";
 import { sql } from "drizzle-orm";
 import {
   ARRIVAL_ORDER_INDEX_DDL, MAILBOXES_ACCOUNT_PREBUILD_SPEC, SENDER_DATE_PREBUILD_SPEC,
@@ -28,6 +29,7 @@ export const DEFERRED_INDEX_MIN_ROWS = 1000;
 // Background maintenance reads. Compaction walks by the account's sequence key and probes each
 // candidate's entity.
 const MAINTENANCE_INDEX_SPECS: readonly ConcurrentIndexSpec[] = [
+  ...THREAD_REPAIR_INDEXES,
   {
     name: "change_log_account_entity_seq_idx",
     table: "change_log",

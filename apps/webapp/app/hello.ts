@@ -12,6 +12,7 @@
  * memoised `needsSetup:true` would keep steering people into a completed setup ceremony. Failure is `null`, never a
  * throw: "could not learn what the server is" behaves normally, the fail-closed grammar of `session-gate.ts`.
  */
+import { firstRead, starting } from "./bootstrap-answer";
 import { api, apiConfigured, setAccountHeaderCapability } from "./api-client";
 
 /** Is this bundle the self-host flavor? Compile-time; see the module header. */
@@ -62,7 +63,12 @@ export interface ServerHello {
    */
   features: {
     staging: boolean; ai: boolean; pairing: boolean;
+    bootstrap?: 1;
     sse?: boolean;
+    clientReports?: true;
+    syncWait?: boolean;
+    syncWaitMaxMs?: number;
+    syncWaitShared?: boolean;
     accountHeader?: boolean; remoteImages?: boolean;
     /** Its search takes a person, unread and the days; read as `=== true`, as `remoteImages` is. */
     searchPeople?: boolean;
@@ -74,7 +80,14 @@ export interface ServerHello {
  * Ask the server what it is. `null` when this build has no API, when the request fails, or when
  * the answer is not the shape `/hello` promises. The setup page can offer a retry.
  */
-export async function serverHello(opts: { signal?: AbortSignal } = {}): Promise<ServerHello | null> {
+let pending: Promise<ServerHello | null> | undefined;
+export function serverHello(opts: { signal?: AbortSignal } = {}): Promise<ServerHello | null> {
+  // Concurrent shell and report readers share the same in-flight negotiation only.
+  if (!opts.signal && starting()) return pending ??= readHello(opts).finally(() => { pending = undefined; });
+  return readHello(opts);
+}
+
+async function readHello(opts: { signal?: AbortSignal }): Promise<ServerHello | null> {
   if (!apiConfigured()) return null;
   /*
    * TWO REASONS TO STOP, ONE SIGNAL. The deadline above is this module's own and applies to every
@@ -92,7 +105,8 @@ export async function serverHello(opts: { signal?: AbortSignal } = {}): Promise<
   if (opts.signal?.aborted) ctl.abort();
   else opts.signal?.addEventListener("abort", onAbort, { once: true });
   try {
-    const h = await api<Partial<ServerHello>>("/hello", { signal: ctl.signal });
+    const initial = !opts.signal && starting() ? await firstRead("/hello") : undefined;
+    const h = (initial as Partial<ServerHello> | undefined) ?? await api<Partial<ServerHello>>("/hello", { signal: ctl.signal });
     if (h?.product !== "ohmail" || typeof h.needsSetup !== "boolean") return null;
     /*
      * THE ONE PLACE THE ACCOUNT-HEADER REQUIREMENT IS NEGOTIATED, and it is here rather than in
@@ -104,6 +118,7 @@ export async function serverHello(opts: { signal?: AbortSignal } = {}): Promise<
      * having answered — `false`, not `null`. That difference is what the disclosure hangs on.
      */
     setAccountHeaderCapability(h.features?.accountHeader === true);
+    for (const listener of reportListeners) listener(h.features?.clientReports === true);
     return h as ServerHello;
   } catch {
     return null;
@@ -111,4 +126,16 @@ export async function serverHello(opts: { signal?: AbortSignal } = {}): Promise<
     clearTimeout(timer);
     opts.signal?.removeEventListener("abort", onAbort);
   }
+}
+
+const reportListeners = new Set<(enabled: boolean) => void>();
+
+/** The current session can lose the feature at any handshake. */
+export function watchReportCapability(listener: (enabled: boolean) => void, check: () => void) {
+  reportListeners.add(listener);
+  window.addEventListener("ohmail:session-minted", check);
+  return () => {
+    reportListeners.delete(listener);
+    window.removeEventListener("ohmail:session-minted", check);
+  };
 }

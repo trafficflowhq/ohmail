@@ -115,6 +115,14 @@ describe("the shell's HTTP door", () => {
     for (const spec of NATIVE_ONLY) expect(RELAY_ROUTES, spec).toContain(spec);
   });
 
+  it("refuses the web start locally like an unknown path", async () => {
+    const t = transport();
+    const door = doorOver(sessionOver(t.fetch));
+    const res = await door.request(get("/bootstrap"), new AbortController().signal);
+    expect(res).toMatchObject({ status: 403, body: { as: "text", text: JSON.stringify({ error: { code: "not_relayed" } }) } });
+    expect(t.calls).toEqual([]);
+  });
+
   it("keeps the calendar phone away from mail routes during sign-out and account changes", async () => {
     const t = transport();
     const first = sessionOver(t.fetch);

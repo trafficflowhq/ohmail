@@ -65,6 +65,15 @@ describe("a non-member never reaches the network", () => {
     expect(sent).toEqual([]);
   });
 
+  it("refuses the web start locally like an unknown path", async () => {
+    const { call, sent, logged } = proxyWith(true);
+    const res = await call("GET", "/bootstrap");
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: { code: "not_found", message: "this install does not forward that request" } });
+    expect(logged).toContainEqual({ event: "cloud_relay_refused", route: "bootstrap" });
+    expect(sent).toEqual([]);
+  });
+
   it("a real route with the wrong method is refused", async () => {
     const { call, sent } = proxyWith(true);
     expect((await call("GET", "/messages/abc/move")).status).toBe(404);

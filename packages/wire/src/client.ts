@@ -36,9 +36,7 @@ export type ClientHeaderValue = `${ClientKind}/${ClientRelease}`;
  * they always were. A write that meets either waits and is asked again under its key; it is never
  * dropped as refused.
  */
-export type UpdateAnswer =
-  | { status: 426; code: "client_too_old" }
-  | { status: 503; code: "server_updating" };
+export type UpdateAnswer = { status: 426; code: "client_too_old" } | { status: 503; code: "server_updating" };
 
 /** The body either answer carries: the error envelope, its word one of the two. */
 export interface UpdateAnswerEnvelope {
@@ -76,8 +74,12 @@ export interface HelloAnswer {
   auth: Record<"password" | "totp" | "webauthn" | "publicSignup", boolean>;
   /** The optional surfaces a client may rely on here. */
   features: {
+    bootstrap?: 1;
     /** `GET /events` streams (SSE enabled server-side); off, clients poll `/sync`. */
     sse: boolean;
+    syncWait?: boolean;
+    syncWaitMaxMs?: number;
+    syncWaitShared?: boolean;
     /** `POST /attachments/staging` mints upload grants (object storage is armed). */
     staging: boolean;
     /** A model is configured, so the AI surfaces can answer. */
@@ -107,6 +109,7 @@ export interface HelloAnswer {
      */
     calendar?: boolean;
     /** `POST /calendar/places/suggest` answers from a geocoder here. Absent: not offered, never asked. */
+    clientReports?: true;
     placeSuggestions?: true;
     /**
      * `POST /messages/:id/invitation/answer` is mounted: an invitation is answered by mail here. A

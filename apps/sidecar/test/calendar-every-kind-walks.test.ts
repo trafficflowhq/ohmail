@@ -162,7 +162,7 @@ const held = (store: MemoryMirrorStore, kind: CalendarRecordKind) =>
     .sort((a, b) => String(a.id).localeCompare(String(b.id)));
 
 /** The desktop's copy of the Cloud account: its own pull against the real route. */
-async function desktopCopy(route: (p: string) => Promise<Response>, mailboxId: string, snapshot?: (path: string) => Promise<Response>) {
+async function desktopCopy(route: (p: string) => Promise<Response>, mailboxId: string, snapshot?: (path: string) => Promise<Response>, calendarFacts = false) {
   const dataDir = await freshDataDir("ohmail-cal-walk-");
   dirs.push(dataDir);
   const opened = await openLocalDb(dataDir);
@@ -195,7 +195,7 @@ async function desktopCopy(route: (p: string) => Promise<Response>, mailboxId: s
   // THE LOCAL DOOR: the copy's own feed, which the desktop's window reads.
   const local = await new SyncService().getChanges(
     { db: dbFor(opened.db, world.accountId), accountId: world.accountId, userId: null, now: () => new Date(), requestId: "local", storeGeneration: undefined } as never,
-    { since: "0", limit: 2000, types: [...CALENDAR_RECORD_KINDS, "settings"], calendar: calendarFeed },
+    { since: "0", limit: 2000, types: [...CALENDAR_RECORD_KINDS, "settings"], calendar: calendarFeed, ...(calendarFacts && { calendarFacts }) },
   );
   const second = new MemoryMirrorStore();
   await second.load();
@@ -247,6 +247,25 @@ describe("every calendar kind walks from a row to two devices", () => {
     expect((await desk.db.select({ id: calEvents.id }).from(calEvents)).map(({ id }) => id).sort())
       .toEqual([...srv.ids.events].sort());
   }, 120_000);
+
+  it("a calendar's reminders for timed events and for whole days stay apart on a device and through the desktop's copy", async () => {
+    for (const [timed, day, shared] of [[[15], [900], []], [[15], [], []], [[], [900], []], [[15, 60], [60, 900], [60]]] as const) {
+      const srv = await server();
+      // As the worker stores what a CalDAV calendar names: each kind under its own word.
+      await srv.db.delete(calAlarms).where(and(eq(calAlarms.accountId, srv.s.accountId), eq(calAlarms.calendarId, srv.ids.calendar)));
+      await srv.db.insert(calAlarms).values([
+        ...timed.map((minutesBefore) => ({ accountId: srv.s.accountId, calendarId: srv.ids.calendar, minutesBefore, method: "notice-timed" })),
+        ...day.map((minutesBefore) => ({ accountId: srv.s.accountId, calendarId: srv.ids.calendar, minutesBefore, method: "notice-day" })),
+      ]);
+      const notices = (minutes: readonly number[]) => minutes.map((minutesBefore) => ({ minutesBefore, method: "notice" }));
+      const { store } = await drain(srv.route);
+      const [device] = held(store, "calendar");
+      // The one list a build before the two kinds reads holds only what both share.
+      expect([device!.defaultAlarms, device!.defaultTimedAlarms, device!.defaultDayAlarms]).toEqual([notices(shared), notices(timed), notices(day)]);
+      const desk = await desktopCopy(srv.route, srv.mailboxId);
+      expect(held(desk.second, "calendar")).toEqual(held(store, "calendar"));
+    }
+  }, 240_000);
 
   it("a device and the desktop's copy hold the same four records, and nothing the record never carries", async () => {
     const srv = await server();
@@ -345,6 +364,43 @@ describe("every calendar kind walks from a row to two devices", () => {
     }
   }, 120_000);
 
+  it("carries retry clocks and positive settlement evidence through a desktop copy", async () => {
+    const srv = await server(1, { marks: true });
+    const at = new Date();
+    await srv.db.update(calEvents).set({ updatedAt: at }).where(eq(calEvents.id, srv.ids.events[0]!));
+    await srv.db
+      .update(calWrites)
+      .set({ attempts: 3, nextAttemptAt: at })
+      .where(eq(calWrites.accountId, srv.s.accountId));
+    await srv.db
+      .insert(calWrites)
+      .values({
+        accountId: srv.s.accountId,
+        calendarId: srv.ids.calendar,
+        eventId: srv.ids.events[0]!,
+        op: "update",
+        idempotencyKey: "previous",
+        attempts: 1,
+        state: "applied",
+        payload: { fingerprint: "previous" },
+        updatedAt: at,
+      });
+    // The facts travel only where each door is asked for them (`calendarFacts=1`): the hosted feed by the copy's pull,
+    // the copy's own feed by the window. No shipped client asks yet, so the plain copy below is what every desktop holds.
+    const desk = await desktopCopy((path) => srv.route(`${path}&calendarFacts=1`), srv.mailboxId, undefined, true);
+    const [event] = held(desk.second, "calendar_event") as unknown as CalendarEventRecord[];
+    expect(event?.lastApplied).toEqual({ key: "previous", at: at.toISOString() });
+    expect(event?.writes.find((m) => m.state === "pending")).toMatchObject({
+      attempts: 3,
+      nextAttemptAt: at.toISOString(),
+    });
+    const plain = await desktopCopy(srv.route, srv.mailboxId);
+    const [unasked] = held(plain.second, "calendar_event") as unknown as CalendarEventRecord[];
+    expect(unasked).not.toHaveProperty("lastApplied");
+    expect(unasked?.writes.find((m) => m.state === "pending")).toBeDefined();
+    expect(unasked?.writes.find((m) => m.state === "pending")).not.toHaveProperty("attempts");
+    expect(unasked?.writes.find((m) => m.state === "pending")).not.toHaveProperty("nextAttemptAt");
+  }, 120000);
   it("an event's writes, owed and refused, ride its record through the desktop's copy and are served again as they left", async () => {
     const srv = await server(1, { marks: true });
     const { store } = await drain(srv.route);

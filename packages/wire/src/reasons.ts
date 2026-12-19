@@ -226,6 +226,7 @@ export type ServiceErrorCode =
   | "unsubscribe_unconfigured"
   | "unsupported_grant_type"
   | "unsupported_media_type"
+  | "unsupported_version"
   | "upstream_failed"
   | "upstream_unavailable"
   | "validation_failed"

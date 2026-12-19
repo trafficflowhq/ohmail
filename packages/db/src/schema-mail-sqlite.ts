@@ -2374,6 +2374,8 @@ export const accountSettings = sqliteTable("account_settings", {
   needsActionScreenedAt: integer("needs_action_screened_at", { mode: "timestamp_ms" }),
   needsActionOff: text("needs_action_off", { mode: "json" }).$type<{ settledAt: string; since: string; screenedSince: string | null }>(),
   uiPreferences: text("ui_preferences", { mode: "json" }),
+  faultReportsAt: integer("fault_reports_at", { mode: "timestamp_ms" }),
+  faultReportsAskedAt: integer("fault_reports_asked_at", { mode: "timestamp_ms" }),
 });
 
 /** Mail 0249 — one row per letter the needs-action check judged. See the server twin. */

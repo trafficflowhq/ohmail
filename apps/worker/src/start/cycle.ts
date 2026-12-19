@@ -1,4 +1,5 @@
 import { beginCheck, finishPull } from "../pull-receipts.js";
+import { meter, byReason } from "../cost-meter.js";
 import { readVisit } from "./visit-reads.js";
 import type { Tx } from "@trafficflow/db";
 import { META_FOLDER } from "@trafficflow/core/adapters/organizer-lease";
@@ -516,8 +517,8 @@ export function cycleSection(scope: WorkerScope): void {
             const importHold = rt.role === "organizer" ? await rt.profile.importHoldNow() : undefined;
             if (!inboxOnly && rt.role === "organizer") scope.gapClearances.set(rt.mailboxId, rt.profile.gapClearance());
             if (rt.adapter instanceof ImapAdapter) {
-              visit = await asDatabaseFault("cycle.readVisit", () =>
-                readVisit(scope.forAccount(rt.accountId).db, rt.accountId, rt.mailboxId));
+              visit = await byReason("cycle.visit_read", () => asDatabaseFault("cycle.readVisit", () =>
+                readVisit(scope.forAccount(rt.accountId).db, rt.accountId, rt.mailboxId)));
             }
             syncOutcome = await runSyncCycle({
             ...rt.deps, ...scope.aiFor(rt.mailboxId, rt.accountId), ...(await scope.screeningFor(rt.accountId)),
@@ -644,8 +645,8 @@ export function cycleSection(scope: WorkerScope): void {
             if (cycleMayStillWrite && syncOutcome && !syncOutcome.hasBacklog) {
               scope.noteCheckCompleted(rt.mailboxId);
               try {
-                await asDatabaseFault("cycle.stampInboxChecked", () =>
-                  stampInboxChecked(scope.forAccount(rt.accountId).db, rt.mailboxId, Date.now() - visitStartedMs, scope.roster));
+                await byReason("cycle.stamp", () => asDatabaseFault("cycle.stampInboxChecked", () =>
+                  stampInboxChecked(scope.forAccount(rt.accountId).db, rt.mailboxId, Date.now() - visitStartedMs, scope.roster)));
                 finishPull(rt);
               } catch (err) {
                 scope.noteIfSharedDatabaseFault(err, rt);
@@ -735,8 +736,8 @@ export function cycleSection(scope: WorkerScope): void {
             // A backlog alone does not prove progress. The search clock moves on committed
             // mail or a durable scan checkpoint.
             try {
-              await asDatabaseFault("cycle.stampImportProgress",
-                () => stampImportProgress(scope.forAccount(rt.accountId).db, rt.mailboxId, new Date(), scope.fence));
+              await byReason("cycle.stamp", () => asDatabaseFault("cycle.stampImportProgress",
+                () => stampImportProgress(scope.forAccount(rt.accountId).db, rt.mailboxId, new Date(), scope.fence)));
             } catch (err) {
               scope.noteIfSharedDatabaseFault(err, rt);
               scope.log.error("mailbox_import_progress_stamp_failed", {
@@ -845,8 +846,8 @@ export function cycleSection(scope: WorkerScope): void {
               // The DB-clock variant, NOT `new Date()`: this stamp is the pull affordance's
               // settle signal and is compared against a `sync_requested_at` the API stamped
               // with SQL `now()` — one clock or the comparison lies (see `stampMailboxSyncNow`).
-              await asDatabaseFault("cycle.stampMailboxSync",
-                () => stampMailboxSyncNow(scope.forAccount(rt.accountId).db, [rt.mailboxId], Date.now() - visitStartedMs, scope.roster));
+              await byReason("cycle.stamp", () => asDatabaseFault("cycle.stampMailboxSync",
+                () => stampMailboxSyncNow(scope.forAccount(rt.accountId).db, [rt.mailboxId], Date.now() - visitStartedMs, scope.roster)));
               finishPull(rt);
             } catch (err) {
               // Swallowed for the MAILBOX, announced for the SHARD — see
@@ -873,8 +874,8 @@ export function cycleSection(scope: WorkerScope): void {
           // exemptions and walk a healthy mailbox toward `error`.
           if (!hasBacklog && !importIncomplete) {
             try {
-              if (!visit?.imported) await asDatabaseFault("cycle.stampInitialImportComplete",
-                () => stampInitialImportComplete(scope.forAccount(rt.accountId).db, rt.mailboxId, new Date()));
+              if (!visit?.imported) await byReason("cycle.stamp", () => asDatabaseFault("cycle.stampInitialImportComplete",
+                () => stampInitialImportComplete(scope.forAccount(rt.accountId).db, rt.mailboxId, new Date())));
               rt.initialImportPending = false;
               if (rt.adapter instanceof ImapAdapter) rt.adapter.setFirstImportPending(false);
             } catch (err) {
@@ -1212,9 +1213,11 @@ export function cycleSection(scope: WorkerScope): void {
             const successBefore = rt.lastSuccessAt;
             let followUp = inboxOnly;
             try {
-              const keepImporting = await visitMailbox(
+              const kind = providerOnly && !startHistory ? "arrival" : inboxOnly ? "inbox" : pacedImport || rt.initialImportPending ? "import" : "full";
+              meter()?.turn(kind);
+              const keepImporting = await byReason(`cycle.visit.${kind}`, () => visitMailbox(
                 rt, wokenVisit, inboxOnly, providerOnly && !startHistory, startHistory, exchangeTarget, exchangeSlice,
-              );
+              ));
               if (keepImporting === "arrived") {
                 // Leave the rotation clock and full-walk stamp alone. An app
                 // wake that raced the check must still get its normal turn.
@@ -1326,8 +1329,8 @@ export function cycleSection(scope: WorkerScope): void {
       // Keep the account seen at success, even if the mailbox detached before the pass ended.
       for (const [accountId, synced] of syncedByAccount) {
         try {
-          await asDatabaseFault("cycle.stampMailboxSync",
-            () => stampMailboxSyncNow(scope.forAccount(accountId).db, [...synced], Date.now() - passStartedMs, scope.roster));
+          await byReason("cycle.stamp", () => asDatabaseFault("cycle.stampMailboxSync",
+            () => stampMailboxSyncNow(scope.forAccount(accountId).db, [...synced], Date.now() - passStartedMs, scope.roster)));
         } catch (err) {
           scope.noteIfSharedDatabaseFault(err);
           scope.log.error("mailbox_sync_stamp_failed", {

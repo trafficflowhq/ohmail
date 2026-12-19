@@ -1,3 +1,4 @@
+import { attributed } from "./cost-meter.js";
 import { createHash } from "node:crypto";
 import { and, eq, gte, inArray, lte, notInArray, sql } from "drizzle-orm";
 import { pushSubscriptions } from "@trafficflow/db/cloud";
@@ -510,7 +511,7 @@ export function startPushWake(deps: PushWakeDeps): RunningPushWake {
       return;
     }
 
-    const timer = setTimeout(() => {
+    const timer = setTimeout(attributed("push_wake", () => {
       pending.delete(accountId);
       if (stopped) return;
       // `void` + a terminal catch: nothing awaits this, so an escaped rejection would be an
@@ -518,7 +519,7 @@ export function startPushWake(deps: PushWakeDeps): RunningPushWake {
       void fire(accountId, window.lowest, window.highest).catch((err: unknown) => {
         log?.warn("push_wake_pass_failed", { err });
       });
-    }, debounceMs);
+    }), debounceMs);
     (timer as unknown as { unref?: () => void }).unref?.();
     const window = { timer, lowest: firstSeq, highest: seq };
     pending.set(accountId, window);

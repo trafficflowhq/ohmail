@@ -1,3 +1,5 @@
+import { PG_TEST_URL } from "@trafficflow/db/testing";
+import { acquireLeaderLock, leaderLockKeyFor } from "../src/leader-lock.js";
 /**
  * THE CALENDAR'S PASSES ON THE WORKER'S OWN CLOCK, composed as the worker composes them
  * (`calendarSection` over a scope), on a real Postgres. Two things only a running worker shows:
@@ -89,6 +91,69 @@ describe.skipIf(!AVAILABLE)("the calendar's passes in the worker", () => {
     queueSection(scope);
     return scope;
   }
+
+  it("hands a stalled read to the protected worker only after the previous leader settles", async () => {
+    const silent = await silentServer();
+    const lock = () => acquireLeaderLock(PG_TEST_URL, leaderLockKeyFor(SHARDS));
+    const first = await lock();
+    let second: Awaited<ReturnType<typeof lock>> = null;
+    const scopes: WorkerScope[] = [];
+    try {
+      expect(first).not.toBeNull();
+      const t = await seedConnection(w, {
+        provider: "caldav", credential: { kind: "basic", user: "reader", password: new Secret("fixture") },
+        serverUrl: new URL("/dav/", "http://127.0.0.1:" + silent.port).href,
+      });
+      const old = await scopeFor(t.accountId, OWN_NETWORK);
+      const capture = capturedLog();
+      const next = await scopeFor(t.accountId, { ...OWN_NETWORK, saveLane: "1" }, capture.log);
+      scopes.push(old, next);
+      calendarSection(old);
+      old.calendar!.ring();
+      await until(() => silent.opened() > 0 && old.calendar!.load().running === 1);
+      // The standby cannot start its runner while the leader drains.
+      second = await lock();
+      expect(second).toBeNull();
+      old.calendar!.stop();
+      await old.calendar!.settled();
+      await first!.release();
+      second = await lock();
+      expect(second).not.toBeNull();
+      const listeners = new Set<(id: string, seq: bigint) => void>();
+      Object.assign(next, { wakeHub: {
+        subscribeAll(fn: (id: string, seq: bigint) => void) {
+          listeners.add(fn);
+          return () => listeners.delete(fn);
+        },
+      } });
+      await w.db.update(calConnections).set({ nextPollAt: null }).where(eq(calConnections.id, t.connectionId));
+      // A press: a write owed to the connection. A ring alone, with nothing owed, sends no connection to the save lane.
+      const [calendar] = await w.db.insert(calCalendars).values({
+        accountId: t.accountId, connectionId: t.connectionId, providerId: "/dav/studio/", name: "Studio", access: "owner",
+      }).returning({ id: calCalendars.id });
+      await recordWrite(w, { accountId: t.accountId, key: "press-for-the-new-leader", act: {
+        kind: "calendar_event_create", eventId: crypto.randomUUID(), calendarId: calendar!.id,
+        event: {
+          title: "Glaze firing", start: { kind: "date", value: "20261117" }, end: { kind: "date", value: "20261118" },
+          notes: null, place: null, callLink: null, busy: true, private: false, repeat: null, invitees: [], alarms: [],
+        },
+      } });
+      calendarSection(next);
+      const opened = silent.opened();
+      for (const fn of listeners) fn(t.accountId, 1n);
+      await until(() => silent.opened() > opened && next.calendar!.load().running === 1);
+      expect(old.calendar!.load().running).toBe(0);
+      expect(capture.lines.filter(line => line.includes("calendar_lane") && line.includes('"lane":"save"'))).toHaveLength(1);
+    } finally {
+      for (const scope of scopes) {
+        scope.calendar?.stop();
+        await scope.calendar?.settled();
+      }
+      await second?.release();
+      await first?.release();
+      await silent.close();
+    }
+  }, 60000);
 
   it("a calendar call that hangs holds nothing of the mail's queue, and the worker's stop ends it", async () => {
     const silent = await silentServer();
@@ -243,6 +308,119 @@ describe.skipIf(!AVAILABLE)("the calendar's passes in the worker", () => {
     expect({ moved: moved.thrown, held: held.thrown }).toEqual({ moved: ROSTER_LIMIT, held: ROSTER_LIMIT });
   }, 120_000);
 
+  it("shares a claim across a rolling deploy and honours a future attempt after restart", async () => {
+    const dav = await startCalDavStandIn();
+    const scopes: WorkerScope[] = [];
+    try {
+      dav.addCalendar("overlap", { name: "Studio" });
+      const t = await seedConnection(w, {
+        provider: "caldav",
+        credential: { kind: "basic", user: dav.options.user, password: new Secret(dav.options.password) },
+        serverUrl: new URL(dav.paths.start, "http://127.0.0.1:" + dav.port).href,
+      });
+      const old = await scopeFor(t.accountId, OWN_NETWORK);
+      scopes.push(old);
+      calendarSection(old);
+      old.calendar!.ring();
+      const calendars = () => calendarsOf(w, t.accountId);
+      await until(async () => (await calendars()).length > 0 && old.calendar!.load().running === 0);
+      const capture = capturedLog();
+      const next = await scopeFor(t.accountId, { ...OWN_NETWORK, saveLane: "1" }, capture.log);
+      scopes.push(next);
+      const listeners = new Set<(id: string, n: bigint) => void>();
+      Object.assign(next, {
+        wakeHub: {
+          subscribeAll(fn: (id: string, n: bigint) => void) {
+            listeners.add(fn);
+            return () => {
+              listeners.delete(fn);
+            };
+          },
+        },
+      });
+      calendarSection(next);
+      const writes = () =>
+        w.db
+          .select({ state: calWrites.state, attempts: calWrites.attempts })
+          .from(calWrites)
+          .where(eq(calWrites.accountId, t.accountId));
+      const wake = () =>
+        w.db.update(calConnections).set({ nextPollAt: null }).where(eq(calConnections.id, t.connectionId));
+      const press = async (key: string) =>
+        recordWrite(w, {
+          accountId: t.accountId,
+          key,
+          act: {
+            kind: "calendar_event_create",
+            eventId: crypto.randomUUID(),
+            calendarId: (await calendars())[0]!.id,
+            event: {
+              title: "Test",
+              start: { kind: "date", value: "20261218" },
+              end: { kind: "date", value: "20261219" },
+              notes: null,
+              place: null,
+              callLink: null,
+              busy: true,
+              private: false,
+              repeat: null,
+              invitees: [],
+              alarms: [],
+            },
+          },
+        });
+      await press("during-deploy");
+      await wake();
+      // Hold the gate until both workers have independently seen the due row.
+      await w.sql.begin(async tx => {
+        await tx`select 1 from cal_connections where id=${t.connectionId} for update`;
+        for (const fn of listeners) fn(t.accountId, 1n);
+        old.calendar!.ring();
+        await until(() => next.calendar!.load().saveRunning === 1 && old.calendar!.load().running === 1);
+      });
+      await until(async () => (await writes())[0]?.state === "applied");
+      expect((await writes())[0]?.attempts).toBe(1);
+      expect(listeners.size).toBe(2);
+      await until(() => next.calendar!.load().running === 0 && old.calendar!.load().running === 0);
+      for (const scope of scopes) {
+        scope.calendar!.stop();
+        await scope.calendar!.settled();
+      }
+      expect(listeners.size).toBe(0);
+      await press("retry-later");
+      await w.db
+        .update(calWrites)
+        .set({ nextAttemptAt: sql`now()+interval '1 hour'` })
+        .where(and(eq(calWrites.accountId, t.accountId), eq(calWrites.state, "pending")));
+      await wake();
+      const restarted = await scopeFor(t.accountId, { ...OWN_NETWORK, saveLane: "1" }, capture.log);
+      scopes.push(restarted);
+      calendarSection(restarted);
+      restarted.calendar!.ring();
+      await until(
+        () =>
+          restarted.calendar!.progress().lastSettledAt !== null && restarted.calendar!.load().running === 0,
+      );
+      expect((await writes()).find((row) => row.state === "pending")?.attempts).toBe(0);
+      await w.db
+        .update(calWrites)
+        .set({ nextAttemptAt: sql`now()` })
+        .where(eq(calWrites.accountId, t.accountId));
+      await wake();
+      restarted.calendar!.ring();
+      await until(async () => (await writes()).every((row) => row.state === "applied"));
+      expect(dav.seen.filter((s) => s.method === "PUT")).toHaveLength(2);
+      expect(
+        capture.lines.some((line) => line.includes("calendar_lane") && line.includes('"lane":"read"')),
+      ).toBe(true);
+    } finally {
+      for (const scope of scopes) {
+        scope.calendar?.stop();
+        await scope.calendar?.settled();
+      }
+      await dav.close();
+    }
+  }, 60000);
   it("drains a recorded write in the worker's own composition at once: rung once as the door rings, it is carried out before the floor's next tick, and says it composed the drain", async () => {
     const dav: StandIn = await startCalDavStandIn();
     try {

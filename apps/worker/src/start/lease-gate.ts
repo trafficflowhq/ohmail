@@ -1,3 +1,4 @@
+import { attributed } from "../cost-meter.js";
 import { randomUUID } from "node:crypto";
 import {
   type OrganizerState, capabilitiesColumn, type Tx, type LedgerTx, type OrganizerRole,
@@ -882,9 +883,9 @@ export function leaseGateSection(scope: WorkerScope): void {
       }
     }
     scope.clockCorrections = clockCorrections;
-    scope.refreshReaderHolder = refreshReaderHolder;
+    scope.refreshReaderHolder = attributed("cycle.lease_gate", refreshReaderHolder);
     scope.leaveSettings = leaveSettings;
     scope.agreeSweepVisit = agreeSweepVisit;
-    scope.mayOrganize = mayOrganize;
-    scope.releaseOrganizerClaim = releaseOrganizerClaim;
+    scope.mayOrganize = attributed("cycle.lease_gate", mayOrganize);
+    scope.releaseOrganizerClaim = attributed("cycle.lease_gate", releaseOrganizerClaim);
 }

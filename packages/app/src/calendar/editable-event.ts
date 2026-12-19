@@ -1,3 +1,6 @@
+import { hasCalendarCapabilities } from "@ohmail/app-logic/calendar/offers";
+import { cachedDeleteScopes, matchingRemovalAudience } from "@ohmail/app-logic/calendar/offers";
+export { calendarOffers } from "@ohmail/app-logic/calendar/offers";
 import {
   deleteAudienceOf,
   parseRRule,
@@ -202,6 +205,21 @@ export function removableEvent(
       !writableRecord(changed, own, current.calendar.access, current.connection)
     )
       return null;
+    if (
+      hasCalendarCapabilities(current.connection) &&
+      current.connection.provider === "microsoft" &&
+      changed.id !== record.id &&
+      changed.deleteScopes?.includes("occurrence") &&
+      matchingRemovalAudience(record, key) &&
+      record.deleteScopes?.includes("record") &&
+      cachedDeleteScopes(record, current.connection, zones).includes("occurrence")
+    ) {
+      return {
+        ...current,
+        removalDay: changed,
+        record: { ...record, deleteScopes: ["record", "occurrence"] as const },
+      };
+    }
     if (!record.deleteMembers || !record.deleteScopes?.length) {
       // Older cached organizer copies lack both optional fields. Only a plain series can
       // use its own guest list. The server rechecks the stored resource before enqueue.
@@ -224,12 +242,8 @@ export function removableEvent(
       )
         return null;
       const organizer = record.organizer.address.trim().toLowerCase();
-      // The cloud writers can remove another occurrence, but cannot shorten a changed series.
-      const cloud = current.connection?.provider === "google" || current.connection?.provider === "microsoft";
-      const scopes: NonNullable<CalendarEventRecord["deleteScopes"]> =
-        cloud && record.repeat.excluded.length
-          ? ["occurrence", "record"]
-          : ["occurrence", "following", "record"];
+      const scopes = cachedDeleteScopes(record, current.connection, zones);
+      if (!scopes.length) return null;
       return {
         ...current,
         record: {
@@ -265,7 +279,9 @@ export function editableEvent(
   return { ...current, exception };
 }
 
-export type EditableEvent = NonNullable<ReturnType<typeof editableEvent>>;
+export type EditableEvent = NonNullable<ReturnType<typeof editableEvent>> & {
+  removalDay?: CalendarEventRecord;
+};
 
 export function editBase(current: Pick<EditableEvent, "record" | "exception">, scope?: CalendarChangeScope) {
   const { record, exception } = current;
@@ -273,8 +289,9 @@ export function editBase(current: Pick<EditableEvent, "record" | "exception">, s
   return scope?.kind === "occurrence" ? exception.updatedAt : `${exception.updatedAt}/${record.updatedAt}`;
 }
 
-export function editVersions(current: Pick<EditableEvent, "record" | "exception">) {
-  return JSON.stringify([current.record.updatedAt, current.exception?.id, current.exception?.updatedAt]);
+export function editVersions(current: Pick<EditableEvent, "record" | "exception" | "removalDay">) {
+  const day = current.exception ?? current.removalDay;
+  return JSON.stringify([current.record.updatedAt, day?.id, day?.updatedAt]);
 }
 
 export const editSchedule = ({ record, exception }: Pick<EditableEvent, "record" | "exception">) =>

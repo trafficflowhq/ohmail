@@ -21,6 +21,23 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.36] — 2026-12-19
+
+### German sync status messages
+
+The sync panel now says "Account" when an account is unconfirmed or unavailable.
+
+### Less database work for split conversations
+
+In large mailboxes, background repair of split conversations does less database work and gives way when another change holds the conversation lock.
+
+### The Screener loads reliably on mailboxes with a long history
+
+On ohmail Cloud, opening the Screener on a mailbox with a very long Sent history could fail after
+nearly a minute. Saved suggestions and Apply all were then missing, and other people's sync slowed
+for that minute. The Screener now reads that history once per page. On ohmail Cloud and your own
+server, if a page still takes too long, the apps try again later on their own.
+
 ## [2.1.35] — 2026-12-18
 
 ### One rejected message no longer holds up your mailbox
@@ -24460,7 +24477,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.35...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.36...HEAD
+[2.1.36]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.36
 [2.1.35]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.35
 [2.1.34]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.34
 [2.1.33]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.33

@@ -50,7 +50,7 @@ const COLUMNS = new Map<string, Set<string>>(
 const bare = (arm: string): string => arm.replace(/::text$/, "");
 
 describe("every table of a server is in exactly one class, and the classes agree with the map", () => {
-  it("a server holds 116 tables: 86 of the account, 14 read before sign-in, 5 of the staff, 11 of operations", () => {
+  it("a server holds 117 tables: 86 of the account, 14 read before sign-in, 5 of the staff, 12 of operations", () => {
     const counts: Record<string, number> = {};
     for (const t of serverTables()) {
       const c = tableClass(t);
@@ -58,8 +58,8 @@ describe("every table of a server is in exactly one class, and the classes agree
       counts[c!] = (counts[c!] ?? 0) + 1;
     }
     expect(tableClass("worker_topology")).toBe("operations");
-    expect(serverTables()).toHaveLength(116);
-    expect(counts).toEqual({ account: 86, keyed: 14, staff: 5, operations: 11 });
+    expect(serverTables()).toHaveLength(117);
+    expect(counts).toEqual({ account: 86, keyed: 14, staff: 5, operations: 12 });
     expect(lockedTables()).toHaveLength(105);
   });
 
@@ -333,10 +333,13 @@ describe("the account's views of the lock", () => {
 });
 
 describe("how each index the lock could take from a read is read", () => {
-  it("52 rows, each on a locked table: a view over that table, a bound named, or a reason; the catalog's own list is the lock's ground's case", () => {
+  it("53 rows, each on a locked table: a view over that table, a bound named, or a reason; the catalog's own list is the lock's ground's case", () => {
     const locked = new Set(lockedTables());
     const rows = Object.entries(INDEX_READS);
-    expect(rows).toHaveLength(52);
+    expect(rows).toHaveLength(53);
+    expect(INDEX_READS.folder_state_account_admission_thread_idx).toMatchObject({
+      table: "folder_state", read: "kept",
+    });
     expect(rows.filter(([, r]) => r.read === "view").map(([n]) => n).sort()).toEqual([
       "message_search_head_terms_trgm_idx", "message_search_head_tsv_idx", "message_search_names_trgm_idx", "message_search_terms_trgm_idx",
       "message_search_text_tsv_idx", "message_search_words_idx", "messages_account_arrival_key_idx", "messages_account_from_addr_idx",

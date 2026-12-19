@@ -21,7 +21,7 @@ export { FEATURE_NAMES } from "./features.js";
 export type { FeatureEntry, FeatureName, HostFeatures, ReaderEntry } from "./features.js";
 export { panesOf } from "./panes.js";
 export type { ListedPanes } from "./panes.js";
-export type { HostReads } from "./reads.js";
+export type { FirstPageRead, HostReads } from "./reads.js";
 export { confirmedAccountForScope } from "./session.js";
 export type { HostSession, SessionAnswer } from "./session.js";
 export type {

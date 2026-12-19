@@ -1,3 +1,4 @@
+import { observeStatements } from "./statement-cost.js";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { PostgresJsSession, PostgresJsTransaction } from "drizzle-orm/postgres-js/session";
 import postgres from "postgres";
@@ -130,6 +131,7 @@ function openPool(url: string, cell: HandleCell, max: number = cell.max): Sql {
     ...(cell.connectTimeoutS === null ? {} : { connect_timeout: cell.connectTimeoutS }),
     connection: cell.connection, onnotice: onNotice,
   }));
+  observeStatements(pool);
   return pool;
 }
 
@@ -151,15 +153,15 @@ function dress(pool: Sql, cell: HandleCell, waitMs: number | null, role: HandleR
   if (waitMs !== null) client = withAcquireCeiling(client, waitMs);
   client = withBindLimit(client);
   const handle = brandDialect(drizzle(client, { schema }), "pg");
-  const makeFlight = (deadline?: number): PostgresJsDatabase<typeof schema> => {
-    const flight = brandDialect(drizzle(withReadFlight(pool, client, waitMs, deadline), { schema }), "pg");
+  const makeFlight = (deadline?: number, accessMode?: "read only", signal?: AbortSignal): PostgresJsDatabase<typeof schema> => {
+    const flight = brandDialect(drizzle(withReadFlight(pool, client, waitMs, deadline, accessMode, signal), { schema }), "pg");
     if (role === "staff") refuseBinding(flight);
-    else registerBindingDoor(flight, { sessionFor: (values) => boundSession(sessionOf(flight), pool, waitMs, values, true, deadline) });
+    else registerBindingDoor(flight, { sessionFor: (values) => boundSession(sessionOf(flight), pool, waitMs, values, true, deadline, accessMode, signal) }, pool);
     return flight;
   };
   registerReadFlight(handle, makeFlight(), makeFlight);
   if (role === "staff") refuseBinding(handle);
-  else registerBindingDoor(handle, { sessionFor: (values) => boundSession(sessionOf(handle), pool, waitMs, values, false) });
+  else registerBindingDoor(handle, { sessionFor: (values) => boundSession(sessionOf(handle), pool, waitMs, values, false) }, pool);
   dressed.set(handle, { pool, cell, role });
   return handle;
 }
@@ -334,6 +336,7 @@ async function freshConnect(url: string, timeoutMs: number, apiAccess?: ApiAcces
       ...pgTlsOptions(url), max: 1, prepare: false, fetch_types: false,
       connect_timeout: timeoutMs / 1000, onnotice: onNotice,
     }));
+    observeStatements(client);
     const deadline = new Promise<string>((resolve) => {
       timer = setTimeout(() => resolve("CONNECT_TIMEOUT"), timeoutMs);
       (timer as { unref?: () => void }).unref?.();
@@ -929,9 +932,13 @@ const abortedBy = (err: unknown): boolean =>
  * the scope. Once the flight has written its close, or lost its line, the scope is dead: a statement
  * throws {@link FlightClosedError} before anything is written.
  */
-function scopeOf(line: Line, deadline?: number): { client: Sql; check(): void; rename(v: BindingValues): Promise<void>; close(): void } {
+function scopeOf(line: Line, deadline?: number, accessMode?: "read only"): { client: Sql; check(): void; rename(v: BindingValues): Promise<void>; close(): void } {
   let closed = false;
   let savepoints = 0;
+  // A bounded explicit read may issue dozens of small statements. Share the backend
+  // timeout within a burst. The wall deadline below still closes the line at the exact
+  // instant, including during a lock wait. Plain flights keep their per-statement limit.
+  let timeoutBudget = Infinity;
   const shut = (): boolean => closed || line.lost !== null;
   const level = (): { client: Sql; uncaught: () => unknown } => {
     let uncaught: unknown;
@@ -948,10 +955,13 @@ function scopeOf(line: Line, deadline?: number): { client: Sql; check(): void; r
           if (left <= 0) throw new ReadDeadlineError();
           // Set a backend limit on this statement and its lock waits. Keep a tighter role limit.
           const remaining = Math.min(left, 2_147_483_647);
-          const current = "extract(epoch from current_setting('statement_timeout')::interval) * 1000";
-          const timeout = `least(coalesce(nullif(${current}, 0), ${remaining}), ${remaining})::int::text`;
-          void line.send(`select set_config('statement_timeout', ${timeout}, true)`)
-            .catch((err: unknown) => { uncaught ??= err; });
+          if (!accessMode || remaining <= timeoutBudget - 100) {
+            timeoutBudget = remaining;
+            const current = "extract(epoch from current_setting('statement_timeout')::interval) * 1000";
+            const timeout = `least(coalesce(nullif(${current}, 0), ${remaining}), ${remaining})::int::text`;
+            void line.send(`select set_config('statement_timeout', ${timeout}, true)`)
+              .catch((err: unknown) => { uncaught ??= err; });
+          }
         }
         const q = send.unsafe(text, params as never[], options as never);
         // After the caller's chain (`values()`) is set: the error is noted, and the caller still reads it.
@@ -972,6 +982,8 @@ function scopeOf(line: Line, deadline?: number): { client: Sql; check(): void; r
           return out;
         } catch (err) {
           if (!shut()) await settle(line.send(`rollback to ${name}`));
+          // ROLLBACK TO can undo a transaction-local timeout.
+          timeoutBudget = Infinity;
           const first = inner.uncaught();
           throw abortedBy(err) && first !== undefined ? first : err;
         }
@@ -1008,31 +1020,31 @@ function scopeOf(line: Line, deadline?: number): { client: Sql; check(): void; r
  * before sending the binder and the first read, so its statement budget includes checkout time.
  */
 async function readFlight<T>(
-  pool: Sql, waitMs: number | null, values: BindingValues | null, fn: FlightBody<T>, deadline?: number,
+  pool: Sql, waitMs: number | null, values: BindingValues | null, fn: FlightBody<T>, deadline?: number, accessMode?: "read only", signal?: AbortSignal,
 ): Promise<T> {
   const started = Date.now();
   if (deadline === undefined) return runReadFlight(pool, waitMs, values, fn, started);
-  if (deadline <= started) throw new ReadDeadlineError();
+  if (deadline <= started || signal?.aborted) throw new ReadDeadlineError();
   const abort = new AbortController();
+  const expire = () => abort.abort(new ReadDeadlineError());
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const expired = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        const err = new ReadDeadlineError();
-        reject(err);
-        abort.abort(err);
-      }, deadline - started);
+      abort.signal.addEventListener("abort", () => reject(abort.signal.reason), { once: true });
+      signal?.addEventListener("abort", expire, { once: true });
+      timer = setTimeout(expire, deadline - started);
       timer.unref();
     });
-    return await Promise.race([runReadFlight(pool, waitMs, values, fn, started, { signal: abort.signal, deadline }), expired]);
+    return await Promise.race([runReadFlight(pool, waitMs, values, fn, started, { signal: abort.signal, deadline, accessMode }), expired]);
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", expire);
   }
 }
 
 async function runReadFlight<T>(
   pool: Sql, waitMs: number | null, values: BindingValues | null, fn: FlightBody<T>, started: number,
-  limit?: { signal: AbortSignal; deadline: number },
+  limit?: { signal: AbortSignal; deadline: number; accessMode?: "read only" },
 ): Promise<T> {
   const conn = await reserveWithin(pool, waitMs, "transaction");
   const signal = limit?.signal;
@@ -1044,7 +1056,7 @@ async function runReadFlight<T>(
   // Close only this reservation, without sending a cancellation to a backend the pooler may have reassigned.
   const abort = (): void => line.abort(signal?.reason);
   signal?.addEventListener("abort", abort, { once: true });
-  const scope = scopeOf(line, limit?.deadline);
+  const scope = scopeOf(line, limit?.deadline, limit?.accessMode);
   const opened = settle(line.send("begin read only"));
   const checkBegin = async (mayHaveRun: boolean): Promise<void> => {
     const begun = await opened;
@@ -1206,20 +1218,20 @@ function loneClient(flight: (issue: (scoped: Sql) => Promise<unknown>) => Promis
  * whose every statement is a lone flight, and whose `transaction` opens a flight itself (door two,
  * or door one for the read-flight handle) and builds drizzle's transaction over the flight's scope.
  */
-function boundSession(base: object, pool: Sql, waitMs: number | null, values: BindingValues, readOnly: boolean, deadline?: number): object {
+function boundSession(base: object, pool: Sql, waitMs: number | null, values: BindingValues, readOnly: boolean, deadline?: number, accessMode?: "read only", signal?: AbortSignal): object {
   const { dialect, schema, options } = base as unknown as { dialect: never; schema: never; options: never };
   const client = loneClient((issue) => deadline === undefined
     ? loneFlight(pool, waitMs, values, issue)
-    : readFlight(pool, waitMs, values, issue, deadline));
+    : readFlight(pool, waitMs, values, issue, deadline, accessMode, signal));
   const session = new PostgresJsSession(client as never, dialect, schema, options);
   const open = <T>(fn: (tx: object) => Promise<T>): FlightBody<T> => (client, rename) => {
     const tx = new PostgresJsTransaction(dialect, new PostgresJsSession(client as never, dialect, schema, options), schema);
-    registerTxDoor(tx, rename);
+    registerTxDoor(tx, rename, pool);
     return fn(tx);
   };
   Object.defineProperty(session, "transaction", {
     value: async <T>(fn: (tx: object) => Promise<T>, config?: TxConfig): Promise<T> => (readOnly
-      ? readFlight(pool, waitMs, values, open(fn), deadline)
+      ? readFlight(pool, waitMs, values, open(fn), deadline, accessMode, signal)
       : writeFlight(pool, waitMs, values, beginText(config), open(fn))),
     enumerable: false, configurable: false, writable: false,
   });
@@ -1227,12 +1239,12 @@ function boundSession(base: object, pool: Sql, waitMs: number | null, values: Bi
 }
 
 /** The client a read-flight handle is built on: `begin` opens a read-only flight, the rest is `client`'s. */
-function withReadFlight(pool: Sql, client: Sql, waitMs: number | null, deadline?: number): Sql {
+function withReadFlight(pool: Sql, client: Sql, waitMs: number | null, deadline?: number, accessMode?: "read only", signal?: AbortSignal): Sql {
   const bounded = deadline === undefined ? undefined
-    : loneClient((issue) => readFlight(pool, waitMs, null, issue, deadline));
+    : loneClient((issue) => readFlight(pool, waitMs, null, issue, deadline, accessMode, signal));
   const begin = (...args: unknown[]): Promise<unknown> => {
     const fn = args[args.length - 1] as (s: Sql) => Promise<unknown>;
-    return readFlight(pool, waitMs, null, (scoped) => fn(scoped), deadline);
+    return readFlight(pool, waitMs, null, (scoped) => fn(scoped), deadline, accessMode, signal);
   };
   return new Proxy(client, {
     get(target, prop) {

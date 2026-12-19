@@ -58,6 +58,12 @@
       "node": "./dist/recur/repeat-shapes.js",
       "default": "./src/recur/repeat-shapes.ts"
     },
+    "./recur/reviewed-series": {
+      "types": "./src/recur/reviewed-series.ts",
+      "ohmail-source": "./src/recur/reviewed-series.ts",
+      "node": "./dist/recur/reviewed-series.js",
+      "default": "./src/recur/reviewed-series.ts"
+    },
     "./recur/rrule": {
       "types": "./src/recur/rrule.ts",
       "ohmail-source": "./src/recur/rrule.ts",
@@ -105,6 +111,12 @@
       "ohmail-source": "./src/stored/delete-audience.ts",
       "node": "./dist/stored/delete-audience.js",
       "default": "./src/stored/delete-audience.ts"
+    },
+    "./stored/capabilities": {
+      "types": "./src/stored/capabilities.ts",
+      "ohmail-source": "./src/stored/capabilities.ts",
+      "node": "./dist/stored/capabilities.js",
+      "default": "./src/stored/capabilities.ts"
     },
     "./stored/time": {
       "types": "./src/stored/time.ts",

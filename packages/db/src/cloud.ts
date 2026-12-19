@@ -1,3 +1,4 @@
+export { observeStatements, setStatementSink, type StatementClass } from "./statement-cost.js";
 /**
  * `@trafficflow/db/cloud` — the HOSTED half: billing, credits, alerts, the AI spend gate, the
  * admin handle and its staff grants, plus the Cloud schema. Its own entry point because the
@@ -518,3 +519,4 @@ export {
   POOLER_ROOT_CA, type PgTransport,
 } from "./pg-tls.js";
 export { readDbTls, type DbTlsReading } from "./pg-tls-reading.js";
+export * from "./client-reports.js";

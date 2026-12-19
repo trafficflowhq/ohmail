@@ -35,7 +35,8 @@
       "earlier": "An earlier change to this event was not saved, so this one was not sent.",
       "chained": "Press again once the change before it is done.",
       "expired": "This change waited too long and was not sent.",
-      "unknown": "The change was not saved."
+      "unknown": "The change was not saved.",
+      "notAvailableYet": "Deleting this occurrence is not available yet. It is back on your calendar."
     },
     "refusal": {
       "changed": "The event has changed. Open it again to see the latest version.",

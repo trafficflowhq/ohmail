@@ -240,3 +240,8 @@ describe("the route itself can never start a refresh", () => {
       .toBe(true);
   });
 });
+
+it("leaves session recovery to the normal confirm after a refused start", async () => {
+  const { mayRefreshFor } = await import("../app/session-refresh");
+  expect(mayRefreshFor("/bootstrap")).toBe(false);
+});

@@ -29,10 +29,18 @@ interface Sent {
 export function google(
   o: {
     refuse?: (s: Sent) => { status: number; body?: unknown; headers?: Record<string, string> } | null;
+    fixes?: boolean;
     noTags?: boolean;
     defaultReminders?: readonly { method: string; minutes: number }[];
     calendarId?: string;
     losePatch?: (id: string) => boolean;
+    loseMove?: (id: string) => boolean;
+    /**
+     * What a move leaves on the calendar the event left, as Google's Events page says: a cancelled event
+     * "where only the id field is guaranteed to be populated" (the default here is nothing, which is what
+     * that event becomes once it has disappeared), or the guest's copy of an organizer who is a guest too.
+     */
+    moveLeaves?: "cancelled" | "guest";
     omitPatchAttendees?: boolean;
     inheritSeriesPatches?: boolean;
     /** The person's access to the calendar, as Google's event list names it. */
@@ -41,6 +49,8 @@ export function google(
 ) {
   const records = new Map<string, Record<string, unknown>>();
   const destinations = new Map<string, Map<string, Record<string, unknown>>>();
+  /** What a move left on this calendar: the cancelled event its id still answers with. */
+  const left = new Map<string, Record<string, unknown>>();
   const generated = new Map<string, Record<string, unknown>>();
   const sent: Sent[] = [];
   let n = 1;
@@ -90,6 +100,9 @@ export function google(
       return s.method === "GET" && event ? reply(200, tagged(event)) : reply(404);
     }
     const id = decodeURIComponent(path.split("/")[1] ?? "");
+    // "The get method always returns them": what a move left behind is read by its id, cancelled.
+    if (s.method === "GET" && path === `/${path.split("/")[1]}` && left.has(id) && !records.has(id))
+      return reply(200, left.get(id));
     const held = records.get(id) ?? [...generated.values()].find((event) => event.id === id);
     if (s.method === "GET" && path === "" && u.searchParams.get("singleEvents") === "false")
       return reply(200, {
@@ -123,9 +136,16 @@ export function google(
       if (!held || !destination) return reply(404);
       const events = destinations.get(destination) ?? new Map();
       destinations.set(destination, events);
-      events.set(id, held);
+      // "Moves an event to another calendar, i.e. changes an event's organizer": there the calendar is the organizer of its copy.
+      const moved = { ...held, organizer: { email: destination, self: true } };
+      events.set(id, moved);
       records.delete(id);
-      return reply(200, tagged(held));
+      if (o.moveLeaves === "cancelled")
+        left.set(id, { kind: "calendar#event", id, etag: `"${n++}"`, status: "cancelled" });
+      if (o.moveLeaves === "guest")
+        records.set(id, { ...moved, etag: `"${n++}"`, organizer: { email: destination } });
+      if (o.loseMove?.(id)) throw Object.assign(new Error("lost reply"), { code: "ECONNRESET" });
+      return reply(200, tagged(moved));
     }
     if (held === undefined)
       return reply(s.method === "DELETE" ? 410 : 404, { error: { code: 404, message: "Not Found" } });
@@ -206,7 +226,7 @@ export function google(
     writes: true,
     limits: { connectMs: 2_000, totalMs: 4_000, maxRedirects: 0, maxBodyBytes: 1024 * 1024 },
   });
-  const writer = makeWriter({ http, clock: { now: () => NOW }, zones: ZONES });
+  const writer = makeWriter({ fixes: o.fixes === true, http, clock: { now: () => NOW }, zones: ZONES });
   /** An event Google holds, as if a reading had stored it. */
   const plant = (id: string, over: Record<string, unknown> = {}): { id: string; version: string } => {
     const r = {
@@ -226,5 +246,5 @@ export function google(
     return { id, version: String(r.etag) };
   };
   const reader = makeReader({ http, clock: { now: () => NOW }, zones: ZONES });
-  return { writer, reader, http, records, generated, sent, plant };
+  return { writer, reader, http, records, destinations, left, generated, sent, plant };
 }

@@ -1,3 +1,5 @@
+import { costFields } from "./cost-fields.js";
+export { workerCostReasons, workerCostVerbs, workerCostWakes } from "./cost-fields.js";
 /**
  * Structured logs — one JSON object per line, on the paths where a silent failure costs money or
  * mail. Dependency-free: a log line is `JSON.stringify` plus a newline, and the hard parts —
@@ -29,6 +31,8 @@ export type LogFields = Record<string, unknown>;
  * before this gate runs.
  */
 export const ALLOWED_FIELDS: readonly string[] = [
+  // Aggregate wait counts, grouped by requested hold.
+  "wait_admissions", "wait_overlapping", "wait_account_cap", "wait_process_cap", "wait_standard", "wait_long", "wait_timeout", "wait_session_ended", "wait_client_gone", "wait_changed",
   // ── identity and correlation (what makes a line greppable at all) ──
   "accountId", "mailboxId", "requestId", "instanceId", "environment", "version",
   "shard", "shards", "route", "method", "status", "code", "host",
@@ -211,6 +215,7 @@ export const ALLOWED_FIELDS: readonly string[] = [
   "closed",
   // ── counts and roster arithmetic (the worker's roster pass, kickstart, thread backfill) ──
   "accounts", "accountsAffected", "mailboxes", "maxMailboxes", "selected", "serving",
+  "lagMs", "waitMs", "lane", "save", "yields",
   "dropped", "unexplained", "examined", "resolved", "rerouted", "pruned", "count", "more",
   // The agree's sweep (`organizer_agree_sweep`): slices one drain ran, and whether the window is done.
   "slices", "done",
@@ -431,6 +436,8 @@ export const ALLOWED_FIELDS: readonly string[] = [
   // line, so the emit site logs neither; the event NAME carries the WHAT, and this carries only
   // that it happened. Structurally a boolean literal, so it can never carry content.
   "changed",
+  // Closed worker repair stages and wall-clock ranges.
+  "repairStep", "repairOutcome", "durationBucket",
   // `inFlight` is `StdioHost.inFlight` (`apps/sidecar/src/host.ts`), the only field the sidecar
   // needed that the Cloud census did not contain. It is a private counter that `dispatch` moves
   // with `inFlight++` / `inFlight--` and nothing else assigns, so it is structurally an integer
@@ -1172,6 +1179,10 @@ export function createLogger(opts: LoggerOptions): Logger {
   function emit(lvl: LogLevel, event: string, fields?: LogFields): void {
     if (RANK[lvl] < RANK[level]) return;
     try {
+      if (event === "worker_cost_window") {
+        sink(JSON.stringify({ ts: now().toISOString(), level: lvl, service, event, ...costFields(fields ?? {}) }));
+        return;
+      }
       const merged: LogFields = { ...bound, ...fields };
       // `err` is the one key with a special contract: it is a THROWN value, and it becomes
       // `errorClass` + `errorCode`. Doing it here rather than at the call site is what makes

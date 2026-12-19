@@ -31,10 +31,20 @@ export function useStartupMarks(): void {
     if (route.place !== "ohbox") return;
     // Give the enabled list a paint before preparing any optional views.
     let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => {
+      const began = performance.getEntriesByName?.("bootstrap-started")[0];
+      const preload = () => {
+        if (
+          began &&
+          performance.now() - began.startTime < 2000 &&
+          !performance.getEntriesByName("bootstrap-painted").length
+        ) {
+          frame = requestAnimationFrame(preload);
+          return;
+        }
         void prepareWriting().catch(() => {});
         if (!demo) preloadMailSettings();
-      });
+      };
+      frame = requestAnimationFrame(preload);
     });
     return () => cancelAnimationFrame(frame);
   }, [usable, route.place, demo]);

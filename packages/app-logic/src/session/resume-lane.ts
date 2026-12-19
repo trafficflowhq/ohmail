@@ -62,7 +62,7 @@ export interface LaneTicket {
   /** The request waited: its door asks its identity questions again. */
   readonly waited: boolean;
   /** The request settled; `answered` when a response arrived. Idempotent. */
-  done(answered: boolean): void;
+  done(answered: boolean, returnLead?: "confirm"): void;
 }
 
 export interface ResumeLane {
@@ -193,10 +193,20 @@ export function createResumeLane(opts: ResumeLaneOptions = {}): ResumeLane & { d
     let open = true;
     return {
       waited,
-      done(answered: boolean): void {
+      done(answered: boolean, returnLead?: "confirm"): void {
         if (!open) return;
         open = false;
         if (counted) inFlight -= 1;
+        if (!answered && returnLead === "confirm" && mine && lead === mine) {
+          // The speculative read did not confirm anything. If the first access
+          // check is waiting, let it mount the provider that makes the confirm.
+          reserve(CONFIRM_PATHS, mine.alongsideHello);
+          if (lead.reserved) {
+            const index = queue.findIndex((w) => w.path === ACCESS_PATH);
+            if (index >= 0) release(queue.splice(index, 1)[0]!, null);
+          }
+          return;
+        }
         if (answered) lastAnswerAt = now();
         if (lead !== null && ((mine !== null && lead === mine) || (canEndLead && answered && !lead.reserved))) {
           leadOver();

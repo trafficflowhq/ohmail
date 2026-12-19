@@ -8,10 +8,11 @@
 export { calendarTurnFailed, isProviderWord, parkConnection } from "./sync-pass.js";
 export { loadDueConnections, type ShardRule } from "./roster.js";
 export {
-  calendarPool, inConnection, passDb, LIVE_STATUSES,
+  calendarPool, connectionsOwingWrites, inConnection, passDb, LIVE_STATUSES,
   type CalendarPool, type ConnectionDb, type ConnectionKey, type ConnectionTx, type HeldConnection,
 } from "./connection.js";
 export { newCalendarSyncMemory } from "./memory.js";
 export { rowsOfObject, occurrenceKey, uidOf, type EventRowValues, type InviteeValues, type AlarmValues, type MappedRow, type MapContext, type MapRefusal } from "./map.js";
 export * from "./words.js";
 export * from "./types.js";
+export { parseCalendarRollout, type CalendarRollout } from "@ohmail/cal-core";

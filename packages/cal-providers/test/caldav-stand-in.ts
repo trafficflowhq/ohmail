@@ -119,7 +119,7 @@ export interface StandIn {
   /** The next request, whatever it is, is answered with this status (and this Retry-After, and this body). */
   answerNext(status: number, retryAfter?: string, body?: string): void;
   /** Refuse the next write to this member before applying it. */
-  refuseNextWriteOf(name: string, status: number | (() => number)): void;
+  refuseNextWriteOf(name: string, status: number | (() => number), body?: string, retryAfter?: string): void;
   /** A successful create stores a tag but leaves it out of the response. */
   omitNextCreateTag(): void;
   /** Once the next write (a PUT or a DELETE) is carried out and before it is answered, `fn` runs: someone else's write between it and what follows. */
@@ -167,7 +167,7 @@ export async function startCalDavStandIn(given: StandInOptions = {}): Promise<St
   let afterWrite: (() => void) | null = null;
   let doneThenStatus: number | null = null;
   let omitCreateTag = false;
-  let refusedWrite: { name: string; status: number | (() => number) } | null = null;
+  let refusedWrite: { name: string; status: number | (() => number); body: string; retryAfter?: string } | null = null;
   /** The status a write carried out is answered with, where `doneThen` asked for one, once. */
   const doneAnswer = (): number | null => {
     const status = doneThenStatus;
@@ -363,9 +363,9 @@ export async function startCalDavStandIn(given: StandInOptions = {}): Promise<St
       if (c.privileges !== null && !c.privileges.includes("write-content")) return send(403, failed("need-privileges"));
       const name = decodeURIComponent(path.slice(paths.collection(c.slug).length));
       if (refusedWrite?.name === name) {
-        const { status } = refusedWrite;
+        const { status,body:text,retryAfter } = refusedWrite;
         refusedWrite = null;
-        return send(typeof status === "number" ? status : status(), "");
+        return send(typeof status === "number" ? status : status(), text, retryAfter ? {"retry-after":retryAfter}:{});
       }
       const member = c.members.get(name);
       const ifMatch = typeof req.headers["if-match"] === "string" ? req.headers["if-match"] : null;
@@ -455,8 +455,8 @@ export async function startCalDavStandIn(given: StandInOptions = {}): Promise<St
     answerNext(status, retryAfter, body = "") {
       forced = { status, retryAfter, body };
     },
-    refuseNextWriteOf(name, status) {
-      refusedWrite = { name, status };
+    refuseNextWriteOf(name, status, body="", retryAfter) {
+      refusedWrite = { name, status,body,...(retryAfter && {retryAfter}) };
     },
     omitNextCreateTag() {
       omitCreateTag = true;

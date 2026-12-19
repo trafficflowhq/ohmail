@@ -66,7 +66,7 @@ type Fields = Extract<Act, { kind: "calendar_event_create" }>["event"];
 type Time = Fields["start"];
 
 /** A word a write is refused with, from either list, or the queue's own. */
-export type WriteWord = ProviderRefusal | WriteRefusal | "content_refused";
+export type WriteWord = ProviderRefusal | WriteRefusal | "content_refused" | "not_available_yet";
 
 /**
  * The stored event a write names, as the drain read it under the account's binding. Its version is
@@ -83,6 +83,8 @@ export interface StoredEvent extends CalendarWriteRowFacts {
   readonly original: string | null;
   /** The version of the copy the store holds now: a write goes under its own recorded one. */
   readonly versionTag: string | null;
+  /** The notes the store holds now. Absent where the reading did not take them: then no writer is told any. */
+  readonly notes?: string | null;
   readonly updatedAt?: Date;
   readonly status?: string;
   readonly thisAndFuture?: boolean;
@@ -340,6 +342,7 @@ export function secondPartHolds(
  * rule names (`seriesProven`).
  */
 export function writeCallOf(o: {
+  readonly fixes?: boolean;
   readonly place: ProofPlace | null;
   readonly act: Act;
   readonly event: StoredEvent | null;
@@ -582,6 +585,7 @@ export function writeCallOf(o: {
               ...o.event,
               // Excluded dates have no guests. A remaining day still has the master's audience.
               unchangedSeries:
+                (o.fixes && o.place === "microsoft" && !!o.exception && act.scope.kind === "occurrence") ||
                 o.event.changedDays === 0 ||
                 (act.scope.kind === "occurrence" &&
                   Array.isArray(o.event.excludedDates) &&
@@ -730,7 +734,23 @@ export function writeCallOf(o: {
       }
       return {
         kind: "change",
-        target: { ...target, ...(sharedCopy && { sharedCopy: true }), ...(audience && { audience }) },
+        target: {
+          ...target,
+          ...(sharedCopy && { sharedCopy: true }),
+          ...(audience && { audience }),
+          ...(o.place === "microsoft" &&
+            change.start?.kind === "date" &&
+            first?.kind === "zoned" && { originalZone: first.tzid }),
+          // Outlook's body is replaced whole: its writer compares what it would replace with the notes the change was made
+          // on. Those are the store's only while the row stands as the device held it (`base`), on every attempt: a reading
+          // in between can rewrite the notes under the same version (a preview read again whole), and the writer is then
+          // told none and refuses, as today.
+          ...(o.place === "microsoft" &&
+            change.description !== undefined &&
+            event.notes !== undefined &&
+            o.exception === undefined &&
+            event.updatedAt?.getTime() === Date.parse(act.base) && { storedNotes: event.notes }),
+        },
         change,
       };
     }
@@ -744,7 +764,7 @@ export function writeCallOf(o: {
                 ...target,
                 audience: deleteAudience,
                 ...(o.place === "microsoft" &&
-                seriesRow &&
+                (seriesRow || o.fixes) &&
                 deleteAudience.guests.length &&
                 act.cancellationMessage
                   ? { cancellationMessage: act.cancellationMessage }
@@ -781,7 +801,13 @@ export function writeCallOf(o: {
       return audience
         ? {
             kind: "move",
-            target: { ...target, audience, ...(seriesRow && { recurringSeries: true }) },
+            target: {
+              ...target,
+              audience,
+              ...(seriesRow && { recurringSeries: true }),
+              // What a retried move may take for its own trace at Google depends on whose copy the calendar held.
+              ...(o.place === "google" && o.event.calendarOrganizer && { organizerCopy: true }),
+            },
             to: o.to,
           }
         : { kind: "refuse", reason: "version_stale" };

@@ -2068,6 +2068,17 @@
       "refusedOther": "Nicht übernommen — {name} hat diese Änderung nicht angenommen. Speichere sie noch einmal.",
       "refusedOtherUnknown": "Nicht übernommen — die Installation, die dieses Postfach organisiert, hat diese Änderung nicht angenommen. Speichere sie noch einmal."
     },
+    "reports": {
+      "title": "Fehlerberichte senden",
+      "detail": "Wenn du zustimmst, meldet ohmail die Anzahl der App-Starts und der Fehler je Fehlerart, die App-Version, die Plattform, das Betriebssystem, die Sprache der App, die Ladezeit in groben Stufen und den Namen der Ansicht. Die Berichte enthalten nie Mails, Adressen oder das, was du eingibst. Deine Wahl gilt für alle Geräte, auf denen du mit diesem Account angemeldet bist.",
+      "failed": "Deine Wahl zu Fehlerberichten konnte nicht gespeichert werden. Bitte versuche es erneut.",
+      "local": "Die Berichte gehen an deinen eigenen Server und bleiben dort.",
+      "question": "Hilfst du uns, Fehler zu finden?",
+      "explain": "Wenn du zustimmst, meldet ohmail die Anzahl der App-Starts und der Fehler je Fehlerart, die App-Version, die Plattform, das Betriebssystem, die Sprache der App, die Ladezeit in groben Stufen und den Namen der Ansicht. Die Berichte enthalten nie Mails, Adressen oder das, was du eingibst. Deine Wahl gilt für alle Geräte, auf denen du mit diesem Account angemeldet bist. Du kannst das jederzeit in den Einstellungen ändern.",
+      "yes": "Berichte senden",
+      "no": "Jetzt nicht",
+      "privacy": "Datenschutz"
+    },
     "images": {
       "title": "Bilder in Nachrichten laden",
       "failed": "Das ließ sich nicht speichern — versuch es nochmal."
@@ -4406,8 +4417,8 @@
     "cannotReach": "ohmail nicht erreichbar",
     "staleLabel": "Nicht aktuell",
     "staleCopy": "Mails auf diesem Gerät sind nicht aktuell",
-    "accountUnconfirmed": "Konto nicht bestätigt",
-    "accountUnavailable": "Konto nicht verfügbar",
+    "accountUnconfirmed": "Account nicht bestätigt",
+    "accountUnavailable": "Account nicht verfügbar",
     "checksDelayed": "Mailabruf verzögert",
     "needSignInCount": "{count, plural, one {1 Anmeldung nötig} other {# Anmeldungen nötig}}",
     "unreachableCount": "{count} von {total} unerreichbar",
@@ -7576,7 +7587,8 @@
       "earlier": "Eine frühere Änderung dieses Termins wurde nicht gespeichert, darum wurde diese nicht gesendet.",
       "chained": "Erneut drücken, sobald die Änderung davor erledigt ist.",
       "expired": "Diese Änderung hat zu lange gewartet und wurde nicht gesendet.",
-      "unknown": "Die Änderung wurde nicht gespeichert."
+      "unknown": "Die Änderung wurde nicht gespeichert.",
+      "notAvailableYet": "Dieser Termin der Serie kann noch nicht gelöscht werden. Er ist wieder in deinem Kalender."
     },
     "refusal": {
       "changed": "Der Termin wurde geändert. Öffne ihn erneut, um die aktuelle Version zu sehen.",

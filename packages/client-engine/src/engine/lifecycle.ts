@@ -1,3 +1,4 @@
+import { CalendarCapabilityPosition } from "../calendar-capabilities.js";
 import { missingSendAnswer, isMissingOutboxTarget, logObsoleteOutboxChanges } from "../adapters/refusal-shape.js";
 import type {
   EngineMessage,
@@ -34,6 +35,13 @@ import { EngineTrash } from "./trash.js";
 const MAX_UNDO_MS = 5_000;
 
 export abstract class EngineLifecycle extends EngineTrash {
+  private readonly calendarCapabilities = new CalendarCapabilityPosition();
+  cursorResetCount = 0;
+
+  /** Includes a failed first read that a later wake recovered. */
+  get startupStoreFailed(): boolean {
+    return this.loadFailed;
+  }
   // ── lifecycle ────────────────────────────────────────────────────────────
 
   private localReadFinished = false;
@@ -972,6 +980,7 @@ export abstract class EngineLifecycle extends EngineTrash {
           this.replacingMirror = true;
           this.notify();
           await this.store.resetForBootstrap(); // cursor → "0"
+          this.cursorResetCount++;
           // The wipe re-put every carried row on disk, a closed tab's among them: adopt what is orphaned.
           await this.adoptOrphanedOutbox();
           // The wipe took the held-release answer too; the settle's bell asks for it again.
@@ -1020,6 +1029,7 @@ export abstract class EngineLifecycle extends EngineTrash {
       this.noteApplied(flat);
       owed.rows = true;
       await this.store.applyResponse(resp);
+      if (this.calendarCapabilities.follow(this.store, resp.calendarCapabilityProviders)) this.overlayRev++;
       // AFTER THE ROWS, NEVER BEFORE. A kill between the two leaves the written count BEHIND the
       // mirror, which the consumer's floor absorbs; the other order leaves it AHEAD, and the rows
       // that never landed come back over the wire and are counted a second time.
@@ -1052,6 +1062,8 @@ export abstract class EngineLifecycle extends EngineTrash {
       await this.refillWindow();
       // What the calendar's switch owes (`calendar.ts`), before the prune trims what it read.
       await this.settleCalendarSwitch();
+      // The first calendar snapshot can bring connections after the delta.
+      this.calendarCapabilities.follow(this.store, resp.calendarCapabilityProviders);
       await this.refreshSentReplies();
       await this.pruneToPolicy();
       // A drain is the one thing that can deliver the REAL Sent row an optimistic copy is standing

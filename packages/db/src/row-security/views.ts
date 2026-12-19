@@ -192,6 +192,7 @@ export const INDEX_READS: Readonly<Record<string, IndexRead>> = {
   drafts_account_reply_idx: { table: "drafts", read: "kept", why: PREDICATE },
   drafts_scheduled_due_idx: { table: "drafts", read: "kept", why: PREDICATE },
   flag_state_pending_queue_idx: { table: "flag_state", read: "kept", why: PREDICATE },
+  folder_state_account_admission_thread_idx: { table: "folder_state", read: "kept", why: PREDICATE },
   folder_state_open_admission_rule_idx: { table: "folder_state", read: "kept", why: PREDICATE },
   folder_state_open_admission_thread_idx: { table: "folder_state", read: "kept", why: PREDICATE },
   folder_state_outstanding_idx: { table: "folder_state", read: "kept", why: PREDICATE },

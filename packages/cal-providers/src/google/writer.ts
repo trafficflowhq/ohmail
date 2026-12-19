@@ -1,3 +1,4 @@
+import { providerOptions, refusalFor } from "../capabilities.js";
 /**
  * Google's calendar, written: a new event under an id made from the write's own key, a change and
  * a removal against the version a reading stored, the account's own answer to an invitation, and
@@ -40,7 +41,7 @@ import type {
   WriteTarget,
 } from "../port.js";
 import { CURSOR_MAX_CHARS, MAX_PAGES_PER_CALL } from "../limits.js";
-import type { ProviderRefusal, WriteRefusal } from "../refusals.js";
+import { statusWord, type ProviderRefusal, type WriteRefusal } from "../refusals.js";
 import {
   retryAfterMs,
   sendableTag,
@@ -204,7 +205,8 @@ export function bodyOf(f: EventChange, series: boolean): Json | "field_unwritabl
   if (f.summary !== undefined) body.summary = f.summary;
   if (f.description !== undefined) body.description = f.description ?? "";
   if (f.location !== undefined) body.location = f.location ?? "";
-  if (f.url !== undefined && f.url !== null) return "field_unwritable";
+  if (f.url !== undefined && f.url !== null && !providerOptions("google").has("call_link"))
+    return refusalFor("call_link");
   if (f.start !== undefined || f.end !== undefined) {
     if (f.start === undefined || f.end === undefined) return "field_unwritable";
     const start = timeJson(f.start, series);
@@ -248,7 +250,9 @@ function errorReasons(body: Uint8Array): string[] {
 }
 
 export function makeWriter(deps: AdapterDeps): CalendarWriter {
+  const offers = providerOptions("google");
   /** A status that is no success, as a write's word. Only Google's machine codes are used. */
+  const stale = (status: number) => status === 412 || (deps.fixes === true && status === 409);
   function refusalOf(res: HttpResponse, gone: ProviderRefusal | WriteRefusal): Refusal {
     const wait = retryAfterMs(res, deps.clock);
     if (res.status >= 300 && res.status < 400) return refused("redirect_invalid");
@@ -261,7 +265,8 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     if (res.status === 400) return refused("field_unwritable");
     if (res.status === 429) return refused("throttled", wait);
     if (res.status >= 500) return refused("unavailable", wait);
-    return refused("unknown");
+    const reason = statusWord(res.status, deps);
+    return refused(reason, reason === "unavailable" ? wait : null);
   }
 
   async function send(
@@ -362,15 +367,55 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     events: string,
     id: string,
     signal: AbortSignal,
-  ): Promise<HeldEvent | Refusal> {
+    movedTo?: CalendarRef,
+    organizerCopy = false,
+  ): Promise<(HeldEvent & { moved?: true }) | Refusal> {
     const path = segment(id);
     if (path === null) return refused("not_found");
     const res = await read(token, events, path, signal);
     if ("ok" in res) return res;
+    const raw = res.status === 200 ? jsonOf(res.body) : null;
+    const held = raw === null ? null : heldEvent(raw);
+    if (movedTo) {
+      // What a move leaves on the calendar the event left (Google's Events page): "a cancelled event where
+      // only the id property is guaranteed to be populated", which the get method "always returns" until it
+      // disappears, or the guest's copy of an organizer who is a guest too. A guest's copy is such a trace
+      // only where the calendar held the organizer's copy before: one that was a guest's all along says
+      // nothing of a move, and the calendar that organizes it would be taken for the move's destination.
+      const left =
+        res.status === 404 ||
+        res.status === 410 ||
+        raw?.status === "cancelled" ||
+        (organizerCopy && held !== null && held.item.id === id && !held.item.calendarOrganizer);
+      const there = left ? await organizedIn(token, movedTo, id, signal) : null;
+      if (there !== null) return "ok" in there ? there : { ...there, moved: true };
+    }
+    if (res.status !== 200) return refusalOf(res, "event_gone");
+    return held === null || held.item.id !== id ? refused("version_unknown") : held;
+  }
+
+  /**
+   * The event under this id where `calendar` is its organizer: what a move there leaves, and nothing
+   * else. A guest's copy of the event carries the same id on the guest's calendar, and it is no move:
+   * `null`, as for a calendar that holds no such event or a cancelled one. A calendar that could not
+   * be read settles nothing and is answered with its refusal.
+   */
+  async function organizedIn(
+    token: string,
+    calendar: CalendarRef,
+    id: string,
+    signal: AbortSignal,
+  ): Promise<HeldEvent | Refusal | null> {
+    const events = eventsOf(calendar);
+    const path = segment(id);
+    if (events === null || path === null) return null;
+    const res = await read(token, events, path, signal);
+    if ("ok" in res) return res;
+    if (res.status === 404 || res.status === 410) return null;
     if (res.status !== 200) return refusalOf(res, "event_gone");
     const raw = jsonOf(res.body);
     const held = raw === null ? null : heldEvent(raw);
-    return held === null || held.item.id !== id ? refused("version_unknown") : held;
+    return held !== null && held.item.id === id && held.item.calendarOrganizer ? held : null;
   }
 
   function validSeriesAudience(held: HeldEvent, target: WriteTarget): boolean {
@@ -777,11 +822,14 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     const key = writeId(target.writeKey);
     if (key === null || target.audience === undefined) return refused("version_stale");
     if (change.attendees !== undefined && !sameGuests(change.attendees, target.audience.guests))
-      return refused("version_stale");
+      return refused(
+        deps.fixes && !offers.has("guests_on_series") ? refusalFor("guests_on_series") : "version_stale",
+      );
     const whole = target.occurrence === null;
     if (!whole && change.rule !== undefined) return refused("repeat_unsupported");
     // Google applies a more restrictive instance visibility to the entire recurring event.
-    if (!whole && change.private !== undefined) return refused("field_unwritable");
+    if (!whole && change.private !== undefined && !offers.has("private_on_occurrence"))
+      return refused(refusalFor("private_on_occurrence"));
     const body = bodyOf(change, whole);
     if (body === "field_unwritable") return refused(body);
     const master = await readEvent(token, events, target.id, signal);
@@ -870,7 +918,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       { kind: "unchanged", tag },
     );
     if ("ok" in res) return res;
-    if (res.status === 412) {
+    if (stale(res.status)) {
       const now = await readEvent(token, events, held.item.id, signal);
       if ("ok" in now) return now;
       return privateProperties(now.raw)[marker] === key &&
@@ -1100,7 +1148,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     }
     // A stale delete leaves the edited continuation intact. A transient response gives the
     // queue another chance to inspect both objects with the saved creation tag.
-    if (rollback.status === 412) return refused("version_stale");
+    if (stale(rollback.status)) return refused("version_stale");
     const blocked = refusalOf(rollback, "event_gone");
     return ["unavailable", "throttled", "unknown", "sign_in_refused"].includes(blocked.reason)
       ? blocked
@@ -1154,7 +1202,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     if ("ok" in removed) return removed;
     if ((removed.status >= 200 && removed.status < 300) || removed.status === 404 || removed.status === 410)
       return done();
-    return removed.status === 412 ? refused("version_stale") : refusalOf(removed, "event_gone");
+    return stale(removed.status) ? refused("version_stale") : refusalOf(removed, "event_gone");
   }
 
   async function settleRejectedEnd(
@@ -1168,10 +1216,11 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     res: HttpResponse,
     signal: AbortSignal,
   ): Promise<WriteAnswer> {
-    const reason = res.status === 412 ? refused("version_stale") : refusalOf(res, "event_gone");
+    const reason = stale(res.status) ? refused("version_stale") : refusalOf(res, "event_gone");
     // The old version proves the full pre-split schedule remains. A different version can still
     // contain the selected day after someone shortened its later dates, so keep the new copy.
-    if (![400, 401, 403, 412].includes(res.status) || reason.reason === "throttled") return reason;
+    if ((!stale(res.status) && ![400, 401, 403].includes(res.status)) || reason.reason === "throttled")
+      return reason;
     const current = await readEvent(token, events, target.id, signal);
     if ("ok" in current) return reason;
     const split = splitBoundary(current, target);
@@ -1342,7 +1391,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       const notifications = target.sharedCopy && !target.audience ? "sendUpdates=none" : NOTIFY;
       const res = await send(signedIn.token, "PATCH", `${events}/${id}?${notifications}`, body, signal, pre);
       if ("ok" in res) return res;
-      if (res.status === 412) return afterStale(signedIn.token, events, id, change, signal);
+      if (stale(res.status)) return afterStale(signedIn.token, events, id, change, signal);
       if (res.status !== 200) return refusalOf(res, "event_gone");
       const held = itemOf(res);
       if (target.draftEdit) {
@@ -1355,6 +1404,8 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     },
 
     async remove(c, cal, target, signal) {
+      if (deps.fixes && target.cancellationMessage && !offers.has("cancel_message"))
+        return refused(refusalFor("cancel_message"));
       // Never let an occurrence without its series context fall through to a whole-event deletion.
       if (target.occurrence !== null && !target.recurringSeries) return refused("repeat_unsupported");
       const events = eventsOf(cal);
@@ -1412,8 +1463,8 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       // Gone already is what a removal wants.
       if (res.status === 200 || res.status === 204) return wrote([result]);
       if (res.status === 404 || res.status === 410) return answered([result]);
-      if (res.status === 412 && target.occurrence !== null) return refused("version_stale");
-      if (res.status === 412) return afterStale(signedIn.token, events, id, null, signal);
+      if (stale(res.status) && target.occurrence !== null) return refused("version_stale");
+      if (stale(res.status)) return afterStale(signedIn.token, events, id, null, signal);
       return refusalOf(res, "event_gone");
     },
 
@@ -1481,7 +1532,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
         tag,
       });
       if ("ok" in res) return res;
-      if (res.status === 412) {
+      if (stale(res.status)) {
         const again = await read(signedIn.token, events, id, signal);
         if ("ok" in again) return again;
         return again.status === 200
@@ -1561,7 +1612,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
           { kind: "unchanged", tag: master.item.version },
         );
         if ("ok" in res) return res;
-        if (res.status === 412) return refused("version_stale");
+        if (stale(res.status)) return refused("version_stale");
         if (res.status !== 200) return refusalOf(res, "event_gone");
         const ended = itemOf(res);
         if (
@@ -1584,7 +1635,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
           (removed.status >= 200 && removed.status < 300)
         )
           return wrote([ended.item, { kind: "gone", id: reviewed.item.id }]);
-        return removed.status === 412 ? refused("version_stale") : refusalOf(removed, "event_gone");
+        return stale(removed.status) ? refused("version_stale") : refusalOf(removed, "event_gone");
       }
       if (!target.recurringSeries || target.occurrence === null || req.then === null)
         return refused("repeat_unsupported");
@@ -1738,8 +1789,16 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       const signedIn = await bearerOf(c, signal);
       if (!signedIn.ok) return signedIn;
       // The move endpoint has no conditional request. Recheck the version and audience immediately before it.
-      const current = await readEvent(signedIn.token, events, target.id, signal);
+      const current = await readEvent(
+        signedIn.token,
+        events,
+        target.id,
+        signal,
+        deps.fixes && target.retryMove ? to : undefined,
+        target.organizerCopy === true,
+      );
       if ("ok" in current) return current;
+      if (current.moved) return answered([current.item]);
       if (!isDefaultGoogleEvent(current.raw)) return refused("unsupported");
       if (current.item.version !== target.version || !target.audience) return refused("version_stale");
       if (target.recurringSeries) {

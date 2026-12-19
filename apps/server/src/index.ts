@@ -81,12 +81,13 @@ async function main(): Promise<void> {
   logger.info("ai_provider_configured", aiBootFields(cfg.ai));
 
   // The whole program, composed before anything touches a table: nothing here dials the database.
+  const eventStreamShutdown = new AbortController();
   const program = buildProgram(settings, processDoorInput(logger, (t) => {
     // A token the INVARIANT mints mid-life (the last account erased itself; the boot token
     // expired unredeemed) prints exactly where the boot one did.
     logger.info("first_run_setup_token_minted", { expiresAt: t.expiresAt.toISOString() });
     printSetupToken(t, (line) => { console.log(line); });
-  }));
+  }), eventStreamShutdown.signal);
   const db = program.runtime.db.request();
 
   // A database still starting is waited for here, never by retrying the migration below.
@@ -148,7 +149,6 @@ async function main(): Promise<void> {
     logger.info("external_door_configured", { configVar: "OHMAIL_TLS_TERMINATOR", effective, proxyPeerFrom: PROXY_PEER_HEADER });
   }
   const { webClientIpSecret: clientIpSecret, previousWebClientIpSecret: previousClientIpSecret, clientIpHeader } = settings.network;
-  const eventStreamShutdown = new AbortController();
   const server = makeHttpServer(program.dispatch, {
     localLiveness: true,
     bodyMaxBytes: cfg.bodyMaxBytes,

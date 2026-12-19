@@ -8,7 +8,20 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PG_TEST_URL } from "@trafficflow/db/testing";
 import { calConnections } from "@trafficflow/db";
 import { calendarPool, inConnection, passDb } from "../src/calendar/index.js";
-import { AVAILABLE, eq, openWorld, seedConnection, type World } from "./_calendar-world.js";
+import { calendarSyncPass } from "../src/calendar/sync-pass.js";
+import {
+  AVAILABLE,
+  Secret,
+  capturedLog,
+  depsFor,
+  eq,
+  openWorld,
+  providersOf,
+  scriptedReader,
+  seedConnection,
+  silentHttp,
+  type World,
+} from "./_calendar-world.js";
 
 describe.skipIf(!AVAILABLE)("two turns writing one connection's row at once", { timeout: 30_000 }, () => {
   let w: World;
@@ -20,6 +33,56 @@ describe.skipIf(!AVAILABLE)("two turns writing one connection's row at once", { 
   afterAll(async () => {
     await holder?.end({ timeout: 5 });
     await w?.close();
+  });
+
+  it("shares one slot across bound handles and rejects nested transactions", async () => {
+    const a = await seedConnection(w, { provider: "caldav", credential: null });
+    const { log, lines } = capturedLog();
+    const pool = calendarPool(w.db, { slots: 1, log });
+    const reader = scriptedReader("caldav", { readings: new Map([["", [{ items: [] }]]]) });
+    const deps = depsFor(w, providersOf({ caldav: { reader, http: silentHttp() } }), { db: pool });
+    const concurrent = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const read = reader.readChanges.bind(reader);
+    let calling = 0;
+    reader.readChanges = async (...args) => {
+      if (++calling === 2) concurrent.resolve();
+      await release.promise;
+      calling--;
+      return read(...args);
+    };
+    const turns = [1, 2].map(async () => {
+      const c = await seedConnection(w, {
+        provider: "caldav",
+        serverUrl: "https://dav.example.test/",
+        credential: { kind: "basic", user: "fixture", password: new Secret("fixture") },
+      });
+      return calendarSyncPass(deps, c.due, new AbortController().signal);
+    });
+    await concurrent.promise;
+    expect(calling).toBe(2);
+    const db = passDb(pool, a.accountId);
+    const key = { accountId: a.accountId, id: a.connectionId };
+    let active = 0,
+      high = 0;
+    await Promise.all(
+      [db, passDb(pool, a.accountId)].map((handle) =>
+        inConnection(handle, key, async () => {
+          high = Math.max(high, ++active);
+          await new Promise((resolve) => setTimeout(resolve, 25));
+          active--;
+        }),
+      ),
+    );
+    expect(calling).toBe(2);
+    release.resolve();
+    expect((await Promise.all(turns)).map((t) => t.kind)).toEqual(["synced", "synced"]);
+    expect(high).toBe(1);
+    expect(lines.filter((line) => line.includes("calendar_pool"))).toHaveLength(0);
+    await expect(inConnection(db, key, () => inConnection(db, key, async () => true))).rejects.toThrow(
+      /nested/,
+    );
+    expect(await inConnection(db, key, async () => true)).toBe(true);
   });
 
   it("both write, one after the other: neither is ended as a deadlock", async () => {

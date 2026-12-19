@@ -20,6 +20,7 @@ export interface SyncKickCursor {
  * clear is COMPARE-AND-CLEAR (`WHERE sync_requested_at = <observed>`) so a second stamp mid-flight is
  * preserved; and compared as TEXT (`::text` / `= <that>::timestamptz`) because `timestamptz` microseconds never survive a JS millisecond `Date` — measured 2026-08-26, an SQL `now()` stamp kicked every 3 s for 10+ min. Pure/hermetic, proven on real Postgres. */
 export interface SyncKickDeps {
+  onStamp?: (mailboxId: string, accountId?: string) => void;
   /** The db/tx handle. */
   db: Tx;
   /** The worker's account-free roster handle for finding newly stamped mailboxes. */
@@ -121,6 +122,7 @@ export async function syncKickPass(deps: SyncKickDeps): Promise<SyncKickResult> 
     if (!row.requestedAtText) continue; // isNotNull already guarantees this; narrows the type.
     // Kick first: the mailbox owed a reconcile the moment we read the stamp, and a kick is only a
     // request for a cycle, so it is safe to issue before the clear even if the clear then misses.
+    deps.onStamp?.(row.id, row.accountId);
     try {
       if (row.pressed !== null || row.released !== null) deps.leasePressed?.(row.id);
       if (await deps.kick(row.id, row.requestedAtText) === false) continue;
@@ -201,6 +203,7 @@ async function askRosterForUnserved(
     if (!row.requestedAtText) continue;
     seen.add(row.id);
     if (askedFor.get(row.id) === row.requestedAtText) continue;
+    deps.onStamp?.(row.id);
     askedFor.delete(row.id);
     askedFor.set(row.id, row.requestedAtText);
     requestRoster();
@@ -228,6 +231,7 @@ async function askRosterForUnserved(
 export const SYNC_KICK_SIGNAL_GAP_MS = 1_000;
 
 export interface SyncKickBellDeps {
+  onSignal?: (accountId: string) => void;
   /** One scan ({@link syncKickPass}); `by` is what started it. */
   pass: (by: "signal" | "floor") => Promise<unknown>;
   /** The floor: a scan this often whatever was heard, so a lost signal costs at most this wait. */
@@ -303,6 +307,7 @@ export function startSyncKickBell(deps: SyncKickBellDeps): SyncKickBell {
   const ring = (accountId: string): void => {
     if (off()) return;
     if (deps.owns !== undefined && !deps.owns(accountId)) return;
+    deps.onSignal?.(accountId);
     owed = true;
     serveOwed();
   };

@@ -6,7 +6,7 @@
  */
 export { setCalendarSuggestionDismissed } from "./suggestions.js";
 export { hostedSeriesSource } from "./hosted-series.js";
-export { calendarFeed } from "./port.js";
+export { calendarFeed, capabilityFeed, calendarFeedFor } from "./port.js";
 export { calendarEnabledAt, CALENDAR_BUILDERS, cutToFit } from "./feed.js";
 export {
   calendarSnapshotPage, heldBySpanSql, windowSpan, CALENDAR_SNAPSHOT_SUGGESTIONS, CALENDAR_WINDOW,
@@ -25,3 +25,5 @@ export {
 } from "./wake.js";
 
 export { sendInvitationProposal } from "./proposals.js";
+
+export { parseCalendarRollout, requireCalendarFixes, type CalendarRollout } from "@ohmail/cal-core";

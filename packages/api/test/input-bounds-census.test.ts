@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import ts from "typescript";
+import { BOOTSTRAP_PAGE_MAX } from "../src/routes/bootstrap.js";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -68,6 +69,7 @@ import {
   TRASH_BODY_MAX_BYTES, TRASH_CURSOR_MAX_CHARS, TRASH_SEARCH_MAX_CHARS,
 } from "../src/trash-window.js";
 import { RETURN_SESSION_ID_MAX_CHARS } from "../src/routes/account.js";
+import { REPORT_BYTES, REPORT_COUNT_MAX, REPORT_EVENTS_MAX } from "@trafficflow/core/client-reports";
 import { SETTINGS_MAX_MAILBOX_ENTRIES } from "../src/routes/consent.js";
 import { DISCOVER_DOMAIN_MAX_CHARS, DISCOVER_RECORDS_MAX } from "../src/mailbox-discovery.js";
 
@@ -190,7 +192,7 @@ const allRoutes = composedRoutes.map(key);
  * is available without a file path, a line number or an import graph — which means this signal
  * cannot go stale the way a `file:line` list does. See the blind spot in the header.
  */
-const READS_INPUT = /readBody\s*[<(]|readObjectBody\s*\(|\.json\(\)|\.text\(\)|\.formData\(|searchParams/;
+const READS_INPUT = /\breadBodyWithin\b|readBody\s*[<(]|readObjectBody\s*\(|\.json\(\)|\.text\(\)|\.formData\(|searchParams/;
 const readsInputInline = (r: Route): boolean => READS_INPUT.test(String(r.handler));
 
 /* ─────────────────────────────────────────────────────────────────────────────────────────
@@ -615,6 +617,8 @@ const CENSUS: Readonly<Record<string, Disposition>> = {
   // ── sync ────────────────────────────────────────────────────────────────────────────────
   // `?types=` is validated against a closed set of nine entity names (`VALID_TYPES`), so its
   // length is bounded by the vocabulary rather than by the caller.
+  // The first page rejects out-of-range sizes. Its cursor passes through the sync reader.
+  "GET /bootstrap": { bounds: [BOOTSTRAP_PAGE_MAX, SYNC_CURSOR_MAX_CHARS, SNAPSHOT_WINDOW.maxRows, SNAPSHOT_DRAFT_PAGE] },
   "GET /sync": { bounds: [DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, SYNC_CURSOR_MAX_CHARS] },
   "GET /calendar/sync": { bounds: [DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, SYNC_CURSOR_MAX_CHARS] },
   "GET /calendar/sync/snapshot": { bounds: [DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, SNAPSHOT_CURSOR_MAX_CHARS] },
@@ -634,6 +638,7 @@ const CENSUS: Readonly<Record<string, Disposition>> = {
 
   // `?counts=1` alone: a closed-set switch that turns on the sender counts, nothing a caller sizes.
   "GET /consent": { scalarsOnly: true },
+  "POST /reports/client": { bounds: [REPORT_BYTES, REPORT_EVENTS_MAX, REPORT_COUNT_MAX] },
   "GET /events": { scalarsOnly: true },
 
   // ── mailboxes ───────────────────────────────────────────────────────────────────────────
@@ -1302,6 +1307,7 @@ const QUERY_PARAM_READS: Readonly<Record<string, number>> = {
   // a bounded first one).
   "routes/search.ts#limit": 2,
   "routes/snippets.ts#limit": 1,
+  "routes/bootstrap.ts#part": 2,
   "routes/sync.ts#limit": 4,
   "routes/sync.ts#cursor": 2,
   "routes/sync.ts#since": 2,
@@ -1309,6 +1315,8 @@ const QUERY_PARAM_READS: Readonly<Record<string, number>> = {
   "routes/sync.ts#to": 2,
   // The delta filters by the kinds named; the snapshot reads them for the calendar's gate alone.
   "routes/sync.ts#types": 2,
+  // The four doors a calendar record leaves by, each comparing with exactly `1`.
+  "routes/sync.ts#calendarFacts": 4,
   "routes/triage.ts#cursor": 2,
   // Read twice in a ternary: once to test for presence, once to use.
   "routes/devices.ts#cursor": 2,
@@ -1522,6 +1530,11 @@ const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
   "routes/settings-handoff.ts#settingsHandoff": "identifier",
   "routes/snippets.ts#cursor": "identifier",
   "routes/snippets.ts#limit": "clamped",
+  "routes/bootstrap.ts#v": "closed-set",
+  "routes/bootstrap.ts#part": "closed-set",
+  "routes/bootstrap.ts#types": "closed-set",
+  "routes/bootstrap.ts#limit": "clamped",
+  "routes/bootstrap.ts#since": "length-capped",
   "routes/sync.ts#cursor": "length-capped",
   "routes/sync.ts#limit": "clamped",
   // `=== "tail"` or `=== "calendar"` at the read is the whole comparison: one word opens the
@@ -1532,6 +1545,7 @@ const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
   "routes/sync.ts#types": "closed-set",
   // A side read's mark: only the exact value "1" means anything; any other value is the ordinary read.
   "routes/sync.ts#peek": "closed-set",
+  "routes/sync.ts#calendarFacts": "closed-set",
   // The span the calendar's phase alone loads: two instants of at most 40 characters, each in the
   // years 0001 to 9999 and at most a year apart (`namedCalendarSpan`), before any query.
   "routes/sync.ts#from": "length-capped",

@@ -8,11 +8,12 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { intlZones } from "@ohmail/cal-core";
 import type { CalendarEventFields } from "@ohmail/wire";
 import { makeCalendarProviders, Secret, type CalendarProvider, type Connection, type HttpPort, type ProviderWord, type WriteAnswer } from "@ohmail/cal-providers";
@@ -54,8 +55,9 @@ function serving(answer: (url: string) => unknown | undefined, trade: HttpPort, 
 }
 /** No name is looked up: the stand-ins are reached by this machine's number. */
 const NOBODY: HostResolver = { resolve: async () => [] };
-const providersFor = (policy: "cloud" | "own-network", enabled: ProviderWord[], graphBase: string | null = null) =>
+const providersFor = (policy: "cloud" | "own-network", enabled: ProviderWord[], graphBase: string | null = null, fixes = false) =>
   makeCalendarProviders({
+    fixes,
     clock: { now: () => Date.now() }, zones: intlZones(), resolver: NOBODY, policy: { kind: policy },
     enabled: new Set(enabled), microsoft: graphBase === null ? null : { graphBase }, writes: true,
   });
@@ -548,6 +550,255 @@ describe.skipIf(!AVAILABLE)("the calendar's sync through the real providers", ()
     }, 60_000);
   });
 
+});
+
+/**
+ * OUTLOOK'S WRITES UNDER THE PROVIDER FIXES, on the path a person's change takes in the worker: the
+ * act as the door records it, the drain's own claim and stored event, the providers composed as
+ * `calendarSection` composes them (`fixes` is the one option `OHCAL_PROVIDER_FIXES=1` sets), the
+ * real request port, and the double of Graph answering bodies as Exchange does (markup unless text
+ * is asked for). No zone and no notes reach the writer here but the ones the store holds.
+ */
+describe.skipIf(!AVAILABLE)("Outlook's writes with the provider fixes, from the door's act to Graph", () => {
+  let w: World;
+  const closes: (() => Promise<void>)[] = [];
+  beforeAll(async () => { w = await openWorld(); }, 120_000);
+  afterEach(async () => { for (const close of closes.splice(0)) await close(); });
+  afterAll(async () => { await w?.close(); });
+
+  const long = "The blue set for the catalogue goes in first. ".repeat(9) + "Cone 6.";
+  /** The studio as its Outlook holds it: the firing's notes longer than a preview, and a class on the morning the clocks go back. */
+  const prepare = (seed: { events: Record<string, unknown>[] }) => {
+    const firing = seed.events.find((e) => e.id === "evt-glaze-firing")!;
+    firing.body = { contentType: "html", content: `<html><head></head><body><p>${long}</p></body></html>` };
+    firing.bodyPreview = long.slice(0, 255);
+    seed.events.push({
+      id: "evt-autumn-class", calendarId: "cal-studio", subject: "Autumn class", bodyPreview: "",
+      start: { dateTime: ["2026-10-25", "09:00:00"].join("\u0054"), timeZone: "Europe/Zurich" },
+      end: { dateTime: ["2026-10-25", "10:00:00"].join("\u0054"), timeZone: "Europe/Zurich" },
+    });
+  };
+
+  /** `exchange`: how the double answers bodies; `writesAnswerText`, a PATCH's answer carries the body as text (Graph's page does not say). */
+  async function outlook(exchange: { writesAnswerText?: boolean } = {}) {
+    /** Every event Graph was asked to make or change, as the worker's writer worded it. */
+    const sent: { isAllDay?: boolean; start?: { dateTime: string; timeZone: string }; end?: { dateTime: string; timeZone: string } }[] = [];
+    const seen = (r: { method: string; body: (typeof sent)[number] }) => { if (r.method === "PATCH" || r.method === "POST") sent.push(r.body); };
+    const double: { base: string; origin: string; token: string; close: () => Promise<void> } = await startMsDouble({ port: 0, prepare, exchange, seen });
+    closes.push(() => double.close());
+    const seeded = await seedConnection(w, { provider: "microsoft", credential: { kind: "oauth", provider: "microsoft", refreshToken: new Secret(["lasting", "ms", "fixture"].join("-")) } });
+    const trade = tokenEndpoint(async () => ({ status: 200, body: { access_token: double.token, expires_in: 3600 } }));
+    // One worker's memory and clock over the passes: Outlook's calendars are read again one a pass, a minute apart.
+    let memory: ReturnType<typeof depsFor>["memory"] | undefined;
+    let now = Date.now();
+    /**
+     * One pass of the worker over the connection, its providers made with the switch on or off: the drain first, then the reading.
+     * `waiting`: a write that was put off is not due yet in this pass (its own wait is longer than the connection's).
+     */
+    const pass = async (fixes: boolean, waiting = false) => {
+      const made = providersFor("own-network", ["microsoft"], double.base, fixes).get("microsoft")!;
+      const http: HttpPort = { request: (url, req) => (new URL(url).hostname === "login.microsoftonline.com" ? trade.request(url, req) : made.http.request(url, req)) };
+      const provider: CalendarProvider = { reader: made.reader, writer: made.writer, notices: null, http };
+      const deps = depsFor(w, providersOf({ microsoft: provider }), {
+        oauth: { google: null, microsoft: async () => ({ clientId: "calendar-test-client", clientSecret: ["ms", "fixture"].join("-"), defaultTenant: "common", kind: "confidential" }) },
+        drainWrites: calendarWriteDrain({ clock: { now: () => now }, zones: intlZones(), log: capturedLog().log }),
+        ...(memory && { memory }),
+        clock: { now: () => now },
+      });
+      memory = deps.memory;
+      // A day on: every calendar is due again, the one that waited longest first.
+      now += 24 * 3_600_000;
+      await w.db.update(calConnections).set({ nextPollAt: null }).where(eq(calConnections.accountId, seeded.accountId));
+      await w.db.update(calWrites).set({ nextAttemptAt: waiting ? new Date(Date.now() + 3_600_000) : null }).where(eq(calWrites.accountId, seeded.accountId));
+      return await calendarSyncPass(deps, seeded.due, never);
+    };
+    /** A pass in which every write is due and nothing stops the reading. */
+    const turn = async (fixes: boolean) => {
+      expect(await pass(fixes)).toMatchObject({ kind: "synced" });
+    };
+    /** Graph answers its next requests 429, as it does while a whole fleet reads again. */
+    const throttle = async (count: number) => {
+      const res = await fetch(`${double.origin}/__double/throttle`, { method: "POST", headers: { Authorization: `Bearer ${double.token}`, "Content-Type": "application/json" }, body: JSON.stringify({ count, retryAfter: 1 }) });
+      expect(res.status).toBe(204);
+    };
+    const stored = async (providerId: string) => {
+      const [row] = await w.db.select({ id: calEvents.id, notes: calEvents.notes, title: calEvents.title, updatedAt: calEvents.updatedAt, startKind: calEvents.startKind, startLocal: calEvents.startLocal, endLocal: calEvents.endLocal })
+        .from(calEvents).where(and(eq(calEvents.accountId, seeded.accountId), eq(calEvents.providerId, providerId)));
+      return row!;
+    };
+    const calendar = async (providerId: string) => {
+      const [row] = await w.db.select({ id: calCalendars.id, revision: calCalendars.readerRevision, timeZone: calCalendars.timeZone })
+        .from(calCalendars).where(and(eq(calCalendars.accountId, seeded.accountId), eq(calCalendars.providerId, providerId)));
+      return row!;
+    };
+    let presses = 0;
+    /** A change of one stored event as the door records it, made on the copy the store holds now: the key it is recorded under. */
+    const record = async (providerId: string, change: Record<string, unknown>, behind?: { key: string; id: string; base: string }) => {
+      const event = await stored(providerId);
+      const key = `press-${++presses}`;
+      // Behind the device's own earlier change: made on the same copy, and carried out after it.
+      const base = behind?.base ?? event.updatedAt.toISOString();
+      const { id } = await recordWrite(w, { accountId: seeded.accountId, key, after: behind?.id ?? null, act: { kind: "calendar_event_update", eventId: event.id, base, ...(behind && { after: behind.key }), scope: { kind: "record" }, change } });
+      return { key, id, base };
+    };
+    /** What became of a recorded change. */
+    const outcome = async (key: string) => {
+      const [row] = await w.db.select({ state: calWrites.state, refusal: calWrites.refusal }).from(calWrites)
+        .where(and(eq(calWrites.accountId, seeded.accountId), eq(calWrites.idempotencyKey, key)));
+      return row!.state === "applied" ? "applied" : `${row!.state}: ${row!.refusal}`;
+    };
+    /** A change of one stored event as the door records it, and what became of it after the next pass. */
+    const press = async (providerId: string, change: Record<string, unknown>, fixes: boolean) => {
+      const { key } = await record(providerId, change);
+      await turn(fixes);
+      return outcome(key);
+    };
+    /** A new whole-day event as the door records it; answers the id Graph gave it. */
+    const create = async (calendarProviderId: string, title: string, from: string, to: string, fixes: boolean) => {
+      const eventId = randomUUID();
+      const key = `press-${++presses}`;
+      await recordWrite(w, { accountId: seeded.accountId, key, act: { kind: "calendar_event_create", eventId, calendarId: (await calendar(calendarProviderId)).id, event: {
+        title, start: { kind: "date", value: from }, end: { kind: "date", value: to }, notes: null, place: null, callLink: null,
+        busy: true, private: false, repeat: null, invitees: [], alarms: [],
+      } } });
+      await turn(fixes);
+      const [row] = await w.db.select({ providerId: calEvents.providerId }).from(calEvents).where(and(eq(calEvents.accountId, seeded.accountId), eq(calEvents.id, eventId)));
+      return row!.providerId;
+    };
+    /** The event's body as Graph holds it now, in markup. */
+    const atGraph = async (providerId: string) => {
+      const res = await fetch(`${double.base}/me/events/${providerId}`, { headers: { Authorization: `Bearer ${double.token}` } });
+      expect(res.status).toBe(200);
+      return await res.json() as { body: { contentType: string; content: string } };
+    };
+    /** Midnight of a day on a clock, as Graph is told it. */
+    const midnight = (day: string, timeZone: string) => ({ dateTime: [day, "00:00:00"].join("\u0054"), timeZone });
+    return { seeded, pass, turn, throttle, stored, calendar, record, outcome, press, create, atGraph, sent, midnight };
+  }
+
+  it("notes: refused as today until the calendar was read again under the switch, then written whole; a meeting's body is never replaced", async () => {
+    const o = await outlook();
+    await o.turn(false);
+    // As today: the store holds Outlook's preview, and a change of the notes is refused.
+    expect((await o.stored("evt-glaze-firing")).notes).toBe(long.slice(0, 255));
+    expect((await o.calendar("cal-studio")).revision).toBe(1);
+    expect(await o.press("evt-glaze-firing", { notes: long.slice(0, 255) + " And the apron." }, false)).toBe("refused: field_unwritable");
+    // The switch goes on. The drain comes before the reading: the store still holds the preview, so nothing is written yet.
+    const body = (await o.atGraph("evt-glaze-firing")).body;
+    expect(await o.press("evt-glaze-firing", { notes: long.slice(0, 255) + " And the apron." }, true)).toBe("refused: field_unwritable");
+    expect((await o.atGraph("evt-glaze-firing")).body).toEqual(body);
+    // Its calendars are read whole once more, one a pass, and the store then holds the whole text.
+    for (let pass = 0; pass < 4; pass += 1) await o.turn(true);
+    expect((await o.calendar("cal-studio")).revision).toBe(101);
+    expect((await o.calendar("cal-closing-days")).revision).toBe(101);
+    expect((await o.stored("evt-glaze-firing")).notes).toBe(long);
+    expect(await o.press("evt-glaze-firing", { notes: long + "\nAnd the apron." }, true)).toBe("applied");
+    expect((await o.stored("evt-glaze-firing")).notes).toBe(long + "\nAnd the apron.");
+    // Read by Outlook itself the body is now the text, in Exchange's own frame, every word of it.
+    const after = (await o.atGraph("evt-glaze-firing")).body.content;
+    expect(after).toContain("<!-- converted from text -->");
+    expect(after).toContain(long + "<br>");
+    expect(after).toContain("And the apron.");
+    // A second change finds the store holding what Outlook holds.
+    expect(await o.press("evt-glaze-firing", { notes: "Cone 6." }, true)).toBe("applied");
+    // An online meeting keeps its body, whatever it holds: its title is still changed.
+    const call = (await o.atGraph("evt-stall-planning-call")).body;
+    expect(await o.press("evt-stall-planning-call", { notes: "Bring the till." }, true)).toBe("refused: field_unwritable");
+    expect((await o.atGraph("evt-stall-planning-call")).body).toEqual(call);
+    expect(await o.press("evt-stall-planning-call", { title: "Stall planning" }, true)).toBe("applied");
+    // The switch goes off again: the calendars are read whole once more, as the reader before it read them.
+    for (let pass = 0; pass < 4; pass += 1) await o.turn(false);
+    expect((await o.calendar("cal-studio")).revision).toBe(1);
+  }, 120_000);
+
+  it("notes: a change made on the preview is not written when its first attempt was put off and the calendar was read again before the next", async () => {
+    const o = await outlook();
+    await o.turn(false);
+    const preview = long.slice(0, 255);
+    const made = await o.stored("evt-glaze-firing");
+    expect(made.notes).toBe(preview);
+    const body = (await o.atGraph("evt-glaze-firing")).body;
+    // The person adds a line to the notes they see, the preview. The switch is on, and Graph answers the first attempt 429.
+    const { key } = await o.record("evt-glaze-firing", { notes: preview + " And the apron." });
+    await o.throttle(1);
+    await o.pass(true);
+    expect(await o.outcome(key)).toBe("pending: null");
+    // While the change waits, its calendar is read again under the switch: the same version of the event, now with the whole text.
+    for (let pass = 0; pass < 4; pass += 1) await o.pass(true, true);
+    expect((await o.calendar("cal-studio")).revision).toBe(101);
+    const reread = await o.stored("evt-glaze-firing");
+    expect(reread.notes).toBe(long);
+    expect(reread.updatedAt.getTime()).toBeGreaterThan(made.updatedAt.getTime());
+    expect(await o.outcome(key)).toBe("pending: null");
+    // The next attempt: the store and Outlook hold the same whole text, but the person changed the preview. Nothing is written.
+    await o.turn(true);
+    expect(await o.outcome(key)).toBe("refused: field_unwritable");
+    expect((await o.atGraph("evt-glaze-firing")).body).toEqual(body);
+    // Made again on the whole text, the same change is written, every word kept.
+    expect(await o.press("evt-glaze-firing", { notes: long + "\nAnd the apron." }, true)).toBe("applied");
+    expect((await o.atGraph("evt-glaze-firing")).body.content).toContain(long + "<br>");
+  }, 120_000);
+
+  it("notes: a change made on the preview behind the device's own earlier change is not written once the calendar was read again", async () => {
+    // Where a PATCH answers the body as text, the earlier change itself leaves the store holding the whole text.
+    const o = await outlook({ writesAnswerText: true });
+    await o.turn(false);
+    const preview = long.slice(0, 255);
+    expect((await o.stored("evt-glaze-firing")).notes).toBe(preview);
+    const body = (await o.atGraph("evt-glaze-firing")).body;
+    // Two changes made on the one copy the device holds: the title, and behind it a line added to the preview.
+    const title = await o.record("evt-glaze-firing", { title: "Glaze firing, second load" });
+    const notes = await o.record("evt-glaze-firing", { notes: preview + " And the apron." }, title);
+    // Before either is due, the calendar is read again under the switch: the same version, the whole text.
+    for (let pass = 0; pass < 4; pass += 1) await o.pass(true, true);
+    expect((await o.stored("evt-glaze-firing")).notes).toBe(long);
+    // The title is written, and it leaves the store and Outlook holding the same whole text. The notes were made on the preview.
+    for (let pass = 0; pass < 2; pass += 1) await o.turn(true);
+    expect(await o.outcome(title.key)).toBe("applied");
+    expect(await o.outcome(notes.key)).toBe("refused: field_unwritable");
+    expect((await o.atGraph("evt-glaze-firing")).body).toEqual(body);
+    expect(await o.stored("evt-glaze-firing")).toMatchObject({ title: "Glaze firing, second load", notes: long });
+  }, 120_000);
+
+  it("whole days: a timed event made a whole day is told from midnight to midnight on its own clock, over several days and across a clock change", async () => {
+    const o = await outlook();
+    await o.turn(false);
+    // One day, on the event's own clock (Zurich): no zone is named here but the one the store holds for the event.
+    expect(await o.press("evt-glaze-firing", { start: { kind: "date", value: "20261119" }, end: { kind: "date", value: "20261120" } }, true)).toBe("applied");
+    expect(o.sent.at(-1)).toEqual({ isAllDay: true, start: o.midnight("2026-11-19", "Europe/Zurich"), end: o.midnight("2026-11-20", "Europe/Zurich") });
+    expect(await o.stored("evt-glaze-firing")).toMatchObject({ startKind: "date", startLocal: "20261119", endLocal: "20261120" });
+    // Several days, the end exclusive.
+    expect(await o.press("evt-catalogue-proofs", { start: { kind: "date", value: "20261120" }, end: { kind: "date", value: "20261123" } }, true)).toBe("applied");
+    expect(o.sent.at(-1)).toEqual({ isAllDay: true, start: o.midnight("2026-11-20", "Europe/Zurich"), end: o.midnight("2026-11-23", "Europe/Zurich") });
+    expect(await o.stored("evt-catalogue-proofs")).toMatchObject({ startKind: "date", startLocal: "20261120", endLocal: "20261123" });
+    // The day the clocks go back is twenty-five hours long: it is told by its two midnights, never by a start and a length.
+    expect(await o.press("evt-autumn-class", { start: { kind: "date", value: "20261025" }, end: { kind: "date", value: "20261026" } }, true)).toBe("applied");
+    expect(o.sent.at(-1)).toEqual({ isAllDay: true, start: o.midnight("2026-10-25", "Europe/Zurich"), end: o.midnight("2026-10-26", "Europe/Zurich") });
+    expect(await o.stored("evt-autumn-class")).toMatchObject({ startKind: "date", startLocal: "20261025", endLocal: "20261026" });
+    // A whole day moved to other whole days has no clock of its own left in the store: told in UTC, as today.
+    expect(await o.press("evt-autumn-class", { start: { kind: "date", value: "20261024" }, end: { kind: "date", value: "20261027" } }, true)).toBe("applied");
+    expect(o.sent.at(-1)).toEqual({ isAllDay: true, start: o.midnight("2026-10-24", "UTC"), end: o.midnight("2026-10-27", "UTC") });
+  }, 120_000);
+
+  it("whole days: with the switch off a timed event made a whole day is told as a day of UTC, as before", async () => {
+    const o = await outlook();
+    await o.turn(false);
+    expect(await o.press("evt-glaze-firing", { start: { kind: "date", value: "20261119" }, end: { kind: "date", value: "20261120" } }, false)).toBe("applied");
+    expect(o.sent.at(-1)).toEqual({ isAllDay: true, start: o.midnight("2026-11-19", "UTC"), end: o.midnight("2026-11-20", "UTC") });
+  }, 120_000);
+
+  it("whole days: a new whole-day event stays a day of UTC, switch on or off, because Outlook's calendars name no zone", async () => {
+    const o = await outlook();
+    await o.turn(false);
+    // What the worker knows of the calendar: Graph's list of calendars carries no zone, so the store holds none.
+    expect((await o.calendar("cal-studio")).timeZone).toBeNull();
+    await o.create("cal-studio", "Kiln rest", "20261124", "20261125", false);
+    const before = o.sent.at(-1);
+    await o.create("cal-studio", "Kiln rest", "20261124", "20261125", true);
+    expect(before).toMatchObject({ isAllDay: true, start: o.midnight("2026-11-24", "UTC"), end: o.midnight("2026-11-25", "UTC") });
+    // Word for word the same request, but for the name the write gives its own attempt.
+    expect({ ...o.sent.at(-1), transactionId: "" }).toEqual({ ...before, transactionId: "" });
+  }, 120_000);
 });
 
 describe("moving events through the real providers", () => {

@@ -11,7 +11,7 @@
  * Microsoft has a switch of its own, made of two things the program must both name: its word, and
  * the base of its API. It is built from Microsoft's own pages and tried against a double.
  */
-import type { ZoneSource } from "@ohmail/cal-core";
+import { providerEnabled, type CalendarRollout, type ZoneSource } from "@ohmail/cal-core";
 import { SsrfRefusal, assertPublicHttpUrlShape, type HostResolver } from "@trafficflow/core/net";
 import { makeReader as caldavReader, makeWriter as caldavWriter } from "./caldav/index.js";
 import { GOOGLE_HOSTS, makeNotices as googleNotices, makeReader as googleReader, makeWriter as googleWriter } from "./google/index.js";
@@ -24,6 +24,8 @@ import type { CalendarNotices, CalendarReader, CalendarWriter, Clock, ProviderWo
 import { fixedHostRequest, namedHostRequest, type AdapterDeps, type AddressPolicy, type HttpPort } from "./request/index.js";
 
 export interface ProviderDeps {
+  /** Opt in to provider corrections with OHCAL_PROVIDER_FIXES=1. Absent keeps the original requests and refusals. */
+  readonly fixes?: CalendarRollout;
   readonly clock: Clock;
   /** ONE zone source for the program, for as long as it runs: a source keeps what it made. */
   readonly zones: ZoneSource;
@@ -88,10 +90,10 @@ function hostedBase(graphBase: string): void {
 
 export function makeCalendarProviders(deps: ProviderDeps): CalendarProviders {
   const way = { resolver: deps.resolver, policy: deps.policy, writes: deps.writes };
-  const adapter = (http: HttpPort): AdapterDeps => ({ http, clock: deps.clock, zones: deps.zones });
 
   const made = new Map<ProviderWord, CalendarProvider>();
   for (const word of deps.enabled) {
+    const adapter = (http: HttpPort): AdapterDeps => ({ http, clock: deps.clock, zones: deps.zones, fixes: providerEnabled(deps.fixes, word) });
     switch (word) {
       case "ics":
       case "caldav": {

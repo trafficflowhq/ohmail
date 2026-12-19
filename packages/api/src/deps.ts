@@ -194,6 +194,8 @@ export interface ApiServices {
    * then sends no calendar record and turns none into a deletion.
    */
   calendar?: CalendarFeedPort;
+  calendarProviderFixes?: import("@trafficflow/services/calendar").CalendarRollout;
+  calendarCapabilities?: import("@trafficflow/services/calendar").CalendarRollout;
   /**
    * Place suggestions for the calendar's place field, built beside the calendar where a geocoder is
    * set. ABSENT, `POST /calendar/places/suggest` answers `off` and `/hello` does not offer them.
@@ -480,6 +482,10 @@ export interface ApiServices {
 export interface SseConfig {
   /** Allow a single JSON change wait on a process with a shared listener. */
   wait?: boolean;
+  waitWebMaxMs?: number;
+  waitShared?: boolean;
+  /** Process capacity on wait admission. Defaults to the existing instance cap. */
+  waitMax?: number;
   heartbeatMs: number;
   pollMs: number;
   lifetimeMs: number;
@@ -822,7 +828,7 @@ export interface HelloConfig {
    * `needsSetup: false` never gets set up, and an established box behind `true` invites a
    * takeover attempt.
    */
-  needsSetup: boolean | (() => Promise<boolean>);
+  needsSetup: boolean | ((bound?: ContextDb) => Promise<boolean>);
   /** The sign-in ceremonies this server offers. */
   auth: {
     /** Password sign-in (`POST /auth/login`) is mounted and answered here. */
@@ -868,6 +874,7 @@ export interface HelloConfig {
      */
     calendar?: boolean;
     /** `ApiServices.places` is in the bag: the place field may ask. Absent: not offered. */
+    clientReports?: boolean;
     placeSuggestions?: boolean;
   };
 }
@@ -896,6 +903,8 @@ export interface ResolvedSession {
    * to skip a stamp that is not due. Absent means unknown, and the stamp runs as before.
    */
   lastSyncedAt?: Date | null;
+  /** Expiry at admission, before any later rotation of this session. */
+  accessExpiresAt?: Date;
 }
 
 /**
@@ -1021,6 +1030,8 @@ export interface ApiDeps {
   services?: ApiServices;
   /** SSE timings for `GET /events`; falls back to {@link DEFAULT_SSE}. */
   sse?: SseConfig;
+  readOnlyFlight?: boolean;
+  bootstrap?: { off: readonly string[]; routes?: readonly import("./router.js").Route[] };
   /**
    * The per-instance `change_log` wake fan-out for `GET /events`, or absent on a host that
    * cannot hold a LISTEN (transaction-pooled connections cannot — a transaction-mode pooler
@@ -1029,6 +1040,8 @@ export interface ApiDeps {
    * the pre-hub behaviour exactly. See {@link ChangeWakeHub}.
    */
   changeWake?: ChangeWakeHub | null;
+  /** Planned process stop. Finish held waits without treating the caller as gone. */
+  waitShutdown?: AbortSignal;
   /**
    * The verified-address product policy — does this composition require a proven address
    * before the costly route classes (`work`, `connection`, `paid`)? Consumed by exactly one
@@ -1058,6 +1071,8 @@ export interface ApiDeps {
    * answers 503 `hello_unconfigured` rather than inventing a flavor.
    */
   hello?: HelloConfig;
+  clientReports?: (db: import("@trafficflow/db").Tx, account: string, now: Date,
+    batch: import("@trafficflow/core/client-reports").ReportBatch) => Promise<boolean>;
   /**
    * This deployment's VAPID public key, base64url — what `GET /push/vapid-key` serves. A
    * UnifiedPush connector cannot register without one, so the phone has to be able to ask.
@@ -1078,6 +1093,8 @@ export interface ApiDeps {
    * forgot to inject a logger, and no test should have to mute a global.
    */
   logger?: Logger;
+  /** Unbound sink for per-process counts only. */
+  waitLogger?: Logger;
   /** See {@link ApiFaultLogPort}. */
   faultLog?: ApiFaultLogPort;
   /**

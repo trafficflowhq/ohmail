@@ -1,3 +1,4 @@
+import { meter, type Wake } from "../cost-meter.js";
 import { ATTACH_DEADLINE_MS, resolveAttachConcurrency } from "../config.js";
 import { AttachPool } from "../attach-pool.js";
 import type { MailboxRuntime } from "../index.js";
@@ -95,7 +96,7 @@ export function queueSection(scope: WorkerScope): void {
      */
     /** Every mailbox of `accountId` this process serves is owed a visit — work a tail pass wrote. */
     function wakeAccount(accountId: string): void {
-      for (const rt of scope.runtimes.values()) if (rt.accountId === accountId) noteWake(rt.mailboxId);
+      for (const rt of scope.runtimes.values()) if (rt.accountId === accountId) noteWake(rt.mailboxId, "tail.wake_account");
       scope.kickCycle();
     }
 
@@ -108,7 +109,9 @@ export function queueSection(scope: WorkerScope): void {
     scope.noteCheckCompleted = (mailboxId) => { wakes.delete(mailboxId); };
     scope.wakeStats = () => ({ wakes: totalWakes, wakeLoops: Number(loopUntil > Date.now()) });
     scope.arrivals = new WeakSet<MailboxRuntime>();
-    function noteWake(mailboxId: string, reason?: "arrival"): void {
+    function noteWake(mailboxId: string | undefined, cause: Wake, reason?: "arrival"): void {
+      // A shard timer only kicks a cycle. Leave the mailbox wake queue and loop guard untouched.
+      if (mailboxId === undefined) { meter()?.wake(cause); return; }
       const rt = scope.runtimes.get(mailboxId);
       if (!rt) return;
       const now = Date.now();
@@ -116,6 +119,7 @@ export function queueSection(scope: WorkerScope): void {
         for (const [id, times] of wakes) if (times[times.length - 1]! <= now - 60_000) wakes.delete(id);
         pruneAt = now + 60_000;
       }
+      meter()?.wake(cause);
       totalWakes++;
       const times = wakes.get(mailboxId) ?? [];
       times.push(now);

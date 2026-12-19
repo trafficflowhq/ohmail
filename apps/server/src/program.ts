@@ -44,7 +44,7 @@ export interface Program {
 
 export type { DoorInput } from "./deps.js";
 
-export function buildProgram(settings: Settings, door: DoorInput): Program {
+export function buildProgram(settings: Settings, door: DoorInput, waitShutdown?: AbortSignal): Program {
   const cfg = wiringOf(settings);
   const { logger } = door;
 
@@ -99,16 +99,25 @@ export function buildProgram(settings: Settings, door: DoorInput): Program {
   };
 
   let clockProgress: (() => Record<string, ClockProgress> | undefined) | undefined;
+  // A disabled report route discards even an oversized body before the host applies its ceiling.
+  const routes = cfg.clientReports ? cfg.chosen.routes : cfg.chosen.routes.map((route) =>
+    route.pattern === "/reports/client" ? { ...route, options: { ...route.options, bodyMaxBytes: 0 } } : route);
+  const buildDeps = (req: Request) => {
+    const deps = depsFor(req, runtime);
+    if (waitShutdown) deps.waitShutdown = waitShutdown;
+    return deps;
+  };
   const dispatch = makeDispatch({
     // The calendar's routes only beside the calendar's port: one member says both (`buildServices`).
     // With them the two routes a calendar's provider rings, whose door is in the same bag.
-    routes: services.calendar !== undefined ? [...cfg.chosen.routes, ...calendarRoutes, ...calendarNoticeRoutes] : cfg.chosen.routes,
+    routes: services.calendar !== undefined ? [...routes, ...calendarRoutes, ...calendarNoticeRoutes] : routes,
     bodyMaxBytes: door.bodyMaxBytes,
     closeUndrained: door.closeUndrained,
     ingress: settings.network.ingress,
+    bootstrap: !!settings.bootstrap,
     ...(settings.rotationProof ? { rotationProof: dbRotationProof(settings.rotationProof) } : {}),
     logger,
-    buildDeps: (req) => depsFor(req, runtime),
+    buildDeps,
     clockProgress: () => clockProgress?.(),
   });
 
@@ -118,7 +127,7 @@ export function buildProgram(settings: Settings, door: DoorInput): Program {
     differences: DIFFERENCES,
     services,
     runtime,
-    buildDeps: (req) => depsFor(req, runtime),
+    buildDeps,
     dispatch,
     startClocks(seams) {
       const observed = observeClocks(runtime, dispatch, seams?.rows);

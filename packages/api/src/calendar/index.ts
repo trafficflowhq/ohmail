@@ -160,7 +160,7 @@ export const calendarRoutes: Route[] = [
     replay: "guarded",
     handler: async (req, deps) => {
       const key = writeKeyOf(req);
-      const { answer: answered, seq } = await recordCalendarWrite(serviceContext(deps, req), key, await readBody<unknown>(req));
+      const { answer: answered, seq } = await recordCalendarWrite(serviceContext(deps, req), key, await readBody<unknown>(req), { fixes: deps.services?.calendarProviderFixes, capabilities: deps.services?.calendarCapabilities });
       return answer<"POST /calendar/writes">()(writesFor(req, deps, answered), { status: 202, seq });
     },
   },

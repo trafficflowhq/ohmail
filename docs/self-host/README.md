@@ -177,6 +177,25 @@ upload — runs as this project's own control on every change. It is not part of
 an install: it builds images from a checkout and registers a throwaway account,
 so it belongs beside the source and not beside your stack.
 
+### Release switches
+
+- Leave `TF_CLIENT_REPORTS` unset unless the release notes say otherwise.
+- Leave `OHCAL_PROVIDER_FIXES` unset unless the release notes say otherwise.
+- Leave `OHCAL_CAPABILITIES` unset unless the release notes say otherwise.
+- Leave `OHCAL_SAVE_LANE` unset unless the release notes say otherwise.
+- Leave `OHCAL_READ_LANES` unset unless the release notes say otherwise.
+- Leave `TF_WORKER_METER` unset unless the release notes say otherwise.
+- Leave `TF_WORKER_COST_LOG_MS` unset unless the release notes say otherwise.
+
+### Measure mailbox sync costs
+
+Set `TF_WORKER_METER=1` on the organizer to count database statements, mail
+server commands and worker activity in memory. To log aggregate counts, also
+set `TF_WORKER_COST_LOG_MS` to an interval of at least `60000` milliseconds.
+Each entry counts attached mailboxes by provider family and advertised IMAP
+features, including how many offer both LIST-STATUS and CONDSTORE. Both
+settings are off by default.
+
 ## Screener suggestions and reply drafts
 
 Both are off until you configure a model, and both are optional: with no model
@@ -331,3 +350,13 @@ token, set `PLACES_SUGGEST_TOKEN` too.
 
 When map suggestions are on, your server sends what a person types in the
 place field to the configured geocoder. ohmail Cloud uses its own keyed geocoder.
+
+### Optional fault reports
+
+Leave `TF_CLIENT_REPORTS` unset to keep reporting off. Set it to `1` on the API
+after migration to offer **Send fault reports** in Settings. Each account
+chooses separately. Reports go only to your server. They count launches and
+faults by app, release, platform, language, screen and duration range.
+They contain no mail, addresses or identifiers. The worker removes hourly
+totals after 35 days. For daily totals use `dailyClientReports` from
+`@trafficflow/db/cloud`. Unset the variable to stop accepting reports.

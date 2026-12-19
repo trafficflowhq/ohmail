@@ -194,7 +194,7 @@ for (const major of PG_MAJORS) {
         expect((await lockCensus(sql)).sort()).toEqual(ungrantedLines());
         const [t] = await sql<Array<{ n: number }>>`select count(*)::int as n from pg_tables where schemaname = 'public'`;
         // The catalog also includes the worker's operations table for the verified shard width.
-        expect(t!.n).toBe(116);
+        expect(t!.n).toBe(117);
         const forced = await sql<Array<{ relname: string }>>`select relname from pg_class
           where relnamespace = 'public'::regnamespace and relrowsecurity and relforcerowsecurity
             and relname in ('needs_action_exclusions', 'needs_action_letters') order by relname`;

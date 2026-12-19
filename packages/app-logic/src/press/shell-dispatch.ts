@@ -10,6 +10,7 @@
  * same question asked in different words, so they live together. Lifted out of `AppShell.tsx`
  * unchanged (ARCH-022); it closes over nothing derived from the mirror.
  */
+import { reportAction } from "../session/report-events.js";
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
 import { useLayoutEffect, useMemo, useRef, type MutableRefObject } from "react";
 import {
@@ -103,7 +104,8 @@ type UndoOwner = {
 };
 
 /** A press that stands: applied, or on this client's retry queue to land on the next drive. */
-const stands = (v: PressVerdict): boolean => v.kind === "applied" || (v.kind === "queued" && v.wait === "retry");
+const stands = (v: PressVerdict): boolean =>
+  v.kind === "applied" || (v.kind === "queued" && v.wait === "retry");
 
 /** What the shell composes with: the two windows, the four report doors and the armed Undo. */
 export interface ShellDispatch {
@@ -128,7 +130,12 @@ export interface ShellDispatch {
   /** The toast every Undo offer is raised through, so `z` presses what the button presses. */
   undoToast: UndoToastFn;
   /** Reserves the shared key for a write outside the mail mutation seam, for this account only. */
-  reserveUndo: () => { claim: UndoClaim; signal: AbortSignal; ownsOffer: () => boolean; drop: () => void } | null;
+  reserveUndo: () => {
+    claim: UndoClaim;
+    signal: AbortSignal;
+    ownsOffer: () => boolean;
+    drop: () => void;
+  } | null;
   toastWithUndo: (
     sentence: string,
     inverses: readonly EngineMutation[] | (() => EngineMutation[]),
@@ -138,8 +145,9 @@ export interface ShellDispatch {
   ) => void;
   /** A deferred observation carries the engine that saw it and offers no success or Undo. */
   mutateAndReport: (
-    ...args: [mutation: EngineMutation, okSentence: string | null] |
-      [mutation: EngineMutation, okSentence: null, owner: OhmailEngine]
+    ...args:
+      | [mutation: EngineMutation, okSentence: string | null]
+      | [mutation: EngineMutation, okSentence: null, owner: OhmailEngine]
   ) => Promise<boolean>;
   /** Report an acknowledged write and offer only its origin-scoped Undo. */
   mutateAndReportConfirmed: (mutation: EngineMutation, okSentence: string) => void;
@@ -160,7 +168,13 @@ export interface ShellDispatch {
 }
 
 export function useShellDispatch({
-  engine, toast: show, t, placeLabel, demo, refreshFacts, scope,
+  engine,
+  toast: show,
+  t,
+  placeLabel,
+  demo,
+  refreshFacts,
+  scope,
 }: ShellDispatchInput): ShellDispatch {
   /* THE ONE UNDO DOOR (`undo-door.ts`), built once over the host's toast. Every sentence below
      goes out through it; only the ones marked `undo` arm `z`. */
@@ -190,7 +204,7 @@ export function useShellDispatch({
    * rejection still refreshes: the rolled-back overlay leaves exactly what a fresh read says.
    * `refreshFacts` has a constant identity (a ref at the provider).
    */
-  const fileAndRefresh = useStableCallback(<T,>(dispatch: Promise<T>): Promise<T> => {
+  const fileAndRefresh = useStableCallback(function refreshAfter<T>(dispatch: Promise<T>): Promise<T> {
     dispatch.then(refreshFacts, refreshFacts);
     return dispatch;
   });
@@ -218,9 +232,10 @@ export function useShellDispatch({
        the only place that covers both, and `test/filing-refresh-on-decision.test.tsx` pins this
        line by name: nothing conflicts here, so a census that only read this file would have gone
        vacuous for `message_delete` instead of red. */
-    mutate: (messageId, pressId) => fileAndRefresh(
-      engine.mutate({ kind: "message_delete", messageId }, { key: deleteIntentKey(pressId, messageId) }),
-    ),
+    mutate: (messageId, pressId) =>
+      fileAndRefresh(
+        engine.mutate({ kind: "message_delete", messageId }, { key: deleteIntentKey(pressId, messageId) }),
+      ),
     toast,
     onUndone: rowsUndone,
     copy: {
@@ -250,11 +265,12 @@ export function useShellDispatch({
     /* EVERY mailbox the press touches, asked once. A nullish id becomes `""`, which the predicate
        refuses as an id no roster row carries — the same answer, reached without a second branch
        here that could drift from the one inside it. */
-    refusal: (mailboxIds) => readerMoveRefusal(
-      rosterRef.current,
-      mailboxIds.map((id) => id ?? ""),
-      refusalCopy,
-    ),
+    refusal: (mailboxIds) =>
+      readerMoveRefusal(
+        rosterRef.current,
+        mailboxIds.map((id) => id ?? ""),
+        refusalCopy,
+      ),
   });
   /**
    * Restore, held the same way the delete is — a second window over the same machinery. Two
@@ -278,17 +294,18 @@ export function useShellDispatch({
        comes back when that landing is observed. The sentence this used to say claimed a
        completed restore seconds before anything had moved, so an outage left the person told
        their mail was back while it sat in Trash. The place is still the server's answer. */
-    mutate: (messageId, pressId) => fileAndRefresh(
-      restoreDispatch(
-        async (id, opts) => {
-          const result = await engine.restoreFromTrash(id, opts);
-          if (demo && result.state === "restored") await engine.syncOnce();
-          return result;
-        },
-        (restoreTo) => toast(t("trash.toastRestoringTo", { place: placeLabel(restoreTo) })),
-        () => toast(t("trash.toastRestoreGone")),
-      )(messageId, pressId),
-    ),
+    mutate: (messageId, pressId) =>
+      fileAndRefresh(
+        restoreDispatch(
+          async (id, opts) => {
+            const result = await engine.restoreFromTrash(id, opts);
+            if (demo && result.state === "restored") await engine.syncOnce();
+            return result;
+          },
+          (restoreTo) => toast(t("trash.toastRestoringTo", { place: placeLabel(restoreTo) })),
+          () => toast(t("trash.toastRestoreGone")),
+        )(messageId, pressId),
+      ),
     toast,
     copy: {
       /* THE PLACE IS NOT KNOWN AT THE PRESS. The window's `deleted` sentence is said the moment
@@ -304,11 +321,12 @@ export function useShellDispatch({
          restore. Required by `DeleteUndoCopy` so no window can offer an undo it cannot honour. */
       noUndo: t("session.noUndoHere"),
     },
-    refusal: (mailboxIds) => readerMoveRefusal(
-      rosterRef.current,
-      mailboxIds.map((id) => id ?? ""),
-      refusalCopy,
-    ),
+    refusal: (mailboxIds) =>
+      readerMoveRefusal(
+        rosterRef.current,
+        mailboxIds.map((id) => id ?? ""),
+        refusalCopy,
+      ),
   });
 
   /**
@@ -339,14 +357,10 @@ export function useShellDispatch({
     /* THE SENTENCE IS RESOLVED FROM THE ROW'S OWN VERB: one journal holds both, and a refused
        restore told in the delete's words would name the opposite of what the person did. */
     copy: {
-      retrying: (verb, count) => t(
-        verb === "restore" ? "trash.restoreReplayRetrying" : "ohbox.deleteReplayRetrying",
-        { count },
-      ),
-      failed: (verb, count) => t(
-        verb === "restore" ? "trash.restoreReplayFailed" : "ohbox.deleteReplayFailed",
-        { count },
-      ),
+      retrying: (verb, count) =>
+        t(verb === "restore" ? "trash.restoreReplayRetrying" : "ohbox.deleteReplayRetrying", { count }),
+      failed: (verb, count) =>
+        t(verb === "restore" ? "trash.restoreReplayFailed" : "ohbox.deleteReplayFailed", { count }),
     },
     /* THE RESTORE'S REPLAY, wired only where the transport exists. Omitted, `delete-undo.ts`
        DROPS a stranded restore rather than sending it — never falling through to the delete,
@@ -354,12 +368,13 @@ export function useShellDispatch({
        answer the palette row and the chord read, so the surface cannot offer a verb whose
        replay would be dropped. */
     restore: engine.trashAvailable()
-      ? (messageId, pressId) => fileAndRefresh(
-          /* THE PRESS ID IS THE REPLAY'S WHOLE POINT HERE: this dispatch runs at the next launch
+      ? (messageId, pressId) =>
+          fileAndRefresh(
+            /* THE PRESS ID IS THE REPLAY'S WHOLE POINT HERE: this dispatch runs at the next launch
              for a press whose response was lost, so it goes out under that press's own key and
              the server answers it as already applied instead of "not in Trash". */
-          restoreDispatch((id, opts) => engine.restoreFromTrash(id, opts))(messageId, pressId),
-        )
+            restoreDispatch((id, opts) => engine.restoreFromTrash(id, opts))(messageId, pressId),
+          )
       : undefined,
   });
   const pressWatch = usePressWatch(engine);
@@ -372,7 +387,9 @@ export function useShellDispatch({
     [t],
   );
   /* A rule can refile mail, so re-read the filing facts once its receipt arrives. */
-  const sendRouting = useStableCallback((mutation: EngineMutation) => fileAndRefresh(engine.mutate(mutation)));
+  const sendRouting = useStableCallback((mutation: EngineMutation) =>
+    fileAndRefresh(engine.mutate(mutation)),
+  );
   /**
    * THE ROUTING VERBS' OWN WINDOW. Move, File and Junk write a sender's ROUTING, and no rule
    * mutation has a wire inverse — so the mail moves at the press and the rule is HELD for
@@ -388,15 +405,17 @@ export function useShellDispatch({
     toast,
     enabled: !demo,
     subscribe: (listener) => engine.subscribe(listener),
-    copy: useMemo(() => ({
-      gone: t("screening.toastRuleSeedGone"),
-      notSaved: t("screening.toastRuleNotSaved"),
-      expired: (count: number) => t("screening.toastRuleExpired", { count }),
-      correction: (key, note) =>
-        t(`screening.${key}`, { sender: note.sender, place: note.place, count: note.count }),
-    }), [t]),
+    copy: useMemo(
+      () => ({
+        gone: t("screening.toastRuleSeedGone"),
+        notSaved: t("screening.toastRuleNotSaved"),
+        expired: (count: number) => t("screening.toastRuleExpired", { count }),
+        correction: (key, note) =>
+          t(`screening.${key}`, { sender: note.sender, place: note.place, count: note.count }),
+      }),
+      [t],
+    ),
   });
-
 
   /**
    * THE REFUSAL, IN THE PERSON'S OWN LANGUAGE. `MutationRejectedError.message` is server English
@@ -433,19 +452,22 @@ export function useShellDispatch({
    * is undone here — the overlay is the engine's own, already rolled back by the time this
    * resolves; the interface is simply told the truth about it.
    */
-  const dispatchPress = useStableCallback((
-    mutation: EngineMutation, owner = engine,
-    onSettled?: (receipt: MutationResult, mutation: EngineMutation) => void,
-  ): Promise<PressOutcome> => {
-    if (owner === engine) sentAway(mutation);
-    const started = onSettled ? owner.mutate(mutation, { onSettled }) : owner.mutate(mutation);
-    return started.then(
-      mutation.kind === "triage_set" || mutation.kind === "move" ? filingVerdict : pressVerdict,
-      /* `mutate` resolves with a verdict rather than rejecting, so a throw here is this client
+  const dispatchPress = useStableCallback(
+    (
+      mutation: EngineMutation,
+      owner = engine,
+      onSettled?: (receipt: MutationResult, mutation: EngineMutation) => void,
+    ): Promise<PressOutcome> => {
+      if (owner === engine) sentAway(mutation);
+      const started = onSettled ? owner.mutate(mutation, { onSettled }) : owner.mutate(mutation);
+      return started.then(
+        mutation.kind === "triage_set" || mutation.kind === "move" ? filingVerdict : pressVerdict,
+        /* `mutate` resolves with a verdict rather than rejecting, so a throw here is this client
          failing — still a press that did nothing, and still owed a sentence. */
-      () => PRESS_THREW,
-    );
-  });
+        () => PRESS_THREW,
+      );
+    },
+  );
 
   /**
    * THE SENTENCE A WAIT GETS. `organizer` is a request the SERVER recorded for the install that
@@ -454,7 +476,8 @@ export function useShellDispatch({
    * outbox, where the optimistic view standing is truthful, so it keeps the caller's sentence.
    */
   const queuedSentence = useStableCallback((holder: string | null): string =>
-    (holder ? t("ohbox.pressQueuedOrganized", { name: holder }) : t("ohbox.pressQueuedOrganizedUnknown")));
+    holder ? t("ohbox.pressQueuedOrganized", { name: holder }) : t("ohbox.pressQueuedOrganizedUnknown"),
+  );
 
   /** How many of a set are waiting on the ORGANIZER — a retry-queued press keeps the caller's
    *  sentence, because the optimistic view standing is truthful for it. */
@@ -481,75 +504,98 @@ export function useShellDispatch({
    * already closed did not, and the sentence must not say "no rule was made" over a rule that
    * was. Both halves ride ONE press, and `z` presses the same offer as the button.
    */
-  const toastWithUndo = useStableCallback((
-    sentence: string,
-    given: readonly EngineMutation[] | (() => EngineMutation[]),
-    held?: { cancel?: () => boolean; undone: string | (() => void); skipInversesOnCancel?: boolean },
-    claim?: UndoClaim,
-    owner?: UndoOwner,
-  ) => {
-    // Several verbs' reversals name a row's pins more than once: each goes back up once, after the moves.
-    const offer = typeof given === "function" ? given : undoInOrder(given);
-    if (typeof offer !== "function" && offer.length === 0 && !held) {
-      if (claim) door.drop(claim);
-      toast(sentence, owner && { signal: owner.signal, ...(owner.line !== undefined ? { line: owner.line } : {}) });
-      return;
-    }
-    const restored = () => {
-      if (typeof held?.undone === "function") held.undone();
-      else toast(held?.undone ?? t("ohbox.toastUndone"));
-    };
-    const fire = (cancelled: boolean) => {
-      if (owner?.signal.aborted) return;
-      const inverses = cancelled && held?.skipInversesOnCancel
-        ? []
-        : typeof offer === "function" ? undoInOrder(offer()) : offer;
-      if (inverses.length === 0) {
-        if (cancelled && held) restored();
-        else toast(t("ohbox.toastUndoExpired"));
+  const toastWithUndo = useStableCallback(
+    (
+      sentence: string,
+      given: readonly EngineMutation[] | (() => EngineMutation[]),
+      held?: { cancel?: () => boolean; undone: string | (() => void); skipInversesOnCancel?: boolean },
+      claim?: UndoClaim,
+      owner?: UndoOwner,
+    ) => {
+      // Several verbs' reversals name a row's pins more than once: each goes back up once, after the moves.
+      const offer = typeof given === "function" ? given : undoInOrder(given);
+      if (typeof offer !== "function" && offer.length === 0 && !held) {
+        if (claim) door.drop(claim);
+        toast(
+          sentence,
+          owner && { signal: owner.signal, ...(owner.line !== undefined ? { line: owner.line } : {}) },
+        );
         return;
       }
-      /* THE VIEW IS ASKED BEFORE THE ROW COMES BACK, so a re-held row lands in New, not Earlier. */
-      const mine = undoLink.current?.ask([...new Set(inverses.flatMap(messageIdsOf))]) ?? null;
-      void Promise.all(inverses.map((mu) => dispatchPress(mu, owner?.engine))).then((outs) => {
+      const restored = () => {
+        if (typeof held?.undone === "function") held.undone();
+        else toast(held?.undone ?? t("ohbox.toastUndone"));
+      };
+      const fire = (cancelled: boolean) => {
         if (owner?.signal.aborted) return;
-        const tally = tallyVerdicts(outs);
-        if (mine !== null) {
-          undoLink.current?.settle(mine, inverses.some((mu, i) => messageIdsOf(mu).includes(mine) && stands(outs[i]!)));
-        }
-        /* THE MAIL CAME BACK. Only a cancel that TOOK may add "and no rule was made" — past the
-           window the rule is on its way and the honest sentence is the plain one. */
-        // An Undo stands as a press does: applied, or queued for retry and landing on the next drive.
-        if (outs.some(stands)) {
-          if (held && (cancelled || !held.cancel)) restored();
-          else toast(t("ohbox.toastUndone"));
+        const inverses =
+          cancelled && held?.skipInversesOnCancel
+            ? []
+            : typeof offer === "function"
+              ? undoInOrder(offer())
+              : offer;
+        if (inverses.length === 0) {
+          if (cancelled && held) restored();
+          else toast(t("ohbox.toastUndoExpired"));
           return;
         }
-        // Every inverse replaced by a newer press for the same thing: that press says the sentence.
-        if (outs.length > 0 && tally.silent === outs.length) return;
-        if (tally.refused === 0 && organizerWaits(outs) > 0) { toast(queuedSentence(tally.holder)); return; }
-        toast(refusalSentence(tally.firstRefusal));
+        /* THE VIEW IS ASKED BEFORE THE ROW COMES BACK, so a re-held row lands in New, not Earlier. */
+        const mine = undoLink.current?.ask([...new Set(inverses.flatMap(messageIdsOf))]) ?? null;
+        void Promise.all(inverses.map((mu) => dispatchPress(mu, owner?.engine))).then((outs) => {
+          if (owner?.signal.aborted) return;
+          const tally = tallyVerdicts(outs);
+          if (mine !== null) {
+            undoLink.current?.settle(
+              mine,
+              inverses.some((mu, i) => messageIdsOf(mu).includes(mine) && stands(outs[i]!)),
+            );
+          }
+          /* THE MAIL CAME BACK. Only a cancel that TOOK may add "and no rule was made" — past the
+           window the rule is on its way and the honest sentence is the plain one. */
+          // An Undo stands as a press does: applied, or queued for retry and landing on the next drive.
+          if (outs.some(stands)) {
+            if (held && (cancelled || !held.cancel)) restored();
+            else toast(t("ohbox.toastUndone"));
+            return;
+          }
+          // Every inverse replaced by a newer press for the same thing: that press says the sentence.
+          if (outs.length > 0 && tally.silent === outs.length) return;
+          if (tally.refused === 0 && organizerWaits(outs) > 0) {
+            toast(queuedSentence(tally.holder));
+            return;
+          }
+          toast(refusalSentence(tally.firstRefusal));
+        });
+      };
+      const ready = owner?.ready;
+      const take = () => {
+        if (owner?.signal.aborted) return;
+        // Take back the rule before waiting for any filing replies.
+        const cancelled = held?.cancel?.() === true;
+        if (ready === undefined) fire(cancelled);
+        else
+          void ready().then((stood) => {
+            if (stood) fire(cancelled);
+          });
+      };
+      const deadline = owner?.deadline;
+      toast(sentence, {
+        action: t("ohbox.undo"),
+        undo: true,
+        onAction: take,
+        progress: owner?.progress,
+        duration: deadline === undefined ? UNDO_MS : Math.max(0, deadline - Date.now()),
+        ...(deadline !== undefined
+          ? { actionDeadline: deadline, undoDuringFade: owner?.undoDuringFade }
+          : held?.cancel && typeof offer !== "function" && offer.length > 0
+            ? { undoDuringFade: true }
+            : {}),
+        ...(claim ? { claim } : {}),
+        ...(owner ? { signal: owner.offerSignal ?? owner.signal } : {}),
+        ...(owner?.line !== undefined ? { line: owner.line } : {}),
       });
-    };
-    const ready = owner?.ready;
-    const take = () => {
-      if (owner?.signal.aborted) return;
-      // Take back the rule before waiting for any filing replies.
-      const cancelled = held?.cancel?.() === true;
-      if (ready === undefined) fire(cancelled);
-      else void ready().then((stood) => { if (stood) fire(cancelled); });
-    };
-    const deadline = owner?.deadline;
-    toast(sentence, {
-      action: t("ohbox.undo"), undo: true, onAction: take,
-      progress: owner?.progress,
-      duration: deadline === undefined ? UNDO_MS : Math.max(0, deadline - Date.now()),
-      ...(deadline !== undefined ? { actionDeadline: deadline, undoDuringFade: owner?.undoDuringFade } :
-        held?.cancel && typeof offer !== "function" && offer.length > 0 ? { undoDuringFade: true } : {}),
-      ...(claim ? { claim } : {}), ...(owner ? { signal: owner.offerSignal ?? owner.signal } : {}),
-      ...(owner?.line !== undefined ? { line: owner.line } : {}),
-    });
-  });
+    },
+  );
 
   const committedOwner = useRef<PressOwner | null>(null);
   useLayoutEffect(() => {
@@ -583,18 +629,25 @@ export function useShellDispatch({
    * Take Undo immediately but send inverses only after the original writes stand.
    */
   const showFilingUndo = (
-    sentence: string, inverses: readonly EngineMutation[] | (() => EngineMutation[]),
-    claim: UndoClaim, ready: Promise<boolean>, progress: boolean,
+    sentence: string,
+    inverses: readonly EngineMutation[] | (() => EngineMutation[]),
+    claim: UndoClaim,
+    ready: Promise<boolean>,
+    progress: boolean,
   ): ((sentence: string, line?: string) => boolean) | undefined => {
     const owner = committedOwner.current;
     if (!owner) return;
     const report = new AbortController();
     owner.filingReport = report;
     let taken = false;
-    void ready.then((stood) => { if (!stood) report.abort(); });
+    void ready.then((stood) => {
+      if (!stood) report.abort();
+    });
     const deadline = Date.now() + UNDO_MS;
     const offer = {
-      engine: owner.engine, signal: report.signal, deadline,
+      engine: owner.engine,
+      signal: report.signal,
+      deadline,
       ready: () => {
         if (taken) return Promise.resolve(false);
         taken = true;
@@ -620,7 +673,8 @@ export function useShellDispatch({
   };
 
   const showsPark = (mutation: EngineMutation, read: EntityReader): boolean =>
-    mutation.kind === "triage_set" && mutation.state === "set_aside" &&
+    mutation.kind === "triage_set" &&
+    mutation.state === "set_aside" &&
     read.get<EngineMessage>("message", mutation.messageId)?.triage?.state === "set_aside";
 
   const mutateAndReport = useStableCallback<ShellDispatch["mutateAndReport"]>(
@@ -649,18 +703,28 @@ export function useShellDispatch({
       }
       return answered.then((out) => {
         // A departing engine can finish its queue without reporting over the replacement frame.
-        if (owner !== undefined && committedOwner.current?.engine !== owner) return out.kind === "silent" || stands(out);
-        if (claim && (out.kind === "silent" || out.kind === "refused" || (out.kind === "queued" && out.wait === "organizer"))) {
+        if (owner !== undefined && committedOwner.current?.engine !== owner)
+          return out.kind === "silent" || stands(out);
+        if (
+          claim &&
+          (out.kind === "silent" ||
+            out.kind === "refused" ||
+            (out.kind === "queued" && out.wait === "organizer"))
+        ) {
           door.drop(claim);
         }
         // A newer press for the same field replaced this one: it owns the sentence.
         if (out.kind === "silent") return true;
         if (out.kind === "refused") {
+          reportAction(mutation.kind);
           toast(refusalSentence(out.refusal));
           markReported(owner ?? engine, [out]);
           return false;
         }
-        if (out.kind === "queued" && out.wait === "organizer") { toast(queuedSentence(out.holder)); return false; }
+        if (out.kind === "queued" && out.wait === "organizer") {
+          toast(queuedSentence(out.holder));
+          return false;
+        }
         if (okSentence !== null) {
           if (!early) toastWithUndo(okSentence, inverses, undefined, claim);
           else if (scheduled) {
@@ -681,7 +745,8 @@ export function useShellDispatch({
     if (claim) owner.pendingUndo = claim;
     let answered = false;
     const say = (out: PressVerdict): void => {
-      if (answered || committedOwner.current !== owner || (out.kind === "queued" && out.wait === "retry")) return;
+      if (answered || committedOwner.current !== owner || (out.kind === "queued" && out.wait === "retry"))
+        return;
       answered = true;
       if (claim) {
         if (owner.pendingUndo === claim) delete owner.pendingUndo;
@@ -691,9 +756,12 @@ export function useShellDispatch({
       owner.report?.abort();
       owner.report = new AbortController();
       const signal = owner.report.signal;
-      if (out.kind === "applied") toastWithUndo(okSentence, inverses, undefined, claim, { engine: owner.engine, signal });
-      else if (out.kind === "refused") toast(refusalSentence(out.refusal), { signal });
-      else if (out.kind === "queued") toast(queuedSentence(out.holder), { signal });
+      if (out.kind === "applied")
+        toastWithUndo(okSentence, inverses, undefined, claim, { engine: owner.engine, signal });
+      else if (out.kind === "refused") {
+        reportAction(mutation.kind);
+        toast(refusalSentence(out.refusal), { signal });
+      } else if (out.kind === "queued") toast(queuedSentence(out.holder), { signal });
     };
     const settle = (receipt: MutationResult): void => say(pressVerdict(receipt));
     void owner.engine.mutate(mutation, { onSettled: settle }).then(settle, () => say(PRESS_THREW));
@@ -724,7 +792,7 @@ export function useShellDispatch({
           ? say(mutations.length)
           : null;
       const inversesThatStood = (outs: readonly PressVerdict[]) =>
-        outs.flatMap((out, i) => stands(out) ? inversesOf[i]! : []);
+        outs.flatMap((out, i) => (stands(out) ? inversesOf[i]! : []));
       let filingInverses: EngineMutation[] = [];
       const filingReport =
         claim !== undefined && earlySentence != null
@@ -742,7 +810,11 @@ export function useShellDispatch({
       if (scheduled && !filingReport) showFilingProgress(answered);
       return answered.then((outs) => {
         const tally = tallyVerdicts(outs);
-        if (tally.refused) markReported(engine, outs);
+        if (tally.refused) {
+          const first = mutations[outs.findIndex((out) => out.kind === "refused")];
+          if (first) reportAction(first.kind);
+          markReported(engine, outs);
+        }
         const waiting = organizerWaits(outs);
         const stood = outs.filter(stands).length;
         const whole = tally.refused === 0 && waiting === 0;
@@ -753,7 +825,7 @@ export function useShellDispatch({
           const parts = [sentence];
           if (tally.refused > 0) parts.push(t("ohbox.pressPartlyRefused", { count: tally.refused }));
           if (waiting > 0) parts.push(t("ohbox.pressPartlyQueued", { count: waiting }));
-          const inverses = outs.flatMap((out, i) => stands(out) ? inversesOf[i]! : []);
+          const inverses = outs.flatMap((out, i) => (stands(out) ? inversesOf[i]! : []));
           toastWithUndo(parts.join(" "), inverses, undefined, claim);
           return stood;
         }
@@ -761,12 +833,19 @@ export function useShellDispatch({
         if (stood === 0 && outs.length > 0) {
           // Every press replaced by a newer one for the same thing: that press says the sentence.
           if (tally.silent === outs.length) return 0;
-          if (tally.refused === 0 && waiting > 0) { toast(queuedSentence(tally.holder)); return 0; }
+          if (tally.refused === 0 && waiting > 0) {
+            toast(queuedSentence(tally.holder));
+            return 0;
+          }
           toast(refusalSentence(tally.firstRefusal));
           return 0;
         }
-        const detail = tally.refused > 0 ? t("ohbox.pressPartlyRefused", { count: tally.refused })
-          : waiting > 0 ? t("ohbox.pressPartlyQueued", { count: waiting }) : undefined;
+        const detail =
+          tally.refused > 0
+            ? t("ohbox.pressPartlyRefused", { count: tally.refused })
+            : waiting > 0
+              ? t("ohbox.pressPartlyQueued", { count: waiting })
+              : undefined;
         if (filingReport && sentence !== null) {
           if (!scheduled && stood === outs.length) return stood;
           const retrying = scheduled ? tally.queued - waiting : 0;
@@ -792,10 +871,20 @@ export function useShellDispatch({
   /* The Screener's release presses hold their rule change in the routing window, with Move's Undo. */
   const cancelRelease = useStableCallback((address: string) => routing.undo(routing.subjectOf(address)));
   const restartRelease = useStableCallback((address: string) => routing.restart(routing.subjectOf(address)));
-  const screenerRelease = useMemo<ScreenerReleaseWindow | undefined>(() => (demo ? undefined : {
-    send: sendRouting,
-    hold: routing.holdRelease, cancel: cancelRelease, restart: restartRelease, toastWithUndo, planOver: routing.planOver,
-  }), [demo, sendRouting, routing.holdRelease, cancelRelease, restartRelease, toastWithUndo, routing.planOver]);
+  const screenerRelease = useMemo<ScreenerReleaseWindow | undefined>(
+    () =>
+      demo
+        ? undefined
+        : {
+            send: sendRouting,
+            hold: routing.holdRelease,
+            cancel: cancelRelease,
+            restart: restartRelease,
+            toastWithUndo,
+            planOver: routing.planOver,
+          },
+    [demo, sendRouting, routing.holdRelease, cancelRelease, restartRelease, toastWithUndo, routing.planOver],
+  );
 
   return {
     fileAndRefresh,

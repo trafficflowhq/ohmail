@@ -8,6 +8,7 @@
  * are) and cleared when the address's place or part changes, so a healthy pane is never mounted again by a move.
  * A mount never writes a boundary of its own: the frame's is around every pane it draws.
  */
+import { reportError } from "@ohmail/app-logic/session/report-events";
 import { Component, useState, type MouseEvent, type ReactNode } from "react";
 import { Button, EndDot } from "@ohmail/ui/base";
 import { useText } from "../text/index.js";
@@ -42,6 +43,7 @@ export class PlaceBoundary extends Component<BoundaryProps, BoundaryState> {
   }
 
   componentDidCatch(error: unknown): void {
+    reportError(error);
     /* The route key and the exception can carry private parts (an Address place names a correspondent):
        the line rides only the place's name and the safe kind, for a log and never for control flow. */
     console.error("[view] render failed", this.props.place, errorKind(error));

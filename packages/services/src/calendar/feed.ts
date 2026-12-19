@@ -1,3 +1,4 @@
+import { capabilitiesOf, providerEnabled, reviewedRemoval, type CalendarRollout, type CalendarSwitches } from "@ohmail/cal-core";
 import { calendarOriginalOf, connectedAttendee, oauthIdentityAmbiguous, organizerPrincipalAddress, verifiedOrganizer } from "@trafficflow/db/calendar";
 /**
  * THE CALENDAR'S BUILDERS FOR THE SYNC FEED, one per record kind (`port.ts` hands them to the
@@ -8,7 +9,7 @@ import { calendarOriginalOf, connectedAttendee, oauthIdentityAmbiguous, organize
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { calAlarms, calAttendees, calCalendars, calConnections, calEvents, calSettings, calSuggestions } from "@trafficflow/db/mail";
 import { readOwnAddresses } from "@trafficflow/db";
-import { asCalendarSyncFault, isCalendarConnectionStatus } from "@trafficflow/db/calendar";
+import { CALENDAR_DEFAULT_ALARM, asCalendarSyncFault, isCalendarConnectionStatus } from "@trafficflow/db/calendar";
 import type {
   CalendarAccess, CalendarAlarm, CalendarAlarmMethod, CalendarAnswer, CalendarConnectionRecord, CalendarEventRecord,
   CalendarEventStatus, CalendarInvitee, CalendarInviteeRole, CalendarProvider, CalendarRecord, CalendarRecordKind,
@@ -23,11 +24,17 @@ import { intlZones } from "@ohmail/cal-core/time/zones";
 import { personalSeriesOf, cloudDeleteMembers, seriesDeleteMembers, storedObjectFacts } from "@ohmail/cal-providers/series";
 import { availabilityOf, zoneForAvailability } from "./availability.js";
 import { hostedSeriesOf } from "./hosted-series.js";
-import { writeMarksOf } from "./write-marks.js";
+import { writeFactsOf, writeMarksOf, type LastApplied } from "./write-marks.js";
 
 type Builders = {
   [K in CalendarRecordKind]: (db: Db, accountId: string, ids: readonly string[]) => Promise<Map<string, CalendarRecords[K]>>;
 };
+
+/** What a request may ask of the builders beyond the records themselves (`CalendarBuildAsk` of the port). */
+export interface EventBuildAsk extends CalendarSwitches {
+  /** The status facts of each change: the retry clock on a mark, the provider's settlement on the record. Not asked: not read, not sent. */
+  readonly facts?: boolean;
+}
 
 const ZONES = intlZones();
 
@@ -76,7 +83,7 @@ function repeatCapability(provider: CalendarProvider, serverUrl: string | null, 
   return shapes.length ? { repeatShapes: shapes } : {};
 }
 
-async function buildConnections(db: Db, accountId: string, ids: readonly string[]): Promise<Map<string, CalendarConnectionRecord>> {
+async function buildConnections(db: Db, accountId: string, ids: readonly string[], capabilities: CalendarRollout = false): Promise<Map<string, CalendarConnectionRecord>> {
   if (ids.length === 0) return new Map();
   const rows = await db.select({
     id: calConnections.id, provider: calConnections.provider, label: calConnections.label, status: calConnections.status,
@@ -91,6 +98,7 @@ async function buildConnections(db: Db, accountId: string, ids: readonly string[
     status: isCalendarConnectionStatus(r.status) ? r.status : "failing",
     errorCode: r.errorCode === null ? null : asCalendarSyncFault(r.errorCode),
     grantMailboxId: r.mailboxId,
+    ...(r.provider && providerEnabled(capabilities, r.provider) && { capabilities: [...capabilitiesOf(r.provider === "caldav" ? "caldav:collection" : r.provider, { access: "owner" }, capabilities)] }),
     ...repeatCapability(r.provider as CalendarProvider, r.serverUrl, r.sourceHost),
     // A subscription's host is kept apart from its sealed address; a CalDAV server's is read off its
     // address, or kept beside it where only the host is held (a desktop's copy).
@@ -124,18 +132,57 @@ async function alarmsBy(db: Db, accountId: string, column: "eventId" | "calendar
   return out;
 }
 
-async function buildCalendars(db: Db, accountId: string, ids: readonly string[]): Promise<Map<string, CalendarRecord>> {
+/**
+ * Each calendar's own reminders. Where a calendar's rows keep the two kinds apart (a row under either
+ * word of {@link CALENDAR_DEFAULT_ALARM}), `all` is the list of an event at a time and `day` the list
+ * of a whole day, which may be empty; else `day` is absent, and the one list is every new event's, as before.
+ */
+async function defaultAlarmsBy(db: Db, accountId: string, ids: readonly string[]): Promise<Map<string, { all: CalendarAlarm[]; day?: CalendarAlarm[] }>> {
+  const out = new Map<string, { all: CalendarAlarm[]; day?: CalendarAlarm[] }>();
+  if (ids.length === 0) return out;
+  const rows = await db.select({ owner: calAlarms.calendarId, minutesBefore: calAlarms.minutesBefore, method: calAlarms.method })
+    .from(calAlarms)
+    // A calendar's own reminders name no event.
+    .where(and(eq(calAlarms.accountId, accountId), inArray(calAlarms.calendarId, [...ids]), isNull(calAlarms.eventId)))
+    .orderBy(calAlarms.minutesBefore, calAlarms.id);
+  for (const r of rows) {
+    if (r.owner === null) continue;
+    const held = out.get(r.owner) ?? { all: [] };
+    if (r.method === CALENDAR_DEFAULT_ALARM.day) (held.day ??= []).push({ minutesBefore: r.minutesBefore, method: "notice" });
+    else {
+      if (r.method === CALENDAR_DEFAULT_ALARM.timed) held.day ??= [];
+      held.all.push({ minutesBefore: r.minutesBefore, method: methodOf(r.method) });
+    }
+    out.set(r.owner, held);
+  }
+  return out;
+}
+
+/**
+ * A calendar's reminders as its record carries them. Two lists kept apart ride under their own names,
+ * and `defaultAlarms` (all that a build before them reads, for every new event) holds only what both
+ * share: such a build never puts a timed event's reminder on a whole day.
+ */
+function servedDefaults(own: { all: CalendarAlarm[]; day?: CalendarAlarm[] } | undefined): Pick<CalendarRecord, "defaultAlarms" | "defaultTimedAlarms" | "defaultDayAlarms"> {
+  if (own === undefined) return { defaultAlarms: [] };
+  const { all, day } = own;
+  if (day === undefined) return { defaultAlarms: all };
+  const shared = all.filter((a) => day.some((d) => d.minutesBefore === a.minutesBefore && d.method === a.method));
+  return { defaultAlarms: shared, defaultTimedAlarms: all, defaultDayAlarms: day };
+}
+
+async function buildCalendars(db: Db, accountId: string, ids: readonly string[], capabilities: CalendarRollout = false): Promise<Map<string, CalendarRecord>> {
   if (ids.length === 0) return new Map();
   const rows = await db.select({
     id: calCalendars.id, connectionId: calCalendars.connectionId, name: calCalendars.name, color: calCalendars.color, localColor: calCalendars.localColor,
     access: calCalendars.access, nativeMove: calCalendars.nativeMove, autoSchedule: calCalendars.autoSchedule, shown: calCalendars.shown, timeZone: calCalendars.timeZone, availabilityKey: calCalendars.availabilityKey,
-    organizerAddresses: calConnections.organizerAddresses,
+    organizerAddresses: calConnections.organizerAddresses, ...(capabilities && { provider: calConnections.provider }),
     windowStart: calCalendars.windowStart, windowEnd: calCalendars.windowEnd, lastSyncedAt: calCalendars.lastSyncedAt,
     errorCode: calCalendars.errorCode, updatedAt: calCalendars.updatedAt,
   }).from(calCalendars).innerJoin(calConnections, and(
     eq(calConnections.id, calCalendars.connectionId), eq(calConnections.accountId, calCalendars.accountId),
   )).where(and(eq(calCalendars.accountId, accountId), inArray(calCalendars.id, [...ids])));
-  const alarms = await alarmsBy(db, accountId, "calendarId", rows.map((r) => r.id));
+  const alarms = await defaultAlarmsBy(db, accountId, rows.map((r) => r.id));
   return new Map(rows.map((r) => [r.id, {
     id: r.id,
     connectionId: r.connectionId,
@@ -145,10 +192,11 @@ async function buildCalendars(db: Db, accountId: string, ids: readonly string[])
     ...(r.access === "subscribed" && { subscribed: true as const }),
     ...(r.nativeMove && { nativeMove: true as const }),
     ...(r.autoSchedule && r.organizerAddresses?.length && { autoSchedule: true as const }),
+    ...(r.provider && providerEnabled(capabilities, r.provider) && { capabilities: [...capabilitiesOf(r.provider === "caldav" ? "caldav:collection" : r.provider, { access: r.access, autoSchedule: !!(r.autoSchedule && r.organizerAddresses?.length) }, capabilities)] }),
     shown: r.shown,
     timeZone: r.access === "busy" && r.timeZone !== null ? zoneForAvailability(r.timeZone, r.availabilityKey) : r.timeZone,
     window: r.windowStart !== null && r.windowEnd !== null ? { from: String(r.windowStart), to: String(r.windowEnd) } : null,
-    defaultAlarms: alarms.get(r.id) ?? [],
+    ...servedDefaults(alarms.get(r.id)),
     lastSyncedAt: iso(r.lastSyncedAt),
     errorCode: r.errorCode === null ? null : asCalendarSyncFault(r.errorCode),
     updatedAt: r.updatedAt.toISOString(),
@@ -193,7 +241,7 @@ export function hideIdentityOf(
   return attendee === null ? null : { attendee, organizer };
 }
 
-export async function buildEvents(db: Db, accountId: string, ids: readonly string[], proven: ProvenRepeats = PROVEN_REPEATS): Promise<Map<string, CalendarEventRecord>> {
+export async function buildEvents(db: Db, accountId: string, ids: readonly string[], proven: ProvenRepeats = PROVEN_REPEATS, ask: EventBuildAsk = {}): Promise<Map<string, CalendarEventRecord>> {
   if (ids.length === 0) return new Map();
   const rows = await db.select({
     access: calCalendars.access, provider: calConnections.provider, versionTag: calEvents.versionTag, principal: calConnections.principal, organizerAddresses: calConnections.organizerAddresses, partial: calEvents.partial, availabilityKey: calCalendars.availabilityKey, id: calEvents.id, calendarId: calEvents.calendarId, uid: calEvents.uid, recurrenceId: calEvents.recurrenceId,
@@ -247,7 +295,10 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
   }));
   const found = detailed.map((r) => r.id);
   const alarms = await alarmsBy(db, accountId, "eventId", found);
-  const marks = await writeMarksOf(db, accountId, found);
+  // The status facts ride the marks' own statement, and only for a request that asked for them.
+  const { marks, applied } = ask.facts === true
+    ? await writeFactsOf(db, accountId, found)
+    : { marks: await writeMarksOf(db, accountId, found), applied: new Map<string, LastApplied>() };
   const invitees = new Map<string, CalendarInvitee[]>();
   if (found.length > 0) {
     const people = await db.select({
@@ -352,6 +403,10 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
       repeat: rules.length > 0 || excluded.length > 0 || added.length > 0 ? { rules, excluded, added } : null,
       ...((copy?.personalSeries || organized.has(r.id) || (editable.has(r.id) && !invitees.has(r.id) && r.myAnswer === null)) &&
         { personalSeries: true as const }),
+      // An older device reads only the master's scopes. Permission for a changed day
+      // belongs to that child, so it cannot authorize a different occurrence.
+      ...(reviewedRemoval(ask, r.provider) && r.recurrenceId && !r.thisAndFuture &&
+        r.versionTag && !r.partial && !r.heldBack && r.status !== "cancelled" && { deleteScopes: ["occurrence"] as const }),
       ...(copy ? { deleteMembers: copy.deleteMembers, deleteScopes: copy.deleteScopes }
         : source && { deleteMembers: source.members, ...(deleteScopes.length > 0 && { deleteScopes }) }),
       busy: r.busy,
@@ -375,6 +430,7 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
       ...(r.portableCopy && { portableCopy: true as const }),
       ...(r.googleDefaultEvent && { googleDefaultEvent: true as const }),
       writes: marks.get(r.id) ?? [],
+      ...(applied.get(r.id)?.at === r.updatedAt.toISOString() && { lastApplied: applied.get(r.id) }),
       updatedAt: r.updatedAt.toISOString(),
     };
     const visible = r.access === "busy" ? availabilityOf(record, r.availabilityKey) : record;
@@ -413,6 +469,19 @@ export const CALENDAR_BUILDERS: Builders = {
   calendar_event: buildEvents,
   calendar_suggestion: buildSuggestions,
 };
+
+/** The feed's build: every kind by its builder, and an event's status facts only where the request asked for them. */
+export function buildCalendarRecords<K extends CalendarRecordKind>(
+  db: Db, accountId: string, kind: K, ids: readonly string[], ask?: EventBuildAsk, switches: CalendarSwitches = {},
+): Promise<Map<string, CalendarRecords[K]>> {
+  const { capabilities } = switches;
+  if (capabilities && kind === "calendar_connection") return buildConnections(db, accountId, ids, capabilities) as Promise<Map<string, CalendarRecords[K]>>;
+  if (capabilities && kind === "calendar") return buildCalendars(db, accountId, ids, capabilities) as Promise<Map<string, CalendarRecords[K]>>;
+  if (kind === "calendar_event" && (capabilities || ask?.facts === true)) {
+    return buildEvents(db, accountId, ids, PROVEN_REPEATS, { facts: ask?.facts, ...switches }) as Promise<Map<string, CalendarRecords[K]>>;
+  }
+  return CALENDAR_BUILDERS[kind](db, accountId, ids);
+}
 
 /** When the account switched its calendar on, `null` while it is off or never was. */
 export async function calendarEnabledAt(db: Db, accountId: string): Promise<Date | null> {

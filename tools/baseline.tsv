@@ -414,7 +414,6 @@ packages/app-logic/src/consent/consent-row.ts	prettier	1	ruling:composition-lift
 packages/app-logic/src/consent/consent-row.ts	react-hooks/exhaustive-deps	1	ruling:composition-lift
 packages/app-logic/src/consent/consent-state.ts	max-lines	1	ruling:lift-b-mailboxes
 packages/app-logic/src/consent/consent-state.ts	max-lines-per-function	2	ruling:lift-b-mailboxes
-packages/app-logic/src/consent/consent-state.ts	prettier	1	ruling:lift-b-removals
 packages/app-logic/src/consent/partition.ts	ohmail/no-inline-config	2	ruling:composition-lift
 packages/app-logic/src/consent/partition.ts	prettier	1	ruling:composition-lift
 packages/app-logic/src/consent/partition.ts	react-hooks/exhaustive-deps	6	ruling:composition-lift
@@ -425,7 +424,6 @@ packages/app-logic/src/doors/first-run-host.ts	prettier	1	lift-a
 packages/app-logic/src/doors/first-run-queue-settle.ts	prettier	1	lift-a
 packages/app-logic/src/doors/first-run-subject.ts	prettier	1	lift-a
 packages/app-logic/src/doors/local-server-host.ts	prettier	1	lift-a
-packages/app-logic/src/doors/onboarding.ts	prettier	1	lift-a
 packages/app-logic/src/doors/qr.ts	max-lines-per-function	1	lift-a
 packages/app-logic/src/doors/qr.ts	prettier	1	lift-a
 packages/app-logic/src/doors/setup-resume.ts	no-restricted-globals	5	lift-a
@@ -528,7 +526,6 @@ packages/app-logic/src/press/sender-audit.ts	prettier	1	lift-a
 packages/app-logic/src/press/sender-screening.ts	max-lines	1	lift-a
 packages/app-logic/src/press/shell-dispatch.ts	max-lines	1	lift-a
 packages/app-logic/src/press/shell-dispatch.ts	max-lines-per-function	1	lift-a
-packages/app-logic/src/press/shell-dispatch.ts	prettier	1	lift-a
 packages/app-logic/src/press/subject-rule.ts	max-lines	1	lift-a
 packages/app-logic/src/press/subject-rule.ts	prettier	1	lift-a
 packages/app-logic/src/press/undo-door.ts	prettier	1	lift-a
@@ -592,10 +589,8 @@ packages/app-logic/src/session/store-windows.ts	prettier	1	lift-a
 packages/app-logic/src/session/sync-scheduler.ts	max-lines	1	lift-a
 packages/app-logic/src/session/sync-scheduler.ts	max-lines-per-function	4	lift-a
 packages/app-logic/src/session/sync-scheduler.ts	no-restricted-globals	6	lift-a
-packages/app-logic/src/session/sync-scheduler.ts	prettier	1	lift-a
 packages/app-logic/src/session/ui-vitals.ts	max-lines	1	lift-a
 packages/app-logic/src/session/ui-vitals.ts	no-restricted-globals	8	lift-a
-packages/app-logic/src/session/ui-vitals.ts	prettier	1	lift-a
 packages/app-logic/src/storage/owner-cookie.ts	no-restricted-globals	8	lift-a
 packages/app-logic/src/storage/persisted-ui.ts	no-restricted-globals	4	lift-a
 packages/app-logic/src/storage/persisted-ui.ts	ohmail/no-inline-config	1	lift-a
@@ -657,7 +652,6 @@ packages/app/src/frame/touch-keys.css	stylelint:selector-max-type	5	ruling:lift-
 packages/app/src/host/features.ts	prettier	1	lift-a
 packages/app/src/host/panes.ts	prettier	1	lift-a
 packages/app/src/host/session.ts	prettier	1	lift-a
-packages/app/src/host/wires.ts	prettier	1	lift-a
 packages/app/src/mail/ground/MailStateMount.tsx	prettier	1	ruling:composition-lift
 packages/app/src/mail/ground/MailStateMount.tsx	react-hooks/exhaustive-deps	2	ruling:composition-lift
 packages/app/src/write/editor/commands.ts	prettier	1	ruling:write-lift
@@ -1476,7 +1470,6 @@ packages/wire/src/acts-rules.ts	prettier	1	wire
 packages/wire/src/acts.ts	prettier	1	wire
 packages/wire/src/base.ts	prettier	1	wire
 packages/wire/src/bodies.ts	prettier	1	wire
-packages/wire/src/client.ts	prettier	1	wire
 packages/wire/src/complete.ts	prettier	1	wire
 packages/wire/src/mailboxes.ts	prettier	1	wire
 packages/wire/src/readings.ts	prettier	1	wire

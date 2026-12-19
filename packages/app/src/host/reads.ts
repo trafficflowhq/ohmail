@@ -14,3 +14,11 @@ export interface HostReads {
   /** The account's access answer. No input today: each mount reads it and passes finished nodes. */
   readonly access: (() => Promise<AccessAnswer>) | None;
 }
+
+/** Offered at adapter construction, before the frame mounts its account readers. */
+export type FirstPageRead = (
+  mode: "snapshot" | "delta",
+  since?: string,
+  types?: readonly string[],
+  limit?: number,
+) => Promise<Response | undefined>;

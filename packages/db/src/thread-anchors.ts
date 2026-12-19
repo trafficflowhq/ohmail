@@ -69,7 +69,7 @@ async function anchorPage(tx: Tx, accountId: string, cursor: Cursor, ids: string
       matches: pgOnly(sql<string[]>`array(
         select m.id from messages m
         join mailboxes b on b.account_id = m.account_id and b.id = m.mailbox_id
-        where m.account_id = threads.account_id and m.message_id_header = threads.root_message_id_header
+        where m.account_id = ${threadAccount(tx, accountId)} and m.message_id_header = threads.root_message_id_header
           and m.thread_id <> threads.id and m.deleted_at is null and b.erased_at is null
           ${cursor.after ? sql`and threads.id > ${cursor.after}` : sql``}
         limit ${PAGE}
@@ -602,11 +602,23 @@ export function threadAnchorResolver({
     return links;
   }
 
+  type RepairStep = "cursor" | "lock" | "roots" | "reverse" | "headers" | "resolve"
+    | "merge" | "dependents" | "admissions"
+    | "changes" | "citations" | "cleanup" | "commit";
+  type ReportStep = (step: RepairStep) => void;
+
   async function probeThreadAnchors(
     tx: Tx,
     accountId: string,
     ids: string[],
-    opts: { restored?: boolean; continuation?: boolean; index?: boolean; after?: string; deadline?: number } = {},
+    opts: {
+      restored?: boolean;
+      continuation?: boolean;
+      index?: boolean;
+      after?: string;
+      deadline?: number;
+      step?: ReportStep | undefined;
+    } = {},
   ): Promise<ThreadMove[]> {
     const lock = assertThreadStructure(tx, accountId);
     const changes: ThreadMove[] = [];
@@ -625,7 +637,9 @@ export function threadAnchorResolver({
     if (opts.restored) ids = [...ids, ...(await restoredParents(tx, accountId, ids[0]!)).map((r) => r.id)];
     let remaining = inlineRemaining.get(tx) ?? INLINE_ROWS;
     const checked = new Set<string>();
+    opts.step?.("reverse");
     const indexed = await reversePairs(tx, accountId, ids, opts.after);
+    opts.step?.("headers");
     const legacy = opts.after ? [] : await pairs(tx, accountId, { messages: ids });
     const seeds: Pair[] = [
       ...indexed,
@@ -633,9 +647,11 @@ export function threadAnchorResolver({
     ];
     const hub = hubCheck(tx, accountId, seeds);
     if (seeds.length > 1 && seeds.length <= PAGE && !opts.continuation && dialect(tx).name === "pg") {
+      opts.step?.("resolve");
       const links = await directLinks(tx, accountId, seeds, hub);
       if (links) {
-        const batch = await mergeDirectReplies(tx, accountId, links, remaining, participantLimit);
+        opts.step?.("merge");
+        const batch = await mergeDirectReplies(tx, accountId, links, remaining, participantLimit, opts.step);
         if (batch) {
           inlineRemaining.set(tx, remaining - batch.rows);
           return batch.changes;
@@ -648,6 +664,7 @@ export function threadAnchorResolver({
       // The bulk merge declined. Let one verdict finish, then resume the
       // other parents under fresh locks instead of holding up incoming mail.
       if (i && opts.deadline !== undefined && performance.now() >= opts.deadline) {
+        opts.step?.("cursor");
         await enqueue(tx, accountId, ...seeds.slice(i).map((p) => p.id));
         break;
       }
@@ -658,26 +675,33 @@ export function threadAnchorResolver({
       const proof = JSON.stringify([pair.source, pair.target, pair.own, pair.child]);
       if (checked.has(proof)) continue;
       checked.add(proof);
+      opts.step?.("resolve");
       const refused = await verdict(tx, accountId, pair, !!opts.continuation, isHub);
       if (refused === "prefer-anchor") {
         [pair.source, pair.target] = [pair.target, pair.source];
       } else if (refused) {
-        if (refused === "defer") await enqueue(tx, accountId, pair.id);
-        else
+        if (refused === "defer") {
+          opts.step?.("cursor");
+          await enqueue(tx, accountId, pair.id);
+        } else
           await assertThreadStructure(tx, accountId).audit({
             action: refused,
             payload: { threadId: pair.target, sourceThreadId: pair.source },
           });
         continue;
       }
+      opts.step?.("merge");
       const moved = await mergeLockedThreads(tx, accountId, pair.target, [pair.source], {
         automatic: true,
+        step: opts.step,
         now: new Date(),
         participantLimit,
         remaining: opts.continuation ? undefined : remaining,
       });
-      if (!moved) await enqueue(tx, accountId, pair.id);
-      else {
+      if (!moved) {
+        opts.step?.("cursor");
+        await enqueue(tx, accountId, pair.id);
+      } else {
         redirects.set(pair.source, pair.target);
         remaining -= moved.rows;
         inlineRemaining.set(tx, remaining);
@@ -693,32 +717,66 @@ export function threadAnchorResolver({
     db: Tx,
     accountId: string,
     takeSlot?: (tx: Tx) => Promise<boolean>,
-    onProgress?: (counts: Progress) => void,
+    onProgress?: (counts: Progress, outcome: "page" | "cleanup" | "busy") => void,
+    step?: ReportStep,
+    mode: "drain" | "slice" | "cleanup" = "drain",
   ) {
     // Both the worker and standalone drain enter here before acquiring a slot.
     const paused: string | undefined =
       typeof process === "undefined" ? undefined : process.env?.OHMAIL_PAUSE_THREAD_REPAIR;
     if (paused?.split(",").some((entry) => entry.trim() === "*" || entry.trim() === accountId)) return false;
+    step?.("cursor");
     if (dialect(db).name === "pg" && (await threadRepairSettled(db, accountId))) return false;
     const counts = { scanned: 0, examined: 0, changed: 0 };
-    const more = await repairPage(db, accountId, counts, takeSlot);
+    // Each visit starts with a page. Only a continuation prefers cleanup,
+    // so a repeatedly cancelled deletion cannot starve either walk.
+    if (mode !== "drain") {
+      if (
+        (await hasThreadCleanup(db, accountId)) &&
+        (mode === "cleanup" ||
+          ((await readPassProgress(db, accountPass("thread_anchors", accountId))).doneAt &&
+            !(await citationWork(db, accountId))))
+      ) {
+        step?.("cleanup");
+        const pending = await cleanupThreadSources(db, accountId, takeSlot);
+        onProgress?.(counts, pending === undefined ? "busy" : "cleanup");
+        if (pending === undefined) return;
+        step?.("cursor");
+        return pending || !(await threadRepairSettled(db, accountId));
+      }
+      const more = await repairPage(db, accountId, counts, takeSlot, step, true);
+      if (more === null) return false;
+      onProgress?.(counts, more === undefined ? "busy" : "page");
+      if (more === undefined) return;
+      step?.("cursor");
+      return more || (await hasThreadCleanup(db, accountId));
+    }
+    const result = await repairPage(db, accountId, counts, takeSlot, step);
+    const more = result === null ? false : result;
+    step?.("cleanup");
     const pending = await cleanupThreadSources(db, accountId, takeSlot);
-    if (more !== undefined || pending) onProgress?.(counts);
+    if (more !== undefined || pending) onProgress?.(counts, result == null ? "cleanup" : "page");
     return pending === undefined ? undefined : pending || more;
   }
 
-  async function repairPage(db: Tx, accountId: string, counts: Progress, takeSlot?: (tx: Tx) => Promise<boolean>) {
+  async function repairPage(
+    db: Tx, accountId: string, counts: Progress, takeSlot?: (tx: Tx) => Promise<boolean>,
+    step?: ReportStep, single = false,
+  ) {
     const pass = accountPass("thread_anchors", accountId);
     if (!(await readPassProgress(db, pass)).doneAt) {
       const moreAnchors = await db.transaction(async (raw) => {
         const tx = raw as Tx;
+        step?.("lock");
         await limitRepairStatements(tx);
         if (takeSlot && !(await takeSlot(tx))) return;
-        await lockThreadStructure(tx, accountId);
+        if (await lockThreadStructure(tx, accountId, undefined, "yield") === "busy") return;
+        step?.("cursor");
         const deadline = performance.now() + 200;
         const marks = await readPassProgress(tx, pass);
         if (marks.doneAt) return false;
         const cursor = decode(marks.cursor);
+        step?.("roots");
         const pending = cursor.pending?.shift();
         const ids: string[] = [];
         if (pending) ids.push(pending);
@@ -750,6 +808,7 @@ export function threadAnchorResolver({
           if (rows.length < PAGE) cursor.scanned = true;
           else cursor.after = rows.at(-1)!.source;
         }
+        step?.("cursor");
         const done = !!cursor.scanned && !cursor.pending?.length;
         const now = new Date();
         await writePassProgress(tx, pass, {
@@ -758,6 +817,7 @@ export function threadAnchorResolver({
           doneAt: done ? now : null,
         });
         const changes = await probeThreadAnchors(tx, accountId, ids, {
+          step,
           continuation: !!pending,
           deadline: pending ? undefined : deadline,
         });
@@ -765,28 +825,39 @@ export function threadAnchorResolver({
         counts.changed += changes.length;
         // A merge can rearm the pass. Finish its bounded pages before the
         // citation walk can reach the same split in a different key order.
+        step?.("cursor");
         const more = !done || !(await readPassProgress(tx, pass)).doneAt;
+        step?.("changes");
         await recordChanges(
           tx as LedgerTx,
           changes.map((c) => ({ ...c, accountId, meta: null })),
         );
+        step?.("commit");
         return more;
       });
       if (moreAnchors !== false) return moreAnchors;
+      if (single) {
+        step?.("cursor");
+        return !!(await citationWork(db, accountId));
+      }
     }
-    if (!(await citationWork(db, accountId))) return false;
+    step?.("cursor");
+    // A postponed citation walk is idle. Only a lost lock or slot is busy.
+    if (!(await citationWork(db, accountId))) return null;
     let attempt: CitationAttempt | undefined;
     try {
       return await db.transaction(async (raw) => {
         const tx = raw as Tx;
+        step?.("lock");
         await limitRepairStatements(tx);
         if (takeSlot && !(await takeSlot(tx))) return;
-        await lockThreadStructure(tx, accountId);
+        if (await lockThreadStructure(tx, accountId, undefined, "yield") === "busy") return;
         const deadline = performance.now() + 200;
+        step?.("citations");
         const page = await citationPage(tx, accountId, candidatesOf, deadline, (page) => {
           attempt = page;
         });
-        if (!page) return attempt ? false : undefined;
+        if (!page) return attempt ? false : single ? null : undefined;
         counts.examined += attempt?.ids.length ?? 0;
         const changes = [];
         // Stop between independent units. Always let one placement or one
@@ -801,6 +872,7 @@ export function threadAnchorResolver({
             );
             break;
           }
+          step?.("resolve");
           changes.push(...(await resolveMissing(tx, accountId, row)));
         }
         for (let i = 0; i < page.ids.length; i += PAGE) {
@@ -813,16 +885,19 @@ export function threadAnchorResolver({
             break;
           }
           changes.push(
-            ...(await probeThreadAnchors(tx, accountId, page.ids.slice(i, i + PAGE), { after: page.after })),
+            ...(await probeThreadAnchors(tx, accountId, page.ids.slice(i, i + PAGE), { after: page.after, step })),
           );
         }
+        step?.("cursor");
         const more = !!(await citationWork(tx, accountId));
         counts.changed += changes.length;
+        step?.("changes");
         if (changes.length)
           await recordChanges(
             tx as LedgerTx,
             changes.map((c) => ({ ...c, accountId, meta: null })),
           );
+        step?.("commit");
         return more;
       });
     } catch (error) {
@@ -831,7 +906,12 @@ export function threadAnchorResolver({
         await db.transaction(async (raw) => {
           const tx = raw as Tx;
           await limitRepairStatements(tx);
-          await lockThreadStructure(tx, accountId);
+          try {
+            await lockThreadStructure(tx, accountId);
+          } catch (lockError) {
+            step?.("lock");
+            throw lockError;
+          }
           await postponeCitations(tx, accountId, failed);
         });
       throw error;
