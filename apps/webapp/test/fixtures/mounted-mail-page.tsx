@@ -43,7 +43,7 @@ export function calendarSnapshot(rows: ReadonlyArray<readonly [string, { id: str
   });
 }
 
-export async function prepareMailPage(routes: Parameters<typeof serve>[0] = {}) {
+export async function prepareMailPage(routes: Parameters<typeof serve>[0] = {}, warmWriting = true) {
   const { bindApiOwner, forgetAccess } = await import("../../app/api-client");
   bindApiOwner(null);
   forgetAccess();
@@ -54,7 +54,7 @@ export async function prepareMailPage(routes: Parameters<typeof serve>[0] = {}) 
   sessionStorage.clear();
   setSessionCookie("tf_owner", ACCOUNT);
   history.replaceState(null, "", "#/ohbox");
-  await (await import("@ohmail/app/mail")).prepareWriting();
+  if (warmWriting) await (await import("@ohmail/app/mail")).prepareWriting();
   vi.useFakeTimers();
   vi.setSystemTime(new Date(ISO));
   vi.stubGlobal("matchMedia", (media: string) => ({

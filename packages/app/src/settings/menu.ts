@@ -55,6 +55,20 @@ export function shownOf(
 /** The sections a mail Settings place can list, even before the place is drawn. */
 const menus = new WeakMap<PlaceEntry, SettingsPanes>();
 
+/** The paired browser shares modules with hosts offering more sections. */
+export function sectionPreloads(host: HostContract) {
+  const place = host.features.places.settings;
+  const panes = place === NONE ? null : (menus.get(place) ?? null);
+  return menuOf(host, panes).flatMap((pane) => (pane.preload ? [pane.preload] : []));
+}
+
+/** Only prepare a section that this host offers. No component is mounted. */
+export function preloadSection(host: HostContract, id: PaneId): void {
+  const place = host.features.places.settings;
+  const pane = place === NONE ? undefined : menus.get(place)?.[id];
+  if (pane && pane !== NONE && pane.listed(host)) void pane.preload?.().catch(() => {});
+}
+
 export function rememberSettingsMenu(place: PlaceEntry, panes: SettingsPanes): void {
   menus.set(place, panes);
 }

@@ -63,7 +63,7 @@ export interface EditorProps {
   readonly onHandle: (handle: EditorHandle | null) => void;
 }
 
-export type WriteEditor = ComponentType<EditorProps>;
+export type WriteEditor = ComponentType<EditorProps> & { preload?: () => Promise<void> };
 
 /** What a shell hands `writeEntry`: the editor (the rich one, or the phone's plain one). */
 export interface WriteParts {

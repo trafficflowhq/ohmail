@@ -107,6 +107,7 @@ const SWEPT = [
  * case somebody has to say so here on purpose. Silence is what produced the defect above.
  */
 const SURVIVES_SIGN_OUT = new Set([
+  "ohmail.switch.shellCache", // browser choice for public build files, independent of any account
   // The sign-out cleanup notice remembers only a press ID to avoid showing the same notice again.
   "ohmail.session.shownCleanupNotice",
   "ohmail.locale", // the language this browser reads in; not account data

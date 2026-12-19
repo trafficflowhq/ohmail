@@ -18,8 +18,11 @@
 import { useTranslations } from "next-intl";
 import { SettingsSheet } from "@ohmail/ui/mail";
 
-import { AiProviderForm } from "./AiProviderForm.js";
+import { lazyView } from "@ohmail/app/frame";
 import type { LocalAiStatus } from "./local-ai.js";
+
+// Both first run and Settings use the same local model form.
+export const AiProviderForm = lazyView(() => import("./AiProviderForm.js").then((m) => ({ default: m.AiProviderForm })));
 
 export function DesktopAiSettings({
   /**

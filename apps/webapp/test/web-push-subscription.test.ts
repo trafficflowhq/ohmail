@@ -142,6 +142,28 @@ describe("syncWebPush — creating one", () => {
     expect(a.calls[1]).toBe("subscribe:https://push.example/ep/abc");
   });
 
+  it("leaves a plain controller alone during notification sync", async () => {
+    const worker = navigator.serviceWorker;
+    Object.assign(worker, {controller: {scriptURL: "/sw.js"}});
+    const lookup = vi.spyOn(worker, "getRegistration");
+    const names = vi.fn(async () => []);
+    Object.assign(caches, {keys: names});
+    expect(await syncWebPush(true, api())).toBe("subscribed");
+    expect(lookup).not.toHaveBeenCalled();
+    expect(names).not.toHaveBeenCalled();
+    expect(registered).toEqual(["/sw.js"]);
+  });
+
+  it("cleans old build files when notification registration gets there before the page", async () => {
+    const worker = navigator.serviceWorker;
+    const remove = vi.fn(async () => true);
+    Object.assign(caches, { keys: async () => ["ohmail-assets-old", "ohmail-notify-v1", "other"], delete: remove });
+    Object.assign(worker, { getRegistration: async () => ({ active: { scriptURL: "/sw.js?assets" } }) });
+    expect(await syncWebPush(true, api())).toBe("subscribed");
+    expect(registered).toEqual(["/sw.js"]);
+    expect(remove.mock.calls).toEqual([["ohmail-assets-old"]]);
+  });
+
   it("registers the worker at the origin root, so its scope covers the app", async () => {
     await syncWebPush(true, api());
     expect(registered).toEqual(["/sw.js"]);

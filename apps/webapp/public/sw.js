@@ -3,7 +3,7 @@
  *  THE SERVICE WORKER — draws ONE fixed notice, and only when no window is there to do better
  * ══════════════════════════════════════════════════════════════════════════════════════════
  *
- * This file exists for exactly one case: a wake arrives and the app is not open. When a window
+ * The notification handler covers one case: a wake arrives and the app is not open. When a window
  * IS open it syncs and decides for itself, with the mirror in front of it and the per-event
  * switches to consult; this worker has neither and must not pretend otherwise.
  *
@@ -242,4 +242,167 @@ self.addEventListener("notificationclick", (event) => {
 
 // Take over as soon as installed, so turning notifications on does not need a reload to work.
 self.addEventListener("install", () => { void self.skipWaiting(); });
-self.addEventListener("activate", (event) => { event.waitUntil(self.clients.claim()); });
+
+/* Build files only. Product HTML contains a per-request nonce and remembered account.
+ * The document and every API and server-component answer always go to the server. */
+const ASSETS = "ohmail-assets-";
+const builds = new Map();
+const waiting = new Map();
+
+// A navigation requests its scripts before React can name the build. Stream
+// them immediately. Hold only the cache writes until this page checks in.
+function pageBuild(id) {
+  if (builds.has(id)) return Promise.resolve(builds.get(id));
+  if (!id) return Promise.resolve(null);
+  if (!waiting.has(id)) {
+    let finish;
+    const promise = new Promise((resolve) => {
+      const timer = setTimeout(() => finish(null), 5000);
+      finish = (name) => {
+        clearTimeout(timer);
+        waiting.delete(id);
+        resolve(name);
+      };
+    });
+    waiting.set(id, { promise, finish });
+  }
+  return waiting.get(id).promise;
+}
+let enabled = false;
+let generation = 0;
+let maintenance = Promise.resolve();
+
+async function assetNames() {
+  return (await caches.keys()).filter((name) => name.startsWith(ASSETS));
+}
+
+// CacheStorage lists caches in creation order. An old tab checking in again does
+// not make its build newer. A replacement worker asks live pages to identify themselves.
+function identify(client) {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    const finish = (value) => {
+      clearTimeout(timer);
+      port1.close();
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(null), 500);
+    port1.onmessage = (event) => finish(event.data);
+    try {
+      client.postMessage("assetBuild", [port2]);
+    } catch {
+      finish(null);
+    }
+  });
+}
+
+async function prune() {
+  const version = generation;
+  const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  const live = new Set(windows.map((client) => client.id));
+  for (const id of builds.keys()) if (!live.has(id)) builds.delete(id);
+  const names = await assetNames();
+  if (names.length) {
+    await Promise.all(windows.filter((client) => !builds.has(client.id)).map(async (client) => {
+      const build = await identify(client);
+      if (version === generation && typeof build === "string" && names.includes(ASSETS + build)) {
+        builds.set(client.id, ASSETS + build);
+        enabled = true;
+      }
+    }));
+  }
+  if (version !== generation) return;
+  const keep = new Set([...names.slice(-2), ...builds.values()]);
+  for (const name of names) if (!keep.has(name)) await caches.delete(name);
+}
+
+// A worker may have been evicted between two requests from the same page.
+// The default push registration must not start a worker on navigations.
+const assetWorker = self.location?.search === "?assets";
+if (assetWorker && self.caches) maintenance = prune().catch(() => {});
+
+async function recoverSpace(error, version) {
+  if (error.name !== "QuotaExceededError" || generation !== version) return;
+  const [oldest] = await assetNames();
+  if (oldest) await caches.delete(oldest);
+}
+
+function maintain(event, work) {
+  maintenance = maintenance.then(work).catch(() => {});
+  event.waitUntil(maintenance);
+}
+
+self.addEventListener("message", (event) => {
+  const source = event.source;
+  if (!source?.id || !source.url.startsWith(self.registration.scope)) return;
+  const build = event.data?.build;
+  if (assetWorker && typeof caches !== "undefined" && event.data === "purge") {
+    enabled = false;
+    generation++;
+    builds.clear();
+    for (const entry of waiting.values()) entry.finish(null);
+    maintain(event, async () => {
+      for (const name of await assetNames()) await caches.delete(name);
+    });
+  } else if (assetWorker && typeof build === "string" && build.length > 0 && build.length <= 160) {
+    const name = ASSETS + build;
+    enabled = true;
+    builds.set(source.id, name);
+    waiting.get(source.id)?.finish(name);
+    maintain(event, async () => {
+      await caches.open(name).catch((error) => recoverSpace(error, generation));
+      await prune();
+    });
+  }
+});
+
+async function serveAsset(request, id, version, stored) {
+  await maintenance;
+  if (!enabled || generation !== version) return fetch(request);
+  const name = builds.get(id);
+  let cache;
+  try {
+    // Early scripts of a navigation precede its handshake. Only use a matching
+    // immutable URL, and never write into a build guessed from another tab.
+    const names = name ? [name] : (await assetNames()).reverse();
+    for (const candidate of names) {
+      if (!enabled || generation !== version) return fetch(request);
+      cache = await caches.open(candidate);
+      const hit = await cache.match(request);
+      if (hit && enabled && generation === version) return hit;
+    }
+  } catch (error) {
+    await recoverSpace(error, version);
+    return fetch(request);
+  }
+  const response = await fetch(request);
+  if (enabled && generation === version && response.status === 200 &&
+      !response.redirected && !/html|text\/x-component/i.test(response.headers.get("Content-Type") ?? "") &&
+      !/private|no-store/i.test(response.headers.get("Cache-Control") ?? "")) {
+    const copy = response.clone();
+    stored(pageBuild(id).then(async (target) => {
+      if (!target || !enabled || generation !== version) return;
+      const destination = name === target && cache ? cache : await caches.open(target);
+      if (generation === version) await destination.put(request, copy);
+    }).catch((error) => recoverSpace(error, version)));
+  }
+  return response;
+}
+
+if (assetWorker) self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (!enabled || request.method !== "GET" || request.mode === "navigate" ||
+      request.destination === "document" || request.headers.has("RSC")) return;
+  const url = new URL(request.url);
+  if (url.origin !== new URL(self.registration.scope).origin ||
+      !url.pathname.startsWith("/_next/static/") || url.search) return;
+  let write;
+  const reply = serveAsset(request, event.clientId, generation, (job) => { write = job; });
+  event.respondWith(reply);
+  event.waitUntil(reply.then(() => write).catch(() => {}));
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
+  if (assetWorker) maintain(event, prune);
+});

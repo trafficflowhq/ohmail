@@ -7,6 +7,9 @@ import {
   createContext,
   lazy,
   useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
   type ComponentProps,
   type ComponentType,
   type LazyExoticComponent,
@@ -15,6 +18,26 @@ import {
 } from "react";
 import { Button } from "@ohmail/ui/base";
 import { useText } from "../text/index.js";
+
+// Register at construction, including views brought in by another view.
+// A first pass or a real visit removes a view only after it resolves. The
+// registry must not keep a per-session stage and its host alive on sign-out.
+type Preload = () => Promise<void>;
+const remaining = new Set<WeakRef<Preload>>();
+
+export function nextView(offered?: ReadonlySet<Preload>): Preload | undefined {
+  for (const entry of remaining) {
+    const preload = entry.deref();
+    if (preload && offered && !offered.has(preload)) continue;
+    remaining.delete(entry);
+    if (preload) {
+      // A failed import goes to the back, never blocking the others.
+      remaining.add(entry);
+      return preload;
+    }
+  }
+  return undefined;
+}
 
 /**
  * THE ONE DOOR TO A CODE-SPLIT VIEW. `React.lazy` keeps a rejected import for the life of the
@@ -30,18 +53,31 @@ import { useText } from "../text/index.js";
 export function lazyView<T extends ComponentType<any>>(
   load: () => Promise<{ default: T }>,
   frame: {
-    /** An optional layout placeholder beside the loading feedback. */
-    loading?: (props: ComponentProps<T>) => ReactNode;
+    /** A layout placeholder beside the loading feedback. Null keeps a background effect silent. */
+    loading?: ((props: ComponentProps<T>) => ReactNode) | null;
     failed?: (retry: () => void, props: ComponentProps<T>) => ReactNode;
   } = {},
-): ComponentType<ComponentProps<T>> & { preload: () => Promise<void> } {
+): ((props: ComponentProps<T>) => ReactElement) & { preload: () => Promise<void> } {
   const failed = frame.failed ?? ((retry: () => void) => <LoadFailedPane onRetry={retry} />);
   let ready: T | null = null;
   let pending: Promise<{ default: T }> | null = null;
+  // A route can open several doors together. Notify them as soon as the code
+  // arrives so React does not throttle a second Suspense reveal for another frame.
+  const listeners = new Set<() => void>();
+  const subscribe = (notify: () => void) => {
+    if (!ready) listeners.add(notify);
+    return () => {
+      listeners.delete(notify);
+    };
+  };
+  const loaded = () => ready !== null;
   const loadOnce = (): Promise<{ default: T }> =>
     (pending ??= load().then(
       (module) => {
         ready = module.default;
+        if (entry) remaining.delete(entry);
+        listeners.forEach((notify) => notify());
+        listeners.clear();
         return module;
       },
       (cause: unknown) => {
@@ -72,6 +108,7 @@ export function lazyView<T extends ComponentType<any>>(
   };
   function LazyView(props: ComponentProps<T>): ReactElement {
     const remedy = useContext(ChunkLoadContext);
+    useSyncExternalStore(subscribe, loaded, loaded);
     /* `current` is read inside the boundary's render, so a retry renders the replacement. The
        Suspense sits INSIDE the boundary: a retry that suspended at one above it was never
        committed, and the failure after it went past this boundary to the view's crash card. */
@@ -83,14 +120,14 @@ export function lazyView<T extends ComponentType<any>>(
           mounted += delta;
         }}
         render={() => {
-          // A completed preload can open without a Suspense reveal delay. An already-open
-          // door keeps its component identity for the life of the view.
-          const Ready = current === null ? ready : null;
+          const Ready = ready;
           if (Ready) return <Ready {...props} />;
           current ??= open(remedy);
           const Door = current.View;
           return (
-            <Suspense fallback={<LoadingPane placeholder={frame.loading?.(props)} />}>
+            <Suspense
+              fallback={frame.loading === null ? null : <LoadingPane placeholder={frame.loading?.(props)} />}
+            >
               <Door {...props} />
             </Suspense>
           );
@@ -98,7 +135,13 @@ export function lazyView<T extends ComponentType<any>>(
       />
     );
   }
-  return Object.assign(LazyView, { preload: () => loadOnce().then(() => undefined) });
+  const preload = () => loadOnce().then(() => undefined);
+  const entry = typeof WeakRef !== "undefined" ? new WeakRef(preload) : null;
+  if (entry) {
+    for (const previous of remaining) if (!previous.deref()) remaining.delete(previous);
+    remaining.add(entry);
+  }
+  return Object.assign(LazyView, { preload });
 }
 
 type Door<T extends ComponentType<any>> = { failed: boolean; View: LazyExoticComponent<T> };
@@ -187,8 +230,14 @@ export function LoadFailed({ onRetry }: { onRetry: () => void }): ReactElement {
   );
 }
 
-function LoadingPane({ placeholder }: { placeholder?: ReactNode }): ReactElement {
+function LoadingPane({ placeholder }: { placeholder?: ReactNode }): ReactNode {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 100);
+    return () => clearTimeout(timer);
+  }, []);
   const t = useText("viewError");
+  if (!slow) return placeholder ?? null;
   return (
     <>
       {placeholder}

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * build-shell.mjs — THE SHELL'S PAGE, from apps/mobile/web/ into apps/mobile/generated/shell/:
- * `index.html`, `shell.js` (one chunk, addressed relative to the page), `shell.css` when the page
+ * `index.html`, `shell.js` (and local chunks, addressed relative to the page), `shell.css` when the page
  * imports styles, any file a style names, and `shell.manifest.json`: the page's policy and every
  * file by name and SHA-256. The native module serves only the files the manifest lists, with the
  * policy as a header, and the app's build refuses to package a shell that has no manifest
@@ -114,7 +114,7 @@ function mountedOf(app) {
   };
 }
 
-/** Keep the page in one chunk. Only its two local, manifest-verified language files are external. */
+/** The two local, manifest-verified language files are emitted separately. */
 function catalogueOf(folder, namespaces, out, page) {
   const messages = pageCatalogue(MESSAGES, namespaces);
   function emit(locale) {
@@ -196,10 +196,12 @@ function filesUnder(dir) {
  * One page: its bundle (a chunk of its own, never shared with the other page's), its stylesheet when it imports
  * styles, and its markup with no inline script. Answers what went into the bundle, by path from the repository's root.
  */
-async function page({ out, name, entry, template, define, plugins }) {
+async function page({ out, name, entry, template, define, plugins, splitting = false }) {
   const result = await build({
     entryPoints: [entry],
-    outfile: join(out, `${name}.js`),
+    outdir: out,
+    entryNames: name,
+    chunkNames: "chunks/[name]-[hash]",
     bundle: true,
     format: "esm",
     platform: "browser",
@@ -210,7 +212,7 @@ async function page({ out, name, entry, template, define, plugins }) {
     loader: { ".woff2": "file", ".png": "file", ".svg": "file", ".webp": "file" },
     assetNames: "assets/[name]-[hash]",
     minify: true,
-    splitting: false,
+    splitting,
     sourcemap: false,
     metafile: true,
     logLevel: "warning",
@@ -223,7 +225,7 @@ async function page({ out, name, entry, template, define, plugins }) {
   return Object.keys(result.metafile.inputs).map((p) => relative(join(MOBILE, "..", ".."), p).split("\\").join("/"));
 }
 
-export async function buildShell({ out = SHELL_OUT, bench = false, app = "ohmail" } = {}) {
+export async function buildShell({ out = SHELL_OUT, bench = false, app = "ohmail", splitting = false } = {}) {
   const mounted = mountedOf(app);
   const template = readFileSync(join(WEB, "index.html"), "utf8");
   const csp = policyOf(template);
@@ -233,18 +235,26 @@ export async function buildShell({ out = SHELL_OUT, bench = false, app = "ohmail
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   const inputs = await page({
-    out, name: "shell", entry: join(WEB, "src", "main.tsx"), template: { file: "index.html", markup: template },
+    out, splitting, name: "shell", entry: join(WEB, "src", "main.tsx"), template: { file: "index.html", markup: template },
     define: { __OHMAIL_BENCH__: bench ? "true" : "false" },
     plugins: [catalogueOf(join(WEB, "src"), app === "ohmail" ? PAGE_NAMESPACES : CALENDAR_NAMESPACES, out, "shell"), mounted],
   });
-  const js = readFileSync(join(out, "shell.js"), "utf8");
-  if (!bench && js.includes(BENCH_MARKER)) throw new Error("build-shell: the bench's door is in a release page");
+  if (!bench && filesUnder(out).some((path) => path.endsWith(".js") && readFileSync(path, "utf8").includes(BENCH_MARKER))) {
+    throw new Error("build-shell: the bench's door is in a release page");
+  }
   const doorInputs = await page({
     out, name: "door", entry: join(WEB, "src", "door", "main.tsx"), template: { file: "door.html", markup: doorTemplate },
     define: { __OHMAIL_CALENDAR_DOOR__: app === "ohcal" ? "true" : "false" },
     plugins: [catalogueOf(join(WEB, "src", "door"), DOOR_NAMESPACES, out, "door")],
   });
   if (readFileSync(join(out, "door.js"), "utf8").includes(BENCH_MARKER)) throw new Error("build-shell: the bench's door is in the door's page");
+  // The page links shell.css. Esbuild also emits a copy per dynamic entry,
+  // but the local module loader never requests those copies.
+  if (splitting) {
+    for (const path of filesUnder(out)) {
+      if (dirname(path) === join(out, "chunks") && path.endsWith(".css")) rmSync(path);
+    }
+  }
   const files = Object.fromEntries(
     filesUnder(out).map((path) => [relative(out, path).split("\\").join("/"), createHash("sha256").update(readFileSync(path)).digest("hex")]),
   );

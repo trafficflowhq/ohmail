@@ -10,6 +10,7 @@ import "./switcher.css";
 export type SwitcherProduct = "mail" | "cal";
 
 export interface SwitcherSide {
+  preload?: () => void;
   /** The product's wordmark without its dot: "ohmail". */
   word: string;
   /** The side's name, and what its hint says. */
@@ -97,22 +98,9 @@ function sideEvents(
   };
 }
 
-/** Mail or Calendar: the way between the two products, in the same place in both. */
-export function Switcher({
-  kind,
-  label,
-  current,
-  from,
-  mail,
-  cal,
-  keysShown,
-  onRail,
-  onSwitch,
-  onWindowMenu,
-}: SwitcherProps) {
+function useSwitcherKnob(current: SwitcherProduct, from: SwitcherProps["from"]) {
   const knob = useRef<HTMLElement>(null);
   const stood = useRef<CssRect | null>(null);
-  const descriptionId = useId();
 
   /* The ink half is one element: it slides to the side you go to. */
   useLayoutEffect(() => {
@@ -134,13 +122,38 @@ export function Switcher({
     animate(el, "knob", { ease: "--e-knob", keyframes: [{ transform: previous }, { transform: "none" }] });
   }, [current, from]);
 
+  return knob;
+}
+
+/** Mail or Calendar: the way between the two products, in the same place in both. */
+export function Switcher({
+  kind,
+  label,
+  current,
+  from,
+  mail,
+  cal,
+  keysShown,
+  onRail,
+  onSwitch,
+  onWindowMenu,
+}: SwitcherProps) {
+  const knob = useSwitcherKnob(current, from);
+  const descriptionId = useId();
+
   if (kind !== "pair") {
     const to: SwitcherProduct = current === "mail" ? "cal" : "mail";
     const side = to === "mail" ? mail : cal;
     const waiting = side.wants ? <i className="oh-switcher-wants" data-product={to} aria-hidden /> : null;
     if (kind === "entry")
       return (
-        <div className="oh-switcher-entry" data-product={to} style={COLOURS}>
+        <div
+          onPointerEnter={side.preload}
+          onFocus={side.preload}
+          className="oh-switcher-entry"
+          data-product={to}
+          style={COLOURS}
+        >
           <RailEntry
             kind="place"
             icon={SIGN[to]}
@@ -163,6 +176,8 @@ export function Switcher({
         aria-describedby={side.description ? descriptionId : undefined}
         title={side.title}
         style={COLOURS}
+        onPointerEnter={side.preload}
+        onFocus={side.preload}
         {...sideEvents(to, onSwitch, onWindowMenu)}
       >
         <Icon name={SIGN[to]} size={20} />
@@ -196,6 +211,8 @@ export function Switcher({
             aria-label={wordmarkName(side)}
             title={side.title}
             data-absent={side.absent ? "" : undefined}
+            onPointerEnter={side.preload}
+            onFocus={side.preload}
             {...sideEvents(product, onSwitch, onWindowMenu)}
           >
             <span className="oh-switcher-sign">

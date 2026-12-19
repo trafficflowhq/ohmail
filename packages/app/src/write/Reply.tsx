@@ -13,7 +13,6 @@ import { letterCap } from "@ohmail/app-logic/write/files";
 import { modalIsOpen, pageModal } from "@ohmail/app-logic/session/modal-gate";
 import { useText, type Text } from "../text/index.js";
 import { useWriteBeside, useWriting } from "./above.js";
-import { ForwardAsk } from "./ForwardAsk.js";
 import { DockSend } from "./dock/DockSend.js";
 import { DockLine, DockTools, useReplyDock } from "./dock/ReplyDock.js";
 import "./dock/dock.css";
@@ -52,7 +51,6 @@ export function ReplySheet({
   const w = useWriting();
   const reply = w.reply;
   if (reply === null || !letters.includes(reply.messageId)) return null;
-  if (reply.mode === "forward" && w.forwardAsk !== null) return <ForwardAsk ask={w.forwardAsk} />;
   /* On its way, it is a message of the thread: the composer is back only once it is taken back or edited. */
   if (w.outgoing(laneOf(reply)) !== null) {
     return docked ? null : <Outgoing lane={laneOf(reply)} messageId={reply.messageId} inPlace />;

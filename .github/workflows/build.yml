@@ -4647,6 +4647,10 @@ jobs:
       - name: Install Chromium for the visual tour
         run: npx playwright install --with-deps chromium
 
+      - name: Check launch JavaScript against the four shipping budgets
+        timeout-minutes: 5
+        run: node test/visual/launch-bytes.mjs --build-phones --runs 1 --budget
+
       - name: Visual tour of the web app and desktop window
         timeout-minutes: 12
         run: node test/visual/run.mjs

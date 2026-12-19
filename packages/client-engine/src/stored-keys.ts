@@ -649,6 +649,18 @@ export const STORED_KEYS = [
     words: false, erased: "sign-out", mark: "kept",
   },
   {
+    key: "ohmail.switch.shellCache", store: "localStorage", owner: "web",
+    at: ["apps/webapp/app/shell-cache.ts"],
+    holds: "the local override for caching immutable web build files",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "ohmail-assets-", family: true, store: "cache", owner: "web",
+    at: ["apps/webapp/public/sw.js", "apps/webapp/app/shell-cache.ts"],
+    holds: "public build files for active windows and the newest two builds",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
     key: "ohmail-notify-v1", store: "cache", owner: "web",
     at: ["apps/webapp/app/shell/notification-settings.ts", "apps/webapp/public/sw.js"],
     holds: "the words the page leaves its service worker for a notification",

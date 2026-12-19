@@ -18,6 +18,7 @@ import type { HostNoticeEmitter } from "@ohmail/app-logic/notices/use-notices";
 import { apiConfigured, boundApiFamily, push as pushApi } from "../api-client";
 import { readSessionFamily } from "../signed-out-signal";
 import { sessionMayAsk } from "@ohmail/app-logic/session/session-truth";
+import { registerNotificationWorker } from "../shell-cache";
 import { browserNoticePage } from "./notice-emitter";
 import { durableRemove, durableSet, localStorageDoor } from "@ohmail/app-logic/storage/durable";
 import { readOwner, readOwnerMarker } from "@ohmail/app-logic/storage/owner-cookie";
@@ -478,7 +479,7 @@ async function syncWebPushNow(
     const worker = typeof navigator === "undefined" ? undefined : navigator.serviceWorker;
     // Turning notices off only has to inspect a worker that is already installed.
     if (worker !== undefined) {
-      reg = wanted ? await worker.register("/sw.js") : await worker.getRegistration();
+      reg = wanted ? await registerNotificationWorker(worker) : await worker.getRegistration();
       existing = await reg?.pushManager.getSubscription() ?? null;
       localChecked = true;
     }

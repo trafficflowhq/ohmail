@@ -35,6 +35,43 @@
     }
   },
   "surfaces": {
+    "launchJs": {
+      "what": "Decoded JavaScript requested through the usable list. The original launch readings set the fixed ceilings in decimal kilobytes with five percent headroom.",
+      "budgets": {
+        "web": {
+          "ceilingKb": 4802.744,
+          "reading": {
+            "value": "4618421 decoded bytes",
+            "document": "Shell launch comparison (BEFORE-AFTER.md), English warm reload",
+            "date": "2026-12-18"
+          }
+        },
+        "desktop": {
+          "ceilingKb": 3840.548,
+          "reading": {
+            "value": "3696770 decoded bytes",
+            "document": "Shell launch comparison (BEFORE-AFTER.md), English warm reload",
+            "date": "2026-12-18"
+          }
+        },
+        "phone-ohmail": {
+          "ceilingKb": 4570.109,
+          "reading": {
+            "value": "4375567 decoded bytes",
+            "document": "Shell launch comparison (BEFORE-AFTER.md), English warm reload",
+            "date": "2026-12-18"
+          }
+        },
+        "phone-ohcal": {
+          "ceilingKb": 4260.981,
+          "reading": {
+            "value": "4084662 decoded bytes",
+            "document": "Shell launch comparison (BEFORE-AFTER.md), English warm reload",
+            "date": "2026-12-18"
+          }
+        }
+      }
+    },
     "engine": {
       "what": "the engine process's RSS, settled",
       "budgets": {

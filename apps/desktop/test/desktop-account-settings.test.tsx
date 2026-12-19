@@ -207,7 +207,7 @@ describe("The desktop's native Settings panes", () => {
       native: (command) => command === "diagnostic_save" ? write() : undefined,
     });
     const pane = within(await screen.findByRole("region", { name: en.settings.about }));
-    expect(pane.getByRole("heading", { name: en.desktopDoor.aboutInstallHead })).toBeTruthy();
+    expect(await pane.findByRole("heading", { name: en.desktopDoor.aboutInstallHead })).toBeTruthy();
     expect(write).not.toHaveBeenCalled();
     fireEvent.click(pane.getByRole("button", { name: en.desktopDoor.diagnosticAction }));
     expect(await pane.findByText(en.desktopDoor.diagnosticWritten.replace("{path}", path))).toBeTruthy();

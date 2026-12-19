@@ -137,6 +137,17 @@ it("the PR tours the production web build once and both desktop installs", () =>
   expect(load(BUILD).jobs!["engine-ui-smoke"]!.steps).toContainEqual(expect.objectContaining({ run: "node test/visual/run.mjs" }));
 });
 
+it("checks launch bytes on the production bundles before the tour", () => {
+  const steps = load(BUILD).jobs!["engine-ui-smoke"]!.steps ?? [];
+  const index = steps.findIndex((step) => step.run === "node test/visual/launch-bytes.mjs --build-phones --runs 1 --budget");
+  expect(index).toBeGreaterThan(0);
+  expect(steps[index]).toHaveProperty("timeout-minutes",5);
+  expect(steps[index]).not.toHaveProperty("if");
+  expect(steps[index]).not.toHaveProperty("continue-on-error");
+  expect(steps.slice(0, index).map((step) => step.run).join("\n")).toContain("playwright install");
+  expect(steps.findIndex((step) => step.run === "node test/visual/run.mjs")).toBeGreaterThan(index);
+});
+
 it("requires a successful visual tour in the landing and release build", () => {
   const workflow = load(BUILD) as {
     on: { push: { branches: string[] }; pull_request: { types: string[] } };

@@ -51,14 +51,13 @@ import { readSearchBy } from "@ohmail/app-logic/search";
 import { bridgeFetch, retryingBridgeFetch, desktopCalendarSetup, desktopCalendarWrites, readDesktopCalendarSettings, type EngineStatus } from "./bridge-fetch.js";
 import { BUILD_SHA, BUILD_VERSION } from "./build-id.js";
 import { useDefaultMailNotice } from "./DesktopDefaultMail.js";
-import { DesktopAbout } from "./DesktopAbout.js";
-import { useAiBudgetSummary, type AiCredits } from "@ohmail/app/settings/ai";
+import { AiPane, useAiBudgetSummary, type AiCredits } from "@ohmail/app/settings/ai";
 import { DesktopAiAccount, useDesktopUsage } from "./DesktopAiAccount.js";
-import { DesktopPairingDevices } from "./DesktopDevices.js";
 import type { MailboxOperations } from "@ohmail/app/mailboxes";
 import { DesktopMailboxes, indexingPercent, readMirrorFreshness, readSearchIndexVia } from "./DesktopMailboxes.js";
 import { ownModelAutoSuggest } from "./local-auto-suggest.js";
 import { DesktopScreening, DesktopUnsubscribeSettings, ScreeningOffline } from "./DesktopScreening.js";
+import { AiProviderForm } from "./DesktopAiSettings.js";
 import { desktopStatusSummary, DesktopSettings } from "./DesktopSettings.js";
 import { DesktopWebSection } from "./DesktopWebSection.js";
 import { DesktopStorageNotice } from "./DesktopStorageNotice.js";
@@ -88,6 +87,10 @@ import { desktopNotificationHost, desktopNotificationPreferences } from "./notif
 import { reuseSweepsOverBridge } from "./reuse-sweeps-wire.js";
 import type { ReuseSweepLine } from "../../webapp/app/shell/reuse-sweeps";
 import { useRecheckWhileShown, useSweepsAnswer, useSweepsFrameNotice } from "../../webapp/app/shell/ReuseSweepNotice";
+import { lazyView } from "@ohmail/app/frame";
+
+const DesktopAbout = lazyView(() => import("./DesktopAbout.js").then((m) => ({ default: m.DesktopAbout })));
+const DesktopPairingDevices = lazyView(() => import("./DesktopDevices.js").then((m) => ({ default: m.DesktopPairingDevices })));
 
 export interface DesktopFrameProps {
   engine: OhmailEngine;
@@ -143,6 +146,7 @@ function DesktopAboutPane() {
   const about = useFrame().host.features.about;
   return about === NONE ? null : about.render();
 }
+DesktopAboutPane.preload = DesktopAbout.preload;
 
 function DesktopHelpPane({ sheet }: Pick<PaneBodyProps, "sheet">) {
   const { host } = useFrame();
@@ -167,6 +171,7 @@ function DesktopInstallPane() {
   if (install === null) throw new Error("Desktop Settings requires a desktop install");
   return <DesktopSettings {...install} />;
 }
+DesktopInstallPane.preload = AiProviderForm.preload;
 
 function useDesktopSummary() {
   const install = useContext(DesktopInstallContext);
@@ -232,6 +237,7 @@ function DesktopAiPane() {
   const ai = useFrame().host.features.ai;
   return ai === NONE ? null : ai.render();
 }
+DesktopAiPane.preload = AiPane.preload;
 
 /* The account's AI credits, for the AI entry in the Settings list: said the way the web's list and the panes say it. */
 const DesktopAiCreditsContext = createContext<AiCredits | null | undefined>(null);
@@ -243,6 +249,7 @@ function DesktopDevicesPane() {
   const { host } = useFrame();
   return host.capabilities.pairing === "hostMode" ? <DesktopPairingDevices /> : <BrowserDevicesPane />;
 }
+DesktopDevicesPane.preload = DesktopPairingDevices.preload;
 
 function BrowserDevicesPane() {
   const { host } = useFrame();
@@ -276,6 +283,7 @@ function DesktopScreeningPane() {
   const { host } = useFrame();
   return host.capabilities.account === "inBrowser" ? <AccountScreeningPane /> : <ComputerScreeningPane />;
 }
+DesktopScreeningPane.preload = ScreenerPane.preload;
 
 function AccountScreeningPane() {
   const { ohbox, refresh, offline } = useHostedPreference();
@@ -309,6 +317,7 @@ function ComputerScreeningPane() {
 function DesktopGeneralPane() {
   return <BrowserGeneralSettings locale={useAppLocale()} />;
 }
+DesktopGeneralPane.preload = BrowserGeneralSettings.preload;
 
 function DesktopSettingsAbove({ children }: { children: ReactNode }) {
   return <BrowserSettingsAbove preferences={desktopNotificationPreferences}>{children}</BrowserSettingsAbove>;

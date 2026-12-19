@@ -26,19 +26,17 @@ import { account, accessAiCredits, accessFeedFor, onAccessFeed } from "../../api
 import { useConsent } from "@ohmail/app-logic/consent";
 import { useFrame } from "@ohmail/app/frame";
 import { useWriting } from "@ohmail/app/write";
-import { HelpContactPane } from "./HelpContactPane";
 import { QrCode } from "../../shell/QrCode";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { liveMailboxes } from "@ohmail/app-logic/mail-state/mail-state";
-import { WebScreenerPane } from "./WebScreenerPane";
 import { useProfileImportState } from "@ohmail/app/profile-import";
 import { SavedProfileSection } from "../../shell/ProfileImportCard";
 import { WebTagsPane } from "./WebTagsPane";
-import { AboutSection } from "./AboutSection";
-import { AiSection } from "./AiSection";
 import { WebGeneralPane } from "./WebGeneralPane";
 import { AwaySettings } from "@ohmail/app/settings/away";
-import { useAiBudgetSummary } from "@ohmail/app/settings/ai";
+import { BrowserGeneralSettings } from "@ohmail/app/settings/browser";
+import { ScreenerPane } from "@ohmail/app/settings/screener";
+import { AiPane, useAiBudgetSummary } from "@ohmail/app/settings/ai";
 import { useDevicesDoor, useDevicesWatch } from "./devices-door";
 import { useStorageDoor } from "./storage-door";
 import { useInvitesDoor } from "./invites-door";
@@ -50,6 +48,18 @@ import { useAccountDoor } from "./account-door";
 import { usePasswordDoor } from "./password-door";
 import { StepUp } from "./StepUp";
 import { captureFaceOwner, webRecover } from "./web-supplies";
+import { lazyView } from "@ohmail/app/frame";
+
+const AiSection = lazyView(async () => {
+  const [section] = await Promise.all([import("./AiSection"), AiPane.preload()]);
+  return { default: section.AiSection };
+});
+const AboutSection = lazyView(() => import("./AboutSection").then((m) => ({ default: m.AboutSection })));
+const HelpContactPane = lazyView(() => import("./HelpContactPane").then((m) => ({ default: m.HelpContactPane })));
+const WebScreenerPane = lazyView(async () => {
+  const [section] = await Promise.all([import("./WebScreenerPane"), ScreenerPane.preload()]);
+  return { default: section.WebScreenerPane };
+});
 
 /** The way to the sign-in page: the host's own way back to a live session. */
 const toSignIn = (): void => webRecover("signIn");
@@ -114,6 +124,7 @@ const qr = (value: string, label: string) => <QrCode value={value} ariaLabel={la
 function WebAboutPane() {
   return <AboutSection owner={useSettingsOwner()} />;
 }
+WebAboutPane.preload = AboutSection.preload;
 
 function WebSubscriptionPane({ sheet }: Pick<PaneBodyProps, "sheet">) {
   const { subscription } = useFrame().host.features;
@@ -150,6 +161,7 @@ function WebAiPane() {
     draftReplies !== null && setDraftReplies ? { enabled: draftReplies, set: setDraftReplies } : undefined
   } />;
 }
+WebAiPane.preload = AiSection.preload;
 
 export function WebSettingsAbove({ children }: { readonly children: ReactNode }) {
   const { route, commands } = useFrame();
@@ -182,10 +194,11 @@ function WebHelpPane({ sheet }: Pick<PaneBodyProps, "sheet">) {
     />
   );
 }
+WebHelpPane.preload = HelpContactPane.preload;
 
 export const WEB_PANE_PARTS: MailPaneParts = {
   ...NO_PANE_PARTS,
-  general: () => <WebGeneralPane captureOwner={captureFaceOwner} />,
+  general: Object.assign(() => <WebGeneralPane captureOwner={captureFaceOwner} />, { preload: BrowserGeneralSettings.preload }),
   about: WebAboutPane,
   ai: WebAiPane,
   useAiUsage: () => useUsageAccess()?.aiUsage,

@@ -233,7 +233,7 @@ export function MailFrame({ host, reserve, close, title, focusComposer }: {
     <TextFromIntl>
       <PdfLookContext.Provider value={usePdfLook}>
         <OhboxShapeContext.Provider value={bootRows}>
-          <BrowserChunkLoads>
+          <BrowserChunkLoads web={host.device.build.surface === "web"} paired={host.device.build.surface === "pairedPage"}>
             <WindowHostProvider host={windows}>
               {content}
             </WindowHostProvider>

@@ -12,8 +12,10 @@ import { accountBodies } from "../bodies.js";
 import type { FactorSlot, QrSlot } from "../contract.js";
 import { useWayOut, WayOutPane, type WayOutDoor } from "../way-out/index.js";
 import type { SecurityDoor } from "./model.js";
-import { SecurityPane } from "./SecurityPane.js";
+import { lazyView } from "../../frame/lazy-view.js";
 import { useSecurity } from "./use-security.js";
+
+const SecurityPane = lazyView(() => import("./SecurityPane.js").then((m) => ({ default: m.SecurityPane })));
 
 /** What only a host can hand the Security section. */
 interface SecurityFormParts {
@@ -57,7 +59,7 @@ export function securityPane(parts: SecurityPaneParts): SettingsPane {
     return "useBrowserDoor" in parts ? <InBrowser parts={parts} /> : <Form form={parts} />;
   }
   return {
-    ...paneOf("security", { Body }),
+    ...paneOf("security", { preload: SecurityPane.preload, Body }),
     listed: (host) => PANE_FACTS.security.listed(host) && draws(host),
   };
 }

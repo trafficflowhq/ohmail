@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { findByRole } from "@testing-library/react";
@@ -155,6 +155,7 @@ async function renderSettings(pane: React.ReactNode): Promise<void> {
 async function renderPane(door: NotificationHost = hostAt("granted")): Promise<void> {
   await renderSettings(h(WebSettings, { door }));
   await findByRole(host, "navigation", { name: settingsCopy.navAria });
+  await act(() => vi.dynamicImportSettled());
   await act(async () => {});
   await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 }

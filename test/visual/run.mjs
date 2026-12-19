@@ -1,21 +1,25 @@
+import { pathToFileURL } from "node:url";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { openPage, start } from "./bench.mjs";
-import { inspectScreen, settleScreen } from "./guard.mjs";
+import { inspectScreen, settleScreen, viewReady } from "./guard.mjs";
 import { piles } from "./world.mjs";
 import { tour } from "./tour.mjs";
 
 const widths = [1280, 1024, 390];
 const languages = ["en", "de"];
 const surfaces = ["web", "desktop"];
-const [oneSurface, oneWidth, oneLanguage] = process.argv.slice(2);
-if (
-  (oneSurface && !surfaces.includes(oneSurface)) ||
-  (oneWidth && !widths.includes(Number(oneWidth))) ||
-  (oneLanguage && !languages.includes(oneLanguage))
-)
-  throw Error("Use [web|desktop] [1280|1024|390] [en|de]");
+export async function prepareScreen(page, name, reach, issues) {
+  try {
+    await reach();
+    await page.waitForFunction(viewReady, name);
+  } catch (error) {
+    issues.push({ rule: "unreached", detail: error.name });
+  }
+  await page.mouse.move(0, 0);
+  await page.evaluate(settleScreen);
+}
 
 async function walk(browser, options) {
   const { surface, width, language } = options;
@@ -33,13 +37,7 @@ async function walk(browser, options) {
     });
     async function visit(name, reach) {
       const issues = (results[name] = []);
-      try {
-        await reach();
-      } catch (error) {
-        issues.push({ rule: "unreached", detail: error.name });
-      }
-      await page.mouse.move(0, 0);
-      await page.evaluate(settleScreen);
+      await prepareScreen(page, name, reach, issues);
       await page.screenshot({ path: join(folder, name + ".png"), animations: "disabled" });
       const emptyPath = name.endsWith("-empty") ? piles[name.slice(0, -6)] : undefined;
       issues.push(
@@ -69,26 +67,38 @@ async function parallel(values, run) {
   const results = await Promise.allSettled(values.map(run));
   for (const result of results) if (result.status === "rejected") throw result.reason;
 }
-const browser = await chromium.launch();
-try {
-  await parallel(oneSurface ? [oneSurface] : surfaces, async (surface) => {
-    const app = await start(surface);
-    try {
-      // Keep one browser context per build active while the web server loads its first mailbox.
-      for (const width of oneWidth ? [Number(oneWidth)] : widths) {
-        for (const language of oneLanguage ? [oneLanguage] : languages) {
-          try {
-            await walk(browser, { surface, width, language, origin: app.origin });
-          } catch (error) {
-            console.error(surface, width, language, "Tour interrupted", error.name);
-            process.exitCode = 1;
+
+async function main() {
+  const [oneSurface, oneWidth, oneLanguage] = process.argv.slice(2);
+  if (
+    (oneSurface && !surfaces.includes(oneSurface)) ||
+    (oneWidth && !widths.includes(Number(oneWidth))) ||
+    (oneLanguage && !languages.includes(oneLanguage))
+  )
+    throw Error("Use [web|desktop] [1280|1024|390] [en|de]");
+  const browser = await chromium.launch();
+  try {
+    await parallel(oneSurface ? [oneSurface] : surfaces, async (surface) => {
+      const app = await start(surface);
+      try {
+        // Keep one browser context per build active while the web server loads its first mailbox.
+        for (const width of oneWidth ? [Number(oneWidth)] : widths) {
+          for (const language of oneLanguage ? [oneLanguage] : languages) {
+            try {
+              await walk(browser, { surface, width, language, origin: app.origin });
+            } catch (error) {
+              console.error(surface, width, language, "Tour interrupted", error.name);
+              process.exitCode = 1;
+            }
           }
         }
+      } finally {
+        app.close();
       }
-    } finally {
-      app.close();
-    }
-  });
-} finally {
-  await browser.close();
+    });
+  } finally {
+    await browser.close();
+  }
 }
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
