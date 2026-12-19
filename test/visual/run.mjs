@@ -7,9 +7,10 @@ import { inspectScreen, settleScreen, viewReady } from "./guard.mjs";
 import { piles } from "./world.mjs";
 import { tour } from "./tour.mjs";
 
-const widths = [1280, 1024, 390];
+const calendarPreview = process.env.OHCAL_VIEWS === "mail-patterns";
+const widths = calendarPreview ? [360, 390, 412, 1440] : [1280, 1024, 390];
 const languages = ["en", "de"];
-const surfaces = ["web", "desktop"];
+const surfaces = calendarPreview ? ["web"] : ["web", "desktop"];
 export async function prepareScreen(page, name, reach, issues) {
   try {
     await reach();
@@ -26,7 +27,9 @@ async function walk(browser, options) {
   const folder = join("build", "visual", surface, String(width), language);
   await mkdir(folder, { recursive: true });
   const results = {};
-  for (const state of ["full", "empty", "reports", "signin"]) {
+  for (const state of calendarPreview && surface === "web"
+    ? ["calendar-preview", "calendar-read"]
+    : ["full", "empty", "reports", "signin"]) {
     const { page, unknown } = await openPage(browser, options, state);
     const errors = [];
     page.on("pageerror", () => errors.push({ rule: "page error" }));

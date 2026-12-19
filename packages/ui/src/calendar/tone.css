@@ -53,3 +53,23 @@
     opacity: 0.65;
   }
 }
+
+@layer oh {
+  .oh-cal-stage {
+    display: grid;
+    place-content: center;
+    align-self: center;
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-inline-start: auto;
+    color: var(--ink2);
+  }
+  .oh-cal-stage[data-save="warn"] {
+    color: var(--hot);
+  }
+  .oh-cal-stage[data-save="warn"] .oh-icon {
+    width: 12px;
+    height: 12px;
+  }
+}

@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it,vi } from "vitest";
 import type { WakePaneState } from "@ohmail/app-logic/phone/wake";
 import type { ShellSession } from "../src/net/pairing";
 import type { PhoneNameRow, ShellConfig, SwitchPlace } from "../src/shell/bridge-kinds";
@@ -19,6 +19,22 @@ import { HttpDoor } from "../src/shell/http-door";
 import { BENCH_MARKER, buildShell, pageCatalogue, policyOf } from "../scripts/build-shell.mjs";
 import { design } from "@ohmail/tokens/design";
 import { CALENDAR_WAYS } from "@ohmail/app-logic/calendar/setup";
+
+// Only this test build supplies the optional entry. Installed phones still omit it.
+const preview=vi.hoisted(()=>({enabled:false}));
+vi.mock("esbuild",async original=>{
+  const api=await original<typeof import("esbuild")>();
+  return {...api,build:(options:import("esbuild").BuildOptions)=>{
+    if(!preview.enabled)return api.build(options);
+    const registration:import("esbuild").Plugin={name:"calendar-views",setup(builder){
+      builder.onLoad({filter:/mounted\.ohcal\.ts$/},args=>({
+        contents:readFileSync(args.path,"utf8").replace("    calendar,",'    calendar: {...calendar, views:"mail-patterns"},'),
+        loader:"ts",
+      }));
+    }};
+    return api.build({...options,plugins:[registration,...(options.plugins??[])]});
+  }};
+});
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
 const { chromium, expect: browserExpect } = require_("@playwright/test") as typeof import("@playwright/test");
@@ -354,6 +370,7 @@ describe("the built page in a browser", () => {
     let finishExit: (() => void) | undefined;
     w.__native = {
       asked,
+      network: (online:boolean) => emit({type:"network",epoch:"e1",online}),
       changeAppearance: (scheme: "light" | "dark") => emit({ type: "appearance", epoch: "e1", scheme }),
       landSentCopy: () => {
         sentCopyLanded = true;
@@ -1059,6 +1076,21 @@ describe("the built page in a browser", () => {
       await close();
     }
   }, 120_000);
+
+  it("shows offline in the calendar-only preview until online",async()=>{
+    preview.enabled=true;
+    try {
+      const {page,close}=await drawn({...CONFIG,app:"ohcal",language:"en"});
+      try {
+        await browserExpect(page.getByRole("navigation",{name:"Calendar"})).toBeVisible();
+        const network=(online:boolean)=>page.evaluate(value=>(window as unknown as {__native:{network:(online:boolean)=>void}}).__native.network(value),online);
+        await network(false);
+        await browserExpect(page.getByText(/offline/i).first()).toBeVisible();
+        await network(true);
+        await browserExpect(page.getByText(/offline/i)).toHaveCount(0);
+      }finally{await close();}
+    }finally{preview.enabled=false;}
+  },120_000);
 
   it("keeps the calendar app's page on its own frame", async () => {
     const { page, close } = await drawn({ ...CONFIG, app: "ohcal", language: "en" });

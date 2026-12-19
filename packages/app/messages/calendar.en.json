@@ -314,6 +314,16 @@
     "stepBefore": "The {unit, select, month {month} year {year} week {week} other {day}} before",
     "stepAfter": "The {unit, select, month {month} year {year} week {week} other {day}} after",
     "said": "you said {answer, select, accepted {yes} tentative {maybe} other {no}}",
-    "saidOne": "you said {answer, select, accepted {yes} tentative {maybe} other {no}} to this one"
+    "saidOne": "you said {answer, select, accepted {yes} tentative {maybe} other {no}} to this one",
+    "disabled": "Calendar is off for this account",
+    "unconnected": "No calendar connected",
+    "tryRead": "Try again",
+    "signIn": "Sign in",
+    "readFailed": "Calendar could not be reached",
+    "signInRequired": "Sign in again to read your calendar",
+    "untilHeld": "Until {day}",
+    "loadLater": "Load later",
+    "busyEarlier": "Loading earlier days",
+    "busyLater": "Loading later days"
   }
 }

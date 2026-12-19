@@ -18,7 +18,12 @@ export interface GridEvent extends GridItem {
   /** Something waits for the person: the dot at the line's end. */
   readonly waits: boolean;
   /** What the queue says of it, in the second line's place: waiting, not saved. */
-  readonly status: { readonly text: string; readonly failed: boolean } | null;
+  readonly status: {
+    readonly mark?: "warn" | "device" | "server";
+    readonly confirmed?: boolean;
+    readonly text: string;
+    readonly failed: boolean;
+  } | null;
   /** The second line: the place. */
   readonly second: string | null;
 }
@@ -26,6 +31,7 @@ export interface GridEvent extends GridItem {
 interface FaceOf {
   readonly title: string;
   readonly recordId?: string;
+  readonly saveMark?: "warn" | "device" | "server";
   readonly saving?: true;
   readonly tone: number | "neutral" | null;
   readonly state: GridEvent["state"];
@@ -38,7 +44,8 @@ interface FaceOf {
 const faceOf = (e: GridEvent, open: boolean): FaceOf => ({
   title: e.title,
   ...(e.recordId && { recordId: e.recordId }),
-  ...(e.status && !e.status.failed && { saving: true as const }),
+  ...(e.status?.mark && { saveMark: e.status.mark }),
+  ...(e.status && !e.status.confirmed && !e.status.failed && { saving: true as const }),
   tone: e.tone,
   state: e.state,
   open,
@@ -71,7 +78,10 @@ export function blockChip(b: TimeBlock<GridEvent>, open: boolean): BlockChip {
     ...faceOf(e, open),
     place: { top: b.top, height: b.height, column: b.column, columns: b.columns, lap: b.lap, room: b.roomPx },
     second: e.second ?? undefined,
-    status: e.status === null ? undefined : { text: e.status.text, failed: e.status.failed },
+    status:
+      e.status === null || e.status.confirmed || (e.status.mark && !e.status.failed)
+        ? undefined
+        : { text: e.status.text, failed: e.status.failed },
     nowCrosses: b.nowCrosses,
     before: b.before,
     after: b.after,

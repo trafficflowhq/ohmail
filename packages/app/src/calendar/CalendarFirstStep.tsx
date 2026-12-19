@@ -1,3 +1,5 @@
+import { CalendarPatterns, useMailPatterns } from "./patterns.js";
+import { calendarOf } from "../frame/product.js";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { readerZones, type CalendarPort } from "@ohmail/app-logic/calendar";
 import { Empty } from "@ohmail/ui/base";
@@ -74,9 +76,13 @@ export function CalendarFirstStepScope({ port, children }: { port: CalendarPort;
     ((!said && mirroredSwitch === null) ||
       said?.unconfigured === true ||
       (check !== undefined && check === empty?.check));
+  const preview = calendarOf(host)?.views === "mail-patterns";
+  const reading = loading && !unconnected && enabledAt !== null;
   return (
     <CalendarRead.Provider value={unconnected || enabledAt === null ? "ready" : read}>
-      <EmptyCalendar.Provider value={unconnected}>{children}</EmptyCalendar.Provider>
+      <EmptyCalendar.Provider value={unconnected}>
+        {preview ? <CalendarPatterns pending={reading}>{children}</CalendarPatterns> : children}
+      </EmptyCalendar.Provider>
     </CalendarRead.Provider>
   );
 }
@@ -109,6 +115,8 @@ export function CalendarFirstStep({ plan, recovery }: Pick<PaneProps, "plan"> & 
   const zone = useTimeZone();
   const pending = openFace(route, [], undefined, useCalendarInvitation().current);
   const words: Record<string, string> = pending ? { invitation: pending.id } : {};
+  const preview = useMailPatterns();
+  const off = preview && settings?.said?.enabledAt === null && !settings.said.unconfigured;
   const [connecting, setConnecting] = useState(false);
 
   async function connect() {
@@ -149,11 +157,11 @@ export function CalendarFirstStep({ plan, recovery }: Pick<PaneProps, "plan"> & 
         />
       )}
       <Empty
-        label={accounts("accounts.none")}
+        label={preview ? t(off ? "disabled" : "unconnected") : accounts("accounts.none")}
         act={{
           kind: "ink",
-          label: t("connect"),
-          onPress: () => void connect(),
+          label: t(off ? "settings" : "connect"),
+          onPress: off ? () => commands.go({ place: "calsettings" }) : () => void connect(),
         }}
       />
     </CalendarLanding>

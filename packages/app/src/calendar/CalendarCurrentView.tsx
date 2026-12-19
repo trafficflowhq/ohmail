@@ -1,3 +1,5 @@
+import { HeldNotice } from "./HeldNotice.js";
+import { useMailPatterns } from "./patterns.js";
 import { useMemo } from "react";
 import { DraftChipArrival } from "@ohmail/ui/calendar";
 import { RefusalLine } from "@ohmail/ui/base";
@@ -43,6 +45,7 @@ export function CurrentView({
   const { phoneDay, setPhoneDay } = useMonthDraftRange();
   const drafting = route.words.panel === "new";
   const arrival = useMemo(() => (drafting ? { played: false } : null), [drafting]);
+  const patterns = useMailPatterns();
   const view =
     place === "week" ? (
       <weekView.View {...timeProps} />
@@ -95,5 +98,18 @@ export function CurrentView({
     ) : (
       <RefusalLine>{t("notHere")}</RefusalLine>
     );
-  return <DraftChipArrival value={arrival}>{view}</DraftChipArrival>;
+  return (
+    <DraftChipArrival value={arrival}>
+      {patterns && (place === "day" || place === "week") && (
+        <HeldNotice
+          edge={edge}
+          first={span.first}
+          last={span.last}
+          today={where.today}
+          className="cal-ag-note"
+        />
+      )}
+      {view}
+    </DraftChipArrival>
+  );
 }

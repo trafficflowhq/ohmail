@@ -3,7 +3,7 @@ import { Icon } from "@ohmail/ui/base";
 import { useLocale, useText, type Text } from "../text/index.js";
 import type { ActivityRow } from "./sync-activity.js";
 
-function checkLabel(t: Text, row: ActivityRow) {
+function checkLabel(t: Text, row: Pick<ActivityRow, "age" | "live">) {
   if (row.live) return t("live");
   const { age } = row;
   if (age === null) return t("notChecked");
@@ -16,11 +16,13 @@ function checkLabel(t: Text, row: ActivityRow) {
 }
 
 export function SyncStatus({
+  source,
   row,
   waiting,
   confirmed,
 }: {
-  row: ActivityRow;
+  source?: string;
+  row: Pick<ActivityRow, "age" | "live">;
   waiting: boolean;
   confirmed: boolean;
 }) {
@@ -35,6 +37,13 @@ export function SyncStatus({
     () => new Intl.NumberFormat(locale, { style: "unit", unit }).format,
     [locale, unit],
   );
+  if (source && !waiting)
+    return (
+      <span className="sync-kind sync-issue">
+        <Icon name="warn" size={16} />
+        {source}
+      </span>
+    );
   return (
     <span className="sync-kind" title={description}>
       <span className="oh-vh">{description}</span>

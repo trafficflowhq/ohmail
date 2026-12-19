@@ -1,9 +1,9 @@
-import { type KeyboardEvent, useContext, useMemo, useSyncExternalStore } from "react";
+import { useContext, useMemo, useSyncExternalStore } from "react";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { PULL_KEY, pullChecked, usePull, type PullBinding } from "@ohmail/app-logic/session/pull-new-mail";
 import { syncMayRead } from "@ohmail/app-logic/session/sync-scheduler";
-import { Button, Icon, Menu, MenuRule } from "@ohmail/ui/base";
-import { SyncTrigger, SyncMeter } from "@ohmail/ui/sync-trigger";
+import { Button, Icon, MenuRule } from "@ohmail/ui/base";
+import { SyncMeter } from "@ohmail/ui/sync-trigger";
 import { NONE } from "../host/index.js";
 import { useLocale, useText, type Text } from "../text/index.js";
 import { FrameContext, type FrameInner, useFrame } from "./commands.js";
@@ -19,7 +19,7 @@ import {
   type SyncNotice,
 } from "./sync-activity.js";
 import { SyncStatus } from "./SyncStatus.js";
-import { SyncFooter } from "./SyncFooter.js";
+import { ActivityCard, type ActivitySource } from "./ActivityCard.js";
 import "./sync-activity.css";
 
 export function PhoneActivity() {
@@ -33,7 +33,36 @@ function PhoneTrigger({ pull, feed }: { pull: PullBinding; feed: FrameInner["foo
   return <SyncActivity header pull={pull} syncing={foot?.pull?.syncing} />;
 }
 
-export function SyncActivity({
+type MailProps = { pull: PullBinding; syncing?: boolean; header?: boolean };
+export function SyncActivity(props: MailProps | { source: ActivitySource; header?: boolean }) {
+  return "source" in props ? <SourceActivity {...props} /> : <MailActivity {...props} />;
+}
+function SourceActivity({ source, header = false }: { source: ActivitySource; header?: boolean }) {
+  const control = useActivityTrigger();
+  return (
+    <ActivityCard
+      control={control}
+      header={header}
+      run={source.run}
+      triggerProps={{
+        label: source.label,
+        iconOnly: header,
+        loading: false,
+        busy: source.busy,
+        syncing: source.moving,
+        issue: source.issue,
+        percent: null,
+        counter: source.counter,
+        action: { label: source.label, shortcut: PULL_KEY, run: source.run },
+      }}
+      footer={{ source, busy: source.busy, run: source.run }}
+    >
+      {control.open && source.details(control.close)}
+    </ActivityCard>
+  );
+}
+
+function MailActivity({
   pull,
   syncing,
   header = false,
@@ -46,7 +75,8 @@ export function SyncActivity({
   const sheet = header && (plan.device === "phone" || plan.pointer === "coarse");
   const { state, mailboxes, importOver, rosterFailed } = useMailState();
   const t = useText("sync");
-  const { trigger, at, open, close, toggle } = useActivityTrigger();
+  const control = useActivityTrigger();
+  const { trigger, open, close } = control;
   const snapshot = useActivitySnapshot(host, open, trigger);
   const rows = (snapshot?.rows ?? mailboxes ?? []).map((row) => {
     const check = pull.checks?.get(row.id);
@@ -95,76 +125,46 @@ export function SyncActivity({
     pull.pull();
   };
   return (
-    <>
-      <SyncTrigger
-        trigger={trigger}
-        phone={header}
-        label={feedback ?? (moving && !loading && !issue ? t("pulling") : label)}
-        checkingLabel={pull.pulling && !warning ? t("pullingShort") : undefined}
-        counter={counter}
-        done={!!feedback && (!!pull.arrived || pull.result?.key === "pullCurrent")}
-        title={t("activity")}
-        loading={loading && !feedback && !issue}
-        action={{ label: t("pull"), shortcut: PULL_KEY, run, feedback }}
-        busy={pull.pulling}
-        syncing={moving}
-        issue={warning ? t(warning) : issue ? t("syncIssue") : undefined}
-        percent={counter ? percent : null}
-        open={open}
-        toggle={toggle}
-      />
-      <Menu
-        open={open}
-        portal
-        kind="card"
-        anchor={sheet ? undefined : header ? trigger : (at ?? undefined)}
-        right={header}
-        up={!header}
-        returnFocus={trigger}
-        onClose={close}
-        label={t("activity")}
-        onKey={(event) => pullShortcut(event, run)}
-      >
-        {total || active.length || index != null || warning || feedback ? (
-          <>
-            <SyncDetails
-              pull={pull}
-              active={active}
-              total={total}
-              index={index}
-              percent={percent}
-              notice={warning}
-              feedback={feedback}
-              snapshot={snapshot}
-              close={close}
-            />
-            <MenuRule />
-          </>
-        ) : null}
-        <SyncFooter
-          failedBox={box?.status === "error" ? undefined : pull.result?.mailboxId}
-          close={close}
-          sheet={sheet}
-          busy={pull.pulling}
-          run={sheet && host.wires.mailboxes === NONE && host.reads.mailboxes === NONE ? run : pull.pull}
-        />
-      </Menu>
-    </>
+    <ActivityCard
+      control={control}
+      header={header}
+      run={run}
+      triggerProps={{
+        label: feedback ?? (moving && !loading && !issue ? t("pulling") : label),
+        checkingLabel: pull.pulling && !warning ? t("pullingShort") : undefined,
+        counter,
+        done: !!feedback && (!!pull.arrived || pull.result?.key === "pullCurrent"),
+        loading: loading && !feedback && !issue,
+        action: { label: t("pull"), shortcut: PULL_KEY, run, feedback },
+        busy: pull.pulling,
+        syncing: moving,
+        issue: warning ? t(warning) : issue ? t("syncIssue") : undefined,
+        percent: counter ? percent : null,
+      }}
+      footer={{
+        failedBox: box?.status === "error" ? undefined : pull.result?.mailboxId,
+        busy: pull.pulling,
+        run: sheet && host.wires.mailboxes === NONE && host.reads.mailboxes === NONE ? run : pull.pull,
+      }}
+    >
+      {total || active.length || index != null || warning || feedback ? (
+        <>
+          <SyncDetails
+            pull={pull}
+            active={active}
+            total={total}
+            index={index}
+            percent={percent}
+            notice={warning}
+            feedback={feedback}
+            snapshot={snapshot}
+            close={close}
+          />
+          <MenuRule />
+        </>
+      ) : null}
+    </ActivityCard>
   );
-}
-
-function pullShortcut(event: KeyboardEvent<HTMLDivElement>, run: () => void) {
-  if (
-    event.key !== PULL_KEY ||
-    event.ctrlKey ||
-    event.metaKey ||
-    event.altKey ||
-    event.nativeEvent.isComposing
-  )
-    return false;
-  event.preventDefault();
-  if (!event.repeat) run();
-  return true;
 }
 
 function useCountFormat() {

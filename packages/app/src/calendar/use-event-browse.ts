@@ -1,3 +1,4 @@
+import { useMailPatterns } from "./patterns.js";
 import { agendaDays, dayNumberOf, type ZoneSource } from "@ohmail/app-logic/calendar";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
 import { useFrame } from "../frame/commands.js";
@@ -24,6 +25,9 @@ export function useEventBrowse({
   const { commands } = useFrame();
   const t = useText("calendar");
   const agenda = panelOn || where?.place === "agenda";
+  const patterns = useMailPatterns();
+  const list = patterns && (agenda || where?.place === "calsearch");
+  useCloseEvent(route, patterns);
   const openAgendaRow = (id: string, day: string) => {
     if (!where) return;
     if (route.open === id) return commands.event(null);
@@ -86,12 +90,13 @@ export function useEventBrowse({
         (route.open !== null && dialog.querySelector("input, textarea, select, [contenteditable]") === null)
       );
     },
-    run: () => walk(direction),
+    run: (event: KeyboardEvent) =>
+      list && !route.open ? walkList(event, chord, direction) : walk(direction),
   });
   const available =
     keysHere &&
     where !== null &&
-    where.place !== "calsearch" &&
+    (patterns || where.place !== "calsearch") &&
     route.words.panel !== "new" &&
     route.words.panel !== "invitations";
   const canEnter =
@@ -101,7 +106,7 @@ export function useEventBrowse({
       ? [
           bind("j", t("nextEvent"), 1),
           bind("k", t("previousEvent"), -1),
-          ...(where?.place === "agenda"
+          ...(list || where?.place === "agenda"
             ? [bind("ArrowDown", t("nextEvent"), 1), bind("ArrowUp", t("previousEvent"), -1)]
             : []),
         ]
@@ -111,4 +116,34 @@ export function useEventBrowse({
   // The timed grid's hour cursor gets Enter first.
   useKeyBindings(available && canEnter ? [bind("Enter", t("openEvent"), 1)] : [], "global");
   return openAgendaRow;
+}
+
+function useCloseEvent(route: PaneProps["route"], patterns: boolean) {
+  const { commands } = useFrame();
+  const t = useText("calendar");
+  useKeyBindings(
+    patterns && route.open && route.words.panel !== "new"
+      ? [
+          {
+            chord: "Escape",
+            group: "app",
+            label: t("closeEvent"),
+            inInput: true,
+            when: (event) =>
+              !(event.target instanceof Element && event.target.closest("[data-editing], [role=menu]")),
+            run: () => commands.event(null),
+          },
+        ]
+      : [],
+    "overlay",
+  );
+}
+
+function walkList(event: KeyboardEvent, chord: string, n: number) {
+  const page = event.view?.document ?? (event.target instanceof Node ? event.target.ownerDocument : null);
+  if (!page) return;
+  const rows = Array.from(page.querySelectorAll<HTMLElement>(".oh-erow[data-stop]"));
+  if (chord === "Enter") return rows.find((row) => row.tabIndex === 0)?.click();
+  const current = rows.findIndex((row) => row === page.activeElement);
+  rows[current < 0 ? (n < 0 ? rows.length - 1 : 0) : current + n]?.focus();
 }

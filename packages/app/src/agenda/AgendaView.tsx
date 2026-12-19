@@ -6,10 +6,12 @@
  * Where the list reaches past what this device holds, it says so.
  */
 import { usePendingEvents } from "../calendar/CalendarFirstStep.js";
+import { CalendarList } from "../calendar/patterns.js";
+import { useRowStop, useCalendarHold, useRowDescription } from "../calendar/row-stop.js";
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject, type UIEvent } from "react";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
 import { Button, RefusalLine } from "@ohmail/ui/base";
-import { GroupHeading, ListHead, Row as MailRow } from "@ohmail/ui/mail";
+import { GroupHeading, ListHead } from "@ohmail/ui/mail";
 import { useCalendarMenu } from "../calendar/event-menu-trigger.js";
 import { AgendaRow, MiniMonth, SidePanel } from "@ohmail/ui/calendar";
 import {
@@ -32,12 +34,7 @@ import {
   type RangeInput,
   type ViewEvent,
 } from "@ohmail/app-logic/calendar";
-import { useGroundPiles, usePileCount } from "@ohmail/app-logic/piles";
-import { usePresented, usePresentedMirror } from "@ohmail/app-logic/reading";
-import { useDayClock } from "@ohmail/app-logic/session/day-clock";
-import { stampOver } from "@ohmail/app-logic/text/format";
-import type { EngineMessage } from "@ohmail/wire";
-import { useFrame } from "../frame/commands.js";
+import { AnswerLaterGroup } from "./AnswerLaterGroup.js";
 import { useCalendarSwipe } from "../calendar/use-calendar-swipe.js";
 import { HeldNotice } from "../calendar/HeldNotice.js";
 import { useLocale, useText } from "../text/index.js";
@@ -112,6 +109,11 @@ export function AgendaView({
       }),
     [first, days, input.today, input.zone, input.zones, input.events, from],
   );
+  const items = groups.flatMap((g) => g.rows);
+  const listing = useRowStop(
+    items.length,
+    items.findIndex((r) => r.first && r.item.id === input.open),
+  );
   const onScroll = (e: UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
     if (el.scrollTop + el.clientHeight > el.scrollHeight - 240) onMore();
@@ -119,9 +121,19 @@ export function AgendaView({
   const content = (
     <>
       {keysHere ? <AgendaTop scroller={scroller} /> : null}
-      <HeldNotice edge={edge} first={first} today={input.today} className="cal-ag-note" />
+      <HeldNotice
+        edge={edge}
+        first={first}
+        last={addDays(first, days - 1)}
+        today={input.today}
+        className="cal-ag-note"
+      />
       {unplaced > 0 ? <RefusalLine>{t("unplaced", { count: unplaced })}</RefusalLine> : null}
-      {agendaGroups({ pending, groups, input, acts, onRow, openRow, t, locale })}
+      {listing && pending && !items.length ? (
+        <CalendarList />
+      ) : (
+        agendaGroups({ listing, pending, groups, input, acts, onRow, openRow, t, locale })
+      )}
     </>
   );
   if (onClose)
@@ -171,6 +183,7 @@ export function AgendaView({
 }
 
 function agendaGroups({
+  listing,
   pending,
   groups,
   input,
@@ -180,6 +193,7 @@ function agendaGroups({
   t,
   locale,
 }: Pick<AgendaViewProps, "input" | "acts" | "onRow"> & {
+  listing: ReturnType<typeof useRowStop>;
   pending: string | null;
   groups: ReturnType<typeof agendaDays<ViewEvent>>["days"];
   openRow: RefObject<HTMLDivElement | null>;
@@ -193,6 +207,7 @@ function agendaGroups({
       : day === addDays(input.today, 1)
         ? t("tomorrow")
         : dayShort(day, locale, thisYear);
+  let index = 0;
   return groups.map((g) => {
     const count = g.rows.length;
     return (
@@ -205,6 +220,7 @@ function agendaGroups({
             {g.rows.map((r) => (
               <Row
                 key={`${g.day}|${r.key}`}
+                listing={listing?.(index++)}
                 row={r}
                 day={g.day}
                 input={input}
@@ -216,51 +232,16 @@ function agendaGroups({
               />
             ))}
           </div>
-        ) : (
-          <p className="cal-ag-none">{pending ?? (g.today ? t("nothingToday") : t("nothing"))}</p>
+        ) : listing && pending ? null : (
+          <CalendarList
+            label={g.today ? t("nothingToday") : t("nothing")}
+            legacy={<p className="cal-ag-none">{pending ?? (g.today ? t("nothingToday") : t("nothing"))}</p>}
+          />
         )}
         {g.today && <AnswerLaterGroup zone={input.zone} />}
       </section>
     );
   });
-}
-
-function AnswerLaterGroup({ zone }: { zone: string }) {
-  return usePresentedMirror() === null ? null : <AnswerLaterRows zone={zone} />;
-}
-
-function AnswerLaterRows({ zone }: { zone: string }) {
-  const t = useText("agenda");
-  const { commands } = useFrame();
-  const mirror = usePresented();
-  const count = usePileCount("later");
-  const stamp = stampOver(useDayClock(null, zone));
-  const letters = useGroundPiles().replyLater.flatMap(({ messageId }) => {
-    const message = messageId ? mirror.get<EngineMessage>("message", messageId) : undefined;
-    return message ?? [];
-  });
-  return letters.length ? (
-    <section aria-label={t("answerLater")}>
-      <GroupHeading count={count ? t("count", { count }) : undefined}>{t("answerLater")}</GroupHeading>
-      <div className="cal-ag-rows" role="list">
-        {letters.map((message) => {
-          const name = message.from.name?.trim() || message.from.address;
-          return (
-            <MailRow
-              key={message.id}
-              messageId={message.id}
-              who={name}
-              people={[{ name, address: message.from.address }]}
-              subject={message.subject}
-              when={message.date ? stamp(message.date) : undefined}
-              unread={message.unread}
-              onOpen={() => commands.go({ place: "later", open: message.id }, { entered: true })}
-            />
-          );
-        })}
-      </div>
-    </section>
-  ) : null;
 }
 
 function AgendaTop({ scroller }: { scroller: RefObject<HTMLDivElement | null> }) {
@@ -282,12 +263,14 @@ function AgendaTop({ scroller }: { scroller: RefObject<HTMLDivElement | null> })
 }
 
 function Row({
+  listing,
   row,
   day,
   input,
   openRow,
   onOpen,
 }: {
+  listing?: ReturnType<NonNullable<ReturnType<typeof useRowStop>>>;
   row: AgendaRowData<ViewEvent>;
   day: string;
   input: RangeInput;
@@ -309,14 +292,18 @@ function Row({
             : t("span", { from: clockTime(time.from, locale), to: clockTime(time.to, locale) });
   const e = row.item;
   const context = useCalendarMenu();
+  const description = useRowDescription(e.waits, e.status);
   const open = row.first && e.id === input.open;
   return (
     <AgendaRow
+      listing={listing && { ...listing, description }}
+      hold={useCalendarHold(e.id, day)}
       ref={open ? openRow : undefined}
       mark={{ kind: "calendar", tone: e.tone }}
       title={e.title}
       recordId={e.ref.event}
-      saving={!!e.status && !e.status.failed}
+      saveMark={e.status?.mark}
+      saving={!!e.status && !e.status.confirmed && !e.status.failed}
       time={words}
       second={[e.second, ...e.people].filter(Boolean).join(" · ") || undefined}
       now={now}

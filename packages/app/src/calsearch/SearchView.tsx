@@ -3,6 +3,9 @@
  * in a word is forgiven and said as what it was read as; the span searched is said. A press on a hit
  * takes the calendar to its day with the event open. The field sends nothing by itself: there is no form.
  */
+import { useCalendarHold, useRowDescription } from "../calendar/row-stop.js";
+import { CalendarList, useMailPatterns } from "../calendar/patterns.js";
+import { useCalendarMenu } from "../calendar/event-menu-trigger.js";
 import { usePendingEvents } from "../calendar/CalendarFirstStep.js";
 import { useMemo, useState, type KeyboardEvent } from "react";
 import { Button, Empty, Icon, KeyHint, RefusalLine, Tag } from "@ohmail/ui/base";
@@ -51,30 +54,9 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
   const t = useText("calsearch");
   const locale = useLocale();
   const found = useFound(query, input);
-  /* The row the keys stand on: a place in the list, never the list. */
-  const [cursor, setCursor] = useState(0);
-  const firstHit = found.date ? 1 : 0;
-  const lastRow = Math.max(0, found.hits.length + firstHit - 1);
-  const at = Math.min(cursor, lastRow);
-  const openDate = (day: DayId) => acts.view("day", day);
   const thisYear = yearOf(input.today);
-  const keys = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      setCursor(Math.max(0, Math.min(lastRow, at + (e.key === "ArrowDown" ? 1 : -1))));
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      if (found.date && at === 0) return openDate(found.date);
-      const hit = found.hits[at - firstHit];
-      if (hit) acts.reveal(hit.item);
-    }
-  };
-  const days: { day: DayId; hits: SearchHit<ViewEvent>[] }[] = [];
-  for (const h of found.hits) {
-    const last = days.at(-1);
-    if (last && last.day === h.day) last.hits.push(h);
-    else days.push({ day: h.day, hits: [h] });
-  }
+  const { at, setCursor, preview, listing, openDate, keys, firstHit } = useSearchCursor(found, acts);
+  const days = groupHits(found.hits);
   let n = firstHit - 1;
   const date = found.date;
   return (
@@ -122,7 +104,12 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
       </div>
       <div className="cal-sr-list" data-scroll="calsearch">
         {date ? (
-          <DateHit title={dayShort(date, locale, thisYear)} cursor={at === 0} open={() => openDate(date)} />
+          <DateHit
+            listing={listing(0)}
+            title={dayShort(date, locale, thisYear)}
+            cursor={at === 0}
+            open={() => openDate(date)}
+          />
         ) : null}
         {days.map((d) => (
           <section key={d.day} className="cal-sr-day">
@@ -135,9 +122,11 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
                 return (
                   <div key={h.key} className="cal-sr-hit">
                     <EventHit
+                      listing={listing(n)}
                       hit={h}
                       cursor={n === at}
-                      reveal={acts.reveal}
+                      open={preview && input.open === h.item.id}
+                      reveal={preview ? acts.event : acts.reveal}
                       phone={input.device === "phone"}
                     />
                   </div>
@@ -147,7 +136,9 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
           </section>
         ))}
         {found.any && !date && !found.hits.length && found.unplaced === 0 ? (
-          pending ? (
+          preview ? (
+            <CalendarList label={t("nothing")} />
+          ) : pending ? (
             <p className="oh-text">{pending}</p>
           ) : (
             <Empty label={t("nothing")} />
@@ -167,11 +158,23 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
   );
 }
 
-function DateHit({ title, cursor, open }: { title: string; cursor: boolean; open: () => void }) {
+type Listing = import("react").ComponentProps<typeof AgendaRow>["listing"];
+function DateHit({
+  title,
+  cursor,
+  open,
+  listing,
+}: {
+  listing: Listing;
+  title: string;
+  cursor: boolean;
+  open: () => void;
+}) {
   const calendar = useText("calendar");
   return (
     <div className="cal-sr-day">
       <AgendaRow
+        listing={listing}
         mark={{ kind: "mail", icon: "calendar" }}
         title={title}
         time=""
@@ -189,11 +192,15 @@ function DateHit({ title, cursor, open }: { title: string; cursor: boolean; open
 }
 
 function EventHit({
+  open,
+  listing,
   hit,
   cursor,
   reveal,
   phone,
 }: {
+  open: boolean;
+  listing: Listing;
   hit: SearchHit<ViewEvent>;
   cursor: boolean;
   reveal: RangeActs["reveal"];
@@ -201,7 +208,9 @@ function EventHit({
 }) {
   const t = useText("calsearch");
   const locale = useLocale();
+  const menu = useCalendarMenu();
   const { item, startMinute, endMinute } = hit;
+  const description = useRowDescription(item.waits, item.status);
   const time =
     startMinute === null
       ? t("allDay")
@@ -210,6 +219,10 @@ function EventHit({
         : t("span", { from: clockTime(startMinute, locale), to: clockTime(endMinute, locale) });
   return (
     <AgendaRow
+      open={open}
+      listing={listing && { ...listing, description }}
+      hold={useCalendarHold(item.id, hit.day)}
+      {...(listing && menu.eventProps<HTMLDivElement>(item, hit.day))}
       tinted
       cursor={cursor}
       mark={{ kind: "calendar", tone: item.tone }}
@@ -218,8 +231,46 @@ function EventHit({
       second={[phone ? time : "", item.second, ...item.people].filter(Boolean).join(" · ") || undefined}
       off={item.state === "off"}
       quiet={item.state === "maybe"}
+      saveMark={item.status?.mark}
       waits={item.waits}
       onOpen={() => reveal(item)}
     />
   );
+}
+
+function groupHits(hits: readonly SearchHit<ViewEvent>[]) {
+  const days: { day: DayId; hits: SearchHit<ViewEvent>[] }[] = [];
+  for (const h of hits) {
+    const last = days.at(-1);
+    if (last && last.day === h.day) last.hits.push(h);
+    else days.push({ day: h.day, hits: [h] });
+  }
+  return days;
+}
+
+function useSearchCursor(found: ReturnType<typeof useFound>, acts: RangeActs) {
+  /* The row the keys stand on: a place in the list, never the list. */
+  const [cursor, setCursor] = useState(0);
+  const firstHit = found.date ? 1 : 0;
+  const lastRow = Math.max(0, found.hits.length + firstHit - 1);
+  const at = Math.min(cursor, lastRow);
+  const preview = useMailPatterns();
+  const listing = (index: number) =>
+    preview
+      ? { position: index + 1, total: lastRow + 1, stop: index === at, select: () => setCursor(index) }
+      : undefined;
+  const openDate = (day: DayId) => acts.view("day", day);
+
+  const keys = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      setCursor(Math.max(0, Math.min(lastRow, at + (e.key === "ArrowDown" ? 1 : -1))));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (found.date && at === 0) return openDate(found.date);
+      const hit = found.hits[at - firstHit];
+      if (hit) (preview ? acts.event : acts.reveal)(hit.item);
+    }
+  };
+  return { at, setCursor, preview, listing, openDate, keys, firstHit };
 }

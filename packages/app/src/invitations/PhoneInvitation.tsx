@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEventHandler } from "react";
+import { CalendarList } from "../calendar/patterns.js";
 import { Button, Dot, Empty, Menu, MenuGroup, MenuItem, RefusalLine, Slot, Tag } from "@ohmail/ui/base";
 import { CalendarSquare, SidePanel, type CalendarTone } from "@ohmail/ui/calendar";
 import { ActionPanel } from "@ohmail/ui/mail";
@@ -114,7 +115,7 @@ export function PhoneInvitation({
         {row ? (
           <InvitationContent {...{ row, today, calendar, answer, retry, letGo, compact }} />
         ) : rows.length === 0 ? (
-          <Empty label={t("empty")} />
+          <CalendarList label={t("empty")} legacy={<Empty label={t("empty")} />} />
         ) : groups.toAnswer.length === 0 && groups.changed.length === 0 ? (
           <Empty mark={t("mark")} label={t("allAnswered", { count: groups.answered.length })} />
         ) : null}

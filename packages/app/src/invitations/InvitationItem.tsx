@@ -1,10 +1,11 @@
+import { HeldRow } from "../calendar/HeldRow.js";
 /**
  * ONE INVITATION IN THE PANEL: its row, with the answers on the open row, and under the open one its facts. A
  * calendar that can only be looked at shows the answer given as a tag and draws no answers; a cancelled one is struck
  * and offers nothing. Where the answer waits, and why a write was not saved, are said from the row itself.
  */
 import { Button, RefusalLine, Tag } from "@ohmail/ui/base";
-import { AgendaRow, EventCard, type CalendarTone } from "@ohmail/ui/calendar";
+import { EventCard, type CalendarTone } from "@ohmail/ui/calendar";
 import { FAULT_KEYS, REFUSAL_KEYS } from "@ohmail/app-logic/calendar";
 import type { InvitationAnswer, InvitationRow } from "@ohmail/app-logic/calendar/invitations";
 import { useLocale, useText } from "../text/index.js";
@@ -62,7 +63,7 @@ export function InvitationItem(p: InvitationItemProps) {
           : row.organizer;
   return (
     <>
-      <AgendaRow
+      <HeldRow
         mark={{ kind: "calendar", tone: p.calendar.tone }}
         title={row.title}
         time=""

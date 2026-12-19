@@ -1,3 +1,4 @@
+import { SaveMark } from "../Grids/SaveMark.js";
 import { useId, type ReactNode } from "react";
 import { Button } from "../../base/Primitives/Button.js";
 import { Rail, RailEntry, type RailProps } from "../../mail/index.js";
@@ -25,6 +26,7 @@ export interface CalendarRailProps {
     accounts: readonly {
       id?: string;
       name: string;
+      warning?: string;
       action?: ReactNode;
       calendars: readonly (CalendarRowProps & { id: string })[];
     }[];
@@ -74,6 +76,14 @@ export function CalendarRail({
       <RailEntry
         kind="fold"
         expanded={calendars.open}
+        status={
+          !calendars.open && calendars.accounts.some((a) => a.warning)
+            ? {
+                mark: <SaveMark kind="warn" />,
+                description: calendars.accounts.find((a) => a.warning)?.warning,
+              }
+            : undefined
+        }
         count={calendars.note}
         title={calendars.label}
         onPress={calendars.onToggle}
@@ -94,6 +104,11 @@ export function CalendarRail({
                 data-account-action={account.action ? "" : undefined}
               >
                 {account.name}
+                {account.warning && (
+                  <span role="img" aria-label={account.warning}>
+                    <SaveMark kind="warn" />
+                  </span>
+                )}
                 {account.action}
               </p>
               {account.calendars.map(({ id: key, ...row }) => (

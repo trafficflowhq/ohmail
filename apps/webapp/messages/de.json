@@ -7549,7 +7549,17 @@
     "stepBefore": "{unit, select, month {Der vorige Monat} year {Das vorige Jahr} week {Die vorige Woche} other {Der vorige Tag}}",
     "stepAfter": "{unit, select, month {Der nächste Monat} year {Das nächste Jahr} week {Die nächste Woche} other {Der nächste Tag}}",
     "said": "{answer, select, accepted {du hast zugesagt} tentative {du hast vielleicht gesagt} other {du hast abgesagt}}",
-    "saidOne": "{answer, select, accepted {du hast für diesen Termin zugesagt} tentative {du hast für diesen Termin vielleicht gesagt} other {du hast für diesen Termin abgesagt}}"
+    "saidOne": "{answer, select, accepted {du hast für diesen Termin zugesagt} tentative {du hast für diesen Termin vielleicht gesagt} other {du hast für diesen Termin abgesagt}}",
+    "disabled": "Der Kalender ist für diesen Account aus",
+    "unconnected": "Kein Kalender verbunden",
+    "tryRead": "Erneut versuchen",
+    "signIn": "Anmelden",
+    "readFailed": "Der Kalender war nicht erreichbar",
+    "signInRequired": "Melde dich erneut an, um deinen Kalender zu lesen",
+    "untilHeld": "Bis {day}",
+    "loadLater": "Später laden",
+    "busyEarlier": "Frühere Tage werden geladen",
+    "busyLater": "Spätere Tage werden geladen"
   },
   "event": {
     "movePending": "Termin wird verschoben",
@@ -7618,7 +7628,16 @@
       "dismiss": "Änderung verworfen",
       "updateAudience": "Änderung an {guests} gesendet",
       "invitationAudience": "Einladung an {guests} gesendet"
-    }
+    },
+    "review": "Prüfen",
+    "deviceOffline": "Auf diesem Gerät · offline",
+    "deviceSending": "Auf diesem Gerät · wird gesendet",
+    "serverWaiting": "Bei ohmail · wartet auf {provider}",
+    "serverRetry": "Bei ohmail · {provider} erneut um {time}",
+    "providerSaved": "In {provider} gespeichert",
+    "letGo": "Loslassen",
+    "googleCalendar": "Google Calendar",
+    "outlook": "Outlook"
   },
   "settingsMenu": {
     "focusSection": "Wechsle zum Einstellungsbereich",

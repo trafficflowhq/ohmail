@@ -66,6 +66,15 @@
       "dismiss": "Change let go",
       "updateAudience": "Update sent to {guests}",
       "invitationAudience": "Invitation sent to {guests}"
-    }
+    },
+    "review": "Review",
+    "deviceOffline": "On this device · offline",
+    "deviceSending": "On this device · sending",
+    "serverWaiting": "At ohmail · waiting for {provider}",
+    "serverRetry": "At ohmail · {provider} again at {time}",
+    "providerSaved": "Saved in {provider}",
+    "letGo": "Let go",
+    "googleCalendar": "Google Calendar",
+    "outlook": "Outlook"
   }
 }

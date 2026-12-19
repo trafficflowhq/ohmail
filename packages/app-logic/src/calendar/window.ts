@@ -191,6 +191,7 @@ export function occurrencesIn(input: OccurrenceInput): SpanOccurrences {
       writes: own
         ? {
             ...writes,
+            stage: own.stage,
             waiting: own.waiting,
             refusal: own.refusal,
             refusedWriteId: own.refusedWriteId,
@@ -247,6 +248,7 @@ function withOccurrenceEdits(held: EventWithWrites[], zones: ZoneSource): EventW
       };
       byKey.set(edit.at, {
         record: withCalendarFields(prior, edit.change),
+        stage: edit.stage,
         waiting: edit.waiting,
         refusal: null,
         refusedWriteId: null,

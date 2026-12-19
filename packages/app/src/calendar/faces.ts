@@ -9,6 +9,7 @@ import {
   type CalendarConnectionRecord,
   type ShownOccurrence,
 } from "@ohmail/app-logic/calendar";
+import type { Status } from "./save-status.js";
 import { canEditRecord, canProposeRecord, sharedCalDav } from "./editable-event.js";
 import type { CalendarEventView } from "./view.js";
 
@@ -20,6 +21,8 @@ export interface CalendarEventFace extends CalendarEventView {
   readonly people: readonly string[];
   readonly notes: string | null;
   readonly viewOnlyReason?: "busy" | "subscription" | "permission";
+  readonly localRefusal?: string;
+  readonly review?: boolean;
   readonly conflict?: boolean;
   readonly replyUnconfirmed?: boolean;
   readonly answerRefusal?: NonNullable<ShownOccurrence["writes"]["refusal"]>;
@@ -34,11 +37,26 @@ export interface CalendarEventFace extends CalendarEventView {
 }
 
 export interface FaceWords {
+  readonly statusOf?: (item: ShownOccurrence, id: string) => Status | null;
+  readonly selected?: string;
+
   readonly busy: () => string;
   readonly waitingDevice: string;
   readonly waitingProvider: string;
   readonly notSaved: string;
   readonly replyUnconfirmed: string;
+}
+
+/** Transfers cannot be replayed. Native moves keep the ordinary recovery actions. */
+export function needsWriteReview(
+  act: ShownOccurrence["record"]["writes"][number]["act"] | undefined,
+  word: ShownOccurrence["writes"]["refusal"],
+) {
+  return (
+    word !== null &&
+    ((act?.kind === "calendar_event_move" && act.copyThenRemove === true) ||
+      (act?.kind === "calendar_event_update" && (word === "version_stale" || word === "answer_changed")))
+  );
 }
 
 function stateOf(
@@ -110,8 +128,15 @@ export function faceOf(
       : o.calendar.access === "reader"
         ? "permission"
         : undefined;
-  const { waiting, refusal, refusedWriteId } = o.writes;
+  const rejected = words.statusOf && o.writes.refusals?.find((r) => r.key === words.selected);
+  const local = words.statusOf && (rejected ?? o.writes.refusals?.at(-1));
+  const refusal = rejected?.word ?? o.writes.refusal;
+  const refusedWriteId = rejected ? rejected.writeId : o.writes.refusedWriteId;
   const conflict = refusal === "version_stale" || refusal === "answer_changed";
+  const review =
+    !!words.statusOf &&
+    !!refusedWriteId &&
+    needsWriteReview(o.record.writes.find((mark) => mark.id === refusedWriteId)?.act, refusal);
   const replyUnconfirmed = refusal === "answer_unconfirmed";
   const replyUnverified = refusal === "answer_unverified";
   const checkingReply = o.writes.replyUnconfirmed === true;
@@ -135,16 +160,7 @@ export function faceOf(
     connection?.provider === "caldav" && (!o.record.uid || o.record.uid.startsWith("pending:"));
   const pendingCreate = pendingShape && refusal === null;
   const failedCreate = pendingShape && refusal !== null ? refusal : null;
-  const status =
-    replyUnconfirmed || checkingReply || replyUnverified
-      ? { text: words.replyUnconfirmed, failed: false }
-      : refusal !== null
-        ? { text: words.notSaved, failed: true }
-        : waiting === "device"
-          ? { text: words.waitingDevice, failed: false }
-          : waiting === "provider"
-            ? { text: words.waitingProvider, failed: false }
-            : null;
+  const status = statusOf(o, words, id, !!refusal, replyUnconfirmed || checkingReply || replyUnverified);
   const people = [
     ...(o.record.organizer ? [o.record.organizer.name ?? o.record.organizer.address] : []),
     ...o.record.invitees.map((i) => i.name ?? i.address),
@@ -170,6 +186,8 @@ export function faceOf(
     ...(replyUnconfirmed && { replyUnconfirmed }),
     ...(failedCreate && { failedCreate }),
     ...(pendingCreate && { pendingCreate: true as const }),
+    ...(local && !local.writeId && local.key && { localRefusal: local.key }),
+    ...(review && { review }),
     ...(!failedCreate &&
       (conflict
         ? { conflict }
@@ -180,4 +198,21 @@ export function faceOf(
     people,
     notes: o.record.notes,
   };
+}
+
+function statusOf(o: ShownOccurrence, words: FaceWords, id: string, refusal: boolean, checking: boolean) {
+  const { waiting } = o.writes;
+  return words.statusOf && (refusal || o.writes.refusals?.length)
+    ? { text: words.notSaved, failed: true, mark: "warn" as const }
+    : words.statusOf && o.writes.stage
+      ? words.statusOf(o, id)
+      : checking
+        ? { text: words.replyUnconfirmed, failed: false }
+        : refusal
+          ? { text: words.notSaved, failed: true }
+          : waiting === "device"
+            ? { text: words.waitingDevice, failed: false }
+            : waiting === "provider"
+              ? { text: words.waitingProvider, failed: false }
+              : null;
 }

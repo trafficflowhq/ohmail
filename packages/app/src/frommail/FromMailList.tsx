@@ -1,3 +1,5 @@
+import { HeldRow } from "../calendar/HeldRow.js";
+import { CalendarList } from "../calendar/patterns.js";
 /**
  * FROM MAIL: the events found in letters that may be offered, one row each with Add, and Add for all of them at the
  * list's head. An event already on a shown calendar says so and leads to it, and offers no Add. With no calendar that
@@ -5,7 +7,7 @@
  */
 import { useState, type MouseEventHandler } from "react";
 import { Button, Empty, RefusalLine, Slot } from "@ohmail/ui/base";
-import { AgendaRow, CalendarSquare, type CalendarTone } from "@ohmail/ui/calendar";
+import { CalendarSquare, type CalendarTone } from "@ohmail/ui/calendar";
 import { ListHead, Sheet } from "@ohmail/ui/mail";
 import { useLocalCopyPending, useMirrorReplacing, useSyncStatus } from "@ohmail/app-logic/engine";
 import type { CalendarPort } from "@ohmail/app-logic/calendar";
@@ -72,7 +74,7 @@ function ListOn({ port, route, plan }: PaneProps & { readonly port: CalendarPort
     const on = row.alreadyOn;
     const calendar = phone ? destination(row.id, found) : target;
     return (
-      <AgendaRow
+      <HeldRow
         key={row.id}
         mark={on === null ? { kind: "found" } : { kind: "calendar", tone: toneOf(onCalendar(row)) }}
         title={row.title}
@@ -152,12 +154,14 @@ function FoundEmpty({ create }: { create: ReturnType<typeof useNewEvent> }) {
   const loading =
     localCopyPending || replacing || (sync.bootstrapping && sync.failures === 0 && !sync.terminal);
   return (
-    <div role={loading ? "status" : undefined}>
-      <Empty
-        label={t(loading ? "loading" : "empty")}
-        act={create ? { label: t("addManually"), onPress: () => create() } : undefined}
-      />
-    </div>
+    <CalendarList pending={loading}>
+      <div role={loading ? "status" : undefined}>
+        <Empty
+          label={t(loading ? "loading" : "empty")}
+          act={create ? { label: t("addManually"), onPress: () => create() } : undefined}
+        />
+      </div>
+    </CalendarList>
   );
 }
 

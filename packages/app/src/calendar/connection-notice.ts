@@ -1,3 +1,5 @@
+import { usePersistedIdSet } from "@ohmail/app-logic/storage/persisted-ui";
+import { useMailPatterns } from "./patterns.js";
 import { useEffect, useState } from "react";
 import { NOTICE_DELAY_MS } from "@ohmail/app-logic/mail-state/mail-state";
 import { wayOfConnection } from "@ohmail/app-logic/calendar/setup";
@@ -37,7 +39,10 @@ export function useCalendarConnectionNotice(
   sources: { readonly connections: ReadonlyMap<string, CalendarConnectionRecord> },
   enabled: boolean,
 ) {
-  const { commands } = useFrame();
+  const { commands, host } = useFrame();
+  const preview = useMailPatterns();
+  const scope = host.session.scope;
+  const kept = usePersistedIdSet(preview && scope ? "ohmail:calendar-notices:" + scope : null);
   const t = useText("calsettings");
   const tf = useText("frame");
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
@@ -69,33 +74,33 @@ export function useCalendarConnectionNotice(
       .map((c) => ({ issue: c, title: "accounts.noticeOverdue" as const, at: c.nextPollAt })),
   ]
     .map((one) => ({ ...one, id: `${one.issue.id}:${one.title}:${one.at}` }))
-    .filter((one) => !hidden.has(one.id));
-  const shown = issues[0];
-  const issue = shown?.issue;
+    .filter((one) => !(preview ? kept : hidden).has(one.id));
   useNotice(
-    !shown || !issue
-      ? null
-      : {
-          kind: shown.title === "accounts.noticeSignIn" ? "calendarSignIn" : "calendarConnection",
-          id: issue.id,
-          hot: true,
-          title: t(shown.title, { name: connectionName(issue, t) }),
-          acts: [
-            {
-              label: t("accounts.openCalendars"),
-              onPress: () =>
-                commands.go({
-                  place: "calsettings",
-                  sub: "calaccounts",
-                  words: { account: issue.id },
-                }),
-            },
-            {
-              label: tf("notice.hide"),
-              kind: "quiet",
-              onPress: () => setHidden((was) => new Set(was).add(shown.id)),
-            },
-          ],
-        },
+    (preview ? issues : issues.slice(0, 1)).map((shown) => {
+      const issue = shown.issue;
+      return {
+        kind: shown.title === "accounts.noticeSignIn" ? "calendarSignIn" : "calendarConnection",
+        id: preview ? shown.id : issue.id,
+        hot: true,
+        title: t(shown.title, { name: connectionName(issue, t) }),
+        acts: [
+          {
+            label: t("accounts.openCalendars"),
+            onPress: () =>
+              commands.go({
+                place: "calsettings",
+                sub: "calaccounts",
+                words: { account: issue.id },
+              }),
+          },
+          {
+            label: tf("notice.hide"),
+            kind: "quiet",
+            onPress: () =>
+              preview ? kept.set(shown.id, true) : setHidden((was) => new Set(was).add(shown.id)),
+          },
+        ],
+      };
+    }),
   );
 }

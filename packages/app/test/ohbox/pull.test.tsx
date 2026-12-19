@@ -93,6 +93,20 @@ describe("Pull new mail at the Ohbox, over the ground's one binding", () => {
   });
 });
 
+it("preserves the phone header activity markup", async () => {
+  seat(true);
+  const button = screen.getByRole("button", { name: "Sync activity" });
+  const header = button.closest(".oh-sync-phone")!;
+  const { createHash } = await import("node:crypto");
+  const stable = header.outerHTML.replace(/«r[0-9a-z]+»/g, "id").replace(/_r_[a-z0-9]+_/g, "id");
+  expect(createHash("sha256").update(stable).digest("hex")).toBe(
+    "910586abc4caccd76d8748708401cb9606e315979c0a5506d447adde0a852e57",
+  );
+  fireEvent.click(button);
+  expect(screen.getByRole("dialog", { name: "Sync activity" }).hasAttribute("data-sheet")).toBe(true);
+  expect(rings).toBe(0);
+});
+
 it("the phone arrow opens a sheet and leaves the pull to its action", async () => {
   seat(true);
   const button = screen.getByRole("button", { name: "Sync activity" });
