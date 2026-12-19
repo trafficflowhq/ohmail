@@ -269,7 +269,7 @@ function useCalendarHead({
 
 function calendarHeadBar(
   head: ReturnType<typeof useCalendarHead>,
-  { plan, route, agendaPanel }: CalendarFrameHeadProps,
+  { plan, route, agendaPanel, monthRun }: CalendarFrameHeadProps,
 ) {
   const {
     t,
@@ -319,6 +319,7 @@ function calendarHeadBar(
               keyHint: CALENDAR_KEYS.today,
               shortcut: CALENDAR_KEYS.today,
               onPress: todayNow,
+              floating: phone && place === "month" && !!monthRun,
               alwaysOnPhone: route.place === "day" || route.place === "week" || route.place === "month",
             },
           }

@@ -265,6 +265,41 @@
     row-gap: 0;
   }
 
+  /* In a tablet column keep both parts of the sender, then stack the subject and preview
+     beside the same touch target. The control and its placeholder use the same grid. */
+  :root[data-device="fold"][data-touch="1"] {
+    .oh-row-first:has(> .oh-row-identity) {
+      --oh-row-room-pull: calc(-1 * var(--s1));
+
+      gap: var(--s1);
+    }
+
+    .oh-row-identity:has(.oh-row-address) {
+      gap: var(--s1);
+
+      .oh-row-who {
+        max-width: max(55%, calc(100% - 16ch));
+      }
+    }
+
+    :is(.oh-row, .oh-row-beside):has(> .oh-row-second[data-place]) {
+      grid-template-rows: auto var(--h-s);
+      row-gap: var(--oh-row-between);
+    }
+
+    .oh-row-second[data-place]:has(> .oh-row-subject + .oh-row-preview) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      line-height: calc(var(--h-s) / 2);
+      row-gap: 0;
+
+      > .oh-row-place {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+      }
+    }
+  }
+
   :root[data-touch="1"] .oh-row-beside {
     overflow: clip;
   }

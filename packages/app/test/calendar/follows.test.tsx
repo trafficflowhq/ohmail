@@ -26,6 +26,7 @@ import calmailEn from "../../messages/calmail.en.json" with { type: "json" };
 import monthEn from "../../messages/month.en.json" with { type: "json" };
 import weekEn from "../../messages/week.en.json" with { type: "json" };
 import settingsEn from "../../messages/settings.en.json" with { type: "json" };
+import settingsMenuEn from "../../messages/settings-menu.en.json" with { type: "json" };
 import yearEn from "../../messages/year.en.json" with { type: "json" };
 import { NO_DOORS } from "../../src/calsettings/accounts/AccountsPane.js";
 import { calendar } from "../../src/calendar/entry.js";
@@ -58,6 +59,7 @@ const WORDS = {
   ...monthEn,
   ...weekEn,
   ...settingsEn,
+  ...settingsMenuEn,
   ...yearEn,
 } as unknown as Messages;
 
@@ -299,6 +301,7 @@ describe("the calendar's body", () => {
     const { engine, port, setReady } = mirror();
     setReady(false);
     mount(engine, port, at, room);
+    if (at.includes("/month/")) fireEvent.click(screen.getByRole("button", { name: /Monday 16 November/ }));
     const answer = () => document.querySelector(selector)?.textContent;
     expect(answer()).toContain("Loading events");
     expect(answer()).not.toContain("Nothing");
@@ -587,6 +590,10 @@ describe("the calendar's body", () => {
   });
 
   it("says in the Year, the Agenda and under Search's results that an event in a zone this device does not know is not shown", () => {
+    // Keep the fixture inside the thirty days Search has on this device.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.UTC(2026, 10, 16, 10));
+    onTestFinished(() => vi.useRealTimers());
     const outlook = event("ev-ol", "Supplier call", "20261118", {
       start: { kind: "zoned", value: "20261118T090000", zone: "Customized Time Zone" },
       end: { kind: "zoned", value: "20261118T100000", zone: "Customized Time Zone" },
@@ -604,6 +611,10 @@ describe("the calendar's body", () => {
   });
 
   it("says under Search, where its only match cannot be placed, that it exists and not that nothing was found", () => {
+    // Keep the fixture inside the thirty days Search has on this device.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.UTC(2026, 10, 16, 10));
+    onTestFinished(() => vi.useRealTimers());
     const outlook = event("ev-ol", "Supplier call", "20261118", {
       start: { kind: "zoned", value: "20261118T090000", zone: "Customized Time Zone" },
       end: { kind: "zoned", value: "20261118T100000", zone: "Customized Time Zone" },
@@ -774,6 +785,15 @@ describe("the calendar frame", () => {
     expect(
       screen.queryByRole("button", { name: "Calendar", description: "Invitations are waiting" }),
     ).toBeNull();
+  });
+
+  it("returns to Ohbox after opening Calendar from Mail on a phone", () => {
+    const { engine, port } = mirror();
+    const { address } = mount(engine, port, "#/ohbox", "phone", false, true);
+    fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
+    expect(address.read()).toBe("#/cal/agenda");
+    fireEvent.click(screen.getByRole("button", { name: "Mail" }));
+    expect(address.read()).toBe("#/ohbox");
   });
 
   it("opens Agenda on a phone's first switch to Calendar and remembers a later view", () => {
@@ -1746,6 +1766,38 @@ it.each([
   expect(createHash("sha256").update(stable).digest("hex")).toBe(expected);
 });
 
+it.each([
+  ["day/2026-11-16", "e3b457172513f37b05651c373d49bf80d269db555bf063501fffce1a6d280c07"],
+  ["week/2026-11-16", "272c04acb958097dbb048c07a93c1caa8f799d1cb13676fc192eb18ef0038f8a"],
+  ["year/2026-11-16", "76cfcb61327199374b24fc2c701fc5a63a8e0a2155625becbd1d444103cebb8a"],
+  ["agenda/2026-11-16", "6d553e3f49062e1307ac3e1f90bd4f4b882bcb2499b9715b7a10e719c4c9fbc6"],
+  ["find?q=Workshop", "8875ea7891cdf7186f6f809400c663efb8903932402b86275d72a3d84af571a9"],
+  ["agenda/2026-11-16/e/0", "3df83a1bb58c95bf14d7818701de4ac968b879d098642b416ce0cf00a71775d9"],
+  ["from-mail", "61c131a9f8a494a6288980c3c427809425824e3e72fa4f54944c95f2440a974d"],
+  ["calendars", "d27de7e17461f9c3e78c76d5e8cbcb76789a16844b75d0b62f25a856e57584cd"],
+])("keeps the phone calendar markup at %s", async (view, expected) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.UTC(2026, 10, 16, 10));
+  onTestFinished(() => vi.useRealTimers());
+  const world = previewWorld();
+  world.open("#/cal/" + view, "phone", false);
+  if (view === "calendars") await screen.findByText(/06:00 – 22:00/);
+  const current = document.querySelector(".cal-body") ?? document.querySelector("main");
+  expect(current).toBeTruthy();
+  const node = current!.cloneNode(true) as Element;
+  // When settings load after the first paint, React appends this attribute last.
+  if (view === "calendars") {
+    const row = node.querySelector('[data-id="calview"]')!;
+    const description = row.getAttribute("aria-describedby")!;
+    expect(description).toBeTruthy();
+    row.removeAttribute("aria-describedby");
+    row.setAttribute("aria-describedby", description);
+  }
+  const { createHash } = await import("node:crypto");
+  const stable = node.outerHTML.replace(/«r[0-9a-z]+»/g, "id").replace(/_r_[a-z0-9]+_/g, "id");
+  expect(createHash("sha256").update(stable).digest("hex")).toBe(expected);
+});
+
 it("leaves the phone event through the labelled Agenda button", () => {
   previewWorld().open("#/cal/agenda/2026-11-16/e/0", "phone");
   const dialog = within(screen.getByRole("dialog", { name: "Workshop 0" }));
@@ -1901,4 +1953,47 @@ it("names Outlook in a delayed provider handoff", async () => {
   world.open("#/cal/agenda/2026-11-16/e/0");
   await act(async () => vi.advanceTimersByTimeAsync(3000));
   expect(screen.getByText("At ohmail · waiting for Outlook")).toBeTruthy();
+});
+
+it("opens a date's agenda from the phone Month switch and returns to its grid", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.UTC(2026, 10, 16, 10));
+  onTestFinished(() => vi.useRealTimers());
+  previewWorld().open("#/cal/day/2026-11-16", "phone", false);
+  fireEvent.click(screen.getByRole("button", { name: "Month" }));
+  const grid = screen.getByRole("region", { name: "Month" });
+  fireEvent.click(within(grid).getByRole("button", { name: "Monday 16 November" }));
+  const agenda = document.querySelector(".cal-mo-day")!;
+  expect(agenda.textContent).toContain("Workshop 0");
+  fireEvent.click(screen.getByRole("button", { name: "Back to month" }));
+  expect(screen.getByRole("region", { name: "Month" })).toBeTruthy();
+});
+
+it("follows the weeks in either direction on a phone and jumps back to Today", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.UTC(2026, 10, 16, 10));
+  const height = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (
+    this: Element,
+  ) {
+    return this.getAttribute("aria-label") === "Month" ? 720 : 0;
+  });
+  onTestFinished(() => {
+    height.mockRestore();
+    vi.useRealTimers();
+  });
+  previewWorld().open("#/cal/month/2026-11-16", "phone", false);
+  const weeks = screen.getByRole("region", { name: "Month" });
+  weeks.dataset.rm = "1";
+  const initial = weeks.scrollTop;
+  for (const [offset, name] of [
+    [-480, /October/],
+    [480, /December/],
+  ] as const) {
+    fireEvent.scroll(weeks, { target: { scrollTop: initial + offset } });
+    expect(screen.getByRole("heading", { name })).toBeTruthy();
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Today" }));
+  expect(weeks.scrollTop).toBe(initial);
+  expect(screen.getByRole("heading", { name: /November/ })).toBeTruthy();
+  expect(within(weeks).getByText("Workshop 0")).toBeTruthy();
 });

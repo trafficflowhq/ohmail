@@ -212,3 +212,36 @@ it.each(["google", "microsoft"] as const)("can cancel another %s meeting after e
   expect((await remove("missing", scope, { organizer, guests: [] })).answer.write?.state).toBe("refused");
   expect((await remove("another", scope, { organizer, guests: [guest] })).answer.write?.state).toBe("pending");
 });
+
+it.each(["google", "microsoft"] as const)("checks the selected %s date independently of a changed meeting", async (provider) => {
+  const remove = await mounted(null, true, { provider, guests: [guest] }, { rule: "FREQ=WEEKLY;BYDAY=MO" });
+  const { ctx, event } = remove;
+  const date = Date.UTC(2026, 10, 23);
+  const [child] = await db.insert(calEvents).values({
+    accountId: ctx.accountId, calendarId: event.calendarId, uid: event.uid, providerId: "second",
+    versionTag: '"second"', recurrenceId: String(date), occurrenceAt: new Date(date),
+    organizer, title: event.title, startKind: "date", startLocal: "20261123", endKind: "date",
+    endLocal: "20261124", startsAt: new Date(date), endsAt: new Date(date + 86400000),
+  }).returning();
+  await db.insert(calAttendees).values({ accountId: ctx.accountId, eventId: child!.id, address: guest });
+  const audience = { organizer, guests: [guest] };
+  const later = { kind: "occurrence", at: String(Date.UTC(2026, 10, 30)) } as const;
+  await expect(remove("legacy", later)).rejects.toMatchObject({ details: { reason: "repeat_unsupported" } });
+  expect((await remove("later", later, audience)).answer.write?.state).toBe("pending");
+  const change = (kind: "occurrence" | "following", base = child!.updatedAt.toISOString()) =>
+    recordCalendarWrite(ctx, kind + base.slice(0, 4), {
+      kind: "calendar_event_delete", eventId: child!.id, base: base + "/" + event.updatedAt.toISOString(),
+      scope: { kind, at: String(date) }, audience,
+    });
+  expect((await change("occurrence", new Date(0).toISOString())).answer.write?.reason).toBe("version_stale");
+  expect((await change("occurrence")).answer.write?.state).toBe("pending");
+  expect((await change("following")).answer.write?.state).toBe("pending");
+  await db.delete(calAttendees).where(eq(calAttendees.eventId, child!.id));
+  const one = (key: string, guests: string[]) => recordCalendarWrite(ctx, key, {
+    kind: "calendar_event_delete", eventId: child!.id,
+    base: child!.updatedAt.toISOString() + "/" + event.updatedAt.toISOString(),
+    scope: { kind: "occurrence", at: String(date) }, audience: { organizer, guests },
+  });
+  expect((await one("wrong-list", [guest])).answer.write?.reason).toBe("version_stale");
+  expect((await one("quiet-date", [])).answer.write?.state).toBe("pending");
+});

@@ -1875,7 +1875,7 @@ export class AuthService extends SessionLifecycle {
   ): Promise<{
     label: string; platform: string; requestedAt: string; ipClass: string; network: NetworkVerdict;
     expiresIn: number; approved: boolean; legacyApproval?: boolean; codeRequired?: boolean; browserCodeAvailable?: boolean;
-    bindingRequired?: boolean; browserCodePending?: boolean; browserCode?: string;
+    bindingRequired?: boolean; browserCodePending?: boolean; browserCode?: string; totpProof?: string;
   }> {
     const userId = this.requireUser(ctx);
     const now = ctx.now();
@@ -1893,7 +1893,11 @@ export class AuthService extends SessionLifecycle {
     const pending = row.approvedAt && proof?.[0] === "browser" && proof[3] &&
       ctx.sessionId && readDesktopGrantMeta(row.oauthMeta)?.sessionId === ctx.sessionId;
     const code = pending && recover ? this.keys.approvalCode(row.id, ctx.sessionId!, proof[3]!) : undefined;
+    // Only clients that can receive a return code can offer an authenticator instead.
+    const totpProof = !row.approvedAt && ctx.sessionId && network !== "unknown" && approvalCodeHash(row.oauthMeta)
+      && await this.hasActiveTotp(asTx(ctx), userId) ? this.keys.approvalTotp(row.id, ctx.sessionId) : undefined;
     return {
+      ...(totpProof ? { totpProof } : {}),
       ...(pending ? { browserCodePending: true } : {}),
       ...(code && hashToken(row.id + code) === proof?.[2] ? { browserCode: code } : {}),
       label: row.label, platform: row.platform, ipClass: row.ipClass, network,
@@ -1910,6 +1914,7 @@ export class AuthService extends SessionLifecycle {
   /** Enforce the proof selected at issue time, even if the browser sends no code. */
   async confirmDesktopApproval(
     ctx: ServiceContext, approvalId: string, deviceCode?: unknown, managed = false, requestBrowserCode = false, bindingCode?: unknown,
+    totp?: { code: unknown; proof: unknown },
   ): Promise<{ approved: true; browserCode?: string }> {
     const userId = this.requireUser(ctx);
     if (!APPROVAL_ID_RE.test(approvalId)) throw approvalNotFound();
@@ -1924,34 +1929,59 @@ export class AuthService extends SessionLifecycle {
       if (!row || (row.userId !== null && row.userId !== userId)) throw approvalNotFound();
       const refusal = approvalRefusal(row, txCtx.now());
       if (refusal) throw refusal;
-      if (row.approvedAt) return { approved: true as const };
+      if (row.approvedAt) {
+        if (readDesktopGrantMeta(row.oauthMeta)?.sessionId !== ctx.sessionId) throw approvalNotFound();
+        return { approved: true as const };
+      }
       const network = networkVerdict(row.ipClass, pendingNetworkKey(row.oauthMeta), ctx.ip,
         (unit) => this.keys.approvalNetwork(row.id, unit));
       const expected = requestBrowserCode ? bindingCodeHash(row.oauthMeta) : approvalCodeHash(row.oauthMeta);
       const legacy = managed && legacyApproval(row.oauthMeta);
-      if (requestBrowserCode !== (network === "different" && !legacy)
-          || (legacy && deviceCode !== undefined)
-          || (requestBrowserCode && (!expected || !ctx.sessionId || deviceCode !== undefined || bindingCode === undefined))
-          || (!requestBrowserCode && bindingCode !== undefined)
-          || (managed && (network === "unknown" || (!legacy && !approvalCodeHash(row.oauthMeta))))) {
-        throw new ServiceError("approval_network", 403, "Cannot verify this network.");
-      }
-      if (expected) {
-        const supplied = requestBrowserCode ? bindingCode : deviceCode;
-        const code = typeof supplied === "string" && /^\d{6}$/.test(supplied) ? supplied : "";
-        const actual = hashToken(row.id + code);
-        if (actual.length !== expected.length || !timingSafeEqual(Buffer.from(actual), Buffer.from(expected))) {
+      if (totp) {
+        if (!managed || !expected || network === "unknown" || requestBrowserCode || deviceCode !== undefined
+            || bindingCode !== undefined || !ctx.sessionId || typeof totp.proof !== "string"
+            || !/^[0-9a-f]{32}$/.test(totp.proof)
+            || !timingSafeEqual(Buffer.from(totp.proof), Buffer.from(this.keys.approvalTotp(row.id, ctx.sessionId)))) {
+          throw approvalNotFound();
+        }
+        const user = await this.loadUser(db, userId);
+        try {
+          await this.consumeSignInTotp(db, user, txCtx, requireField(totp.code, "totpCode"));
+        } catch (err) {
+          // Commit the failed factor, its audit and any lock before answering.
+          if (!(err instanceof ServiceError) || (err.code !== "credential_refused" && err.code !== "account_locked")) throw err;
           await recordApprovalMistake(db, row, txCtx.now());
-          return null;
+          return err;
+        }
+        await this.audit(db, user, "2fa_verified", "totp", txCtx);
+        await this.throttleReset(db, `user:${user.id}`);
+        await this.throttleRefund(db, `${THROTTLE_PREFIX.factorDay}${user.id}`, this.factorDayPolicy());
+      } else {
+        if (requestBrowserCode !== (network === "different" && !legacy)
+            || (legacy && deviceCode !== undefined)
+            || (requestBrowserCode && (!expected || !ctx.sessionId || deviceCode !== undefined || bindingCode === undefined))
+            || (!requestBrowserCode && bindingCode !== undefined)
+            || (managed && (network === "unknown" || (!legacy && !approvalCodeHash(row.oauthMeta))))) {
+          throw new ServiceError("approval_network", 403, "Cannot verify this network.");
+        }
+        if (expected) {
+          const supplied = requestBrowserCode ? bindingCode : deviceCode;
+          const code = typeof supplied === "string" && /^\d{6}$/.test(supplied) ? supplied : "";
+          const actual = hashToken(row.id + code);
+          if (actual.length !== expected.length || !timingSafeEqual(Buffer.from(actual), Buffer.from(expected))) {
+            await recordApprovalMistake(db, row, txCtx.now());
+            return null;
+          }
         }
       }
       let browserCode: string | undefined;
       let nonce: string | undefined;
-      if (requestBrowserCode && ctx.sessionId) {
+      // A phished request must never be claimable on the verifier alone after a TOTP.
+      if ((requestBrowserCode || totp) && ctx.sessionId) {
         do {
           nonce = randomUUID();
           browserCode = this.keys.approvalCode(row.id, ctx.sessionId, nonce);
-        } while (hashToken(row.id + browserCode) === expected);
+        } while (hashToken(row.id + browserCode) === expected || browserCode === totp?.code);
       }
       const oauthMeta = { ...meta, ...(calendarApproval(row.oauthMeta) ? { scope: "calendar" } : {}) };
       const now = txCtx.now();
@@ -1982,6 +2012,7 @@ export class AuthService extends SessionLifecycle {
       return { approved: true as const, ...(browserCode ? { browserCode } : {}) };
     }, { fence: { accountId: ctx.accountId } });
     // Refuse after commit so a failed check still spends its attempt.
+    if (result instanceof ServiceError) throw result;
     if (!result) throw new ServiceError("approval_code", 403, "Check the code on your device.");
     return result;
   }
@@ -2412,6 +2443,56 @@ export class AuthService extends SessionLifecycle {
     return { twofaEnrolled: await this.twofaEnrolled(db, row.userId) };
   }
 
+  /** Browser sign-in and device approval spend the same attempts and the same timestep. */
+  private async consumeSignInTotp(
+    db: Tx, user: typeof users.$inferSelect, ctx: ServiceContext, code: string,
+  ): Promise<void> {
+    // RESERVED, not read: six digits behind a pure-read gate is a code an attacker can spray as
+    // wide as their connection count. See {@link throttleReserve}.
+    // Check the day cap first. Both kinds of sign-in share these counters.
+    await this.throttleReserve(db, `${THROTTLE_PREFIX.factorDay}${user.id}`, this.factorDayPolicy());
+    await this.throttleReserve(db, `user:${user.id}`);
+
+    const row = (await db.select().from(totpSecrets)
+      .where(and(eq(totpSecrets.userId, user.id), eq(totpSecrets.activated, true))).limit(1))[0];
+    if (!row) {
+      await this.twofaFail(db, user, ctx, true);
+      throw credentialRefused("two-factor verification failed");
+    }
+    const secret = await this.deps.keyProvider.decrypt(row.secretEnc, row.keyVersion);
+    // Single-use per timestep: reject any token whose step ≤ the last consumed one.
+    const v = verifyTotp({ secret, token: code, now: ctx.now(), window: this.cfg.totpWindow, afterStep: numOrNull(row.lastConsumedStep) });
+    if (!v.valid) {
+      await this.twofaRefused(db, user, ctx, this.replayedTotp(secret, code, ctx.now()), true);
+      throw credentialRefused("two-factor verification failed");
+    }
+    // ADVANCE THE STEP CONDITIONALLY — this is what makes "single-use per timestep"
+    // true rather than merely intended. `verifyTotp` was given `afterStep` from a row this
+    // call READ; an unconditional write means two submissions of the same six digits within
+    // the same 30-second window both read the old step, both verify, and both establish a
+    // session. `totpActivate` already got this right by holding `FOR UPDATE` inside a
+    // transaction; the verify path is not in one, so the predicate has to do the work.
+    const advanced = await db.update(totpSecrets)
+      .set({ lastConsumedStep: BigInt(v.timeStep!), updatedAt: ctx.now() })
+      .where(and(
+        eq(totpSecrets.userId, user.id),
+        eq(totpSecrets.activated, true),
+        or(
+          isNull(totpSecrets.lastConsumedStep),
+          lessThan(totpSecrets.lastConsumedStep, BigInt(v.timeStep!)),
+        ),
+      ))
+      .returning({ id: totpSecrets.id });
+    if (advanced.length === 0) {
+      // Somebody else consumed this timestep between our read and our write. Identical
+      // answer to a wrong code — the caller must not learn that their code was right — but
+      // it is a REPLAY by construction (the code verified; only the step was spent), so it
+      // is not counted toward the lockout. See {@link twofaRefused}.
+      await this.twofaRefused(db, user, ctx, true, true);
+      throw credentialRefused("two-factor verification failed");
+    }
+  }
+
   /**
    * `b.kind` — the caller's own declaration, {@link DESKTOP_DECLARED_KINDS} or absent, for one
    * client: the desktop's cloud-door password sign-in, which used to mint a DEVICELESS session,
@@ -2440,51 +2521,7 @@ export class AuthService extends SessionLifecycle {
     const owner = credentialContext(ctx, lt.accountId);
     const db = asTx(owner);
     const user = await this.loadUser(db, lt.userId);
-    // RESERVED, not read: six digits behind a pure-read gate is a code an attacker can spray as
-    // wide as their connection count. See {@link throttleReserve}.
-    // THE DAY CAP, first, so a locked day refuses before the 15-minute counter moves. Pre-session
-    // verifies only: a live session's step-up keeps `user:` alone (a password holder cannot lock it).
-    await this.throttleReserve(db, `${THROTTLE_PREFIX.factorDay}${user.id}`, this.factorDayPolicy());
-    await this.throttleReserve(db, `user:${user.id}`);
-
-    const row = (await db.select().from(totpSecrets)
-      .where(and(eq(totpSecrets.userId, user.id), eq(totpSecrets.activated, true))).limit(1))[0];
-    if (!row) {
-      await this.twofaFail(db, user, ctx, true);
-      throw credentialRefused("two-factor verification failed");
-    }
-    const secret = await this.deps.keyProvider.decrypt(row.secretEnc, row.keyVersion);
-    // Single-use per timestep: reject any token whose step ≤ the last consumed one.
-    const v = verifyTotp({ secret, token: b.code, now: ctx.now(), window: this.cfg.totpWindow, afterStep: numOrNull(row.lastConsumedStep) });
-    if (!v.valid) {
-      await this.twofaRefused(db, user, ctx, this.replayedTotp(secret, b.code, ctx.now()), true);
-      throw credentialRefused("two-factor verification failed");
-    }
-    // ADVANCE THE STEP CONDITIONALLY — this is what makes "single-use per timestep"
-    // true rather than merely intended. `verifyTotp` was given `afterStep` from a row this
-    // call READ; an unconditional write means two submissions of the same six digits within
-    // the same 30-second window both read the old step, both verify, and both establish a
-    // session. `totpActivate` already got this right by holding `FOR UPDATE` inside a
-    // transaction; the verify path is not in one, so the predicate has to do the work.
-    const advanced = await db.update(totpSecrets)
-      .set({ lastConsumedStep: BigInt(v.timeStep!), updatedAt: ctx.now() })
-      .where(and(
-        eq(totpSecrets.userId, user.id),
-        eq(totpSecrets.activated, true),
-        or(
-          isNull(totpSecrets.lastConsumedStep),
-          lessThan(totpSecrets.lastConsumedStep, BigInt(v.timeStep!)),
-        ),
-      ))
-      .returning({ id: totpSecrets.id });
-    if (advanced.length === 0) {
-      // Somebody else consumed this timestep between our read and our write. Identical
-      // answer to a wrong code — the caller must not learn that their code was right — but
-      // it is a REPLAY by construction (the code verified; only the step was spent), so it
-      // is not counted toward the lockout. See {@link twofaRefused}.
-      await this.twofaRefused(db, user, ctx, true, true);
-      throw credentialRefused("two-factor verification failed");
-    }
+    await this.consumeSignInTotp(db, user, ctx, b.code);
     // The first step's burn, the session and the day counter's refund, one transaction
     // ({@link firstStepFence}). A TOTP code was just verified, here. `now` is the factor's real
     // time. `kind` is the caller's declaration or `"web"` — either way it derives the cookie window
@@ -3994,11 +4031,15 @@ export class AuthService extends SessionLifecycle {
     return methods;
   }
 
+  private async hasActiveTotp(db: Tx, userId: string): Promise<boolean> {
+    return (await db.select({ id: totpSecrets.id }).from(totpSecrets)
+      .where(and(eq(totpSecrets.userId, userId), eq(totpSecrets.activated, true))).limit(1)).length > 0;
+  }
+
   protected override async twofaEnrolled(db: Tx, userId: string): Promise<TwofaEnrolled> {
     const wa = (await db.select({ id: webauthnCredentials.id }).from(webauthnCredentials)
       .where(eq(webauthnCredentials.userId, userId)).limit(1)).length > 0;
-    const totp = (await db.select({ id: totpSecrets.id }).from(totpSecrets)
-      .where(and(eq(totpSecrets.userId, userId), eq(totpSecrets.activated, true))).limit(1)).length > 0;
+    const totp = await this.hasActiveTotp(db, userId);
     const generation = await this.unusedRecoveryGeneration(db, userId);
     return { webauthn: wa, totp, recoveryCodes: generation !== undefined,
       ...(generation === undefined ? {} : { recoveryGeneration: generation }) };

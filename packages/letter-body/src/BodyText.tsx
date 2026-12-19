@@ -187,7 +187,7 @@ export interface StyledRun { kind: "strong" | "em" | "underline" | "code"; child
 /**
  * A link that passed {@link anchorFor} — the same single gate the plain-text path uses; a
  * rejected href never becomes a node at all, its label stays in the surrounding run as text.
- * An html anchor breaks the plain path's label≡href property (the sender writes the label),
+ * An html anchor can name a different site (the sender writes the label),
  * so the anti-phishing disclosure travels with the node: `elsewhere` is
  * `textDisagreesWithHref`'s answer, and the renderer prints `host` beside the label when it
  * is true — the framed path's marker, natively.
@@ -280,7 +280,7 @@ export interface RuleNode { kind: "rule" }
  * code block is dropped: it costs a reader of source nothing, and keeping it would mean deciding how
  * a bold run interacts with preserved whitespace.
  */
-export interface PreNode { kind: "pre"; text: string; blankLinesBefore?: number }
+export interface PreNode { kind: "pre"; text: string; blankLinesBefore?: number; columns?: true }
 /** `ul`/`ol`; each item is its own block list, so nested lists nest. */
 export interface ListNode { kind: "list"; ordered: boolean; compact?: true; items: BodyNode[][] }
 /** Spans are PARSED, BOUNDED INTS — see `MessageBody`'s `boundedSpan` — never sender strings. */
@@ -319,7 +319,7 @@ function toTree(blocks: Block[]): BodyNode[] {
     // Column-shaped blocks take the preformatted kind at ANY depth — a quoted receipt has
     // the same alignment to lose as an unquoted one. See {@link isColumnar}.
     (depth === 0 ? top : stack[stack.length - 1]!.children).push(
-      isColumnar(block) ? { kind: "pre", text: block.text, blankLinesBefore: block.blankLinesBefore } : { kind: "para", block },
+      isColumnar(block) ? { kind: "pre", columns: true, text: block.text, blankLinesBefore: block.blankLinesBefore } : { kind: "para", block },
     );
   }
   return top;
@@ -350,7 +350,11 @@ export const COPY: typeof EN = bodyCopy("bodyText", EN, { linkTitle: ["host"], m
  * `http://[::1]:8080/x` is a real URL — and are stripped only from the END, which is what unwraps the `text [url]`
  * pairs `htmlToText` emits.
  */
-const URL_CANDIDATE = /[a-zA-Z][0-9a-zA-Z+.-]{1,31}:[^\s<>"`]+/g;
+// Match a complete labelled link first, including paired parentheses in a path.
+// Keep the label bounded and the alternatives for each path character disjoint.
+const URL_CANDIDATE = /\[([^\[\]\r\n]{0,128})\]\(([a-zA-Z][0-9a-zA-Z+.-]{1,31}:(?:[^\s<>"`()]|\([^\s<>"`()]*\))+)\)|[a-zA-Z][0-9a-zA-Z+.-]{1,31}:[^\s<>"`]+/g;
+// Only ordinary words can replace a destination. A domain, URL or directional control shows the real host.
+const WORD_LABEL = /^[\p{L}\p{M}\p{N} '’&!?-]+$/u;
 
 /**
  * THE ALLOW-LIST, AND IT IS THE ONLY GATE.
@@ -367,17 +371,12 @@ const SAFE_PROTOCOLS = ["https:", "http:"];
 const MAX_TAIL = 32;
 
 /**
- * The visible text of a link, DERIVED FROM THE HREF AND NOTHING ELSE — host first, always.
- *
- * `htmlToText` has already flattened every anchor to `text [url]`, and this file linkifies only
- * the URL substring, so a label can never come from sender-controlled anchor text: label and
- * href are the same string by construction. Host-first is what survives the remaining trick,
- * userinfo — `https://bank.example@evil.example/pay` labels as `evil.example/pay`, because
- * `url.host` is the host and `bank.example` is a username.
+ * A bare link always starts with the parsed host. User information is never part of it.
  */
-function labelOf(url: URL): string {
+function labelOf(url: URL, compact: boolean): string {
   const tail = `${url.pathname}${url.search}${url.hash}`;
   const rest = tail === "/" ? "" : tail;
+  if (compact && rest.length > MAX_TAIL) return url.host + "…";
   return url.host + (rest.length > MAX_TAIL ? `${rest.slice(0, MAX_TAIL)}…` : rest);
 }
 
@@ -388,7 +387,7 @@ function labelOf(url: URL): string {
  * `https:`/`http:` returns `null`, including the parse failure. A `catch` that renders the
  * substring as a link anyway is the untested branch that ships `javascript:`.
  */
-export function anchorFor(candidate: string): { href: string; label: string } | null {
+export function anchorFor(candidate: string, compact = false): { href: string; label: string; host: string } | null {
   let url: URL;
   try {
     url = new URL(candidate);
@@ -396,7 +395,7 @@ export function anchorFor(candidate: string): { href: string; label: string } | 
     return null;
   }
   if (!SAFE_PROTOCOLS.includes(url.protocol)) return null;
-  return { href: url.href, label: labelOf(url) };
+  return { href: url.href, label: labelOf(url, compact), host: url.host };
 }
 
 /**
@@ -405,7 +404,7 @@ export function anchorFor(candidate: string): { href: string; label: string } | 
  * opens one. `askPage`: on a page that asks in a tab of its own (the web), the ask page a marked
  * link opens instead of its address (`link-ask.ts`).
  */
-interface DrawnLinks { hrefs: string[]; asks: string[]; askPage?: (url: string) => string; askHref?: (url: string) => string }
+interface DrawnLinks { compact?: boolean; hrefs: string[]; asks: string[]; askPage?: (url: string) => string; askHref?: (url: string) => string }
 
 /** A marked link on the web: it opens the ask page, never its address, and has no href until that exists. */
 function AskedLink({ url, page, hosted, title, children }: {
@@ -420,8 +419,7 @@ function AskedLink({ url, page, hosted, title, children }: {
 }
 
 /**
- * One paragraph's worth of text, with its safe URLs turned into anchors. Every href drawn goes into
- * `links`; a label made from its own address names no other site, so none is marked.
+ * Linkify only destinations accepted by the same gate for both spellings.
  */
 function linkify(block: string, keyBase: string, links: DrawnLinks): ReactNode[] {
   const out: ReactNode[] = [];
@@ -431,9 +429,10 @@ function linkify(block: string, keyBase: string, links: DrawnLinks): ReactNode[]
   for (const match of block.matchAll(URL_CANDIDATE)) {
     const raw = match[0];
     const start = match.index ?? 0;
-    const candidate = proseDestination(raw, block[start - 1]);
+    const label = match[1]?.trim();
+    const candidate = match[2] ?? proseDestination(raw, block[start - 1]);
     if (!candidate) continue;
-    if (mailtoTargetOf(candidate)) {
+    if (label === undefined && mailtoTargetOf(candidate)) {
       if (start > cursor) out.push(block.slice(cursor, start));
       out.push(
         <button key={`write${keyBase}-${n++}`} type="button" className="msg-link"
@@ -444,7 +443,7 @@ function linkify(block: string, keyBase: string, links: DrawnLinks): ReactNode[]
       cursor = start + candidate.length;
       continue;
     }
-    const anchor = anchorFor(candidate);
+    const anchor = anchorFor(candidate, links.compact);
     // Rejected: `cursor` is not advanced, so the substring stays inside the surrounding text
     // run and reaches the DOM as a text node — visible, inert, exactly as the sender wrote it.
     if (!anchor) continue;
@@ -456,13 +455,14 @@ function linkify(block: string, keyBase: string, links: DrawnLinks): ReactNode[]
         key={`l${keyBase}-${n++}`}
         className="msg-link"
         href={anchor.href}
+        title={label === undefined ? undefined : COPY.linkTitle(anchor.host)}
         target="_blank"
         rel="noopener noreferrer"
       >
-        {anchor.label}
+        {label === undefined ? anchor.label : WORD_LABEL.test(label) ? label : anchor.host}
       </a>,
     );
-    cursor = start + candidate.length;
+    cursor = start + (label === undefined ? candidate.length : raw.length);
   }
 
   if (cursor < block.length) out.push(block.slice(cursor));
@@ -623,7 +623,7 @@ function renderNodes(nodes: BodyNode[], keyPrefix: string, own: ReadonlySet<stri
         // can be four thousand characters of base64. `.msg-pre-wrap` is the element that scrolls
         // (message-body.css); the `pre` inside it is free to be as wide as the sender made it,
         // and the pane never grows a horizontal bar. Same construction, same reason, as
-        // `.msg-table-wrap` below. The text is ONE React text node — the sink invariant, again.
+        // `.msg-table-wrap` below. Only plain text columns carry links. Code stays literal.
         return (
           <div
             className="msg-pre-wrap"
@@ -632,7 +632,7 @@ function renderNodes(nodes: BodyNode[], keyPrefix: string, own: ReadonlySet<stri
               ? { "--blank-lines": node.blankLinesBefore } as CSSProperties
               : undefined}
           >
-            <pre className="msg-pre">{node.text}</pre>
+            <pre className="msg-pre">{node.columns ? linkify(node.text, key, links) : node.text}</pre>
           </div>
         );
       case "list": {
@@ -684,8 +684,8 @@ function parsePlain(text: string): BodyNode[] {
  * One page of a long body. Memoised on its own text, so a further page parses and lays out alone;
  * it reports its own links, as a surface of its own, once it is drawn.
  */
-const BodyPage = memo(function BodyPage({ text, index }: { text: string; index: number }) {
-  const links: DrawnLinks = { hrefs: [], asks: [] };
+const BodyPage = memo(function BodyPage({ text, index, compact }: { text: string; index: number; compact?: boolean }) {
+  const links: DrawnLinks = { hrefs: [], asks: [], compact };
   const drawn = renderNodes(parsePlain(text), `p${index}-`, NO_OWN_IMAGES, links);
   return <div className="msg-page">{drawn}<RenderedLinks hrefs={links.hrefs} asks={links.asks} /></div>;
 });
@@ -696,14 +696,14 @@ const BodyPage = memo(function BodyPage({ text, index }: { text: string; index: 
  * shown count keys on the text, like the fold, so it never carries over to the next message.
  * `ownEnd`: this stretch ends the message's own words (exactly one end marker per body).
  */
-function PagedBody({ text, ownEnd = true }: { text: string; ownEnd?: boolean }) {
+function PagedBody({ text, ownEnd = true, compact }: { text: string; ownEnd?: boolean; compact?: boolean }) {
   const [shown, setShown] = useState<{ text: string; pages: number }>({ text, pages: 1 });
   const pages = shown.text === text ? shown.pages : 1;
   const ends = pageEnds(text, pages);
   const end = ends[ends.length - 1] ?? 0;
   return (
     <>
-      {ends.map((e, i) => <BodyPage key={i} index={i} text={text.slice(i === 0 ? 0 : ends[i - 1]!, e)} />)}
+      {ends.map((e, i) => <BodyPage key={i} index={i} compact={compact} text={text.slice(i === 0 ? 0 : ends[i - 1]!, e)} />)}
       {ownEnd ? <OwnEnd /> : null}
       {end < text.length ? (
         <button type="button" className="msg-page-more" onClick={() => setShown({ text, pages: pages + 1 })}>
@@ -751,7 +751,7 @@ export interface RichFold {
 
 /** One stretch of the text part: its nodes, or its pages when it is longer than one. */
 function plainPart(text: string, key: string, links: DrawnLinks, ownEnd: boolean): ReactNode {
-  if (pageEnd(text, 0) < text.length) return <PagedBody key={key} text={text} ownEnd={ownEnd} />;
+  if (pageEnd(text, 0) < text.length) return <PagedBody key={key} compact={links.compact} text={text} ownEnd={ownEnd} />;
   return (
     <Fragment key={key}>
       {renderNodes(parsePlain(text), key, NO_OWN_IMAGES, links)}
@@ -804,7 +804,7 @@ export function BodyText({ text, rich, richHistory, ownImages = NO_OWN_IMAGES, f
   const open = openedFor === key;
   // Every href drawn below, reported as on screen (`rendered-links.ts`): a folded history draws
   // nothing, so it reports nothing until it is open.
-  const links: DrawnLinks = { hrefs: [], asks: [], askPage, askHref };
+  const links: DrawnLinks = { hrefs: [], asks: [], compact: htmlFold !== undefined, askPage, askHref };
   const toggle = (
     <HistoryToggle key="t" open={open} controls={region} onToggle={(richHistory ?? range)?.envelope && onOpenEnvelope ? onOpenEnvelope : () => setOpenedFor(open ? null : key)} />
   );
@@ -825,7 +825,7 @@ export function BodyText({ text, rich, richHistory, ownImages = NO_OWN_IMAGES, f
     return <>{renderNodes(rich, "b", ownImages, links)}<OwnEnd /><RenderedLinks hrefs={links.hrefs} asks={links.asks} /></>;
   }
   if (range === null) {
-    if (pageEnd(body, 0) < body.length) return <PagedBody text={body} />;
+    if (pageEnd(body, 0) < body.length) return <PagedBody text={body} compact={links.compact} />;
     return <>{renderNodes(parsePlain(body), "b", NO_OWN_IMAGES, links)}<OwnEnd /><RenderedLinks hrefs={links.hrefs} asks={links.asks} /></>;
   }
   const part = (from: number, to: number): string => lines.slice(from, to).join("\n");

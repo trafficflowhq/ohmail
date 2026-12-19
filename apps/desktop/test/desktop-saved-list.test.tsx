@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { resetUiVitalsForTest, startupMarks } from "@ohmail/app-logic/session/ui-vitals";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
@@ -25,6 +26,7 @@ let status: Record<string, unknown>;
 let invoke: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  resetUiVitalsForTest();
   vi.useFakeTimers();
   vi.stubGlobal("CSS", { escape: (value: string) => value });
   vi.stubGlobal("matchMedia", (media: string) => ({
@@ -201,6 +203,9 @@ it("restores a surviving neighbor's offset when the saved anchor was deleted", a
   await vi.waitFor(() => expect(view.textContent).toContain("Current subject at the saved position"));
   expect(view.querySelector("[data-saved-list]")).toBeNull();
   expect(view.querySelector(".ob-scroll")?.scrollTop).toBe(7);
+  const marks = startupMarks();
+  expect(marks.listCommitted).toBeTypeOf("number");
+  expect(marks.handoffDone).toBeGreaterThanOrEqual(marks.listCommitted!);
 });
 it("does not state a group count while the engine still owes a snapshot page", async () => {
   const wire = pages();
@@ -292,4 +297,21 @@ it.each([1280, 760, 540])("keeps the upgrade progress visible with saved rows at
   expect(message()).toContain("Updating your local mail store… (1 of 3)");
   expect(message()).toContain("This can take several minutes on a large mailbox.");
   expect(view.querySelectorAll(".gate-boot [role=status]")).toHaveLength(1);
+});
+
+it("keeps the released desktop held markup", async () => {
+  const row = {...preview.groups[0].rows[0],unread:true, address:"fixture", at: 1};
+  localStorage.setItem(key,JSON.stringify({...preview, savedAt:1, groups:[{label:"New",rows:[row]}]}));
+  await show();
+  const held = view.querySelector("[data-saved-list]");
+  expect(held?.textContent).toEqual("OhboxNewFFixture Sender09:15Meeting notes Bring the agenda.");
+  expect(held?.querySelector(".oh-groupheading .oh-dot")?.getAttribute("data-kind")).toBe("ink");
+  expect(held?.querySelector(".oh-row-address")).toBeNull();
+});
+
+it("accepts the earlier desktop cache when the anchor is outside two full groups", async () => {
+  const groups = ["New","Earlier"].map(label => ({label,rows:Array.from({length:40},(_,i)=>({...preview.groups[0].rows[0],id:label+i}))}));
+  localStorage.setItem(key,JSON.stringify({...preview,groups}));
+  await show();
+  expect(view.querySelectorAll("[data-saved-row]")).toHaveLength(80);
 });

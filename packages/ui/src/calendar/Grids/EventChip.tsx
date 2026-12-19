@@ -87,6 +87,7 @@ export interface EventPillProps extends EventChipCommon {
 export interface EventLineProps extends EventChipCommon {
   /** A line of a month: square, time, title, and no fill. */
   size: "line";
+  compact?: boolean;
   /** The start, in the hour's own writing, where the event begins. */
   time?: string;
   /** A run across days: the only fill in a month. */
@@ -100,6 +101,8 @@ export type EventChipProps = EventBlockProps | EventPillProps | EventLineProps;
 const LOCK = <Icon name="lock" size={16} className="oh-ev-ico" />;
 
 function lead(p: EventChipProps): ReactNode {
+  if (p.size === "line" && p.compact && p.waits)
+    return <Icon name="invite" size={16} className="oh-ev-ico" />;
   if (p.state === "from-mail") return <Icon name="frommail" size={16} className="oh-ev-ico" />;
   return p.tone === null ? null : <CalendarSquare eventMark="grid" />;
 }

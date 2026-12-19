@@ -689,16 +689,24 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     );
   }
 
-  function splitExceptionRefusal(index: SeriesIndex, master: HeldEvent, target: WriteTarget): Refusal | null {
+  function splitExceptionRefusal(
+    index: SeriesIndex,
+    master: HeldEvent,
+    target: WriteTarget,
+    ending = false,
+  ): Refusal | null {
     const exceptions = index.exceptions.filter((instance) => instance.parent === target.id);
     const reviewed = target.exception;
-    if (reviewed === undefined) return exceptions.length === 0 ? null : refused("repeat_unsupported");
+    if (!reviewed && !ending) return exceptions.length === 0 ? null : refused("repeat_unsupported");
     const first = master.item.event.start;
-    const cut = first === null ? null : scheduledDay(reviewed.occurrence, first);
-    if (cut === null) return refused("version_stale");
-    const selected = exceptions.filter((instance) => instance.id === reviewed.id);
-    if (selected.length !== 1 || selected[0]?.cancelled || selected[0].tag !== reviewed.version)
-      return refused("version_stale");
+    const day = reviewed?.occurrence ?? target.occurrence;
+    const cut = first && day && scheduledDay(day, first);
+    if (!cut) return refused("version_stale");
+    if (reviewed) {
+      const selected = exceptions.filter((instance) => instance.id === reviewed.id);
+      if (selected.length !== 1 || selected[0]?.cancelled || selected[0].tag !== reviewed.version)
+        return refused("version_stale");
+    }
     const boundary = momentOrUtc(cut, deps.zones);
     for (const instance of exceptions) {
       const original = googleTimeOf(instance.originalStart, deps.zones);
@@ -709,7 +717,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       )
         return refused("version_stale");
       const at = momentOrUtc(original, deps.zones);
-      if (instance.id === reviewed.id) {
+      if (instance.id === reviewed?.id) {
         if (at !== boundary) return refused("version_stale");
       } else if (!(at < boundary)) {
         return refused("repeat_unsupported");
@@ -1420,8 +1428,10 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
         const master = await readEvent(token, events, target.id, signal);
         if ("ok" in master)
           return master.reason === "event_gone" && target.occurrence === null ? answered([result]) : master;
+        const reviewedDay = target.occurrence && target.exception;
         if (
-          !(target.seriesCancellation ? isSeriesMaster(master) : seriesHead(master, target)) ||
+          !(target.seriesCancellation || reviewedDay ? isSeriesMaster(master) : seriesHead(master, target)) ||
+          (reviewedDay && (master.item.event.organizer?.email ?? null) !== target.audience?.organizer) ||
           master.item.version !== target.version
         )
           return refused("version_stale");
@@ -1432,8 +1442,12 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
             : await checkExceptions(token, events, target, { metadataOnly: false }, signal);
           if (reviewed !== true) return reviewed;
         } else {
-          const day = await readInstance(token, events, master, target.occurrence, signal);
+          const day = target.exception
+            ? await readReviewedException(token, events, master, target, signal)
+            : await readInstance(token, events, master, target.occurrence, signal);
           if ("ok" in day) return day;
+          if (target.exception && day.item.version !== target.exception.version)
+            return refused("version_stale");
           const originalStart = day.item.event.recurrenceId;
           const uid = master.item.event.uid;
           id = segment(day.item.id);
@@ -1443,7 +1457,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
             token,
             events,
             target,
-            { instance: { id: day.item.id } },
+            { instance: { id: day.item.id, version: target.exception?.version } },
             signal,
           );
           if (reviewed !== true) return reviewed;
@@ -1595,14 +1609,16 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
         if (!split.hasDay) return refused("version_stale");
         if (!sendableTag(master.item.version)) return refused("version_unknown");
         // An exception can gain its own guests without changing the master's version.
-        if (!target.exception) {
-          const safe = await checkExceptions(token, events, target, { metadataOnly: false }, signal);
-          if (safe !== true) return safe;
-        }
+        const index = await readSeriesIndex(token, events, [target.id], signal);
+        if ("ok" in index) return index;
+        if (index.versions.get(target.id) !== target.version) return refused("version_stale");
+        const blocked = splitExceptionRefusal(index, master, target, true);
+        if (blocked) return blocked;
         const reviewed = target.exception
           ? await readReviewedException(token, events, master, target, signal)
           : null;
         if (reviewed !== null && "ok" in reviewed) return reviewed;
+        if (reviewed && reviewed.item.version !== target.exception?.version) return refused("version_stale");
         const res = await send(
           token,
           "PATCH",

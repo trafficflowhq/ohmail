@@ -214,6 +214,13 @@ export interface EntityReader {
 export interface MirrorStore extends EntityReader {
   /** Hydrate the in-memory cache from persistence. Must be called once before use. */
   load(): Promise<void>;
+  /** Browser mirrors can restore bodies separately, after their list commits. */
+  readonly bodiesAfterList?: Promise<void>;
+  beforePrefetch?: (first: boolean) => Promise<void>;
+  onBodiesHydrated?(): void;
+  residentBody?(id: string): boolean;
+  loadResidentBody?(id: string): Promise<void>;
+  loadResidentBodies?(ids?: readonly string[]): Promise<void>;
   getCursor(): Cursor;
   /** Highest seq ever applied (0 on a fresh mirror). */
   maxSeq(): number;
@@ -468,6 +475,9 @@ export abstract class BaseMirrorStore implements MirrorStore {
    */
   protected abstract purge(keys: string[]): Promise<void>;
 
+  /** A disk-only loading marker is never a local write to carry through a wipe. */
+  protected discardResidents(): void {}
+
   /**
    * The persistence half of {@link BaseMirrorStore.commitLocal} — ONE transaction, all of it or
    * none. Mirrors the `persist`/`purge` split; unlike either, it must not publish anything to
@@ -578,6 +588,7 @@ export abstract class BaseMirrorStore implements MirrorStore {
    * re-persist leaves them in the unflushed set for the next flush — the contract above doing its job.
    */
   private async adoptWipedBaseline(): Promise<void> {
+    this.discardResidents();
     const kept: MirrorRecord[] = [];
     for (const [key, rec] of [...this.records]) {
       // These writes commit before publication. The shared disk already has the current state.
@@ -671,7 +682,7 @@ export abstract class BaseMirrorStore implements MirrorStore {
   private allStamp = 0;
 
   /** Record that these types moved. Called AFTER `this.ver++`, so it stamps the new version. */
-  private stampTypes(types: Iterable<string>): void {
+  protected stampTypes(types: Iterable<string>): void {
     for (const t of types) this.typeStamp.set(t, this.ver);
   }
 

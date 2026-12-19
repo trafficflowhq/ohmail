@@ -101,6 +101,8 @@ const classified: Record<string, number> = {
   "apps/desktop/src/omarchy-paint.ts": 1,
   "apps/desktop/src/window-sweep.ts": 2,
   "apps/webapp/app/(product)/resume/signed-out-note.ts": 1,
+  "apps/webapp/app/bootstrap-answer.ts": 1,
+  "apps/webapp/app/bootstrap-script.ts": 1,
   "apps/webapp/app/pending-sign-out-storage.ts": 5,
   "apps/webapp/app/plan-hint.ts": 1,
   "apps/webapp/app/revoked-door.ts": 1,
@@ -118,6 +120,7 @@ const classified: Record<string, number> = {
   [logic + "ohbox/picks.ts"]: 1,
   [logic + "reading/reading-along.ts"]: 1,
   [logic + "screener/impersonation-filed.ts"]: 1,
+  [logic + "session/start-switches.ts"]: 1,
   [logic + "text/text-size.ts"]: 2,
   // recovery
   "apps/desktop/src/window-outbox-store.ts": 1,
@@ -152,6 +155,7 @@ const classified: Record<string, number> = {
   [logic + "press/after-verb.ts"]: 1,
   [logic + "write/image-quality.ts"]: 1,
   // account
+  [app + "calendar/connection-notice.ts"]: 1,
   [app + "calendar/use-agenda-panel.ts"]: 1,
   [app + "folder/use-folder-branches.ts"]: 2,
   [app + "mail-state/account-display.ts"]: 1,

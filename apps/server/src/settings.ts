@@ -148,6 +148,7 @@ export interface Settings {
   /** `release` is what `GET /hello` states, null where the door's build stated none; `version` is `/health`'s label. */
   build: { version: string; source: BuildIdentitySource; error: string | null; release: string | null };
   clientReports?: boolean;
+  startVeto?: string[];
   sse: SseConfig;
   bootstrap?: { off: string[] };
   customerMail: CustomerMail | null;
@@ -656,6 +657,9 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput, pu
     build,
     clientReports: rolloutEnabled("TF_CLIENT_REPORTS", env.TF_CLIENT_REPORTS),
     ...startSettings(env),
+    ...(present(env, "TF_START_VETO")
+      ? { startVeto: trimmed(env, "TF_START_VETO").split(",").map((name) => name.trim()).filter(Boolean) }
+      : {}),
     sse: loadSse(env, door, chosen.events, database.listenUrl !== null),
     customerMail,
     storage: loadStorageConfig(env, origin.appOrigin ?? DEFAULT_APP_URL),

@@ -61,7 +61,7 @@ const EN = {
   plain: "Show as text",
   plainTitle: "Show this message as text, in the app's own type",
   frameTitle: "Message content",
-  unsupported: "You are reading this message's plain text.",
+  unsupported: "Only the text is shown because the layout could not be displayed.",
   /**
    * SAID AFTER the image sentence, never before it. The browser-level test of the blocking
    * bar reads the FIRST number in it and holds that against the number of remote images the
@@ -72,7 +72,7 @@ const EN = {
   sheetMany: (n: number) =>
     `${n} remote stylesheets were blocked, so this message may look plain.`,
   /** The size fallback. It states the reason, because a bare plain-text render reads as a bug. */
-  oversize: "This message's design is too large to draw safely, so you are reading its plain text.",
+  oversize: "Only the text is shown because the layout is too large.",
   /** What a screen reader calls a picture the sender gave no alt text. */
   picture: "Picture",
   /**

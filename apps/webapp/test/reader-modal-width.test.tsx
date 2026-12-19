@@ -15,6 +15,7 @@ import {
   type SyncChange,
 } from "@ohmail/client-engine";
 import messages from "../messages/en.json";
+import { MailShell as AppShell } from "./_mail-shell.js";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 
 (globalThis as unknown as { React: unknown }).React = React;
@@ -79,7 +80,7 @@ const address = (id: string): string => `p${id}@example.invalid`;
 
 const msg = (id: string): EngineMessage => ({
   id, accountId: "a1", mailboxId: "mb1", threadId: `t-${id}`, folder: "INBOX",
-  subject: `Subject ${id}`, from: { address: address(id), name: `Person ${id}` },
+  subject: `Subject ${id}`, snippet: "body", from: { address: address(id), name: `Person ${id}` },
   /* A whole row, as the mirror hands one: its labels and its Cc are lists (FOR-S3-TO-S8 point 63 (c)). */
   to: [], cc: [], labels: [], date: "2026-09-03T09:00:00.000Z", unread: false,
   updatedAt: "2026-09-03T09:00:00.000Z",
@@ -148,7 +149,6 @@ const ROSTER: MailboxFacts[] = [{
 }];
 
 async function shell(): Promise<HTMLElement> {
-  const { MailShell: AppShell } = await import("./_mail-shell.js");
   const { ThemeProvider, ToastHost } = await import("@ohmail/ui");
   const engine = engineOver(await storeWith(["m1", "m2"], ["h1", "h2"]));
   const container = document.createElement("div");
@@ -187,10 +187,6 @@ async function waitFor(predicate: () => boolean, what: string, timeout = 3000): 
   }
   throw new Error(`timed out after ${timeout} ms waiting for: ${what}`);
 }
-
-const settle = async (): Promise<void> => {
-  await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
-};
 
 const rowIds = (el: HTMLElement): string[] =>
   [...el.querySelectorAll(".oh-row[data-id]")].map((r) => r.getAttribute("data-id") ?? "");
@@ -235,7 +231,7 @@ describe("the reader's modal claim, by width", () => {
     const container = await shell();
     await key("j");
     await key("Enter");
-    await settle();
+    await waitFor(() => readingSurface()?.textContent?.includes("Subject m") === true, "the reading column to open");
     /* No sheet: nothing over the list claims to be a dialog. */
     expect(document.querySelector("[role=dialog]")).toBeNull();
     // The message is on screen in the reading column, not gone with the sheet.

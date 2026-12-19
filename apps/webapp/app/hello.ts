@@ -13,6 +13,7 @@
  * throw: "could not learn what the server is" behaves normally, the fail-closed grammar of `session-gate.ts`.
  */
 import { firstRead, starting } from "./bootstrap-answer";
+import { rememberStartVeto, startScope } from "@ohmail/app-logic/session";
 import { api, apiConfigured, setAccountHeaderCapability } from "./api-client";
 
 /** Is this bundle the self-host flavor? Compile-time; see the module header. */
@@ -62,6 +63,7 @@ export interface ServerHello {
    * no pictures and Settings draws no switch, rather than offering a control over nothing.
    */
   features: {
+    startVeto?: string[];
     staging: boolean; ai: boolean; pairing: boolean;
     bootstrap?: 1;
     sse?: boolean;
@@ -99,6 +101,7 @@ async function readHello(opts: { signal?: AbortSignal }): Promise<ServerHello | 
    * caught below and reported as `null`, i.e. as "could not learn what the server is" — a real
    * failure wearing the shape of a normal answer, on old browsers only.
    */
+  const account = startScope();
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), HELLO_TIMEOUT_MS);
   const onAbort = () => ctl.abort();
@@ -119,6 +122,8 @@ async function readHello(opts: { signal?: AbortSignal }): Promise<ServerHello | 
      */
     setAccountHeaderCapability(h.features?.accountHeader === true);
     for (const listener of reportListeners) listener(h.features?.clientReports === true);
+    if (account && startScope() === account) rememberStartVeto(window, account, h.features?.startVeto);
+    if (h.features?.startVeto && !Array.isArray(h.features.startVeto)) delete h.features.startVeto;
     return h as ServerHello;
   } catch {
     return null;

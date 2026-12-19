@@ -17,6 +17,7 @@ export * from "./resume-lane.js";
 export * from "./session-reask.js";
 export * from "./session-truth.js";
 export * from "./store-timeline.js";
+export * from "./start-switches.js";
 export * from "./store-windows.js";
 export * from "./sync-scheduler.js";
 export * from "./ui-vitals.js";

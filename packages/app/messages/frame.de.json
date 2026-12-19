@@ -182,6 +182,7 @@
     "filingReasonsDiffer": "die Gründe sind je Postfach verschieden",
     "syncIssue": "Ein Postfach konnte nicht synchronisiert werden.",
     "moreInfo": "Mehr Infos",
+    "collapse": "Einklappen",
     "activity": "Synchronisierung",
     "live": "Live",
     "checkedNow": "Gerade geprüft",

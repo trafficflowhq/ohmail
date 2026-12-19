@@ -71,6 +71,9 @@
       "moving": "Moving event",
       "sendCancellation": "Send cancellation",
       "panel": "Event actions",
+      "invitationScope": "Only the organizer can end the series.",
+      "noSingleDelete": "This calendar can’t delete this date separately.",
+      "noFollowingDelete": "Ending this series could undo earlier changes or leave changed dates behind.",
       "deleteTitle": "Delete {title}",
       "repeat": {
         "daily": "{count, plural, one {Daily} other {Every # days}}",

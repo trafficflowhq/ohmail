@@ -40,7 +40,7 @@ async function visibleRange(page: Page) {
       return bounds.bottom > viewport.top && bounds.top < viewport.bottom ? [section.dataset.month!] : [];
     });
     return {
-      days: body.querySelector(".cal-mo[data-device=phone]")
+      days: body.querySelector(".cal-mo-pick")
         ? [...body.querySelectorAll(".cal-mo-pick .oh-mini-day")].map((cell) =>
             cell.getAttribute("aria-label"),
           )
@@ -213,6 +213,12 @@ export async function createInEveryView(bench: Bench) {
     const editor = newEditor(page);
     const monthHome = calendarHome("month", workday, phone);
     await go(monthHome);
+    if (phone) {
+      const cell = grid(page, "month", workday);
+      await cell.scrollIntoViewIfNeeded();
+      await cell.click({ position: { x: 5, y: 8 } });
+      await expect(page.locator(".cal-mo-day")).toBeVisible();
+    }
     const initialMonth = await visibleRange(page);
     if (!phone) {
       expect(initialMonth.monthTop).toBeGreaterThan(1000);
