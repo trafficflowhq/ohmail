@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq, inArray, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { apiRoutes, createApp, type ApiDeps } from "@trafficflow/api";
 import {
   accounts, accountStorage, bindDb, awayReplies, awayResponders, drafts, folderState, mailboxes, messageBodies, messages,
@@ -16,7 +16,7 @@ import {
 import {
   MIGRATED_DB_SETUP_BUDGET_MS, MIGRATED_DB_TEARDOWN_BUDGET_MS, realPgAvailable, throwawayDb,
 } from "@trafficflow/db/testing";
-import { type OutboundMessage, type SendAdapter } from "@trafficflow/core";
+import { type Logger, type OutboundMessage, type SendAdapter } from "@trafficflow/core";
 import { makeAuthService, makeMailService, makeTestAuthDeps, makeUnsubscribeService, SpyMailer, throttleKeysFor, type Db } from "@trafficflow/services";
 import { rosterOf } from "../src/pass-roster.js";
 import { perRequest, req, seedSession } from "./helpers.js";
@@ -189,6 +189,96 @@ describe.skipIf(!pgUp)("internal passes under forced row security", () => {
       to: [{ address: address("recipient"), name: null }], subject: "A letter", body: "Some text",
     }).returning({ id: drafts.id });
     return row!.id;
+  }
+
+  for (const [kind, event] of [["scheduled", "scheduled_send"], ["sent-copies", "send_sent_copy"]] as const) {
+    const path = `/internal/sends/${kind}/run`;
+    const cases = [
+      { scenario: "finishes other claims and retries only the failed account", outage: false, files: false },
+      { scenario: "stops after three failed accounts", outage: true, files: false },
+    ];
+    if (kind === "sent-copies") cases.push({ scenario: "shares the failure limit with staged copies", outage: true, files: true });
+    for (const { scenario, outage, files } of cases) {
+      it(`${kind} reports 503 and ${scenario}`, async () => {
+        const table = kind === "scheduled" ? "drafts" : "outbound_sent_copies";
+        const roster = await rosterOf(requestDeps(), table);
+        expect(roster).toBeDefined();
+        expect(roster?.wholeStore).toBeUndefined();
+        const ids: string[] = [];
+        const boxes: string[] = [];
+        const delivered: string[] = [];
+        const attempts: string[] = [];
+        const first = new Error("first fault");
+        const later = new Error("later fault");
+        const logger: Logger = { level: "error", child: () => logger, debug() {}, info() {}, warn() {}, error: vi.fn() };
+        const tick = async (minute: number) => {
+          const deps = requestDeps(sendAdapter, at(minute * 60_000));
+          deps.logger = logger;
+          deps.services = {
+            ...deps.services!,
+            entitlementsPort: {
+              ...entitlementsPort,
+              async access(id) {
+                attempts.push(id);
+                if (!minute && (outage || id === ids[1])) throw outage && attempts.length > 1 ? later : first;
+                return UNMETERED_ACCESS;
+              },
+            },
+            sendAdapter: async (box) => ({
+              async send() { delivered.push(box); return { providerMessageId: messageId() }; },
+              async messageInSent() { return false; },
+              async fileSentCopy() { if (kind === "sent-copies") delivered.push(box); return null; },
+              async close() {},
+            }),
+          };
+          return app.handle(req("GET", path, { bearer: shared }), deps);
+        };
+
+        try {
+          for (let i = 0; i < (outage ? 5 : 3); i++) {
+            const { accountId } = await seedSession(db, { now });
+            const mailboxId = await mailbox(accountId);
+            ids.push(accountId);
+            boxes.push(mailboxId);
+            const due = at((i - 6) * 60_000);
+            if (kind === "scheduled") {
+              await draft(accountId, mailboxId, "scheduled", due);
+            } else {
+              const minted = messageId();
+              const sendId = randomUUID();
+              await db.insert(outboundSends).values({
+                id: sendId, accountId, idempotencyKey: randomUUID(), mintedMessageId: minted, providerMessageId: minted, status: "sent",
+              });
+              // Carry the first two failures over to the separate claim loop for staged files.
+              const staged = files && i >= 2;
+              await db.insert(outboundSentCopies).values({
+                accountId, mailboxId, sendId, rawB64: Buffer.from("raw").toString("base64"),
+                nextAttemptAt: staged ? at(day) : due,
+                ...(staged ? { filesNextAttemptAt: due, filesUntil: at(day), stagedParts: "[]" } : {}),
+              });
+            }
+          }
+          const failed = await tick(0);
+          expect(failed.status).toBe(503);
+          expect(await failed.json()).toEqual({ error: { code: `${event}_pass_failed` } });
+          expect(attempts).toEqual(ids.slice(0, 3));
+          expect(delivered).toEqual(outage ? [] : [boxes[0], boxes[2]]);
+          expect(logger.error).toHaveBeenCalledWith(`${event}_claim_failed`, { accountId: ids[outage ? 0 : 1], err: first });
+          expect(logger.error).toHaveBeenCalledWith(`${event}_pass_failed`, { err: first });
+          if (!outage) {
+            attempts.length = 0;
+            expect((await tick(1)).status).toBe(200);
+            expect((await tick(2)).status).toBe(200);
+            expect(attempts).toEqual([ids[1]]);
+            expect(delivered).toEqual([boxes[0], boxes[2], boxes[1]]);
+          }
+        } finally {
+          await db.delete(drafts).where(inArray(drafts.accountId, ids));
+          await db.delete(outboundSentCopies).where(inArray(outboundSentCopies.accountId, ids));
+          await db.delete(outboundSends).where(inArray(outboundSends.accountId, ids));
+        }
+      });
+    }
   }
 
   it("sends a due appointment once and leaves a future appointment in another account", async () => {
