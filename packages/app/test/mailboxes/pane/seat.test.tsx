@@ -328,9 +328,9 @@ describe("the section reads the account's mailboxes over the ground", () => {
     expect(document.activeElement).toBe(account);
     key("Enter");
     expect(address.read()).toBe("#/settings/account");
-    await answered();
+    const region = await screen.findByRole("region", { name: settingsEn.settings.account });
     key("ArrowRight");
-    expect(document.activeElement).toBe(screen.getByRole("region", { name: settingsEn.settings.account }));
+    expect(document.activeElement).toBe(region);
     key("ArrowLeft");
     expect(document.activeElement).toBe(account);
   });
@@ -430,7 +430,7 @@ describe("connecting goes to the first run's add run over the ground", () => {
     press(M.connect);
     await answered();
     expect(made.address.read()).toBe("#/first-run/add");
-    expect(screen.getByLabelText(O.address)).toBeTruthy();
+    expect(await screen.findByLabelText(O.address)).toBeTruthy();
     expect(pane.writes()).toEqual([]);
 
     cleanup();

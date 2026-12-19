@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import type { MessageBodyRecord } from "@ohmail/wire";
-import type { ReaderBody } from "../../src/reader/index.js";
+import { letterBody } from "../states/reader-body-part.mjs";
 import { issue, mountStreamFrame, receipt } from "./registered-world.js";
 
+beforeAll(letterBody.preload);
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -17,9 +18,6 @@ it.each([
 ] as const)(
   "%s keeps newly fetched bodies hidden and unread until the card opens",
   async (route, name, message) => {
-    const { letterBody } = await vi.importActual<{ letterBody: ReaderBody }>(
-      "../../src/reader/body/index.js",
-    );
     const visible: Array<() => void> = [];
     const fetchRemote = vi.fn();
     vi.stubGlobal("fetch", fetchRemote);

@@ -585,6 +585,15 @@ export function useShellCompose({
 }: ShellComposeInput) {
   prepareDraftRecovery(scope);
   const updates = useMemo(() => new DraftUpdates(engine, scope), [engine, scope]);
+  const draftLookups = useMemo(
+    () => ({
+      createdDraftId: (create: string) => engine.createdDraftOf?.(create)?.id,
+      discardInReview: (row: EngineDraft) => updates.inReview(row),
+      savingDraft: (row: EngineDraft) => updates.painted.get(row),
+      savedDraft: (id: string, ticket: string) => updates.afterSave(id, ticket),
+    }),
+    [engine, updates],
+  );
   // Draft replies can outlive this frame. A replaced engine gets a new owner even in the same account.
   const draftFrame = useRef<{
     readonly engine: OhmailEngine;
@@ -6007,10 +6016,7 @@ export function useShellCompose({
     removeReplySig,
     discardDraft,
     decideDraftDiscard,
-    createdDraftId: (create: string) => engine.createdDraftOf?.(create)?.id,
-    discardInReview: (row: EngineDraft) => updates.inReview(row),
-    savingDraft: (row: EngineDraft) => updates.painted.get(row),
-    savedDraft: (id: string, ticket: string) => updates.afterSave(id, ticket),
+    ...draftLookups,
     withdrawDraftWaiting,
     discardDraftRow,
     discardReply,
