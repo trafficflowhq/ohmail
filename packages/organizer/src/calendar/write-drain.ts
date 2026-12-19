@@ -880,6 +880,15 @@ async function claimNext(
           createdAt: head.createdAt,
           provisional: event !== undefined && event.providerId === `pending:${head.id}`,
           series: event !== undefined && writeRowOf(event) === "series",
+          // Use the copy actually sent, including any earlier edits carried through the queue.
+          editBase:
+            act.kind === "calendar_event_update" &&
+            act.scope.kind === "record" &&
+            !payload.exception &&
+            head.baseVersionTag &&
+            event?.versionTag === head.baseVersionTag
+              ? event.updatedAt?.toISOString()
+              : undefined,
         },
         payload,
         to,
