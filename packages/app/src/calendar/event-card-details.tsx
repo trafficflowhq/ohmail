@@ -94,7 +94,7 @@ export function readCardDetails(
         : undefined,
     where: event.second ? [{ text: linkedText(event.second), maps }] : undefined,
     notes: event.notes ? linkedText(event.notes) : undefined,
-    status: event.conflict ? undefined : (event.status ?? undefined),
+    status: event.conflict && !event.status?.mark ? undefined : (event.status ?? undefined),
   };
 }
 
@@ -204,7 +204,9 @@ function useCardFocus(card: RefObject<HTMLDivElement | null>, id: string, readin
     }
   }, [card, reading]);
   useLayoutEffect(() => {
-    const opener = card.current?.ownerDocument.activeElement;
+    const page = card.current?.ownerDocument;
+    const opener =
+      page?.querySelector<HTMLElement>('.oh-erow[data-stop][aria-current="true"]') ?? page?.activeElement;
     card.current?.querySelector("button")?.focus();
     return () => {
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();

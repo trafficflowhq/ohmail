@@ -15,6 +15,7 @@ import type {
   CalendarRecord,
   CalendarVerdict,
 } from "@ohmail/app-logic/calendar";
+import frameEn from "../../messages/frame.en.json" with { type: "json" };
 import calendarEn from "../../messages/calendar.en.json" with { type: "json" };
 import eventEn from "../../messages/event.en.json" with { type: "json" };
 import weekEn from "../../messages/week.en.json" with { type: "json" };
@@ -41,6 +42,7 @@ import { FRAME_WORDS } from "../support/frame-words.js";
 const ZURICH = "Europe/Zurich";
 const UPDATED = "2026-11-01T08:00:00.000Z";
 const WORDS = {
+  sync: frameEn.sync,
   ...FRAME_WORDS.en,
   ...calendarEn,
   ...eventEn,
@@ -192,13 +194,18 @@ function mount(
   mailboxes: readonly unknown[] = [],
   phone = false,
   writeGuests?: CalendarEntry["writeGuests"],
+  preview = false,
 ): FakeAddress {
   const address = fakeAddress(at);
   const made = fakeHost({
     engine: m.engine,
     service: "managed",
     scope: "acct-1",
-    calendar: writeGuests ? { ...withPanel, writeGuests } : withPanel,
+    calendar: preview
+      ? { ...withPanel, views: "mail-patterns" }
+      : writeGuests
+        ? { ...withPanel, writeGuests }
+        : withPanel,
     products: writeGuests ? "calendar" : "both",
     wires: { calendar: m.port },
     address,
@@ -826,3 +833,25 @@ describe("an invitation opened in the calendar", () => {
     expect(given().getByRole("button", { name: "No" }).getAttribute("aria-pressed")).toBe("false");
   });
 });
+
+it.each([700, 3000, 15000])(
+  "waits %i ms for the phone invitation read before declaring the list empty",
+  async (ms) => {
+    vi.useFakeTimers();
+    try {
+      const m = mirror(() => null);
+      let ready = false;
+      m.port.ready = () => ready;
+      mount(m, "#/cal/day/2026-11-18?panel=invitations", [], true, undefined, true);
+      const empty = () => document.querySelector(".cal-invitation-sheet .oh-empty-label")?.textContent;
+      expect(empty()).toBeUndefined();
+      await act(async () => vi.advanceTimersByTimeAsync(ms));
+      expect(empty()).toBeUndefined();
+      ready = true;
+      act(() => m.put("calendar", studio.id, studio));
+      expect(empty()).toBe("Nothing here");
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);

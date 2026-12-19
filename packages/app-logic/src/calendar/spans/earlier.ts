@@ -28,15 +28,21 @@ export const earlierSpan = (edge: DayId, viewFirst: DayId): { from: DayId; to: D
   return { from: viewFirst < back ? viewFirst : back, to: addDays(edge, -1) };
 };
 
-export function useEarlier(edge: HeldEdge, viewFirst: DayId): Earlier {
+export function useEarlier(edge: HeldEdge, viewFirst: DayId, later = false): Earlier {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const { earlier, load } = edge;
+  const earlier = later ? edge.later : edge.earlier;
+  const { load } = edge;
   const press = useCallback(() => {
     if (earlier === null || load === "none") return;
     setBusy(true);
     setFailed(false);
-    load(earlierSpan(earlier, viewFirst)).then(
+    const end = addDays(earlier, EARLIER_DAYS);
+    load(
+      later
+        ? { from: addDays(earlier, 1), to: viewFirst > end ? viewFirst : end }
+        : earlierSpan(earlier, viewFirst),
+    ).then(
       (ok) => {
         setBusy(false);
         setFailed(!ok);
@@ -46,7 +52,7 @@ export function useEarlier(edge: HeldEdge, viewFirst: DayId): Earlier {
         setFailed(true);
       },
     );
-  }, [earlier, load, viewFirst]);
-  if (earlier === null || viewFirst >= earlier) return { kind: "none" };
+  }, [earlier, load, viewFirst, later]);
+  if (earlier === null || (!later && viewFirst >= earlier)) return { kind: "none" };
   return { kind: "edge", from: earlier, press: load === "none" ? null : press, busy, failed };
 }

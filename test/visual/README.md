@@ -41,3 +41,7 @@ When changing navigation, update the expected entries in `guard.mjs` and the vis
 The expected entries depend on the surface and width. The menu itself supplies the clicks. Each
 empty pile must show a settled list at the requested route. Every visit checks the document language,
 including both screens before sign-in.
+
+For the calendar preview, run `OHCAL_VIEWS=mail-patterns node test/visual/run.mjs web` after the web
+build. It uses the local calendar fixture in English and German at 360, 390, 412 and 1440 pixels.
+The local server reads the switch when rendering the mailbox.

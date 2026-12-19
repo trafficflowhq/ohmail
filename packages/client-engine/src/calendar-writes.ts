@@ -36,6 +36,7 @@ export const CALENDAR_OUTBOX_VERSION = 1;
 const DEFERRED_ACT_VERSION = 2;
 const ATTEMPT_MS = 15_000;
 const CLAIM_MS = 30_000;
+const REFUSAL_MS = 86_400_000;
 const RECEIPT_MS = 5 * 60_000;
 /** How long a receipt alone may say a change waits at our server: the time the read-back of its record is given to arrive. */
 const RECEIPT_WAIT_MS = 30_000;
@@ -156,6 +157,7 @@ export class CalendarWriteQueue {
     private readonly opts: {
       readonly uuid: () => string;
       readonly now: () => number;
+      readonly keepRefusals?: boolean;
       readonly onChange?: () => void;
       readonly online?: Pick<EventTarget, "addEventListener" | "removeEventListener">;
       readonly mayRun?: () => boolean;
@@ -229,6 +231,23 @@ export class CalendarWriteQueue {
     }
   }
 
+  private keptRefusals() {
+    const now = this.opts.now();
+    return this.store.entries<CalendarSettlement>(CALENDAR_SETTLEMENT_TYPE).flatMap(({ id, entity }) => {
+      if (calendarSettlementExpiry(entity) <= now || entity.reference?.type !== "event" ||
+        entity.result?.kind !== "refused" || entity.result.write) return [];
+      const { word, answer } = entity.result;
+      const at = new Date(entity.expiresAt - REFUSAL_MS).toISOString();
+      return [{ event: entity.reference.id, key: id, word: refusalWordOf(word), at, ...(answer && { answer }) }];
+    }).sort((a, b) => a.at.localeCompare(b.at));
+  }
+
+  async letGo(key: string): Promise<void> {
+    if (!this.opts.keepRefusals || !this.keptRefusals().some(item => item.key === key)) return;
+    await this.store.commitLocal([], [{ type: CALENDAR_SETTLEMENT_TYPE, id: key }]);
+    this.opts.onChange?.();
+  }
+
   /** Every event the mirror holds, with what waits for it and where. */
   events(): EventWithWrites[] {
     const records = this.store.entries<CalendarEventRecord | null>("calendar_event").map((e) => e.entity).filter((e): e is CalendarEventRecord => e !== null);
@@ -246,7 +265,19 @@ export class CalendarWriteQueue {
           ? [{ ...entity, key: id }]
           : [],
       );
-    return eventsWithWrites(records, this.deviceActs(), this.refused, receipts);
+    if (!this.opts.keepRefusals) return eventsWithWrites(records, this.deviceActs(), this.refused, receipts);
+    // The mirror can finish opening after construction, or be refreshed by another window.
+    const kept = this.keptRefusals().slice(-64);
+    this.refused.clear();
+    for (const refusal of kept) this.refused.set(refusal.event, refusal);
+    const events = eventsWithWrites(records, this.deviceActs(), this.refused, receipts);
+    if (kept.length === this.refused.size) return events;
+    return events.map(item => {
+      const older = kept.filter(r => r.event === item.record.id && r !== this.refused.get(r.event));
+      if (!older.length) return item;
+      return { ...item, refusals: [...(item.refusals ?? []),
+        ...older.map(({ key, word, at }) => ({ key, word, at, writeId: null }))].sort((a,b) => a.at.localeCompare(b.at)) };
+    });
   }
 
   /** The mirror's number of the copy it holds of the record a receipt speaks for: 0 where it holds none. */
@@ -576,7 +607,8 @@ export class CalendarWriteQueue {
       : { type: "write" as const, id: act.writeId };
     const now = this.opts.now();
     const receipt = {
-      expiresAt: now + RECEIPT_MS, reference, result,
+      expiresAt: now + (this.opts.keepRefusals && result.kind === "refused" && !result.write &&
+        eventOf(act) !== null ? REFUSAL_MS : RECEIPT_MS), reference, result,
       // The answer's own copy is laid at its change's number just after this: only a later copy is the read-back.
       ...(unseenAt !== undefined && { waitUntil: now + RECEIPT_WAIT_MS, seenSeq: Math.max(unseenAt, this.copySeqs()(reference)) }),
     };
@@ -587,6 +619,10 @@ export class CalendarWriteQueue {
   private async finish(r: CalendarOutboxRecord, claim: number | undefined, receipt: CalendarSettlement): Promise<true> {
     await this.settle(r, claim, receipt);
     this.settlements.delete(r.key);
+    if (this.opts.keepRefusals && receipt.result.kind === "refused" && !receipt.result.write) {
+      const excess = this.keptRefusals().slice(0, -64);
+      if (excess.length) await this.store.commitLocal([], excess.map(({ key }) => ({ type: CALENDAR_SETTLEMENT_TYPE, id: key })));
+    }
     this.opts.onChange?.();
     return true;
   }

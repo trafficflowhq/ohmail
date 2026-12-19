@@ -1,3 +1,4 @@
+import { useMailPatterns, CalendarList } from "./patterns.js";
 import { useRef, useState } from "react";
 import { RefusalLine } from "@ohmail/ui/base";
 import { addDays, readerZones, type CalendarPort } from "@ohmail/app-logic/calendar";
@@ -191,7 +192,8 @@ export interface CalendarSurfaceProps extends Pick<PaneProps, "route" | "plan" |
 
 function CalendarProgress() {
   const t = useText("calendar");
-  const loading = useCalendarLoading();
+  const preview = useMailPatterns();
+  const loading = useCalendarLoading() && !preview;
   useNotice(loading ? { kind: "firstSync", id: "calendar", title: t("loadingEvents") } : null);
   if (!loading) return null;
   const label = t("loading");
@@ -203,23 +205,8 @@ function CalendarProgress() {
 }
 
 function CalendarSurface(props: CalendarSurfaceProps) {
-  const {
-    route,
-    plan,
-    keysHere,
-    port,
-    zones,
-    settings,
-    where,
-    sources,
-    found,
-    beside,
-    agendaPanel,
-    monthRun,
-    todayVisit,
-    onToday,
-    openAgendaRow,
-  } = props;
+  const { route, plan, keysHere, port, zones, settings, where, found, beside } = props;
+  const { sources, agendaPanel, monthRun, todayVisit, onToday, openAgendaRow } = props;
   const { commands } = useFrame();
   const t = useText("calendar");
   const { anchor, today, now, place } = where;
@@ -269,6 +256,7 @@ function CalendarSurface(props: CalendarSurfaceProps) {
         <div className="cal-body-views">
           <div ref={view} className="cal-body-view" {...canvas.handlers}>
             <CalendarProgress />
+            {!found.events.length && !route.words.panel && <GridProgress place={place} />}
             <CurrentView
               key={monthRun ? undefined : todayVisit?.id}
               where={where}
@@ -321,4 +309,8 @@ function CalendarSurface(props: CalendarSurfaceProps) {
       </CalendarMenus>
     </section>
   );
+}
+
+function GridProgress({ place }: { place: string }) {
+  return useMailPatterns() && ["week", "day", "month"].includes(place) ? <CalendarList /> : null;
 }

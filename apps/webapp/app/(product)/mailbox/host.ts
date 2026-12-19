@@ -46,6 +46,7 @@ export const DESKTOP_DOWNLOAD_URL =
 
 /** What the page knows before it mounts. */
 export interface WebFacts {
+  readonly calendarViews?: "mail-patterns";
   /** The build serves a server its operator runs (`SELF_HOST_BUILD`). */
   readonly selfHost: boolean;
   /** The server pairs devices and fetches a letter's pictures (its handshake's words). */
@@ -175,7 +176,8 @@ export function webHost(engine: Engine, facts: WebFacts, has: WebSupplies): Host
       overs: has.frame.overs,
       reader: has.frame.reader,
       above: has.frame.above,
-      calendar: has.frame.calendar,
+      calendar: facts.calendarViews === "mail-patterns" && has.frame.calendar !== NONE
+        ? { ...has.frame.calendar, views: facts.calendarViews } : has.frame.calendar,
     },
     device: {
       build: {

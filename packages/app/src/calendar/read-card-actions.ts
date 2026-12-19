@@ -1,3 +1,4 @@
+import { useMailPatterns } from "./patterns.js";
 import { useRef, useState } from "react";
 import { pressAndHear, type CalendarEventRecord, type CalendarPort } from "@ohmail/app-logic/calendar";
 import type { InvitationActions } from "../invitations/EventAnswers.js";
@@ -35,8 +36,10 @@ export function useReadCardActions(
   const { plan } = useFrame();
   const recovery = useWriteRecovery(port, event);
   const inlineRecovery =
-    enabled && plan.device === "phone" && recovery.retry && recovery.discardWrite
-      ? [recovery.retry, recovery.discardWrite]
+    enabled && plan.device === "phone" && recovery.discardWrite
+      ? recovery.retry
+        ? [recovery.retry, recovery.discardWrite]
+        : [recovery.discardWrite]
       : undefined;
   const record =
     port === NONE ? undefined : port.events().find((item) => item.record.id === event.recordId)?.record;
@@ -134,9 +137,9 @@ export function useCalendarEventMail(
   };
 }
 
-function useWriteRecovery(
+export function useWriteRecovery(
   port: CalendarPort | typeof NONE,
-  event: CalendarEventFace,
+  event: Pick<CalendarEventFace, "recordId" | "ref" | "localRefusal" | "retryWriteId" | "replyUnconfirmed">,
 ): { retry?: PanelVerb; discardWrite?: PanelVerb } {
   const calendar = useText("calendar");
   const t = useText("invitations");
@@ -144,6 +147,30 @@ function useWriteRecovery(
   const report = useReport();
   const sending = useRef(false);
   const [busy, setBusy] = useState(false);
+  const patterns = useMailPatterns();
+  const key = event.localRefusal;
+  if (patterns && port !== NONE && port.letGo && key)
+    return {
+      discardWrite: {
+        id: "discardWrite",
+        label: e("letGo"),
+        icon: "x",
+        rank: 0,
+        disabled: busy,
+        onPress: () => {
+          if (sending.current) return;
+          sending.current = true;
+          setBusy(true);
+          void port
+            .letGo?.(key)
+            .catch(() => report(e("refusal.unknown")))
+            .finally(() => {
+              sending.current = false;
+              setBusy(false);
+            });
+        },
+      },
+    };
   const writeId = event.retryWriteId;
   const resendReply = event.replyUnconfirmed === true;
   if (
@@ -172,10 +199,14 @@ function useWriteRecovery(
             : undefined;
         const refusal =
           occurrence?.refusal ??
+          (patterns && item.record.id === event.recordId
+            ? item.refusals?.find((r) => r.writeId === writeId)?.word
+            : undefined) ??
           (item.record.id === event.recordId && item.refusedWriteId === writeId ? item.refusal : null);
         return (
           refusal !== null &&
           refusal !== "version_stale" &&
+          refusal !== "answer_changed" &&
           refusal !== "earlier_refused" &&
           (refusal === "answer_unconfirmed") === resendReply
         );
@@ -217,7 +248,7 @@ function useWriteRecovery(
   if (resendReply) return { retry };
   const discardWrite: PanelVerb = {
     id: "discardWrite",
-    label: calendar("edit.discard"),
+    label: patterns ? e("letGo") : calendar("edit.discard"),
     icon: "x",
     rank: 0,
     disabled: busy,

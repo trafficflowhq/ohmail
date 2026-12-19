@@ -5424,3 +5424,89 @@ it("includes the cancellation note on one meeting only when the calendar accepts
     else expect(capable).not.toHaveProperty("cancellationMessage");
   }
 });
+
+function refusedChange(kind: "native" | "transfer" | "stale", preview = false) {
+  const record = meeting();
+  const refusal = kind === "stale" ? "version_stale" : kind === "native" ? "expired" : "read_only";
+  const base = { eventId: record.id, base: record.updatedAt };
+  record.writes = [
+    {
+      id: "held",
+      key: "change",
+      state: "refused",
+      part: null,
+      at: UPDATED,
+      reason: refusal,
+      act:
+        kind !== "stale"
+          ? {
+              ...base,
+              kind: "calendar_event_move",
+              toCalendarId: "other",
+              ...(kind === "transfer" ? { copyThenRemove: true as const } : {}),
+            }
+          : {
+              ...base,
+              kind: "calendar_event_update",
+              scope: { kind: "record" },
+              change: { title: "New title" },
+            },
+    },
+  ];
+  const world = eventWorld(record);
+  const events = world.port.events();
+  world.port.events = () => events.map((item) => ({ ...item, refusal, refusedWriteId: "held" }));
+  const press = vi.fn(async () => ({ key: "unexpected" }));
+  world.port.press = press;
+  mountFrame("#/cal/week/2026-11-16/e/firing", world, NONE, {
+    entry: preview ? { views: "mail-patterns" } : undefined,
+    window: kind === "native" ? fakeWindow("phone") : undefined,
+    words: { ...invitationsEn, ...eventEn },
+  });
+  return { press, card: screen.getByRole("dialog", { name: record.title }) };
+}
+
+it.each(["transfer", "stale"] as const)(
+  "preserves the refused %s card and edit action by default",
+  async (kind) => {
+    const { card, press } = refusedChange(kind);
+    const toolbar = screen.getByRole("toolbar", { name: "Event actions" });
+    const { createHash } = await import("node:crypto");
+    const stable = (card.outerHTML + toolbar.outerHTML)
+      .replace(/«r[0-9a-z]+»/g, "id")
+      .replace(/_r_[a-z0-9]+_/g, "id");
+    expect(createHash("sha256").update(stable).digest("hex")).toBe(
+      kind === "transfer"
+        ? "4078968319ab6a368219d5f7e0efd5e96a91377234be7f0dba151b0c637b680a"
+        : "bb2ca1a6b0b4507ee8896bda47a4f9b394a524af3a5ba7f6141f7831b5270573",
+    );
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Edit" }));
+    expect(await screen.findByRole("dialog", { name: "Edit event" })).toBeTruthy();
+    expect(press).not.toHaveBeenCalled();
+  },
+);
+
+it.each([false, true])("keeps both native move actions with preview %s", async (preview) => {
+  const { card, press } = refusedChange("native", preview);
+  const retry = within(card).getByRole("button", { name: "Try again" });
+  const discard = within(card).getByRole("button", { name: preview ? "Let go" : "Discard changes" });
+  expect(within(card).queryByRole("button", { name: "Review" })).toBeNull();
+  fireEvent.click(retry);
+  expect(press.mock.calls).toEqual([[{ kind: "calendar_write_retry", writeId: "held" }]]);
+  await act(async () => {});
+  fireEvent.click(discard);
+  expect(press.mock.calls[1]).toEqual([{ kind: "calendar_write_dismiss", writeId: "held" }]);
+  await act(async () => {});
+});
+
+it.each(["transfer", "stale"] as const)(
+  "reviews a refused %s on the current copy in preview",
+  async (kind) => {
+    const { card, press } = refusedChange(kind, true);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Review" }));
+    expect(await screen.findByRole("dialog", { name: "Edit event" })).toBeTruthy();
+    expect(press).not.toHaveBeenCalled();
+  },
+);

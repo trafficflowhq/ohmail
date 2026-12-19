@@ -66,6 +66,15 @@
       "dismiss": "Änderung verworfen",
       "updateAudience": "Änderung an {guests} gesendet",
       "invitationAudience": "Einladung an {guests} gesendet"
-    }
+    },
+    "review": "Prüfen",
+    "deviceOffline": "Auf diesem Gerät · offline",
+    "deviceSending": "Auf diesem Gerät · wird gesendet",
+    "serverWaiting": "Bei ohmail · wartet auf {provider}",
+    "serverRetry": "Bei ohmail · {provider} erneut um {time}",
+    "providerSaved": "In {provider} gespeichert",
+    "letGo": "Loslassen",
+    "googleCalendar": "Google Calendar",
+    "outlook": "Outlook"
   }
 }
