@@ -182,6 +182,7 @@
     "filingReasonsDiffer": "the reasons differ by mailbox",
     "syncIssue": "A mailbox could not sync.",
     "moreInfo": "More info",
+    "collapse": "Collapse",
     "activity": "Sync activity",
     "live": "Live",
     "checkedNow": "Checked just now",

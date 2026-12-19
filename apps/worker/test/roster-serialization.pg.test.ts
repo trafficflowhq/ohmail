@@ -676,6 +676,8 @@ describe("a heavy mailbox must not hold the rotation against the rest of the sha
     const passStamp = worker.stats().lastCycleAt?.getTime() ?? null;
     expect(passStamp, "no pass had ended before the parks, so the pin below is vacuous").not.toBeNull();
 
+    const stamps = () => db.select({ id: mailboxes.id, at: mailboxes.lastSyncAt }).from(mailboxes);
+    const before = new Map((await stamps()).map(({ id, at }) => [id, at?.getTime()]));
     const TURNS = 3;
     const dueTurns = (id: string): number => visits.slice(held).filter((v) => v.mailboxId === id && v.due === true).length;
     await waitFor(() => six.every((s) => dueTurns(s.mailboxId) >= TURNS), 20_000,
@@ -688,6 +690,9 @@ describe("a heavy mailbox must not hold the rotation against the rest of the sha
     six.forEach((s, i) => {
       expect(fleet.indicesOf(s.mailboxId, "sync_end").length, `${names.get(s.mailboxId)} turns`).toBeGreaterThanOrEqual(at[i + 2]! + 1 + TURNS);
     });
+    // A completed poll must be visible even if the rotation never finishes.
+    const advanced = (await stamps()).filter(({ id, at }) => at && at.getTime() > (before.get(id) ?? 0));
+    expect(new Set(advanced.map(({ id }) => id))).toEqual(new Set(six.map(s => s.mailboxId)));
     // The parked mailboxes are on their own turns, never on a due one: a parked turn logs when it is let
     // go, and it is that mailbox's first line of the held pass.
     for (const r of releases.splice(0)) r();

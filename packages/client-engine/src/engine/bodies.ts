@@ -66,6 +66,16 @@ function unscreenedParts(held: UnscreenedWire, part: UnscreenedWire): Unscreened
 }
 
 export abstract class EngineBodies extends EngineWindowed {
+  protected bodyRestoreFailed = false;
+  protected restoringBodies: Promise<void> | null = null;
+
+  private async readLocalBody(id: string): Promise<void> {
+    await this.store.loadResidentBody?.(id);
+    const body = this.store.get<MessageBodyRecord>("message_body", id);
+    this.holdBody(id, body?.state === "ready");
+    this.notify();
+  }
+
   // ── message bodies ───────────────────────────────────────────────────────
 
   /**
@@ -109,6 +119,10 @@ export abstract class EngineBodies extends EngineWindowed {
      * the message a reader is looking at; see there for why this call is the signal.
      */
     this.noteRendered(messageId);
+    if (this.store.residentBody?.(messageId)) {
+      await this.readLocalBody(messageId);
+      if (this.store.get<MessageBodyRecord>("message_body", messageId)?.state === "ready") return;
+    }
     // JOINED, and then re-prioritised: the request may have been created by the background pass
     // (or by a thread open) and be waiting in the non-urgent queue, or already out as a background
     // read. See {@link hurryBody} — without this the claim "an open always jumps" is false for
@@ -148,7 +162,7 @@ export abstract class EngineBodies extends EngineWindowed {
     retry: boolean,
     rendered = false,
   ): { kind: "skip" } | { kind: "purge" } | { kind: "fetch"; held: MessageBodyRecord | undefined } {
-    if (this.calendarOnly) return { kind: "skip" };
+    if (this.calendarOnly || this.store.residentBody?.(messageId)) return { kind: "skip" };
     const msg = this.read().get<EngineMessage>("message", messageId);
     // Not in the mirror at all — a fixture `screener_sender`'s held id, or a row that has
     // since been drained away. Nothing to ask about.
@@ -400,6 +414,16 @@ export abstract class EngineBodies extends EngineWindowed {
   ): Promise<void> {
     const fetchBodies = this.fetchBodiesFn;
     const ids = [...new Set(messageIds)];
+    const local = this.store.bodiesAfterList ? ids.filter(id => this.store.residentBody?.(id)) : [];
+    if (local.length && this.store.loadResidentBodies) {
+      if(opts.rendered) for(const id of local)this.noteRendered(id);
+      return this.store.loadResidentBodies(local).then(() => {
+        for(const id of local)this.holdBody(id,this.store.get<MessageBodyRecord>("message_body",id)?.state==="ready");
+        this.notify();
+        if (opts.stopped?.()) return;
+        return this.hydrateMany(ids.filter(id => !this.store.residentBody?.(id)), opts);
+      });
+    }
     const urgent = opts.urgent === true;
     if (!fetchBodies) {
       if (opts.rendered) {
@@ -1636,7 +1660,7 @@ export abstract class EngineBodies extends EngineWindowed {
    */
   protected countRestoredBodies(): void {
     for (const { id, entity } of this.store.entries<MessageBodyRecord>("message_body")) {
-      this.holdBody(id, entity.state === "ready");
+      this.holdBody(id, entity.state === "ready" || !!this.store.residentBody?.(id));
     }
   }
 

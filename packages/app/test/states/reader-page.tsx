@@ -5,6 +5,7 @@
  * The list beside it is a stand-in drawn from the kit's rows: the reference's "Reading" list is its own catalogue,
  * no place of the product.
  */
+import { newsletter } from "./newsletter.js";
 import { useZoneNav } from "@ohmail/app-logic/keys";
 import { useSearchList } from "@ohmail/app-logic/search";
 import type { LocalSearchResult } from "@ohmail/client-engine";
@@ -256,6 +257,13 @@ if (rendering && open) {
     text: rendering === "long" ? paragraphs.join("\n\n") : "Route notes",
     html: content + picture + pixel,
   };
+}
+if (q.has("winter") && open) {
+  const letter = letters.find((m) => m.id === open)!;
+  (letter as { body?: string }).body = undefined;
+  const { text, html } = newsletter();
+  const extraRows = q.get("winter") === "large" ? "<p>Artikel</p>".repeat(2000) : "";
+  bodies[open] = { state: "ready", text, html: html + extraRows };
 }
 const threadGrowth = q.has("threadGrowth");
 if (threadGrowth) {

@@ -360,3 +360,13 @@ it("advertises the first page only on a server serving it", async () => {
   const response = await H(req("GET", "/hello"), { ...deps, hello: MANAGED, bootstrap: { off: [] } });
   expect((await response.json()).features.bootstrap).toBe(1);
 });
+
+it("only advertises configured startup vetoes", async () => {
+  const { deps } = await makeDeps();
+  const startVeto = ["savedList", "bodiesAfterList"];
+  const answer = await H(req("GET", "/hello"), {
+    ...deps,
+    hello: { ...MANAGED, features: { ...MANAGED.features, startVeto } },
+  });
+  expect((await answer.json()).features.startVeto).toEqual(startVeto);
+});

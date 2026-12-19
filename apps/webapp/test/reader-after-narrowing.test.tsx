@@ -12,6 +12,7 @@ import {
   type SyncChange,
 } from "@ohmail/client-engine";
 import messages from "../messages/en.json";
+import { MailShell as AppShell } from "./_mail-shell.js";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 
 /**
@@ -63,6 +64,7 @@ async function setWidth(w: number): Promise<void> {
 }
 
 const WINDOW = { w: window.innerWidth, h: window.innerHeight };
+
 beforeEach(() => {
   window.location.hash = "";
   width = 1440;
@@ -120,7 +122,7 @@ const address = (id: string): string => `p${id}@example.invalid`;
 
 const msg = (id: string): EngineMessage => ({
   id, accountId: "a1", mailboxId: "mb1", threadId: `t-${id}`, folder: "INBOX",
-  subject: `Subject ${id}`, from: { address: address(id), name: `Person ${id}` },
+  subject: `Subject ${id}`, snippet: "body", from: { address: address(id), name: `Person ${id}` },
   /* A whole row, as the mirror hands one: its labels and its Cc are lists (FOR-S3-TO-S8 point 63 (c)). */
   to: [], cc: [], labels: [], date: "2026-09-03T09:00:00.000Z", unread: false,
   updatedAt: "2026-09-03T09:00:00.000Z",
@@ -215,7 +217,6 @@ const rowIds = (el: HTMLElement): string[] =>
   [...el.querySelectorAll<HTMLElement>(".oh-row[data-id]")].map((r) => r.dataset.id ?? "");
 
 async function shell(): Promise<HTMLElement> {
-  const { MailShell: AppShell } = await import("./_mail-shell.js");
   const { ThemeProvider, ToastHost } = await import("@ohmail/ui");
   const engine = engineOver(await storeWith(["m1", "m2", "m3"]));
   const container = document.createElement("div");
@@ -268,6 +269,7 @@ describe("↵ opens the reader sheet after the window narrows across the cut", (
     const container = await shell();
     await key("j");
     await key("Enter");
+    await waitFor(() => container.querySelector('[aria-label="Open message"]')?.textContent?.includes("Subject m") === true, "the reading column to open");
     expect(sheet(container), "a sheet stood over the 1440 reading column").toBeNull();
     await setWidth(390);
     await waitFor(() => sheet(container) !== null, "the crossing raising the sheet");
@@ -281,6 +283,7 @@ describe("↵ opens the reader sheet after the window narrows across the cut", (
     const container = await shell();
     await key("j");
     await enter();
+    await waitFor(() => sheet(container) !== null, "the first sheet to open");
     expect(sheet(container), "↵ at 390 opened no sheet").not.toBeNull();
     await setWidth(1440);
     await waitFor(() => sheet(container) === null, "the widening handing the sheet to the column");

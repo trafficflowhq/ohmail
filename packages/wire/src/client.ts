@@ -100,6 +100,7 @@ export interface HelloAnswer {
      * This composition sets the account header on every answer. A constant, a fact about the
      * build; its absence on an older server IS the negotiation.
      */
+    startVeto?: string[];
     accountHeader: true;
     /** The send route takes `forwardParts`; a fact of the build, as `accountHeader` is. */
     forwardParts: true;

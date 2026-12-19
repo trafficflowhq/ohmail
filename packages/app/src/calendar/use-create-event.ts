@@ -145,7 +145,7 @@ function useFinishCreatedEvent(
   clearStored?: () => void,
 ) {
   const { commands, route } = useFrame();
-  const { setPhoneDay } = useMonthDraftRange();
+  const { phoneDay, setPhoneDay } = useMonthDraftRange();
   const recover = useRefusedDraft(port);
   const t = useText("calendar");
   const e = useText("event");
@@ -162,7 +162,7 @@ function useFinishCreatedEvent(
       commit();
       clearStored?.();
       closeEventDraft(card.current, act.eventId);
-      setPhoneDay?.(draft.day);
+      if (phoneDay) setPhoneDay?.(draft.day);
       commands.go(draftHome(route), { replace: true });
     };
     const dismissReplaced = () => {

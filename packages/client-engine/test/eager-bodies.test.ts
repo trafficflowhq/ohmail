@@ -1,8 +1,9 @@
 import type { EngineMessage, MessageBodyRecord, MutationOutcome } from "@ohmail/wire";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi, onTestFinished } from "vitest";
 import {
   EAGER_BODIES_MAX,
   MemoryMirrorStore,
+  IndexedDbMirrorStore,
   OhmailEngine,
   type EngineAdapter,
   type SyncChange,
@@ -379,4 +380,52 @@ describe("the letters beside a list's cursor", () => {
     for (const id of ["m2", "m3"]) expect(store.get<MessageBodyRecord>("message_body", id)?.state).toBe("ready");
     expect(store.get<MessageBodyRecord>("message_body", "m4"), "a letter no cursor stood beside was read").toBeUndefined();
   });
+});
+
+it("opens a resident letter locally and holds eager reads until the list and idle", async () => {
+  const { IDBFactory, IDBKeyRange } = await import("fake-indexeddb");
+  vi.stubGlobal("IDBKeyRange", IDBKeyRange);
+  onTestFinished(() => vi.unstubAllGlobals());
+  const store = new IndexedDbMirrorStore({ factory: new IDBFactory(), owner: "one" });
+  const adapter = adapterOf([msg({id:"here"}),msg({id:"away"})]);
+  await store.load();
+  await store.applyResponse(await adapter.sync({since:"0",limit:20}));
+  await store.putLocal("message_body","here",{ state:"ready",text:"local",html:null });
+  let usable!: () => void;
+  store.deferBodies(new Promise<void>(resolve => { usable=resolve; }));
+  const engine = new OhmailEngine({adapter,store,now:()=>NOW,eagerBodies:true});
+  await engine.hydrate();
+  const eager = engine.prefetchRecentBodies();
+  expect(store.bodyValuesRead).toBe(0);
+  await engine.hydrateBody("here");
+  expect(engine.read().get("message_body","here")).toMatchObject({text:"local"});
+  expect(fetchedIds(adapter)).toEqual([]);
+  usable();
+  await eager;
+  expect(fetchedIds(adapter)).toEqual(["away"]);
+  store.close();
+});
+
+it("reads a thread of resident letters together and publishes once", async () => {
+  const { IDBDatabase,IDBFactory, IDBKeyRange } = await import("fake-indexeddb");
+  vi.stubGlobal("IDBKeyRange", IDBKeyRange);
+  onTestFinished(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  const store = new IndexedDbMirrorStore({ factory:new IDBFactory(),owner:"one" });
+  const ids=["one","two","three"];
+  const adapter=adapterOf(ids.map(id=>msg({id})));
+  await store.load();
+  await store.applyResponse(await adapter.sync({since:"0",limit:20}));
+  for(const id of ids) await store.putLocal("message_body",id,{state:"ready",text:"local",html:null});
+  store.deferBodies(new Promise(()=>{}));
+  const engine=new OhmailEngine({adapter,store,now:()=>NOW});
+  await engine.hydrate();
+  const observer=vi.fn();
+  engine.subscribe(observer);
+  const tx=vi.spyOn(IDBDatabase.prototype,"transaction");
+  await engine.hydrateThread(ids);
+  expect(tx).toHaveBeenCalledTimes(1);
+  expect(observer).toHaveBeenCalledTimes(1);
+  for(const id of ids) expect(engine.read().get("message_body",id)).toMatchObject({text:"local"});
+  expect(fetchedIds(adapter)).toEqual([]);
+  store.close();
 });

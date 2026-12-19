@@ -71,6 +71,9 @@
       "moving": "Termin wird verschoben",
       "sendCancellation": "Absage senden",
       "panel": "Terminaktionen",
+      "invitationScope": "Nur der Organisator kann die Serie beenden.",
+      "noSingleDelete": "Dieser Kalender kann diesen Termin nicht einzeln löschen.",
+      "noFollowingDelete": "Beim Kürzen der Serie könnten frühere Änderungen verloren gehen oder geänderte Termine übrig bleiben.",
       "deleteTitle": "{title} löschen",
       "repeat": {
         "daily": "{count, plural, one {Täglich} other {Alle # Tage}}",

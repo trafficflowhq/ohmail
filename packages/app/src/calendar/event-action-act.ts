@@ -23,8 +23,14 @@ export function reviewedEventAct(
   if (change.kind === "delete")
     return {
       kind: "calendar_event_delete",
-      ...(scope.kind === "occurrence" && current.removalDay
-        ? { eventId: current.removalDay.id, base: current.removalDay.updatedAt }
+      ...(scope.kind !== "record" && current.removalDay
+        ? {
+            eventId: current.removalDay.id,
+            base:
+              scope.kind === "occurrence" && current.removalDay.deleteScopes?.includes("occurrence")
+                ? current.removalDay.updatedAt
+                : current.removalDay.updatedAt + "/" + record.updatedAt,
+          }
         : stamped),
       scope,
       ...(scope.kind !== "following" &&

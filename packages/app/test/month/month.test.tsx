@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { MonthView } from "../../src/month/index.js";
-import { actLog, at, ev, NO_EDGE, rangeInput, Words, WORLD } from "../support/range-world.js";
+import { actLog, at, date, ev, NO_EDGE, rangeInput, Words, WORLD } from "../support/range-world.js";
 
 afterEach(cleanup);
 
@@ -123,11 +123,16 @@ describe("the Month", () => {
     fireEvent.click(screen.getByRole("button", { name: "Week 53, Week" }));
     expect(said).toEqual(["view week 2026-12-28"]);
   });
-  it("on a phone's width: the month small, the picked day's rows below it", () => {
+  it("after a phone date press: the month small, the picked day's rows below it", () => {
     const { acts, said } = actLog();
     const { container } = render(
       <Words>
-        <MonthView input={rangeInput({ device: "phone", anchor: "2026-11-18" })} acts={acts} edge={NO_EDGE} />
+        <MonthView
+          pickedDay="2026-11-18"
+          input={rangeInput({ device: "phone", anchor: "2026-11-18" })}
+          acts={acts}
+          edge={NO_EDGE}
+        />
       </Words>,
     );
     expect(container.querySelector(".oh-mini")).toBeTruthy();
@@ -146,4 +151,34 @@ describe("the Month", () => {
     expect(html).not.toContain("<form");
     expect(html).not.toContain("<input");
   });
+});
+
+it("shows a phone week, a crowded date and a trip continuing across Sunday", () => {
+  const { acts, said } = actLog();
+  const events = [
+    ev("trip", "Basel", date(2026, 11, 21), date(2026, 11, 25)),
+    ...[9, 10, 11, 12, 13].map((h) =>
+      ev(String(h), "Slot " + h, at(2026, 11, 16, h), at(2026, 11, 16, h, 30)),
+    ),
+  ];
+  const { container } = render(
+    <Words lang="de">
+      <MonthView input={rangeInput({ device: "phone", events })} acts={acts} edge={NO_EDGE} />
+    </Words>,
+  );
+  expect([...container.querySelectorAll(".oh-mo-wd-name")].map((el) => el.textContent).join("")).toBe(
+    "MDMDFSS",
+  );
+  expect(screen.getByRole("button", { name: "Montag, 16. November" }).getAttribute("aria-current")).toBe(
+    "date",
+  );
+  expect(container.querySelectorAll(".oh-mo-ground[data-weekend]")).toHaveLength(12);
+  expect(screen.getAllByText("Basel").map((el) => el.closest("button")!.style.gridColumn)).toEqual([
+    "6 / 8",
+    "1 / 3",
+  ]);
+  expect(screen.queryByText("Slot 12")).toBeNull();
+  fireEvent.click(screen.getByText("+2"));
+  fireEvent.click(screen.getByRole("button", { name: "Sonntag, 22. November" }));
+  expect(said).toEqual(["pick 2026-11-16", "pick 2026-11-22"]);
 });

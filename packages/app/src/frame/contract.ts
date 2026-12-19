@@ -364,8 +364,6 @@ export interface CalendarEntry {
   readonly Rail: ComponentType<CalendarRailProps>;
   /** What stands above the columns while the switch is shown (the calendar's port and keys). */
   readonly Above: ComponentType<{ readonly children: ReactNode }>;
-  /** Companion app switch, when mail runs in a separate installed app. */
-  readonly CompanionSwitch?: ComponentType<{ kind: "pair" | "round" | "entry"; onRail?: boolean }>;
   /** Whether the calendar side has something waiting for the person (the switch's dot). */
   readonly useWants: () => boolean;
   /** Whether to show the product switch once the host can offer Calendar. */

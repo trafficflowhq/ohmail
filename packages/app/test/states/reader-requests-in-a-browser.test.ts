@@ -10,6 +10,7 @@ import type { Page } from "@playwright/test";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { newsletter } from "./newsletter.js";
 import { openPlacesPage } from "./places-pages.js";
 import { openReaderPage } from "./reader-pages.js";
 
@@ -508,6 +509,53 @@ for (const engine of [chromium, webkit])
     afterAll(async () => {
       await browser?.close();
     });
+    for (const scheme of ["light", "dark"]) {
+      it(`fits a wide newsletter on phones in ${scheme} and keeps links usable in its text alternative`, async () => {
+        const page = await browser.newPage({ isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+        try {
+          const requested: string[] = [];
+          const query = `device=phone&open=lt-journal&lang=de&scheme=${scheme}&winter`;
+          await page.setViewportSize({ width: 390, height: 844 });
+          await openRendering(page, query, requested);
+          const letter = page.locator('[data-conv-id="lt-journal"]');
+          const frame = letter.locator("iframe");
+          const last = frame.contentFrame().getByText("Wintertasse 85");
+          await last.waitFor();
+          for (const width of [390, 360, 412]) {
+            await page.setViewportSize({ width, height: 844 });
+            await expect
+              .poll(async () =>
+                frame.evaluate((el: HTMLIFrameElement) => {
+                  const table = el.contentDocument!.querySelector("table table")!.getBoundingClientRect();
+                  return table.width > 0 && table.left >= -1 && table.right <= el.clientWidth + 1;
+                }),
+              )
+              .toBe(true);
+            expect(await letter.locator(".mb-note, .msg-plain").count()).toBe(0);
+          }
+          expect(requested).toEqual([]);
+          await page.goto(`${ORIGIN}/?screen=reading&${query}=large`);
+          await letter.locator(".mb-note").filter({ hasText: "weil das Layout zu groß ist" }).waitFor();
+          const { link } = newsletter();
+          const links = letter.locator("a.msg-link");
+          expect(await links.allTextContents()).toEqual([
+            "hier",
+            "post.example…",
+            "Keramik",
+            "post.example…",
+          ]);
+          expect(await links.evaluateAll((nodes) => nodes.map((a) => a.getAttribute("href")))).toEqual([
+            link,
+            link + "&page=2",
+            link + "&page=3",
+            link + "&page=4",
+          ]);
+          expect(await letter.innerText()).not.toMatch(/\[hier\]|abcdef/);
+        } finally {
+          await page.close();
+        }
+      }, 60_000);
+    }
     for (const lang of ["en", "de"]) {
       for (const width of [390, 900])
         it(`keeps the first words and the disclosure whole at ${width} in ${lang}`, async () => {

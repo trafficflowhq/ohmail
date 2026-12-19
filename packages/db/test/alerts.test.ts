@@ -865,6 +865,23 @@ describe("evaluateAlerts — device_sync_stale, against seeded mirror states", (
       "reuse detection tells nobody — the alert is how an operator learns").toBe(true);
   });
 
+  it("clears a dormant mirror and detects it again when requests resume without sync", async () => {
+    const db = await makeTestDb();
+    const { deviceId } = await seedDevice(db, {
+      syncAge: 30 * DAY, newerChangeAge: HOUR, sessionSeenAge: 13 * DAY,
+    });
+    const key = `device_sync_stale:${deviceId}`;
+    const pass = (days: number) => runAlertPass(db, {
+      now: new Date(NOW.getTime() + days * DAY), sinks: [], shards: [], source: "worker", environment: "test",
+    });
+    expect((await pass(0)).firing.some(a => a.key === key)).toBe(true);
+    expect((await pass(2)).resolved).toContain(key);
+    const { sessions } = await import("@trafficflow/db");
+    await db.update(sessions).set({ lastSeenAt: new Date(NOW.getTime() + 2 * DAY) })
+      .where(eq(sessions.deviceId, deviceId));
+    expect((await pass(2)).firing.some(a => a.key === key)).toBe(true);
+  });
+
   it("stays quiet for a device revoked beyond the 14-day arm window (retired, not broken)", async () => {
     const db = await makeTestDb();
     await seedDevice(db, { syncAge: 40 * DAY, newerChangeAge: HOUR, sessionRevokedAge: 20 * DAY });

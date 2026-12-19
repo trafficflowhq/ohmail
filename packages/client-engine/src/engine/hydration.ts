@@ -133,6 +133,13 @@ export abstract class EngineHydration extends EnginePastEnd {
    * actually reading.
    */
   protected async runEagerBodies(gen: number): Promise<void> {
+    if (this.store.bodiesAfterList) {
+      await this.store.bodiesAfterList;
+      await this.restoringBodies;
+      if (this.bodyRestoreFailed || gen !== this.eagerGen) return;
+      await this.store.beforePrefetch?.(true);
+      if (gen !== this.eagerGen) return;
+    }
     /* AND ONLY WHEN THE MIRROR HAS MOVED SINCE THE LAST PASS. The ranking below reads every
        message in the mirror, and the shell kicks the pass after every settled drain —
        so a client nobody is writing to ranked its whole mailbox once per poll to pick the same
@@ -160,6 +167,7 @@ export abstract class EngineHydration extends EnginePastEnd {
     // the batch response and its tail let a discarded engine issue every one of them.
     const stopped = (): boolean => gen !== this.eagerGen;
     for (let i = 0; i < ids.length; i += EAGER_BODIES_SLICE) {
+      if (i && this.store.beforePrefetch) await this.store.beforePrefetch(false);
       if (stopped()) return;
       await this.hydrateMany(ids.slice(i, i + EAGER_BODIES_SLICE), { rendered: false, stopped });
     }

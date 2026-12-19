@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   INTERACTION_TIMEOUT_MS,
   abandonOpen,
+  armStartupTiming,
+  idleAfterList,
   LONG_FRAME_MS,
   RING,
   beginOpen,
@@ -11,6 +13,7 @@ import {
   endSearch,
   endSwitch,
   markStartup,
+  markLetterShell,
   noteInput,
   OPEN_INPUT_WINDOW_MS,
   percentile,
@@ -95,6 +98,19 @@ describe("the interaction rings", () => {
 });
 
 describe("the startup marks", () => {
+  it("matches the first press even when the shell commits before the open effect", () => {
+    noteInput();
+    markLetterShell("letter");
+    beginOpen("letter");
+    expect(startupMarks().firstAction).not.toBeNull();
+  });
+
+  it("does not count a direct link as a press", () => {
+    beginOpen("direct");
+    markLetterShell("direct");
+    expect(startupMarks().firstAction).toBeNull();
+  });
+
   it("takes the first answer and refuses every later one", () => {
     markStartup("listUsable");
     const cold = startupMarks().listUsable;
@@ -717,4 +733,42 @@ describe("the startup report", () => {
       stop();
     }
   });
+});
+
+it("only observes quiet on request and disconnects even during continual traffic", () => {
+  vi.useFakeTimers();
+  const disconnect = vi.fn();
+  const observe = vi.fn();
+  let request = () => {};
+  vi.stubGlobal("PerformanceObserver", class {
+    static supportedEntryTypes = ["resource"];
+    constructor(again: () => void) { request = again; }
+    observe = observe;
+    disconnect = disconnect;
+  });
+  try {
+    markStartup("listUsable");
+    expect(observe).not.toHaveBeenCalled();
+    resetUiVitalsForTest();
+    armStartupTiming();
+    markStartup("listUsable");
+    expect(observe).toHaveBeenCalledTimes(1);
+    for (let i=0;i<30;i++) {
+      request();
+      vi.advanceTimersByTime(1000);
+    }
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    expect(startupMarks().settled).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("releases local hydration five seconds after host readiness even without a painted list", async()=>{
+  vi.useFakeTimers();
+  markStartup("hostReady");
+  const ready=vi.fn();
+  void idleAfterList().then(ready);
+  await vi.advanceTimersByTimeAsync(5100);
+  expect(ready).toHaveBeenCalledTimes(1);
 });
