@@ -53,6 +53,11 @@
     white-space: nowrap;
   }
 
+  /* Leave room for the sticky title and its bottom padding when tabbing back. */
+  :root:not([data-device="phone"]) .oh-sheet-scroll:has(> .oh-settingshead) {
+    scroll-padding-block-start: calc(var(--head) + var(--s4) + var(--oh-hair));
+  }
+
   /* Beside the list the title stands on the list title's line, scrolled or not. */
   :root:not([data-device="phone"]) .oh-settingshead {
     --oh-settingshead-pull: 0px;

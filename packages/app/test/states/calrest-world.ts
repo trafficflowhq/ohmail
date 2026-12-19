@@ -509,7 +509,7 @@ export function worldOf(at: WorldState): World {
     });
   }
   let calendars = readingCalendars(reading);
-  if (at.state === "calendar-choices") {
+  if (at.state === "calendar-choices" || at.state === "long-calendar") {
     const dentist = events.findIndex(({ id }) => id === "ev-dentist");
     events[dentist] = { ...events[dentist]!, portableCopy: true };
     const labels = ["Orchard", "Meadow", "Riverside"];
@@ -521,7 +521,9 @@ export function worldOf(at: WorldState): World {
         calendar(
           id === "google" && row === 0 ? "mila" : `${id}-choice-${row}`,
           id,
-          `${label} ${row + 1}`,
+          at.state === "long-calendar" && row === 0
+            ? `${label} planning and community workshops for winter`
+            : `${label} ${row + 1}`,
           "#008080",
         ),
       ),
@@ -612,8 +614,8 @@ export function worldOf(at: WorldState): World {
       (kinds.calendar_event as readonly CalendarEventRecord[]).map((record) => ({
         record,
         waiting: null,
-        refusal: null,
-        refusedWriteId: null,
+        refusal: at.state === "reply-refused" && record.id === "ev-techcheck" ? "invitees_unsupported" : null,
+        refusedWriteId: at.state === "reply-refused" && record.id === "ev-techcheck" ? "reply" : null,
       })),
     settings: async () => settings,
     held: () => ({ window: { daysBack: 30, daysAhead: 365, maxRows: 5000 }, loaded: [] }),
