@@ -1390,14 +1390,17 @@
     color: inherit;
   }
 
-  /* The Screener's choices may cover only metadata: the sender keeps clear of them, on one line, even before hover. */
+  /* The sender uses the full line until the Screener shows its choices. */
   .oh-row-identity {
     display: flex;
     align-items: center;
     gap: var(--s2);
     min-width: 0;
-    max-width: calc(100% - var(--oh-row-actions, 0px) - var(--s2));
     overflow: hidden;
+  }
+
+  :root[data-touch="0"] .oh-row-slot:is(:hover, :focus-within) .oh-row-identity {
+    max-width: calc(100% - var(--oh-row-actions, 0px) - var(--s2));
   }
 
   /* The name keeps its whole length; the address beside it gives way first. */

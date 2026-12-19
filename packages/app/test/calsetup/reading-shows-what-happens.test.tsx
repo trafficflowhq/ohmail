@@ -80,6 +80,20 @@ describe("the step while a new account is read", () => {
     expect(screen.queryByText(/Calendar connected\./)).toBeNull();
   });
 
+  it("opens the calendar after setup started in account settings", async () => {
+    const world = mirror();
+    world.put("calendar_connection", "conn-1", connectionRecord());
+    world.put("calendar", "cal-1", calendarRecord());
+    const { address } = mountFrame(
+      "#/cal/cal-setup?step=wait&way=caldav&connection=conn-1&from=settings",
+      world,
+      setupPort(async () => ["caldav"]),
+    );
+    await act(async () => undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Open the calendar" }));
+    expect(address.writes.at(-1)?.next).toBe("#/cal/week");
+  });
+
   it("leaves by the step's close", async () => {
     const { address } = reading();
     await act(async () => undefined);
