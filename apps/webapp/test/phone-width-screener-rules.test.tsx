@@ -89,6 +89,9 @@ describe("R13-07 — at phone width the subject gets the row, and the chip says 
   it("two mailboxes: the chip is the mailbox's short label, never the full address, capped at a third", async () => {
     await visit(375, true, async (page) => {
       const chip = badge(page);
+      // Make room for the badge on the shared sender line without shortening its label.
+      await row(page).locator(".oh-row-who").evaluate((name) => { name.textContent = "Casey"; });
+      await row(page).locator(".oh-address-domain").evaluate((domain) => { domain.textContent = "@b.test"; });
       await chip.waitFor({ timeout: 5000 });
       expect(await chip.textContent()).toBe(shortLabel);
       const geometry = await chip.evaluate((node) => {

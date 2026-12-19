@@ -876,6 +876,7 @@ export interface HelloConfig {
     calendar?: boolean;
     /** `ApiServices.places` is in the bag: the place field may ask. Absent: not offered. */
     clientReports?: boolean;
+    clientReportsPhones?: boolean;
     placeSuggestions?: boolean;
   };
 }

@@ -59,7 +59,9 @@ export async function openSettingsConnect(
   const mailboxes = await within(host).findByRole("region", { name: words.settings.mailboxes });
   const add = await within(mailboxes).findByRole("button", { name: words.mailboxes.connect });
   await act(async () => { fireEvent.click(add); });
-  return within(host).findByRole<HTMLDivElement>("dialog");
+  const dialog = await within(host).findByRole<HTMLDivElement>("dialog");
+  await within(dialog).findByRole("button", { name: words.providerPicker.otherShort });
+  return dialog;
 }
 
 export const addressField = (el: HTMLElement) => within(el).queryByRole<HTMLInputElement>("textbox", {

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { fireEvent, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HELD_BODY_STALL_MS } from "@ohmail/app-logic/screener";
 import { MemoryMirrorStore, OhmailEngine, type SyncChange } from "@ohmail/client-engine";
 import type { EngineMessage, EngineMutation, MessageBodyWire } from "@ohmail/wire";
@@ -8,6 +8,10 @@ import { message } from "./_draft-shell.js";
 import {
   ISO, act, answerConsentWith, installShellEnv, mailbox, mountShell, teardownShellEnv, tick,
 } from "./fixtures/live-walk-shell.js";
+
+beforeAll(async () => {
+  await import("./_mail-shell.js");
+});
 
 const accountId = "acct_live_1";
 const mailboxId = "mb_1";

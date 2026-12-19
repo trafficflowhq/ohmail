@@ -3,8 +3,14 @@ import { CALENDAR_EVENT_DRAFT_PREFIX, ORGANIZING_NOTICE_PREFIX } from "@ohmail/a
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+beforeAll(async () => {
+  await import("../../../packages/api/test/helpers.js");
+});
+
+import { START_VETO_PREFIX } from "@ohmail/app-logic/session";
+import { hintKey } from "../app/bootstrap-script";
 import { dropLocalStorageKeys } from "@ohmail/app-logic/session/boot-cache";
 import { COMPOSE_DRAFT_PREFIX, COMPOSE_ROW_PREFIX, COMPOSE_SESSION_PREFIX, LEGACY_COMPOSE_DRAFT_KEY } from "@ohmail/app-logic/writing/compose";
 import {
@@ -71,6 +77,8 @@ const BODY = resolve("packages/letter-body/src");
 /** Prefixes sign-out sweeps, as sign-out itself names them. */
 const SWEPT = [
   "ohmail.boot.",
+  START_VETO_PREFIX,
+  hintKey,
   SEND_LOCKS_PREFIX,
   SUBJECT_DISPLAY_PREFIX,
   ORGANIZING_NOTICE_PREFIX,
@@ -107,6 +115,9 @@ const SWEPT = [
  * case somebody has to say so here on purpose. Silence is what produced the defect above.
  */
 const SURVIVES_SIGN_OUT = new Set([
+  "ohmail.bootstrap.unsupported.", // this tab remembers a build that refused the first request
+  "ohmail.switch.savedList", // device preference for showing the saved list at startup
+  "ohmail.switch.bodiesAfterList", // device preference for loading cached bodies after the list
   "ohmail.switch.shellCache", // browser choice for public build files, independent of any account
   // The sign-out cleanup notice remembers only a press ID to avoid showing the same notice again.
   "ohmail.session.shownCleanupNotice",
@@ -357,6 +368,9 @@ describe("sign-out clears the durable decision stores", () => {
 
     // A signed-out session's explicit scope goes, and the device's face pin survives.
     const { forgetThisBrowser } = await import("../app/sign-out");
+    localStorage.setItem("ohmail.startVeto.acct-a", '["savedList"]');
+    localStorage.setItem("ohmail.startVeto.acct-b", '["bodiesAfterList"]');
+    localStorage.setItem("ohmail.bootstrap.api", JSON.stringify(["acct-a", location.origin]));
     localStorage.setItem("ohmail.face", "mono");
     localStorage.setItem("ohmail.face.scope", "device");
     localStorage.setItem("ohmail.ui.calendar.dayAgendaClosed", "1");
@@ -369,6 +383,9 @@ describe("sign-out clears the durable decision stores", () => {
     const result = await forgetThisBrowser(undefined, { revokeWake: false });
 
     expect(result.inventoryComplete).toBe(true);
+    expect(localStorage.getItem("ohmail.startVeto.acct-a")).toBeNull();
+    expect(localStorage.getItem("ohmail.startVeto.acct-b")).toBeNull();
+    expect(localStorage.getItem("ohmail.bootstrap.api")).toBeNull();
     expect(localStorage.getItem("ohmail.face.scope")).toBeNull();
     expect(localStorage.getItem("ohmail.face")).toBe("mono");
     expect(localStorage.getItem("ohmail.ui.calendar.dayAgendaClosed")).toBe("1");
@@ -381,6 +398,8 @@ describe("sign-out clears the durable decision stores", () => {
     const src = readFileSync(`${APP}/sign-out.ts`, "utf8");
     expect(src).toContain("dropLocalStorageKeys(");
     for (const name of [
+      "START_VETO_PREFIX",
+      "hintKey",
       "SEND_LOCKS_PREFIX",
       "SUBJECT_DISPLAY_PREFIX",
       "ORGANIZING_NOTICE_PREFIX",
@@ -428,6 +447,8 @@ describe("sign-out clears the durable decision stores", () => {
     );
     expect(call, "the sweep call must exist").toContain("const durable = sweepFor(");
     for (const name of [
+      "START_VETO_PREFIX",
+      "hintKey",
       "SEND_LOCKS_PREFIX",
       "ORGANIZING_NOTICE_PREFIX",
       "SENT_COPY_NOTES_PREFIX",
@@ -704,6 +725,8 @@ describe("sign-out clears the durable decision stores", () => {
       for (const m of src.matchAll(/["`](ohmail\.[A-Za-z0-9._:-]*)/g)) {
         const key = m[1]!;
         if (key === "ohmail.app") continue; // the hostname, not a key
+        if (file === resolve(ENGINE, "idb.ts") && key === "ohmail.firstBodyValue" &&
+            src.slice(0, m.index).endsWith("performance.mark?.(")) continue;
         const swept = SWEPT.some((p) => key.startsWith(p) || p.startsWith(key));
         const exempt = [...SURVIVES_SIGN_OUT, ...SWEPT_ELSEWHERE]
           .some((e) => key.startsWith(e) || e.startsWith(key));

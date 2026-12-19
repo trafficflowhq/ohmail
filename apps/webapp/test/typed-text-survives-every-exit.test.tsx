@@ -1,6 +1,10 @@
 /** @vitest-environment jsdom */
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+beforeAll(async () => {
+  await import("./_mail-shell.js");
+});
 
 vi.setConfig({ testTimeout: 20_000 });
 import * as React from "react";
@@ -137,7 +141,7 @@ const consentTransport = {
 
 const msg = (id: string): EngineMessage => ({
   id, accountId: "a1", mailboxId: "mb1", threadId: `t-${id}`, folder: "INBOX",
-  subject: `Subject ${id}`, from: { address: SENDER, name: "The colleague" },
+  subject: `Subject ${id}`, snippet: `Snippet ${id}`, from: { address: SENDER, name: "The colleague" },
   to: [{ address: "me@example.invalid", name: "Me" }],
   date: "2026-09-27T08:29:00.000Z", unread: false, updatedAt: "2026-09-27T08:29:00.000Z",
   /* Made whole by the older tests' sorting (share write-1): the new reader reads a letter's tags and copies. */
@@ -445,7 +449,7 @@ describe("a tab that closes inside the autosave window", () => {
     await closeTab(reopened);
     window.localStorage.clear();
 
-    // A Bcc line alone is not a letter to recover.
+    // A typed Bcc alone is recovered as one draft, never as an open composer.
     newTab();
     const bccOnly = await mountShell({ hash: "#/compose" });
     const toggle = [...container.querySelectorAll<HTMLButtonElement>(`${LETTER} button`)]
@@ -464,7 +468,11 @@ describe("a tab that closes inside the autosave window", () => {
     await mountShell({ hash: "#/compose" });
     await pause(AUTOSAVE_DELAY_MS + 300);
     expect(readComposeDraft(storageOwner()).bcc).toBe("");
-    expect(drafts().some((draft) => draft.bcc?.some((entry) => entry.address === recipient))).toBe(false);
+    const recovered = drafts().filter((draft) => draft.bcc?.some((entry) => entry.address === recipient));
+    expect(recovered).toHaveLength(1);
+    expect(recovered[0]!.bcc?.map((entry) => entry.address)).toEqual([recipient]);
+    expect(recovered[0]!.to).toEqual([]);
+    expect(recovered[0]!.cc).toEqual([]);
   }, 60_000);
 
   it("CONTROL: an empty composer closing writes nothing at the next open", async () => {

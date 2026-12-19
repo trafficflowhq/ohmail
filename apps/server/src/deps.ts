@@ -1173,6 +1173,7 @@ export function depsFor(req: Request, rt: Runtime): ApiDeps {
         ...(cfg.startVeto?.length ? { startVeto: cfg.startVeto } : {}),
         // Whether `GET /events` streams: off is 503 `sse_disabled`, held nothing is 204.
         ...(cfg.clientReports ? { clientReports: true } : {}),
+        ...(cfg.clientReportsPhones ? { clientReportsPhones: true } : {}),
         sse: cfg.sse.enabled === true && cfg.sse.holds !== false,
         // Reads the BAG, not the settings: the descriptor must announce what the routes DO.
         staging: rt.services.attachmentStaging !== undefined,

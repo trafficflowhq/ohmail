@@ -1,9 +1,13 @@
 /** @vitest-environment jsdom */
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { beforeAll, expect, it, onTestFinished, vi } from "vitest";
 import { MemoryMirrorStore, OhmailEngine } from "@ohmail/client-engine";
 import { issue, receipt } from "../../../packages/app/test/streams/registered-world.js";
 import { mountCheckedStream, STREAM_DATE } from "./stream-check-frame.js";
+
+beforeAll(async () => {
+  await (await import("@ohmail/app/reader/body")).letterBody.preload();
+});
 
 const picture = '<img src="https://images.example.test/cover.png" width="600" height="200">';
 const pixel = '<img src="https://images.example.test/open.gif" width="1" height="1">';

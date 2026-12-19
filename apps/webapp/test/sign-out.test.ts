@@ -630,6 +630,7 @@ describe("a one-account wipe takes only what its reach allows", () => {
     `${k.locks}${owner}`, `${k.notes}${owner}`, `ohmail.access.${owner}`, `ohmail.boot.ownAddresses.${owner}`,
     // What this browser has told of the account's devices: one account's numbers never go with another's.
     `${k.told}${owner}`,
+    `ohmail.startVeto.${owner}`,
   ];
   const jarKeys = (): string[] => [`${k.reply}m-b`, k.minted];
   const left = (keys: string[]): string[] => keys.filter((key) => localStorage.getItem(key) !== null);

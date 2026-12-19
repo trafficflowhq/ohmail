@@ -152,6 +152,7 @@ services:
       OHMAIL_ORIGIN: ${OHMAIL_ORIGIN:?set OHMAIL_ORIGIN in .env}
       DATABASE_URL: postgres://ohmail:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (URL-safe characters only)}@db:5432/ohmail
       TF_CLIENT_REPORTS: ${TF_CLIENT_REPORTS:-}
+      TF_CLIENT_REPORTS_PHONES: ${TF_CLIENT_REPORTS_PHONES:-}
       OHCAL_PROVIDER_FIXES: ${OHCAL_PROVIDER_FIXES:-}
       OHCAL_CAPABILITIES: ${OHCAL_CAPABILITIES:-}
       # The key ring: TF_KEK_V1 required, higher versions optional so a ROTATION (add

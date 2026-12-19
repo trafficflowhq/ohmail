@@ -111,6 +111,7 @@ describe("the self-host AI variables", () => {
 
 it.each([
   ["TF_CLIENT_REPORTS", ["api"]],
+  ["TF_CLIENT_REPORTS_PHONES", ["api"]],
   ["OHCAL_PROVIDER_FIXES", ["api", "organizer"]],
   ["OHCAL_CAPABILITIES", ["api"]],
   ["OHCAL_SAVE_LANE", ["organizer"]],

@@ -4,6 +4,8 @@ import { clearAllMirrors, detachedSendMayWait, mirrorDbName } from "@ohmail/clie
 import { auth } from "./api-client";
 import { signOutTrouble } from "./sign-out-trouble";
 import { sendsElsewhereGoFirst } from "./sends-elsewhere";
+import { START_VETO_PREFIX } from "@ohmail/app-logic/session";
+import { hintKey } from "./bootstrap-script";
 import { clearBootCaches, dropLocalStorageKeys, dropLocalStorageKeysWhere, type LocalSweep } from "@ohmail/app-logic/session/boot-cache";
 import {
   COMPOSE_DRAFT_PREFIX, COMPOSE_ROW_PREFIX, COMPOSE_SESSION_PREFIX, forgetComposeRows,
@@ -190,6 +192,8 @@ export async function forgetThisBrowser(
   // reach it: the compose scratch was account-scoped and the sweep was
   // simply never told. What it does is let a one-account wipe reach it.
   const durable = sweepFor(only ? owner! : null, [
+    START_VETO_PREFIX,
+    hintKey,
     SEND_LOCKS_PREFIX,
     SUBJECT_DISPLAY_PREFIX, PREFERENCES_PREFIX,
     ORGANIZING_NOTICE_PREFIX,
@@ -398,6 +402,7 @@ export function forgetUnsentWordsOf(owner: string, mayRemove: () => boolean): Lo
  * id, an old reply key), or belongs to the jar's session.
  */
 const OWNER_KEYED: readonly string[] = [
+  START_VETO_PREFIX,
   SUBJECT_DISPLAY_PREFIX, PREFERENCES_PREFIX,
   ORGANIZING_NOTICE_PREFIX,
   SEND_LOCKS_PREFIX, SENT_COPY_NOTES_PREFIX, SCREENER_INTENTS_PREFIX, DELETE_INTENTS_PREFIX, ROUTING_INTENTS_PREFIX,

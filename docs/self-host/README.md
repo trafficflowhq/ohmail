@@ -354,9 +354,10 @@ place field to the configured geocoder. ohmail Cloud uses its own keyed geocoder
 ### Optional fault reports
 
 Leave `TF_CLIENT_REPORTS` unset to keep reporting off. Set it to `1` on the API
-after migration to offer **Send fault reports** in Settings. Each account
-chooses separately. Reports go only to your server. They count launches and
-faults by app, release, platform, language, screen and duration range.
+after migration to offer **Send fault reports** in Settings on web and desktop.
+To include phone apps and unidentified clients, also set `TF_CLIENT_REPORTS_PHONES=1` (off by default).
+Each account chooses separately. Reports go only to your server. They count
+launches and faults by app, release, platform, language, screen and duration range.
 They contain no mail, addresses or identifiers. The worker removes hourly
 totals after 35 days. For daily totals use `dailyClientReports` from
 `@trafficflow/db/cloud`. Unset the variable to stop accepting reports.

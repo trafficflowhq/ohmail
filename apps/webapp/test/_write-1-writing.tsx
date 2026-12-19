@@ -36,6 +36,7 @@ import { writeBesideOf, writingOf } from "@ohmail/app-logic/writing/writing-of";
 import { TextProvider } from "@ohmail/app/text";
 import { WriteAbove, type WriteBeside } from "@ohmail/app/write";
 import { ActionPanel } from "@ohmail/ui/mail";
+import { ReplySheet } from "../../../packages/app/src/write/reply-views.js";
 import { WRITE } from "../../../packages/app/src/write/rich-entry.js";
 import { COMPOSER_WORDS, GROUND_CATALOGUE } from "./_write-1-send-text.js";
 import { act, engineOver, NOW, ROSTER, storeWith, type DraftShell } from "./_draft-shell.js";
@@ -256,6 +257,7 @@ export async function mountWriting(
     locale?: "en" | "de";
   } = {},
 ): Promise<WritingWorld> {
+  if (o.sheet) await ReplySheet.preload();
   window.location.hash = o.hash ?? "#/compose";
   const store = o.store ?? (await storeWith(o.messages ?? [], o.drafts ?? [], new MemoryMirrorStore()));
   const sent: EngineMutation[] = [];

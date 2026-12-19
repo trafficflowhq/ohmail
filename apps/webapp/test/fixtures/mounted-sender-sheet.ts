@@ -39,6 +39,7 @@ export function clickMounted(control: HTMLElement) {
 export async function withMountedSender(check: SenderCheck, options: {
   place?: "history" | "ohbox";
   rules?: readonly Folder[];
+  refuseMove?: boolean;
   refused?: boolean;
   queued?: boolean;
   extraPlaced?: boolean;
@@ -133,7 +134,7 @@ export async function withMountedSender(check: SenderCheck, options: {
       }
       const moved = rows.find((row) => path === `/api/messages/${row.id}/move`);
       if (moved) return (async () => {
-        if (options.refused || options.queued) return Response.json({ error: { code: "ineligible" } }, { status: 422 });
+        if (options.refuseMove) return Response.json({ error: { code: "ineligible" } }, { status: 422 });
         // Let the organizer's sync add a shown row before the pressed letter's move answers.
         if (backlog && sync && moved.id === id) {
           backlog.folder = body.folder as Folder;
