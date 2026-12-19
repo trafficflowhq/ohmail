@@ -5,7 +5,7 @@ import { brandDialect } from "@trafficflow/db/dialect";
 import { schema } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
-import { cutlineMatchesGrouped, seed, walksMatch, type Db } from "./_screener-same-answer.js";
+import { checkPageHistory, cutlineMatchesGrouped, seed, walksMatch, type Db } from "./_screener-same-answer.js";
 
 /**
  * THE SAME COMPARISON ON THE SERVER'S POSTGRES — the per-message cutline, the claim gate and the total
@@ -25,6 +25,10 @@ describe.skipIf(!PG_UP)("the Screener's reads answer what they answered before, 
     db = brandDialect(drizzle(client, { schema }), "pg") as unknown as Db;
   }, 120_000);
   afterAll(async () => { await client?.end({ timeout: 5 }); });
+
+  it("distinguishes the judged letter, another from its sender and one from its domain", async () => {
+    await checkPageHistory(db);
+  });
 
   it("the cutline asked per message names the same senders as the grouped form, under every window", async () => {
     await cutlineMatchesGrouped(await seed(db));

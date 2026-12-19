@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { accounts } from "@trafficflow/db";
 import { makeTestDb } from "@trafficflow/db/testing";
 import { ScreenerService, type ServiceContext } from "../src/index.js";
-import { ctxOf, cutlineMatchesGrouped, seed, walksMatch } from "./_screener-same-answer.js";
+import { ctxOf, checkPageHistory, cutlineMatchesGrouped, seed, walksMatch } from "./_screener-same-answer.js";
 
 /**
  * THE SCREENER'S READS ANSWER WHAT THEY ANSWERED BEFORE THEY WERE MADE CHEAP, here, on the device's
@@ -17,6 +17,10 @@ import { ctxOf, cutlineMatchesGrouped, seed, walksMatch } from "./_screener-same
  */
 
 describe("the Screener's reads answer what they answered before", () => {
+  it("distinguishes the judged letter, another from its sender and one from its domain", async () => {
+    await checkPageHistory(await makeTestDb());
+  });
+
   it("the cutline asked per message names the same senders as the grouped form, under every window", async () => {
     await cutlineMatchesGrouped(await seed());
   });
