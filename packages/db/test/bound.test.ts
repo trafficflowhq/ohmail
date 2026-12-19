@@ -8,6 +8,7 @@ import {
 } from "../src/bound.js";
 import { BINDING_BRAND, brandDialect } from "../src/dialect/index.js";
 import { readFlightOf, registerReadFlight } from "../src/read-flight.js";
+import { passRosterFor } from "../src/roster-db.js";
 import { makeTestDb } from "../src/testing.js";
 
 /**
@@ -378,6 +379,16 @@ describe("assertBinding refuses a handle that does not name the account asked", 
 });
 
 describe("onServerPool tells a server pool's handle and its views from a device store", () => {
+  it("keeps the legacy walk when the roster table cannot be resolved", async () => {
+    const execute = vi.fn(async () => [{ active: null }]);
+    const pool = brandDialect({ execute }, "pg");
+    registerBindingDoor(pool, { sessionFor: () => ({}) });
+    const walk = bindDb(pool, { account: null });
+    await expect(passRosterFor(walk, "drafts")).resolves.toBeUndefined();
+    await expect(passRosterFor(walk, "sessions")).resolves.toBeUndefined();
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+
   it("answers true for a handle a door was registered for and for every view bound over it", () => {
     const pool = brandDialect({ name: "pool" }, "pg");
     expect(onServerPool(pool)).toBe(false);

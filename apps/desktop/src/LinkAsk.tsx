@@ -8,7 +8,7 @@
  */
 import { useWindowReport } from "@ohmail/app/frame";
 import { Dialog } from "@ohmail/ui/base";
-import { MAIL_BODY_COPY as COPY } from "@ohmail/letter-body";
+import { COPY } from "@ohmail/letter-body/copy";
 import { useModalGate } from "@ohmail/app-logic/session/modal-gate";
 import { linkAskOpen, type LinkAsk as HeldPress } from "./native.js";
 

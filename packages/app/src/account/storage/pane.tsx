@@ -13,10 +13,12 @@ import { PANE_FACTS, paneOf } from "../../settings/facts.js";
 import { accountBodies } from "../bodies.js";
 import type { FactorSlot } from "../contract.js";
 import type { StorageDoor } from "./model.js";
-import { StoragePane } from "./StoragePane.js";
+import { lazyView } from "../../frame/lazy-view.js";
 import { useStorage } from "./use-storage.js";
 import { useText } from "../../text/index.js";
 import { tagSaid } from "./said.js";
+
+const StoragePane = lazyView(() => import("./StoragePane.js").then((m) => ({ default: m.StoragePane })));
 
 /** What only a host can hand the Storage section. */
 export interface StoragePaneParts {
@@ -61,7 +63,7 @@ export function storagePane(parts: StoragePaneParts): SettingsPane {
     return body === null ? null : <Drawn body={body} sheet={sheet} />;
   }
   return {
-    ...paneOf("storage", { Body, useSummary }),
+    ...paneOf("storage", { preload: StoragePane.preload, Body, useSummary }),
     hasFoot: true,
     listed: (host) => PANE_FACTS.storage.listed(host) && bodyOf(host) !== null,
   };

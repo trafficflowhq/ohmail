@@ -3,6 +3,7 @@ import { dialect } from "@trafficflow/db/dialect";
 import { checkBackgroundWrite, mailboxes, outboundSentCopies } from "@trafficflow/db";
 import { createLogger, type Logger, type SendAdapter } from "@trafficflow/core/mail";
 import { bridgeDb, bridgeTx, assertPassWalk, rosterAccountDb, passContext, type BoundDb, type Db, type PassRoster, type PassRosterRow, type OpenPassSendAdapter, type PassContext, type UnboundDb } from "./context.js";
+import { RosterClaimFailures } from "./roster-claim-failures.js";
 import { ServiceError, TransientDialRefusal } from "./errors.js";
 import { SEND_RECONCILE_BATCH, SEND_RECONCILE_CLOSE_CEILING_MS } from "./send-reconcile-pass.js";
 import {
@@ -203,7 +204,7 @@ function triesFirst(a: DueRow, b: DueRow): number {
   return ownAttempts(a.attempts) - ownAttempts(b.attempts) || b.createdAt.getTime() - a.createdAt.getTime();
 }
 
-/** One bounded pass. Never throws for a per-row fault; a claim fault propagates (the route's 503). */
+/** A failed roster claim leaves other accounts and any earlier leases in this pass. */
 export async function runOwedSentCopyPass(walk: UnboundDb, deps: OwedSentCopyPassDeps): Promise<OwedSentCopyPassResult> {
   assertPassWalk(walk);
   const log = deps.log ?? defaultLog;
@@ -214,12 +215,47 @@ export async function runOwedSentCopyPass(walk: UnboundDb, deps: OwedSentCopyPas
   const startedAt = now().getTime();
   const ceilingMs = deps.budgetMs === undefined ? SEND_COPY_OWED_HOST_CALL_CEILING_MS : SEND_COPY_OWED_CALL_CEILING_MS;
 
-  const roster = await deps.roster?.(SENT_COPY_PASS_WINDOW * 8);
+  const readRoster = deps.roster;
+  const pageSize = SENT_COPY_PASS_WINDOW * 8;
+  const roster: PassRosterRow[] = [];
+  const failures = new RosterClaimFailures();
+  const skipAccount = (accountId: string, err: unknown) => {
+    failures.record(err, accountId);
+    log.error("send_sent_copy_claim_failed", { accountId, err });
+  };
   const rows: DueRow[] = [];
-  if (roster) {
-    for (const candidate of roster) {
-      rows.push(...await claimOwed(rosterAccountDb(walk, candidate), now(), deps.accountEligible, sends, log, out, candidate));
-      if (rows.length >= SENT_COPY_PASS_WINDOW) break;
+  if (readRoster) {
+    // On a timed invocation leave half the dial window for work already leased.
+    const scanExpired = () => readRoster.wholeStore && deps.budgetMs !== undefined &&
+      now().getTime() - startedAt >= SEND_COPY_OWED_DIAL_DEADLINE_MS / 2;
+    let page = await readRoster(pageSize);
+    for (;;) {
+      roster.push(...page);
+      for (const candidate of page) {
+        if (failures.exhausted || scanExpired()) break;
+        if (failures.has(candidate.accountId)) continue;
+        try {
+          const scoped = rosterAccountDb(walk, candidate);
+          const progress = { ...out };
+          const claimed = await claimOwed(scoped, now(), deps.accountEligible, sends, log, progress, candidate, readRoster.wholeStore);
+          out.dropped = progress.dropped;
+          out.deferred = progress.deferred;
+          rows.push(...claimed);
+        } catch (err) {
+          skipAccount(candidate.accountId, err);
+        }
+        if (rows.length >= SENT_COPY_PASS_WINDOW) break;
+      }
+      if (!readRoster.wholeStore || page.length < pageSize || rows.length >= SENT_COPY_PASS_WINDOW ||
+        failures.exhausted || scanExpired()) break;
+      // Leased and deleted copies have left the due set. Step over only the rows still there.
+      try {
+        page = await readRoster(pageSize, roster.length - rows.length - out.dropped);
+      } catch (err) {
+        failures.record(err);
+        log.error("send_sent_copy_roster_failed", { err });
+        break;
+      }
     }
   } else {
     rows.push(...await claimOwed(walk, now(), deps.accountEligible, sends, log, out));
@@ -361,6 +397,7 @@ export async function runOwedSentCopyPass(walk: UnboundDb, deps: OwedSentCopyPas
   const nextToTry = async (failed: DueRow): Promise<DueRow | null> => {
     const here = rows.filter((r) => !tried.has(r.sendId) && r.eligible
       && r.mailboxId === failed.mailboxId && r.accountId === failed.accountId).sort(triesFirst)[0] ?? null;
+    if (failures.exhausted || failures.has(failed.accountId)) return here;
     const more = await claimToTell(contextOf(failed).db, failed, now(), tried, here, sends);
     if (more !== null) {
       out.claimed += 1;
@@ -525,10 +562,15 @@ export async function runOwedSentCopyPass(walk: UnboundDb, deps: OwedSentCopyPas
   let cursor = 0;
   for (let taken = 0; taken < SENT_COPY_FILES_PER_PASS && filesLeft() >= filesLeast; taken += 1) {
     let row: DueRow | null = null;
-    if (roster) {
-      while (cursor < roster.length && row === null && filesLeft() >= filesLeast) {
+    if (readRoster) {
+      while (!failures.exhausted && cursor < roster.length && row === null && filesLeft() >= filesLeast) {
         const candidate = roster[cursor++]!;
-        row = await claimFilesCopy(rosterAccountDb(walk, candidate), now(), deps.accountEligible, sends, out, takenFrom, candidate);
+        if (failures.has(candidate.accountId)) continue;
+        try {
+          row = await claimFilesCopy(rosterAccountDb(walk, candidate), now(), deps.accountEligible, sends, out, takenFrom, candidate);
+        } catch (err) {
+          skipAccount(candidate.accountId, err);
+        }
       }
     } else {
       row = await claimFilesCopy(walk, now(), deps.accountEligible, sends, out, takenFrom);
@@ -539,8 +581,9 @@ export async function runOwedSentCopyPass(walk: UnboundDb, deps: OwedSentCopyPas
     if (!await fileWithFiles(row, row.filesUntil)) break;
   }
 
+  failures.rethrow();
   // The hosted roster admits only due rows, so it cannot measure the entire queue.
-  if (roster) {
+  if (readRoster && !readRoster.wholeStore) {
     out.remaining = null;
   } else {
     // scoped-by: a count over every account for the scheduler's health row; no row's content leaves
@@ -716,7 +759,7 @@ async function claimToTell(
  */
 async function claimOwed(
   db: Db, at: Date, accountEligible: OwedSentCopyPassDeps["accountEligible"], sends: SendService, log: Logger,
-  out: OwedSentCopyPassResult, candidate?: PassRosterRow,
+  out: OwedSentCopyPassResult, candidate?: PassRosterRow, wholeStore = false,
 ): Promise<DueRow[]> {
   const d = dialect(db);
   return bridgeTx(db).transaction(async (tx) => {
@@ -761,19 +804,21 @@ async function claimOwed(
     await repairPreparedCopies(tx, at, SENT_COPY_PASS_WINDOW, candidate);
     const takesWork = and(lte(outboundSentCopies.nextAttemptAt, at), isNull(outboundSentCopies.filesUntil));
     const mailboxReady = and(eq(mailboxes.status, "connected"), isNull(mailboxes.erasedAt));
+    // Only the hosted roster needs to move unavailable mailboxes out of its fixed window.
+    const deferUnavailable = candidate !== undefined && !wholeStore;
     const temporarilyUnavailable = and(ne(mailboxes.status, "connected"), ne(mailboxes.status, "disabled"));
     const filesDue = and(gt(outboundSentCopies.filesUntil, at), lte(outboundSentCopies.filesNextAttemptAt, at));
     const due = await d.skipLocked(tx.select({
       sendId: outboundSentCopies.sendId, accountId: outboundSentCopies.accountId,
       mailboxId: outboundSentCopies.mailboxId, attempts: outboundSentCopies.attempts, createdAt: outboundSentCopies.createdAt,
-      filesUntil: outboundSentCopies.filesUntil, ...(candidate ? { status: mailboxes.status } : {}),
+      filesUntil: outboundSentCopies.filesUntil, ...(deferUnavailable ? { status: mailboxes.status } : {}),
     })
       .from(outboundSentCopies)
       .innerJoin(mailboxes, onItsMailbox)
       .where(and(
         eq(outboundSentCopies.seq, 0),
         candidate ? and(eq(outboundSentCopies.sendId, candidate.id), eq(outboundSentCopies.accountId, candidate.accountId)) : undefined,
-        ...(candidate ? [or(and(takesWork, mailboxReady), and(temporarilyUnavailable, or(takesWork, filesDue)))]
+        ...(deferUnavailable ? [or(and(takesWork, mailboxReady), and(temporarilyUnavailable, or(takesWork, filesDue)))]
           : [lte(outboundSentCopies.nextAttemptAt, at), isNull(outboundSentCopies.filesUntil),
             eq(mailboxes.status, "connected"), isNull(mailboxes.erasedAt)]),
       ))
@@ -787,7 +832,7 @@ async function claimOwed(
     for (const r of due) {
       // The send request still filing it in this process owns it.
       if (sends.filingCopy(r.sendId)) continue;
-      if (candidate && r.status !== "connected") {
+      if (deferUnavailable && r.status !== "connected") {
         const expiry = r.filesUntil?.getTime() ?? r.createdAt.getTime() + SEND_COPY_OWED_HOLD_MS;
         const retryAt = new Date(Math.min(expiry, at.getTime() + SEND_COPY_OWED_DEFER_MS));
         checkBackgroundWrite("sent_copy", await tx.update(outboundSentCopies)

@@ -22,11 +22,14 @@ import { PANE_FACTS, paneOf } from "../../settings/facts.js";
 import { accountBodies } from "../bodies.js";
 import type { FactorSlot } from "../contract.js";
 import { useWayOut, WayOutPane, type WayOutDoor } from "../way-out/index.js";
-import { AccountPane, type AccountPaneProps } from "./AccountPane.js";
+import type { AccountPaneProps } from "./AccountPane.js";
+import { lazyView } from "../../frame/lazy-view.js";
 import type { AccountDoor } from "./model.js";
 import type { PasswordDoor } from "./password.js";
 import { useAccount } from "./use-account.js";
 import { usePassword } from "./use-password.js";
+
+const AccountPane = lazyView(() => import("./AccountPane.js").then((m) => ({ default: m.AccountPane })));
 
 interface SessionParts {
   /** The session's door on this host: who is signed in, sign-out, the ways out of the page. The same door at every draw. */
@@ -135,7 +138,7 @@ export function accountPane(parts: AccountPaneParts): SettingsPane {
     return sheet ? sheet(content) : content;
   }
   return {
-    ...paneOf("account", { Body, useSummary }),
+    ...paneOf("account", { preload: AccountPane.preload, Body, useSummary }),
     hasFoot: true,
     listed: (host) => PANE_FACTS.account.listed(host) && paneBodyOf(host, parts) !== null,
   };

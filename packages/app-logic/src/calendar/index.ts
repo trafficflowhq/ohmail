@@ -58,3 +58,6 @@ export {
   type IcsPerson,
   type IcsTime,
 } from "@trafficflow/core/ics";
+
+export { listSurface } from "@ohmail/client-engine";
+export { recurrenceKeyOf, recurrenceKeyString } from "@ohmail/cal-core";

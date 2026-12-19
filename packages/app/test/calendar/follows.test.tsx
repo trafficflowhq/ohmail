@@ -13,6 +13,7 @@ import type {
   CalendarRecord,
   CalendarSettingsWire,
 } from "@ohmail/app-logic/calendar";
+import frameEn from "../../messages/frame.en.json" with { type: "json" };
 import agendaEn from "../../messages/agenda.en.json" with { type: "json" };
 import calsettingsEn from "../../messages/calsettings.en.json" with { type: "json" };
 import calendarEn from "../../messages/calendar.en.json" with { type: "json" };
@@ -43,6 +44,7 @@ import { FRAME_WORDS } from "../support/frame-words.js";
 const ZURICH = "Europe/Zurich";
 const UPDATED = "2026-11-01T08:00:00.000Z";
 const WORDS = {
+  sync: frameEn.sync,
   ...FRAME_WORDS.en,
   ...agendaEn,
   ...calendarEn,
@@ -241,13 +243,14 @@ function mount(
   mailWaiting = false,
   withAccountFoot = false,
   withKeyboardHelp = false,
+  preview = false,
 ) {
   const made = fakeHost({
     engine,
     service: "managed",
     scope: "acct-1",
     above: withAccountFoot ? WithAccountFoot : undefined,
-    calendar,
+    calendar: preview ? { ...calendar, views: "mail-patterns" } : calendar,
     products: "both",
     wires: { calendar: port },
     overs: withKeyboardHelp ? { keys: keySheetOver } : undefined,
@@ -470,6 +473,10 @@ describe("the calendar's body", () => {
   });
 
   it("keeps query edits in one Calendar Search history entry and opens the result separately", () => {
+    // Keep the fixture in the mirror's thirty-day search window.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 16, 9));
+    onTestFinished(() => vi.useRealTimers());
     const { engine, port, put } = mirror();
     put("calendar_connection", connection.id, connection);
     put("calendar", studio.id, studio);
@@ -1570,4 +1577,328 @@ it("Calendar’s live creation and hour shortcuts are also listed from Mail", ()
   act(() => address.visit("#/ohbox"));
   const mail = help();
   for (const label of labels) expect(within(mail).getByText(label, { exact: true })).toBeTruthy();
+});
+
+function previewWorld(count = 1) {
+  const world = mirror();
+  world.put("calendar_connection", connection.id, connection);
+  world.put("calendar", studio.id, studio);
+  for (let i = 0; i < count; i++) {
+    const day = new Date(Date.UTC(2026, 10, 16 + i)).toISOString().slice(0, 10).replaceAll("-", "");
+    world.put("calendar_event", String(i), event(String(i), "Workshop " + i, day));
+  }
+  return {
+    ...world,
+    open: (at = "#/cal/agenda/2026-11-16", room: "desktop" | "phone" = "desktop", preview = true) =>
+      mount(world.engine, world.port, at, room, false, false, false, false, preview),
+  };
+}
+
+it("walks sixty days of Agenda with one stop and returns to the opened row", () => {
+  const { address } = previewWorld(60).open();
+  const rows = document.querySelectorAll<HTMLElement>('.cal-ag-list [role="listitem"] [role="button"]');
+  expect(rows.length).toBe(60);
+  expect([...rows].filter((row) => row.tabIndex === 0)).toHaveLength(1);
+  rows[0]!.focus();
+  fireEvent.keyDown(rows[0]!, { key: "j" });
+  expect(document.activeElement).toBe(rows[1]);
+  fireEvent.keyDown(rows[1]!, { key: "Enter" });
+  expect(screen.getByRole("dialog", { name: "Workshop 1" })).toBeTruthy();
+  expect(rows[1]!.getAttribute("aria-current")).toBe("true");
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(rows[1]);
+  expect(address.writes.at(-1)?.how).toBe("replace");
+});
+
+it("walks search hits outside the search field and opens a menu", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.UTC(2026, 10, 16, 10));
+  onTestFinished(() => vi.useRealTimers());
+  previewWorld(3).open("#/cal/find?q=Workshop");
+  const rows = document.querySelectorAll<HTMLElement>(".cal-sr-list .oh-erow");
+  expect([...rows].filter((row) => row.tabIndex === 0)).toHaveLength(1);
+  rows[0]!.focus();
+  fireEvent.keyDown(rows[0]!, { key: "j" });
+  expect(document.activeElement).toBe(rows[1]);
+  fireEvent.keyDown(rows[1]!, { key: "ContextMenu" });
+  expect(screen.getByRole("menu")).toBeTruthy();
+});
+
+it.each([700, 3000, 15000])("withholds empty rows during a slow first read of %i ms", async (ms) => {
+  vi.useFakeTimers();
+  onTestFinished(() => vi.useRealTimers());
+  const world = previewWorld(0);
+  world.setReady(false);
+  world.open();
+  expect(screen.queryByText(/Nothing/)).toBeNull();
+  await act(async () => vi.advanceTimersByTimeAsync(ms));
+  expect(screen.queryByText(/Nothing/)).toBeNull();
+  expect(document.querySelector(".cal-ag .oh-rowsshape")).toBeTruthy();
+  act(() => world.setReady(true));
+  expect(screen.getAllByText(/Nothing/).length).toBeGreaterThan(0);
+});
+
+it.each(["failed", "stalled"] as const)("offers a fresh read when the first read %s", async (kind) => {
+  const world = previewWorld(0);
+  world.setReady(false);
+  const read = vi.fn(async () => ({ kind: "ok" as const }));
+  Object.assign(world.engine, { calendarRead: () => ({ kind, word: "unavailable" }), readCalendar: read });
+  world.open();
+  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+it.each(["desktop", "phone"] as const)("names offline until the browser reconnects on %s", async (room) => {
+  const world = previewWorld();
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  onTestFinished(() => vi.restoreAllMocks());
+  world.open(undefined, room);
+  expect(await screen.findByText(/offline/i)).toBeTruthy();
+  vi.restoreAllMocks();
+  fireEvent(window, new Event("online"));
+  expect(screen.queryByText(/offline/i)).toBeNull();
+});
+
+it.each(["week/2026-11-16", "agenda/2026-11-16", "month/2026-11-16", "find?q=Workshop"])(
+  "marks a refused event in %s",
+  (view) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.UTC(2026, 10, 16, 10));
+    onTestFinished(() => vi.useRealTimers());
+    const world = previewWorld();
+    const read = world.port.events;
+    world.port.events = () =>
+      read().map((item) => ({
+        ...item,
+        refusal: "read_only" as const,
+        refusedWriteId: "held",
+        refusals: [{ key: "held", word: "read_only" as const, writeId: "held", at: UPDATED }],
+      }));
+    world.open("#/cal/" + view);
+    expect(document.querySelector('[data-save="warn"]')).toBeTruthy();
+  },
+);
+
+it("shows a slow save on the open card until confirmed", async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => vi.useRealTimers());
+  const world = previewWorld();
+  const read = world.port.events;
+  let stage: import("@ohmail/client-engine/calendar-acts").CalendarStage = {
+    at: "device",
+    saved: true,
+    wait: "sending",
+  };
+  world.port.events = () => read().map((item) => ({ ...item, stage }));
+  world.open("#/cal/agenda/2026-11-16/e/0");
+  expect(document.querySelector("[data-save]")).toBeNull();
+  await act(async () => vi.advanceTimersByTimeAsync(3000));
+  expect(screen.getByText(/On this device/)).toBeTruthy();
+  stage = { at: "server", key: "held", wait: "provider" };
+  act(() => world.setReady(true));
+  expect(screen.getByText(/At ohmail/)).toBeTruthy();
+  stage = { at: "provider", key: "held", confirmedAt: new Date().toISOString() };
+  act(() => world.setReady(true));
+  expect(screen.getByText(/Saved in/)).toBeTruthy();
+  await act(async () => vi.advanceTimersByTimeAsync(3001));
+  expect(screen.queryByText(/Saved in/)).toBeNull();
+});
+
+it("opens the exact refusal from the activity list", async () => {
+  const world = previewWorld();
+  const read = world.port.events;
+  world.port.events = () =>
+    read().map((item) => ({
+      ...item,
+      refusal: "read_only" as const,
+      refusedWriteId: "second",
+      refusals: ["first", "second"].map((key) => ({
+        key,
+        word: "read_only" as const,
+        writeId: key,
+        at: UPDATED,
+      })),
+    }));
+  world.open();
+  fireEvent.click(await screen.findByRole("button", { name: /Sync activity/i }));
+  const changes = document.querySelectorAll<HTMLElement>("[data-calendar-change]");
+  expect(changes).toHaveLength(2);
+  fireEvent.click(changes[0]!.querySelector("button")!);
+  expect(screen.getByRole("dialog", { name: "Workshop 0" })).toBeTruthy();
+});
+
+it.each([
+  ["agenda/2026-11-16", ".cal-ag-list", "450fa874f1b47991f9e73e695b8eb5c63f4ff01291b443a0a4b8fc610e7e3eed"],
+  ["find?q=Workshop", ".cal-sr-list", "33009fe7760c53073ac7928701776acf7aabcba6a3cd8792bcc7078cc2541064"],
+  ["month/2026-11-16", ".cal-mo", "c746cf24a75bf22f38884dabe707ca9ad8a345725c595ead44ffdea891d870ea"],
+  ["agenda/2026-11-16/e/0", ".oh-ecard", "6cf43c2b536d7f7f56d97760c2ccf88e669be98494117ba4de12d4012c8681ae"],
+])("keeps the original calendar markup at %s", async (view, selector, expected) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.UTC(2026, 10, 16, 10));
+  onTestFinished(() => vi.useRealTimers());
+  const world = previewWorld();
+  world.open("#/cal/" + view, "desktop", false);
+  const node = document.querySelector(selector);
+  expect(node).toBeTruthy();
+  const { createHash } = await import("node:crypto");
+  const stable = node!.outerHTML.replace(/«r[0-9a-z]+»/g, "id").replace(/_r_[a-z0-9]+_/g, "id");
+  expect(createHash("sha256").update(stable).digest("hex")).toBe(expected);
+});
+
+it("leaves the phone event through the labelled Agenda button", () => {
+  previewWorld().open("#/cal/agenda/2026-11-16/e/0", "phone");
+  const dialog = within(screen.getByRole("dialog", { name: "Workshop 0" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Agenda" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it.each(["fast save", "no proof of success"])("leaves no saved label after a %s", async (mode) => {
+  vi.useFakeTimers();
+  onTestFinished(() => vi.useRealTimers());
+  const world = previewWorld();
+  const read = world.port.events;
+  let stage: import("@ohmail/client-engine/calendar-acts").CalendarStage | undefined = {
+    at: "server",
+    key: "pending",
+    wait: "provider",
+  };
+  world.port.events = () =>
+    read().map((item) => ({ ...item, waiting: stage?.at === "server" ? "provider" : null, stage }));
+  world.open("#/cal/agenda/2026-11-16/e/0");
+  expect(document.querySelector(".oh-cal-save, [data-save]")).toBeNull();
+  await act(async () => vi.advanceTimersByTimeAsync(mode === "fast save" ? 1000 : 3000));
+  if (mode !== "fast save") expect(document.querySelector('[data-save="server"]')).toBeTruthy();
+  stage =
+    mode === "fast save"
+      ? { at: "provider", key: "pending", confirmedAt: new Date().toISOString() }
+      : undefined;
+  act(() => world.setReady(true));
+  expect(document.querySelector(".oh-cal-save, [data-save]")).toBeNull();
+  expect(screen.queryByText(/Saved in/)).toBeNull();
+});
+
+it("dismisses the server refusal from the open event", () => {
+  const world = previewWorld();
+  const read = world.port.events;
+  const letGo = vi.fn(async () => {});
+  world.port.letGo = letGo;
+  world.port.events = () =>
+    read().map((item) => ({
+      ...item,
+      refusal: "calendar_read_only" as const,
+      refusals: [{ key: "local-change", word: "calendar_read_only" as const, writeId: null, at: UPDATED }],
+    }));
+  world.open("#/cal/agenda/2026-11-16/e/0");
+  fireEvent.click(screen.getByRole("button", { name: "Let go" }));
+  expect(letGo).toHaveBeenCalledWith("local-change");
+});
+
+it("retries only the selected change in the activity card", async () => {
+  const world = previewWorld();
+  const read = world.port.events;
+  const press = vi.spyOn(world.port, "press");
+  world.port.events = () =>
+    read().map((item) => ({
+      ...item,
+      refusal: "read_only" as const,
+      refusedWriteId: "second",
+      refusals: ["first", "second"].map((key) => ({
+        key,
+        word: "read_only" as const,
+        writeId: key,
+        at: UPDATED,
+      })),
+    }));
+  world.open();
+  fireEvent.click(await screen.findByRole("button", { name: /Sync activity/i }));
+  const change = document.querySelector<HTMLElement>("[data-calendar-change]")!;
+  fireEvent.click(within(change).getByRole("button", { name: /try again/i }));
+  expect(press).toHaveBeenCalledWith({ kind: "calendar_write_retry", writeId: "first" });
+});
+
+function refusedMove(id: string, transfer: boolean): CalendarEventRecord["writes"][number] {
+  return {
+    id: "class-change",
+    key: "series",
+    state: "refused",
+    reason: transfer ? "read_only" : "expired",
+    at: UPDATED,
+    part: null,
+    act: {
+      kind: "calendar_event_move",
+      eventId: id,
+      base: UPDATED,
+      toCalendarId: "other",
+      ...(transfer && { copyThenRemove: true as const }),
+    },
+  };
+}
+
+it.each(["Try again", "Let go"])("keeps %s for a refused native move in activity", async (label) => {
+  const world = previewWorld(0);
+  const move = refusedMove("workshop", false);
+  world.put("calendar_event", "workshop", event("workshop", "Workshop", "20261116", { writes: [move] }));
+  const read = world.port.events;
+  const press = vi.spyOn(world.port, "press");
+  world.port.events = () =>
+    read().map((item) => ({
+      ...item,
+      refusal: "expired" as const,
+      refusedWriteId: move.id,
+      refusals: [{ key: move.key, word: "expired" as const, writeId: move.id, at: UPDATED }],
+    }));
+  world.open();
+  fireEvent.click(await screen.findByRole("button", { name: /Sync activity/i }));
+  const row = within(document.querySelector<HTMLElement>("[data-calendar-change]")!);
+  expect(row.queryByRole("button", { name: "Review" })).toBeNull();
+  expect(row.getByRole("button", { name: "Open event" })).toBeTruthy();
+  fireEvent.click(row.getByRole("button", { name: label }));
+  expect(press).toHaveBeenCalledWith({
+    kind: label === "Try again" ? "calendar_write_retry" : "calendar_write_dismiss",
+    writeId: move.id,
+  });
+});
+
+it("opens the first occurrence of a refused series from its single waiting row", async () => {
+  const world = previewWorld(0);
+  world.put(
+    "calendar_event",
+    "class",
+    event("class", "Workshop", "20261116", {
+      writes: [refusedMove("class", true)],
+      repeat: { rules: ["FREQ=WEEKLY;COUNT=4"], excluded: [], added: [] },
+    }),
+  );
+  const read = world.port.events;
+  world.port.events = () =>
+    read().map((item) => ({
+      ...item,
+      refusal: "read_only" as const,
+      refusedWriteId: "class-change",
+      refusals: [{ key: "series", word: "read_only" as const, writeId: "class-change", at: UPDATED }],
+    }));
+  world.open();
+  fireEvent.click(await screen.findByRole("button", { name: /Sync activity/i }));
+  const changes = document.querySelectorAll<HTMLElement>("[data-calendar-change]");
+  expect(changes).toHaveLength(1);
+  expect(within(changes[0]!).queryByRole("button", { name: "Try again" })).toBeNull();
+  fireEvent.click(within(changes[0]!).getByRole("button", { name: "Review" }));
+  expect(screen.getByRole("dialog", { name: "Workshop" })).toBeTruthy();
+});
+
+it("names Outlook in a delayed provider handoff", async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => vi.useRealTimers());
+  const world = previewWorld();
+  world.put("calendar_connection", connection.id, { ...connection, provider: "microsoft" });
+  const read = world.port.events;
+  world.port.events = () =>
+    read().map((item) => ({
+      ...item,
+      stage: { at: "server" as const, key: "handoff", wait: "provider" as const },
+    }));
+  world.open("#/cal/agenda/2026-11-16/e/0");
+  await act(async () => vi.advanceTimersByTimeAsync(3000));
+  expect(screen.getByText("At ohmail · waiting for Outlook")).toBeTruthy();
 });

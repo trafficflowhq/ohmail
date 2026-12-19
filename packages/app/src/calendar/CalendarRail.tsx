@@ -1,3 +1,5 @@
+import { CalendarActivity } from "./CalendarActivity.js";
+import { useMailPatterns } from "./patterns.js";
 import { useRef } from "react";
 import { CalendarRail as Rail, type CalendarRailProps as KitRailProps } from "@ohmail/ui/calendar";
 import { Dock, RailEntry, RailFoot, type DockPlace } from "@ohmail/ui/mail";
@@ -158,6 +160,7 @@ function CalendarRailContents({
   const ts = useText("calsettings");
   const { said, expanded, setExpanded, rows, shown, all, check, menu } = useRailCalendars();
   const loading = useCalendarLoading();
+  const patterns = useMailPatterns();
   const count = loading ? t("loading") : ts("accounts.calendarCount", { count: all });
   const mini = useRailMiniMonth({ route, commands }, said?.weekNumbers);
   const entry = (place: DockPlace) => (
@@ -220,9 +223,18 @@ function CalendarRailContents({
         below={entry(places[2]!)}
         foot={
           <RailFoot
-            notice={notice}
+            notice={
+              patterns ? (
+                <>
+                  {notice}
+                  <CalendarActivity />
+                </>
+              ) : (
+                notice
+              )
+            }
             pull={
-              check
+              !patterns && check
                 ? { label: ts("accounts.checkNow"), keyHint: "p", busy: check.busy, onPress: check.run }
                 : undefined
             }

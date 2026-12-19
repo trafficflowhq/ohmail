@@ -70,7 +70,8 @@ export interface SettingsPane {
   readonly label: { readonly namespace: string; readonly key: string } | { readonly said: string };
   /** Whether the menu lists it, from the host's answers alone. */
   readonly listed: (host: HostContract) => boolean;
-  readonly Body: ComponentType<PaneBodyProps>;
+  readonly Body: ComponentType<PaneBodyProps> & { preload?: () => Promise<void> };
+  readonly preload?: () => Promise<void>;
   /** This section places its own toolbar in the reading column. */
   readonly hasFoot?: boolean;
   /** Only what is in memory; never a server read for the menu. */

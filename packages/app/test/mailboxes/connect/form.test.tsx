@@ -796,6 +796,9 @@ describe("a provider that signs in", () => {
     press(MICROSOFT);
     expect(screen.queryByLabelText(J.appPasswordLabel)).toBeNull();
     expect(screen.getByText(M.microsoftOauthNote)).toBeTruthy();
+    expect(screen.getByText(M.microsoftOauthNote).textContent).toContain(
+      "ohmail never sees your Microsoft password.",
+    );
     expect(of("start")).toEqual([]);
     press(M.oauthContinue);
     await settle();

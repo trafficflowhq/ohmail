@@ -7,12 +7,14 @@ import { fragmentOf } from "./route.js";
 const MAILBOXES = { place: "settings", sub: "mailboxes", words: {}, open: null, stage: null } as const;
 
 export function SyncFooter({
+  source,
   failedBox,
   close,
   sheet,
   busy,
   run,
 }: {
+  source?: { label: string; disabled?: boolean };
   failedBox?: string;
   close: () => void;
   sheet: boolean;
@@ -40,22 +42,24 @@ export function SyncFooter({
           icon="pull"
           shortcut={PULL_KEY}
           keyHint={sheet ? undefined : PULL_KEY}
-          disabled={busy}
+          disabled={busy || source?.disabled === true}
           onPress={run}
         >
-          {t("pull")}
+          {source?.label ?? t("pull")}
         </MenuItem>
-        <a
-          className="sync-more"
-          href={fragmentOf(MAILBOXES)}
-          onClick={(event) => {
-            event.preventDefault();
-            close();
-            commands.go(MAILBOXES);
-          }}
-        >
-          {t("moreInfo")}
-        </a>
+        {!source && (
+          <a
+            className="sync-more"
+            href={fragmentOf(MAILBOXES)}
+            onClick={(event) => {
+              event.preventDefault();
+              close();
+              commands.go(MAILBOXES);
+            }}
+          >
+            {t("moreInfo")}
+          </a>
+        )}
       </div>
     </>
   );

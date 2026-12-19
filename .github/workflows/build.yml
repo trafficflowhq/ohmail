@@ -4455,6 +4455,11 @@ jobs:
       - name: Apply the patches this repository carries
         run: node scripts/apply-patches.mjs apply
 
+      - name: Check the phone engine dialect, size and reproducibility
+        run: |
+          node apps/mobile/scripts/bundle-engine.mjs
+          node apps/mobile/scripts/verify-phone-engine-repro.mjs
+
       # typescript AND every @types package in ONE install: a second `npm install
       # --no-save` prunes what an earlier one added, after which `npx tsc` fetches
       # the unrelated `tsc` package. The @types back the engine's `node:` and
@@ -4646,6 +4651,10 @@ jobs:
 
       - name: Install Chromium for the visual tour
         run: npx playwright install --with-deps chromium
+
+      - name: Check launch JavaScript against the four shipping budgets
+        timeout-minutes: 5
+        run: node test/visual/launch-bytes.mjs --build-phones --runs 1 --budget
 
       - name: Visual tour of the web app and desktop window
         timeout-minutes: 12

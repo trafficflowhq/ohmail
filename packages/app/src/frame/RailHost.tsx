@@ -109,6 +109,8 @@ function PlaceRailEntry({
       data-rail-id={place.id}
       data-rail-drop={rail.drop}
       onPointerEnter={disabled ? undefined : rail.preload}
+      onPointerDown={disabled ? undefined : rail.preload}
+      onKeyDown={disabled ? undefined : rail.preload}
       onFocus={disabled ? undefined : rail.preload}
     >
       <MailPlaceButton

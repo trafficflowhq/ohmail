@@ -1,3 +1,4 @@
+import { useMailPatterns } from "./patterns.js";
 import {
   useCallback,
   useEffect,
@@ -81,16 +82,8 @@ export function OpenEvent(props: OpenEventProps) {
     <OpenEventCard {...props} />
   );
 }
-function OpenEventCard({
-  event,
-  events,
-  zones,
-  today,
-  actions,
-  editNext,
-  reply,
-  pending,
-}: OpenEventProps & { pending?: PendingInvitationDetails }) {
+function OpenEventCard(props: OpenEventProps & { pending?: PendingInvitationDetails }) {
+  const { event, events, zones, today, actions, editNext, reply, pending } = props;
   const { plan, commands, host } = useFrame();
   const port = host.wires.calendar;
   const t = useText("calendar");
@@ -109,7 +102,7 @@ function OpenEventCard({
   );
   const when = calendarInterval(event, zone, zones, today, locale, t);
 
-  const edit = current ? { label: t("edit.action"), onPress: begin } : null;
+  const { back, edit } = useReaderControls(event, !!current, begin);
   const removable =
     port !== NONE && !event.failedCreate ? removableEvent(host, port, event, known, zones) : null;
   const move = eventMoveOptions(host, current, invited);
@@ -165,6 +158,7 @@ function OpenEventCard({
         ref={card}
         {...seat?.card}
         frame={plan.device === "phone" ? "sheet" : "card"}
+        back={back}
         neutralHead={invited && plan.device !== "phone"}
         onKeyDown={onKeyDown}
         keyShortcuts={
@@ -373,4 +367,25 @@ function useEventEditor(
     begin();
   }, [editNext, event.id, begin]);
   return { editing, begin, end: () => setEditing(null), beforeRestore, storageKey };
+}
+
+function useReaderControls(
+  event: CalendarEventFace,
+  current: boolean,
+  begin: ReturnType<typeof useEventEditor>["begin"],
+) {
+  const t = useText("calendar");
+  const preview = useMailPatterns();
+  const { route, plan } = useFrame();
+  const back =
+    preview && plan.device === "phone"
+      ? route.place === "calsearch"
+        ? t("search")
+        : t("view." + route.place)
+      : undefined;
+  const eventText = useText("event");
+  const edit = current
+    ? { label: event.review ? eventText("review") : t("edit.action"), onPress: begin }
+    : null;
+  return { back, edit };
 }

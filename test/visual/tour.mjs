@@ -1,4 +1,4 @@
-import { address, longSender, piles } from "./world.mjs";
+import { address, longSender, piles, world } from "./world.mjs";
 
 async function route(page, path) {
   await page.evaluate((to) => {
@@ -261,6 +261,92 @@ async function reports(page, visit) {
 }
 
 export async function tour(page, visit, { state, surface, origin }) {
+  if (state === "calendar-read") {
+    let finish;
+    const held = new Promise((resolve) => {
+      finish = resolve;
+    });
+    let retry = false;
+    await page.route("**/api/sync/snapshot**", async (request) => {
+      if (retry) return request.fallback();
+      const url = new URL(request.request().url());
+      if (url.searchParams.get("phase") === "calendar") {
+        await held;
+        return request.fulfill({ status: 503, json: { error: { code: "unavailable" } } });
+      }
+      const data = world("en", false)("/sync/snapshot");
+      const changes = data.changes.filter((row) => row.type !== "calendar_event");
+      return request.fulfill({
+        json: { ...data, changes, calendarWindow: undefined },
+        headers: { "X-Ohmail-Account": "studio" },
+      });
+    });
+    await visit("calendar-read-loading", async () => {
+      await page.goto(origin + "/#/cal/agenda");
+      await shown(page, ".cal-ag .oh-rowsshape");
+    });
+    await visit("calendar-read-failed", async () => {
+      finish();
+      await page
+        .getByRole("button", { name: /Try again|Erneut versuchen/ })
+        .first()
+        .waitFor();
+    });
+    await visit("calendar-read-retry", async () => {
+      retry = true;
+      await page
+        .getByRole("button", { name: /Try again|Erneut versuchen/ })
+        .first()
+        .click();
+      await shown(page, ".cal-ag-list [data-record]");
+    });
+    return;
+  }
+  if (state === "calendar-preview") {
+    await visit("calendar-preview-agenda", async () => {
+      await page.goto(origin + "/#/cal/agenda");
+      await shown(page, '.cal-ag-list [data-save="warn"]');
+      await shown(page, '.cal-ag-list [data-save="server"]');
+    });
+    await visit("calendar-preview-reader", async () => {
+      await page.locator('.cal-ag-list [data-record="single"]').first().click();
+      await shown(page, ".oh-ecard-status");
+    });
+    await visit("calendar-preview-activity", async () => {
+      await page.keyboard.press("Escape");
+      await page.locator(".oh-ecard").waitFor({ state: "hidden" });
+      await page.goBack();
+      await shown(page, '.cal-ag-list [data-record="single"]');
+      if (await page.locator(".oh-ecard").count()) throw new Error("Back reopened the event");
+      await page
+        .locator(
+          ".oh-railfoot-tools.oh-sync-rail button[aria-haspopup=dialog]:visible, .oh-sync-phone button[aria-haspopup=dialog]:visible",
+        )
+        .first()
+        .click();
+      await shown(page, ".oh-waitrow");
+    });
+    await visit("calendar-preview-search", async () => {
+      await page.keyboard.press("Escape");
+      await route(page, "cal/find?q=Workshop");
+      await shown(page, '.cal-sr [data-save="warn"]');
+    });
+    await visit("calendar-preview-month", async () => {
+      await route(page, "cal/month");
+      await shown(page, ".cal-mo");
+    });
+    await visit("calendar-preview-offline", async () => {
+      await route(page, "cal/day");
+      await shown(page, ".cd-day");
+      await page.context().setOffline(true);
+      await page
+        .getByText(/offline/i)
+        .first()
+        .waitFor({ state: "visible" });
+    });
+    await page.context().setOffline(false);
+    return;
+  }
   if (state === "signin") {
     await visit("onboarding", async () => {
       await page.goto(origin + (surface === "desktop" ? "/" : "/join"));

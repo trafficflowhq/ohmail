@@ -204,16 +204,7 @@ function monthWeekNumber(number: MonthWeek<ViewEvent>["number"], t: Text) {
 }
 
 /** The desktop's weeks: runs across the week, timed lines on their day, +N. */
-function GridMonth({
-  input,
-  acts,
-  grid,
-  run,
-  onDrag,
-  onSlot,
-  selection,
-  onCellPress,
-}: {
+type GridMonthProps = {
   input: RangeInput;
   acts: RangeActs;
   grid: Grid;
@@ -222,7 +213,10 @@ function GridMonth({
   onSlot: CalendarViewProps["onSlot"];
   selection: CalendarViewProps["monthSelection"];
   onCellPress: (day: string) => void;
-}) {
+};
+function GridMonth(props: GridMonthProps) {
+  const { input, acts, grid, run, onDrag, onSlot, selection, onCellPress } = props;
+
   const context = useCalendarMenu();
   const t = useText("month");
   const calendar = useText("calendar");
@@ -243,7 +237,8 @@ function GridMonth({
           time={p.startMinute === null ? undefined : clockTime(p.startMinute, locale)}
           title={p.item.title}
           recordId={p.item.ref.event}
-          saving={!!p.item.status && !p.item.status.failed}
+          saveMark={p.item.status?.mark}
+          saving={!!p.item.status && !p.item.status.confirmed && !p.item.status.failed}
           tone={p.item.tone}
           state={p.item.state === "plain" ? undefined : p.item.state}
           open={p.key === input.open}
@@ -284,7 +279,8 @@ function GridMonth({
               size="line"
               title={p.item.title}
               recordId={p.item.ref.event}
-              saving={!!p.item.status && !p.item.status.failed}
+              saveMark={p.item.status?.mark}
+              saving={!!p.item.status && !p.item.status.confirmed && !p.item.status.failed}
               time={time}
               tone={p.item.tone}
               state={p.item.state === "plain" ? undefined : p.item.state}

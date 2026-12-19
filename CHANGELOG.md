@@ -21,6 +21,21 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.37] — 2026-12-19
+
+### Open Write faster on the web
+
+Write opens faster, and the mail list loads less code so you can
+start reading sooner on slow connections.
+
+### Blind copies on phones
+
+When you read a sent message on your phone, Bcc marks blind recipients on the To line.
+
+### Signing in with Microsoft or Google
+
+The sign-in notes explain that ohmail never sees your Microsoft or Google password.
+
 ## [2.1.36] — 2026-12-19
 
 ### German sync status messages
@@ -24477,7 +24492,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.36...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.37...HEAD
+[2.1.37]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.37
 [2.1.36]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.36
 [2.1.35]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.35
 [2.1.34]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.34

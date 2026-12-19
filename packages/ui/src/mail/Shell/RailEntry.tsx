@@ -88,6 +88,8 @@ export interface RailEntryProps {
   currentMark?: boolean;
   /** Its name for a screen reader where the count belongs to it: "News, 5". */
   label?: string;
+  /** A tool in a narrow head keeps its accessible label on the button. */
+  iconOnly?: boolean;
   /** The whole name, where the entry may cut it. */
   title?: string;
   disabled?: boolean;
@@ -185,10 +187,12 @@ export function RailEntry(props: RailEntryProps) {
           <Icon name={icon} size={kind === "sub" ? 16 : 20} />
         </span>
       ) : null}
-      <span className="oh-railentry-name" data-wordmark={props.wordmark ? "" : undefined}>
-        {children}
-        {props.hint ? <small className="oh-railentry-hint">{props.hint}</small> : null}
-      </span>
+      {!props.iconOnly && (
+        <span className="oh-railentry-name" data-wordmark={props.wordmark ? "" : undefined}>
+          {children}
+          {props.hint ? <small className="oh-railentry-hint">{props.hint}</small> : null}
+        </span>
+      )}
       {digit ? (
         <span className="oh-railentry-digit">
           <KeyHint shown unsaid>

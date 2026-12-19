@@ -101,7 +101,7 @@ import { trashOverBridge } from "./local-trash.js";
 import { cloudSuggestWire } from "./cloud-suggest.js";
 import { draftReplyOverBridgeFor } from "./local-draft-reply.js";
 import { readAiStatus, type LocalAiStatus } from "./local-ai.js";
-import { AiProviderForm } from "./AiProviderForm.js";
+import { AiProviderForm } from "./DesktopAiSettings.js";
 import { useLocalFirstRun } from "./local-first-run.js";
 import {
   claimMailto, closeSecondaryWindow, offLinkAsk, offLinkRefused, onLinkAsk, onLinkRefused, onMailto, onMenuCommand, onMenuNavigate,

@@ -78,6 +78,15 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.37" date="2026-12-19">
+      <description>
+        <ul>
+          <li>Open Write faster on the web</li>
+          <li>Blind copies on phones</li>
+          <li>Signing in with Microsoft or Google</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.36" date="2026-12-19">
       <description>
         <ul>
@@ -120,17 +129,6 @@
           <li>A quieter way to follow mail sync</li>
           <li>Mailbox details show the latest successful sync</li>
           <li>The Screener opens faster during a large import</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.32" date="2026-12-18">
-      <description>
-        <ul>
-          <li>Recipient names lose stray quotation marks</li>
-          <li>The Screener opens the whole letter</li>
-          <li>The Screener keeps names and addresses together</li>
-          <li>Old sharing notices stay out of Waiting</li>
-          <li>Switching drafts keeps your edits</li>
         </ul>
       </description>
     </release>

@@ -72,3 +72,9 @@
   border-radius: var(--r-pill);
   background: var(--line);
 }
+
+/* Leave the last visible press target clear of the reader's floating actions. */
+:root[data-device="desktop"] .cal-body:has(.cal-event-panel) .cal-ag-list:has(.cal-ag-rows [data-stop]) {
+  --cal-ag-reader-foot: calc(var(--h-xl) + var(--s5));
+  margin-block-end: var(--cal-ag-reader-foot);
+}

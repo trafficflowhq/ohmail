@@ -125,6 +125,7 @@ export function useAccountNotices(): readonly FrameNotice[] {
 
 /** What the page has learned before it builds the record: its hooks' answers, held by `CloudShell`. */
 export interface WebWords {
+  readonly calendarViews?: "mail-patterns";
   readonly server: { readonly pairing: boolean; readonly remoteImages: boolean; readonly searchPeople: boolean; readonly calendar?: boolean | null; readonly ai?: boolean | null };
   readonly invites: boolean;
   readonly subscriptionPage: boolean;
@@ -233,6 +234,7 @@ export function useWebHost(
     if (!transport) return NONE;
     const setup = engine.calendarSetupTransport();
     return calendarPortOf({
+      keepRefusals: words.calendarViews === "mail-patterns",
       engine, transport, clock: { uuid: () => crypto.randomUUID(), now: Date.now },
       ...(typeof window === "undefined" ? {} : { online: window }),
       mayRun: () => engine.calendarQueueReady() && readOwner() === scope && sessionMayAsk(),
@@ -250,7 +252,7 @@ export function useWebHost(
       ready: (enabledAt) => engine.calendarReady(enabledAt),
       held: () => engine.calendarHeld(), load: (span) => engine.loadCalendar(span),
     });
-  }, [engine, scope, confirmed, server.calendar]);
+  }, [engine, scope, confirmed, server.calendar, words.calendarViews]);
   useEffect(() => {
     if (calendarPort === NONE) return;
     const stop = calendarPort.activate();
@@ -316,6 +318,7 @@ export function useWebHost(
     frame: calendarPort === NONE ? frame : { ...frame, calendar },
   }), [words.resolve, words.confirmed, words.mailboxFacts, searchMailboxTotal, firstRun, features, language, frame, notifications, calendarPort, screeningWires, profileImport, scope, confirmed, awayFeed, draftReply]);
   return useMemo(() => webHost(engine, {
+    calendarViews: words.calendarViews,
     selfHost: SELF_HOST_BUILD,
     server: { pairing: server.pairing, remoteImages: server.remoteImages, searchPeople: server.searchPeople, calendar: server.calendar },
     invites,
@@ -329,7 +332,7 @@ export function useWebHost(
     accountAddress: words.accountAddress,
     accountDisplayName: words.accountDisplayName,
     build: { version: process.env.NEXT_PUBLIC_APP_VERSION ?? null, commit: process.env.NEXT_PUBLIC_BUILD ?? null },
-  }, supplies), [engine, server.pairing, server.remoteImages, server.searchPeople, server.calendar, invites, subscriptionPage, storageBlock, scope, confirmed, words.accountAddress, words.accountDisplayName, supplies, sendSurface]);
+  }, supplies), [engine, words.calendarViews, server.pairing, server.remoteImages, server.searchPeople, server.calendar, invites, subscriptionPage, storageBlock, scope, confirmed, words.accountAddress, words.accountDisplayName, supplies, sendSurface]);
 }
 
 /**

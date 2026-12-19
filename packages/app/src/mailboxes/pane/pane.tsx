@@ -10,7 +10,12 @@ import type { PaneBodyProps, PaneSummary, SettingsPane } from "../../settings/co
 import { useLocale, useText } from "../../text/index.js";
 import type { CalendarHalfSlot, FactorSlot } from "../connect/contract.js";
 import { MailConnectionDetails } from "../connection.js";
-import { MailboxesPane, type MailboxesPaneProps } from "./MailboxesPane.js";
+import type { MailboxesPaneProps } from "./MailboxesPane.js";
+import { lazyView } from "../../frame/lazy-view.js";
+
+const MailboxesPane = lazyView(() =>
+  import("./MailboxesPane.js").then((m) => ({ default: m.MailboxesPane })),
+);
 
 /**
  * The ground's mail state, as the pane reads it where it is mounted: its sentence's key, its re-read and the facts it
@@ -66,7 +71,7 @@ export type MailboxesParts = Omit<MailboxesSlots, "mailState">;
  * Made once by a shell (module scope or a memo), never inline: a registered entry is never a component made in render.
  * The body reads the frame's host, route and commands, and the ground's mail state through its slot.
  */
-export function mailboxesPane(slots: MailboxesSlots): Pick<SettingsPane, "Body" | "useSummary"> {
+export function mailboxesPane(slots: MailboxesSlots): Pick<SettingsPane, "Body" | "useSummary" | "preload"> {
   const SavedSettings = slots.savedSettings;
   const Head = slots.head;
   const Operations = slots.operations;
@@ -183,5 +188,5 @@ export function mailboxesPane(slots: MailboxesSlots): Pick<SettingsPane, "Body" 
       </>
     );
   }
-  return { Body, useSummary };
+  return { Body, useSummary, preload: MailboxesPane.preload };
 }

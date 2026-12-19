@@ -445,7 +445,7 @@ it("connects an iCloud calendar from empty desktop settings before Calendar is c
   const firstStep = within(await desktop.findByRole("region", { name: "Calendar" }));
   await click(firstStep.getByRole("button", { name: "Connect a calendar" }));
   expect(window.location.hash).toBe("#/cal/calendars/calaccounts");
-  await click(desktop.getByRole("button", { name: "Add a calendar account" }));
+  await click(await desktop.findByRole("button", { name: "Add a calendar account" }));
   const ways = within(await desktop.findByRole("group", { name: "Ways to connect a calendar" }));
   expect(ways.getAllByRole("button")).toHaveLength(3);
   expect(ways.getByRole("button", { name: "Another CalDAV server" })).toBeTruthy();

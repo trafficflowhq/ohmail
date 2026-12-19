@@ -15,9 +15,12 @@ import { PANE_FACTS, paneOf } from "../../settings/facts.js";
 import { accountBodies } from "../bodies.js";
 import type { FactorSlot, QrSlot } from "../contract.js";
 import { useLocale, useText } from "../../text/index.js";
-import { DevicesPane, deviceKindText } from "./DevicesPane.js";
+import { deviceKindText } from "./device-kind.js";
+import { lazyView } from "../../frame/lazy-view.js";
 import type { DevicesDoor } from "./model.js";
 import { useDevices } from "./use-devices.js";
+
+const DevicesPane = lazyView(() => import("./DevicesPane.js").then((m) => ({ default: m.DevicesPane })));
 
 /** What only a host can hand the Devices section. */
 export interface DevicesPaneParts {
@@ -109,7 +112,7 @@ export function devicesPane(parts: DevicesPaneParts): SettingsPane {
     return draws(useFrame().host) ? <Drawn sheet={sheet} /> : null;
   }
   return {
-    ...paneOf("devices", { Body, useSummary }),
+    ...paneOf("devices", { preload: DevicesPane.preload, Body, useSummary }),
     hasFoot: true,
     listed: (host) => PANE_FACTS.devices.listed(host) && draws(host),
   };

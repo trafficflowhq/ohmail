@@ -426,3 +426,38 @@ describe("the performance budgets are one table", () => {
     expect(Number(declared), "the shell declares a ceiling this table does not state").toBe(ruled);
   });
 });
+
+it("checks every launch host against the measured decoded size with five percent headroom", () => {
+  const budgets = table.surfaces.launchJs.budgets;
+  expect(Object.keys(budgets).sort()).toEqual(["desktop", "phone-ohcal", "phone-ohmail", "web"]);
+  // Freeze the original measurements. Refreshing a reading must never raise a ceiling.
+  const original: Record<string, number> = {
+    web: 4574041,
+    desktop: 3657664,
+    "phone-ohmail": 4352484,
+    "phone-ohcal": 4058077,
+  };
+  for (const [host, budget] of Object.entries(budgets)) {
+    expect(budget.ceilingKb).toBe(Math.ceil(original[host]! * 1.05) / 1000);
+    const current = parseInt((budget.reading as Reading).value, 10);
+    expect(current).toBeGreaterThan(0);
+    expect(current).toBeLessThanOrEqual(Math.round(budget.ceilingKb! * 1000));
+  }
+});
+
+it("rejects one launch over budget even when the rest of the sheet fits", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const script = join(ROOT, "test/visual/launch-bytes.mjs");
+  const check = (decoded: number) => spawnSync(process.execPath, [script, "--budget", "-"], {
+    input: JSON.stringify([
+      { variant: "control", host: "desktop", decoded: Number.MAX_SAFE_INTEGER },
+      { variant: "candidate", host: "desktop", decoded: 1 },
+      { variant: "candidate", host: "desktop", decoded },
+    ]),
+  });
+  const limit = Math.round(table.surfaces.launchJs.budgets.desktop.ceilingKb! * 1000);
+  expect(check(limit).status).toBe(0);
+  const over = check(limit + 1);
+  expect(over.status).toBe(1);
+  expect(over.stderr.toString()).toContain("Launch budget failed for desktop");
+});

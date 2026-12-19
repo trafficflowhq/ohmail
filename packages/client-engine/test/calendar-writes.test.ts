@@ -1517,3 +1517,42 @@ it("calendar change stages keep the previous wire reader", async () => {
   expect(result.answer.events).toEqual([event]);
   expect(eventsWithWrites(result.answer.events, [])[0]?.stage).toMatchObject({ wait: "retry" });
 });
+
+it.each(["expiry", "dismissal", "limit", "off"])("keeps only settled server refusals across restart under %s", async (mode) => {
+  const store = new MemoryMirrorStore();
+  let now = Date.now();
+  let serial = 0;
+  const open = () => new CalendarWriteQueue(store, {
+    writeCalendar: vi.fn().mockRejectedValue(new MutationRejectedError("refused", {status:403, code:"calendar_read_only"})),
+    retryCalendarWrite: vi.fn(), dismissCalendarWrite: vi.fn(),
+  }, {now:()=>now, uuid:()=>String(++serial), keepRefusals: mode !== "off"});
+  const queue = open();
+  const count = mode === "limit" ? 65 : 1;
+  if (mode === "limit") {
+    await store.commitLocal([{type: "calendar_event", id: "held", entity: record("held", {calendarId: "another", uid: "held"})}], []);
+  }
+  const owed = mode === "limit" ? await queue.holdDelete({ kind: "calendar_event_delete", eventId: "held", base: BASE, scope: { kind: "record" } }, 60_000) : undefined;
+  for (let i=0; i<count; i++) {
+    const id = String(i);
+    await store.commitLocal([{type:"calendar_event",id,entity:record(id)}],[]);
+    await queue.press(update(id,"Changed"));
+    await queue.flush();
+    now++;
+  }
+  const resumed = open();
+  const failed = () => resumed.events().filter(item=>item.refusal !== null);
+  expect(failed()).toHaveLength(mode === "off" ? 0 : Math.min(64,count));
+  if (owed) {
+    expect(failed()[0]?.record.id).toBe("1");
+    expect(resumed.owed().map(row => row.key)).toEqual([owed.key]);
+    await owed.undo();
+  }
+  if(mode==="dismissal") {
+    await resumed.letGo("1");
+    expect(open().events()[0]?.refusal).toBeNull();
+  }
+  if(mode==="expiry") {
+    now += 86_400_000;
+    expect(failed()).toHaveLength(0);
+  }
+});

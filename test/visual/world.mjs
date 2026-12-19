@@ -95,7 +95,7 @@ function letter(id, index) {
 function instant(value) {
   return { kind: "instant", value: value.replace(/[-:]/g, "").replace(".000", "") };
 }
-function calendar(add) {
+function calendar(add, preview) {
   const common = { updatedAt, lastSyncedAt: updatedAt, errorCode: null };
   add("calendar_connection", {
     ...common,
@@ -156,13 +156,25 @@ function calendar(add) {
         method: "notice",
       })),
       cut: false,
-      writes: [],
+      writes: preview
+        ? [
+            {
+              id: "change-" + id,
+              key: "save-" + id,
+              state: id === "single" ? "refused" : "pending",
+              reason: id === "single" ? "read_only" : null,
+              act: null,
+              part: null,
+              at: updatedAt,
+            },
+          ]
+        : [],
       updatedAt,
     });
   }
 }
 
-export function world(language, empty) {
+export function world(language, empty, preview = false) {
   const creates = [];
   function add(type, entity) {
     creates.push({ type, entity, id: entity.id, op: "create", seq: creates.length + 1, updatedAt });
@@ -178,7 +190,7 @@ export function world(language, empty) {
     folderMailboxesOff: {},
     updatedAt,
   });
-  calendar(add);
+  calendar(add, preview);
   add("tag", { id: "exhibition", name: "Exhibition", hue: "blue", createdAt: updatedAt, updatedAt });
   add("folder", {
     id: "studio",

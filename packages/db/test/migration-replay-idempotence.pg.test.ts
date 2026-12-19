@@ -228,6 +228,8 @@ const ALLOWED: Readonly<Record<string, string>> = {
     "released in 2.0.5, applied on the managed Cloud; bytes fixed by the release lock",
   "mail/0242_outbound_sent_bcc":
     "released in 2.1.7, applied on the managed Cloud; bytes fixed by the release lock",
+  "mail/0255_inbox_checked_at":
+    "released in 2.1.30, applied on the managed Cloud; bytes fixed by the release lock",
   "cloud/0111_worker_awaiting_sign_in":
     "released in 2.1.7, applied on the managed Cloud; bytes fixed by the release lock",
   "cloud/0112_heartbeat_stopping":
@@ -241,6 +243,7 @@ const ALLOWED: Readonly<Record<string, string>> = {
 const ABOVE_FLOOR_ALLOWED: readonly string[] = [
   CALENDAR_PREFERENCES,
   "mail/0242_outbound_sent_bcc",
+  "mail/0255_inbox_checked_at",
   "cloud/0111_worker_awaiting_sign_in",
   "cloud/0112_heartbeat_stopping",
 ];

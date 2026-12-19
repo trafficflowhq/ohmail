@@ -98,7 +98,7 @@ function localeOwnerHolds(owner: string): boolean {
 type WakeSession = { owner: string; family: string };
 
 /** A wake can reach the ordinary mailbox entry only after its session has been confirmed. */
-export function WakeMailboxEntry() {
+export function WakeMailboxEntry({ calendarViews }: { calendarViews?: "mail-patterns" } = {}) {
   const [session, setSession] = useState<WakeSession | null | undefined>(undefined);
   useEffect(() => {
     const abort = new AbortController();
@@ -121,7 +121,7 @@ export function WakeMailboxEntry() {
   if (session === null || readOwner() !== session.owner || readSessionFamily() !== session.family) {
     return <AccountChangedGate />;
   }
-  return <CloudShell demo={false} drawMail="wait" wakeSession={session} />;
+  return <CloudShell calendarViews={calendarViews} demo={false} drawMail="wait" wakeSession={session} />;
 }
 
 /**
@@ -134,7 +134,8 @@ export function WakeMailboxEntry() {
  * an answer: `session-outcome.ts` classifies into three, `EngineProvider` retries the middle one, and
  * only an ANSWERED refusal reaches the signed-out screen (`AUTH-FLICKER-DIAGNOSIS.md`).
  */
-export function CloudShell({ demo, drawMail, edgeOwner, settingsAccount, wakeSession, showOpening = false }: {
+export function CloudShell({ calendarViews, demo, drawMail, edgeOwner, settingsAccount, wakeSession, showOpening = false }: {
+  calendarViews?: "mail-patterns";
   demo: boolean;
   /**
    * The page's word for the first frame: `page.tsx`, the one mount, always passes it (`now` only after the edge's probe
@@ -386,7 +387,7 @@ export function CloudShell({ demo, drawMail, edgeOwner, settingsAccount, wakeSes
   if (resolvedDemo) return <DemoShell serverDemo={demo} says={DEMO_SAYS} opening={<DemoOpening />} />;
 
   const words: WebWords = {
-    server, invites: userInvites, subscriptionPage: manageOffered, withdrawManage, storageBlock: storageOffered,
+    calendarViews, server, invites: userInvites, subscriptionPage: manageOffered, withdrawManage, storageBlock: storageOffered,
     account: account?.id ?? null, accountAddress: account?.address ?? null, accountDisplayName: account?.displayName, firstRun, mailboxFacts, resolve: resolveOwner, confirmed: onConfirmed,
   };
   return (

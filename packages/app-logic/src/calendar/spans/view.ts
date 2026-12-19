@@ -32,7 +32,12 @@ export interface ViewEvent extends Placed {
   /** It waits for the person: an invitation to answer, a change to see. */
   readonly waits: boolean;
   /** What the queue says of it: waiting, not saved. */
-  readonly status: { readonly text: string; readonly failed: boolean } | null;
+  readonly status: {
+    readonly mark?: "warn" | "device" | "server";
+    readonly confirmed?: boolean;
+    readonly text: string;
+    readonly failed: boolean;
+  } | null;
   /** The second line: the place. */
   readonly second: string | null;
   /** The organizer and the invitees, as named. */

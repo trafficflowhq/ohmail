@@ -195,6 +195,9 @@ describe("Settings, whose chunk failed once", { timeout: 30_000 }, () => {
     chunks.settingsFails = 1;
     await goTo("settings");
     try {
+      const loading = () => Array.from(document.querySelectorAll('[role="status"]'), (status) => status.textContent).includes(messages.viewError.loading);
+      expect(loading()).toBe(false);
+      await waitFor(loading, "a slow import never showed loading feedback");
       expect(Array.from(document.querySelectorAll('[role="status"]'), (status) => status.textContent)).toContain(messages.viewError.loading);
     } finally {
       await act(async () => { finish(); pendingSettings = undefined; });
@@ -488,6 +491,8 @@ describe("every lazy view goes through the one helper", () => {
 
   it("the three split views are the helper's: Compose, Settings and the editor", () => {
     const at = Object.fromEntries(files.map((f) => [relative(REPO, f), helperCalls(readFileSync(f, "utf8"))]));
+    // The rail and the two calendar settings adapters are synchronous.
+    expect(at["packages/app/src/calendar/mail.ts"], "Calendar in Mail").toBe(6);
     expect(at["packages/app/src/write/entry.tsx"], "Compose").toBe(1);
     expect(at["packages/app/src/settings/lazy-place.ts"], "both Settings columns").toBe(2);
     expect(at["packages/app/src/write/rich-entry.ts"], "the editor").toBe(1);

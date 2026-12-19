@@ -14,6 +14,14 @@
     padding: var(--oh-calhead-pad);
     container: oh-calhead / inline-size;
   }
+  .oh-calhead .oh-sync-phone {
+    flex: none;
+    inline-size: calc(var(--h-l) * 2 + var(--s1));
+  }
+  .oh-calhead .oh-sync-phone .oh-railentry {
+    justify-content: center;
+    padding-inline: 0;
+  }
   .oh-calhead-date,
   .oh-calhead-date-content,
   .oh-calhead-tools {

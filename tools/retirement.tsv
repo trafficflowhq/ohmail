@@ -1822,6 +1822,7 @@ test/update-answers-not-sent.test.ts	source-text	walks source files: the words o
 test/update-locator-passes-from.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
 test/vendor-node-offline.test.ts	source-text	reads source as text (mjs)	layer 5	unassigned	
 test/vercel-install-npm-pin.test.ts	data	reads data files (json)	none	unassigned	
+test/visual/guard.test.ts	data	launch helper reads the budget table and built files	none	unassigned	
 test/webapp-dockerfile-react-types.test.ts	data	reads data files (json, yml)	none	unassigned	
 test/workflows-cap-their-matrices.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
 test/workflows-pin-every-action.test.ts	source-text	an import census: reads source as text (ts)	ohmail/package-borders	tools	

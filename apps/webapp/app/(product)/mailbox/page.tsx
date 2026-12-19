@@ -40,11 +40,12 @@ export default async function Page(props: { searchParams?: Promise<SearchParamsL
   const request = await headers();
   const edgeOwner = request.get(FIRST_PAGE_OWNER_HEADER);
   const drawMail = request.get("x-ohmail-first-page") === "now" && edgeOwner !== null ? "now" : "wait";
-  if (wakeEntry && apiConfigured) return <WakeMailbox />;
+  const calendarViews = process.env.OHCAL_VIEWS === "mail-patterns" ? "mail-patterns" : undefined;
+  if (wakeEntry && apiConfigured) return <WakeMailbox calendarViews={calendarViews} />;
   if (apiConfigured && !serverDemo && showMailboxOpening(request)) {
-    return <ReturningMailbox demo={false} drawMail={drawMail} edgeOwner={edgeOwner} showOpening />;
+    return <ReturningMailbox calendarViews={calendarViews} demo={false} drawMail={drawMail} edgeOwner={edgeOwner} showOpening />;
   }
-  if (serverDemo || apiConfigured) return <CloudMailbox demo={serverDemo} drawMail={drawMail} edgeOwner={edgeOwner} />;
+  if (serverDemo || apiConfigured) return <CloudMailbox calendarViews={calendarViews} demo={serverDemo} drawMail={drawMail} edgeOwner={edgeOwner} />;
 
   /* English explicitly — the request config resolves `requestLocale` since the bilingual
      marketing slice, and no layout pins one for this route. Same string as before. */

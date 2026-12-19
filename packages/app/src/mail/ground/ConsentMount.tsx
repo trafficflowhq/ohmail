@@ -8,7 +8,8 @@
  */
 import { adoptNoticeChoices } from "@ohmail/app-logic/notices/browser-channels";
 import { useOptionalTheme } from "@ohmail/ui/theme";
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazyView } from "../../frame/lazy-view.js";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ConsentContext, useConsentRow, type ConsentTransport } from "@ohmail/app-logic/consent";
 import { useRecordWhileSame } from "@ohmail/app-logic/press/stable-callback";
 import { useDerivedVersion, useEngine, useResolvedDemoMode } from "@ohmail/app-logic/engine";
@@ -19,10 +20,12 @@ import { NONE, type None } from "../../host/index.js";
 
 // Keep the optional negotiation and its sender out of the initial bundle. Mail must
 // still open if an older deployment no longer has this chunk.
-const ReportOffer = lazy(() =>
-  import("./report-offer.js")
-    .then(({ ReportOffer }) => ({ default: ReportOffer }))
-    .catch(() => ({ default: () => null })),
+const ReportOffer = lazyView(
+  () =>
+    import("./report-offer.js")
+      .then(({ ReportOffer }) => ({ default: ReportOffer }))
+      .catch(() => ({ default: () => null })),
+  { loading: null },
 );
 
 export function ConsentMount({ children }: { readonly children: ReactNode }): ReactNode {
@@ -104,16 +107,14 @@ export function ConsentMount({ children }: { readonly children: ReactNode }): Re
     <ConsentContext.Provider value={row}>
       {children}
       {checkReports && wire.reportView && wire.reportFetch ? (
-        <Suspense fallback={null}>
-          <ReportOffer
-            key={host.session.scope}
-            view={wire.reportView()}
-            fetch={wire.reportFetch}
-            watch={wire.watchReportCapability}
-            offer={offer}
-            agreed={consent.faultReports === true}
-          />
-        </Suspense>
+        <ReportOffer
+          key={host.session.scope}
+          view={wire.reportView()}
+          fetch={wire.reportFetch}
+          watch={wire.watchReportCapability}
+          offer={offer}
+          agreed={consent.faultReports === true}
+        />
       ) : null}
     </ConsentContext.Provider>
   );

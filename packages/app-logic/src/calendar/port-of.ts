@@ -34,6 +34,7 @@ type Answered = { readonly answer: CalendarWriteAnswer; readonly seq: number | n
 type LateRefusalReport = (word: CalendarRefusalWord | CalendarWriteFault, action?: "delete") => void;
 
 export interface PortParts {
+  readonly keepRefusals?: boolean;
   readonly engine: Pick<OhmailEngine, "store" | "subscribe" | "read">;
   readonly transport: CalendarWriteTransport;
   readonly online?: Pick<EventTarget, "addEventListener" | "removeEventListener">;
@@ -73,6 +74,7 @@ export function calendarPortOf(parts: PortParts) {
   };
   const transport = calendarWriteTransport(parts.transport, verdicts);
   const queue = new CalendarWriteQueue(parts.engine.store, transport, {
+    keepRefusals: parts.keepRefusals,
     uuid: parts.clock.uuid,
     now: parts.clock.now,
     onChange: changed,
@@ -103,6 +105,7 @@ export function calendarPortOf(parts: PortParts) {
     };
   };
   return {
+    ...(parts.keepRefusals && { letGo: (key: string) => queue.letGo(key) }),
     newId: parts.clock.uuid,
     press: (act: CalendarAct) => queue.press(act),
     holdDelete: hold,
@@ -137,9 +140,7 @@ export function calendarPortOf(parts: PortParts) {
     subscribeLateRefusals(report, retire) {
       reports.set(report, retire);
       reportSettled();
-      return () => {
-        reports.delete(report);
-      };
+      return () => void reports.delete(report);
     },
     settings: parts.settings,
     ready: parts.ready,

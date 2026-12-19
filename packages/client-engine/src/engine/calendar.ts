@@ -41,6 +41,10 @@ function switchOf(entity: unknown): string | null {
   return typeof at === "string" && at !== "" ? at : null;
 }
 
+type CalendarRead =
+  | { kind: "ok" | "pending" | "stalled" }
+  | { kind: "failed"; word: "sign_in_refused" | "unavailable" };
+
 export abstract class EngineCalendar extends EngineLifecycle {
   /** Whether the account's local calendar intents have finished loading. */
   calendarQueueReady(): boolean {
@@ -137,8 +141,78 @@ export abstract class EngineCalendar extends EngineLifecycle {
       return;
     }
     if (!this.snapshotFn || this.snapshotUnavailable) return;
+    if (this.calendarObservers) {
+      await this.readCalendar();
+      return;
+    }
     await this.dropCalendar();
     if (await this.loadCalendar()) await this.store.setMeta(CALENDAR_READ_FOR_META, want);
+  }
+
+  private calendarObservers = 0;
+  private reading?: { want: string | null; answer: Promise<CalendarRead> };
+  private readState?: CalendarRead;
+  calendarRead(): CalendarRead | undefined { return this.readState; }
+
+  observeCalendar() {
+    this.calendarObservers++;
+    return () => { this.calendarObservers--; };
+  }
+
+  /** Only the observed read has a short deadline. A late page cannot update a replacement read. */
+  readCalendar(): Promise<CalendarRead> {
+    const want = this.switchHeld();
+    if (this.reading?.want === want) return this.reading.answer;
+    // Only rows present before a switch can be superseded. A concurrent feed update always wins.
+    const replacing = want !== null && this.store.getMeta(CALENDAR_READ_FOR_META) !== want;
+    const before = new Map<string, number>();
+    const idOf = (type: string, id: string) => type + ":" + id;
+    if (replacing) for (const type of CALENDAR_KINDS)
+      for (const row of this.store.entries(type)) before.set(idOf(type, row.id), row.seq);
+    const retain = (page: SyncSnapshotPage) => {
+      for (const row of page.changes) before.delete(idOf(row.type, row.id));
+      for (const [id, seq] of before) if (seq > page.asOfSeq) before.delete(id);
+    };
+    let live = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const stalled = new Promise<CalendarRead>(resolve => {
+      timer = setTimeout(() => { live = false; resolve({kind: "stalled"}); }, 20_000);
+    });
+    const current = () => live && this.switchHeld() === want && this.readState === pending;
+    const pending: CalendarRead = { kind: "pending" };
+    let word: "sign_in_refused" | "unavailable" = "unavailable";
+    const failed = (err: unknown) => {
+      if ((err as {status?: number})?.status === 401) word = "sign_in_refused";
+    };
+    const read = async (): Promise<CalendarRead> => {
+      try {
+        if (await this.readPages(undefined, current, failed, retain) && current()) {
+          if (replacing) {
+            const stale = CALENDAR_KINDS.flatMap(type => this.store.entries(type)
+              .filter(row => before.get(idOf(type, row.id)) === row.seq)
+              .map(({ id }) => ({ type, id })));
+            if (stale.length) await this.store.prune(stale);
+            if (!current()) return { kind: "failed", word };
+            this.calendarLoaded = [];
+          }
+          if (want !== null) await this.store.setMeta(CALENDAR_READ_FOR_META, want);
+          return { kind: "ok" };
+        }
+      } catch (err) { failed(err); }
+      return {kind: "failed", word};
+    };
+    this.readState = pending;
+    const answer = Promise.race([read(), stalled]).then(result => {
+      clearTimeout(timer);
+      if (this.readState !== pending) return result;
+      this.readState = result;
+      this.reading = undefined;
+      this.notify();
+      return result;
+    });
+    this.reading = { want, answer };
+    this.notify();
+    return answer;
   }
 
   /** Every calendar record lets go, as a prune does: the server still has them, nothing is a deletion. */
@@ -157,6 +231,10 @@ export abstract class EngineCalendar extends EngineLifecycle {
    * when a page failed, and nothing that landed is undone.
    */
   async loadCalendar(span?: { from: Date | string; to: Date | string }): Promise<boolean> {
+    return this.readPages(span);
+  }
+
+  private async readPages(span?: { from: Date | string; to: Date | string }, current?: () => boolean, failed?: (err: unknown) => void, retain?: (page: SyncSnapshotPage) => void): Promise<boolean> {
     const snapshot = this.snapshotFn;
     if (!snapshot || this.snapshotUnavailable) return false;
     const named = span === undefined
@@ -173,8 +251,11 @@ export abstract class EngineCalendar extends EngineLifecycle {
           ...(this.types ? { types: this.types } : {}),
           ...(cursor !== undefined ? { cursor } : (named ?? {})),
         }));
+        if (current && !current()) return false;
         this.checkCalendarChanges(page.changes);
       } catch (err) {
+        if (current && !current()) return false;
+        failed?.(err);
         this.noteCalendarAvailability(err);
         if (wrote) this.notify();
         return false;
@@ -184,6 +265,7 @@ export abstract class EngineCalendar extends EngineLifecycle {
         if (wrote) this.notify();
         return this.switchHeld() === null;
       }
+      retain?.(page);
       this.calendarWindow = page.calendarWindow;
       if (page.changes.length > 0) {
         this.noteApplied(page.changes);

@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it,vi } from "vitest";
 import type { WakePaneState } from "@ohmail/app-logic/phone/wake";
 import type { ShellSession } from "../src/net/pairing";
 import type { PhoneNameRow, ShellConfig, SwitchPlace } from "../src/shell/bridge-kinds";
@@ -19,6 +19,22 @@ import { HttpDoor } from "../src/shell/http-door";
 import { BENCH_MARKER, buildShell, pageCatalogue, policyOf } from "../scripts/build-shell.mjs";
 import { design } from "@ohmail/tokens/design";
 import { CALENDAR_WAYS } from "@ohmail/app-logic/calendar/setup";
+
+// Only this test build supplies the optional entry. Installed phones still omit it.
+const preview=vi.hoisted(()=>({enabled:false}));
+vi.mock("esbuild",async original=>{
+  const api=await original<typeof import("esbuild")>();
+  return {...api,build:(options:import("esbuild").BuildOptions)=>{
+    if(!preview.enabled)return api.build(options);
+    const registration:import("esbuild").Plugin={name:"calendar-views",setup(builder){
+      builder.onLoad({filter:/mounted\.ohcal\.ts$/},args=>({
+        contents:readFileSync(args.path,"utf8").replace("    calendar,",'    calendar: {...calendar, views:"mail-patterns"},'),
+        loader:"ts",
+      }));
+    }};
+    return api.build({...options,plugins:[registration,...(options.plugins??[])]});
+  }};
+});
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
 const { chromium, expect: browserExpect } = require_("@playwright/test") as typeof import("@playwright/test");
@@ -61,6 +77,48 @@ describe("the shell's page", () => {
       expect(manifest.files[name]).toBe(createHash("sha256").update(readFileSync(join(out, name))).digest("hex"));
     }
     expect(manifest.bench).toBe(false);
+  }, 60_000);
+
+  it.each(["ohmail", "ohcal"])("ships %s without native chunk requests by default", async (app) => {
+    const built = await buildShell({ out, app });
+    expect(existsSync(join(out, "chunks"))).toBe(false);
+    // Each page ships its one program and both separately selected languages.
+    const scripts = Object.keys(built.files).filter((name) => name.endsWith(".js"));
+    const expected = ["door.js", "shell.js"];
+    for (const page of ["door", "shell"]) {
+      for (const language of ["de", "en"]) {
+        const prefix = page + "-" + language + "-";
+        const file = scripts.find((name) => name.startsWith(prefix));
+        expect(file).toBeDefined();
+        const digest = createHash("sha256").update(readFileSync(join(out, file!))).digest("hex");
+        expected.push(prefix + digest.slice(0, 16) + ".js");
+      }
+    }
+    expect(scripts.sort()).toEqual(expected.sort());
+  }, 60_000);
+
+  it.each(["ohmail", "ohcal"])("packages every deferred %s view with the original policy and a verified digest", async (app) => {
+    const root = mkdtempSync(join(tmpdir(), "shell-views-"));
+    const page = join(root, "generated", "shell");
+    const { shellPageOf } = require_("./apps/mobile/plugins/shell-assets.js");
+    try {
+      await buildShell({ out: page, app, splitting: true });
+      const manifest = JSON.parse(readFileSync(join(page, "shell.manifest.json"), "utf8"));
+      expect(shellPageOf(root, {}, app)).toBe(page);
+      expect(manifest.csp).toBe(POLICY);
+      const chunks = readdirSync(page, { recursive: true, encoding: "utf8" })
+        .map((file) => file.split("\\").join("/"))
+        .filter((file) => file.startsWith("chunks/") && file.endsWith(".js"));
+      expect(chunks.length).toBeGreaterThan(0);
+      expect(readdirSync(join(page, "chunks")).filter((name) => name.endsWith(".css"))).toEqual([]);
+      for (const file of chunks) {
+        const source = readFileSync(join(page, file));
+        expect(manifest.files[file]).toBe(createHash("sha256").update(source).digest("hex"));
+        expect(source.includes(BENCH_MARKER)).toBe(false);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   }, 60_000);
 
   it("is the frame and its own files: nothing of today's shell or of the web app goes into it", async () => {
@@ -312,6 +370,7 @@ describe("the built page in a browser", () => {
     let finishExit: (() => void) | undefined;
     w.__native = {
       asked,
+      network: (online:boolean) => emit({type:"network",epoch:"e1",online}),
       changeAppearance: (scheme: "light" | "dark") => emit({ type: "appearance", epoch: "e1", scheme }),
       landSentCopy: () => {
         sentCopyLanded = true;
@@ -1017,6 +1076,21 @@ describe("the built page in a browser", () => {
       await close();
     }
   }, 120_000);
+
+  it("shows offline in the calendar-only preview until online",async()=>{
+    preview.enabled=true;
+    try {
+      const {page,close}=await drawn({...CONFIG,app:"ohcal",language:"en"});
+      try {
+        await browserExpect(page.getByRole("navigation",{name:"Calendar"})).toBeVisible();
+        const network=(online:boolean)=>page.evaluate(value=>(window as unknown as {__native:{network:(online:boolean)=>void}}).__native.network(value),online);
+        await network(false);
+        await browserExpect(page.getByText(/offline/i).first()).toBeVisible();
+        await network(true);
+        await browserExpect(page.getByText(/offline/i)).toHaveCount(0);
+      }finally{await close();}
+    }finally{preview.enabled=false;}
+  },120_000);
 
   it("keeps the calendar app's page on its own frame", async () => {
     const { page, close } = await drawn({ ...CONFIG, app: "ohcal", language: "en" });

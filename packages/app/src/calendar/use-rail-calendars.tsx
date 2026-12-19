@@ -1,3 +1,4 @@
+import { useMailPatterns } from "./patterns.js";
 import { useRef, useState, type RefObject } from "react";
 import { Button, Menu, MenuItem, type Point } from "@ohmail/ui/base";
 import type { CalendarRailProps } from "@ohmail/ui/calendar";
@@ -6,11 +7,12 @@ import {
   accountsOf,
   newEventsCalendarOf,
   writableOf,
+  type CalendarAccount,
   type CalendarChange,
 } from "@ohmail/app-logic/calendar/setup";
 import { useReport } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
-import { useText } from "../text/index.js";
+import { useText, type Text } from "../text/index.js";
 import { useCalendarMirror, useSetupPort } from "../calsetup/index.js";
 import { useCalendarSettings } from "../calsettings/settings-read.js";
 import { RemoveCalendarAccountQuestion } from "../calsettings/accounts/AccountLines.js";
@@ -18,6 +20,14 @@ import { useCalendarCheck } from "./check.js";
 import { RailCalendarMenu } from "./RailCalendarMenu.js";
 
 type RailCalendar = CalendarRailProps["calendars"]["accounts"][number]["calendars"][number];
+
+function accountWarning(connection: CalendarAccount["connection"], way: CalendarAccount["way"], t: Text) {
+  if (connection.status !== "failing" && connection.status !== "reconnect") return undefined;
+  const name = connection.label || t(`way.${way}`);
+  return t(connection.status === "reconnect" ? "accounts.noticeSignIn" : "accounts.noticeConnection", {
+    name,
+  });
+}
 
 export function useRailCalendars() {
   const ts = useText("calsettings");
@@ -45,7 +55,9 @@ export function useRailCalendars() {
   const closeMenu = () => setOpened(null);
   const saveCalendar = (id: string, change: CalendarChange) =>
     void setCalendar?.(id, change).catch(() => report(ts("notSaved")));
+  const patterns = useMailPatterns();
   const rows = accounts.map(({ connection, way, calendars }) => ({
+    warning: patterns ? accountWarning(connection, way, ts) : undefined,
     id: connection.id,
     name: ts(`way.${way}`),
     action:

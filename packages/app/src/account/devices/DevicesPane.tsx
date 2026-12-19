@@ -1,5 +1,5 @@
 import { type KeyboardEvent, type ReactNode } from "react";
-import { Button, Dialog, Field, type IconName } from "@ohmail/ui/base";
+import { Button, Dialog, Field } from "@ohmail/ui/base";
 import {
   ActionPanel,
   SettingLine,
@@ -10,7 +10,8 @@ import {
 import type { PaneSheet } from "../../settings/contract.js";
 import { useLocale, useText, type Text } from "../../text/index.js";
 import { ACCOUNT_REFUSALS, type FactorSlot, type QrSlot } from "../contract.js";
-import type { DeviceKind, DeviceSession, DevicesModel } from "./model.js";
+import type { DeviceSession, DevicesModel } from "./model.js";
+import { KIND } from "./device-kind.js";
 import "./placement.css";
 
 export interface DevicesPaneProps {
@@ -24,19 +25,6 @@ export interface DevicesPaneProps {
 }
 
 type Wants = NonNullable<SettingsSheetProps["wants"]>;
-
-/** A kind of device, by the word that says it and the sign that draws it. A kind this build does not know is a device. */
-const KIND: Readonly<Record<DeviceKind, { readonly word: string; readonly sign: IconName }>> = {
-  web: { word: "kindWeb", sign: "desktop" },
-  mac: { word: "kindMac", sign: "desktop" },
-  linux: { word: "kindLinux", sign: "desktop" },
-  windows: { word: "kindWindows", sign: "desktop" },
-  android: { word: "kindAndroid", sign: "phone" },
-  ios: { word: "kindIos", sign: "phone" },
-  other: { word: "kindOther", sign: "key" },
-};
-
-export const deviceKindText = (kind: DeviceKind, t: Text): string => t(KIND[kind].word);
 
 /** A device's name: its owner's word; ohmail's own, said in the reader's language; or its kind where nobody named it. */
 function nameOf(device: DeviceSession, t: Text): string {
