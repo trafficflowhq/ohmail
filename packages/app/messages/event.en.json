@@ -23,6 +23,7 @@
       "gone": "The event is no longer in that calendar.",
       "unreachable": "The calendar could not be reached.",
       "notKept": "The calendar would not keep this change as written.",
+      "repliesUnsupported": "This calendar cannot send replies to invitations.",
       "inviteesUnsupported": "This calendar cannot send invitations.",
       "stale": "Changed elsewhere",
       "answerStale": "The event could not be answered as shown. Review it and answer again.",

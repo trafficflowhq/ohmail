@@ -39,6 +39,7 @@ export interface InvitationRow {
   readonly refusedWriteId: string | null;
   /** Its calendar can be looked at and not answered from here. */
   readonly viewOnly: boolean;
+  readonly repliesUnsupported?: true;
   /** Its calendar's connection waits for the person (the reason it is view only, where it is). */
   readonly connectionStopped: boolean;
   /** Its days and hours on the reader's clock; null where its zone is not known here. */

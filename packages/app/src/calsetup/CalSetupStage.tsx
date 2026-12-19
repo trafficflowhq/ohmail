@@ -69,7 +69,7 @@ function useSetupNavigation(route: PaneProps["route"]) {
         },
       },
     });
-  const out = () => {
+  const openCalendar = () => {
     if (invitation) {
       commands.go({
         place: "day",
@@ -79,14 +79,18 @@ function useSetupNavigation(route: PaneProps["route"]) {
       });
       return;
     }
-    commands.go(fromSettings ? { place: "calsettings", sub: "calaccounts" } : { place: home });
+    commands.go({ place: home });
   };
-  return { go, out };
+  const out = () => {
+    if (fromSettings && !invitation) commands.go({ place: "calsettings", sub: "calaccounts" });
+    else openCalendar();
+  };
+  return { go, out, openCalendar };
 }
 
 export function CalSetupStage({ route }: PaneProps) {
   const { host } = useFrame();
-  const { go, out } = useSetupNavigation(route);
+  const { go, out, openCalendar } = useSetupNavigation(route);
   const t = useText("calsetup");
   const port = useSetupPort();
   const mirror = useCalendarMirror();
@@ -188,5 +192,5 @@ export function CalSetupStage({ route }: PaneProps) {
       />
     );
   }
-  return <WaitStep mirror={mirror} connection={at.connection} done={out} />;
+  return <WaitStep mirror={mirror} connection={at.connection} done={openCalendar} />;
 }

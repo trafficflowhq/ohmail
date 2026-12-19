@@ -257,6 +257,7 @@ it.each(["Chromium", "WebKit", "desktop local", "desktop Cloud"])(
       }
       await page.reload();
       await body(page).waitFor();
+      await row(page, "second").waitFor();
       expect(await page.locator(".dr-row").count()).toBe(2);
       for (const letter of letters) {
         await listed(page, letter);
@@ -515,7 +516,7 @@ it("keeps the exact last words typed within fifty milliseconds of switching", as
     expect(await body(page).textContent()).toBe(full);
     await page.reload();
     await body(page).waitFor();
-    expect(await body(page).textContent()).toBe(full);
+    await expect.poll(() => body(page).textContent()).toBe(full);
     expect(await row(page, "first").textContent()).toContain(full);
     expect(saved).toEqual([full]);
   });
@@ -551,7 +552,7 @@ it("rejects an older server page arriving after the newer save of the same body"
     expect(await body(page).textContent()).toBe(full);
     await page.reload();
     await body(page).waitFor();
-    expect(await body(page).textContent()).toBe(full);
+    await expect.poll(() => body(page).textContent()).toBe(full);
     expect(saves.map((m) => m.body)).toEqual(["notes earlier", full]);
   });
 }, 20000);

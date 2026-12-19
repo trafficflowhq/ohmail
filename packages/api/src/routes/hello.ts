@@ -4,7 +4,7 @@ import { API_VERSION } from "../version.js";
 import type { HelloConfig } from "../deps.js";
 import type { Route } from "../router.js";
 import { silentLogger } from "@trafficflow/core/mail";
-import { clientIdentityOf } from "../client-identity.js";
+import { clientIdentityOf, reportsEnabled } from "../client-identity.js";
 
 /**
  * `GET /hello` — server identity + capability negotiation, before any credential exists: it makes
@@ -52,9 +52,9 @@ export const helloRoutes: Route[] = [
       const scheduleFilesDays = kept?.atRest === "sealed" ? Math.floor(kept.maxAheadMs / DAY_MS) : null;
       // About one line per app start: the web asks here at each load, the phone at each session
       // start, a desktop's engine once per launch. The one line that carries the client's kind and
-      // release (`client-identity.ts`): how many are on which build. A reading for the operator,
-      // never an input to a rule.
-      (deps.logger ?? silentLogger).info("hello_served", { flavor: hello.flavor, ...clientIdentityOf(req.headers) });
+      // release (`client-identity.ts`): how many are on which build.
+      const client = clientIdentityOf(req.headers);
+      (deps.logger ?? silentLogger).info("hello_served", { flavor: hello.flavor, ...client });
       const wait = deps.sse?.wait && deps.sse.holds !== false && deps.changeWake;
       const maxMs = wait && deps.sse ? Math.min(deps.sse.lifetimeMs, deps.sse.waitWebMaxMs ?? 24_000) : 0;
       return helloResponse(200, {
@@ -88,7 +88,7 @@ export const helloRoutes: Route[] = [
           forwardParts: true,
           // Only where the composition keeps a calendar: absent, the answer is the one it always was.
           ...(hello.features.calendar === true ? { calendar: true } : {}),
-          ...(hello.features.clientReports === true ? { clientReports: true as const } : {}),
+          ...(reportsEnabled(hello, client.clientKind) ? { clientReports: true as const } : {}),
           ...(hello.features.placeSuggestions === true ? { placeSuggestions: true as const } : {}),
           // `POST /messages/:id/invitation/answer` is mounted in every table; a fact of this build.
           invitationAnswer: true,

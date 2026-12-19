@@ -185,7 +185,7 @@ describe("the review takes the stage only with something to show", () => {
     await answered();
     await seed.answer(SOMEONE);
     expect(stage()).not.toBeNull();
-    expect(screen.getByText("Ben Arnold")).toBeTruthy();
+    expect(await screen.findByText("Ben Arnold")).toBeTruthy();
   });
 
   it("a read the server refuses takes the stage with its sentence and its Not now", async () => {
@@ -194,7 +194,7 @@ describe("the review takes the stage only with something to show", () => {
     await answered();
     await seed.refuse();
     expect(stage()).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Not now" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Not now" })).toBeTruthy();
   });
 
   it("opened again from Settings, the stage stands while it reads, and reads again", async () => {

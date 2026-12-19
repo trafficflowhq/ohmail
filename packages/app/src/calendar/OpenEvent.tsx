@@ -227,8 +227,13 @@ function useReadEventContent({
   const call = useEventCall(event);
   const { letters, links } = useEventLetters(event);
   const rows = useEventCardRows(event, host, t, links);
+  if (event.repliesUnsupported) rows.unshift({ label: "", note: e("fault.repliesUnsupported") });
   if (event.replyUnconfirmed) rows.unshift({ label: "", note: e("replyMayNotHaveReachedOrganizer") });
-  else if (event.answerRefusal && event.answerRefusal !== "answer_changed") {
+  else if (
+    event.answerRefusal &&
+    event.answerRefusal !== "answer_changed" &&
+    !(event.repliesUnsupported && event.answerRefusal === "invitees_unsupported")
+  ) {
     const reason =
       event.answerRefusal === "version_stale"
         ? "fault.answerStale"

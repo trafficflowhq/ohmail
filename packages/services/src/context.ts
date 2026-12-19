@@ -303,37 +303,9 @@ export async function runInTransaction<T>(
 ): Promise<T> {
   const fence = opts.fence;
   refuseUnnamed(ctx.db, ctx.accountId);
-  // THE FENCE'S ACCOUNT IS NOT HELD TO THE HANDLE'S HERE, and that is owed. A credential's door
-  // fences for the account of the row its credential found. Before sign-in its handle names no
-  // account; and where a browser signed in as one account presents another's credential, the
-  // handle names the first and the fence the second, and the door answers 409 from inside
-  // (`refuseCrossAccountCredential`). A refusal here would answer 500 in its place, and end every
-  // sign-in and renewal. It becomes one when each such door names its account inside its own
-  // transaction and refuses the other's credential before it opens.
-  const held = fencedAccountOf(ctx.db);
-  if (fence !== undefined && fence.accountId === "") throw new Error("a fenced transaction names no account");
-  if (fence !== undefined && held === undefined && inTransactionHandle(ctx.db)) {
-    throw new Error("a fenced transaction was opened inside a transaction the fence did not open: "
-      + "the account row would not be its first statement");
-  }
-  if (fence !== undefined && held !== undefined && held !== fence.accountId) {
-    throw new Error("a transaction fenced for one account cannot open one fenced for another");
-  }
   let pending: string | null = null;
   let pendingFamily: string | undefined;
-  const tx = ctx.db as unknown as { transaction: <R>(f: (t: unknown) => Promise<R>) => Promise<R> };
-  const result = await tx.transaction(async (handle) => {
-    const db = carryBinding(ctx.db, carryDialect(ctx.db, handle as object));
-    if (held !== undefined) markFenced(db, held);
-    else if (fence !== undefined) {
-      // THE FIRST STATEMENT. A stamp ends the transaction here, before the body takes a row.
-      const erasedAt = await readAccountErasedAt(bridgeTx(db), dialect(ctx.db), fence.accountId);
-      if (erasedAt != null) {
-        if (fence.onErased !== undefined) return fence.onErased();
-        throw asServiceRefusal(new AccountErasedError(fence.accountId));
-      }
-      markFenced(db, fence.accountId);
-    }
+  const result = await openTransaction(ctx.db, fence, async (db) => {
     return fn({
       ...ctx, db,
       noteCredentialAccount: (accountId, familyId) => {
@@ -344,6 +316,49 @@ export async function runInTransaction<T>(
   });
   if (pending !== null) ctx.noteCredentialAccount?.(pending, pendingFamily);
   return result;
+}
+
+/** A credential identifies its account inside the transaction. No row locks or writes are allowed. */
+export function readCredential<T>(db: UnboundDb, fn: (handle: UnboundDb) => Promise<T>): Promise<T> {
+  assertBinding(db, null);
+  return openTransaction(db, "read only", fn);
+}
+
+function openTransaction<T, D extends ContextDb>(
+  parent: D, mode: TransactionFence<T> | "read only" | undefined, fn: (db: D) => Promise<T>,
+): Promise<T> {
+  const fence = mode === "read only" ? undefined : mode;
+  // THE FENCE'S ACCOUNT IS NOT HELD TO THE HANDLE'S HERE, and that is owed. A credential's door
+  // fences for the account of the row its credential found. Before sign-in its handle names no
+  // account; and where a browser signed in as one account presents another's credential, the
+  // handle names the first and the fence the second, and the door answers 409 from inside
+  // (`refuseCrossAccountCredential`). A refusal here would answer 500 in its place, and end every
+  // sign-in and renewal. It becomes one when each such door names its account inside its own
+  // transaction and refuses the other's credential before it opens.
+  const held = fencedAccountOf(parent);
+  if (fence !== undefined && fence.accountId === "") throw new Error("a fenced transaction names no account");
+  if (fence !== undefined && held === undefined && inTransactionHandle(parent)) {
+    throw new Error("a fenced transaction was opened inside a transaction the fence did not open: "
+      + "the account row would not be its first statement");
+  }
+  if (fence !== undefined && held !== undefined && held !== fence.accountId) {
+    throw new Error("a transaction fenced for one account cannot open one fenced for another");
+  }
+  const tx = bridgeTx(parent);
+  return tx.transaction(async (handle) => {
+    const db = carryBinding(parent, carryDialect(parent, handle));
+    if (held !== undefined) markFenced(db, held);
+    else if (fence !== undefined) {
+      // THE FIRST STATEMENT. A stamp ends the transaction here, before the body takes a row.
+      const erasedAt = await readAccountErasedAt(bridgeTx(db), dialect(parent), fence.accountId);
+      if (erasedAt != null) {
+        if (fence.onErased !== undefined) return fence.onErased();
+        throw asServiceRefusal(new AccountErasedError(fence.accountId));
+      }
+      markFenced(db, fence.accountId);
+    }
+    return fn(db);
+  }, mode === "read only" ? { accessMode: mode } : undefined);
 }
 
 /**

@@ -13,9 +13,8 @@ import { fakeAddress, fakeWindow } from "../../support/fake-window.js";
 const root = document.getElementById("app")!;
 const phone = document.documentElement.dataset.device === "phone";
 const name = "The local mail organizer on the shared home server and its backup installation";
-const holder = root.hasAttribute("data-held")
-  ? { kind: "local", name, since: new Date(Date.UTC(2026, 10, 1)).toISOString() }
-  : null;
+// An undated holder shows the read-only explanation instead of the date.
+const holder = root.hasAttribute("data-held") ? { kind: "local", name, since: null } : null;
 
 const ground: FirstRunGround = {
   rows: [
@@ -24,7 +23,6 @@ const ground: FirstRunGround = {
       address: "box@example.invalid",
       organizerRole: "reader",
       organizedBy: holder,
-      ...(holder ? { holderSince: "1 November" } : {}),
       organizerState: null,
       organizerChecked: true,
       organizeConsentedAt: null,

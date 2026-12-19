@@ -19,14 +19,15 @@ for (const locale of ["en", "de"] as const) {
       en ? "Your mail is in Earlier." : "Die Mails liegen in „Früher“.",
     );
   });
-  it(`keeps rule details in the move sheet and confirms just the result in ${locale}`, () => {
+  it(`confirms both the move and the rule for future mail in ${locale}`, () => {
     const sender = "International Workshop for Ceramics";
     const place = "News";
+    const future = en ? "Future mail goes there too." : "Neue Mails gehen auch dorthin.";
     expect(t("screening.toastRuledMoved", { count: 1, sender, place })).toBe(
-      en ? "1 message is now in News." : "1 Mail ist jetzt in News.",
+      en ? `1 message is now in News. ${future}` : `1 Mail ist jetzt in News. ${future}`,
     );
     expect(t("screening.toastRuledMoved", { count: 12, sender, place })).toBe(
-      en ? "12 messages are now in News." : "12 Mails sind jetzt in News.",
+      en ? `12 messages are now in News. ${future}` : `12 Mails sind jetzt in News. ${future}`,
     );
     expect(t("screening.footWillRule", { sender })).toContain(sender);
   });

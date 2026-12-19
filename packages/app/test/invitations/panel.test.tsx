@@ -303,6 +303,35 @@ describe("the invitations' panel", () => {
     expect(m.pressed).toEqual([]);
   });
 
+  it("withholds replies when a CalDAV calendar cannot send invitations", async () => {
+    const m = mirror(() => null);
+    m.put("calendar_connection", connection.id, { ...connection, provider: "caldav", capabilities: [] });
+    m.put("calendar", studio.id, { ...studio, autoSchedule: false, capabilities: [] });
+    m.put("calendar_event", "a", invitation("a", "Tech check", "20261118"));
+    mount(m, "#/cal/day/2026-11-18?panel=invitations", [], true);
+    await settle();
+    const compact = within(screen.getByRole("dialog", { name: "Invitations" }));
+    expect(compact.getByRole("heading", { name: "Tech check" })).toBeTruthy();
+    expect(compact.queryAllByRole("button", { name: /^(Yes|Maybe|No)$/ })).toHaveLength(0);
+    expect(compact.getByText("This calendar cannot send replies to invitations.")).toBeTruthy();
+  });
+
+  it("lets a failed reply go without offering another attempt on a calendar without scheduling", () => {
+    const m = mirror(() => null);
+    m.put("calendar_connection", connection.id, { ...connection, provider: "caldav" });
+    m.put("calendar", studio.id, studio);
+    m.put("calendar_event", "a", invitation("a", "Tech check", "20261118"));
+    const events = m.port.events;
+    m.port.events = () =>
+      events().map((event) => ({ ...event, refusal: "invitees_unsupported", refusedWriteId: "reply" }));
+    mount(m, "#/cal/week/2026-11-18/e/a?panel=invitations");
+    const content = within(panel());
+    expect(content.getByRole("button", { name: "Let go" })).toBeTruthy();
+    expect(content.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(content.queryByRole("button", { name: "Yes" })).toBeNull();
+    expect(content.getByText("This calendar cannot send replies to invitations.")).toBeTruthy();
+  });
+
   it("shows a single invitation on a phone and moves between invitations without answering", async () => {
     const m = mirror(() => ({ kind: "taken", write: null }));
     m.put("calendar", studio.id, studio);
@@ -622,6 +651,19 @@ describe("an invitation opened in the calendar", () => {
     m.put("calendar", studio.id, studio);
     m.put("calendar_event", "a", invitation("a", "Tech check", "20261118"));
   };
+
+  it("offers replies on the event card only when the CalDAV server can send them", async () => {
+    const m = mirror(() => null);
+    place(m);
+    m.put("calendar_connection", connection.id, { ...connection, provider: "caldav" });
+    openCard(m);
+    await settle();
+    expect(given().queryByRole("button", { name: "Yes" })).toBeNull();
+    expect(given().getByText("This calendar cannot send replies to invitations.")).toBeTruthy();
+    act(() => m.put("calendar", studio.id, { ...studio, autoSchedule: true }));
+    await settle();
+    expect(given().getByRole("button", { name: "Yes" })).toBeTruthy();
+  });
 
   it("offers a secure external call link in the event card and panel, and copies it on request", async () => {
     const m = mirror(() => null);

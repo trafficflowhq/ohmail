@@ -211,7 +211,7 @@ function HeldLetterContent({
       {message && source.state === "withheld" && source.withheld !== "too_large" ? (
         <TextState message={message} body={source} live={live} refillExpired={refillExpired} />
       ) : null}
-      {body.state === "full" || body.state === "snippet" ? text : null}
+      {body.state === "withheld" ? null : text}
       {/* A kept-out sender's letter, once its text (and so its headers' posture) has arrived. */}
       {segment !== "waiting" && body.state === "full" ? (
         <HeldUnsubscribe

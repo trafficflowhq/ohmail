@@ -138,6 +138,7 @@ export const WRITE_ROWS: Readonly<Record<string, WriteRoute>> = {
   "POST /notify-rules": none,
   "POST /pair": none,
   "POST /push/subscriptions": none,
+  "POST /reports/client": none,
   "POST /rules": verbs("rule_create"),
   "POST /screener/:id": verbs("screener_decide"),
   "POST /screener/auto-filed/undo": direct,

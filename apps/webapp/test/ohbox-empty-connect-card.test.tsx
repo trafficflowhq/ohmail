@@ -1,11 +1,16 @@
 /** @vitest-environment jsdom */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { settleFirstPaint } from "./_first-paint.js";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installShellEnv, mailbox, mountShell, teardownShellEnv, tick } from "./fixtures/live-walk-shell";
 import { act } from "react";
 import { within } from "@testing-library/react";
 import messages from "../messages/en.json";
 import type { FirstRunHost } from "@ohmail/app-logic/doors/first-run-host";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
+
+beforeAll(async () => {
+  await import("./_mail-shell.js");
+});
 
 // The first mount pays the shell's cold import.
 vi.setConfig({ testTimeout: 30_000 });
@@ -68,6 +73,7 @@ describe("an Ohbox with no mailbox", () => {
     expect(connect).not.toBeNull();
     const go = within(connect!).getByRole("button", { name: t.connectAction });
     await act(async () => { go.click(); });
+    await settleFirstPaint();
     expect(window.location.hash).toBe("#/settings/mailboxes");
     expect(within(pane).getByRole("region", { name: messages.settings.mailboxes })).toBeTruthy();
   });

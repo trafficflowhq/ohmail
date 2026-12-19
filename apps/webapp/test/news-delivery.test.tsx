@@ -44,7 +44,7 @@ it.each([
   const hint = (locale === "de" ? de : en).news.item.keyboardOpen;
   const unread = (locale === "de" ? readerDe : readerEn).message.rowUnread;
   expect(screen.getByRole("button", { name: /Issue 12/ }).getAttribute("aria-description"))
-    .toBe(`${hint}. ${unread}`);
+    .toBe(`${hint}. ${unread} · ${locale === "de" ? "Einordnen im Menü" : "Screening in the menu"}`);
   expect(card.queryByText("list@example.invalid")).toBeNull();
 });
 
@@ -58,5 +58,5 @@ it.each([
   expect(row.queryByTitle(/^Delivered to/)).toBeNull();
   expect(card.queryByTitle(/^Delivered to/)).toBeNull();
   expect(screen.getByRole("button", { name: /Issue 12/ }).getAttribute("aria-description"))
-    .toBe(`${en.news.item.keyboardOpen}. ${readerEn.message.rowUnread}`);
+    .toBe(`${en.news.item.keyboardOpen}. ${readerEn.message.rowUnread} · Screening in the menu`);
 });

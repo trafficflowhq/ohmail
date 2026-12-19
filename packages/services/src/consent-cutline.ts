@@ -3,7 +3,7 @@ import { DEFAULT_DORMANCY_DAYS, LEGACY_NEWS_FOLDER, SCREENING_AUTH_VERDICTS, typ
 import { bridgeTx, type ServiceContext } from "./context.js";
 import { dialect, type Dialect } from "@trafficflow/db/dialect";
 import {
-  activeSenderExpr, anyOf, cutlineArms, CUTLINE_SPAM_FOLDER, cutlineInstant, destinationIsDecisionSql, heldArrivedInsideSql, heldClaimWaitsSql, hasScreenerReview, perMailboxSql,
+  activeSenderExpr, activeSenderMessageSql, anyOf, cutlineArms, CUTLINE_SPAM_FOLDER, cutlineInstant, destinationIsDecisionSql, heldArrivedInsideSql, heldClaimWaitsSql, hasScreenerReview, perMailboxSql,
   notGoneSql, readGoneMailboxIds, resolveCutline, ruleMatchKeySql, senderHasHeldClaimSql, senderIsDecidedSql, senderIsOwnSql, type CutlineSet,
   type ResolvedCutline,
 } from "@trafficflow/db";
@@ -48,7 +48,7 @@ const PRESENTED_FOLDERS = [
  * An explicit placement is itself an answer. NOT simply `AND fs.desired_folder IN (…)` on
  * `inbound` — that would restrict the ACTIVITY test too: `senderActivity` runs over every
  * presented folder, so a sender with old mail at the gate and unread mail in Reads is ACTIVE. The
- * six-folder scan stays; the residence test is a per-sender flag at the count.
+ * hold itself still needs activity of its own to appear in the queue.
  */
 const UNDECIDED_RESIDENCES = ["INBOX", "ohmail/Screener"];
 
@@ -164,6 +164,9 @@ export async function cutlineCounts(
   const inWindow = (c: ResolvedCutline): SQL => sql`${counts} and m.unread and ${at} is not null and ${at} >= ${d.ts(c.cutoff)}`;
   const anyUnreadInWindow = perMailbox === null ? anyOf(inWindow(resolved))
     : anyOf(perMailboxSql(d, perMailbox, sql`m.mailbox_id`, inWindow));
+  const letterActive = activeSenderMessageSql(d, set, {
+    at, unread: sql`m.unread`, mailboxId: sql`m.mailbox_id`,
+  });
   const activeOf = (c: ResolvedCutline): SQL => activeSenderExpr(d, c, {
     anyUnread: sql`i.any_unread`,
     anyUnreadInWindow: sql`i.any_unread_in_window`,
@@ -210,6 +213,9 @@ export async function cutlineCounts(
              -- partition's twin keeps it out of the queue and out of these counts alike.
              ${anyOf(sql`fs.desired_folder in ${undecidedResidences}
                and not (fs.desired_folder = 'INBOX' and fs.decided_at is not null)`)} as undecided_residence,
+             -- A physical hold cannot borrow activity from mail filed elsewhere.
+             ${anyOf(sql`(fs.desired_folder = 'INBOX' and fs.decided_at is null)
+               or (fs.desired_folder = 'ohmail/Screener' and m.deleted_at is null and ${letterActive})`)} as waiting_letter,
              -- A held claim that keeps its sender waiting, per row: the queue's own term
              -- (heldClaimWaitsSql, read by senderHasHeldClaimSql), so the count and the list agree,
              -- the person skip and its authentication half included.
@@ -254,6 +260,7 @@ export async function cutlineCounts(
               or ${senderIsDecidedSql(d, ctx.accountId, sql`i.addr`)})
               and not i.held_review
               and not ${senderHasHeldClaimSql(d, ctx.accountId, sql`i.addr`, set, SCREENING_AUTH_VERDICTS, gone)}) as decided,
+             (i.waiting_letter or i.held_claim or i.held_arrival or i.held_review) as waiting,
              (${active} or i.held_claim or i.held_arrival or i.held_review) as active
         from inbound i
     )${perMailbox === null ? sql`` : sql`,
@@ -262,11 +269,12 @@ export async function cutlineCounts(
              max(case when decided then 1 else 0 end) = 1
                and max(case when held_review then 1 else 0 end) = 0 as decided,
              max(case when undecided_residence then 1 else 0 end) = 1 as undecided_residence,
+             max(case when waiting then 1 else 0 end) = 1 as waiting,
              max(case when active then 1 else 0 end) = 1 as active
         from classified group by addr
     )`}
     select count(*) filter (where decided)                        as decided,
-           count(*) filter (where not decided and undecided_residence and active)
+           count(*) filter (where not decided and undecided_residence and active and waiting)
                                                                   as active_undecided,
            count(*) filter (where not decided and undecided_residence and not active)
                                                                   as dormant_undecided

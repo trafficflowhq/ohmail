@@ -634,7 +634,7 @@ for (const engine of [chromium, webkit]) {
       const x = before.x + before.width / 2;
       const y = before.y + before.height / 2;
       await page.mouse.move(x, y);
-      const actions = slot.locator("button.oh-row-place-option, .oh-row-quick > button");
+      const actions = slot.locator("button.oh-row-place-option:visible, button.oh-row-place-word:visible, .oh-row-quick > button:visible");
       await actions.first().waitFor();
       const edge = (await actions.first().boundingBox())!;
       for (const part of place === "ohbox" ? [sender] : [sender, address]) {

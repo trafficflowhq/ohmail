@@ -54,7 +54,7 @@ export interface ClaimedWrite {
   /** The press fingerprint and optional series end retained after settlement. */
   readonly kept: Readonly<Record<string, string>>;
   readonly draftSession?: string;
-  readonly editBase?: string;
+  readonly edit?: { editBase: string; editOccurrence?: string };
   /** A provider observation can close a pending reply or an unchanged unconfirmed receipt. */
   readonly observedReply?: { readonly state: "pending" | "refused"; readonly revision: string };
 }
@@ -416,7 +416,7 @@ export async function settleApplied(
           ...w.kept,
           ...(draftSession && { draftSession, draftVersion: version }),
           // Finding the requested value already at the provider does not prove who changed it.
-          ...(written && version && !unkept && w.editBase && { editBase: w.editBase, editVersion: version }),
+          ...(written && version && !unkept && w.edit && { ...w.edit, editVersion: version }),
         },
       })
       .where(claimed(w, ctx.key.accountId))

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { settleFirstPaint } from "../_first-paint.js";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { calendarOf, connection, event } from "../../../../packages/app-logic/test/calendar/invitations/fixtures.js";
@@ -129,6 +130,7 @@ async function mount(width: number, place: (typeof shortcutPlaces)[number]) {
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
     await tick(1500);
+    await settleFirstPaint();
     if (deleted) expect(listedTrash, "the Trash page was read").toBe(true);
   }
   if (place.list === "Search") {

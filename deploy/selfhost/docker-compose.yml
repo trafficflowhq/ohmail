@@ -122,7 +122,7 @@ services:
       - caddy_config:/config
 
   web:
-    image: ghcr.io/trafficflowhq/ohmail-web:${OHMAIL_IMAGE_TAG:-2.1.39}
+    image: ghcr.io/trafficflowhq/ohmail-web:${OHMAIL_IMAGE_TAG:-2.1.40}
     restart: unless-stopped
     environment:
       # Where the web container's OWN session gate asks "is this cookie a live session?" —
@@ -139,7 +139,7 @@ services:
       start_period: 30s
 
   api:
-    image: ghcr.io/trafficflowhq/ohmail-server:${OHMAIL_IMAGE_TAG:-2.1.39}
+    image: ghcr.io/trafficflowhq/ohmail-server:${OHMAIL_IMAGE_TAG:-2.1.40}
     restart: unless-stopped
     depends_on:
       db:
@@ -152,6 +152,7 @@ services:
       OHMAIL_ORIGIN: ${OHMAIL_ORIGIN:?set OHMAIL_ORIGIN in .env}
       DATABASE_URL: postgres://ohmail:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (URL-safe characters only)}@db:5432/ohmail
       TF_CLIENT_REPORTS: ${TF_CLIENT_REPORTS:-}
+      TF_CLIENT_REPORTS_PHONES: ${TF_CLIENT_REPORTS_PHONES:-}
       OHCAL_PROVIDER_FIXES: ${OHCAL_PROVIDER_FIXES:-}
       OHCAL_CAPABILITIES: ${OHCAL_CAPABILITIES:-}
       # The key ring: TF_KEK_V1 required, higher versions optional so a ROTATION (add
@@ -285,7 +286,7 @@ services:
       start_period: 5m
 
   organizer:
-    image: ghcr.io/trafficflowhq/ohmail-worker:${OHMAIL_IMAGE_TAG:-2.1.39}
+    image: ghcr.io/trafficflowhq/ohmail-worker:${OHMAIL_IMAGE_TAG:-2.1.40}
     restart: unless-stopped
     depends_on:
       api:

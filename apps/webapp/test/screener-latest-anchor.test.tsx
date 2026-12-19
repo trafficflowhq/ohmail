@@ -69,7 +69,7 @@ async function resized(...els: Element[]): Promise<void> {
     for (const o of observers) {
       const mine = new Set([...o.first, ...[...o.els].filter((parent) => els.some((el) => parent.contains(el)))]);
       o.first.clear();
-      if (mine.size > 0) o.cb([...mine].map((target) => ({ target }) as ResizeObserverEntry), null as never);
+      if (mine.size > 0) o.cb([...mine].map((target) => ({ target, contentRect: target.getBoundingClientRect() }) as ResizeObserverEntry), null as never);
     }
   });
 }

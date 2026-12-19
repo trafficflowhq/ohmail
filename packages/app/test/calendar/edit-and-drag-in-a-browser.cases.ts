@@ -98,6 +98,50 @@ function dateCases(calendar: OpenCalendar) {
     20_000,
   );
 
+  it("keeps Save reachable in Day while the previous change offers Undo", async () => {
+    const page = await calendar("day", 1440, "day=2026-11-12&undo");
+    try {
+      const undo = page.getByRole("button", { name: "Undo", exact: true });
+      await expect(undo).toBeVisible();
+      const event = page.getByRole("button", { name: /Dentist, 09:30/ });
+      await expect(event).toBeVisible();
+      const hours = page.locator(".oh-tg-scroll").first();
+      await hours.evaluate((node) => {
+        node.scrollTop = 0;
+      });
+      await event.click();
+      await page.getByRole("button", { name: "Edit", exact: true }).click();
+      const editor = page.getByRole("dialog", { name: "Edit event" });
+      await editor.getByRole("textbox", { name: "Event title" }).fill("Dentist follow-up");
+      const save = editor.getByRole("button", { name: "Save", exact: true });
+      await expect(save).toBeEnabled();
+      await expect(undo).toBeVisible();
+      await hours.evaluate((node) => {
+        node.scrollTop = 0;
+      });
+      await expect.poll(async () => (await event.boundingBox())!.y).toBeGreaterThan(480);
+      await expect
+        .poll(
+          async () => {
+            const button = (await save.boundingBox())!;
+            const previous = (await undo.boundingBox())!;
+            return (
+              button.x + button.width <= previous.x ||
+              button.x >= previous.x + previous.width ||
+              button.y + button.height <= previous.y ||
+              button.y >= previous.y + previous.height
+            );
+          },
+          { timeout: 2000 },
+        )
+        .toBe(true);
+      await save.click({ timeout: 2500 });
+      await expect(page.locator("body")).toHaveAttribute("data-written-title", "Dentist follow-up");
+    } finally {
+      await page.close();
+    }
+  }, 20_000);
+
   it("saves a phone event edit while the previous change offers Undo", async () => {
     const page = await calendar("month", 390, "day=2026-11-12&undo");
     try {

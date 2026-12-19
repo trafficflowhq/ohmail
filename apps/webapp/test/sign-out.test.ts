@@ -407,7 +407,16 @@ describe("the door's answer is the verdict", () => {
     expect(localStorage.getItem(draftKey)).toContain("An unfinished draft");
     localStorage.setItem(`${CALENDAR_NOTICES_KEY}.${ACCOUNT}`, JSON.stringify(choices));
 
-    expect(await signOutAnswered("ok")).toEqual(ENDED);
+    const visits = "ohmail:list-visits";
+    const row = { key: ACCOUNT, id: "previous-letter", offset: 0, top: 80, footerOffset: null };
+    sessionStorage.setItem(visits, JSON.stringify({ previous: row }));
+    try {
+      expect(sessionStorage.getItem(visits)).toContain(ACCOUNT);
+      expect(await signOutAnswered("ok")).toEqual(ENDED);
+      expect(sessionStorage.getItem(visits)).toBeNull();
+    } finally {
+      sessionStorage.removeItem(visits);
+    }
     expect(mockLogout).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem(draftKey)).toBeNull();
 
@@ -630,6 +639,7 @@ describe("a one-account wipe takes only what its reach allows", () => {
     `${k.locks}${owner}`, `${k.notes}${owner}`, `ohmail.access.${owner}`, `ohmail.boot.ownAddresses.${owner}`,
     // What this browser has told of the account's devices: one account's numbers never go with another's.
     `${k.told}${owner}`,
+    `ohmail.startVeto.${owner}`,
   ];
   const jarKeys = (): string[] => [`${k.reply}m-b`, k.minted];
   const left = (keys: string[]): string[] => keys.filter((key) => localStorage.getItem(key) !== null);

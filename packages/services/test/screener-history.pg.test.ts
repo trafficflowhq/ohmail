@@ -1,3 +1,4 @@
+import { brandDialect } from "@trafficflow/db/dialect";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { readScreeningEvidence } from "@trafficflow/core/adapters/drizzle-repo";
 import { randomUUID } from "node:crypto";
@@ -129,7 +130,7 @@ describe.skipIf(!available)("Screener history under the API's row policies", () 
     owner = postgres(ground.ownerUrl, { max: 1, onnotice: () => {} });
     api = postgres(ground.runtimeUrl, { max: 1, onnotice: () => {} });
     // Replay the already encoded parameters with the same serializers as the service.
-    drizzle(api);
+    brandDialect(drizzle(api), "pg");
     const [policy] = await api`select row_security_active('public.messages') as active`;
     expect(policy?.active).toBe(true);
     await seed(owner);

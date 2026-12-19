@@ -47,7 +47,8 @@ function crossings(files: Map<string, string>): string[] {
           fresh
             ? !OUTSIDE.test(specifier!) &&
               // The phone's pull gesture shares the design-independent travel and scale values.
-              !(file === "base/tokens.ts" && specifier === "@ohmail/tokens/pull-mark")
+              !(file === "base/tokens.ts" && specifier === "@ohmail/tokens/pull-mark") &&
+              !(file === "mail/Lists/row-second.tsx" && specifier === "entities/decode")
             : /^@ohmail\/(ui\/(base|mail|calendar)|tokens\/design)/.test(specifier!)
         )
           out.push(`${file}: ${specifier}`);

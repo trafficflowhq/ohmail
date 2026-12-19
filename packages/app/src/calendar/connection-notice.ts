@@ -1,4 +1,4 @@
-import { usePersistedIdSet } from "@ohmail/app-logic/storage/persisted-ui";
+import { calendarNoticesKey, usePersistedIdSet } from "@ohmail/app-logic/storage/persisted-ui";
 import { useMailPatterns } from "./patterns.js";
 import { useEffect, useState } from "react";
 import { NOTICE_DELAY_MS } from "@ohmail/app-logic/mail-state/mail-state";
@@ -42,7 +42,7 @@ export function useCalendarConnectionNotice(
   const { commands, host } = useFrame();
   const preview = useMailPatterns();
   const scope = host.session.scope;
-  const kept = usePersistedIdSet(preview && scope ? "ohmail:calendar-notices:" + scope : null);
+  const kept = usePersistedIdSet(preview && scope ? calendarNoticesKey(scope) : null);
   const t = useText("calsettings");
   const tf = useText("frame");
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());

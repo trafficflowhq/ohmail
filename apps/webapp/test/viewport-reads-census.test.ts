@@ -22,6 +22,10 @@ const RAW = /getBoundingClientRect\s*\(|\.clientX\b|\.clientY\b|\binnerWidth\b|\
 const ADMITTED: Record<string, { count: number; why: string }> = {
   "packages/ui/src/ui-zoom.ts": { count: 5, why: "the helper itself" },
   "packages/app-logic/src/geometry/ui-zoom.ts": { count: 5, why: "the helper's twin, for behaviour that may not import the kit" },
+  "packages/app-logic/src/session/fault-reports.ts": {
+    count: 1,
+    why: "the primary button's centre goes directly to elementFromPoint, which takes viewport pixels",
+  },
   [RAIL_DRAG]: {
     count: 6,
     why: "the drag's slop compares two pointer reads, and the hit test `elementFromPoint` takes viewport px",

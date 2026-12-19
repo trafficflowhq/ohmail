@@ -352,6 +352,8 @@ describe("what the new folders import", () => {
         .filter(({ specifier }) => {
           // The phone pull-gesture indicator uses the shared pull-mark token module.
           if (file === "packages/ui/src/base/tokens.ts" && specifier === "@ohmail/tokens/pull-mark") return false;
+          // Message previews decode HTML entities before wrapping the text.
+          if (file === "packages/ui/src/mail/Lists/row-second.tsx" && specifier === "entities/decode") return false;
           return !border[1].test(specifier);
         })
         .map(({ specifier }) => `${file}: ${specifier}`);

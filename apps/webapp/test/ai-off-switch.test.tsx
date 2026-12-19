@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -8,6 +8,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import messages from "../messages/en.json";
+
+beforeAll(async () => {
+  await (await import("@ohmail/app/settings/ai")).AiPane.preload();
+});
 
 /**
  * THE AI OFF SWITCH — the control behind a published promise.

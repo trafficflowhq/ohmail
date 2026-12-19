@@ -595,6 +595,8 @@ describe("worker dependency boundary", () => {
       // row: a hand-written undo would test a copy. The import boundary still holds.
       "screener-auto-put-back.test.ts",
       "screener-cron-press.race.pg.test.ts",
+      // The deadline and page checks use the same Screener list service as the app.
+      "screener-evidence-performance.pg.test.ts",
       // The impersonation filing is listed and put back through the same doors, and its claim that no
       // one-click request is sent is the unsubscribe drain's own. The import boundary still holds.
       "screener-impersonation.test.ts",

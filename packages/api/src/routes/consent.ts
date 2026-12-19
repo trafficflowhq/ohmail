@@ -19,6 +19,7 @@ import { jsonResponse } from "../responses.js";
 import type { Route } from "../router.js";
 import { keyedResponse } from "../middleware.js";
 import { PREFERENCE_BYTES } from "@trafficflow/core/ui-preferences";
+import { clientIdentityOf, reportsEnabled } from "../client-identity.js";
 import { readBody } from "./shared.js";
 
 /** The payload members each pane's change travels in (`profile-request.ts`). */
@@ -880,7 +881,7 @@ export const consentRoutes: Route[] = [
         // subject once at the head for both a null and a server too old to carry the field.
         uiPreferences: settings.uiPreferences,
         subjectHeading: settings.subjectHeading,
-        ...(deps.hello?.features.clientReports === true
+        ...(reportsEnabled(deps.hello, clientIdentityOf(req.headers).clientKind)
           ? { faultReports: settings.faultReports, faultReportsAsked: settings.faultReportsAsked } : {}),
         // WHEN THE FIRST-RUN FLOW WAS LAST LEFT, or `null` for "never" (mail 0083). It rides THIS
         // response rather than a route of its own for `dormancyDays`'s reason: the flow's step is
@@ -922,7 +923,7 @@ export const consentRoutes: Route[] = [
       const ctx = serviceContext(deps, req);
       const body = await readBody<ConsentSettingsBody & { preference?: unknown }>(req.clone());
       if (body && typeof body === "object" && ("faultReports" in body || "faultReportsAsked" in body)
-          && deps.hello?.features.clientReports !== true) {
+          && !reportsEnabled(deps.hello, clientIdentityOf(req.headers).clientKind)) {
         throw new ServiceError("validation_failed", 400, "Reports unavailable");
       }
       if (body && typeof body === "object" && Object.hasOwn(body, "preference")) {

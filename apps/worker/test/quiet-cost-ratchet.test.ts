@@ -1,3 +1,4 @@
+import { MIGRATED_DB_SETUP_BUDGET_MS } from "@trafficflow/db/testing";
 import { randomUUID } from "node:crypto";
 import { beforeAll, expect, it, vi } from "vitest";
 import { StaticKeyProvider, createLogger } from "@trafficflow/core";
@@ -15,7 +16,7 @@ import { prepareIsolatedDb, truncateAll } from "./_isolateddb.js";
 let databaseUrl: string;
 beforeAll(async () => {
   databaseUrl = await prepareIsolatedDb("trafficflow_worker_quiet_cost");
-});
+}, MIGRATED_DB_SETUP_BUDGET_MS);
 
 async function seedMailboxes(accountsCount: number, width: number) {
   await truncateAll(databaseUrl);

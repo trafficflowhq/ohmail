@@ -78,6 +78,23 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.40" date="2026-12-20">
+      <description>
+        <ul>
+          <li>Delete a date just after editing it</li>
+          <li>Calendar invitations explain when replies are unavailable</li>
+          <li>Save stays clear of Undo in the calendar</li>
+          <li>Desktop sign-in sends a confirmation code once</li>
+          <li>Keyboard focus stays visible in Settings</li>
+          <li>Fewer redraws when resizing the mail window</li>
+          <li>Open the calendar after adding an account</li>
+          <li>The Screener gives senders more room</li>
+          <li>The Screener keeps the message preview visible</li>
+          <li>The Screener count leaves old holds in History</li>
+          <li>Signing out clears account startup data</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.39" date="2026-12-19">
       <description>
         <ul>
@@ -117,14 +134,6 @@
           <li>German sync status messages</li>
           <li>Less database work for split conversations</li>
           <li>The Screener loads reliably on mailboxes with a long history</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.35" date="2026-12-18">
-      <description>
-        <ul>
-          <li>One rejected message no longer holds up your mailbox</li>
-          <li>AI filing stays available when Action pauses</li>
         </ul>
       </description>
     </release>

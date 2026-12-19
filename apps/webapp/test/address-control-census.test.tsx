@@ -93,7 +93,7 @@ describe("each surface's address, classified by the hit test it is actually unde
 
   it("reader To/Cc chip — the hit test answers null; the chip's own popover carries the verb", async () => {
     await mountAt("#/ohbox/m/a", { to: [RECIPIENT] });
-    await openContact(openReader(), RECIPIENT.name, RECIPIENT);
+    await openContact(openReader(), "Anna", RECIPIENT);
   }, 30_000);
 
   it("reader From block — the hit test answers null; its own press opens the screening popover", async () => {

@@ -1,7 +1,7 @@
 import { and, eq, gt, isNull } from "drizzle-orm";
-import { assertBinding, bindDb, carryBinding, rebindTx, sessions, users } from "@trafficflow/db";
+import { assertBinding, bindDb, rebindTx, sessions, users } from "@trafficflow/db";
 import { CALENDAR_TOKEN_PREFIX, hashToken } from "./crypto.js";
-import type { BoundDb, ContextDb, UnboundDb } from "../context.js";
+import { readCredential, type BoundDb, type ContextDb, type UnboundDb } from "../context.js";
 
 /**
  * A session's privilege scope. `'full'` is a completed
@@ -56,8 +56,7 @@ export async function resolveSession(
   if (!readAccount) return findSession(lookup, digest, now);
   // Only the credential lookup may name the account. Drop the lookup key
   // before any account reads and finish the transaction before waiting.
-  return lookup.transaction(async (tx) => {
-    const handle = carryBinding(lookup, tx);
+  return readCredential(lookup, async (handle) => {
     const core = await findSession(handle, digest, now);
     if (core?.scope === "full") {
       const account = await rebindTx(handle, { account: core.accountId, key: null });
