@@ -30,12 +30,25 @@ export interface RowPlace {
 
 const quiet = (event: { stopPropagation(): void }) => event.stopPropagation();
 
+/** Measure the text itself. A clipped address changes width as choices appear. */
+function senderWidth(name: HTMLElement) {
+  const parts = name.querySelectorAll(".oh-address-local, .oh-address-domain");
+  const range = name.ownerDocument.createRange();
+  let width = 0;
+  for (const part of parts.length ? parts : [name]) {
+    range.selectNodeContents(part);
+    width += cssRect(range).width;
+  }
+  return width;
+}
+
 /** Fit whole translated words before hover. The menu still offers every destination. */
 function fitChoices(options: HTMLSpanElement | null) {
   const place = options?.parentElement;
   const line = place?.parentElement;
   if (!options || !place || !line || typeof ResizeObserver !== "function") return;
   const split = place.hasAttribute("data-two");
+  const name = split ? null : place.closest(".oh-row-slot")?.querySelector<HTMLElement>(".oh-row-who");
   const release = reserveActions(split ? place : options);
   const pills = Array.from(options.children);
   const fixed = split ? Array.from(place.children).filter((child) => child !== options) : [];
@@ -44,7 +57,7 @@ function fitChoices(options: HTMLSpanElement | null) {
     const gap = parseFloat(style.columnGap);
     const width = (el: Element) => cssRect(el).width;
     // Keep the start of the subject readable beside a suggestion. A standalone status stays below.
-    const text = parseFloat(style.fontSize) * (split ? 15 : 2.5);
+    const text = name ? senderWidth(name) : parseFloat(style.fontSize) * 15;
     let room = width(line) - text - gap;
     for (const part of fixed) room -= width(part);
     const sizes = pills.map(width);
@@ -58,6 +71,7 @@ function fitChoices(options: HTMLSpanElement | null) {
     }
   });
   observer.observe(line);
+  if (name) observer.observe(name);
   for (const button of [...pills, ...fixed]) observer.observe(button);
   return () => {
     observer.disconnect();

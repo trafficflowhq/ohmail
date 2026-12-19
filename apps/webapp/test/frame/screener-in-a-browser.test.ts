@@ -261,6 +261,25 @@ for (const safari of [false, true]) {
     await rows(p).nth(1).locator("..").hover({position:{x:80,y:5}});
     const pills=held.locator(".oh-row-place-options button");
     expect(await pills.allTextContents()).toEqual(["Ohbox","News","Belege","Aussortieren","Spam"]);
+    const visible = held.locator(".oh-row-place-options button:visible");
+    await visible.nth(1).waitFor();
+    const spacing = await visible.evaluateAll(buttons => {
+      const gap = parseFloat(getComputedStyle(buttons[0]!).getPropertyValue("--s2"));
+      const boxes = buttons.map(button => button.getBoundingClientRect());
+      return boxes.length >= 2 && gap > 0 && boxes.slice(1).every((box, i) => box.left - boxes[i]!.right >= gap);
+    });
+    expect(spacing).toBe(true);
+    for (const pill of await visible.all()) await pill.click({ trial: true });
+    await held.locator(".oh-row-place-word").click();
+    const menu = p.getByRole("menuitem");
+    for (const word of await pills.allTextContents()) {
+      await menu.filter({ hasText: word }).first().click({ trial: true });
+    }
+    await p.keyboard.press("Escape");
+    await p.getByRole("menu").waitFor({ state: "hidden" });
+    // A wider list has room for all five choices on the row itself.
+    await listWidth(p, 540);
+    await rows(p).nth(1).locator("..").hover({ position: { x: 80, y: 5 } });
     for(const pill of await pills.all())await pill.click({trial:true});
   },30000);
   it.each([360, 390, 412])(`taps, chooses and swipes at %i and keeps the accepted result after reload, WebKit ${safari}`, async width => {
@@ -470,3 +489,34 @@ it("retries a failed read outside the local window without filing the sender", a
   await article.getByText("End of the minutes.").waitFor();
   expect(await ids(p)).toEqual(waiting);
 }, 15000);
+
+it("shows the sender before pointing at a Screener row when there is room for the name", async () => {
+  const { p } = await visit(false, "screener", 1440, "letter=designed");
+  const widths = await rows(p).locator(".oh-row-who").evaluateAll(names =>
+    names.map(name => {
+      const room = name.closest(".oh-row-first")!.querySelector(".oh-row-room")!.clientWidth;
+      return { drawn: name.clientWidth, needed: name.scrollWidth, room };
+    }),
+  );
+  const fitting = widths.filter(({ drawn, needed, room }) => drawn + room >= needed);
+  expect(fitting.length).toBeGreaterThan(0);
+  for (const { drawn, needed } of fitting) expect(drawn).toBeGreaterThanOrEqual(needed);
+});
+
+it("lets a click reach the Screener menu where it crosses the column divider", async () => {
+  const { p } = await visit(false, "screener", 1440, "letter=designed");
+  // Match the web shell's default face, which puts the list on its own sheet.
+  await p.evaluate(() => { document.documentElement.dataset.face = "paper"; });
+  await split(p).locator(".oh-row-place-word").click();
+  const news = p.getByRole("menuitem").filter({ hasText: "News" }).first();
+  await news.waitFor();
+  const divider = await p.locator('.oh-columnhandle[data-column="list"]').boundingBox();
+  const item = await news.boundingBox();
+  const x = divider!.x + divider!.width / 2;
+  expect(x).toBeGreaterThan(item!.x);
+  expect(x).toBeLessThan(item!.x + item!.width);
+  const y = item!.y + item!.height / 2;
+  expect(await news.evaluate((el, point) => el.contains(document.elementFromPoint(point.x, point.y)), { x, y })).toBe(true);
+  await p.mouse.click(x, y);
+  await expect.poll(() => undo(p).isVisible()).toBe(true);
+});

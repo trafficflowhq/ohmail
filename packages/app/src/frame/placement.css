@@ -167,6 +167,11 @@
   z-index: var(--oh-layer-raised);
 }
 
+/* Keep an open list menu above the resize handle where it crosses the column edge. */
+:root[data-face="paper"] .fr-columns[data-columns="2"] .fr-list:has([role="menu"]) {
+  z-index: var(--oh-layer-popover);
+}
+
 :root[data-device="desktop"] .fr-list {
   container: mail-list / inline-size;
 }

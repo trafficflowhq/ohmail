@@ -407,7 +407,16 @@ describe("the door's answer is the verdict", () => {
     expect(localStorage.getItem(draftKey)).toContain("An unfinished draft");
     localStorage.setItem(`${CALENDAR_NOTICES_KEY}.${ACCOUNT}`, JSON.stringify(choices));
 
-    expect(await signOutAnswered("ok")).toEqual(ENDED);
+    const visits = "ohmail:list-visits";
+    const row = { key: ACCOUNT, id: "previous-letter", offset: 0, top: 80, footerOffset: null };
+    sessionStorage.setItem(visits, JSON.stringify({ previous: row }));
+    try {
+      expect(sessionStorage.getItem(visits)).toContain(ACCOUNT);
+      expect(await signOutAnswered("ok")).toEqual(ENDED);
+      expect(sessionStorage.getItem(visits)).toBeNull();
+    } finally {
+      sessionStorage.removeItem(visits);
+    }
     expect(mockLogout).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem(draftKey)).toBeNull();
 

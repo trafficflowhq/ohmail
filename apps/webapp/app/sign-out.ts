@@ -1,3 +1,4 @@
+import { forgetListVisits } from "@ohmail/app/host/browser";
 import { hasSendRelay, sendBlocksSignOut, SENDS_GO_FIRST_MS, sendsGoFirst } from "@ohmail/app-logic/doors/app-update";
 import { forgetNewNoticeChoices } from "@ohmail/app-logic/notices/browser-channels";
 import { clearAllMirrors, detachedSendMayWait, mirrorDbName } from "@ohmail/client-engine";
@@ -332,7 +333,7 @@ function forgetEveryKeyOf(owner: string): LocalSweep {
 
 /**
  * THIS TAB'S OWN NOTES, which no other tab's sweep can reach (`sessionStorage` is per tab): the
- * device-code handle, the wall's hand-off note, the late-answer watch and the splash's presentation
+ * device-code handle, the wall's hand-off note, pending list positions, the late-answer watch and the splash's presentation
  * note. The sign-out's local half takes them, and so does a tab that leaves because another tab
  * signed out (`useSignedOutElsewhere`). Answers what could not be removed.
  */
@@ -370,7 +371,7 @@ export function forgetThisTab(): { survivors: string[]; deviceCeremonySwept: boo
   }
   // The tab's late-answer watch note and the splash's presentation note (`session-refresh.ts`): an
   // account id, a renewal's name or the jar's mark, a time.
-  const watchLeft = [...forgetLateAnswerWatch(), ...forgetSplashPresentation()];
+  const watchLeft = [...forgetListVisits(window), ...forgetLateAnswerWatch(), ...forgetSplashPresentation()];
   if (watchLeft.length > 0) {
     deviceCeremonySwept = false;
     survivors.push(...watchLeft);
