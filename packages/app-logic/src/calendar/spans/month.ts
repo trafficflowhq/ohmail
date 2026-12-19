@@ -35,6 +35,8 @@ export interface MonthQuery<T extends Placed> {
   readonly top?: DayId | null;
   /** How many weeks; six fill the sheet. */
   readonly count?: number;
+  /** Reserve a separate count line on narrow days. */
+  readonly compact?: boolean;
 }
 
 export interface MonthDay {
@@ -96,6 +98,7 @@ function weekOfItems<T>(
   laid: readonly Laid<T>[],
   start: number,
   open: string | null,
+  compact = false,
 ): { pieces: MonthPiece<T>[]; more: number[] } {
   const end = start + 6;
   const inWeek = laid.filter((x) => x.first <= end && x.last >= start);
@@ -125,7 +128,7 @@ function weekOfItems<T>(
     timed[k]!.sort((p, q) => (p.minute ?? -1) - (q.minute ?? -1));
     total[k]! += timed[k]!.length;
   }
-  const room = total.map((t) => (t > LINES ? LINES - 1 : LINES));
+  const room = total.map((t) => (compact || t > LINES ? LINES - 1 : LINES));
   const pieces: MonthPiece<T>[] = [];
   const shown = Array.from({ length: 7 }, () => 0);
   const shownSlots: boolean[][] = Array.from({ length: 7 }, () => []);
@@ -216,7 +219,7 @@ export function monthWeeks<T extends Placed>(q: MonthQuery<T>): MonthGridData<T>
   for (let w = 0; w < (q.count ?? 6); w++) {
     const id = addDays(first, w * 7);
     const start = dayNumberOf(id)!;
-    const { pieces, more } = weekOfItems(laid, start, q.open);
+    const { pieces, more } = weekOfItems(laid, start, q.open, q.compact);
     const days: MonthDay[] = Array.from({ length: 7 }, (_, k) => {
       const d = addDays(id, k);
       return {

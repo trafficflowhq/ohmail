@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from "react";
+import { createContext, useContext, useState, type ComponentType, type MouseEvent } from "react";
 import { MailRowMenu, type MenuTarget } from "./ContextMenu.js";
 import { useOpenWindow } from "./windows.js";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
@@ -9,6 +9,11 @@ import { useText } from "../text/index.js";
 import { useFrame } from "./commands.js";
 import type { PlaceEntry, Product } from "./contract.js";
 import { SWITCH_CHORDS } from "./product.js";
+
+/** A phone can open the other product without mounting its views. */
+export const CompanionSwitchContext = createContext<ComponentType<
+  Pick<SwitcherProps, "kind" | "onRail">
+> | null>(null);
 
 const always = () => true;
 const noHome = () => undefined;
@@ -45,9 +50,8 @@ export function ProductSwitch({ kind, onRail }: { kind: SwitcherProps["kind"]; o
     });
   }
   const calendar = host.features.calendar;
-  if (calendar !== NONE && host.capabilities.products === "calendar" && calendar.CompanionSwitch) {
-    return <calendar.CompanionSwitch kind={kind} onRail={onRail} />;
-  }
+  const CompanionSwitch = useContext(CompanionSwitchContext);
+  if (CompanionSwitch) return <CompanionSwitch kind={kind} onRail={onRail} />;
   if (!offered || calendar === NONE || host.capabilities.products !== "both") return null;
   const props: SwitcherProps = {
     kind,

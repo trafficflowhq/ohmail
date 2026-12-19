@@ -1,10 +1,10 @@
 /**
  * THE MONTH: six weeks from the week of the picked day's month (or from the week the run was scrolled to).
  * A press on a date opens its Day, on a cell picks the day (on the picked one, opens it), on +N opens the
- * Day, on a line opens the event. On a phone's width: the month small, the picked day's rows below.
+ * Day, on a line opens the event. On a phone, a date opens its agenda under a compact month.
  */
 import { useMemo } from "react";
-import { RefusalLine } from "@ohmail/ui/base";
+import { Button, RefusalLine } from "@ohmail/ui/base";
 import { EventChip, MiniMonth, MonthGrid, type MonthGridWeek } from "@ohmail/ui/calendar";
 import {
   addDays,
@@ -41,6 +41,7 @@ export interface MonthViewProps {
   readonly onDrag?: CalendarEventDrag;
   readonly createDay?: (day: string) => void;
   readonly pickedDay?: string;
+  readonly onCloseDay?: () => void;
   readonly onSlot?: CalendarViewProps["onSlot"];
   readonly selection?: CalendarViewProps["monthSelection"];
   /** The week the run was scrolled to, where it was. */
@@ -61,8 +62,10 @@ export function MonthView({
   selection,
   createDay,
   pickedDay,
+  onCloseDay,
 }: MonthViewProps) {
   const t = useText("month");
+  const phone = input.device === "phone";
   const picked = pickedDay ?? input.anchor;
   const pick = (day: string) => {
     if (day === picked) acts.view("day", day);
@@ -83,6 +86,7 @@ export function MonthView({
         zones: input.zones,
         weekNumbers: input.weekNumbers,
         items: input.events,
+        compact: phone,
         keyOf,
         open: input.open,
         top,
@@ -97,12 +101,20 @@ export function MonthView({
       input.zones,
       input.weekNumbers,
       input.events,
+      phone,
       input.open,
       top,
       count,
     ],
   );
-  const swipe = useCalendarSwipe((n) => acts.pick(firstOfMonth(shiftMonth(month, n))));
+  const swipe = useCalendarSwipe((n) => {
+    const day = firstOfMonth(shiftMonth(visibleMonth, n));
+    if (pickedDay) acts.pick(day);
+    else {
+      run?.jump(day);
+      acts.view("month", day);
+    }
+  });
   const notice = (
     <>
       <HeldNotice
@@ -115,23 +127,26 @@ export function MonthView({
     </>
   );
 
-  if (input.device === "phone")
+  if (phone && pickedDay)
     return (
       <div className="cal-mo" data-device="phone">
         {notice}
         <div className="cal-mo-pick" {...swipe}>
           <PhoneMonth {...{ input, acts, grid, onSlot, selection }} onDayPress={pick} />
         </div>
+        <Button kind="quiet" size="s" icon="back" onPress={onCloseDay}>
+          {t("back")}
+        </Button>
         <PickedDay input={{ ...input, anchor: picked }} acts={acts} onDrag={onDrag} />
       </div>
     );
   return (
     <div className="cal-mo" data-device={input.device}>
       {notice}
-      <div className="cal-mo-grid">
+      <div className="cal-mo-grid" {...(phone ? swipe : undefined)}>
         <GridMonth
           {...{ input, acts, grid, run, onDrag, onSlot, selection }}
-          onCellPress={createDay ?? pick}
+          onCellPress={phone ? acts.pick : (createDay ?? pick)}
         />
       </div>
     </div>
@@ -217,6 +232,8 @@ type GridMonthProps = {
 function GridMonth(props: GridMonthProps) {
   const { input, acts, grid, run, onDrag, onSlot, selection, onCellPress } = props;
 
+  const phone = input.device === "phone";
+  const openDay = (id: string) => (phone ? acts.pick(id) : acts.view("day", id));
   const context = useCalendarMenu();
   const t = useText("month");
   const calendar = useText("calendar");
@@ -233,6 +250,7 @@ function GridMonth(props: GridMonthProps) {
         <EventChip
           key={p.key}
           size="line"
+          compact={phone}
           run
           time={p.startMinute === null ? undefined : clockTime(p.startMinute, locale)}
           title={p.item.title}
@@ -263,8 +281,8 @@ function GridMonth(props: GridMonthProps) {
       )),
     days: w.days.map((d, i) => ({
       id: d.id,
-      number: d.day === 1 ? dayAndMonth(d.id, locale) : String(d.day),
-      label: (d.day === 1 ? dayShort : dayLong)(d.id, locale, thisYear),
+      number: !phone && d.day === 1 ? dayAndMonth(d.id, locale) : String(d.day),
+      label: (!phone && d.day === 1 ? dayShort : dayLong)(d.id, locale, thisYear),
       today: d.today,
       picked: d.picked,
       outside: d.outside,
@@ -277,6 +295,7 @@ function GridMonth(props: GridMonthProps) {
             <EventChip
               key={p.key}
               size="line"
+              compact={phone}
               title={p.item.title}
               recordId={p.item.ref.event}
               saveMark={p.item.status?.mark}
@@ -298,24 +317,28 @@ function GridMonth(props: GridMonthProps) {
         d.more > 0
           ? {
               text: t("more", { count: d.more }),
-              label: t("moreLabel", { count: d.more, day: dayLong(d.id, locale, thisYear) }),
+              label: t(phone ? "moreAgenda" : "moreLabel", {
+                count: d.more,
+                day: dayLong(d.id, locale, thisYear),
+              }),
             }
           : undefined,
     })),
   }));
   return (
     <MonthGrid
-      weekdays={weekdayNames(locale, input.weekStart, "short")}
+      compact={phone}
+      weekdays={weekdayNames(locale, input.weekStart, phone ? "narrow" : "short")}
       weeks={weeks}
       run={run ? { rowHeight: run.rowHeight, height: run.height } : undefined}
       scrollLabel={run ? t("title") : undefined}
       scrollRef={run?.scrollRef}
       onScroll={run?.onScroll}
       onDateMenu={context.date}
-      onDayPress={(id) => acts.view("day", id)}
+      onDayPress={openDay}
       onCellPointerDown={onSlot}
       onCellPress={onCellPress}
-      onMorePress={(id) => acts.view("day", id)}
+      onMorePress={openDay}
       onWeekPress={(id) => acts.view("week", id)}
     />
   );

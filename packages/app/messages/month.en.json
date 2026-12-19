@@ -1,6 +1,8 @@
 {
   "month": {
     "title": "Month",
+    "back": "Back to month",
+    "moreAgenda": "{count, plural, one {# more} other {# more}} on {day}, Agenda",
     "more": "+{count}",
     "moreLabel": "{count, plural, one {# more} other {# more}} on {day}, Day",
     "week": "Week {number}",

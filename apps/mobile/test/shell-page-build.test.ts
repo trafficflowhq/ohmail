@@ -1315,6 +1315,46 @@ describe("the built page in a browser", () => {
     } finally { await close(); }
   }, 120_000);
 
+  it.each([
+    { width: 360, enabledAt: "2026-12-01T00:00:00Z", offered: true },
+    { width: 390, enabledAt: null, offered: false },
+    { width: 412, enabledAt: undefined, offered: false },
+  ])("offers Calendar in the Mail header only where available at $width", async ({ width, enabledAt, offered }) => {
+    const { page, close } = await drawn(
+      { ...CONFIG, setting: "selfHosted", language: "en", place: "#/ohbox" },
+      [], undefined, { width, height: 844 }, {}, undefined, undefined, {
+        "http:GET /hello": httpAnswer({ features: { calendar: enabledAt !== undefined } }),
+        "http:GET /calendar/settings": httpAnswer({ enabledAt, unconfigured: enabledAt === undefined }),
+        "switch.open:": { went: "opened" },
+      });
+    try {
+      const header = page.locator("header").filter({ has: page.getByRole("heading", { name: "Ohbox", exact: true }) });
+      await browserExpect(header).toBeVisible();
+      const button = header.getByRole("button", { name: "Calendar", exact: true });
+      if (!offered) {
+        if (enabledAt === null) await askedFor(page, "http", "GET /calendar/settings");
+        await browserExpect(button).toHaveCount(0);
+        return;
+      }
+      await button.click({ timeout: 3000 });
+      const asked = await page.evaluate(() => (window as unknown as { __native: { asked: object[] } }).__native.asked);
+      expect(asked).toContainEqual(expect.objectContaining({ kind: "switch.open", to: { to: "last" } }));
+      await browserExpect(page).toHaveURL(/#\/ohbox/);
+    } finally { await close(); }
+  }, 120_000);
+
+  it("offers ohcal for first setup when it is absent from the phone", async () => {
+    const { page, close } = await drawn({ ...CONFIG, other: "absent", language: "en", place: "#/ohbox" },
+      [], undefined, { width: 390, height: 844 }, {}, undefined, undefined, {
+        "http:GET /hello": httpAnswer({ features: { calendar: true } }),
+        "http:GET /calendar/settings": httpAnswer({ enabledAt: null, unconfigured: true }),
+      });
+    try {
+      await page.getByRole("button", { name: "Calendar", exact: true }).click({ timeout: 3000 });
+      await browserExpect(page.getByRole("dialog", { name: "Open ohcal" })).toBeVisible();
+    } finally { await close(); }
+  }, 120_000);
+
   it("hands the Calendar header's Mail button to the companion app", async () => {
     const { page, close } = await drawn({ ...CONFIG, app: "ohcal", os: "ios", other: "unknown", language: "en" },
       [], undefined, undefined, {}, undefined, undefined, { "switch.open:": { went: "opened" } });

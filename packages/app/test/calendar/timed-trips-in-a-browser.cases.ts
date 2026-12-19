@@ -53,7 +53,8 @@ function monthCases(browser: () => Browser) {
           await page.mouse.move(to.x + to.width / 2, to.y + to.height - 5, { steps: 3 });
           await page.mouse.up();
         } else {
-          await date(20).tap();
+          await date(20).tap({ position: { x: 6, y: 8 } });
+          await expect(month.locator(".cal-mo-day")).toBeVisible();
           await page.getByRole("button", { name: words.draft, exact: true }).click();
         }
         const editor = page.getByRole("dialog", { name: words.draft });
@@ -230,15 +231,22 @@ function weekCase(browser: () => Browser) {
 }
 
 function phoneDragCases(browser: () => Browser) {
+  for (const surface of ["grid", "agenda"]) phoneDragOn(browser, surface);
+}
+
+function phoneDragOn(browser: () => Browser, surface: string) {
   it.each([
     ["move", 14, "20261114T211500", "20261115T084500"],
     ["start", 11, "20261111T211500", "20261113T084500"],
     ["end", 15, "20261112T211500", "20261115T084500"],
-  ])("can %s a timed trip by touch in phone Month", async (handle, day, start, end) => {
+  ])("can %s a timed trip by touch in phone Month " + surface, async (handle, day, start, end) => {
     const page = await browser().newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
     try {
       await openCalRestPage(page, "screen=month&day=2026-11-12&viewport&record-times&state=range");
-      const row = page.locator('.cal-mo-day [data-record="ev-night-watch"]');
+      const first = page.locator('.oh-mo-cell[data-cal-drop-day="2026-11-12"]');
+      if (surface === "agenda") await first.tap({ position: { x: 6, y: 8 } });
+      const month = page.locator(surface === "agenda" ? ".cal-mo-day" : ".cal-mo-grid");
+      const row = month.locator('[data-record="ev-night-watch"]');
       await expect(row).toBeVisible();
       const grip = handle === "move" ? row : row.locator(`[data-cal-resize="${handle}"]`);
       await expect(grip).toBeVisible({ timeout: 1500 });
@@ -249,12 +257,14 @@ function phoneDragCases(browser: () => Browser) {
         return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
       };
       const touch = await page.context().newCDPSession(page);
-      await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [await point(grip)] });
+      const source = await point(grip);
+      if (surface === "grid" && handle === "move") source.x = (await point(first)).x;
+      await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [source] });
       await expect(row).toHaveAttribute("data-drag", "lifted");
       await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [await point(date)] });
       await expect(date).toHaveAttribute("data-cal-drop-active", "");
       await expect(page.locator(".cal-drag-when")).toContainText("08:45");
-      if (handle === "end") await capture(page, "phone-month-resize");
+      if (handle === "end") await capture(page, "phone-month-resize-" + surface);
       await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       await expect
         .poll(async () => {

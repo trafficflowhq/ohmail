@@ -34,6 +34,12 @@ export function calendarDeleteCases() {
                   "&lang=" +
                   lang,
               );
+              if (phone) {
+                await page
+                  .locator('.oh-mo-cell[data-cal-drop-day="2026-11-09"]')
+                  .tap({ position: { x: 6, y: 8 } });
+                await check(page.locator(".cal-mo-day")).toBeVisible();
+              }
               const chips = page.getByRole("button", { name: /Ceramics/ });
               await check(chips).toHaveCount(phone ? 1 : 4);
               const open = async () => {
