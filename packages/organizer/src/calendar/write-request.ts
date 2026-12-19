@@ -527,6 +527,8 @@ export function writeCallOf(o: {
       updateAudience = { organizer, guests: [] };
   }
   if (seriesRow) {
+    const floatingEdit =
+      first?.kind === "floating" && act.kind === "calendar_event_update" && act.scope.kind === "occurrence";
     const checkingStoredSeries =
       (cloud && act.kind === "calendar_event_answer") ||
       (act.kind === "calendar_event_move" &&
@@ -538,6 +540,7 @@ export function writeCallOf(o: {
       (stored &&
         !reviewedDelete &&
         !masterPatch &&
+        !floatingEdit &&
         (checkingStoredSeries
           ? !seriesEditShape(o.place, stored, first, o.zones, o.now)
           : unproven(stored, first)))
