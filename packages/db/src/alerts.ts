@@ -1448,7 +1448,12 @@ export async function evaluateAlertsWithScope(
             movedOnSince(devices.lastSyncedAt),
             exists(db.select({ one: sql`1` }).from(sessions).where(and(
               eq(sessions.deviceId, devices.id),
-              or(isNull(sessions.revokedAt), gt(sessions.revokedAt, deviceArmCut)),
+              // An unrevoked session can outlive the installation. Keep the
+              // same detection window for a silent client as for a revocation.
+              or(
+                and(isNull(sessions.revokedAt), gt(sessions.lastSeenAt, deviceArmCut)),
+                gt(sessions.revokedAt, deviceArmCut),
+              ),
             ))),
           ),
           // The never-synced arm — see its block below for why a NULL stamp is an assertion.
@@ -1476,9 +1481,8 @@ export async function evaluateAlertsWithScope(
         detail:
           `Device ${d.id} (kind ${d.kind}) last reached the sync horizon ` +
           `${humanAge(staleSeconds)} ago (threshold ${humanAge(Math.round(t.deviceSyncStaleMs / 1000))}), ` +
-          `and its account has newer changes it never received. Its session is still armed ` +
-          `(live, or revoked within 14 days) — the person in front of it is reading stale ` +
-          `mail and the client cannot say so.`,
+          `and its account has synced since. A session was active or revoked within 14 days. ` +
+          `Check whether the device can still receive changes.`,
         count: 1,
         oldestSeconds: staleSeconds,
         // A SIGNAL. The mail is safe on the account and the webapp still shows it; what broke is

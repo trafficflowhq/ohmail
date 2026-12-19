@@ -437,4 +437,28 @@
   :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-part[data-part="after"] {
     display: contents;
   }
+
+  :root[data-device="phone"]
+    .oh-calhead[data-floating-today]
+    .oh-calhead-part[data-part="today"][data-always]
+    > .oh-button {
+    --oh-calhead-float: 5;
+    position: fixed;
+    z-index: var(--oh-calhead-float);
+    inset-inline-start: var(--s3);
+    bottom: calc(var(--cal-phone-sheet-foot) - var(--s4));
+    width: auto;
+    height: var(--h-m);
+    padding: 0 var(--s4);
+  }
+  :root[data-device="phone"]
+    .oh-calhead[data-floating-today]
+    .oh-calhead-part[data-part="today"][data-always]
+    > .oh-button
+    > :not(.oh-icon) {
+    display: inline;
+  }
+  :root[data-device="phone"] .oh-calhead[data-floating-today] .oh-calhead-title {
+    --oh-calhead-phone: var(--t-head);
+  }
 }
