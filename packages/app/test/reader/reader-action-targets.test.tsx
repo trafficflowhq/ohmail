@@ -234,6 +234,21 @@ it.each(sizes.flatMap((size) => [1, 2].map((count) => ({ size, count }))))(
   },
 );
 
+it("marks blind recipients on the same line as To on a phone", async () => {
+  mountReader({
+    letters: [
+      letter("m1", { from: sender, folder: "Sent", physicalFolder: "Sent", to: [first], sentBcc: [third] }),
+    ],
+    host: { mailboxes: async () => [ownMailbox] },
+    open: "m1",
+    size: "phone",
+  });
+  await screen.findByRole("button", { name: /^You / });
+  const row = screen.getByRole("button", { name: first.name }).closest("p")!;
+  expect(row.textContent).toContain("to Ari, Bcc Sage");
+  expect(row.querySelectorAll("[data-recipient-field]")).toHaveLength(1);
+});
+
 it.each(sizes)("shows the blind audience and its details on the sender's Sent letter on %s", async (size) => {
   mountReader({
     letters: [
@@ -252,7 +267,7 @@ it.each(sizes)("shows the blind audience and its details on the sender's Sent le
   });
   await screen.findByRole("button", { name: /^You / });
   const hiddenRecipient = screen.getByRole("button", { name: third.name });
-  expect(hiddenRecipient.closest("p")?.textContent).toContain("bcc");
+  expect(hiddenRecipient.closest("p")?.textContent).toContain(size === "phone" ? "Bcc Sage" : "bcc");
   fireEvent.click(screen.getByRole("button", { name: /Show the exact date/ }));
   expect(screen.getByText("Bcc", { selector: "dt" })).toBeTruthy();
 });

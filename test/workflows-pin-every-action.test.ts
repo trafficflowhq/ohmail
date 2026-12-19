@@ -48,6 +48,12 @@ const CENSUS: Record<string, string[]> = {
     "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7",
   ],
   "dco.yml": ["actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4"],
+  "desktop-evidence.yml": [
+    // Check out the desktop sources at the same pinned revision of checkout as CI.
+    "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7",
+    // Set up the evidence runner with CI's pinned Node action.
+    "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7",
+  ],
   "ghcr-images.yml": [
     "actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4",
     "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4",

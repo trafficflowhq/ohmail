@@ -1749,6 +1749,10 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
     origin: { subquery: "the ranked calendar snapshot selects nearest event IDs under its row window" },
     count: 1,
   },
+  "relay-share.ts :: [...candidates.keys()]": {
+    origin: { bounded: "share notices take message IDs from one Screener page (MAX_PAGE_LIMIT, 200) or one stored target" },
+    count: 1,
+  },
   "calendar/writes.ts :: removed": {
     origin: { bounded: "dismissing a calendar reply takes the queued followers, or those followers and the write itself, under CALENDAR_WRITE_LIMITS.openPerAccount" },
     count: 1,
