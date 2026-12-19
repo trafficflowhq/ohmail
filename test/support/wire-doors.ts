@@ -3,7 +3,7 @@ import {
   serverTables,
 } from "@trafficflow/db/cloud";
 import { keyEquals, type PgWireFlight } from "@trafficflow/db/testing";
-import { OWED_STATEMENTS } from "./wire-owed-statements.js";
+import { CLOCK_READS, OWED_STATEMENTS } from "./wire-owed-statements.js";
 
 /**
  * THE DOORS A STATEMENT MAY COME THROUGH, AND WHAT EACH MAY NAME: the closed lists the two wire
@@ -195,6 +195,10 @@ function admitted(login: "api" | "worker", door: Door, table: string, verb: Verb
 /**
  * WHAT IS OWED. A row is met by a statement of exactly its login, door, table and verb. Rows come
  * off as the work named in `to` lands; none is added without a ruling.
+ *
+ * The API lists cover HTTP routes. The self-hosted timer (startPlainChain in apps/server/src/clocks.ts)
+ * still claims drafts and Sent copies and rotates responders on a fleet walk. Its direct dial skips
+ * the route's IMAP admission statements, so these lists do not describe that chain.
  */
 export const OWED: readonly OwedRow[] = [
   // ── The API's login ────────────────────────────────────────────────────────────────────────
@@ -210,29 +214,18 @@ export const OWED: readonly OwedRow[] = [
     "the staff event is written inside the act's own transaction, which names the account; the operators' tables are the door's"),
   // The clocks' routes: each pass's claim and its reads of many accounts, on the request's handle.
   owed("api", "nothing", "read", "drafts", "server", "walks",
-    "packages/services/src/schedule-send-pass.ts (the claim, tidyKeptFiles), scheduled-send-files.ts (the sweeps), send-reconcile-pass.ts (claimStale)",
-    "due letters of every account are found and claimed in one statement"),
-  owed("api", "nothing", "write", "drafts", "server", "walks",
-    "packages/services/src/schedule-send-pass.ts (the claim)",
-    "the claim flips due letters of many accounts in one transaction"),
+    "packages/services/src/schedule-send-pass.ts (tidyKeptFiles), scheduled-send-files.ts (the sweeps), send-reconcile-pass.ts (claimStale)",
+    "the file sweeps and reconciliation look for drafts across accounts"),
   owed("api", "nothing", "write", "scheduled_send_files", "server", "walks",
     "packages/services/src/scheduled-send-files.ts (sweepScheduledSendFiles, sweepAgedScheduledFiles)",
     "kept files of every account are swept by age in one statement"),
   owed("api", "nothing", "read", "outbound_sends", "server", "walks",
     "packages/services/src/send-reconcile-pass.ts (claimStale)", "stranded reservations of every account are claimed in one statement"),
   owed("api", "nothing", "read", "mailboxes", "server", "walks",
-    "send-reconcile-pass.ts (claimStale), sent-copy-pass.ts (claimOwed, claimFilesCopy), away-responder-pass.ts (liveResponders), packages/api/src/smtp-size.ts (the selection)",
-    "each claim reads its rows' mailboxes beside them, across accounts"),
+    "packages/services/src/send-reconcile-pass.ts (claimStale)",
+    "reconciliation checks the mailbox of each stranded reservation"),
   owed("api", "nothing", "read", "outbound_sent_copies", "server", "walks",
-    "packages/services/src/sent-copy-pass.ts (claimOwed, claimFilesCopy, the count of what is left)", "owed copies of every account are claimed and counted"),
-  owed("api", "nothing", "write", "outbound_sent_copies", "server", "walks",
-    "packages/services/src/sent-copy-pass.ts (claimOwed, claimFilesCopy)",
-    "the claim leases, and drops what is past its hold, across accounts"),
-  owed("api", "nothing", "read", "away_responders", "server", "walks",
-    "packages/services/src/away-responder-pass.ts (liveResponders)", "the live responders of every account are read in one statement"),
-  owed("api", "nothing", "write", "away_responders", "server", "walks",
-    "packages/services/src/away-responder-pass.ts (expireEndedResponders, healMissingEnabledAt, markConsidered)",
-    "ended responders are expired, and the walked ones stamped, across accounts"),
+    "packages/services/src/sent-copy-pass.ts (the count of what is left)", "one queue depth counts all remaining copies"),
   owed("api", "nothing", "read", "sessions", "server", ["walks", "keyed doors"],
     "packages/services/src/auth/session-reaper.ts; the doors before sign-in",
     "stale browser sessions of every account are found in one statement; and a look-up before sign-in that is not the request's own session reads there with no key"),
@@ -241,13 +234,6 @@ export const OWED: readonly OwedRow[] = [
   owed("api", "nothing", "write", "refresh_tokens", "none", "walks", "packages/services/src/auth/session-reaper.ts", "the reaper's same transaction, which takes what the revoked sessions leave"),
   owed("api", "nothing", "write", "push_subscriptions", "none", "walks", "packages/services/src/auth/session-reaper.ts", "the reaper's same transaction, which takes what the revoked sessions leave"),
   owed("api", "nothing", "write", "auth_events", "none", "walks", "packages/services/src/auth/session-reaper.ts", "the reaper's same transaction, which takes what the revoked sessions leave"),
-  owed("api", "nothing", "read", "mailbox_credentials", "server", "walks",
-    "packages/api/src/smtp-size.ts", "one mailbox's credential is read on the walk: the selection names no account to bind"),
-  owed("api", "nothing", "write", "mailboxes", "server", "walks",
-    "packages/api/src/smtp-size.ts", "one mailbox's size is stamped on the walk, for the same reason"),
-  owed("api", "nothing", "write", "mailbox_credentials", "none", "walks",
-    "packages/api/src/smtp-size.ts (the probe's dial of a Microsoft mailbox)",
-    "a refresh token Microsoft replaces during the probe's dial is written on the handle that dial holds, which is the walk, for the same reason: under the lock the probe reads no credential there and never dials; met only when the probe redeems a token"),
   owed("api", "nothing", "read", "users", "none", ["walks", "keyed doors"],
     "packages/services/src/auth/auth-service.ts (drainSecurityNotices, the sign-in doors), account-lifecycle-pass.ts (the page)",
     "owed notices are matched to users of every account, the lifecycle's page reads who has a user, and a sign-in finds its user by address with no key. Not met: no notice is owed, the lifecycle needs a metered host, and no sign-in is driven"),
@@ -335,7 +321,7 @@ export interface Refused { readonly door: Door; readonly table: string; readonly
  * statement met is added to `met`.
  */
 export function refusedOf(
-  login: "api" | "worker", flights: readonly PgWireFlight[], digests: readonly string[], met: Set<string>,
+  login: "api" | "worker", flights: readonly PgWireFlight[], digests: readonly string[], met: Set<string>, path?: string,
 ): Refused[] {
   const out: Refused[] = [];
   for (const flight of flights) {
@@ -350,6 +336,12 @@ export function refusedOf(
       for (const table of named.reads) {
         const verb: Verb = named.writes === table ? "write" : "read";
         if (admitted(login, door, table, verb)) continue;
+        // Only the named clock can run its exact roster or aggregate read, without an account or key.
+        if (login === "api" && door === "nothing" && verb === "read" && path &&
+          CLOCK_READS[path]?.includes(statementText(statement))) {
+          met.add(`${path} ${statementText(statement)}`);
+          continue;
+        }
         const key = owedKey({ login, door, table, verb });
         // An owed row admits its own statements and no other text on its table and door.
         if (OWED_BY_KEY.get(key)?.has(statementShape(statement)) === true) { met.add(key); continue; }
@@ -366,4 +358,10 @@ export function refusedOf(
 /** The owed rows `test` is said to meet that `met` does not hold: rows its journeys no longer meet. */
 export function unmetOf(test: "server" | "worker", met: ReadonlySet<string>): string[] {
   return OWED.filter((r) => r.metBy === test).map(owedKey).filter((k) => !met.has(k));
+}
+
+/** Every exact clock read needs a live request that sends it. */
+export function unmetClockReads(met: ReadonlySet<string>): string[] {
+  return Object.entries(CLOCK_READS).flatMap(([path, reads]) =>
+    reads.filter((read) => !met.has(`${path} ${read}`)).map((read) => `${path} ${read}`));
 }

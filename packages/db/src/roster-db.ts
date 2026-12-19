@@ -2,7 +2,7 @@ import { and, eq, exists, gt, isNotNull, isNull, lt, or, sql, type SQL } from "d
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { devices, mailboxes, sessions, type schema } from "./schema.js";
 import type { Tx } from "./change-log.js";
-import { assertBinding, bindDb, executePassRosterRead, onServerPool, type NothingBound } from "./bound.js";
+import { assertBinding, bindDb, bindingOf, executePassRosterRead, onServerPool, type NothingBound } from "./bound.js";
 import { makeOwnedDb, makePooledDb } from "./client.js";
 import { PASS_ROSTERS, type PassRosterTable } from "./row-security/policies.js";
 
@@ -54,7 +54,16 @@ export type RosterVerdict = "attested" | "attested-empty";
 type Execute = Pick<PostgresJsDatabase<typeof schema>, "execute">;
 
 export type PassRosterRow = { readonly accountId: string; readonly id: string };
-export type PassRoster = (limit: number, offset?: number, priority?: "recovery") => Promise<PassRosterRow[]>;
+export interface PassRoster {
+  (limit: number, offset?: number, priority?: "recovery"): Promise<PassRosterRow[]>;
+  /** Single-role walk. Away expiry follows its rotation page, so the switch may clear a tick later. */
+  readonly wholeStore?: boolean;
+}
+
+/** Read fleet counts in a flight on single-role servers. Keep the worker and staff handles intact. */
+export function alertRoster(db: Tx): Tx {
+  return onServerPool(db) && !bindingOf(db) ? bindDb(db, { account: null }) : db;
+}
 
 /**
  * A staff role can check the account's progress in the session query. On a single-role
@@ -94,15 +103,35 @@ export async function staleBrowserSessions(db: Tx, deviceStaleCut: Date) {
   return verified;
 }
 
-/** Use the ID roster only on a store that applies its policy to the connected role. */
+/** A single-role server applies the same due predicate explicitly before binding each row. */
 export async function passRosterFor(db: object, table: PassRosterTable): Promise<PassRoster | undefined> {
   if (!onServerPool(db)) return undefined;
   assertBinding(db, null);
   const walk = db as NothingBound & Execute;
   const [state] = await walk.execute(sql`select pg_catalog.row_security_active(
     pg_catalog.to_regclass(${`public.${table}`})) as active`);
-  if (state?.active !== true) return undefined;
   const roster = PASS_ROSTERS[table];
+  if (state?.active === false) {
+    if (table !== "drafts" && table !== "outbound_sent_copies" && table !== "away_responders" && table !== "mailboxes") {
+      return undefined;
+    }
+    // Keep fleet claim order. The low four digits of attempts hold refusal counters below the turn
+    // (SENT_COPY_TURN_UNIT). Whole copies and copies waiting for files have separate retry clocks.
+    const order = table === "drafts" ? "send_at, id"
+      : table === "outbound_sent_copies"
+        ? "CASE WHEN files_until IS NULL THEN next_attempt_at ELSE coalesce(files_next_attempt_at, created_at) END, attempts / 10000, created_at, send_id"
+        : roster.order;
+    const read: PassRoster = async (limit, offset = 0, priority) => {
+      const phase = table === "drafts" ? sql`and (status = 'scheduled') = ${priority !== "recovery"}` : sql``;
+      return walk.execute<PassRosterRow>(sql`
+        select ${sql.identifier(roster.account)} as "accountId", ${sql.identifier(roster.id)} as id
+        from public.${sql.identifier(table)} where (${sql.raw(roster.using)}) ${phase}
+        order by ${sql.raw(order)} limit ${limit} offset ${offset}
+      `);
+    };
+    return Object.assign(read, { wholeStore: true });
+  }
+  if (state?.active !== true) return undefined;
   return async (limit, offset = 0, priority) => {
     const order = table === "drafts" && priority === "recovery" ? PASS_ROSTERS.drafts.recoveryOrder : roster.order;
     return executePassRosterRead<PassRosterRow>(walk, sql`

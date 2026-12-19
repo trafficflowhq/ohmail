@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { STAFF_DOOR_KEY } from "@trafficflow/db/cloud";
 import { BINDER_SQL, flightsOf, type PgWireFlight, type PgWireStatement } from "@trafficflow/db/testing";
 import { OWED, doorOf, namedBy, refusedOf, statementShape, unmetOf } from "./support/wire-doors.js";
-import { RETIRED_UNSUBSCRIBE_WALK } from "./support/wire-owed-statements.js";
+import { CLOCK_READS, RETIRED_UNSUBSCRIBE_WALK } from "./support/wire-owed-statements.js";
 
 /**
  * THE DOORS' LISTS, held against statements written by hand. The two wire tests read every
@@ -128,12 +128,27 @@ describe("refusedOf holds a statement against its door's list", () => {
     expect(met.size).toBe(1);
   });
 
-  it("the size probe's owed write admits its token rotation and nothing else", () => {
+  it("the size probe's token rotation requires an account", () => {
     const row = OWED.find((r) => r.login === "api" && r.door === "nothing" && r.verb === "write" && r.table === "mailbox_credentials")!;
     const rotation = `update "mailbox_credentials" set "secret_enc" = $1, "key_version" = $2, "updated_at" = $3 where ("mailbox_credentials"."mailbox_id" = $4 and "mailbox_credentials"."transport" = $5)`;
-    expect(row.statements).toEqual([statementShape(rotation)]);
-    expect(refusals("api", flightOf(["", ""], rotation))).toEqual([]);
+    expect(row).toBeUndefined();
+    expect(refusals("api", flightOf(["", ""], rotation))).toEqual(["nothing write mailbox_credentials"]);
+    expect(refusals("api", flightOf([A, ""], rotation))).toEqual([]);
     expect(refusals("api", flightOf(["", ""], `delete from "mailbox_credentials" where "mailbox_id" = $1`))).toEqual(["nothing write mailbox_credentials"]);
+  });
+
+  it("holds each clock read to its exact text, route and binding", () => {
+    for (const [path, reads] of Object.entries(CLOCK_READS)) {
+      for (const read of reads) {
+        const check = (text: string, route: string, binding: [string, string] | null) =>
+          refusedOf("api", flightOf(binding, text), [], new Set(), route);
+        expect(check(read, path, ["", ""])).toEqual([]);
+        expect(check(read, "/internal/other", ["", ""])).not.toEqual([]);
+        expect(check(read, path, null)).not.toEqual([]);
+        expect(check(read + " for update", path, ["", ""])).not.toEqual([]);
+        expect(check(read.replace("$1", "$9"), path, ["", ""])).not.toEqual([]);
+      }
+    }
   });
 
   it("refuses the retired unsubscribe walk on every table it read without an account", () => {
