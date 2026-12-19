@@ -318,11 +318,12 @@ function recipientGroups(
   const groups = [
     { word: t("head.to"), people: recipients.to, slot: "to" },
     { word: t("head.cc"), people: recipients.cc, slot: "cc" },
-    { word: t("head.bcc"), people: recipients.bcc, slot: "bcc" },
+    { word: t(compact ? "detail.bcc" : "head.bcc"), people: recipients.bcc, slot: "bcc" },
   ]
     .filter((g) => g.people.length > 0)
     .map((g) => ({
       word: g.word,
+      blind: g.slot === "bcc",
       people: g.people.map((p, i) => {
         const slot = `${message.id} ${g.slot} ${i}`;
         const address = displayAddress(p.address);
@@ -345,7 +346,9 @@ function recipientGroups(
     }));
   // Keep the field order and contact actions. Details restores the separate delivery fields.
   if (compact && groups[0]) {
-    const people = groups.flatMap((group) => group.people);
+    const people = groups.flatMap((group) =>
+      group.blind ? group.people.map((person) => ({ ...person, fieldLabel: group.word })) : group.people,
+    );
     const own = people.findIndex((person) => person.own);
     if (own >= 3) people.splice(2, 0, ...people.splice(own, 1));
     return [{ word: groups[0].word, people }];
