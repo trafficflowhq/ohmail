@@ -370,7 +370,7 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
       : storedObjectFacts(text, null).organizer;
     const organizer = addressKey(projected);
     const connectionAddress = organizerPrincipalAddress(r.principal);
-    const ownOrganizer = !!copy || (r.access !== "busy" && !!organizer && !r.partial &&
+    const ownOrganizer = copy ? copy.ownOrganizer === true : (r.access !== "busy" && !!organizer && !r.partial &&
       (verifiedOrganizer(organizer, own) || connectionAddress === organizer || r.organizerAddresses?.includes(organizer) === true));
     const sharedWithoutOrganizer = r.provider === "caldav" && r.access === "writer" && r.myAnswer === null &&
       !r.partial && !!r.versionTag && text != null && projected === null && !r.repeatRule && !r.recurrenceId;
@@ -412,7 +412,7 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
       busy: r.busy,
       private: r.private,
       organizer: organizer ? { address: projected!, name: organizer === addressKey(r.organizer) ? r.organizerName : null } : null,
-      ...(ownOrganizer ? { ownOrganizer: true } : projected === "" || (r.provider === "caldav" && r.partial) ||
+      ...(ownOrganizer ? { ownOrganizer: true } : copy?.ownOrganizer === false || projected === "" || (r.provider === "caldav" && r.partial) ||
         (identityAmbiguous && !!organizer) ? { ownOrganizer: false } : {}),
       ...(sharedWithoutOrganizer && { sharedWithoutOrganizer: true as const }),
       ...(r.access === "writer" && r.calendarOrganizer && !r.partial &&
