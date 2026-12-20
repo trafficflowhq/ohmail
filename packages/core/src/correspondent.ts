@@ -10,10 +10,10 @@ import {
   autoReplySuppression, DEFAULT_OHBOX_POLICY, evaluateRules, isDeliveryReportShape, isListOrBulkMail, type Rule,
 } from "./rules.js";
 import { ruleMatchKey } from "./rule-order.js";
-import { billingFilingPolicy } from "./sender-check.js";
+import { billingFilingPolicy, customMailDomain } from "./sender-check.js";
 import type { NormalizedMessage } from "./types.js";
-import { boundedReferenceIds, MAX_THREAD_CANDIDATES, parseMessageIds } from "./threading.js";
-import { SENT_SHAPED_PATHS } from "./types.js";
+import { baseSubject, boundedReferenceIds, MAX_THREAD_CANDIDATES, parseMessageIds } from "./threading.js";
+import { CONSENTING_DESTINATIONS, SENT_SHAPED_PATHS } from "./types.js";
 
 /**
  * HAS THIS ACCOUNT WRITTEN TO THEM — the one predicate. A correspondent is never first contact:
@@ -518,7 +518,7 @@ function safeJson(s: string): unknown {
  * read, so the gate, the retro and the Screener never disagree about who it admits.
  *
  * A Message-ID is chosen by its sender and travels with every forward and archive, and To and Cc are
- * the sender's own words, so neither is enough. All of these hold, or nothing is admitted:
+ * the sender's own words. A standing sender admission requires all of the following:
  *  - the conversation is the one filing gives the reply: the nearest letter of THIS ACCOUNT its
  *    references name, as `findThreadParent` resolves it, and that letter's thread;
  *  - one of the reply's references names an ACCEPTED letter of that conversation: the person's own
@@ -541,10 +541,11 @@ export interface ThreadAdmissionEvidence {
   citedMessageId: string;
   /** How the conversation came to be accepted, the strongest reading first. */
   via: "wrote" | "screened_in" | "kept";
-  /** What ties the newcomer to it: an accepted letter somebody else wrote names them. */
-  corroboration: "named";
-  /** That letter. */
-  namedBy: string;
+  /** Only a newcomer named by an accepted participant can get a standing rule. */
+  corroboration: "named" | "continuation";
+  namedBy: string | null;
+  /** A verified Outlook parent for filing when the ordinary header chain was missing. */
+  recoveredParent?: string;
 }
 
 /** One letter asking: its author and the ids it references. */
@@ -553,6 +554,8 @@ export interface ThreadReplyQuestion {
   author: string;
   /** Bracket-free message ids, nearest first, as `threadKeyOf` parses them. */
   references: readonly string[];
+  /** Only the incoming letter can ask for a conversation-only placement. */
+  reply?: NormalizedMessage;
   /** A stored letter asking about itself: never its own evidence. */
   messageId?: string;
 }
@@ -573,12 +576,91 @@ interface ThreadLetter {
   header: string | null;
   from: string;
   named: Set<string>;
+  delivered: boolean;
+  consent: ThreadAdmissionEvidence["via"] | null;
   via: ThreadAdmissionEvidence["via"] | null;
+}
+
+/** Outlook appends a five-byte response level to the original 22-byte index. */
+function outlookIndex(headers: Record<string, string[]>): Buffer | null {
+  const values = headers["thread-index"];
+  if (values?.length !== 1 || typeof values[0] !== "string" || values[0].length > 2048) return null;
+  const value = values[0].replace(/\s/g, "");
+  const bytes = Buffer.from(value, "base64");
+  return bytes.length >= 22 && (bytes.length - 22) % 5 === 0 && bytes[0] === 1
+    && bytes.toString("base64") === value ? bytes : null;
+}
+
+function quotedOriginal(text: string, subject: string) {
+  const lines = text.slice(0, 32768).split("\n").map(line => line.replace(/^[>\s]+/, "").trimEnd());
+  for (let i = 0; i < lines.length; i++) {
+    const from = /^(?:from|von):\s*(.+)$/i.exec(lines[i]!);
+    if (!from) continue;
+    const block = lines.slice(i + 1, i + 9);
+    const at = block.findIndex(line => /^(?:subject|betreff):/i.test(line));
+    if (at < 0 || !block.slice(0, at).some(line => /^(?:to|an):/i.test(line))) continue;
+    if (baseSubject(block[at]!.slice(block[at]!.indexOf(":") + 1)) !== subject) continue;
+    const address = /<([^<>]+)>/.exec(from[1]!)?.[1] ?? from[1]!;
+    return { from: address.trim().toLowerCase(), words: lines.slice(i + at + 2).join(" ").trim().replace(/\s+/g, " ") };
+  }
+  return null;
+}
+
+/** Only on a missing header chain. The subject bounds the search, never the decision. */
+async function outlookParent(db: Tx, accountId: string, reply: NormalizedMessage, self?: string) {
+  const subject = baseSubject(reply.subject);
+  if (!subject || subject === reply.subject.trim()) return null;
+  const index = outlookIndex(reply.headers);
+  const quote = quotedOriginal(reply.textBody, subject);
+  if ((!index || index.length === 22) && !quote) return null;
+  const candidates = await db.select({ id: threads.id }).from(threads).where(and(
+    eq(threads.accountId, accountId), eq(threads.subject, subject),
+    dialect(db).name === "pg" ? pgOnly(sql`left(${threads.subject}, 64) = left(${subject}, 64)
+      and md5(${threads.subject}) = md5(${subject})`) : undefined,
+  )).limit(9);
+  if (!candidates.length || candidates.length > 8) return null;
+  const rows = await db.select({
+    id: messages.id, threadId: messages.threadId, header: messages.messageIdHeader,
+    from: messages.fromAddress, headers: messageBodies.headers,
+    words: quote ? sql<string | null>`substr(${messageBodies.text}, 1, 512)` : sql<null>`null`,
+  }).from(messages).innerJoin(messageBodies, eq(messageBodies.messageId, messages.id)).where(and(
+    eq(messages.accountId, accountId), inArray(messages.threadId, candidates.map(t => t.id)),
+    isNull(messages.deletedAt), eq(messages.authVerdict, "pass"),
+  )).limit(THREAD_ADMISSION_LETTERS + 1);
+  if (rows.length > THREAD_ADMISSION_LETTERS) return null;
+  let hit = null;
+  let depth = -1;
+  for (const row of rows) {
+    if (!row.header || row.header === reply.canonical.messageIdHeader || row.id === self || !row.threadId) continue;
+    const parent = index && outlookIndex(headerMapOf(row.headers));
+    const child = index && parent && index.length > parent.length && index.subarray(0, parent.length).equals(parent);
+    const words = row.words?.trim().replace(/\s+/g, " ") ?? "";
+    const quoted = quote && quote.from === row.from.toLowerCase() && words.length >= 40 && quote.words.startsWith(words);
+    if (!child && !quoted) continue;
+    if (hit && hit.threadId !== row.threadId) return null;
+    const rank = child ? parent.length : 0;
+    if (rank > depth) {
+      hit = { id: row.id, threadId: row.threadId, header: row.header };
+      depth = rank;
+    }
+  }
+  return hit;
+}
+
+/** A group reference is portable. If the newcomer was never named, look for a continuing
+ * recipient or a company colleague, never just a claim about the original author. */
+function continuesExchange(reply: NormalizedMessage, own: ReadonlySet<string>, cited: ThreadLetter): boolean {
+  const recipients = new Set([...reply.to, ...reply.cc].map(r => r.address.toLowerCase()));
+  if (![...own].some(a => recipients.has(a))) return false;
+  const others = [...cited.named].filter(a => !own.has(a));
+  const company = customMailDomain(reply.from.address);
+  return (others.length === 0 && cited.named.size > 0) || others.some(a => recipients.has(a))
+    || (company !== "" && [...own, cited.from].some(a => customMailDomain(a) === company));
 }
 
 /**
  * The evidence for each question, by its index; absent where the conversation is not accepted, is read
- * past its bound, or the newcomer is not named by an accepted letter. Reads only; account-scoped.
+ * past its bound, or the reply lacks corroboration. Reads only; account-scoped.
  */
 export async function acceptedConversations(
   db: Tx, accountId: string, questions: readonly ThreadReplyQuestion[],
@@ -588,7 +670,7 @@ export async function acceptedConversations(
     ...q, author: q.author.trim().toLowerCase(), references: q.references.slice(0, MAX_THREAD_CANDIDATES),
   }));
   const allRefs = [...new Set(asked.flatMap((q) => q.references))];
-  if (allRefs.length === 0) return out;
+  if (allRefs.length === 0 && !asked.some(q => q.reply)) return out;
 
   // THE PARENT, as `findThreadParent` resolves it for filing: every row of this account under a named
   // id, a threaded copy over an unthreaded one, the first id in reference order that names any.
@@ -620,6 +702,15 @@ export async function acceptedConversations(
     }
     return null;
   });
+  const recovered = new Map<number, string>();
+  for (const [i, q] of asked.entries()) {
+    if (!q.reply || q.references.some(ref => byHeader.has(ref))) continue;
+    const parent = await outlookParent(db, accountId, q.reply, q.messageId);
+    if (!parent) continue;
+    threadOf[i] = parent.threadId;
+    recovered.set(i, parent.id);
+    q.references = [parent.header];
+  }
   const threadIds = [...new Set(threadOf.filter((t): t is string => t !== null))].slice(0, THREAD_ADMISSION_THREADS);
   if (threadIds.length === 0) return out;
 
@@ -641,9 +732,24 @@ export async function acceptedConversations(
     const accepted = all.filter((l) => l.via !== null && l.from !== q.author && l.id !== q.messageId);
     const cited = q.references.map((ref) => accepted.find((l) => l.header === ref)).find((l) => l !== undefined);
     const namer = accepted.find((l) => l.named.has(q.author));
-    if (cited === undefined || namer === undefined) return;
-    const via = accepted.map((l) => l.via!).sort((a, b) => RANK[a] - RANK[b])[0]!;
-    out.set(i, { threadId, citedMessageId: cited.id, via, corroboration: "named", namedBy: namer.id });
+    if (cited && namer && !recovered.has(i)) {
+      const via = accepted.map((l) => l.via!).sort((a, b) => RANK[a] - RANK[b])[0]!;
+      out.set(i, { threadId, citedMessageId: cited.id, via, corroboration: "named", namedBy: namer.id });
+      return;
+    }
+    if (!q.reply) return;
+    const anchor = all.find(l => l.consent && l.from !== q.author && l.id !== q.messageId);
+    if (!anchor) return;
+    const parent = q.references.map(ref => all.find(l => l.header === ref && l.id !== q.messageId &&
+      (l.consent || (l.delivered && l.from === q.author)))).find(l => l !== undefined);
+    if (!parent || !parent.header) return;
+    if (recovered.has(i) && recovered.get(i) !== parent.id) return;
+    if ((recovered.has(i) || parent.from !== q.author) && !continuesExchange(q.reply, ownAddresses, parent)) return;
+    out.set(i, {
+      threadId, citedMessageId: parent.consent ? parent.id : anchor.id,
+      via: anchor.consent!, corroboration: "continuation", namedBy: null,
+      ...(recovered.has(i) ? { recoveredParent: parent.header } : {}),
+    });
   });
   return out;
 }
@@ -691,37 +797,37 @@ async function acceptedLettersOf(db: Tx, accountId: string, threadId: string): P
   if ((await readListAddresses(db, accountId, [...addresses])).size > 0) return null;
   const own = await ownWritingAmong(db, accountId, rows.map((r) => r.id));
   const froms = [...new Set(rows.map((r) => r.from.trim().toLowerCase()).filter((a) => a.includes("@")))];
-  const screenedIn = await personOhboxRules(db, accountId, froms);
+  const screenedIn = await personAcceptanceRules(db, accountId, froms);
   return rows.map((r) => {
     const from = r.from.trim().toLowerCase();
-    // Another's letter counts only in the Ohbox, live, and authenticated by its provider.
-    const theirs = r.deletedAt === null && r.desired === OHBOX && r.auth === "pass";
-    const via: ThreadAdmissionEvidence["via"] | null = own.has(r.id) && r.deletedAt === null ? "wrote"
-      : theirs && screenedIn(from) ? "screened_in"
-        : theirs && r.decidedAt != null ? "kept"
-          : null;
-    return { id: r.id, header: r.header, from, named: new Set([...addressesOf(r.to), ...addressesOf(r.cc)]), via };
+    const delivered = r.deletedAt === null && r.auth === "pass" && CONSENTING_DESTINATIONS.includes(r.desired ?? "");
+    const consent: ThreadLetter["consent"] = own.has(r.id) && r.deletedAt === null ? "wrote"
+      : delivered && screenedIn(from, r.desired!) ? "screened_in"
+        : delivered && r.decidedAt != null ? "kept" : null;
+    const via = consent === "wrote" || r.desired === OHBOX ? consent : null;
+    return { id: r.id, header: r.header, from, named: new Set([...addressesOf(r.to), ...addressesOf(r.cc)]),
+      delivered, consent, via };
   });
 }
 
 /**
- * Whom the person screened into the Ohbox: an enabled rule to INBOX on the address or its domain that
+ * Whom the person accepted: an enabled rule to the letter's destination on the address or its domain that
  * a person made (`person_decided_at`, or a manual or migrated rule). A rule this arm wrote counts only
  * once a person changed it: the conversation it came through is not the person's acceptance of it.
  */
-async function personOhboxRules(db: Tx, accountId: string, froms: readonly string[]): Promise<(address: string) => boolean> {
+async function personAcceptanceRules(db: Tx, accountId: string, froms: readonly string[]): Promise<(address: string, folder: string) => boolean> {
   if (froms.length === 0) return () => false;
   const domains = [...new Set(froms.map((a) => a.slice(a.lastIndexOf("@") + 1)).filter((x) => x !== ""))];
   const keys = [...new Set([...froms, ...domains])];
   const senders = new Set<string>();
   const domainSet = new Set<string>();
   for (let at = 0; at < keys.length; at += IDS_PER_STATEMENT) {
-    const rows = await db.select({ kind: rulesTbl.kind, key: sql<string>`${ruleMatchKeySql(rulesTbl.match)}`.as("ta_key") })
+    const rows = await db.select({ kind: rulesTbl.kind, destination: rulesTbl.destination, key: sql<string>`${ruleMatchKeySql(rulesTbl.match)}`.as("ta_key") })
       .from(rulesTbl)
       .where(and(
         eq(rulesTbl.accountId, accountId),
         eq(rulesTbl.enabled, true),
-        eq(rulesTbl.destination, OHBOX),
+        inArray(rulesTbl.destination, [...CONSENTING_DESTINATIONS]),
         isNull(rulesTbl.subjectContains),
         isNull(rulesTbl.bodyContains),
         inArray(ruleMatchKeySql(rulesTbl.match), keys.slice(at, at + IDS_PER_STATEMENT)),
@@ -731,25 +837,26 @@ async function personOhboxRules(db: Tx, accountId: string, froms: readonly strin
         ),
       ));
     for (const r of rows) {
-      if (r.kind === "sender") senders.add(r.key);
-      else if (r.kind === "domain") domainSet.add(r.key);
+      if (r.kind === "sender") senders.add(`${r.destination}:${r.key}`);
+      else if (r.kind === "domain") domainSet.add(`${r.destination}:${r.key}`);
     }
   }
-  return (address) => senders.has(address) || domainSet.has(address.slice(address.lastIndexOf("@") + 1));
+  return (address, folder) => senders.has(`${folder}:${address}`) || domainSet.has(`${folder}:${address.slice(address.lastIndexOf("@") + 1)}`);
 }
 
 /**
  * DOES THIS CONVERSATION STILL ACCEPT SOMEBODY LET IN THROUGH IT — read whole, as admission read it: the
  * letter the admission cited is still accepted (any accepted letter of somebody else's where no citation
- * is on record), and an accepted letter somebody else wrote still names them. However many newer letters
- * the conversation holds; past its bound it accepts nobody.
+ * is on record). A standing admission also requires an accepted letter that still names them.
+ * A continuation rests only on its cited consent and never grants a sender rule.
  */
 export async function conversationStillAccepts(
-  db: Tx, accountId: string, threadId: string, author: string, citedMessageId?: string | null,
+  db: Tx, accountId: string, threadId: string, author: string, citedMessageId?: string | null, continuation = false,
 ): Promise<boolean> {
   const address = author.trim().toLowerCase();
   const all = await acceptedLettersOf(db, accountId, threadId);
   if (all === null) return false;
+  if (continuation) return all.some(l => l.id === citedMessageId && l.from !== address && l.consent !== null);
   const accepted = all.filter((l) => l.via !== null && l.from !== address);
   const cited = citedMessageId ? accepted.some((l) => l.id === citedMessageId) : accepted.length > 0;
   return cited && accepted.some((l) => l.named.has(address));

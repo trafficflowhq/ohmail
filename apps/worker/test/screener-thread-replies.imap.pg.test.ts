@@ -325,6 +325,107 @@ function act(w: World) {
 }
 
 describe.skipIf(!PG_UP || !GM_UP)("replies in a conversation the person accepted (worker cycle, Postgres, IMAP)", () => {
+  describe("a newcomer continuing an accepted exchange", () => {
+    const subject = "Autumn workshop";
+    const body = "I have reserved the upstairs room for the pottery workshop on Thursday.";
+    const root = Buffer.alloc(22, 1);
+    const index = (bytes: Buffer) => "Thread-Index: " + bytes.toString("base64");
+    const child = index(Buffer.concat([root, Buffer.alloc(5, 2)]));
+
+    async function exchange() {
+      const w = await world();
+      const first: Letter = {
+        id: `workshop-${w.tag}@ceramics.test`, from: `mira-${w.tag}@ceramics.test`, to: [w.me],
+        subject, body, headers: [index(root)],
+      };
+      await w.deliver(first);
+      await w.decide(first.from, "yes");
+      const original = await w.row(first.id);
+      expect(original.desired).toBe("INBOX");
+      const reply: Letter = {
+        id: `reply-${w.tag}@craft.test`, from: `nora-${w.tag}@craft.test`, to: [w.me],
+        subject: "AW: " + subject, references: [first.id],
+      };
+      return { w, first, reply, threadId: original.threadId };
+    }
+
+    it("follows References across mailboxes without accepting unrelated mail", async () => {
+      const { w, reply, threadId } = await exchange();
+      const second = await world({ accountId: w.accountId });
+      await second.deliver({ ...reply, to: [second.me] });
+      expect(await second.row(reply.id)).toMatchObject({ desired: "INBOX", threadId });
+      await second.retro();
+      expect(await second.ruleOf(reply.from)).toBeNull();
+      expect(await second.contactOf(reply.from)).toBeNull();
+      const other = { ...reply, id: `other-${w.tag}@craft.test`, to: [second.me], references: [] };
+      await second.deliver(other);
+      expect((await second.row(other.id)).desired).toBe("ohmail/Screener");
+    }, 180_000);
+
+    it("follows only a child Outlook Thread-Index under an AW subject", async () => {
+      const { w, reply, threadId } = await exchange();
+      const stranger = { ...reply, id: `guess-${w.tag}@craft.test`, references: [],
+        headers: [index(Buffer.alloc(27, 3))] };
+      await w.deliver(stranger, { ...reply, references: [], headers: [child] });
+      expect((await w.row(stranger.id)).desired).toBe("ohmail/Screener");
+      expect(await w.row(reply.id)).toMatchObject({ desired: "INBOX", threadId });
+      const follow = { ...reply, id: `follow-${w.tag}@craft.test`, references: [reply.id] };
+      await w.deliver(follow);
+      expect(await w.row(follow.id)).toMatchObject({ desired: "INBOX", threadId });
+    }, 180_000);
+
+    it("recognizes a reply with the mailbox in Cc", async () => {
+      const { w, first, reply, threadId } = await exchange();
+      await w.deliver({ ...reply, to: [first.from], cc: [w.me], references: [], inReplyTo: first.id });
+      expect(await w.row(reply.id)).toMatchObject({ desired: "INBOX", threadId });
+    }, 180_000);
+
+    it("admits a colleague on the mailbox domain only in the referenced conversation", async () => {
+      const { w, first, reply, threadId } = await exchange();
+      const colleague = { ...reply, from: `liv-${w.tag}@${domainOf(w.me)}`, cc: [first.from] };
+      const guess = { ...colleague, id: `guess-${w.tag}@craft.test`, references: [] };
+      await w.deliver(guess, colleague);
+      expect((await w.row(guess.id)).desired).toBe("ohmail/Screener");
+      expect(await w.row(reply.id)).toMatchObject({ desired: "INBOX", threadId });
+    }, 180_000);
+
+    it.each(["quote", "index"])("holds a copied Outlook %s without the mailbox in To or Cc", async (evidence) => {
+      const { w, first, reply } = await exchange();
+      await w.deliver({
+        ...reply, to: [first.from], references: [],
+        ...(evidence === "index" ? { headers: [child] } : {
+          body: [`Von: Mira <${first.from}>`, `An: ${w.me}`, `Betreff: ${subject}`, "", body].join("\r\n"),
+        }),
+      });
+      expect((await w.row(reply.id)).desired).toBe("ohmail/Screener");
+    }, 180_000);
+
+    it("returns a continuation to the Screener when the accepted letter is quarantined", async () => {
+      const { w, first, reply, threadId } = await exchange();
+      await w.deliver(reply);
+      await w.retro();
+      expect(await w.row(reply.id)).toMatchObject({ desired: "INBOX", threadId });
+      expect(await w.ruleOf(reply.from)).toBeNull();
+      expect(await w.contactOf(reply.from)).toBeNull();
+      const ctx = { db: dbFor(owned.db, w.accountId), accountId: w.accountId, userId: null,
+        now: () => new Date(), requestId: w.tag };
+      await new MessageService().move(ctx, (await w.row(first.id)).id, { folder: "ohmail/Quarantine" });
+      expect((await w.row(first.id)).desired).toBe("ohmail/Quarantine");
+      expect((await w.row(reply.id)).desired).toBe("ohmail/Screener");
+    }, 180_000);
+
+    it("checks a quoted Outlook original against the received words when References were rewritten", async () => {
+      const { w, first, reply, threadId } = await exchange();
+      const quote = ["See you there.", "", `Von: Mira <${first.from}>`, "Gesendet: Montag, 7. Dezember 2026",
+        `An: ${w.me}`, `Betreff: ${subject}`, ""].join("\r\n") + "\r\n";
+      const next = { ...reply, subject: "AW: WG: Re: " + subject, references: [`changed-${w.tag}@craft.test`] };
+      const fake = { ...next, id: `fake-${w.tag}@craft.test`, body: quote + "Invented text." };
+      await w.deliver(fake, { ...next, body: quote + body });
+      expect((await w.row(fake.id)).desired).toBe("ohmail/Screener");
+      expect(await w.row(reply.id)).toMatchObject({ desired: "INBOX", threadId });
+    }, 180_000);
+  });
+
   it("three newcomers from two domains reach the conversation in the Ohbox, unread, each an accepted sender of their own", async () => {
     const { w, c } = await accepted();
     const replies = [c.reply("diana"), c.reply("martina"), c.reply("gerrit")];

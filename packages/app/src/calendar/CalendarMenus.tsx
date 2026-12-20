@@ -259,7 +259,8 @@ export function EventContextMenu(props: EventContextMenuProps) {
   if (closed || removeOnOpen) return removalQuestion ?? null;
   const eventActions = [answer, propose, duplicate, removal, mail, hide, retry, current, removable];
   const hasActions = [...eventActions, destinations.length, letters.length, call].some(Boolean);
-  if (route.open === event.id && !hasActions) return null;
+  const readOnly = event.viewOnlyReason === "permission";
+  if (route.open === event.id && !hasActions && !readOnly) return null;
   const onPress = (run: () => void) => () => {
     close();
     run();
@@ -274,6 +275,7 @@ export function EventContextMenu(props: EventContextMenuProps) {
       fitChoices={moving}
       {...{ anchor: at, returnFocus: opener, label, onClose: close }}
     >
+      {readOnly && <MenuNote>{t("actions.readOnly")}</MenuNote>}
       {moveRestriction && (moving || destinations.length === 0) && (
         <MenuNote>{t(`actions.moveRestriction.${moveRestriction}`)}</MenuNote>
       )}

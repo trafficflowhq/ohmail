@@ -78,6 +78,17 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.1" date="2026-12-20">
+      <description>
+        <ul>
+          <li>Replies from new participants reach the Ohbox</li>
+          <li>Right-clicking a message opens its row menu on Mac</li>
+          <li>New mail shows up sooner with worker cost metering enabled</li>
+          <li>Mark a letter unread while reading it</li>
+          <li>Delete repeating events on shared calendars</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.0" date="2026-12-20">
       <description>
         <ul>
@@ -131,15 +142,6 @@
         <ul>
           <li>Large account deletions leave more time for sync</li>
           <li>Editing one day of a repeating event</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.37" date="2026-12-19">
-      <description>
-        <ul>
-          <li>Open Write faster on the web</li>
-          <li>Blind copies on phones</li>
-          <li>Signing in with Microsoft or Google</li>
         </ul>
       </description>
     </release>

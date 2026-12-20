@@ -67,7 +67,7 @@ async function reader({ plain = false, invitation = asks, native = false, native
     ["settings", { id: ACCOUNT, accountId: ACCOUNT, calendarEnabledAt: ISO, updatedAt: ISO }],
     ...(connected ? [
       ["calendar_connection", providerConnection],
-      ["calendar", { ...studio, access: nativeAccess, shown: nativeShown }],
+      ["calendar", { ...studio, access: nativeAccess, shown: nativeShown, autoSchedule: true }],
       ["calendar", writablePersonal ? personal : { ...personal, access: "reader" }],
     ] as const : []),
     ...(copy ? [["calendar_event", copy]] as const : []),
@@ -555,13 +555,13 @@ it.each(choices)("mails %s with no calendar connected, and still offers to conne
   expect(result.card.getByRole("button", { name: "Connect a calendar" })).toBeTruthy();
 });
 
-it.each(choices)("does not send a second reply when the connected calendar refuses %s", async (label) => {
+it.each(choices)("does not send a second reply when the connected calendar refuses %s", async (label, answer) => {
   const result = await reader({ selfhost: true, native: true, refuseWrite: true });
   fireEvent.click(result.card.getByRole("button", { name: label }));
   await tick(1_200);
   expect(result.card.getByRole("button", { name: label }).getAttribute("aria-pressed")).toBe("false");
   expect(result.replies).toEqual([]);
-  expect(result.writes).toHaveLength(1);
+  expect(result.writes).toMatchObject([{ kind: "calendar_event_answer", eventId: nativeEvent.id, answer }]);
 });
 
 it.each(choices)("explains the failed calendar filing after %s and can retry without sending", async (label, answer) => {

@@ -21,6 +21,28 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.1] — 2026-12-20
+
+### Replies from new participants reach the Ohbox
+
+When someone new replies to a conversation you accepted, their reply can now join it in the Ohbox even if you were copied or the exchange started in another mailbox. For Outlook replies, ohmail can also recognize the conversation by its Thread-Index or a matching quoted message. A matching subject alone is never enough.
+
+### Right-clicking a message opens its row menu on Mac
+
+Right-clicking a subject or sender opens the message actions even when macOS selects a word as you click. If you select text first, you can still right-click to copy it.
+
+### New mail shows up sooner with worker cost metering enabled
+
+Turning on cost metering stopped the quick inbox checks on servers without IMAP IDLE and the backup check for Gmail. New mail could take about 30 seconds to appear. Both checks now run on their usual schedule.
+
+### Mark a letter unread while reading it
+
+Press U to mark a letter unread. It stays unread when you move on. In Action, Shift+I still marks the task Done. To mark the letter read without completing the task, choose Mark read in More. The Screener also offers Mark read and Mark unread in More.
+
+### Delete repeating events on shared calendars
+
+The desktop app now keeps the delete choices for shared events when it syncs with ohmail Cloud. You can delete one date, that date and all following dates, or the whole series when the calendar allows it. The event menu explains when you have viewing access only.
+
 ## [2.2.0] — 2026-12-20
 
 ### Faster mail sync and calendar saves
@@ -24657,7 +24679,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.1...HEAD
+[2.2.1]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.1
 [2.2.0]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.0
 [2.1.40]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.40
 [2.1.39]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.39

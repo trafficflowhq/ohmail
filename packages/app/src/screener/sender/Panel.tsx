@@ -24,6 +24,7 @@ import { useFrame } from "../../frame/commands.js";
 import { useText, type Text } from "../../text/index.js";
 import { useScreener } from "../contract.js";
 import { readerHolder } from "@ohmail/app-logic/reading/reader-holder";
+import { useHeldRead } from "./held-read.js";
 import { decidesNote } from "./holder.js";
 
 /** Each place's sign, as the rail draws the place. */
@@ -55,6 +56,7 @@ function refusal(t: Text, reason: string | null | undefined): string {
 export function Panel({ view }: { view: ScreenerView }) {
   const t = useText("screener");
   const model = useScreener();
+  const read = useHeldRead(view);
   const { plan } = useFrame();
   const narrow = plan.device === "phone" || (plan.device === "fold" && plan.pose !== "land");
   const [folded, setFolded] = useState<readonly string[]>([]);
@@ -154,6 +156,7 @@ export function Panel({ view }: { view: ScreenerView }) {
               {verb.label}
             </MenuItem>
           ))}
+        {read}
         {DECISION_ORDER.filter((dest) => !DECISION_QUIET.has(dest)).map((dest) => (
           <MenuItem
             key={dest}
