@@ -35,6 +35,9 @@ if (typeof globalThis.PointerEvent !== "function") {
 
 describe("ColumnHandle", () => {
   const handle = () => screen.getByRole("separator", { name: "Sidebar width" });
+  /* Whether a selection may start on the page now: false once something refused it. */
+  const selectionStarts = () =>
+    fireEvent(document.body, new Event("selectstart", { bubbles: true, cancelable: true }));
 
   it("is a separator that says how wide its column is, and between which widths", () => {
     render(<ColumnHandle column="rail" label="Sidebar width" value={232} min={200} max={360} />);
@@ -84,6 +87,55 @@ describe("ColumnHandle", () => {
     fireEvent.pointerMove(handle(), { pointerId: 1, clientX: 100 });
     expect(onChange.mock.calls.map((c) => c[0])).toEqual([272, 360]);
     expect(handle().hasAttribute("data-dragging")).toBe(false);
+  });
+
+  it("takes a press as a drag, never as the start of a selection, and leaves the focus where it was", () => {
+    render(
+      <>
+        <button type="button">Letter</button>
+        <ColumnHandle column="rail" label="Sidebar width" value={232} min={200} max={360} />
+      </>,
+    );
+    screen.getByRole("button", { name: "Letter" }).focus();
+    expect(fireEvent.pointerDown(handle(), { pointerId: 1, clientX: 300 })).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Letter" }));
+  });
+
+  it("lets nothing of the page start a selection while it is dragged, and everything again once let go", () => {
+    render(<ColumnHandle column="rail" label="Sidebar width" value={232} min={200} max={360} />);
+    expect(selectionStarts()).toBe(true);
+    fireEvent.pointerDown(handle(), { pointerId: 1, clientX: 300 });
+    expect(selectionStarts()).toBe(false);
+    fireEvent.pointerUp(handle(), { pointerId: 1, clientX: 320 });
+    expect(selectionStarts()).toBe(true);
+  });
+
+  it("ends a drag when the window loses the focus, as when the pointer is let go outside it", () => {
+    const onChange = vi.fn();
+    const ends = vi.fn();
+    render(
+      <ColumnHandle
+        column="rail"
+        label="Sidebar width"
+        value={232}
+        min={200}
+        max={360}
+        onChange={onChange}
+      />,
+    );
+    const heard = (event: Event) => {
+      if (!(event as CustomEvent<boolean>).detail) ends();
+    };
+    document.addEventListener("oh-column-drag", heard);
+    fireEvent.pointerDown(handle(), { pointerId: 1, clientX: 300 });
+    fireEvent.pointerMove(handle(), { pointerId: 1, clientX: 320 });
+    fireEvent.blur(window);
+    fireEvent.pointerMove(handle(), { pointerId: 1, clientX: 400 });
+    document.removeEventListener("oh-column-drag", heard);
+    expect(onChange.mock.calls.map((c) => c[0])).toEqual([252]);
+    expect(handle().hasAttribute("data-dragging")).toBe(false);
+    expect(ends).toHaveBeenCalledTimes(1);
+    expect(selectionStarts()).toBe(true);
   });
 
   it("goes back to the theme's own width on a double press", () => {

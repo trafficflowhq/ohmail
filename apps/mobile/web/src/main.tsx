@@ -34,6 +34,7 @@ import { mailWidgetFragment } from "./mail-widget";
 import { otherAppDoor } from "./other-app";
 import { note, type Bridge } from "./bridge";
 import { readCalendarDevice } from "./calendar-device";
+import { deviceZone } from "./device-zone";
 import { hasHostedAccount } from "./account-data-panes";
 import { phoneSettingsFactor, readHostedUser } from "./hosted-settings";
 import { accountFetch, accountSession } from "./account-fetch";
@@ -162,7 +163,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
       ...calendarSetupPortOf(setup, () => engine.syncOnce(), () => crypto.randomUUID()),
       factor: phoneSettingsFactor(bridge, config, "calendar", "calendar"),
     } : undefined) : undefined;
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const timeZone = deviceZone();
   const widgets = config.app === "ohcal" ? {
     send: sendCalendar,
     clear: clearCalendar,

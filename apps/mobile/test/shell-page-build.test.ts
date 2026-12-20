@@ -856,6 +856,15 @@ describe("the built page in a browser", () => {
       await letterRow(page, { name: `Fixture sender: ${mail.subject}`, exact: true }).click();
       await browserExpect(body).toBeVisible();
       await browserExpect(warning).toHaveCount(0);
+      await page.evaluate(() => {
+        (window as unknown as { __native: { back(id: number): void } }).__native.back(1);
+      });
+      const row = letterRow(page, { name: new RegExp(mail.subject) });
+      await browserExpect(row).toBeVisible();
+      await row.click();
+      await browserExpect(page).toHaveURL(/#\/ohbox\/m\/message-1$/);
+      await browserExpect(warning).toHaveCount(0);
+      await browserExpect(body).toBeVisible();
     } finally { await close(); }
   }, 120_000);
 
