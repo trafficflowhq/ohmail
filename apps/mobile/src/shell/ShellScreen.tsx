@@ -470,7 +470,7 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
   }
   if (stalled || refused?.why === "ended") {
     return (
-      <View style={styles.over}>
+      <View style={[styles.over, { backgroundColor: canvas }]}>
         <Txt variant="body">{Copy.shellReloadFailed}</Txt>
         <Button label={Copy.shellRetry} onPress={() => {
           recovering.current = true;
