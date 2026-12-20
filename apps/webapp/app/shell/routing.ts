@@ -63,11 +63,16 @@ export type ScreenerSegmentId = "waiting" | "screened" | "spam";
  * Which triage pile is open — the thing the route could not say. The rail lists Answer Later, Park and
  * Resurface, and `AppShell` collapsed every id beginning `triage` into `go("triage")`: all three rows
  * navigated to one URL, showed one screen, and lit the first row whichever was clicked — selecting
- * Park was not merely unbound, it was unrepresentable. The ids are the pile's own names, not the
- * rail's (`triage-aside`), because the URL carries them: `#/triage/aside` reads as a place.
+ * Park was not merely unbound, it was unrepresentable. The URL carries each pile by the name the rail
+ * gives it (`PILE_ADDRESS`): `#/parked` reads as a place.
  */
 export const TRIAGE_PILES = ["reply", "aside", "resurface"] as const;
 export type TriagePileId = (typeof TRIAGE_PILES)[number];
+/** Each pile's own address, named as the rail names it; `#/triage[/<pile>]` still reads as the same pile. */
+const PILE_ADDRESS: Readonly<Record<TriagePileId, string>> = { reply: "later", aside: "parked", resurface: "resurface" };
+const PILE_OF_ADDRESS: ReadonlyMap<string, TriagePileId> = new Map(
+  TRIAGE_PILES.map((pile) => [PILE_ADDRESS[pile], pile]),
+);
 
 // Validate links against the same sections the Settings menu can open.
 export { PANE_IDS, type PaneId };
@@ -270,18 +275,20 @@ export function parseHash(hash: string): Route {
       settingsMailboxId: null,
     };
   }
-  // `#/triage`, `#/triage/aside`, `#/triage/resurface`. An unknown sub-path falls to the first
-  // pile rather than 404ing, exactly as an unknown screener segment falls to `waiting`.
-  if (raw === "triage" || raw.startsWith("triage/")) {
+  // `#/later`, `#/parked`, `#/resurface`, and the older `#/triage`, `#/triage/aside`, `#/triage/resurface`. An unknown
+  // sub-path of the older form falls to the first pile rather than 404ing, exactly as an unknown screener segment
+  // falls to `waiting`.
+  const ownPile = PILE_OF_ADDRESS.get(raw);
+  if (ownPile !== undefined || raw === "triage" || raw.startsWith("triage/")) {
     const sub = raw.split("/")[1];
     return withMsg({
       view: "triage",
       tagId: null,
       folderId: null, address: null,
       screenerSegment: "waiting",
-      triagePile: (TRIAGE_PILES as readonly string[]).includes(sub ?? "")
+      triagePile: ownPile ?? ((TRIAGE_PILES as readonly string[]).includes(sub ?? "")
         ? (sub as TriagePileId)
-        : "reply",
+        : "reply"),
       settingsPane: null,
       messageId: null,
       firstRun: false,
@@ -339,7 +346,7 @@ export function parseHash(hash: string): Route {
 
 /**
  * The canonical hash for a route — `parseHash`'s inverse, spelled the way the `go*` helpers
- * spell it (`#/triage` for the first pile, `#/screener` for waiting), so a rewrite can never
+ * spell it (`#/later` for the first pile, `#/screener` for waiting), so a rewrite can never
  * mint a form navigation itself would not produce.
  */
 export function canonicalHash(route: Route): string {
@@ -370,8 +377,7 @@ export function canonicalHash(route: Route): string {
   if (route.view === "address") return `${addressHash(route.address ?? "")}${tail}`;
   if (route.view === "screener")
     return route.screenerSegment === "waiting" ? "#/screener" : `#/screener/${route.screenerSegment}`;
-  if (route.view === "triage")
-    return (route.triagePile === "reply" ? "#/triage" : `#/triage/${route.triagePile}`) + tail;
+  if (route.view === "triage") return `#/${PILE_ADDRESS[route.triagePile]}${tail}`;
   // BOTH spellings are canonical for settings: bare (`settingsPane: null` — the pane is the
   // view's deep-link logic's to decide) and named. Only an UNKNOWN sub-path normalizes, to bare.
   if (route.view === "settings") {
@@ -590,9 +596,9 @@ export function goScreener(segment: ScreenerSegmentId): void {
   navigate(next);
 }
 
-/** The first pile keeps the bare `#/triage`, so every link that already exists still lands. */
+/** Each pile at its own address; a link to the older `#/triage` form still lands on the same pile. */
 export function goTriage(pile: TriagePileId): void {
-  const next = pile === "reply" ? "#/triage" : `#/triage/${pile}`;
+  const next = `#/${PILE_ADDRESS[pile]}`;
   if (heldBefore(next, () => goTriage(pile))) return;
   beginSwitch(switchKeyForHash(next));
   navigate(next);

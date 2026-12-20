@@ -54,9 +54,9 @@ afterEach(() => cleanup());
 
 describe("the three triage piles in the shared mail frame", () => {
   it.each([
-    ["Later", "#/triage/m/reply", "Reply to the kiln"],
-    ["Parked", "#/triage/aside/m/park_second", "Save the studio plans"],
-    ["Resurface", "#/triage/resurface/m/booked", "Remember the market"],
+    ["Later", "#/later/m/reply", "Reply to the kiln"],
+    ["Parked", "#/parked/m/park_second", "Save the studio plans"],
+    ["Resurface", "#/resurface/m/booked", "Remember the market"],
   ])("opens %s and its own first letter from the sidebar", async (name, hash, subject) => {
     const { address, mail } = listSeat({ letters: LETTERS, first: "#/ohbox" });
     fireEvent.click(rail().getByRole("button", { name: new RegExp(`^${name}(?: [0-9]+)?$`) }));
@@ -70,9 +70,9 @@ describe("the three triage piles in the shared mail frame", () => {
   });
 
   it.each([
-    ["#/triage", "Reply to the kiln", "2 to answer"],
-    ["#/triage/aside", "Save the studio plans", "2 parked"],
-    ["#/triage/resurface", "Remember the market", "1 set to come back"],
+    ["#/later", "Reply to the kiln", "2 to answer"],
+    ["#/parked", "Save the studio plans", "2 parked"],
+    ["#/resurface", "Remember the market", "1 set to come back"],
   ])("rests at %s until a letter is chosen", async (hash, subject, summary) => {
     const { address, mail } = listSeat({ letters: LETTERS, first: hash });
     await settled();
@@ -89,25 +89,25 @@ describe("the three triage piles in the shared mail frame", () => {
 
   it("shows the unread count for a resting wide pile with unread mail", async () => {
     const parked = filed("unread", "Look at the glaze samples", "set_aside", 15);
-    listSeat({ letters: [...LETTERS, { ...parked, unread: true }], first: "#/triage/aside" });
+    listSeat({ letters: [...LETTERS, { ...parked, unread: true }], first: "#/parked" });
     await settled();
     expect(reading().getByRole("paragraph").textContent).toBe("1 unread");
   });
 
   it("keeps the selected Parked letter when leaving via the rail and coming back", async () => {
-    const { address } = listSeat({ letters: LETTERS, first: "#/triage/aside" });
+    const { address } = listSeat({ letters: LETTERS, first: "#/parked" });
     fireEvent.click(option("Save the glaze samples"));
     await settled();
-    expect(address.read()).toBe("#/triage/aside/m/park_first");
+    expect(address.read()).toBe("#/parked/m/park_first");
     fireEvent.click(rail().getByRole("button", { name: /^Ohbox/ }));
     fireEvent.click(rail().getByRole("button", { name: /^Parked/ }));
     await settled();
-    expect(address.read()).toBe("#/triage/aside/m/park_first");
+    expect(address.read()).toBe("#/parked/m/park_first");
     expect(reading().getByRole("heading", { name: "Save the glaze samples" })).toBeTruthy();
   });
 
   it("offers to mark a read Parked letter unread and changes only that letter", async () => {
-    const { mail } = listSeat({ letters: LETTERS, first: "#/triage/aside/m/park_first" });
+    const { mail } = listSeat({ letters: LETTERS, first: "#/parked/m/park_first" });
     await settled();
     fireEvent.click(reading().getByRole("button", { name: "Mark unread" }));
     await settled();
@@ -126,7 +126,7 @@ describe("the three triage piles in the shared mail frame", () => {
       });
     const older = build("older", "2026-11-17T12:00:00Z");
     const { address } = listSeat({
-      first: "#/triage/aside/m/older",
+      first: "#/parked/m/older",
       letters: [older, build("newest", "2026-11-18T12:00:00Z")],
       more: {
         "rule:known_sender": {
@@ -149,21 +149,21 @@ describe("the three triage piles in the shared mail frame", () => {
       .filter((button) => button.matches(".oh-row-open"));
     expect(rows).toHaveLength(1);
     expect(rows[0]!.getAttribute("aria-current")).toBe("true");
-    expect(address.read()).toBe("#/triage/aside/m/newest");
+    expect(address.read()).toBe("#/parked/m/newest");
   });
 
   it("shows the live Reply Run in the Reader, with Skip and Exit that leave mail alone", async () => {
-    const { address, mail } = listSeat({ letters: LETTERS, first: "#/triage" });
+    const { address, mail } = listSeat({ letters: LETTERS, first: "#/later" });
     await settled();
     fireEvent.click(screen.getByRole("button", { name: /Reply Run/ }));
     await settled();
-    expect(address.read()).toBe("#/triage/m/reply");
+    expect(address.read()).toBe("#/later/m/reply");
     await reading().findByRole("textbox", { name: "Reply body" }); // the reply's editor loads its own code; the run's count is read once the reply is ready
     const run = () => reading().getByRole("toolbar", { name: "Reply run" });
     expect(reading().getByRole("status").textContent).toBe("1 of 2");
     fireEvent.click(within(run()).getByRole("button", { name: "Skip" }));
     await settled();
-    expect(address.read()).toBe("#/triage/m/reply_other");
+    expect(address.read()).toBe("#/later/m/reply_other");
     expect(reading().getByRole("status").textContent).toBe("2 of 2");
     fireEvent.click(within(run()).getByRole("button", { name: "Exit" }));
     await settled();
@@ -172,7 +172,7 @@ describe("the three triage piles in the shared mail frame", () => {
   });
 
   it("the phone reader's Back ends Reply Run and retains its reply words", async () => {
-    const { address } = listSeat({ letters: LETTERS, first: "#/triage", room: "phone" });
+    const { address } = listSeat({ letters: LETTERS, first: "#/later", room: "phone" });
     await settled();
     const start = () => screen.getByRole("button", { name: "Reply Run" });
     fireEvent.click(start());
@@ -186,14 +186,14 @@ describe("the three triage piles in the shared mail frame", () => {
     });
     fireEvent.click(reader().getByRole("button", { name: /^Back$|^Later$/ }));
     await settled();
-    expect(address.read()).toBe("#/triage");
+    expect(address.read()).toBe("#/later");
     fireEvent.click(start());
     await settled();
     expect(reply().textContent).toBe("Keep these reply words");
   });
 
   it("Done in Resurface clears the selected booking before the deliberate read", async () => {
-    const { mail } = listSeat({ letters: LETTERS, first: "#/triage/resurface" });
+    const { mail } = listSeat({ letters: LETTERS, first: "#/resurface" });
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     await settled();
     expect(sent(mail)).toEqual(["triage_set booked none", "mark_seen booked read"]);

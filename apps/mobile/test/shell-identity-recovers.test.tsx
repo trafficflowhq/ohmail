@@ -144,6 +144,7 @@ function WebView({ scope, onEpoch, onMessage, ref }: ShellViewProps & { ref?: Re
         data: JSON.stringify({ epoch: "current", scope, ...request }),
       },
     });
+    fixture.ask({ id: 0, kind: "config" });
     fixture.ask({ id: 1, kind: "ready", place: "#/ohbox" });
   }, [scope]);
   return scope === null ? null : h("section", { role: "region", "aria-label": "Ohbox" });
@@ -301,6 +302,42 @@ it("restores the letter after a renderer exit and lets a stalled replacement be 
     await act(async () => retry!.click());
     expect(fixture.paints).toEqual(["mail", "mail"]);
     await advance(30_000);
+    expect(view.el.querySelector("button")).toBeNull();
+  } finally { view.unmount(); }
+});
+
+it("accepts a late first draw after Home and never covers the recovered page again", async () => {
+  vi.useFakeTimers();
+  fixture.session = await managedPairing((path) =>
+    path === "/account/access" ? Response.json(openAccess) : identityFor("one"),
+  );
+  const view = await launch();
+  try {
+    await act(async () => fixture.epoch!({ nativeEvent: { epoch: "" } }));
+    await act(async () => fixture.epoch!({ nativeEvent: { epoch: "current" } }));
+    await act(async () => setAppState("background"));
+    await advance(31_000);
+    await act(async () => setAppState("active"));
+    await act(async () => fixture.ask!({ id: 2, kind: "ready", place: "#/ohbox" }));
+    await advance(31_000);
+    expect(view.el.querySelector("button")).toBeNull();
+    expect(view.el.querySelector('[aria-label="Ohbox"]')).toBeTruthy();
+  } finally { view.unmount(); }
+});
+
+it("returns to the list when a letter cannot reopen in time", async () => {
+  vi.useFakeTimers();
+  fixture.session = await managedPairing((path) =>
+    path === "/account/access" ? Response.json(openAccess) : identityFor("one"),
+  );
+  const view = await launch();
+  try {
+    await act(async () => fixture.ask!({ id: 2, kind: "place", fragment: "#/ohbox/m/letter" }));
+    await act(async () => fixture.epoch!({ nativeEvent: { epoch: "" } }));
+    await advance(30_000);
+    await act(async () => view.el.querySelector("button")!.click());
+    expect(fixture.posted.filter((message) => message.id === 0).at(-1)).toMatchObject({ place: "#/ohbox" });
+    await advance(31_000);
     expect(view.el.querySelector("button")).toBeNull();
   } finally { view.unmount(); }
 });

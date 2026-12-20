@@ -9,6 +9,7 @@ import {
   contextTrigger,
   Dialog,
   KeyHelp,
+  mailContextTrigger,
   Menu,
   MenuGroup,
   MenuItem,
@@ -1010,5 +1011,49 @@ describe("an interrupting dialog across updates", () => {
     expect(document.activeElement).toBe(cancel);
     fireEvent.keyDown(cancel, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("mailContextTrigger", () => {
+  function Head({ open }: { open: (at: unknown, opener: HTMLElement) => void }) {
+    return (
+      <header aria-label="Letter head" {...mailContextTrigger(open)}>
+        <span>Ada Brenner wrote</span>
+        <input aria-label="Note" />
+      </header>
+    );
+  }
+
+  it("opens the app's menu when WebKit selects a word before the context click", () => {
+    const open = vi.fn();
+    render(<Head open={open} />);
+    const name = screen.getByText("Ada Brenner wrote");
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    for (const click of [{ button: 2 }, { button: 0, ctrlKey: true }]) {
+      expect(selection.isCollapsed).toBe(true);
+      fireEvent.mouseDown(name, click);
+      // What WebKit on macOS does between the press and the context menu event.
+      selection.setBaseAndExtent(name.firstChild!, 4, name.firstChild!, 11);
+      expect(selection.toString()).toBe("Brenner");
+      expect(fireEvent.contextMenu(name, click)).toBe(false);
+      expect(selection.isCollapsed).toBe(true);
+    }
+    expect(open).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the native menu for text the person selected before the click, and for fields", () => {
+    const open = vi.fn();
+    render(<Head open={open} />);
+    const name = screen.getByText("Ada Brenner wrote");
+    const selection = window.getSelection()!;
+    selection.setBaseAndExtent(name.firstChild!, 4, name.firstChild!, 11);
+    fireEvent.mouseDown(name, { button: 2 });
+    expect(fireEvent.contextMenu(name, { button: 2 })).toBe(true);
+    expect(selection.toString()).toBe("Brenner");
+    selection.removeAllRanges();
+    fireEvent.mouseDown(screen.getByRole("textbox"), { button: 2 });
+    expect(fireEvent.contextMenu(screen.getByRole("textbox"), { button: 2 })).toBe(true);
+    expect(open).not.toHaveBeenCalled();
   });
 });

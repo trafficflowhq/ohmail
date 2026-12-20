@@ -1,4 +1,4 @@
-/** The invitations' behaviour: the three groups over the shown occurrences, and an answer through the press seam. */
+/** The invitations' behaviour: the groups over the shown occurrences, and an answer through the press seam. */
 export type { InvitationRow, ListedRef } from "./contract.js";
 export {
   invitationCountOf,

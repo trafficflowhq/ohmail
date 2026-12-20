@@ -150,9 +150,10 @@ describe("the route carries the open message", () => {
   it("parses and round-trips the m/<id> tail on every message view, segments intact", () => {
     expect(parseHash("#/ohbox/m/abc")).toMatchObject({ view: "ohbox", messageId: "abc" });
     expect(parseHash("#/reads/m/x1")).toMatchObject({ view: "reads", messageId: "x1" });
+    expect(parseHash("#/parked/m/x2")).toMatchObject({ view: "triage", triagePile: "aside", messageId: "x2" });
     expect(parseHash("#/triage/aside/m/x2")).toMatchObject({ view: "triage", triagePile: "aside", messageId: "x2" });
     expect(parseHash("#/tag/pottery/m/x3")).toMatchObject({ view: "tag", tagId: "pottery", messageId: "x3" });
-    for (const hash of ["#/ohbox/m/abc", "#/reads/m/x1", "#/triage/aside/m/x2", "#/tag/pottery/m/x3"]) {
+    for (const hash of ["#/ohbox/m/abc", "#/reads/m/x1", "#/parked/m/x2", "#/tag/pottery/m/x3"]) {
       expect(canonicalHash(parseHash(hash)), hash).toBe(hash);
       expect(normalizedHash(hash), `${hash} is already canonical`).toBeNull();
     }

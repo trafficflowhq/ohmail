@@ -21,6 +21,89 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.3] — 2026-12-20
+
+### The invitation count reflects the replies you can send
+
+Invitations on calendars that cannot send replies stay visible in their own group. They no longer raise the count or ask you to reply on the event card.
+
+### Move an event just after resizing it
+
+Moving an event to another calendar now keeps the new time when your edit finishes saving just before the move. If another change intervenes, the move still stops.
+
+### A right-click on an empty part of the desktop app opens no browser menu
+
+On the desktop app, a right-click where ohmail has no menu of its own opened the web engine's Back,
+Forward, Stop and Reload, and Reload reloaded the whole app, with anything not saved yet. That menu is
+gone. A link opens ohmail's own menu with Copy link address and Open link, which opens it in your browser
+as a click does, and a picture with a web address offers Copy image address. Text fields and text you
+selected keep the system menu with Copy and Paste. The web app in a browser keeps the browser's menu.
+
+### The desktop app looks for updates every hour
+
+The desktop app checked for a new release when it started and then once a day, so a window left open
+could miss a fix for a whole day. It now asks every hour while it is open. How often it tells you about the
+same release does not change, an offer stays on screen while the app checks again, and a release whose
+download failed is fetched again the next day, or at once when you press Retry.
+
+### Discarded drafts stay discarded across devices
+
+An editor on another device no longer saves a new copy of a discarded draft just because it remembers an attachment name. If you edit the message, change a recipient or pick a file there, ohmail keeps your changes in a new draft.
+
+### Drafts keeps its search field while a draft is open
+
+The search field in Drafts stays under the title in every state, also while a draft is open in the
+editor beside the list. It narrows the list there too, the letter in the editor always keeps its row,
+and `/` reaches the field while the list stands beside the editor.
+
+### Later, Parked and Resurface each open as their own list
+
+Later, Parked and Resurface now open like the Ohbox, News and Receipts: each list carries the name it has
+in the sidebar, with its own search field, and no switch between the three above the list. You move between
+them in the sidebar, or under More on a phone, where each keeps its count. Older links to these lists still
+open the right one.
+
+The Screener's header no longer shows a status line such as "all clear" under its name. The empty list
+still says when no one is waiting.
+
+### Cmd+C and Ctrl+C copy the text you select in a letter
+
+Text selected somewhere else in ohmail before, such as a word of the subject, often just a space after a
+double-click or the word a Mac picks for a right-click, kept the copy key for itself. You selected a line in
+a letter, pressed Cmd+C or Ctrl+C, and the clipboard got that old selection instead, so only the right-click
+Copy worked. Selecting in a letter now ends the old selection, and the copy key copies the letter's text, in
+the desktop app and in the browser.
+
+### Dragging a column's width no longer selects text
+
+In the desktop apps for macOS and Linux, dragging the edge between the list and the letter, or the sidebar's edge in
+mail and in the calendar, could highlight text in the list or the letter as the pointer passed over it. A drag now
+only sets the width, also when it ends outside the window, and text you had selected stays selected. On the web, a
+double press on the edge no longer selects a line break, and pressing it no longer clears your selection.
+
+### Right-clicking a letter's head, a News card or a file opens ohmail's menu on Mac
+
+On the Mac app, macOS selects the word under the pointer as you right-click, and these places then showed
+the system text menu. They now open ohmail's own menu, as list rows already do. Text you select first still
+gets the system menu, so you can copy it.
+
+### Calendar opens in GMT and Mail can recover from a stalled view
+
+Calendar now shows the grid and Today on Android devices set to GMT. On iPhone and iPad, Mail tries opening Calendar directly if the system cannot handle its link.
+
+If a view takes a long time to reopen, the retry prompt clears when the view is ready. In Mail, choosing Try again after a stalled recovery takes you back to the Ohbox.
+
+### Reopen a letter on your phone after a successful retry
+
+If the reader stops while opening a letter, tapping Try again once is enough. Once the letter opens, you can return to it without seeing the same warning again. The retry screen also matches your light or dark theme.
+
+### Every Settings entry has a detail line
+
+Each entry in the Settings list now shows a second line under its name, on the web, desktop and phone apps. Where
+ohmail already knows the state it shows it, such as Off for Tags when tags are switched off, the plan's standing
+under Subscription on the desktop app signed in to ohmail Cloud and the signed-in account under Account. Entries
+whose state is read only when you open them, such as Security, Devices and Invites, say what they hold.
+
 ## [2.2.2] — 2026-12-20
 
 ### Today stays within reach in Month
@@ -24708,7 +24791,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.2...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.3...HEAD
+[2.2.3]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.3
 [2.2.2]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.2
 [2.2.1]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.1
 [2.2.0]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.0

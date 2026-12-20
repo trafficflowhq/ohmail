@@ -24,7 +24,7 @@ it("hides an unmatched Later letter and restores the reader and list position on
       triage: { messageId: subject, state: "reply_later", setAt: date, updatedAt: date, bubbleUpAt: null },
     });
   });
-  const { address } = listSeat({ letters, first: "#/triage/m/Kiln" });
+  const { address } = listSeat({ letters, first: "#/later/m/Kiln" });
   const filter = (value: string) =>
     fireEvent.change(screen.getByRole("textbox", { name: "Search Later" }), { target: { value } });
   const reader = () => screen.getByRole("region", { name: "Reading" }).textContent;
@@ -45,7 +45,7 @@ it("hides an unmatched Later letter and restores the reader and list position on
   list().scrollTop = 0;
   filter("");
   expect(reader()).toContain("Kiln");
-  expect(address.read()).toBe("#/triage/m/Kiln");
+  expect(address.read()).toBe("#/later/m/Kiln");
   expect(list().scrollTop).toBe(85);
   expect(body().scrollTop).toBe(140);
 });

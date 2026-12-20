@@ -8,7 +8,7 @@
 import type { EngineDraft, EngineMutation } from "@ohmail/wire";
 import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { within } from "@testing-library/react";
+import { fireEvent, within } from "@testing-library/react";
 import type { SyncChange } from "@ohmail/client-engine";
 import messages from "../messages/en.json";
 import { UNDO_MS } from "@ohmail/app-logic/press/undo-window";
@@ -20,7 +20,7 @@ import {
 import { claimSendLock, SEND_LOCK_FORMAT, type SendLock } from "@ohmail/app-logic/writing/send-lock";
 import { resetStorageOwnerForTest, setStorageOwner } from "@ohmail/app-logic/storage/storage-owner";
 import { noticeRows } from "./_handoff-steps.js";
-import { act, message, messageRow, mountShell, NOW, press, stubDom, unmountAll, waitFor, type DraftShell } from "./_draft-shell.js";
+import { act, DraftServer, message, messageRow, mountShell, NOW, press, stubDom, unmountAll, waitFor, type DraftShell } from "./_draft-shell.js";
 
 /** Whose keys the shell keeps and this file reads: one account, named before the shell mounts. */
 const OWNER = "acc-gone-elsewhere";
@@ -153,6 +153,71 @@ beforeEach(() => { window.localStorage.clear(); window.sessionStorage.clear(); r
 afterEach(async () => { await unmountAll(); resetStorageOwnerForTest(); });
 
 describe("a draft deleted on another device while it is open here", () => {
+  it("does not recreate a discarded draft just because it remembers an attachment name", async () => {
+    await openLetter({ attachmentNames: ["apples.txt"] });
+    await waitFor(() => text().includes("apples.txt"), "the attachment reminder");
+    shell.remote.push(deletedElsewhere());
+    await sync();
+    await waitFor(() => shell.store.isTombstoned("draft", D), "the delete applied");
+    await pause(AUTOSAVE_DELAY_MS + 400);
+    expect(rows(saves()).filter((save) => save.row === null)).toEqual([]);
+  }, 30_000);
+
+  it.each(["letter", "forward"])("keeps a discarded %s out of both other editors' saves until they edit", async (kind) => {
+    const original = message("original");
+    const draft = letter({
+      bcc: [original.from],
+      attachmentNames: ["apples.txt"],
+      forwardOfMessageId: kind === "forward" ? original.id : null,
+    });
+    const server = new DraftServer([draft]);
+    const snapshot = [...server.rows.values()];
+    shell = await mountShell("#/drafts", [original], [], { server });
+    await waitFor(() => draftRow(D) !== null, "the saved draft");
+    await press(draftRow(D), "open the draft");
+    await waitFor(() => text().includes("apples.txt"), "the saved file name");
+    await deleteFromDrafts();
+    await waitFor(() => !server.rows.has(D), "the discard reached the account");
+    const deletion = server.log.find((change) => change.op === "delete" && change.id === D)!;
+
+    // Replay the same discard in two independent editors with the pre-discard mirror.
+    for (const width of [1024, 390]) {
+      await unmountAll();
+      window.localStorage.clear();
+      window.sessionStorage.clear();
+      resetComposerForTest();
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+      stubDom({ narrow: width === 390 });
+      shell = await mountShell("#/drafts", [original], snapshot);
+      const row = () => q<HTMLElement>(`.oh-row[data-id="${D}"]`);
+      await waitFor(() => row() !== null, "the draft before sync");
+      await press(row(), "open the same draft");
+      await waitFor(() => text().includes("apples.txt"), "the file reminder");
+      shell.remote.push(deletion);
+      await sync();
+      await pause(AUTOSAVE_DELAY_MS + 400);
+      expect.soft(text().includes(compose.deletedElsewhere!), String(width)).toBe(true);
+      expect.soft(rows(saves()), String(width)).toEqual([]);
+
+      const editor = within(shell.el).getByRole("region", { name: "New message" });
+      if (width === 390) {
+        const file = new File(["fruit"], "apples.txt", { type: "text/plain" });
+        await act(async () => { fireEvent.change(editor.querySelector('input[type="file"]')!, { target: { files: [file] } }); });
+        await waitFor(() => button("Remove apples.txt") !== null, "the file picked here");
+      } else {
+        const to = within(editor).getByRole("combobox", { name: messages.write.to });
+        await act(async () => { fireEvent.change(to, { target: { value: original.to[0]!.address + ", " } }); });
+      }
+      await pause(AUTOSAVE_DELAY_MS + 400);
+      expect.soft(rows(saves())).toEqual([{ row: null, subject: draft.subject }]);
+      const saved = shell.sent.find((m) => m.kind === "draft_save");
+      expect.soft(saved?.bcc.length).toBe(1);
+      expect.soft(saved?.to.length).toBe(width === 390 ? 1 : 2);
+      expect.soft(saved?.attachmentNames).toEqual(["apples.txt"]);
+      expect.soft(saved?.forwardOfMessageId ?? null).toBe(draft.forwardOfMessageId);
+    }
+  }, 40_000);
+
   it("says so at once, and stops promising to save", async () => {
     await openThenDeletedElsewhere();
     await waitFor(() => text().includes(compose.deletedElsewhere ?? "\u0000"), "the sentence", 20).catch(() => undefined);
@@ -461,6 +526,14 @@ describe("a reload whose stored letter names a row deleted while the tab was clo
     await sync();
     await pause(AUTOSAVE_DELAY_MS + 400);
   }
+
+  it("does not recreate a deleted draft on reload for a saved file reminder", async () => {
+    await openLetter({ attachmentNames: ["apples.txt"] });
+    await waitFor(() => text().includes("apples.txt"), "the saved file reminder");
+    await reopenGone();
+    expect(creates()).toEqual([]);
+    expect(readComposeDraft(OWNER).subject).toBe("");
+  }, 30_000);
 
   it("nothing typed since the last save: the stored copy is cleared and no draft is made", async () => {
     await openLetter();

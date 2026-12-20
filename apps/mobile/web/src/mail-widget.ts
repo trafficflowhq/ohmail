@@ -3,7 +3,7 @@ export function mailWidgetFragment(action: string, letter?: string): string | nu
   if (action === "screener") return "#/screener";
   if (action === "reads") return "#/reads";
   if (action === "receipts") return "#/receipts";
-  if (action === "later") return "#/triage/reply";
+  if (action === "later") return "#/later";
   if (!letter || !/^[A-Za-z0-9._:-]{1,128}$/.test(letter)) return null;
-  return `#/${action.startsWith("a") ? "triage/reply" : "ohbox"}/m/${encodeURIComponent(letter)}`;
+  return `#/${action.startsWith("a") ? "later" : "ohbox"}/m/${encodeURIComponent(letter)}`;
 }

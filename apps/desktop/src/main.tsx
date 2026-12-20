@@ -46,6 +46,8 @@ import { desktopRootErrors, GateBoundary } from "./GateBoundary.js";
 import { GateNotice } from "./GateNotice.js";
 import { DesktopBootStatus, DesktopGate } from "./DesktopGate.js";
 import { installOfflineGuard } from "./offline-guard.js";
+import { shutEnginePageMenu } from "./engine-menu.js";
+import { LinkMenu } from "./LinkMenu.js";
 import { claimCalendarFile, onCalendarFile, reportRenderedLinksToShell, reportUiVitals, reportWindowReady, watchWindowCanvas } from "./native.js";
 
 const secondary = secondaryWindowAt(new URL(window.location.href));
@@ -79,6 +81,9 @@ if (!secondary) window.addEventListener("drop", (event) => {
 });
 
 installOfflineGuard();
+/* A right-click no ohmail menu answered opens nothing (no Reload in a mail app); a link or a picture gets
+   ohmail's own menu (`engine-menu.ts`, `LinkMenu.tsx`). */
+shutEnginePageMenu();
 
 /* THE WINDOW'S CANVAS, TO THE SHELL. The head's stamps have run and every stylesheet has loaded
    (a module script waits for both), so this is the colour the first frame is composed on: a first
@@ -156,7 +161,7 @@ void startOmarchyFeed();
 
 /* THE APP'S OWN UPDATE, ON A CLOCK. The native process checks the signed release feed shortly
    after this window opens and whenever somebody asks it to; nothing asked again while the window
-   stayed open, and a mail client is the archetype of a window nobody closes. This arms the daily
+   stayed open, and a mail client is the archetype of a window nobody closes. This arms the hourly
    re-ask — wall-clock, so a suspended laptop does not postpone it — and it is a capability of the
    WINDOW, like the three arms above, not of any view. It presses the same button a person
    presses and can install nothing; `update-cadence.ts` carries the whole reasoning. The teardown
@@ -246,6 +251,7 @@ const paint = (bootFailed: boolean): void =>
             <FrameReports>
               <RendererReloaded reloaded={RENDERER_RELOADED} />
               <UpdateClosing />
+              <LinkMenu />
               {/* THE BOUNDARY IS OUTSIDE THE GATE, and it has to be: a component cannot catch its
                   own render, and the throw this exists for comes from `DesktopGate` building the
                   client engine. `GateBoundary.tsx` has the released build that went white for want

@@ -30,14 +30,15 @@ export const calendarBuild = false;
 
 // A replacement page must not immediately feed the same letter back to WebKit.
 function restoredBody(id: string) {
+  let retried = false;
   return function RestoredBody(props: LetterProps) {
     const text = useText("body");
-    const [retry, setRetry] = useState(false);
+    const [retry, setRetry] = useState(retried);
     if (props.messageId !== id || retry) return createElement(letterBody, props);
     if (props.noticeOnly) return null;
     return createElement(TextNotKept, {
       kind: "refused", warn: text("liveFailed"),
-      way: { label: text("kept.tryAgain"), onPress: () => setRetry(true) },
+      way: { label: text("kept.tryAgain"), onPress: () => { retried = true; setRetry(true); } },
     });
   };
 }

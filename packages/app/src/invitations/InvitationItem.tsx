@@ -48,7 +48,7 @@ export function InvitationItem(p: InvitationItemProps) {
       ? e("replyMayNotHaveReachedOrganizer")
       : null;
   const when = whenOf(row.when, row.day, p.today, locale, t);
-  const waits = !row.cancelled && row.answer === "none";
+  const waits = !row.cancelled && !row.repliesUnsupported && row.answer === "none";
   const given = isAnswer(row.answer) ? row.answer : null;
   const answers =
     !row.cancelled && !row.viewOnly && p.open ? (

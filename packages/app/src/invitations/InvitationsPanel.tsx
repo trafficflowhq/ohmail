@@ -1,6 +1,6 @@
 import { CalendarList } from "../calendar/patterns.js";
 /**
- * THE INVITATIONS, a panel beside the view: To answer, Changed, Answered. The row it stands on is the open event, and
+ * THE INVITATIONS, a panel beside the view. The row it stands on is the open event, and
  * the calendar goes to its day. An answer goes through the calendar's writes door and nothing else; once our server has
  * taken it, the next invitation that waits opens. Nothing is kept: every version of the mirror is read again.
  */
@@ -22,7 +22,7 @@ import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
 import { PhoneInvitation } from "./PhoneInvitation.js";
 import { InvitationItem } from "./InvitationItem.js";
-import { useInvitations, type Invitations } from "./use-invitations.js";
+import { GROUPS, useInvitations, type Invitations } from "./use-invitations.js";
 
 export function InvitationsPanel(props: CalendarPanelProps) {
   const { host } = useFrame();
@@ -32,8 +32,6 @@ export function InvitationsPanel(props: CalendarPanelProps) {
   if (port === NONE) return <RefusalLine>{t("unreadable")}</RefusalLine>;
   return <PanelOn port={port} {...props} />;
 }
-
-const GROUPS = ["toAnswer", "changed", "answered"] as const;
 
 function PanelOn({
   port,
@@ -50,7 +48,12 @@ function PanelOn({
 
   const show = (row: InvitationRow) =>
     commands.go({ place: route.place, sub: row.ref.day, open: eventRefString(row.ref), words: route.words });
-  useInitialInvitation(plan.device, route, openIndex, found?.groups.toAnswer[0] ?? found?.groups.changed[0]);
+  useInitialInvitation(
+    plan.device,
+    route,
+    openIndex,
+    found?.groups.toAnswer[0] ?? found?.groups.changed[0] ?? found?.groups.unsupported[0],
+  );
   const step = (by: number) => {
     const to = all[Math.max(0, Math.min(all.length - 1, openIndex + by))];
     if (to) show(to);
@@ -97,7 +100,7 @@ function PanelOn({
       />
     );
   }
-  const clear = groups.toAnswer.length === 0 && groups.changed.length === 0;
+  const clear = groups.answered.length === all.length;
   return (
     <SidePanel label={t("title")} head={head} arrives="slide">
       {all.length === 0 ? (
@@ -112,7 +115,7 @@ function PanelOn({
         {GROUPS.map((g) =>
           groups[g].length === 0 ? null : (
             <section key={g} aria-label={t(`group.${g}`)}>
-              <GroupHeading count={String(groups[g].length)} hot={g !== "answered" && groups[g].length > 0}>
+              <GroupHeading count={String(groups[g].length)} hot={g === "toAnswer" || g === "changed"}>
                 {t(`group.${g}`)}
               </GroupHeading>
               <div role="list">

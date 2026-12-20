@@ -30,7 +30,7 @@ import {
 import type { UpdateReport } from "../src/update.js";
 
 /**
- * ═══ THE APP LOOKS FOR ITS OWN UPDATE AT LEAST ONCE A DAY ════════════════════════════════════
+ * ═══ THE APP LOOKS FOR ITS OWN UPDATE EVERY HOUR ═════════════════════════════════════════════
  *
  * The native process checks the signed release feed shortly after the window opens and whenever
  * somebody asks it to. That is the right shape and it had one gap: a window that is never closed
@@ -47,7 +47,8 @@ import type { UpdateReport } from "../src/update.js";
  * The clock is the subject, so the clock is a seam: no real timers, no real shell.
  */
 
-const HOUR = 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
 const START = Date.parse("2026-09-03T09:00:00Z");
 const VERSION = "0.15.0";
 const NEXT = "0.15.1";
@@ -291,12 +292,14 @@ function declarationOf(root: ts.SourceFile, name: string): ts.VariableDeclaratio
 }
 
 describe("when a periodic check is due", () => {
-  it("IS A FULL DAY, NOT ALMOST ONE — 23 hours after the last check is not due", () => {
-    // Both ends, deliberately. A rule that fired at twenty-three hours would satisfy "checks
-    // daily" and would also be a rule nobody wrote: the promise is one check a day, and the
-    // cheapest way to break it is an interval that is nearly right.
+  it("IS A FULL HOUR, NOT ALMOST ONE — 59 minutes after the last check is not due", () => {
+    // A release published while the window stays open reaches it within the hour; a day was
+    // long enough for a fix to sit unfetched on every desktop through a whole working day.
+    // Both ends, deliberately: the cheapest way to break the promise is an interval that is
+    // nearly right.
+    expect(CHECK_EVERY_MS, "the feed is asked every hour").toBe(HOUR);
     const r = report({ lastCheckedAt: START });
-    expect(checkDue(r, START + 23 * HOUR, START)).toBe(false);
+    expect(checkDue(r, START + 59 * MINUTE, START)).toBe(false);
     expect(checkDue(r, START + CHECK_EVERY_MS - 1, START)).toBe(false);
     expect(checkDue(r, START + CHECK_EVERY_MS, START)).toBe(true);
   });
@@ -307,6 +310,7 @@ describe("when a periodic check is due", () => {
     // built on elapsed ticks would answer "not yet" here and wait another whole day — a person
     // who closes the lid every evening checked every three or four days.
     expect(checkDue(report({ lastCheckedAt: START }), START + 40 * HOUR, START)).toBe(true);
+    expect(checkDue(report({ lastCheckedAt: START }), START + 90 * MINUTE, START)).toBe(true);
   });
 
   it("NEVER PRESSES WHERE A PRESS WOULD INSTALL, or where one is already running", () => {
@@ -345,7 +349,7 @@ describe("when a periodic check is due", () => {
     // An older shell, or one whose launch check has not finished. Counting from the moment the
     // window opened is the honest reading of "it has not been checked since then".
     const never = report({ lastCheckedAt: null });
-    expect(checkDue(never, START + 23 * HOUR, START)).toBe(false);
+    expect(checkDue(never, START + 59 * MINUTE, START)).toBe(false);
     expect(checkDue(never, START + CHECK_EVERY_MS, START)).toBe(true);
   });
 });
@@ -357,8 +361,8 @@ describe("which request the schedule makes", () => {
        IS lives in the shell — a press is a person asking, so a press that finds nothing raises
        "ohmail is up to date", a press that cannot reach the feed raises an error, and a press
        that finds a release opens the progress window. Right for somebody who just pressed a
-       button; wrong once a day forever. Routing this cadence through the press would put a modal
-       over a person's mail every twenty-four hours for as long as the app stayed open and
+       button; wrong every hour forever. Routing this cadence through the press would put a modal
+       over a person's mail every hour for as long as the app stayed open and
        current, which is the nag the whole file exists to replace. */
     /* THE SEAM'S DEFAULT, read off the declaration rather than out of the text — a note quoting
        the old seam beside a new one that presses would satisfy a text match while the timer
@@ -438,27 +442,30 @@ describe("what the line says about a report", () => {
 });
 
 describe("the cadence, running", () => {
-  it("presses the shell's own button ONCE a day — not before it, and not again within it", async () => {
+  it("asks the feed ONCE an hour — not before it, and not again within it", async () => {
     vi.useFakeTimers();
     const clock = { at: START };
-    // A shell that takes the press and never records a check: an older one, or one whose
-    // answer to this window is a cached value. The cadence must still press exactly once a
-    // day, because the alternative — pressing at every tick because the stamp never moved —
-    // is a check every quarter of an hour wearing a daily check's name.
+    // A shell that takes the request and never records a check: an older one, or one whose
+    // answer to this window is a cached value. The cadence must still ask exactly once an
+    // hour, because the alternative — asking at every tick because the stamp never moved —
+    // is a check every quarter of an hour wearing an hourly check's name.
     const s = shell(() => report({ lastCheckedAt: START }));
     const stop = startUpdateCadence({ ...s.options, now: () => clock.at });
 
-    await run(clock, 12 * HOUR);
-    expect(s.polls, "half a day in, nothing is owed").toHaveLength(0);
+    await run(clock, 30 * MINUTE);
+    expect(s.polls, "half an hour in, nothing is owed").toHaveLength(0);
 
-    await run(clock, 12 * HOUR);
-    expect(s.polls).toHaveLength(1);
+    await run(clock, 30 * MINUTE);
+    expect(s.polls, "a release published at launch is asked for within the hour").toHaveLength(1);
 
-    await run(clock, 23 * HOUR);
-    expect(s.polls, "the day after the press is still that day").toHaveLength(1);
+    await run(clock, 45 * MINUTE);
+    expect(s.polls, "the hour after the request is still that hour").toHaveLength(1);
 
-    await run(clock, HOUR);
+    await run(clock, 15 * MINUTE);
     expect(s.polls).toHaveLength(2);
+
+    await run(clock, 22 * HOUR);
+    expect(s.polls, "a day of an open window asks the feed every hour").toHaveLength(24);
     stop();
   });
 
@@ -640,7 +647,7 @@ describe("the cadence, running", () => {
     await run(clock, POLL_EVERY_MS);
     expect(currentUpdateOffer()?.failed, "the line says it once").toBe("install");
 
-    // ONE more attempt, a day later, and never again. The retry is for the machines this state
+    // ONE more attempt, a period later, and never again. The retry is for the machines this state
     // is also reachable on and CAN be repaired while the app is open — a full disk since freed,
     // a mount since made writable. After it, the window stops: every further check would fetch
     // the whole release again and raise a native install dialog over somebody's mail, for an
@@ -679,7 +686,7 @@ describe("the cadence, running", () => {
       now = stage;
       await run(clock, POLL_EVERY_MS);
     }
-    // The person presses Restart, the install refuses again, and a day goes by.
+    // The person presses Restart, the install refuses again, and seven periods go by.
     now = REFUSED;
     await run(clock, 7 * CHECK_EVERY_MS);
     expect(s.polls, "the allowance was spent, and the ladder did not hand it back").toHaveLength(1);
@@ -848,12 +855,12 @@ describe("the cadence, running", () => {
     stop();
   });
 
-  it("A REFUSED REQUEST IS RETRIED AT ONCE — a few times, then the day applies again", async () => {
+  it("A REFUSED REQUEST IS RETRIED AT ONCE — a few times, then the period applies again", async () => {
     // An older shell, or a grant that dropped the command. Stamping the attempt before it landed
-    // would spend the whole period on a request that never reached the shell — a day of not
+    // would spend the whole period on a request that never reached the shell — a period of not
     // checking, on precisely the build where the command is unreliable. But the refusal this
     // will actually meet is PERMANENT for the life of the window, and nothing that could arrive
-    // would stop the retries, so they are counted: a few quick ones, then once a day.
+    // would stop the retries, so they are counted: a few quick ones, then once a period.
     vi.useFakeTimers();
     const clock = { at: START };
     let refuse = true;
@@ -876,23 +883,23 @@ describe("the cadence, running", () => {
 
     await run(clock, POLL_EVERY_MS);
     expect(tried, "the third spends the allowance").toBe(REQUEST_RETRIES);
-    await run(clock, 23 * HOUR);
-    expect(tried, "…and the day applies again rather than a call every quarter hour for ever")
+    await run(clock, CHECK_EVERY_MS - POLL_EVERY_MS);
+    expect(tried, "…and the period applies again rather than a call every quarter hour for ever")
       .toBe(REQUEST_RETRIES);
 
     // Once one lands, the counter clears and the period is the only rule left.
     refuse = false;
-    await run(clock, HOUR);
+    await run(clock, POLL_EVERY_MS);
     expect(tried).toBe(REQUEST_RETRIES + 1);
-    await run(clock, 23 * HOUR);
-    expect(tried, "a request that landed spends the day").toBe(REQUEST_RETRIES + 1);
+    await run(clock, CHECK_EVERY_MS - POLL_EVERY_MS);
+    expect(tried, "a request that landed spends the period").toBe(REQUEST_RETRIES + 1);
     stop();
   });
 
   it("A REQUEST THE SHELL NEVER TOOK SPENDS NOTHING — neither the day nor the install retry", async () => {
     // Both counters are advanced where the request LANDED. A build whose window lacks the
     // command would otherwise give up its one install retry having made no check at all, and
-    // would spend a day it never used.
+    // would spend a period it never used.
     vi.useFakeTimers();
     const clock = { at: START };
     let refuse = true;
@@ -920,10 +927,10 @@ describe("the cadence, running", () => {
     stop();
   });
 
-  it("…and a part-spent run of refusals is not carried into a later day", async () => {
-    // Two refusals on one day, then the day stops being due — the person pressed Check now in
-    // Settings and the shell recorded a fresh stamp. Carrying the count forward would give the
-    // next day one attempt instead of the three the constant documents.
+  it("…and a part-spent run of refusals is not carried into a later period", async () => {
+    // Two refusals in one period, then the period stops being due — the person pressed Check now
+    // in Settings and the shell recorded a fresh stamp. Carrying the count forward would give the
+    // next period one attempt instead of the three the constant documents.
     vi.useFakeTimers();
     const clock = { at: START };
     let stamp: number | null = null;
@@ -942,17 +949,95 @@ describe("the cadence, running", () => {
     await run(clock, POLL_EVERY_MS);
     expect(tried, "two refusals, one short of the allowance").toBe(2);
 
-    // Somebody checks by hand; the shell records it, so nothing is due for a day.
+    // Somebody checks by hand; the shell records it, so nothing is due for a period.
     stamp = clock.at;
-    await run(clock, 23 * HOUR);
+    await run(clock, CHECK_EVERY_MS - POLL_EVERY_MS);
     expect(tried, "nothing was due, so nothing was tried").toBe(2);
 
     /* Exactly three polls' worth of time, so the count is unambiguous: a fresh allowance spends
-       three attempts here, a carried-over one spends a single attempt and then stamps the day. */
+       three attempts here, a carried-over one spends a single attempt and then stamps the period. */
     stamp = null;
     await run(clock, REQUEST_RETRIES * POLL_EVERY_MS);
     expect(tried, "a fresh allowance, not the remainder of an old one")
       .toBe(2 + REQUEST_RETRIES);
+    stop();
+  });
+
+  it("A SCHEDULED DOWNLOAD THAT KEEPS FAILING IS ONE LINE AND ONE DOWNLOAD A DAY, not one an hour", async () => {
+    /* With installs automatic a scheduled check downloads the release. Every check that fails to download stamps
+       a fresh check instant, so a line keyed by that instant would be new every hour, and the next scheduled check
+       would fetch the whole release again: 24 downloads a day for every desktop while a release is broken. A press
+       still retries at once (the line's Retry). */
+    vi.useFakeTimers();
+    const clock = { at: START };
+    let stamp = START;
+    let downloads = 0;
+    const failing = () =>
+      report({ state: "failed", lastResult: "failed", downloadFailed: true, pressedAt: null, lastCheckedAt: stamp, autoInstall: true });
+    let lines = 0;
+    const stop = startUpdateCadence({
+      now: () => clock.at,
+      read: async () => failing(),
+      poll: async () => {
+        downloads += 1;
+        stamp = clock.at;
+      },
+      listen: async () => () => {},
+    });
+    const count = (): void => {
+      if (currentUpdateOffer()?.failed !== "download") return;
+      lines += 1;
+      expect(typeof currentUpdateOffer()?.act, "Retry stays one press away").toBe("function");
+      putUpdateAway();
+    };
+    for (let left = 24 * HOUR - POLL_EVERY_MS; left > 0; left -= POLL_EVERY_MS) {
+      await run(clock, POLL_EVERY_MS);
+      count();
+    }
+    expect(downloads, "no scheduled download inside the day").toBeLessThanOrEqual(1);
+    expect(lines, "one line inside the day").toBeLessThanOrEqual(1);
+    for (let left = 24 * HOUR; left > 0; left -= POLL_EVERY_MS) {
+      await run(clock, POLL_EVERY_MS);
+      count();
+    }
+    expect(downloads, "the next day, one more").toBeLessThanOrEqual(2);
+    expect(lines).toBeLessThanOrEqual(2);
+    stop();
+  });
+
+  it("AN OFFER STANDS THROUGH A SCHEDULED CHECK, whether the check finds it again or does not reach the feed", async () => {
+    /* With installs on Ask a release on offer stays `available`; each hourly check moves the report through
+       `checking` and back. Withdrawing the line for the check would make it blink every hour, and a check that
+       could not reach the feed would hide the offer until the next good one. */
+    vi.useFakeTimers();
+    const clock = { at: START };
+    const offered = report({ state: "available", offered: NEXT, canCheck: true, lastCheckedAt: START, autoInstall: false });
+    const seen: (string | null)[] = [];
+    let ends = report({ state: "failed", lastResult: "failed", pressedAt: null, canCheck: true });
+    let push: ((r: UpdateReport) => void) | null = null;
+    const stop = startUpdateCadence({
+      now: () => clock.at,
+      read: async () => offered,
+      poll: async () => {
+        push?.(report({ state: "checking", offered: NEXT, canCheck: false, pressedAt: null }));
+        seen.push(currentUpdateOffer()?.kind ?? null);
+        push?.(ends);
+        seen.push(currentUpdateOffer()?.kind ?? null);
+        push?.(offered);
+      },
+      listen: async (show) => {
+        push = show;
+        return () => {
+          push = null;
+        };
+      },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(currentUpdateOffer()?.kind).toBe("available");
+    await run(clock, CHECK_EVERY_MS);
+    ends = offered;
+    await run(clock, CHECK_EVERY_MS);
+    expect(seen).toEqual(["available", "available", "available", "available"]);
     stop();
   });
 

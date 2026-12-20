@@ -433,7 +433,7 @@ const ms = (d: Date): number => d.getTime();
 /** Walk back from the locked copy. A provider read or a missing receipt breaks the chain. */
 async function onlyOwnEdits(
   tx: Tx, accountId: string, event: { id: string; updatedAt: Date; versionTag: string | null }, base: number,
-  occurrence: string | null,
+  occurrence: string | null, after?: string,
 ): Promise<boolean> {
   if (!event.versionTag || !(base < ms(event.updatedAt))) return false;
   const edits = await tx.select({
@@ -442,6 +442,7 @@ async function onlyOwnEdits(
     occurrence: sql<string | null>`${calWrites.payload}->>'editOccurrence'`,
   }).from(calWrites).where(and(
     eq(calWrites.accountId, accountId), eq(calWrites.eventId, event.id), eq(calWrites.state, "applied"),
+    after === undefined ? undefined : eq(calWrites.idempotencyKey, after),
     eq(calWrites.op, "update"), sql`${calWrites.updatedAt} > ${new Date(base).toISOString()}`,
     sql`${calWrites.payload}->>'editBase' is not null`,
   )).orderBy(desc(calWrites.updatedAt));
@@ -472,6 +473,11 @@ async function standing(
       act.scope.kind === "occurrence" ? act.scope.at : null));
   if (exact || (act.kind === "calendar_event_delete" && !current)) return { after: null, refusal: current ? null : "version_stale" };
   if (act.kind === "calendar_event_update" && act.personalSeries && !current) return { after: null, refusal: "version_stale" };
+  if (act.kind === "calendar_event_move" && !act.copyThenRemove && !current) {
+    // Only the named edit may bridge the reviewed copy and the version pinned to the move.
+    const edited = act.after !== undefined && await onlyOwnEdits(tx, accountId, event, base, null, act.after);
+    return { after: null, refusal: edited ? null : "version_stale" };
+  }
   if (current && act.after === undefined) return { after: null, refusal: null };
   if (act.after !== undefined) {
     const prev = (await writeNamedByKey(tx, accountId, act.after))?.row;
@@ -1186,8 +1192,8 @@ async function recordOnEvent(
       const reviewed = day && deleteAudienceOf([{ ...day, at: null }], act.scope);
       if (!reviewed || !act.audience || !sameDeleteAudience(reviewed.audience, act.audience)) refusal = "version_stale";
     }
-    // Deletes already checked their revision in standing or against both copies of an exception.
-    if (!event.versionTag || (act.kind === "calendar_event_move" && Date.parse(act.base) !== ms(selected.updatedAt)) ||
+    // Moves and deletes already checked their revision in standing or against both copies of an exception.
+    if (!event.versionTag ||
       !(seriesCancellation || confirmedDeleteAudience(d.place, { ...event, deleteGuests,
         unchangedSeries: !!exceptionDelete || days === 0 ||
           (cal.provider === "google" && reviewedDelete && act.scope.kind === "following") ||

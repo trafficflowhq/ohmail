@@ -276,40 +276,42 @@ describe("News, Receipts and the piles, each registered with the frame", () => {
     expect(screen.queryByText("2 new since you were here")).toBeNull();
   });
 
-  it("mounts the three piles as one body: the switch moves between them in place", () => {
+  it("mounts the three piles as one body: the rail moves between them in place", () => {
     const later = [letter("l1", { subject: "Quote for the kiln" })];
     const parked = [letter("p1", { subject: "Lease draft" }), letter("p2", { subject: "Old invoice" })];
     const { address } = mountPiles({
       piles: pilesOf({ replyLater: later, setAside: parked }),
       letters: [...later, ...parked],
     });
-    // One view, Triage; the switch says which pile stands.
-    const head = screen.getByRole("heading", { name: /Triage/ });
-    expect(head).toBeTruthy();
+    // Each pile is its own list under its own name; the rail says which one stands.
+    expect(screen.getByRole("heading", { name: "Later" })).toBeTruthy();
     expect(screen.getByText("Quote for the kiln")).toBeTruthy();
-    const piles = screen.getByRole("group", { name: "Piles" });
-    expect(within(piles).getByRole("button", { name: "Later 1" }).getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(within(piles).getByRole("button", { name: /Parked/ }));
-    expect(address.read()).toBe("#/triage/aside");
+    const nav = screen.getByRole("navigation");
+    expect(
+      within(nav)
+        .getByRole("button", { name: /^Later/ })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    fireEvent.click(within(nav).getByRole("button", { name: /^Parked/ }));
+    expect(address.read()).toBe("#/parked");
+    expect(screen.getByRole("heading", { name: "Parked" })).toBeTruthy();
     expect(screen.getByText("Lease draft")).toBeTruthy();
     expect(screen.queryByText("Quote for the kiln")).toBeNull();
   });
 
-  it("the switch says each pile's number in its words, an empty pile as 0", () => {
+  it("stands no switch over a pile's list: the rail names each pile, and the list its own", () => {
     const later = [letter("l1", { subject: "Quote for the kiln" })];
     const parked = [letter("p1", { subject: "Lease draft" }), letter("p2", { subject: "Old invoice" })];
     mountPiles({ piles: pilesOf({ replyLater: later, setAside: parked }), letters: [...later, ...parked] });
-    const piles = screen.getByRole("group", { name: "Piles" });
-    expect(
-      within(piles)
-        .getAllByRole("button")
-        .map((b) => b.textContent),
-    ).toEqual(["Later 1", "Parked 2", "Resurface 0"]);
-    expect(within(piles).getByRole("button", { name: "Resurface 0" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Piles" })).toBeNull();
+    const nav = screen.getByRole("navigation");
+    for (const name of ["Later", "Parked", "Resurface"])
+      expect(within(nav).getByRole("button", { name: new RegExp(`^${name}`) })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Later" })).toBeTruthy();
   });
 
   it("says an empty pile once, in its list", () => {
-    mountPiles({ piles: pilesOf({}), letters: [], at: "#/triage/resurface" });
+    mountPiles({ piles: pilesOf({}), letters: [], at: "#/resurface" });
     /* The kit's empty part: the words in one line of two nodes, its own dot at their end. */
     const line = (_: string, el: Element | null) =>
       el?.tagName === "P" && el.textContent === "Nothing set to come back";

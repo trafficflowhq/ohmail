@@ -127,6 +127,6 @@ describe("the page's look", () => {
 
   it("is the mail page's reader look, so a PDF is opened again on the phone", () => {
     const mounted = readFileSync(fileURLToPath(new URL("../web/src/mounted.ohmail.ts", import.meta.url)), "utf8");
-    expect(mounted).toMatch(/mailReader\(\{ body: letterBody, look: phoneLook\(bridge, config\.scope\) \}\)/);
+    expect(mounted).toMatch(/mailReader\(\{ body: interrupted \? restoredBody\(interrupted\) : letterBody, look: phoneLook\(bridge, config\.scope\) \}\)/);
   });
 });

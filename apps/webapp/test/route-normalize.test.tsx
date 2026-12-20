@@ -32,7 +32,7 @@ describe("normalizedHash — the rewrite decision, as a pure function", () => {
   it("every canonical hash is left alone", () => {
     for (const hash of [
       "#/ohbox", "#/reads", "#/receipts", "#/screener", "#/screener/screened",
-      "#/screener/spam", "#/triage", "#/triage/aside", "#/triage/resurface",
+      "#/screener/spam", "#/later", "#/parked", "#/resurface",
       "#/history", "#/search", "#/compose", "#/drafts", "#/settings", "#/tag/pottery",
     ]) {
       expect(normalizedHash(hash), `${hash} must not be rewritten`).toBeNull();
@@ -41,9 +41,12 @@ describe("normalizedHash — the rewrite decision, as a pure function", () => {
 
   it("a recognisable view with an unknown tail is trimmed to the view", () => {
     expect(normalizedHash("#/screener/bogus")).toBe("#/screener");
-    expect(normalizedHash("#/triage/bogus")).toBe("#/triage");
-    // The first pile's long form collapses to the bare route `goTriage` itself writes.
-    expect(normalizedHash("#/triage/reply")).toBe("#/triage");
+    expect(normalizedHash("#/triage/bogus")).toBe("#/later");
+    // Each pile's address from before it had its own name is written as the one `goTriage` itself writes.
+    expect(normalizedHash("#/triage/reply")).toBe("#/later");
+    expect(normalizedHash("#/triage")).toBe("#/later");
+    expect(normalizedHash("#/triage/aside")).toBe("#/parked");
+    expect(normalizedHash("#/triage/resurface")).toBe("#/resurface");
   });
 
   it("the empty hash is NOT rewritten — a bare `/` is how every session begins", () => {
@@ -52,7 +55,7 @@ describe("normalizedHash — the rewrite decision, as a pure function", () => {
   });
 
   it("canonicalHash is parseHash's inverse over every route it can produce", () => {
-    for (const hash of ["#/ohbox", "#/screener/spam", "#/triage/aside", "#/tag/pottery"]) {
+    for (const hash of ["#/ohbox", "#/screener/spam", "#/parked", "#/tag/pottery"]) {
       expect(canonicalHash(parseHash(hash))).toBe(hash);
     }
   });

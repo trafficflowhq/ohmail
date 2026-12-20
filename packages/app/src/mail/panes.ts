@@ -38,7 +38,6 @@ import type { SettingsBeside, SettingsPane, SettingsPanes } from "../settings/co
 import { paneOf } from "../settings/facts.js";
 import { useFoldersSummary, useSignaturesSummary } from "../settings/consent-summary.js";
 import { useAwaySummary } from "../settings/away/summary.js";
-import { useHelpSummary } from "../settings/help/summary.js";
 import { useRulesSummary } from "../settings/rules/summary.js";
 import { NeedsActionPane, useNeedsActionSummary } from "../settings/needs-action/index.js";
 import { rememberSettingsMenu } from "../settings/menu.js";
@@ -189,10 +188,7 @@ export function mailPanes(parts: MailPaneParts): SettingsPanes {
           ? { ...paneOf("account", { Body: parts.account }), hasFoot: true }
           : accountPane(parts.account),
     about: parts.about === NONE ? NONE : paneOf("about", { Body: parts.about, useSummary: useAboutSummary }),
-    help:
-      parts.help === NONE
-        ? NONE
-        : { ...paneOf("help", { Body: parts.help, useSummary: useHelpSummary }), hasFoot: true },
+    help: parts.help === NONE ? NONE : { ...paneOf("help", { Body: parts.help }), hasFoot: true },
   };
 }
 
