@@ -33,22 +33,26 @@ export function withAction(
   ];
   const at = placed.findIndex((verb) => verb.id === "read");
   const done = action.done;
-  const out = placed.map((verb): Placed => {
-    if (verb.id !== "read" || done === null) return verb;
-    return {
-      ...verb,
+  if (at < 0) return [...placed, ...own];
+  const read = placed[at]!;
+  if (done !== null) {
+    own.unshift({
+      id: "action_done",
+      behind: room === "phone",
       label: action.words.done,
-      name: undefined,
       icon: "check",
-      /* What the letter asks is the reason it is open here: Done never folds behind More. */
       rank: 0,
+      apart: true,
       keepLabel: true,
-      hotIcon: false,
-      widest: undefined,
-      keyHint: hints.actionDone.keyHint,
-      shortcut: hints.actionDone.shortcut,
-      onPress: () => done(),
-    };
-  });
-  return at < 0 ? [...out, ...own] : [...out.slice(0, at + 1), ...own, ...out.slice(at + 1)];
+      ...hints.actionDone,
+      onPress: done,
+    });
+  }
+  // Done takes the button. The letter's read state stays available in More.
+  return [
+    ...placed.slice(0, at),
+    done === null ? read : { ...read, behind: true },
+    ...own,
+    ...placed.slice(at + 1),
+  ];
 }

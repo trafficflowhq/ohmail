@@ -5381,17 +5381,24 @@ it.each(["microsoft", "caldav"] as const)(
   },
 );
 
-it("still offers an invitation answer on a CalDAV calendar without scheduling", async () => {
+it("explains why a CalDAV invitation cannot be answered until the calendar offers scheduling", async () => {
   const record = meeting({ organizer, invitees: [guest], myAnswer: "none" });
   const world = eventWorld(record);
   world.put("calendar_connection", "conn-1", {
     ...connectionRecord({ provider: "caldav" }),
     capabilities: [],
   });
-  world.put("calendar", "cal-1", { ...calendarRecord({ access: "owner" }), capabilities: [] });
+  const calendar = calendarRecord({ access: "owner" });
+  world.put("calendar", "cal-1", { ...calendar, capabilities: [] });
   mountFrame("#/cal/week/2026-11-16/e/firing", world, NONE, { calendarOnly: true, words: invitationsEn });
   const card = within(await screen.findByRole("dialog", { name: record.title }));
-  expect(card.getByRole("button", { name: "Yes" })).toBeTruthy();
+  const explanation = "This calendar cannot send replies to invitations.";
+  expect(card.getByText(explanation)).toBeTruthy();
+  expect(card.queryAllByRole("button", { name: /^(Yes|Maybe|No)$/ })).toEqual([]);
+
+  act(() => world.put("calendar", "cal-1", { ...calendar, capabilities: ["guests"] }));
+  for (const name of ["Yes", "Maybe", "No"]) expect(card.getByRole("button", { name })).toBeTruthy();
+  expect(card.queryByText(explanation)).toBeNull();
 });
 
 it("includes the cancellation note on one meeting only when the calendar accepts it", () => {

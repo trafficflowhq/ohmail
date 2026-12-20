@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
 import { chromium } from "@playwright/test";
 import { language } from "../vocabulary/catalogue.js";
 import { fenced, shown, type PlaywrightPerson } from "./dom-playwright.js";
@@ -13,7 +15,8 @@ import type { Account, Bench, Size } from "./seam.js";
  * The bench hears nothing the API answers and faults no door: the stack is the real thing, and a journey that
  * needs either is not one of its journeys. Its world comes through the doors a person uses (`far-end.ts`).
  */
-export const ELSEWHERE = "ohmail-elsewhere.test";
+// A different host where Chromium can still send the Secure, host-bound session over loopback.
+export const ELSEWHERE = "ohmail-elsewhere.localhost";
 
 /** Inside the api's container: one request to its own port under a Host the journey names, every value by environment. */
 const ASK_INSIDE = [
@@ -77,7 +80,7 @@ export async function startStack(recordAs: string, size: Size): Promise<Bench> {
       const address = await far.setUpMailbox(session);
       const account: Account = {
         accountId: session.accountId, userId: session.userId, email: session.email,
-        access: session.cookies.find((c) => c.name === "tf_session")?.value ?? "",
+        access: session.cookies.find((c) => c.name === "__Host-tf_session")?.value ?? "",
         refresh: session.cookies.find((c) => c.name === "tf_refresh")?.value ?? "",
         familyId: "",
         planter: {
@@ -98,12 +101,10 @@ export async function startStack(recordAs: string, size: Size): Promise<Bench> {
       const person = await fenced(browser, { origin, base: "/", lang: "en", allow: [ELSEWHERE], size });
       if (o.account) {
         const host = o.host ?? new URL(origin).hostname;
-        const foreign = host !== new URL(origin).hostname;
         const expires = Math.floor(Date.now() / 1000) + 3600;
         await person.context.addCookies(jar(o.account).cookies.map((c) => ({
           name: c.name, value: c.value, domain: host, path: c.path, httpOnly: c.httpOnly, sameSite: c.sameSite, expires,
-          // Under a foreign name over plain http a Secure cookie is never sent: forced in, so the door is what refuses it.
-          secure: foreign ? false : c.secure,
+          secure: c.secure,
         })));
       }
       people.push(person);
@@ -119,9 +120,14 @@ export async function startStack(recordAs: string, size: Size): Promise<Bench> {
       async recreate(service) {
         const up = await run([...h.compose, "up", "-d", "--no-build", "--pull", "never", "--force-recreate", "--no-deps", service]);
         if (up.code !== 0) throw new Error(`the stack could not make a new ${service} container (exit ${up.code})`);
+        // Anonymous health reports liveness alone. Use the same build check as the first boot.
+        const secret = parseEnv(readFileSync(h.envFile, "utf8")).TF_HEALTH_SECRET;
+        if (!secret) throw new Error("the stack's health credential is missing");
         const deadline = Date.now() + 180_000;
         for (;;) {
-          const health = await fetch(`${origin}/health`).then(async (r) => (r.status === 200 ? await r.json() as { version?: string } : null), () => null);
+          const health = await fetch(`${origin}/health`, {
+            redirect: "error", headers: { authorization: `Bearer ${secret}` },
+          }).then(async (r) => (r.status === 200 ? await r.json() as { version?: string } : null), () => null);
           if (health?.version === h.commit) return;
           if (Date.now() > deadline) throw new Error(`the new ${service} container never answered /health with ${h.commit}`);
           await new Promise((r) => setTimeout(r, 500));

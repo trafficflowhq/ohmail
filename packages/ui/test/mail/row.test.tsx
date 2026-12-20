@@ -182,6 +182,53 @@ describe("Row", () => {
     expect(onMenu).toHaveBeenCalledWith({ x: 40, y: 12 }, expect.any(HTMLElement));
   });
 
+  it("opens the desktop row menu when WebKit selects a word before the context click", () => {
+    const onMenu = vi.fn();
+    render(
+      <Row
+        {...base}
+        listing={{ name: base.who, selected: true }}
+        quick={{ label: "Done", icon: "check" }}
+        subject={
+          <>
+            <span>Your talk</span>
+            <input aria-label="Note" />
+          </>
+        }
+        onMenu={onMenu}
+      />,
+    );
+    const subject = screen.getByText("Your talk");
+    const selection = window.getSelection()!;
+    expect(fireEvent.contextMenu(screen.getByRole("textbox"))).toBe(true);
+    expect(onMenu).not.toHaveBeenCalled();
+    for (const click of [{ button: 2 }, { button: 0, ctrlKey: true }]) {
+      expect(selection.isCollapsed).toBe(true);
+      fireEvent.mouseDown(subject, click);
+      selection.setBaseAndExtent(subject.firstChild!, 5, subject.firstChild!, 9);
+      expect(selection.toString()).toBe("talk");
+      expect(fireEvent.contextMenu(subject, click)).toBe(false);
+      expect(selection.isCollapsed).toBe(true);
+    }
+    expect(onMenu).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["right click", "menu key"])("keeps the native menu for text selected before a %s", (gesture) => {
+    const onMenu = vi.fn();
+    render(<Row {...base} onMenu={onMenu} />);
+    const subject = screen.getByText("Your talk is on the programme");
+    const selection = window.getSelection()!;
+    selection.setBaseAndExtent(subject.firstChild!, 5, subject.firstChild!, 9);
+    if (gesture === "right click") {
+      fireEvent.mouseDown(subject, { button: 2 });
+      expect(fireEvent.contextMenu(subject, { button: 2 })).toBe(true);
+    } else {
+      expect(fireEvent.keyDown(subject, { key: "ContextMenu" })).toBe(true);
+    }
+    expect(selection.toString()).toBe("talk");
+    expect(onMenu).not.toHaveBeenCalled();
+  });
+
   it("names the people of a conversation and the file it carries", () => {
     render(
       <Row

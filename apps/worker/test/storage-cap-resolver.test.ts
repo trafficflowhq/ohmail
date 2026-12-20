@@ -208,7 +208,10 @@ describe("the hosted composition utters the resolver — the wiring pin", () => 
     // …the attach-time base deps…
     expect(code).toContain("...await storageCapFor.policy(mb.accountId)");
     // …and the per-cycle refresh in the runSyncCycle spread.
-    expect(code).toContain("...await storageCapFor.policy(rt.accountId)");
+    expect(code.replace(/\s+/g, " ")).toContain(
+      '...await (eligible ? storageCapFor.policy(rt.accountId).then(policy => { ' +
+      'metered = typeof policy.storageCap === "number"; return policy; }) : storageCapFor.policy(rt.accountId)),',
+    );
     // The hosted composition NEVER types the unmetered constant — that word belongs to the
     // sidecar, the self-host server and the tests, and its appearance here would be the silent
     // unmetering this pin exists to refuse.

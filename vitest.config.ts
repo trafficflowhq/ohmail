@@ -232,6 +232,7 @@ export default defineConfig({
       { find: "@ohmail/app/host/contract", replacement: r("./packages/app/src/host/contract.ts") },
       { find: "@ohmail/app/host", replacement: r("./packages/app/src/host/index.ts") },
       { find: "@ohmail/app/keys/sheet", replacement: r("./packages/app/src/keys/sheet/index.ts") },
+      { find: "@ohmail/app/calendar/standalone", replacement: r("./packages/app/src/calendar/entry.ts") },
       { find: "@ohmail/app/calendar", replacement: r("./packages/app/src/calendar/index.ts") },
       { find: "@ohmail/app/mail-state", replacement: r("./packages/app/src/mail-state/index.ts") },
       // The mail product's entry, BELOW `mail-state`: its name begins that one's.

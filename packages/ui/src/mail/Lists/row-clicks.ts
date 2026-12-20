@@ -1,5 +1,9 @@
-import type { HTMLAttributes, KeyboardEvent, MouseEvent } from "react";
-import { isContextMenuKey, keepsNativeContextMenu } from "../../base/Overlays/menu-place.js";
+import { useRef, type HTMLAttributes, type KeyboardEvent, type MouseEvent } from "react";
+import {
+  isContextMenuKey,
+  isNativeMenuControl,
+  keepsNativeContextMenu,
+} from "../../base/Overlays/menu-place.js";
 import { cssPoint, cssRect } from "../../base/ui-zoom.js";
 import type { RowProps } from "./Row.js";
 
@@ -50,10 +54,25 @@ export function rowClickProps(
   };
 }
 
-export function rowContextMenu(onMenu: RowProps["onMenu"]) {
+// WebKit can select a word under the pointer before it sends the row's context menu event.
+function useRowContextMenu(onMenu: RowProps["onMenu"]) {
+  const mayPickWord = useRef(false);
+  const captureSelection = (event: MouseEvent<HTMLDivElement>) => {
+    const contextClick = event.button === 2 || (event.button === 0 && event.ctrlKey);
+    const row = event.currentTarget;
+    const selection = contextClick && row.ownerDocument.getSelection();
+    mayPickWord.current =
+      !!selection && (selection.isCollapsed || !selection.getRangeAt(0).intersectsNode(row));
+  };
   const menu = onMenu
     ? (event: MouseEvent<HTMLDivElement>) => {
-        if (event.defaultPrevented || keepsNativeContextMenu(event.target)) return;
+        const picked = mayPickWord.current;
+        mayPickWord.current = false;
+        if (event.defaultPrevented || isNativeMenuControl(event.target)) return;
+        if (keepsNativeContextMenu(event.target)) {
+          if (!picked) return;
+          event.currentTarget.ownerDocument.getSelection()?.removeAllRanges();
+        }
         event.preventDefault();
         onMenu(cssPoint(event), event.currentTarget);
       }
@@ -66,12 +85,12 @@ export function rowContextMenu(onMenu: RowProps["onMenu"]) {
     const rect = cssRect(target);
     onMenu({ x: rect.left, y: rect.bottom }, event.currentTarget);
   };
-  return { menu, openKeyMenu };
+  return { menu, openKeyMenu, captureSelection: onMenu ? captureSelection : undefined };
 }
 
-export function rowEvents(props: RowProps, press: RowProps["onOpen"]) {
+export function useRowEvents(props: RowProps, press: RowProps["onOpen"]) {
   const { onMenu } = props;
-  const { menu, openKeyMenu } = rowContextMenu(onMenu);
+  const { menu, openKeyMenu, captureSelection } = useRowContextMenu(onMenu);
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
     if (props.swipe?.tray?.open && ["Escape", "Enter", " "].includes(event.key)) {
       event.preventDefault();
@@ -86,5 +105,5 @@ export function rowEvents(props: RowProps, press: RowProps["onOpen"]) {
     event.preventDefault();
     if (press) (props.onKeyboardOpen ?? press)();
   };
-  return { menu, key, openKeyMenu };
+  return { menu, key, openKeyMenu, captureSelection };
 }

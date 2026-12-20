@@ -298,12 +298,13 @@ export function usePanelHints(readSlot: Verbs["readSlot"], active: boolean, canA
 
 function readVerb(
   t: ReturnType<typeof useText>,
-  { readSlot, readCount, act }: Verbs,
+  { readSlot, readCount, readInMenu, action, act }: Verbs,
   room: PanelRoom,
   hint: ReturnType<typeof usePanelHints>["read"],
   conversation: boolean,
 ): Placed[] {
   if (readSlot === null) return [];
+  const menuOnly = action !== null && readSlot === "markRead";
   return [
     {
       id: "read",
@@ -318,8 +319,8 @@ function readVerb(
       rank: 0,
       wordOrder: 1,
       wordFirst: room === "fold" || room === "foldl",
-      behind: room === "phone",
-      ...hint,
+      behind: menuOnly || readInMenu || room === "phone",
+      ...(menuOnly ? {} : hint),
       widest: t("verb.markUnread"),
       hotIcon: readSlot === "markRead",
       onPress: () => act("unread"),
