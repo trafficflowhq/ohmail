@@ -1,4 +1,4 @@
-import { rowClickProps, useRowEvents, type RowHoldProps } from "./row-clicks.js";
+import { rowClickProps, rowEvents, type RowHoldProps } from "./row-clicks.js";
 import { useId, type CSSProperties, type ReactNode } from "react";
 import { Avatar, Sign } from "../../base/index.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
@@ -201,7 +201,7 @@ export function Row(props: RowProps) {
   const hasSecond = !section || subject !== "" || Boolean(preview) || Boolean(place) || Boolean(props.ask);
   const secondId = useId();
 
-  const { menu, key, openKeyMenu, captureSelection } = useRowEvents(props, press);
+  const { menu, key, openKeyMenu, captureSelection } = rowEvents(props, press);
   const pressed = selection?.active ? (listing?.selected ?? picked) : !listing && picked ? true : undefined;
   const current = selection?.active ? undefined : listing?.selected;
   const click =

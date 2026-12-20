@@ -1813,7 +1813,7 @@ pub fn update_press<R: Runtime>(app: AppHandle<R>, restart: bool) {
     pressed(app, if restart { Press::Restart } else { Press::Check });
 }
 
-/// The daily feed check. It reports a newer release for the sidebar to offer.
+/// The hourly feed check. It reports a newer release for the sidebar to offer.
 #[cfg(feature = "local-engine")]
 #[tauri::command]
 pub fn update_poll<R: Runtime>(app: AppHandle<R>) {
