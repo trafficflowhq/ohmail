@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { ImapAdapter } from "../src/adapters/imap.js";
 
 /**
@@ -76,6 +76,33 @@ async function adapterWith(client: unknown, nowMs = Date.now): Promise<ImapAdapt
 }
 
 describe("INBOX watch health", () => {
+  it("keeps the metered Gmail backup check live while IDLE is armed", async () => {
+    const { client, calls } = fakeClient();
+    const status = vi.fn(async () => ({ messages: 1, uidNext: 3, uidValidity: 1n }));
+    const adapter = await adapterWith({
+      ...client, usable: true, status,
+      mailbox: { path: "INBOX", exists: 1, uidNext: 2, uidValidity: 1n },
+    });
+    Reflect.set(adapter, "gmail", true);
+    const onProbe = vi.fn();
+    const wake = vi.fn();
+    vi.useFakeTimers();
+    try {
+      const stop = await adapter.watch(wake, { active: async () => true, onProbe });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(calls).toContain("idle");
+      expect(status).toHaveBeenCalledOnce();
+      expect(onProbe).toHaveBeenCalledOnce();
+      expect(wake).toHaveBeenCalledWith("arrival");
+      expect(onProbe.mock.invocationCallOrder[0]).toBeLessThan(wake.mock.invocationCallOrder[0]!);
+      await stop();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(status).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("counts a sustained gap, excludes in-flight work and recovers only on INBOX", async () => {
     let now = 0;
     let busy = false;
