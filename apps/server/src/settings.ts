@@ -148,6 +148,7 @@ export interface Settings {
   /** `release` is what `GET /hello` states, null where the door's build stated none; `version` is `/health`'s label. */
   build: { version: string; source: BuildIdentitySource; error: string | null; release: string | null };
   clientReports?: boolean;
+  clientReportsPhones?: boolean;
   startVeto?: string[];
   sse: SseConfig;
   bootstrap?: { off: string[] };
@@ -656,6 +657,7 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput, pu
     // A blank release is none: `/hello` must never state an empty one.
     build,
     clientReports: rolloutEnabled("TF_CLIENT_REPORTS", env.TF_CLIENT_REPORTS),
+    clientReportsPhones: rolloutEnabled("TF_CLIENT_REPORTS_PHONES", env.TF_CLIENT_REPORTS_PHONES),
     ...startSettings(env),
     ...(present(env, "TF_START_VETO")
       ? { startVeto: trimmed(env, "TF_START_VETO").split(",").map((name) => name.trim()).filter(Boolean) }

@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { AiPane } from "../../../src/settings/ai/index.js";
 import { NeedsActionSheet } from "../../../src/settings/needs-action/index.js";
 import { drawn } from "./words.js";
 
+beforeAll(AiPane.preload);
 afterEach(cleanup);
 const model = { enabled: true, noModel: false, problem: null, toggle: vi.fn() };
 const usage = {

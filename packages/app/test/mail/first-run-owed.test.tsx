@@ -229,7 +229,7 @@ describe("the organize question, once per launch", () => {
     expect(address.read()).toBe("#/first-run?mailbox=mbx-1");
     expect(address.writes).toEqual([{ next: "#/first-run?mailbox=mbx-1", how: "push" }]);
     /* The real stage drew its step for that mailbox. */
-    expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
     /* The person leaves: this launch has asked. */
     act(() => address.visit("#/ohbox"));
     await answered();
@@ -251,7 +251,7 @@ describe("the organize question, once per launch", () => {
 
     act(() => address.visit("#/first-run/again?mailbox=mbx-2"));
     await answered();
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/Organize the last/);
+    expect((await screen.findByRole("heading", { level: 1 })).textContent).toMatch(/Organize the last/);
   });
 
   it("is a re-run where setup was left before the mailbox arrived", async () => {

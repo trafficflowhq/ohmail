@@ -46,16 +46,9 @@ import { dbFor, type ServiceContext } from "../src/context.js";
  * the first three rows below: **server 3, client 1**. `GET /consent` is what reports that number
  * to the user, and the two senders in the difference can never appear in the queue.
  *
- * ── THE ROW THAT RULES OUT THE OTHER FIX ──────────────────────────────────────────────────
- *
- * The obvious repair is `and fs.desired_folder in ('INBOX','ohmail/Screener')` on `inbound`. It
- * makes the first case pass and introduces a second disagreement, because it also narrows what
- * ACTIVITY is measured over — and the client does not narrow that. `senderActivity` runs over
- * every presented folder before the residence bail is reached.
- *
- * `split@` below is that case: old, READ mail at the gate, and UNREAD mail filed into Reads.
- * The client calls them active-undecided. The narrowed server would call them dormant-undecided.
- * Both counts are asserted, so the wrong fix is red here rather than shipped.
+ * An old physical hold needs activity of its own. Unread mail elsewhere
+ * keeps its sender active but cannot bring that letter out of History.
+ * An undecided Inbox letter still uses activity across folders.
  */
 const AVAILABLE = await realPgAvailable();
 // The factory's handle: the binder takes a server handle only from the factory that registered its door.
@@ -89,12 +82,15 @@ const ROWS = [
   // which the four filed senders above would otherwise have been silently added to by a fix that
   // moved them from one bucket to the other instead of out of both.
   { from: "quiet@nobody.test", folder: "ohmail/Screener", date: OLD, unread: false },
-  // See the header: mail in BOTH kinds of place. Read and old at the gate, unread in Reads.
-  // Active on the client (activity is measured over all six folders), and it must stay active
-  // on the server — which the narrowing fix would have broken.
+  // The sender is active, but the old hold cannot borrow that activity.
   { from: "split@nobody.test", folder: "ohmail/Screener", date: OLD, unread: false },
   { from: "split@nobody.test", folder: "ohmail/News", date: OLD, unread: true },
 ];
+const inboxSender = "inbox." + ROWS.at(-1)!.from;
+ROWS.push(
+  { from: inboxSender, folder: "INBOX", date: OLD, unread: false },
+  { from: inboxSender, folder: "ohmail/News", date: OLD, unread: true },
+);
 
 async function mirror(): Promise<MemoryMirrorStore> {
   const stored = await db.select({
@@ -148,6 +144,8 @@ describe.skipIf(!AVAILABLE)("the cutline over mail that is already filed", () =>
     const server = await cutlineCounts(ctx);
     const clientSide = consentPartition(await mirror(), { now: NOW, ownAddresses: [OWN] });
 
+    expect(clientSide.history.filter((m) => m.folder === "ohmail/Screener")).toHaveLength(2);
+    expect(clientSide.history.some((m) => m.from.address === inboxSender)).toBe(false);
     expect(
       clientSide.counts.activeUndecidedSenders,
       "the number GET /consent reports is not the number the queue will show",
@@ -165,12 +163,9 @@ describe.skipIf(!AVAILABLE)("the cutline over mail that is already filed", () =>
    * reason the original parity guard could not see this defect is that both of its
    * implementations happened to agree on the rows it had.
    */
-  it("counts the two gate senders and nobody who has already been filed", async () => {
+  it("counts the current hold and the undecided Inbox sender, never a retired hold", async () => {
     const server = await cutlineCounts(ctx);
 
-    // `waiting@` (unread at the gate) and `split@` (unread mail in Reads makes them active; their
-    // gate mail is what keeps them countable at all). The four filed senders are not owed a
-    // decision — somebody already made one by putting their mail where it is.
     expect(server.activeUndecidedSenders).toBe(2);
     // `quiet@` alone. The filed four must not have been moved into this bucket instead.
     expect(server.dormantUndecidedSenders).toBe(1);

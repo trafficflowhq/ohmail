@@ -433,11 +433,13 @@ const ms = (d: Date): number => d.getTime();
 /** Walk back from the locked copy. A provider read or a missing receipt breaks the chain. */
 async function onlyOwnEdits(
   tx: Tx, accountId: string, event: { id: string; updatedAt: Date; versionTag: string | null }, base: number,
+  occurrence: string | null,
 ): Promise<boolean> {
   if (!event.versionTag || !(base < ms(event.updatedAt))) return false;
   const edits = await tx.select({
     at: calWrites.updatedAt, before: calWrites.baseVersionTag,
     base: sql<string>`${calWrites.payload}->>'editBase'`, version: sql<string>`${calWrites.payload}->>'editVersion'`,
+    occurrence: sql<string | null>`${calWrites.payload}->>'editOccurrence'`,
   }).from(calWrites).where(and(
     eq(calWrites.accountId, accountId), eq(calWrites.eventId, event.id), eq(calWrites.state, "applied"),
     eq(calWrites.op, "update"), sql`${calWrites.updatedAt} > ${new Date(base).toISOString()}`,
@@ -446,7 +448,7 @@ async function onlyOwnEdits(
   let at = ms(event.updatedAt);
   let version: string | null = event.versionTag;
   for (const edit of edits) {
-    if (ms(edit.at) !== at || edit.version !== version) return false;
+    if (edit.occurrence !== occurrence || ms(edit.at) !== at || edit.version !== version) return false;
     at = Date.parse(edit.base);
     if (at === base) return true;
     version = edit.before;
@@ -466,7 +468,8 @@ async function standing(
 ): Promise<{ after: string | null; refusal: CalendarWriteFault | null }> {
   const base = Date.parse(act.base);
   const current = base === ms(event.updatedAt) || (act.kind === "calendar_event_delete" &&
-    act.scope.kind === "record" && await onlyOwnEdits(tx, accountId, event, base));
+    act.scope.kind !== "following" && await onlyOwnEdits(tx, accountId, event, base,
+      act.scope.kind === "occurrence" ? act.scope.at : null));
   if (exact || (act.kind === "calendar_event_delete" && !current)) return { after: null, refusal: current ? null : "version_stale" };
   if (act.kind === "calendar_event_update" && act.personalSeries && !current) return { after: null, refusal: "version_stale" };
   if (current && act.after === undefined) return { after: null, refusal: null };
@@ -1183,8 +1186,8 @@ async function recordOnEvent(
       const reviewed = day && deleteAudienceOf([{ ...day, at: null }], act.scope);
       if (!reviewed || !act.audience || !sameDeleteAudience(reviewed.audience, act.audience)) refusal = "version_stale";
     }
-    const wholeDelete = act.kind === "calendar_event_delete" && act.scope.kind === "record";
-    if (!event.versionTag || (!wholeDelete && Date.parse(paired?.[0] ?? act.base) !== ms(selected.updatedAt)) ||
+    // Deletes already checked their revision in standing or against both copies of an exception.
+    if (!event.versionTag || (act.kind === "calendar_event_move" && Date.parse(act.base) !== ms(selected.updatedAt)) ||
       !(seriesCancellation || confirmedDeleteAudience(d.place, { ...event, deleteGuests,
         unchangedSeries: !!exceptionDelete || days === 0 ||
           (cal.provider === "google" && reviewedDelete && act.scope.kind === "following") ||

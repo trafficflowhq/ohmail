@@ -1,12 +1,16 @@
 /** @vitest-environment jsdom */
 import { fireEvent, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { OhmailEngine } from "@ohmail/client-engine";
 import { FIXTURE_NOW, idOf, storeFixture, storeMessage, storeRows, type Fixture } from "./_store-fixture";
 import {
-  ISO, act, answerSyncWith, goTo, installShellEnv, mailbox, mountShell, page, teardownShellEnv, tick,
+  ISO, act, answerStoreWith, answerSyncWith, goTo, installShellEnv, mailbox, mountShell, page, teardownShellEnv, tick,
 } from "./fixtures/live-walk-shell";
 import { readingColumn, seatedList } from "./ohbox/_finders";
+
+beforeAll(async () => {
+  await import("./_mail-shell.js");
+});
 
 /**
  * AN OPEN HISTORY SHOWS MAIL THAT REACHES THE STORE WHILE IT IS OPEN.
@@ -133,6 +137,7 @@ describe("an open History shows mail that reaches the store while it is open", (
 
   it("returns from the History footer link to Ohbox with one Back", async () => {
     answerSyncWith(() => page(1));
+    answerStoreWith([storeMessage(1, "2026-08-03T09:00:00.000Z")]);
     const host = await mountShell([mailbox({ lastSyncAt: ISO })]);
     await settle();
     const from = window.location.hash;

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { screen, within } from "@testing-library/react";
@@ -15,6 +15,10 @@ import {
 import messages from "../messages/en.json";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 import { stubThreadLayout, type ThreadLayout } from "./fixtures/thread-layout";
+
+beforeAll(async () => {
+  await import("./_mail-shell.js");
+});
 
 /**
  * ═══ THE OPEN LETTER, THE LIST CURSOR AND THE LIST ARE ONE STATE ACROSS A RESIZE ════════════
@@ -121,7 +125,7 @@ const msg = (id: string): EngineMessage => ({
   id, accountId: "a1", mailboxId: "mb1", threadId: `t-${id}`, folder: "INBOX",
   subject: `Subject ${id}`, from: { address: address(id), name: `Person ${id}` },
   /* A letter as the mirror hands it whole: its labels and Cc stand (empty), as the reader reads them. */
-  to: [], cc: [], labels: [], date: `2026-09-03T0${9 - Number(id.slice(1))}:00:00.000Z`, unread: true,
+  to: [], cc: [], snippet: "", labels: [], date: `2026-09-03T0${9 - Number(id.slice(1))}:00:00.000Z`, unread: true,
   updatedAt: "2026-09-03T09:00:00.000Z",
 } as unknown as EngineMessage);
 

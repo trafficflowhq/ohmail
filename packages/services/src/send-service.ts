@@ -4101,9 +4101,10 @@ export class SendService {
         eq(outboundSends.status, "unverified"), eq(outboundSends.offerState, "complete"), isNull(outboundSends.resolvedBy),
       )),
     );
+    // scoped-by: awaitingReply matches this account, send and attempt.
     const changed = await db.update(outboundSends).set({ offerState: "accepted", providerMessageId })
       .where(awaitingReply).returning({ id: outboundSends.id });
-    // An erasure or another finalizer can retire the reservation during delivery.
+    // scoped-by: recheck the same account and attempt in case another finalizer retired it.
     if (!changed.length && (await db.select({ id: outboundSends.id }).from(outboundSends).where(awaitingReply)).length) {
       checkBackgroundWrite("send_acceptance", changed);
     }

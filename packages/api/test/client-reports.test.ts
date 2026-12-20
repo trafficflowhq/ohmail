@@ -72,7 +72,8 @@ const invalid = [
   { ...batch, events: Array(21).fill(event) },
 ];
 const path = "/reports/client";
-const post = (body = JSON.stringify(batch)) => req("POST", path, { body });
+const headers = { "x-ohmail-client": "web/dev" };
+const post = (body = JSON.stringify(batch)) => req("POST", path, { body, headers });
 function door() {
   const write = vi.fn(async () => true);
   const log = vi.fn();
@@ -91,6 +92,18 @@ function door() {
       clientReportRoutes.find((r) => r.method === "POST")!.handler(request, deps, {}),
   };
 }
+it.each(["phone/2.1.37", "other/dev", undefined])("refuses reports from %s like disabled reporting", async (client) => {
+  const { call, write } = door();
+  const request = req("POST", path, {
+    headers: client ? { "x-ohmail-client": client } : undefined,
+    body: JSON.stringify(batch),
+  });
+  const response = await call(request);
+  expect(response.status).toBe(404);
+  expect(await response.json()).toEqual({ error: { code: "reports_off", message: "Report unavailable" } });
+  expect(write).not.toHaveBeenCalled();
+});
+
 it("rejects every malformed batch before consent or storage and emits no log", async () => {
   const { call, write, log, deps } = door();
   const results = [];
@@ -123,12 +136,18 @@ it("requires a current consent, preserves old clients and stores only counts", a
   const { token } = await seedSession(db, { now: deps.now() });
   const app = createApp(apiRoutes);
   const send = (method: string, url: string, value?: unknown) =>
-    app.handle(req(method, url, { bearer: token, body: JSON.stringify(value) }), { ...deps });
+    app.handle(req(method, url, { bearer: token, headers, body: JSON.stringify(value) }), { ...deps });
   const settings = "/consent/settings";
   expect(await (await send("GET", "/consent")).json()).not.toHaveProperty("faultReports");
   expect((await send("PATCH", settings, { faultReports: true })).status).toBe(400);
   deps.hello = { features: { clientReports: true } } as any;
   deps.clientReports = storeClientReport;
+  const phone = { bearer: token, headers: { "x-ohmail-client": "phone/2.1.37" } };
+  const consent = await app.handle(req("GET", "/consent", phone), { ...deps });
+  expect(consent.status).toBe(200);
+  expect(await consent.json()).not.toHaveProperty("faultReports");
+  const choice = req("PATCH", settings, { ...phone, body: JSON.stringify({ faultReports: true }) });
+  expect((await app.handle(choice, { ...deps })).status).toBe(400);
   expect((await send("POST", path, batch)).status).toBe(403);
   expect(await db.select().from(clientReports)).toHaveLength(0);
   expect(await (await send("PATCH", settings, { faultReports: true })).json()).toEqual({
@@ -176,7 +195,7 @@ it("does not insert a forbidden batch or a batch before agreement", async () => 
     [batch, 403],
   ] as const) {
     const { token } = await seedSession(db, { now: deps.now() });
-    const result = await app.handle(req("POST", path, { bearer: token, body: JSON.stringify(value) }), {
+    const result = await app.handle(req("POST", path, { bearer: token, headers, body: JSON.stringify(value) }), {
       ...deps,
     });
     expect.soft(result.status).toBe(expected);

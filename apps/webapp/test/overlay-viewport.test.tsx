@@ -82,6 +82,7 @@ async function mountedSender(letters: readonly EngineMessage[], anchor = LOW_ANC
   const first = letters[0]!;
   const sender = first.from.address;
   const ruleWrites: unknown[] = [];
+  const moves: unknown[] = [];
   installScreeningWeb(`#/ohbox/m/${first.id}`, (path, query, method, init) => {
     if (method === "GET" && path === "/api/mailboxes") {
       return Response.json({ items: [{
@@ -96,13 +97,20 @@ async function mountedSender(letters: readonly EngineMessage[], anchor = LOW_ANC
         entity: message,
       })), letters.length);
     }
+    if (method === "POST" && path === `/api/messages/${first.id}/move`) {
+      const move = JSON.parse(String(init?.body));
+      moves.push(move);
+      return Response.json({ ...first, folder: move.folder }, {
+        headers: { "X-Sync-Seq": String(letters.length + 1) },
+      });
+    }
     if (method === "POST" && path === "/api/rules") {
       ruleWrites.push(JSON.parse(String(init?.body)));
       return Response.json({
         id: "rule-a", kind: "sender", match: sender, destination: "ohmail/News",
         enabled: true, provenance: "manual", priority: 0, stats: { hits: 0, lastHitAt: null, demotions: 0 },
         createdAt: ISO, updatedAt: ISO, retro: { requestedAt: ISO, doneAt: null, from: null },
-      }, { status: 201, headers: { "X-Sync-Seq": String(letters.length + 1) } });
+      }, { status: 201, headers: { "X-Sync-Seq": String(letters.length + 2) } });
     }
     return undefined;
   });
@@ -115,7 +123,7 @@ async function mountedSender(letters: readonly EngineMessage[], anchor = LOW_ANC
   );
   await act(async () => { fireEvent.click(trigger); });
   const sheet = screen.getByRole("dialog", { name: messages.screening.aria.replace("{sender}", sender) });
-  return { sheet, ruleWrites };
+  return { sheet, ruleWrites, moves };
 }
 
 describe("SenderMenu is viewport-clamped", () => {
@@ -158,7 +166,7 @@ describe("SenderMenu is viewport-clamped", () => {
 
   it("destinations are keyboard-operable: Enter on a focused option commits it", async () => {
     const letter = msg("a", ["one", "x.example"].join("@"), "Subject a");
-    const { sheet, ruleWrites } = await mountedSender([letter]);
+    const { sheet, ruleWrites, moves } = await mountedSender([letter]);
     const places = within(sheet).getByRole("radiogroup", { name: messages.screening.cardGoesTo });
     const first = within(places).getByRole("radio", { name: "Ohbox" });
     const news = within(places).getByRole("radio", { name: "News" });
@@ -169,12 +177,14 @@ describe("SenderMenu is viewport-clamped", () => {
     });
     expect(document.activeElement).toBe(news);
     expect(news).toBeInstanceOf(HTMLButtonElement);
+    expect(moves).toEqual([]);
     expect(ruleWrites).toEqual([]);
     await act(async () => {
       // jsdom does not perform the native button activation that follows an uncancelled Enter.
       if (fireEvent.keyDown(news, { key: "Enter" })) fireEvent.click(news, { detail: 0 });
     });
     await tick(12000);
+    expect(moves).toEqual([{ folder: "ohmail/News", pressRule: true }]);
     expect(ruleWrites).toEqual([{
       kind: "sender", match: letter.from.address, destination: "ohmail/News", applyRetro: true,
     }]);

@@ -108,6 +108,7 @@ function marksFrom(rows: readonly MarkRow[]): Map<string, CalendarWriteMark[]> {
 export async function writeMarksOf(db: Db, accountId: string, eventIds: readonly string[]): Promise<Map<string, CalendarWriteMark[]>> {
   if (eventIds.length === 0) return new Map();
   const ranked = rankedWrites(db, accountId, eventIds);
+  // scoped-by: rankedWrites selects only these events for accountId.
   return marksFrom(await db.select().from(ranked).where(shownAsMarks(ranked)));
 }
 
@@ -146,6 +147,7 @@ export async function writeFactsOf(db: Db, accountId: string, eventIds: readonly
         and part.idempotency_key = ${ranked.key} || ':2'
         and part.state in ('pending', 'refused'))`,
   )!;
+  // scoped-by: rankedFacts selects only these events for accountId.
   const rows = await db.select({
     id: ranked.id, eventId: ranked.eventId, key: ranked.key, state: ranked.state, refusal: ranked.refusal,
     payload: ranked.payload, createdAt: ranked.createdAt, attempts: ranked.attempts, nextAttemptAt: ranked.nextAttemptAt,

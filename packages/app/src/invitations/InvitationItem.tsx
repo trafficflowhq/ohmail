@@ -26,7 +26,8 @@ export interface InvitationItemProps {
 }
 
 /** Why the last write of this invitation was not saved, as a sentence of the event's namespace. */
-function faultKey(refusal: NonNullable<InvitationRow["refusal"]>): string {
+function faultKey(refusal: NonNullable<InvitationRow["refusal"]>, unsupported?: boolean): string {
+  if (unsupported && refusal === "invitees_unsupported") return "fault.repliesUnsupported";
   if (refusal === "version_stale") return "fault.answerStale";
   return refusal in FAULT_KEYS
     ? FAULT_KEYS[refusal as keyof typeof FAULT_KEYS]
@@ -87,7 +88,7 @@ export function InvitationItem(p: InvitationItemProps) {
           tags={[
             ...(row.cancelled ? [{ text: t("cancelled"), hot: true }] : []),
             /* A card set into a list draws no head act: why it cannot be answered stands with its tags. */
-            ...(row.viewOnly
+            ...(row.viewOnly && !row.repliesUnsupported
               ? [{ text: e(row.connectionStopped ? "refusal.connection" : "refusal.readOnly") }]
               : []),
           ]}
@@ -95,13 +96,20 @@ export function InvitationItem(p: InvitationItemProps) {
           rows={[
             ...(organizer ? [{ label: t("from"), text: organizer }] : []),
             ...(calendarName ? [{ label: t("calendar"), tone: p.calendar.tone, text: calendarName }] : []),
+            ...(row.repliesUnsupported && !row.cancelled && row.refusal !== "invitees_unsupported"
+              ? [{ label: "", note: e("fault.repliesUnsupported") }]
+              : []),
             ...(row.refusal === null
               ? []
               : [
                   {
                     ...(confirmationNote !== null
                       ? { label: e("replyUnconfirmed"), note: confirmationNote }
-                      : { label: e("notSaved"), text: e(faultKey(row.refusal)) }),
+                      : {
+                          label: e("notSaved"),
+                          wrap: true,
+                          text: e(faultKey(row.refusal, row.repliesUnsupported)),
+                        }),
                     ...(row.refusedWriteId === null ? {} : { children: <Ways {...p} /> }),
                   },
                 ]),
@@ -126,9 +134,11 @@ function Ways({ row, onRetry, onLetGo }: Pick<InvitationItemProps, "row" | "onRe
     return null;
   return (
     <>
-      <Button kind="two" size="s" onPress={() => onRetry(row)}>
-        {resendReply ? e("sendReplyAgain") : t("sendAgain")}
-      </Button>
+      {!row.repliesUnsupported && (
+        <Button kind="two" size="s" onPress={() => onRetry(row)}>
+          {resendReply ? e("sendReplyAgain") : t("sendAgain")}
+        </Button>
+      )}
       {!resendReply && (
         <Button kind="quiet" size="s" onPress={() => onLetGo(id)}>
           {t("letGo")}
@@ -154,7 +164,7 @@ export function InvitationRefusal(p: Pick<InvitationItemProps, "row" | "onRetry"
     );
   return (
     <div>
-      <RefusalLine>{t(faultKey(fault))}</RefusalLine>
+      <RefusalLine>{t(faultKey(fault, p.row.repliesUnsupported))}</RefusalLine>
       <Ways {...p} />
     </div>
   );

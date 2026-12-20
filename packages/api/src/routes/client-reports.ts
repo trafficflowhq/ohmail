@@ -1,5 +1,6 @@
 import { REPORT_BYTES, isReportBatch } from "@trafficflow/core/client-reports";
 import type { Tx } from "@trafficflow/db";
+import { clientIdentityOf, reportsEnabled } from "../client-identity.js";
 import { BodyOverCeilingError, readBodyWithin } from "../body-ceiling.js";
 import { jsonResponse } from "../responses.js";
 import type { Route } from "../router.js";
@@ -45,7 +46,9 @@ export const clientReportRoutes: Route[] = [
     replay: "counted",
     options: { bodyMaxBytes: REPORT_BYTES },
     handler: async (req, deps) => {
-      if (!deps.hello?.features.clientReports || !deps.clientReports) return refuse(404, "reports_off");
+      if (!deps.clientReports || !reportsEnabled(deps.hello, clientIdentityOf(req.headers).clientKind)) {
+        return refuse(404, "reports_off");
+      }
       let body;
       try {
         const bytes = await readBodyWithin(req, REPORT_BYTES);

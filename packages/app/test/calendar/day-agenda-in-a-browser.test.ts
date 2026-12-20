@@ -236,6 +236,43 @@ it.each([
   },
 );
 
+it("keeps Save and Cancel clear of Undo while editing an afternoon event", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 940 }, reducedMotion: "reduce" });
+  try {
+    await openCalRestPage(page, "screen=day&viewport&record-times&day=2026-11-10&undo");
+    await page
+      .getByRole("button", { name: /Poster review/ })
+      .first()
+      .click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: "Edit event" });
+    await editor.getByRole("textbox").first().fill("Poster review and printing");
+    for (const name of ["Save", "Cancel"]) {
+      await editor.getByRole("button", { name, exact: true }).click({ trial: true, timeout: 2000 });
+    }
+    await page.getByRole("button", { name: "Undo", exact: true }).click({ trial: true, timeout: 2000 });
+  } finally {
+    await page.close();
+  }
+});
+
+it("keeps Month wider than Invitations when a reply fails", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 940 }, reducedMotion: "reduce" });
+  try {
+    await openCalRestPage(
+      page,
+      "screen=invitations&viewport&over=month&lang=de&open=ev-techcheck&state=reply-refused",
+    );
+    const invitations = page.locator(".oh-calside");
+    await browserExpect(invitations.getByRole("button", { name: "Erneut versuchen" }).first()).toBeVisible();
+    const month = await page.locator(".cal-body-view").boundingBox();
+    const panel = await invitations.boundingBox();
+    expect(month!.width).toBeGreaterThan(panel!.width);
+  } finally {
+    await page.close();
+  }
+});
+
 it("keeps the event title on the card's top line beside its controls", async () => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   try {

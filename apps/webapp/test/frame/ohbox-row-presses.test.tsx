@@ -13,7 +13,7 @@ const bea = ["bea", "sender.example"].join("@");
 const mailbox = "mb_1";
 const letter = {
   accountId: ACCOUNT, mailboxId: mailbox, folder: "INBOX", threadId: null,
-  to: [], cc: [], unread: true, placeDecided: true, updatedAt: ISO,
+  to: [], cc: [], snippet: "", unread: true, placeDecided: true, updatedAt: ISO,
 } satisfies Partial<EngineMessage>;
 const letters: (Partial<EngineMessage> & { id: string })[] = [
   { ...letter, id: "recent", from: { name: "Ada", address: ada }, subject: "A note from Ada", date: ISO },

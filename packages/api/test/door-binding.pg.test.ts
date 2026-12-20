@@ -10,7 +10,7 @@ import {
 } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import {
-  PG_TEST_URL, flightsOf, keyEquals, realPgAvailable, recordPgWire, type PgWireFlight,
+  PG_TEST_URL, carries, flightsOf, keyEquals, realPgAvailable, recordPgWire, type PgWireFlight,
 } from "@trafficflow/db/testing";
 import { createApp, apiRoutes, type AdminConfig, type ApiDeps } from "@trafficflow/api";
 import {
@@ -213,8 +213,9 @@ describe.skipIf(!PG_UP)("the doors without a session name what they run for (rea
   });
 
   describe("a clock's route", () => {
-    it("an unlocked store keeps the ordinary claim and dials each letter under its account", async () => {
+    it("an unlocked store claims and dials each letter under its account", async () => {
       const schedules = new ScheduleService();
+      const due: { account: string; draft: string }[] = [];
       for (const [world, minutesAgo] of [[B, 3], [A, 2], [B, 1]] as const) {
         const at = new Date(NOW.getTime() - minutesAgo * MINUTE);
         const made = new Date(at.getTime() - 5 * MINUTE);
@@ -226,6 +227,7 @@ describe.skipIf(!PG_UP)("the doors without a session name what they run for (rea
           { db: dbFor(pool as unknown as Db, world.accountId), accountId: world.accountId, userId: null, now: () => made, requestId: "seed" },
           d!.id, at.toISOString(),
         );
+        due.push({ account: world.accountId, draft: d!.id });
       }
       // No mailbox here is signed in: each letter's dial reads the mailbox's credential, finds none
       // and sends nothing. The read is the dial's own, made through the route's real adapter door.
@@ -245,7 +247,7 @@ describe.skipIf(!PG_UP)("the doors without a session name what they run for (rea
         for (const f of of) if (turns.at(-1) !== f.account) turns.push(f.account!);
         return turns;
       };
-      expect(inTurn(mine)).toEqual([B.accountId, A.accountId, B.accountId]);
+      expect(inTurn(mine.slice(due.length))).toEqual([B.accountId, A.accountId, B.accountId]);
       // The dial's read of a mailbox's credential rides the account of the letter it is for, never the walk.
       const dials = flights.filter((f) => names(f, "mailbox_credentials"));
       expect(dials.every((f) => f.account !== null)).toBe(true);
@@ -253,7 +255,12 @@ describe.skipIf(!PG_UP)("the doors without a session name what they run for (rea
       const claims = flights.filter((f) => f.door === "write"
         && f.statements.some((statement) => /^update "drafts"/i.test(statement))
         && f.statements.some((statement) => /skip locked/i.test(statement)));
-      expect(claims.map((f) => [f.account, f.keyed])).toEqual([[null, false]]);
+      expect(claims.filter((f) => f.account === null)).toEqual([]);
+      expect(claims.filter((f) => mine.includes(f))).toEqual(mine.slice(0, due.length));
+      for (const [i, { account, draft }] of due.entries()) {
+        expect(mine[i]!.account).toBe(account);
+        expect(carries(mine[i]!, draft)).toBe(true);
+      }
     });
   });
 });

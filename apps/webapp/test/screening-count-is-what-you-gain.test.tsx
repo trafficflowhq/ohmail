@@ -6,7 +6,7 @@ import { tick as tickWeb } from "./fixtures/screening-web.js";
 import { reportSays } from "./ohbox/_finders.js";
 import { UNDO_MS } from "@ohmail/app-logic/press/routing-undo";
 import type { EngineMessage, EngineMutation, Folder, MessageBodyWire } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { within } from "@testing-library/react";
 import { createTranslator } from "next-intl";
 import {
@@ -25,6 +25,10 @@ import { screeningReadBack, screeningShown } from "@ohmail/app-logic/press/press
 import { dispatchScreeningChange, planScreeningChange, senderScreening } from "@ohmail/app-logic/press/sender-screening";
 import { planBulkScreening, screenBulk } from "../../../packages/app-logic/src/press/selection-screening.js";
 import type { VerbContext } from "../../../packages/app-logic/src/press/verb-context.js";
+
+beforeAll(async () => {
+  await import("./_mail-shell.js");
+});
 
 /**
  * THE COUNT IS WHAT YOU GAIN. Accepting a waiting sender said "Ohbox — 1 message
@@ -218,7 +222,7 @@ async function checkSelectedSenderDecision(): Promise<void> {
   expect(screenBulk(cx, ids, "reads")).toBe(true);
   await Promise.all(reports);
   expect(sentences).toEqual([
-    "3 moved to News with 1 new rule for future mail from 1 sender.",
+    "3 moved to News with 1 rule for future mail from 1 sender.",
   ]);
   expect(sent).toEqual([expect.objectContaining({
     kind: "screener_decide", senderId: waiting.id, scope: "sender", dest: "reads", applyRetro: true,
@@ -328,6 +332,17 @@ describe("the sender sheet's count is the same reading", () => {
       expect(document.querySelector('.fr-report [role="status"] .oh-nowrap > .oh-dot')).not.toBeNull();
     }, { organizerFilesBacklog: true });
 
+    await withMountedSender(async ({ sheet, writes, id }) => {
+      await clickMounted(sheet.getByRole("radio", { name: /^News/ }));
+      await tickWeb(UNDO_MS + 500);
+      expect(writes.filter(({ path }) => path.endsWith("/move")).map(({ path }) => path)).toEqual([
+        `/api/messages/${id}/move`,
+      ]);
+      expect(writes.filter(({ path }) => path === "/api/rules")).toEqual([]);
+      expect(reportSays()).toContain("0 in News");
+      expect(reportSays()).not.toMatch(/\b[1-9] messages? from/);
+    }, { refuseMove: true, extraPlaced: true });
+
     for (const refused of [true, false]) {
       await withMountedSender(async ({ sheet, writes, id }) => {
         await clickMounted(sheet.getByRole("radio", { name: /^News/ }));
@@ -336,8 +351,8 @@ describe("the sender sheet's count is the same reading", () => {
           `/api/messages/${id}/move`,
         ]);
         expect(writes.filter(({ path }) => path === "/api/rules")).toHaveLength(1);
-        expect(reportSays()).toContain("0 in News");
-        expect(reportSays()).toContain(refused ? "Try creating the rule" : "Retrying the rule");
+        expect(reportSays()).toContain("1 in News");
+        expect(reportSays()).toContain(refused ? "couldn't be made. Try again" : "Retrying the rule");
         expect(reportSays()).not.toMatch(/\b[1-9] messages? from/);
       }, { refused, queued: !refused, extraPlaced: true });
     }

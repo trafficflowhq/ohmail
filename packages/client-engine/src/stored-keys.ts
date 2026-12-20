@@ -518,7 +518,7 @@ export const STORED_KEYS = [
   },
   {
     key: "ohmail:calendar-notices:", family: true, store: "localStorage", owner: "web",
-    at: ["packages/app/src/calendar/connection-notice.ts"],
+    at: ["packages/app-logic/src/storage/persisted-ui.ts", "packages/app/src/calendar/connection-notice.ts"],
     holds: "dismissed calendar connection notices for one account",
     words: false, erased: "never", mark: "kept",
   },
@@ -688,7 +688,7 @@ export const STORED_KEYS = [
     key: "ohmail.startVeto.", family: true, store: "localStorage", owner: "web",
     at: ["packages/app-logic/src/session/start-switches.ts"],
     holds: "the last server veto of startup switches for each account",
-    words: false, erased: "never", mark: "kept",
+    words: false, erased: "sign-out", mark: "kept",
   },
   {
     key: "ohmail.switch.shellCache", store: "localStorage", owner: "web",

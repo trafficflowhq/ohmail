@@ -10,7 +10,7 @@
  */
 
 import {
-  CREDENTIAL_REFUSED, REFRESH_MISSING, REFRESH_REUSE_CAUSE, durableIdbCommit, isSessionRefusal,
+  CREDENTIAL_REFUSED, REFRESH_MISSING, REFRESH_REUSE_CAUSE, durableIdbCommit, isDesktopApprovalConfirm, isSessionRefusal,
 } from "@ohmail/client-engine";
 import { csrfMark, csrfToken } from "./csrf";
 import { CONFIRM_ATTEMPTS, nextConfirmDelay } from "@ohmail/app-logic/session/confirm-schedule";
@@ -1460,5 +1460,5 @@ const NEVER_REFRESH = [
 ];
 
 export function mayRefreshFor(path: string): boolean {
-  return !NEVER_REFRESH.some((p) => path.startsWith(p));
+  return !isDesktopApprovalConfirm(path) && !NEVER_REFRESH.some((p) => path.startsWith(p));
 }

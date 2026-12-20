@@ -190,7 +190,7 @@ it("browser Back closes the preview after walking several results", () => inBrow
   await expect.poll(() => hash(page)).toMatch(/^#\/search(?:\?|$)/);
   expect(await field(page).inputValue()).toBe("glaze");
   await page.locator('[data-hit="sample-3"][aria-posinset]').waitFor();
-  await expect.poll(() => row(page, 3).locator(".oh-row-open").evaluate((el) => el === document.activeElement)).toBe(true);
+  await expect.poll(() => row(page, 3).evaluate((el) => el.matches('[role="button"]:focus'))).toBe(true);
 }));
 
 it("Escape closes the reader and returns focus to the hit", () => inBrowser(async (page) => {
@@ -201,7 +201,7 @@ it("Escape closes the reader and returns focus to the hit", () => inBrowser(asyn
   await expect.poll(() => hash(page)).toMatch(/^#\/search(?:\?|$)/);
   expect(await field(page).inputValue()).toBe("glaze");
   await page.locator('[data-hit="sample-2"][aria-posinset]').waitFor();
-  await expect.poll(() => row(page, 2).locator(".oh-row-open").evaluate((el) => el === document.activeElement)).toBe(true);
+  await expect.poll(() => row(page, 2).evaluate((el) => el.matches('[role="button"]:focus'))).toBe(true);
 }));
 
 it("Escape unwinds a pushed preview and the next Back leaves Search", () => inBrowser(async (page) => {
@@ -406,7 +406,7 @@ it("Back on a phone returns to the query and focuses the opened result", () => i
   await expect.poll(() => hash(page)).toMatch(/^#\/search(?:\?|$)/);
   expect(await field(page).inputValue()).toBe("glaze");
   await page.locator('[data-hit="sample-2"][aria-posinset]').waitFor();
-  await expect.poll(() => row(page, 2).locator(".oh-row-open").evaluate((el) => el === document.activeElement)).toBe(true);
+  await expect.poll(() => row(page, 2).evaluate((el) => el.matches('[role="button"]:focus'))).toBe(true);
 }, "#/search", 390));
 
 it.each([1440, 390])("opens older Receipts in Search at %i px", (width) => inBrowser(async (page) => {

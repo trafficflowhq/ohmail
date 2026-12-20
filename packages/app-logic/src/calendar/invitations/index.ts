@@ -5,6 +5,7 @@ export {
   invitationsInWindow,
   invitationsOf,
   invitedByOthers,
+  repliesUnsupported,
   shownAnswerOf,
   type InvitationGroups,
   type InvitationsInput,

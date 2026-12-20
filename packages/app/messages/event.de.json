@@ -23,6 +23,7 @@
       "gone": "Der Termin ist nicht mehr in diesem Kalender.",
       "unreachable": "Der Kalender war nicht erreichbar.",
       "notKept": "Der Kalender würde diese Änderung nicht so behalten.",
+      "repliesUnsupported": "Dieser Kalender kann keine Antworten auf Einladungen senden.",
       "inviteesUnsupported": "Dieser Kalender kann keine Einladungen senden.",
       "stale": "Anderswo geändert",
       "answerStale": "Der Termin konnte in der angezeigten Fassung nicht beantwortet werden. Sieh ihn dir erneut an und antworte noch einmal.",

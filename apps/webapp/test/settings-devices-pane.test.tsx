@@ -411,7 +411,7 @@ describe("mint → one link: the QR, the typed-entry line, the clipboard — all
     expect(calls.some((r) => r.url.includes("/auth/logout") || r.url.includes("/auth/refresh/logout"))).toBe(false);
   });
 
-  it("the step-up sheet says codes are single-use, and a lockout says HOW LONG", async () => {
+  it("the step-up sheet asks for a fresh code, and a lockout says HOW LONG", async () => {
     // The trap this copy exists for, measured 2026-08-28 on a live account: the code that just
     // signed someone in is SPENT (single-use per timestep, cross-door), the sheet's refusal
     // deliberately reads as a wrong code, and five re-entries of the same six digits bought a
@@ -429,7 +429,7 @@ describe("mint → one link: the QR, the typed-entry line, the clipboard — all
     await click(buttonByText(c, "Add a device"));
     const prompt = factorPrompt(c);
     expect(prompt).toBeTruthy();
-    expect(prompt!.textContent).toContain("Each code works once");
+    expect(prompt!.textContent).toContain("Use a fresh code from your authenticator.");
 
     // 700 seconds of `retryAfter` → "12 minutes", never the server's bare sentence.
     answers["POST /api/auth/step-up/totp"] = {

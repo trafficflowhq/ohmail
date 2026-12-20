@@ -21,6 +21,58 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.40] — 2026-12-20
+
+### Delete a date just after editing it
+
+Deleting one date of a repeating CalDAV event now keeps that date off the calendar even when its edit finishes during the undo period. The other dates stay in place.
+
+### Calendar invitations explain when replies are unavailable
+
+When a CalDAV calendar cannot send replies, the invitation stays readable and explains why you cannot answer. Opening a failed reply keeps the month grid at its usual width. Provider names stay on one line beside long calendar names.
+
+### Save stays clear of Undo in the calendar
+
+When you edit an event near the bottom of the desktop calendar, you can save or cancel while Undo is still available for the previous change.
+
+### Desktop sign-in sends a confirmation code once
+
+If a server refuses a desktop sign-in code, the client no longer
+retries the same code after refreshing the session.
+
+### Keyboard focus stays visible in Settings
+
+When you tab backwards in Settings on a large screen, the focused control stays below the section heading.
+The desktop app also uses your chosen language for native menus the next time it starts.
+
+### Fewer redraws when resizing the mail window
+
+On desktop and web, resizing the window no longer triggers extra
+redraws of an unchanged draft.
+
+### Open the calendar after adding an account
+
+When you add an account from Settings and choose Open the calendar, you now see your calendar instead of returning to account settings.
+
+### The Screener gives senders more room
+
+On the web, the Screener shows the sender’s name and address together when space allows. You can choose a destination even where the menu crosses the column divider.
+
+Signing out also clears saved list positions from the tab.
+
+### The Screener keeps the message preview visible
+
+You can still read the preview while the full message loads or if you need to retry.
+
+### The Screener count leaves old holds in History
+
+Unread mail already filed elsewhere no longer makes an old letter
+from the same sender count as waiting for a decision.
+
+### Signing out clears account startup data
+
+Signing out on the web removes the account identifiers stored for startup settings and the first mailbox request. Device preferences stay in place.
+
 ## [2.1.39] — 2026-12-19
 
 ### Delete a calendar event right after editing it
@@ -24562,7 +24614,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.39...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.40...HEAD
+[2.1.40]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.40
 [2.1.39]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.39
 [2.1.38]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.38
 [2.1.37]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.37

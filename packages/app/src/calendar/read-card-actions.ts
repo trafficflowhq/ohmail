@@ -137,9 +137,14 @@ export function useCalendarEventMail(
   };
 }
 
+type RecoveryEvent = Pick<
+  CalendarEventFace,
+  "recordId" | "ref" | "localRefusal" | "retryWriteId" | "replyUnconfirmed" | "repliesUnsupported"
+>;
+
 export function useWriteRecovery(
   port: CalendarPort | typeof NONE,
-  event: Pick<CalendarEventFace, "recordId" | "ref" | "localRefusal" | "retryWriteId" | "replyUnconfirmed">,
+  event: RecoveryEvent,
 ): { retry?: PanelVerb; discardWrite?: PanelVerb } {
   const calendar = useText("calendar");
   const t = useText("invitations");
@@ -254,5 +259,5 @@ export function useWriteRecovery(
     disabled: busy,
     onPress: () => run(true),
   };
-  return { retry, discardWrite };
+  return event.repliesUnsupported ? { discardWrite } : { retry, discardWrite };
 }

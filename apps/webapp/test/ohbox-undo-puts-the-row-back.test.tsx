@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { within } from "@testing-library/react";
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -20,6 +20,10 @@ import { UNDO_MS } from "@ohmail/app-logic/press/delete-undo";
 import { LANDING_REST_MS } from "@ohmail/app-logic/reading/reader-seen";
 import { stubThreadLayout, type ThreadLayout } from "./fixtures/thread-layout.js";
 import { cursorRow, reportPress, reportSays } from "./ohbox/_finders.js";
+
+beforeAll(async () => {
+  await import("./_mail-shell.js");
+});
 
 /**
  * UNDO PUTS THE LIST BACK AS IT STOOD AT THE PRESS — the row's place in New, the cursor on it.
@@ -102,7 +106,7 @@ const address = (id: string): string => `p${id}@example.invalid`;
 
 const msg = (id: string): EngineMessage => ({
   id, accountId: "a1", mailboxId: "mb1", threadId: `t-${id}`, folder: "INBOX",
-  subject: `Subject ${id}`, from: { address: address(id), name: `Person ${id}` },
+  subject: `Subject ${id}`, snippet: `Snippet ${id}`, from: { address: address(id), name: `Person ${id}` },
   to: [], cc: [], date: DATES[id] ?? "2026-09-03T09:00:00.000Z", unread: UNREAD.has(id),
   labels: [],
   updatedAt: "2026-09-03T09:00:00.000Z",

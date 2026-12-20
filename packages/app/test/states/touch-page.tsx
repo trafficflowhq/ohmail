@@ -228,7 +228,8 @@ function CalendarMonth({ plan }: PaneProps) {
           open: null,
           device: plan.device,
         }}
-        acts={{ pick, event: () => {}, view: () => {}, reveal: () => {} }}
+        pickedDay={q.has("menu") ? anchor : undefined}
+        acts={{ pick, event: () => {}, view: (_, day) => pick(day), reveal: () => {} }}
         edge={{ earlier: null, later: null, load: NONE }}
       />
     </Sheet>

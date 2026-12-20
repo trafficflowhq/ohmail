@@ -134,12 +134,12 @@ describe("every filing dispatch in the shell goes through one place", () => {
     // assertion names the new spelling — the property is unchanged and is the same property: the
     // dispatcher the window is handed goes through `fileAndRefresh`.
     expect(dispatchSlice("deleting"), "the injected delete dispatcher does not re-read the facts")
-      .toMatch(/mutate: \(messageId, pressId\) => fileAndRefresh\(\s*engine\.mutate\(\{ kind: "message_delete", messageId \}, \{ key: deleteIntentKey\(pressId, messageId\) \}\),\s*\)/);
+      .toMatch(/mutate: \(messageId, pressId\) =>\s*fileAndRefresh\(\s*engine\.mutate\(\{ kind: "message_delete", messageId \}, \{ key: deleteIntentKey\(pressId, messageId\) \}\),\s*\)/);
     /* AND THE RESTORE'S, which is the second door on the same helper. It is a `restoreDispatch`
        rather than an `engine.mutate` for the reason above, so it cannot be covered by the
        offender census's `engine.mutate({ kind:` scan — asserted here instead, verbatim. */
     expect(dispatchSlice("restoring"), "the injected restore dispatcher does not re-read the facts")
-      .toMatch(/mutate: \(messageId, pressId\) => fileAndRefresh\(\s*restoreDispatch\(/);
+      .toMatch(/mutate: \(messageId, pressId\) =>\s*fileAndRefresh\(\s*restoreDispatch\(/);
     /* `sliceOfDeclaration`, not a `toContain` on the hook spelling — `anchor-census.test.ts`
        refuses that shape across this whole directory, and correctly: a literal naming a
        declaration by the hook it is declared with goes green against an EMPTY slice the moment

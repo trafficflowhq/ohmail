@@ -106,3 +106,8 @@ export async function readRefreshAnswer(res: Response): Promise<RefreshAnswer> {
   }
   return { kind: "fault", code: code ?? `http_${res.status}` };
 }
+
+/** Confirmation can carry a one-time code. A read or denial can still renew. */
+export function isDesktopApprovalConfirm(path: string): boolean {
+  return /^\/auth\/desktop-approval\/[^/?#]+\/confirm\/?(?:[?#]|$)/.test(path);
+}

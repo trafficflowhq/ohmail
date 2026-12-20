@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { HostCapabilities, HostWires } from "../../../src/host/index.js";
 import {
   ScreenerPane,
@@ -14,6 +14,7 @@ import {
 import { fakeHost, NO_ENGINE } from "../../support/fake-host.js";
 import { drawn, said } from "./words.js";
 
+beforeAll(ScreenerPane.preload);
 afterEach(cleanup);
 
 const seen = (words: string) => (document.body.textContent ?? "").includes(words);

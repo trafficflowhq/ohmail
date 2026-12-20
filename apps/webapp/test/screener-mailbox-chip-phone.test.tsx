@@ -1,7 +1,7 @@
 import { chromium, webkit, type Browser, type Page } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readerStatesPage } from "../../../packages/app/test/states/reader-states.mjs";
-import { readAddress, whole } from "./screener-address-measure";
+import { readAddress } from "./screener-address-measure";
 
 /* The Screener's Waiting row on a phone, on an account with two mailboxes: the row names the mailbox a letter came to
    with a short chip. Short of room the chip is readable or not there: never a stub of a letter or two, never over the
@@ -43,7 +43,7 @@ async function visit(width: number, check: (page: Page) => Promise<void>, screen
 it("keeps a long address on one line with its mailbox chip in Screened out at 390 wide", async () => {
   await visit(390, async (page) => {
     const address = await row(page).locator(".oh-row-address-words").evaluate((words) => {
-      // The address now has its own line, so use enough text to exercise the ellipsis there.
+      // Exercise the single-line ellipsis with a long address.
       words.textContent = (words.textContent ?? "").repeat(2);
       const range = document.createRange();
       range.selectNodeContents(words);
@@ -54,6 +54,8 @@ it("keeps a long address on one line with its mailbox chip in Screened out at 39
         clipped: words.scrollWidth > words.clientWidth };
     });
     expect(address).toEqual({ lines: 1, ellipsis: "ellipsis", clipped: true });
+    // The badge yields to the address. Check its full bounds when the sender leaves room.
+    await row(page).locator(".oh-row-address-words").evaluate((words) => { words.textContent = ["a", "b.test"].join("@"); });
     const chip = await row(page).getByText("Personal", { exact: true }).boundingBox();
     const chipSlot = await badge(page).boundingBox();
     const time = await row(page).locator("time").boundingBox();
@@ -112,10 +114,11 @@ describe("the mailbox chip on a Screener row on a phone", () => {
   it("at 412 wide, with room for most of it, stands cut short with an ellipsis rather than leaving", async () => {
     await visit(412, async (page) => {
       // Leave enough room for the chip to share the line. The full name is used in the priority case below.
-      await row(page).locator(".oh-row-who-words").evaluate((words) => {
+      await row(page).locator(".oh-row-who").evaluate((words) => {
         const label = words.querySelector("button, a") ?? words;
         label.textContent = "Casey";
       });
+      await row(page).locator(".oh-address-domain").evaluate((domain) => { domain.textContent = "@" + "b.test"; });
       const read = await badge(page).evaluate((node) => {
         const tag = node.querySelector<HTMLElement>(":scope > *")!;
         const box = node.getBoundingClientRect();
@@ -157,9 +160,38 @@ const readName = (): { seen: number; twoCh: number; local: number } => {
   return { seen: Math.max(0, seen), twoCh, local: local.width };
 };
 
-/* A named sender on the Screener's row on a phone: the address's local part gives way before its domain breaks, the
-   domain is painted whole inside the row, and the name is readable (two characters at the least) or not there. 300
-   to 312 are the widths of everyday phones; up to 378 the name has only a little room beside the address. */
+// The sender line keeps the full name. Only the address can ellipsize beside it.
+async function senderLine(page: Page) {
+  const first = row(page).locator(".oh-row-first");
+  const geometry = await first.evaluate((line) => {
+    const who = line.querySelector<HTMLElement>(".oh-row-who")!;
+    const words = line.querySelector<HTMLElement>(".oh-row-address-words")!;
+    const domain = words.querySelector<HTMLElement>(".oh-address-domain")!;
+    const name = who.getBoundingClientRect();
+    const address = words.getBoundingClientRect();
+    const time = line.querySelector("time")!.getBoundingClientRect();
+    return {
+      wholeName: who.scrollWidth <= who.clientWidth + 1 && name.width > 0,
+      beside: name.right <= address.left && address.width > 0 && address.right <= time.left + 0.5,
+      offset: Math.abs(name.top + name.height / 2 - address.top - address.height / 2),
+      overflow: getComputedStyle(domain).textOverflow,
+      clipped: domain.scrollWidth > domain.clientWidth,
+    };
+  });
+  expect(geometry.wholeName).toBe(true);
+  expect(geometry.beside).toBe(true);
+  expect(geometry.offset).toBeLessThanOrEqual(3);
+  const read = await page.evaluate(readAddress, ".oh-row[data-listing] .oh-row-address");
+  expect(read.domainLines).toBe(1);
+  expect(read.inside).toBe(true);
+  expect(read.domainVisibleW).toBeGreaterThan(0);
+  if (read.domainVisibleW < read.domainW - 1) {
+    expect(geometry.clipped).toBe(true);
+    expect(geometry.overflow).toBe("ellipsis");
+  }
+  return read;
+}
+
 describe("a named sender on a Screener row on a phone", () => {
   const senders = ["Anna Keller", "Harbourline Freight", "Cinderlock Security"];
   const addresses = [
@@ -171,7 +203,7 @@ describe("a named sender on a Screener row on a phone", () => {
     for (const name of senders)
       for (const [local, domain] of addresses) {
         const length = local.length + 1 + domain.length;
-        it(`${name}, a ${length}-character address, ${width} wide: the domain whole, the name readable or gone`, async () => {
+        it(`${name}, a ${length}-character address, ${width} wide: the name whole and the address beside it`, async () => {
           await visit(width, async (page) => {
             await row(page).evaluate(
               (option, [name, local, domain]) => {
@@ -183,13 +215,7 @@ describe("a named sender on a Screener row on a phone", () => {
               },
               [name, local, domain] as const,
             );
-            const address = await page.evaluate(readAddress, ".oh-row[data-listing] .oh-row-first .oh-row-address");
-            whole(address, `${width} wide`);
-            const read = await page.evaluate(readName);
-            if (address.domainLines > 1)
-              expect(read.local, "the domain broke while the local part kept room").toBeLessThan(1);
-            if (read.seen > 0.5)
-              expect(read.seen, "a sliver of the name is left on the line").toBeGreaterThanOrEqual(read.twoCh - 0.5);
+            await senderLine(page);
           });
         }, 30_000);
       }
@@ -217,17 +243,15 @@ it("at 412 wide the mailbox chip gives way before the sender's name", async () =
   });
 }, 30_000);
 
-it.each([300, 412])("at %i wide the whole sender domain stays visible when the row has keyboard focus", async (width) => {
+it.each([300, 412])("at %i wide the sender stays on one line when the row has keyboard focus", async (width) => {
   await visit(width, async (page) => {
     const option = row(page);
     // The place controls mirror the row. Give both copies the same sender when exercising a long domain.
     await option.locator("..").locator(".oh-address-domain").evaluateAll((domains, width) => {
       for (const domain of domains) domain.textContent = "@" + "w".repeat(width < 400 ? 28 : 38) + ".invalid";
     }, width);
-    const address = ".oh-row[data-listing] .oh-row-address";
-    const before = await page.evaluate(readAddress, address);
-    expect(before.domainLines, "the fixture must wrap its domain").toBe(2);
-    whole(before, "before Tab");
+    const before = await senderLine(page);
+    expect(before.domainVisibleW).toBeLessThan(before.domainW - 1);
 
     const open = option.locator(".oh-row-open");
     await open.focus();
@@ -235,7 +259,7 @@ it.each([300, 412])("at %i wide the whole sender domain stays visible when the r
     expect(await option.locator(".oh-row-first :focus").count()).toBe(0);
     await page.keyboard.press("Shift+Tab");
     expect(await open.evaluate((button) => button.matches(":focus-visible"))).toBe(true);
-    whole(await page.evaluate(readAddress, address), "with keyboard focus on the row");
+    expect(await senderLine(page)).toEqual(before);
     const senderFits = await option.evaluate((option) => {
       const sender = option.querySelector(".oh-row-first")!.getBoundingClientRect();
       const subject = option.querySelector(".oh-row-subject")!.getBoundingClientRect();
@@ -243,10 +267,9 @@ it.each([300, 412])("at %i wide the whole sender domain stays visible when the r
     });
     expect(senderFits, "the sender stays in the row above the subject").toBe(true);
     const choose = await page.getByRole("button", { name: "Choose a place" }).boundingBox();
-    const sender = await option.locator(".oh-row-who").boundingBox();
-    const preview = await option.getByText("snippet of held").boundingBox();
-    expect(Math.abs(choose!.y + choose!.height / 2 - sender!.y - sender!.height / 2)).toBeLessThan(8);
-    expect(choose!.y + choose!.height, "the place button remains above the preview").toBeLessThan(preview!.y);
+    const subject = await option.locator(".oh-row-subject").boundingBox();
+    expect(choose!.x).toBeGreaterThanOrEqual(subject!.x + subject!.width - 0.5);
+    expect(Math.abs(choose!.y + choose!.height / 2 - subject!.y - subject!.height / 2)).toBeLessThan(3);
     const ringVisible = await option.evaluate((button) => {
       const style = getComputedStyle(button);
       const stroke = parseFloat(style.outlineWidth);
@@ -272,37 +295,12 @@ describe("the room left for the sender's address on a phone", () => {
     await visit(width, async (page) => {
       for (const length of [12, 14, 16, 18, 20, 22, 24, 26, 28]) {
         const address = row(page).locator(".oh-row-address");
-        const room = await address.evaluate((node, length) => {
-          const domain = node.querySelector<HTMLElement>(".oh-address-domain")!;
+        await address.locator(".oh-address-domain").evaluate((domain, length) => {
           domain.textContent = "@" + "w".repeat(length) + ".invalid";
-          const line = node.closest<HTMLElement>(".oh-row-first")!;
-          const lineBox = line.getBoundingClientRect();
-          const name = line.querySelector<HTMLElement>(".oh-row-who")!;
-          const words = name.querySelector(".oh-row-who-words") ?? name;
-          const nameBox = words.getBoundingClientRect();
-          const nameOnLine = nameBox.width > 0 && nameBox.top < (name.closest(".oh-row-sender") ?? name).getBoundingClientRect().bottom - 0.5;
-          const gapProbe = document.createElement("span");
-          gapProbe.style.cssText = "position:absolute;visibility:hidden;width:var(--s2)";
-          line.append(gapProbe);
-          const gap = gapProbe.getBoundingClientRect().width;
-          gapProbe.remove();
-
-          // Start with the row, then remove only space taken by visible neighbours and their gaps.
-          const start = nameOnLine ? nameBox.right + gap : lineBox.left;
-          let end = lineBox.right;
-          for (const item of line.querySelectorAll<HTMLElement>(".oh-row-when, .sc-mailbox-badge > *, .oh-row-labels > *")) {
-            const box = item.getBoundingClientRect();
-            if (box.width > 0 && box.top < item.parentElement!.getBoundingClientRect().bottom - 0.5)
-              end = Math.min(end, box.left - gap);
-          }
-          return { available: end - start, indent: node.getBoundingClientRect().left - lineBox.left, nameOnLine };
         }, length);
-        const read = await page.evaluate(readAddress, ".oh-row[data-listing] .oh-row-address");
-        whole(read, `${width} wide`);
-        if (read.domainW <= room.available + 0.5)
-          expect.soft(read.domainLines, "the domain wraps despite room on the first line").toBe(1);
-        if (!room.nameOnLine)
-          expect.soft(room.indent, "an invisible name leaves an indent before the address").toBeLessThanOrEqual(0.5);
+        const read = await senderLine(page);
+        const room = await address.locator(".oh-address-domain").evaluate((el) => el.getBoundingClientRect().width);
+        expect(read.domainVisibleW).toBeGreaterThanOrEqual(Math.min(room, read.domainW) - 1);
       }
     });
   }, 30_000);
@@ -320,7 +318,7 @@ for (const engine of [chromium, webkit]) {
 
     for (const width of [390, 360, 412]) {
       for (const lang of ["en", "de"]) {
-        it(`keeps the subject readable and both sender lines tappable as one row at ${width} in ${lang}`, async () => {
+        it(`keeps the subject readable and both sender fields tappable as one row at ${width} in ${lang}`, async () => {
           const page = await touchBrowser.newPage({
             viewport: { width, height: 844 },
             hasTouch: true,
@@ -375,14 +373,18 @@ for (const engine of [chromium, webkit]) {
             const subject = row.locator(".oh-row-subject");
             const preview = row.locator(".oh-row-preview");
             const size = await subject.evaluate((el) => el.clientWidth);
-            expect
-              .soft(await preview.evaluate((el) => el.scrollWidth > el.clientWidth && el.clientWidth > 0))
-              .toBe(true);
-            expect.soft(await subject.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(size + 1);
+            expect(size).toBeGreaterThan(140);
+            expect(await subject.evaluate((el) => getComputedStyle(el).textOverflow)).toBe("ellipsis");
+            expect(await subject.evaluate((el) => el.scrollWidth)).toBeGreaterThan(size);
+            // A shorter subject fits whole and leaves the rest of the line to the clipped preview.
+            await subject.evaluate((el) => { el.textContent = "Your question"; });
+            const short = await subject.evaluate((el) => el.clientWidth);
+            expect(await subject.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(short + 1);
+            expect(await preview.evaluate((el) => el.scrollWidth > el.clientWidth && el.clientWidth > 0)).toBe(true);
             await preview.evaluate((el) => {
               el.textContent = "Hi";
             });
-            expect.soft(await subject.evaluate((el) => el.clientWidth)).toBe(size);
+            expect(await subject.evaluate((el) => el.clientWidth)).toBe(short);
             // Press where the subject is drawn. On a touch layout the row's open control takes the press.
             const drawn = (await subject.boundingBox())!;
             await page.mouse.click(drawn.x + Math.min(8, drawn.width / 2), drawn.y + drawn.height / 2);

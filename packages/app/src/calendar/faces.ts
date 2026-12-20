@@ -9,6 +9,7 @@ import {
   type CalendarConnectionRecord,
   type ShownOccurrence,
 } from "@ohmail/app-logic/calendar";
+import { repliesUnsupported } from "@ohmail/app-logic/calendar/invitations";
 import type { Status } from "./save-status.js";
 import { canEditRecord, canProposeRecord, sharedCalDav } from "./editable-event.js";
 import type { CalendarEventView } from "./view.js";
@@ -25,6 +26,7 @@ export interface CalendarEventFace extends CalendarEventView {
   readonly review?: boolean;
   readonly conflict?: boolean;
   readonly replyUnconfirmed?: boolean;
+  readonly repliesUnsupported?: true;
   readonly answerRefusal?: NonNullable<ShownOccurrence["writes"]["refusal"]>;
   readonly editRefusal?: NonNullable<ShownOccurrence["writes"]["refusal"]>;
   readonly retryWriteId?: string;
@@ -181,6 +183,10 @@ export function faceOf(
     waits: invited && o.record.status !== "cancelled" && answer === "none",
     ...(answered ? saidOf(o, answer) : {}),
     status,
+    ...(invited &&
+      !viewOnly &&
+      o.record.status !== "cancelled" &&
+      repliesUnsupported(o.calendar, connection) && { repliesUnsupported: true }),
     ...(invited && refusal !== null && { answerRefusal: refusal }),
     ...(!invited && !conflict && !failedCreate && refusal !== null && { editRefusal: refusal }),
     ...(replyUnconfirmed && { replyUnconfirmed }),

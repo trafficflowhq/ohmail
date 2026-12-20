@@ -89,7 +89,7 @@ describe("mailboxRowWhy — 'organizes' or 'reads', and never the wrong one", ()
 
   it("a holder with no NAME says so without inventing one", () => {
     const said = mailboxRowWhy({ name: null, nobody: false });
-    expect(said).toContain("reads");
+    expect(said).toBe("Another device organizes this mailbox.");
     expect(said, "a placeholder reached the pane").not.toContain("{name}");
     expect(said, "a null name was rendered as a machine called null").not.toContain("null");
   });

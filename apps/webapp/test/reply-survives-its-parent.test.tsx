@@ -2,7 +2,7 @@
 import { within } from "@testing-library/react";
 import type { TrashLiveWire } from "@ohmail/app-logic/trash";
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -22,6 +22,10 @@ import { settleEditor } from "./_first-paint.js";
 import { promoteOrphanedReplyLane, replyDraftKey, replyMetaKey } from "@ohmail/app-logic/writing/mail-send";
 import { sendLocksKey } from "@ohmail/app-logic/writing/send-lock";
 import { resetStorageOwnerForTest, setStorageOwner } from "@ohmail/app-logic/storage/storage-owner";
+
+beforeAll(async () => {
+  await import("./_mail-shell.js");
+});
 
 /** Whose keys the shell keeps and this file reads: one account, named before the shell mounts. The cases under a
  *  storage owner of their own (below) name theirs. */
@@ -130,7 +134,7 @@ const THIRD = "third@example.invalid";
 
 const msg = (id: string): EngineMessage => ({
   id, accountId: "a1", mailboxId: "mb1", threadId: `t-${id}`, folder: "INBOX",
-  subject: `Subject ${id}`, from: { address: SENDER, name: "The colleague" },
+  subject: `Subject ${id}`, snippet: `Snippet ${id}`, from: { address: SENDER, name: "The colleague" },
   to: [{ address: "me@example.invalid", name: "Me" }],
   // A third person on the thread: what reply-all reaches and a plain reply does not.
   cc: [{ address: THIRD, name: "Third" }],

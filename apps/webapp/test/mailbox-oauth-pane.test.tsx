@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { settleFirstPaint } from "./_first-paint.js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { within } from "@testing-library/react";
 import messages from "../messages/en.json";
@@ -199,6 +200,7 @@ const continueInSettings = (el: HTMLElement) => pane(el).queryByRole("button", {
 async function click(el: HTMLElement | null): Promise<void> {
   expect(el, "the requested control is available").not.toBeNull();
   await act(async () => el!.click());
+  if (window.location.hash === "#/first-run/add") await settleFirstPaint();
   await tick(250);
 }
 
@@ -419,7 +421,7 @@ describe("the Microsoft PROVIDER TILE reaches the consent flow, not the app-pass
     // The false claim is GONE, and the honest sign-in sentence is what shows instead.
     expect(el.textContent, "the stale app-password claim is absent when OAuth is available").not.toContain(APP_PW_CLAIM);
     expect(el.textContent).not.toContain(APP_PW_REQUIREMENT);
-    expect(el.textContent).toContain("never sees or stores your Microsoft password");
+    expect(el.textContent).toContain("Sign in with Microsoft to connect this mailbox. ohmail never sees your Microsoft password.");
 
     await click(go!);
     // It IS the consent ceremony: the same `/start` → authorizeUrl → top-level navigation the

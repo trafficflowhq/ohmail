@@ -409,6 +409,7 @@ async function shellModules() {
   await prepareWriting();
   await import("../../../../packages/app/src/settings/place.js");
   await import("../../../../packages/app/src/settings/SettingsReading.js");
+  await (await import("@ohmail/app/settings/browser")).BrowserRulesPane.preload();
   return { CloudShell, TextProvider, ThemeProvider, ToastHost, THEME_DOOR };
 }
 

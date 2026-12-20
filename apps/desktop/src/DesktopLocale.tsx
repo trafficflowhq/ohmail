@@ -1,7 +1,8 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IntlProvider } from "use-intl";
 import { TextProvider, type Messages } from "@ohmail/app/text";
 
+import { tellShellLanguage } from "./shell-language.js";
 import { LocaleContext, useAppLocale, type LocaleControls } from "../../webapp/app/shell/LocaleContext.js";
 import {
   DEFAULT_LOCALE,
@@ -59,6 +60,10 @@ function LoadedLocale({ initial, children }: {
 }) {
   const [{ locale, messages }, setCatalogue] = useState(initial);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void tellShellLanguage(locale);
+  }, [locale]);
 
   /* The non-hook register, set during render for `format.ts` — see `LocaleShell`'s note, which
      carries the whole argument for why this is not an effect. */

@@ -3,6 +3,20 @@ import type { historyPosition } from "./history-position.js";
 
 const TRAVERSED_LISTS = "ohmail:list-visits";
 
+// A popstate can still reach the departing list after this tab signs out.
+let generation = 0;
+
+export function forgetListVisits(window: Window): string[] {
+  generation++;
+  try {
+    window.sessionStorage.removeItem(TRAVERSED_LISTS);
+    if (window.sessionStorage.getItem(TRAVERSED_LISTS) === null) return [];
+  } catch {
+    // A private window can refuse access to the store itself.
+  }
+  return [TRAVERSED_LISTS];
+}
+
 function pendingIn(storage: Storage): Record<string, ListEntryPosition> {
   const raw = storage.getItem(TRAVERSED_LISTS);
   return raw === null ? {} : (JSON.parse(raw) as Record<string, ListEntryPosition>);
@@ -14,8 +28,8 @@ export function historyListPosition(
   position: ReturnType<typeof historyPosition>,
 ): NonNullable<HostAddress["listPosition"]> & { traversed(): void } {
   const history = window.history;
-  const visited = new Map<string, ListEntryPosition>();
-  let watched: { id: string; capture: () => ListEntryPosition | undefined } | undefined;
+  const visited = new Map<string, { generation: number; view: ListEntryPosition }>();
+  let watched: { generation: number; id: string; capture: () => ListEntryPosition | undefined } | undefined;
 
   function visit(): string | undefined {
     const id: unknown = history.state?.ohmailListVisit;
@@ -32,7 +46,7 @@ export function historyListPosition(
   function pending(id: string | undefined): ListEntryPosition | undefined {
     if (id === undefined) return;
     const local = visited.get(id);
-    if (local) return local;
+    if (local?.generation === generation) return local.view;
     try {
       return pendingIn(window.sessionStorage)[id];
     } catch {
@@ -47,7 +61,7 @@ export function historyListPosition(
       pending[id] = view;
       storage.setItem(TRAVERSED_LISTS, JSON.stringify(pending));
     } catch {
-      visited.set(id, view);
+      visited.set(id, { generation, view });
     }
   }
 
@@ -56,9 +70,9 @@ export function historyListPosition(
     save(view) {
       write({ ohmailListPosition: view });
     },
-    capture: () => watched?.capture(),
+    capture: () => (watched?.generation === generation ? watched.capture() : undefined),
     traversed() {
-      if (!watched || visit() === watched.id) return;
+      if (!watched || watched.generation !== generation || visit() === watched.id) return;
       const { id, capture } = watched;
       watched = undefined;
       const view = capture();
@@ -84,7 +98,7 @@ export function historyListPosition(
         }
       }
 
-      const current = { id, capture };
+      const current = { generation, id, capture };
       watched = current;
       return () => {
         if (watched === current) watched = undefined;

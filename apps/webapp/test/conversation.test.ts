@@ -3,7 +3,7 @@ import type { EngineMessage } from "@ohmail/wire";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, useEffect } from "react";
 import { MAX_RAW_MESSAGE_BYTES } from "@trafficflow/core/mail";
 import type { ListMeeting } from "@ohmail/app-logic/reading";
@@ -21,6 +21,10 @@ import {
   mountLetters,
   type MountLetters,
 } from "./_reader-1-letters.js";
+
+beforeAll(async () => {
+  await letterBody.preload();
+});
 
 /**
  * THE CONVERSATION IN THE READER: ONE LETTER PER MESSAGE, EACH WITH ITS BODY ON SCREEN.

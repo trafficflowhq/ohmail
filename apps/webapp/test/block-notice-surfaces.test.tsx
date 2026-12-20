@@ -32,12 +32,16 @@ import type { EngineMessage } from "@ohmail/wire";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PictureSeam } from "@ohmail/app-logic/reader";
 import { imageProxyUrl } from "@ohmail/app-logic/reader/remote-images";
 import { letterBody } from "../../../packages/app/src/reader/body/index.js";
 import readerDe from "../../../packages/app/messages/reader.de.json" with { type: "json" };
 import { READER_EN, letter, letterOf, mountLetters } from "./_reader-1-letters.js";
+
+beforeAll(async () => {
+  await letterBody.preload();
+});
 
 /* The reader stamps in Intl's zone: the case pins it. */
 process.env.TZ = "UTC";

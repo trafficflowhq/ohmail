@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMessage, Folder, MessageBodyWire } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { within } from "@testing-library/react";
 import {
@@ -15,6 +15,10 @@ import {
 import DOMPurify from "dompurify";
 import messages from "../messages/en.json";
 import { HELD_BODY_STALL_MS } from "@ohmail/app-logic/screener";
+
+beforeAll(async () => {
+  await import("./_mail-shell.js");
+});
 
 /**
  * THE HELD PREVIEW DRAWS ITS BODY THROUGH THE READER'S DOOR.
@@ -283,7 +287,7 @@ function modelSheet(letterPx: number): () => Promise<void> {
       for (const o of observers) {
         const moved = [...o.seen].filter(([el, was]) => el.isConnected && el.getBoundingClientRect().height !== was);
         for (const [el] of moved) o.seen.set(el, el.getBoundingClientRect().height);
-        if (moved.length > 0) o.cb(moved.map(([target]) => ({ target }) as ResizeObserverEntry), null as never);
+        if (moved.length > 0) o.cb(moved.map(([target]) => ({ target, contentRect: target.getBoundingClientRect() }) as ResizeObserverEntry), null as never);
       }
     });
   };
@@ -298,7 +302,9 @@ describe("a sender's held letters open on the newest three", () => {
     expect(wire.batches.flat().sort(), "bodies asked for letters nobody can see").toEqual(ids(10, 12));
     expect([...wire.lists].sort(), "attachment lists read for letters nobody can see").toEqual(ids(10, 12));
     const countSurface = segment === "screened" ? region() : within(host!).getByRole("list", { name: messages.screener.title });
-    expect(within(countSurface).getByText("12 held", { exact: true })).toBeTruthy();
+    // The filing controls mirror the label for layout. Check the sender row itself.
+    const selector = segment === "spam" ? ".oh-row .oh-tag" : ".oh-tag";
+    expect(within(countSurface).getByText("12 held", { exact: true, selector })).toBeTruthy();
     expect(articles().map((article) => article.getAttribute("aria-setsize"))).toEqual(["12", "12", "12"]);
   });
 

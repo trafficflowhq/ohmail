@@ -260,6 +260,9 @@ const SINKS: Record<string, { how: Disposition; why: string }> = {
   },
 
   // ── COMMANDS WHOSE RESULT THE SERVER DOES NOT SIZE ─────────────────────────────────────────
+  "connect|once": { how: "no_server_sized_result", why: "a one-shot local close listener" },
+  "inboxArrivals|getMailboxLock": { how: "no_server_sized_result", why: "one bounded INBOX selection" },
+  "inboxArrivals|mailboxOpen": { how: "no_server_sized_result", why: "refresh UIDNEXT on the selected INBOX under the read deadline" },
   "connect|connect": { how: "no_server_sized_result", why: "the greeting and login; bounded by the connect and greeting timeouts" },
   "close|logout": { how: "no_server_sized_result", why: "teardown" },
   "close|close": { how: "no_server_sized_result", why: "teardown" },

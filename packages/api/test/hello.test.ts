@@ -338,8 +338,25 @@ it("only advertises optional reports on a server that accepts them", async () =>
   const { deps } = await makeDeps();
   for (const enabled of [false, true]) {
     const hello = { ...MANAGED, features: { ...MANAGED.features, clientReports: enabled } };
-    const result = await H(req("GET", "/hello"), { ...deps, hello });
+    const result = await H(req("GET", "/hello", { headers: { "x-ohmail-client": "web/dev" } }), { ...deps, hello });
     expect((await result.json()).features.clientReports).toBe(enabled || undefined);
+  }
+});
+
+it("offers reports by client kind only when the required switches are on", async () => {
+  const { deps } = await makeDeps();
+  for (const clientReports of [false, true]) {
+    for (const clientReportsPhones of [false, true]) {
+      const hello = { ...MANAGED, features: { ...MANAGED.features, clientReports, clientReportsPhones } };
+      for (const client of ["web/dev", "desktop-window/dev", "desktop-engine/dev", "phone/2.1.37", "other/dev", undefined]) {
+        const headers = client ? { "x-ohmail-client": client } : undefined;
+        const result = await H(req("GET", "/hello", { headers }), { ...deps, hello });
+        const needsPhoneSwitch = !client || client === "phone/2.1.37" || client === "other/dev";
+        expect((await result.json()).features.clientReports, client).toBe(
+          clientReports && (!needsPhoneSwitch || clientReportsPhones) ? true : undefined,
+        );
+      }
+    }
   }
 });
 

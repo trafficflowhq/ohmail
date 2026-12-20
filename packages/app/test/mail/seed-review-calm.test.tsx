@@ -154,6 +154,7 @@ async function reopenReview(seed: ReturnType<typeof heldReads>) {
   fireEvent.click(screen.getByRole("button", { name: "Review them" }));
   await answered();
   await seed.answer(SOMEONE);
+  await screen.findByRole("button", { name: "Not now" });
 }
 
 describe("the review after it was answered", () => {

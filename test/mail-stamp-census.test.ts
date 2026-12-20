@@ -211,6 +211,10 @@ const PINNED: Record<string, { calls: number; why: string }> = {
     calls: 3,
     why: "The Calendar confirmation sheet formats recurrence weekdays and the date of the change. These are event dates.",
   },
+  "packages/app/src/calendar/save-status.ts": {
+    calls: 1,
+    why: "Calendar shows the next retry time for a pending save.",
+  },
   "packages/app/src/calendar/RepeatMenu.tsx": {
     calls: 1,
     why: "The Calendar repeat picker formats short and long weekday labels for weekly recurrence.",

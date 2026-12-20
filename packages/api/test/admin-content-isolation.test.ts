@@ -775,6 +775,8 @@ const UNSEEDED_TABLES: readonly string[] = [
   // TAINTED_COLUMN_COUNT is unchanged by this edit, and that is the classification's own
   // consequence rather than an oversight: an unseeded table taints no columns.
   "api_faults",
+  // Deployment-wide counters without an account or free text. No staff route reads them.
+  "client_reports",
   // ── MAIL 0116: WHERE THE UNSUBSCRIBE DRAIN'S WINDOW WALK STOPPED ────────────────────────
   //
   // Unseeded, and on `api_faults`' terms rather than by analogy: this table has NO `account_id`
