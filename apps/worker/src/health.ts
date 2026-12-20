@@ -19,6 +19,7 @@ import { MIN_SERVING_NOTHING_MAX_MS } from "./config.js";
 export interface HealthSnapshot {
   meter: { active: boolean };
   dav: ReturnType<typeof import("./start/calendar.js").calendarSwitchHealth>;
+  calendar?: import("./start/calendar.js").CalendarRunner["lanes"];
   screener?: import("./screener-sample.js").ScreenerSample;
   /**
    * WHICH BUILD IS ANSWERING — the commit sha, or `"dev"` when nothing said. Named `version`, not
@@ -41,6 +42,8 @@ export interface HealthSnapshot {
   /** Watch and pull gaps are diagnostics only. Neither changes readiness. */
   idleMissing?: number;
   pullOverdue?: number;
+  quietFullOverdue?: number;
+  quietTripped?: number;
   /** Accounts this process is responsible for (its shard). */
   accounts: number;
   /** Enabled mailboxes this process is SUPPOSED to serve, after the cap. */

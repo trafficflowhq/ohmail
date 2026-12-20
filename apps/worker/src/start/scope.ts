@@ -82,6 +82,10 @@ export interface TailWalk {
  * In declaration order, under the part of the start function each name comes from.
  */
 export interface WorkerScope {
+  quietAudit: import("./quiet-turn.js").QuietAudit;
+  quietSignals: Set<string>;
+  quietBusy: Set<string>;
+  quietSignal: (account: string) => void;
   /* ── The head: the settings as read, the ports, and what the process remembers about itself ── */
   config: WorkerConfig;
   lock: LeaderLock;

@@ -24,6 +24,7 @@ function stateOf(c: ApproveCeremony, request: string, entry: ApprovalEntry, say:
   if (c.phase === "denied") return { at: "denied", phone };
   if (c.settled.kind === "refused") return { at: "refused", said: say(c.settled.refusal) };
   if (c.settled.kind === "unchecked") return { at: "unchecked" };
+  if (c.settled.kind === "none" && entry.afterSignIn) return { at: "gone", said: c.error, phone: true };
   const retryIn = c.retryAt !== null ? c.retryIn : null;
   if (c.loading || c.settled.kind !== "owner") return { at: "checking", retryIn };
   if (!c.asked) return { at: "gone", said: c.error, phone: entry.phone === true };

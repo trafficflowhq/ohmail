@@ -55,7 +55,7 @@ import { scopeOf } from "./scope";
 import { Sentence } from "./Sentence";
 import { shellNative, shellView } from "./shell-native";
 import type { ShellRefusal, ShellViewHandle } from "./shell-port";
-import { handoffMinter, type ShellSession } from "../net/pairing";
+import { handoffMinter, MANAGED_ORIGIN, type ShellSession } from "../net/pairing";
 import { webViewVerdict } from "./webview-check";
 import { DELETE_ACCOUNT_URL, IMPRINT_URL, PRIVACY_URL, SUBPROCESSORS_URL, SUPPORT_URL, WEB_APP_URL, downloadPageOf } from "../net/account";
 import { pairingDigest } from "../switch/digest";
@@ -241,7 +241,7 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
           session.boundAccount() !== session.profile.accountId) return { refused: "foreignScope" };
         const { flavor, origin } = session.profile;
         if (flavor !== "managed" && flavor !== "selfhost") return { refused: "notReady" };
-        const base = flavor === "managed" ? WEB_APP_URL : origin;
+        const base = flavor === "managed" && origin.replace(/\/+$/, "") === MANAGED_ORIGIN ? WEB_APP_URL : origin;
         if (request.do === "settingsPage" && request.pane === "setup") {
           if (calendarOnly || accessLock() !== null) return { refused: "notReady" };
           return Linking.openURL(new URL("/login?next=join&fresh=1", base).href)

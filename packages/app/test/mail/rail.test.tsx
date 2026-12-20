@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OhmailEngine } from "@ohmail/client-engine";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 import type { FrameHost, FramePlaces, PlaceEntry } from "../../src/frame/contract.js";
+import { CompanionSwitchContext } from "../../src/frame/ProductSwitch.js";
 import { Frame } from "../../src/frame/Frame.js";
 import { NONE, type ConsentWire, type HostReads, type MailboxesWire } from "../../src/host/index.js";
 import { MailGround, mailSettings, NO_PANE_PARTS } from "../../src/mail/index.js";
@@ -24,7 +25,7 @@ import { ListMenu } from "../../src/place-list/ListMenu.js";
 import { TextProvider } from "../../src/text/index.js";
 import { fakeMail, WORDS } from "../reader/support/mail.js";
 import { fakeHost } from "../support/fake-host.js";
-import { fakeAddress, type FakeAddress } from "../support/fake-window.js";
+import { fakeAddress, fakeWindow, type FakeAddress } from "../support/fake-window.js";
 import writeDe from "../../messages/write.de.json" with { type: "json" };
 import writeEn from "../../messages/write.en.json" with { type: "json" };
 import frameDe from "../../messages/frame.de.json" with { type: "json" };
@@ -140,6 +141,29 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+it("offers the calendar companion on the tablet rail in the mail-only app", () => {
+  const tablet = fakeWindow("fold");
+  tablet.resize(820, 1180);
+  const { host } = fakeHost({
+    engine: fakeMail([]).engine as OhmailEngine,
+    service: "self",
+    scope: "tablet",
+    places: { ohbox: stub("ohbox", "the Ohbox") },
+    above: MailGround,
+    address: fakeAddress("#/ohbox"),
+    window: tablet,
+  });
+  const Companion = () => <button>Open ohcal</button>;
+  render(
+    <TextProvider locale="en" messages={MESSAGES} timeZone="UTC">
+      <CompanionSwitchContext.Provider value={Companion}>
+        <Frame host={host} />
+      </CompanionSwitchContext.Provider>
+    </TextProvider>,
+  );
+  expect(screen.queryByRole("button", { name: "Open ohcal" }) !== null).toBe(true);
 });
 
 describe("the rail's foot, fed by the ground", () => {

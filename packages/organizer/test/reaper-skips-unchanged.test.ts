@@ -5,7 +5,7 @@ import { makeTestDb } from "@trafficflow/db/testing";
 import { UNMETERED_STORAGE_CAP } from "@trafficflow/core/mail";
 import type { ChangeBatch, MailboxAdapter } from "@trafficflow/core/adapters/imap";
 import { makeDrizzleRepo, type DrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
-import { REAP_BELT_MS, runSyncCycle } from "../src/sync.js";
+import { REAP_BELT_MS, reapDue, runSyncCycle } from "../src/sync.js";
 import { KnownSetBudget, KnownSetCache, watchKnownSet } from "../src/known-set.js";
 import { TOMBSTONE_MAX_PER_CYCLE } from "../src/junk-filing.js";
 import { FakeAdapterFleet } from "./_fakeadapter.js";
@@ -156,6 +156,32 @@ describe("the reaper during an import", () => {
     await cycle(a);
     await cycle(a);
     expect(reaps).toHaveLength(2);
+  });
+
+  it("requires a full turn for an unfinished reap, local removal or the hourly deadline", async () => {
+    const { cycle, answer, adapter, mailboxId, repo, knownSet } = await rig({ memo: true });
+    const a = adapter(() => true);
+    const due = () => reapDue(a, knownSet!.removals, Date.now());
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      expect(due()).toBe(true);
+      answer.push(TOMBSTONE_MAX_PER_CYCLE, 0);
+      await cycle(a);
+      expect(due()).toBe(true);
+      await cycle(a);
+      expect(due()).toBe(false);
+      expect(reapDue(a, undefined, Date.now())).toBe(true);
+      await watchKnownSet(repo, knownSet!).forgetInstanceAt(mailboxId, { folder: "INBOX", ref: "1:999" });
+      expect(due()).toBe(true);
+      await cycle(a);
+      expect(due()).toBe(false);
+      vi.setSystemTime(Date.now() + REAP_BELT_MS - 1);
+      expect(due()).toBe(false);
+      vi.setSystemTime(Date.now() + 1);
+      expect(due()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("the belt reaps a quiet connection after an hour", async () => {

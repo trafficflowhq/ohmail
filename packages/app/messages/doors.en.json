@@ -405,6 +405,7 @@
     "busyRetrying": "The server is busy · retrying in {seconds} s.",
     "busyGaveUp": "The server is still busy. Press Confirm to try again.",
     "signInUnchecked": "Your sign-in could not be checked just now. Reload this page to try again.",
+    "phoneSessionMissing": "This browser could not keep you signed in. Close this window and start again in the app.",
     "stepUpDiscarded": "Nothing was confirmed.",
     "unavailableTitle": "Not available here",
     "unavailableBody": "This copy of ohmail has no server attached, so there is no account to sign in to."

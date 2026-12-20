@@ -1,3 +1,4 @@
+import { signalMailWorker } from "@trafficflow/db";
 import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
@@ -591,6 +592,7 @@ export async function rescueJunk(
       .set({ syncRequestedAt: nowAt })
       .where(and(eq(mailboxes.id, args.mailboxId), eq(mailboxes.accountId, accountId)));
 
+    await signalMailWorker(tx, accountId);
     return allowed !== undefined
       ? { status: "queued" as const, rescueId: row!.id, allowed }
       : { status: "queued" as const, rescueId: row!.id };
@@ -793,6 +795,7 @@ export async function requestJunkSweep(deps: ApiDeps, ctx: ServiceContext, confi
         if (noticedAt != null) await clearLegacyJunkSweepNotice(tx, accountId, mailboxId, noticedAt);
       }
     }
+    if (targets.size) await signalMailWorker(tx, accountId);
   }, { lock: "update" });
   return junkSweepPreview(deps, accountId);
 }

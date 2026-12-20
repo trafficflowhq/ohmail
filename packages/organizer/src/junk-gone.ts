@@ -108,3 +108,7 @@ function refuse(deps: JunkGoneDeps, why: "unanswered" | "renumbered" | "absent")
   });
   return { asked: 0, tombstoned: 0, skipped: why };
 }
+
+export function junkProved(adapter: MailboxAdapter, folder: string, keys: FolderKeys) {
+  return sameKeys(proofByAdapter.get(adapter), folder, keys);
+}

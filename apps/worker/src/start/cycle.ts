@@ -1,14 +1,15 @@
 import { beginCheck, finishPull } from "../pull-receipts.js";
 import { meter, byReason } from "../cost-meter.js";
-import { readVisit } from "./visit-reads.js";
+import { freshPending, jitter, lightStart, verdict } from "./quiet-turn.js";
+import { pendingSlots, readPending, readVisit } from "./visit-reads.js";
 import type { Tx } from "@trafficflow/db";
 import { META_FOLDER } from "@trafficflow/core/adapters/organizer-lease";
-import { ImapAdapter, WriteDeclinedError, isImapBoundExceeded } from "@trafficflow/core/adapters/imap";
+import { ImapAdapter, sameQuietFolder, WriteDeclinedError, isImapBoundExceeded } from "@trafficflow/core/adapters/imap";
 import {
   CYCLE_WAKE_REVISITS, FIRST_IMPORT_PAUSE_MS, FIRST_IMPORT_MAX_PAUSE_MS, FIRST_IMPORT_TURN_TARGET_MS, nextTurnMessages,
 } from "../config.js";
 import { LockLostError } from "../leader-lock.js";
-import { newCycleCensus, runSyncCycle, type SyncCycleOutcome, LeaderFencedError, refusalIsRemoval } from "@ohmail/organizer/sync";
+import { reapDue, visitWorkDue, newCycleCensus, runSyncCycle, type SyncCycleOutcome, LeaderFencedError, refusalIsRemoval } from "@ohmail/organizer/sync";
 import {
   driveOutstandingRequests, applyMetaRequests, settleOwnOutstandingRequests, shrinkMetaOnRefusal,
 } from "@ohmail/organizer/request-drain";
@@ -30,6 +31,7 @@ import type { WorkerScope } from "./scope.js";
 
 /** The worker rotation, with bounded mailbox visits and per-account follow-up passes. */
 export function cycleSection(scope: WorkerScope): void {
+    const pendingSlot = pendingSlots();
     /** One sync pass over the rotation, then the per-account DB passes. Never throws. */
     async function cycle(poll: boolean, visits: ReadonlySet<string>): Promise<void> {
       if (scope.stopped) return;
@@ -62,6 +64,19 @@ export function cycleSection(scope: WorkerScope): void {
        * turns run long (`longTurns`: their one turn is the pass's longest, so it starts first), then the rest.
        */
       const roster = [...scope.runtimes.values()];
+      const mode = scope.config.quietTurn ?? "off";
+      const fullMs = scope.config.quietFullMs ?? 600_000;
+      const reads = new Map<string, ReturnType<typeof readPending>>();
+      function pendingFor(accountId: string) {
+        let work = reads.get(accountId);
+        if (!work) {
+          const ids = roster.filter(rt => rt.accountId === accountId).map(rt => rt.mailboxId);
+          work = pendingSlot(async () => byReason("cycle.visit_read", () =>
+            readPending(scope.forAccount(accountId).db, accountId, ids)));
+          reads.set(accountId, work);
+        }
+        return work;
+      }
       const scheduled = roster.filter((rt) => poll || visits.has(rt.mailboxId)
         || (rt.nextImportAt !== null && rt.nextImportAt <= passStartedMs));
       const pending: MailboxRuntime[] = roster.filter((rt) => rt.lastSuccessAt === null
@@ -281,6 +296,7 @@ export function cycleSection(scope: WorkerScope): void {
       let succeeded = 0;
       /** The ids to stamp `last_sync_at` on — see `stampMailboxSync` for why it must exist. */
       const syncedByAccount = new Map<string, Set<string>>();
+      const lightStarts = new Map<string, number>();
       const toQuarantine: Array<{ rt: MailboxRuntime; err: unknown }> = [];
       /** Mailboxes that ended their most recent visit with work still owed. */
       const backlogged = new Set<string>();
@@ -367,6 +383,13 @@ export function cycleSection(scope: WorkerScope): void {
         return checkInbox(rt) || (hasLane(rt) && (rt.nextImportAt === null || rt.nextImportAt <= Date.now()));
       }
 
+      // The full visit already took its permit decision before recovery. Only a light visit checks here.
+      async function publishProfile(
+        rt: MailboxRuntime, noImportAsk: boolean | undefined, permitStoodDown = leaseStoodDown(rt.leasePermit),
+      ) {
+        if (rt.role === "organizer" && !permitStoodDown) await rt.profile.onOrganize(undefined, noImportAsk);
+      }
+
       /**
        * One mailbox's turn. NEVER throws and never rejects — every arm is handled inside. `woken` says
        * this visit was admitted on a wake (IDLE fired, or the sync-kick scan named it), captured at
@@ -374,12 +397,20 @@ export function cycleSection(scope: WorkerScope): void {
        * A full walk also records its start while the pass is running, since the pass-end stamp can
        * be minutes away. Either scan can cover a pull that preceded it.
        */
-      async function visitMailbox(
+      async function visitSlot(
         rt: MailboxRuntime, woken: boolean, inboxOnly: boolean, arrival: boolean, startHistorySweep: boolean,
         exchangeHistoryTargetMs?: number, exchangeHistorySliceMs?: number,
       ): Promise<boolean | "arrived" | void> {
         // A visit that does not reach the evaluation below leaves the gap pass withheld.
         scope.gapClearances.delete(rt.mailboxId);
+        const last = rt.quiet;
+        const signal = rt.quietSignal ?? 0;
+        const continuous = mode !== "off" ? scope.wakeHub?.checkpoint?.(true) : undefined;
+        const imap = mode !== "off" && rt.adapter instanceof ImapAdapter ? rt.adapter : undefined;
+        const profile = scope.config.quietProfiles?.length ? imap?.quietProfile() : undefined;
+        const eligible = profile && scope.config.quietProfiles?.includes(profile);
+        let light = false;
+        if (mode !== "off") rt.quiet = undefined;
         try {
           // ── THE LEASE IS RE-VERIFIED EVERY CYCLE, BEFORE THE PIPELINE RUNS ──────────────
           //
@@ -507,13 +538,64 @@ export function cycleSection(scope: WorkerScope): void {
           // The classifier is resolved HERE, once per cycle, from the circuit — not stored on
           // `rt.deps`. That is what lets an outage degrade this mailbox to rules-only between
           // one cycle and the next without touching `sync.ts`, `pipeline.ts` or `SyncDeps`.
-          /** When THIS visit's scan began — the eager stamp backdates to it (same rule as the pass). */
+          const lease = rt.leaseNonce;
+          let audit: "audit" | "shadow" | undefined;
+          if (eligible && imap && last && organize && wasOrganizer && lease && lease === last.lease
+            && !inboxOnly && !woken && !arrival && poll && startHistorySweep && !visits.has(rt.mailboxId)
+            && last.continuous() && signal === last.signal && !rt.owesBacklog && !rt.initialImportPending
+            && rt.lastSuccessAt && !rt.failures && !rt.needsRecovery && !hadFolderBlock && !rt.agreeSweep
+            && !scope.readLimited.has(rt.mailboxId) && !backlogged.has(rt.mailboxId)) {
+            const hint = await pendingFor(rt.accountId);
+            if (!freshPending(hint, rt.accountId, rt.mailboxId, Date.now()) && !rt.wokenAt) {
+              // Shadow leaves the arrival signal and its cursor to the ordinary watch.
+              const current = await imap.prepareQuietScan(mode === "on" && !scope.quietAudit.tripped.has("turn"));
+              const now = Date.now();
+              const result = verdict({
+                now, fullMs, last, current, lease:rt.leaseNonce, signal:rt.quietSignal ?? 0,
+                pending:freshPending(hint,rt.accountId,rt.mailboxId,now),
+                settled: scope.runtimes.get(rt.mailboxId) === rt && !!last.meta && !!current?.meta && last.meta.messages <= 2
+                  && sameQuietFolder(last.meta,current.meta)
+                  && !scope.stopped && !owedAfterThePass(rt) && rt.wokenAt === null
+                  && rt.pendingPull === undefined && rt.checkingPull === undefined && !leaseStoodDown(rt.leasePermit)
+                  && !reapDue(imap, rt.deps.knownSet?.removals, now)
+                  && !visitWorkDue(imap, rt.mailboxId, now, rt.deps.blankRepair,
+                    last.folders, last.junk ?? null, last.trash ?? null, !!last.metered),
+              });
+              const position = result === "light" ? scope.quietAudit.position("turn",mode)
+                : (result === "floor" || result === "count") && mode === "on" ? "audit" : "run";
+              if (position === "skip" && hint && current) {
+                // Preserve the profile clock. The request folder was drained and has not changed.
+                await rt.profile.importHoldNow();
+                if (leaseStoodDown(rt.leasePermit)) return false;
+                scope.gapClearances.set(rt.mailboxId, rt.profile.gapClearance());
+                await publishProfile(rt, true);
+                await imap.rearmQuiet();
+                const synced = syncedByAccount.get(rt.accountId) ?? new Set<string>();
+                synced.add(rt.mailboxId);
+                syncedByAccount.set(rt.accountId, synced);
+                // A light turn never begins or finishes a pull.
+                lightStarts.set(rt.mailboxId, lightStart(hint,current));
+                meter()?.count("light");
+                rt.lastSuccessAt = new Date();
+                rt.quiet = {...last,lights:last.lights+1};
+                light = true;
+                succeeded++;
+                return;
+              }
+              if (position === "audit" || position === "shadow") audit = position;
+            }
+          }
+          if (mode !== "off" && !audit) meter()?.count("agree_busy");
+          if (mode === "shadow" && imap && !imap.quietProfile()) meter()?.count("unsupported_turns");
+          const visitMailbox = async () => {
           const visitStartedMs = Date.now();
           beginCheck(rt);
 
           /* THE MAIL CYCLE'S FAILURE IS HELD, NOT PROPAGATED — for exactly as long as it takes the
            * request channel below to run. See that block for why. */
           let visit: Awaited<ReturnType<typeof readVisit>>;
+          let metered = false;
+          let metaClear = false;
           let cycleError: unknown = null;
           let syncOutcome: SyncCycleOutcome | null = null;
           const census = newCycleCensus();
@@ -524,8 +606,11 @@ export function cycleSection(scope: WorkerScope): void {
             if (!inboxOnly && rt.role === "organizer") scope.gapClearances.set(rt.mailboxId, rt.profile.gapClearance());
             if (rt.adapter instanceof ImapAdapter) {
               visit = await byReason("cycle.visit_read", () => asDatabaseFault("cycle.readVisit", () =>
-                readVisit(scope.forAccount(rt.accountId).db, rt.accountId, rt.mailboxId)));
+                readVisit(scope.forAccount(rt.accountId).db, rt.accountId, rt.mailboxId, mode !== "off")));
             }
+            // Folder operations can invalidate the prepared inventory before the walk.
+            if (imap && (!visit || visit.operations || visit.sweep || visit.rescues || visit.pending
+              || signal !== (rt.quietSignal ?? 0))) imap.finishQuietScan();
             syncOutcome = await runSyncCycle({
             ...rt.deps, ...scope.aiFor(rt.mailboxId, rt.accountId), ...(await scope.screeningFor(rt.accountId)),
             census,
@@ -558,7 +643,10 @@ export function cycleSection(scope: WorkerScope): void {
             onScreenerHold: scope.noteScreenerHold,
             // The cap is refreshed per cycle like the screening posture beside it, so an
             // upgrade's headroom (or a downgrade's new ceiling) applies without a re-attach.
-            ...await scope.storageCapFor.policy(rt.accountId),
+            ...await (eligible ? scope.storageCapFor.policy(rt.accountId).then(policy => {
+              metered = typeof policy.storageCap === "number";
+              return policy;
+            }) : scope.storageCapFor.policy(rt.accountId)),
             // The routing half of the organizer-profile hold (TAKEOVER-RESCREEN), EVALUATED
             // from the current facts at every cycle edge — never cached: the defects
             // measured that any arm/release choreography over a folder, a store and a
@@ -719,6 +807,7 @@ export function cycleSection(scope: WorkerScope): void {
               await applyMetaRequests(
                 scope.forAccount(rt.accountId).db, { mailboxId: rt.mailboxId, accountId: rt.accountId, installId: scope.organizerInstallId, adapter: rt.adapter, requestKey: rt.requestKey }, new Date(),
                 (event, detail) => scope.log.info(event, { mailboxId: rt.mailboxId, accountId: rt.accountId, ...detail }),
+                () => { metaClear = true; },
               );
               // THE ROLE FLIP'S OWN DEBT. Rows this install queued while it was a READER are
               // stranded the moment it becomes the organizer: nothing appends them any more, and
@@ -790,6 +879,7 @@ export function cycleSection(scope: WorkerScope): void {
           scope.noteCheckCompleted(rt.mailboxId);
           const firstSuccess = rt.lastSuccessAt === null;
           rt.lastSuccessAt = new Date();
+          lightStarts.delete(rt.mailboxId);
           const synced = syncedByAccount.get(rt.accountId) ?? new Set<string>();
           synced.add(rt.mailboxId);
           syncedByAccount.set(rt.accountId, synced);
@@ -835,7 +925,7 @@ export function cycleSection(scope: WorkerScope): void {
              expunge in `ohmail/_meta`, and it is reached on exactly the shape the role check
              cannot see: a refusal swallowed inside the cycle leaves `cycleError` null, so this
              line runs with `rt.role` still holding the answer the gate gave before the drain. */
-          if (rt.role === "organizer" && !permitStoodDown) await rt.profile.onOrganize(undefined, visit?.noImportAsk);
+          await publishProfile(rt, visit?.noImportAsk, permitStoodDown);
           // The first stamp does not wait for the rest of the rotation. The batched write below stamps
           // everything that synced this pass and is still the steady-state writer, but this loop is
           // SERIAL, so a mailbox's very first `last_sync_at` waited on every other's bounded batch — and
@@ -959,7 +1049,29 @@ export function cycleSection(scope: WorkerScope): void {
             });
             return false;
           }
+          if (mode !== "off" && !inboxOnly) rt.quietFullAt = visitStartedMs;
+          const published = imap?.finishQuietScan();
+          if (published && signal === (rt.quietSignal ?? 0) && metaClear && published.meta && eligible && lease && rt.leaseNonce === lease && continuous?.() && !permitStoodDown
+            && !hasBacklog && !owesFiling && !importIncomplete && !census.observed && !census.importProgress && visit) {
+            rt.quiet = {...published, continuous, signal, lease, lights:0, due:visitStartedMs+jitter(fullMs),
+              junk:visit.junkFolder,trash:visit.trashFolder,metered};
+          }
+          if (census.observed || hasBacklog || owesFiling || importIncomplete) meter()?.worked();
           return hasBacklog && census.importProgress === true;
+          };
+          if (audit) {
+            const result = await scope.quietAudit.compare("turn", audit, "cycle.visit.full", rt.accountId, visitMailbox,
+              () => { rt.quiet = undefined; });
+            // Let shadow exercise the same tail decisions while the visit still ran.
+            light = audit === "shadow" && mode === "shadow" && !!rt.quiet;
+            return result;
+          }
+          const m = meter();
+          if (!eligible || !m) return await visitMailbox();
+          const writes = {worked:false};
+          const result = await m.comparison.run(writes,visitMailbox);
+          if (writes.worked) rt.quiet = undefined;
+          return result;
         } catch (err) {
           // A fenced-out write is proof of lost leadership, not a mailbox fault. `worker_heartbeats`
           // stopped naming this instance as the shard's leader while a mail-bearing write was in flight
@@ -1121,6 +1233,9 @@ export function cycleSection(scope: WorkerScope): void {
           // A provider cooldown applies on the first refusal, including after retained work.
           if (!recoverableRead && (rt.failures >= scope.maxSyncFailures
             || (rt.initialImportPending && isProviderRefusal(err)))) toQuarantine.push({ rt, err });
+        } finally {
+          imap?.finishQuietScan();
+          if (!light && (scope.config.quietTail ?? "off") !== "off") scope.quietBusy.add(rt.accountId);
         }
       }
 
@@ -1224,7 +1339,7 @@ export function cycleSection(scope: WorkerScope): void {
             try {
               const kind = providerOnly && !startHistory ? "arrival" : inboxOnly ? "inbox" : pacedImport || rt.initialImportPending ? "import" : "full";
               meter()?.turn(kind);
-              const keepImporting = await byReason(`cycle.visit.${kind}`, () => visitMailbox(
+              const keepImporting = await byReason(`cycle.visit.${kind}`, () => visitSlot(
                 rt, wokenVisit, inboxOnly, providerOnly && !startHistory, startHistory, exchangeTarget, exchangeSlice,
               ));
               if (keepImporting === "arrived") {
@@ -1338,8 +1453,11 @@ export function cycleSection(scope: WorkerScope): void {
       // Keep the account seen at success, even if the mailbox detached before the pass ended.
       for (const [accountId, synced] of syncedByAccount) {
         try {
+          // A mixed batch keeps the older full-turn backdate.
+          const started = mode === "off" ? passStartedMs
+            : Math.min(...[...synced].map(id => lightStarts.get(id) ?? passStartedMs));
           await byReason("cycle.stamp", () => asDatabaseFault("cycle.stampMailboxSync",
-            () => stampMailboxSyncNow(scope.forAccount(accountId).db, [...synced], Date.now() - passStartedMs, scope.roster)));
+            () => stampMailboxSyncNow(scope.forAccount(accountId).db, [...synced], Date.now() - started, scope.roster)));
         } catch (err) {
           scope.noteIfSharedDatabaseFault(err);
           scope.log.error("mailbox_sync_stamp_failed", {

@@ -562,6 +562,7 @@ export async function applyMetaRequests(
   rt: RequestRuntime,
   now: Date,
   log: (event: string, detail: Record<string, unknown>) => void,
+  onEmpty?: () => void,
 ): Promise<ApplyMetaRequestsResult> {
   assertIdentity(rt);
   if (!hasRequestOrganizerIo(rt.adapter)) return EMPTY_RESULT;
@@ -632,6 +633,7 @@ export async function applyMetaRequests(
     .filter((r) => r !== undefined);
 
   if (envelopes.length === 0) {
+    if (!verifiedAcks.length) onEmpty?.();
     // Acks outlive the requests they answer, so somebody has to collect them, and only the
     // organizer may expunge. Past the stale window the reader has already given up on the row, so
     // a surviving ack answers a question nobody is still asking.

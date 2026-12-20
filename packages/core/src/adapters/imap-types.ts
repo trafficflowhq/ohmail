@@ -841,6 +841,7 @@ export interface ChangeBudget {
 }
 
 export interface ImapAdapterOpts {
+  idleRearm?: boolean;
   onCommand?: (verb: string) => void;
   onSocketState?: (state: "open" | "close" | "watch" | "unwatch") => void;
   /** Durable mailbox-scoped admission for provider history and refusals. */

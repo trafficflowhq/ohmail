@@ -1179,6 +1179,7 @@ apps/worker/test/proposal-cron.test.ts	source-text	reads source as text (ts)	lay
 apps/worker/test/provider-refusal-soft-block.e2e.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	worker	
 apps/worker/test/push-wake-binding.pg.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	worker	
 apps/worker/test/push-wake-content-free.test.ts	source-text	reads source as text (ts)	layer 1	worker	
+apps/worker/test/quiet-bell.test.ts	source-text	checks every sync request writer and its signal	layer 1	worker	
 apps/worker/test/quiet-cost-ratchet.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	worker	
 apps/worker/test/reader-cycle-authority.pg.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	worker	
 apps/worker/test/refund-obligation-composition.test.ts	source-text	reads source as text (ts)	layer 1	worker	

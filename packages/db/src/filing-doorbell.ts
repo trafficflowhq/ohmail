@@ -1,7 +1,7 @@
 import { and, eq, isNull, lt, ne, or } from "drizzle-orm";
 
 import { mailboxes } from "./schema-mail.js";
-import type { Tx } from "./change-log.js";
+import { mailWakeEnabled, signalMailWorker, type Tx } from "./change-log.js";
 
 /**
  * The youngest a standing `sync_requested_at` may be before a filing decision re-stamps it.
@@ -28,7 +28,7 @@ export const FILING_DOORBELL_MIN_GAP_MS = 5_000;
 export async function ringFilingDoorbell(
   tx: Tx, mailboxId: string, now: Date,
 ): Promise<boolean> {
-  const rung = await tx.update(mailboxes)
+  const stamp = tx.update(mailboxes)
     .set({ syncRequestedAt: now })
     .where(and(
       eq(mailboxes.id, mailboxId),
@@ -40,7 +40,9 @@ export async function ringFilingDoorbell(
         isNull(mailboxes.syncRequestedAt),
         lt(mailboxes.syncRequestedAt, new Date(now.getTime() - FILING_DOORBELL_MIN_GAP_MS)),
       ),
-    ))
-    .returning({ id: mailboxes.id });
+    ));
+  if (!mailWakeEnabled()) return (await stamp.returning({ id: mailboxes.id })).length > 0;
+  const rung = await stamp.returning({ account: mailboxes.accountId });
+  if (rung[0]) await signalMailWorker(tx, rung[0].account);
   return rung.length > 0;
 }
