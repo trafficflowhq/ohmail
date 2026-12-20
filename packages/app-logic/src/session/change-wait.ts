@@ -9,13 +9,13 @@ export function waitPolicy() {
   let clean = 0;
   let retryAt = 0;
   return {
-    allowed: () => Date.now() >= retryAt,
+    allowed: () => performance.now() >= retryAt,
     clean: () => {
       if (++clean >= 6) cuts = 0;
     },
     cut: () => {
       clean = 0;
-      retryAt = ++cuts === 1 ? Date.now() + 600_000 : Infinity;
+      retryAt = ++cuts === 1 ? performance.now() + 600_000 : Infinity;
     },
     missed: () => {
       retryAt = Infinity;
@@ -49,6 +49,7 @@ export function changeWait(
   const policy = options.policy ?? page;
   let hold = 0;
   let due = 0;
+  let clockOffset = 0;
   const age = options.receivedAt === undefined ? Infinity : Date.now() - options.receivedAt;
   const fresh = after !== "start" && age >= 0 && age < 5_000;
   let state = fresh ? 1 : 0;
@@ -67,9 +68,10 @@ export function changeWait(
     life.abort();
   };
   const recordCut = () => {
-    // A timer that woke late or a network known offline says nothing about the proxy.
-    if (hold && !life.signal.aborted && Date.now() <= due + 1000 && options.online?.() !== false)
-      policy.cut();
+    if (!hold || life.signal.aborted || options.online?.() === false) return;
+    // Sleep can interrupt the network even before the deadline if the elapsed clock paused.
+    const now = performance.now();
+    if (now <= due + 1000 && Math.abs(Date.now() - now - clockOffset) <= 1000) policy.cut();
   };
   const fail = (cut = false) => {
     if (life.signal.aborted) return;
@@ -80,9 +82,14 @@ export function changeWait(
   async function listen() {
     const signal = life.signal;
     const previous = hold;
-    hold = !native && policy.allowed() ? browserHold(options.holdMs) : 0;
+    hold = native ? 0 : browserHold(options.holdMs);
+    if (hold && !policy.allowed()) hold = 0;
     const budget = native ? 195_000 : hold ? hold + 8_000 : 30_000;
-    due = Date.now() + budget;
+    if (hold) {
+      const now = performance.now();
+      clockOffset = Date.now() - now;
+      due = now + budget;
+    }
     deadline = setTimeout(() => fail(true), budget);
     if (state === 1 && previous !== hold) emit("ready");
     try {
@@ -96,7 +103,7 @@ export function changeWait(
         if (signal.aborted) return;
         renew = false;
       }
-      const started = Date.now();
+      const started = hold ? performance.now() : Date.now();
       const res = await send(native ? "/events?stream=native-phone" : "/events", {
         signal,
         headers: { "x-ohmail-wait": after, ...(hold ? { "x-ohmail-wait-ms": String(hold) } : {}) },
@@ -116,10 +123,11 @@ export function changeWait(
       }
       if (!signal.aborted && after !== "start" && (!first || seq !== after))
         emit(after === seq ? "ping" : "sync");
-      if (hold && Date.now() - started >= 24_000) policy.clean();
+      const elapsed = (hold ? performance.now() : Date.now()) - started;
+      if (hold && elapsed >= 24_000) policy.clean();
       renew = !!hold && res.headers.get("x-ohmail-wait-renew") === "1";
       after = seq;
-      if (!signal.aborted) next = setTimeout(listen, delay(Date.now() - started));
+      if (!signal.aborted) next = setTimeout(listen, delay(elapsed));
     } catch {
       fail(true);
     } finally {

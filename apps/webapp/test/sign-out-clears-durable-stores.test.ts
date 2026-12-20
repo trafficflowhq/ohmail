@@ -77,6 +77,7 @@ const BODY = resolve("packages/letter-body/src");
 /** Prefixes sign-out sweeps, as sign-out itself names them. */
 const SWEPT = [
   "ohmail.boot.",
+  "ohmail.switch.savedList",
   START_VETO_PREFIX,
   hintKey,
   SEND_LOCKS_PREFIX,
@@ -116,7 +117,6 @@ const SWEPT = [
  */
 const SURVIVES_SIGN_OUT = new Set([
   "ohmail.bootstrap.unsupported.", // this tab remembers a build that refused the first request
-  "ohmail.switch.savedList", // device preference for showing the saved list at startup
   "ohmail.switch.bodiesAfterList", // device preference for loading cached bodies after the list
   "ohmail.switch.shellCache", // browser choice for public build files, independent of any account
   // The sign-out cleanup notice remembers only a press ID to avoid showing the same notice again.
@@ -368,7 +368,8 @@ describe("sign-out clears the durable decision stores", () => {
 
     // A signed-out session's explicit scope goes, and the device's face pin survives.
     const { forgetThisBrowser } = await import("../app/sign-out");
-    localStorage.setItem("ohmail.startVeto.acct-a", '["savedList"]');
+    localStorage.setItem("ohmail.switch.savedList", "on");
+    localStorage.setItem("ohmail.startVeto.acct-a", '["shellCache"]');
     localStorage.setItem("ohmail.startVeto.acct-b", '["bodiesAfterList"]');
     localStorage.setItem("ohmail.bootstrap.api", JSON.stringify(["acct-a", location.origin]));
     localStorage.setItem("ohmail.face", "mono");
@@ -383,6 +384,7 @@ describe("sign-out clears the durable decision stores", () => {
     const result = await forgetThisBrowser(undefined, { revokeWake: false });
 
     expect(result.inventoryComplete).toBe(true);
+    expect(localStorage.getItem("ohmail.switch.savedList")).toBeNull();
     expect(localStorage.getItem("ohmail.startVeto.acct-a")).toBeNull();
     expect(localStorage.getItem("ohmail.startVeto.acct-b")).toBeNull();
     expect(localStorage.getItem("ohmail.bootstrap.api")).toBeNull();
@@ -398,6 +400,7 @@ describe("sign-out clears the durable decision stores", () => {
     const src = readFileSync(`${APP}/sign-out.ts`, "utf8");
     expect(src).toContain("dropLocalStorageKeys(");
     for (const name of [
+      "RETIRED_LIST_SWITCH",
       "START_VETO_PREFIX",
       "hintKey",
       "SEND_LOCKS_PREFIX",
@@ -447,6 +450,7 @@ describe("sign-out clears the durable decision stores", () => {
     );
     expect(call, "the sweep call must exist").toContain("const durable = sweepFor(");
     for (const name of [
+      "RETIRED_LIST_SWITCH",
       "START_VETO_PREFIX",
       "hintKey",
       "SEND_LOCKS_PREFIX",

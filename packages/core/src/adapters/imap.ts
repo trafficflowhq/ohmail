@@ -1809,6 +1809,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * (IMAP-ADAPTER-UNLEARNED-DELIMITER-SILENT); every translator now refuses while it is null.
    */
   private delimiter: string | null = null;
+  private organizerPrefix = "";
+  private canTryFolders = false;
   /**
    * Listed folders whose NAME holds `/` on a server that nests by another sign (Courier, Cyrus and
    * Dovecot's Maildir++ nest by `.`, where `/` is an ordinary character): canonical name → the path
@@ -2602,6 +2604,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
        once so it cannot pass for a server that answered `/`. */
     if (answered === undefined) this.opts.log?.("imap_delimiter_defaulted", {});
     this.delimiter = answered ?? "/";
+    this.organizerPrefix = "";
+    this.discoverOrganizerRoot(list, ns);
     this.sentFolder = this.findSent(list);
     // AFTER the delimiter and the Sent resolution, both of which it reads. See
     // {@link ImapAdapter.passiveFolders}: this is discovery for free, off a LIST already issued.
@@ -2823,6 +2827,39 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     return true;
   }
 
+  /** Bootstrap from the settings folder itself, before a reader can open the shared profile. */
+  private discoverOrganizerRoot(list: ListResponse[], ns: ReturnType<typeof personalNamespacesOf>): void {
+    const d = this.learnedDelimiter();
+    const folders = `Folders${d}`;
+    const primary = ns[0]?.prefix ?? "";
+    const names = new Set(list.map(({ path }) => path));
+    const top = [META_FOLDER, ...OHMAIL_FOLDERS, LEGACY_NEWS_FOLDER]
+      .some((name) => names.has(name.replace("/", d)));
+    const personal = ns.some((entry) => entry.prefix === folders && entry.delimiter === d);
+    // Keep a working top-level tree. A folder merely named Folders does not establish a namespace.
+    if (!top && (primary === folders || (primary === "" && (
+      names.has(`${folders}ohmail${d}_meta`) || (personal && names.has("Folders"))
+    )))) this.organizerPrefix = folders;
+    this.canTryFolders = !top && primary === "" && !this.organizerPrefix
+      && (d === "/" || names.has("Folders"));
+  }
+
+  private async createMetaAtRoot(path: string, create: (path: string) => Promise<void>): Promise<void> {
+    try {
+      await create(path);
+    } catch (err) {
+      const reply = err as { responseStatus?: string; responseText?: string; response?: string; message?: string };
+      const d = this.learnedDelimiter();
+      if (!this.canTryFolders || path !== `ohmail${d}_meta` || reply?.responseStatus !== "NO"
+        || !/\boperation not allowed\b/i.test(reply.responseText ?? reply.response ?? reply.message ?? "")) throw err;
+      const prefix = `Folders${d}`;
+      await create(prefix + path);
+      this.organizerPrefix = prefix;
+      this.organizerMetaPath = null;
+    }
+    this.canTryFolders = false;
+  }
+
   private organizerFolderAccess(folder: string, { allowMissingOnSelect = false } = {}): OrganizerFolderAccess {
     const check = (): void => {
       if (!this.retryOrganizerFolder(folder)) throw this.organizerFolderError();
@@ -2840,7 +2877,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     };
     return {
       check,
-      create: attempt,
+      create: (path, command) => attempt(() => this.createMetaAtRoot(path, command)),
+      folderRoot: () => this.organizerPrefix ? "Folders/ohmail" : undefined,
       select: async (command) => {
         const result = await attempt(command, allowMissingOnSelect);
         this.organizerFolderRetry.delete(folder);
@@ -4260,6 +4298,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   private toServerPathRaw(canonical: string): string {
     const delimiter = this.learnedDelimiter();
     if (canonical.toUpperCase() === "INBOX") return "INBOX";
+    if (this.organizerPrefix && canonical.startsWith("ohmail/")) {
+      return this.organizerPrefix + canonical.split("/").join(delimiter);
+    }
     if (delimiter === "/") return canonical;
     return this.literalPaths.get(canonical) ?? canonical.split("/").join(delimiter);
   }
@@ -4267,6 +4308,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   toCanonical(serverPath: string): string {
     const delimiter = this.learnedDelimiter();
     if (serverPath.toUpperCase() === "INBOX") return "INBOX";
+    if (this.organizerPrefix && serverPath.startsWith(`${this.organizerPrefix}ohmail${delimiter}`)) {
+      serverPath = serverPath.slice(this.organizerPrefix.length);
+    }
     if (delimiter === "/") return serverPath;
     return serverPath.split(delimiter).join("/");
   }

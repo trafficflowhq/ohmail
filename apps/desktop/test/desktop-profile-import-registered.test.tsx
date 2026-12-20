@@ -407,7 +407,9 @@ it("opens Calendar account settings in main from a Calendar companion", async ()
     calendarSetup: { enabled: false, ways: ["icloud"] },
   });
   const desktop = within(hostEl);
-  await click(await desktop.findByRole("button", { name: "Connect a calendar" }));
+  // The companion loads the Calendar body on its first visit.
+  const firstStep = within(await desktop.findByRole("region", { name: "Calendar" }, { timeout: 5_000 }));
+  await click(await firstStep.findByRole("button", { name: "Connect a calendar" }));
   expect(targets).toEqual([{ kind: "settings", owner: MB.id, route: "#/cal/calendars/calaccounts" }]);
   expect(window.location.hash).toBe("#/cal/week");
   expect(asked.some(({ method, url }) => method === "PATCH" && url === "/calendar/settings")).toBe(false);

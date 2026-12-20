@@ -1,8 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { IndexedDbMirrorStore } from "@ohmail/client-engine";
-import { startEnabled } from "../session/start-switches.js";
 import { markWallLifted } from "../session/access-window.js";
 import { durableSessionSet, durableSet } from "../storage/durable.js";
 
@@ -47,16 +45,8 @@ export function readStoredVerdict(owner: string | null): StoredVerdict | null {
   }
 }
 
-export function storeVerdict(
-  owner: string | null,
-  verdict: StoredVerdict,
-  host: "web" | "desktop" = "web",
-): void {
-  if (owner === null) return;
-  durableSet(verdictKey(owner), verdict, "access.verdict");
-  if (host === "web" && verdict === "closed" && startEnabled(globalThis, "savedList", host)) {
-    void IndexedDbMirrorStore.forgetStartView(owner).catch(() => {});
-  }
+export function storeVerdict(owner: string | null, verdict: StoredVerdict): void {
+  if (owner !== null) durableSet(verdictKey(owner), verdict, "access.verdict");
 }
 
 /** How long the first paint waits for the verdict before it paints the mirror anyway. */

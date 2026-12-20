@@ -43,7 +43,6 @@ export type UiStartupMark =
   | "hostReady"
   | "listCommitted"
   | "handoffDone"
-  | "savedListPainted"
   | "firstAction"
   | "bodiesHydrated"
   | "settled";
@@ -113,7 +112,6 @@ const startup: Record<UiStartupMark, number | null> = {
   hostReady: null,
   listCommitted: null,
   handoffDone: null,
-  savedListPainted: null,
   firstAction: null,
   bodiesHydrated: null,
   settled: null,
@@ -797,7 +795,6 @@ export function resetUiVitalsForTest(): void {
   startup.hostReady =
     startup.listCommitted =
     startup.handoffDone =
-    startup.savedListPainted =
     startup.firstAction =
     startup.bodiesHydrated =
     startup.settled =

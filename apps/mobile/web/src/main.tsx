@@ -1,6 +1,5 @@
-import { markStartup, startEnabled, rememberStartVeto } from "@ohmail/app-logic/session";
-import { startPhoneViewport } from "./start-viewport";
-import { listDestination, MirrorViewport } from "@ohmail/app/mail";
+import { discardRetiredListSwitch, markStartup, startEnabled, rememberStartVeto } from "@ohmail/app-logic/session";
+import { mirrorStart } from "@ohmail/app/mail";
 import { KeptIdbStore } from "./kept-store";
 import { postureWindow } from "@ohmail/app/host/browser";
 import type { MailWidgetRecord } from "../../src/calendar/mail-widget-record";
@@ -61,6 +60,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
   // native set. The scope is native's word, never the storage's: every mailbox's page writes the same storage.
   const { words, refused } = await bridge.request("kept", {});
   const config = await bridge.request("config", {});
+  discardRetiredListSwitch(window);
   markStartup("hostReady");
   if ((config.app === "ohcal") !== calendarBuild) throw new Error("Phone app and page disagree");
   // Read the local language alongside the mailbox, before mounting either.
@@ -204,7 +204,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
     const hello = await response.json() as { features?: { ai?: unknown; calendar?: unknown } } | null;
     return hello?.features;
   };
-  const trial = !calendarOnly && (startEnabled(window, "savedList", "phone") || startEnabled(window, "bodiesAfterList", "phone"));
+  const trial = !calendarOnly && startEnabled(window, "bodiesAfterList", "phone");
   const features = trial && config.setting !== "standalone" ? (async () => {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
@@ -236,9 +236,13 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
       }
     : undefined;
   const companion = companionSwitch(other, config.os, signals, async () => {
-    if (config.setting === "standalone" || (await readFeatures())?.calendar !== true) return false;
+    if (config.setting === "standalone") return false;
+    const available = (await readFeatures())?.calendar;
+    if (typeof available !== "boolean") return null;
+    if (!available) return false;
     const said = await engine.calendarTransport()?.calendarSettings();
-    return typeof said?.enabledAt === "string" || said?.unconfigured === true;
+    if (typeof said?.enabledAt === "string" || said?.unconfigured === true) return true;
+    return said?.enabledAt === null ? false : null;
   });
   const host = phoneHost(engine, facts, {
     calendarOnly,
@@ -266,7 +270,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
         },
       },
     } : {}),
-    signOut: async () => { await bridge.request("act", { act: "signOut" }); },
+    signOut: async () => { discardRetiredListSwitch(window); await bridge.request("act", { act: "signOut" }); },
     frame: frame.calendar !== NONE ? {
       ...glassFrame,
       calendar: {
@@ -307,14 +311,10 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
     await bridge.request("ready", { place: frame.address.read() });
     return;
   }
-  // The native lock unmounts the routes. A refused session never mounts this WebView.
-  const startup = trial && store instanceof KeptIdbStore
-    ? startPhoneViewport(window, store, config.scope, config.language,
-      () => !engine.localCopyRead() && !arrived && !widget && listDestination(frame.address.read()),
-      features)
-    : null;
+  if (trial && store instanceof KeptIdbStore)
+    mirrorStart(window, store, "phone", config.scope,
+      features?.then((value) => value ? { features: value } : null) ?? null);
   root.render(
-    <MirrorViewport source={startup}>
     <portalRenderer.Provider value={createPortal}>
       <NetworkContext.Provider value={signals.online}>
         <CompanionSwitchContext.Provider value={companion}>
@@ -343,8 +343,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
           />
         </CompanionSwitchContext.Provider>
       </NetworkContext.Provider>
-    </portalRenderer.Provider>
-    </MirrorViewport>,
+    </portalRenderer.Provider>,
   );
 }
 

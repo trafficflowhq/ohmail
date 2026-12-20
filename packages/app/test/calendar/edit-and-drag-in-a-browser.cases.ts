@@ -142,6 +142,20 @@ function dateCases(calendar: OpenCalendar) {
     }
   }, 20_000);
 
+  it("keeps Today reachable in phone Month while a change offers Undo", async () => {
+    const page = await calendar("month", 390, "day=2026-11-12&device=phone&undo");
+    try {
+      const undo = page.getByRole("button", { name: "Undo", exact: true });
+      const today = page.getByRole("button", { name: "Today", exact: true });
+      await expect(undo).toBeVisible();
+      await expect(today).toBeVisible();
+      await today.click({ trial: true, timeout: 2000 });
+      await undo.click({ trial: true, timeout: 2000 });
+    } finally {
+      await page.close();
+    }
+  }, 20_000);
+
   it("saves a phone event edit while the previous change offers Undo", async () => {
     const page = await calendar("month", 390, "day=2026-11-12&undo");
     try {

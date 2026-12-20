@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import {
-  DEFAULT_STALE_AFTER_MS, META_FOLDER, MetaEnumRefusedError, createParentFirst, enumerateMetaFolder,
+  DEFAULT_STALE_AFTER_MS, META_FOLDER, MetaEnumRefusedError, ensureOrganizerMeta, enumerateMetaFolder,
   isMalformed, makeMetaFolderRef, metaReadBudget, parseClaim, withServerClock,
   type MetaEnumCode, type MetaFolderClient, type OrganizerFolderAccess,
 } from "./organizer-lease.js";
@@ -288,6 +288,8 @@ const SCREENING_DAYS_MAX = 365;
 
 /** The payload wrapped in its versioned envelope — the document as written. */
 export interface OrganizerProfileDoc extends OrganizerProfilePayload {
+  /** The mailbox's non-default root. Only an observed server path can choose where to write. */
+  folderRoot?: "Folders/ohmail";
   v: number;
   updatedAt: string;
   producer: {
@@ -1575,6 +1577,7 @@ export function parseProfileMessage(raw: string, ref?: unknown): ProfileRecord |
   const producerRaw = typeof rawDoc.producer === "object" && rawDoc.producer !== null
     ? rawDoc.producer as Record<string, unknown> : {};
   const doc: OrganizerProfileDoc = {
+    ...(own(rawDoc, "folderRoot") === "Folders/ohmail" ? { folderRoot: "Folders/ohmail" as const } : {}),
     v,
     updatedAt,
     producer: {
@@ -1722,6 +1725,7 @@ export interface ProfileListOptions {
  * interface, because this one reads BODIES — the lease reads headers only, every cycle.
  */
 export interface ProfileIo {
+  readonly folderRoot?: "Folders/ohmail";
   /** Create `ohmail/_meta` if absent and unsubscribe it. Idempotent — the lease's semantics. */
   ensureMetaFolder(): Promise<void>;
   /**
@@ -1866,26 +1870,8 @@ export function makeProfileIo(
 
   // `listMeta` takes the read's one budget here; the wrapper below enters it.
   const io: ProfileIo & { listMeta(opts?: ProfileListOptions, budget?: ImapDeadline): Promise<ProfileListing> } = {
-    async ensureMetaFolder(): Promise<void> {
-      const access = limits?.folderAccess;
-      access?.check();
-      const at = await meta.locate();
-      const found = at.row;
-      if (!found) {
-        const create = async () => {
-          await createParentFirst(client, at.parent, "path");
-          try {
-            const info = await client.mailboxCreate(at.path);
-            const landed = (info as { path?: string } | undefined)?.path;
-            if (typeof landed === "string" && landed !== "") meta.adopt(landed);
-          } catch (err) {
-            if (!/already exists/i.test(String((err as Error).message))) throw err;
-          }
-        };
-        await (access ? access.create(create) : create());
-      }
-      if (!found || found.subscribed) await client.mailboxUnsubscribe(await meta.path());
-    },
+    get folderRoot() { return limits?.folderAccess?.folderRoot(); },
+    ensureMetaFolder: () => ensureOrganizerMeta(client, meta, limits?.folderAccess),
 
     /**
      * ONE HEADER FETCH OF THE WHOLE FOLDER, then bodies for the documents that decide.
@@ -3074,7 +3060,7 @@ export async function writeOrganizerProfile(input: WriteProfileInput): Promise<W
   // ── N AS THIS READER READS IT: a copy that would not read back as written is never appended ──
   let message: string;
   try {
-    message = formatProfileMessage(doc, { installId });
+    message = formatProfileMessage({ ...doc, folderRoot: io.folderRoot }, { installId });
   } catch (err) {
     throw notWritten(err);
   }

@@ -178,7 +178,7 @@ export async function open(browser, origin, host, worker = false) {
   }, now);
   await page.addInitScript(() => {
     localStorage.setItem("ohmail.locale", "en");
-    for (const name of ["savedList", "bodiesAfterList", "shellCache"])
+    for (const name of ["bodiesAfterList", "shellCache"])
       localStorage.setItem("ohmail.switch." + name, "off");
   });
   if (host === "web") {

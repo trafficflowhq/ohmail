@@ -145,6 +145,16 @@ function stubDial(): { connect: ReturnType<typeof vi.spyOn>; forceClose: ReturnT
 beforeEach(() => vi.restoreAllMocks());
 
 describe("selfCheckMailbox — the read, over a real store", () => {
+  it("shows the server's organizer paths while comparing the same mirror folders", async () => {
+    const w = await world([{ folder: "ohmail/Screener", epoch: 7n, held: 2 }]);
+    stubDial();
+    vi.spyOn(ImapAdapter.prototype, "toServerPath").mockImplementation((folder) => "Folders/" + folder);
+    const asked = vi.spyOn(ImapAdapter.prototype, "folderStatus").mockResolvedValue(status(2, "7"));
+    const r = await selfCheckMailbox(w.deps, w.accountId, w.mailboxId);
+    expect(asked.mock.calls[0]?.[0]).toBe("ohmail/Screener");
+    expect(r.folders).toEqual([{ folder: "Folders/ohmail/Screener", k: "in_step", server: 2, mirror: 2 }]);
+  });
+
   it("a planted missing letter reads `server_more` for that folder, the rest in step, INBOX first", async () => {
     const w = await world([
       { folder: "Archive", epoch: 7n, held: 2 },

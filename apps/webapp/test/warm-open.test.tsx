@@ -475,11 +475,10 @@ describe("the shared-browser hazard: signing out takes the name and the mail tog
 
     const store = new IndexedDbMirrorStore({owner:ACCOUNT_A});
     await store.load();
-    const stamp = {scope:ACCOUNT_A,locale:"en"};
-    await store.writeStartView(stamp, {groups:[]});
-    expect(await store.readStartView(stamp, () => true)).not.toBeNull();
+    await store.setMeta("__startView", { groups: [] });
     await SignOut.signOut(ACCOUNT_A);
-    expect(await store.readStartView(stamp, () => true)).toBeNull();
+    await store.load();
+    expect(store.getMeta("__startView")).toBeUndefined();
     store.close();
 
     expect(mockLogout, "the server was never told").toHaveBeenCalledTimes(1);
@@ -735,75 +734,8 @@ describe("hydration", () => {
   });
 });
 
-describe("a saved viewport during the local read", () => {
-  it.each(["allowed", "stalled", "cached", "wait", "mismatch", "closed", "veto", "off", "letter", "calendar", "setup", "first", "locale", "shape"])(
-    "checks the binding and destination before painting (%s)", async (condition) => {
-      const { OhboxStartupContext, SavedOhboxList } = await import("@ohmail/app/mail");
-      const { storeVerdict } = await import("@ohmail/app-logic/doors/wall-lift");
-      vi.stubGlobal("indexedDB", new IDBFactory());
-      vi.stubGlobal("IDBKeyRange", IDBKeyRange);
-      const store = new IndexedDbMirrorStore({owner:ACCOUNT_A});
-      await store.load();
-      const row = { id:"one", who:"Jun", subject:"Plans", preview:"Today", when:"Now" };
-      await store.setMeta("__startView", { v:1, owner:ACCOUNT_A, scope:ACCOUNT_A, gen:0, locale:condition==="locale"?"de":"en",
-        savedAt:Date.now(), route:"ohbox", anchor:{id:row.id,offset:0},
-        groups:[{label:"New",rows:condition==="shape"?Array(41).fill(row):[row]}] });
-      store.close();
-      const blocked = vi.spyOn(IndexedDbMirrorStore.prototype,"load").mockImplementation(() => new Promise(() => {}));
-      function List() {
-        const startup=React.useContext(OhboxStartupContext);
-        const saved=startup?.launch.saved;
-        return startup && saved ? h(SavedOhboxList,{startup,saved,title:"Ohbox"}) : null;
-      }
-      const original=location.hash;
-      const vetoKey = "ohmail.startVeto." + ACCOUNT_A;
-      if(condition==="cached") localStorage.setItem(vetoKey,JSON.stringify(["savedList"]));
-      let veto!:()=>void;
-      const slow = new Promise<void>(resolve=>{veto=resolve;});
-      try {
-        location.hash=condition==="letter"?"#/ohbox/m/one":condition==="calendar"?"#/cal/week":condition==="setup"?"#/first-run":"#/ohbox";
-        localStorage.setItem("ohmail.switch.savedList", condition==="off"?"off":"on");
-        storeVerdict(ACCOUNT_A, condition==="closed"?"closed":"open");
-        document.cookie = `${Cookie.OWNER_COOKIE}=${ACCOUNT_A}; Path=/`;
-        host = document.createElement("div");
-        document.body.appendChild(host);
-        root = createRoot(host);
-        const ask = deferredOwner();
-        await act(async () => {
-          root!.render(h(NextIntlClientProvider, {locale:"en",messages,children:h(Engine.EngineProvider,{
-            demo:false, resolveOwner:ask.fn, drawMail:condition==="wait"?"wait":"now",
-            edgeOwner:condition==="mismatch"?ACCOUNT_B:ACCOUNT_A,
-            firstHello:async()=>{
-              if(condition==="stalled") await slow;
-              if(condition==="cached") return null;
-              return {product:"ohmail",flavor:"managed" as const,needsSetup:condition==="first",features:{
-              ai:false,staging:false,pairing:false,startVeto:condition==="veto" || condition==="stalled"?["savedList"]:[]}};},
-            children:h(List),
-          })}));
-        });
-        await act(async()=>{await new Promise(resolve=>setTimeout(resolve,100));});
-        expect(blocked).toHaveBeenCalled();
-        expect(host.textContent?.includes("Plans")).toBe(condition==="allowed" || condition==="stalled");
-        if(condition==="stalled"){
-          await act(async()=>{veto(); await new Promise(resolve=>setTimeout(resolve,50));});
-          expect(host.textContent).not.toContain("Plans");
-          expect(localStorage.getItem(vetoKey)).toBe(JSON.stringify(["savedList"]));
-        }
-        if(["stalled","cached","veto"].includes(condition)){
-          const disk=new IndexedDbMirrorStore({owner:ACCOUNT_A});
-          expect(await disk.readStartView({scope:ACCOUNT_A,locale:"en"},()=>true)).toBeNull();
-          disk.close();
-        }
-        if(condition==="allowed"){
-          await act(async()=>{ask.resolve({kind:"none"});});
-          expect(host.textContent).not.toContain("Plans");
-        }
-      } finally {
-        localStorage.removeItem(vetoKey);
-        location.hash=original;
-        blocked.mockRestore();
-        localStorage.removeItem("ohmail.switch.savedList");
-        storeVerdict(ACCOUNT_A,"open");
-      }
-    });
+it("drops the retired list preference on startup", async () => {
+  localStorage.setItem("ohmail.switch.savedList", "on");
+  await mount(() => new Promise<OwnerOutcome>(() => {}));
+  expect(localStorage.getItem("ohmail.switch.savedList")).toBeNull();
 });

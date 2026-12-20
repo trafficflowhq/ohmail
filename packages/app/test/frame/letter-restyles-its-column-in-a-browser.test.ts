@@ -177,3 +177,44 @@ describe("a letter drawn restyles its column, not the frame", () => {
     });
   }, 120_000);
 });
+
+it.each([
+  ['data-device="fold"', ':root[data-device="fold"] .fr-root'],
+  ['data-device="fold" data-fold="book"', ':root[data-fold="book"][data-device] .fr-root'],
+])(
+  "gives two-column tablets a list width even when the WebView lacks CSS round in %s",
+  async (root, selector) => {
+    const page = await browser!.newPage({ viewport: { width: 800, height: 1280 } });
+    try {
+      const tablet = { ...frame, root: root + ' data-product="mail"' };
+      await page.setContent(
+        pageOf(tablet, ":root { --fold-at: 400px; --fold-band: 0px; --fold-floor: 300px; }", [
+          "packages/app/src/frame/foot.css",
+        ]),
+      );
+      const width = await page.evaluate((selector) => {
+        const sheet = document.styleSheets[0]!;
+        // An unsupported function in a custom property invalidates the grid at substitution.
+        for (const rule of Array.from(sheet.cssRules).reverse()) {
+          if (rule instanceof CSSSupportsRule && rule.conditionText.includes("round("))
+            sheet.deleteRule(Array.from(sheet.cssRules).indexOf(rule));
+        }
+        const rules = Array.from(sheet.cssRules).filter(
+          (rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.selectorText === selector,
+        );
+        return rules
+          .map((rule) => rule.style.getPropertyValue("--fr-listw"))
+          .filter(Boolean)
+          .at(-1);
+      }, selector);
+      expect(width).toBeTruthy();
+      expect(width).not.toContain("round(");
+      const tracks = await page
+        .locator(".fr-main")
+        .evaluate((element) => getComputedStyle(element).gridTemplateColumns);
+      expect(tracks.split(" ")).toHaveLength(2);
+    } finally {
+      await page.close();
+    }
+  },
+);

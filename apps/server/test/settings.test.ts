@@ -580,6 +580,6 @@ it.each(["", " , ", ",consent, ,"])("skips empty first-page entries in %s", valu
 
 it("keeps startup vetoes optional and trims the configured list", () => {
   expect(loadSettings(env(PLAIN_ENV), PROCESS_DOOR).startVeto).toBeUndefined();
-  expect(loadSettings(env(PLAIN_ENV, { TF_START_VETO: " savedList, ,bodiesAfterList " }), PROCESS_DOOR)
-    .startVeto).toEqual(["savedList", "bodiesAfterList"]);
+  expect(loadSettings(env(PLAIN_ENV, { TF_START_VETO: " shellCache, ,bodiesAfterList " }), PROCESS_DOOR)
+    .startVeto).toEqual(["shellCache", "bodiesAfterList"]);
 });

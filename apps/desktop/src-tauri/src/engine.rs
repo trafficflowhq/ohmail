@@ -6088,6 +6088,70 @@ pub(crate) fn window_headers(headers: Vec<(String, String)>) -> Vec<(String, Str
         .collect()
 }
 
+#[cfg(all(feature = "local-engine", target_os = "linux"))]
+mod notification_portal {
+    //! Flatpak delivers clicks on non-exported actions to the connection that posted the notice.
+    use std::collections::{HashMap, VecDeque};
+    use std::sync::Mutex;
+    use std::time::Duration;
+    use zbus::blocking::{connection::Builder, Proxy};
+    use zbus::zvariant::{OwnedValue, Value};
+
+    pub(super) fn sandboxed() -> bool {
+        std::env::var_os("FLATPAK_ID").is_some() || std::path::Path::new("/.flatpak-info").exists()
+    }
+
+    type Open = Box<dyn FnOnce() + Send>;
+    static PORTAL: Mutex<Option<Proxy<'static>>> = Mutex::new(None);
+    // The portal has no dismissal signal. Bound retained targets even if nobody clicks.
+    static PENDING: Mutex<VecDeque<(String, Open)>> = Mutex::new(VecDeque::new());
+
+    fn connect() -> zbus::Result<Proxy<'static>> {
+        let connection = Builder::session()?.method_timeout(Duration::from_secs(5)).build()?;
+        let proxy = Proxy::new_owned(
+            connection, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+            "org.freedesktop.portal.Notification",
+        )?;
+        let signals = proxy.receive_signal("ActionInvoked")?;
+        std::thread::Builder::new().name("portal-notifications".into()).spawn(move || {
+            for message in signals {
+                let Ok((id, action, _)) = message.body().deserialize::<(String, String, Vec<OwnedValue>)>() else { continue };
+                if action != "open" { continue; }
+                let open = {
+                    let mut pending = PENDING.lock().unwrap();
+                    pending.iter().position(|(sent, _)| sent == &id).and_then(|index| pending.remove(index))
+                };
+                if let Some((_, open)) = open { open(); }
+            }
+        })?;
+        Ok(proxy)
+    }
+
+    pub(super) fn show(title: &str, body: &str, open: Option<Open>) -> Result<(), String> {
+        let refused = || "the notification could not be shown".to_string();
+        let mut portal = PORTAL.lock().unwrap();
+        if portal.is_none() {
+            *portal = Some(connect().map_err(|_| refused())?);
+        }
+        let mut bytes = [0; 16];
+        getrandom::fill(&mut bytes).map_err(|_| refused())?;
+        let id = u128::from_ne_bytes(bytes).to_string();
+        // The Linux composer escapes markup for the notification service. The portal takes plain text.
+        let body = body.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+        let mut fields = HashMap::from([("title", Value::from(title)), ("body", Value::from(body.as_str()))]);
+        if open.is_some() {
+            fields.insert("default-action", Value::from("open"));
+        }
+        let mut pending = PENDING.lock().unwrap();
+        let _: () = portal.as_ref().unwrap().call("AddNotification", &(&id, fields)).map_err(|_| refused())?;
+        if let Some(open) = open {
+            if pending.len() == 32 { pending.pop_front(); }
+            pending.push_back((id, open));
+        }
+        Ok(())
+    }
+}
+
 /// One notice in the operating system's own notification centre.
 ///
 /// ── WHY THE WINDOW ASKS AND THE SHELL SPEAKS ────────────────────────────────────────────────
@@ -6139,6 +6203,14 @@ fn notify<R: tauri::Runtime>(
         },
         Err(err) => return Err(format!("this computer would not say whether ohmail may post notifications ({err})")),
     }
+    let show = |title: &str, body: &str| {
+        #[cfg(target_os = "linux")]
+        if notification_portal::sandboxed() {
+            return notification_portal::show(title, body, None);
+        }
+        app.notification().builder().title(title).body(body).show()
+            .map_err(|err| format!("the notification could not be shown ({err})"))
+    };
     if matches!(mail, None | Some(crate::notice::Notice::Ohbox { .. } | crate::notice::Notice::CalendarInvitation)) {
         let count = match mail { Some(crate::notice::Notice::Ohbox { count }) => count, _ => 0 };
         let refused = || crate::alerts::Refused::Superseded.to_string();
@@ -6159,18 +6231,12 @@ fn notify<R: tauri::Runtime>(
                 (sender.as_str(), subject.as_str())
             });
             if !matches!(mail, Some(crate::notice::Notice::Ohbox { .. })) {
-                return app.notification().builder().title(title).body(body).show()
-                    .map_err(|err| format!("the notification could not be shown ({err})"));
+                return show(title, body);
             }
             show_mail_notice(&app, title, body, count, opening.as_ref(), live, document)
         }).map_err(|error| error.to_string())?;
     }
-    app.notification()
-        .builder()
-        .title(title)
-        .body(body)
-        .show()
-        .map_err(|err| format!("the notification could not be shown ({err})"))
+    show(&title, &body)
 }
 
 #[cfg(any(feature = "local-engine", test))]
@@ -6245,12 +6311,29 @@ fn show_openable_notice<R: tauri::Runtime>(
         fn drop(&mut self) { WAITING.fetch_sub(1, Ordering::Relaxed); }
     }
 
-    let shell = Arc::clone(app.try_state::<Arc<Shell>>()?.inner());
-    let alerts = Arc::clone(app.try_state::<Arc<crate::alerts::Alerts>>()?.inner());
-    let crate::alerts::Live::Mailbox(scope, session) = &live else { return None };
-    target["scope"] = serde_json::json!(scope);
-    target["session"] = serde_json::json!(session);
-    target["document"] = serde_json::json!(document);
+    let opening = || -> Option<Box<dyn FnOnce() + Send>> {
+        let shell = Arc::clone(app.try_state::<Arc<Shell>>()?.inner());
+        let alerts = Arc::clone(app.try_state::<Arc<crate::alerts::Alerts>>()?.inner());
+        let crate::alerts::Live::Mailbox(scope, session) = &live else { return None };
+        target["scope"] = serde_json::json!(scope);
+        target["session"] = serde_json::json!(session);
+        target["document"] = serde_json::json!(document);
+        let app = app.clone();
+        Some(Box::new(move || {
+            if alerts.document() != document || shell.live_mailbox() != live { return; }
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.emit("notice:open", target);
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
+    };
+    #[cfg(target_os = "linux")]
+    if notification_portal::sandboxed() {
+        return Some(notification_portal::show(&notification.summary, &notification.body, opening()));
+    }
+    let activate_notice = opening()?;
     WAITING.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |count| (count < 32).then_some(count + 1)).ok()?;
     let slot = WaitSlot;
     let open = match crate::shell_language::spoken() {
@@ -6262,20 +6345,13 @@ fn show_openable_notice<R: tauri::Runtime>(
         Ok(handle) => handle,
         Err(error) => return Some(Err(format!("the notification could not be shown ({error})"))),
     };
-    let app = app.clone();
     let _ = thread::Builder::new().name("notification-open".into()).spawn(move || {
         let _slot = slot;
         let _ = handle.wait_for_response(|response: &notify_rust::NotificationResponse| {
             use notify_rust::NotificationResponse;
             let activate = matches!(response, NotificationResponse::Default)
                 || matches!(response, NotificationResponse::Action(action) if action == "default");
-            if !activate || alerts.document() != document || shell.live_mailbox() != live { return; }
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.emit("notice:open", target);
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
+            if activate { activate_notice(); }
         });
     });
     Some(Ok(()))

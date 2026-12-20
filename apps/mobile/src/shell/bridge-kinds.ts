@@ -159,6 +159,8 @@ export interface ShellConfig {
   readonly languageChoice?: "en" | "de" | null;
   /** Where to return to after the web view's process ended, or null for the first place. */
   readonly place: string | null;
+  /** Wait for the person to reopen the interrupted letter's body. */
+  readonly recovering?: boolean;
   /** The phone's old copy of this mailbox waits to be handed across once (`oldCopy.page`). */
   readonly oldCopy: "present" | "absent";
   readonly notifications: NoticePermission;

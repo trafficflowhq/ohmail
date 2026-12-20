@@ -287,9 +287,7 @@ describe("Delete your account wipes this browser's copy of that account", () => 
     const { IndexedDbMirrorStore } = await import("@ohmail/client-engine");
     const store = new IndexedDbMirrorStore({owner:OWNER});
     await store.load();
-    const stamp = {scope:OWNER,locale:"en"};
-    await store.writeStartView(stamp, {groups:[]});
-    expect(await store.readStartView(stamp, () => true)).not.toBeNull();
+    await store.setMeta("__startView", { groups: [] });
     expect(await mirrorsLeft()).toEqual([`ohmail-mirror:${OWNER}`]);
 
     const c = await eraseThroughThePage();
@@ -301,7 +299,8 @@ describe("Delete your account wipes this browser's copy of that account", () => 
     expect(rig.asked.filter((a) => a === "POST /api/auth/login"), "the confirmation signed in again").toEqual([]);
     expect(rig.asked.filter((a) => a === "POST /api/auth/step-up/totp")).toHaveLength(1);
     expect(await mirrorsLeft(), "the erased account's mirror is still in this browser").toEqual([]);
-    expect(await store.readStartView(stamp, () => true)).toBeNull();
+    await store.load();
+    expect(store.getMeta("__startView")).toBeUndefined();
     store.close();
     expect(seeded.keys.filter((k) => localStorage.getItem(k) !== null), "account-keyed storage survived").toEqual([]);
     expect(seeded.prefs.filter(held), "the account's preferences or this tab's notes about it survived").toEqual([]);

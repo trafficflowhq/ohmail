@@ -2757,5 +2757,8 @@ export const DE: Deck = {
   previewPdfMore: (n: number) => `Die ersten ${n} Seiten werden angezeigt.`,
   previewFrameLabel: "Anhangvorschau",
   shellWebViewMissing: "Die Web-Ansicht dieses Handys fehlt oder ist zu alt für ohmail. Aktualisiere Android System WebView und öffne ohmail dann erneut.",
+  shellReloading: "Die Ansicht wurde beendet. Sie wird erneut geöffnet.",
+  shellReloadFailed: "Die Ansicht konnte nicht erneut geöffnet werden.",
+  shellRetry: "Erneut versuchen",
   shellEnded: "Die Ansicht von ohmail wurde mehrmals hintereinander beendet. Schließe ohmail und öffne es erneut.",
 };

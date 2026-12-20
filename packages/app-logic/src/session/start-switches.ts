@@ -1,15 +1,20 @@
-import { createContext } from "react";
+export const RETIRED_LIST_SWITCH = "ohmail.switch.savedList";
 
-export const CheckingSavedList = createContext(false);
+export function discardRetiredListSwitch(page: Pick<Window, "localStorage">): void {
+  try {
+    if (page.localStorage.getItem(RETIRED_LIST_SWITCH) !== null)
+      page.localStorage.removeItem(RETIRED_LIST_SWITCH);
+  } catch {
+    // Local storage may be disabled.
+  }
+}
 
 type Host = "web" | "phone";
 const defaults = {
-  savedList: { web: false, phone: false },
   bodiesAfterList: { web: false, phone: false },
 };
 
 const overrideKeys = {
-  savedList: "ohmail.switch.savedList",
   bodiesAfterList: "ohmail.switch.bodiesAfterList",
 };
 
@@ -75,12 +80,18 @@ export function rememberStartVeto(page: Pick<Window, "localStorage">, scope: str
   for (const listen of listeners) listen(scope, veto);
 }
 
-export function onStartVeto(page: Window, scope: string, apply: (names: string[]) => void) {
+export function onStartVeto(
+  page: Window,
+  scope: string | typeof startScope,
+  apply: (names: string[], account: string) => void,
+) {
+  const current = typeof scope === "string" ? () => scope : scope;
   const listen = (account: string, names: string[]) => {
-    if (account === scope) apply(names);
+    if (account === current()) apply(names, account);
   };
   const storage = (event: StorageEvent) => {
-    if (event.key === vetoKey(scope)) apply(lastStartVeto(page, scope));
+    const account = current();
+    if (account && event.key === vetoKey(account)) apply(lastStartVeto(page, account), account);
   };
   listeners.add(listen);
   page.addEventListener("storage", storage);

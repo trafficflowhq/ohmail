@@ -69,6 +69,7 @@ export function mountShellCache(): () => void {
   if (!workers || typeof workers.addEventListener !== "function") return () => {};
   let closed = false;
   let purged: ServiceWorker | undefined;
+  let reclaiming: ServiceWorker | undefined;
   let usable = startupMarks().listUsable !== null;
   let requested: string | undefined;
   let cancel: (() => void) | undefined;
@@ -78,7 +79,12 @@ export function mountShellCache(): () => void {
       if (!worker) return;
       if (enabled()) {
         purged = undefined;
-        worker.postMessage({ build: buildId() });
+        if (!workers.controller && assetWorker(worker)) {
+          reclaiming = worker;
+          worker.postMessage({ build: buildId(), claim: true });
+        } else {
+          worker.postMessage({ build: buildId() });
+        }
       } else if (assetWorker(worker)) {
         register();
         if (purged !== worker) {
@@ -108,6 +114,18 @@ export function mountShellCache(): () => void {
 
   function refresh() {
     identify(workers.controller);
+    // Scripts loaded before control returned missed the worker's fetch handler.
+    if (reclaiming && workers.controller) {
+      const claimed = reclaiming === workers.controller;
+      reclaiming = undefined;
+      if (claimed && enabled()) {
+        for (const script of document.scripts) {
+          if (script.src.startsWith(location.origin + "/_next/static/") && !script.src.includes("?")) {
+            void fetch(script.src, { cache: "force-cache" }).catch(() => {});
+          }
+        }
+      }
+    }
     // An uncontrolled navigation can still have a previous asset registration.
     if (!workers.controller && vetoed() && requested !== "/sw.js") {
       void workers.getRegistration?.().then((reg) => {
@@ -142,11 +160,10 @@ export function mountShellCache(): () => void {
     if (event.data === "assetBuild") event.ports[0]?.postMessage(enabled() ? buildId() : null);
   }
 
-  const scope = startScope();
-  const unsubscribe = scope ? onStartVeto(window, scope, (names) => {
+  const unsubscribe = onStartVeto(window, startScope, (names, scope) => {
     liveVeto = { scope, names };
     refresh();
-  }) : undefined;
+  });
   workers.addEventListener("controllerchange", refresh);
   workers.addEventListener("message", answer);
   window.addEventListener("storage", changed);
@@ -155,8 +172,8 @@ export function mountShellCache(): () => void {
   refresh();
   return () => {
     closed = true;
-    unsubscribe?.();
-    if (liveVeto?.scope === scope) liveVeto = undefined;
+    unsubscribe();
+    liveVeto = undefined;
     cancel?.();
     workers.removeEventListener("controllerchange", refresh);
     workers.removeEventListener("message", answer);

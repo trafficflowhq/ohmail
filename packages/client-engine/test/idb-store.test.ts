@@ -112,104 +112,25 @@ describe("IndexedDbMirrorStore", () => {
   });
 });
 
-describe("the saved viewport", () => {
-  const stamp = { scope: "box", locale: "en" };
-  const viewport = { groups: [{ label: "New", rows: [{ id: "one" }] }] };
+describe("loading the local copy", () => {
   function pair() {
     const factory = new IDBFactory();
     const make = () => new IndexedDbMirrorStore({ factory, owner: "one" });
     return [make(), make()];
   }
 
-  it.each(["owner", "scope", "gen", "locale", "savedAt", "v", "route"])("refuses a stale %s", async (field) => {
+  it("removes retired rows from disk on the first load only", async () => {
     const [a, b] = pair();
     await a.load();
-    await a.setMeta("__startView", {
-      v: 1, owner: "one", gen: 0, ...stamp, savedAt: Date.now(), route: "ohbox", ...viewport,
-      [field]: field === "savedAt" ? Date.now() - 8 * 86400000 : "other",
-    });
-    expect(await b.readStartView(stamp, () => true)).toBeNull();
+    await a.setMeta("__startView", { groups: [] });
+    const drop = vi.spyOn(IDBObjectStore.prototype, "delete");
+    onTestFinished(() => vi.restoreAllMocks());
     await b.load();
     expect(b.getMeta("__startView")).toBeUndefined();
+    await b.load();
+    expect(drop.mock.calls.filter(([key]) => key === "__startView")).toHaveLength(1);
     a.close();
     b.close();
-  });
-
-  it("reads before load and refuses a write after another connection wipes the copy", async () => {
-    const [a, b] = pair();
-    await a.load();
-    expect(await a.writeStartView(stamp, viewport)).toBe(true);
-    expect(await b.readStartView(stamp, () => true)).toMatchObject(viewport);
-    await a.resetForBootstrap();
-    expect(await b.writeStartView(stamp, viewport)).toBe(false);
-    expect(await a.readStartView(stamp, () => true)).toBeNull();
-    a.close();
-    b.close();
-  });
-
-  it("retains a labelled message and invalidates the view on real deletion", async () => {
-    const [a, b] = pair();
-    await a.load();
-    a.armStartView();
-    await a.writeStartView(stamp, viewport);
-    expect(await b.readStartView(stamp, () => true)).toMatchObject(viewport);
-    await a.applyChanges([{type:"message",op:"update",id:"one",seq:1,updatedAt:new Date().toISOString(),
-      entity:{id:"one",sensitivity:{sensitive:true}}}]);
-    expect(await b.readStartView(stamp,()=>true)).toMatchObject(viewport);
-    await a.applyChanges([{type:"message",op:"delete",id:"one",seq:2,updatedAt:new Date().toISOString(),entity:null}]);
-    expect(await b.readStartView(stamp, () => true)).toBeNull();
-    expect(await a.writeStartView(stamp,viewport)).toBe(true);
-    a.close();
-    b.close();
-  });
-
-  it("an armed writer clears another tab's rows even when it opened before that save", async () => {
-    const [reader, writer] = pair();
-    await reader.load();
-    writer.armStartView();
-    await writer.load();
-    await reader.writeStartView(stamp, viewport);
-    await writer.commitLocal([], [{type:"message",id:"one"}]);
-    expect(await reader.readStartView(stamp, () => true)).toBeNull();
-    reader.close();
-    writer.close();
-  });
-
-  it("treats an older stamped database with no generation as generation zero",async()=>{
-    const factory = new IDBFactory();
-    const store = new IndexedDbMirrorStore({factory,owner:"one", dbName:"earlier"});
-    await store.load();
-    await new Promise<void>((resolve,reject)=>{
-      const request=factory.open("earlier",1);
-      request.onsuccess=()=>{
-        const tx=request.result.transaction("meta","readwrite");
-        tx.objectStore("meta").delete("__gen");
-        tx.oncomplete=()=>{request.result.close();resolve();};
-        tx.onabort=()=>reject(tx.error);
-      };
-    });
-    await store.load();
-    expect(await store.writeStartView(stamp,viewport)).toBe(true);
-    expect(await store.readStartView(stamp,()=>true)).toMatchObject({gen:0});
-    store.close();
-  });
-
-  it("coalesces saves at the trailing edge and saves the final position immediately on leave", async()=>{
-    const [a,b]=pair();
-    await a.load();
-    vi.useFakeTimers({toFake:["Date","setTimeout","clearTimeout"]});
-    onTestFinished(()=>vi.useRealTimers());
-    await a.writeStartView(stamp,viewport);
-    await a.writeStartView(stamp,{...viewport,top:1});
-    await a.writeStartView(stamp,{...viewport,top:2});
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(await b.readStartView(stamp,()=>true)).toMatchObject({top:2});
-    await a.writeStartView(stamp,{...viewport,top:3});
-    await a.writeStartView(stamp,{...viewport,top:4},true);
-    expect(await b.readStartView(stamp,()=>true)).toMatchObject({top:4});
-    await vi.advanceTimersByTimeAsync(3000);
-    expect(await b.readStartView(stamp,()=>true)).toMatchObject({top:4});
-    a.close();b.close();
   });
 
   it("does not carry a pending disk body across adoption of another tab's wipe",async()=>{
@@ -228,24 +149,6 @@ describe("the saved viewport", () => {
     a.close();b.close();
   });
 
-  it("discards a leftover on deletion exactly once and never prunes the viewport", async () => {
-    const [a,b] = pair();
-    await a.load();
-    await a.writeStartView(stamp, viewport);
-    await b.load();
-    const drop = vi.spyOn(IDBObjectStore.prototype,"delete");
-    onTestFinished(() => drop.mockRestore());
-    await b.putLocal("message","evicted",{id:"evicted"});
-    await b.prune([{type:"message",id:"evicted"}]);
-    expect(await a.readStartView(stamp,()=>true)).toMatchObject(viewport);
-    await b.commitLocal([], [{type:"message",id:"gone"}]);
-    await b.commitLocal([], [{type:"message",id:"another"}]);
-    expect(drop.mock.calls.filter(([key])=>key==="__startView")).toHaveLength(1);
-    expect(await a.readStartView(stamp,()=>true)).toBeNull();
-    a.close();
-    b.close();
-  });
-
   it("aborts the background read when a different connection replaces the generation", async () => {
     const [a, b] = pair();
     await a.load();
@@ -259,41 +162,6 @@ describe("the saved viewport", () => {
     expect(b.get("message_body", "one")).toEqual({ state: "loading" });
     a.close();
     b.close();
-  });
-
-  it("starts both reads together and finishes the small requests before queuing the bulk values", async () => {
-    const [a,b] = pair();
-    vi.stubGlobal("IDBKeyRange",IDBKeyRange);
-    onTestFinished(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();a.close();b.close();});
-    await a.load();
-    await a.writeStartView(stamp,viewport);
-    await a.putLocal("message","visible",{id:"visible"});
-    b.armStartView();
-    b.deferBodies(Promise.resolve());
-    const order: string[]=[];
-    const all = IDBObjectStore.prototype.getAll;
-    vi.spyOn(IDBObjectStore.prototype,"getAll").mockImplementation(function(this:IDBObjectStore,...args:unknown[]){
-      if(this.name==="entities")order.push("values");
-      return Reflect.apply(all,this,args);
-    });
-    const keys = IDBObjectStore.prototype.getAllKeys;
-    vi.spyOn(IDBObjectStore.prototype,"getAllKeys").mockImplementation(function(this:IDBObjectStore,...args:unknown[]){
-      const request = Reflect.apply(keys,this,args);
-      if(this.name==="entities"){
-        order.push("keys");
-        request.addEventListener("success",()=>order.push("keys ready"));
-      }
-      return request;
-    });
-    const held=b.readStartView(stamp,()=>true).then(view=>{
-      order.push("viewport");
-      expect(view).toMatchObject(viewport);
-    });
-    await Promise.all([held,b.load()]);
-    expect(order.indexOf("keys")).toBeLessThan(order.indexOf("viewport"));
-    expect(order.indexOf("viewport")).toBeLessThan(order.indexOf("values"));
-    expect(order.lastIndexOf("keys ready")).toBeLessThan(order.indexOf("values"));
-    expect(b.get("message","visible")).toEqual({id:"visible"});
   });
 
   it("loads body keys only, then preserves a newer write and a tombstone", async () => {
