@@ -300,7 +300,7 @@ public class OhmailSwitchModule: Module {
           return
         }
         SwitchArrivals.shared.disarm()
-        // Opening the mail app at its root carries no place, pairing digest or handoff.
+        // Opening the other app at its root carries no place, pairing digest or handoff.
         guard fields["p"] == "last", let scheme = lands()?["siblingScheme"],
               let url = URL(string: "\(scheme):///") else {
           promise.resolve(false)

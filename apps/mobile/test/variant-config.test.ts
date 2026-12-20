@@ -235,7 +235,7 @@ describe("the resolved native configuration, through Expo's own pipeline", () =>
       .toEqual(without.manifest);
     const { OhmailSwitch, ...plist } = withThem.infoPlist;
     expect(plist).toEqual(without.infoPlist);
-    expect(OhmailSwitch).toEqual({ ownHost: "ohmail.app", ownPath: "/switch", siblingHost: "ohcal.app", siblingPath: "/switch" });
+    expect(OhmailSwitch).toEqual({ ownHost: "ohmail.app", ownPath: "/switch", siblingHost: "ohcal.app", siblingPath: "/switch", siblingScheme: "ohcal" });
     expect(withThem.entitlements).toEqual(without.entitlements);
     expect(withThem.entitlements).not.toHaveProperty("com.apple.developer.associated-domains");
   }, 60_000);
@@ -323,8 +323,9 @@ describe("what an app leaves out of its native build", () => {
     expect(modules.excludeInPodfile(PODFILE, ["organizer-service"])).toContain("  use_expo_modules!(exclude: ['organizer-service'])");
   });
 
-  it("gives the calendar builds their matching mail app's launch scheme", async () => {
-    for (const app of ["ohmail", "ohmail-preview"]) expect((await prebuilt(app)).infoPlist.OhmailSwitch).not.toHaveProperty("siblingScheme");
+  it("gives each build only its matching companion launch scheme", async () => {
+    expect((await prebuilt("ohmail")).infoPlist.OhmailSwitch).toMatchObject({ siblingScheme: "ohcal" });
+    expect((await prebuilt("ohmail-preview")).infoPlist.OhmailSwitch).toMatchObject({ siblingScheme: "ohcal-preview" });
     const release = await prebuilt("ohcal");
     const preview = await prebuilt("ohcal-preview");
     expect(release.infoPlist.OhmailSwitch).toMatchObject({ siblingScheme: "ohmail" });
