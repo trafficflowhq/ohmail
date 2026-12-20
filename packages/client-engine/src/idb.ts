@@ -50,14 +50,9 @@ const OWNER_KEY = "__owner";
  * consistent with. Like {@link OWNER_KEY}, `load()` strips it.
  */
 const GEN_KEY = "__gen";
-const START_VIEW = "__startView";
+const RETIRED_START_VIEW = "__startView";
 const BODY_PREFIX = "message_body:";
 const LOCAL_LOADING = Object.freeze({ state: "loading" });
-type ViewStamp = { scope: string; locale: string };
-
-function invalidatesView(rec: MirrorRecord): boolean {
-  return rec.type === "message" && rec.entity === null;
-}
 
 /** The prefix every account-scoped mirror database name starts with. */
 export const MIRROR_DB_PREFIX = "ohmail-mirror";
@@ -115,22 +110,6 @@ function txDone(tx: IDBTransaction): Promise<void> {
 async function commitWrite(tx: IDBTransaction): Promise<void> {
   if (await durableIdbCommit(tx, MIRROR_STORE) === "stored") return;
   throw tx.error ?? new Error("IndexedDB transaction aborted");
-}
-
-/** Preview-only commits cannot touch entities or the outbox. Undefined refuses the write. */
-async function updateStartView(
-  db: IDBDatabase,
-  owner: string,
-  next: (generation: number) => object | null | undefined,
-): Promise<boolean> {
-  const tx = db.transaction(META, "readwrite");
-  const meta = tx.objectStore(META);
-  const [account, gen] = await Promise.all([requestDone(meta.get(OWNER_KEY)), requestDone(meta.get(GEN_KEY))]);
-  const value = account === owner ? next(generationOf(gen)) : undefined;
-  if (value === null) meta.delete(START_VIEW);
-  else if (value !== undefined) meta.put(value, START_VIEW);
-  await commitWrite(tx);
-  return value !== undefined;
 }
 
 /**
@@ -745,46 +724,6 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
    * fenced against. Refreshed by `open()`, by `load()`, and by this store's own `wipe()`.
    */
   private generation = 0;
-  /** Clear the preview even if access closed before a shell or engine mounted. */
-  static async forgetStartView(owner: string): Promise<void> {
-    if (typeof indexedDB === "undefined") return;
-    const request = indexedDB.open(mirrorDbName(owner));
-    request.onupgradeneeded = () => request.transaction?.abort();
-    const db = await requestDone(request);
-    try {
-      await updateStartView(db, owner, () => null);
-    } finally {
-      db.close();
-    }
-  }
-
-  private viewArmed = false;
-  private viewPresent = false;
-
-  armStartView(): void {
-    if (!this.calendarOnly) this.viewArmed = true;
-  }
-
-  allowStartSave?: () => boolean;
-  private trailing?: ReturnType<typeof setTimeout>;
-
-  private resetView(): void {
-    clearTimeout(this.trailing);
-    this.trailing = undefined;
-    this.viewEpoch++;
-    this.lastWrite = -Infinity;
-    this.lastView = "";
-    this.viewPresent = false;
-  }
-
-  private invalidateView(meta: IDBObjectStore): void {
-    this.resetView();
-    meta.delete(START_VIEW);
-  }
-
-  private viewEpoch = 0;
-  private lastView = "";
-  private lastWrite = -Infinity;
   private resident = new Set<string>();
   private residentGeneration = 0;
   bodyValuesRead = 0;
@@ -797,62 +736,6 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
 
   deferBodies(usable: Promise<void>): void {
     if (!this.calendarOnly) this.bodiesAfterList = usable;
-  }
-
-  async readStartView<T>(stamp: ViewStamp, valid: (view: unknown) => boolean): Promise<T | null> {
-    if (this.calendarOnly || !this.owner || this.fenced) return null;
-    try {
-      const db = await this.open();
-      const tx = db.transaction(META, "readonly");
-      const meta = tx.objectStore(META);
-      const result = Promise.all([
-        requestDone(meta.get(OWNER_KEY)), requestDone(meta.get(GEN_KEY)), requestDone(meta.get(START_VIEW)), txDone(tx),
-      ]);
-      // All three requests are known. Let the browser finish this transaction
-      // without waiting for another task behind the much larger mirror read.
-      tx.commit?.();
-      const [owner, gen, view] = await result;
-      if (this.fenced || owner !== this.owner || view?.owner !== owner || view.scope !== stamp.scope ||
-          view.gen !== generationOf(gen) || view.v !== 1 || view.route !== "ohbox" ||
-          view.locale !== stamp.locale || !Number.isFinite(view.savedAt) || view.savedAt > Date.now() ||
-          Date.now() - view.savedAt > 7 * 86400000 || !valid(view)) return null;
-      return view as T;
-    } catch {
-      return null;
-    }
-  }
-
-  async writeStartView(stamp: ViewStamp, value: object | null, leaving = false): Promise<boolean> {
-    if (this.calendarOnly || !this.owner || this.fenced) return false;
-    if (value && this.allowStartSave && !this.allowStartSave()) return false;
-    if (!value) this.resetView();
-    clearTimeout(this.trailing);
-    this.trailing = undefined;
-    const now = Date.now();
-    const epoch = this.viewEpoch;
-    const content = value && JSON.stringify([stamp, value]);
-    if (content && content === this.lastView) return false;
-    const remaining = this.lastWrite + 2000 - now;
-    if (content && !leaving && remaining > 0) {
-      this.trailing = setTimeout(() => { void this.writeStartView(stamp, value); }, Math.min(2000, remaining));
-      return false;
-    }
-    try {
-      const owner = this.owner;
-      const db = await this.open();
-      const expected = this.generation;
-      const stored = await updateStartView(db, owner, (gen) => {
-        if (this.fenced || epoch !== this.viewEpoch || gen !== expected || (value && this.allowStartSave && !this.allowStartSave())) return undefined;
-        return value && { ...value, ...stamp, v: 1, owner, gen, route: "ohbox", savedAt: now };
-      });
-      if (!stored || epoch !== this.viewEpoch) return false;
-      this.lastWrite = value ? now : -Infinity;
-      this.viewPresent = value !== null;
-      this.lastView = content ?? "";
-      return true;
-    } catch {
-      return false;
-    }
   }
 
   residentBody(id: string): boolean {
@@ -878,7 +761,6 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
   protected override discardResidents():void {
     for(const id of this.resident) if(this.residentBody(id)) this.records.delete(BODY_PREFIX+id);
     this.resident = new Set();
-    this.resetView();
   }
 
   visibleBodies?: () => string[];
@@ -960,13 +842,7 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
     this.bus = new OutboxNoticeBus(outboxNoticeChannel(this.dbName), opts.notices);
   }
 
-  private opening?: Promise<IDBDatabase>;
-  private open(): Promise<IDBDatabase> {
-    if (!this.viewArmed || this.db) return this.connect();
-    return this.opening ??= this.connect().finally(()=>{this.opening=undefined;});
-  }
-
-  private async connect(): Promise<IDBDatabase> {
+  private async open(): Promise<IDBDatabase> {
     // The origin-wide half of the fence, and the one that catches a FIRST open landing after a
     // wipe — see {@link WIPE_EPOCH}. Latched, so the answer cannot flicker back.
     if (readEpoch() !== this.bornEpoch) this.fenced = true;
@@ -1099,9 +975,6 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
       const last = BODY_PREFIX + "\uffff";
       const before = IDBKeyRange.upperBound(BODY_PREFIX, true);
       const after = IDBKeyRange.lowerBound(last, true);
-      // Start the mirror read immediately. As on the ordinary path, collect
-      // keys before asking for the large values. The small viewport read can
-      // finish in the meantime. Both ranges and the cursor stay in this transaction.
       const [leftKeys, rightKeys, keys] = await Promise.all([
         requestDone(entities.getAllKeys(before)),
         requestDone(entities.getAllKeys(after)),
@@ -1146,7 +1019,6 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
     this.meta.delete(OWNER_KEY);
     this.generation = generationOf(this.meta.get(GEN_KEY));
     this.meta.delete(GEN_KEY);
-    this.viewPresent = this.meta.delete(START_VIEW);
     this.residentGeneration = this.generation;
     for (const key of bodies) {
       const id = String(key).slice(BODY_PREFIX.length);
@@ -1154,6 +1026,15 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
       this.records.set(String(key), {type: "message_body", id, seq: 0, entity: LOCAL_LOADING});
     }
     this.ver++;
+    if (this.meta.delete(RETIRED_START_VIEW)) {
+      try {
+        const cleanup = db.transaction(META, "readwrite");
+        cleanup.objectStore(META).delete(RETIRED_START_VIEW);
+        await txDone(cleanup);
+      } catch {
+        // Retry on the next load without blocking access to the local copy.
+      }
+    }
   }
 
   sharedDiskName(): string {
@@ -1348,7 +1229,6 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
       try { tx.abort(); } catch { /* already settled */ }
       throw new MirrorGenerationChanged(expected, found);
     }
-    if ((this.viewArmed || this.viewPresent) && dirty.some(invalidatesView)) this.invalidateView(meta);
     for (const rec of dirty) {
       entities.put(rec, `${rec.type}:${rec.id}`);
     }
@@ -1380,7 +1260,7 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
    * ONE TRANSACTION for the outbox's puts and deletes together — see `MirrorStore.commitLocal`. The generation fence
    * is read INSIDE the transaction for the same reason `persist` reads it there, and the same abort-on-mismatch makes
    * the refusal atomic: nothing this call was asked to write reaches disk. `META` is in the transaction only to read
-   * that stamp and invalidate a saved viewport. It writes no cursor, so it cannot move the sync
+   * that stamp. It writes no cursor, so it cannot move the sync
    * cursor. "Died mid-transaction" and "aborted" are the same state to IndexedDB, which is exactly why this is the
    * seam the fault-injection tests use: a transaction that never completes is indistinguishable from a process that
    * stopped, and both leave disk untouched.
@@ -1409,9 +1289,6 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
       const carried = carriedOutboxMarks(entity, prior?.entity ?? null);
       if (carried !== null) rec.entity = carried;
     }
-    if ((this.viewArmed || this.viewPresent) && (puts.some(invalidatesView) || deletes.some(key => key.startsWith("message:")))) {
-      this.invalidateView(meta);
-    }
     for (const rec of puts) entities.put(rec, `${rec.type}:${rec.id}`);
     for (const key of deletes) entities.delete(key);
     await commitWrite(tx);
@@ -1437,7 +1314,6 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
    */
   protected async wipe(keep: MirrorRecord[] = []): Promise<void> {
     this.resident.clear();
-    this.resetView();
     const db = await this.open();
     const tx = db.transaction([ENTITIES, META], "readwrite");
     const meta = tx.objectStore(META);
@@ -1469,7 +1345,6 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
   }
 
   close(): void {
-    this.resetView();
     this.db?.close();
     this.db = null;
     this.bus.close();

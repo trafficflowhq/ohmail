@@ -11,8 +11,7 @@
  * before "nothing here" is a fact, and `settled` is that case, which keeps a new account markable. `markStartup` takes
  * the first answer, so a mount again cannot overwrite a cold figure.
  */
-import { useContext, useEffect } from "react";
-import { CheckingSavedList } from "@ohmail/app-logic/session";
+import { useEffect } from "react";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { markStartup, useUiVitals } from "@ohmail/app-logic/session/ui-vitals";
 import { useFrameElement } from "../../frame/FrameRoot.js";
@@ -23,15 +22,13 @@ import { warmViews } from "./warm-views.js";
 export function useStartupMarks(): void {
   useUiVitals();
   const { pulled, state: mailState } = useMailState();
-  const { host, route } = useFrame();
-  const holding = useContext(CheckingSavedList);
+  const { host } = useFrame();
   const frame = useFrameElement();
   useEffect(() => {
     if (frame?.current) return listenForWriting(frame.current);
   }, [frame]);
   const usable = pulled > 0 || mailState.settled;
   useEffect(() => {
-    if (holding && route.place === "ohbox") return;
     if (!usable) return;
     markStartup("listUsable");
     const root = frame?.current;
@@ -39,5 +36,5 @@ export function useStartupMarks(): void {
     if (!win || !root) return;
     win.dispatchEvent(new Event("ohmailListUsable"));
     return warmViews(win, host, root);
-  }, [frame, host, usable, holding, route.place]);
+  }, [frame, host, usable]);
 }

@@ -24,6 +24,7 @@ function workerWith(
   liveOwner = () => "account-current",
   beforeLookup?: () => Promise<void>,
   assets?: { caches: object; fetch: typeof fetch },
+  rescue = false,
 ) {
   const handlers = new Map<string, Handler[]>();
   const shown: { title: string; options: Record<string, unknown> }[] = [];
@@ -43,7 +44,7 @@ function workerWith(
           ? [{ visibilityState: "visible", postMessage: (note: unknown) => { nudges.push(note); } }]
           : []);
       },
-      claim: async () => undefined,
+      claim: vi.fn(async () => undefined),
       openWindow,
     },
     registration: {
@@ -53,7 +54,8 @@ function workerWith(
     skipWaiting: async () => undefined,
   };
   const caches = { open: async () => ({ match: async () => new Response(JSON.stringify(entry())) }) };
-  runInNewContext(WORKER, { self, caches, ...assets, crypto: webcrypto, TextEncoder, AbortController, MessageChannel, URL, setTimeout, clearTimeout });
+  const script = rescue ? WORKER.replace('const assetMode = "cache";', 'const assetMode = "repair";') : WORKER;
+  runInNewContext(script, { self, caches, ...assets, crypto: webcrypto, TextEncoder, AbortController, MessageChannel, URL, setTimeout, clearTimeout });
   const fire = async (type: string, data: unknown = type === "push" ? boundPush(wake.registration) : undefined): Promise<void> => {
     const waits: Promise<unknown>[] = [];
     for (const h of handlers.get(type) ?? []) h({ data, notification: type === "notificationclick" ? data : undefined, waitUntil: (p) => { waits.push(p); } });
@@ -66,7 +68,7 @@ function workerWith(
     }
     return Promise.all(waits);
   }
-  return { handlers, fire, shown, nudges, openWindow, dispatch, scope: self.registration.scope };
+  return { claim: self.clients.claim, handlers, fire, shown, nudges, openWindow, dispatch, scope: self.registration.scope };
 }
 
 it("registers no fetch handler in the notification worker", async () => {
@@ -320,7 +322,7 @@ it("still focuses the first window for an unrelated notice kind", async () => {
   expect(postMessage).not.toHaveBeenCalled();
 });
 
-function assetWorker() {
+function assetWorker(rescue = false) {
   const stores = new Map<string, Map<string, Response>>([["ohmail-notify-v1", new Map()]]);
   let quota = false;
   const clients: { id: string; url: string }[] = [];
@@ -332,6 +334,7 @@ function assetWorker() {
       const store = stores.get(name) ?? new Map<string, Response>();
       stores.set(name, store);
       return {
+        keys: async () => [...store.keys()].map((url) => new Request(url)),
         match: async (request: Request) => name === "ohmail-notify-v1"
           ? Response.json(wake) : store.get(request.url)?.clone(),
         async put(request: Request, response: Response) {
@@ -341,7 +344,7 @@ function assetWorker() {
       };
     },
   };
-  const worker = workerWith(() => wake, unlocked, () => false, clients, undefined, undefined, undefined, { caches, fetch: network });
+  const worker = workerWith(() => wake, unlocked, () => false, clients, undefined, undefined, undefined, { caches, fetch: network }, rescue);
   async function message(id: string, data: unknown) {
     const source = { id, url: worker.scope, postMessage: vi.fn() };
     if (!clients.some((client) => client.id === id)) clients.push(source);
@@ -437,4 +440,29 @@ it("files a navigation's early script under the arriving page's own build", asyn
   expect(await (await early)?.text()).toBe("chunk");
   expect(w.stores.get("ohmail-assets-previous")?.size).toBe(0);
   expect(w.stores.get("ohmail-assets-current")?.size).toBe(1);
+});
+
+it("claims an uncontrolled page when it checks in with the active build", async () => {
+  const w = assetWorker();
+  await w.message("first", { build: "current", claim: true });
+  expect(w.claim).toHaveBeenCalledOnce();
+});
+
+it("repairs immutable HTTP entries when a replacement disables asset caching", async () => {
+  const w = assetWorker(true);
+  w.stores.set("ohmail-assets-old", new Map());
+  await w.fire("activate");
+  expect(await w.request("/api/mailboxes")).toBeUndefined();
+  expect(await (await w.request(chunk))?.text()).toBe("chunk");
+  expect(w.network).toHaveBeenCalledWith(expect.any(Request), { cache: "reload" });
+  expect([...w.stores.keys()]).toEqual(["ohmail-notify-v1"]);
+});
+
+it("refreshes cached scripts before an uncontrolled recovery navigation", async () => {
+  const w = assetWorker(true);
+  const script = new URL(chunk, w.scope).href;
+  const paths = [script, new URL("/api/mailboxes", w.scope).href, script + "?query"];
+  w.stores.set("ohmail-assets-old", new Map(paths.map((path) => [path, new Response()])));
+  await w.fire("activate");
+  expect(w.network.mock.calls).toEqual([[script, { cache: "reload" }]]);
 });

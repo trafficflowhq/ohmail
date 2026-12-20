@@ -270,7 +270,9 @@ export function resolveOhmailFolder(input: {
   // `Shared/ohmail/_meta`). Also the create path, same spelling: filtering empty prefixes out
   // before taking the first once created the folder under `Shared/`.
   const head = authoritative ? (ns[0]?.prefix ?? "") : "";
-  const primary = head === "" || head.endsWith(delimiter) ? head : `${head}${delimiter}`;
+  const prefix = head === "" || head.endsWith(delimiter) ? head : `${head}${delimiter}`;
+  // A mapped path can already include the personal prefix. ImapFlow prepends it only once.
+  const primary = bare.startsWith(prefix) ? "" : prefix;
 
   const credible = (prefix: string): boolean => {
     if (prefix === "" || !prefix.endsWith(delimiter)) return false;
@@ -3293,8 +3295,34 @@ type DescendingWalk = { kind: "covered"; uids: number[] } | { kind: "refused" };
 
 export interface OrganizerFolderAccess {
   check(): void;
-  create<T>(command: () => Promise<T>): Promise<T>;
+  create(path: string, command: (path: string) => Promise<void>): Promise<void>;
+  folderRoot(): "Folders/ohmail" | undefined;
   select<T>(command: () => Promise<T>): Promise<T>;
+}
+
+/** The lease and settings writers must create and unsubscribe the very same folder. */
+export async function ensureOrganizerMeta(
+  client: Pick<LeaseImapClient, "mailboxCreate" | "mailboxUnsubscribe">,
+  meta: MetaFolderRef,
+  access?: OrganizerFolderAccess,
+): Promise<void> {
+  access?.check();
+  const at = await meta.locate();
+  if (!at.row) {
+    const create = async (path: string) => {
+      await createParentFirst(client, at.parent, "path");
+      let landed: string | undefined;
+      try {
+        const info = await client.mailboxCreate(path);
+        landed = (info as { path?: string } | undefined)?.path;
+      } catch (err) {
+        if (!/already exists/i.test(String((err as Error).message))) throw err;
+      }
+      meta.adopt(typeof landed === "string" && landed !== "" ? landed : path);
+    };
+    await (access ? access.create(at.path, create) : create(at.path));
+  }
+  if (!at.row || at.row.subscribed) await client.mailboxUnsubscribe(await meta.path());
 }
 
 export function makeLeaseIo(
@@ -3366,31 +3394,7 @@ export function makeLeaseIo(
 
 
   return {
-    async ensureMetaFolder(): Promise<void> {
-      access?.check();
-      const at = await meta.locate();
-      const found = at.row;
-      if (!found) {
-        const create = async () => {
-          await createParentFirst(client, at.parent, "path");
-          try {
-            const info = await client.mailboxCreate(at.path);
-            // THE SERVER'S OWN ANSWER, where it gives one — `ImapAdapter.createFolder` follows the
-            // same rule for the same measured reason: a root-named CREATE lands under the personal
-            // namespace on some servers, and the path the server reports is the one LIST will show.
-            const landed = (info as { path?: string } | undefined)?.path;
-            if (typeof landed === "string" && landed !== "") meta.adopt(landed);
-          } catch (err) {
-            if (!/already exists/i.test(String((err as Error).message))) throw err;
-          }
-        };
-        await (access ? access.create(create) : create());
-      }
-      // UNSUBSCRIBED, always — a subscribed `_meta` shows up in every other mail client the user
-      // owns, as a folder of machine bookkeeping they did not ask for. `ListResponse.subscribed`
-      // means this is assertable against a real server rather than merely requested.
-      if (!found || found.subscribed) await client.mailboxUnsubscribe(await meta.path());
-    },
+    ensureMetaFolder: () => ensureOrganizerMeta(client, meta, access),
 
     async listClaims(): Promise<RawClaimMessage[]> {
       /* ONE BUDGET FOR THE WHOLE READ — see {@link metaReadBudget}. The gate holds the folder's lock

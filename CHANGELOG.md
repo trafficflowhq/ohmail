@@ -21,6 +21,35 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.2] — 2026-12-20
+
+### Today stays within reach in Month
+
+On the web at phone width, you can tap Today in Month while Undo is available and after you restore an event.
+
+### Cloud drafts keep blind recipients and attachment names on desktop
+
+When you reopen a Cloud draft, everyone you added to Bcc is still there.
+If a file is missing, ohmail names it and waits for you to attach it again or remove it before you send.
+
+### Desktop keeps the messages you picked to forward
+
+When you reopen a Cloud draft on desktop, the original messages you selected and the alternate wording of a reply stay with the draft. You can send it without a warning that it changed on another device.
+
+### Deleting mail when a mailbox has no Trash folder
+
+If your mailbox has no Trash folder, the notice and the review dialog now explain how to delete the message in your provider’s mail app. The message stays where it is.
+
+### Calendar stays available when the phone loses its connection
+
+A failed check no longer hides Calendar in ohmail. On Android tablets with older WebViews, drafts and settings open beside the list in both orientations.
+
+If the web view stops on an iPhone or iPad, the app reopens the last view. You can retry the interrupted letter or reopen the view if it stalls.
+
+### The Screener and filing work with Proton Mail Bridge
+
+When Proton Mail Bridge refuses top-level folders, ohmail uses `Folders/ohmail` for the Screener, filing and shared settings. Check the mailbox in Settings to see the folder names on the server.
+
 ## [2.2.1] — 2026-12-20
 
 ### Replies from new participants reach the Ohbox
@@ -24679,7 +24708,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.1...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.2...HEAD
+[2.2.2]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.2
 [2.2.1]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.1
 [2.2.0]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.0
 [2.1.40]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.40

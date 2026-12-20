@@ -52,6 +52,7 @@ import { answerPhoneMailbox, readPhoneRoster } from "./phone-mailbox";
 import { answerPhoneName } from "./phone-name";
 import { KEPT_FAMILIES } from "./kept-families";
 import { scopeOf } from "./scope";
+import { Button, Txt } from "../ui/base";
 import { Sentence } from "./Sentence";
 import { shellNative, shellView } from "./shell-native";
 import type { ShellRefusal, ShellViewHandle } from "./shell-port";
@@ -98,6 +99,9 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
   localeNow.current = locale;
   const os = Platform.OS === "ios" ? "ios" : "android";
   const drawnRef = useRef(false);
+  const recovering = useRef(false);
+  const [reloading, setReloading] = useState(false);
+  const [stalled, setStalled] = useState(false);
   const [scope, setScope] = useState<string | null>(null);
   const [drawn, setDrawn] = useState(false);
   const [refused, setRefused] = useState<ShellRefusal | null>(null);
@@ -169,6 +173,7 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
       language: activeLocale(),
       languageChoice: localeNow.current?.chosen ?? null,
       place: lastPlace.current,
+      ...(recovering.current ? { recovering: true } : {}),
       oldCopy: oldCopy.current,
       notifications: permission.current,
       notices: noticeKindsHere({ platform: Platform.OS, app: APP.app, native: notices }),
@@ -328,6 +333,8 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
       },
       ready: (place) => {
         lastPlace.current = place;
+        recovering.current = false;
+        setReloading(false);
         drawnRef.current = true;
         setDrawn(true);
         flushWidgetLinks();
@@ -447,10 +454,33 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
     return () => { host.cancelPhysicalBack(); back.remove(); blur.remove(); };
   }, [host]));
 
+  useEffect(() => {
+    if (!reloading || stalled) return;
+    const timer = setTimeout(() => {
+      if (!drawnRef.current) {
+        host.begin("");
+        setStalled(true);
+      }
+    }, 30_000);
+    return () => clearTimeout(timer);
+  }, [host, reloading, stalled]);
+
   if (!usable || refused?.why === "webview") {
     return <Sentence words={Copy.shellWebViewMissing} />;
   }
-  if (refused?.why === "ended") return <Sentence words={Copy.shellEnded} />;
+  if (stalled || refused?.why === "ended") {
+    return (
+      <View style={styles.over}>
+        <Txt variant="body">{Copy.shellReloadFailed}</Txt>
+        <Button label={Copy.shellRetry} onPress={() => {
+          recovering.current = true;
+          setReloading(true);
+          setStalled(false);
+          setRefused(null);
+        }} />
+      </View>
+    );
+  }
   const Native = shellView();
   return (
     <View style={styles.fill}>
@@ -458,7 +488,15 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
         ref={view}
         style={styles.fill}
         scope={scope}
-        onEpoch={(e) => host.begin(e.nativeEvent.epoch)}
+        onEpoch={({ nativeEvent: { epoch } }) => {
+          host.begin(epoch);
+          drawnRef.current = false;
+          setDrawn(false);
+          if (!epoch) {
+            recovering.current = true;
+            setReloading(true);
+          }
+        }}
         onMessage={(e) => host.receive(e.nativeEvent)}
         onLinkAsk={(event) => {
           // The confirmation can outlive the native event. Keep only its two values.
@@ -472,8 +510,11 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
         onMailto={(e) => { if (!calendarOnly) host.send({ type: "mailto", url: e.nativeEvent.url }); }}
         onRefused={(e) => setRefused(e.nativeEvent)}
       />
-      {/* Until the page has drawn, the page's own canvas and no words: the page then stands where it opened. */}
-      {drawn ? null : <View style={[styles.over, { backgroundColor: canvas }]} />}
+      {drawn ? null : (
+        <View style={[styles.over, { backgroundColor: canvas }]}>
+          {reloading ? <Txt variant="body">{Copy.shellReloading}</Txt> : null}
+        </View>
+      )}
     </View>
   );
 }

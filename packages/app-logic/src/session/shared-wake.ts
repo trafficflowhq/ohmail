@@ -89,9 +89,13 @@ class SharedWake implements WakeStreamLike {
     tab.window.addEventListener("pageshow", this.resume);
     this.stopWatching = tab.watchSharing?.(this.disable);
     this.stopSignOut = tab.signedOut(this.leave);
-    if (page.independent) this.dial();
-    else this.waitForProof();
-    this.queue();
+    // Let the scheduler attach its error listener before a stale session can refuse the wake.
+    void Promise.resolve().then(() => {
+      if (this.state === 2 || !this.visible()) return;
+      if (page.independent) this.dial();
+      else this.waitForProof();
+      this.queue();
+    });
   }
 
   get readyState() {
@@ -108,7 +112,7 @@ class SharedWake implements WakeStreamLike {
   }
 
   settled() {
-    if (this.refused && Date.now() >= this.retryAt) this.dial();
+    if (this.refused && performance.now() >= this.retryAt) this.dial();
   }
 
   silent() {
@@ -250,7 +254,7 @@ class SharedWake implements WakeStreamLike {
             if (!this.release) return this.leave();
             this.refused = true;
             this.post("ping");
-            this.retryAt = Date.now() + WAKE_STREAM_REASK_MS + Math.random() * 8000;
+            this.retryAt = performance.now() + WAKE_STREAM_REASK_MS + Math.random() * 8000;
           }
           this.connecting();
           return;

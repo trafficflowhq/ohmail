@@ -6,12 +6,9 @@
  * the one record of its own parts (`MailHostParts`: its reader, made once with `mailReader()`, and what it alone can
  * hand a stage or a section). No place's folder and no file of the frame imports it.
  */
-export { listDestination, mirrorStart, type MirrorLaunch } from "../ohbox/mirror-start.js";
+export { mirrorStart } from "../ohbox/mirror-start.js";
 export { MailGround } from "./MailGround.js";
 export {
-  MirrorViewport,
-  acceptsSavedOhbox,
-  refreshSavedDates,
   OhboxStartupContext,
   SavedOhboxList,
   type OhboxStartup,

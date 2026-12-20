@@ -334,6 +334,7 @@ apps/mobile/test/row-read-is-an-open-read.test.ts	behaviour	a phone row	none	pho
 apps/mobile/test/row-swipe.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/safe-area-census.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/sanitize-walk-iterative.test.ts	behaviour	the looped walk writes what the recursive walk wrote	none	phone-web-views	gone:apps/mobile/src/mail/sanitize.ts
+apps/mobile/test/saved-list-lock.test.tsx	behaviour	saved rows behind the phone lock	none	removals	gone:apps/mobile/web/src/start-viewport.ts
 apps/mobile/test/scheduled-reader-zone.test.tsx	behaviour	shows the scheduled send in the reader	none	phone-web-views	gone:apps/mobile/app/scheduled.tsx
 apps/mobile/test/screen-out-says-it-unsubscribes.test.ts	behaviour	a screen-out on the phone says it unsubscribes, as the web does	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/screen-out-says-the-unsubscribe-before-the-press.test.ts	source-text	reads source as text (tsx)	none	phone-web-views	gone:apps/mobile/src/state/held-routing.ts
@@ -1295,6 +1296,7 @@ packages/app/test/mailboxes/first-run/seed-review-press-in-sight-in-a-browser.te
 packages/app/test/mailboxes/first-run/window-in-the-middle-in-a-browser.test.tsx	source-text	reads source as text (css): every sheet the product page loads and the first run's own, laid out in Chromium	layer 2	mailboxes	
 packages/app/test/month/range-fit-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts and the views' own sheets: laid out in Chromium	layer 2	cal-views	
 packages/app/test/ohbox/pull.test.tsx	source-text	through test/support/browser-page.ts and the Ohbox sheets, phone search and list positions in Chromium	layer 2	ohbox	
+packages/app/test/ohbox/saved-viewport.test.tsx	behaviour	preview rows from the local mirror	none	removals	gone:packages/app/src/ohbox/saved-record.ts
 packages/app/test/reader/away-answer.test.tsx	source-text	reads the kit stylesheet through the browser fixture to check visible and announced Away time at phone width	layer 2	reader	
 packages/app/test/settings/acting/rule-revoke-address.test.tsx	artifact	loads the UI styles and measures the full address inside the revoke confirmation at phone width	none	rules	
 packages/app/test/settings/frame/place.test.tsx	artifact	loads the product styles through test/support/browser-page.ts to measure the Action settings pane in Chromium	none	frame	

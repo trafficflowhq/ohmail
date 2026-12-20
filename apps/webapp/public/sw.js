@@ -318,7 +318,11 @@ async function prune() {
 
 // A worker may have been evicted between two requests from the same page.
 // The default push registration must not start a worker on navigations.
-const assetWorker = self.location?.search === "?assets";
+// Serve a replacement with "repair" at the same worker URL to refresh
+// immutable HTTP entries even if a broken page never checks in.
+const assetMode = "cache";
+const assetWorker = self.location?.search === "?assets" && assetMode === "cache";
+const rescue = self.location?.search === "?assets" && assetMode === "repair";
 if (assetWorker && self.caches) maintenance = prune().catch(() => {});
 
 async function recoverSpace(error, version) {
@@ -348,6 +352,7 @@ self.addEventListener("message", (event) => {
     const name = ASSETS + build;
     enabled = true;
     builds.set(source.id, name);
+    if (event.data.claim === true) event.waitUntil(self.clients.claim());
     waiting.get(source.id)?.finish(name);
     maintain(event, async () => {
       await caches.open(name).catch((error) => recoverSpace(error, generation));
@@ -389,13 +394,20 @@ async function serveAsset(request, id, version, stored) {
   return response;
 }
 
-if (assetWorker) self.addEventListener("fetch", (event) => {
+function staticAsset(url) {
+  return url.origin === new URL(self.registration.scope).origin &&
+    url.pathname.startsWith("/_next/static/") && !url.search;
+}
+
+if (assetWorker || rescue) self.addEventListener("fetch", (event) => {
   const request = event.request;
-  if (!enabled || request.method !== "GET" || request.mode === "navigate" ||
+  if ((!enabled && !rescue) || request.method !== "GET" || request.mode === "navigate" ||
       request.destination === "document" || request.headers.has("RSC")) return;
-  const url = new URL(request.url);
-  if (url.origin !== new URL(self.registration.scope).origin ||
-      !url.pathname.startsWith("/_next/static/") || url.search) return;
+  if (!staticAsset(new URL(request.url))) return;
+  if (rescue) {
+    event.respondWith(fetch(request, { cache: "reload" }));
+    return;
+  }
   let write;
   const reply = serveAsset(request, event.clientId, generation, (job) => { write = job; });
   event.respondWith(reply);
@@ -405,4 +417,17 @@ if (assetWorker) self.addEventListener("fetch", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
   if (assetWorker) maintain(event, prune);
+  if (rescue) maintain(event, async () => {
+    // An uncontrolled navigation can use HTTP cache before any fetch event.
+    for (const name of await assetNames()) {
+      const cache = await caches.open(name);
+      await Promise.allSettled((await cache.keys()).map(async (request) => {
+        const url = new URL(request.url);
+        if (!staticAsset(url) || !url.pathname.endsWith(".js")) return;
+        const response = await fetch(url.href, { cache: "reload" });
+        await response.arrayBuffer();
+      }));
+      await caches.delete(name);
+    }
+  });
 });

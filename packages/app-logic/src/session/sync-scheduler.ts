@@ -1684,9 +1684,9 @@ export function startSyncScheduler(engine: OhmailEngine, options: SyncSchedulerO
   // A wake can drain a whole backlog. Judge only unrelated reads, once per
   // successful drain, and give the wake five seconds from the start of that read.
   const drain = async (fromStream: boolean) => {
-    const started = Date.now();
     const generation = announcements;
     const missed = !fromStream && !bootstrapping && streamOpen ? stream?.missed : undefined;
+    const started = missed ? performance.now() : 0;
     sawRows = false;
     await engine.syncOnce();
     if (!stopped && missed && sawRows && generation === announcements && !unannounced) {
@@ -1695,7 +1695,7 @@ export function startSyncScheduler(engine: OhmailEngine, options: SyncSchedulerO
           unannounced = undefined;
           missed();
         },
-        Math.max(0, started + 5000 - Date.now()),
+        Math.max(0, started + 5000 - performance.now()),
       );
     }
   };

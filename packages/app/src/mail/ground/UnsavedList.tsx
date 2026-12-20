@@ -101,6 +101,7 @@ type ReviewRow = {
 const recoveryWords = {
   en: {
     uncertain: "We couldn’t confirm whether this message was sent. Check Sent before sending it again.",
+    noTrash: "This mailbox has no Trash folder. Delete the message in your provider’s mail app.",
     thread: "The original conversation could not be found.",
     forward: "The message you wanted to forward could not be found.",
     reply: "The message you wanted to reply to could not be found.",
@@ -109,6 +110,7 @@ const recoveryWords = {
   de: {
     uncertain:
       "Es ist unklar, ob diese Nachricht gesendet wurde. Prüfe „Gesendet“, bevor du sie erneut sendest.",
+    noTrash: "Dieses Postfach hat keinen Papierkorb. Lösche die Nachricht in der Mail-App deines Anbieters.",
     thread: "Die ursprüngliche Unterhaltung wurde nicht gefunden.",
     forward: "Die Nachricht, die du weiterleiten wolltest, wurde nicht gefunden.",
     reply: "Die Nachricht, auf die du antworten wolltest, wurde nicht gefunden.",
@@ -134,6 +136,9 @@ function recoveryReason(
     (refusedCode === "send_unverified" || error.code === "send_unverified" || error.status === 404)
   ) {
     return "uncertain";
+  }
+  if (kind === "message_delete" && (error.code === "no_trash_folder" || refusedCode === "no_trash_folder")) {
+    return "noTrash";
   }
   if (kind !== "draft_save" || (error.code !== "not_found" && error.status !== 404)) return;
   if (error.message === "thread not found") return "thread";
@@ -348,7 +353,9 @@ export function UnsavedList({ children }: { readonly children: ReactNode }) {
   const uncertain = abandoned.find(
     (m) => m.mutation.kind === "mail_send" && recovery(m.mutation.kind, m.error, m.refusedCode),
   );
-  const warning = uncertain && recovery(uncertain.mutation.kind, uncertain.error, uncertain.refusedCode);
+  const refusal =
+    uncertain ?? (unreported[0]?.mutation.kind === "message_delete" ? unreported[0] : undefined);
+  const warning = refusal && recovery(refusal.mutation.kind, refusal.error, refusal.refusedCode);
   const count = abandoned.length + queued.length;
   const title =
     change === undefined

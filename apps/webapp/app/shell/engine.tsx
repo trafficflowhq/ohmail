@@ -24,9 +24,8 @@ import { SignedOutPage } from "@ohmail/app/doors/signed-out";
 import { NONE } from "@ohmail/app/host";
 import { WebDoor } from "../(product)/door-device";
 import { useTranslations } from "next-intl";
-import { startEnabled } from "@ohmail/app-logic/session";
-import { readStoredVerdict } from "@ohmail/app-logic/doors/wall-lift";
-import { MirrorViewport, listDestination, mirrorStart, type MirrorLaunch } from "@ohmail/app/mail";
+import { discardRetiredListSwitch, startEnabled } from "@ohmail/app-logic/session";
+import { mirrorStart } from "@ohmail/app/mail";
 import { IndexedDbMirrorStore, OhmailEngine } from "@ohmail/client-engine";
 import { isDemoRequested } from "../demo-mode";
 import { CONFIRM_ATTEMPTS, nextConfirmDelay } from "@ohmail/app-logic/session/confirm-schedule";
@@ -169,7 +168,6 @@ export function EngineProvider({
   drawMail,
   edgeOwner,
   firstHello,
-  startLocale = "en",
   localWakes,
   children,
 }: {
@@ -190,7 +188,6 @@ export function EngineProvider({
   /** The web can preload a remembered mirror while its session is still being checked. */
   drawMail?: "now" | "wait" | "confirmed";
   edgeOwner?: string | null;
-  startLocale?: string;
   /** The web shell shares its capability handshake with the wake stream. */
   firstHello?: () => Promise<ServerHello | null>;
   localWakes?: (onWake: () => void) => () => void;
@@ -203,6 +200,7 @@ export function EngineProvider({
   // than to a live engine, because the account id has to be re-established before anything
   // may touch persistence again.
   const desired = resolveDemo(serverDemo);
+  useEffect(() => discardRetiredListSwitch(window), []);
   const browserOwner = useSyncExternalStore(listenBrowserSession, readOwner, () => edgeOwner ?? null);
   /* AND THE DEMO'S STORAGE PARTITION, established here because this is where the demo is decided —
      both of its doors (`/demo` in the landing page's iframe, `?demo=1` in an ordinary tab) pass
@@ -562,15 +560,6 @@ export function EngineProvider({
   const warmMayPaint = warmMirror !== null && (edgeOwner === undefined
     ? drawMail !== "wait"
     : drawMail === "now" && edgeOwner === warmMirror.owner && browserOwner === edgeOwner && readOwner() === edgeOwner);
-  const [viewport, setViewport] = useState<{ engine: OhmailEngine; startup: MirrorLaunch } | null>(null);
-  const initialPaint = useRef<{engine: OhmailEngine; allowed: boolean} | null>(null);
-  useAfterHydration(() => {
-    if (!engine || initialPaint.current?.engine === engine) return;
-    initialPaint.current = { engine, allowed: warmMayPaint && drawMail === "now" && !!edgeOwner };
-  }, [engine, warmMayPaint, drawMail, edgeOwner]);
-  const launch = viewport && viewport.engine === engine ? viewport.startup : null;
-  const startup = launch && ((warmMayPaint || binding.status === "ready") && edgeOwner === readOwner() && edgeOwner &&
-    !accountCleanupOwed(edgeOwner) && readStoredVerdict(edgeOwner) !== "closed") ? launch : null;
 
   /**
    * THE ENGINE-READY STARTUP MARK — there is an engine to read mail through.
@@ -683,16 +672,9 @@ export function EngineProvider({
     }
     const owner = mirrorOwnerOf(engine);
     const trial = !provided && owner !== null &&
-      (startEnabled(window, "savedList","web") || startEnabled(window, "bodiesAfterList","web")) && store instanceof IndexedDbMirrorStore;
+      startEnabled(window, "bodiesAfterList", "web") && store instanceof IndexedDbMirrorStore;
     const hello = wake || trial ? firstHello?.() ?? serverHello({signal: handshake.signal}) : null;
-    let source: MirrorLaunch | null = null;
-    if (trial) {
-      const allowed = initialPaint.current?.engine === engine && initialPaint.current.allowed;
-      const mayShow = () => allowed && !engine.localCopyRead() && !handshake.signal.aborted && readOwner() === owner &&
-        !accountCleanupOwed(owner) && listDestination(location.hash);
-      source = mirrorStart(window, store, "web", owner, startLocale, mayShow, hello);
-      if (source) setViewport({ engine, startup: source });
-    }
+    if (trial) mirrorStart(window, store, "web", owner, hello);
     const stream = wake === null || !hello ? null : hello
       .then((hello) => {
         return browserWake(wake, hello?.features, mirrorOwnerOf(engine), syncsWhileHidden(), readOwner,
@@ -731,7 +713,6 @@ export function EngineProvider({
       lane: cloudLane(),
     });
     return () => {
-      source?.stop();
       handshake.abort();
       stop();
     };
@@ -801,7 +782,7 @@ export function EngineProvider({
         waitForLocalCopy: live && (drawMail === "now" || drawMail === "wait"),
       }}
     >
-      {provided ? children : <MirrorViewport source={startup}>{children}</MirrorViewport>}
+      {children}
       {/* The re-auth surface, live engines only — the demo has no session
           and the desktop's store never leaves its resting value. And only
           once this mount has confirmed something: `ready`, never `warm`,

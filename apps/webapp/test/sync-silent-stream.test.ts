@@ -222,7 +222,11 @@ function wakeFactory() {
 
 const quiet = { report: (): void => {} };
 
-beforeEach(() => { vi.useFakeTimers(); });
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "Date", "performance"],
+  });
+});
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 const SERVER_HEARTBEAT_MS = 15_000;
@@ -490,5 +494,25 @@ it.each([0, 429, 503])("a fresh receipt relaxes polling only while the first wai
     const from = Date.now();
     await vi.advanceTimersByTimeAsync(3 * POLL_MS);
     expect(longestGap(adapter.startedAt, from, Date.now())).toBeLessThanOrEqual(POLL_MS + 1000);
+  } finally { stop(); }
+});
+
+it("keeps the five second missed wake window across a backward clock change during a drain", async () => {
+  const adapter = new ScriptedAdapter((_p, n) => {
+    if (!n) return page("0", []);
+    vi.setSystemTime(Date.now() - 30_000);
+    return page("1", ["m1"]);
+  });
+  const gate = createSyncGate(null);
+  const policy = waitPolicy();
+  const wake = () => changeWait(() => new Promise<Response>(() => {}), undefined, false, "0",
+    { holdMs: 100_000, receivedAt: Date.now(), policy });
+  const stop = startSyncScheduler(engineWith(gate.guard(adapter)), { ...quiet, gate, wake, visibility: fakeVisibility() });
+  try {
+    await vi.advanceTimersByTimeAsync(WAKE_SAFETY_POLL_MS + 4999);
+    expect(adapter.calls).toBe(2);
+    expect(policy.allowed()).toBe(true);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(policy.allowed()).toBe(false);
   } finally { stop(); }
 });
