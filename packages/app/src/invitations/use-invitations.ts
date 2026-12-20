@@ -1,5 +1,5 @@
 /**
- * THE INVITATIONS ON THIS VERSION: the occurrences from today to the last day the device holds, worked into the three
+ * THE INVITATIONS ON THIS VERSION: the occurrences from today to the last day the device holds, worked into the
  * groups again whenever the mirror moves. Nothing is kept: a cancel that arrives while a row is open is drawn at once.
  */
 import { useEffect, useMemo, useState } from "react";
@@ -34,6 +34,8 @@ export function useOwnAddresses(): readonly string[] {
   }, [read]);
   return own;
 }
+
+export const GROUPS = ["toAnswer", "changed", "unsupported", "answered"] as const;
 
 export interface Invitations {
   readonly groups: InvitationGroups;

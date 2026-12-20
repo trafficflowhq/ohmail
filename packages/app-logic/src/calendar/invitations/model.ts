@@ -1,5 +1,5 @@
 /**
- * THE INVITATIONS, as three groups worked out from the occurrences the calendar shows and kept by nobody. An
+ * THE INVITATIONS, as groups worked out from the occurrences the calendar shows and kept by nobody. An
  * invitation is an event the account was asked to: it carries the account's own answer and an organizer who is none
  * of the account's addresses. Held-back records and hidden calendars are already left out of the occurrences.
  */
@@ -27,6 +27,7 @@ export interface InvitationGroups {
   readonly toAnswer: readonly InvitationRow[];
   /** Cancelled by its organizer: struck, with no answer to give. */
   readonly changed: readonly InvitationRow[];
+  readonly unsupported: readonly InvitationRow[];
   readonly answered: readonly InvitationRow[];
   /** How many wait for an answer. */
   readonly waiting: number;
@@ -111,9 +112,11 @@ export function invitationsOf(input: InvitationsInput): InvitationGroups {
   const rows = [...first.values()]
     .sort((a, b) => (a.day === b.day ? at(a) - at(b) : a.day < b.day ? -1 : 1))
     .map((o) => rowOf(o, input));
-  const toAnswer = rows.filter((r) => !r.cancelled && r.answer === "none");
+  const unanswered = rows.filter((r) => !r.cancelled && r.answer === "none");
+  const toAnswer = unanswered.filter((r) => !r.repliesUnsupported);
   return {
     toAnswer,
+    unsupported: unanswered.filter((r) => r.repliesUnsupported),
     changed: rows.filter((r) => r.cancelled),
     answered: rows.filter((r) => !r.cancelled && ANSWERED.has(r.answer)),
     waiting: toAnswer.length,
