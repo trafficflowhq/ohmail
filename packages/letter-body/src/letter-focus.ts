@@ -9,7 +9,8 @@
  * A selection stays in the letter's document after the focus leaves it, so copy and select-all are
  * run from the app's side on the letter last pressed (until a press in the app): mod+c while the
  * app's own selection is empty copies the letter's, and mod+a with the focus at the page root
- * selects the whole letter. Tab can resume traversal inside the letter after a press.
+ * selects the whole letter. A press in the letter drops a selection left in the app, so the app's
+ * own selection is empty then. Tab can resume traversal inside the letter after a press.
  */
 
 const FRAME = "iframe.mb-frame";
@@ -52,6 +53,12 @@ function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS) {
     const frame = focusedFrame(doc);
     if (!frame) return;
     last = frame;
+    /* A press in the letter ends a selection left in the app, as a press anywhere on one page ends the last one. Left
+       standing, it took the copy key once the keys came back to the app: the letter's highlighted text stayed behind and
+       the clipboard got the app's old selection, often one invisible word or space (a double-click on a heading, the
+       word macOS picks for a context click). Shift with an arrow extended it instead of the letter's, too. */
+    const own = doc.getSelection();
+    if (own && !own.isCollapsed) own.removeAllRanges();
     if (!doc.hasFocus()) {
       timer = win.setTimeout(look, AWAY_POLL_MS);
       return;
