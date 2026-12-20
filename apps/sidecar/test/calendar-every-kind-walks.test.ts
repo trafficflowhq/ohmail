@@ -339,6 +339,35 @@ describe("every calendar kind walks from a row to two devices", () => {
     120_000,
   );
 
+  it("keeps a shared calendar's delete choices without granting organizer rights", async () => {
+    const srv = await server();
+    const id = srv.ids.events[0]!;
+    await srv.db.update(calCalendars).set({ access: "writer" }).where(eq(calCalendars.id, srv.ids.calendar));
+    const stamp = FIXED_NOW.toISOString().replace(/[-:]|\.\d{3}/g, "");
+    const original = [
+      "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Calendar fixture//EN", "BEGIN:VEVENT",
+      "UID:birthday", `DTSTAMP:${stamp}`, "DTSTART;VALUE=DATE:20260728", "DTEND;VALUE=DATE:20260729",
+      "RRULE:FREQ=YEARLY", "END:VEVENT", "END:VCALENDAR", "",
+    ].join("\r\n");
+    await srv.db.update(calEvents).set({
+      uid: "birthday", organizer: null, organizerName: null, myAnswer: null, repeatRule: "FREQ=YEARLY",
+      excludedDates: null, startKind: "date", startLocal: "20260728", startZone: null,
+      endKind: "date", endLocal: "20260729", endZone: null,
+      startsAt: new Date(Date.UTC(2026, 6, 28)), endsAt: null, original,
+    }).where(eq(calEvents.id, id));
+    await srv.db.delete(calAttendees).where(eq(calAttendees.eventId, id));
+    const { store } = await drain(srv.route);
+    const desk = await desktopCopy(srv.route, srv.mailboxId);
+    for (const copy of [store, desk.second]) {
+      const [event] = held(copy, "calendar_event");
+      expect(event).toMatchObject({
+        deleteScopes: ["record", "occurrence", "following"],
+        deleteMembers: [{ at: null, range: false, organizer: null, guests: [] }],
+      });
+      expect(event).not.toHaveProperty("ownOrganizer");
+    }
+  }, 120_000);
+
   it("keeps a CalDAV calendar's native move capability through the desktop copy", async () => {
     const srv = await server();
     await srv.db.update(calCalendars).set({ nativeMove: true }).where(eq(calCalendars.id, srv.ids.calendar));
@@ -773,7 +802,9 @@ describe("the desktop's door serves its copy's calendar by the switch it copied"
     expect(asks).toEqual([0, 60_000]);
   });
 
-  it.each(["calendarLoadedFor", "calendarSnapshotFor"])("reads the calendar once on a warm resume with the old %s completion key", { timeout: 120_000 }, async (completion) => {
+  it.each([
+    ["calendarLoadedFor", false], ["calendarSnapshotFor", false], ["calendarSnapshotFor", true],
+  ] as const)("reads the calendar once on a warm resume with the old %s completion key and organizer copy %s", { timeout: 120_000 }, async (completion, organizerCopy) => {
     const srv = await server(1, { logCalendarChanges: false });
     const page = await (await srv.route("/sync?since=0")).json() as SyncResponse;
     const replay = Promise.withResolvers<void>();
@@ -792,6 +823,7 @@ describe("the desktop's door serves its copy's calendar by the switch it copied"
         writeFileSync(join(dataDir, "cloud-cursor.json"), JSON.stringify({
           version: 2, sync: page.cursor, bootstrapping: false, window: { phase: "complete" },
           bodies: { phase: "complete" }, lastDrainAt: FIXED_NOW.toISOString(), [completion]: FIXED_NOW.toISOString(),
+          ...(organizerCopy && { calendarSeriesCopied: true }),
         }));
         writeFileSync(join(dataDir, MIRROR_OWNER_FILE), encodeMirrorRecord(OWN, cloudUrl));
       },

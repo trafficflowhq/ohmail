@@ -40,7 +40,9 @@ export function useEventCardMenu({
   const t = useText("calendar");
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const answer = !event.viewOnly && reply?.invitation(event.recordId);
-  if (port === NONE || !reply || !(edit || removal || removable || otherActions || answer)) return {};
+  const permission = event.viewOnlyReason === "permission";
+  if (port === NONE || !reply || !(edit || removal || removable || otherActions || answer || permission))
+    return {};
   const removeLabel =
     removal?.label ??
     (removable

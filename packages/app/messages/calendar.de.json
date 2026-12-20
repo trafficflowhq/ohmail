@@ -37,6 +37,7 @@
       "resizeTimeEnd": "Ende verschieben",
       "resizeStart": "Ersten Tag ändern",
       "resizeEnd": "Letzten Tag ändern",
+      "readOnly": "Du kannst diesen Kalender ansehen, aber nicht ändern.",
       "deleteEvent": "Termin löschen",
       "cancelMeeting": "Besprechung absagen",
       "cancelEvent": "Termin absagen",
