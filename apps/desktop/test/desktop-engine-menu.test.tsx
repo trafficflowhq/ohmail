@@ -183,3 +183,33 @@ describe("a link's or a picture's own menu in the desktop window", () => {
     }
   });
 });
+
+describe("Copy in the desktop window", () => {
+  it.each(["email", "number"])("leaves Copy to the engine for a selected %s field", (type) => {
+    open = shutEnginePageMenu(document);
+    render(<input aria-label="Entry" type={type} defaultValue="42" />);
+    const field = screen.getByLabelText<HTMLInputElement>("Entry");
+    field.focus();
+    field.select();
+    expect(field.selectionStart).toBeNull();
+    expect(fireEvent.keyDown(field, { key: "c", ctrlKey: true })).toBe(true);
+  });
+
+  it("leaves the clipboard alone without a selection, including an empty field", () => {
+    open = shutEnginePageMenu(document);
+    render(<Window />);
+    const line = screen.getByText("Hello, all clear.");
+    const field = screen.getByRole<HTMLInputElement>("textbox");
+    const copy = { key: "c", ctrlKey: true };
+    expect(fireEvent.keyDown(line, copy)).toBe(false);
+    window.getSelection()!.setBaseAndExtent(line.firstChild!, 0, line.firstChild!, 5);
+    expect(fireEvent.keyDown(line, copy)).toBe(true);
+    window.getSelection()!.removeAllRanges();
+    field.focus();
+    field.value = "Dinner";
+    expect(fireEvent.keyDown(field, copy)).toBe(false);
+    field.select();
+    expect(fireEvent.keyDown(field, copy)).toBe(true);
+    expect(fireEvent.keyDown(line, { key: "c", metaKey: true })).toBe(true);
+  });
+});
