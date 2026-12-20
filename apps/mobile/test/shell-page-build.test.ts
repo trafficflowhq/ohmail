@@ -851,6 +851,11 @@ describe("the built page in a browser", () => {
       await browserExpect(body).toHaveCount(0);
       await retry.click();
       await browserExpect(body).toBeVisible();
+      await page.evaluate(() => { window.location.hash = "#/ohbox"; });
+      await browserExpect(body).toHaveCount(0);
+      await letterRow(page, { name: `Fixture sender: ${mail.subject}`, exact: true }).click();
+      await browserExpect(body).toBeVisible();
+      await browserExpect(warning).toHaveCount(0);
     } finally { await close(); }
   }, 120_000);
 
