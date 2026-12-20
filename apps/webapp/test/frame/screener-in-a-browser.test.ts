@@ -510,6 +510,10 @@ it("lets a click reach the Screener menu where it crosses the column divider", a
   await split(p).locator(".oh-row-place-word").click();
   const news = p.getByRole("menuitem").filter({ hasText: "News" }).first();
   await news.waitFor();
+  // Probe the menu once its fade in has finished. On the fade's first frame, at opacity 0, Chromium hit-tests the
+  // column handle above the item; from the next frame the item is on top.
+  await news.evaluate((el) =>
+    Promise.all(el.closest(".oh-menu")!.getAnimations().map((a) => a.finished.catch(() => undefined))));
   const divider = await p.locator('.oh-columnhandle[data-column="list"]').boundingBox();
   const item = await news.boundingBox();
   const x = divider!.x + divider!.width / 2;

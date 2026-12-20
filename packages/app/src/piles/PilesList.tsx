@@ -17,6 +17,7 @@ import { ListHead, Rows } from "@ohmail/ui/mail";
 import type { PaneProps } from "../frame/contract.js";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { ListColumn, ListMenu } from "../place-list/index.js";
+import { unreadIdsOf } from "../place-list/mark-all-read.js";
 import { QuickElsewhere, QuickFind, QuickNone } from "../place-list/QuickFind.js";
 import { quickTerms, useQuickState } from "@ohmail/app-logic/lists/quick-find";
 import { useQuickElsewhere } from "@ohmail/app-logic/lists/quick-elsewhere";
@@ -160,6 +161,7 @@ function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesMode
       head={
         <ListHead
           title={t("title")}
+          hot={model.rows.some((row) => row.message?.unread === true)}
           lead={plan.rail === "dock" ? <ProductSwitch kind="round" /> : undefined}
           aside={
             <>
@@ -168,7 +170,11 @@ function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesMode
                   {tl("run.start")}
                 </Button>
               ) : null}
-              <ListMenu label={triage("list.menu")} mail />
+              <ListMenu
+                label={triage("list.menu")}
+                mail
+                unread={unreadIdsOf(model.rows.flatMap((row) => (row.message ? [row.message] : [])))}
+              />
             </>
           }
           search={

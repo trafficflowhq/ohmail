@@ -153,7 +153,9 @@ describe("the write-site census over the IMAP adapter", () => {
     // FIX-026 added one: `markSeen`'s STORE of \Seen on the current settings document; and one
     // more, `probeUndeletable`'s EXPUNGE of the one own claim a blocked gate probes; and
     // `createParentFirst`'s CREATE of `ohmail` before `_meta`, for a server that makes no parent.
-    expect(medium.length).toBe(17);
+    // The organizer folder writes routed through `ensureOrganizerMeta` made the lease's and the profile's two
+    // copies of the `_meta` CREATE and UNSUBSCRIBE one, so both writers make the very same folder: two writes fewer.
+    expect(medium.length).toBe(15);
   });
 
   it("FIXTURE — a write with no ask, and a write with a round trip after its ask, are both red", () => {

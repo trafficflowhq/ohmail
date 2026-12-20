@@ -34,7 +34,7 @@ import { linkSlot } from "./link-in.js";
 import { setStorageOwner, storageOwner } from "@ohmail/app-logic/storage/storage-owner";
 import { setComposerScope } from "@ohmail/app-logic/writing/compose";
 import { prepareWriting } from "../../webapp/app/shell/browser-mail";
-import { go, goFirstRun, goSettings, useHashRoute } from "../../webapp/app/shell/routing";
+import { go, goFirstRun, goSettings, goTriage, useHashRoute } from "../../webapp/app/shell/routing";
 import { goCompose } from "@ohmail/app-logic/writing/compose-door";
 import { setMailtoSink } from "@ohmail/app-logic/session/open-external";
 import { agoStamp } from "@ohmail/app-logic/text/format";
@@ -105,7 +105,7 @@ import { readAiStatus, type LocalAiStatus } from "./local-ai.js";
 import { AiProviderForm } from "./DesktopAiSettings.js";
 import { useLocalFirstRun } from "./local-first-run.js";
 import {
-  claimMailto, closeSecondaryWindow, offLinkAsk, offLinkRefused, onLinkAsk, onLinkRefused, onMailto, onMenuCommand, onMenuNavigate,
+  claimMailto, closeSecondaryWindow, offLinkAsk, offLinkRefused, onLinkAsk, onLinkRefused, onMailto, onMenuCommand, onMenuNavigate, openMenuView,
   setBadge, type LinkAsk as HeldPress, type LinkRefusal, type MenuCommand,
 } from "./native.js";
 import { LinkAsk } from "./LinkAsk.js";
@@ -360,7 +360,7 @@ function GateScreens({
      the palette makes and the bare number keys make — so the menu is a second way to reach the
      one route rather than a second routing implementation. */
   useEffect(() => {
-    void onMenuNavigate((view) => go(view));
+    void onMenuNavigate((view) => openMenuView(view, { go, goPile: goTriage }));
     void onMenuCommand(runMenuCommand);
   }, []);
 

@@ -52,7 +52,7 @@
 //!
 //! ── THE COST, STATED RATHER THAN GLOSSED ──────────────────────────────────────────────────
 //!
-//! No menu bar means no menu ACCELERATORS: Ctrl+N and Ctrl+1…Ctrl+5 are bound to menu items,
+//! No menu bar means no menu ACCELERATORS: Ctrl+N and Ctrl+1…Ctrl+7 are bound to menu items,
 //! and an uninstalled menu binds nothing. Every one of those actions is reachable from the
 //! page's own keymap (`c` composes, the bare digits switch views, `?` prints the map), which
 //! is why this is acceptable — the menu was always a second WAY to the client's own commands

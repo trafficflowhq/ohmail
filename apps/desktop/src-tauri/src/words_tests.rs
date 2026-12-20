@@ -4,7 +4,7 @@
 use super::*;
 
 /// Every English word, as the shell drew it before the table existed.
-const TODAY: [(&str, &str); 47] = [
+const TODAY: [(&str, &str); 49] = [
     ("menu_file", "File"),
     ("menu_edit", "Edit"),
     ("menu_view", "View"),
@@ -15,6 +15,8 @@ const TODAY: [(&str, &str); 47] = [
     ("view_receipts", "Receipts"),
     ("view_screener", "Screener"),
     ("view_triage", "Later"),
+    ("view_parked", "Parked"),
+    ("view_resurface", "Resurface"),
     ("cmd_compose", "New Message"),
     ("cmd_settings", "Settings\u{2026}"),
     ("cmd_search", "Search Mail\u{2026}"),
@@ -392,7 +394,7 @@ fn every_item_the_bar_builds_has_its_languages_label() {
         assert_ne!(DE.command(id), None, "German has no label for the command {id}");
     }
     let de: Vec<_> = VIEWS.iter().map(|(id, _, _)| DE.view(id).unwrap()).collect();
-    assert_eq!(de, ["Ohbox", "News", "Belege", "Screener", "Später"]);
+    assert_eq!(de, ["Ohbox", "News", "Belege", "Screener", "Später", "Geparkt", "Wieder auftauchen"]);
     let de: Vec<_> = COMMANDS.iter().map(|(id, _, _)| DE.command(id).unwrap()).collect();
     assert_eq!(
         de,

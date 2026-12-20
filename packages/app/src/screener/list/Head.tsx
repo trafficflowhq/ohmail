@@ -3,10 +3,12 @@
  * every list is headed. A count is said only once its list may be counted: Waiting once the queue has settled, the
  * other two once this copy has caught up. A Waiting count this device worked out alone says so where the count is.
  */
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import type { ScreenerView } from "@ohmail/app-logic/screener";
 import { Seg } from "@ohmail/ui/base";
 import { ListHead } from "@ohmail/ui/mail";
+import { FrameContext } from "../../frame/commands.js";
+import { ProductSwitch } from "../../frame/ProductSwitch.js";
 import { useText } from "../../text/index.js";
 import { NONE } from "../../host/index.js";
 import { useScreener, useScreenerBeside, type ScreenerSegment } from "../contract.js";
@@ -24,6 +26,8 @@ export function Head({
   quick?: ReactNode;
 }) {
   const t = useText("screener");
+  /* The round switch leads the head on the dock, where a frame stands around the list. */
+  const dock = useContext(FrameContext)?.api.plan.rail === "dock";
   const model = useScreener();
   const { facts, junk } = useScreenerBeside();
   const copied = model.queueSettled && !facts.owed && model.copyBehind !== true;
@@ -59,6 +63,7 @@ export function Head({
     <ListHead
       title={t("title")}
       hot={waiting}
+      lead={dock ? <ProductSwitch kind="round" /> : undefined}
       sections={<Seg label={t("segAria")} options={options} value={view.segment} onChange={go} />}
       below={quick}
     />

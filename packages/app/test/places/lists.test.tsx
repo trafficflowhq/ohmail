@@ -2,8 +2,9 @@
 import type { EngineMessage, FolderEntity, TagEntity as TagDTO } from "@ohmail/wire";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { useContext, useState, type ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAddressList } from "@ohmail/app-logic/address";
+import { PullContext } from "@ohmail/app-logic/session/pull-new-mail";
 import { useFolderList } from "@ohmail/app-logic/folder";
 import { useHistoryList } from "@ohmail/app-logic/history";
 import type { MessageAction } from "@ohmail/app-logic/press/actions";
@@ -572,6 +573,18 @@ describe("a folder", () => {
     expect(heading.querySelector(".oh-dot")!.getAttribute("data-kind")).toBe("hot");
     // The row is one option to a screen reader; the paper-clip is named inside it.
     expect(document.querySelectorAll('[aria-label="Has an attachment"]')).toHaveLength(1);
+  });
+
+  it("offers the list's menu with Pull new mail, as every other mail list's head does", () => {
+    const pull = vi.fn();
+    draw(
+      <PullContext value={{ available: true, pull, pulling: false }}>
+        <Folder folder={folder} seen={fresh()} messages={[msg({ id: "r", date: at(5) })]} />
+      </PullContext>,
+    );
+    fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "List" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /pull new mail/i }));
+    expect(pull).toHaveBeenCalledOnce();
   });
 
   it("an empty folder says it holds nothing; a folder that left the server says so by name", () => {

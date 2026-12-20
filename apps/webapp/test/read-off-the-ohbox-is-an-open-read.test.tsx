@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { OhmailEngine } from "@ohmail/client-engine";
 import { screen } from "@testing-library/react";
+import { computeAccessibleName } from "dom-accessibility-api";
 import { ISO, act, answerConsentWith, goTo, installShellEnv, liveAccountResponse, teardownShellEnv, tick } from "./fixtures/live-walk-shell.js";
 import { LENA, arriveLater, click, key, keyAsBrowser, mountThread, msg, patches, settle, toastText } from "./fixtures/thread-read-shell.js";
 import { letterShown, menuItem, moreButton, readSlot, readingScroller, seatedList } from "./ohbox/_finders.js";
@@ -48,7 +49,8 @@ async function openReadControl() {
   if (direct) return { element: direct, name: direct.getAttribute("aria-label") };
   await click(moreButton(document), "More");
   const element = menuItem("Mark read") ?? menuItem("Mark unread");
-  return { element, name: element?.textContent?.trim() };
+  // The item's name, without the key hint the More menu shows beside it (unsaid, so not in the name).
+  return { element, name: element ? computeAccessibleName(element) : undefined };
 }
 
 const openReads = () => patches.filter((p) => (p as { openRead?: boolean }).openRead === true);

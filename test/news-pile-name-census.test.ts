@@ -72,7 +72,7 @@ describe("the pile is News in every user-facing catalogue", () => {
     const raw = fs.readFileSync(path.join(ROOT, "apps/desktop/src-tauri/src/words.rs"), "utf8");
     const table = raw.slice(raw.indexOf("pub const EN: Words"), raw.indexOf("pub const DE: Words"));
     const rows = [...table.matchAll(/^\s*view_([a-z]+): "([^"]+)",$/gm)].map((m) => [m[1]!, m[2]!] as const);
-    expect(rows.map(([id]) => id)).toEqual(["ohbox", "reads", "receipts", "screener", "triage"]);
+    expect(rows.map(([id]) => id)).toEqual(["ohbox", "reads", "receipts", "screener", "triage", "parked", "resurface"]);
     const place = (JSON.parse(fs.readFileSync(path.join(ROOT, "apps/webapp/messages/en.json"), "utf8")) as {
       place: Record<string, string>;
     }).place;

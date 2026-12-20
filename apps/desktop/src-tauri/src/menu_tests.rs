@@ -31,14 +31,17 @@ fn the_prefix_is_what_marks_an_item_as_navigation() {
 
 #[cfg(feature = "local-engine")]
 #[test]
-fn the_view_menu_is_five_distinct_places_on_five_distinct_keys() {
+fn the_view_menu_is_seven_distinct_places_on_seven_distinct_keys() {
     let ids: Vec<&str> = VIEWS.iter().map(|(id, _, _)| *id).collect();
     let accelerators: Vec<&str> = VIEWS.iter().map(|(_, _, key)| *key).collect();
 
-    assert_eq!(ids, ["ohbox", "reads", "receipts", "screener", "triage"]);
+    assert_eq!(ids, ["ohbox", "reads", "receipts", "screener", "triage", "parked", "resurface"]);
     assert_eq!(
         accelerators,
-        ["CmdOrCtrl+1", "CmdOrCtrl+2", "CmdOrCtrl+3", "CmdOrCtrl+4", "CmdOrCtrl+5"],
+        [
+            "CmdOrCtrl+1", "CmdOrCtrl+2", "CmdOrCtrl+3", "CmdOrCtrl+4", "CmdOrCtrl+5", "CmdOrCtrl+6",
+            "CmdOrCtrl+7",
+        ],
     );
 
     // No duplicates in either column: two items on one key is a key that does whichever the
@@ -101,7 +104,7 @@ fn the_command_event_is_named_for_what_it_does() {
 /// The bar's own accelerators, and the platform's, may not collide.
 ///
 /// Two items on one key is a key that does whichever the platform registered last. The view items
-/// already hold ⌘1…⌘5; these five hold the letters, and the ones the platform's own items claim
+/// already hold ⌘1…⌘7; these five hold the letters, and the ones the platform's own items claim
 /// (⌘Q, ⌘W, ⌘M, ⌘C, ⌘V, ⌘X, ⌘A, ⌘Z) are named here so a new command cannot take one back.
 #[cfg(feature = "local-engine")]
 #[test]

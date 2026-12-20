@@ -141,6 +141,7 @@ describe("both add-time probes answer through the mapping", () => {
       accountId: "a", address: "someone@example.com",
       smtp: { host: "mail.lan.example", user: "someone@example.com", pass: "x" },
     })).rejects.toMatchObject({
+      details: { why: "private_network", transport: "smtp" },
       message: "That outgoing (SMTP) server address points inside a private network and cannot be used here.",
     });
   });

@@ -3062,14 +3062,14 @@ describe("the menu bar", () => {
     expect(native).toMatch(/plugin:event\|listen/);
     expect(native).not.toMatch(/plugin:event\|emit/);
 
-    /* THE FIVE VIEWS, THE SAME FIVE, IN THE SAME ORDER, IN BOTH LANGUAGES. There is no artifact a
+    /* THE VIEWS, THE SAME SEVEN, IN THE SAME ORDER, IN BOTH LANGUAGES. There is no artifact a
        Rust binary and a TypeScript bundle can share one list from, so the two are written down
        twice and compared here — the only place that can see both. Drift is otherwise silent:
        the item emits a name the window does not recognise and simply does nothing. */
     const inRust = [...menu.matchAll(/\("([a-z]+)", crate::words::EN\.view_[a-z]+, "CmdOrCtrl\+\d"\)/g)].map((m) => m[1]);
     const inTs = /MENU_VIEWS = \[([^\]]*)\]/.exec(native)?.[1] ?? "";
     const listed = [...inTs.matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
-    expect(inRust.length, "no view rows found in menu.rs — the harness matched nothing").toBe(5);
+    expect(inRust.length, "no view rows found in menu.rs — the harness matched nothing").toBe(7);
     expect(listed).toEqual(inRust);
   });
 

@@ -858,9 +858,15 @@ it("routes to the next letter in the dark reader and Undo restores the first", a
     const place = page.locator('.rd-stop button[data-id="place"]');
     const title = await place.getAttribute("aria-label");
     const circle = place.locator(".oh-actionpanel-circle");
-    const rest = await circle.evaluate((el) => getComputedStyle(el).backgroundColor);
+    /* The circle's colour eases (a background transition that reduced motion keeps), and a loaded runner can read
+       it before a frame has moved it. So each colour is read once its transition has ended: at rest, then open. */
+    const settled = (el: Element) =>
+      Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined))).then(
+        () => getComputedStyle(el).backgroundColor,
+      );
+    const rest = await circle.evaluate(settled);
     await place.press("ArrowUp");
-    expect(await circle.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(rest);
+    expect(await circle.evaluate(settled)).not.toBe(rest);
     await page.keyboard.press("r");
     await page.waitForFunction(
       (name) => {
