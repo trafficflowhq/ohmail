@@ -40,7 +40,14 @@
  * reading column is the other half (the reference's rule: 300 at 719, 327 at 841).
  */
 :root[data-device="fold"] .fr-root {
-  --fr-listw: max(300px, round(50vw / var(--ui-zoom, 1) - var(--edge) - var(--rail) - 1.5 * var(--gap), 1px));
+  --fr-half: calc(50vw / var(--ui-zoom, 1) - var(--edge) - var(--rail) - 1.5 * var(--gap));
+  --fr-listw: max(300px, var(--fr-half));
+}
+
+@supports (width: round(1px, 1px)) {
+  :root[data-device="fold"] .fr-root {
+    --fr-listw: max(300px, round(var(--fr-half), 1px));
+  }
 }
 
 /* The frame's two layers, named once as the kit names its own: the reading column over the list, the dock over all. */

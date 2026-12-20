@@ -236,9 +236,13 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
       }
     : undefined;
   const companion = companionSwitch(other, config.os, signals, async () => {
-    if (config.setting === "standalone" || (await readFeatures())?.calendar !== true) return false;
+    if (config.setting === "standalone") return false;
+    const available = (await readFeatures())?.calendar;
+    if (typeof available !== "boolean") return null;
+    if (!available) return false;
     const said = await engine.calendarTransport()?.calendarSettings();
-    return typeof said?.enabledAt === "string" || said?.unconfigured === true;
+    if (typeof said?.enabledAt === "string" || said?.unconfigured === true) return true;
+    return said?.enabledAt === null ? false : null;
   });
   const host = phoneHost(engine, facts, {
     calendarOnly,

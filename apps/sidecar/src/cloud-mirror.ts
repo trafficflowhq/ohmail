@@ -404,6 +404,10 @@ interface CursorState {
    * from every older cursor file, which reads `false`.
    */
   profileRepair: boolean;
+  /** Older mirrors dropped blind recipients and file names even on drafts nobody edits again. */
+  draftDetailsRepair: boolean;
+  /** Refresh sources, alternate replies and scheduled file counts even after the earlier repair. */
+  draftSourcesRepair: boolean;
   /**
    * Set once the one-time away-reply repair has been CONSIDERED — see `repairAutoReplies`. The
    * `message` arm used to drop the hosted `autoReplyByUs`; absent from every older cursor file,
@@ -825,6 +829,8 @@ interface CursorFile {
   folderBackfill?: unknown;
   ruleInstantRepair?: unknown;
   profileRepair?: unknown;
+  draftDetailsRepair?: unknown;
+  draftSourcesRepair?: unknown;
   autoReplyRepair?: unknown;
   capMarkerRepair?: unknown;
   capRefillRepair?: unknown;
@@ -911,6 +917,8 @@ function readCursor(path: string): CursorState {
       // `=== true`: an absent key (every pre-repair file) reads FALSE, so those mirrors repair once.
       ruleInstantRepair: j.ruleInstantRepair === true,
       profileRepair: j.profileRepair === true,
+      draftDetailsRepair: j.draftDetailsRepair === true,
+      draftSourcesRepair: j.draftSourcesRepair === true,
       autoReplyRepair: j.autoReplyRepair === true,
       // `=== true`, never `?? true`: an absent key must read FALSE. The inverse would silently
       // exempt every install that HAS the defect and leave only fresh ones correct.
@@ -939,6 +947,8 @@ function readCursor(path: string): CursorState {
       ruleInstantRepair: true,
       // And its bootstrap asks for the arrangement from its first page.
       profileRepair: true,
+      draftDetailsRepair: true,
+      draftSourcesRepair: true,
       // And its message arm carries the away-reply flag from its first row.
       autoReplyRepair: true,
       // A fresh install has no pre-marker rows and its walk writes markers from the start.
@@ -969,6 +979,8 @@ function writeCursor(path: string, state: CursorState): void {
     folderBackfill: state.folderBackfill,
     ruleInstantRepair: state.ruleInstantRepair,
     profileRepair: state.profileRepair,
+    draftDetailsRepair: state.draftDetailsRepair,
+    draftSourcesRepair: state.draftSourcesRepair,
     autoReplyRepair: state.autoReplyRepair,
     capMarkerRepair: state.capMarkerRepair,
     capRefillRepair: state.capRefillRepair,
@@ -2164,7 +2176,9 @@ async function applyUpsert(
          writing it would blank the rich copy of a message somebody sent, which is the same loss
          the body rule above exists to refuse, one field along. `over_ceiling` drops only the
          plain half and its `html` is real, so it is not this arm. */
-      const htmlCarried = d.bodyOmitted !== "sent";
+      // A page over its byte budget withholds both the rich text and the alternate reply.
+      const pageWithheld = d.bodyOmitted === "over_page_budget";
+      const htmlCarried = !pageWithheld && d.bodyOmitted !== "sent";
       if (!bodyCarried && !(await draftPresent(tx, d.id))) return false;
       const body = {
         accountId: world.accountId,
@@ -2182,6 +2196,11 @@ async function applyUpsert(
         ...(htmlCarried ? { html: d.html ?? null } : {}),
         to: d.to ?? [],
         cc: d.cc ?? [],
+        bcc: d.bcc ?? [],
+        attachmentNames: d.attachmentNames ?? null,
+        forwardSources: d.forwardSources ?? null,
+        ...(!pageWithheld ? { replyAlternate: d.replyAlternate ?? null } : {}),
+        sendFiles: d.sendFiles ?? 0,
         rationale: d.rationale ?? null,
         status: d.status,
         // The appointment the window's Scheduled row names; Cloud sends it, never this mirror.
@@ -4327,6 +4346,44 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
     return appliedCount;
   };
 
+  /** Re-read only drafts this copy already holds. The snapshot carries at least one draft
+   * per page while any remain, even if the message walk continues after them. */
+  const repairDraftDetails = async (): Promise<void> => {
+    if (cursor.draftDetailsRepair && cursor.draftSourcesRepair) return;
+    const held = await cfg.db.select({ id: drafts.id }).from(drafts)
+      .where(and(eq(drafts.accountId, cfg.world.accountId), eq(drafts.status, "draft")));
+    const pending = new Set(held.map((row) => row.id));
+    let pageCursor: string | undefined;
+    while (pending.size > 0) {
+      if (aborted) return;
+      let snap: SnapshotResponse | null;
+      try {
+        snap = await fetchSnapshotPage(pageCursor);
+      } catch (err) {
+        if (err instanceof CloudAccountErased) throw err;
+        cfg.log?.("cloud_draft_repair_deferred", {
+          err, reason: "the draft repair could not read the snapshot and will retry on the next pull",
+        });
+        return;
+      }
+      if (!snap) return;
+      const changes = snap.changes.filter((ch) => ch.type === "draft" && ch.op !== "delete");
+      if (!changes.length) break;
+      const updates = changes.filter((ch) => pending.delete(ch.id)).map((ch) => ({ ...ch, op: "update" as const }));
+      if (updates.length) {
+        await landPage({
+          changes: { creates: [], updates, moves: [], deletes: [] },
+          cursor: cursor.sync, hasMore: false, serverTime: now().toISOString(),
+        }, null);
+      }
+      if (!snap.nextCursor) break;
+      pageCursor = snap.nextCursor;
+    }
+    cursor.draftDetailsRepair = true;
+    cursor.draftSourcesRepair = true;
+    writeCursor(cfg.cursorPath, cursor);
+  };
+
   /**
    * The one-time away-reply repair — `repairRuleInstants`' shape. A pre-fix build mirrored every
    * message without the hosted `autoReplyByUs`, and no delta re-delivers a reply nobody edits. Only
@@ -4816,6 +4873,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
       await repairStaleFolders(sweep !== null && sweep !== undefined);
       await repairRuleInstants(sweep !== null && sweep !== undefined);
       await repairProfiles();
+      await repairDraftDetails();
       await repairAutoReplies(sweep !== null && sweep !== undefined);
       /* THE QUARANTINE'S WAY BACK IN — after the drain and the sweep (whose generation never
          marked these rows), before the body pass (a healed message gets its body this same pull).

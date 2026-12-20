@@ -8,7 +8,7 @@ import type { PhoneSignals } from "./signals";
 import { cell } from "./cells";
 
 export function companionSwitch(
-  door: OtherAppDoor, os: ShellConfig["os"], signals: PhoneSignals, offersCalendar: () => Promise<boolean>,
+  door: OtherAppDoor, os: ShellConfig["os"], signals: PhoneSignals, offersCalendar: () => Promise<boolean | null>,
 ) {
   const mail = door.product === "ohmail";
   const offered = cell(mail);
@@ -16,8 +16,8 @@ export function companionSwitch(
     let revision = 0;
     const refresh = async () => {
       const current = ++revision;
-      const available = await offersCalendar().catch(() => false);
-      if (current === revision) offered.set(available);
+      const available = await offersCalendar().catch(() => null);
+      if (current === revision && available !== null) offered.set(available);
     };
     void refresh();
     signals.wake.subscribe((why) => { if (why === "foreground") void refresh(); });

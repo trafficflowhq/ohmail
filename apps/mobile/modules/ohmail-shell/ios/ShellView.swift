@@ -393,8 +393,11 @@ final class ShellView: ExpoView, WKNavigationDelegate, WKUIDelegate, WKScriptMes
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    guard webView === web else { return }
     let ended = epoch
     destroyWeb()
+    // Retire the dead page immediately, even if rebuilding stalls before the next view exists.
+    onEpoch(["epoch": ""])
     ShellRuntime.count("rendererKilled")
     let now = Date()
     ends = ends.filter { now.timeIntervalSince($0) <= 60 } + [now]

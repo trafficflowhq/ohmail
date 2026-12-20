@@ -837,6 +837,23 @@ describe("the built page in a browser", () => {
     }
   }, 120_000);
 
+  it("waits for a retry before rendering the restored letter after a WebKit exit", async () => {
+    const { page, close } = await drawn({
+      ...CONFIG, language: "en", os: "ios", place: "#/ohbox/m/message-1", recovering: true,
+    }, [], undefined, undefined, {}, { snapshot: [mail] });
+    try {
+      const warning = page.getByText("Couldn't load this letter. Try again.", { exact: true });
+      await browserExpect(warning).toBeVisible();
+      const retry = page.locator(".oh-warnrow").filter({ has: warning })
+        .getByRole("button", { name: "Try again", exact: true });
+      await browserExpect(retry).toBeVisible();
+      const body = page.getByText("The fixture letter body", { exact: true });
+      await browserExpect(body).toHaveCount(0);
+      await retry.click();
+      await browserExpect(body).toBeVisible();
+    } finally { await close(); }
+  }, 120_000);
+
   it("shows the synced letters in the Ohbox and opens one with Reply", async () => {
     const { page, close } = await drawn({ ...CONFIG, language: "en", place: "#/ohbox" }, [], undefined, undefined, {}, {
       snapshot: [mail, { ...mail, subject: "Another letter for this phone" }],

@@ -15,6 +15,7 @@ const fixture = vi.hoisted(() => {
     appStateListeners: new Set<(status: string) => void>(),
     readVerdicts: null as (() => Promise<string | null>) | null,
     paints: [] as string[],
+    epoch: null as ShellViewProps["onEpoch"] | null,
     ask: null as ((request: object) => void) | null,
     posted: [] as Record<string, unknown>[],
     openURL: vi.fn(async (_url: string) => undefined),
@@ -134,6 +135,7 @@ function WebView({ scope, onEpoch, onMessage, ref }: ShellViewProps & { ref?: Re
   }));
   useEffect(() => {
     if (scope === null) return;
+    fixture.epoch = onEpoch;
     onEpoch({ nativeEvent: { epoch: "current" } });
     fixture.paints.push("mail");
     fixture.ask = (request) => onMessage({
@@ -162,6 +164,7 @@ afterEach(() => {
   fixture.readVerdicts = null;
   fixture.paints.length = 0;
   fixture.ask = null;
+  fixture.epoch = null;
   resetAccessLockForTests();
   resetAccessVerdictsForTests();
   resetUpdateAnswerForTests();
@@ -278,6 +281,29 @@ function setAppState(status: string) {
   fixture.appState = status;
   for (const notify of fixture.appStateListeners) notify(status);
 }
+
+it("restores the letter after a renderer exit and lets a stalled replacement be reopened", async () => {
+  vi.useFakeTimers();
+  fixture.session = await managedPairing((path) =>
+    path === "/account/access" ? Response.json(openAccess) : identityFor("one"),
+  );
+  const view = await launch();
+  try {
+    const place = "#/ohbox/m/letter";
+    await act(async () => fixture.ask!({ id: 2, kind: "place", fragment: place }));
+    await act(async () => fixture.epoch!({ nativeEvent: { epoch: "" } }));
+    await act(async () => fixture.epoch!({ nativeEvent: { epoch: "current" } }));
+    await act(async () => fixture.ask!({ id: 3, kind: "config" }));
+    expect(fixture.posted.find((message) => message.id === 3)).toMatchObject({ place, recovering: true });
+    await advance(30_000);
+    const retry = view.el.querySelector("button");
+    expect(retry?.textContent).toBe("Try again");
+    await act(async () => retry!.click());
+    expect(fixture.paints).toEqual(["mail", "mail"]);
+    await advance(30_000);
+    expect(view.el.querySelector("button")).toBeNull();
+  } finally { view.unmount(); }
+});
 
 it("opens setup on the configured managed server", async () => {
   fixture.session = await managedPairing((path) =>
