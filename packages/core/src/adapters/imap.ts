@@ -8191,7 +8191,10 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     lock.release();
     if (!this.pollingInbox) this.startIdle();
     // Gmail can deliver an unsolicited EXISTS well after the new UID is readable.
-    if (this.pollingInbox || (this.gmail && options.active)) this.pollInbox(inboxPath, options.onProbe ? () => { options.onProbe!(); signal(); } : signal, options.active);
+    if (this.pollingInbox || (this.gmail && options.active)) {
+      // The poll checks signal identity to stop when this watch is replaced.
+      this.pollInbox(inboxPath, signal, options.active, options.onProbe);
+    }
     return async () => {
       clearTimeout(this.pollTimer);
       this.opts.onSocketState?.("unwatch");
@@ -8254,7 +8257,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
 
   /** At most one command, on the same free connection. Never change the
    * selected folder behind the organizer or let a slow poll stack timers. */
-  private pollInbox(path: string, signal: () => void, active?: () => Promise<boolean>): void {
+  private pollInbox(
+    path: string, signal: () => void, active?: () => Promise<boolean>, onProbe?: () => void,
+  ): void {
     const client = this.client as ImapFlow & {
       connectionBusy?: () => boolean; currentLock?: unknown; locks?: unknown[]; requestQueue?: unknown[];
     };
@@ -8305,7 +8310,10 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         const after = epochOf(status.uidValidity);
         const reset = before.known && after.known && !sameEpoch(before, after);
         const arrived = status.uidNext != null && status.uidNext > uidNext;
-        if (live() && status.messages === exists && (arrived || reset)) signal();
+        if (live() && status.messages === exists && (arrived || reset)) {
+          onProbe?.();
+          signal();
+        }
         if (recent && !supplement) {
           quiet = arrived || reset || status.messages !== exists ? 0 : Math.min(6, quiet + 1);
           if (quiet < 6) interval = 4_000;
