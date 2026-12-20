@@ -108,8 +108,11 @@ async function waitFor(predicate: () => boolean, what: string, timeout = 3000): 
   throw new Error(`timed out after ${timeout} ms waiting for: ${what}`);
 }
 
+/* Each pile's number stands on its rail entry ("Later 2"; the dock says "Later, 2"): the list's head names the pile alone. */
 const segment = (label: string) =>
-  within(screen.getByRole("group", { name: "Piles" })).queryByRole("button", { name: label });
+  within(screen.getByRole("navigation", { name: "Places" })).queryByRole("button", {
+    name: (name) => name.replace(",", "") === label,
+  });
 const laterRows = () => within(screen.getByRole("list", { name: "Later" })).getAllByRole("button").filter((button) => button.matches(".oh-row-open"));
 const reading = () => within(screen.getByRole("region", { name: "Reading" }));
 const forwardEditor = () => screen.queryByRole("textbox", { name: "Forward body" });

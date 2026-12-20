@@ -118,8 +118,11 @@ async function waitFor(predicate: () => boolean, what: string, timeout = 3000): 
   throw new Error(`timed out after ${timeout} ms waiting for: ${what}`);
 }
 
+/* Each pile's number stands on its rail entry ("Later 2"; the dock says "Later, 2"): the list's head names the pile alone. */
 const segment = (label: string) =>
-  within(screen.getByRole("group", { name: "Piles" })).queryByRole("button", { name: label });
+  within(screen.getByRole("navigation", { name: "Places" })).queryByRole("button", {
+    name: (name) => name.replace(",", "") === label,
+  });
 const laterRows = () => within(screen.getByRole("list", { name: "Later" })).getAllByRole("button").filter((button) => button.matches(".oh-row-open"));
 const reading = () => within(screen.getByRole("region", { name: "Reading" }));
 const forwardEditor = () => screen.queryByRole("textbox", { name: "Forward body" });
@@ -311,7 +314,7 @@ describe("TRI-F11 — `b` matches the picker and is reversible", () => {
 describe("the empty Parked list", () => {
   it("says the pile is empty once", async () => {
     listSeat({ letters: [], first: "#/triage/aside" });
-    await screen.findByRole("heading", { name: "Triage" });
+    await screen.findByRole("heading", { name: "Parked" });
     expect(screen.queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(0);
     expect(screen.getAllByText((_, element) =>
       element?.tagName === "P" && element.textContent === messages.parked.empty,

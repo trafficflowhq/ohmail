@@ -1,7 +1,7 @@
 /**
- * THE THREE PILES AS PLACES OF THE FRAME: one body and one seat for the three (the switch moves between them in
- * place), each its own rail entry and count, the reader's column beside them, which keeps its open letter over a walk
- * away and back. Each count reads the mail ground alone (`usePileCount`): it is drawn for the frame's life, while the
+ * THE THREE PILES AS PLACES OF THE FRAME: one body and one seat for the three (the rail moves between them in place),
+ * each its own list under its own name, rail entry and count, the reader's column beside them, which keeps its open
+ * letter over a walk away and back. Each count reads the mail ground alone (`usePileCount`): it is drawn for the frame's life, while the
  * piles' own model stands only with their columns.
  */
 import { usePileCount, type PileId } from "@ohmail/app-logic/piles";

@@ -17,8 +17,8 @@ import {
  * A MAILBOX NOBODY AGREED TO ORGANIZE IS NOT CALLED SCREENED (self-host 0.25.19): the first run left
  * before "Agree and start organizing", a never-seen sender landed in the Ohbox, and the Screener said "First-time
  * senders appear here before anything reaches the Ohbox". Where every mailbox is such a one, the Screener's empty
- * state, its header count and the Ohbox's doorbell say ohmail is not organizing it yet, with the press that opens the
- * organize decision. A mailbox another install holds, a consented one and an unread lease keep what they said.
+ * state and the Ohbox's doorbell say ohmail is not organizing it yet, with the press that opens the organize decision;
+ * the Screener's head says no status of its own under its name. A mailbox another install holds, a consented one and an unread lease keep what they said.
  */
 
 const HINT = en.screener.empty.waiting.hint;
@@ -78,6 +78,8 @@ describe("notOrganizingYetOf — the rows it names", () => {
 
 const text = (el: HTMLElement) => el.textContent ?? "";
 const head = (el: HTMLElement) => within(el).getByRole("heading", { name: "Screener" }).closest("header")!;
+/** A status line under the list's name: the Screener's head has none, as every list's head. */
+const subline = (el: HTMLElement) => head(el).querySelector(".oh-listhead-meta");
 const pressNamed = (el: HTMLElement, name: string) => within(el).queryAllByRole("button", { name });
 
 let mounted = false;
@@ -126,7 +128,8 @@ describe("the Screener over a mailbox nothing organizes", () => {
     expect(text(el)).toContain(en.screener.notYetWhy);
     expect(text(el), "the screening claim over a mailbox nothing screens").not.toContain(HINT);
     expect(text(el)).not.toContain("all clear");
-    expect(text(head(el))).toContain(en.screener.metaNotYet);
+    // The empty section says it; the head stays the name, the sections and the field.
+    expect(subline(el)).toBeNull();
   });
 
   it("its press opens the organize decision for that mailbox — the re-run, which opens on the consent statement", async () => {
@@ -144,13 +147,15 @@ describe("the Screener over a mailbox nothing organizes", () => {
     expect(text(el)).toContain(`Not organizing ${MIXED.address}`);
     expect(pressNamed(el, en.screener.notYetPress)).toHaveLength(1);
     expect(text(el), "'all clear' over a mailbox nothing organizes").not.toContain("all clear");
-    expect(text(head(el))).toContain(`not organizing ${MIXED.address}`);
+    expect(subline(el)).toBeNull();
   });
 
   it("CONTROL: an organized account reads exactly as before", async () => {
     const el = await screener(organized("mb-1"));
     expect(paragraphs(el)).toContain(WAITING);
-    expect(text(head(el))).toContain("all clear");
+    // Nobody waiting is the empty section's to say: no "all clear" stands under the name.
+    expect(text(head(el))).not.toContain("all clear");
+    expect(subline(el)).toBeNull();
     expect(text(el)).not.toContain("not organizing");
     expect(pressNamed(el, en.screener.notYetPress)).toHaveLength(0);
   });
@@ -213,7 +218,7 @@ describe("the Screener over a mailbox handed back or whose holder stopped", () =
     expect(text(el), "the screening claim over a mailbox nothing screens").not.toContain(HINT);
     expect(text(el)).not.toContain(WAITING);
     expect(text(el)).not.toContain("all clear");
-    expect(text(head(el))).toContain(en.screener.metaHandedBack);
+    expect(subline(el)).toBeNull();
   });
 
   it("its press opens Mailboxes, where Organize here is, and never the consent statement", async () => {
@@ -230,7 +235,7 @@ describe("the Screener over a mailbox handed back or whose holder stopped", () =
     const el = await screener(STOPPED);
     expect(text(el)).toContain("Nothing organizes this mailbox");
     expect(text(el)).not.toContain("all clear");
-    expect(text(head(el))).toContain(en.screener.metaNotOrganizing);
+    expect(subline(el)).toBeNull();
   });
 
   it("a mixed account names the handed-back mailbox beside the screening sentence, never 'all clear'", async () => {
@@ -240,7 +245,7 @@ describe("the Screener over a mailbox handed back or whose holder stopped", () =
     expect(paragraphs(el)).toContain(WAITING);
     expect(text(el)).toContain(`${MIXED.address} is handed back`);
     expect(text(el)).not.toContain("all clear");
-    expect(text(head(el))).toContain(`not organizing ${MIXED.address}`);
+    expect(subline(el)).toBeNull();
   });
 });
 

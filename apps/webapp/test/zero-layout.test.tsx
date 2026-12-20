@@ -557,7 +557,7 @@ describe("crossing 700 with a message open — the overlay and the column trade 
 
     await key("Escape");
     await tick();
-    expect(window.location.hash).toBe("#/triage");
+    expect(window.location.hash).toBe("#/later");
     expect(letterOpen(), "Escape swapped another letter into the column").toBeNull();
 
     await act(async () => { pile.getByRole("button", { name }).click(); });

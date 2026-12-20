@@ -108,6 +108,9 @@ async function drain(times = 8): Promise<void> {
   for (let i = 0; i < times; i++) await act(async () => { await Promise.resolve(); });
 }
 
+/** Each pile's list is headed by its own name. */
+const PILE_TITLE: Record<string, string> = { aside: "Parked", resurface: "Resurface" };
+
 async function mountTriage(pile = ""): Promise<void> {
   const { DemoShell } = await import("../app/(product)/demo/DemoShell");
   const { ThemeProvider, ToastHost } = await import("@ohmail/ui");
@@ -131,12 +134,13 @@ async function mountTriage(pile = ""): Promise<void> {
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   });
   await drain();
-  await screen.findByRole("heading", { name: "Triage" });
+  await screen.findByRole("heading", { name: PILE_TITLE[pile] ?? "Later" });
 }
 
 const later = () => within(screen.getByRole("list", { name: "Later" }));
 const reader = () => within(screen.getByRole("region", { name: "Reading" }));
-const switcher = () => screen.getByRole("group", { name: "Piles" });
+/* The three piles are moved between on the rail, each entry with its pile's number. */
+const switcher = () => screen.getByRole("navigation", { name: "Places" });
 const select = async (name: RegExp): Promise<void> => {
   await act(async () => within(switcher()).getByRole("button", { name }).click());
   await drain();
@@ -170,17 +174,19 @@ describe("triage renders a list and a reader", () => {
 });
 
 describe("the pile switcher and the Reply Run are header furniture", () => {
-  it("puts the segments ABOVE the scroller, not inside it", async () => {
+  it("puts the pile's name ABOVE the scroller, with no switch, and each pile's number on the rail", async () => {
     await mountTriage();
 
-    const seg = switcher();
+    const title = screen.getByRole("heading", { name: "Later" });
     const rows = screen.getByRole("list", { name: "Later" });
     const scroller = rows.closest("[tabindex]");
     expect(scroller).not.toBeNull();
-    expect(scroller!.contains(seg)).toBe(false);
-    expect(seg.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    for (const name of [/^Later \d/, /^Parked \d/, /^Resurface \d/]) {
-      expect(within(seg).getByRole("button", { name })).toBeTruthy();
+    expect(scroller!.contains(title)).toBe(false);
+    expect(title.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Piles" })).toBeNull();
+    // The side rail names an entry "Later 3", the dock "Later, 3".
+    for (const name of [/^Later,? \d/, /^Parked,? \d/, /^Resurface,? \d/]) {
+      expect(within(switcher()).getByRole("button", { name })).toBeTruthy();
     }
   });
 
@@ -194,7 +200,8 @@ describe("the pile switcher and the Reply Run are header furniture", () => {
     expect(scroller!.contains(start)).toBe(false);
 
     await select(/^Parked/);
-    await waitFor(() => expect(within(switcher()).getByRole("button", { name: /^Parked/ }).getAttribute("aria-pressed")).toBe("true"));
+    await waitFor(() => expect(within(switcher()).getByRole("button", { name: /^Parked/ }).getAttribute("aria-current")).toBe("page"));
+    expect(screen.getByRole("heading", { name: "Parked" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Reply Run" })).toBeNull();
     const parked = within(screen.getByRole("list", { name: "Parked" }));
     expect(parked.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).map((row) => row.querySelector(".oh-row-who")?.textContent))

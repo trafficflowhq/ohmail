@@ -199,7 +199,7 @@ function PilesSeat({
 }) {
   const route = useRoute(address);
   const pile = route.place === "parked" || route.place === "resurface" ? route.place : "later";
-  const base = pile === "later" ? "#/triage" : pile === "parked" ? "#/triage/aside" : "#/triage/resurface";
+  const base = pile === "later" ? "#/later" : pile === "parked" ? "#/parked" : "#/resurface";
   const full: PilesInput = {
     ...input,
     pile,
@@ -250,7 +250,7 @@ export function mountPiles(o: {
   lang?: "en" | "de";
   window?: FakeWindow;
 }) {
-  const address = fakeAddress(o.at ?? "#/triage");
+  const address = fakeAddress(o.at ?? "#/later");
   const { host } = fakeHost({
     engine: NO_ENGINE,
     service: "self",

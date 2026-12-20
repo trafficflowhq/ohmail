@@ -4,6 +4,7 @@ import { useEngineOrNull } from "@ohmail/app-logic/engine/context";
 import { usePresentedMirror } from "@ohmail/app-logic/reading";
 import { useLocale, useText } from "../../text/index.js";
 import type { PaneSummary } from "../contract.js";
+import { SETTINGS_MENU_NAMESPACE } from "../namespace.js";
 
 import { useTagsPreference } from "../../tags/preference.js";
 
@@ -19,7 +20,7 @@ function tagDate(tag: SummaryTag): number {
   return Number.isNaN(time) ? -Infinity : time;
 }
 
-/** Read the same local tag catalog as the Tags rail, without counting messages in the mirror. */
+/** Read the same local tag catalog as the Tags rail, without counting messages in the mirror; Off while tags are off. */
 export function useTagSummary(): PaneSummary | null {
   const availableEngine = useEngineOrNull();
   const mirror = usePresentedMirror();
@@ -27,6 +28,7 @@ export function useTagSummary(): PaneSummary | null {
   const engine = enabled && mirror !== null ? availableEngine : null;
   const locale = useLocale();
   const t = useText("settings");
+  const menu = useText(SETTINGS_MENU_NAMESPACE);
   const subscribe = useCallback((notify: () => void) => engine?.subscribe(notify) ?? stop, [engine]);
   const version = useSyncExternalStore(
     subscribe,
@@ -44,6 +46,7 @@ export function useTagSummary(): PaneSummary | null {
       ),
     [engine, version],
   );
+  if (!enabled) return { value: menu("off") };
   if (!tags) return null;
   if (tags.length === 0) return { detail: t("tagsNone") };
   return {

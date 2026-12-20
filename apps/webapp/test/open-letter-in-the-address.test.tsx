@@ -60,12 +60,12 @@ describe("the letter a column view opens is the address's", () => {
     const pile = [answerLater("a1", 8), answerLater("a2", 7)];
     const s = await mountShell("#/triage", pile);
     await openInColumn(s.el, "triage", "a2");
-    await waitFor(() => window.location.hash === "#/triage/m/a2", "the address naming the letter");
+    await waitFor(() => window.location.hash === "#/later/m/a2", "the address naming the letter");
 
     await unmountAll();
     stubDom();
     const again = await mountShell(window.location.hash, pile);
     await waitFor(() => openSubject(again.el) === "Subject a2", "the same letter after a reload");
-    expect(window.location.hash).toBe("#/triage/m/a2");
+    expect(window.location.hash).toBe("#/later/m/a2");
   }, 30_000);
 });

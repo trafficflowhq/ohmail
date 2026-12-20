@@ -545,7 +545,6 @@
     "reads": "News",
     "receipts": "Belege",
     "screener": "Screener",
-    "triage": "Triage",
     "replyLater": "Später",
     "setAside": "Geparkt",
     "resurface": "Wieder auftauchen",
@@ -935,22 +934,17 @@
     "failedFromThem": "Doch vom Absender",
     "title": "Screener",
     "railWaiting": "{count} wartend",
-    "metaWaiting": "{count, plural, =0 {alles klar} one {1 neuer Absender wartet} other {# neue Absender warten}}",
-    "metaNotYet": "noch nicht organisiert",
+    "metaWaiting": "{count, plural, one {1 neuer Absender wartet} other {# neue Absender warten}}",
     "notYetTitle": "Organisieren ist noch aus",
     "notYetWhy": "Neue Absender landen direkt in der Ohbox.",
     "notYetOne": "{address} wird noch nicht organisiert",
     "notYetPress": "Einrichten",
-    "metaHandedBack": "zurückgegeben",
-    "metaNotOrganizing": "nicht organisiert",
-    "metaNotOrganizingSome": "{count, plural, one {{address} nicht organisiert} other {# nicht organisiert}}",
     "handedBackTitle": "{count, plural, one {{address} wurde zurückgegeben} other {Diese Postfächer wurden zurückgegeben}}",
     "notOrganizingTitle": "{count, plural, one {Dieses Postfach wird nicht organisiert} other {Deine Postfächer werden nicht organisiert}}",
     "notOrganizingWhy": "Neue Absender landen direkt in der Ohbox.",
     "handedBackOne": "{address} wurde zurückgegeben",
     "notOrganizingOne": "{address} wird nicht organisiert",
     "notOrganizingPress": "Postfächer",
-    "metaCountOnDevice": "Auf diesem Gerät gezählt",
     "metaWaitingOnDevice": "{count, plural, =0 {keiner auf diesem Gerät gezählt} one {1 neuer Absender wartet, auf diesem Gerät gezählt} other {# neue Absender warten, auf diesem Gerät gezählt}}",
     "degradeUnread": "Alle im Screener-Ordner werden angezeigt – die Screening-Einstellungen von {holder} wurden noch nicht gelesen.",
     "degradeUnreadNoName": "Alle im Screener-Ordner werden angezeigt – die Screening-Einstellungen des organisierenden Geräts wurden noch nicht gelesen.",
@@ -1405,10 +1399,7 @@
     }
   },
   "triage": {
-    "title": "Triage",
     "meta": "{count, plural, one {1 Eintrag} other {# Einträge}}",
-    "pilesAria": "Triage-Stapel",
-    "segLabel": "{name} {count}",
     "replyLater": "Später",
     "setAside": "Geparkt",
     "resurface": "Wieder auftauchen",
@@ -1423,11 +1414,9 @@
     "frDone": "Fertig → weiter",
     "frSkip": "Überspringen",
     "frEmptyTitle": "„Später“ ist leer.",
-    "frEmptyCta": "Zurück zur Triage",
     "keyReplyRun": "Antwortrunde starten",
     "runAria": "Antwortrunde",
     "runEmpty": "„Später“ ist leer.",
-    "runBack": "Zurück zur Triage",
     "runProgress": "{step} von {total}",
     "runPlaceholder": "Deine Antwort",
     "runReplyAria": "Antwort",
@@ -3059,7 +3048,7 @@
     "toDesktopBody": "Dasselbe Neu-Verbinden, auf deinem eigenen Rechner: kein Export, kein Umzug, kein Account zum Verknüpfen. Und es geht auch in die andere Richtung.",
     "outTerm": "Ganz raus aus ohmail",
     "outBody": "Deine Mails liegen längst in Ordnern, die jede Mail-App liest. Die Nachricht mit den Einstellungen bleibt in deinem Postfach, in einem dokumentierten Format. Lösch sie, und sonst ändert sich nichts.",
-    "note": "Was heute mitzieht: gescreente Absender, Regeln, Benachrichtigungs-Entscheidungen, die Abwesenheitsantwort, deine Signatur und Tag-Namen. Triage-Stapel, Resurface-Zeiten und gelernte Muster bleiben bei der Installation, auf der sie entstanden sind."
+    "note": "Was heute mitzieht: gescreente Absender, Regeln, Benachrichtigungs-Entscheidungen, die Abwesenheitsantwort, deine Signatur und Tag-Namen. Mail in „Später“ und „Geparkt“, Zeiten für „Wieder auftauchen“ und gelernte Muster bleiben bei der Installation, auf der sie entstanden sind."
   },
   "providers": {
     "title": "Wenn es IMAP spricht, organisiert ohmail es.",
@@ -6661,10 +6650,6 @@
     "summary": "{count, number} zu beantworten",
     "title": "Später",
     "empty": "Nichts zum späteren Antworten",
-    "switch": {
-      "label": "Stapel",
-      "segment": "{name} {count}"
-    },
     "run": {
       "start": "Antwortrunde",
       "label": "Antwortrunde",
@@ -7682,7 +7667,32 @@
       "screened": "Aussortiert",
       "spam": "Spam"
     },
-    "mailboxCount": "{count, number} von {limit, number}"
+    "mailboxCount": "{count, number} von {limit, number}",
+    "lines": {
+      "general": "Aussehen und Sprache",
+      "notifications": "Hinweise auf diesem Gerät",
+      "mailboxes": "Deine verbundenen Postfächer",
+      "screener": "Wer in deine Ohbox kommt",
+      "needs-action": "Mails, die etwas von dir wollen",
+      "ai": "Modell und Antwortentwürfe",
+      "away": "Antworten, während du weg bist",
+      "rules": "Wohin Mails von Absendern gehen",
+      "tags": "Deine Tags für Mails",
+      "folders": "Ordner deines Mailservers",
+      "signatures": "Eine Signatur pro Postfach",
+      "desktop": "ohmail auf diesem Computer",
+      "devices": "Geräte mit Zugriff auf deine Mails",
+      "billing": "Dein Tarif und die Zahlung",
+      "storage": "Platz, den deine Mails brauchen",
+      "invites": "Andere auf diesen Server einladen",
+      "security": "Zweiter Faktor, Wiederherstellung",
+      "account": "Wer angemeldet ist",
+      "about": "Version und Lizenz",
+      "help": "Schreib uns · Diagnose",
+      "calaccounts": "Verbundene Kalender",
+      "calview": "Wie deine Tage gezeigt werden",
+      "calmail": "Termine aus deinen Mails"
+    }
   },
   "settingsGeneral": {
     "appearance": "Darstellung",

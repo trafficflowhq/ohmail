@@ -78,7 +78,7 @@ const picked = () =>
 
 it.each([
   ["ohbox", undefined],
-  ["triage", "reply_later"],
+  ["later", "reply_later"],
   ["tag/art", undefined],
   ["history", undefined],
 ] as const)(

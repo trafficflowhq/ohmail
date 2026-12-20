@@ -1,9 +1,6 @@
 {
   "triage": {
-    "title": "Triage",
     "meta": "{count, plural, one {1 Eintrag} other {# Einträge}}",
-    "pilesAria": "Triage-Stapel",
-    "segLabel": "{name} {count}",
     "replyLater": "Später",
     "setAside": "Geparkt",
     "resurface": "Wieder auftauchen",
@@ -18,11 +15,9 @@
     "frDone": "Fertig → weiter",
     "frSkip": "Überspringen",
     "frEmptyTitle": "„Später“ ist leer.",
-    "frEmptyCta": "Zurück zur Triage",
     "keyReplyRun": "Antwortrunde starten",
     "runAria": "Antwortrunde",
     "runEmpty": "„Später“ ist leer.",
-    "runBack": "Zurück zur Triage",
     "runProgress": "{step} von {total}",
     "runPlaceholder": "Deine Antwort",
     "runReplyAria": "Antwort",
@@ -37,10 +32,6 @@
     "summary": "{count, number} zu beantworten",
     "title": "Später",
     "empty": "Nichts zum späteren Antworten",
-    "switch": {
-      "label": "Stapel",
-      "segment": "{name} {count}"
-    },
     "run": {
       "start": "Antwortrunde",
       "label": "Antwortrunde",

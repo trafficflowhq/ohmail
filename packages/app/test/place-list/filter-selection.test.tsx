@@ -81,9 +81,9 @@ function visit(path: string, state?: "reply_later" | "set_aside" | "bubbled_up")
 
 it.each([
   ["ohbox", undefined],
-  ["triage", "reply_later"],
-  ["triage/aside", "set_aside"],
-  ["triage/resurface", "bubbled_up"],
+  ["later", "reply_later"],
+  ["parked", "set_aside"],
+  ["resurface", "bubbled_up"],
   ["tag/art", undefined],
   ["tag", undefined],
   ["history", undefined],

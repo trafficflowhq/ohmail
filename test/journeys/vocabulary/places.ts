@@ -29,7 +29,8 @@ export const PLACES = {
   reads: view("reads", "news.title"),
   receipts: view("receipts", "receipts.title"),
   screener: view("screener", "screener.title"),
-  triage: view("triage", "triage.title"),
+  /** The later piles: Later's own list first, headed by its own name; the rail moves on to Parked and Resurface. */
+  triage: { id: "triage", route: "#/later", landmark: { role: "heading", key: "later.title" } },
   history: view("history", "history.title"),
   search: view("search", "search.title"),
   /** Write's place: its letter is the reading column's sheet, named as the kit's Write names it (`write.letter`). */

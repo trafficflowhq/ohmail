@@ -111,7 +111,7 @@ describe("the digits go to the rail's places", () => {
     press("4");
     expect(address.read()).toBe("#/screener");
     press("7");
-    expect(address.read()).toBe("#/triage/resurface");
+    expect(address.read()).toBe("#/resurface");
     press("1");
     expect(address.read()).toBe("#/ohbox");
   });
@@ -124,7 +124,7 @@ describe("the digits go to the rail's places", () => {
     press("6");
     expect(address.read()).toBe("#/screener");
     press("5");
-    expect(address.read()).toBe("#/triage/resurface");
+    expect(address.read()).toBe("#/resurface");
   });
 
   it("goes at a phone's width too, while the keys are nowhere near the rail", () => {

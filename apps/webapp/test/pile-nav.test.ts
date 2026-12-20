@@ -49,8 +49,10 @@ describe("the route can say which pile is open", () => {
 
   it("the first pile keeps the bare #/triage, so existing links still land", () => {
     const start = routeOf("#/ohbox");
-    expect(fragmentOf({ ...start, place: "later" })).toBe("#/triage");
-    expect(fragmentOf({ ...start, place: "parked" })).toBe("#/triage/aside");
+    // Each pile is written at its own name now; the bare #/triage of every older link still lands on the first.
+    expect(fragmentOf({ ...start, place: "later" })).toBe("#/later");
+    expect(fragmentOf({ ...start, place: "parked" })).toBe("#/parked");
+    expect(fragmentOf(routeOf("#/triage"))).toBe("#/later");
   });
 
   it("every pile round-trips through the hash", () => {
@@ -98,7 +100,7 @@ describe("the rail is QUIET until asked", () => {
     });
     // 5/6/7 are the triage horizons, so `6` is Park — the row that could not be reached at
     // all before, by key or by click.
-    expect(window.location.hash).toBe("#/triage/aside");
+    expect(window.location.hash).toBe("#/parked");
   });
 
   it("a number typed into a field is a number, not navigation", async () => {

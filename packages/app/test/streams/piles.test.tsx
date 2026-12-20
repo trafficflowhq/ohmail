@@ -16,7 +16,7 @@ describe("the piles", () => {
     expect(said.opened).toEqual(["l1"]);
     expect(said.written).toEqual(["l1"]);
     expect(said.actions).toEqual([]);
-    expect(address.read()).toBe("#/triage/m/l1");
+    expect(address.read()).toBe("#/later/m/l1");
   });
 
   it("starts the Reply Run with f, whatever letter stands open beside the list; f does nothing outside Answer Later", () => {
@@ -24,9 +24,9 @@ describe("the piles", () => {
     fireEvent.keyDown(document.body, { key: "f" });
     expect(said.opened).toEqual(["l1"]);
     expect(said.written).toEqual(["l1"]);
-    expect(address.read()).toBe("#/triage/m/l1");
+    expect(address.read()).toBe("#/later/m/l1");
     cleanup();
-    const aside = mountPiles({ piles: pilesOf({ setAside: LATER }), letters: LATER, at: "#/triage/aside" });
+    const aside = mountPiles({ piles: pilesOf({ setAside: LATER }), letters: LATER, at: "#/parked" });
     fireEvent.keyDown(document.body, { key: "f" });
     expect(aside.said.opened).toEqual([]);
     cleanup();
@@ -34,12 +34,12 @@ describe("the piles", () => {
     const reading = mountPiles({
       piles: pilesOf({ replyLater: LATER }),
       letters: LATER,
-      at: "#/triage/m/l2",
+      at: "#/later/m/l2",
     });
     fireEvent.keyDown(document.body, { key: "f" });
     expect(reading.said.opened).toEqual(["l1"]);
     expect(reading.said.written).toEqual(["l1"]);
-    expect(reading.address.read()).toBe("#/triage/m/l1");
+    expect(reading.address.read()).toBe("#/later/m/l1");
   });
 
   it("starts no Reply Run on f with Ctrl, Cmd or Alt", () => {
@@ -48,11 +48,11 @@ describe("the piles", () => {
       fireEvent.keyDown(document.body, { key: "f", ...mod });
     expect(said.opened).toEqual([]);
     expect(said.written).toEqual([]);
-    expect(address.read()).toBe("#/triage");
+    expect(address.read()).toBe("#/later");
   });
 
   it("offers no Reply Run outside Answer Later or on an empty pile", () => {
-    mountPiles({ piles: pilesOf({ setAside: LATER }), letters: LATER, at: "#/triage/aside" });
+    mountPiles({ piles: pilesOf({ setAside: LATER }), letters: LATER, at: "#/parked" });
     expect(screen.queryByRole("button", { name: /Reply Run/ })).toBeNull();
     cleanup();
     mountPiles({ piles: pilesOf({}), letters: [] });
@@ -63,16 +63,17 @@ describe("the piles", () => {
     const { address, said } = mountPiles({
       piles: pilesOf({ setAside: LATER }),
       letters: LATER,
-      at: "#/triage/aside",
+      at: "#/parked",
     });
     fireEvent.click(screen.getByText("Glaze order"));
     expect(said.opened).toEqual(["l2"]);
-    expect(address.read()).toBe("#/triage/aside/m/l2");
+    expect(address.read()).toBe("#/parked/m/l2");
   });
 
-  it("heads the three piles as Triage, and a row of Answer Later or Parked says when its letter came, in the seat's stamp", () => {
-    mountPiles({ piles: pilesOf({ replyLater: LATER }), letters: LATER, at: "#/triage" });
-    expect(screen.getByRole("heading", { name: "Triage" })).toBeTruthy();
+  it("heads Answer Later as Later, and a row of Answer Later or Parked says when its letter came, in the seat's stamp", () => {
+    mountPiles({ piles: pilesOf({ replyLater: LATER }), letters: LATER, at: "#/later" });
+    expect(screen.getByRole("heading", { name: "Later" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Triage" })).toBeNull();
     const when = LATER[0]!.date!.slice(11, 16);
     expect(screen.getAllByText(`at ${when}`).length).toBeGreaterThan(0);
   });
@@ -82,7 +83,7 @@ describe("the piles", () => {
     const { said } = mountPiles({
       piles: pilesOf({ resurface: LATER }, date),
       letters: LATER,
-      at: "#/triage/resurface",
+      at: "#/resurface",
     });
     const clock = new Intl.DateTimeFormat("en-GB", { timeStyle: "short", timeZone: readerZone() });
     expect(screen.getAllByText((text) => text.endsWith(clock.format(new Date(date))))).toHaveLength(2);

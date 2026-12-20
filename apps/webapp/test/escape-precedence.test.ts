@@ -369,7 +369,7 @@ describe("the Reply Run opens whether or not a row is selected", () => {
     await key("f");
     await waitFor(() => runOpen(container), "the Reply Run to open");
     const letter = window.location.hash;
-    expect(letter).toMatch(/^#\/triage\/m\//);
+    expect(letter).toMatch(/^#\/later\/m\//);
 
     await key("Escape");
     expect(runOpen(container), "Escape did not close the Reply Run").toBe(false);

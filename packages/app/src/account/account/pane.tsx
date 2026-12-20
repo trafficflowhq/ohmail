@@ -110,7 +110,10 @@ function InBrowser({ parts }: { readonly parts: BrowserParts }): ReactNode {
 export function accountPane(parts: AccountPaneParts): SettingsPane {
   function useSummary() {
     const { host } = useFrame();
-    return confirmedAccountForScope(host) !== null && host.session.accountAddress
+    const { account, mirrorAccount } = host.session;
+    // A desktop's scope names its mailbox; its mirror names the account the confirmed session is for.
+    const own = confirmedAccountForScope(host) !== null || (account !== null && mirrorAccount === account);
+    return own && host.session.accountAddress
       ? host.session.accountDisplayName
         ? { value: host.session.accountDisplayName, detail: host.session.accountAddress }
         : { value: host.session.accountAddress }
