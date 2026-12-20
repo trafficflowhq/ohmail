@@ -142,14 +142,13 @@ describe("the app id is one Flathub accepts", () => {
 describe("the permission set is the measured one and no more", () => {
   const finishArgs = items(manifest, "finish-args");
 
-  it("is exactly these eight", () => {
+  it("is exactly these seven", () => {
     expect([...finishArgs].sort()).toEqual([
       "--device=dri",
       "--share=ipc",
       "--share=network",
       "--socket=fallback-x11",
       "--socket=wayland",
-      "--talk-name=org.freedesktop.Notifications",
       "--talk-name=org.kde.StatusNotifierWatcher",
       "--talk-name=org.freedesktop.secrets",
     ].sort());

@@ -334,3 +334,36 @@ for (const locale of ["en", "de"] as const) {
     });
   }
 }
+
+it("explains a missing Trash folder in German without asking to delete again", async () => {
+  const reason = "this mailbox has no Trash folder";
+  const { engine, mutate } = await setup(false, undefined, undefined, "de", "phone");
+  mutate.mockRejectedValueOnce(
+    new MutationRejectedError(reason, { status: 422, code: "no_trash_folder", retryable: false }),
+  );
+  await act(async () => engine.mutate({ kind: "message_delete", messageId: "giulia" }));
+  fireEvent.click(screen.getByRole("button", { name: frameDe.sync.unsavedReview }));
+  const dialog = screen.getByRole("dialog");
+  expect(dialog.textContent).toMatch(/Papierkorb/);
+  expect(dialog.textContent).not.toContain(reason);
+  expect(dialog.textContent).not.toContain("Lösche die Mail erneut");
+  expect(within(dialog).queryByRole("button", { name: frameDe.sync.unsavedRetry })).toBeNull();
+});
+
+for (const locale of ["en", "de"] as const) {
+  it(`directs deletion to the provider in the phone notice and review in ${locale}`, async () => {
+    const words = locale === "en" ? frameEn.sync : frameDe.sync;
+    const { engine, mutate } = await setup(false, undefined, undefined, locale, "phone");
+    mutate.mockRejectedValueOnce(
+      new MutationRejectedError("Missing folder", { status: 422, code: "no_trash_folder", retryable: false }),
+    );
+    await act(async () => engine.mutate({ kind: "message_delete", messageId: "giulia" }));
+    const guidance = locale === "en" ? /no Trash folder.*provider/ : /keinen Papierkorb.*Anbieter/;
+    expect(document.body.textContent).toMatch(guidance);
+    fireEvent.click(screen.getByRole("button", { name: words.unsavedReview }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toMatch(guidance);
+    expect(within(dialog).getByRole("button", { name: words.unsavedDiscard })).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: words.unsavedRetry })).toBeNull();
+  });
+}
