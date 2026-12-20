@@ -21,6 +21,7 @@ it("gives the pile search its own line even with the longer German pile names", 
         piles: pilesOf({}),
         letters: [],
         lang: "de",
+        at: "#/resurface",
         window: fakeWindow(phone ? "phone" : "desktop"),
       });
       const head = document.querySelector("header.oh-listhead")!;
@@ -31,9 +32,10 @@ it("gives the pile search its own line even with the longer German pile names", 
           html: `<div style="width:${phone ? width : 400}px">${head.outerHTML}</div>`,
         }),
       );
-      const switcher = await page.locator(".oh-seg").boundingBox();
+      expect(await page.locator(".oh-seg").count()).toBe(0);
+      const title = await page.getByRole("heading", { name: "Wieder auftauchen" }).boundingBox();
       const field = await page.getByRole("textbox").boundingBox();
-      expect(field!.y).toBeGreaterThanOrEqual(switcher!.y + switcher!.height);
+      expect(field!.y).toBeGreaterThanOrEqual(title!.y + title!.height);
       expect(field!.width).toBeGreaterThan(250);
       cleanup();
     }
@@ -95,7 +97,7 @@ it("keeps Skip and Exit visible while answering on a phone", async () => {
   const browser = await chromium.launch();
   const height = vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
   try {
-    listSeat({ first: "#/triage", letters: [message], room: "phone" });
+    listSeat({ first: "#/later", letters: [message], room: "phone" });
     fireEvent.click(await screen.findByRole("button", { name: "Reply Run" }));
     await screen.findByRole("textbox", { name: "Reply body" });
     const run = screen.getByRole("dialog", { name: "Reply run" });

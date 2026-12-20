@@ -1,6 +1,6 @@
 /**
- * Check the pinned update feed at least once a day while the window is open. The native process
- * also checks at launch. A wall-clock comparison handles machines that sleep between checks.
+ * Check the pinned update feed every hour while the window is open. The native process also
+ * checks at launch. A wall-clock comparison handles machines that sleep between checks.
  *
  * The sidebar follows the native report as an update becomes available, downloads, and is ready
  * to install. It can also carry the server's own update notice. A waiting send or a draft with
@@ -36,16 +36,20 @@ import {
   type UpdateReport,
 } from "./update.js";
 
-/** How long the app may go without asking the feed. */
-export const CHECK_EVERY_MS = UPDATE_PERIOD_MS;
+/**
+ * How long the app may go without asking the feed: an hour, so a release reaches a window that
+ * stays open the hour it is published. What the line SAYS about a release keeps the shared
+ * once-a-day restraint (`UPDATE_PERIOD_MS`).
+ */
+export const CHECK_EVERY_MS = 60 * 60 * 1000;
 
 /**
  * How often the question "is a check due?" is re-asked.
  *
  * The interval is short and the DECISION is not: this is the resolution at which a resumed
- * machine notices that a day has passed, not the rate at which anything is checked. Fifteen
+ * machine notices that the period has passed, not the rate at which anything is checked. Fifteen
  * minutes costs one comparison of two numbers per quarter hour and bounds how long after a lid
- * is opened the app is still working from yesterday's answer.
+ * is opened the app is still working from an old answer.
  */
 export const POLL_EVERY_MS = 15 * 60 * 1000;
 
@@ -54,20 +58,20 @@ export const POLL_EVERY_MS = 15 * 60 * 1000;
  * refused once — see the driver, which carries the whole argument.
  *
  * One. Enough to recover the cases that can recover (a full disk since freed, a mount since made
- * writable); not enough for "checked once a day" to become "asked to restart once a day, for
+ * writable); not enough for "checked every hour" to become "asked to restart every hour, for
  * ever" on a copy whose files belong to a package manager.
  */
 export const INSTALL_RETRIES = 1;
 
 /**
- * How many consecutive REFUSED requests are retried at the poll interval before the day applies
+ * How many consecutive REFUSED requests are retried at the poll interval before the period applies
  * again.
  *
  * A refusal is normally transient, and retrying at once is right for it. But the refusal this
  * cadence will actually meet — a shell too old to have the command, or a grant that dropped it —
  * is permanent for the life of the window, and nothing that could ever arrive would stop the
- * retries. Three quick attempts, then back to once a day, so a build without the command costs a
- * handful of refused calls rather than a hundred a day.
+ * retries. Three quick attempts, then back to the period, so a build without the command costs a
+ * handful of refused calls rather than one every quarter hour.
  */
 export const REQUEST_RETRIES = 3;
 
@@ -98,8 +102,20 @@ export function installRefused(report: UpdateReport): boolean {
  */
 export function checkDue(report: UpdateReport, now: number, floor: number): boolean {
   if (!report.canCheck) return false;
-  return periodElapsed(Math.max(report.lastCheckedAt ?? floor, floor), now, CHECK_EVERY_MS);
+  /* A scheduled download that failed waits a day for the next scheduled one: hourly, a broken release would be
+     fetched whole every hour. A press still retries at once. */
+  const period = scheduledDownloadFailed(report) ? UPDATE_PERIOD_MS : CHECK_EVERY_MS;
+  return periodElapsed(Math.max(report.lastCheckedAt ?? floor, floor), now, period);
 }
+
+/** A scheduled check running, or one that could not reach the feed: neither says anything about the offer. */
+const scheduledCheckUnder = (report: UpdateReport): boolean =>
+  report.pressedAt === null &&
+  (report.state === "checking" || (report.state === "failed" && report.lastResult === "failed" && !report.downloadFailed));
+
+/** The release's download failed in a cycle no press started. */
+const scheduledDownloadFailed = (report: UpdateReport): boolean =>
+  report.state === "failed" && report.downloadFailed === true && report.pressedAt === null;
 
 /**
  * WHAT THE LINE SAYS ABOUT THIS REPORT, or null for nothing. Ready is a release one press from
@@ -123,7 +139,9 @@ export function lineOf(report: UpdateReport): UpdateOffer | null {
     return { kind: "downloading", version, key: `downloading:${version}`, progressPercent: report.progressPercent };
   }
   if (report.state === "failed" && report.downloadFailed) {
-    return line("failed", `failed:download@${report.pressedAt ?? report.lastCheckedAt}`, "download");
+    /* A press's failure is said at once. A scheduled one is said once a day, not under each check's new stamp. */
+    const at = report.pressedAt;
+    return line("failed", at === null ? "failed:download" : `failed:download@${at}`, "download");
   }
   if (report.state === "ready" && typeof report.notStartedAt === "number") {
     return line("failed", `failed:${version}@${report.notStartedAt}`, "install");
@@ -191,7 +209,7 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
   let askedAt: number | null = null;
   /**
    * Is a refused install still what stands in front of this window, and how many scheduled
-   * checks have been spent since — the bound on the daily loop a refusal would begin. A LATCH,
+   * checks have been spent since — the bound on the loop a refusal would begin. A LATCH,
    * never a run of consecutive reports: the check itself moves the report off that state
    * (checking → downloading → ready), so a counter reset on those would reset on every cycle
    * it was meant to count and the bound would never engage. CLEARED ONLY BY `idle`: once the
@@ -222,7 +240,7 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
    * offers "Try again", somebody presses it, and the flow leaves `failed` for `checking` before
    * any tick has looked. The subscription sees every transition, so the latch is set from there
    * as well — otherwise the bound would miss exactly the person who is already trying hardest,
-   * and the daily loop it exists to stop would run unbounded.
+   * and the loop it exists to stop would run unbounded.
    */
   const note = (report: UpdateReport): void => {
     if (installRefused(report)) {
@@ -273,6 +291,8 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
       : lineOf(report);
     if (line === null) {
       if (standing !== null && isUpdateAnswerKind(standing.kind)) return;
+      /* An offer stands through a scheduled check: it comes back with the same answer or could not reach the feed. */
+      if (standing?.kind === "available" && scheduledCheckUnder(report)) return;
       announceUpdate(null);
       return;
     }
@@ -350,17 +370,17 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
 
     /* ── ONE RETRY AFTER A REFUSED INSTALL, THEN THIS WINDOW STOPS ASKING ──────────────────
        A refused install leaves the flow where a check would start, and the release is still
-       newer — unbounded, the day sends this window round the loop for ever: fetch, verify,
-       ask "ready to install", fail, repeat tomorrow; a modal over
-       somebody's mail once a day for the life of the install. ONE more attempt, on every
+       newer — unbounded, the period sends this window round the loop for ever: fetch, verify,
+       ask "ready to install", fail, repeat the next hour; a modal over
+       somebody's mail every hour for the life of the install. ONE more attempt, on every
        platform: the same state is reachable from a
        full disk or a read-only mount and can be repaired while the app is open. One retry
-       buys the recovery and stops short of a daily dialog. */
+       buys the recovery and stops short of a recurring dialog. */
     const givenUp = installWasRefused && checksSinceRefusal >= INSTALL_RETRIES;
 
     if (givenUp || !checkDue(report, now(), Math.max(armedAt, askedAt ?? armedAt))) {
-      /* Nothing was attempted, so a part-spent run of refusals is not carried into a later day:
-         it would silently shorten that day's allowance to whatever was left of this one. */
+      /* Nothing was attempted, so a part-spent run of refusals is not carried into a later period:
+         it would silently shorten that period's allowance to whatever was left of this one. */
       refusedRequests = 0;
       return;
     }
@@ -368,7 +388,7 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
       await poll();
       /* COUNTED AND STAMPED ONLY WHERE THE REQUEST LANDED, and the order is the point. Stamping
          first would hold a REFUSED request off for a full period — an older shell, or a grant
-         that dropped the command, would cost a whole day of not checking on exactly the build
+         that dropped the command, would cost a whole period of not checking on exactly the build
          where the command is unreliable — and counting first would spend the install allowance on
          an attempt that never reached the shell at all. */
       askedAt = now();

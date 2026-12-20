@@ -101,6 +101,7 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
   const drawnRef = useRef(false);
   const recovering = useRef(false);
   const [reloading, setReloading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [stalled, setStalled] = useState(false);
   const [scope, setScope] = useState<string | null>(null);
   const [drawn, setDrawn] = useState(false);
@@ -335,6 +336,8 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
         lastPlace.current = place;
         recovering.current = false;
         setReloading(false);
+        setStalled(false);
+        setRefused(null);
         drawnRef.current = true;
         setDrawn(true);
         flushWidgetLinks();
@@ -457,34 +460,31 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
   useEffect(() => {
     if (!reloading || stalled) return;
     const timer = setTimeout(() => {
-      if (!drawnRef.current) {
-        host.begin("");
-        setStalled(true);
-      }
+      // A slow first draw can still arrive, especially after returning from Home.
+      if (!drawnRef.current) setStalled(true);
     }, 30_000);
     return () => clearTimeout(timer);
-  }, [host, reloading, stalled]);
+  }, [attempt, reloading, stalled]);
 
   if (!usable || refused?.why === "webview") {
     return <Sentence words={Copy.shellWebViewMissing} />;
   }
-  if (stalled || refused?.why === "ended") {
-    return (
-      <View style={styles.over}>
-        <Txt variant="body">{Copy.shellReloadFailed}</Txt>
-        <Button label={Copy.shellRetry} onPress={() => {
-          recovering.current = true;
-          setReloading(true);
-          setStalled(false);
-          setRefused(null);
-        }} />
-      </View>
-    );
-  }
+  const retry = stalled || refused?.why === "ended";
+  const reopen = () => {
+    host.begin("");
+    // The automatic recovery already tried the interrupted place. Give Mail a clean way back.
+    if (!calendarOnly) lastPlace.current = "#/ohbox";
+    recovering.current = true;
+    setAttempt((n) => n + 1);
+    setReloading(true);
+    setStalled(false);
+    setRefused(null);
+  };
   const Native = shellView();
   return (
     <View style={styles.fill}>
       <Native
+        key={attempt}
         ref={view}
         style={styles.fill}
         scope={scope}
@@ -510,7 +510,12 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
         onMailto={(e) => { if (!calendarOnly) host.send({ type: "mailto", url: e.nativeEvent.url }); }}
         onRefused={(e) => setRefused(e.nativeEvent)}
       />
-      {drawn ? null : (
+      {retry ? (
+        <View style={[styles.over, { backgroundColor: canvas }]}>
+          <Txt variant="body">{Copy.shellReloadFailed}</Txt>
+          <Button label={Copy.shellRetry} onPress={reopen} />
+        </View>
+      ) : drawn ? null : (
         <View style={[styles.over, { backgroundColor: canvas }]}>
           {reloading ? <Txt variant="body">{Copy.shellReloading}</Txt> : null}
         </View>

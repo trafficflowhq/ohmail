@@ -187,6 +187,7 @@ const Conversation = memo(function Conversation(props: ConversationProps) {
       data-read-column={displayed.id}
       data-reader-actions={view.replyVerbs === null && step === null ? "" : undefined}
       ref={view.columnRoot}
+      onMouseDownCapture={readerWindow.onMouseDownCapture}
       onContextMenu={readerWindow.onContextMenu}
       onWheel={(event) => scrollConversation(event, scroller.current)}
       role={step ? "dialog" : undefined}

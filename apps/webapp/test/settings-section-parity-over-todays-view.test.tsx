@@ -32,8 +32,9 @@ function navLabels(surface: "W-m" | "D-m") {
       <Frame host={host} />
     </TextProvider>,
   );
+  // Each entry by its name: the line under it says the section's state, which differs by surface.
   return within(screen.getByRole("navigation", { name: "Settings sections" }))
-    .getAllByRole("button").map((button) => button.textContent?.trim());
+    .getAllByRole("button").map((button) => button.getAttribute("aria-label"));
 }
 
 describe("SET-P — the two surfaces offer the same panes", () => {

@@ -1,5 +1,5 @@
 /**
- * THE INVITATIONS' THREE GROUPS, worked out from what the calendar holds: To answer, Changed, Answered; one row per
+ * THE INVITATIONS' GROUPS, worked out from what the calendar holds: To answer, Changed, Answered; one row per
  * event at its first occurrence from today; what is held back, on a hidden calendar, the account's own or without an
  * organizer is no invitation here.
  */
@@ -96,6 +96,18 @@ describe("the invitations' groups", () => {
     expect(g.waiting).toBe(1);
   });
 
+  it("does not count a CalDAV invitation as waiting when the calendar cannot send replies", () => {
+    const groups = groupsOf(
+      [invitation("Workshop", "20261118")],
+      [calendarOf({ capabilities: [] })],
+      undefined,
+      connection({ provider: "caldav", capabilities: [] }),
+    );
+    expect(invitationCountOf(groups)).toBe(0);
+    expect(groups.toAnswer).toEqual([]);
+    expect(groups.unsupported).toMatchObject([{ recordId: "Workshop", repliesUnsupported: true }]);
+  });
+
   it("omits invitations and their count when a calendar shares only busy times", () => {
     const records = [
       invitation("waiting", "20261118"),
@@ -103,12 +115,12 @@ describe("the invitations' groups", () => {
       invitation("answered", "20261120", { myAnswer: "accepted" }),
     ];
     const groups = groupsOf(records, [calendarOf({ access: "busy" })]);
-    expect(groups).toEqual({ toAnswer: [], changed: [], answered: [], waiting: 0 });
+    expect(groups).toEqual({ toAnswer: [], changed: [], answered: [], unsupported: [], waiting: 0 });
   });
 
   it("does not ask for answers on shared calendars, even for an outside organizer", () => {
     const g = groupsOf([invitation("shared", "20261118")], [calendarOf({ access: "writer" })]);
-    expect(g).toEqual({ toAnswer: [], changed: [], answered: [], waiting: 0 });
+    expect(g).toEqual({ toAnswer: [], changed: [], answered: [], unsupported: [], waiting: 0 });
   });
 
   it("uses a provider-reported answer on every invitation surface", () => {
@@ -158,7 +170,7 @@ describe("the invitations' groups", () => {
       [calendarOf({ access: "reader" })],
       () => ({ waiting: "device" }),
     );
-    expect(g).toEqual({ toAnswer: [], changed: [], answered: [], waiting: 0 });
+    expect(g).toEqual({ toAnswer: [], changed: [], answered: [], unsupported: [], waiting: 0 });
     const stopped = groupsOf(
       [invitation("b", "20261118")],
       undefined,

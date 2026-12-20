@@ -196,6 +196,12 @@ const EN = {
   linkCopyAddress: "Copy address",
   linkAddressCopied: "Address copied.",
   linkAddressNotCopied: "Select the link and copy it again.",
+  /* A link's or a picture's own menu in the window, where the engine's page menu stays shut
+     (`engine-menu.ts`, `LinkMenu.tsx`). */
+  linkMenu: "Link menu",
+  linkMenuCopy: "Copy link address",
+  linkMenuOpen: "Open link",
+  linkMenuImage: "Copy image address",
   browserSignInFailed: "The browser sign-in could not be started.",
   cloudApproveTryAgain: "Browser sign-in couldn’t start. Try again in a moment.",
   /* The Cloud door's way to an account. The press leads to the purchase step, so a store build

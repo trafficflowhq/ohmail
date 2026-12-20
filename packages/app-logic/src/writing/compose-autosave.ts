@@ -20,7 +20,7 @@ import { localStorageDoor } from "../storage/durable.js";
 import { draftOverCeiling } from "@trafficflow/core/outbound-text";
 import type { KeptAsNewDraft, MutationResult, OhmailEngine } from "@ohmail/client-engine";
 import type { ComposeFields, ComposeRowHolds, ReadSavedDraftBody, SwitchCopy } from "./compose.js";
-import { forwardSourcesForSave } from "./forward-selection.js";
+import { forwardSourceOf, forwardSourcesForSave } from "./forward-selection.js";
 import {
   COMPOSE_SEND_KEY,
   composeBufferFingerprint,
@@ -99,6 +99,21 @@ function afterComposerReady(body: () => (() => void) | void, scope: StorageScope
 }
 
 export { worthSaving } from "./compose.js";
+
+// The saved signature already compares file reminders and forwarded originals.
+// Only files picked here have local bytes to protect when a draft is deleted.
+function hasLocalDetailsAfterDelete(fields: ComposeFields): boolean {
+  return hasComposeRecoveryDetails({
+    ...fields,
+    missingAttachmentNames: undefined,
+    attachments: fields.attachments?.filter((file) => !forwardSourceOf(file)),
+  });
+}
+
+// Picking a file in place of its reminder leaves the saved filename unchanged.
+function editorSignature(fields: ComposeFields, signature = signatureOf(fields)): string {
+  return fields.attachments?.some((file) => !forwardSourceOf(file)) ? `picked:${signature}` : signature;
+}
 
 /** An empty list explicitly removes the last originals from an existing draft. */
 function hasContentToSave(fields: ComposeFields): boolean {
@@ -741,7 +756,7 @@ export function useComposeAutosave(opts: {
   /* THE ROW WAS DELETED ELSEWHERE WHILE A SAVE OF THESE WORDS WAITED UNSEEN: they may be the row's,
      so they are shown and not saved again until they change. Marked, so a reload does the same. */
   const keepUnsure = useCallback((rowId: string, f: ComposeFields, holds: ComposeRowHolds) => {
-    const at = signatureOf(f);
+    const at = editorSignature(f);
     openWrite.current = false;
     abandonedAt.current = at;
     markComposeRowHolds({ ...holds, gone: true }, owner.current);
@@ -960,7 +975,7 @@ export function useComposeAutosave(opts: {
       /* THE CLOSE'S FLUSH MAY NOT RESURRECT THIS — see `abandonedAt`. Recorded here rather than at
        the doors: `discard` releases before it deletes, and every door that lets a message go
        passes through this one function. */
-      abandonedAt.current = signatureOf(fieldsRef.current);
+      abandonedAt.current = editorSignature(fieldsRef.current);
       /* A RELEASED COMPOSER SUBSCRIBES TO NOTHING — see {@link adoptOff}. Ended here rather than
        only in the effect's cleanup, which runs on unmount and says nothing about a composer that
        let go of its row while staying on screen. `adopted` is set with it: the question this
@@ -999,10 +1014,15 @@ export function useComposeAutosave(opts: {
         sendRecordNames(COMPOSE_SEND_KEY, rowId, composeSessionId(owner.current), owner.current);
       /* CHANGED: the row holds the other version now, never this tab's words, so nothing on screen is
        the row's and the buffer stays — unless those words were already kept as a new draft. */
-      const recoveryDetails = hasComposeRecoveryDetails(fieldsRef.current);
+      const recoveryDetails =
+        why === "deleted"
+          ? hasLocalDetailsAfterDelete(fieldsRef.current)
+          : hasComposeRecoveryDetails(fieldsRef.current);
       const at =
         why === "changed"
-          ? (kept?.at ?? null)
+          ? kept
+            ? editorSignature(fieldsRef.current, kept.at)
+            : null
           : recoveryDetails
             ? null
             : (saved.current ?? (own || savedHash.current === holdsSig(fieldsRef.current) ? form : null));
@@ -1269,7 +1289,7 @@ export function useComposeAutosave(opts: {
             (!editedDuringCleanup &&
               ours &&
               holds.sig === holdsSig(buffer) &&
-              !hasComposeRecoveryDetails(buffer))
+              !hasLocalDetailsAfterDelete(buffer))
           ) {
             openWrite.current = false;
             clearComposeDraft(owner.current);
@@ -1565,7 +1585,7 @@ export function useComposeAutosave(opts: {
       if (!leave && !needsSave(f, row)) return { kind: "nothing" };
       const signature = signatureOf(f);
       // THE MESSAGE THIS SURFACE LET GO OF, UNCHANGED SINCE — see `abandonedAt`.
-      if (signature === abandonedAt.current) return { kind: "nothing" };
+      if (editorSignature(f, signature) === abandonedAt.current) return { kind: "nothing" };
       // A moved sending mailbox is a change on its own — see `savedMailbox`. Only for a row that
       // exists (a create carries the mailbox anyway) and only against a KNOWN base.
       const mailboxMoved =
@@ -2303,7 +2323,7 @@ export function useComposeAutosave(opts: {
       ? null
       : {
           why: elsewhereAt.why,
-          typedSince: elsewhereAt.at === null || signatureOf(fields) !== elsewhereAt.at,
+          typedSince: elsewhereAt.at === null || editorSignature(fields) !== elsewhereAt.at,
           earlier: elsewhereAt.earlier,
           kept: elsewhereAt.kept === true,
         };
@@ -2464,7 +2484,7 @@ export function useComposeAutosave(opts: {
     const sig = signatureOf(f);
     // The row's or a create's, an update on the outbox, or the message let go of unchanged.
     if (keptNow(sig) || pendingLand.current?.signature === sig) return true;
-    if (abandonedAt.current === sig) return !hasLocalDeletedDraftEdits(owner.current);
+    if (abandonedAt.current === editorSignature(f, sig)) return !hasLocalDeletedDraftEdits(owner.current);
     // The row marker: what the bound row held at this browser's last write (a launch, before adoption).
     const marked = readComposeRowHolds(owner.current);
     if (

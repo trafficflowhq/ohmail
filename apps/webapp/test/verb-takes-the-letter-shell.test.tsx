@@ -623,7 +623,8 @@ describe("Answer later, Parked and Resurface hold a conversation as one row", ()
     await goTo("#/triage/aside");
     expect(ids(host), "one row, facing the newest letter").toEqual(["m6"]);
     expect(railCount(host, "parked")).toBe("1");
-    expect(pileSwitch(host)?.textContent).toContain(`${en.triage.setAside} 1`);
+    // The pile's own list carries no switch of the three: its number is the rail's.
+    expect(pileSwitch(host)).toBeNull();
   }, 60_000);
 
   it("in Parked, `e` takes all seven out in one press and the Ohbox has the row back; `z` parks all seven again", async () => {
@@ -808,7 +809,8 @@ describe("Answer later, Parked and Resurface hold a conversation as one row", ()
     await key("b");
     await goTo("#/triage/resurface");
     expect(ids(host), "one row, facing the newest letter").toEqual(["m6"]);
-    expect(pileSwitch(host)?.textContent).toContain(`${en.triage.resurface} 1`);
+    expect(railCount(host, "resurface")).toBe("1");
+    expect(pileSwitch(host)).toBeNull();
   }, 60_000);
 
   it("a pick (x) then `b`, or the row dragged onto the rail's Resurface, books the same set", async () => {

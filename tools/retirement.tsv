@@ -1282,6 +1282,7 @@ packages/app/test/doors/resumed-setup-in-a-browser.test.tsx	source-text	through 
 packages/app/test/doors/under-todays-sheets.test.tsx	source-text	reads source as text (css): every sheet the product page loads, laid out in Chromium against the doors' own	layer 2	removals	
 packages/app/test/folder/rail-in-a-browser.test.tsx	source-text	reads source as text (css): every sheet the product page loads, the rail's folders laid out in Chromium	layer 2	places	
 packages/app/test/frame/closed-tab-notice-sentence-whole-in-a-browser.test.tsx	source-text	the recovery report and product styles laid out at desktop and phone widths in Chromium	layer 2	frame	
+packages/app/test/frame/column-drag-in-a-browser.test.ts	artifact	builds the Ohbox's states page (the feature bundled, the tokens' sheets) and drags the list's and the sidebar's handles across it with the mouse in Chromium and WebKit	none	frame	
 packages/app/test/frame/focus-ring-in-a-browser.test.tsx	source-text	reads the frame styles through the Chromium browser fixture	layer 2: frame room and keyboard focus	frame	
 packages/app/test/frame/letter-restyles-its-column-in-a-browser.test.ts	source-text	through test/support/browser-page.ts: every sheet the product page loads, laid out in Chromium and traced	layer 2	frame	
 packages/app/test/frame/notice-bar-in-a-browser.test.tsx	source-text	reads source as text (css): every sheet the product page loads, laid out in Chromium	layer 2	frame	

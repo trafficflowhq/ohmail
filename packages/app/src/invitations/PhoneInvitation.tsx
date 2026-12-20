@@ -12,10 +12,9 @@ import type {
 import { useLocale, useText } from "../text/index.js";
 import { AnswerChoices } from "./AnswerChoices.js";
 import { InvitationRefusal, type InvitationItemProps } from "./InvitationItem.js";
+import { GROUPS } from "./use-invitations.js";
 import { whenOf } from "./words.js";
 import "./phone-invitation.css";
-
-const GROUPS = ["toAnswer", "changed", "answered"] as const;
 
 type PhoneInvitationProps = {
   groups: InvitationGroups;
@@ -57,7 +56,7 @@ export function PhoneInvitation({
   const label =
     group && row
       ? t("position", {
-          group: t(`group.${group}`),
+          group: group === "unsupported" ? t("title") : t(`group.${group}`),
           index: groups[group].indexOf(row) + 1,
           count: groups[group].length,
         })
@@ -116,7 +115,7 @@ export function PhoneInvitation({
           <InvitationContent {...{ row, today, calendar, answer, retry, letGo, compact }} />
         ) : rows.length === 0 ? (
           <CalendarList label={t("empty")} legacy={<Empty label={t("empty")} />} />
-        ) : groups.toAnswer.length === 0 && groups.changed.length === 0 ? (
+        ) : groups.answered.length === rows.length ? (
           <Empty mark={t("mark")} label={t("allAnswered", { count: groups.answered.length })} />
         ) : null}
       </SidePanel>

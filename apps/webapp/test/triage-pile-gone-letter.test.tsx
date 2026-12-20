@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMessage, MessageStateDTO } from "@ohmail/wire";
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { MemoryMirrorStore, type SyncChange } from "@ohmail/client-engine";
 import { letter } from "../../../packages/app/test/reader/support/fake-mail.js";
@@ -40,8 +40,9 @@ function expectPile(store: MemoryMirrorStore, count: number) {
   }
   expect(rows.some((row) => row.textContent?.includes(GHOST) || row.querySelector(".oh-row-open")?.getAttribute("aria-label")?.includes(GHOST)))
     .toBe(false);
-  const segments = within(screen.getByRole("group", { name: "Piles" }));
-  expect(segments.getByRole("button", { name: `Later ${count}`, pressed: true })).toBeTruthy();
+  /* The pile's number stands on its rail entry, the one marked as where the app stands. */
+  expect(screen.getByRole("button", { name: (name) => name.replace(",", "") === `Later ${count}`, current: "page" }))
+    .toBeTruthy();
   expect(screen.queryByText(`${count} items`)).toBeNull();
 }
 

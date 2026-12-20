@@ -22,7 +22,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 async function readyToSend() {
-  const { mail } = listSeat({ first: "#/triage", letters: [laterLetter] });
+  const { mail } = listSeat({ first: "#/later", letters: [laterLetter] });
   fireEvent.click(await screen.findByRole("button", { name: "Reply Run" }));
   const run = await screen.findByRole("dialog", { name: "Reply run" });
   const body = await within(run).findByRole("textbox", { name: "Reply body" });
@@ -43,11 +43,9 @@ async function sendFrom(target: HTMLElement) {
   });
 }
 
-it("does not send with focus on the Parked segment outside Reply Run", async () => {
+it("does not send with focus on the Parked rail entry outside Reply Run", async () => {
   const { run, sends } = await readyToSend();
-  const parked = within(screen.getByRole("group", { name: "Piles" })).getByRole("button", {
-    name: /^Parked/,
-  });
+  const parked = within(screen.getByRole("navigation")).getByRole("button", { name: /^Parked/ });
   expect(run.contains(parked)).toBe(false);
   await sendFrom(parked);
   expect(sends()).toHaveLength(0);

@@ -73,7 +73,7 @@ describe("the Agenda", () => {
     expect(within(group).getAllByRole("button")).toHaveLength(2);
     fireEvent.click(within(group).getByRole("button", { name: /Reply to the kiln/ }));
     await act(async () => {});
-    expect(address.read()).toBe("#/triage/m/message-0");
+    expect(address.read()).toBe("#/later/m/message-0");
   });
 
   it("whole days first, then by the hour; a run stands on each of its days", () => {

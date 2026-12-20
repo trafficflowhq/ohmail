@@ -1,0 +1,48 @@
+/**
+ * A LINK'S OR A PICTURE'S OWN MENU in the desktop window, where the engine's menu stays shut (`engine-menu.ts`):
+ * Copy link address and Open link on a link, Copy image address on a picture with a web address. Open link clicks the
+ * link, so it goes where a click goes, through the same checks (`open-external.ts`, the shell's link gate).
+ */
+import { useEffect, useState } from "react";
+import { Menu, MenuItem } from "@ohmail/ui/base";
+import { DOOR_COPY } from "./door-copy.js";
+import { onLinkMenu, type LinkMenuAsk } from "./engine-menu.js";
+
+async function copy(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    /* Nothing copied; the menu has closed and the link stays where it was. */
+  }
+}
+
+export function LinkMenu() {
+  const [menu, setMenu] = useState<LinkMenuAsk | null>(null);
+  useEffect(() => onLinkMenu(setMenu), []);
+  if (menu === null) return null;
+  const close = () => setMenu(null);
+  const then = (run: () => void) => () => {
+    close();
+    run();
+  };
+  const { link, image } = menu;
+  return (
+    <Menu open anchor={menu.at} onClose={close} kind="context" label={DOOR_COPY.linkMenu}>
+      {link ? (
+        <>
+          <MenuItem icon="copy" onPress={then(() => void copy(link.address))}>
+            {DOOR_COPY.linkMenuCopy}
+          </MenuItem>
+          <MenuItem icon="link" onPress={then(() => link.anchor.click())}>
+            {DOOR_COPY.linkMenuOpen}
+          </MenuItem>
+        </>
+      ) : null}
+      {image ? (
+        <MenuItem icon="image" onPress={then(() => void copy(image))}>
+          {DOOR_COPY.linkMenuImage}
+        </MenuItem>
+      ) : null}
+    </Menu>
+  );
+}

@@ -5,6 +5,7 @@ import { MailRow } from "../place-list/MailRowMenu.js";
  * stand in the reading column when it is open. Opening a row is the door's: a reply as that reply, else the composer.
  */
 import { useListFind } from "../place-list/QuickFind.js";
+import { useQuickState } from "@ohmail/app-logic/lists/quick-find";
 import { useContext, useEffect, useMemo, useRef } from "react";
 import { useListWindow } from "@ohmail/app-logic/lists";
 import type { EngineDraft } from "@ohmail/wire";
@@ -20,7 +21,7 @@ import { useWritingIfMounted } from "../write/above.js";
 import type { Writing } from "../write/ports.js";
 import { letterDiscardHeld } from "../write/verbs/Verbs.js";
 import { DraftOpenedAtContext } from "./DraftsAbove.js";
-import { currentDraftOf } from "./current-draft.js";
+import { currentDraftOf, missedEditorRow } from "./current-draft.js";
 import { draftVersionDetails, recipientsOf, refusalKey, type VersionDetails } from "./words.js";
 import "./scheduled.css";
 import "./list.css";
@@ -72,6 +73,7 @@ export function DraftsList({ route, plan }: PaneProps) {
   const writing = route.place === "write" ? composer : null;
   const boundDraft = writing?.plan.mutation.draftId;
   const openDraft = boundDraft ?? route.open;
+  const { words } = useQuickState("drafts");
   const unsaved = currentDraftOf(route, writing);
   const openedAt = useContext(DraftOpenedAtContext);
   const composerDiscard =
@@ -83,7 +85,10 @@ export function DraftsList({ route, plan }: PaneProps) {
   const versions = useMemo(() => draftVersionDetails(model.drafts), [model.drafts]);
   const count = draftCount + model.scheduled.length;
   const scroller = useRef<HTMLDivElement>(null);
-  const find = useListFind("drafts", count, plan.device === "phone", route.place === "drafts");
+  const bound = (d: EngineDraft) => d.id === boundDraft;
+  const editorShown = unsaved !== undefined || model.drafts.some(bound) || model.scheduled.some(bound);
+  const matched = count - Number(missedEditorRow(writing, editorShown, words));
+  const find = useListFind("drafts", matched, plan.device === "phone");
   useDraftWalk(scroller, find.filtering, writing !== null);
   const appointments = model.scheduled.length;
   // Each heading that is drawn takes one window slot.

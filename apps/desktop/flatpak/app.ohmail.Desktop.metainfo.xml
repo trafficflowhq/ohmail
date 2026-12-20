@@ -78,6 +78,25 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.3" date="2026-12-20">
+      <description>
+        <ul>
+          <li>The invitation count reflects the replies you can send</li>
+          <li>Move an event just after resizing it</li>
+          <li>A right-click on an empty part of the desktop app opens no browser menu</li>
+          <li>The desktop app looks for updates every hour</li>
+          <li>Discarded drafts stay discarded across devices</li>
+          <li>Drafts keeps its search field while a draft is open</li>
+          <li>Later, Parked and Resurface each open as their own list</li>
+          <li>Cmd+C and Ctrl+C copy the text you select in a letter</li>
+          <li>Dragging a column's width no longer selects text</li>
+          <li>Right-clicking a letter's head, a News card or a file opens ohmail's menu on Mac</li>
+          <li>Calendar opens in GMT and Mail can recover from a stalled view</li>
+          <li>Reopen a letter on your phone after a successful retry</li>
+          <li>Every Settings entry has a detail line</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.2" date="2026-12-20">
       <description>
         <ul>
@@ -130,22 +149,6 @@
           <li>The Screener keeps the message preview visible</li>
           <li>The Screener count leaves old holds in History</li>
           <li>Signing out clears account startup data</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.39" date="2026-12-19">
-      <description>
-        <ul>
-          <li>Delete a calendar event right after editing it</li>
-          <li>See events across a month on your phone</li>
-          <li>Sign in on a new device with your authenticator app</li>
-          <li>Inbox checks get a turn sooner</li>
-          <li>Newsletter links stay short in plain text</li>
-          <li>Open ohcal from ohmail on your phone</li>
-          <li>More room for mail on phones</li>
-          <li>Delete one date from a repeating meeting</li>
-          <li>The Screener opens faster on large mailboxes</li>
-          <li>The Screener keeps sender details together on tablets</li>
         </ul>
       </description>
     </release>

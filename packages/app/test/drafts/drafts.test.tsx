@@ -10,8 +10,12 @@ import { UNDO_MS } from "@ohmail/app-logic/press/undo-window";
 import type { UndoToastOptions } from "@ohmail/app-logic/press/undo-door";
 import { PullContext } from "@ohmail/app-logic/session/pull-new-mail";
 import { DraftsAbove, DraftsList, DraftsReading, useDiscardWords } from "../../src/drafts/index.js";
-import { at, draft, draw, inWords, pane, PHONE, stamp } from "../places/lists-world.js";
+import { at, DESKTOP, draft, draw, inWords, pane, PHONE, stamp } from "../places/lists-world.js";
 import { wideWindow } from "../ohbox/setup.js";
+import { FrameContext, type FrameInner } from "../../src/frame/commands.js";
+import { WriteAbove, type WriteBeside, type Writing } from "../../src/write/index.js";
+import { fakeHost, NO_ENGINE } from "../support/fake-host.js";
+import type { ReactNode } from "react";
 
 interface Seen {
   opened: string[];
@@ -54,6 +58,8 @@ function Drafts(props: {
   /** What the mail facts say of the account, as the seat reads them. */
   mail?: { owed: boolean; key: string };
   phone?: boolean;
+  /** Write's address: the same list, beside the letter in the editor. */
+  place?: "drafts" | "write";
 }) {
   const model = useDraftsList({
     drafts: props.drafts,
@@ -75,7 +81,7 @@ function Drafts(props: {
     appointment,
     now: new Date(at(2, 10)),
   });
-  const p = pane("drafts", { open: props.open ?? null }, props.phone ? PHONE : undefined);
+  const p = pane(props.place ?? "drafts", { open: props.open ?? null }, props.phone ? PHONE : undefined);
   return (
     <DraftsAbove model={model}>
       <DraftsList {...p} />
@@ -83,6 +89,36 @@ function Drafts(props: {
     </DraftsAbove>
   );
 }
+
+/** The frame's address around both columns, as the app's own frame stands it. */
+function InFrame({ place, children }: { place: "drafts" | "write"; children: ReactNode }) {
+  const { host } = fakeHost({ engine: NO_ENGINE, service: "self", scope: "a" });
+  const inner = {
+    api: { host, route: pane(place).route, plan: DESKTOP, commands: { go: () => undefined } },
+  } as unknown as FrameInner;
+  return <FrameContext.Provider value={inner}>{children}</FrameContext.Provider>;
+}
+
+/** The letter in the editor, as Write hands it to the list beside it: unsaved, or bound to its saved draft. */
+function editorLetter(
+  subject: string,
+  body: string,
+  to: { name: string; address: string } | null,
+  draftId: string | null = null,
+): Writing {
+  return {
+    compose: { subject, body },
+    plan: { addresses: to ? [to] : [], cc: { addresses: [] }, bcc: { addresses: [] }, mutation: { draftId } },
+    composeSend: { phase: "idle" },
+    discardCompose: () => undefined,
+  } as unknown as Writing;
+}
+
+const openRows = () =>
+  screen
+    .getAllByRole("button")
+    .filter((button) => button.matches(".oh-row-open"))
+    .map((button) => button.getAttribute("aria-label"));
 
 /** The seat's appointment: a time to come, printed apart from a row's past stamp. */
 const appointment = (iso: string): string => `due ${iso.slice(5, 16).replace("T", " ")}`;
@@ -588,4 +624,160 @@ it("walks filtered draft rows without entering an editor", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /Glaze order/ }));
   }
   expect(seen.opened).toEqual([]);
+});
+
+describe("the field stands in one place in every state", () => {
+  it.each([
+    ["a window", false],
+    ["a phone", true],
+  ] as const)(
+    "on %s: with drafts, beside the editor, while searching, after Discard and with none",
+    async (_, phone) => {
+      const seen = fresh();
+      const drafts = [
+        draft({ id: "one", subject: "Glaze order" }),
+        draft({ id: "two", subject: "Market date" }),
+      ];
+      const show = (place: "drafts" | "write") => (
+        <InFrame place={place}>
+          <Drafts seen={seen} drafts={drafts} place={place} phone={phone} />
+        </InFrame>
+      );
+      const view = draw(show("drafts"));
+      const field = screen.getByRole("textbox", { name: "Search Drafts" });
+      const row = screen.getByRole("button", { name: /Glaze order/ });
+      row.focus();
+      view.rerender(inWords(show("write")));
+      expect(screen.getByRole("textbox", { name: "Search Drafts" })).toBe(field);
+      expect(document.activeElement).toBe(row);
+
+      fireEvent.change(field, { target: { value: "market" } });
+      expect(openRows()).toEqual([expect.stringContaining("Market date")]);
+      fireEvent.change(field, { target: { value: "kiln" } });
+      expect(openRows()).toEqual([]);
+      expect(screen.getByText("Nothing in Drafts matches “kiln”.")).toBeTruthy();
+      expect(document.body.textContent).not.toContain("No drafts");
+      fireEvent.keyDown(field, { key: "Escape" });
+      expect(openRows()).toHaveLength(2);
+
+      view.rerender(inWords(show("drafts")));
+      for (const discard of screen.getAllByRole("button", { name: "Discard" })) fireEvent.click(discard);
+      await flush();
+      expect(openRows()).toEqual([]);
+      expect(document.body.textContent).toContain("No drafts");
+      expect(screen.getByRole("textbox", { name: "Search Drafts" })).toBe(field);
+    },
+  );
+
+  it("keeps the editor's own letter whatever the field holds, while the other rows narrow", () => {
+    const letter = editorLetter("Kiln schedule", "Firing on Friday", {
+      name: "Ida Brenner",
+      address: "ida@studio.example",
+    });
+    draw(
+      <InFrame place="write">
+        <WriteAbove writing={letter} beside={{} as WriteBeside}>
+          <Drafts
+            seen={fresh()}
+            drafts={[
+              draft({ id: "one", subject: "Glaze order" }),
+              draft({ id: "two", subject: "Market date" }),
+            ]}
+            place="write"
+          />
+        </WriteAbove>
+      </InFrame>,
+    );
+    const field = screen.getByRole("textbox", { name: "Search Drafts" });
+    expect(openRows()).toHaveLength(3);
+    for (const words of ["kiln", "friday", "brenner", "studio.example"]) {
+      fireEvent.change(field, { target: { value: words } });
+      expect(openRows(), words).toEqual([expect.stringContaining("Kiln schedule")]);
+      expect(screen.queryByText(/Nothing in Drafts matches/), words).toBeNull();
+    }
+    fireEvent.change(field, { target: { value: "glaze" } });
+    expect(openRows()).toEqual([
+      expect.stringContaining("Kiln schedule"),
+      expect.stringContaining("Glaze order"),
+    ]);
+    fireEvent.change(field, { target: { value: "invoice" } });
+    expect(openRows()).toEqual([expect.stringContaining("Kiln schedule")]);
+    expect(screen.getByText("Nothing in Drafts matches “invoice”.")).toBeTruthy();
+  });
+
+  it("keeps a saved draft open in the editor with its Discard, matched by what the editor holds now", () => {
+    // The saved copy still says "Glaze order"; the editor already says "Kiln plans".
+    const letter = editorLetter("Kiln plans", "Firing on Friday", null, "one");
+    draw(
+      <InFrame place="write">
+        <WriteAbove writing={letter} beside={{} as WriteBeside}>
+          <Drafts
+            seen={fresh()}
+            drafts={[
+              draft({ id: "one", subject: "Glaze order" }),
+              draft({ id: "two", subject: "Market date" }),
+            ]}
+            place="write"
+          />
+        </WriteAbove>
+      </InFrame>,
+    );
+    const field = screen.getByRole("textbox", { name: "Search Drafts" });
+    fireEvent.change(field, { target: { value: "market" } });
+    expect(openRows()).toEqual([
+      expect.stringContaining("Glaze order"),
+      expect.stringContaining("Market date"),
+    ]);
+    const open = screen.getByRole("button", { name: /Glaze order/ }).closest<HTMLElement>(".dr-row")!;
+    expect(within(open).getByRole("button", { name: "Discard" })).toBeTruthy();
+    fireEvent.change(field, { target: { value: "kiln" } });
+    expect(openRows()).toEqual([expect.stringContaining("Glaze order")]);
+    expect(screen.queryByText(/Nothing in Drafts matches/)).toBeNull();
+    fireEvent.change(field, { target: { value: "invoice" } });
+    expect(openRows()).toEqual([expect.stringContaining("Glaze order")]);
+    expect(screen.getByText("Nothing in Drafts matches “invoice”.")).toBeTruthy();
+  });
+
+  it("keeps words left over from a Drafts search beside a new letter, and the letter's row with them", () => {
+    const letter = editorLetter("", "", null);
+    const drafts = [
+      draft({ id: "one", subject: "Glaze order" }),
+      draft({ id: "two", subject: "Market date" }),
+    ];
+    const show = (place: "drafts" | "write") => (
+      <InFrame place={place}>
+        <WriteAbove writing={letter} beside={{} as WriteBeside}>
+          <Drafts seen={fresh()} drafts={drafts} place={place} />
+        </WriteAbove>
+      </InFrame>
+    );
+    const view = draw(show("drafts"));
+    const field = screen.getByRole<HTMLInputElement>("textbox", { name: "Search Drafts" });
+    fireEvent.change(field, { target: { value: "glaze" } });
+    expect(openRows()).toEqual([expect.stringContaining("Glaze order")]);
+    view.rerender(inWords(show("write")));
+    expect(screen.getByRole("textbox", { name: "Search Drafts" })).toBe(field);
+    expect(field.value).toBe("glaze");
+    expect(openRows()).toEqual([
+      expect.stringContaining("Who is it for?"),
+      expect.stringContaining("Glaze order"),
+    ]);
+    expect(screen.queryByText(/Nothing in Drafts matches/)).toBeNull();
+  });
+
+  it("says in German that nothing matches, and that there are none", () => {
+    const view = draw(
+      <Drafts seen={fresh()} drafts={[draft({ id: "one", subject: "Glasur" })]} place="write" />,
+      "de",
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "In Entwürfen suchen" }), {
+      target: { value: "Markt" },
+    });
+    expect(screen.getByText("Nichts in Entwürfen passt zu „Markt“.")).toBeTruthy();
+    view.unmount();
+    forgetQuick();
+    draw(<Drafts seen={fresh()} drafts={[]} />, "de");
+    expect(screen.getByRole("textbox", { name: "In Entwürfen suchen" })).toBeTruthy();
+    expect(document.body.textContent).toContain("Keine Entwürfe");
+  });
 });

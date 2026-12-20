@@ -513,13 +513,16 @@ describe("the German glossary", () => {
   it("the names that stay ENGLISH stay English, and the ones that do not, do not", () => {
     const de = leaves(read("de"));
     // `Ohbox` and `Screener` are what the product IS — a reader told about "the Screener" in a
-    // review has to find that word in their own interface. `Spam` and `Triage` are the same word in
-    // both languages. `News` is here because the pile keeps its English name in German too — the
+    // review has to find that word in their own interface. `Spam` is the same word in both
+    // languages. `News` is here because the pile keeps its English name in German too — the
     // word already reads natively; the IMAP folder behind the pile stays `ohmail/Reads`.
     expect(de.get("rail.ohbox")).toBe("Ohbox");
     expect(de.get("rail.screener")).toBe("Screener");
     expect(de.get("place.spam")).toBe("Spam");
-    expect(de.get("triage.title")).toBe("Triage");
+    // The three later piles have no word in common: each list is titled by its own German name.
+    expect(de.get("later.title")).toBe("Später");
+    expect(de.get("parked.title")).toBe("Geparkt");
+    expect(de.get("resurface.title")).toBe("Wieder auftauchen");
     expect(de.get("place.reads")).toBe("News");
     // …and the ones that have an ordinary German word use it.
     expect(de.get("place.receipts")).toBe("Belege");

@@ -57,14 +57,17 @@ function useFallbackResurfaceOffer() {
   ] as const;
 }
 
-/** `/` on a list is the list's own field; anywhere else it opens Search, as Mod+/ does in Search's field. */
+/**
+ * `/` on a list is the list's own field, Drafts' too where it stands beside Write; anywhere else it opens Search, as
+ * Mod+/ does in Search's field.
+ */
 function searchKey(
   chord: string,
-  route: ReturnType<typeof useFrame>["route"],
+  { route, plan, commands }: Pick<ReturnType<typeof useFrame>, "route" | "plan" | "commands">,
   t: ReturnType<typeof useText>,
-  commands: ReturnType<typeof useFrame>["commands"],
 ): KeyBinding {
-  const list = chord === "/" && isQuickPlace(route.place);
+  const list =
+    chord === "/" && (isQuickPlace(route.place) || (route.place === "write" && plan.columns === 2));
   return {
     chord,
     group: "navigate",
@@ -82,7 +85,7 @@ function searchKey(
 }
 
 export function MailKeys(): null {
-  const { host, commands, route } = useFrame();
+  const { host, commands, route, plan } = useFrame();
   const t = useText("shortcuts");
   const palette = useText("palette");
   const lists = useText("ohbox");
@@ -143,7 +146,7 @@ export function MailKeys(): null {
     });
   if (search !== NONE) {
     for (const chord of route.place === "search" ? ["/", "mod+/"] : ["/"])
-      keys.push(searchKey(chord, route, t, commands));
+      keys.push(searchKey(chord, { route, plan, commands }, t));
   }
   if (write !== NONE) {
     keys.push({ chord: compose.chord, group: "app", place: "lists", label: t("compose"), run: compose.run });

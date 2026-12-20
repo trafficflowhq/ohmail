@@ -670,7 +670,7 @@ for (const engine of [chromium, webkit]) {
   }, 30_000);
 }
 
-it.each(["triage", "triage/aside", "triage/resurface", "tag"])(
+it.each(["later", "parked", "resurface", "tag"])(
   "offers Screening for the last letter after Escape in %s",
   async (place) => {
     const page = await demo("#/" + place, false, undefined, false, browser!, 1280);

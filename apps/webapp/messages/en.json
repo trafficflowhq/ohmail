@@ -545,7 +545,6 @@
     "reads": "News",
     "receipts": "Receipts",
     "screener": "Screener",
-    "triage": "Triage",
     "replyLater": "Later",
     "setAside": "Parked",
     "resurface": "Resurface",
@@ -935,22 +934,17 @@
     "failedFromThem": "It's from them",
     "title": "Screener",
     "railWaiting": "{count} waiting",
-    "metaWaiting": "{count, plural, =0 {all clear} one {1 first-time sender waiting} other {# first-time senders waiting}}",
-    "metaNotYet": "not organizing yet",
+    "metaWaiting": "{count, plural, one {1 first-time sender waiting} other {# first-time senders waiting}}",
     "notYetTitle": "Not organizing yet",
     "notYetWhy": "New senders go straight to the Ohbox.",
     "notYetOne": "Not organizing {address}",
     "notYetPress": "Set up",
-    "metaHandedBack": "handed back",
-    "metaNotOrganizing": "not organizing",
-    "metaNotOrganizingSome": "{count, plural, one {not organizing {address}} other {# not organizing}}",
     "handedBackTitle": "{count, plural, one {{address} is handed back} other {These mailboxes are handed back}}",
     "notOrganizingTitle": "{count, plural, one {Nothing organizes this mailbox} other {Nothing organizes your mailboxes}}",
     "notOrganizingWhy": "Its new senders go straight to the Ohbox.",
     "handedBackOne": "{address} is handed back",
     "notOrganizingOne": "Nothing organizes {address}",
     "notOrganizingPress": "Mailboxes",
-    "metaCountOnDevice": "Counted on this device",
     "metaWaitingOnDevice": "{count, plural, =0 {none counted on this device} one {1 first-time sender waiting, counted on this device} other {# first-time senders waiting, counted on this device}}",
     "degradeUnread": "Showing everyone in the Screener folder — {holder}’s screening settings haven’t been read yet.",
     "degradeUnreadNoName": "Showing everyone in the Screener folder — the organizing device’s screening settings haven’t been read yet.",
@@ -1405,10 +1399,7 @@
     }
   },
   "triage": {
-    "title": "Triage",
     "meta": "{count, plural, one {1 item} other {# items}}",
-    "pilesAria": "Triage piles",
-    "segLabel": "{name} {count}",
     "replyLater": "Later",
     "setAside": "Parked",
     "resurface": "Resurface",
@@ -1423,11 +1414,9 @@
     "frDone": "Done → next",
     "frSkip": "Skip",
     "frEmptyTitle": "Later is empty.",
-    "frEmptyCta": "Back to Triage",
     "keyReplyRun": "Start the Reply Run",
     "runAria": "Reply run",
     "runEmpty": "Later is empty.",
-    "runBack": "Back to Triage",
     "runProgress": "{step} of {total}",
     "runPlaceholder": "Your reply",
     "runReplyAria": "Reply",
@@ -3059,7 +3048,7 @@
     "toDesktopBody": "The same reconnect, on your own machine — no export step, no transfer flow, no account to link. It works the other way round too.",
     "outTerm": "Out of ohmail entirely",
     "outBody": "Your mail is already filed in folders any mail app reads. The settings message stays in your mailbox in a published format — delete it and nothing else changes.",
-    "note": "What travels today: screened senders, rules, notification choices, the away reply, your signature and tag names. Triage piles, Resurface timers and learned patterns stay with the install they were made on."
+    "note": "What travels today: screened senders, rules, notification choices, the away reply, your signature and tag names. Mail in Later and Parked, Resurface timers and learned patterns stay with the install they were made on."
   },
   "providers": {
     "title": "If it speaks IMAP, ohmail organizes it.",
@@ -5437,6 +5426,10 @@
     "linkCopyAddress": "Copy address",
     "linkAddressCopied": "Address copied.",
     "linkAddressNotCopied": "Select the link and copy it again.",
+    "linkMenu": "Link menu",
+    "linkMenuCopy": "Copy link address",
+    "linkMenuOpen": "Open link",
+    "linkMenuImage": "Copy image address",
     "browserSignInFailed": "The browser sign-in could not be started.",
     "cloudApproveTryAgain": "Browser sign-in couldn’t start. Try again in a moment.",
     "cloudNoAccount": "No account yet?",
@@ -6661,10 +6654,6 @@
     "summary": "{count, number} to answer",
     "title": "Later",
     "empty": "Nothing to answer later",
-    "switch": {
-      "label": "Piles",
-      "segment": "{name} {count}"
-    },
     "run": {
       "start": "Reply Run",
       "label": "Reply run",
@@ -6937,6 +6926,7 @@
     "group": {
       "toAnswer": "To answer",
       "changed": "Changed",
+      "unsupported": "Replies are unavailable here.",
       "answered": "Answered"
     },
     "answer": {
@@ -7681,7 +7671,32 @@
       "screened": "Screened out",
       "spam": "Spam"
     },
-    "mailboxCount": "{count, number} of {limit, number}"
+    "mailboxCount": "{count, number} of {limit, number}",
+    "lines": {
+      "general": "Look and language",
+      "notifications": "Alerts on this device",
+      "mailboxes": "Your connected mailboxes",
+      "screener": "Who reaches your Ohbox",
+      "needs-action": "Mail that asks something of you",
+      "ai": "Model and draft replies",
+      "away": "Replies while you are away",
+      "rules": "Where each sender’s mail goes",
+      "tags": "Your labels for mail",
+      "folders": "Folders from your mail server",
+      "signatures": "A signature for each mailbox",
+      "desktop": "ohmail on this computer",
+      "devices": "Devices that can read your mail",
+      "billing": "Your plan and payment",
+      "storage": "How much room your mail takes",
+      "invites": "Invite others to this server",
+      "security": "Second factor and recovery codes",
+      "account": "Who is signed in",
+      "about": "Version and licence",
+      "help": "Write to us · Diagnostics",
+      "calaccounts": "Connected calendars",
+      "calview": "How your days are shown",
+      "calmail": "Events found in your mail"
+    }
   },
   "settingsGeneral": {
     "appearance": "Appearance",

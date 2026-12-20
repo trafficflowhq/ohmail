@@ -162,6 +162,28 @@ for (const [name, engine] of ENGINES) {
       }
     }, 60_000);
 
+    it("text selected in the app first, then in the letter: the copy key copies the letter's text", async () => {
+      const page = await open(browser!);
+      try {
+        // A selection left in the app: a person's own, or the word a context click picks on macOS.
+        await page.click("#app", { clickCount: 3 });
+        expect((await state(page)).appSelection, "the app's text was not selected: the case is not exercised")
+          .toBeGreaterThan(0);
+        await page.frameLocator("iframe").locator("#code").dblclick({ position: { x: 150, y: 8 } });
+        const word = await page.evaluate(() => document.querySelector("iframe")!.contentDocument!.getSelection()!.toString());
+        expect(word.length, "the double-click selected nothing: the case is not exercised").toBeGreaterThan(0);
+        await page.waitForTimeout(400);
+        const s = await state(page);
+        expect(s.inLetter, "the held selection kept the focus in the letter").toBe(false);
+        expect.soft(s.appSelection, "the press in the letter left the app's selection standing").toBe(0);
+        await page.keyboard.press("ControlOrMeta+c");
+        await page.waitForTimeout(400);
+        expect(await pasted(page), "the copy key copied the app's old selection, not the letter's").toBe(word);
+      } finally {
+        await page.context().close();
+      }
+    }, 60_000);
+
     it("click, select all, copy: the whole letter is selected and copied, not the app", async () => {
       const page = await open(browser!);
       try {

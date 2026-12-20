@@ -39,15 +39,16 @@ const WORDS: Messages = {
   settingsMenu: menuEn.settingsMenu,
 };
 
-it("draws no summary when a section has no data", () => {
+it("says what a section holds when it has no data", () => {
   render(
     <TextProvider locale="en" messages={WORDS}>
       <SettingsMenu menu={[paneOf("ai", { Body: () => null })]} current={null} go={() => {}} />
     </TextProvider>,
   );
   const row = screen.getByRole("button", { name: "AI" });
-  expect(row.textContent).toBe("AI");
-  expect(row.getAttribute("aria-describedby")).toBeNull();
+  expect(row.textContent).toBe(`AI${menuEn.settingsMenu.lines.ai}`);
+  const line = document.getElementById(row.getAttribute("aria-describedby") ?? "");
+  expect(line?.textContent).toBe(menuEn.settingsMenu.lines.ai);
 });
 
 /** Every section of the contract stands in the menu; the device's answer comes from the mounted model alone. */

@@ -245,6 +245,20 @@ function useDesktopAiSummary() {
   return useAiBudgetSummary(useContext(DesktopAiCreditsContext));
 }
 
+/* Where the plan stands, for the Subscription entry in the Settings list: the access answer's lifecycle, in the plan's words. */
+const DesktopPlanContext = createContext<string | null>(null);
+const PLAN_WORDS: Readonly<Record<string, string>> = {
+  active: "webStatus_active",
+  trialing: "webStatus_trialing",
+  past_due: "webStatus_past_due",
+};
+function useDesktopBillingSummary() {
+  const state = useContext(DesktopPlanContext);
+  const t = useText("settings");
+  const key = state === null ? undefined : PLAN_WORDS[state];
+  return key === undefined ? null : { value: t(key), hot: state === "past_due" };
+}
+
 function DesktopDevicesPane() {
   const { host } = useFrame();
   return host.capabilities.pairing === "hostMode" ? <DesktopPairingDevices /> : <BrowserDevicesPane />;
@@ -338,6 +352,7 @@ const DESKTOP_PANE_PARTS = {
   useAiSummary: useDesktopAiSummary,
   devices: DesktopDevicesPane,
   billing: DesktopBillingPane,
+  useBillingSummary: useDesktopBillingSummary,
   storage: { useDoor: useStorageDoor, factor: () => null },
 };
 const DESKTOP_MAIL_PARTS = {
@@ -673,9 +688,11 @@ export function DesktopFrame(p: DesktopFrameProps) {
       <DesktopInstallContext.Provider value={install}>
       <DesktopMailboxContext.Provider value={mailboxPane}>
       <DesktopAiCreditsContext.Provider value={p.aiCredits}>
+      <DesktopPlanContext.Provider value={p.lifecycleState ?? null}>
         <SearchIndexProgress.Provider value={status.mode === "local" ? readIndexProgress : null}>
           <MailFrame host={host} reserve={reserveDesktopWindow} close={closeSecondaryWindow} title={titleSecondaryWindow} focusComposer={focusSecondaryComposer} />
         </SearchIndexProgress.Provider>
+      </DesktopPlanContext.Provider>
       </DesktopAiCreditsContext.Provider>
       </DesktopMailboxContext.Provider>
     </DesktopInstallContext.Provider>

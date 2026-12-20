@@ -3,18 +3,19 @@ import { useRowRoutes } from "../reader/contact/route-sender.js";
 import { useRowSwipe } from "../touch/index.js";
 import { MailRow } from "../place-list/MailRowMenu.js";
 /**
- * THE PILES' LIST: one view, Triage, three piles. The switch with its counts heads each (the rail keeps all three); Answer
- * Later carries the Reply Run (`f`); a Resurface row says when it is back and carries Done. An empty pile says so
- * once, in its list. A press opens the letter in the reader's column; the row the list's walk stands on is marked.
+ * THE PILES' LIST: Later, Parked and Resurface, each its own list under its own name, headed as the Ohbox and the
+ * streams are (the name, the list's tools, its field); the rail moves between them and keeps their counts. Later
+ * carries the Reply Run (`f`); a Resurface row says when it is back and carries Done. An empty pile says so once, in
+ * its list. A press opens the letter in the reader's column; the row the list's walk stands on is marked.
  */
 import { useRef } from "react";
 import { useListWindow } from "@ohmail/app-logic/lists";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
-import { usePilesModel, type PileId, type PileRow, type PilesModel } from "@ohmail/app-logic/piles";
-import { Button, Empty, Seg } from "@ohmail/ui/base";
+import { usePilesModel, type PileRow, type PilesModel } from "@ohmail/app-logic/piles";
+import { Button, Empty } from "@ohmail/ui/base";
 import { ListHead, Rows } from "@ohmail/ui/mail";
 import type { PaneProps } from "../frame/contract.js";
-import { useFrame } from "../frame/index.js";
+import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { ListColumn, ListMenu } from "../place-list/index.js";
 import { QuickElsewhere, QuickFind, QuickNone } from "../place-list/QuickFind.js";
 import { quickTerms, useQuickState } from "@ohmail/app-logic/lists/quick-find";
@@ -124,12 +125,12 @@ function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesMode
     cursor:
       cursor === null ? undefined : { id: cursor, index: model.rows.findIndex((row) => row.key === cursor) },
   });
-  const { commands } = useFrame();
-  const t = useText(model.pile);
   const triage = useText("triage");
   const tl = useText("later");
   const tp = useText("parked");
   const tr = useText("resurface");
+  /* Each pile's own words: its name heads the list, as the rail names it. */
+  const t = { later: tl, parked: tp, resurface: tr }[model.pile];
   const locale = useLocale();
   const rowPeople = useRowPeople();
   const runs = model.run.canStart;
@@ -147,15 +148,6 @@ function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesMode
         ]
       : [],
   );
-  /* Each pile's number is part of its segment's words, a pile with nothing as 0; while the mailbox is not settled
-     the switch says the piles' names alone. */
-  const segment = (name: string, count: number) =>
-    model.mayState ? tl("switch.segment", { name, count }) : name;
-  const options: { value: PileId; label: string }[] = [
-    { value: "later", label: segment(tl("title"), model.counts.later) },
-    { value: "parked", label: segment(tp("title"), model.counts.parked) },
-    { value: "resurface", label: segment(tr("title"), model.counts.resurface) },
-  ];
   const quick = quickTerms(useQuickState(model.pile).words).length > 0;
   const elsewhere = useQuickElsewhere(model.pile);
   return (
@@ -167,7 +159,8 @@ function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesMode
       manualScrollAnchor={win.end - win.start < model.rows.length}
       head={
         <ListHead
-          title={triage("title")}
+          title={t("title")}
+          lead={plan.rail === "dock" ? <ProductSwitch kind="round" /> : undefined}
           aside={
             <>
               {runs ? (
@@ -177,14 +170,6 @@ function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesMode
               ) : null}
               <ListMenu label={triage("list.menu")} mail />
             </>
-          }
-          below={
-            <Seg
-              label={tl("switch.label")}
-              options={options}
-              value={model.pile}
-              onChange={(pile) => commands.go({ place: pile })}
-            />
           }
           search={
             <QuickFind

@@ -275,14 +275,12 @@ export function QuickFind({
 }
 
 /** The field and its two possible additions for an ordinary list column. */
-export function useListFind(place: QuickPlace, matched: number, phone: boolean, enabled = true) {
-  const filtering = useFiltering(place) && enabled;
-  const rest = useQuickElsewhere(place, enabled);
+export function useListFind(place: QuickPlace, matched: number, phone: boolean) {
+  const filtering = useFiltering(place);
+  const rest = useQuickElsewhere(place);
   return {
     filtering,
-    field: enabled ? (
-      <QuickFind place={place} matched={matched} phone={phone} elsewhere={rest.length} />
-    ) : null,
+    field: <QuickFind place={place} matched={matched} phone={phone} elsewhere={rest.length} />,
     tail: filtering ? (
       <>
         <QuickNone place={place} matched={matched} />

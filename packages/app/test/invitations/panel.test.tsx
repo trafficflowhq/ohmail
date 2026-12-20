@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 /**
- * THE INVITATIONS' PANEL in the frame, over a mirror: three groups, an answer pressed through the port once and said
+ * THE INVITATIONS' PANEL in the frame, over a mirror: the groups, an answer pressed through the port once and said
  * only after our server's verdict, the next invitation opened after it, a cancel drawn at once while its row is open,
  * a calendar that can only be looked at offering no press, and the all-clear once nothing waits.
  */
@@ -314,6 +314,9 @@ describe("the invitations' panel", () => {
     expect(compact.getByRole("heading", { name: "Tech check" })).toBeTruthy();
     expect(compact.queryAllByRole("button", { name: /^(Yes|Maybe|No)$/ })).toHaveLength(0);
     expect(compact.getByText("This calendar cannot send replies to invitations.")).toBeTruthy();
+    expect(compact.queryByText(/To answer/)).toBeNull();
+    fireEvent.click(compact.getByRole("button", { name: "Invitations · 1 of 1" }));
+    expect(await screen.findByText(/Replies are unavailable here/)).toBeTruthy();
   });
 
   it("lets a failed reply go without offering another attempt on a calendar without scheduling", () => {
@@ -330,6 +333,8 @@ describe("the invitations' panel", () => {
     expect(content.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(content.queryByRole("button", { name: "Yes" })).toBeNull();
     expect(content.getByText("This calendar cannot send replies to invitations.")).toBeTruthy();
+    expect(content.queryByRole("heading", { name: /To answer/ })).toBeNull();
+    expect(content.getByRole("heading", { name: /Replies are unavailable here/ })).toBeTruthy();
   });
 
   it("shows a single invitation on a phone and moves between invitations without answering", async () => {
@@ -660,9 +665,11 @@ describe("an invitation opened in the calendar", () => {
     await settle();
     expect(given().queryByRole("button", { name: "Yes" })).toBeNull();
     expect(given().getByText("This calendar cannot send replies to invitations.")).toBeTruthy();
+    expect(given().queryByText("to answer")).toBeNull();
     act(() => m.put("calendar", studio.id, { ...studio, autoSchedule: true }));
     await settle();
     expect(given().getByRole("button", { name: "Yes" })).toBeTruthy();
+    expect(given().getByText("to answer")).toBeTruthy();
   });
 
   it("offers a secure external call link in the event card and panel, and copies it on request", async () => {

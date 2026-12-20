@@ -307,6 +307,8 @@ const SUBSCRIPTION_SETTINGS = "apps/webapp/app/shell/notification-settings.ts";
 const HANDOFF = "packages/api/src/routes/settings-handoff.ts";
 const STAFF_ENROLL = "packages/api/src/routes/admin-staff.ts";
 const GOOGLE_MAIL = "packages/api/src/routes/mail-oauth-google.ts";
+const MAILBOX_CHECK = "packages/api/src/mailbox-self-check.ts";
+const IMAP = "packages/core/src/adapters/imap.ts";
 const MAIL_REPO = "packages/core/src/adapters/drizzle-repo.ts";
 const HOSTED_SERIES = "packages/services/src/calendar/hosted-series.ts";
 const HELLO = "apps/webapp/app/hello.ts";
@@ -320,7 +322,7 @@ const CALENDAR_FILE_RECEIVE = "packages/app/src/frame/calendar-file-open.tsx";
 /** A protocol field, coordination lock or seal purpose is exempt only at its declaration or wire slot. */
 function protocolPositions(file: string, raw: string): ReadonlySet<number> {
   const positions = new Set<number>();
-  if (![HELLO, REFRESH, WAKE, MIRROR, VITALS, MAIL_REPO, HOSTED_SERIES, NOTICE_PAGE, NOTICE_WORKER, SUBSCRIPTION_SETTINGS, HANDOFF, STAFF_ENROLL, GOOGLE_MAIL, CALENDAR_FILE_SEND, CALENDAR_FILE_RECEIVE].includes(file)) {
+  if (![HELLO, REFRESH, WAKE, MIRROR, VITALS, MAIL_REPO, MAILBOX_CHECK, IMAP, HOSTED_SERIES, NOTICE_PAGE, NOTICE_WORKER, SUBSCRIPTION_SETTINGS, HANDOFF, STAFF_ENROLL, GOOGLE_MAIL, CALENDAR_FILE_SEND, CALENDAR_FILE_RECEIVE].includes(file)) {
     return positions;
   }
   const source = ts.createSourceFile(file, raw, ts.ScriptTarget.Latest, true);
@@ -371,6 +373,12 @@ function protocolPositions(file: string, raw: string): ReadonlySet<number> {
                ts.isCallExpression(owner.right) && owner.right.expression.getText(source) === "JSON.stringify") {
         uses.push("encode");
       } else uses.push((ts.isTemplateSpan(owner) ? owner.parent : owner).getText(source));
+    }
+    // The Bridge maps canonical folder paths under Folders. Only the prefix comparisons are protocol.
+    if (ts.isCallExpression(node) && node.arguments.length === 1 &&
+        ((file === MAILBOX_CHECK && node.expression.getText(source) === "f.folder.startsWith") ||
+         (file === IMAP && node.expression.getText(source) === "canonical.startsWith"))) {
+      mark(node.arguments[0], "ohmail/");
     }
     // The folder exclusion is a SQL pattern. A store call with the same literal must still fail.
     if (file === MAIL_REPO && ts.isTaggedTemplateExpression(node) && node.tag.getText(source) === "sql" &&
@@ -594,6 +602,8 @@ describe("the registry of stored keys", () => {
     [STAFF_ENROLL, "ohmail-staff-enroll:v2:", 1],
     [STAFF_ENROLL, "ohmail-staff-enrollment", 2],
     [GOOGLE_MAIL, "ohmail_google_reconnect", 1],
+    [MAILBOX_CHECK, "ohmail/", 1],
+    [IMAP, "ohmail/", 1],
     ["packages/core/src/adapters/drizzle-repo.ts", "ohmail/%", 1],
     ["packages/services/src/calendar/hosted-series.ts", "ohmail:hosted-series:", 1],
   ] as const)("distinguishes non-storage uses from storage uses in %s", (file, spelling, count) => {

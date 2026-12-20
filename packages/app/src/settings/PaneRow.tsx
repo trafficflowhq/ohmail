@@ -1,10 +1,11 @@
 import { Row } from "@ohmail/ui/mail";
 import { useOptionalTheme } from "@ohmail/ui/theme";
-import { useLocale, useTextLookup } from "../text/index.js";
+import { useLocale, useText, useTextLookup } from "../text/index.js";
 import type { PaneSummary, SettingsPane, SettingsPaneId } from "./contract.js";
 import { useNotificationSummary } from "./notifications/summary.js";
 import { useTagSummary } from "./tags/summary.js";
 import { useScreenerSummary } from "./screener/summary.js";
+import { SETTINGS_MENU_NAMESPACE } from "./namespace.js";
 
 export interface PaneRowProps {
   readonly pane: SettingsPane;
@@ -47,6 +48,13 @@ function useMenuSummary(id: SettingsPaneId): PaneSummary | null {
   return null;
 }
 
+/** Every entry says something under its name: its own state where it has one, else what the section holds. */
+function useLine(id: SettingsPaneId, summary: PaneSummary | null): PaneSummary {
+  const t = useText(SETTINGS_MENU_NAMESPACE);
+  if (summary?.value || summary?.detail) return summary;
+  return { ...summary, detail: t(`lines.${id}`) };
+}
+
 function Entry({
   pane,
   name,
@@ -55,17 +63,17 @@ function Entry({
   summary,
 }: PaneRowProps & { readonly summary: PaneSummary | null }) {
   const fallback = useMenuSummary(pane.id);
-  const details = summary ?? fallback;
+  const details = useLine(pane.id, summary ?? fallback);
   return (
     <Row
       entry
       who={name}
       people={[]}
       sign={pane.icon}
-      subject={details?.value ?? ""}
-      preview={details?.detail}
-      amount={pane.group === "calendar" ? undefined : details?.count}
-      when={pane.group === "calendar" ? details?.count : undefined}
+      subject={details.value ?? ""}
+      preview={details.detail}
+      amount={pane.group === "calendar" ? undefined : details.count}
+      when={pane.group === "calendar" ? details.count : undefined}
       unread={summary?.hot}
       open={open}
       onOpen={onOpen}
@@ -80,7 +88,7 @@ function SummedEntry(props: PaneRowProps & { readonly useSummary: NonNullable<Se
   return <Entry {...row} summary={useSummary()} />;
 }
 
-/** One section in the menu: named by its name alone, the current page while it stands. */
+/** One section in the menu: its name over its line, the current page while it stands. */
 export function PaneRow(props: PaneRowProps) {
   const useSummary = props.pane.useSummary ?? MENU_SUMMARY[props.pane.id];
   return useSummary ? (

@@ -368,6 +368,61 @@ describe.skipIf(!AVAILABLE)("a press on a series, from the door to the server", 
     expect(record).toEqual({ title: "Updated annual reminder", repeat: "FREQ=YEARLY" });
   });
 
+  it("moves an event when its own edit settles before the calendar change arrives", async () => {
+    const lesson = memberText({
+      uid: "lesson", tz: null, start: "20261225", end: "20261226", rule: "", summary: "Lesson",
+    }).replace("RRULE:\r\n", "");
+    let destination: ReturnType<StandIn["addCalendar"]>;
+    const b = await bench({ lesson }, { nativeMove: true, configure(dav) {
+      destination = dav.addCalendar("work", { name: "Work", owner: dav.paths.principal });
+    } });
+    const [row] = await b.rows("lesson");
+    const reviewed = on(row!);
+    expect(await b.door("edit-lesson", {
+      kind: "calendar_event_update", ...reviewed, scope: { kind: "record" },
+      change: { title: "Long lesson", start: { kind: "date", value: "20261225" }, end: { kind: "date", value: "20261227" } },
+    })).toBe("pending");
+    expect(await b.turn()).toBe("synced");
+    expect(b.held().get("lesson")).toContain("SUMMARY:Long lesson");
+    const move = {
+      kind: "calendar_event_move", ...reviewed, toCalendarId: await b.calendarId("work"),
+      audience: { organizer: null, guests: [] },
+    };
+    expect(await b.door("unrelated-move", move)).toBe("refused version_stale");
+    const edited = b.held().get("lesson");
+    expect(edited).toContain("DTEND;VALUE=DATE:20261227");
+    const older = new Date(row!.updatedAt.getTime() - 1000).toISOString();
+    expect(await b.door("older-move", { ...move, base: older, after: "edit-lesson" })).toBe("refused version_stale");
+    expect(await b.door("move-lesson", { ...move, after: "edit-lesson" })).toBe("pending");
+    expect(await b.turn()).toBe("synced");
+    expect(await b.rows("lesson")).toHaveLength(0);
+    expect(await b.rows("lesson", "work")).toHaveLength(1);
+    expect(b.held().size).toBe(0);
+    expect([...destination!.members.values()].map(member => member.ics)).toEqual([edited]);
+  });
+
+  it("requires a fresh copy for a copy-then-remove transfer after an applied edit", async () => {
+    const lesson = memberText({
+      uid: "lesson", tz: null, start: "20261225", end: "20261226", rule: "", summary: "Lesson",
+    }).replace("RRULE:\r\n", "");
+    const b = await bench({ lesson }, { configure(dav) {
+      dav.addCalendar("work", { name: "Work", owner: dav.paths.principal });
+    } });
+    const [row] = await b.rows("lesson");
+    expect(await b.door("edit-lesson", {
+      kind: "calendar_event_update", ...on(row!), scope: { kind: "record" }, change: { title: "New lesson" },
+    })).toBe("pending");
+    expect(await b.turn()).toBe("synced");
+    expect(await b.writes()).toEqual(["edit-lesson applied"]);
+    const transfer = {
+      kind: "calendar_event_move", ...on(row!), toCalendarId: await b.calendarId("work"), copyThenRemove: true,
+    };
+    expect(await b.door("linked-transfer", { ...transfer, after: "edit-lesson" })).toBe("400 validation_failed");
+    expect(await b.door("stale-transfer", transfer)).toBe("refused version_stale");
+    const [edited] = await b.rows("lesson");
+    expect(await b.door("fresh-transfer", { ...transfer, ...on(edited!) })).toBe("pending");
+  });
+
   it("moves a guestless annual event from a write-share using the provider's native move", async () => {
     const annual = memberText({
       uid: "annual-move", tz: null, start: "20261226", end: "20261227", rule: "FREQ=YEARLY", summary: "Annual reminder",

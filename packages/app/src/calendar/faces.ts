@@ -64,11 +64,11 @@ export function needsWriteReview(
 function stateOf(
   o: ShownOccurrence,
   answer: ShownOccurrence["record"]["myAnswer"],
-  invited: boolean,
+  waits: boolean,
 ): CalendarEventView["state"] {
   if (o.record.status === "cancelled") return "off";
-  if (invited && answer === "none") return "to-answer";
-  if (o.record.status === "tentative" || (invited && answer === "tentative")) return "maybe";
+  if (waits) return "to-answer";
+  if (o.record.status === "tentative" || answer === "tentative") return "maybe";
   return "plain";
 }
 
@@ -156,6 +156,9 @@ export function faceOf(
       : shownAnswerOf(o.record)
     : (mailed ?? null);
   const answered = invited || mailed !== undefined;
+  const activeInvitation = invited && o.record.status !== "cancelled";
+  const unsupported = activeInvitation && !viewOnly && repliesUnsupported(o.calendar, connection);
+  const waits = activeInvitation && !unsupported && answer === "none";
   // A local or provider-pending create has no refusal yet. Keep it movable while the
   // provider settles, and reserve the recovery card for an actual create refusal.
   const pendingShape =
@@ -170,7 +173,7 @@ export function faceOf(
   return {
     ...time,
     title: o.record.title,
-    state: stateOf(o, answer, answered),
+    state: stateOf(o, answer, waits),
     repeats: o.occurrence.source === "override" ? "apart" : o.occurrence.source === "rule" ? "series" : null,
     viewOnly,
     viewOnlyReason,
@@ -180,13 +183,10 @@ export function faceOf(
       o.record.end !== null &&
       (canEditRecord(o.record, connection, own, o.calendar.access, o.series) ||
         (proposals && canProposeRecord(o.record, own, sharedCalDav(o.calendar.access, connection)))),
-    waits: invited && o.record.status !== "cancelled" && answer === "none",
+    waits,
     ...(answered ? saidOf(o, answer) : {}),
     status,
-    ...(invited &&
-      !viewOnly &&
-      o.record.status !== "cancelled" &&
-      repliesUnsupported(o.calendar, connection) && { repliesUnsupported: true }),
+    ...(unsupported && { repliesUnsupported: true }),
     ...(invited && refusal !== null && { answerRefusal: refusal }),
     ...(!invited && !conflict && !failedCreate && refusal !== null && { editRefusal: refusal }),
     ...(replyUnconfirmed && { replyUnconfirmed }),

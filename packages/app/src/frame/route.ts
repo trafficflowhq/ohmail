@@ -20,9 +20,9 @@ export const ADDRESS: Readonly<Record<PlaceId, string>> = {
   news: "reads",
   receipts: "receipts",
   screener: "screener",
-  later: "triage",
-  parked: "triage/aside",
-  resurface: "triage/resurface",
+  later: "later",
+  parked: "parked",
+  resurface: "resurface",
   history: "history",
   drafts: "drafts",
   trash: "trash",
@@ -63,7 +63,11 @@ const PLAIN: ReadonlyMap<string, PlaceId> = new Map([
   ["drafts", "drafts"],
   ["trash", "trash"],
   ["tag", "tags"],
+  ["later", "later"],
+  ["parked", "parked"],
+  ["resurface", "resurface"],
 ]);
+/** The piles' addresses before each had its own name: `#/triage`, `#/triage/aside`, `#/triage/resurface`. */
 const PILES: ReadonlyMap<string, PlaceId> = new Map([
   ["reply", "later"],
   ["aside", "parked"],
@@ -172,6 +176,7 @@ function placeOf(path: string, query: string): Route {
       words: sender === "open" ? { sender } : {},
     });
   }
+  /* A saved route or an old link still lands on its pile, and the address door writes the pile's own address. */
   if (head === "triage") return route(PILES.get(rest[0] ?? "") ?? "later");
   if (head === "settings") {
     const pane = PANES.has(rest[0] ?? "") || rest[0] === "calaccounts" ? rest[0]! : null;

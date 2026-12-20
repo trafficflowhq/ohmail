@@ -3,7 +3,7 @@ import type { EngineMessage } from "@ohmail/wire";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -146,8 +146,10 @@ async function switchNote(locale: Locale, fromComputer: boolean): Promise<string
   const node = fromComputer ? desktopFrame(engine) : h(EgressFrame, { engine, fromComputer });
   const el = await mount(locale, "#/settings/screener", node);
   const title = CATALOGUES[locale].settings.autoUnsub.title;
-  await tick(100);
-  const setting = within(el).getByRole("group", { name: title });
+  const setting = await vi.waitFor(async () => {
+    await act(() => vi.dynamicImportSettled());
+    return within(el).getByRole("group", { name: title });
+  });
   expect(within(setting).getByRole("switch", { name: title })).toBeTruthy();
   if (fromComputer) expect(desktopPipe?.asked).toContain("GET /consent");
   const details = CATALOGUES[locale].settingsScreener.details.replace("{title}", title);

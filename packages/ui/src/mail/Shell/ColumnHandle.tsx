@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 import { cssPoint, cssRect } from "../../base/ui-zoom.js";
 import "./column-handle.css";
 
@@ -21,6 +21,13 @@ export interface ColumnHandleProps {
 /* What one key moves it. */
 const STEP = 16;
 
+/** A drag under way: where it began, and how to let go of what it holds on the page. */
+interface Drag {
+  x: number;
+  width: number;
+  release: () => void;
+}
+
 /** A person's own width for a column. Nothing is drawn at rest. Desktop only. */
 export function ColumnHandle({
   column,
@@ -32,9 +39,11 @@ export function ColumnHandle({
   onChange,
   onReset,
 }: ColumnHandleProps) {
-  const from = useRef<{ x: number; width: number } | null>(null);
+  const from = useRef<Drag | null>(null);
   const [dragging, setDragging] = useState(false);
   const set = (width: number) => onChange?.(Math.max(min, Math.min(max, Math.round(width))));
+  /* A handle that leaves the page mid-drag lets go of what the drag held. */
+  useEffect(() => () => from.current?.release(), []);
 
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
     const to = { ArrowLeft: value - STEP, ArrowRight: value + STEP, Home: min, End: max }[event.key];
@@ -42,22 +51,47 @@ export function ColumnHandle({
     event.preventDefault();
     set(to);
   };
+  const end = (handle: HTMLDivElement) => {
+    const drag = from.current;
+    if (!drag) return;
+    from.current = null;
+    drag.release();
+    setDragging(false);
+    handle.dispatchEvent(new CustomEvent("oh-column-drag", { bubbles: true, detail: false }));
+  };
   const down = (event: PointerEvent<HTMLDivElement>) => {
+    const handle = event.currentTarget;
+    /* A press here is a drag, never the start of a selection: let through, WebKit (the desktop's engine) selects from
+       the handle across the list or the letter as the pointer passes over them, and drops a person's own selection
+       as the handle takes the focus. Prevented, the focus and a person's selection stay where they were, as a divider
+       of the system's own leaves them; Tab still reaches the handle for its keys. */
+    event.preventDefault();
+    end(handle);
+    /* While it is held nothing of the page starts a selection, and a window that loses the focus (its pointer let go
+       where the page never hears it) ends the drag. */
+    const page = handle.ownerDocument;
+    const view = page.defaultView;
+    const refuse = (selecting: Event) => selecting.preventDefault();
+    const lost = () => end(handle);
+    page.addEventListener("selectstart", refuse, true);
+    view?.addEventListener("blur", lost);
     const target = resizeTarget?.current;
-    from.current = { x: cssPoint(event).x, width: target ? cssRect(target).width : value };
-    event.currentTarget.setPointerCapture?.(event.pointerId);
+    from.current = {
+      x: cssPoint(event).x,
+      width: target ? cssRect(target).width : value,
+      release: () => {
+        page.removeEventListener("selectstart", refuse, true);
+        view?.removeEventListener("blur", lost);
+      },
+    };
+    handle.setPointerCapture?.(event.pointerId);
     setDragging(true);
-    event.currentTarget.dispatchEvent(new CustomEvent("oh-column-drag", { bubbles: true, detail: true }));
+    handle.dispatchEvent(new CustomEvent("oh-column-drag", { bubbles: true, detail: true }));
   };
   const move = (event: PointerEvent<HTMLDivElement>) => {
     if (from.current) set(from.current.width + cssPoint(event).x - from.current.x);
   };
-  const up = (event: PointerEvent<HTMLDivElement>) => {
-    if (!from.current) return;
-    from.current = null;
-    setDragging(false);
-    event.currentTarget.dispatchEvent(new CustomEvent("oh-column-drag", { bubbles: true, detail: false }));
-  };
+  const up = (event: PointerEvent<HTMLDivElement>) => end(event.currentTarget);
 
   return (
     <div
