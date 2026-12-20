@@ -16,7 +16,8 @@ import { TextProvider } from "../../src/text/index.js";
 import { fakeMail, letter, WORDS } from "../reader/support/mail.js";
 import searchEn from "../../messages/search.en.json" with { type: "json" };
 import { fakeHost } from "../support/fake-host.js";
-import { fakeAddress, type FakeAddress } from "../support/fake-window.js";
+import { fakeAddress, fakeWindow, type FakeAddress } from "../support/fake-window.js";
+import { QuickFind } from "../../src/place-list/QuickFind.js";
 
 let table: string[] = [];
 /** The key table's rows as the `?` sheet is drawn from them: chord, label, and whether the binding runs now. */
@@ -55,8 +56,14 @@ function Setup() {
 }
 const STAGES: FrameStages = { firstRun: { id: "firstRun", Body: Setup } };
 
-function mount(address: FakeAddress, places: Partial<FramePlaces>, withCalendar = false) {
+function mount(
+  address: FakeAddress,
+  places: Partial<FramePlaces>,
+  withCalendar = false,
+  room: "desktop" | "phone" = "desktop",
+) {
   const { host } = fakeHost({
+    window: fakeWindow(room),
     engine: fakeMail([letter("m1")]).engine,
     service: "self",
     scope: "acct-1",
@@ -101,6 +108,28 @@ describe("the mail's own keys on the ground", () => {
     press("/");
     expect(address.read()).toBe("#/search");
     expect(screen.getByText("the search page")).toBeTruthy();
+  });
+
+  it("/ beside Write puts the caret in Drafts' field, and goes to Search where the letter covers the list", () => {
+    const write: PlaceEntry = {
+      id: "write",
+      body: "write",
+      rail: null,
+      panes: {
+        kind: "wide",
+        Wide: () => <QuickFind place="drafts" matched={1} phone={false} elsewhere={0} />,
+      },
+    };
+    const wide = fakeAddress("#/compose");
+    mount(wide, { ...ALL, write });
+    press("/");
+    expect(wide.read()).toBe("#/compose");
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Search Drafts" }));
+    cleanup();
+    const narrow = fakeAddress("#/compose");
+    mount(narrow, { ...ALL, write }, false, "phone");
+    press("/");
+    expect(narrow.read()).toBe("#/search");
   });
 
   it("while a person types in a field, the letters are letters", () => {
