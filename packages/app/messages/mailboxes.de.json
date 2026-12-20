@@ -500,6 +500,7 @@
     "selfCheckAction": "Dieses Postfach prüfen",
     "selfCheckChecking": "Wird geprüft…",
     "selfCheckInStep": "Stimmt mit deinem Mailserver überein.",
+    "selfCheckOrganizerFolders": "ohmail sortiert deine Nachrichten in {folders} ein und speichert deine Einstellungen in {settings}.",
     "selfCheckWaiting": "{count, plural, one {1 Nachricht wartet} other {# Nachrichten warten}} noch darauf, auf deinem Mailserver einsortiert zu werden.",
     "selfCheckEmpty": "Noch nichts zu vergleichen: Von diesem Postfach wurde noch kein Ordner gelesen.",
     "selfCheckUnreached_timeout": "Das Postfach konnte nicht geprüft werden: Dein Mailserver hat nicht rechtzeitig geantwortet.",

@@ -48,6 +48,10 @@ export function Checks(
   const stamps = useStamps();
   const waiting = selfCheckWaiting(m);
   const report = selfCheckPressSentence((key, values) => t(key, values), press);
+  const helpers =
+    press.k === "read"
+      ? press.check.folders.map(({ folder }) => folder).filter((name) => /^Folders([/.])ohmail\1/.test(name))
+      : [];
   const settled = press.k === "read" && report === t("selfCheckInStep");
   const time = settled && press.check.checkedAt ? stamps.when(press.check.checkedAt, model.list.now) : "";
   const value =
@@ -72,6 +76,14 @@ export function Checks(
         <div role="status">
           <SettingNote>{sentence}</SettingNote>
         </div>
+      ) : null}
+      {helpers.length > 0 ? (
+        <SettingNote>
+          {t("selfCheckOrganizerFolders", {
+            folders: helpers.join(", "),
+            settings: helpers[0]!.replace(/[^/.]+$/, "_meta"),
+          })}
+        </SettingNote>
       ) : null}
       <RowActs remove={props.remove}>
         <Button kind="two" size="s" disabled={press.k === "busy"} onPress={() => checks.run(m.id)}>

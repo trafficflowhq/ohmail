@@ -171,6 +171,29 @@ describe("rows open in place", () => {
     expect(view.went).toEqual(["add"]);
   });
 
+  it("names the organizer folders after checking a Bridge mailbox", async () => {
+    const pane = fakePane({
+      list: [ok([row("mbx-a", A)])],
+      allowance: [ALLOWED],
+      selfCheck: [
+        ok({
+          mailboxId: "mbx-a",
+          folders: [
+            { folder: "Folders/ohmail/Screener", k: "in_step", server: 2, mirror: 2 },
+            { folder: "Folders/ohmail/News", k: "in_step", server: 1, mirror: 1 },
+          ],
+        }),
+      ],
+    });
+    drawPane(pane.wire, { opened: "mbx-a" });
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: M.checkServer }));
+    await settle();
+    expect(document.body.textContent).toContain("Folders/ohmail/Screener");
+    expect(document.body.textContent).toContain("Folders/ohmail/News");
+    expect(document.body.textContent).toContain("Folders/ohmail/_meta");
+  });
+
   it("identifies a server check as belonging to the current view", async () => {
     const pane = fakePane({
       list: [ok([row("mbx-a", A)]), ok([row("mbx-a", A)])],
