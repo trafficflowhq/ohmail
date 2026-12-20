@@ -311,7 +311,7 @@ export {
 export {
   allocateSeq, allocateSeqRange, recordChange, recordChanges, recordRuleDelta, ruleDelta, minRetainedSeq, prunedThroughSeq, seqBounds,
   recordMailboxRemoved, recordMailboxProfileChange, lockSettingsStamp, moveSettingsStamp,
-  CHANGE_LOG_CHANNEL, changeWakePayload, parseChangeWake,
+  CHANGE_LOG_CHANNEL, signalMailWorker, changeWakePayload, parseChangeWake,
   // The guard that refuses a bare `PgDatabase` where a transaction handle is required. It lives
   // beside `LedgerTx` because that is the type it enforces at runtime; it used to reach callers
   // through the hosted barrel, which put a mail-side guard behind a hosted import.

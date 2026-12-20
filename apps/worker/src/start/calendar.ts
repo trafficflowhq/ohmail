@@ -76,6 +76,7 @@ const CALENDAR_SCAN_STALL_MS = 120_000;
 const OWED_ACCOUNTS_PER_READ = 64;
 
 export interface CalendarRunner {
+  readonly lanes: { readonly readLanes: number; readonly saveLanes: number; readonly shadow: boolean };
   /** Read the roster soon: the floor's tick, or a ring. */
   ring(): void;
   /** Stop ringing and end every turn at its next step; nothing new starts. */
@@ -481,6 +482,7 @@ export function startCalendarRunner(deps: CalendarRunnerDeps): CalendarRunner {
   });
 
   return {
+    lanes: { readLanes: limits.read, saveLanes: limits.save, shadow: deps.shadow ?? false },
     ring: () => bell.ring(""),
     stop(): void {
       if (stopped) return;

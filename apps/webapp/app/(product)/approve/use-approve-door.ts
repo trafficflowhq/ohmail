@@ -145,6 +145,7 @@ export function useApproveDoor(request: string, entry: ApprovalEntry): ApproveCe
   /* No full session here, an enrolment-only one included: the ordinary sign-in, and back. */
   useEffect(() => {
     if (settled.kind === "none") {
+      if (entry.afterSignIn) return;
       rememberApprovalRequest(request, Date.now(), entry);
       router.replace("/login");
     }
@@ -305,7 +306,8 @@ export function useApproveDoor(request: string, entry: ApprovalEntry): ApproveCe
   };
 
   return {
-    settled, asked, loading, remaining, phase, browserCode, busy, error, note, named, retryAt, retryIn, confirm, deny, settleAgain,
+    settled, asked, loading, remaining, phase, browserCode, busy, note, named, retryAt, retryIn, confirm, deny, settleAgain,
+    error: settled.kind === "none" && entry.afterSignIn ? t("phoneSessionMissing") : error,
     authenticator,
     switchCode: () => { setAuthenticator(!authenticator); setError(null); setNote(null); },
     stepUpVerified: () => {

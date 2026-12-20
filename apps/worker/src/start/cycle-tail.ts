@@ -1,7 +1,8 @@
 import { anchorRun, reportAnchorFailure } from "../thread-anchor-run.js";
-import { byReason } from "../cost-meter.js";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
-import { type Tx, accounts, auditLog, pruneIdempotencyKeys, outboundSendFingerprints } from "@trafficflow/db";
+import { QuietTail } from "./quiet-tail.js";
+import { meter, byReason } from "../cost-meter.js";
+import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { type Tx, accounts, auditLog, passProgress, pruneIdempotencyKeys, outboundSendFingerprints } from "@trafficflow/db";
 import {
   owedSuggestAccounts, clearScreenerSuggestOwed, pruneErasedBearers, pruneErasedNotices, pruneAuthThrottle,
   sweepExpiredStagingFor, reconcileStagingOrphansFor, StagingListingUnsupportedError, accountRows,
@@ -52,6 +53,9 @@ import type { TailWalk, WorkerScope } from "./scope.js";
 
 /** The worker's start function, one section: the cycle's tail: the maintenance sections, walked in slices between cycles. */
 export function cycleTailSection(scope: WorkerScope): void {
+    const quietMode = scope.config.quietTail ?? "off";
+    const quiet = quietMode === "off" ? undefined : new QuietTail(scope.config.quietTailFloorMs ?? 300_000,
+      () => scope.wakeHub?.checkpoint?.(true));
     const maintenanceShardKey = `${scope.selection.shards ?? 1}:${scope.selection.shardIndex ?? 0}`;
     const maintenanceAccount = (id: string): Tx => scope.forAccount(id).db as unknown as Tx;
     const { stagingStorage } = scope;
@@ -183,6 +187,7 @@ export function cycleTailSection(scope: WorkerScope): void {
             );
             if (ran) walk.suggestedAccounts.add(accountId);
             if (ran && (bought > 0 || why)) {
+              if (quiet && bought > 0) scope.quietBusy.add(accountId);
               scope.log.info("screener_suggest_owed_served", { accountId, bought, chargedAttempts, stopped: why, capped });
             }
             // Cleared after ANY non-throwing pass, opted-in or not: a stale mark for an account
@@ -197,6 +202,7 @@ export function cycleTailSection(scope: WorkerScope): void {
                 noteFault: scope.tailFaultNote("cycle.screenerAutoActPass"),
               }, new Date(),
             ));
+            if (acted.capped || acted.failed > 0) quiet?.owe(accountId,"screener_auto_act");
             if (acted.ran && (acted.filed > 0 || acted.failed > 0)) {
               scope.log.info("screener_auto_act_pass", { accountId, applied: acted.filed, failed: acted.failed });
             }
@@ -287,6 +293,7 @@ export function cycleTailSection(scope: WorkerScope): void {
         run: async (accountId) => {
           await scope.runTailStage("cycle.gateReleasePass", "database", async () => {
             const r = await gateReleasePass(scope.forAccount(accountId).db as unknown as Tx, { accountId, log: scope.log }, new Date());
+            if (r.ran && !r.completed) quiet?.owe(accountId,"gate_release");
             if (r.ran && (r.rulesArmed > 0 || r.contactRowsReleased > 0 || r.completed)) {
               scope.log.info("gate_release_swept", {
                 accountId, rulesArmed: r.rulesArmed,
@@ -294,6 +301,7 @@ export function cycleTailSection(scope: WorkerScope): void {
               });
             }
           }, (err) => {
+            quiet?.owe(accountId,"gate_release");
             scope.log.error("gate_release_failed", {
               accountId, err,
               reason: "no account was marked swept, so the next cycle starts it again; a rule this " +
@@ -333,7 +341,8 @@ export function cycleTailSection(scope: WorkerScope): void {
         run: async (accountId) => {
           await scope.runTailStage("cycle.listAddressBackfillPass", "database",
             () => listAddressBackfillPass(scope.forAccount(accountId).db as unknown as Tx, { accountId, log: scope.log }), (err) => {
-              scope.log.error("list_address_backfill_failed", {
+              quiet?.owe(accountId,"list_address_backfill");
+            scope.log.error("list_address_backfill_failed", {
                 accountId, err,
                 reason: "the account is not stamped, so the next tail reads its stored mail again; " +
                   "what was recorded stays, and new mail records its own list addresses at ingest",
@@ -359,8 +368,10 @@ export function cycleTailSection(scope: WorkerScope): void {
               accountId, mailboxIds, log: scope.log, until: sliceUntil(), walk: senders,
               noteFault: scope.tailFaultNote("cycle.screenerImpersonationPass"),
             });
+            if (r.capped || r.failed > 0) quiet?.owe(accountId,"screener_impersonation");
             if (r.ran && !r.capped && r.failed === 0) scope.impersonationSettled.set(accountId, over);
           }, (err) => {
+            quiet?.owe(accountId,"screener_impersonation");
             scope.log.error("screener_impersonation_failed", {
               accountId, err,
               reason: "no held letter was filed past the failure and nothing is marked; the account stays owed, "
@@ -408,9 +419,11 @@ export function cycleTailSection(scope: WorkerScope): void {
             const r = await retireActAdmissionsPass(scope.forAccount(accountId).db as unknown as Tx, {
               accountId, log: scope.log, ...(scope.actAdmissionCursor.has(accountId) ? { after: scope.actAdmissionCursor.get(accountId)! } : {}),
             });
+            if (!r.done) quiet?.owe(accountId,"act_admission_retire");
             if (r.done) { scope.actAdmissionsRetired.add(accountId); scope.actAdmissionCursor.delete(accountId); }
             else if (r.next !== null) scope.actAdmissionCursor.set(accountId, r.next);
           }, (err) => {
+            quiet?.owe(accountId,"act_admission_retire");
             scope.log.error("act_admission_retire_failed", {
               accountId, err,
               reason: "nothing of this page was retired and the walk stays where it was, so the next " +
@@ -473,11 +486,13 @@ export function cycleTailSection(scope: WorkerScope): void {
               },
               new Date(),
             );
+            if (pending?.length) quiet?.owe(accountId,"gap_catchup");
             if (offered + moved + completed > 0) {
               scope.log.info("gap_catchup_pass", { accountId, offered, moved, completed });
             }
             if (moved > 0 || pending?.length) scope.wakeAccount(accountId);
           }, (err) => {
+            quiet?.owe(accountId,"gap_catchup");
             scope.log.error("gap_catchup_failed", {
               accountId, err,
               reason: "the letters that arrived while nothing organized this mailbox were not counted or "
@@ -504,10 +519,12 @@ export function cycleTailSection(scope: WorkerScope): void {
               { accountId, log: scope.log, trustedAuthservIdsFor: mailboxProviderAuthservIds },
               new Date(),
             );
+            if (capped || (ran && !completed)) quiet?.owe(accountId,"ohbox_tidy");
             if (ran && (moved > 0 || completed)) {
               scope.log.info("ohbox_tidy_pass", { accountId, moved, completed, capped });
             }
           }, (err) => {
+            quiet?.owe(accountId,"ohbox_tidy");
             scope.log.error("ohbox_tidy_failed", {
               accountId, err,
               reason: "no account was marked done and the cursor advanced only past committed pages, " +
@@ -760,6 +777,7 @@ export function cycleTailSection(scope: WorkerScope): void {
               },
             );
             if (ran && (bought > 0 || why)) {
+              if (quiet && bought > 0) scope.quietBusy.add(accountId);
               scope.log.info("screener_auto_suggest_pass", { accountId, bought, chargedAttempts, stopped: why, capped });
             }
           }, (err) => {
@@ -785,12 +803,14 @@ export function cycleTailSection(scope: WorkerScope): void {
                 noteFault: scope.tailFaultNote("cycle.screenerAutoActPass"),
               }, new Date(),
             );
+            if (acted.capped || acted.failed > 0) quiet?.owe(accountId,"screener_auto_act");
             if (acted.ran && (acted.filed > 0 || acted.failed > 0)) {
               scope.log.info("screener_auto_act_pass", {
                 accountId, applied: acted.filed, failed: acted.failed, capped: acted.capped,
               });
             }
           }, (err) => {
+            quiet?.owe(accountId,"screener_auto_act");
             scope.log.error("screener_auto_act_failed", {
               accountId, err,
               reason: "no sender was filed past the failure and nothing is marked — a filed sender " +
@@ -1163,6 +1183,16 @@ export function cycleTailSection(scope: WorkerScope): void {
       const turnStarted = Date.now();
       if (scope.tailWalk === null) {
         const mailboxesNow = await tailSnapshot();
+        if (quiet) {
+          const dirty = new Set([...scope.quietSignals,...scope.quietBusy]);
+          scope.quietSignals.clear();
+          scope.quietBusy.clear();
+          // The tail also serves accounts beyond the connection cap. Never suppress those.
+          for (const box of mailboxesNow) {
+            if (!scope.runtimes.get(box.mailboxId)?.quiet) dirty.add(box.accountId);
+          }
+          quiet.begin(accountsOf(mailboxesNow),dirty,turnStarted);
+        }
         scope.tailWalk = {
           mailboxes: mailboxesNow, accounts: accountsOf(mailboxesNow), suggestedAccounts: new Set(), section: 0, list: null, index: 0,
           rotationMs: scope.lastRotationMs ?? 0, dueRevisits: scope.lastDueRevisits, startedAt: turnStarted, workMs: 0, turns: 0,
@@ -1210,13 +1240,33 @@ export function cycleTailSection(scope: WorkerScope): void {
             await scope.config.tailSliceHook?.(s.name, walk.index);
             hintedSinceSlice = false;
             const at = Date.now();
-            await scope.runTailStage(`cycle.tail.${s.name}`, "mixed", () => byReason(`tail.${s.name}`, () => s.run(walk.list![walk.index]!, walk)), (err) => {
+            const account = walk.list[walk.index]!;
+            const sectionReason = `tail.${s.name}` as const;
+            const quietSkip = quiet && TAIL_SECTION_PLAN[walk.section]!.need === "change"
+              && !quiet.due(account,s.name) && !scope.quietSignals.has(account) && !scope.quietBusy.has(account)
+              && !scope.suggestOwedHints.has(account);
+            const skip = quietSkip || await quiet?.marked(account,s.name,async () => {
+              const done = await byReason(sectionReason, () => scope.forAccount(account).db
+                .select({job:passProgress.job}).from(passProgress).where(and(
+                  eq(passProgress.accountId,account),eq(passProgress.subjectId,account),
+                  inArray(passProgress.job,["gate_release","list_address_backfill"]),
+                  isNotNull(passProgress.doneAt),
+                )));
+              return new Set(done.map(row => row.job));
+            });
+            const position = skip ? scope.quietAudit.position("tail", quietMode) : "run";
+            if (skip) meter()?.discrepancy("tail_would_skip",sectionReason);
+            if (position === "skip") continue;
+            const run = () => scope.runTailStage(`cycle.tail.${s.name}`, "mixed", () => byReason(`tail.${s.name}`, () => s.run(walk.list![walk.index]!, walk)), (err) => {
+              quiet?.owe(account,s.name);
               scope.log.error("cycle_tail_section_failed", {
                 section: s.name, err,
                 reason: "this slice's pass threw past its own handling; the walk goes on to the next " +
                   "slice, and the pass's own resume point is the next walk's",
               });
             });
+            if (position === "run") await run();
+            else await scope.quietAudit.compare("tail", position, sectionReason, account, run);
             clockIn(at);
           }
         }
@@ -1224,6 +1274,7 @@ export function cycleTailSection(scope: WorkerScope): void {
         walk.workMs += Date.now() - turnStarted;
       }
       // THE WALK IS OVER: one line with where its time went, and the next rotation starts a new one.
+      quiet?.finish();
       scope.tailWalk = null;
       scope.lastTailMs = walk.workMs;
       scope.log.info("cycle_phases", {

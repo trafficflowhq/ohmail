@@ -245,6 +245,8 @@ export interface WorkerStats {
   mailboxes: number;
   idleMissing?: number;
   pullOverdue?: number;
+  quietFullOverdue?: number;
+  quietTripped?: number;
   /** Accounts whose per-account passes this process runs (its shard's duty). */
   accounts: number;
   /** Enabled mailboxes this process is SUPPOSED to serve, after the cap. */
@@ -307,6 +309,7 @@ export interface WorkerStats {
    */
   cycleProgressAt: Date | null;
   heartbeatAt: number | null;
+  calendar?: CalendarRunner["lanes"] | undefined;
   calendarProgress: ReturnType<CalendarRunner["progress"]> | null;
   /** The last rotation's wall clock, and the last completed tail walk's work time (ms). */
   lastRotationMs: number | null;
@@ -366,6 +369,9 @@ export interface WorkerHooks {
 
 /** A mailbox that connected successfully and is now part of the sync rotation. */
 export interface MailboxRuntime extends PullState {
+  quiet?: import("./start/quiet-turn.js").QuietMemory;
+  quietSignal?: number;
+  quietFullAt?: number;
   /**
    * The account of the roster row this runtime was attached from, for as long as the runtime lives:
    * everything it reads and writes runs on that account's handle. Never assigned again. A roster
@@ -672,7 +678,9 @@ export async function startWorkerWithLock(
   /** The same, for the timers: the startup catch must be able to disarm them (see below). */
   scope.stopTimers = null as (() => void) | null;
   let running: RunningWorker | undefined;
-  const endMeter = startMeter(!!config.meter, config.costLogMs ?? 0, config.logger, config.shardIndex ?? 0);
+  const quietEnabled = (config.quietTail ?? "off") !== "off" || (config.quietTurn ?? "off") !== "off";
+  const extendedFloor = (config.quietFloorMs ?? 0) > SYNC_KICK_EVERY_MS;
+  const endMeter = startMeter(!!config.meter || quietEnabled || extendedFloor, config.costLogMs ?? 0, config.logger, config.shardIndex ?? 0);
 
   try {
     if (config.entitlements) {
@@ -864,6 +872,7 @@ export async function startWorkerWithLock(
     const makeAdapter = config.adapterFactory
       ?? ((cfg, ctx) => new ImapAdapter(cfg, {
         ...meter()?.socket(ctx.mailboxId),
+        idleRearm: config.idleRearm,
         onConnectionError: ctx.onConnectionError,
         historyStore: binding.forAccount(ctx.accountId).repo.imapHistoryStore(ctx.accountId, ctx.mailboxId),
         log: (event, detail) => { log.info(event, { ...detail, mailboxId: ctx.mailboxId, accountId: ctx.accountId }); },
@@ -1675,7 +1684,20 @@ export async function startWorkerWithLock(
     // signalled in its commit is served at once and the timer is the floor under it. The hub is made
     // here, outside the push wake's `try` below, so a wake sender that cannot start leaves the bell
     // its signal. A signal for an account this process serves no mailbox of starts nothing.
-    const changeSignals = makeChangeWakeHub(config.databaseUrl, log);
+    const changeSignals = makeChangeWakeHub(config.databaseUrl, log, {
+      onMailWake: extendedFloor || meter() ? (id, attach) => {
+        meter()?.count("mail_signals");
+        if (!extendedFloor) {
+          if (quietEnabled && scope.dutyAccounts.includes(id)) scope.quietSignal(id);
+          return;
+        }
+        if (!attach || [...runtimes.values()].some(rt => rt.accountId === id)) return scope.syncKickBell?.ring(id);
+        // A new account may not yet have a runtime to identify its shard.
+        void accountInShard(binding.roster,id,selection).then(ours => {
+          if (ours) scope.syncKickBell?.ring(id,true);
+        }).catch(() => { /* The floor still serves the request. */ });
+      } : undefined,
+    });
     scope.wakeHub = changeSignals;
     const syncKickAskedFor = new Map<string, string>();
     const unservedCursor = {};
@@ -1709,15 +1731,17 @@ export async function startWorkerWithLock(
           leasePressed: () => { scope.requestRoster(); },
           log,
         }));
-        if (found) floor?.floor(found, Date.now());
+        const missed = found && floor?.floor(found, Date.now());
         if (scanned.kicked.length > 0 || scanned.rosterFor.length > 0) {
           log.info("sync_kick", { kind: by, count: scanned.kicked.length, cleared: scanned.cleared, mailboxes: scanned.rosterFor.length });
         }
+        return missed;
       },
+      quietFloorMs: extendedFloor ? config.quietFloorMs : undefined,
       floorMs: syncKickFloorMs,
       gapMs: SYNC_KICK_SIGNAL_GAP_MS,
       source: changeSignals,
-      onSignal: id => meter()?.signal(id),
+      onSignal: id => { meter()?.signal(id); scope.quietSignal(id); },
       owns: (accountId) => {
         for (const rt of runtimes.values()) if (rt.accountId === accountId) return true;
         return false;
@@ -1813,6 +1837,11 @@ export async function startWorkerWithLock(
           ...scope.counters(),
           screener: sampler.snapshot(),
           attaches: scope.attachPool.counts(),
+          ...(quietEnabled && {
+            quietFullOverdue: [...runtimes.values()].filter(rt => rt.lastSuccessAt && !rt.initialImportPending
+              && Date.now() - (rt.quietFullAt ?? rt.lastSuccessAt.getTime()) > 2 * (config.quietFullMs ?? 600_000)).length,
+            quietTripped: scope.quietAudit.tripped.size,
+          }),
           pullOverdue: overduePulls(runtimes.values()),
           idleMissing: [...runtimes.values()].filter((rt) => rt.adapter instanceof ImapAdapter
             && rt.adapter.inboxIdleMissing(visitStarts.has(rt.mailboxId))).length,
@@ -1849,6 +1878,7 @@ export async function startWorkerWithLock(
           cycleProgressAt: cycleProgressAt(),
           hasAttachedMailbox: scope.hasAttachedMailbox,
           heartbeatAt: scope.heartbeatAt,
+          calendar: scope.calendar?.lanes,
           calendarProgress: scope.calendar?.progress() ?? null,
           lastRotationMs: scope.lastRotationMs,
           lastTailMs: scope.lastTailMs,

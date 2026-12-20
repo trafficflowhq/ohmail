@@ -35,12 +35,12 @@ import {
   completeFiling, junkAuditCode, physicalDestination, specialFoldersOf,
   SPAM_PILE, TOMBSTONE_MAX_PER_CYCLE, type SpecialFolderMap,
 } from "./junk-filing.js";
-import { junkRestorePass, oweJunkWalk } from "./junk-restore.js";
-import { junkGonePass } from "./junk-gone.js";
-import { forgetTrashProof, trashGonePass, TRASH_GONE_PAGE } from "./trash-gone.js";
-import { storageRefillPass } from "./storage-refill.js";
-import { invitationBackfillPass } from "./invitation-backfill.js";
-import { blankRepairPass } from "./blank-repair.js";
+import { junkRestoreDue, junkRestorePass, oweJunkWalk } from "./junk-restore.js";
+import { junkProved, junkGonePass } from "./junk-gone.js";
+import { trashProved, forgetTrashProof, trashGonePass, TRASH_GONE_PAGE } from "./trash-gone.js";
+import { refillStateFor, REFILL_EVERY_MS, storageRefillPass } from "./storage-refill.js";
+import { invitationDone, invitationBackfillPass } from "./invitation-backfill.js";
+import { blankSettled, blankRepairPass } from "./blank-repair.js";
 import { folderOpsPass } from "./folder-ops.js";
 import { junkRescuePass } from "./junk-rescue.js";
 import { newsFoldPass } from "./news-fold.js";
@@ -1895,10 +1895,8 @@ async function syncCycleWithin(
   // a memo to count those writes, any batch the adapter did not prove `unchanged` reaps.
   const mark = reaperMarks.get(adapter);
   const removals = deps.knownSet?.removals;
-  const reapOwed = mark === undefined || !mark.drained
-    || batch.deletes.length > 0 || proved.size > 0
-    || (removals === undefined ? batch.unchanged !== true : removals !== mark.removals)
-    || Date.now() - mark.at >= REAP_BELT_MS;
+  const reapOwed = batch.deletes.length > 0 || proved.size > 0
+    || reapDue(adapter, removals, Date.now(), batch.unchanged === true);
   const hasScan = (fc: PersistedFolderCursor | undefined): boolean =>
     (fc?.scanNextUid ?? 0) !== 0 || fc?.scanResetAfter !== undefined;
   const unreadFolders = new Set(batch.incompleteFolders);
@@ -2509,6 +2507,15 @@ const ownMailReleaseDone = new Set<string>();
 const reaperMarks = new WeakMap<object, { drained: boolean; at: number; removals: number | undefined; afterId?: string }>();
 /** The reaper's belt: a removal no cue reported (another process's, say) waits at most this long. */
 export const REAP_BELT_MS = 60 * 60 * 1000;
+
+/** A light turn has no change batch. It needs the local removal count as well as the deadline. */
+export function reapDue(adapter: MailboxAdapter, removals: number | undefined, now: number, unchanged = false) {
+  const mark = reaperMarks.get(adapter);
+  return mark === undefined || !mark.drained
+    || (removals === undefined ? !unchanged : removals !== mark.removals)
+    || now - mark.at >= REAP_BELT_MS;
+}
+
 /** A reap is owed on this connection's next pass. */
 function oweReap(adapter: object): void {
   const mark = reaperMarks.get(adapter);
@@ -4429,4 +4436,27 @@ async function reconcileFlags(deps: SyncDeps, at: CyclePageCursor): Promise<bool
     }
   }
   return owesMore;
+}
+
+/** The same clocks and completion records the visit itself uses. */
+export function visitWorkDue(
+  adapter: MailboxAdapter,
+  id: string,
+  now: number,
+  mode: BlankRepairMode = "apply",
+  folders: ReadonlyMap<string, { uidValidity: string; uidNext: number; messages: number }>,
+  junk: string | null,
+  trash: string | null,
+  metered: boolean,
+) {
+  if (!ownMailReleaseDone.has(id) || !invitationDone(id) || (mode !== "off" && !blankSettled(id, mode)))
+    return true;
+  if (
+    junkRestoreDue(id, now) ||
+    (metered && now - (refillStateFor(id).lastRunAt ?? -Infinity) >= REFILL_EVERY_MS)
+  )
+    return true;
+  if (junk && (!folders.has(junk) || !junkProved(adapter, junk, folders.get(junk)!))) return true;
+  if (trash && (!folders.has(trash) || !trashProved(adapter, trash, folders.get(trash)!))) return true;
+  return false;
 }

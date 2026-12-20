@@ -12,6 +12,7 @@ import { databaseObserver, imapDevice } from "../../packages/organizer/test/perf
 import { StaticKeyProvider, createLogger } from "@trafficflow/core";
 import { accounts, mailboxes, mailboxCredentials } from "@trafficflow/db";
 import { makeOwnedDb } from "@trafficflow/db/cloud";
+import { pollIntervalMsFrom, quietConfigFrom } from "../../apps/worker/src/config.js";
 import { startWorker } from "../../apps/worker/src/index.js";
 import { truncateAll } from "../../apps/worker/test/_isolateddb.js";
 import { serviceAddresses } from "../../test/support/services.ts";
@@ -19,6 +20,9 @@ import { baseUrlFrom, parseLaneEnv } from "../lane-db.mjs";
 
 const [profile, height, width, seconds, settle, mode = "quiet"] = process.argv.slice(2);
 const scripted = mode === "verify" || mode === "control";
+// Active changes outside INBOX wait for a real poll. Match the worker setting
+// on both sides and report it alongside the end-to-end samples.
+const pollIntervalMs = scripted ? 600001 : pollIntervalMsFrom(process.env);
 const total = Number(height) * Number(width);
 const keyProvider = StaticKeyProvider.fromSecret(Buffer.alloc(32, 23));
 const send = (data: object) => process.send!(data);
@@ -44,9 +48,10 @@ async function workerProcess(database: string) {
     databaseUrl: lane.href,
     keyProvider,
     sentDomain: "example.invalid",
+    ...quietConfigFrom(process.env),
     meter: mode !== "off" && mode !== "control",
     imapIdle: profile !== "noidle",
-    pollIntervalMs: scripted ? 600001 : 60000,
+    pollIntervalMs,
     ...(scripted && {
       rosterIntervalMs: 600000,
       syncKickFloorMs: 600000,
@@ -84,19 +89,36 @@ async function workerProcess(database: string) {
   send({ ready: true });
   const delay = scripted ? undefined : monitorEventLoopDelay({ resolution: 100 });
   let cpu = process.cpuUsage();
+  const peaks: Record<string, number> = {};
+  const sampleHealth = () => {
+    const { background, idleMissing, pullOverdue, quietTripped, quietFullOverdue } = worker.stats();
+    const counters = {
+      idleMissing, pullOverdue, quietTripped, quietFullOverdue,
+      wakeLoops: background?.wakeLoops, zeroAcks: background?.zeroAcks, shortWrites: background?.shortWrites,
+    };
+    for (const [key, count] of Object.entries(counters))
+      if (count !== undefined) peaks[key] = Math.max(peaks[key] ?? 0, count);
+  };
+  let sampling: ReturnType<typeof setInterval> | undefined;
   process.on("message", async (action) => {
     if (action === "start") {
       cycles = errors = 0;
+      sampleHealth();
+      sampling = interval(sampleHealth, 1000);
+      sampling.unref();
       worker.costWindow?.();
       delay?.enable();
       cpu = process.cpuUsage();
       if (scripted) for (let i = 0; i < 5; i++) await turn();
       send({ started: true });
     } else if (action === "end") {
+      clearInterval(sampling);
+      sampleHealth();
       const usage = process.cpuUsage(cpu);
       delay?.disable();
       send({
         counts: worker.costWindow?.(),
+        peaks,
         cpuUs: usage.user + usage.system,
         loopMaxMs: delay && Math.round(delay.max / 1e6),
         loopP99Ms: delay && Math.round(delay.percentile(99) / 1e6),
@@ -277,6 +299,19 @@ async function run() {
       await sleep(Number(settle) * 1000, undefined, { signal: abort.signal });
       const [seeded] = await control`select count(*)::int n from messages`;
       progress("committed rows before sampling " + seeded!.n);
+      const freshness = async () => {
+        const [row] = await control`select count(*) filter (where age > interval '15 minutes')::int stale,
+          coalesce(max(extract(epoch from age)),0)::float age from
+          (select now() - greatest(created_at,last_sync_at,inbox_checked_at,sync_progress_at) age
+            from mailboxes where status='connected') as visits`;
+        return { stale: row!.stale, age: row!.age };
+      };
+      let oldest = (await freshness()).age;
+      let samplingError = false;
+      const timer = setInterval(() => {
+        void freshness().then(row => { oldest = Math.max(oldest, row.age); }, () => { samplingError = true; });
+      }, 10000);
+      timer.unref();
       const before = await stats();
       for (const verb of Object.keys(proxy.verbs)) delete proxy.verbs[verb];
       const start = Date.now();
@@ -294,7 +329,9 @@ async function run() {
       checkLoad();
       abort.signal.throwIfAborted();
       phase = "finished";
+      clearInterval(timer);
       const after = await stats();
+      const last = await freshness();
       const executionByClass = Object.fromEntries(
         Object.keys(after.classes ?? {}).map((kind) => [
           kind,
@@ -308,9 +345,11 @@ async function run() {
         accounts: Number(height),
         width: Number(width),
         mode,
+        pollIntervalMs,
         duration,
         capabilities,
         ...result,
+        freshness: { stale: last.stale, oldest: Math.max(oldest,last.age), samplingError },
         seeded: seeded!.n,
         hostLoad,
         provisionalTiming: !timing,

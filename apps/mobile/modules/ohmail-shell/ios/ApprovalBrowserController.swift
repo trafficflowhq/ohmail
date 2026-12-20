@@ -72,9 +72,19 @@ final class ApprovalBrowserController: UIViewController, WKNavigationDelegate, W
           web.topAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.topAnchor),
           web.bottomAnchor.constraint(equalTo: self.view.bottomAnchor),
         ])
-        config.websiteDataStore.httpCookieStore.setCookie(self.launchCookie) { [weak self, weak web] in
+        // Only this approval's temporary store may accept the server's session cookies.
+        let jar = config.websiteDataStore.httpCookieStore
+        let start = { [weak self, weak web] in
           guard let self, self.answer != nil else { return }
-          web?.load(URLRequest(url: self.start))
+          jar.setCookie(self.launchCookie) { [weak self, weak web] in
+            guard let self, self.answer != nil else { return }
+            web?.load(URLRequest(url: self.start))
+          }
+        }
+        if #available(iOS 17.0, *) {
+          jar.setCookiePolicy(.allow, completionHandler: start)
+        } else {
+          start()
         }
       }
     }

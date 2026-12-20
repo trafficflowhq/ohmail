@@ -17,7 +17,7 @@ import {
 } from "react";
 import { Overlay } from "@ohmail/ui/base";
 import { NONE, type None } from "../host/contract.js";
-import { ProductKeys, ProductSwitch } from "./ProductSwitch.js";
+import { CompanionSwitchContext, ProductKeys, ProductSwitch } from "./ProductSwitch.js";
 import { PlaceChords } from "./chords.js";
 import { Columns } from "./Columns.js";
 import type { FrameInner } from "./commands.js";
@@ -90,8 +90,9 @@ function Navigation({
   const apart = useSignal(rail.foot);
   const fed = useSignal(rail.feed);
   const standing = useSignal(bars);
+  const companion = useContext(CompanionSwitchContext);
   const switcher =
-    calendar === null || form === "dock" ? undefined : (
+    (calendar === null && !companion) || form === "dock" ? undefined : (
       <ProductSwitch
         kind={phoneMore && rail.plan.device === "phone" ? "entry" : form === "words" ? "pair" : "round"}
         onRail={form === "icons"}

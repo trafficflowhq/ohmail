@@ -118,6 +118,19 @@ describe("/approve on a self-hosted build", () => {
     expect(replaced).toEqual([]);
   });
 
+  it.each(["en", "de"] as const)("stops a phone sign-in loop in %s when the session is missing after login", async (locale) => {
+    approvalCookie = LAUNCH;
+    const el = await mountPage(locale, { request: ID, device: "phone" }, (url) => {
+      if (url === VERIFY) return new Response(null, { status: 204 });
+      const code = url.endsWith("/refresh") ? "refresh_missing" : "unauthorized";
+      return Response.json({ error: { code, message: code } }, { status: 401 });
+    });
+    expect(fetched).toContain("/api/auth/session");
+    expect(fetched).not.toContain(READ);
+    expect(replaced).toEqual([]);
+    expect(el.textContent).toContain((locale === "en" ? en : de).approve.phoneSessionMissing);
+  });
+
   it("keeps a local phone launch across login and waits for an explicit confirm", async () => {
     approvalCookie = LAUNCH;
     let signedIn = false;
