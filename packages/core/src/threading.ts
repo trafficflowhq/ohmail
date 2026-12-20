@@ -5,9 +5,9 @@ import { isCorroboratedCounterparty, type CounterpartyEvidence } from "./sender-
 import type { RepoPort } from "./ports.js";
 
 /**
- * Threading: at ingest, thread identity is the header chain and ONLY the header chain —
+ * Threading: at ingest, the header chain takes precedence —
  * `In-Reply-To` first, then `References` right to left, ACCOUNT-SCOPED; a hit adopts that thread.
- * No subject fallback, ever: "Re: invoice" from two unrelated senders is common and a false merge
+ * A verified Outlook parent comes last. No subject fallback, ever: "Re: invoice" from two unrelated senders is common and a false merge
  * is not undoable — `threading.test.ts` guards this and mutation-tests the account predicate.
  * Scoping is a security boundary: a Message-ID is sender-chosen, so an unscoped lookup would let
  * a stranger's `In-Reply-To` adopt another account's thread. The anchor is the LEFTMOST reference
@@ -144,6 +144,8 @@ export function threadKeyOf(
 
 /** Everything {@link resolveThread} needs about one message. No IMAP, no MIME re-parse. */
 export interface ThreadResolutionInput {
+  /** An accepted letter identified by its Outlook index or verified quote on single-message ingest. */
+  recoveredParent?: string;
   accountId: string;
   messageId: string;
   messageIdHeader: string | null;
@@ -216,6 +218,7 @@ export async function resolveThread(
   if (repo.probeThreadAnchors && !repo.assertThreadStructure) throw new Error("Missing thread structure lock assertion");
   repo.assertThreadStructure?.(accountId);
   const key = threadKeyOf(input.messageIdHeader, input.headers, "thread");
+  if (input.recoveredParent) key.candidates.push(input.recoveredParent);
   let parent = null;
   for (let i = 0; i < key.candidates.length && !parent; i += MAX_THREAD_CANDIDATES) {
     parent = await repo.findThreadParent(accountId, key.candidates.slice(i, i + MAX_THREAD_CANDIDATES));
