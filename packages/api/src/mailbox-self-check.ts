@@ -185,6 +185,7 @@ export async function selfCheckMailbox(
   const checkedAt = (deps.now?.() ?? new Date()).toISOString();
   const held = await mirrorOf(deps, accountId, mailboxId);
   const answers = new Map<string, Answer>();
+  const serverNames = new Map<string, string>();
   let fallback: CheckUnreadable = "budget";
   const hasNews = held.some((f) => f.folder === NEWS_FOLDER);
   const asked = held.filter((f) => !(hasNews && f.folder === LEGACY_NEWS_FOLDER));
@@ -198,6 +199,10 @@ export async function selfCheckMailbox(
           const room = left() - MARGIN_MS;
           if (room < FOLDER_MIN_MS) break;
           try {
+            if (f.folder.startsWith("ohmail/")) {
+              const name = adapter.toServerPath(f.folder);
+              if (name.startsWith("Folders/ohmail/") || name.startsWith("Folders.ohmail.")) serverNames.set(f.folder, name);
+            }
             answers.set(f.folder, await adapter.folderStatus(f.folder, Math.min(folderMs, room)));
           } catch (err) {
             if (!isImapBoundExceeded(err)) throw err;
@@ -223,7 +228,8 @@ export async function selfCheckMailbox(
   const shown = predecessor === null ? asked : asked.filter((f) => f.folder !== LEGACY_NEWS_FOLDER);
   const folders = shown.map((f): FolderCheck => {
     const a = answers.get(f.folder);
-    return a === undefined ? { folder: f.folder, k: "unreadable", error: fallback } : compareFolder(f, a);
+    const folder = serverNames.get(f.folder) ?? f.folder;
+    return a === undefined ? { folder, k: "unreadable", error: fallback } : compareFolder({ ...f, folder }, a);
   });
   const before = predecessorCheck(predecessor);
   if (before !== null) folders.push(before);

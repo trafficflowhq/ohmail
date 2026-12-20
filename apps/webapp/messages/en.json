@@ -3894,6 +3894,7 @@
     "selfCheckAction": "Check this mailbox",
     "selfCheckChecking": "Checking…",
     "selfCheckInStep": "In step with your mail server.",
+    "selfCheckOrganizerFolders": "ohmail files mail in {folders} and saves your settings in {settings}.",
     "selfCheckWaiting": "{count, plural, one {1 message is} other {# messages are}} still waiting to be filed on your mail server.",
     "selfCheckEmpty": "Nothing to compare yet: no folder of this mailbox has been read.",
     "selfCheckUnreached_timeout": "Could not check this mailbox: your mail server did not answer in time.",

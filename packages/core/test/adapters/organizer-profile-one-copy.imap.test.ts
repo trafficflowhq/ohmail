@@ -3,14 +3,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ImapFlow } from "imapflow";
 
 import { ImapAdapter } from "../../src/adapters/imap.js";
-import type { ImapConfig } from "../../src/adapters/imap-types.js";
+import { OHMAIL_FOLDERS, type ImapConfig } from "../../src/adapters/imap-types.js";
 import {
   formatProfileMessage,
   makeProfileDoc,
+  readOrganizerProfile,
   tidyOrganizerProfile,
   writeOrganizerProfile,
   type OrganizerProfilePayload,
 } from "../../src/adapters/organizer-profile.js";
+import { META_FOLDER, personalNamespacesOf, type MetaNamespaceSource } from "../../src/adapters/organizer-lease.js";
+import { FIXTURE_DOOR } from "./_door.js";
 import { CONDSTORE_HOST, CONDSTORE_PORT, greenmailConfig, probeCondstore } from "./_imapenv.js";
 import { metaRelay, type MetaRelay, type MetaRelayOptions } from "./_meta-relay.js";
 
@@ -116,6 +119,45 @@ async function sourcesOf(cfg: ImapConfig, path: string): Promise<Map<number, str
 }
 
 const STRANGER = "Subject: a stranger's note\r\nX-Note: kept\r\n\r\nnot ohmail's";
+
+it.runIf(CONDSTORE.ok)("retries the Bridge refusal on Dovecot and a second device reads the same settings", async () => {
+  const cfg = dovecotConfig();
+  const witness = await flow(cfg);
+  const personal = personalNamespacesOf(witness as unknown as MetaNamespaceSource);
+  expect(personal).toMatchObject([{ prefix: "", delimiter: "/" }]);
+  const relay = await metaRelay({ host: cfg.host, port: cfg.port }, { bridgeFolders: true });
+  open.push(relay);
+  const at = { ...cfg, host: "127.0.0.1", port: relay.port };
+  const first = new ImapAdapter(at);
+  open.push(first);
+  await first.connect();
+  const identity = { mailboxId: randomUUID(), installId: randomUUID() };
+  await first.leaseIo(identity).ensureMetaFolder();
+  await first.ensureFolders(FIXTURE_DOOR);
+
+  const helpers = [META_FOLDER, ...OHMAIL_FOLDERS];
+  const nested = helpers.map((folder) => "Folders/" + folder);
+  expect(relay.creates).toEqual([META_FOLDER, ...nested]);
+  const listed = (await witness.list()).map((row) => row.path);
+  expect(listed).toEqual(expect.arrayContaining(nested));
+  for (const folder of helpers) expect(listed).not.toContain(folder);
+
+  const doc = makeProfileDoc(payload("shared"), {
+    updatedAt: new Date(), producer: { kind: "desktop", version: "test" },
+  });
+  const written = await writeOrganizerProfile({ io: first.profileIo(identity), doc, installId: identity.installId });
+  expect(written.written).toBe(true);
+
+  const second = new ImapAdapter(at);
+  open.push(second);
+  await second.connect();
+  const reader = second.profileIo({ mailboxId: randomUUID(), installId: randomUUID() });
+  expect(await readOrganizerProfile(reader)).toMatchObject({
+    state: "found", doc: { folderRoot: "Folders/ohmail", tagNames: ["shared"] },
+  });
+  expect(helpers.map((folder) => second.toServerPath(folder))).toEqual(nested);
+  expect(relay.creates).toEqual([META_FOLDER, ...nested]);
+});
 
 for (const server of SERVERS) {
   if (!server.enabled) {

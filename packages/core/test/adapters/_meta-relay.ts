@@ -1,12 +1,14 @@
 import net from "node:net";
 
 /**
- * A TCP relay in front of a real IMAP server that makes it misbehave in the three ways the
+ * A TCP relay in front of a real IMAP server that makes it misbehave in the ways the
  * settings writer must survive: a header SEARCH that finds nothing (the iCloud shape), an EXPUNGE
- * the server refuses, and a server without UIDPLUS. It answers the refused commands ITSELF, only
+ * or top-level CREATE the server refuses, and a server without UIDPLUS. It answers the refused commands ITSELF, only
  * at a response-line boundary, and counts what it did, so a green through it is a relay that fired.
  */
 export interface MetaRelayOptions {
+  /** Allow custom folders only under Folders/, as on Proton Mail Bridge. */
+  bridgeFolders?: boolean;
   /** Answer every `SEARCH` / `UID SEARCH` naming `HEADER` with an empty `* SEARCH`. */
   blindHeaderSearch?: boolean;
   /** Answer `EXPUNGE` / `UID EXPUNGE` with `NO`; the STORE before it still reaches the server. */
@@ -22,6 +24,8 @@ export interface MetaRelayOptions {
 }
 
 export interface MetaRelay {
+  /** Paths requested by CREATE in Bridge mode, including refused attempts. */
+  readonly creates: readonly string[];
   port: number;
   /** Header searches answered empty by the relay. */
   readonly searchesBlinded: number;
@@ -72,6 +76,7 @@ export async function metaRelay(
   target: { host: string; port: number }, opts: MetaRelayOptions,
 ): Promise<MetaRelay> {
   const mode: MetaRelayOptions = { ...opts };
+  const creates: string[] = [];
   let searchesBlinded = 0;
   let expungesRefused = 0;
   let uidplusStripped = 0;
@@ -104,6 +109,15 @@ export async function metaRelay(
     const up = framer(
       (line) => {
         const tag = /^(\S+) /.exec(line)?.[1] ?? "*";
+        if (mode.bridgeFolders && /^\S+ CREATE /i.test(line)) {
+          const path = line.slice(tag.length + " CREATE ".length).replace(/^"|"$/g, "");
+          creates.push(path);
+          if (!path.startsWith("Folders/")) {
+            injected.push(`${tag} NO operation not allowed\r\n`);
+            flush();
+            return;
+          }
+        }
         if (mode.blindHeaderSearch && /^\S+ (UID )?SEARCH /i.test(line) && / HEADER /i.test(line)) {
           searchesBlinded += 1;
           injected.push(`* SEARCH\r\n${tag} OK SEARCH completed (relay)\r\n`);
@@ -139,6 +153,7 @@ export async function metaRelay(
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   return {
     port: (server.address() as net.AddressInfo).port,
+    creates,
     get searchesBlinded() { return searchesBlinded; },
     get expungesRefused() { return expungesRefused; },
     get uidplusStripped() { return uidplusStripped; },

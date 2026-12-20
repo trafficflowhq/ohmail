@@ -15,6 +15,11 @@ the same folder. Connect the same mailbox from any of them and the
 configuration is waiting — no export step, no transfer flow, no account
 linkage.
 
+On Proton Mail Bridge the settings folder is `Folders/ohmail/_meta`.
+Each device finds it in the server's folder list before reading the profile.
+The Screener and the other piles use the same parent. Rules still name
+destinations such as `ohmail/Screener` so they work across devices.
+
 The format is deliberately public. The point of storing configuration in your
 own mailbox is that it stays **yours**: move between ohmail deployments and it
 travels; stop using ohmail entirely and it is still there, in the mailbox, as
@@ -121,6 +126,7 @@ The envelope:
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `v` | integer ≥ 1 | Format version. Required. This page documents version 2; ohmail reads version 1 as well, and always will. The number names the field set **and** the canonical ordering the document is written in — see versioning. |
+| `folderRoot` | string, optional | `Folders/ohmail` when the server uses that root. The folder containing this profile determines where ohmail writes. |
 | `updatedAt` | ISO 8601 string | When this copy was written, by the writer's clock. Readers coalesce duplicate messages by it — newest wins. |
 | `producer` | object | Provenance, never identity: `kind` is an open set (`"local"`, `"cloud"`, a future value — readers must tolerate unknown kinds), `version` is the writer's build label. `stamped`, optional, is `true` when the copy's rules carry the date you decided them (`personDecidedAt`) wherever ohmail knows it. A copy written by an older ohmail has no `stamped`, so an import treats a promoted rule there that files a sender listed in that copy's `screener` into `INBOX`, `ohmail/News` or `ohmail/Receipts` as decided by you, unless this install already holds a rule for that sender or the rule is narrowed by a subject or body term. Only the value `true` counts. |
 | `removedRules` | array, optional | The rules a person removed, each by its key (`kind`, `match`, and `subjectContains` and `bodyContains` when the rule had them), with `removedAt` (when it was removed) and `by` (the install that removed it, or that took the removal in with an Import). Newest first, at most 5,000, none older than a year at the copy's `updatedAt`; absent when there are none. An entry that cannot be read is skipped on its own, and so is one dated before 1970 or after the copy's `updatedAt`. It is what an Import reads to tell a rule the other install never had from one the person removed there (see "Removals travel"). It describes what happened, not the configuration, so it is not part of the payload you compare. |
