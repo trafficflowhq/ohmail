@@ -44,3 +44,13 @@ Remove the setting from `.env` and recreate the service as above.
 - Remove `TF_CLIENT_REPORTS_PHONES` from the API to limit reports to web and desktop.
   Remove both reporting settings from the API to stop all reports. Counts
   already stored remain subject to the [usual retention period](README.md#optional-fault-reports).
+
+## Returning to an earlier release
+
+Changing `OHMAIL_IMAGE_TAG` does not undo database migrations. Do not run
+older images against the upgraded database. To return to the previous
+release, stop the stack with `docker compose stop` and keep its volumes.
+Use the previous release's Compose files and saved `.env` on a fresh system.
+[Restore the pre-upgrade dump](BACKUP.md#restoring) into an empty database
+before starting the API or organizer. Changes made since the backup, such
+as new drafts and Screener decisions, may be lost.

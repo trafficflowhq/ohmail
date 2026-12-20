@@ -467,8 +467,8 @@ export interface NewPlan {
   correspondentAdmission?: CorrespondentEvidence;
   /**
    * The sender replied into a conversation the person accepted into the Ohbox, and the gate admitted
-   * them for it ({@link threadReplyAtGate}). The commit records the taught contact and the admission
-   * audit. The thread-admission pass can then write a sender rule. The letter's decision stays unset
+   * them for it ({@link threadReplyAtGate}). The audit records both kinds of admission. Only named
+   * participants get a contact and a sender rule. The letter's decision stays unset
    * so withdrawing consent can return it to the Screener.
    */
   threadAdmission?: ThreadAdmissionEvidence;
@@ -1156,8 +1156,8 @@ export async function threadReplyAtGate(
   if (author === null || known.addresses.has(author) || known.lists.has(author)) return null;
   if (rules.some((r) => r.kind === "sender" && ruleMatchKey(r.match) === author)) return null;
   const references = threadKeyOf(msg.canonical.messageIdHeader, msg.headers).candidates;
-  if (references.length === 0) return null;
-  const evidence = await repo.acceptedConversation(accountId, { author, references });
+  if (references.length === 0 && !msg.headers["thread-index"] && !/^[> \t]*(?:from|von):/im.test(msg.textBody.slice(0, 32768))) return null;
+  const evidence = await repo.acceptedConversation(accountId, { author, references, reply: msg });
   return evidence ? { author, evidence } : null;
 }
 
@@ -1581,8 +1581,8 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
        the author known, so rules and the header heuristic still place it. */
     const answered = await correspondentAtGate(repo, accountId, normalized, decision, authVerdict, known);
     /* A REPLY INTO A CONVERSATION THE PERSON ACCEPTED is no first contact either (owner, 7 Dec 2026),
-       asked where the reply arm found nothing or would admit this letter alone: the thread arm admits
-       the author for good, as the person's own screen-in would. */
+       asked where the reply arm found nothing or would admit this letter alone: only a previously named
+       participant gets a standing admission. */
     const threadReply = answered === null || !answered.evidence.named
       ? await threadReplyAtGate(repo, accountId, normalized, decision, authVerdict, known, rules)
       : null;
@@ -2170,6 +2170,7 @@ export function newThreadInputOf(p: NewPlan, accountId: string, messageId: strin
     messageId,
     messageIdHeader: p.normalized.canonical.messageIdHeader,
     headers: p.normalized.headers,
+    ...(p.threadAdmission?.recoveredParent ? { recoveredParent: p.threadAdmission.recoveredParent } : {}),
     subject: p.normalized.subject,
     // Sender AND recipients, because the plan HAS them. The backfill can only pass the
     // sender: `insertMessage` has not always written `messages.to_addresses`, so
@@ -2404,7 +2405,7 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
       const author = gateAuthor(p.normalized)?.toLowerCase() ?? null;
       const references = threadKeyOf(p.normalized.canonical.messageIdHeader, p.normalized.headers).candidates;
       const again = author === null || repo.acceptedConversation === undefined ? null
-        : await repo.acceptedConversation(accountId, { author, references, messageId: stored.id });
+        : await repo.acceptedConversation(accountId, { author, references, reply: p.normalized, messageId: stored.id });
       if (again === null || again.threadId !== filedThread || filedThread !== p.threadAdmission.threadId) {
         const { threadAdmission: _dropped, ...rest } = p;
         void _dropped;
@@ -2464,10 +2465,10 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
       }, null);
     }
     // Record thread consent with the placement. The sender rule can follow after commit.
-    const threadAuthor = p.threadAdmission ? gateAuthor(p.normalized)?.toLowerCase() ?? null : null;
-    if (p.threadAdmission && threadAuthor) {
-      // Whether this admission made the contact is on record: an undo removes only what it made.
-      const created = await repo.upsertContacts(accountId, [threadAuthor], "thread_admission");
+    const threadAuthor = p.threadAdmission?.corroboration === "named" ? gateAuthor(p.normalized)?.toLowerCase() ?? null : null;
+    if (p.threadAdmission) {
+      // A continuation is reversible like a named admission but never teaches a contact.
+      const created = threadAuthor ? await repo.upsertContacts(accountId, [threadAuthor], "thread_admission") : 0;
       await repo.recordAudit(accountId, THREAD_ADMITTED_AUDIT, {
         messageId: stored.id, threadId: p.threadAdmission.threadId,
         citedMessageId: p.threadAdmission.citedMessageId, via: p.threadAdmission.via,

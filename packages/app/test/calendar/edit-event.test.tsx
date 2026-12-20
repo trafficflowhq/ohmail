@@ -5432,7 +5432,7 @@ it("includes the cancellation note on one meeting only when the calendar accepts
   }
 });
 
-function refusedChange(kind: "native" | "transfer" | "stale", preview = false) {
+function refusedChange(kind: "native" | "transfer" | "stale" | "update", preview = false, phone = false) {
   const record = meeting();
   const refusal = kind === "stale" ? "version_stale" : kind === "native" ? "expired" : "read_only";
   const base = { eventId: record.id, base: record.updatedAt };
@@ -5445,7 +5445,7 @@ function refusedChange(kind: "native" | "transfer" | "stale", preview = false) {
       at: UPDATED,
       reason: refusal,
       act:
-        kind !== "stale"
+        kind === "native" || kind === "transfer"
           ? {
               ...base,
               kind: "calendar_event_move",
@@ -5467,22 +5467,53 @@ function refusedChange(kind: "native" | "transfer" | "stale", preview = false) {
   world.port.press = press;
   mountFrame("#/cal/week/2026-11-16/e/firing", world, NONE, {
     entry: preview ? { views: "mail-patterns" } : undefined,
-    window: kind === "native" ? fakeWindow("phone") : undefined,
+    window: phone ? fakeWindow("phone") : undefined,
     words: { ...invitationsEn, ...eventEn },
   });
-  return { press, card: screen.getByRole("dialog", { name: record.title }) };
+  return { port: world.port, press, card: screen.getByRole("dialog", { name: record.title }) };
 }
+
+async function cardDigest(card: HTMLElement, toolbar: HTMLElement) {
+  const { createHash } = await import("node:crypto");
+  const stable = (card.outerHTML + toolbar.outerHTML)
+    .replace(/«r[0-9a-z]+»/g, "id")
+    .replace(/_r_[a-z0-9]+_/g, "id");
+  return createHash("sha256").update(stable).digest("hex");
+}
+
+it.each(["update", "native"] as const)(
+  "preserves the refused %s desktop recovery actions by default",
+  async (kind) => {
+    const { card } = refusedChange(kind);
+    const toolbar = screen.getByRole("toolbar", { name: "Event actions" });
+    expect(await cardDigest(card, toolbar)).toBe(
+      kind === "update"
+        ? "19adadb8a541128d81511ef05fe4ee6672b3f1f2815bcf2376e1db1ffed8ba98"
+        : "4849e4904601268d6cff4a3e28bc615b4c8cca71e89e75f35dbc0e758cd6778d",
+    );
+    expect(within(toolbar).getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(within(toolbar).getByRole("button", { name: "Edit" })).toBeTruthy();
+    fireEvent.click(within(toolbar).getByRole("button", { name: "More" }));
+    expect(screen.getByRole("button", { name: "Discard changes" })).toBeTruthy();
+  },
+);
+
+it("ignores retry if the answer changed since the card rendered", async () => {
+  const { port, press } = refusedChange("update");
+  const retry = screen.getByRole("button", { name: "Try again" });
+  const events = port.events();
+  port.events = () => events.map((item) => ({ ...item, refusal: "answer_changed" as const }));
+  fireEvent.click(retry);
+  await act(async () => {});
+  expect(press).not.toHaveBeenCalled();
+});
 
 it.each(["transfer", "stale"] as const)(
   "preserves the refused %s card and edit action by default",
   async (kind) => {
     const { card, press } = refusedChange(kind);
     const toolbar = screen.getByRole("toolbar", { name: "Event actions" });
-    const { createHash } = await import("node:crypto");
-    const stable = (card.outerHTML + toolbar.outerHTML)
-      .replace(/«r[0-9a-z]+»/g, "id")
-      .replace(/_r_[a-z0-9]+_/g, "id");
-    expect(createHash("sha256").update(stable).digest("hex")).toBe(
+    expect(await cardDigest(card, toolbar)).toBe(
       kind === "transfer"
         ? "4078968319ab6a368219d5f7e0efd5e96a91377234be7f0dba151b0c637b680a"
         : "bb2ca1a6b0b4507ee8896bda47a4f9b394a524af3a5ba7f6141f7831b5270573",
@@ -5495,7 +5526,7 @@ it.each(["transfer", "stale"] as const)(
 );
 
 it.each([false, true])("keeps both native move actions with preview %s", async (preview) => {
-  const { card, press } = refusedChange("native", preview);
+  const { card, press } = refusedChange("native", preview, true);
   const retry = within(card).getByRole("button", { name: "Try again" });
   const discard = within(card).getByRole("button", { name: preview ? "Let go" : "Discard changes" });
   expect(within(card).queryByRole("button", { name: "Review" })).toBeNull();
