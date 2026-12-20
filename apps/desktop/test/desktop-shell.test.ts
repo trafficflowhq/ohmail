@@ -1437,7 +1437,7 @@ describe("the Rust side", () => {
     const request = engine.slice(engine.indexOf("fn engine_request<"));
     expect(request.indexOf("window_engine_request_allowed(window.label(), &method, &url)")).toBeGreaterThan(0);
     expect(request.indexOf("window_engine_request_allowed(window.label(), &method, &url)"))
-      .toBeLessThan(request.indexOf("engine.request(EngineRequest"));
+      .toBeLessThan(request.indexOf("engine.request_async(EngineRequest"));
 
     // The window names a key, a sign-in challenge or an approval request. The two
     // Settings handoff arguments identify the configured server and confirmed account.
@@ -1919,14 +1919,14 @@ describe("the Rust side", () => {
     expect(status).toMatch(/if bound\.is_some\(\) && engine\.is_none\(\) \{\s*return expired\(\);/);
     expect(status).toMatch(/shell\.calendar_engine\(session\)\.is_none_or\(\|current\| !Arc::ptr_eq\(&current, &engine\)\)/);
     expect(read("src/DesktopGate.tsx")).toMatch(/if \(serving\?\.windowSessionEnded\)/);
-    const request = /^fn engine_request<R: tauri::Runtime>\([\s\S]+?^\}/m.exec(engine)?.[0] ?? "";
+    const request = /^async fn engine_request<R: tauri::Runtime>\([\s\S]+?^\}/m.exec(engine)?.[0] ?? "";
     const command = request.replace(/^\s*\/\/.*$/gm, "");
     expect(command).toMatch(
       /let body = window_request_body\(body, body_text, body64\)\?;\s*let headers = window_headers\(headers\);/,
     );
     expect(command).toMatch(/let session = bound_session\.or\(expected_calendar_session\);\s*let engine = match session \{\s*Some\(session\) => shell\.calendar_engine\(session\)\.ok_or\("the calendar session changed"\)\?,\s*None => shell\.engine\(\),\s*\};/);
-    expect(command).toMatch(/let answer = engine\.request\(EngineRequest \{ method, url, headers, body \}\)\?;/);
-    expect(command.match(/\.request\(/g)).toHaveLength(1);
+    expect(command).toMatch(/let answer = engine\.request_async\(EngineRequest \{ method, url, headers, body \}\)\.await\?;/);
+    expect(command.match(/\.request(?:_async)?\(/g)).toHaveLength(1);
     expect(engine).toMatch(
       /fn window_headers\(headers: Vec<\(String, String\)>\) -> Vec<\(String, String\)> \{\s*headers\s*\.into_iter\(\)\s*\.filter\(\|\(name, _\)\| !name\.trim\(\)\.eq_ignore_ascii_case\(ATTACHMENT_FILE_TARGET_HEADER\)\)\s*\.collect\(\)\s*\}/,
     );

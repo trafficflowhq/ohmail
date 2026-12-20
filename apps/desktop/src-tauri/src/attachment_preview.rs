@@ -53,8 +53,8 @@ struct Staged {
 }
 
 /// The staged images the window may load, by token. Managed app state; emptied at exit.
-#[derive(Default)]
-pub(crate) struct Previews(Mutex<VecDeque<Staged>>);
+#[derive(Clone, Default)]
+pub(crate) struct Previews(Arc<Mutex<VecDeque<Staged>>>);
 
 impl Previews {
     fn insert(&self, staged: Staged) {
@@ -291,7 +291,7 @@ pub(crate) fn serve<R: tauri::Runtime>(
 
 /// Stage one attachment for the in-app preview. See [`stage_preview`].
 #[tauri::command(async)]
-pub(crate) fn stage_attachment_preview<R: tauri::Runtime>(
+pub(crate) async fn stage_attachment_preview<R: tauri::Runtime>(
     window: tauri::WebviewWindow<R>,
     shell: tauri::State<'_, Arc<Shell>>,
     previews: tauri::State<'_, Previews>,
@@ -304,16 +304,20 @@ pub(crate) fn stage_attachment_preview<R: tauri::Runtime>(
         (Arc::clone(engine), generation)).ok_or_else(session_ended)?;
     let root = attachment_dir(&shell).map_err(serde_json::Value::String)?;
     let owner = PreviewWindow { window: label.into(), generation };
-    let answer = stage_preview(&engine, &root, &previews, &owner, &attachment_id, &mime_type);
-    let current = shell.with_attachment_window(label, |current, live|
-        live == generation && Arc::ptr_eq(current, &engine));
-    if current != Some(true) {
-        if let Some(token) = answer.as_ref().ok().and_then(|v| v["token"].as_str()) {
-            previews.release(&owner, token);
+    let shell = Arc::clone(&shell);
+    let previews = previews.inner().clone();
+    crate::engine::blocking_engine_call(move || {
+        let answer = stage_preview(&engine, &root, &previews, &owner, &attachment_id, &mime_type);
+        let current = shell.with_attachment_window(&owner.window, |current, live|
+            live == generation && Arc::ptr_eq(current, &engine));
+        if current != Some(true) {
+            if let Some(token) = answer.as_ref().ok().and_then(|v| v["token"].as_str()) {
+                previews.release(&owner, token);
+            }
+            return Err(session_ended());
         }
-        return Err(session_ended());
-    }
-    answer
+        answer
+    }).await?
 }
 
 /// The preview closed: remove only the calling window's staged file.

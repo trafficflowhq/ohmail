@@ -1,10 +1,22 @@
+import { lastStartVeto, onStartVeto, startScope } from "@ohmail/app-logic/session";
 import { startupMarks } from "@ohmail/app-logic/session/ui-vitals";
 import { buildId } from "./build-id";
 
 const shellCache = false;
 const override = "ohmail.switch.shellCache";
 
+// A live answer also applies when this tab cannot write local storage.
+let liveVeto: { scope: string; names: string[] } | undefined;
+
+function vetoed(): boolean {
+  const scope = startScope();
+  if (!scope) return false;
+  const names = liveVeto?.scope === scope ? liveVeto.names : lastStartVeto(window, scope);
+  return names.includes("shellCache");
+}
+
 function enabled(): boolean {
+  if (vetoed()) return false;
   try {
     const choice = localStorage.getItem(override);
     if (choice === "on" || choice === "off") return choice === "on";
@@ -96,6 +108,14 @@ export function mountShellCache(): () => void {
 
   function refresh() {
     identify(workers.controller);
+    // An uncontrolled navigation can still have a previous asset registration.
+    if (!workers.controller && vetoed() && requested !== "/sw.js") {
+      void workers.getRegistration?.().then((reg) => {
+        if (!closed && reg && vetoed()) {
+          identify([reg.active, reg.waiting, reg.installing].find(assetWorker) ?? null);
+        }
+      }).catch(() => {});
+    }
     cancel?.();
     cancel = undefined;
     if (!enabled() || !usable || requested === workerScript()) return;
@@ -122,6 +142,11 @@ export function mountShellCache(): () => void {
     if (event.data === "assetBuild") event.ports[0]?.postMessage(enabled() ? buildId() : null);
   }
 
+  const scope = startScope();
+  const unsubscribe = scope ? onStartVeto(window, scope, (names) => {
+    liveVeto = { scope, names };
+    refresh();
+  }) : undefined;
   workers.addEventListener("controllerchange", refresh);
   workers.addEventListener("message", answer);
   window.addEventListener("storage", changed);
@@ -130,6 +155,8 @@ export function mountShellCache(): () => void {
   refresh();
   return () => {
     closed = true;
+    unsubscribe?.();
+    if (liveVeto?.scope === scope) liveVeto = undefined;
     cancel?.();
     workers.removeEventListener("controllerchange", refresh);
     workers.removeEventListener("message", answer);
