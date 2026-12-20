@@ -71,7 +71,7 @@ export const workerCostWakes = [
   "import.timer",
 ] as const;
 const totals = (
-  "shard statements transactions commands floor_found_unsignalled opened reconnects socketPeak poolPeak " +
+  "mail_signals light agree_quiet agree_busy unsupported_turns shard statements transactions commands floor_found_unsignalled opened reconnects socketPeak poolPeak " +
   "poolWaitMs idleMs attachedMs elapsedMs cpuUs rssKiB"
 ).split(" ");
 
@@ -111,6 +111,11 @@ export function costFields(fields: Record<string, unknown>) {
   return {
     ...numbers(fields, totals),
     reasons,
+    would_skip_but_changed: numbers(fields.would_skip_but_changed, workerCostReasons),
+    light_audit_changed: numbers(fields.light_audit_changed, workerCostReasons),
+    tail_would_skip_but_worked: numbers(fields.tail_would_skip_but_worked, workerCostReasons),
+    tail_audit_worked: numbers(fields.tail_audit_worked, workerCostReasons),
+    tail_would_skip: numbers(fields.tail_would_skip, workerCostReasons),
     capabilities,
     classes: numbers(fields.classes, classes),
     verbs: numbers(fields.verbs, verbs),

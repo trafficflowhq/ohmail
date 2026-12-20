@@ -59,8 +59,9 @@ export function OhboxHead({
   const checked = useLastMailCheckLabel(menuOpen && pull !== NONE);
   const markAll = onMarkAllRead && unread > 0 ? () => onMarkAllRead(model.unreadIds) : null;
   const phone = plan.device === "phone";
-  const phoneSync = phone && !displayOnly && pull !== NONE;
-  if (!phoneSync && activity.open) activity.close();
+  const showSync = !displayOnly && pull !== NONE;
+  const menuSync = showSync && (phone || (plan.device === "fold" && plan.pointer === "coarse"));
+  if (!menuSync && activity.open) activity.close();
   return (
     <>
       {!displayOnly ? <NotOrganizingNotice beside={beside} /> : null}
@@ -68,7 +69,7 @@ export function OhboxHead({
         title={t("title")}
         hot={model.mayState && unread > 0}
         lead={plan.rail === "dock" ? <ProductSwitch kind="round" /> : undefined}
-        below={!displayOnly && plan.device === "fold" && pull !== NONE ? <PhoneActivity /> : null}
+        below={showSync && plan.device === "fold" && !menuSync ? <PhoneActivity /> : null}
         search={
           displayOnly ? undefined : (
             <QuickFind place="ohbox" matched={model.navRows.length} phone={phone} elsewhere={elsewhere} />
@@ -80,7 +81,7 @@ export function OhboxHead({
             <OhboxDoor model={model} beside={beside} />
             <OhboxActions
               activity={activity}
-              phoneSync={phoneSync}
+              menuSync={menuSync}
               open={menuOpen}
               toggle={() => setMenuOpen((open) => !open)}
             />
@@ -112,7 +113,7 @@ export function OhboxHead({
             {pull.busy ? ts("pulling") : failedMailbox ? ts("pullMailboxFailed") : t("list.pull")}
           </MenuItem>
         ) : null}
-        {phoneSync && (
+        {menuSync && (
           <MenuItem
             icon="clock"
             onPress={() => {
@@ -145,12 +146,12 @@ export function OhboxHead({
 
 function OhboxActions({
   activity,
-  phoneSync,
+  menuSync,
   open,
   toggle,
 }: {
   activity: ReturnType<typeof useActivityTrigger>;
-  phoneSync: boolean;
+  menuSync: boolean;
   open: boolean;
   toggle: () => void;
 }) {
@@ -166,7 +167,7 @@ function OhboxActions({
       onPress={toggle}
     />
   );
-  if (!phoneSync) return actions;
+  if (!menuSync) return actions;
   return (
     <span className="ob-actions">
       {actions}

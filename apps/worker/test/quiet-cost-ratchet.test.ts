@@ -5,9 +5,10 @@ import { StaticKeyProvider, createLogger } from "@trafficflow/core";
 import { accounts, mailboxCredentials, mailboxes } from "@trafficflow/db";
 import { makeOwnedDb, setStatementSink } from "@trafficflow/db/cloud";
 import { FakeAdapterFleet } from "../../../packages/organizer/test/_fakeadapter.ts";
-import { quietCostPin } from "../../../scripts/perf/quiet-cost-pin.mjs";
+import { quietCostPin, quietCostOnPin } from "../../../scripts/perf/quiet-cost-pin.mjs";
 import { runThreadBackfill } from "../src/thread-backfill.js";
 import { startWorker } from "../src/index.js";
+import * as cycles from "../src/start/cycle.js";
 import * as screener from "../src/screener-sample.js";
 import { loadConfig } from "../src/config.js";
 import { meter } from "../src/cost-meter.js";
@@ -96,7 +97,7 @@ function counted<T extends object>(target: T, record: () => void): T {
   });
 }
 
-async function cycle(accountsCount: number, width: number, control = false) {
+async function cycle(accountsCount: number, width: number, control = false, candidate = false) {
   const keyProvider = await seedMailboxes(accountsCount, width);
   const timers = vi.spyOn(globalThis, "setInterval");
   const pollIntervalMs = 600001;
@@ -108,6 +109,7 @@ async function cycle(accountsCount: number, width: number, control = false) {
   const worker = await startWorker({
     databaseUrl,
     keyProvider,
+    ...(candidate && { quietTail: "on" as const, quietTurn: "on" as const, quietProfiles: ["dovecot"], quietRandom: () => 0.5 }),
     meter: control ? loadConfig({ DATABASE_URL_SESSION: databaseUrl }).meter : true,
     pollIntervalMs,
     sentDomain: "example.invalid",
@@ -187,4 +189,57 @@ it("bounds the quiet cycle's fixed, per account and per mailbox statements", asy
 
 it("keeps a settled quiet poll at its original cost with the meter unset", async () => {
   await cycle(1, 1, true);
+}, 30000);
+
+it("reduces the account term even on a fleet with no eligible IMAP connection", async () => {
+  const one = await cycle(1, 1, false, true);
+  const two = await cycle(1, 2, false, true);
+  const pair = await cycle(2, 1, false, true);
+  const mailbox = two - one;
+  const account = pair - two;
+  expect(account).toBeLessThanOrEqual(quietCostOnPin.account);
+  expect(mailbox).toBeLessThanOrEqual(quietCostOnPin.mailbox);
+  expect(one - account - mailbox).toBeLessThanOrEqual(quietCostOnPin.shard);
+}, 90000);
+
+it("keeps the full visit permit decision when recovery revokes the permit before publication", async () => {
+  const keyProvider = await seedMailboxes(1, 1);
+  let recovered = false;
+  const publish = vi.fn(async () => {});
+  const install = cycles.cycleSection;
+  const section = vi.spyOn(cycles, "cycleSection").mockImplementationOnce((scope) => {
+    install(scope);
+    const completed = scope.noteCheckCompleted;
+    scope.noteCheckCompleted = (id) => {
+      completed(id);
+      const rt = scope.runtimes.get(id)!;
+      rt.needsRecovery = true;
+      scope.markRecovered = async () => {
+        rt.leasePermit = Object.create(rt.leasePermit, { revoked: { value: true } });
+        rt.profile.onOrganize = publish;
+        recovered = true;
+      };
+    };
+  });
+  try {
+    const worker = await startWorker({
+      databaseUrl,
+      keyProvider,
+      pollIntervalMs: 600000,
+      sentDomain: "example.invalid",
+      adapterFactory: new FakeAdapterFleet().factory,
+      logger: createLogger({ service: "worker", level: "info", sink: () => {} }),
+    });
+    try {
+      await vi.waitFor(() => {
+        expect(recovered).toBe(true);
+        expect(worker.stats().lastCycleAt).not.toBeNull();
+      }, { timeout: 15000 });
+      expect(publish).toHaveBeenCalledTimes(1);
+    } finally {
+      await worker.stop();
+    }
+  } finally {
+    section.mockRestore();
+  }
 }, 30000);

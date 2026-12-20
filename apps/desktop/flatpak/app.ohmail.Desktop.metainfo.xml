@@ -78,6 +78,21 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.0" date="2026-12-20">
+      <description>
+        <ul>
+          <li>Faster mail sync and calendar saves</li>
+          <li>Try opening the other app again on iPhone and iPad</li>
+          <li>The desktop app stays responsive while it watches for session changes</li>
+          <li>Attach photos on iPhone and iPad</li>
+          <li>Finish signing in on a self-hosted server</li>
+          <li>Self-hosted workers can measure quiet mailboxes</li>
+          <li>Set up a mailbox on the configured server</li>
+          <li>Switch back to Calendar from Mail on a tablet</li>
+          <li>Tablet search sits just below the Ohbox title</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.40" date="2026-12-20">
       <description>
         <ul>
@@ -125,15 +140,6 @@
           <li>Open Write faster on the web</li>
           <li>Blind copies on phones</li>
           <li>Signing in with Microsoft or Google</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.36" date="2026-12-19">
-      <description>
-        <ul>
-          <li>German sync status messages</li>
-          <li>Less database work for split conversations</li>
-          <li>The Screener loads reliably on mailboxes with a long history</li>
         </ul>
       </description>
     </release>

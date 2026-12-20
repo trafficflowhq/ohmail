@@ -342,7 +342,37 @@ export const DEFAULT_MAX_SYNC_FAILURES = 3;
  */
 export const DEFAULT_ALERT_INTERVAL_MS = 60_000;
 
-export interface WorkerConfig {
+export type QuietMode = "off" | "shadow" | "on";
+export function quietConfigFrom(env: NodeJS.ProcessEnv) {
+  function mode(name: string): QuietMode {
+    const value = env[name]?.trim() ?? "off";
+    if (value === "off" || value === "shadow" || value === "on") return value;
+    throw new WorkerConfigError(name, name + " must be off, shadow or on");
+  }
+  function bounded(name: string, fallback: number, min: number, max: number) {
+    const value = optInt(env, name, fallback);
+    if (value < min || value > max) throw new WorkerConfigError(name, name + " is outside its permitted range");
+    return value;
+  }
+  const rearm = env.TF_IMAP_IDLE_REARM ?? "0";
+  if (rearm !== "0" && rearm !== "1") {
+    throw new WorkerConfigError("TF_IMAP_IDLE_REARM", "TF_IMAP_IDLE_REARM must be zero or one");
+  }
+  const quietProfiles = (env.TF_QUIET_TURN_PROFILES ?? "").split(",").map(v => v.trim()).filter(Boolean);
+  if (quietProfiles.some(v => v !== "dovecot")) {
+    throw new WorkerConfigError("TF_QUIET_TURN_PROFILES", "TF_QUIET_TURN_PROFILES contains an unknown profile");
+  }
+  return {
+    idleRearm: rearm === "1",
+    quietFloorMs: bounded("TF_SYNC_KICK_QUIET_FLOOR_MS", 3000, 3000, 12000),
+    quietTail: mode("TF_QUIET_TAIL"),
+    quietTailFloorMs: bounded("TF_QUIET_TAIL_FLOOR_MS",300_000,60_000,600_000),
+    quietTurn: mode("TF_QUIET_TURN"), quietProfiles,
+    quietFullMs: bounded("TF_QUIET_FULL_MS", 600_000, 1, 900_000),
+  };
+}
+
+export interface WorkerConfig extends Partial<ReturnType<typeof quietConfigFrom>> {
   meter?: boolean;
   costLogMs?: number;
   databaseUrl: string;          // session-mode / direct URL (NOT the transaction pooler)
@@ -558,6 +588,8 @@ export interface WorkerConfig {
   /** TEST SEAM (never populated by `loadConfig`): the tail's turn, resolved by {@link resolveTailTurn}.
    *  Production takes the constants; a test cannot wait out twenty seconds. */
   tailTurn?: { minTurnMs?: number; turnBudgetMs?: number };
+  /** Deterministic audit sampling in the isolated cost rig. */
+  quietRandom?: () => number;
   /** TEST SEAM (never populated by `loadConfig`): the backlog turn's target, resolved by {@link resolveHeavyTurnMs}. */
   heavyTurnMs?: number;
   /** TEST SEAM (never populated by `loadConfig`): the same beside a mailbox of its account, by {@link resolveSharedAccountTurnMs}. */
@@ -970,7 +1002,7 @@ function cycleLanesFrom(env: NodeJS.ProcessEnv): number {
  * misconfiguration presenting as a runaway. Unset is the default; set-but-empty is a refusal,
  * because `POLL_INTERVAL_MS=` in a compose file names a value nobody wrote.
  */
-function pollIntervalMsFrom(env: NodeJS.ProcessEnv): number {
+export function pollIntervalMsFrom(env: NodeJS.ProcessEnv): number {
   const raw = env.POLL_INTERVAL_MS;
   if (raw === undefined) return DEFAULT_POLL_INTERVAL_MS;
   const ms = raw.trim() === "" ? Number.NaN : Number(raw);
@@ -1421,6 +1453,7 @@ export function loadConfig(
     kek: ring.kek,
     kekRetiredThrough: ring.kekRetiredThrough,
     pollIntervalMs,
+    ...quietConfigFrom(env),
     meter: meter === "1", costLogMs,
     imapIdle: env.TF_IMAP_IDLE?.trim() !== "0",
     sentDomain: env.TF_SENT_DOMAIN ?? "trafficflow.ch",

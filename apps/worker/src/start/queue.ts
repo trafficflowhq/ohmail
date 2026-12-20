@@ -1,11 +1,29 @@
+import { QuietAudit } from "./quiet-turn.js";
 import { meter, type Wake } from "../cost-meter.js";
 import { ATTACH_DEADLINE_MS, resolveAttachConcurrency } from "../config.js";
 import { AttachPool } from "../attach-pool.js";
 import type { MailboxRuntime } from "../index.js";
 import type { WorkerScope } from "./scope.js";
 
+// Only the two safety latches survive a leadership change. Never retain the previous scope.
+const tripped = new Map<number, QuietAudit["tripped"]>();
+
 /** The worker's start function, one section: the one queue cycles and roster passes share, the attach pool and the wake. */
 export function queueSection(scope: WorkerScope): void {
+    const shard = scope.config.shardIndex ?? 0;
+    scope.quietAudit = new QuietAudit((rule, pass) => scope.log.warn("quiet_rule_tripped", { rule, pass }),
+      scope.config.quietRandom, tripped.get(shard),
+      (rule, pass) => scope.log.warn("quiet_shadow_disagreement", { rule, pass }));
+    tripped.set(shard, scope.quietAudit.tripped);
+    scope.quietSignals = new Set();
+    scope.quietBusy = new Set();
+    scope.quietSignal = account => {
+      if ((scope.config.quietTurn ?? "off") === "off" && (scope.config.quietTail ?? "off") === "off") return;
+      if ((scope.config.quietTail ?? "off") !== "off") scope.quietSignals.add(account);
+      for (const rt of scope.runtimes.values()) {
+        if (rt.accountId === account) rt.quietSignal = (rt.quietSignal ?? 0) + 1;
+      }
+    };
     // A roster pass that is owed, and the cycle that was sitting on it. `reconcileRoster` is the ONLY
     // path by which a mailbox joins the rotation and is a live re-read, but it shares its queue with
     // `cycle()`, which is ONE entry covering every attached mailbox. Measured: `last_cycle_at` did

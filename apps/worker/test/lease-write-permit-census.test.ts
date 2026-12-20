@@ -344,7 +344,7 @@ const CHANNEL_CENSUS: readonly string[] = [
   // The always-on hosted worker's cycle.
   "apps/worker/src/index.ts:visitMailbox:applyMetaRequests",
   "apps/worker/src/index.ts:visitMailbox:settleOwnOutstandingRequests",
-  "apps/worker/src/index.ts:visitMailbox:onOrganize",
+  "apps/worker/src/index.ts:publishProfile:onOrganize",
   // The backstop sweep.
   "apps/worker/src/reconcile-cron.ts:runReconcileCron:applyMetaRequests",
   // The desktop and phone engine's drain.

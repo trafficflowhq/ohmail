@@ -518,7 +518,7 @@ export const STORED_KEYS = [
   },
   {
     key: "ohmail:calendar-notices:", family: true, store: "localStorage", owner: "web",
-    at: ["packages/app-logic/src/storage/persisted-ui.ts", "packages/app/src/calendar/connection-notice.ts"],
+    at: ["packages/app-logic/src/storage/persisted-ui.ts"],
     holds: "dismissed calendar connection notices for one account",
     words: false, erased: "never", mark: "kept",
   },

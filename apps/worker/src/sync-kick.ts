@@ -236,10 +236,11 @@ export interface SyncKickBellDeps {
   pass: (by: "signal" | "floor") => Promise<unknown>;
   /** The floor: a scan this often whatever was heard, so a lost signal costs at most this wait. */
   floorMs: number;
+  quietFloorMs?: number;
   /** See {@link SYNC_KICK_SIGNAL_GAP_MS}. */
   gapMs: number;
   /** The change log's signal for every account. Absent: the floor alone. */
-  source?: { subscribeAll(onWake: (accountId: string, seq: bigint) => void): () => void };
+  source?: { checkpoint?(listenerOnly?: boolean): () => boolean; subscribeAll(onWake: (accountId: string, seq: bigint) => void): () => void };
   /**
    * Whether this process serves a mailbox of the account. A signal for any other account is dropped
    * here, in memory: it starts no scan, so nothing an account writes costs a worker that does not
@@ -254,7 +255,7 @@ export interface SyncKickBellDeps {
 
 export interface SyncKickBell {
   /** A signal for this account: a scan now, or one owed scan once the gap or the running scan allows. */
-  ring(accountId: string): void;
+  ring(accountId: string, verifiedShard?: boolean): void;
   stop(): void;
 }
 
@@ -276,18 +277,29 @@ export function startSyncKickBell(deps: SyncKickBellDeps): SyncKickBell {
   let owedTimer: ReturnType<typeof setTimeout> | null = null;
   /** When the last scan a signal started began; the gap is counted from it. */
   let lastSignalScanAt = Number.NEGATIVE_INFINITY;
+  const adaptive = (deps.quietFloorMs ?? 0) > deps.floorMs;
+  let lastScan = Date.now();
+  let continuous: (() => boolean) | undefined;
+  let recoverUntil = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const off = (): boolean => ended || deps.isStopped();
 
   const scan = (by: "signal" | "floor"): void => {
     if (off() || inFlight) return;
     inFlight = true;
+    if (adaptive) {
+      lastScan = Date.now();
+      continuous = deps.source?.checkpoint?.(true);
+    }
     owed = false;
     if (owedTimer !== null) { clearTimeout(owedTimer); owedTimer = null; }
     if (by === "signal") lastSignalScanAt = Date.now();
     void (async () => {
       try {
-        await deps.pass(by);
+        const missed = await deps.pass(by);
+        if (adaptive && by === "floor" && missed === true) recoverUntil = Date.now() + 600_000;
       } catch (err) {
+        if (adaptive) continuous = undefined;
         log.warn(`${label}_failed`, { err });
       } finally {
         inFlight = false;
@@ -304,15 +316,26 @@ export function startSyncKickBell(deps: SyncKickBellDeps): SyncKickBell {
     owedTimer = setTimeout(() => { owedTimer = null; if (owed) scan("signal"); }, wait);
   };
 
-  const ring = (accountId: string): void => {
+  const ring = (accountId: string, verifiedShard = false): void => {
     if (off()) return;
-    if (deps.owns !== undefined && !deps.owns(accountId)) return;
+    if (!verifiedShard && deps.owns !== undefined && !deps.owns(accountId)) return;
     deps.onSignal?.(accountId);
     owed = true;
     serveOwed();
   };
 
-  const floor = setInterval(() => { scan("floor"); }, deps.floorMs);
+  // Keep the original interval for every other consumer, including the calendar.
+  const floor = adaptive ? undefined : setInterval(() => { scan("floor"); }, deps.floorMs);
+  function checkFloor() {
+    if (off()) return;
+    const now = Date.now();
+    const delay = continuous?.() && now >= recoverUntil ? deps.quietFloorMs! : deps.floorMs;
+    const remaining = lastScan + delay - now;
+    if (remaining <= 0) scan("floor");
+    // Recheck continuity at least as often as the ordinary floor.
+    timer = setTimeout(checkFloor, remaining > 0 ? Math.min(remaining, deps.floorMs) : deps.floorMs);
+  }
+  if (adaptive) timer = setTimeout(checkFloor, deps.floorMs);
   let unsubscribe: (() => void) | null = null;
   try {
     // The payload's sequence number is dropped here: the bell needs to know that something changed, not what.
@@ -326,6 +349,7 @@ export function startSyncKickBell(deps: SyncKickBellDeps): SyncKickBell {
     stop(): void {
       ended = true;
       clearInterval(floor);
+      if (timer) clearTimeout(timer);
       if (owedTimer !== null) { clearTimeout(owedTimer); owedTimer = null; }
       unsubscribe?.();
       unsubscribe = null;

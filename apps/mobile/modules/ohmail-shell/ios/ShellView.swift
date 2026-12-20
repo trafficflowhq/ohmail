@@ -5,7 +5,7 @@ import WebKit
 /**
  * THE PHONE'S SHELL (iOS): one WKWebView showing the shared views from the bundle, under the
  * shell's own scheme, sealed as Android's `ShellView.kt` is: a compiled content rule list blocks
- * every load that is not the shell's scheme (no view is made if it does not compile); only the
+ * every load except shell resources and local blobs (no view is made if it does not compile); only the
  * main frame of the shell's origin may post, answered as data through the reply handler; the main
  * frame stays on the start page and a pressed link is held under a token while the page asks; the
  * keeper's kinds are answered here. Each web view instance has an epoch. A view shows one scope's
@@ -100,8 +100,10 @@ final class ShellView: ExpoView, WKNavigationDelegate, WKUIDelegate, WKScriptMes
     // A build whose page carries no door has none to show.
     guard door.csp != nil, door.lists(String(at.path.dropFirst())) else { onRefused(["why": "noShell"]); return }
     let live = scope
+    // WebKit reads picked files and encoded images through local blob URLs.
     let rules = """
     [{"trigger":{"url-filter":".*"},"action":{"type":"block"}},
+     {"trigger":{"url-filter":"^blob:"},"action":{"type":"ignore-previous-rules"}},
      {"trigger":{"url-filter":"^\(shellScheme)://\(shellHost)/"},"action":{"type":"ignore-previous-rules"}}]
     """
     WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "shell-seal", encodedContentRuleList: rules) { [weak self] list, error in

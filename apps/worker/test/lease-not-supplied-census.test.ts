@@ -135,7 +135,7 @@ const GUARDS: Record<string, { arg: string; gate?: string }> = {
   "apps/worker/src/run-blank-repair.ts:<module>:writeDoorOf": { arg: "{ lease: permit }" },
   // A SEEDED carrier (it starts `not_supplied`), reached only under its gate's organize answer.
   "apps/worker/src/index.ts:attach:writeDoorOf": { arg: "{ lease: leaseState.leasePermit }", gate: `role === "organizer"` },
-  "apps/worker/src/index.ts:visitMailbox:writeDoorOf": { arg: "{ lease: rt.leasePermit }", gate: "organize && !wasOrganizer" },
+  "apps/worker/src/index.ts:visitSlot:writeDoorOf": { arg: "{ lease: rt.leasePermit }", gate: "organize && !wasOrganizer" },
   "apps/sidecar/src/engine.ts:dialAndGate:writeDoorOf": { arg: "{ lease: leasePermit }", gate: "permitted" },
   "apps/sidecar/src/engine.ts:drainPass:writeDoorOf": { arg: "{ lease: leasePermit }", gate: "organizing && !foldersEnsured" },
 };
@@ -198,14 +198,14 @@ describe("every production path into an organizer write hands in a lease it took
     const plant = (rel: string, body: string): string[] => judge(sitesIn(rel, body));
     expect(plant("apps/worker/src/planted.ts", `async function p() { await a.ensureFolders(writeDoorOf({ lease: { noLease: "not_supplied" } })); }`))
       .toEqual(expect.arrayContaining([expect.stringMatching(/^guard .*planted/), expect.stringMatching(/^noLease .*planted/)]));
-    expect(plant("apps/worker/src/index.ts", `async function visitMailbox() { await rt.adapter.ensureFolders(writeDoorOf({ lease: rt.leasePermit })); }`))
-      .toEqual(["guard apps/worker/src/index.ts:visitMailbox:writeDoorOf: outside `organize && !wasOrganizer`"]);
+    expect(plant("apps/worker/src/index.ts", `async function visitSlot() { await rt.adapter.ensureFolders(writeDoorOf({ lease: rt.leasePermit })); }`))
+      .toEqual(["guard apps/worker/src/index.ts:visitSlot:writeDoorOf: outside `organize && !wasOrganizer`"]);
     expect(plant("apps/worker/src/index.ts", `async function visitMailbox() { await runSyncCycle({ writeAuthority: rt.leasePermit }); }`))
       .toEqual(["hand-in apps/worker/src/index.ts:visitMailbox: `rt.leasePermit`"]);
     expect(plant("packages/" + "services/src/planted.ts", `async function p() { await applyReconcileAction(x, { repo, door: someDoor }); }`))
       .toEqual(["applyReconcileAction packages/" + "services/src/planted.ts:p: door: someDoor"]);
     // The admitting control: the same seeded carrier under its gate.
-    expect(plant("apps/worker/src/index.ts", `async function visitMailbox() { if (organize && !wasOrganizer) { await rt.adapter.ensureFolders(writeDoorOf({ lease: rt.leasePermit })); } }`))
+    expect(plant("apps/worker/src/index.ts", `async function visitSlot() { if (organize && !wasOrganizer) { await rt.adapter.ensureFolders(writeDoorOf({ lease: rt.leasePermit })); } }`))
       .toEqual([]);
   });
 

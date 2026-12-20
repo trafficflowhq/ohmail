@@ -1504,7 +1504,7 @@ pub struct Shell {
     /// edit. `crate::host` decides the value; this struct only carries it into each plan.
     host_plan: Mutex<Option<crate::host::HostPlan>>,
     /// Serializes the two acts that change which door this install comes in by — a door switch
-    /// ([`Shell::configure`]) and a sign-out ([`Shell::logout`]).
+    /// ([`Shell::configure`]) and a sign-out ([`Shell::logout_matching`]).
     ///
     /// Both are `#[tauri::command(async)]`, so they genuinely overlap: a sign-out read the door
     /// ONCE and then acted on that snapshot, and a switch landing in the same second sent the
@@ -2648,6 +2648,7 @@ impl Shell {
     ///
     /// The CLOUD door proceeds on both, and there that is sound: its credential is a sealed
     /// FILE this function removes itself a few lines down, and that removal is checked too.
+    #[cfg(test)]
     pub fn logout(&self) -> Result<serde_json::Value, String> {
         // The door the PRESS was made on, read before the lock. Everything after this runs under
         // it — see [`Shell::logout_of`].
@@ -2665,6 +2666,7 @@ impl Shell {
     /// door that moved between the press and the act refuses having cleared NOTHING — carrying
     /// [`LOGOUT_UNCHANGED`], because host mode must not stand down for a sign-out that did not
     /// happen.
+    #[cfg(test)]
     fn logout_of(&self, pressed: Option<Config>) -> Result<serde_json::Value, String> {
         self.logout_matching(pressed, None)
     }
@@ -4091,7 +4093,21 @@ fn encode_request(id: u64, req: &EngineRequest, token: &str) -> Result<Vec<u8>, 
     Ok(frame)
 }
 
+/// Run the whole synchronous operation, including any cleanup, on the blocking pool, so async runtime workers stay free.
+pub(crate) async fn blocking_engine_call<T: Send + 'static>(
+    call: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(call).await
+        .map_err(|_| "the engine went away before it answered".to_string())
+}
+
 impl Engine {
+    /// Keep the selected engine alive while the blocking pool waits for its reply.
+    async fn request_async(self: &Arc<Self>, req: EngineRequest) -> Result<EngineResponse, String> {
+        let engine = Arc::clone(self);
+        blocking_engine_call(move || engine.request(req)).await?
+    }
+
     /// Ask the engine one question and wait for its answer.
     ///
     /// Blocks the calling thread. There is no timer — see [`Shared::waiting`] — so the ways this
@@ -5320,18 +5336,21 @@ pub(crate) fn candidate_probe_body(origin: &str, pin: &str, token_hash: Option<&
 /// The pin is not a secret and the token is not here: see [`Shell::probe_candidate`].
 #[cfg(feature = "local-engine")]
 #[tauri::command(async)]
-fn host_candidate_probe(
+async fn host_candidate_probe(
     shell: tauri::State<'_, Arc<Shell>>,
     origin: String,
     pin: String,
     token_hash: Option<String>,
     budget_ms: u64,
 ) -> Result<serde_json::Value, String> {
-    shell.probe_candidate(&origin, &pin, token_hash.as_deref(), Duration::from_millis(budget_ms))
+    let shell = Arc::clone(&shell);
+    blocking_engine_call(move || {
+        shell.probe_candidate(&origin, &pin, token_hash.as_deref(), Duration::from_millis(budget_ms))
+    }).await?
 }
 
 /// Forget the account on this install: clear the sealed credential, stop the engine, forget the
-/// door. The mirror and this install's key stay. See [`Shell::logout`].
+/// door. The mirror and this install's key stay. See [`Shell::logout_matching`].
 ///
 /// ── THE SIGN-OUT GOES FIRST, AND THE STAND-DOWN FOLLOWS THE ENGINE ─────────────────────────
 ///
@@ -5345,7 +5364,7 @@ fn host_candidate_probe(
 /// "changes nothing" was true of the shell and false of the app.
 ///
 /// So the credential clear runs first. It refuses BEFORE the engine is stopped or any file is
-/// removed (see [`Shell::logout`]), so a refusal leaves the install exactly as it was, host mode
+/// removed (see [`Shell::logout_matching`]), so a refusal leaves the install exactly as it was, host mode
 /// included — and ONLY that refusal skips the stand-down, which is what [`LOGOUT_UNCHANGED`]
 /// marks. Every other outcome, success or a failure after the engine stopped, stands host mode
 /// down: the listener is gone either way, and a registration outliving it proxies whatever binds
@@ -5355,16 +5374,27 @@ fn host_candidate_probe(
 /// `stand_down_on_shell_transition` is already documented to accept.
 #[cfg(feature = "local-engine")]
 #[tauri::command(async)]
-fn engine_logout<R: tauri::Runtime>(
+async fn engine_logout<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     shell: tauri::State<'_, Arc<Shell>>,
     host: tauri::State<'_, Arc<crate::host::HostRuntime<R>>>,
     expected_local_door: Option<u32>,
 ) -> Result<serde_json::Value, String> {
-    let outcome = match expected_local_door {
-        Some(version) => shell.logout_matching(shell.paths.config(), Some(version)),
-        None => shell.logout(),
-    };
+    let pressed = shell.paths.config();
+    let shell = Arc::clone(&shell);
+    let host = Arc::clone(&host);
+    blocking_engine_call(move || {
+        let outcome = shell.logout_matching(pressed, expected_local_door);
+        finish_logout(app, &host, outcome)
+    }).await?
+}
+
+#[cfg(feature = "local-engine")]
+fn finish_logout<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    host: &Arc<crate::host::HostRuntime<R>>,
+    outcome: Result<serde_json::Value, String>,
+) -> Result<serde_json::Value, String> {
     // ── THE STAND-DOWN FOLLOWS THE ENGINE, NOT THE SUCCESS ──────────────────────────────────
     //
     // Only a PRE-STOP refusal leaves the install untouched, and only that one may skip the
@@ -5392,7 +5422,7 @@ fn engine_logout<R: tauri::Runtime>(
         }
         crate::host::stand_down_on_shell_transition(
             &app,
-            host.inner(),
+            host,
             "signing out stops the engine the tailnet was served from",
         );
     }
@@ -5984,16 +6014,15 @@ fn detached_mail_request_allowed(reader: bool, method: &str, path: &str) -> bool
 
 /// One request, down the pipe and back.
 ///
-/// `async` is load-bearing rather than decoration: Tauri runs a synchronous command on the main
-/// thread, and this one blocks until the engine answers. On the main thread that is the window
-/// freezing for the length of every request the app makes.
+/// A session watch can stay open for the whole poll. Neither the window thread nor a
+/// runtime worker can wait on the reply channel while other commands need to run.
 ///
 /// The answer comes back as raw bytes — a length-prefixed metadata header and then the body —
 /// because a mail body is not JSON and re-encoding one through a JSON string would cost a copy and
 /// a UTF-8 assumption that attachments break.
 #[cfg(feature = "local-engine")]
 #[tauri::command(async)]
-fn engine_request<R: tauri::Runtime>(
+async fn engine_request<R: tauri::Runtime>(
     window: tauri::WebviewWindow<R>,
     shell: tauri::State<'_, Arc<Shell>>,
     method: String,
@@ -6023,7 +6052,7 @@ fn engine_request<R: tauri::Runtime>(
         None => shell.engine(),
     };
     let wakes = crate::secondary_window::writes_mail_or_calendar(&method, &url);
-    let answer = engine.request(EngineRequest { method, url, headers, body })?;
+    let answer = engine.request_async(EngineRequest { method, url, headers, body }).await?;
     if let Some(session) = session {
         if shell.calendar_engine(session).is_none_or(|current| !Arc::ptr_eq(&current, &engine)) {
             return Err("the calendar session changed".into());
@@ -7043,7 +7072,7 @@ pub(crate) fn spawn_opener(url: &str) -> Result<(), String> {
 /// after one parameter name of its own choosing, for one key.
 #[cfg(feature = "local-engine")]
 #[tauri::command(async)]
-fn open_link(
+async fn open_link(
     shell: tauri::State<'_, Arc<Shell>>,
     key: String,
     challenge: Option<String>,
@@ -7089,7 +7118,7 @@ fn open_link(
             let origin = server_settings_origin(shell.paths.config().as_ref(), server, pane).ok_or_else(moved)?;
             (shell.engine(), origin)
         };
-        let response = engine.request(request)?;
+        let response = engine.request_async(request).await?;
         let target = server_settings_target(&origin, account, response)?;
         let _door = shell.door.lock().expect("shell door");
         if shell.pending_door.lock().expect("pending door").is_some()
@@ -7654,36 +7683,39 @@ fn downloads_root(downloads: Option<&Path>) -> Result<PathBuf, String> {
 /// own is a string, as it always was.
 #[cfg(feature = "local-engine")]
 #[tauri::command(async)]
-fn save_attachment<R: tauri::Runtime>(
+async fn save_attachment<R: tauri::Runtime>(
     window: tauri::WebviewWindow<R>,
     shell: tauri::State<'_, Arc<Shell>>,
     attachment_id: String,
     filename: String,
 ) -> Result<String, serde_json::Value> {
-    let label = window.label();
+    let label = window.label().to_owned();
     let session_ended = || serde_json::Value::String("the attachment session changed".into());
-    let (engine, generation) = shell.with_attachment_window(label, |engine, generation| (Arc::clone(engine), generation))
+    let (engine, generation) = shell.with_attachment_window(&label, |engine, generation| (Arc::clone(engine), generation))
         .ok_or_else(session_ended)?;
-    let root = attachment_root(shell.paths.app_data.as_deref()).map_err(serde_json::Value::String)?;
-    sweep_attachments(&root, ATTACHMENT_KEEP);
-    let staged = staging_path(&root).map_err(serde_json::Value::String)?;
-    let saved = stage_attachment(&engine, &staged, &attachment_id).and_then(|bytes| {
-        shell.with_attachment_window(label, |current, live| {
-            if generation != live || !Arc::ptr_eq(current, &engine) {
-                return Err(session_ended());
-            }
-            downloads_now(&shell.paths)
-                .and_then(|dir| {
-                    save_into_downloads_with(&dir, &attachment_file_name(&filename), &mut |file| {
-                        copy_staged(&staged, bytes, file)
+    let shell = Arc::clone(&shell);
+    blocking_engine_call(move || {
+        let root = attachment_root(shell.paths.app_data.as_deref()).map_err(serde_json::Value::String)?;
+        sweep_attachments(&root, ATTACHMENT_KEEP);
+        let staged = staging_path(&root).map_err(serde_json::Value::String)?;
+        let saved = stage_attachment(&engine, &staged, &attachment_id).and_then(|bytes| {
+            shell.with_attachment_window(&label, |current, live| {
+                if generation != live || !Arc::ptr_eq(current, &engine) {
+                    return Err(session_ended());
+                }
+                downloads_now(&shell.paths)
+                    .and_then(|dir| {
+                        save_into_downloads_with(&dir, &attachment_file_name(&filename), &mut |file| {
+                            copy_staged(&staged, bytes, file)
+                        })
                     })
-                })
-                .map_err(serde_json::Value::String)
-        }).ok_or_else(session_ended)?
-    });
-    // The staging file goes whatever happened; one the engine left mid-write is swept within a day.
-    let _ = fs::remove_file(&staged);
-    saved.map(|path| path.to_string_lossy().into_owned())
+                    .map_err(serde_json::Value::String)
+            }).ok_or_else(session_ended)?
+        });
+        // The staging file goes whatever happened; one the engine left mid-write is swept within a day.
+        let _ = fs::remove_file(&staged);
+        saved.map(|path| path.to_string_lossy().into_owned())
+    }).await?
 }
 
 /// Copy the staged file into `file`, refusing one that is not the size the engine said it wrote.

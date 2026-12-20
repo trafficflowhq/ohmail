@@ -16,3 +16,8 @@
 export async function blankRepairPass(_deps: unknown): Promise<never> {
   throw new Error("this build does not repair blank messages; its composition passes blankRepair: \"off\"");
 }
+
+// A build without repair cannot vouch for its completion.
+export function blankSettled(): boolean {
+  return false;
+}

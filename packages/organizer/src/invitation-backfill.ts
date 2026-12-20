@@ -229,3 +229,7 @@ export async function invitationBackfillPass(deps: InvitationBackfillDeps): Prom
     };
   }
 }
+
+export function invitationDone(id: string) {
+  return stateByMailbox.get(id)?.done === true;
+}

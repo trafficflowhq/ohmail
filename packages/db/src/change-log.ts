@@ -87,6 +87,19 @@ export interface ChangeInput {
  */
 export const CHANGE_LOG_CHANNEL = "ohmail_change_log";
 
+/** Stamp-only wakes are needed only for the extended mail scan interval. */
+export function mailWakeEnabled(): boolean {
+  const floor = typeof process === "undefined" ? 0 : Number(process.env?.TF_SYNC_KICK_QUIET_FLOOR_MS);
+  return Number.isInteger(floor) && floor > 3000 && floor <= 12000;
+}
+
+/** Transactional mail-only wake. The nonnumeric suffix is outside the client
+ * sequence grammar, so neither a held wait nor the mirror head moves. */
+export async function signalMailWorker(tx: unknown, accountId: string, attach = false) {
+  if (!mailWakeEnabled()) return;
+  await dialect(tx).notify(tx, CHANGE_LOG_CHANNEL, accountId + (attach ? ":attach" : ":mail"));
+}
+
 /** The NOTIFY payload for one appended batch. Account id and seq — never content. */
 export function changeWakePayload(accountId: string, seq: bigint, firstSeq = seq): string {
   if (firstSeq !== seq) return `${accountId}:${seq}-${firstSeq}`;

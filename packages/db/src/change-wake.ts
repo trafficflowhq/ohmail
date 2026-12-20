@@ -36,7 +36,7 @@ type AccountWake = (accountId: string, seq: bigint, firstSeq?: bigint) => void;
 export interface ChangeWakeFanout {
   /** After subscribing, wait for LISTEN before reading the first sequence. */
   /** Still listening continuously without a notice since this point? */
-  checkpoint?(): () => boolean;
+  checkpoint?(listenerOnly?: boolean): () => boolean;
   ready?(): Promise<boolean>;
   subscribe(accountId: string, onWake: (seq: bigint) => void): () => void;
   /**
@@ -58,7 +58,7 @@ export interface ChangeWakeFanout {
  * not a guard, so the cadence is a parameter. Nothing in production passes it.
  */
 export function makeChangeWakeHub(
-  url: string, log?: HubLog, opts: { retryAfterMs?: number } = {},
+  url: string, log?: HubLog, opts: { retryAfterMs?: number; onMailWake?: (id: string, attach: boolean) => void } = {},
 ): ChangeWakeFanout {
   const retryAfterMs = opts.retryAfterMs ?? RETRY_AFTER_MS;
   const subs = new Map<string, Set<(seq: bigint) => void>>();
@@ -79,6 +79,13 @@ export function makeChangeWakeHub(
   let retryAt = 0;
 
   const dispatch = (payload: string): void => {
+    if (opts.onMailWake) {
+      const mail = /^([a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}):(mail|attach)$/i.exec(payload);
+      if (mail) {
+        try { opts.onMailWake(mail[1]!, mail[2] === "attach"); } catch { /* The stamp survives. */ }
+        return;
+      }
+    }
     const wake = parseChangeWake(payload);
     if (!wake) return;
     generation++;
@@ -158,10 +165,12 @@ export function makeChangeWakeHub(
   };
 
   return {
-    checkpoint() {
+    checkpoint(listenerOnly = false) {
+      // A consumer tracking its own account signals only needs to detect a listener gap.
+      const stream = listening;
       const before = generation;
       const warm = armed;
-      return () => warm && armed && generation === before;
+      return () => warm && armed && stream === listening && (listenerOnly || generation === before);
     },
     async ready() {
       const attempt = listening;

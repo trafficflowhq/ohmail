@@ -123,8 +123,26 @@ describe("Pull new mail at the Ohbox, over the ground's one binding", () => {
   });
 });
 
-it("preserves the fold header activity markup", async () => {
-  seat(true, fakeWindow("fold"));
+it.each([719, 800, 820, 1280])(
+  "keeps tablet sync activity in Ohbox actions without a separate row above search at %i",
+  (width) => {
+    const tablet = fakeWindow("fold");
+    tablet.resize(width, width > 1000 ? 800 : 1180);
+    seat(true, tablet);
+    expect.soft(screen.queryByRole("button", { name: frameEn.sync.activity }) === null).toBe(true);
+    openMenu();
+    expect(pullItem()).not.toBeNull();
+    expect(screen.queryByRole("menuitem", { name: frameEn.sync.activity }) !== null).toBe(true);
+    fireEvent.click(screen.getByRole("menuitem", { name: frameEn.sync.activity }));
+    expect(screen.getByRole("dialog", { name: frameEn.sync.activity }).hasAttribute("data-sheet")).toBe(true);
+    expect(rings).toBe(0);
+  },
+);
+
+it("preserves the fold header activity markup for a fine pointer", async () => {
+  const laptop = fakeWindow("fold");
+  laptop.resize(820, 1180, "fine");
+  seat(true, laptop);
   const button = screen.getByRole("button", { name: "Sync activity" });
   const header = button.closest(".oh-sync-phone")!;
   const { createHash } = await import("node:crypto");
@@ -133,7 +151,7 @@ it("preserves the fold header activity markup", async () => {
     "910586abc4caccd76d8748708401cb9606e315979c0a5506d447adde0a852e57",
   );
   fireEvent.click(button);
-  expect(screen.getByRole("dialog", { name: "Sync activity" }).hasAttribute("data-sheet")).toBe(true);
+  expect(screen.getByRole("dialog", { name: "Sync activity" }).hasAttribute("data-sheet")).toBe(false);
   expect(rings).toBe(0);
 });
 

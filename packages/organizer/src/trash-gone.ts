@@ -124,3 +124,7 @@ function refuse(deps: TrashGoneDeps, why: "unanswered" | "renumbered" | "absent"
   });
   return { asked: 0, dropped: 0, skipped: why };
 }
+
+export function trashProved(adapter: MailboxAdapter, folder: string, keys: FolderKeys) {
+  return sameKeys(proofByAdapter.get(adapter), folder, keys);
+}
