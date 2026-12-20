@@ -71,7 +71,7 @@ export class FarEnd {
   }
 
   private async write(path: string, body: unknown, jar?: Baked[], method: "POST" | "PATCH" = "POST"): Promise<Response> {
-    const csrf = jar?.find((c) => c.name === "tf_csrf")?.value;
+    const csrf = jar?.find((c) => c.name === "__Host-tf_csrf")?.value;
     return fetch(`${this.h.origin}${path}`, {
       method,
       headers: { "content-type": "application/json", ...(jar ? { cookie: cookieHeader(jar) } : {}), ...(csrf ? { "x-csrf-token": csrf } : {}) },
@@ -153,7 +153,7 @@ export class FarEnd {
 
   /** One request to the API as the person's own browser makes it. */
   async ask(cookies: Baked[], method: string, path: string): Promise<{ status: number; body: unknown }> {
-    const csrf = cookies.find((c) => c.name === "tf_csrf")?.value ?? "";
+    const csrf = cookies.find((c) => c.name === "__Host-tf_csrf")?.value ?? "";
     const res = await fetch(`${this.h.origin}/api${path}`, { method, headers: { cookie: cookieHeader(cookies), "x-csrf-token": csrf, origin: this.h.origin } });
     return { status: res.status, body: await res.json().catch(() => null) };
   }

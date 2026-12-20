@@ -241,6 +241,7 @@ describe.skipIf(!AVAILABLE)("stampMailboxSync — the writer last_sync_at never 
 
 describe("the worker actually calls it", () => {
   const src = readSource(`${HERE}../src/index.ts`);
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/[^\n]*$/gm, "").replace(/\s+/g, " ");
 
   /**
    * ── THE ANCHORS ARE THE CALLS, NOT THE LINES THEY SIT ON ────────────────────────
@@ -261,7 +262,7 @@ describe("the worker actually calls it", () => {
   // API stamps with SQL `now()`, so the cycle's stamps must come off the DATABASE's clock. A
   // mutation that reintroduces `new Date()` here re-inserts the worker host's wall clock into
   // that comparison and turns this anchor red.
-  const BATCHED = "stampMailboxSyncNow(forAccount(accountId).db, [...synced], Date.now() - passStartedMs, roster)";
+  const BATCHED = "stampMailboxSyncNow(forAccount(accountId).db, [...synced], Date.now() - started, roster)";
   const IMMEDIATE = "stampMailboxSyncNow(forAccount(rt.accountId).db, [rt.mailboxId], Date.now() - visitStartedMs, roster)";
   const IMPORT_DONE = "stampInitialImportComplete(forAccount(rt.accountId).db, rt.mailboxId, new Date())";
 
@@ -269,8 +270,10 @@ describe("the worker actually calls it", () => {
     // A writer nobody calls leaves the column exactly as broken as it was. The collection
     // point is the SUCCESS branch of the rotation loop, beside the in-memory `lastSuccessAt`
     // the worker already maintained and never persisted.
-    expect(src).toMatch(/rt\.lastSuccessAt = new Date\(\);\s*\n\s*const synced = syncedByAccount\.get\(rt\.accountId\) \?\? new Set<string>\(\);\s*synced\.add\(rt\.mailboxId\);\s*syncedByAccount\.set\(rt\.accountId, synced\);/);
-    expect(src).toContain("for (const [accountId, synced] of syncedByAccount)");
+    const collected = "const synced = syncedByAccount.get(rt.accountId) ?? new Set<string>(); " +
+      "synced.add(rt.mailboxId); syncedByAccount.set(rt.accountId, synced);";
+    expect(code).toContain(`rt.lastSuccessAt = new Date(); lightStarts.delete(rt.mailboxId); ${collected}`);
+    expect(code).toContain(`${collected} lightStarts.set(rt.mailboxId, lightStart(hint,current));`);
     expect(src).toContain(IMMEDIATE);
     expect(src).toContain(BATCHED);
   });
@@ -278,11 +281,17 @@ describe("the worker actually calls it", () => {
   it("the stamp is best-effort — a failed bookkeeping write must not kill a serving mailbox", () => {
     const at = src.indexOf(BATCHED);
     expect(at).toBeGreaterThan(0);
-    expect(src.slice(at - 200, at)).toMatch(/try \{/);
+    expect(code).toContain(
+      'for (const [accountId, synced] of syncedByAccount) { try { ' +
+      'const started = mode === "off" ? passStartedMs : ' +
+      'Math.min(...[...synced].map(id => lightStarts.get(id) ?? passStartedMs)); ' +
+      `await byReason("cycle.stamp", () => asDatabaseFault("cycle.stampMailboxSync", () => ${BATCHED}`,
+    );
     expect(src.slice(at, at + 500)).toMatch(/catch \(err\)[\s\S]*mailbox_sync_stamp_failed/);
   });
 
   it("it runs BEFORE the quarantine pass, so one bad mailbox cannot cost a good one its stamp", () => {
+    expect(src.indexOf(BATCHED)).toBeGreaterThan(0);
     expect(src.indexOf(BATCHED)).toBeLessThan(src.indexOf("for (const { rt, err } of toQuarantine)"));
   });
 
