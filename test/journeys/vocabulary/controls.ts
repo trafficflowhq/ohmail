@@ -65,7 +65,6 @@ const entries: Array<[string, Control]> = [
   c("list-reads", "list", "news.list.label", { within: "content" }),
   c("list-receipts", "list", "receipts.list.label", { within: "content" }),
   c("list-screener", "list", "screener.title", { within: "content" }),
-  c("list-triage", "list", "triage.title", { within: "content" }),
   c("list-history", "list", "history.title", { within: "content" }),
   c("list-drafts", "list", "drafts.title", { within: "content" }),
   c("list-scheduled", "list", "drafts.scheduledTitle", { within: "content" }),
@@ -144,11 +143,10 @@ const entries: Array<[string, Control]> = [
   c("screener-junk", "button", "screener.segJunk", { within: "screener-sections" }),
   c("screener-destinations", "menu", "screener.rowMoreAria", { within: "content" }),
 
-  // Triage.
-  c("triage-piles", "group", "later.switch.label", { within: "content" }),
-  c("triage-reply-later", "button", "later.title", { within: "triage-piles", counted: true }),
-  c("triage-set-aside", "button", "parked.title", { within: "triage-piles", counted: true }),
-  c("triage-resurface", "button", "resurface.title", { within: "triage-piles", counted: true }),
+  // The later piles: each its own list, headed by its own name.
+  c("pile-later", "heading", "later.title", { within: "content" }),
+  c("pile-parked", "heading", "parked.title", { within: "content" }),
+  c("pile-resurface", "heading", "resurface.title", { within: "content" }),
 
   // Mail and Calendar.
   c("products", "group", "frame.products.label"),

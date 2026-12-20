@@ -10,9 +10,9 @@ export const piles = {
   action: "action",
   news: "reads",
   receipts: "receipts",
-  later: "triage",
-  parked: "triage/aside",
-  resurface: "triage/resurface",
+  later: "later",
+  parked: "parked",
+  resurface: "resurface",
 };
 const folders = {
   news: "News",

@@ -295,7 +295,7 @@ function pileStateEntry(entry: PlaceEntry): PlaceEntry {
 }
 
 function pilesSeat(pile: PileId): Seat {
-  const base = pile === "later" ? "#/triage" : pile === "parked" ? "#/triage/aside" : "#/triage/resurface";
+  const base = pile === "later" ? "#/later" : pile === "parked" ? "#/parked" : "#/resurface";
   const resurface = state === "set" ? W.RESURFACE : W.RESURFACE.slice(1);
   const of = (ms: readonly { message: (typeof W.LATER)[number]; at?: string }[], none: boolean) =>
     none

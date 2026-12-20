@@ -33,7 +33,7 @@ const path =
       : screened
         ? "screener/screened"
         : later
-          ? "triage"
+          ? "later"
           : place === "news"
             ? "reads"
             : "receipts";

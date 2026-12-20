@@ -1,9 +1,6 @@
 {
   "triage": {
-    "title": "Triage",
     "meta": "{count, plural, one {1 item} other {# items}}",
-    "pilesAria": "Triage piles",
-    "segLabel": "{name} {count}",
     "replyLater": "Later",
     "setAside": "Parked",
     "resurface": "Resurface",
@@ -18,11 +15,9 @@
     "frDone": "Done → next",
     "frSkip": "Skip",
     "frEmptyTitle": "Later is empty.",
-    "frEmptyCta": "Back to Triage",
     "keyReplyRun": "Start the Reply Run",
     "runAria": "Reply run",
     "runEmpty": "Later is empty.",
-    "runBack": "Back to Triage",
     "runProgress": "{step} of {total}",
     "runPlaceholder": "Your reply",
     "runReplyAria": "Reply",
@@ -37,10 +32,6 @@
     "summary": "{count, number} to answer",
     "title": "Later",
     "empty": "Nothing to answer later",
-    "switch": {
-      "label": "Piles",
-      "segment": "{name} {count}"
-    },
     "run": {
       "start": "Reply Run",
       "label": "Reply run",

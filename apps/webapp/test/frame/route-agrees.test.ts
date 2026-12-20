@@ -9,7 +9,7 @@ import { canonicalHash, parseHash, type Route as OldRoute } from "../../app/shel
 const HEADS = [
   "", "#", "#/", "#/ohbox", "#/reads", "#/receipts", "#/history", "#/search", "#/compose", "#/drafts", "#/trash",
   "#/screener", "#/screener/waiting", "#/screener/screened", "#/screener/spam", "#/screener/x", "#/triage",
-  "#/triage/reply", "#/triage/aside", "#/triage/resurface", "#/triage/x", "#/tag/t-1", "#/tag/", "#/tag/a/b",
+  "#/triage/reply", "#/triage/aside", "#/triage/resurface", "#/triage/x", "#/later", "#/parked", "#/resurface", "#/tag/t-1", "#/tag/", "#/tag/a/b",
   "#/folder/f-1", "#/folder/", "#/address/lena%40example.com", "#/address/%E0%A4%A", "#/address/",
   "#/settings", "#/settings/general", "#/settings/needs-action", "#/settings/mailboxes", "#/settings/billing", "#/settings/nowhere",
   "#/first-run", "#/first-run/again", "#/first-run/add", "#/first-run/x", "#/nowhere", "ohbox", "#ohbox",

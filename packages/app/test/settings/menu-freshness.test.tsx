@@ -195,7 +195,9 @@ it("waits for the live folders answer after an older boot cache", () => {
     );
   };
   const { rerender } = render(tree(false));
-  expect(row("Folders").getAttribute("aria-describedby")).toBeNull();
+  // Until the live answer, the entry says what the section holds and claims no state.
+  expect(within(row("Folders")).queryByText(/^(On|Off)$/)).toBeNull();
+  expect(within(row("Folders")).getByText(menu.settingsMenu.lines.folders)).toBeTruthy();
   rerender(tree(true));
   expect(within(row("Folders")).getByText("On")).toBeTruthy();
   expect(within(row("Folders")).getByText("1 mailbox")).toBeTruthy();

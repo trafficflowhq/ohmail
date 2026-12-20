@@ -21,10 +21,12 @@ const CANONICAL = [
   "#/screener",
   "#/screener/screened",
   "#/screener/spam",
-  "#/triage",
-  "#/triage/m/a1",
-  "#/triage/aside",
-  "#/triage/resurface/m/a1",
+  "#/later",
+  "#/later/m/a1",
+  "#/parked",
+  "#/parked/m/a1",
+  "#/resurface",
+  "#/resurface/m/a1",
   "#/tag/t-9",
   "#/tag/t-9/m/a1",
   "#/folder/f-2",
@@ -49,8 +51,9 @@ describe("the route: one object for the place a person is in", () => {
 
   it("names the place, its own word and the open letter", () => {
     expect(routeOf("#/reads/m/a1")).toEqual({ place: "news", sub: null, open: "a1", stage: null, words: {} });
-    expect(routeOf("#/triage/aside")).toMatchObject({ place: "parked", sub: null, open: null });
-    expect(routeOf("#/triage")).toMatchObject({ place: "later" });
+    expect(routeOf("#/parked")).toMatchObject({ place: "parked", sub: null, open: null });
+    expect(routeOf("#/later")).toMatchObject({ place: "later" });
+    expect(routeOf("#/resurface/m/a1")).toMatchObject({ place: "resurface", sub: null, open: "a1" });
     expect(routeOf("#/screener/spam")).toMatchObject({ place: "screener", sub: "spam" });
     expect(routeOf("#/tag/t-9/m/a1")).toMatchObject({ place: "tags", sub: "t-9", open: "a1" });
     expect(routeOf("#/address/lena%40example.com")).toMatchObject({
@@ -93,9 +96,22 @@ describe("the route: one object for the place a person is in", () => {
     expect(fragmentOf(routeOf(""))).toBe("#/ohbox");
     expect(fragmentOf(routeOf("#/nowhere"))).toBe("#/ohbox");
     expect(fragmentOf(routeOf("#/settings/nowhere"))).toBe("#/settings");
-    expect(fragmentOf(routeOf("#/triage/nowhere"))).toBe("#/triage");
+    expect(fragmentOf(routeOf("#/triage/nowhere"))).toBe("#/later");
     expect(fragmentOf(routeOf("#/screener/nowhere"))).toBe("#/screener");
     expect(fragmentOf(routeOf("#/tag/"))).toBe("#/ohbox");
+  });
+
+  it("reads each pile's address from before it had its own name as that pile, and writes the pile's own", () => {
+    for (const [old, now] of [
+      ["#/triage", "#/later"],
+      ["#/triage/reply", "#/later"],
+      ["#/triage/m/a1", "#/later/m/a1"],
+      ["#/triage/aside", "#/parked"],
+      ["#/triage/aside/m/a1", "#/parked/m/a1"],
+      ["#/triage/resurface", "#/resurface"],
+      ["#/triage/resurface/t/a1", "#/resurface/t/a1"],
+    ] as const)
+      expect(fragmentOf(routeOf(old)), old).toBe(now);
   });
 
   it("keeps a malformed escape as it was typed", () => {

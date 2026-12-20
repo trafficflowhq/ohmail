@@ -415,7 +415,7 @@
     "toDesktopBody": "Dasselbe Neu-Verbinden, auf deinem eigenen Rechner: kein Export, kein Umzug, kein Account zum Verknüpfen. Und es geht auch in die andere Richtung.",
     "outTerm": "Ganz raus aus ohmail",
     "outBody": "Deine Mails liegen längst in Ordnern, die jede Mail-App liest. Die Nachricht mit den Einstellungen bleibt in deinem Postfach, in einem dokumentierten Format. Lösch sie, und sonst ändert sich nichts.",
-    "note": "Was heute mitzieht: gescreente Absender, Regeln, Benachrichtigungs-Entscheidungen, die Abwesenheitsantwort, deine Signatur und Tag-Namen. Triage-Stapel, Resurface-Zeiten und gelernte Muster bleiben bei der Installation, auf der sie entstanden sind."
+    "note": "Was heute mitzieht: gescreente Absender, Regeln, Benachrichtigungs-Entscheidungen, die Abwesenheitsantwort, deine Signatur und Tag-Namen. Mail in „Später“ und „Geparkt“, Zeiten für „Wieder auftauchen“ und gelernte Muster bleiben bei der Installation, auf der sie entstanden sind."
   },
   "providers": {
     "title": "Wenn es IMAP spricht, organisiert ohmail es.",

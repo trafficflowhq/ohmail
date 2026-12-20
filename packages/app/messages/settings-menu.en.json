@@ -26,6 +26,31 @@
       "screened": "Screened out",
       "spam": "Spam"
     },
-    "mailboxCount": "{count, number} of {limit, number}"
+    "mailboxCount": "{count, number} of {limit, number}",
+    "lines": {
+      "general": "Look and language",
+      "notifications": "Alerts on this device",
+      "mailboxes": "Your connected mailboxes",
+      "screener": "Who reaches your Ohbox",
+      "needs-action": "Mail that asks something of you",
+      "ai": "Model and draft replies",
+      "away": "Replies while you are away",
+      "rules": "Where each sender’s mail goes",
+      "tags": "Your labels for mail",
+      "folders": "Folders from your mail server",
+      "signatures": "A signature for each mailbox",
+      "desktop": "ohmail on this computer",
+      "devices": "Devices that can read your mail",
+      "billing": "Your plan and payment",
+      "storage": "How much room your mail takes",
+      "invites": "Invite others to this server",
+      "security": "Second factor and recovery codes",
+      "account": "Who is signed in",
+      "about": "Version and licence",
+      "help": "Write to us · Diagnostics",
+      "calaccounts": "Connected calendars",
+      "calview": "How your days are shown",
+      "calmail": "Events found in your mail"
+    }
   }
 }
