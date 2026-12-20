@@ -421,3 +421,29 @@ it("returns the current browser wait capabilities with an answer and omits disab
     expect(response.headers.get("x-ohmail-wait-shared")).toBe(enabled ? "1" : null);
   }
 });
+
+it.each([false, true])("closes the upstream for a long wait at shutdown, already stopping %s", async (stopping) => {
+  const { deps, db } = await makeDeps();
+  const feed = fakeHub();
+  const stop = new AbortController();
+  pollOn(db, async () => [{ max: "8", live: true }]);
+  vi.useFakeTimers();
+  try {
+    if (stopping) stop.abort();
+    const pending = app.handle(req("GET", "/events", {
+      headers: { "x-ohmail-wait": "8", "x-ohmail-wait-ms": "100000" },
+    }), {
+      ...deps, session: PRESET_SESSION, idempotency: null, changeWake: feed.hub, waitShutdown: stop.signal,
+      sse: { wait: true, waitWebMaxMs: 100_000, lifetimeMs: 100_000, pollMs: 100, heartbeatMs: 100 },
+    });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(feed.live(ACCT)).toBe(stopping ? 0 : 1);
+    stop.abort();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(feed.live(ACCT)).toBe(0);
+    const response = await pending;
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ seq: "8" });
+    expect(response.headers.get("connection")).toBe("close");
+  } finally { stop.abort(); vi.useRealTimers(); }
+});

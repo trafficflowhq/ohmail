@@ -88,7 +88,7 @@ async function waitForChange(
   const { accountId, sessionId } = deps.session!;
   const hub = deps.changeWake!;
   const maximum = Math.min(deps.sse?.lifetimeMs ?? DEFAULT_SSE.lifetimeMs, deps.sse?.waitWebMaxMs ?? 24_000);
-  const headers = {
+  const headers: Record<string, string> = {
     "cache-control": "no-store",
     ...(name === null && maximum > 24_000 ? { "x-ohmail-wait-ms": String(maximum) } : {}),
     ...(name === null && deps.sse?.waitShared ? { "x-ohmail-wait-shared": "1" } : {}),
@@ -153,6 +153,8 @@ async function waitForChange(
       next += 24_000;
     }
     outcome = since !== null && head.seq !== since ? "wait_changed" : "wait_timeout";
+    // The next long wait must not reuse a socket on the draining process.
+    if (stopping && web && maximum > 24_000) headers.connection = "close";
     return Response.json({ seq: String(head.seq) }, {
       headers: renew && expired && !stopping ? { ...headers, "x-ohmail-wait-renew": "1" } : headers,
     });

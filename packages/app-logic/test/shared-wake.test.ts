@@ -106,7 +106,18 @@ function tab(refuse = false, visible = true) {
   };
 }
 beforeEach(() => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "setInterval",
+      "clearInterval",
+      "setImmediate",
+      "clearImmediate",
+      "Date",
+      "performance",
+    ],
+  });
   vi.stubGlobal("navigator", { locks });
   vi.stubGlobal("BroadcastChannel", Channel);
   dials = peak = held = 0;
@@ -327,4 +338,29 @@ it.each([
   await advance();
   expect(held).toBe(1);
   expect(leader.wake.readyState).toBe(1);
+});
+
+it("retries a refused leader after a settled drain despite a backward clock change", async () => {
+  const leader = tab(true);
+  await advance();
+  vi.setSystemTime(Date.now() - 90_000);
+  await advance(68_000);
+  leader.wake.settled?.();
+  await advance();
+  expect(dials).toBe(2);
+});
+
+it("reports a lost session at construction to the new listener without dialing", async () => {
+  const first = tab();
+  first.wake.close();
+  first.change();
+  const wake = first.make();
+  cleanup.push(() => wake.close());
+  const refused = vi.fn();
+  wake.addEventListener("error", refused);
+  await advance();
+  expect(wake.readyState).toBe(2);
+  expect(refused).toHaveBeenCalledOnce();
+  expect(peers.size).toBe(0);
+  expect(dials).toBe(0);
 });

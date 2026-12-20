@@ -5,7 +5,7 @@ import { clearAllMirrors, detachedSendMayWait, mirrorDbName } from "@ohmail/clie
 import { auth } from "./api-client";
 import { signOutTrouble } from "./sign-out-trouble";
 import { sendsElsewhereGoFirst } from "./sends-elsewhere";
-import { START_VETO_PREFIX } from "@ohmail/app-logic/session";
+import { RETIRED_LIST_SWITCH, START_VETO_PREFIX } from "@ohmail/app-logic/session";
 import { hintKey } from "./bootstrap-script";
 import { clearBootCaches, dropLocalStorageKeys, dropLocalStorageKeysWhere, type LocalSweep } from "@ohmail/app-logic/session/boot-cache";
 import {
@@ -193,6 +193,7 @@ export async function forgetThisBrowser(
   // reach it: the compose scratch was account-scoped and the sweep was
   // simply never told. What it does is let a one-account wipe reach it.
   const durable = sweepFor(only ? owner! : null, [
+    RETIRED_LIST_SWITCH,
     START_VETO_PREFIX,
     hintKey,
     SEND_LOCKS_PREFIX,

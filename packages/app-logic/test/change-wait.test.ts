@@ -1,12 +1,26 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { changeWait, phoneChangeWait, waitPolicy } from "../src/session/change-wait.js";
+
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "setInterval",
+      "clearInterval",
+      "setImmediate",
+      "clearImmediate",
+      "Date",
+      "performance",
+    ],
+  });
+});
 
 afterEach(() => {
   vi.useRealTimers();
 });
 
 it("uses one foreground wait at a time, ignores a quiet reply and stops on close", async () => {
-  vi.useFakeTimers();
   const seen: string[] = [];
   let last: AbortSignal | null | undefined;
   const stream = changeWait(async (_path: string, init: RequestInit) => {
@@ -30,7 +44,6 @@ it("uses one foreground wait at a time, ignores a quiet reply and stops on close
 });
 
 it("hands a refusal back to the scheduler without retrying on its own", async () => {
-  vi.useFakeTimers();
   const fetch = vi.fn(async () => new Response(null, { status: 429 }));
   const stream = changeWait(fetch);
   const failed = vi.fn();
@@ -42,7 +55,6 @@ it("hands a refusal back to the scheduler without retrying on its own", async ()
 });
 
 it("drops the deadline on close even if the transport ignores abort", async () => {
-  vi.useFakeTimers();
   const stream = changeWait(() => new Promise<Response>(() => {}));
   await vi.advanceTimersByTimeAsync(1);
   stream.close();
@@ -50,7 +62,6 @@ it("drops the deadline on close even if the transport ignores abort", async () =
 });
 
 it("asks a phone host without waits only once per session", async () => {
-  vi.useFakeTimers();
   const send = vi.fn(async () => Response.json({ features: {} }));
   const make = phoneChangeWait(send);
   const stream = make();
@@ -61,7 +72,6 @@ it("asks a phone host without waits only once per session", async () => {
 });
 
 it("groups continuous history updates without delaying the first changes", async () => {
-  vi.useFakeTimers();
   let reads = 0;
   const send = async () => Response.json({ seq: String(++reads) });
   const stream = changeWait(send);
@@ -79,7 +89,6 @@ it("groups continuous history updates without delaying the first changes", async
 });
 
 it("negotiates only a browser hold and opens once even with a receipt", async () => {
-  vi.useFakeTimers();
   const sent: (string | null)[] = [];
   const send = async (_: string, init: RequestInit) => {
     sent.push(new Headers(init.headers).get("x-ohmail-wait-ms"));
@@ -98,7 +107,6 @@ it("negotiates only a browser hold and opens once even with a receipt", async ()
 });
 
 it("accepts an early reply, cools down after one cut and disables long waits after two", async () => {
-  vi.useFakeTimers();
   const seen: (string | null)[] = [];
   const options = { holdMs: 100_000, policy: waitPolicy() };
   const dial = async (answer: () => Promise<Response>) => {
@@ -130,7 +138,6 @@ it("accepts an early reply, cools down after one cut and disables long waits aft
 });
 
 it("counts a deadline as a cut and leaves refusals to the scheduler", async () => {
-  vi.useFakeTimers();
   const options = { holdMs: 55_000, policy: waitPolicy() };
   const seen: (string | null)[] = [];
   for (const status of [204, 429, 503, 401, 0, 204]) {
@@ -151,7 +158,6 @@ it("counts a deadline as a cut and leaves refusals to the scheduler", async () =
 });
 
 it("renews a timed-out credential before the next wait and keeps the hold", async () => {
-  vi.useFakeTimers();
   const renew = vi.fn(async () => true);
   const seen: number[] = [];
   const wake = changeWait(
@@ -171,7 +177,6 @@ it("renews a timed-out credential before the next wait and keeps the hold", asyn
 });
 
 it.each(["offline", "overrun"])("ignores a transport cut after an %s interval", async (cause) => {
-  vi.useFakeTimers();
   const policy = waitPolicy();
   let reject!: (error: Error) => void;
   const wait = changeWait(
@@ -192,7 +197,6 @@ it.each(["offline", "overrun"])("ignores a transport cut after an %s interval", 
 });
 
 it("forgives one cut after six uninterrupted long holds", async () => {
-  vi.useFakeTimers();
   const policy = waitPolicy();
   policy.cut();
   await vi.advanceTimersByTimeAsync(600_000);
@@ -216,7 +220,6 @@ it("forgives one cut after six uninterrupted long holds", async () => {
 });
 
 it("keeps the actual short deadline until the next dial crosses the cooldown", async () => {
-  vi.useFakeTimers();
   const policy = waitPolicy();
   policy.cut();
   await vi.advanceTimersByTimeAsync(599_900);
@@ -238,7 +241,6 @@ it("keeps the actual short deadline until the next dial crosses the cooldown", a
 it.each([429, 503, 0])(
   "opens on a fresh receipt without a drain and closes on refusal or silence (%i)",
   async (status) => {
-    vi.useFakeTimers();
     const events: string[] = [];
     let after: string | null = null;
     const wake = changeWait(
@@ -260,7 +262,6 @@ it.each([429, 503, 0])(
   },
 );
 it("reports a changed head on a receipt without opening twice", async () => {
-  vi.useFakeTimers();
   const events: string[] = [];
   const wake = changeWait(async () => Response.json({ seq: "18" }), undefined, false, "17", {
     receivedAt: Date.now(),
@@ -272,7 +273,6 @@ it("reports a changed head on a receipt without opening twice", async () => {
 });
 
 it("sends an undated receipt but waits for proof before opening", async () => {
-  vi.useFakeTimers();
   let header: string | null = null;
   const wake = changeWait(
     async (_, init) => {
@@ -293,4 +293,32 @@ it("sends an undated receipt but waits for proof before opening", async () => {
   } finally {
     wake.close();
   }
+});
+
+it.each([30_000, -30_000])("ignores a broken long wait after a wall clock shift of %i ms", async (shift) => {
+  const policy = waitPolicy();
+  const wait = changeWait(
+    async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+      vi.setSystemTime(Date.now() + shift);
+      throw new Error("network changed");
+    },
+    undefined,
+    false,
+    "7",
+    { holdMs: 100_000, policy, online: () => true },
+  );
+  await vi.advanceTimersByTimeAsync(5001);
+  expect(wait.readyState).toBe(2);
+  expect(policy.allowed()).toBe(true);
+});
+
+it("measures the long wait cooldown independently of the wall clock", async () => {
+  const policy = waitPolicy();
+  policy.cut();
+  vi.setSystemTime(Date.now() + 700_000);
+  expect(policy.allowed()).toBe(false);
+  vi.setSystemTime(Date.now() - 900_000);
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(policy.allowed()).toBe(true);
 });
