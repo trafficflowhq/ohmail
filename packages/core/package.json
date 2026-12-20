@@ -88,6 +88,12 @@
       "node": "./dist/adapters/imap.js",
       "default": "./src/adapters/imap.ts"
     },
+    "./adapters/imap-notify": {
+      "types": "./src/adapters/imap-notify.ts",
+      "ohmail-source": "./src/adapters/imap-notify.ts",
+      "node": "./dist/adapters/imap-notify.js",
+      "default": "./src/adapters/imap-notify.ts"
+    },
     "./adapters/imap-types": {
       "types": "./src/adapters/imap-types.ts",
       "ohmail-source": "./src/adapters/imap-types.ts",

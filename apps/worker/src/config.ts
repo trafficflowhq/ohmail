@@ -372,7 +372,50 @@ export function quietConfigFrom(env: NodeJS.ProcessEnv) {
   };
 }
 
+/**
+ * `TF_FOLDER_WATCH`: a second, listening connection per mailbox whose server offers RFC 5465
+ * NOTIFY, so a change outside INBOX (a filed delivery, another device's flag or move) asks for a
+ * visit in seconds instead of waiting for the poll. `shadow` opens the connections and counts what
+ * would have woken; `on` wakes. Unset, empty, `0` and `off` are the same: no second connection.
+ * See `apps/worker/src/start/folder-watch.ts`.
+ */
+export type FolderWatchMode = "off" | "shadow" | "on";
+export function folderWatchFrom(env: NodeJS.ProcessEnv): FolderWatchMode {
+  const value = env.TF_FOLDER_WATCH?.trim() ?? "";
+  if (value === "" || value === "0" || value === "off") return "off";
+  if (value === "shadow" || value === "on") return value;
+  throw new WorkerConfigError("TF_FOLDER_WATCH", "TF_FOLDER_WATCH must be off, shadow or on");
+}
+
+/**
+ * `TF_FOLDER_WATCH_MAX`: the most listening connections one worker process holds. Each is a socket,
+ * a file descriptor, about 40 KiB of heap before TLS, and one more connection to the provider; a
+ * mailbox past the cap keeps the poll and is counted as `folder_watch_skipped`. Unset, empty and `0`
+ * mean the default. Read only while the watch is shadow or on ({@link folderWatchConfigFrom}).
+ */
+export const DEFAULT_FOLDER_WATCH_MAX = 200;
+export const MAX_FOLDER_WATCH_MAX = 100_000;
+export function folderWatchMaxFrom(env: NodeJS.ProcessEnv): number {
+  const value = env.TF_FOLDER_WATCH_MAX?.trim() ?? "";
+  if (value === "" || value === "0") return DEFAULT_FOLDER_WATCH_MAX;
+  const max = /^\d+$/.test(value) ? Number(value) : Number.NaN;
+  if (!Number.isSafeInteger(max) || max < 1 || max > MAX_FOLDER_WATCH_MAX) {
+    throw new WorkerConfigError("TF_FOLDER_WATCH_MAX", `TF_FOLDER_WATCH_MAX must be a whole number from 1 to ${MAX_FOLDER_WATCH_MAX}`);
+  }
+  return max;
+}
+
+/** The switch, and the cap only when the switch is shadow or on: off ignores `TF_FOLDER_WATCH_MAX` entirely. */
+export function folderWatchConfigFrom(env: NodeJS.ProcessEnv): { folderWatch: FolderWatchMode; folderWatchMax?: number } {
+  const folderWatch = folderWatchFrom(env);
+  return folderWatch === "off" ? { folderWatch } : { folderWatch, folderWatchMax: folderWatchMaxFrom(env) };
+}
+
 export interface WorkerConfig extends Partial<ReturnType<typeof quietConfigFrom>> {
+  /** See {@link folderWatchFrom}. Absent is off. */
+  folderWatch?: FolderWatchMode;
+  /** See {@link folderWatchMaxFrom}. Absent is {@link DEFAULT_FOLDER_WATCH_MAX}. */
+  folderWatchMax?: number;
   meter?: boolean;
   costLogMs?: number;
   databaseUrl: string;          // session-mode / direct URL (NOT the transaction pooler)
@@ -578,6 +621,8 @@ export interface WorkerConfig extends Partial<ReturnType<typeof quietConfigFrom>
        * cannot be written against a factory that never receives the callback.
        */
       onConnectionError: (err: unknown) => void;
+      /** Set only while the folder watch is on: hand it to the adapter (`ImapAdapterOpts.onFolderWrite`). */
+      onFolderWrite?: (path: string) => void;
     },
   ) => MailboxAdapter;
   /** TEST SEAM (never populated by `loadConfig`): the thread backfill the cycle slices.
@@ -1454,6 +1499,7 @@ export function loadConfig(
     kekRetiredThrough: ring.kekRetiredThrough,
     pollIntervalMs,
     ...quietConfigFrom(env),
+    ...folderWatchConfigFrom(env),
     meter: meter === "1", costLogMs,
     imapIdle: env.TF_IMAP_IDLE?.trim() !== "0",
     sentDomain: env.TF_SENT_DOMAIN ?? "trafficflow.ch",

@@ -204,6 +204,8 @@ export interface WorkerScope {
   wakeStats: () => { wakes: number; wakeLoops: number };
   noteWake: (mailboxId: string | undefined, cause: Wake, reason?: "arrival") => void;
   arrivals: WeakSet<MailboxRuntime>;
+  /** Woken by the folder watch alone: one full walk serves it, with no INBOX check before it. */
+  folderWakes: WeakSet<MailboxRuntime>;
   wakeSignal: Promise<void>;   // changes
   fireWake: () => void;   // changes
   nudgeCycle: () => void;

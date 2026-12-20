@@ -10,6 +10,7 @@
     "declaration": false,
     "paths": {
       "@trafficflow/core/adapters/http-host": ["../packages/core/src/adapters/http-host.ts"],
+      "@trafficflow/core/adapters/imap-notify": ["../packages/core/src/adapters/imap-notify.ts"],
       "@trafficflow/core/adapters/imap-types": ["../packages/core/src/adapters/imap-types.ts"],
       "@trafficflow/core/adapters/imap": ["../packages/core/src/adapters/imap.ts"],
       "@trafficflow/core/adapters/organizer-lease": ["../packages/core/src/adapters/organizer-lease.ts"],
