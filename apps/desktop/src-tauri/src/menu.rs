@@ -14,7 +14,7 @@
 //! builds nothing and the window has neither. `frame.rs` is the rule and carries the evidence for
 //! it; the `setup` below is where it is performed, because a second `setup` is not available.
 //!
-//! The cost is the ACCELERATORS, and it is stated rather than glossed: Ctrl+N and Ctrl+1…Ctrl+5
+//! The cost is the ACCELERATORS, and it is stated rather than glossed: Ctrl+N and Ctrl+1…Ctrl+7
 //! are bound to menu items, and an uninstalled menu binds nothing. Every one of those actions is
 //! reachable from the client's own keymap — `c` composes, the bare digits switch views, `?`
 //! prints the map — which is what makes this acceptable: the bar was always a second WAY to the
@@ -43,7 +43,7 @@
 //!     decoration. On macOS a webview gets ⌘C and ⌘V from the menu bar, so an app with no Edit
 //!     menu is an app where you cannot copy a line out of your own mail. They are the system's
 //!     items rather than commands of ours: the webview is never told about them.
-//!   * **View** — the five places mail lives on ⌘1…⌘5, plus Search and the command palette.
+//!   * **View** — the seven places mail lives on ⌘1…⌘7, plus Search and the command palette.
 //!   * **Window** — minimize, zoom and full screen, the platform's own.
 //!   * **Help** — the keyboard shortcut sheet the client already draws for `?`.
 //!
@@ -92,10 +92,10 @@ pub const COMMAND_PREFIX: &str = "cmd:";
 /// The navigable places, in menu order — id, English label, accelerator. The label drawn is the
 /// run's language's (`words.rs`); this column is its English and the fallback.
 ///
-/// FIVE, and the same five the client's rail lists first: the three streams, the Screener and the
-/// triage piles. Search has its own key, Settings is not somewhere anybody flicks to, and tags
-/// are the user's own and change while the app is open — a menu rebuilt from them would be a
-/// menu that moves under the pointer.
+/// SEVEN, and the same seven the client's rail lists first: the three streams, the Screener and
+/// the three piles (Later, Parked, Resurface). Search has its own key, Settings is not somewhere
+/// anybody flicks to, and tags are the user's own and change while the app is open — a menu
+/// rebuilt from them would be a menu that moves under the pointer.
 ///
 /// The ids are the frontend's route names. They are written down in two languages, here and in
 /// `src/native.ts`, because a Rust binary and a TypeScript bundle share no artifact to import
@@ -103,12 +103,14 @@ pub const COMMAND_PREFIX: &str = "cmd:";
 /// recognise, so a name that drifts is an item that does nothing rather than an item that lands
 /// somewhere wrong.
 #[cfg(feature = "local-engine")]
-pub const VIEWS: [(&str, &str, &str); 5] = [
+pub const VIEWS: [(&str, &str, &str); 7] = [
     ("ohbox", crate::words::EN.view_ohbox, "CmdOrCtrl+1"),
     ("reads", crate::words::EN.view_reads, "CmdOrCtrl+2"),
     ("receipts", crate::words::EN.view_receipts, "CmdOrCtrl+3"),
     ("screener", crate::words::EN.view_screener, "CmdOrCtrl+4"),
     ("triage", crate::words::EN.view_triage, "CmdOrCtrl+5"),
+    ("parked", crate::words::EN.view_parked, "CmdOrCtrl+6"),
+    ("resurface", crate::words::EN.view_resurface, "CmdOrCtrl+7"),
 ];
 
 /// The view a menu id names, or `None` for every other item in the bar.

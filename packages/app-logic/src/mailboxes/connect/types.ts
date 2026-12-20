@@ -61,7 +61,10 @@ export interface RefusalDetails {
   readonly localServer: boolean;
   /** A validation refusal's field, an identifier with dots. */
   readonly field: string | null;
-  /** `address` or `plaintext`: why a stored host is no longer dialled. */
+  readonly port?: number;
+  readonly ports?: readonly number[];
+  readonly privateSwitch?: string;
+  /** Why a new or stored host was refused. */
   readonly why: string | null;
   /** `credentials`: the write a disconnected mailbox refused. */
   readonly write: string | null;

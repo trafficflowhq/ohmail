@@ -1221,7 +1221,6 @@ const TABLE = {
   readsTail: (shown: number) =>
     `All ${shown} issue${shown === 1 ? "" : "s"} shown. An item turns read once it rests on screen in the stream. A quick scroll past leaves it unread.`,
   receiptsTail: (shown: number) => `All ${shown} receipt${shown === 1 ? "" : "s"} shown.`,
-  mailEmptyTitle: "Nothing here",
   readsEmptyTitle: "No issues yet.",
   readsEmptyHint: "Newsletters and long reads you file here arrive as they sync.",
   receiptsEmptyTitle: "No receipts yet.",
@@ -2436,7 +2435,6 @@ const TABLE = {
   trashToastRestoreGone: "It's no longer in Trash.",
   trashNoErase: "ohmail never erases mail — to remove it for good, use your own mail client.",
   trashListFailed: "Trash couldn't be read just now.",
-  trashRetry: "Try again",
   trashShowOlder: "Show older",
   trashRowGone: "That message is no longer in Trash.",
   trashPreviewNote: "This is the stored preview — restore the message to read all of it.",

@@ -56,7 +56,7 @@
     "segJunk": "Spam-Ordner",
     "junkLoading": "Der Spam-Ordner deines Mailservers wird gelesen …",
     "junkFailed": "Dein Mailserver antwortet nicht. Öffne Junk gleich noch einmal.",
-    "junkRetry": "Nochmal versuchen",
+    "junkRetry": "Erneut versuchen",
     "junkRetention": "Dein Mailserver kann Spam nach eigenem Zeitplan löschen, oft innerhalb weniger Wochen, manchmal nie.",
     "junkElsewhere": "Im Screener unter „Spam-Ordner“ kannst du ihn lesen.",
     "junkOriginVerdict": "Dein Urteil",
@@ -444,8 +444,8 @@
       "deliveredTo": "Zugestellt an {label}",
       "empty": {
         "waiting": "Es wartet niemand",
-        "screened": "Hier ist nichts",
-        "spam": "Hier ist nichts",
+        "screened": "Nichts hier",
+        "spam": "Nichts hier",
         "junk": "Der Spam-Ordner ist leer"
       },
       "allow": "Zulassen",
@@ -721,7 +721,7 @@
     "subjectConfirmGo": "Regel erstellen",
     "subjectTermPlaceholder": "Rechnung",
     "subjectMatchCount": "Geht nach · {hit} von {total} passen",
-    "closeGroup": "Schliessen",
+    "closeGroup": "Schließen",
     "routeUnsubscribe": "{sender} · Aussortiert + abbestellen.",
     "routeReport": "{sender} · {place}.",
     "routeKey": "Absender einordnen",

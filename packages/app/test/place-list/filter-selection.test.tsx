@@ -192,5 +192,5 @@ it("starts another account with no typed or widened query", () => {
 it("announces how many matches were found in History", async () => {
   visit("history");
   type("glaze");
-  await screen.findByText("We found 2 matches in History.");
+  await screen.findByText("2 in History");
 });

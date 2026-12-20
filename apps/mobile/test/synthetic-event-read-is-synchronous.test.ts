@@ -129,8 +129,10 @@ describe("apps/mobile reads every synthetic event in the handler that received i
 
   it("the census read the tree — a zero finding is a reading, not an empty walk", () => {
     expect(sources.length).toBeGreaterThan(100);
-    /* The phone's own native files are few since the shared views took the mail: the floor is what they hold. */
-    expect(all.length).toBeGreaterThanOrEqual(12);
+    /* The phone's own native files are few since the shared views took the mail: the floor is what they hold.
+       The shell's recovery `onEpoch` now destructures its epoch in the parameter list, captured before the
+       handler body runs, so it is no longer a property read this walk counts: eleven. */
+    expect(all.length).toBeGreaterThanOrEqual(11);
   });
 
   it("every read is classified — an unclassified one is named, never skipped", () => {

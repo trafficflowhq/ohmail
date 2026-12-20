@@ -610,7 +610,9 @@ describe("the Screener sheet says what it does", () => {
     await click(s.panel().getByRole("button", { name: copy.place.more }));
     const menu = page().getByRole("menu", { name: copy.place.more });
     const read = within(menu).getAllByRole("menuitem").filter((item) => /mark read/i.test(item.textContent ?? ""));
-    expect(read.flatMap(caps)).toEqual(["⇧O", "⇧R", "⇧C"]);
+    // The Screener's held-letter Mark read stands first in More, on ⇧ i; the read variants stay three.
+    expect(read[0]).toBe(within(menu).getByRole("menuitem", { name: "Mark read" }));
+    expect(read.flatMap(caps)).toEqual(["⇧ i", "⇧O", "⇧R", "⇧C"]);
   });
 
   it("the keyboard sheet shows the registered sender navigation", async () => {

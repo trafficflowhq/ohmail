@@ -15,6 +15,7 @@ import { Empty, RefusalLine } from "@ohmail/ui/base";
 import { GroupHeading, ListHead, Rows, type RowProps } from "@ohmail/ui/mail";
 import { FrameContext } from "../frame/commands.js";
 import type { PaneProps } from "../frame/contract.js";
+import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { ListColumn, ListMenu } from "../place-list/index.js";
 import { useText, type Text } from "../text/index.js";
 import { useWritingIfMounted } from "../write/above.js";
@@ -175,7 +176,9 @@ export function DraftsList({ route, plan }: PaneProps) {
     </>
   );
   const shown = model.draftsSettled && count > 0 ? count : undefined;
-  const head = <DraftsHead field={find.field} count={shown} restore={restore} />;
+  /* The round switch leads the head on the dock, where a frame stands around the list. */
+  const dock = plan.rail === "dock" && commands !== undefined;
+  const head = <DraftsHead field={find.field} count={shown} restore={restore} dock={dock} />;
   return (
     <ListColumn plan={plan} phoneListPadding="dock" scrollerRef={scroller} head={head}>
       {rows}
@@ -183,20 +186,15 @@ export function DraftsList({ route, plan }: PaneProps) {
   );
 }
 
-function DraftsHead({
-  count,
-  restore,
-  field,
-}: {
-  field: React.ReactNode;
-  count?: number;
-  restore?: () => void;
-}) {
+type DraftsHeadProps = { field: React.ReactNode; count?: number; restore?: () => void; dock: boolean };
+
+function DraftsHead({ count, restore, field, dock }: DraftsHeadProps) {
   const t = useText("drafts");
   return (
     <>
       <ListHead
         title={t("title")}
+        lead={dock ? <ProductSwitch kind="round" /> : undefined}
         below={field}
         count={count === undefined ? undefined : t("metaCount", { count })}
         aside={<ListMenu label={t("listMenu")} mail />}

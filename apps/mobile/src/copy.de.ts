@@ -33,7 +33,7 @@ export const DE: Deck = {
   welcomeScan: "QR scannen",
   welcomeSignIn: "Anmelden",
   welcomeSignInSelfHosted: "Bei eigenem Server anmelden",
-  signInWaiting: "Schliesse die Anmeldung im Browser ab.",
+  signInWaiting: "Schließe die Anmeldung im Browser ab.",
   signInFinishing: "Anmeldung wird abgeschlossen…",
   signInServerAddress: "Serveradresse",
 
@@ -880,7 +880,6 @@ export const DE: Deck = {
     + " Ein Beitrag gilt als gelesen, sobald er im Strom auf dem Bildschirm stehen bleibt. Schnelles Vorbeiscrollen lässt ihn ungelesen.",
   receiptsTail: (shown: number) =>
     shown === 1 ? "Der eine Beleg wird gezeigt." : `Alle ${shown} Belege werden gezeigt.`,
-  mailEmptyTitle: "Hier ist nichts",
   readsEmptyTitle: "Noch keine Ausgaben.",
   readsEmptyHint: "Newsletter und lange Texte, die du hier ablegst, kommen an, sobald sie synchronisiert werden.",
   receiptsEmptyTitle: "Noch keine Belege.",
@@ -1844,7 +1843,6 @@ export const DE: Deck = {
   trashToastRestoreGone: "Sie ist nicht mehr im Papierkorb.",
   trashNoErase: "ohmail löscht nie unwiderruflich — zum endgültigen Entfernen nutze deinen eigenen Mail-Client.",
   trashListFailed: "Der Papierkorb ließ sich gerade nicht lesen.",
-  trashRetry: "Nochmal versuchen",
   trashShowOlder: "Ältere zeigen",
   trashRowGone: "Diese Nachricht ist nicht mehr im Papierkorb.",
   trashPreviewNote: "Das ist die gespeicherte Vorschau — stelle die Nachricht wieder her, um alles zu lesen.",
@@ -2518,7 +2516,7 @@ export const DE: Deck = {
     "Ein Betreiber hält diesen Account; solange das gilt, wird nichts gelöscht. Schreib an support@ohmail.app, falls das unerwartet ist.",
   wallErasureUnknown:
     "Es wurde nichts gelöscht. Deine Mails liegen in deinem Postfach, und die zu löschen steht uns nicht zu.",
-  wallSubscribe: "Abo abschliessen",
+  wallSubscribe: "Abo abschließen",
   wallOpenAccount: "Dein ohmail-Account öffnen",
   wallManage: "Abo verwalten",
   wallSubscribeHint: "Öffnet deine Account-Seite: Tarif wählen, bezahlen, zurück hierher.",
@@ -2548,7 +2546,7 @@ export const DE: Deck = {
   stripTrialEnds: (date: string) => `Deine Testphase endet am ${date}.`,
   stripPaymentFailedPlain: (date: string) =>
     `Deine letzte Zahlung ist fehlgeschlagen. ohmail organisiert noch bis zum ${date}.`,
-  stripSubscribe: "Abo abschliessen",
+  stripSubscribe: "Abo abschließen",
   stripFixPayment: "Zahlung in Ordnung bringen",
   stripLater: "Später",
   stripCaughtUp: (date: string) => `ohmail holt die Nachrichten nach, die seit dem ${date} angekommen sind.`,

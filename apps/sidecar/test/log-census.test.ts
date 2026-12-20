@@ -870,6 +870,9 @@ const EXPECTED_LEVEL: Record<string, "info" | "error"> = {
   // read (the next pull retries), applied with how many mailboxes it filled. Both `info`.
   cloud_profile_repair_deferred: "info",
   cloud_profile_repair_applied: "info",
+  // The one-time repair of the drafts this copy holds (Cloud drafts kept whole), the same shape: deferred when a
+  // snapshot page could not be read, and the next pull retries. The `err` and the reason, no draft named.
+  cloud_draft_repair_deferred: "info",
   // The relay refused a request: the route is not on the allowlist. `info`, because it is the
   // ordinary answer to a route this install does not forward — but it has to be SAID, or a route
   // added without a relay verdict is a 404 indistinguishable from a server that lacks the route.

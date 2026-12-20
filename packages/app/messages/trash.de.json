@@ -20,7 +20,7 @@
     "liveReadOnly": "Nur lesbar. ohmail kann diese Mail nicht zurücklegen — hier ist nicht festgehalten, wo sie herkam.",
     "liveLoading": "Der Papierkorb deines Mailservers wird gelesen…",
     "liveFailed": "Der Papierkorb deines Mailservers ließ sich gerade nicht lesen — dein Mailserver hat nicht geantwortet.",
-    "liveRetry": "Nochmal versuchen",
+    "liveRetry": "Erneut versuchen",
     "liveEmpty": "Im Papierkorb deines Mailservers ist nichts.",
     "liveUnavailable": "Dein Mailserver hat keinen eigenen Papierkorb-Ordner, hier gibt es also nichts zu lesen.",
     "liveReadLimited": "Dein Mailserver hat nicht rechtzeitig geantwortet, deshalb konnte hier noch nichts aufgelistet werden.",

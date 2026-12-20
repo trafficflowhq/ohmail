@@ -61,7 +61,7 @@ macro_rules! words {
 
 words! {
     menu_file, menu_edit, menu_view, menu_window, menu_help,
-    view_ohbox, view_reads, view_receipts, view_screener, view_triage,
+    view_ohbox, view_reads, view_receipts, view_screener, view_triage, view_parked, view_resurface,
     cmd_compose, cmd_settings, cmd_search, cmd_palette, cmd_shortcuts,
     quit_app,
     update_check, update_checking, update_downloading, update_restart,
@@ -182,6 +182,8 @@ pub const EN: Words = Words {
     view_receipts: "Receipts",
     view_screener: "Screener",
     view_triage: "Later",
+    view_parked: "Parked",
+    view_resurface: "Resurface",
     cmd_compose: "New Message",
     cmd_settings: "Settings…",
     cmd_search: "Search Mail…",
@@ -235,6 +237,8 @@ pub const DE: Words = Words {
     view_receipts: "Belege",
     view_screener: "Screener",
     view_triage: "Später",
+    view_parked: "Geparkt",
+    view_resurface: "Wieder auftauchen",
     cmd_compose: "Neue Nachricht",
     cmd_settings: "Einstellungen …",
     cmd_search: "Mails durchsuchen …",
@@ -313,6 +317,8 @@ impl Words {
             "receipts" => Some(self.view_receipts),
             "screener" => Some(self.view_screener),
             "triage" => Some(self.view_triage),
+            "parked" => Some(self.view_parked),
+            "resurface" => Some(self.view_resurface),
             _ => None,
         }
     }

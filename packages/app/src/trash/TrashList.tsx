@@ -8,6 +8,7 @@ import { trashLiveKeyOf, useTrashModel, type TrashModel } from "@ohmail/app-logi
 import { Button, Empty, RefusalLine } from "@ohmail/ui/base";
 import { GroupHeading, ListHead, ListLine, Rows } from "@ohmail/ui/mail";
 import type { PaneProps } from "../frame/contract.js";
+import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { ListColumn, ListMenu } from "../place-list/index.js";
 import { useCursorWindow } from "../place-list/cursor-window.js";
 import { useText, type Text } from "../text/index.js";
@@ -40,7 +41,13 @@ export function TrashList({ plan }: PaneProps) {
   );
   const selected = page.items.findIndex((row) => row.id === model.cursor);
   const { scroller, window } = useCursorWindow(page.items.length, selected, model.cursor);
-  const head = <ListHead title={t("title")} aside={<ListMenu label={t("listMenu")} mail />} />;
+  const head = (
+    <ListHead
+      title={t("title")}
+      lead={plan.rail === "dock" ? <ProductSwitch kind="round" /> : undefined}
+      aside={<ListMenu label={t("listMenu")} mail />}
+    />
+  );
   return (
     <ListColumn foot={foot} head={head} plan={plan} cursor={model.cursor} scrollerRef={scroller}>
       {!page.available ? <Empty label={t("unavailable")} /> : null}
