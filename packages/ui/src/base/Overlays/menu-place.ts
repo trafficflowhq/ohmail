@@ -84,21 +84,73 @@ export function isContextMenuKey(e: { key: string; shiftKey: boolean }): boolean
   return e.key === "ContextMenu" || (e.key === MENU_KEY && e.shiftKey);
 }
 
+/** Text fields, whose menu is the system's (Paste, spelling). */
+export const TEXT_FIELDS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+
 export function isNativeMenuControl(target: EventTarget | null): boolean {
-  return (
-    target instanceof Element &&
-    !!target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), .oh-over')
-  );
+  return target instanceof Element && !!target.closest(`${TEXT_FIELDS}, .oh-over`);
 }
 
-export function keepsNativeContextMenu(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false;
-  if (isNativeMenuControl(target)) return true;
+function selectionUnder(target: Element): boolean {
   const selection = target.ownerDocument.getSelection();
   if (!selection || selection.isCollapsed) return false;
   return selection.getRangeAt(0).commonAncestorContainer.contains(target)
     ? selection.containsNode(target, true)
     : target.contains(selection.anchorNode) || target.contains(selection.focusNode);
+}
+
+export function keepsNativeContextMenu(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (isNativeMenuControl(target)) return true;
+  return selectionUnder(target);
+}
+
+/* WebKit on macOS selects the word under the pointer (a link's whole text) just before it sends a context click. That
+   selection is not the person's, so a surface notes what was selected as the press began. */
+const pressNotes = new WeakMap<EventTarget, boolean>();
+
+/** A surface's mousedown, in the capture phase: may WebKit pick a word for this context click? */
+export function noteContextPress(event: {
+  button: number;
+  ctrlKey: boolean;
+  currentTarget: EventTarget | null;
+}): void {
+  const surface = event.currentTarget;
+  if (!(surface instanceof Element)) return;
+  const contextClick = event.button === 2 || (event.button === 0 && event.ctrlKey);
+  const selection = contextClick ? surface.ownerDocument.getSelection() : null;
+  pressNotes.set(
+    surface,
+    !!selection && (selection.isCollapsed || !selection.getRangeAt(0).intersectsNode(surface)),
+  );
+}
+
+/** Drop the note a surface's press left, where the click was answered without it. */
+export function forgetContextPress(surface: EventTarget | null): void {
+  if (surface !== null) pressNotes.delete(surface);
+}
+
+type PressEvent = { target: EventTarget | null; currentTarget: EventTarget | null };
+
+/** Text the person selected under the pointer keeps the native menu; a word WebKit picked for this click is cleared. */
+export function ownSelectionOnPress(event: PressEvent): boolean {
+  const picked = event.currentTarget !== null && pressNotes.get(event.currentTarget) === true;
+  forgetContextPress(event.currentTarget);
+  const target = event.target;
+  if (!(target instanceof Element) || !selectionUnder(target)) return false;
+  if (!picked) return true;
+  target.ownerDocument.getSelection()?.removeAllRanges();
+  return false;
+}
+
+/**
+ * Fields and text the person selected keep the native menu. A word WebKit picked for this click is cleared, and the
+ * surface's own menu opens.
+ */
+export function keepsNativeMenuOnPress(event: PressEvent): boolean {
+  if (!isNativeMenuControl(event.target)) return ownSelectionOnPress(event);
+  forgetContextPress(event.currentTarget);
+  return true;
 }
 
 export function contextTrigger(open: (at: Point | Element) => void): {
@@ -123,9 +175,11 @@ export function mailContextTrigger<T extends HTMLElement>(
   open?: (at: Point | Element, opener: HTMLElement) => void,
 ) {
   return {
+    onMouseDownCapture: open ? noteContextPress : undefined,
     onContextMenu: open
       ? (e: MouseEvent<T>) => {
-          if (e.defaultPrevented || keepsNativeContextMenu(e.target)) return;
+          const keep = keepsNativeMenuOnPress(e);
+          if (e.defaultPrevented || keep) return;
           const opener = e.target instanceof Element ? e.target.closest("button, [tabindex]") : null;
           const fallback = e.currentTarget.querySelector<HTMLElement>('button[aria-haspopup="menu"], button');
           contextTrigger((at) =>

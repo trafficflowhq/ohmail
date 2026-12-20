@@ -9,10 +9,11 @@ import type { MenuTarget } from "../../frame/ContextMenu.js";
 import type { EngineMessage } from "@ohmail/wire";
 import {
   contextTrigger,
-  keepsNativeContextMenu,
+  keepsNativeMenuOnPress,
   Menu,
   MenuItem,
   MenuRule,
+  noteContextPress,
   type Point,
 } from "@ohmail/ui/base";
 import { markSeenOver, mayMarkUnread } from "@ohmail/app-logic/reader";
@@ -115,11 +116,13 @@ export function useReaderWindow(message: EngineMessage | null) {
     }
   }, [host, subject, words]);
   return {
+    onMouseDownCapture: windowItem ? noteContextPress : undefined,
     onContextMenu: windowItem
       ? (event: MouseEvent<HTMLDivElement>) => {
           const target = event.target;
-          if (event.defaultPrevented || keepsNativeContextMenu(target)) return;
           if (target instanceof Element && target.closest("a[href], img")) return;
+          const keep = keepsNativeMenuOnPress(event);
+          if (event.defaultPrevented || keep) return;
           contextTrigger((at) => setMenu({ at, anchor: event.currentTarget })).onContextMenu(event);
         }
       : undefined,

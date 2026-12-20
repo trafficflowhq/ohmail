@@ -92,10 +92,15 @@ export { Overlay } from "./Overlays/Overlay.js";
 export type { OverlayProps } from "./Overlays/Overlay.js";
 export {
   contextTrigger,
+  forgetContextPress,
   isContextMenuKey,
   keepsNativeContextMenu,
+  keepsNativeMenuOnPress,
   mailContextTrigger,
+  noteContextPress,
+  ownSelectionOnPress,
   placeMenu,
+  TEXT_FIELDS,
 } from "./Overlays/menu-place.js";
 export type { Edges, Point, Size } from "./Overlays/menu-place.js";
 export { SuggestionCredit, SuggestionList, suggestionId } from "./Overlays/SuggestionList.js";
