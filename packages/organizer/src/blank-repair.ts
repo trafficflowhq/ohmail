@@ -348,3 +348,7 @@ function say(log: Logger | undefined, result: BlankRepairResult, mailboxId: stri
     unreadable: result.unreadable, failed: result.failed, deferred: result.deferred, remaining: result.remaining,
   });
 }
+
+export function blankSettled(id: string, mode: "dry" | "apply") {
+  return memoryByMailbox.get(id)?.settled.has(mode) === true;
+}

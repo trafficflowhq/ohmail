@@ -179,6 +179,8 @@ so it belongs beside the source and not beside your stack.
 
 ### Release switches
 
+[Upgrading to 2.2.0](UPGRADE-2.2.0.md) covers the order for turning these settings on and off.
+
 - Leave `TF_CLIENT_REPORTS` unset unless the release notes say otherwise.
 - Leave `OHCAL_PROVIDER_FIXES` unset unless the release notes say otherwise.
 - Leave `OHCAL_CAPABILITIES` unset unless the release notes say otherwise.
@@ -195,6 +197,40 @@ set `TF_WORKER_COST_LOG_MS` to an interval of at least `60000` milliseconds.
 Each entry counts attached mailboxes by provider family and advertised IMAP
 features, including how many offer both LIST-STATUS and CONDSTORE. Both
 settings are off by default.
+
+### Quiet mailbox settings
+
+Leave these settings unset to keep the usual behavior. Restart the worker
+after changing them. For an extended mail scan interval, set
+`TF_SYNC_KICK_QUIET_FLOOR_MS` on the API and worker together. Only values
+above 3000 enable extra notifications for mail requests. To undo a change,
+remove the settings and restart the affected processes. No database repair is needed.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `TF_QUIET_TURN` | `off` | In `shadow`, run every visit and count what a shorter visit would have missed. In `on`, allow a shorter visit after a clean full walk. |
+| `TF_QUIET_TURN_PROFILES` | empty | Comma-separated provider allow-list. Only `dovecot` is recognized. Empty allows none. The server must also support IDLE, LIST-STATUS and CONDSTORE. |
+| `TF_QUIET_FULL_MS` | `600000` | Maximum full-walk interval in milliseconds, from 1 to 900000. |
+| `TF_QUIET_TAIL` | `off` | Use `shadow` to check the proposed skips in account maintenance, then `on` to skip eligible work. Timed jobs keep their schedules. |
+| `TF_QUIET_TAIL_FLOOR_MS` | `300000` | Maximum maintenance interval in milliseconds, from 60000 to 600000. |
+| `TF_SYNC_KICK_QUIET_FLOOR_MS` | `3000` | Mail scan interval while change notifications are reliable, from 3000 to 12000 milliseconds. A missed notification restores the ordinary interval for ten minutes. |
+| `TF_IMAP_IDLE_REARM` | `0` | Set to `1` to retry IDLE after a busy connection declines it. |
+
+The two maintenance deadlines vary by up to 20 percent toward an earlier
+visit. The worker checks the lease on every visit. A notification, pending
+work or incomplete provider evidence keeps the ordinary walk.
+
+Start with shadow mode. The worker logs `quiet_shadow_disagreement` with
+the rule and pass only when a proposed skip would have missed work.
+For sample counts, enable cost logging as described above. Check
+`worker_cost_window` for eligible visits (`agree_quiet`), proposed section
+skips (`tail_would_skip`) and disagreements (`would_skip_but_changed` and
+`tail_would_skip_but_worked`). An empty sample proves nothing. Keep shadow
+mode until you have a week of evidence without disagreements across at least
+5000 eligible visits and 20 mailboxes per profile. Change one setting group
+at a time. In on mode, the worker checks a random one in twenty skips. An
+audit disagreement returns the affected rule to shadow until restart.
+Check `quietTripped` and `quietFullOverdue` in worker health before proceeding.
 
 ## Screener suggestions and reply drafts
 

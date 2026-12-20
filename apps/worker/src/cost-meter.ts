@@ -22,6 +22,10 @@ function counters() {
     verbs: {} as Counts,
     wakes: {} as Counts,
     turns: {} as Counts,
+    mail_signals: 0, light: 0, agree_quiet: 0, agree_busy: 0, unsupported_turns: 0,
+    would_skip_but_changed: {} as Counts, light_audit_changed: {} as Counts,
+    tail_would_skip_but_worked: {} as Counts, tail_audit_worked: {} as Counts,
+    tail_would_skip: {} as Counts,
     floor_found_unsignalled: 0,
     opened: 0,
     reconnects: 0,
@@ -86,7 +90,17 @@ class Meter {
   private last = this.start;
   private cpu = process.cpuUsage();
 
+  readonly comparison = new AsyncLocalStorage<{ worked: boolean }>();
+  worked() {
+    const sample = this.comparison.getStore();
+    if (sample) sample.worked = true;
+  }
+  count(name: "mail_signals" | "light" | "agree_quiet" | "agree_busy" | "unsupported_turns") { this.counts[name]++; }
+  discrepancy(name: "would_skip_but_changed" | "light_audit_changed" | "tail_would_skip_but_worked" | "tail_audit_worked" | "tail_would_skip", pass: Reason) {
+    increment(this.counts[name], pass);
+  }
   statement = (kind: StatementClass) => {
+    if (["insert","update","delete","other"].includes(kind)) this.worked();
     const c = this.counts;
     c.statements++;
     if (kind === "begin") c.transactions++;
@@ -118,8 +132,9 @@ class Meter {
     this.signals.set(account, Date.now());
   }
   floor(accounts: string[], at: number) {
-    if (accounts.some((id) => (this.signals.get(id) ?? -Infinity) < at - 2000))
-      this.counts.floor_found_unsignalled++;
+    const missed = accounts.some((id) => (this.signals.get(id) ?? -Infinity) < at - 2000);
+    if (missed) this.counts.floor_found_unsignalled++;
+    return missed;
   }
   detach(
     { mailboxId, accountId }: Assignment,
@@ -181,6 +196,7 @@ class Meter {
       },
       onCommand: (verb: string) => {
         const word = verb.startsWith("UID ") ? verb.slice(4) : verb;
+        if (["STORE","MOVE","COPY","APPEND","EXPUNGE"].includes(word)) this.worked();
         increment(this.counts.verbs, verbs.has(word) ? verb : "OTHER");
         this.counts.commands++;
         if (attached && (verb === "IDLE" || idle)) state(true, verb === "IDLE");
@@ -240,6 +256,7 @@ export function startMeter(enabled: boolean, logMs: number, log?: Logger, shard 
       active = undefined;
       setStatementSink();
     }
+    current.comparison.disable();
     current.context.disable();
   };
 }

@@ -215,6 +215,31 @@ export type FolderStatusAnswer =
  * {@link ImapAdapter.unchangedPassive}. Named locally so a test fake can supply the four fields
  * without constructing the library's whole response shape.
  */
+export type QuietFolder = { uidValidity: string; uidNext: number; messages: number; highestModseq: string };
+export interface QuietSnapshot {
+  at: number;
+  events: number;
+  selectedInbox?: boolean;
+  connection: number;
+  folders: ReadonlyMap<string, QuietFolder>;
+  meta?: QuietFolder;
+}
+export function sameQuietFolder(previous: QuietFolder, current: QuietFolder) {
+  return previous.highestModseq !== "0" && previous.uidNext !== 0
+    && sameEpoch(epochOf(previous.uidValidity), epochOf(current.uidValidity))
+    && previous.messages === current.messages && previous.uidNext === current.uidNext
+    && previous.highestModseq === current.highestModseq;
+}
+
+export function sameQuietFolders(before: QuietSnapshot["folders"], after: QuietSnapshot["folders"]) {
+  if (!before.has("INBOX") || before.size !== after.size) return false;
+  for (const [name, previous] of before) {
+    const current = after.get(name);
+    if (!current || !sameQuietFolder(previous, current)) return false;
+  }
+  return true;
+}
+
 type FolderStatus = Pick<StatusObject, "messages" | "uidNext" | "highestModseq" | "uidValidity">;
 
 /** The SERVER's role flag on a LIST entry, for the passive rule — never imapflow's name guess. */
@@ -1876,6 +1901,85 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * pointless SELECT on a connection nobody is listening to.
    */
   private watchArmed = false;
+  private quietGeneration = 0;
+  private quietEvents = 0;
+  private observeQuiet = false;
+  private preparedProof?: QuietSnapshot;
+  private preparedScan?: Awaited<ReturnType<ImapAdapter["foldersToScan"]>>;
+  private published?: QuietSnapshot;
+
+  // Only the authenticated server's own identification can opt a connection in.
+  quietProfile() {
+    const caps = this.workerCapabilities();
+    if (this.pollingInbox || !this.watchArmed || !caps.idle || !caps.condstore || !caps.listStatus) return;
+    if (this.client.serverInfo?.name?.toLowerCase() !== "dovecot") return;
+    if (!this.observeQuiet) {
+      this.observeQuiet = true;
+      const client = this.client;
+      const watchId = this.quietGeneration;
+      const note = (event?: {path?: string}) => {
+        if (watchId === this.quietGeneration && client === this.client && (!event?.path || event.path === this.toServerPath("INBOX"))) this.quietEvents++;
+      };
+      client.on("exists", note);
+      client.on("flags", note);
+      client.on("expunge", note);
+      // imapflow emits flags only for FETCH responses containing a flag list.
+      const driver = client as unknown as {untaggedFetch?: (...args: unknown[]) => unknown};
+      const fetch = driver.untaggedFetch;
+      if (fetch) driver.untaggedFetch = function(...args) {
+        if (client.mailbox) note({path:client.mailbox.path});
+        return fetch.apply(this, args);
+      };
+    }
+    return "dovecot";
+  }
+
+  private quietSnapshot(scan: Awaited<ReturnType<ImapAdapter["foldersToScan"]>>, at: number): QuietSnapshot | undefined {
+    if (!scan.listed || scan.organizerFoldersSkipped || this.legacyNewsBeside() || this.historyWait() > 0) return;
+    const folders = new Map<string, QuietFolder>();
+    for (const name of scan.folders) {
+      const status = scan.status.get(name);
+      if (!scan.listed.has(name) || !status || !epochOf(status.uidValidity).known || !status.uidNext ||
+        status.messages == null || !status.highestModseq || String(status.highestModseq) === "0") return;
+      folders.set(name, { uidValidity: String(status.uidValidity), uidNext: status.uidNext,
+        messages: status.messages, highestModseq: String(status.highestModseq) });
+    }
+    const status = scan.status.get(META_FOLDER);
+    const meta = status && epochOf(status.uidValidity).known && status.uidNext && status.highestModseq && status.messages != null
+      ? {uidValidity:String(status.uidValidity), uidNext:status.uidNext, messages:status.messages, highestModseq:String(status.highestModseq)}
+      : undefined;
+    return {at, folders, meta, connection:this.quietGeneration, events:this.quietEvents};
+  }
+
+  // Consume this very LIST in the normal walk on a miss. No transaction spans the command.
+  async prepareQuietScan(wake = true) {
+    const at = this.now();
+    const selectedInbox = !!this.client.mailbox && this.client.mailbox.path === this.toServerPath("INBOX");
+    const scan = this.preparedScan = await this.foldersToScan();
+    const inbox = scan.status.get("INBOX");
+    if (wake && inbox && this.inboxGrew(inbox)) this.watchSignal?.();
+    this.preparedProof = this.quietSnapshot(scan,at);
+    // A selected INBOX can answer from an old view before the server emits
+    // even the first untagged flag change. The lease normally selected metadata.
+    if (this.preparedProof) this.preparedProof.selectedInbox = selectedInbox ||
+      !!this.client.mailbox && this.client.mailbox.path === this.toServerPath("INBOX");
+    return this.preparedProof;
+  }
+
+  finishQuietScan() {
+    const published = this.published;
+    this.published = undefined;
+    this.preparedProof = undefined;
+    this.preparedScan = undefined;
+    if (published && published.connection === this.quietGeneration && published.events === this.quietEvents) return published;
+    return undefined;
+  }
+
+  async rearmQuiet() {
+    if (this.client.mailbox && this.client.mailbox.path === this.toServerPath("INBOX")) this.startIdle();
+    else await this.rearmWatch();
+  }
+
   private pollingInbox = false;
   private pollTimer?: ReturnType<typeof setTimeout>;
   private idleGap: { last: number | null; elapsed: number } | null = null;
@@ -2390,6 +2494,12 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     // Both connection-lifecycle flags are reset here rather than only initialised at construction,
     // so a re-dialled adapter cannot inherit the previous connection's teardown state and silently
     // swallow the new connection's death. See {@link established} and {@link closing}.
+    this.cancelIdleRetry();
+    this.declinedRounds = 0;
+    this.quietGeneration++;
+    this.quietEvents = 0;
+    this.observeQuiet = false;
+    this.finishQuietScan();
     this.established = false;
     this.closing = false;
     this.organizerMetaPath = null;
@@ -2542,7 +2652,10 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       // one frame further out. There is nowhere for it to go, so it goes nowhere.
       try { this.opts.onConnectionError?.(err); } catch { /* never re-raise from here */ }
     });
+    const guarded = this.client;
     emitter.on("close", () => {
+      if (this.opts.idleRearm && guarded !== this.client) return;
+      this.cancelIdleRetry();
       if (this.closing || !this.established) return;
       // ONCE per connection. imapflow guards its own `close()` against re-entry, but a second
       // `close` reaching the worker would enqueue a second detach for a mailbox already gone, and
@@ -2571,6 +2684,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   }
 
   async close(): Promise<void> {
+    this.cancelIdleRetry();
     clearTimeout(this.pollTimer);
     clearTimeout(this.historyWake);
     this.exchangeMembership.clear();
@@ -2597,6 +2711,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * healthy connection, {@link close} remains the polite path.
    */
   forceClose(): void {
+    this.cancelIdleRetry();
     clearTimeout(this.pollTimer);
     clearTimeout(this.historyWake);
     this.exchangeMembership.clear();
@@ -5940,10 +6055,16 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       }
       return knownIds;
     };
+    const scanAt = this.observeQuiet ? this.now() : 0;
+    const scan = this.preparedScan ?? await this.foldersToScan();
+    const startProof = this.preparedScan ? this.preparedProof
+      : this.observeQuiet ? this.quietSnapshot(scan, scanAt) : undefined;
+    this.preparedScan = undefined;
+    this.preparedProof = undefined;
     const {
       folders: scanFolders, organizerFoldersSkipped, sent: sentFolder, junk: junkFolder, passive: passiveFolders, status: listStatus,
       listed: listedPaths,
-    } = await this.foldersToScan();
+    } = scan;
     if (this.turn?.providerRefusal) throw this.historyCooldownError();
     const uidWindowSize = 4096;
     const initialImport = this.firstImportPending;
@@ -7171,6 +7292,19 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     });
     // A proved-gone delete that paired with a create elsewhere is a move and is not in this list.
     const resetGone = correlated.deletes.filter((d) => provedGone.has(d));
+    // A clean walk publishes the same cursors it started with. Even one changed
+    // cursor, deferred folder or new known set needs a confirming walk.
+    if (startProof && !cursor.knownWindows && !hasBacklog && !stoppedAt && !overrun && !scanFailure
+      && !unanswered.length && !oversize.length && !creates.length && !deletes.length && !flagChanges.length
+      && !incompleteFolders.length && !foldersGone.length && !unreadableCursors.length && !this.flagDrain.size
+      && scanFolders.every(name => {
+        const next = newFolders[name];
+        const prev = stored.get(name);
+        return next && prev && next.scanNextUid === undefined && next.scanResetAfter === undefined
+          && sameEpoch(epochOf(next.uidValidity), epochOf(prev.uidValidity)) && next.uidNext === prev.uidNext
+          && next.highestModseq === prev.highestModseq
+          && this.unchangedPassive(listStatus.get(name),prev,caps.condstore);
+      })) this.published = startProof;
     return {
       // `ownAuthored` is stamped HERE, on pure creates only, and not inside `correlateMoves`.
       // A create the correlator paired with a delete is a MOVE into Sent — the
@@ -8061,6 +8195,10 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     return async () => {
       clearTimeout(this.pollTimer);
       this.opts.onSocketState?.("unwatch");
+      this.cancelIdleRetry();
+      this.quietGeneration++;
+      this.observeQuiet = false;
+      this.finishQuietScan();
       this.watchArmed = false;
       this.watchSignal = null;
       clearTimeout(this.historyWake);
@@ -8077,6 +8215,14 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * compared against {@link lastInboxSeen}; growth under the same UIDVALIDITY rings {@link
    * watchSignal} once and the baseline moves. Throws what the SELECT throws — connection trouble.
    */
+  private inboxGrew(mb: Pick<FolderStatus,"uidValidity" | "uidNext">) {
+    const seen = this.lastInboxSeen;
+    if (!seen || !sameEpoch(epochOf(mb.uidValidity),epochOf(seen.uidValidity))
+      || typeof mb.uidNext !== "number" || mb.uidNext <= seen.uidNext) return false;
+    this.lastInboxSeen = {uidValidity:seen.uidValidity,uidNext:mb.uidNext};
+    return true;
+  }
+
   async rearmWatch(): Promise<void> {
     if (!this.watchArmed) return;
     this.assertUsable();
@@ -8098,18 +8244,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     let grew = false;
     try {
       const mb = this.client.mailbox as MailboxObject | false;
-      const seen = this.lastInboxSeen;
-      // The growth claim is "more mail arrived UNDER THE SAME EPOCH", so both epochs must be
-      // named and agree: a server answering zero made `"0" === "0"` and the uidNext comparison
-      // was taken across a numbering nobody identified.
-      if (
-        mb && seen
-        && sameEpoch(epochOf(mb.uidValidity), epochOf(seen.uidValidity))
-        && typeof mb.uidNext === "number" && mb.uidNext > seen.uidNext
-      ) {
-        grew = true;
-        this.lastInboxSeen = { uidValidity: seen.uidValidity, uidNext: mb.uidNext };
-      }
+      grew = !!mb && this.inboxGrew(mb);
     } finally {
       lock.release();
     }
@@ -8188,9 +8323,49 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     schedule(supplement ? steady : 2_500);
   }
 
+  private idleRetry?: ReturnType<typeof setTimeout>;
+  private declinedRounds = 0;
+
+  private cancelIdleRetry() {
+    clearTimeout(this.idleRetry);
+    this.idleRetry = undefined;
+  }
+
+  /** Keep retries out of the command queue and tied to this watch. */
+  private tryIdle() {
+    this.cancelIdleRetry();
+    const watchId = this.quietGeneration;
+    const client = this.client as ImapFlow & {
+      connectionBusy?: () => boolean; currentLock?: unknown; locks?: unknown[];
+      currentRequest?: unknown; requestQueue?: unknown[];
+    };
+    const delays = [250, 1000, 2000];
+    const attempt = (index: number) => {
+      this.idleRetry = undefined;
+      if (client !== this.client || watchId !== this.quietGeneration || !this.watchArmed ||
+        this.closing || !this.established || this.pollingInbox || client.idling) return;
+      if (client.connectionBusy?.() || client.currentLock || client.currentRequest ||
+        client.locks?.length || client.requestQueue?.length) {
+        if (this.declinedRounds >= 3) return;
+        if (index === delays.length) {
+          this.declinedRounds++;
+          return;
+        }
+        this.idleRetry = setTimeout(() => attempt(index + 1), delays[index]);
+        this.idleRetry.unref?.();
+        return;
+      }
+      if (client.mailbox && client.mailbox.path === this.toServerPath("INBOX"))
+        void client.idle().catch(() => { /* handled by the socket listeners */ });
+    };
+    this.idleRetry = setTimeout(() => attempt(0), 0);
+    this.idleRetry.unref?.();
+  }
+
   /** Start IDLE now instead of waiting out imapflow's 15 s auto-idle inactivity delay. */
   private startIdle(): void {
     if (this.pollingInbox) return;
+    if (this.opts.idleRearm) return this.tryIdle();
     // Fire-and-forget: `idle()` resolves only when the NEXT command interrupts it, so awaiting
     // it here would hang the visit that called this. It no-ops when IDLE is already running,
     // and a failure is the connection dying — which the `close`/`error` listeners own.

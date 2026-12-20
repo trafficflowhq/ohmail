@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, expect, it, vi } from "vitest";
+import { mountStartScope, rememberStartVeto } from "@ohmail/app-logic/session";
 import { buildId } from "../app/build-id";
 import { mountShellCache } from "../app/shell-cache";
 
@@ -107,4 +108,72 @@ it("does not touch Cache Storage for a plain notification controller", () => {
   window.dispatchEvent(new Event("pageshow"));
   expect(names).not.toHaveBeenCalled();
   close();
+});
+
+it("retires the asset worker when this account receives a veto and resumes on release", async () => {
+  const { register, postMessage, worker, serviceWorker } = browser();
+  worker.scriptURL = "/sw.js?assets";
+  serviceWorker.controller = worker;
+  localStorage.setItem("ohmail.switch.shellCache", "on");
+  const leave = mountStartScope(() => "mail");
+  const close = mountShellCache();
+  try {
+    window.dispatchEvent(new Event("ohmailListUsable"));
+    await vi.runAllTimersAsync();
+    rememberStartVeto(window, "other", ["shellCache"]);
+    expect(postMessage).toHaveBeenLastCalledWith({ build: buildId() });
+    rememberStartVeto(window, "mail", ["shellCache"]);
+    expect(postMessage).toHaveBeenLastCalledWith("purge");
+    expect(register).toHaveBeenLastCalledWith("/sw.js");
+    worker.scriptURL = "/sw.js";
+    rememberStartVeto(window, "mail", []);
+    await vi.runAllTimersAsync();
+    expect(register).toHaveBeenLastCalledWith("/sw.js?assets");
+  } finally {
+    close();
+    leave();
+  }
+});
+
+it("honours a remembered veto before check-in and follows a release in another tab", async () => {
+  const { register, postMessage, worker, serviceWorker } = browser();
+  serviceWorker.controller = worker;
+  const leave = mountStartScope(() => "mail");
+  localStorage.setItem("ohmail.switch.shellCache", "on");
+  rememberStartVeto(window, "mail", ["shellCache"]);
+  const close = mountShellCache();
+  try {
+    window.dispatchEvent(new Event("ohmailListUsable"));
+    await vi.runAllTimersAsync();
+    expect(register).not.toHaveBeenCalled();
+    expect(postMessage).not.toHaveBeenCalled();
+    const key = "ohmail.startVeto.mail";
+    localStorage.removeItem(key);
+    window.dispatchEvent(new StorageEvent("storage", { key }));
+    await vi.runAllTimersAsync();
+    expect(register).toHaveBeenCalledWith("/sw.js?assets");
+  } finally {
+    close();
+    leave();
+  }
+});
+
+it("retires a vetoed asset registration even when the navigation has no controller", async () => {
+  const { serviceWorker, worker, register, postMessage } = browser();
+  worker.scriptURL = "/sw.js?assets";
+  const remove = vi.fn(async (_name: string) => true);
+  vi.stubGlobal("caches", { keys: async () => ["ohmail-assets-old", "other"], delete: remove });
+  const leave = mountStartScope(() => "mail");
+  localStorage.setItem("ohmail.switch.shellCache", "on");
+  const close = mountShellCache();
+  try {
+    rememberStartVeto(window, "mail", ["shellCache"]);
+    await vi.runAllTimersAsync();
+    expect(remove.mock.calls).toEqual([["ohmail-assets-old"]]);
+    expect(postMessage).toHaveBeenCalledWith("purge");
+    expect(register).toHaveBeenCalledWith("/sw.js");
+  } finally {
+    close();
+    leave();
+  }
 });

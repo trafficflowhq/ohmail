@@ -368,3 +368,10 @@ export async function junkRestorePass(deps: JunkRestoreDeps): Promise<JunkRestor
   }
   return result;
 }
+
+export function junkRestoreDue(id: string, now: number) {
+  return (
+    resumeAfterByMailbox.has(id) ||
+    now - (walkedAtByMailbox.get(id) ?? -Infinity) >= JUNK_RESTORE_WALK_EVERY_MS
+  );
+}

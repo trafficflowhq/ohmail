@@ -130,6 +130,38 @@ describe("/health bounds", () => {
     });
   });
 
+  it.each([
+    ["0", { readLanes: 1, saveLanes: 0, shadow: false }],
+    ["shadow", { readLanes: 1, saveLanes: 0, shadow: true }],
+    ["1", { readLanes: 2, saveLanes: 1, shadow: false }],
+  ] as const)("reports idle calendar lanes with save mode %s", async (mode, expected) => {
+    const { calendar } = loadConfig({
+      DATABASE_URL_SESSION: DB, OHMAIL_CALENDAR: "1", OHCAL_SAVE_LANE: mode,
+      OHCAL_READ_LANES: String(expected.readLanes),
+    });
+    const sup = await runWorkerSupervised(cfgFor(new FakeAdapterFleet(), { calendar }));
+    closers.push(() => sup.stop());
+    const { body } = await health(sup.healthPort);
+    expect(body).toMatchObject({ leader: true, calendar: expected });
+  });
+
+  it("omits calendar lanes before composition and reports them after takeover", async () => {
+    const { calendar } = loadConfig({ DATABASE_URL_SESSION: DB, OHMAIL_CALENDAR: "1", OHCAL_SAVE_LANE: "1" });
+    const held = await acquireLeaderLock(DB);
+    expect(held).not.toBeNull();
+    const sup = await runWorkerSupervised(cfgFor(new FakeAdapterFleet(), { calendar }));
+    closers.push(() => sup.stop());
+    try {
+      const { body } = await health(sup.healthPort);
+      expect(body.standby).toBe(true);
+      expect(body).not.toHaveProperty("calendar");
+    } finally {
+      await held!.release();
+    }
+    const leader = await waitForBody(sup.healthPort, (body) => body.leader, 15_000, "leader");
+    expect(leader).toHaveProperty("calendar", { readLanes: 1, saveLanes: 1, shadow: false });
+  }, 60_000);
+
   async function failedSignIn(db: Db): Promise<string> {
     const { mailboxId } = await seedMailbox(db);
     const dayMs = 24 * 60 * 60_000;

@@ -1,3 +1,4 @@
+import { signalMailWorker } from "@trafficflow/db";
 import { retireFolderPreferences } from "@trafficflow/core/adapters/drizzle-repo";
 import type { FirstReadProjection, FirstReadWindow, MailboxDTO, MailboxFolderSummary } from "@ohmail/wire";
 import { createHash } from "node:crypto";
@@ -1820,6 +1821,7 @@ export class MailboxService {
         smtpMaxSizeBytes: provenSmtp?.maxMessageBytes ?? null,
         ...newMailboxDoorbell(ctx.db),
       }).returning();
+      await signalMailWorker(tx, ctx.accountId, true);
 
       if (body.imap?.pass) {
         const meta = metaOf({
@@ -2008,6 +2010,7 @@ export class MailboxService {
             ? {} : { syncBlockedReason: null, syncBlockedSince: null }),
           ...newMailboxDoorbell(ctx.db),
         }).where(and(eq(mailboxes.id, row.id), eq(mailboxes.accountId, ctx.accountId)));
+        await signalMailWorker(tx, ctx.accountId, true);
 
         await this.upsertCredOn(tx, ctx, kp, row.id, "imap", o.refreshToken, meta,
           { row: "already-there", signedOutAt: signedOutBefore });
@@ -2048,6 +2051,7 @@ export class MailboxService {
         ...organizer?.join,
         ...newMailboxDoorbell(ctx.db),
       }).returning();
+      await signalMailWorker(tx, ctx.accountId, true);
       await this.upsertCredOn(tx, ctx, kp, created!.id, "imap", o.refreshToken, meta, MINTED_HERE);
       // Same hook, same transaction, as `create` — an OAuth connect of a NEW address is a
       // create in every sense that matters here (a reconnect returned above and grants nothing).
@@ -2172,6 +2176,7 @@ export class MailboxService {
         const retryNow = resetsRetry && (set.status ?? current.status) !== "disabled";
         await tx.update(mailboxes).set({ ...set, ...(reEnabling || retryNow ? newMailboxDoorbell(ctx.db) : {}) })
           .where(and(eq(mailboxes.id, id), eq(mailboxes.accountId, ctx.accountId)));
+        if (reEnabling || retryNow) await signalMailWorker(tx, ctx.accountId, true);
       }
 
       // The EFFECTIVE status, after this patch — so `{status:'connected', imap:{pass}}` is still
@@ -2632,6 +2637,7 @@ export class MailboxService {
           // fail nothing.
           ne(mailboxes.status, "disabled"),
         ));
+      await signalMailWorker(tx, ctx.accountId);
       return { outcome: "requested" as const };
     });
   }
@@ -2741,6 +2747,7 @@ export class MailboxService {
           id: mailboxes.id,
           at: mailboxes.syncRequestedAt,
         });
+      if (stamped.length) await signalMailWorker(tx, ctx.accountId);
       const freshly = new Map<string, string>(
         stamped.map((r) => [r.id, wireInstant(r.at)!]).filter((e): e is [string, string] => e[1] !== null),
       );
@@ -3154,6 +3161,7 @@ export class MailboxService {
         .returning({ id: mailboxes.id, stamp: mailboxes.takeoverAuthorizedAt });
 
       if (rows.length === 0) return { outcome: "already_organizing" as const };
+      await signalMailWorker(tx, ctx.accountId, true);
       /* THE AGREE RECORD, at the stamp's own instant as the row returned it: only a first consent from
          the window step writes one, and the organizer that spends this stamp reads it (`agreeRecordedAt`). */
       const stamp = rows[0]!.stamp;

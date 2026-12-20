@@ -40,7 +40,10 @@ export default async function ApprovePage(props: { searchParams?: Promise<Search
     const launch = (await cookies()).get("ohmail_approval_launch")?.value;
     if (!isApprovalLaunch(launch)) return <ApproveClosed />;
     const status = await launchStatus(id, launch);
-    if (status === 204) return <ApproveRoute request={id} phone />;
+    if (status === 204) {
+      // Self-hosted apps launch with just the request. Only the return from login adds the device.
+      return <ApproveRoute request={id} phone afterSignIn={firstValue(searchParams?.device) === "phone"} />;
+    }
     return <ApproveClosed expired={status === 410} />;
   }
   return <ApproveRoute request={id} phone={firstValue(searchParams?.device) === "phone"} />;

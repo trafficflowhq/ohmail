@@ -17,6 +17,7 @@ const fixture = vi.hoisted(() => {
     paints: [] as string[],
     ask: null as ((request: object) => void) | null,
     posted: [] as Record<string, unknown>[],
+    openURL: vi.fn(async (_url: string) => undefined),
   };
 });
 
@@ -32,7 +33,7 @@ vi.mock("react-native", async () => ({
   },
   BackHandler: { addEventListener: () => ({ remove: () => undefined }), exitApp: () => undefined },
   Keyboard: { addListener: () => ({ remove: () => undefined }) },
-  Linking: { openURL: async () => undefined },
+  Linking: { openURL: fixture.openURL },
 }));
 vi.mock("expo-router", () => ({
   Redirect: () => null, router: {}, usePathname: () => "/shell", useFocusEffect: useEffect,
@@ -152,6 +153,7 @@ function MailView() {
 }
 
 afterEach(() => {
+  fixture.openURL.mockClear();
   fixture.session = null;
   fixture.next = null;
   fixture.connection = null;
@@ -276,6 +278,21 @@ function setAppState(status: string) {
   fixture.appState = status;
   for (const notify of fixture.appStateListeners) notify(status);
 }
+
+it("opens setup on the configured managed server", async () => {
+  fixture.session = await managedPairing((path) =>
+    path === "/account/access" ? Response.json(openAccess) : identityFor("one"),
+  );
+  const view = await launch();
+  try {
+    await vi.waitFor(() => expect(fixture.ask).not.toBeNull());
+    fixture.ask!({ id: 2, kind: "phone.account", do: "settingsPage", pane: "setup" });
+    await vi.waitFor(() => expect(fixture.openURL).toHaveBeenCalledOnce());
+    const page = new URL(fixture.openURL.mock.calls[0]![0]);
+    expect(page.origin === fixture.session.profile.origin).toBe(true);
+    expect(page.pathname + page.search).toBe("/login?next=join&fresh=1");
+  } finally { view.unmount(); }
+});
 
 it("shows the wall as its first frame when a managed account with no stored verdict is promptly refused", async () => {
   const paths: string[] = [];

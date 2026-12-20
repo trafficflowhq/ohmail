@@ -25,6 +25,7 @@ export const isApprovalLaunch = (value: unknown): value is string =>
 
 export interface ApprovalEntry {
   readonly phone?: boolean | undefined;
+  readonly afterSignIn?: boolean;
 }
 
 export function rememberApprovalRequest(id: string, now = Date.now(), entry: ApprovalEntry = {}): void {

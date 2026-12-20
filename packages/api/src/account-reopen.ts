@@ -1,3 +1,4 @@
+import { signalMailWorker } from "@trafficflow/db";
 import { and, asc, desc, eq, gt, or, sql } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 import { withAccountTx } from "@trafficflow/services";
@@ -94,6 +95,7 @@ export async function resumeAfterReopen(deps: ApiDeps, ctx: ServiceContext): Pro
       await tx.update(mailboxes)
         .set(parkedResumeSet(now))
         .where(and(eq(mailboxes.accountId, accountId), parkedResumeWhere()));
+      await signalMailWorker(tx, accountId, true);
     });
   } catch {
     // The worker's roster pass is the belt: it clears the block and writes the same resume.

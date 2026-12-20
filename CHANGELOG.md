@@ -21,6 +21,49 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.0] — 2026-12-20
+
+### Faster mail sync and calendar saves
+
+Mail sync and calendar saves are faster and less likely to get stuck. If one
+event needs another try, other changes can still go through. On the web and
+desktop, ohmail asks if you want to send fault reports. We also fixed problems
+we found in a full test of the web, desktop and phone apps and the calendar.
+
+### Try opening the other app again on iPhone and iPad
+
+If iOS cannot open Mail or Calendar, you can try the link again without leaving the app.
+
+### The desktop app stays responsive while it watches for session changes
+
+On some computers, opening History or a message could take up to 45 seconds and leave you with only a
+preview. The desktop app can now load mail while it waits for a session change on ohmail Cloud or your
+own server.
+
+### Attach photos on iPhone and iPad
+
+You can attach a picture from the photo library and send it with your message.
+
+### Finish signing in on a self-hosted server
+
+On iPhone and iPad, the sign-in window can keep your session until you approve the device. If the browser loses the session, it explains how to start again.
+
+### Self-hosted workers can measure quiet mailboxes
+
+You can run the organizer in shadow mode to see how often it could skip work on settled mailboxes. The new worker settings are off by default. See [the self-hosting guide](docs/self-host/README.md#measure-mailbox-sync-costs) for the checks to make before enabling them.
+
+### Set up a mailbox on the configured server
+
+When you connect a mailbox from the phone app, setup opens on the server you paired with.
+
+### Switch back to Calendar from Mail on a tablet
+
+The Mail sidebar shows the Calendar switch when the companion app is available to open.
+
+### Tablet search sits just below the Ohbox title
+
+On touchscreens, open Ohbox actions to pull new mail or see sync activity.
+
 ## [2.1.40] — 2026-12-20
 
 ### Delete a date just after editing it
@@ -24614,7 +24657,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.40...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.0
 [2.1.40]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.40
 [2.1.39]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.39
 [2.1.38]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.38

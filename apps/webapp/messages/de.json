@@ -3258,6 +3258,7 @@
     "busyRetrying": "Der Server ist ausgelastet · neuer Versuch in {seconds} s.",
     "busyGaveUp": "Der Server ist weiterhin ausgelastet. Drück auf „Bestätigen“, um es noch einmal zu versuchen.",
     "signInUnchecked": "Deine Anmeldung konnte gerade nicht geprüft werden. Lade die Seite neu, um es noch einmal zu versuchen.",
+    "phoneSessionMissing": "Dieser Browser konnte deine Anmeldung nicht speichern. Schließe dieses Fenster und starte die Anmeldung in der App erneut.",
     "stepUpDiscarded": "Es wurde nichts bestätigt.",
     "unavailableTitle": "Hier nicht verfügbar",
     "unavailableBody": "Diese ohmail-Kopie hat keinen Server, also gibt es keinen Account zum Anmelden."
