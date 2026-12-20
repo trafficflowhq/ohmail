@@ -3709,6 +3709,9 @@ const TABLE = {
   previewPdfMore: (n: number) => `The first ${n} pages are shown.`,
   previewFrameLabel: "Attachment preview",
   shellWebViewMissing: "This phone's web view is missing or too old for ohmail. Update Android System WebView, then open ohmail again.",
+  shellReloading: "The view stopped. It is reopening now.",
+  shellReloadFailed: "The view could not reopen.",
+  shellRetry: "Try again",
   shellEnded: "ohmail's view stopped several times in a row. Close ohmail and open it again.",
 };
 

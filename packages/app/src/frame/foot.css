@@ -53,10 +53,14 @@
 /* A book's two panes leave the hinge band between them. */
 :root[data-fold="book"][data-device] .fr-root {
   --fr-fold-gap: max(var(--gap), var(--fold-band));
-  --fr-listw: max(
-    var(--fold-floor),
-    round(var(--fold-at) - var(--fr-fold-gap) / 2 - var(--edge) - var(--fr-rail) - var(--gap), 1px)
-  );
+  --fr-half: calc(var(--fold-at) - var(--fr-fold-gap) / 2 - var(--edge) - var(--fr-rail) - var(--gap));
+  --fr-listw: max(var(--fold-floor), var(--fr-half));
+}
+
+@supports (width: round(1px, 1px)) {
+  :root[data-fold="book"][data-device] .fr-root {
+    --fr-listw: max(var(--fold-floor), round(var(--fr-half), 1px));
+  }
 }
 
 :root[data-fold="book"][data-device] .fr-main {

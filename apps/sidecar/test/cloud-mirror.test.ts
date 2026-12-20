@@ -11,7 +11,10 @@ import type {
   TagDTO,
   ThreadDTO,
 } from "@ohmail/wire";
-import { randomUUID } from "node:crypto";
+import { draftRowWithheldDTO } from "../../../packages/services/src/dto/materialize.js";
+import { createApp, apiRoutes } from "@trafficflow/api";
+import { makeDeps, seedSession, seedMailbox, req, FIXED_NOW } from "../../../packages/api/test/helpers.js";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,7 +24,7 @@ import {
   accountSettings, calConnections, changeLog, drafts, folderState, mailboxFolders, mailboxes, messageBodies,
   messageStates, messages, messageTags, outboundSends, rules, tags, threadNotes, threads,
 } from "@trafficflow/db/mail";
-import { dbFor, syncService } from "@trafficflow/services/mail";
+import { dbFor, materializeDraft, syncService } from "@trafficflow/services/mail";
 import type {
   ServiceContext,
 } from "@trafficflow/services/mail";
@@ -554,6 +557,153 @@ describe("a draft change with no body never overwrites the one this mirror holds
     status: "draft",
     createdAt: iso(),
     updatedAt: iso(),
+  });
+
+  it("keeps picked filenames and blind recipients when reopening a Cloud draft", async () => {
+    const { opened, world, cursorPath } = await standUp();
+    const db = opened.db;
+    const draftId = randomUUID();
+    const bcc = [{ name: null, address: HOSTED_MAILBOXES[0]!.address }];
+    const attachmentNames = ["winter.txt"];
+    const draft = {
+      ...draftWithBody(draftId, "The winter catalogue is attached.", "desktop winter catalogue"),
+      bcc,
+      attachmentNames,
+    };
+    await createCloudMirror({
+      db, world, cursorPath, now: () => new Date(),
+      auth: fakeAuth([syncPage([change("draft", draftId, "create", 1, draft)], "saved", false)]),
+    }).pullOnce();
+
+    const [row] = await db.select().from(drafts).where(eq(drafts.id, draftId));
+    expect(row?.subject).toBe("desktop winter catalogue");
+    expect.soft(row?.attachmentNames).toEqual(attachmentNames);
+    expect(row?.bcc).toHaveLength(1);
+    expect(row?.bcc).toEqual(bcc);
+  });
+
+  it.each(["forward", "reply", "reply after a withheld page"])("sends a reopened Cloud %s with the saved revision", async (kind) => {
+    const { opened, world, cursorPath } = await standUp();
+    let deliveries = 0;
+    const { db, deps } = await makeDeps(FIXED_NOW, {}, {
+      sendAdapter: async () => ({
+        async send(message) {
+          deliveries++;
+          return { providerMessageId: message.messageId! };
+        },
+        async messageInSent() { return false; },
+        async close() {},
+      }),
+    });
+    const session = await seedSession(db, { now: FIXED_NOW });
+    const address = HOSTED_MAILBOXES[0]!.address;
+    const mailboxId = await seedMailbox(db, { accountId: session.accountId, address });
+    const raw = Buffer.from("Subject: Catalogue\r\n\r\nWinter collection.\r\n");
+    const source = {
+      id: randomUUID(), filename: "Catalogue.eml", sender: "Workshop", subject: "Catalogue",
+      sha256: createHash("sha256").update(raw).digest("hex"),
+    };
+    const details = kind === "forward"
+      ? { forwardSources: [source] }
+      : { html: "<p>Here it is.</p>", replyAlternate: { shown: "draft" as const, text: "Thanks", html: "<p>Thanks</p>" } };
+    const id = randomUUID();
+    await db.insert(drafts).values({
+      id, accountId: session.accountId, mailboxId, subject: "Catalogue", body: "Here it is.",
+      to: [{ address, name: null }], ...details,
+    });
+    const saved = await materializeDraft(db, session.accountId, id);
+    const boxes = { mailboxes: [hostedMailbox(mailboxId, address)] };
+    const mirror = { db: opened.db, world, cursorPath, now: () => new Date() };
+    const initial = kind === "reply" ? { ...saved, replyAlternate: undefined } : saved;
+    await createCloudMirror({
+      ...mirror,
+      auth: fakeAuth([syncPage([change("draft", id, "create", 1, initial)], "saved", false)], [], NO_TAGS, boxes),
+    }).pullOnce();
+    if (kind === "reply") {
+      // This desktop already repaired blind recipients, but never stored the alternate.
+      const cursor = JSON.parse(readFileSync(cursorPath, "utf8"));
+      delete cursor.draftSourcesRepair;
+      writeFileSync(cursorPath, JSON.stringify(cursor));
+      await createCloudMirror({
+        ...mirror,
+        auth: fakeAuth([syncPage([], "idle", false)], [], snapshotPage([change("draft", id, "create", 1, saved)]), boxes),
+      }).pullOnce();
+      expect.soft(JSON.parse(readFileSync(cursorPath, "utf8")).draftSourcesRepair).toBe(true);
+    } else if (kind === "reply after a withheld page") {
+      const withheld = draftRowWithheldDTO(saved!);
+      await createCloudMirror({
+        ...mirror,
+        auth: fakeAuth([syncPage([change("draft", id, "update", 2, withheld)], "withheld", false)], [], NO_TAGS, boxes),
+      }).pullOnce();
+    }
+    const reopened = await materializeDraft(opened.db, world.accountId, id);
+    expect.soft(reopened).toMatchObject(details);
+    const response = await createApp(apiRoutes).handle(req("POST", `/drafts/${id}/send`, {
+      bearer: session.token,
+      headers: { "idempotency-key": randomUUID() },
+      body: JSON.stringify({
+        ifContentRevision: reopened!.contentRevision,
+        attachments: reopened!.forwardSources?.map(({ filename }) => ({
+          filename, contentType: "message/rfc822", contentBase64: raw.toString("base64"),
+        })),
+      }),
+    }), { ...deps, session: null, idempotency: null });
+    expect(response.status).toBe(200);
+    expect(deliveries).toBe(1);
+  });
+
+  it("refreshes an unchanged draft from an older mirror and follows edits and removals", async () => {
+    const { opened, world, cursorPath } = await standUp();
+    const db = opened.db;
+    const id = randomUUID();
+    const draft = draftWithBody(id, "The catalogue is attached.", "Catalogue");
+    const bcc = [{ name: null, address: HOSTED_MAILBOXES[0]!.address }];
+    const saved = { ...draft, bcc, attachmentNames: ["winter.txt"], sendFiles: 2 };
+    await createCloudMirror({
+      db, world, cursorPath, now: () => new Date(),
+      auth: fakeAuth([syncPage([change("draft", id, "create", 1, draft)], "saved", false)]),
+    }).pullOnce();
+    const cursor = JSON.parse(readFileSync(cursorPath, "utf8"));
+    delete cursor.draftDetailsRepair;
+    writeFileSync(cursorPath, JSON.stringify(cursor));
+
+    const auth = fakeAuth([
+      syncPage([], "idle", false),
+      syncPage([change("draft", id, "update", 2, { ...draft, attachmentNames: [] })], "cleared", false),
+      syncPage([change("draft", id, "update", 3, saved)], "edited", false),
+      syncPage([change("draft", id, "update", 4, draft)], "removed", false),
+    ]);
+    const other = randomUUID();
+    let reads = 0;
+    const mirror = createCloudMirror({
+      db, world, cursorPath, now: () => new Date(),
+      auth: {
+        ...auth,
+        authedFetch: async (path, init) => {
+          if (!path.startsWith("/sync/snapshot")) return auth.authedFetch(path, init);
+          reads++;
+          if (path.includes("cursor=older")) return jsonRes(snapshotPage([change("draft", id, "create", 1, saved)]));
+          return jsonRes({
+            ...snapshotPage([change("draft", other, "create", 2, draftWithBody(other, "Later", "Another"))]),
+            nextCursor: "older",
+          });
+        },
+      },
+    });
+    const read = async () => (await db.select().from(drafts).where(eq(drafts.id, id)))[0];
+    await mirror.pullOnce();
+    expect(await read()).toMatchObject({ bcc, attachmentNames: saved.attachmentNames, sendFiles: 2 });
+    const updates = await db.select().from(changeLog)
+      .where(and(eq(changeLog.entityId, id), eq(changeLog.op, "update")));
+    expect(updates).toHaveLength(1);
+    await mirror.pullOnce();
+    expect(await read()).toMatchObject({ bcc: [], attachmentNames: [], sendFiles: 0 });
+    await mirror.pullOnce();
+    expect(await read()).toMatchObject({ bcc, attachmentNames: saved.attachmentNames, sendFiles: 2 });
+    await mirror.pullOnce();
+    expect(await read()).toMatchObject({ bcc: [], attachmentNames: null });
+    expect(reads).toBe(2);
+    expect(await db.select().from(drafts)).toHaveLength(1);
   });
 
   /**
