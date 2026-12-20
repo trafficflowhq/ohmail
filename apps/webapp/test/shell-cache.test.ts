@@ -177,3 +177,52 @@ it("retires a vetoed asset registration even when the navigation has no controll
     leave();
   }
 });
+
+it("follows live vetoes when the account binds after mount and changes", async () => {
+  const { serviceWorker, worker, postMessage } = browser();
+  worker.scriptURL = "/sw.js?assets";
+  serviceWorker.controller = worker;
+  localStorage.setItem("ohmail.switch.shellCache", "on");
+  const close = mountShellCache();
+  let account = "first";
+  const leave = mountStartScope(() => account);
+  try {
+    rememberStartVeto(window, account, ["shellCache"]);
+    expect(postMessage).toHaveBeenLastCalledWith("purge");
+    account = "second";
+    rememberStartVeto(window, account, []);
+    expect(postMessage).toHaveBeenLastCalledWith({ build: buildId() });
+    postMessage.mockClear();
+    rememberStartVeto(window, "first", []);
+    expect(postMessage).not.toHaveBeenCalled();
+    localStorage.setItem("ohmail.startVeto.second", '["shellCache"]');
+    window.dispatchEvent(new StorageEvent("storage", { key: "ohmail.startVeto.second" }));
+    expect(postMessage).toHaveBeenLastCalledWith("purge");
+  } finally {
+    close();
+    leave();
+  }
+});
+
+it("asks the active asset worker to reclaim an uncontrolled navigation and refill scripts", async () => {
+  const { serviceWorker, worker, postMessage } = browser();
+  worker.scriptURL = "/sw.js?assets";
+  localStorage.setItem("ohmail.switch.shellCache", "on");
+  const script = document.createElement("script");
+  script.src = "/_next/static/chunks/mail.js";
+  document.head.append(script);
+  const fetchScript = vi.fn(async () => new Response());
+  vi.stubGlobal("fetch", fetchScript);
+  const close = mountShellCache();
+  try {
+    window.dispatchEvent(new Event("ohmailListUsable"));
+    await vi.runAllTimersAsync();
+    expect(postMessage).toHaveBeenCalledWith({ build: buildId(), claim: true });
+    serviceWorker.controller = worker;
+    serviceWorker.dispatchEvent(new Event("controllerchange"));
+    expect(fetchScript).toHaveBeenCalledWith(script.src, { cache: "force-cache" });
+  } finally {
+    script.remove();
+    close();
+  }
+});

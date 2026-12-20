@@ -675,8 +675,8 @@ export const STORED_KEYS = [
   {
     key: "ohmail.switch.savedList", store: "localStorage", owner: "web",
     at: ["packages/app-logic/src/session/start-switches.ts"],
-    holds: "the local override for showing the saved Ohbox viewport at startup",
-    words: false, erased: "never", mark: "kept",
+    holds: "the retired preference for showing saved Ohbox rows at startup",
+    words: false, erased: "sign-out", mark: { dropped: "retired start-up preference, never on in a release; removed at start and sign-out" },
   },
   {
     key: "ohmail.switch.bodiesAfterList", store: "localStorage", owner: "web",
@@ -729,7 +729,7 @@ export const STORED_KEYS = [
   {
     key: "__startView", store: "indexedDB", owner: "engine",
     at: ["packages/client-engine/src/idb.ts"],
-    holds: "the last visible Ohbox rows and scroll position for this account",
+    holds: "a retired copy of the visible Ohbox rows and scroll position, deleted on the next load",
     words: true, erased: "both", mark: "kept",
   },
   {

@@ -380,7 +380,7 @@ it("advertises the first page only on a server serving it", async () => {
 
 it("only advertises configured startup vetoes", async () => {
   const { deps } = await makeDeps();
-  const startVeto = ["savedList", "bodiesAfterList"];
+  const startVeto = ["shellCache", "bodiesAfterList"];
   const answer = await H(req("GET", "/hello"), {
     ...deps,
     hello: { ...MANAGED, features: { ...MANAGED.features, startVeto } },

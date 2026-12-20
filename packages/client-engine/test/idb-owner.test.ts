@@ -728,15 +728,10 @@ describe("the wipe reports what it could not delete", () => {
     await other.applyResponse(page);
     expect(other.snapshot().size).toBeGreaterThan(0);
 
-    const stamp = { scope: "acct-TAB", locale: "en" };
-    expect(await other.writeStartView(stamp, { groups: [] })).toBe(true);
-    expect(await other.readStartView(stamp, () => true)).not.toBeNull();
+    await other.setMeta("__startView", { groups: [] });
 
     // Tab A signs out. Tab B's store is left LIVE, exactly as it would be.
     expect((await clearAllMirrors("acct-TAB", factory)).remaining).toEqual([]);
-
-    expect(await other.readStartView(stamp, () => true)).toBeNull();
-    expect(await other.writeStartView(stamp, { groups: [] })).toBe(false);
 
     // Tab B keeps working. The write REFUSES — loudly, because a write that vanished quietly
     // would be the same lie one layer down — and the database is not recreated.

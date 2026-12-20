@@ -19,7 +19,6 @@ import { useRowSwipe } from "../touch/index.js";
 import type { OhboxBeside } from "./beside.js";
 import { ohboxRowSides } from "./row-sides.js";
 import { rowPeople, spokenOf } from "./row-words.js";
-import { useRowDetails } from "./SavedOhbox.js";
 import { useSquaresRun } from "./squares-run.js";
 
 const SQUARE: Record<ThreadMark, SquareKind> = { read: "seen", unread: "unseen", mine: "own" };
@@ -106,46 +105,21 @@ function useDelivery(
   return { delivery, mailbox };
 }
 
-function useRowMarks({
+export const OhboxRowItem = memo(function OhboxRowItem({
   model,
-  row,
-  newestFirst,
   committedModel,
+  newestFirst,
+  look,
+  beside,
+  row,
+  index,
+  place,
+  onMenu,
+  onContact,
+  routes: { routesOf },
+  windowOf,
   words: t,
-}: Pick<OhboxRowItemProps, "model" | "row" | "newestFirst" | "committedModel" | "words">) {
-  const own = model.marksOf(row);
-  const walked = useWalkedSquares(
-    {
-      walk: model.walk,
-      conversationOf: model.conversationOf,
-      stripOpen: (target) => committedModel.current.stripOpen(target),
-    },
-    row,
-    own,
-    newestFirst,
-  );
-  const marks = walked?.marks ?? (newestFirst && own ? [...own].reverse() : own);
-  const run = useSquaresRun(marks?.length ?? 0, walked?.here ?? -1);
-  const unreadMarks = marks ? marks.filter((k) => k === "unread").length : 0;
-  const marksWords = marks ? t("row.marks", { count: marks.length, unread: unreadMarks }) : null;
-  return { marks, run, walked, marksWords };
-}
-
-export const OhboxRowItem = memo(function OhboxRowItem(props: OhboxRowItemProps) {
-  const {
-    model,
-    committedModel,
-    look,
-    beside,
-    row,
-    index,
-    place,
-    onMenu,
-    onContact,
-    routes: { routesOf },
-    windowOf,
-    words: t,
-  } = props;
+}: OhboxRowItemProps) {
   const menu: NonNullable<Parameters<typeof Row>[0]["onMenu"]> = (at, anchor) => onMenu(row, at, anchor);
   const hold = useRowMenuHold(menu);
   const screening = useText("screening");
@@ -167,23 +141,24 @@ export const OhboxRowItem = memo(function OhboxRowItem(props: OhboxRowItemProps)
   const { delivery, mailbox } = useDelivery(row.members, locale, t, look.mailboxChip);
   const subject = model.subjectOf(row);
   const unread = model.rowUnread(row);
-  const { marks, run, walked, marksWords } = useRowMarks(props);
+  const own = model.marksOf(row);
+  const walked = useWalkedSquares(
+    {
+      walk: model.walk,
+      conversationOf: model.conversationOf,
+      stripOpen: (target) => committedModel.current.stripOpen(target),
+    },
+    row,
+    own,
+    newestFirst,
+  );
+  const marks = walked?.marks ?? (newestFirst && own ? [...own].reverse() : own);
+  const run = useSquaresRun(marks?.length ?? 0, walked?.here ?? -1);
+  const unreadMarks = marks ? marks.filter((k) => k === "unread").length : 0;
+  const marksWords = marks ? t("row.marks", { count: marks.length, unread: unreadMarks }) : null;
   const file = row.members.some((m) => m.hasAttachments) ? t("row.file") : null;
   const stamp = rowStamp(w.stamp, face);
   const tag = w.tag(row.openTarget);
-  useRowDetails(row.openTarget.id, () => ({
-    mailbox,
-    senderCheck,
-    file: file ?? undefined,
-    tag: tag ? { name: tag.name, hue: tag.hue } : undefined,
-    people,
-    peopleMore: everybody.more > 0 ? `+${everybody.more}` : undefined,
-    squares: run === null ? undefined : marks?.map((mark) => SQUARE[mark]),
-    run: run ?? undefined,
-    here: walked?.here ?? undefined,
-    squaresLabel: marksWords ?? undefined,
-    squaresBelow: look.squaresBelow,
-  }));
   const picked = model.pickState(row.members.every((m) => model.picked.has(m.id)));
   const open = useStagedOpen(model, row) ?? model.rowOpen(row);
   const routes = routesOf(

@@ -3,9 +3,8 @@
 // --matrix expands all dimensions. --runs, --size, --boxes, --width, --lang,
 // --network, --cpu, --condition, --surface and --out select a smaller run.
 // --admit-now records a blocked cell immediately when the host is busy.
-// --switch savedList|bodiesAfterList|both|all rotates arms with off and optionally
+// --switch bodiesAfterList compares with off and optionally
 // --base-app (a second web build with the same performance probes).
-// --handoff compares the whole scrolled viewport outside timing.
 import { execFileSync } from "node:child_process";
 import { access, mkdir, writeFile } from "node:fs/promises";
 import { loadavg } from "node:os";
@@ -21,17 +20,15 @@ const option = (name, fallback) =>
 const output = resolve(option("out", "build/start"));
 const matrix = args.includes("--matrix");
 const build = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-const choice = option("switch", "both");
-const trials = ["savedList", "bodiesAfterList", "both"];
-if (![...trials, "all"].includes(choice)) throw Error("Invalid switch");
+const choice = option("switch", "bodiesAfterList");
+if (!["bodiesAfterList", "all"].includes(choice)) throw Error("Invalid switch");
 const baseApp = option("base-app");
-const arms = [...(baseApp ? ["base"] : []), "off", ...(choice === "all" ? trials : [choice])];
+const arms = [...(baseApp ? ["base"] : []), "off", "bodiesAfterList"];
 function switches(arm) {
-  for (const name of ["savedList", "bodiesAfterList"])
-    localStorage.setItem("ohmail.switch." + name, arm === name || arm === "both" ? "on" : "off");
+  localStorage.setItem("ohmail.switch.bodiesAfterList", arm === "bodiesAfterList" ? "on" : "off");
 }
 const dimensions = {
-  scenario: ["arrival", "press", "scrolled", "yesterday"],
+  scenario: ["arrival", "press", "scrolled"],
   size: [5000, 80000, 25000, 0],
   boxes: [1, 8],
   width: [1440, 390],
@@ -183,7 +180,7 @@ function fixture({ size, boxes, lang, scenario }) {
 
 // A real, account-scoped mirror, populated before the measured navigation.
 // Write in the browser in chunks so the largest fixture never crosses one protocol frame.
-async function seed(page, origin, fixture, arm = "both") {
+async function seed(page, origin, fixture, arm = "bodiesAfterList") {
   await page.route(origin + "/seed", (route) =>
     route.fulfill({ contentType: "text/html", body: "<!doctype html>" }),
   );
@@ -212,8 +209,8 @@ async function seed(page, origin, fixture, arm = "both") {
       };
     });
   }, fixture.cursor);
-  // An oversized warmup starts pruning while the next document opens. Let the
-  // app save the real viewport first, then put the tail on disk before navigation.
+  // An oversized warmup starts pruning while the next document opens. Put the
+  // tail on disk just before navigation.
   const rows = fixture.changes.slice(0, fixture.warmRows).concat(
     fixture.bodies.map((b) => ({
       type: "message_body",
@@ -255,7 +252,7 @@ async function insertRows(page, rows) {
 
 // Complete and verify the class outside the measured navigation. A real reload still
 // includes the production window policy and its work on the newly opened mirror.
-async function completeWarmMirror(page, fixture, scenario) {
+async function completeWarmMirror(page, fixture) {
   if (fixture.changes.length > fixture.warmRows) {
     // Leave the live app before importing the tail. Its periodic sync can prune a
     // partial import. Keep this profile and the real reload URL for measurement.
@@ -277,43 +274,16 @@ async function completeWarmMirror(page, fixture, scenario) {
   try {
     await insertRows(page, fixture.changes.slice(fixture.warmRows));
     return await page.evaluate(
-      (scenario) =>
+      () =>
         new Promise((resolve, reject) => {
-          const tx = window.seedDb.transaction(
-            ["entities", "meta"],
-            scenario === "yesterday" ? "readwrite" : "readonly",
-          );
+          const tx = window.seedDb.transaction("entities", "readonly");
           const entities = tx.objectStore("entities");
           const count = (prefix) => entities.count(IDBKeyRange.bound(prefix, prefix + "\uffff"));
           const rows = count("message:");
           const bodies = count("message_body:");
-          const saved = tx.objectStore("meta").get("__startView");
-          if (scenario === "yesterday")
-            saved.onsuccess = () => {
-              if (saved.result)
-                tx.objectStore("meta").put(
-                  { ...saved.result, savedAt: Date.now() - 86400000 },
-                  "__startView",
-                );
-            };
-          tx.oncomplete = () => {
-            const view = saved.result;
-            const details = view?.groups.flatMap((g) => g.rows) ?? [];
-            resolve({
-              rows: rows.result,
-              bodies: bodies.result,
-              viewport: !!view,
-              anchor: view?.anchor?.id,
-              scrolled: !!view && !view.atTop,
-              decorations: ["mailbox", "senderCheck", "tag", "file", "squares", "peopleMore"].filter((k) =>
-                details.some((row) => row[k]),
-              ),
-              counted: view?.groups.some((group) => group.heading && group.count),
-            });
-          };
+          tx.oncomplete = () => resolve({ rows: rows.result, bodies: bodies.result });
           tx.onabort = () => reject(tx.error);
         }),
-      scenario,
     );
   } finally {
     await page.evaluate(() => window.seedDb.close());
@@ -322,10 +292,7 @@ async function completeWarmMirror(page, fixture, scenario) {
 
 function press() {
   const marks = new PerformanceObserver((list) => {
-    const event =
-      localStorage.getItem("ohmail.switch.savedList") === "on"
-        ? "ohmail.savedListPainted"
-        : "ohmail.listCommitted";
+    const event = "ohmail.listCommitted";
     const start = list.getEntries().find((e) => e.name === event);
     if (!start) return;
     marks.disconnect();
@@ -441,8 +408,7 @@ async function scroll(page) {
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
 }
 async function sample(app, cell, fixture, arm) {
-  const saved = arm === "savedList" || arm === "both";
-  const deferred = arm === "bodiesAfterList" || arm === "both";
+  const deferred = arm === "bodiesAfterList";
   fixture.delivered = fixture.measuring = false;
   const { condition, surface, cpu, network } = cell;
   const warm = condition !== "cold";
@@ -464,12 +430,8 @@ async function sample(app, cell, fixture, arm) {
       if (surface === "web") {
         if (cell.scenario === "scrolled" && cell.size) await scroll(page);
         stage = "verify mirror";
-        seeded = await completeWarmMirror(page, fixture, cell.scenario);
-        if (
-          seeded.rows !== cell.size ||
-          seeded.bodies !== Math.min(1000, cell.size) ||
-          (saved && cell.size > 0 && (!seeded.viewport || (cell.scenario === "scrolled" && !seeded.scrolled)))
-        )
+        seeded = await completeWarmMirror(page, fixture);
+        if (seeded.rows !== cell.size || seeded.bodies !== Math.min(1000, cell.size))
           return { stage, seeded, failure: "incomplete warm fixture" };
       }
       if (condition === "process") {
@@ -515,7 +477,6 @@ async function sample(app, cell, fixture, arm) {
       const marks = Object.fromEntries(
         [
           "hostReady",
-          "savedListPainted",
           "listCommitted",
           "handoffDone",
           "newMailVisible",
@@ -534,7 +495,7 @@ async function sample(app, cell, fixture, arm) {
       return {
         ...marks,
         inputDelay:
-          marks.press == null ? null : marks.press - (marks.savedListPainted ?? marks.listCommitted) - 50,
+          marks.press == null ? null : marks.press - marks.listCommitted - 50,
         pressToText: marks.letterText != null && marks.press != null ? marks.letterText - marks.press : null,
         afterTasks: window.tasks.filter((t) => t >= at("listUsable") && t < at("listUsable") + 5000).length,
         requests: entries.length + 1,
@@ -550,7 +511,6 @@ async function sample(app, cell, fixture, arm) {
       };
     });
     if (!warm) result.residentFetches = 0;
-    const missing = warm && cell.size && saved && surface === "web" && result.savedListPainted === null;
     const missingBodies = deferred && surface === "web" && result.bodiesHydrated === null;
     const expected = surface === "web" && cell.size && warm;
     // Preserve the original failure and resource window. A later delivery
@@ -585,13 +545,11 @@ async function sample(app, cell, fixture, arm) {
             ? "no letter text"
             : expected && result.listCommitted == null
               ? "missing commit"
-              : missing
-                ? "missing saved paint"
-                : missingBodies
-                  ? "missing body mark"
-                  : result.listUsable === null
-                    ? "missing live mark"
-                    : null,
+              : missingBodies
+                ? "missing body mark"
+                : result.listUsable === null
+                  ? "missing live mark"
+                  : null,
     };
   } catch (error) {
     const failure = error.name === "TimeoutError" ? "timeout" : "run failed";
@@ -599,110 +557,17 @@ async function sample(app, cell, fixture, arm) {
       ?.evaluate(() => ({
         // Keep early milestones for diagnosis, even if a later action timed out.
         marks: Object.fromEntries(
-          ["hostReady", "savedListPainted", "listUsable", "bodiesHydrated", "settled", "firstAction"].map(
+          ["hostReady", "listUsable", "bodiesHydrated", "settled", "firstAction"].map(
             (name) => [name, performance.getEntriesByName("ohmail." + name)[0]?.startTime ?? null],
           ),
         ),
         rows: document.querySelectorAll(".oh-row[data-id]").length,
         opened: location.hash.includes("letter-"),
-        paint: document.querySelectorAll("[data-saved-list]").length,
       }))
       .catch(() => null);
     if (args.includes("--diagnose"))
       await page?.screenshot({ path: resolve(output, arm + ".png") }).catch(() => {});
     return { stage, seeded, observed, failure };
-  } finally {
-    await browser.close();
-  }
-}
-
-// Separate from timing. Hold just the full-read completion, leaving the metadata read
-// and both renderers untouched. Release it once for the pixel comparison and once for a press.
-function holdHydration() {
-  const ready = new Promise((resolve) => {
-    window.releaseRead = resolve;
-  });
-  const read = IDBObjectStore.prototype.getAll;
-  IDBObjectStore.prototype.getAll = function (...args) {
-    const request = read.apply(this, args);
-    // Delaying a request would deactivate the transaction before the cursor read.
-    const tx = this.transaction;
-    if (this.name === "entities" && tx.mode === "readonly" && !Object.hasOwn(tx, "oncomplete"))
-      Object.defineProperty(tx, "oncomplete", {
-        set(done) {
-          tx.addEventListener("complete", (event) => ready.then(() => done.call(tx, event)));
-        },
-      });
-    return request;
-  };
-}
-async function checkHandoff(app, cell, fixture, theme, base) {
-  const { chromium } = await import("@playwright/test");
-  // Fully raster the viewport for deterministic edge coverage across scroll layers.
-  const browser = await chromium.launch({
-    args: ["--disable-gpu", "--disable-partial-raster", "--disable-threaded-scrolling"],
-  });
-  const name = [cell.width, cell.lang, theme].join("-");
-  try {
-    const page = await open(browser, app, cell, fixture);
-    await page.emulateMedia({ colorScheme: theme });
-    await seed(page, app.origin, fixture);
-    await page.goto(app.origin + "/#/ohbox");
-    await settled(page);
-    await scroll(page);
-    const seeded = await completeWarmMirror(page, fixture, "scrolled");
-    if (!seeded.scrolled) throw Error("No saved scroll " + JSON.stringify(seeded));
-    await page.addInitScript(holdHydration);
-    await page.reload();
-    const id = seeded.anchor;
-    const held = page.locator('[data-saved-list] .oh-row[data-id="' + id + '"]');
-    await held.waitFor({ state: "visible" });
-    await page.evaluate(() => document.fonts.ready);
-
-    const capture = async (row, suffix) => {
-      const box = await row.boundingBox();
-      const region = page.locator(
-        suffix === "held" ? "[data-saved-list] .ob-scroll" : ".ob-list > .ob-scroll",
-      );
-      const png = await region.screenshot({
-        animations: "disabled",
-        path: resolve(output, name + "-" + suffix + ".png"),
-      });
-      return { box, png };
-    };
-    const preview = await capture(held, "held");
-    await page.evaluate(() => window.releaseRead());
-    await settled(page);
-    const live = page.locator('.oh-row[data-id="' + id + '"]').first();
-    await live.waitFor({ state: "visible" });
-    const current = await capture(live, "live");
-    const shift = current.box.y - preview.box.y;
-    const identical = preview.png.equals(current.png);
-    let baseIdentical;
-    if (base) {
-      const control = await open(browser, base, cell, fixture);
-      await control.emulateMedia({ colorScheme: theme });
-      await seed(control, base.origin, fixture, "off");
-      await control.goto(base.origin + "/#/ohbox");
-      await settled(control);
-      await scroll(control);
-      const png = await control.locator(".ob-list > .ob-scroll").screenshot({
-        animations: "disabled",
-        path: resolve(output, name + "-base.png"),
-      });
-      baseIdentical = png.equals(current.png);
-      await control.close();
-    }
-    await page.reload();
-    await held.click();
-    await page.evaluate(() => window.releaseRead());
-    const opened = await page
-      .waitForFunction((id) => location.hash.includes(id), id)
-      .then(
-        () => true,
-        () => false,
-      );
-    return { name, seeded, shift, identical, baseIdentical, opened };
   } finally {
     await browser.close();
   }
@@ -735,7 +600,6 @@ function stats(values) {
 }
 const reports = [];
 const metrics = [
-  "savedListPainted",
   "listCommitted",
   "handoffDone",
   "newMailVisible",
@@ -795,160 +659,117 @@ async function write() {
   await writeFile(output + "/start.md", lines.join("\n") + "\n");
 }
 await mkdir(output, { recursive: true });
-if (args.includes("--handoff")) {
-  const checks = [];
+for (const cell of selectedCells()) {
+  if (cell.surface === "desktop" && (cell.size !== 5000 || cell.boxes !== 1)) continue;
+
+  const deciding =
+    cell.surface === "web" &&
+    cell.scenario === "arrival" &&
+    cell.condition === "reload" &&
+    cell.size === 5000 &&
+    cell.boxes === 1 &&
+    cell.network === "local" &&
+    cell.cpu === 1 &&
+    cell.width === 1440 &&
+    cell.lang === "en";
+  const count = Number(option("runs", deciding ? 100 : 30));
+  const groups = (cell.surface === "desktop" ? ["off"] : arms).map((arm) => ({
+    cell: cell.surface === "desktop" ? { ...cell, size: 11, boxes: 3 } : cell,
+    arm,
+    candidate: arm === "bodiesAfterList",
+    samples: [],
+    discarded: 0,
+    failures: 0,
+    timeouts: 0,
+    decision: "pending",
+  }));
+  reports.push(...groups);
+  if (args.includes("--admit-now") && (await blocked())) {
+    for (const group of groups) {
+      group.admissionLoad = loadavg()[0];
+      group.decision =
+        "blocked (load " + group.admissionLoad.toFixed(2) + ", requires below 16 and a free host)";
+    }
+    await write();
+    process.exitCode = 2;
+    continue;
+  }
   await underLimit();
-  const app = await start("web");
-  const base = baseApp ? await start("web", baseApp) : null;
+  const app = await start(cell.surface);
+  const base = baseApp && cell.surface === "web" ? await start("web", baseApp) : null;
   try {
-    for (const width of dimensions.width)
-      for (const lang of dimensions.lang)
-        for (const theme of ["light", "dark"]) {
+    const fixtureData = fixture(cell);
+    for (let run = 0; run < count; run++)
+      for (const group of [...groups.slice(run % groups.length), ...groups.slice(0, run % groups.length)]) {
+        for (;;) {
           await underLimit();
-          const cell = { surface: "web", size: 5000, boxes: 8, width, lang };
-          const result = await checkHandoff(app, cell, fixture(cell), theme, base);
-          checks.push(result);
-          if (
-            !result.identical ||
-            result.baseIdentical === false ||
-            result.shift !== 0 ||
-            !result.opened ||
-            result.seeded.decorations.length !== 6 ||
-            !result.seeded.counted
-          )
-            process.exitCode = 1;
-          await writeFile(resolve(output, "handoff.json"), JSON.stringify({ build, checks }, null, 2));
+          const load = loadavg()[0];
+          let peak = load;
+          const watch = setInterval(() => {
+            peak = Math.max(peak, loadavg()[0]);
+          }, 1000);
+          let result;
+          try {
+            result = await sample(group.arm === "base" ? base : app, cell, fixtureData, group.arm);
+          } catch (error) {
+            result = { failure: error.name === "TimeoutError" ? "timeout" : "run failed" };
+          } finally {
+            clearInterval(watch);
+          }
+          if (peak > 24 || loadavg()[0] > 24) {
+            group.discarded++;
+            continue;
+          }
+          if (result.failure && !group.failures)
+            console.log(
+              "First failure",
+              group.arm,
+              result.stage,
+              result.failure,
+              result.seeded,
+              result.observed,
+            );
+          group.samples.push({ ...result, load, peak });
+          break;
         }
+        group.failures = group.samples.filter((s) => s.failure).length;
+        group.successes = group.samples.length - group.failures;
+        group.timeouts = group.samples.filter((s) => s.failure === "timeout").length;
+        group.summary = Object.fromEntries(
+          metrics.map((key) => [key, stats(group.samples.filter((s) => !s.failure).map((s) => s[key]))]),
+        );
+        group.decision =
+          group.failures ||
+          group.samples.some(
+            (s) =>
+              s.residentFetches ||
+              (group.arm === "bodiesAfterList" && (s.earlyBodies || s.earlyValues)),
+          )
+            ? "hold"
+            : group.samples.length < (deciding ? 100 : 30)
+              ? "incomplete"
+              : !group.candidate
+                ? "control"
+                : (deciding && group.summary.listUsable?.p95 > 250)
+                  ? "hold"
+                  : "review";
+        if (group.candidate && (run === 0 || (run + 1) % 10 === 0)) {
+          console.log(
+            group.arm,
+            cell.scenario,
+            cell.network,
+            cell.size,
+            cell.cpu,
+            run + 1,
+            group.decision,
+            group.failures,
+            group.summary.listUsable?.p95,
+          );
+        }
+        await write();
+      }
   } finally {
     base?.close();
     app.close();
   }
-} else
-  for (const cell of selectedCells()) {
-    if (cell.surface === "desktop" && (cell.size !== 5000 || cell.boxes !== 1)) continue;
-
-    const deciding =
-      cell.surface === "web" &&
-      cell.scenario === "arrival" &&
-      cell.condition === "reload" &&
-      cell.size === 5000 &&
-      cell.boxes === 1 &&
-      cell.network === "local" &&
-      cell.cpu === 1 &&
-      cell.width === 1440 &&
-      cell.lang === "en";
-    const count = Number(option("runs", deciding ? 100 : 30));
-    const groups = (cell.surface === "desktop" ? ["off"] : arms).map((arm) => ({
-      cell: cell.surface === "desktop" ? { ...cell, size: 11, boxes: 3 } : cell,
-      arm,
-      candidate: trials.includes(arm),
-      samples: [],
-      discarded: 0,
-      failures: 0,
-      timeouts: 0,
-      decision: "pending",
-    }));
-    reports.push(...groups);
-    if (args.includes("--admit-now") && (await blocked())) {
-      for (const group of groups) {
-        group.admissionLoad = loadavg()[0];
-        group.decision =
-          "blocked (load " + group.admissionLoad.toFixed(2) + ", requires below 16 and a free host)";
-      }
-      await write();
-      process.exitCode = 2;
-      continue;
-    }
-    await underLimit();
-    const app = await start(cell.surface);
-    const base = baseApp && cell.surface === "web" ? await start("web", baseApp) : null;
-    try {
-      const fixtureData = fixture(cell);
-      for (let run = 0; run < count; run++)
-        for (const group of [...groups.slice(run % groups.length), ...groups.slice(0, run % groups.length)]) {
-          for (;;) {
-            await underLimit();
-            const load = loadavg()[0];
-            let peak = load;
-            const watch = setInterval(() => {
-              peak = Math.max(peak, loadavg()[0]);
-            }, 1000);
-            let result;
-            try {
-              result = await sample(group.arm === "base" ? base : app, cell, fixtureData, group.arm);
-            } catch (error) {
-              result = { failure: error.name === "TimeoutError" ? "timeout" : "run failed" };
-            } finally {
-              clearInterval(watch);
-            }
-            if (peak > 24 || loadavg()[0] > 24) {
-              group.discarded++;
-              continue;
-            }
-            if (result.failure && !group.failures)
-              console.log(
-                "First failure",
-                group.arm,
-                result.stage,
-                result.failure,
-                result.seeded,
-                result.observed,
-              );
-            group.samples.push({ ...result, load, peak });
-            break;
-          }
-          group.failures = group.samples.filter((s) => s.failure).length;
-          group.successes = group.samples.length - group.failures;
-          group.timeouts = group.samples.filter((s) => s.failure === "timeout").length;
-          group.summary = Object.fromEntries(
-            metrics.map((key) => [key, stats(group.samples.filter((s) => !s.failure).map((s) => s[key]))]),
-          );
-          group.decision =
-            group.failures ||
-            group.samples.some(
-              (s) =>
-                s.residentFetches ||
-                (["both", "bodiesAfterList"].includes(group.arm) && (s.earlyBodies || s.earlyValues)),
-            )
-              ? "hold"
-              : group.samples.length < (deciding ? 100 : 30)
-                ? "incomplete"
-                : !group.candidate
-                  ? "control"
-                  : group.summary.savedListPainted?.p95 > (cell.cpu === 4 ? 300 : 150) ||
-                      (deciding && group.summary.listUsable?.p95 > 250)
-                    ? "hold"
-                    : "review";
-          if (cell.size === 80000 && group.candidate) {
-            const reference = reports.find(
-              (r) =>
-                r.arm === group.arm &&
-                r.cell.size === 5000 &&
-                Object.keys(cell).every((key) => key === "size" || r.cell[key] === cell[key]),
-            )?.summary?.savedListPainted;
-            if (reference && group.summary.savedListPainted) {
-              group.growth = group.summary.savedListPainted.p95 - reference.p95;
-              if (group.growth > 50) group.decision = "hold";
-            }
-          }
-          if (group.candidate && (run === 0 || (run + 1) % 10 === 0)) {
-            console.log(
-              group.arm,
-              cell.scenario,
-              cell.network,
-              cell.size,
-              cell.cpu,
-              run + 1,
-              group.decision,
-              group.failures,
-              group.summary.savedListPainted?.p95,
-              group.summary.listUsable?.p95,
-            );
-          }
-          await write();
-        }
-    } finally {
-      base?.close();
-      app.close();
-    }
-  }
+}

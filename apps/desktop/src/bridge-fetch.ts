@@ -162,10 +162,10 @@ function noticeAccessAnswer(status: number, body: Uint8Array): void {
   if (answer.access === "open") {
     // An open answer over a stored `closed` is the reopening (the web client's rule).
     markOpenVerdict(storageOwner(), Date.now(), readStoredVerdict(storageOwner()) === "closed");
-    storeVerdict(storageOwner(), "open", "desktop");
+    storeVerdict(storageOwner(), "open");
   } else if (answer.access === "refused") {
     forgetOpenVerdict();
-    storeVerdict(storageOwner(), "closed", "desktop");
+    storeVerdict(storageOwner(), "closed");
     forgetStartList();
   }
 }
@@ -202,7 +202,7 @@ function noticeAccessRefusal(status: number, body: Uint8Array): void {
   if (env?.code !== ACCESS_REFUSED_CODE) return;
   // The one staleness decision, shared with the drain loop (`shell/access-window.ts`).
   if (refusalIsStale(storageOwner())) return;
-  storeVerdict(storageOwner(), "closed", "desktop");
+  storeVerdict(storageOwner(), "closed");
   forgetStartList();
   const d = (env.details ?? {}) as { reason?: unknown; manageUrl?: unknown; lifecycle?: unknown };
   const url = typeof d.manageUrl === "string" && d.manageUrl.length > 0 ? d.manageUrl : undefined;
