@@ -6937,6 +6937,7 @@
     "group": {
       "toAnswer": "Zu beantworten",
       "changed": "Geändert",
+      "unsupported": "Antworten sind hier nicht möglich.",
       "answered": "Beantwortet"
     },
     "answer": {
