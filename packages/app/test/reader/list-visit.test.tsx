@@ -82,6 +82,19 @@ describe("with the list's visit of the open letter", () => {
     expect(within(panel()).getByRole("button", { name: "Mark read" })).toBeTruthy();
   });
 
+  it("keeps the letter’s own read state in More when a resurfaced letter has Done", () => {
+    const visit = visitOf("letter");
+    mountReader({
+      letters: [letter("letter", { unread: false, triage: { state: "resurfaced" } } as never)],
+      open: "letter",
+      meeting: { visit, blank: null },
+    });
+    fireEvent.click(within(panel()).getByRole("button", { name: "More" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mark unread" }));
+    expect(visit.wiring.onMarkUnread).toHaveBeenCalledWith("letter");
+    expect(visit.act).not.toHaveBeenCalledWith("resurface_done");
+  });
+
   it("on a letter that came back the panel offers no read slot: its read is its release, which the list's row offers", () => {
     mountReader({
       letters: [letter("m1", { unread: false, triage: { state: "resurfaced" } } as never)],

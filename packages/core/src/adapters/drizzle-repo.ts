@@ -5354,7 +5354,9 @@ const UNDONE_AUDIT = "screener.thread_admission_undone";
 export interface Admitted {
   address: string;
   threadId: string;
-  /** The accepted letter the first admission cited; null where none is on record. */
+  /** A conversation-only placement never teaches a sender rule. */
+  continuation?: boolean;
+  /** The accepted letter the first admission cited, or null where none is on record. */
   citedMessageId: string | null;
   messageIds: string[];
   contactCreated: boolean;
@@ -5522,7 +5524,7 @@ async function admissionsOnRecord(db: Tx, accountId: string, threadId: string): 
     inArray(auditLog.action, [auditAction(THREAD_ADMITTED_AUDIT), auditAction(UNDONE_AUDIT)]),
     eq(AUDIT_THREAD_KEY, threadId),
   )).orderBy(desc(auditLog.createdAt), desc(auditLog.id));
-  return openAdmissions(db, accountId, rows);
+  return openAdmissions(db, accountId, rows, "undo");
 }
 
 /** Read a page of provisional placements and advance by placement, even if none is promotable. */
@@ -5550,20 +5552,21 @@ export async function admissionPromotionPage(
     inArray(AUDIT_MESSAGE_KEY, placements.map((p) => p.id)),
   )).orderBy(desc(auditLog.createdAt), desc(auditLog.id));
   return {
-    admitted: await openAdmissions(db, accountId, rows),
+    admitted: await openAdmissions(db, accountId, rows, "promotion"),
     next: placements.length === limit ? `${last.threadId}:${last.id}` : null,
   };
 }
 
 /** Resolve the sender of each recorded admission and discard those already undone. */
 async function openAdmissions(
-  db: Tx, accountId: string, rows: ReadonlyArray<{ action: string; payload: unknown }>,
+  db: Tx, accountId: string, rows: ReadonlyArray<{ action: string; payload: unknown }>, purpose: "undo" | "promotion",
 ): Promise<Map<string, Admitted>> {
   const closed = new Set<string>();
   const records: Array<{
     messageId: string;
     threadId: string;
     cited: string | null;
+    continuation: boolean;
     contactCreated: boolean;
   }> = [];
   for (const r of rows) {
@@ -5575,9 +5578,12 @@ async function openAdmissions(
     }
     if (typeof p?.threadId !== "string" || typeof p.messageId !== "string" || closed.has(p.messageId))
       continue;
+    const continuation = p.corroboration === "continuation";
+    if (continuation && purpose === "promotion") continue;
     records.push({
       messageId: p.messageId,
       threadId: p.threadId,
+      continuation,
       cited: typeof p.citedMessageId === "string" ? p.citedMessageId : null,
       contactCreated: p.contactCreated === true,
     });
@@ -5599,12 +5605,15 @@ async function openAdmissions(
       address,
       threadId: r.threadId,
       citedMessageId: r.cited,
+      continuation: r.continuation,
       messageIds: [],
       contactCreated: false,
     };
     if (a.threadId === r.threadId) {
       a.messageIds.push(r.messageId);
-      a.citedMessageId = r.cited ?? a.citedMessageId;
+      // A standing admission must still meet the stricter naming check.
+      if (!r.continuation || a.continuation) a.citedMessageId = r.cited ?? a.citedMessageId;
+      if (!r.continuation) a.continuation = false;
     }
     if (r.contactCreated) a.contactCreated = true;
     out.set(address, a);
@@ -5633,15 +5642,14 @@ export async function sendersWithRules(
 
 /**
  * IS THIS CONVERSATION STILL ACCEPTED, for somebody admitted through it: read whole
- * (`correspondent.ts#conversationStillAccepts`), the letter the admission cited still accepted and an
- * accepted letter somebody else wrote still naming them, however many newer letters it holds.
+ * (`correspondent.ts#conversationStillAccepts`). Only a standing admission also needs a naming letter.
  */
 export function stillAccepted(
   db: Tx,
   accountId: string,
-  a: Pick<Admitted, "threadId" | "address" | "citedMessageId">,
+  a: Pick<Admitted, "threadId" | "address" | "citedMessageId" | "continuation">,
 ): Promise<boolean> {
-  return conversationStillAccepts(db, accountId, a.threadId, a.address, a.citedMessageId);
+  return conversationStillAccepts(db, accountId, a.threadId, a.address, a.citedMessageId, a.continuation);
 }
 
 /**

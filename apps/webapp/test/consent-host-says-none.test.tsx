@@ -95,6 +95,9 @@ const goHash = async (hash: string): Promise<void> => {
     await Promise.resolve();
   });
   await tick(1_000);
+  // Settings loads its section after the page mounts. Fake time cannot finish either import.
+  await act(() => vi.dynamicImportSettled());
+  await act(() => vi.dynamicImportSettled());
 };
 const named = (role: string, name: string): HTMLElement[] => queryAllByRole(document.body, role, { name });
 const settingsNav = () => within(getByRole(document.body, "navigation", { name: messages.settings.navAria }));

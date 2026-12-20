@@ -3,9 +3,8 @@
  * registry stands, none is bound. Never in a field, never with a modifier.
  *
  * The open letter's verbs are the panel's (`letterKeys`), named as today's keys name them, in the reader's own words:
- * a page that draws the reader alone misses none. The list that opened the letter keeps its own keys: where it
- * handed its visit, `j`, `k` and `u` are the list's and the column binds none of them; where no list did, `u`
- * presses the column's own read slot.
+ * a page that draws the reader alone misses none.
+ * The Ohbox handles both read keys itself. Other lists hand the column their open row and its read action.
  */
 import type { EngineMessage } from "@ohmail/wire";
 import { useOptionalKeyBindings, type KeyBinding } from "@ohmail/app-logic/keys";
@@ -28,7 +27,7 @@ const editable = (t: EventTarget | null): boolean =>
 /** A press inside text a person edits is a character there, whatever the registry reads of the field. */
 const outsideText = (e: KeyboardEvent): boolean => !editable(e.target);
 
-/** The column's own key while it has the keyboard: `u` presses the read slot, where no list handed its visit. */
+/** The column supplies the read key below a list's own bindings. */
 export function useReaderKeys(on: boolean, now: { verbs: Verbs; visit: ListVisit | null }): void {
   const t = useText("reader");
   const { verbs, visit } = now;
@@ -39,7 +38,10 @@ export function useReaderKeys(on: boolean, now: { verbs: Verbs; visit: ListVisit
     when: outsideText,
     run: () => verbs.act("unread"),
   };
-  useOptionalKeyBindings(on && visit === null ? [read] : [], "view");
+  // Shift+I belongs to Done throughout Action, even while a save disables it.
+  const menuOnly = verbs.action !== null && verbs.readSlot === "markRead";
+  const bind = on && !menuOnly && (visit === null || visit.row);
+  useOptionalKeyBindings(bind ? [read] : [], visit ? "global" : "view");
 }
 
 /** The panel's menus a key opens as their buttons open them. */

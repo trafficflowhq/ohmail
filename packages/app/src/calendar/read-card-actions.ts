@@ -211,6 +211,7 @@ export function useWriteRecovery(
         return (
           refusal !== null &&
           refusal !== "version_stale" &&
+          // An answer can change after render. Leave the conflict for the next card.
           refusal !== "answer_changed" &&
           refusal !== "earlier_refused" &&
           (refusal === "answer_unconfirmed") === resendReply

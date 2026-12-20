@@ -1,6 +1,6 @@
 /**
  * THE LETTER'S BAR WHERE ACTION OPENED IT: the read slot says Done while the letter stands under New, and To Ohbox
- * and Not action follow it. Done and To Ohbox never fold behind More; on a phone Not action stands behind it.
+ * and Not action follow it. On a phone Done and Not action stand behind More, and To Ohbox stays on the bar.
  */
 import { describe, expect, it, vi } from "vitest";
 import type { ActionVisit } from "@ohmail/app-logic/reading";
@@ -34,10 +34,30 @@ describe("the letter's bar where Action opened it", () => {
   it("says Done in the read slot under New, and To Ohbox and Not action follow it", () => {
     const done = vi.fn();
     const out = withAction(bar(), visit(done), "desktop", hints);
-    expect(out.map((v) => v.label)).toEqual(["Reply", "Forward", "Done", "To Ohbox", "Not action", "Later"]);
+    expect(out.map((v) => v.label)).toEqual([
+      "Reply",
+      "Forward",
+      "Mark unread",
+      "Done",
+      "To Ohbox",
+      "Not action",
+      "Later",
+    ]);
+    expect(out.find((v) => v.id === "read")?.behind).toBe(true);
     const slot = out.find((v) => v.label === "Done")!;
     expect(slot.rank).toBe(0);
     expect(slot.keepLabel).toBe(true);
+    slot.onPress?.(anchor);
+    expect(done).toHaveBeenCalledOnce();
+  });
+
+  it("keeps Done behind More beside the read command on a phone", () => {
+    const done = vi.fn();
+    const out = withAction(bar(), visit(done), "phone", hints);
+    const slot = out.find((v) => v.label === "Done")!;
+    expect(slot.behind).toBe(true);
+    expect(slot.keyHint).toBe(hints.actionDone.keyHint);
+    expect(out.find((v) => v.id === "read")?.behind).toBe(true);
     slot.onPress?.(anchor);
     expect(done).toHaveBeenCalledOnce();
   });

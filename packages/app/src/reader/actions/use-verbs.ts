@@ -91,11 +91,9 @@ export interface Verbs {
   readonly idle: boolean;
   /** The Ohbox visit can release a resurfaced conversation through its existing Done action. */
   readonly done: boolean;
-  /**
-   * The read slot's face: what a press does now. Null on a letter that came back, where a list's visit stands: its
-   * read is its release, with neither plain direction offered beside it.
-   */
   readonly readSlot: "markRead" | "markUnread" | null;
+  /** A resurfaced letter keeps Done on the bar and its own read state in More. */
+  readonly readInMenu: boolean;
   /**
    * How many letters the read slot's press marks read: the list's read set of the open conversation (0 where no list's
    * visit stands, where the press marks the open letter alone). The slot says the count where it is more than one.
@@ -199,6 +197,11 @@ export function useVerbs(
       move(moveTarget, action.slice("move:".length) as MoveTarget);
       return;
     }
+    if (action === "unread" && releases && visit !== null) {
+      if (!message.unread) visit.wiring.onMarkUnread(message.id);
+      else if (press) void markSeenOver(press)([message.id], false, undefined, message.id);
+      return;
+    }
     if (visit !== null) {
       visit.act(action);
       return;
@@ -210,13 +213,9 @@ export function useVerbs(
     if (!isOwnVerb(action) || press === null) return;
     if (action === "delete" && host.engine.verbRead().get<EngineMessage>("message", message.id) == null)
       return;
-    if (action === "unread" && !message.unread && own !== null) {
-      // The column's own Mark unread: the visit keeps it unread and holds it for the rest of the visit.
-      own.onMarkUnread(message.id);
-      return;
-    }
     if (action === "unread" && !message.unread) {
-      void markSeenOver(press)([message.id], true);
+      if (own) own.onMarkUnread(message.id);
+      else void markSeenOver(press)([message.id], true);
       return;
     }
     const acted = runOwnVerb(press, words, action, message, whenLabel);
@@ -232,7 +231,8 @@ export function useVerbs(
     act,
     done: releases && route.place === "ohbox",
     readSlot,
-    readCount: visit?.readSet.length ?? 0,
+    readInMenu: releases,
+    readCount: releases ? 0 : (visit?.readSet.length ?? 0),
     idle: visit === null && press === null,
     ...tagVerbs,
     moves,
@@ -250,8 +250,8 @@ function readSlotOf(
   visit: ListVisit | null,
   releases: boolean,
 ): Verbs["readSlot"] {
-  if (releases) return null;
-  const hasUnread = visit !== null ? visit.readSet.length > 0 : message?.unread === true;
+  if (message === null) return null;
+  const hasUnread = visit !== null && !releases ? visit.readSet.length > 0 : message.unread;
   return hasUnread ? "markRead" : "markUnread";
 }
 

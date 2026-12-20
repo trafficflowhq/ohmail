@@ -84,10 +84,16 @@ export function isContextMenuKey(e: { key: string; shiftKey: boolean }): boolean
   return e.key === "ContextMenu" || (e.key === MENU_KEY && e.shiftKey);
 }
 
+export function isNativeMenuControl(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    !!target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), .oh-over')
+  );
+}
+
 export function keepsNativeContextMenu(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
-  if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), .oh-over'))
-    return true;
+  if (isNativeMenuControl(target)) return true;
   const selection = target.ownerDocument.getSelection();
   if (!selection || selection.isCollapsed) return false;
   return selection.getRangeAt(0).commonAncestorContainer.contains(target)

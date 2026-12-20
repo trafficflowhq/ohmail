@@ -10,11 +10,13 @@ import { ActionPanel, type PanelVerb } from "@ohmail/ui/mail";
 import { useFrame } from "../../frame/commands.js";
 import { useText } from "../../text/index.js";
 import { useScreener } from "../contract.js";
+import { useHeldRead } from "./held-read.js";
 import { decidesNote } from "./holder.js";
 
 export function KeptPanel({ view }: { view: ScreenerView }) {
   const t = useText("screener");
   const model = useScreener();
+  const read = useHeldRead(view);
   const { commands } = useFrame();
   const [folded, setFolded] = useState<readonly string[]>([]);
   const moreAt = useRef<HTMLElement | null>(null);
@@ -52,7 +54,7 @@ export function KeptPanel({ view }: { view: ScreenerView }) {
         onFold={setFolded}
         more={{
           label: t("place.more"),
-          behind: false,
+          behind: read !== null,
           expanded: more,
           onPress: (at) => {
             moreAt.current = at;
@@ -61,7 +63,7 @@ export function KeptPanel({ view }: { view: ScreenerView }) {
         }}
       />
       <Menu
-        open={more && overflow.length > 0}
+        open={more && (read !== null || overflow.length > 0)}
         onClose={() => view.show(null)}
         anchor={moreAt}
         label={t("place.more")}
@@ -79,6 +81,7 @@ export function KeptPanel({ view }: { view: ScreenerView }) {
             {verb.label}
           </MenuItem>
         ))}
+        {read}
       </Menu>
     </>
   );

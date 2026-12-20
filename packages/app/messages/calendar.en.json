@@ -37,6 +37,7 @@
       "resizeTimeEnd": "Resize end",
       "resizeStart": "Change first day",
       "resizeEnd": "Change last day",
+      "readOnly": "You can view this calendar but not change it.",
       "deleteEvent": "Delete event",
       "cancelMeeting": "Cancel meeting",
       "cancelEvent": "Cancel event",
