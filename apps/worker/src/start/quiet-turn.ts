@@ -79,7 +79,7 @@ export class QuietAudit {
     if (mode === "shadow" || this.tripped.has(rule)) return "shadow";
     return this.random() < 1/20 ? "audit" : "skip";
   }
-  async compare<T>(rule: Rule, check: "shadow" | "audit", pass: Pass, accountId: string, run: () => Promise<T>, changed?: () => void) {
+  async compare<T>(rule: Rule, check: "shadow" | "audit", pass: Pass, accountId: string, run: () => Promise<T>, changed?: () => void, mailboxId?: string) {
     const m = meter();
     if (!m) return run();
     const sample = {worked:false};
@@ -97,7 +97,7 @@ export class QuietAudit {
         const report = check === "shadow" ? this.disagreement : this.tripped.has(rule) ? undefined : this.warn;
         if (check === "audit") this.tripped.add(rule);
         if (report && this.firstWarning(rule, pass, accountId)) report(rule, pass);
-      } else if (rule === "turn") m.count("agree_quiet");
+      } else if (rule === "turn") m.agreeQuiet(mailboxId);
     }
   }
 }

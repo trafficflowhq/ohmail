@@ -1976,10 +1976,15 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   private published?: QuietSnapshot;
 
   // Only the authenticated server's own identification can opt a connection in.
-  quietProfile() {
-    const caps = this.workerCapabilities();
+  quietProfileName(caps = this.workerCapabilities()) {
     if (this.pollingInbox || !this.watchArmed || !caps.idle || !caps.condstore || !caps.listStatus) return;
     if (this.client.serverInfo?.name?.toLowerCase() !== "dovecot") return;
+    return "dovecot";
+  }
+
+  quietProfile() {
+    const profile = this.quietProfileName();
+    if (!profile) return;
     if (!this.observeQuiet) {
       this.observeQuiet = true;
       const client = this.client;
@@ -1998,7 +2003,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         return fetch.apply(this, args);
       };
     }
-    return "dovecot";
+    return profile;
   }
 
   private quietSnapshot(scan: Awaited<ReturnType<ImapAdapter["foldersToScan"]>>, at: number): QuietSnapshot | undefined {

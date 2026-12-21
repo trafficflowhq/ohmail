@@ -1062,7 +1062,7 @@ export function cycleSection(scope: WorkerScope): void {
           };
           if (audit) {
             const result = await scope.quietAudit.compare("turn", audit, "cycle.visit.full", rt.accountId, visitMailbox,
-              () => { rt.quiet = undefined; });
+              () => { rt.quiet = undefined; }, rt.mailboxId);
             // Let shadow exercise the same tail decisions while the visit still ran.
             light = audit === "shadow" && mode === "shadow" && !!rt.quiet;
             return result;

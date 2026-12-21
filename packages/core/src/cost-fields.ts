@@ -81,7 +81,7 @@ export const workerFolderWatchFields = (
   "folder_watch_commands folder_notices folder_ignored folder_same folder_arrivals folder_echoes folder_changes folder_capped folder_wakes"
 ).split(" ");
 const totals = (
-  "mail_signals light agree_quiet agree_busy unsupported_turns shard statements transactions commands floor_found_unsignalled opened reconnects socketPeak poolPeak " +
+  "mail_signals light agree_quiet agree_quiet_mailboxes eligible_dovecot agree_busy unsupported_turns shard statements transactions commands floor_found_unsignalled opened reconnects socketPeak poolPeak " +
   "poolWaitMs idleMs attachedMs elapsedMs cpuUs rssKiB"
 ).split(" ").concat(workerFolderWatchFields);
 
