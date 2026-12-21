@@ -74,37 +74,54 @@ function detailsOf(
   };
 }
 
-/** The Reader's file strip already holds this letter's list on the same scoped door. */
-export function ReaderInvitation({ messageId, message, invitationWithoutEvent, text, html, full, topSlot }: ReaderInvitationProps) {
-  const { files } = useDoors();
-  const demo = useDemoMode();
-  const { host } = useFrame();
-  const events = files?.eventsOf(messageId) ?? [];
-  const invitation = message?.invitation;
-  const activeInvitation = invitation && (invitation.method === "REQUEST" || invitation.method === "CANCEL");
-  const action = message && invitationPart(message, events);
-  const compactTarget = useCompactTarget(topSlot, full && (!!activeInvitation || events.length > 0));
-  const reply = (body: InvitationAnswerBody, key: string) =>
-    api<InvitationAnswerResult>(`/messages/${encodeURIComponent(messageId)}/invitation/answer`, {
-      method: "POST", body, headers: { "Idempotency-Key": key }, expectedOwner: host.session.scope,
-    });
-  return (
-    <>
-      {/* A letter whose event is known (from its calendar part, or looked up for an Outlook Web App link) shows its card instead. */}
-      {!activeInvitation && <InvitationNote message={{ invitationWithoutEvent }} text={text} html={html} full={full} className="rd-invitation-note" />}
-      {message && invitation && activeInvitation && <InvitationLetterCard key={messageId}
-        message={message} invitation={invitation} {...detailsOf(message, invitation, action?.event)}
-        compactTarget={compactTarget}
-        detailsFrom={action ? undefined : (events) => {
-          const event = invitationPart(message, events)?.event;
-          return event ? detailsOf(message, invitation, event) : null;
-        }}
-        reply={reply}
-      />}
-      <IcsEventCards reader={{ compactTarget: activeInvitation ? null : compactTarget, demo }} events={action ? events.filter((row) => row !== action) : events} />
-    </>
-  );
+/**
+ * How a host sends Yes, Maybe or No: the press's body under the press's key, for the frame's account (`scope`). It
+ * resolves with the server's outcome and rejects when there is none to read.
+ */
+export type InvitationReply = (
+  messageId: string, body: InvitationAnswerBody, key: string, scope: string | null,
+) => Promise<InvitationAnswerResult>;
+
+/** The web's: its own client, which keeps a press built for one account from leaving on another's session. */
+const replyOverApi: InvitationReply = (messageId, body, key, scope) =>
+  api<InvitationAnswerResult>(`/messages/${encodeURIComponent(messageId)}/invitation/answer`, {
+    method: "POST", body, headers: { "Idempotency-Key": key }, expectedOwner: scope,
+  });
+
+/** The reader's invitation over a host's way of sending the answer. Made once per host, at module scope. */
+export function readerInvitationVia(send: InvitationReply) {
+  /** The Reader's file strip already holds this letter's list on the same scoped door. */
+  return function ReaderInvitation({ messageId, message, invitationWithoutEvent, text, html, full, topSlot }: ReaderInvitationProps) {
+    const { files } = useDoors();
+    const demo = useDemoMode();
+    const { host } = useFrame();
+    const events = files?.eventsOf(messageId) ?? [];
+    const invitation = message?.invitation;
+    const activeInvitation = invitation && (invitation.method === "REQUEST" || invitation.method === "CANCEL");
+    const action = message && invitationPart(message, events);
+    const compactTarget = useCompactTarget(topSlot, full && (!!activeInvitation || events.length > 0));
+    const reply = (body: InvitationAnswerBody, key: string) => send(messageId, body, key, host.session.scope);
+    return (
+      <>
+        {/* A letter whose event is known (from its calendar part, or looked up for an Outlook Web App link) shows its card instead. */}
+        {!activeInvitation && <InvitationNote message={{ invitationWithoutEvent }} text={text} html={html} full={full} className="rd-invitation-note" />}
+        {message && invitation && activeInvitation && <InvitationLetterCard key={messageId}
+          message={message} invitation={invitation} {...detailsOf(message, invitation, action?.event)}
+          compactTarget={compactTarget}
+          detailsFrom={action ? undefined : (events) => {
+            const event = invitationPart(message, events)?.event;
+            return event ? detailsOf(message, invitation, event) : null;
+          }}
+          reply={reply}
+        />}
+        <IcsEventCards reader={{ compactTarget: activeInvitation ? null : compactTarget, demo }} events={action ? events.filter((row) => row !== action) : events} />
+      </>
+    );
+  };
 }
+
+/** The web's reader invitation, answered over its own client. */
+export const ReaderInvitation = readerInvitationVia(replyOverApi);
 
 /** Compare the full card at the foot with one reading viewport, as if this letter were opened at its head. */
 function useCompactTarget(slot: ReaderInvitationProps["topSlot"], eligible: boolean) {

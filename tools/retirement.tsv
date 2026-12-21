@@ -1058,6 +1058,7 @@ apps/webapp/test/store-row-verb-copy-census.test.ts	source-text	reads source as 
 apps/webapp/test/store-row-verb-gates.test.ts	source-text	reads source as text (ts, tsx)	layer 2	ohbox	
 apps/webapp/test/stream-action-panel.test.tsx	source-text	reads the two stream registrations and their shared reading and action wiring	layer 2	streams	
 apps/webapp/test/stream-bar.test.tsx	behaviour	keeps the opened letter's single action panel and clears its own close	layer 2	streams	held:packages/app/test/streams/addressed-actions.test.tsx#%s (%s) retargets and closes only the earlier expanded card (%#)
+apps/webapp/test/stream-column-width-in-a-browser.test.ts	source-text	reads the stream and reader CSS and the mounted browser fixture through the state-page builder	layer 2	streams	
 apps/webapp/test/stream-edge-paint.test.ts	source-text	reads the stream CSS and mounted browser fixture through the state-page builder	layer 2	streams	
 apps/webapp/test/stream-keyboard-parity.test.ts	source-text	reads the mounted stream browser fixture through the state-page builder	layer 2	streams	
 apps/webapp/test/stream-list-follows-reader.test.ts	source-text	reads the mounted stream browser fixture through the state-page builder	layer 2	streams	
