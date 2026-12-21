@@ -244,6 +244,7 @@ export function hideIdentityOf(
 export async function buildEvents(db: Db, accountId: string, ids: readonly string[], proven: ProvenRepeats = PROVEN_REPEATS, ask: EventBuildAsk = {}): Promise<Map<string, CalendarEventRecord>> {
   if (ids.length === 0) return new Map();
   const rows = await db.select({
+    providerId: calEvents.providerId,
     access: calCalendars.access, provider: calConnections.provider, versionTag: calEvents.versionTag, principal: calConnections.principal, organizerAddresses: calConnections.organizerAddresses, partial: calEvents.partial, availabilityKey: calCalendars.availabilityKey, id: calEvents.id, calendarId: calEvents.calendarId, uid: calEvents.uid, recurrenceId: calEvents.recurrenceId,
     thisAndFuture: calEvents.thisAndFuture, sequence: calEvents.sequence, status: calEvents.status, title: calEvents.title,
     notes: calEvents.notes, place: calEvents.place, callLink: calEvents.callLink,
@@ -385,6 +386,8 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
     const record: CalendarEventRecord = {
       id: r.id,
       calendarId: r.calendarId,
+      ...(r.provider === "microsoft" && identity && /^[0-9a-zA-Z_-]{16,512}={0,2}$/.test(r.providerId) &&
+        { outlookItemId: r.providerId }),
       uid: r.uid,
       recurrenceId: r.recurrenceId,
       thisAndFuture: r.thisAndFuture,

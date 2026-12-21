@@ -619,12 +619,15 @@ export interface RepoPort {
   mailboxOutgoing(mailboxId: string): Promise<{ smtpHost: string | null; address: string | null }>;
   /**
    * Does `sender` answer this account's writing — `correspondent.ts#correspondentsAmong`, its REPLY
-   * arm: `references` (bracket-free, as `threadKeyOf` parses them) name a Sent copy this account
-   * wrote after its consent point; `named` when that copy's To or Cc names `sender`. The `wrote` arm
-   * reaches ingest as {@link knownSenders}, taught when the Sent copy was ingested.
+   * arm: `references` (bracket-free, as `threadKeyOf` parses them) name a letter the person wrote,
+   * whenever written; `named` when that letter's To or Cc names `sender`. The `wrote` arm reaches
+   * ingest as {@link knownSenders}, taught when the Sent copy was ingested. With `conversation`
+   * (the caller's word that the reply's provider confirmed it and it is no list, bulk or automatic
+   * mail), a reply that names no such letter is asked about the conversation its references join
+   * (`correspondent.ts#conversationTakenPartIn`): a letter the person wrote there naming `sender`.
    */
   isCorrespondent(
-    accountId: string, sender: string, references: readonly string[],
+    accountId: string, sender: string, references: readonly string[], opts?: { conversation?: boolean },
   ): Promise<CorrespondentEvidence | null>;
   /**
    * Does this reply join a conversation the person accepted into the Ohbox, and is its author tied to

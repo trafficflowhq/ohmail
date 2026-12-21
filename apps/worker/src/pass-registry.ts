@@ -458,14 +458,17 @@ export const WORKER_PASSES: readonly WorkerPass[] = [
   },
   {
     name: "screener_correspondent_retro",
-    progress: ["screener_thread_promotion"],
+    progress: ["screener_thread_promotion", "known_sender_backfill"],
     module: `${O}/screener-correspondent-retro.ts`, entry: "screenerCorrespondentRetroPass",
     triggers: ["cycle-tail", "sidecar-drain"],
     cadence: "CORRESPONDENT_RETRO_EVERY_MS (hourly) per served account, due at a new leader's first cycle; on a standalone install at a drain tail behind the organizer gate, the first drain of a launch included",
     budget: "CORRESPONDENT_RETRO_SENDERS held senders and auto-act rules per run; CORRESPONDENT_SCAN_ROWS Sent copies; "
-      + "one THREAD_ADMISSION_PAGE each for promotion, Undo and held replies; one transaction per sender",
-    owns: "nobody this account wrote to after its consent point waits at the gate or stays under a spam rule the auto-act promoted; "
-      + "a reply into a conversation the person accepted is let in with a rule of its author's own, and taken back with the acceptance",
+      + "one THREAD_ADMISSION_PAGE each for promotion, Undo and held replies; one transaction per sender; "
+      + "KNOWN_SENDER_PAGES pages of KNOWN_SENDER_PAGE Sent and Ohbox instances for the known-sender walk, resting KNOWN_SENDER_REWALK_MS once it ends",
+    owns: "nobody this account wrote to after its consent point, nor anybody answering a letter the person wrote or held in a conversation "
+      + "the person took part in, waits at the gate or stays under a spam rule the auto-act promoted; "
+      + "a reply into a conversation the person accepted is let in with a rule of its author's own, and taken back with the acceptance; "
+      + "a person the account wrote to or placed in the Ohbox is a contact, read from history once and again daily",
     fence: "leader lock; folder_state + change_log + an audit inverse per message, one rule delta per retired rule, never IMAP",
   },
   {

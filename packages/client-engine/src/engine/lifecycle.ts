@@ -1062,7 +1062,11 @@ export abstract class EngineLifecycle extends EngineTrash {
         await this.pruneToPolicy(highBefore);
         // AND ONE PUBLISH PER {@link BACKLOG_PUBLISH_PAGES} OF THEM — see the constant. The settle
         // below always publishes, so the last rows never wait on this.
-        if (pagesThisDrain % BACKLOG_PUBLISH_PAGES === 0) publish();
+        // A cold mail window otherwise relies on an unrelated render to show its first page.
+        // Publish that small page immediately, then keep the normal backlog cadence.
+        const firstWindow = pagesThisDrain === 1 && highBefore === 0 && this.eagerBodiesOn &&
+          this.storePolicy.mode === "windowed" && flat.some(row => row.type === "message" && row.entity);
+        if (firstWindow || pagesThisDrain % BACKLOG_PUBLISH_PAGES === 0) publish();
         continue;
       }
       // A drain that took more than one page was a CATCH-UP, not a poll — see

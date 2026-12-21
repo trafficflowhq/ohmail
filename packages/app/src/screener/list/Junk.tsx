@@ -1,3 +1,5 @@
+import type { RefObject } from "react";
+import { WindowRows } from "../../place-list/WindowRows.js";
 import { useFrame } from "../../frame/commands.js";
 import { MailRow } from "../../place-list/MailRowMenu.js";
 /**
@@ -12,7 +14,7 @@ import { headStamp, readerZone } from "@ohmail/app-logic/reader";
 import { junkKey, junkLabelOf, type JunkView } from "@ohmail/app-logic/screener";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { Empty } from "@ohmail/ui/base";
-import { GroupHeading, ListLine, Rows } from "@ohmail/ui/mail";
+import { GroupHeading, ListLine } from "@ohmail/ui/mail";
 import { useLocale, useText, type Text } from "../../text/index.js";
 import type { ScreenerJunk, ScreenerJunkItem } from "../ports.js";
 import { Find } from "./Find.js";
@@ -36,7 +38,11 @@ function JunkRow({
   view,
   t,
   stamp,
+  index,
+  total,
 }: {
+  index: number;
+  total: number;
   item: ScreenerJunkItem;
   view: JunkView<ScreenerJunkItem>;
   t: Text;
@@ -56,8 +62,13 @@ function JunkRow({
       where={t(junkLabelOf(item))}
       open={open && plan.device !== "phone"}
       cursor={open}
-      listing={{ name: item.subject ? `${who}: ${item.subject}` : who, selected: open, stop: open }}
-      mark={{ id: key }}
+      listing={{
+        name: item.subject ? `${who}: ${item.subject}` : who,
+        selected: open,
+        stop: open,
+        place: { at: index + 1, of: total },
+      }}
+      mark={{ id: key, index }}
       onOpen={() => view.select(key)}
     />
   );
@@ -110,7 +121,15 @@ function SearchLines({ junk, localCount }: { junk: ScreenerJunk; localCount: num
   );
 }
 
-export function Junk({ junk, view }: { junk: ScreenerJunk; view: JunkView<ScreenerJunkItem> }) {
+export function Junk({
+  junk,
+  view,
+  scroller,
+}: {
+  scroller: RefObject<HTMLDivElement | null>;
+  junk: ScreenerJunk;
+  view: JunkView<ScreenerJunkItem>;
+}) {
   const t = useText("screener");
   const stamp = useJunkStamp();
   if (junk.phase === "loading") return <ListLine busy>{t("junkLoading")}</ListLine>;
@@ -128,7 +147,21 @@ export function Junk({ junk, view }: { junk: ScreenerJunk; view: JunkView<Screen
   const found = junk.visible.slice(localCount);
   const absent = junk.mailboxes.filter((m) => m.window !== "ok");
   const partial = absent.some((m) => m.window === "pending" || m.window === "unreachable");
-  const row = (i: ScreenerJunkItem) => <JunkRow key={junkKey(i)} item={i} view={view} t={t} stamp={stamp} />;
+  const section = (items: ScreenerJunkItem[], label: string) => (
+    <WindowRows label={label} scroller={scroller} items={items} idOf={junkKey} cursor={view.openKey}>
+      {(item, index) => (
+        <JunkRow
+          key={junkKey(item)}
+          item={item}
+          view={view}
+          t={t}
+          stamp={stamp}
+          index={index}
+          total={items.length}
+        />
+      )}
+    </WindowRows>
+  );
   return (
     <>
       <Find
@@ -137,11 +170,11 @@ export function Junk({ junk, view }: { junk: ScreenerJunk; view: JunkView<Screen
         value={search.query}
         onChange={search.setQuery}
       />
-      {kept.length > 0 ? <Rows label={t("segJunk")}>{kept.map(row)}</Rows> : null}
+      {kept.length > 0 ? section(kept, t("segJunk")) : null}
       {found.length > 0 ? (
         <>
           <GroupHeading count={String(found.length)}>{t("junkSearchAppended")}</GroupHeading>
-          <Rows label={t("junkSearchAppended")}>{found.map(row)}</Rows>
+          {section(found, t("junkSearchAppended"))}
         </>
       ) : null}
       {query.length > 0 ? <SearchLines junk={junk} localCount={localCount} /> : null}

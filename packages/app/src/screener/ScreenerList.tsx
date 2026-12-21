@@ -286,7 +286,6 @@ export function ScreenerList(pane: PaneProps) {
   const selected = view.rows.filter((row) => selection.ids.includes(viewSender(row).id));
   const verbs =
     segment === "waiting" ? waitingVerbs(view, selection.ids, t) : keptVerbs(found.all, segment, selected, t);
-  const foot = <SelectionFoot selection={selection} verbs={verbs} />;
   const asks = <ScreenerPrompts view={view} />;
   const quick = quickField(segment, found, phone, elsewhere.length);
   const empty = <WaitingEnd {...{ segment, found, view, elsewhere }} />;
@@ -331,6 +330,7 @@ export function ScreenerList(pane: PaneProps) {
                 />
                 {!shelfFirst || providerOpen ? (
                   <Junk
+                    scroller={listScroller}
                     junk={junk}
                     view={{
                       ...junkView,
@@ -347,6 +347,7 @@ export function ScreenerList(pane: PaneProps) {
                       <GroupHeading count={String(view.rows.length)}>{t("quarantineShelf")}</GroupHeading>
                     ) : null}
                     <Rows
+                      scroller={listScroller}
                       {...rowProps}
                       label={t(shelfFirst ? "segSpam" : "quarantineShelf")}
                       view={{
@@ -374,7 +375,7 @@ export function ScreenerList(pane: PaneProps) {
         </PullScroll>
         <Applying progress={found.all.applying} />
       </div>
-      {foot}
+      <SelectionFoot selection={selection} verbs={verbs} />
       {contact.card}
       {asks}
     </div>

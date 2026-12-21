@@ -1295,6 +1295,25 @@ describe("proxied pictures are asked for a few at a time", () => {
   const started = (imgs: HTMLImageElement[]): string[] =>
     imgs.filter((i) => !i.hasAttribute(DEFERRED_SRC_ATTR)).map((i) => i.getAttribute("src")!);
 
+  it("drops the closed document's active and waiting pictures immediately", () => {
+    vi.useFakeTimers();
+    try {
+      const queue = createProxiedImageQueue(2);
+      const { box, imgs } = parked(30, "orchard");
+      queue.admit(document);
+      expect(queue.inFlight()).toBe(2);
+      queue.release(document);
+      expect(queue.inFlight()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(imgs[0]?.hasAttribute("src")).toBe(false);
+      queue.retry(document);
+      expect(queue.inFlight()).toBe(0);
+      box.remove();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("starts six, and one more as each ends, top to bottom", () => {
     vi.useFakeTimers();
     try {

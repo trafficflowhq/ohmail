@@ -131,7 +131,12 @@ function ActionRow({
       quickAtHead
       swipe={swipe}
       onOpen={() => model.list.press(m.id)}
-      actions={{ message: m, verbs: model.list.verbs, screen: contact.screen(m) }}
+      actions={{
+        message: m,
+        done: done ? () => model.done(m) : undefined,
+        verbs: model.list.verbs,
+        screen: contact.screen(m),
+      }}
       listing={{
         name: `${name}: ${m.subject}`,
         spoken: [ask?.reason, due, m.unread ? t("row.unread") : t("row.read")].filter(Boolean).join(", "),

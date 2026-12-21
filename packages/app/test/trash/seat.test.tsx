@@ -2402,3 +2402,14 @@ describe("the host wire — the desktop's door", () => {
     }
   });
 });
+
+it("windows provider trash and announces positions in the provider list", async () => {
+  const items = Array.from({ length: 200 }, (_, i) => serverRow(i + 1, "Orchard visit"));
+  seat({ rows: [], folders: true, wire: serverTrash(items, []) });
+  await settled();
+  const list = screen.getByRole("list", { name: T.liveHead });
+  const rows = list.querySelectorAll(".oh-row");
+  expect(rows.length).toBeLessThan(40);
+  expect(rows[0]?.getAttribute("aria-setsize")).toBe("200");
+  expect(rows[0]?.getAttribute("aria-posinset")).toBe("1");
+});

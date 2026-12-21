@@ -26,14 +26,10 @@ const DRAFTS_SOURCE = resolve(process.cwd(), "packages/app/src/drafts/DraftsList
  * THE MAPS THAT ARE NOT A WINDOW, AND WHAT BOUNDS EACH. A row here is a decision somebody can
  * read; an entry that no longer matches a map in its file refuses as stale.
  */
-const BOUNDED: readonly { file: string; receiver: string; bound: string }[] = [
-  { file: TRASH, receiver: "live.rows", bound: "the server's own Trash, one page per press" },
-  { file: JUNK, receiver: "kept", bound: "the live Junk window: one provider page per press" },
-  { file: JUNK, receiver: "found", bound: "the Junk search's appended server hits, one page" },
-];
+const BOUNDED: readonly { file: string; receiver: string; bound: string }[] = [];
 
 /** Files with a `<ListRows>` that call no `useListWindow`, and why. */
-const NO_WINDOW: readonly { file: string; why: string }[] = [{ file: JUNK, why: "server-sized Junk and search pages" }];
+const NO_WINDOW: readonly { file: string; why: string }[] = [];
 
 interface Finding {
   line: number;
@@ -165,7 +161,9 @@ function refusals(file: string, r: Reading): string[] {
   return out;
 }
 
+const SECTIONS = "WindowRows.tsx";
 const readings = new Map<string, ReturnType<typeof readListViews>>();
+readings.set(SECTIONS, readListViews(readFileSync("packages/app/src/place-list/WindowRows.tsx", "utf8"), SECTIONS));
 readings.set(JUNK, readListViews(readFileSync("packages/app/src/screener/list/Junk.tsx", "utf8"), JUNK));
 readings.set(STREAM, readListViews(readFileSync("packages/app/src/stream/StreamList.tsx", "utf8"), STREAM));
 readings.set(TRASH, readListViews(readFileSync("packages/app/src/trash/TrashList.tsx", "utf8"), TRASH));
@@ -268,13 +266,15 @@ describe("every list view mounts its window", () => {
   });
 
   it("reads the views it is about", () => {
-    for (const f of [STREAM, DRAFTS]) {
+    for (const f of [STREAM, DRAFTS, SECTIONS]) {
       expect(readings.get(f)?.listRows ?? 0, `${f} holds no row list — the census reads nothing there`).toBeGreaterThan(0);
       expect(readings.get(f)?.callsWindow, `${f} calls no useListWindow`).toBe(true);
     }
     const tags = readFileSync("packages/app/src/tags/TagsList.tsx", "utf8");
     const tagRows = readFileSync("packages/app/src/place-list/LetterRows.tsx", "utf8");
     expect(tags).toMatch(/const win = useListWindow\(/);
+    expect(tags).toContain("g.rows.slice(start - base, end - base)");
+    expect(tags).toMatch(/<EveryTag[^>]*win=\{win\}/);
     expect(tags).toMatch(/<OneTag[^>]*win=\{win\}/);
     expect(tags).toMatch(/<LetterRows[\s\S]*?slots: model\.list\.rows\.slice\(win\.start, win\.end\)/);
     const window = readListViews(tagRows, "LetterRows.tsx");
@@ -300,12 +300,16 @@ describe("every list view mounts its window", () => {
       ["model.rows.slice(win.start, win.end)", true],
     ]);
     expect(refusals("PilesList.tsx", piles)).toEqual([]);
-    expect(readings.get(TRASH)?.callsWindow).toBe(true);
-    expect(readings.get(TRASH)?.maps.map(({ receiver, windowed }) => [receiver, windowed])).toEqual([
-      ["rows.slice(window.start, window.end)", true],
-      ["live.rows", false],
+    const trash = readFileSync("packages/app/src/trash/TrashList.tsx", "utf8");
+    expect(trash.match(/<WindowRows\b/g)).toHaveLength(2);
+    expect(trash).toMatch(/<WindowRows[^>]*items=\{rows\}/);
+    expect(trash).toMatch(/<WindowRows[^>]*items=\{live\.rows\}/);
+    expect(readings.get(TRASH)?.maps).toEqual([]);
+    expect(readings.get(SECTIONS)?.maps.map(({ receiver, windowed }) => [receiver, windowed])).toEqual([
+      ["items.slice(win.start, win.end)", true],
     ]);
     const screener = readFileSync("packages/app/src/screener/list/Rows.tsx", "utf8");
+    expect(screener).toMatch(/<WindowRows[^>]*items=\{failed\}/);
     expect(screener).toContain("rows.slice(win.start, Math.min(win.end, rows.length))");
     expect(screener).toContain("decided.slice(pendingFrom, Math.max(0, win.end - pendingStart))");
     expect(screener).toMatch(/<SenderRowsWindow[\s\S]*?scroller=\{scroller\}/);
@@ -315,7 +319,10 @@ describe("every list view mounts its window", () => {
     const junk = readFileSync("packages/app/src/screener/list/Junk.tsx", "utf8");
     expect(junk).toContain("kept = junk.visible.slice(0, localCount)");
     expect(junk).toContain("found = junk.visible.slice(localCount)");
-    expect(readings.get(JUNK)?.maps.map(({ receiver }) => receiver)).toEqual(["kept", "found"]);
+    expect(junk).toMatch(/<WindowRows[^>]*items=\{items\}/);
+    expect(junk).toContain("section(kept,");
+    expect(junk).toContain("section(found,");
+    expect(readings.get(JUNK)?.maps).toEqual([]);
     expect(readings.get(DRAFTS)?.maps.map(({ receiver, windowed }) => [receiver, windowed])).toEqual([
       ["scheduled", true],
       ["drafts", true],

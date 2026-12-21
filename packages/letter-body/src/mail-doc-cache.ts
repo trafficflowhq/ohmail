@@ -23,9 +23,14 @@ import { letterBand, type LetterBreak, type OhmailEngine, type QuotedHint } from
 import { syncMayRead } from "@ohmail/app-logic/session/sync-scheduler";
 
 /** Entries kept per engine, least recently used first out. */
-export const MAIL_DOC_ENTRIES_MAX = 200;
+export const MAIL_DOC_ENTRIES_MAX = 24;
+/** A fit holds only dimensions, so a shed card can outlive its sanitized document. */
+const MAIL_DOC_FITS_MAX = 200;
+/** Large sources keep their original HTML as well as the frame document. */
+const LARGE_SOURCE_CHARS = 16 * 1024;
+const LARGE_DOCS_MAX = 6;
 /** Characters of kept documents per engine: the second bound, for a run of heavy newsletters. */
-export const MAIL_DOC_CHARS_MAX = 8 * 1024 * 1024;
+export const MAIL_DOC_CHARS_MAX = 1024 * 1024;
 
 /** What decides a message's document — the memo's own dependencies, nothing else. */
 export interface MailDocInputs {
@@ -182,6 +187,10 @@ class Cache<T> implements MailDocCache<T> {
     this.byKey.set(key, variants);
     this.entries.set(entry, key);
     this.chars += chars;
+    if (entry.html.length >= LARGE_SOURCE_CHARS && this.entries.size > LARGE_DOCS_MAX) {
+      const large = [...this.entries].filter(([doc]) => doc.html.length >= LARGE_SOURCE_CHARS);
+      if (large.length > LARGE_DOCS_MAX) this.remove(...large[0]!);
+    }
     for (const [old, oldKey] of this.entries) {
       if (this.entries.size <= MAIL_DOC_ENTRIES_MAX && this.chars <= MAIL_DOC_CHARS_MAX) break;
       this.remove(old, oldKey);
@@ -205,7 +214,7 @@ class Cache<T> implements MailDocCache<T> {
     this.fresh();
     this.fits.delete(frameKey);
     this.fits.set(frameKey, fit);
-    if (this.fits.size > MAIL_DOC_ENTRIES_MAX) {
+    if (this.fits.size > MAIL_DOC_FITS_MAX) {
       const oldest = this.fits.keys().next().value;
       if (oldest !== undefined) this.fits.delete(oldest);
     }

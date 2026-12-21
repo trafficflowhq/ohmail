@@ -245,3 +245,13 @@ it.each(["google", "microsoft"] as const)("checks the selected %s date independe
   expect((await one("wrong-list", [guest])).answer.write?.reason).toBe("version_stale");
   expect((await one("quiet-date", [])).answer.write?.state).toBe("pending");
 });
+
+it("includes the Outlook item identity for a Microsoft attendee copy only", async () => {
+  const { ctx, event } = await mounted(null, false, {provider: "microsoft", guests: [organizer]});
+  const outlookItemId = "workshopcalendaritem";
+  await db.update(calEvents).set({ providerId: outlookItemId, organizer: guest, myAnswer: "none" }).where(eq(calEvents.id, event.id));
+  const read = async () => (await buildEvents(db, ctx.accountId, [event.id])).get(event.id)!;
+  expect((await read()).outlookItemId).toBe(outlookItemId);
+  await db.update(calCalendars).set({access: "busy"}).where(eq(calCalendars.id, event.calendarId));
+  expect((await read())?.outlookItemId).toBeUndefined();
+});

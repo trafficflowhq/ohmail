@@ -1106,6 +1106,12 @@ function readerAdoption(arrivalFolder: string): { adoption?: "peer" } {
  * message id. `named` says whether a cited copy was written TO that author; either way this message
  * is admitted, and only a named author is taught. A delivery report is no answer: the bounce arm is
  * its door, and it asks for a private copy. The organize decision's walk asks it too.
+ *
+ * A REPLY IN A CONVERSATION THE PERSON TOOK PART IN (owner, 21 Dec 2026: "he's already in my ohbox and
+ * I have a running thread. solve this at the core"): a letter the person wrote counts whenever it was
+ * written, and where the reply names none of theirs, the conversation its references join is asked
+ * for one naming the author — only for a reply its provider confirmed (`pass`), no list, bulk or
+ * automatic mail and no list address, so a forged From or a reply that only looks like one is held.
  */
 export async function correspondentAtGate(
   repo: Pick<RepoPort, "isCorrespondent">, accountId: string, msg: NormalizedMessage,
@@ -1122,7 +1128,9 @@ export async function correspondentAtGate(
   if (author === null || known.addresses.has(author)) return null;
   const refs = threadKeyOf(msg.canonical.messageIdHeader, msg.headers).candidates;
   if (refs.length === 0) return null;
-  const evidence = await repo.isCorrespondent(accountId, author, refs);
+  const conversation = auth === "pass" && !known.lists.has(author) && !isListOrBulkMail(msg.headers)
+    && autoReplySuppression(msg.headers, msg.from.address) === null;
+  const evidence = await repo.isCorrespondent(accountId, author, refs, conversation ? { conversation } : undefined);
   return evidence ? { author, evidence } : null;
 }
 

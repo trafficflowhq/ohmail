@@ -761,3 +761,30 @@ it("keeps literal draft text and settings details intact", () => {
   rerender(<Row {...base} entry subject="" preview={preview} />);
   expect(container.querySelector(".oh-row-preview")?.textContent).toBe(preview);
 });
+
+it("shares one font listener across tagged rows and releases it with the last row", () => {
+  const previous = Object.getOwnPropertyDescriptor(document, "fonts");
+  const fonts = new EventTarget();
+  const add = vi.spyOn(fonts, "addEventListener");
+  const remove = vi.spyOn(fonts, "removeEventListener");
+  Object.defineProperty(document, "fonts", { value: fonts, configurable: true });
+  try {
+    const view = render(
+      <>
+        {Array.from({ length: 12 }, (_, i) => (
+          <Row key={i} {...base} tag={<span>Garden</span>} onOpen={() => {}} />
+        ))}
+      </>,
+    );
+    expect(add.mock.calls.filter(([event]) => event === "loadingdone")).toHaveLength(1);
+    view.unmount();
+    expect(remove).toHaveBeenCalledWith(
+      "loadingdone",
+      add.mock.calls.find(([event]) => event === "loadingdone")![1],
+    );
+  } finally {
+    cleanup();
+    if (previous) Object.defineProperty(document, "fonts", previous);
+    else Reflect.deleteProperty(document, "fonts");
+  }
+});

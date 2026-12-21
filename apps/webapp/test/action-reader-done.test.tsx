@@ -115,6 +115,7 @@ it("ignores repeated presses while saving and restores Done after refusal and Un
   await act(async () => {
     fireEvent.click(undo);
   });
+  fireEvent.click(document.querySelector(".oh-row[data-id=invoice]")!);
   await act(async () => {
     done();
   });
@@ -173,7 +174,7 @@ for (const phone of [false, true]) {
         await act(async () => {
           address.visit("#/action");
         });
-        await open();
+        expect(document.querySelector(".oh-row[data-id=invoice]")).toBeNull();
         await done();
         expect(edits).toEqual(["done"]);
         await act(async () => {
@@ -199,8 +200,98 @@ for (const phone of [false, true]) {
         expect(edits).toEqual(["done"]);
         await sync(101, new Date(stamp + 100).toISOString());
       }
+      await open();
       await done();
       expect(edits).toEqual(["done", "done"]);
     },
   );
 }
+
+it.each(["button", "keyboard", "menu", "swipe"])("Done by %s leaves before the reply", async (input) => {
+  const letters = Array.from({ length: 24 }, (_, i) =>
+    message("request-" + i, {
+      folder: "ohmail/News",
+      unread: true,
+      needsAction: { place: "ohmail/News", reason: "Confirm the parcel " + i, deadline: "2026-12-24" },
+    }),
+  );
+  const settings = { on: true, screened: false, excluded: [], recent: [], aiEnabled: true };
+  const edits: string[] = [];
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const refused = input === "swipe" || input === "menu";
+  const { address } = await mountMailFrame("#/action", letters, {
+    service: input === "keyboard" ? "ownComputer" : "managed",
+    phone: input === "swipe",
+    wires: {
+      screening: {
+        readNeedsAction: async () => settings,
+        changeNeedsAction: async (edit: { messageId: string; outcome?: string; kind: string }) => {
+          edits.push(edit.outcome ?? edit.kind);
+          await pending;
+          return {
+            ...settings,
+            resolved: !refused,
+            settledAt: new Date().toISOString(),
+            returned: { ids: [edit.messageId], places: [] },
+          };
+        },
+      },
+    } as never,
+  });
+  await screen.findByRole("heading", { name: "Action" });
+  const [row, next] = Array.from(document.querySelectorAll<HTMLElement>(".oh-row[data-id]"));
+  const current = () => document.querySelector(`.oh-row[data-id='${row.dataset.id}']`);
+  const pointer = (type: string, clientX: number) =>
+    fireEvent(
+      row,
+      Object.assign(new MouseEvent(type, { bubbles: true, clientX }), { pointerType: "touch", pointerId: 1 }),
+    );
+  let press: () => void;
+  if (input === "keyboard") {
+    fireEvent.click(row);
+    await screen.findByText(/^Confirm the parcel/, { selector: ".rd-action-what" });
+    press = () => fireEvent.keyDown(document.body, { key: "I", shiftKey: true });
+  } else if (input === "swipe") {
+    pointer("pointerdown", 300);
+    pointer("pointermove", 100);
+    press = () => pointer("pointerup", 100);
+  } else {
+    if (input === "menu") fireEvent.contextMenu(row);
+    const scope = input === "menu" ? document.querySelector('[role="menu"]')! : row.parentElement!;
+    const button = Array.from(scope.querySelectorAll("button,[role=menuitem]")).find(
+      (b) => b.getAttribute("aria-label") === "Done" || b.textContent === "Done",
+    );
+    expect(!!button).toBe(true);
+    press = () => fireEvent.click(button!);
+  }
+  press();
+  // Read at once after the press while the reply is still held: the row has already left.
+  const gone = !current();
+  expect(edits).toEqual(["done"]);
+  expect(gone).toBe(true);
+  if (input === "keyboard") expect(address.read()).toContain(next.dataset.id);
+  if (input === "button") expect(screen.queryByRole("button", { name: "Action 23" })).toBeTruthy();
+  if (input === "keyboard") fireEvent.keyDown(document.body, { key: "z" });
+  await act(async () => finish());
+  if (refused) {
+    const notes = Array.from(document.querySelectorAll(".fr-report")).filter((n) =>
+      (n.textContent ?? "").includes("Nothing changed. Try it again"),
+    );
+    expect(notes).toHaveLength(1);
+  } else {
+    if (input !== "keyboard") {
+      const undo = await screen.findByRole("button", { name: "Undo" });
+      await act(async () => {
+        fireEvent.click(undo);
+      });
+    }
+    expect(edits).toEqual(["done", "reopen"]);
+  }
+  expect(!!current()).toBe(true);
+  // The phone frame shows no count button; the other frames count the letter back.
+  if (input !== "keyboard" && input !== "swipe")
+    expect(screen.queryByRole("button", { name: "Action 24" })).toBeTruthy();
+});
