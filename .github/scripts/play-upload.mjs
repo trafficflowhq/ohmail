@@ -173,6 +173,9 @@ async function main(args) {
     throw new PlayError("Supply a positive Play version code and a rollout fraction between 0 and 1.");
   }
   const notesFile = identity.app === "ohcal" ? "../ohcal-play-release-notes.json" : "../play-release-notes.json";
+  if (promote && !process.env.PLAY_NOTES?.trim()) {
+    throw new PlayError("Provide release notes in PLAY_NOTES before promoting a release.");
+  }
   const releaseNotes = JSON.parse(promote ? process.env.PLAY_NOTES
     : await readFile(new URL(notesFile, import.meta.url), "utf8"));
   if (!Array.isArray(releaseNotes) || releaseNotes.length !== 2

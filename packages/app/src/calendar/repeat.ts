@@ -3,6 +3,7 @@ import {
   clockTime,
   eventTimeOf,
   parseRRule,
+  formatRRule,
   draftRepeatShape,
   addDays,
   dayOfIso,
@@ -12,6 +13,20 @@ import {
 } from "@ohmail/app-logic/calendar";
 
 export const WEEK = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"] as const;
+
+export function normalizedRule(value: string | null) {
+  if (!value) return null;
+  const rule = parseRRule(value);
+  if (!rule) return value.trim();
+  // The formatter orders the fields, but keeps each list in the order it was written.
+  return formatRRule(rule)
+    .split(";")
+    .map((field) => {
+      const [name, list] = field.split("=");
+      return `${name}=${list!.split(",").sort().join(",")}`;
+    })
+    .join(";");
+}
 
 export function repeatPresets(day: string): (string | null)[] {
   const date = dayOfIso(day)!;
