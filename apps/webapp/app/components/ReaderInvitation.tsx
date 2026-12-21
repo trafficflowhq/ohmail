@@ -11,12 +11,15 @@ import { api } from "../api-client";
 import { formatWhen, IcsEventCards } from "./IcsEventCard";
 import { InvitationNote } from "./InvitationNote";
 
+const requestMethod = "REQUEST";
+const cancelMethod = "CANCEL";
+
 const sameAddress = (a: string | null | undefined, b: string | null) =>
   !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 
 function matches(event: IcsEventPreview, invitation: MessageInvitationDTO) {
-  const request = invitation.method === "REQUEST" && (event.method === "REQUEST" || event.method === null) && !event.cancelled;
-  const cancellation = invitation.method === "CANCEL" && (event.cancelled || event.method === null);
+  const request = invitation.method === requestMethod && (event.method === requestMethod || event.method === null) && !event.cancelled;
+  const cancellation = invitation.method === cancelMethod && (event.cancelled || event.method === null);
   return (request || cancellation) &&
     event.uid === invitation.uid && (event.recurrenceId ?? "") === invitation.recurrenceId &&
     (event.sequence === null || event.sequence === invitation.sequence) &&
@@ -97,7 +100,7 @@ export function readerInvitationVia(send: InvitationReply) {
     const { host } = useFrame();
     const events = files?.eventsOf(messageId) ?? [];
     const invitation = message?.invitation;
-    const activeInvitation = invitation && (invitation.method === "REQUEST" || invitation.method === "CANCEL");
+    const activeInvitation = invitation && (invitation.method === requestMethod || invitation.method === cancelMethod);
     const action = message && invitationPart(message, events);
     const compactTarget = useCompactTarget(topSlot, full && (!!activeInvitation || events.length > 0));
     const reply = (body: InvitationAnswerBody, key: string) => send(messageId, body, key, host.session.scope);
