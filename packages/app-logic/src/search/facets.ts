@@ -124,10 +124,11 @@ export function useStoreFacets(
   const unpressed = pressed.length === 0;
   useEffect(() => {
     const own = askedText.current;
+    // Counted only where the facets themselves are exact: an older store's count letters, never the rows listed.
     if (ready?.facets && unpressed && own !== null && own.question === question) {
-      setStoreFacets({ q: own.text, facets: ready.facets, exact: ready.totalExact });
+      setStoreFacets({ q: own.text, facets: ready.facets, exact: ready.totalExact && ready.facetsExact });
     }
-  }, [ready?.facets, ready?.totalExact, unpressed, question, askedText]);
+  }, [ready?.facets, ready?.totalExact, ready?.facetsExact, unpressed, question, askedText]);
   return storeFacets;
 }
 

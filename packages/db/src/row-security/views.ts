@@ -175,6 +175,8 @@ export const INDEX_READS: Readonly<Record<string, IndexRead>> = {
   // A person's own rules, tags, devices and knowledge base: the account's prefix, the rest a filter.
   rules_account_key_idx: { table: "rules", read: "kept", why: UNBOUNDED("the trimmed lower match") },
   tags_account_name_uq: { table: "tags", read: "kept", why: UNBOUNDED("the lower name") },
+  // A file name typed as a search (`search-setup.ts` FILE_NAME_INDEX_SPEC): the account's prefix, the name a filter.
+  attachments_account_filename_idx: { table: "attachments", read: "kept", why: UNBOUNDED("the lower file name") },
   push_subscriptions_identity_uq: { table: "push_subscriptions", read: "kept", why: UNBOUNDED("the endpoint or device token") },
   kb_entries_kb_tsv_idx: { table: "kb_entries", read: "kept",
     why: "its words read the account's entries by kb_entries_account_idx and `@@` filters them (the GIN is not used under the policy); "

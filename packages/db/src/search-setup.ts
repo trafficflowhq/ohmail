@@ -58,9 +58,26 @@ export const TRIGRAM_INDEX_SPECS: readonly ConcurrentIndexSpec[] = [
 ];
 
 /**
+ * THE FILE NAMES' KEY: a search typed as a file name (`inv-209900123.pdf`) reads the letters whose attachment is named
+ * so, or starts so, off this index (the account, then the name case-folded, `text_pattern_ops` so a prefix `like` is
+ * one range of it), never through the search document alone. A btree, no extension: built here beside the trigram
+ * indexes, on the server's setup and on the desktop's store alike, CONCURRENTLY where it is live (attachments grows
+ * with mail; the journals build no index on it).
+ */
+export const FILE_NAME_INDEX_SPEC: ConcurrentIndexSpec = {
+  name: "attachments_account_filename_idx",
+  table: "attachments",
+  ddl: sql`create index concurrently if not exists "attachments_account_filename_idx"
+      on public.attachments using btree ("account_id", (lower("filename")) text_pattern_ops)`,
+};
+
+/**
  * `concurrently: false` — a store nothing else writes to while it builds; see `plainIndexDdl`. The
  * desktop's PGlite, and every test hook: a concurrent build waits on every snapshot older than it
- * in the whole database, and a test database has no live writer to protect.
+ * in the whole database, and a test database has no live writer to protect. The trigram indexes
+ * first, as they always were; the file names' btree ({@link FILE_NAME_INDEX_SPEC}) after them, so its
+ * failing never leaves the trigram setup undone. A store that refuses the extensions builds the btree
+ * on its own ({@link ensureFileNameIndex}).
  */
 export async function ensureSearchExtensions(
   db: SessionExecutor, opts: { log?: (msg: string) => void; concurrently?: boolean } = {},
@@ -72,6 +89,19 @@ export async function ensureSearchExtensions(
   await db.execute(sql`create extension if not exists btree_gin`);
   await ensureConcurrentIndexes(db, TRIGRAM_INDEX_SPECS, {
     label: "the trigram index build",
+    ...(opts.log ? { log: opts.log } : {}),
+    ...(opts.concurrently === false ? { concurrently: false } : {}),
+  });
+  await ensureFileNameIndex(db, opts);
+}
+
+/** Builds {@link FILE_NAME_INDEX_SPEC} alone: no extension needed; `concurrently: false` as {@link ensureSearchExtensions}. */
+export async function ensureFileNameIndex(
+  db: SessionExecutor, opts: { log?: (msg: string) => void; concurrently?: boolean } = {},
+): Promise<void> {
+  refuseBound(db, "the file-name index build");
+  await ensureConcurrentIndexes(db, [FILE_NAME_INDEX_SPEC], {
+    label: "the file-name index build",
     ...(opts.log ? { log: opts.log } : {}),
     ...(opts.concurrently === false ? { concurrently: false } : {}),
   });

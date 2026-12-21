@@ -16,7 +16,7 @@ import { readMigrationFiles, type MigrationConfig, type MigrationMeta } from "dr
 import { mailSchema } from "@trafficflow/db/mail";
 import {
   MAIL_JOURNAL, NOTHING_OPENS, OLD_HEADS, TransitionFailed, TransitionRefused, adoptBaseline, adoptReissuedOriginals,
-  ensureSearchExtensions, readJournalOf, runTransition, sealedOpener, transitionState,
+  ensureFileNameIndex, ensureSearchExtensions, readJournalOf, runTransition, sealedOpener, transitionState,
   validateCalendarSessionScope, type Decrypts,
 } from "@trafficflow/db/journal";
 import {
@@ -996,6 +996,16 @@ export async function setUpLocalSearch(db: LocalDb, log?: Diagnostic): Promise<v
       reason: "the search extensions or their indexes could not be set up on this store; search "
         + "reads through the unindexed arms, and the next launch tries again",
     });
+    // The file names' key needs no extension: a store that refused one still gets it, in its own try.
+    try {
+      await ensureFileNameIndex(db, { concurrently: false });
+    } catch (fileErr) {
+      log?.("search_setup_failed", {
+        err: fileErr,
+        reason: "the file names' index could not be built on this store; a file name is read without it, and the "
+          + "next launch tries again",
+      });
+    }
   }
 }
 

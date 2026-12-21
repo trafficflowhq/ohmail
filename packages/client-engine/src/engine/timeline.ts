@@ -217,7 +217,7 @@ export abstract class EngineTimeline extends EngineArchive {
    */
   async pageSearch(
     key: StoreSearchKey,
-    opts: { cursor?: string | null; at?: number; transient?: boolean; lane?: ServerSearchOpts["lane"] } = {},
+    opts: { cursor?: string | null; at?: number; transient?: boolean; lane?: ServerSearchOpts["lane"]; signal?: AbortSignal } = {},
   ): Promise<ServerSearchOutcome> {
     const cursor = opts.cursor ?? null;
     const pageKey = storeSearchPageKey(key, cursor, HISTORY_PAGE_ROWS);
@@ -235,8 +235,10 @@ export abstract class EngineTimeline extends EngineArchive {
       ...(cursor !== null ? { cursor } : {}),
       ...(key.filters ? { filters: key.filters } : {}),
       ...(opts.lane ? { lane: opts.lane } : {}),
+      ...(opts.signal ? { signal: opts.signal } : {}),
     });
-    if (out.state === "ready" && !opts.transient) {
+    // A page the store cut short is asked again, never kept.
+    if (out.state === "ready" && !opts.transient && out.partial === undefined) {
       this.storePages.put(pageKey, { items: out.items, nextCursor: out.nextCursor }, opts.at, storeSearchList(key));
     }
     return out;

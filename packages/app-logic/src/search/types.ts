@@ -149,6 +149,8 @@ export interface SearchListModel {
   readonly syncing: boolean;
   /** Past a cut set's last relevance page: the rows walked, said once the walk ends. */
   readonly bounded: number | null;
+  /** The walk stopped "not finished" because the store cut its pages short (its time limit, or busy): said so. */
+  readonly cutShort: boolean;
   /** The device's own pass, in ms. */
   readonly tookMs: number;
   /** How many slots the list has, and what stands in each. */

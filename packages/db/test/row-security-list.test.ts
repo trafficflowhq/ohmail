@@ -333,10 +333,10 @@ describe("the account's views of the lock", () => {
 });
 
 describe("how each index the lock could take from a read is read", () => {
-  it("53 rows, each on a locked table: a view over that table, a bound named, or a reason; the catalog's own list is the lock's ground's case", () => {
+  it("54 rows, each on a locked table: a view over that table, a bound named, or a reason; the catalog's own list is the lock's ground's case", () => {
     const locked = new Set(lockedTables());
     const rows = Object.entries(INDEX_READS);
-    expect(rows).toHaveLength(53);
+    expect(rows).toHaveLength(54);
     expect(INDEX_READS.folder_state_account_admission_thread_idx).toMatchObject({
       table: "folder_state", read: "kept",
     });

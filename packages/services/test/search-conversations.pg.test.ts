@@ -93,8 +93,8 @@ describe("search groups by conversation (real Postgres)", () => {
 
   it("a conversation with a member inside the newest walk and one past it stands once, at its newest", async () => {
     const { ctx, s, accountId, mailboxId } = await world();
-    const t = await newThread(db, accountId, "Cenfil Jahresvertrag");
-    const old = await seedLetter(db, accountId, mailboxId, { subject: "Cenfil Jahresvertrag", from: "lena@cenfil.example", at: BASE_AT - 400 * 3_600_000, threadId: t });
+    const t = await newThread(db, accountId, "Fernquell Jahresvertrag");
+    const old = await seedLetter(db, accountId, mailboxId, { subject: "Fernquell Jahresvertrag", from: "nora@fernquell.example", at: BASE_AT - 400 * 3_600_000, threadId: t });
     // 2,100 letters newer than that member and older than the rest of the case, none of them a match.
     const filler = Array.from({ length: 2_100 }, (_, i) => ({
       accountId, mailboxId, messageIdHeader: `<fill-${i}-${randomUUID()}@fixture.example>`, bodyHash: randomUUID(), dedupKey: `fill:${randomUUID()}`,
@@ -105,7 +105,7 @@ describe("search groups by conversation (real Postgres)", () => {
     await db.insert(folderState).values(rows.map((r) => ({
       messageId: r.id, accountId, desiredFolder: "INBOX", observedFolder: "INBOX", lastSetBy: "us" as const, reconcileStatus: "reconciled" as const, conflict: false,
     })));
-    const recent = await seedLetter(db, accountId, mailboxId, { subject: "Re: Cenfil Jahresvertrag", from: "lena@cenfil.example", at: BASE_AT + 25 * 3_600_000, threadId: t });
+    const recent = await seedLetter(db, accountId, mailboxId, { subject: "Re: Fernquell Jahresvertrag", from: "nora@fernquell.example", at: BASE_AT + 25 * 3_600_000, threadId: t });
     // As ingest writes each letter's document with it: the account's backfill ran with the case.
     for (const id of [old, recent]) await reindexMessageSearch(db as never, accountId, id);
     const ids: string[] = [];

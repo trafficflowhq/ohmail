@@ -1,4 +1,4 @@
-import type { ServerAddressOpts, ServerAddressWire, ServerSearchOpts, ServerSearchWire } from "../engine.js";
+import type { ServerAddressOpts, ServerAddressWire, ServerSearchInit, ServerSearchOpts, ServerSearchWire } from "../engine.js";
 import type { WindowSyncFailure } from "../window-sync-failure.js";
 import type { WindowSearchPhases } from "../search-phases.js";
 import type {
@@ -259,7 +259,7 @@ export interface EngineAdapter {
    * resolving `{items: []}` means the archive answered and matched nothing, and the two must
    * never be conflated — one is a missing capability, the other is a real result.
    */
-  searchServer?(query: string, opts: ServerSearchOpts): Promise<ServerSearchWire | null>;
+  searchServer?(query: string, opts: ServerSearchOpts, init?: ServerSearchInit): Promise<ServerSearchWire | null>;
 
   searchPlaces?(): Promise<readonly SearchPlaceCount[] | null>;
 

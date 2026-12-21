@@ -13,6 +13,7 @@ import {
   type RefObject,
 } from "react";
 import {
+  STORE_CUT_SHORT,
   STORE_SEARCH_FOLLOWUP_HOLD_MS,
   StoreSearchWalker,
   searchConversationKeyOf,
@@ -134,7 +135,8 @@ export function useStorePass(
   const passState: StoreSearchState = renewing ? "searching" : walker.state();
   const question = walker.question();
   useEffect(() => {
-    if (cause !== null) logUnanswered(cause);
+    // A walk the store cut short is not finished, not unanswered: its cause is said on screen, not logged as a failure.
+    if (cause !== null && cause !== STORE_CUT_SHORT) logUnanswered(cause);
   }, [question, cause]);
 
   const ready = walker.info();
