@@ -154,3 +154,33 @@ fn the_quit_item_goes_to_the_saving_quit() {
     assert_eq!(menu_act("view:ohbox"), MenuAct::Navigate("ohbox"));
     assert_eq!(menu_act("cmd:compose"), MenuAct::Command("compose"));
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn closing_a_window_is_handled_separately_from_quitting() {
+    assert_eq!(menu_act("app:close"), MenuAct::CloseWindow);
+    assert_ne!(menu_act("app:close"), MenuAct::QuitSaving);
+}
+
+#[cfg(all(target_os = "linux", feature = "local-engine"))]
+#[test]
+fn a_letter_menu_keeps_copy_and_cannot_navigate_or_download() {
+    use webkit2gtk::ContextMenuAction::*;
+    for action in [Copy, CopyLinkToClipboard, CopyImageToClipboard] {
+        assert!(keep_context_item(action), "{action:?}");
+    }
+    for action in [GoBack, GoForward, Stop, Reload, OpenFrameInNewWindow, OpenLink,
+        OpenLinkInNewWindow, DownloadLinkToDisk, OpenImageInNewWindow, DownloadImageToDisk] {
+        assert!(!keep_context_item(action), "{action:?}");
+    }
+}
+
+#[test]
+fn mac_letter_menu_keeps_copy_without_web_navigation() {
+    for id in ["Copy", "CopyLink", "CopyImage"] {
+        assert!(keep_mac_letter_item(&format!("WKMenuItemIdentifier{id}")));
+    }
+    for id in ["GoBack", "GoForward", "Reload", "OpenLink", "OpenFrameInNewWindow", "DownloadLinkedFile"] {
+        assert!(!keep_mac_letter_item(&format!("WKMenuItemIdentifier{id}")));
+    }
+}

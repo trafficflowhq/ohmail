@@ -75,12 +75,20 @@ pub fn arm_window<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
 /// WebKitGTK: pin the preference, then route every `create` and answer it with no view.
 #[cfg(target_os = "linux")]
 fn hook<R: tauri::Runtime>(platform: &tauri::webview::PlatformWebview, app: tauri::AppHandle<R>) {
-    use webkit2gtk::{SettingsExt, URIRequestExt, WebViewExt};
+    use webkit2gtk::{ContextMenuExt, ContextMenuItemExt, SettingsExt, URIRequestExt, WebViewExt};
     let view = platform.inner();
     match WebViewExt::settings(&view) {
         Some(settings) => settings.set_javascript_can_open_windows_automatically(false),
         None => unarmed("no_settings"),
     }
+    view.connect_context_menu(|_, menu, _, _| {
+        for item in menu.items() {
+            if !crate::menu::keep_context_item(item.stock_action()) {
+                menu.remove(&item);
+            }
+        }
+        menu.n_items() == 0
+    });
     view.connect_create(move |_, action| {
         if let Some(url) = action.request().and_then(|request| request.uri()) {
             crate::engine::route_and_deliver(&app, url.as_str(), activation_of(action.is_user_gesture()));

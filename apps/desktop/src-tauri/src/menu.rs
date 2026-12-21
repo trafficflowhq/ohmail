@@ -131,8 +131,10 @@ pub fn command_target(id: &str) -> Option<&str> {
     id.strip_prefix(COMMAND_PREFIX).filter(|cmd| !cmd.is_empty())
 }
 
-/// The app's own Quit, in the engine build on macOS and Windows: the window saves before it goes.
+/// The app's own Quit: the window saves before it goes.
 pub const QUIT_ID: &str = "app:quit";
+#[cfg(target_os = "linux")]
+const CLOSE_ID: &str = "app:close";
 
 /// What choosing an item does, by its id.
 #[derive(Debug, PartialEq, Eq)]
@@ -141,11 +143,17 @@ pub enum MenuAct<'a> {
     Command(&'a str),
     /// Quit once the window has written its open editors (`updater::leave_saving`).
     QuitSaving,
+    #[cfg(target_os = "linux")]
+    CloseWindow,
     /// Another module's item, or the platform's.
     Other,
 }
 
 pub fn menu_act(id: &str) -> MenuAct<'_> {
+    #[cfg(target_os = "linux")]
+    if id == CLOSE_ID {
+        return MenuAct::CloseWindow;
+    }
     if let Some(view) = navigate_target(id) {
         MenuAct::Navigate(view)
     } else if let Some(command) = command_target(id) {
@@ -226,6 +234,13 @@ pub fn attach<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
                 MenuAct::Command("settings") => open_main_settings(app, None),
                 MenuAct::Command(command) => {
                     let _ = app.emit_to(menu_window(app), MENU_COMMAND_EVENT, command);
+                }
+                #[cfg(target_os = "linux")]
+                MenuAct::CloseWindow => {
+                    if let Some(window) = app.get_webview_window(&menu_window(app)) {
+                        // Follow the title bar's close request, including draft saving and host mode.
+                        let _ = window.close();
+                    }
                 }
                 MenuAct::QuitSaving => {
                     let leaving = app.clone();
@@ -395,29 +410,32 @@ fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         let settings = command_item(app, w, "settings")?;
         app_menu.separator().item(&settings)
     };
+    let app_menu = app_menu.separator().item(&check_item);
+    #[cfg(not(target_os = "linux"))]
     let app_menu = app_menu
-        .separator()
-        .item(&check_item)
         .separator()
         .item(&os_item(app, OsItem::Hide, w.os_item(OsItem::Hide))?)
         .item(&os_item(app, OsItem::HideOthers, w.os_item(OsItem::HideOthers))?)
-        .item(&os_item(app, OsItem::ShowAll, w.os_item(OsItem::ShowAll))?)
-        .separator();
-    /* THE PLATFORM'S QUIT ENDS THE APP WITH NO CHANCE TO SAVE (macOS `terminate:`, Windows
-       `PostQuitMessage`), so the engine build quits through its own item, which saves first.
-       Linux has no platform Quit item, and gets none. */
-    #[cfg(all(feature = "local-engine", not(target_os = "linux")))]
-    let app_menu = app_menu.item(&MenuItemBuilder::with_id(QUIT_ID, w.quit_app).accelerator("CmdOrCtrl+Q").build(app)?);
-    #[cfg(not(all(feature = "local-engine", not(target_os = "linux"))))]
-    let app_menu = app_menu.item(&os_item(app, OsItem::Quit, w.os_item(OsItem::Quit))?);
+        .item(&os_item(app, OsItem::ShowAll, w.os_item(OsItem::ShowAll))?);
+    // The engine saves before quitting. GTK has no predefined Quit, even in the preview.
+    #[cfg(any(feature = "local-engine", target_os = "linux"))]
+    let app_menu = app_menu
+        .separator()
+        .item(&MenuItemBuilder::with_id(QUIT_ID, w.quit_app).accelerator("CmdOrCtrl+Q").build(app)?);
+    #[cfg(not(any(feature = "local-engine", target_os = "linux")))]
+    let app_menu = app_menu.separator().item(&os_item(app, OsItem::Quit, w.os_item(OsItem::Quit))?);
     let app_menu = app_menu.build()?;
 
     // The system's own editing items. Nothing here is a command of ours and nothing reaches the
     // webview as one — the platform applies them to whatever has focus, which is the page.
-    let edit_menu = SubmenuBuilder::new(app, w.menu_edit)
+    let edit_menu = SubmenuBuilder::new(app, w.menu_edit);
+    // GTK has no predefined Undo, Redo or Window commands.
+    #[cfg(not(target_os = "linux"))]
+    let edit_menu = edit_menu
         .item(&os_item(app, OsItem::Undo, w.os_item(OsItem::Undo))?)
         .item(&os_item(app, OsItem::Redo, w.os_item(OsItem::Redo))?)
-        .separator()
+        .separator();
+    let edit_menu = edit_menu
         .item(&os_item(app, OsItem::Cut, w.os_item(OsItem::Cut))?)
         .item(&os_item(app, OsItem::Copy, w.os_item(OsItem::Copy))?)
         .item(&os_item(app, OsItem::Paste, w.os_item(OsItem::Paste))?)
@@ -427,6 +445,7 @@ fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     /* WINDOW. The platform's items, and the reason they are worth the four lines: without a
        Window menu ⌘M does not minimise and there is no way to full-screen the app from the bar —
        two things every Mac user expects to find and neither of which the page can provide. */
+    #[cfg(not(target_os = "linux"))]
     let window_menu = SubmenuBuilder::new(app, w.menu_window)
         .item(&os_item(app, OsItem::Minimize, w.os_item(OsItem::Minimize))?)
         .item(&os_item(app, OsItem::Maximize, w.os_item(OsItem::Maximize))?)
@@ -440,15 +459,18 @@ fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
        new message, on every platform; the shared client binds `c` for the same action and both
        reach the same place. Close Window is beside it because a File menu with one item in it
        reads as unfinished, and because ⌘W is the other key a window is expected to answer. */
-    #[cfg(feature = "local-engine")]
+    #[cfg(any(feature = "local-engine", target_os = "linux"))]
     let menu = {
-        let compose = command_item(app, w, "compose")?;
-        let file = SubmenuBuilder::new(app, w.menu_file)
-            .item(&compose)
-            .separator()
-            .item(&os_item(app, OsItem::CloseWindow, w.os_item(OsItem::CloseWindow))?)
-            .build()?;
-        menu.item(&file)
+        let file = SubmenuBuilder::new(app, w.menu_file);
+        #[cfg(feature = "local-engine")]
+        let file = file.item(&command_item(app, w, "compose")?).separator();
+        #[cfg(target_os = "linux")]
+        let close = MenuItemBuilder::with_id(CLOSE_ID, w.os_item(OsItem::CloseWindow).unwrap_or("Close Window"))
+            .accelerator("Ctrl+W")
+            .build(app)?;
+        #[cfg(not(target_os = "linux"))]
+        let close = os_item(app, OsItem::CloseWindow, w.os_item(OsItem::CloseWindow))?;
+        menu.item(&file.item(&close).build()?)
     };
 
     let menu = menu.item(&edit_menu);
@@ -470,6 +492,7 @@ fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         menu.item(&view.build()?)
     };
 
+    #[cfg(not(target_os = "linux"))]
     let menu = menu.item(&window_menu);
 
     /* HELP holds the shortcut sheet and nothing else. It is the sheet the client already draws
@@ -483,6 +506,21 @@ fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 
     app.set_menu(menu.build()?)?;
     Ok(())
+}
+
+// The page handles its own menus. WebKit still offers actions in scriptless letter frames.
+#[cfg(all(target_os = "linux", feature = "local-engine"))]
+pub fn keep_context_item(action: webkit2gtk::ContextMenuAction) -> bool {
+    use webkit2gtk::ContextMenuAction::*;
+    matches!(action, Copy | CopyLinkToClipboard | CopyImageToClipboard | CopyImageUrlToClipboard
+        | Cut | Paste | PasteAsPlainText | Delete | SelectAll | InputMethods | Unicode | InsertEmoji
+        | SpellingGuess | NoGuessesFound | IgnoreSpelling | LearnSpelling | IgnoreGrammar
+        | FontMenu | Bold | Italic | Underline | Outline)
+}
+
+#[cfg(any(test, all(feature = "local-engine", target_os = "macos")))]
+pub fn keep_mac_letter_item(id: &str) -> bool {
+    matches!(id, "WKMenuItemIdentifierCopy" | "WKMenuItemIdentifierCopyLink" | "WKMenuItemIdentifierCopyImage")
 }
 
 #[cfg(test)]

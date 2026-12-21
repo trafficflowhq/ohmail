@@ -3087,6 +3087,11 @@ describe("the menu bar", () => {
     const views = menu.indexOf("pub const VIEWS");
     expect(views).toBeGreaterThan(0);
     expect(menu.slice(0, views)).toMatch(/#\[cfg\(feature = "local-engine"\)\]\s*$/m);
+    // Hide and its neighbours are available on Windows and macOS. Only GTK omits them.
+    const group = /#\[cfg\(not\(target_os = "linux"\)\)\]\s*let app_menu = app_menu([^;]+);/.exec(rustCode(menu))?.[1] ?? "";
+    for (const item of ["Hide", "HideOthers", "ShowAll"]) {
+      expect(group).toContain(`os_item(app, OsItem::${item}, w.os_item(OsItem::${item}))?`);
+    }
     // The platform's editing items are built unconditionally, each as the platform's own item.
     const edit = /SubmenuBuilder::new\(app, w\.menu_edit\)([\s\S]*?)\.build\(\)\?/.exec(menu)?.[1] ?? "";
     for (const item of ["Undo", "Redo", "Cut", "Copy", "Paste", "SelectAll"]) {
