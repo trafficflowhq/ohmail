@@ -7,6 +7,7 @@
  */
 import type { EngineMessage } from "@ohmail/wire";
 import { errorClassOf, type OhmailEngine, type ServerSearchFacets, type ServerSearchOutcome } from "./engine.js";
+import { searchConversationKeyOf } from "./selectors.js";
 import {
   HISTORY_PAGE_ROWS, segmentAt, storeInstantOf, storeKeyOf, storeSearchList, timelineSegments,
   type StoreKeyset, type StoreMonthSeek, type StoreSearchKey, type StoreTimeline, type TimelineSegment,
@@ -42,6 +43,11 @@ export interface PageSource<A> {
   anchorOf?: (m: EngineMessage) => A;
   /** Drop a page's leading rows another held page already shows (a cursor seam can overlap). */
   dedupe?: boolean;
+  /**
+   * FIRST CLAIM BY THIS KEY (Search's conversations): a row whose key a page at an earlier slot already shows, or an
+   * earlier row of its own page, is hidden as its page lands, so the rows above never move. Covers `dedupe`.
+   */
+  foldKey?: (m: EngineMessage) => string;
 }
 
 interface Run<A> {
@@ -83,6 +89,10 @@ export class PagedWalk<A> {
   private followed = new Set<number>();
   /** What each page of a cursor's walk placed and handed on (its rows' count, its next), by its slot — {@link dropBelow}. */
   private ends = new Map<number, string>();
+  /** The ids each page hides by its source's fold ({@link PageSource.foldKey}), by its slot. */
+  private hidden = new Map<number, ReadonlySet<string>>();
+  /** The slot of the page that first showed each fold key ({@link PageSource.foldKey}). */
+  private claims = new Map<string, number>();
 
   constructor(
     private readonly engine: OhmailEngine,
@@ -122,6 +132,8 @@ export class PagedWalk<A> {
     this.atBound = false;
     this.followed.clear();
     this.ends.clear();
+    this.hidden.clear();
+    this.claims.clear();
     this.heldKey = "";
     this.stand = [];
   }
@@ -138,7 +150,10 @@ export class PagedWalk<A> {
     const out: { start: number; items: readonly EngineMessage[] }[] = [];
     for (const r of this.runs) {
       const items = this.source.peek(r.anchor);
-      if (items !== undefined) out.push({ start: r.start, items: items.slice(this.skips.get(r.start) ?? 0) });
+      const hide = this.hidden.get(r.start);
+      if (items !== undefined) {
+        out.push({ start: r.start, items: hide !== undefined ? items.filter((m) => !hide.has(m.id)) : items.slice(this.skips.get(r.start) ?? 0) });
+      }
     }
     this.heldKey = key;
     this.heldRows = out;
@@ -264,8 +279,11 @@ export class PagedWalk<A> {
     }
     this.failedAt.delete(key);
     this.failing = false;
-    const skip = !transient && this.source.dedupe ? this.skipFor(start, out.items) : this.skips.get(start) ?? 0;
-    const len = Math.max(0, out.items.length - skip);
+    // The fold is asked at every landing, a transient step's too: the slots after a page are counted from what it shows.
+    const hide = this.source.foldKey ? this.hideFor(start, out.items, this.source.foldKey) : null;
+    const skip = hide !== null ? 0 : !transient && this.source.dedupe ? this.skipFor(start, out.items) : this.skips.get(start) ?? 0;
+    const len = Math.max(0, out.items.length - skip - (hide?.size ?? 0));
+    if (hide !== null) this.hidden.set(start, hide);
     const next = out.next ?? (this.source.anchorOf && out.items.length > 0
       ? this.source.anchorOf(out.items[out.items.length - 1]!) : null);
     // A cursor's page that lands again and no longer leads to what the walk holds below it (another
@@ -311,6 +329,8 @@ export class PagedWalk<A> {
     this.runs = this.runs.filter((r) => r.start < start);
     this.anchors = above(this.anchors);
     this.skips = above(this.skips);
+    this.hidden = above(this.hidden);
+    this.claims = new Map([...this.claims].filter(([, s]) => s <= start));
     this.ends = new Map([...this.ends].filter(([s]) => s < start));
     this.followed = new Set([...this.followed].filter((s) => s <= start));
     this.end = null;
@@ -330,6 +350,8 @@ export class PagedWalk<A> {
     this.runs = this.runs.filter((r) => r.start > 0).map((r) => ({ start: r.start + k, anchor: r.anchor }));
     this.anchors = new Map<number, A | null>([[0, null], ...down(this.anchors)]);
     this.skips = new Map(down(this.skips));
+    this.hidden = new Map(down(this.hidden));
+    this.claims = new Map([...this.claims].filter(([, s]) => s > 0).map(([key, s]) => [key, s + k]));
     this.followed = new Set([...this.followed].filter((s) => s > 0).map((s) => s + k));
     this.ends = new Map(down(this.ends));
     this.owed = { down: this.owed.down === null ? null : this.owed.down + k, up: this.owed.up === null ? null : this.owed.up + k };
@@ -340,6 +362,28 @@ export class PagedWalk<A> {
     this.stand = this.stand.map((h) => ({ start: h.start + k, items: h.items }));
     if (pageOne !== null) this.land(0, null, false, pageOne);
     else this.hooks.changed();
+  }
+
+  /**
+   * The ids of a landing page's rows whose key a page at an earlier slot claimed, or an earlier row of the page:
+   * the page claims the rest. A later page that showed a key first keeps its row; this one claims it from here on.
+   */
+  private hideFor(start: number, items: readonly EngineMessage[], keyOf: (m: EngineMessage) => string): ReadonlySet<string> {
+    // A page read again claims anew: what it held before and holds no more is free for the pages after it.
+    for (const [key, owner] of this.claims) if (owner === start) this.claims.delete(key);
+    const hide = new Set<string>();
+    const here = new Set<string>();
+    for (const m of items) {
+      const key = keyOf(m);
+      const owner = this.claims.get(key);
+      if (here.has(key) || (owner !== undefined && owner < start)) {
+        hide.add(m.id);
+        continue;
+      }
+      here.add(key);
+      this.claims.set(key, start);
+    }
+    return hide;
   }
 
   /** How many of a landing page's first rows another held page already shows. */
@@ -720,7 +764,13 @@ export type StoreSearchState = "idle" | "searching" | "ready" | "unfinished" | "
 
 /** What the store said about the whole match set: the page's reading, the estimate's, the summary's. */
 export interface StoreSearchMeta {
+  /**
+   * The rows the list draws: conversations. An older store that answered a row per letter (no `grouped`) is read
+   * as the rows walked, folded by conversation: "at least" until the walk's end, and its letters' facets unsaid.
+   */
   total: number;
+  /** The store counted conversations ({@link ServerSearchOutcome}'s `grouped`). */
+  grouped: boolean;
   totalExact: boolean;
   /** While `total` is a lower bound: about how many match, from the estimate; `null` until it says. */
   about: number | null;
@@ -786,8 +836,11 @@ export class StoreSearchWalker {
   private key: StoreSearchKey | null = null;
   private status: StoreSearchState = "idle";
   private meta: StoreSearchMeta | null = null;
+  /** Page one's rows by conversation key, the device's paint kept in its places. */
   private order: string[] | null = null;
-  private deviceIds: (tier: "exact" | "similar") => readonly string[] = () => [];
+  private deviceKeys: (tier: "exact" | "similar") => readonly string[] = () => [];
+  /** {@link info}'s reading of an older store's answer, kept while the walk has not moved. */
+  private folded: { meta: StoreSearchMeta; reached: number; end: boolean; out: StoreSearchMeta } | null = null;
   private cause: string | null = null;
   /** The question counter: only grows, and is this walker's lane generation. */
   private epoch = 0;
@@ -837,8 +890,10 @@ export class StoreSearchWalker {
           if (mine && settles && this.meta === null) this.firstPage(out);
           // PAGE ONE READ AGAIN WITH OTHER ROWS: the order kept from the device's paint was the first
           // reading's. The store's own order stands from here.
-          else if (epoch === this.epoch && !o.transient && o.at === 0 && this.order !== null && out.items.length > 0
-            && (out.items.length !== this.order.length || out.items.some((x) => !this.order!.includes(x.id)))) this.order = null;
+          else if (epoch === this.epoch && !o.transient && o.at === 0 && this.order !== null && out.items.length > 0) {
+            const keys = conversationsOf(out.items);
+            if (keys.length !== this.order.length || keys.some((k) => !this.order!.includes(k))) this.order = null;
+          }
           return { state: "ready", items: out.items, next: out.nextCursor };
         }, (err: unknown): PageAnswer<string> => {
           if (first && epoch === this.epoch) this.cause = errorClassOf(err);
@@ -848,7 +903,9 @@ export class StoreSearchWalker {
     this.walk = new PagedWalk<string>(engine, {
       ask: askPage,
       peek: (a) => (this.key === null ? undefined : engine.peekSearchPage(this.key, a)),
-      dedupe: true,
+      // ONE ROW PER CONVERSATION, first claim: the store answers so, and a row an older store or a stale cursor
+      // repeats is hidden where it lands, never above.
+      foldKey: searchConversationKeyOf,
     }, {
       clock,
       rev: this.signal.revision,
@@ -873,7 +930,7 @@ export class StoreSearchWalker {
    * debounce, "unanswered" after {@link STORE_ANSWER_TIMEOUT_MS} — a late answer still wins.
    */
   start(
-    key: StoreSearchKey, deviceIds: (tier: "exact" | "similar") => readonly string[],
+    key: StoreSearchKey, deviceKeys: (tier: "exact" | "similar") => readonly string[],
     debounceMs = STORE_SEARCH_DEBOUNCE_MS, followupHoldMs = 0,
   ): void {
     this.stop();
@@ -881,7 +938,7 @@ export class StoreSearchWalker {
     this.engine.resetStorePages(storeSearchList(key));
     const epoch = ++this.epoch;
     this.key = key;
-    this.deviceIds = deviceIds;
+    this.deviceKeys = deviceKeys;
     this.meta = null;
     this.order = null;
     this.cause = null;
@@ -949,18 +1006,21 @@ export class StoreSearchWalker {
 
   private firstPage(out: Extract<ServerSearchOutcome, { state: "ready" }>): void {
     const epoch = this.epoch;
+    const grouped = out.grouped === true;
     this.meta = {
-      total: out.total, totalExact: out.totalExact, about: null, tier: out.tier, ms: out.ms, bounded: out.bounded,
-      indexed: out.indexed, facets: out.facets, facetsExact: out.facets !== null && out.totalExact,
+      total: grouped ? out.conversations ?? 0 : out.total, grouped, totalExact: out.totalExact, about: null, tier: out.tier,
+      ms: out.ms, bounded: out.bounded, indexed: out.indexed, facets: out.facets, facetsExact: out.facets !== null && out.totalExact,
       importing: out.importing === true, fromMirror: out.fromMirror === true,
       waitedMs: null,
     };
     this.status = "ready";
     if ((this.key?.sort ?? "relevance") === "relevance") {
-      const ids = new Set(out.items.map((m) => m.id));
-      const kept = this.deviceIds(out.tier).filter((id) => ids.has(id));
+      // The device's paint keeps its places by conversation: the store's row for one stands where the device drew it.
+      const keys = conversationsOf(out.items);
+      const has = new Set(keys);
+      const kept = [...new Set(this.deviceKeys(out.tier).filter((k) => has.has(k)))];
       const keptSet = new Set(kept);
-      this.order = [...kept, ...out.items.filter((m) => !keptSet.has(m.id)).map((m) => m.id)];
+      this.order = [...kept, ...keys.filter((k) => !keptSet.has(k))];
     }
     const key = this.key!;
     const filters = key.filters ? { filters: key.filters } : {};
@@ -981,12 +1041,21 @@ export class StoreSearchWalker {
   ): void {
     const epoch = this.epoch;
     const lane = { id: this.laneId, generation: epoch };
-    void this.engine.searchServer(key.query, { parts: "estimate", limit: HISTORY_PAGE_ROWS, ...filters, lane }).then((est) => {
+    void this.engine.searchServer(key.query, { parts: "estimate", limit: HISTORY_PAGE_ROWS, group: "conversation", ...filters, lane }).then((est) => {
       if (epoch !== this.epoch || this.meta === null) return;
+      // An older store counts letters: of its answer only the progress is read, and no summary is asked.
+      if (est.state === "ready" && sameStore(est) && est.grouped !== true) {
+        this.meta = { ...this.meta, indexed: est.indexed, importing: est.importing === true };
+        this.signal.bump();
+        return;
+      }
       if (est.state === "ready" && sameStore(est)) {
+        const total = est.conversations ?? 0;
         this.meta = {
           ...this.meta,
-          ...(est.totalExact ? { total: est.total, totalExact: true, about: null } : { about: est.totalEstimate }),
+          // Not exact, "about" only as the store said it (`totalEstimate`), never worked out here.
+          ...(est.totalExact ? { total, totalExact: true, about: null }
+            : { total: Math.max(this.meta.total, total), about: est.totalEstimate }),
           ...(est.facets === null ? {} : { facets: est.facets, facetsExact: est.totalExact }),
           indexed: est.indexed,
           importing: est.importing === true,
@@ -994,12 +1063,13 @@ export class StoreSearchWalker {
         this.signal.bump();
         if (est.totalExact) return;
       }
-      void this.engine.searchServer(key.query, { parts: "summary", ...filters, lane }).then((sum) => {
-        if (epoch !== this.epoch || sum.state !== "ready" || this.meta === null || !sameStore(sum)) return;
+      void this.engine.searchServer(key.query, { parts: "summary", group: "conversation", ...filters, lane }).then((sum) => {
+        if (epoch !== this.epoch || sum.state !== "ready" || this.meta === null || !sameStore(sum) || sum.grouped !== true) return;
+        const total = sum.conversations ?? 0;
         this.meta = {
           ...this.meta,
           // Past the server's cap the summary says "at least": it raises the lower bound, never sets "about".
-          ...(sum.totalExact ? { total: sum.total, totalExact: true, about: null } : { total: Math.max(this.meta.total, sum.total) }),
+          ...(sum.totalExact ? { total, totalExact: true, about: null } : { total: Math.max(this.meta.total, total) }),
           // Not exact, the summary's facets are of the matches it read: the estimate's chips stand.
           ...(sum.facets && sum.totalExact ? { facets: facetsInPlace(this.meta.facets, sum.facets), facetsExact: true } : {}),
           indexed: sum.indexed,
@@ -1048,9 +1118,20 @@ export class StoreSearchWalker {
     return this.status === "unanswered" ? this.cause : null;
   }
 
-  /** The store's reading of the match set, once page one answered. */
+  /**
+   * The store's reading of the match set, once page one answered. An older store's letters are not the rows drawn:
+   * its count is the conversations walked ("at least" until the end), and its facets are not said.
+   */
   info(): StoreSearchMeta | null {
-    return this.status === "ready" ? this.meta : null;
+    if (this.status !== "ready" || this.meta === null) return null;
+    if (this.meta.grouped) return this.meta;
+    const reached = this.walk.reached;
+    const end = this.walk.end !== null;
+    const f = this.folded;
+    if (f !== null && f.meta === this.meta && f.reached === reached && f.end === end) return f.out;
+    const out: StoreSearchMeta = { ...this.meta, total: reached, totalExact: end, about: null, facets: null, facetsExact: false };
+    this.folded = { meta: this.meta, reached, end, out };
+    return out;
   }
 
   /** Slots walked so far — the list grows as {@link more} reaches further. */
@@ -1094,7 +1175,7 @@ export class StoreSearchWalker {
     if (this.order !== null && i < this.order.length) {
       const page = this.walk.pageAt(0);
       if (page === undefined) return null;
-      const m = page.find((x) => x.id === this.order![i]);
+      const m = page.find((x) => searchConversationKeyOf(x) === this.order![i]);
       return m ? this.engine.storePageRow(m) ?? "gone" : "gone";
     }
     return this.walk.rowAt(i);
@@ -1109,4 +1190,9 @@ export class StoreSearchWalker {
   more(): void {
     if (this.status === "ready") this.walk.more();
   }
+}
+
+/** The conversations of a page's rows, each once, in the order their first row stands. */
+function conversationsOf(items: readonly EngineMessage[]): string[] {
+  return [...new Set(items.map(searchConversationKeyOf))];
 }

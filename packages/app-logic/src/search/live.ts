@@ -17,11 +17,14 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   addressBook,
+  searchConversationKeyOf,
   searchSenderBook,
+  threadMarksIndex,
   type OhmailEngine,
   type AddressBookEntry,
   type EntityReader,
   type SearchHit,
+  type ThreadMark,
 } from "@ohmail/client-engine";
 import type { EngineMessage, SearchSender, TagDTO } from "@ohmail/wire";
 import { useConsent } from "../consent/consent-row.js";
@@ -127,6 +130,22 @@ export interface SearchLive {
   readonly junkReadable: boolean;
   /** The address book for a person-first question, built when asked, once per mirror version. */
   readonly people: () => readonly AddressBookEntry[];
+  /** A row's conversation as its squares, from this device's copy of the thread; none for a letter alone. */
+  readonly marksOf: (m: EngineMessage) => readonly ThreadMark[] | undefined;
+}
+
+/** The squares of a row's conversation, as History and the Ohbox draw them: two letters or more on this device. */
+function useConversationMarks(
+  presented: EntityReader,
+): (m: EngineMessage) => readonly ThreadMark[] | undefined {
+  const version = useDerivedVersion();
+  const marks = useMemo(() => atStamp(version, threadMarksIndex(presented)), [presented, version]);
+  return useStableCallback((m: EngineMessage) => {
+    // A letter that stands alone (held at the gate) draws no conversation's squares: they follow its key.
+    const of =
+      m.threadId === null || searchConversationKeyOf(m) !== m.threadId ? undefined : marks.get(m.threadId);
+    return of && of.length >= 2 ? of : undefined;
+  });
 }
 
 export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLive {
@@ -196,6 +215,7 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
   });
   const people = usePeople(presented, ownAddresses);
   const senders = useSenderDirectory(engine);
+  const marksOf = useConversationMarks(presented);
   const model = useSearchList({
     engine,
     scope: args.scope,
@@ -240,5 +260,6 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
     senders,
     junkReadable: !demo && foldersEnabled && own.junkWire,
     people,
+    marksOf,
   };
 }

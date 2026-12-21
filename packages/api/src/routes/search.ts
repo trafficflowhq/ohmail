@@ -4,6 +4,7 @@ import {
   isAddressSearchDirection,
   SEARCH_PARTS,
   SEARCH_SORTS,
+  isSearchGroup,
   isSearchParts,
   isSearchSort,
   type AddressSearchOptions,
@@ -114,12 +115,17 @@ export const searchRoutes: Route[] = [
       if (partsRaw !== null && !isSearchParts(partsRaw)) {
         return errorResponse("validation_failed", 400, `parts must be one of ${SEARCH_PARTS.join(", ")}`);
       }
+      // One row per conversation when asked; absent, or a grouping this server does not know, one per letter, as an
+      // older server answers: the answer says which by its `grouped`.
+      const groupRaw = url.searchParams.get("group");
+      const group = isSearchGroup(groupRaw) ? groupRaw : null;
       const cursor = url.searchParams.get("cursor");
       const opts: SearchOptions = {
         q, filters, limit,
         ...(sortRaw !== null ? { sort: sortRaw } : {}),
         ...(partsRaw !== null ? { parts: partsRaw } : {}),
         ...(cursor ? { cursor } : {}),
+        ...(group !== null ? { group } : {}),
       };
       const timing = new SearchTiming();
       const result = await (await finder()).search({ ...serviceContext(deps, req), timing }, opts);

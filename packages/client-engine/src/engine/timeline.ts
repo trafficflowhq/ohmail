@@ -228,8 +228,9 @@ export abstract class EngineTimeline extends EngineArchive {
         nextCursor: held.nextCursor, bounded: false, indexed: null, facets: null,
       };
     }
+    // One row per conversation: Search draws a conversation once, as every other list does.
     const out = await this.searchServer(key.query, {
-      limit: HISTORY_PAGE_ROWS, parts: "page",
+      limit: HISTORY_PAGE_ROWS, parts: "page", group: "conversation",
       ...(key.sort ? { sort: key.sort as ServerSearchSort } : {}),
       ...(cursor !== null ? { cursor } : {}),
       ...(key.filters ? { filters: key.filters } : {}),

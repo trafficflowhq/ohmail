@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { planChange, commitChange, UNMETERED_STORAGE_CAP } from "../src/pipeline.js";
-import { searchBodyOf, searchDocumentOf, SEARCH_BODY_MAX_CHARS, SEARCH_HEAD_PART_MAX_CHARS, SEARCH_TERMS_MAX_CHARS } from "../src/message-search.js";
+import {
+  compoundWords, searchBodyOf, searchDocumentOf, SEARCH_BODY_MAX_CHARS, SEARCH_COMPOUND_MAX_CHARS, SEARCH_COMPOUND_MAX_WORDS,
+  SEARCH_HEAD_PART_MAX_CHARS, SEARCH_TERMS_MAX_CHARS,
+} from "../src/message-search.js";
 import { htmlToPlainText, htmlWords } from "../src/html-text.js";
 import { bodyBytesOf } from "@trafficflow/db";
 import { FakeRepo } from "./fakes.js";
@@ -201,6 +204,56 @@ describe("the document's parts", () => {
   it("the moved renderer still renders the outbound grammar exactly", () => {
     expect(htmlToPlainText("<ul><li>one</li><li>two</li></ul>")).toBe("- one\n- two");
     expect(htmlToPlainText("<head><title>t</title></head><p>body</p>")).toBe("body");
+  });
+});
+
+describe("the words inside an address, a host name or a dotted name", () => {
+  it("writes each run's parts once, beside the run the parser keeps whole", () => {
+    expect(compoundWords("Access was granted to ola.nordmann.ch@post.example today.")).toBe("ola nordmann ch post example");
+    expect(compoundWords("Minutes from erika.mustermann")).toBe("erika mustermann");
+    // A hyphen and an underscore stay inside a part: the parser splits there itself.
+    expect(compoundWords("See www.harbour-ledger.example or write to ola_nordmann+news@post.example."))
+      .toBe("www harbour-ledger example ola_nordmann news post example");
+    expect(compoundWords("kari@fjord.example, again kari@fjord.example and KARI@FJORD.EXAMPLE")).toBe("kari fjord example");
+  });
+
+  it("takes a link's host name and leaves its path whole", () => {
+    expect(compoundWords("Track it at https://parcels.lindqvist.example/track/label.pdf?id=8812 today.")).toBe("parcels lindqvist example");
+    expect(compoundWords("Read docs/report.pdf first")).toBe("");
+  });
+
+  it("writes no sentence mark, number, initial, key or hash as a word", () => {
+    expect(compoundWords("It ends here.Next one starts.")).toBe("here Next");
+    expect(compoundWords("Pi is 3.14, e.g. see A.B. and 1.2.3")).toBe("");
+    expect(compoundWords("From u.a8f3k2l9q0w1e2r3.mail.example")).toBe("mail example");
+  });
+
+  it("is bounded in characters and in distinct words, however many runs the text holds", () => {
+    const many = Array.from({ length: 2000 }, (_, i) => `person${i}.family${i}@host${i}.example`).join(" ");
+    const out = compoundWords(many);
+    expect(out.length).toBeLessThanOrEqual(SEARCH_COMPOUND_MAX_CHARS);
+    expect(new Set(out.split(" ")).size).toBeLessThanOrEqual(SEARCH_COMPOUND_MAX_WORDS);
+    expect(out.startsWith("person0 family0 host0 example person1")).toBe(true);
+  });
+
+  it("leaves out a run the text's file names hold", () => {
+    expect(compoundWords("quince-invoice.pdf kari@fjord.example", "quince-invoice.pdf")).toBe("kari fjord example");
+  });
+
+  it("follows the subject, the body and a display name in the document; the whole run stays", () => {
+    const { parts, terms } = searchDocumentOf({
+      accountId: "a", subject: "Minutes from erika.mustermann", from: { name: "Fjord.Travel Desk", address: "desk@booking.example" },
+      to: [{ name: "kari@fjord.example", address: "kari@fjord.example" }], cc: [], attachmentNames: ["quince-invoice.pdf"],
+      bodyText: "Access was granted to ola.nordmann.ch@post.example today.", source: "text",
+    });
+    expect(parts).toEqual({
+      subject: "Minutes from erika.mustermann\nerika mustermann",
+      // A name with an `@` is an address, split as one already.
+      people: "Fjord.Travel Desk Fjord Travel desk@booking.example desk booking example kari@fjord.example kari@fjord.example kari fjord example",
+      body: "Access was granted to ola.nordmann.ch@post.example today.\nola nordmann ch post example\nquince-invoice.pdf\nquince invoice pdf",
+    });
+    // The substring corpus is the one it was.
+    expect(terms).toBe("minutes from erika.mustermann fjord.travel desk desk@booking.example kari@fjord.example kari@fjord.example\u001fquince-invoice.pdf");
   });
 });
 

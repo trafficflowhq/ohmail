@@ -3,7 +3,7 @@ import { RELAY_ALLOWLIST, type RelaySpec } from "@trafficflow/api/relay-allowlis
 import { messageBodies, messages } from "@trafficflow/db/mail";
 import {
   messageService, threadService, searchService, mailboxService, tagsService, rulesService,
-  syncService, SEARCH_SORTS, isSearchSort, SEARCH_PARTS, isSearchParts, ServiceError,
+  syncService, SEARCH_SORTS, isSearchSort, SEARCH_PARTS, isSearchParts, isSearchGroup, ServiceError,
   ADDRESS_DIRECTIONS, isAddressSearchDirection, namedCalendarSpan,
   type AddressSearchOptions,
   type SearchFilters, type SearchOptions, type ServiceContext,
@@ -313,6 +313,9 @@ export const READ_ROUTES: ReadRoute[] = [
           400,
         );
       }
+      // The same grouping as the route's: a value it does not know answers per letter, as there.
+      const groupRaw = url.searchParams.get("group");
+      const group = isSearchGroup(groupRaw) ? groupRaw : null;
       const cursor = url.searchParams.get("cursor");
       const opts: SearchOptions = {
         q,
@@ -321,6 +324,7 @@ export const READ_ROUTES: ReadRoute[] = [
         ...(sortRaw !== null ? { sort: sortRaw } : {}),
         ...(partsRaw !== null ? { parts: partsRaw } : {}),
         ...(cursor ? { cursor } : {}),
+        ...(group !== null ? { group } : {}),
       };
       return answer<"GET /search">()(await searchService.search(ctx, opts));
     },

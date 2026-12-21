@@ -1,10 +1,11 @@
 import { sql, type SQL } from "drizzle-orm";
 import { exactAsked, positiveText, showSimilar, substringOpen, type SearchTier } from "@trafficflow/core/search-rank";
 import { searchIndexBuilt, searchIndexProgress } from "@trafficflow/core/mail";
+import { HELD_FOLDERS } from "@trafficflow/core/destinations";
 import { messageSearch, messages, passDone, poolKeyOf, readFlightOf, type AccountRelations } from "@trafficflow/db";
 import type { ServiceContext, Db } from "./context.js";
 import { boolLiteral, dialect, orSidesOf, pgOnly, queryOperandsOf, partSidesOf, type Dialect, type SearchArm } from "@trafficflow/db/dialect";
-import { materializeMessages, materializePage, type MaterializeSource } from "./dto/materialize.js";
+import { materializeMessages, materializePage, type MaterializedRow, type MaterializeSource } from "./dto/materialize.js";
 import { clampLimit } from "./pagination.js";
 import type {
   AddressSearchResult,
@@ -12,6 +13,8 @@ import type {
   Complete,
   Facets,
   MessageDTO,
+  SearchConversation,
+  SearchItem,
   SearchPlacesResult,
   SearchSender,
   SearchResult,
@@ -271,6 +274,54 @@ export function isSearchParts(v: unknown): v is SearchParts {
   return typeof v === "string" && (SEARCH_PARTS as readonly string[]).includes(v);
 }
 
+/**
+ * HOW AN ANSWER GROUPS ITS ROWS. `conversation`: one row per conversation (core's `searchConversationKey`: its
+ * thread, a letter held at the gate alone), the matching letter that stands for it — relevance's best-scoring member,
+ * a date order's first member in that order — and every count in conversations. Absent: one row per letter, the
+ * answer an older client always had. A door ignores a value it does not know, as an older server ignores the field.
+ */
+export const SEARCH_GROUPS = ["conversation"] as const;
+export type SearchGroup = (typeof SEARCH_GROUPS)[number];
+
+/** Narrow an untrusted string to a {@link SearchGroup}. */
+export function isSearchGroup(v: unknown): v is SearchGroup {
+  return typeof v === "string" && (SEARCH_GROUPS as readonly string[]).includes(v);
+}
+
+/** Core's `conversationKey` in SQL, the same text on every store: the thread, or `msg:` and the letter's id. */
+export function conversationKeySql(d: Dialect, thread: SQL, id: SQL): SQL {
+  return sql`coalesce(${d.castText(thread)}, 'msg:' || ${d.castText(id)})`;
+}
+
+/** A letter in `folder` is held at the gate (core's `isHeldFolder`). */
+function heldSql(folder: SQL): SQL {
+  return sql`${folder} in (${sql.join(HELD_FOLDERS.map((f) => sql`${f}`), sql`, `)})`;
+}
+
+/** Core's `searchConversationKey` in SQL: {@link conversationKeySql}, a letter held at the gate alone. */
+export function searchConversationKeySql(d: Dialect, thread: SQL, id: SQL, folder: SQL): SQL {
+  return sql`(case when ${heldSql(folder)} then 'msg:' || ${d.castText(id)} else ${conversationKeySql(d, thread, id)} end)`;
+}
+
+/**
+ * A grouped date-order page reads this many pages' worth of letters in its one read and shows the first page of them
+ * the fold keeps: a conversation's later members take places of the read, not a second read. Read again for a page,
+ * the order's walk cost two to four times the read (measured on the budget's mailbox).
+ */
+const GROUPED_READ_FACTOR = 2;
+/**
+ * A grouped relevance page's arms keep this many times their cut: one conversation of many strong matches would
+ * otherwise fill the fused set and leave few conversations to page through.
+ */
+const GROUPED_ARM_WIDEN = 2;
+/**
+ * The fold reads at most this many entries of a letter's thread off the thread index (which holds no date, so it
+ * reads them in no order) and asks those before it in the order whether they match: a thread of thousands costs this
+ * many reads, and only the first letter of each conversation a page reads is asked. Past it a conversation may stand
+ * twice; the client's own fold draws it once.
+ */
+const FOLD_MEMBER_CAP = 200;
+
 export interface SearchOptions {
   q: string;
   filters?: SearchFilters;
@@ -281,6 +332,8 @@ export interface SearchOptions {
   parts?: SearchParts;
   /** The `nextCursor` of the previous page, for the same `q`, filters and sort. */
   cursor?: string;
+  /** Absent: one row per letter. See {@link SEARCH_GROUPS}. */
+  group?: SearchGroup;
 }
 
 /** The text search's answer, its facets, and the address arm's answer: declared with the wire's vocabulary. */
@@ -290,18 +343,22 @@ interface Coverage { importing?: true }
 
 /** One tier's page rows as their DTOs, the cursor after them, and whether an arm was cut. */
 interface TierRows {
-  items: MessageDTO[]; next: Omit<RelevanceCursor, "t"> | Omit<OrderedCursor, "t"> | null;
+  items: SearchItem[]; next: Omit<RelevanceCursor, "t"> | Omit<OrderedCursor, "t"> | null;
   cut: boolean; candidates: number;
+  /** Grouped: the conversations among the candidates. */
+  conversations?: number;
 }
 
 /** One page, before the summary is joined to it. */
 interface SearchPage {
-  items: MessageDTO[];
+  items: SearchItem[];
   tier: SearchTier;
   nextCursor: string | null;
   bounded: boolean;
   /** The fused candidates' count — the whole match set when no arm was cut. */
   candidates: number;
+  /** Grouped: the conversations among the candidates. */
+  conversations?: number;
   cut: boolean;
   importing?: true;
 }
@@ -309,6 +366,8 @@ interface SearchPage {
 /** The counts over the match set: exact unless `exact` is false (past the cap, a lower bound). */
 interface SearchSummary {
   total: number;
+  /** Grouped: the conversations among the same letters, as exactly. */
+  conversations?: number;
   /** `null` past the cap when the candidates' facets were not asked ({@link SearchService.summary}). */
   facets: Facets | null;
   tier: SearchTier;
@@ -686,11 +745,24 @@ interface FilterRead {
   readonly beyond: SQL;
 }
 
-/** A relevance cursor: the last row's fused score, date and id, and the tier it belongs to. */
-interface RelevanceCursor { readonly k: "r"; readonly t: SearchTier; readonly s: number; readonly d: number | null; readonly i: string }
-/** A date-order cursor: the last row's sort keys and id. */
-interface OrderedCursor { readonly k: "o"; readonly t: SearchTier; readonly o: string; readonly x: string | null; readonly d: number | null; readonly i: string }
+/**
+ * A relevance cursor: the last row's fused score, date and id, and the tier it belongs to. `g` (1): written by a
+ * grouped answer, whose rows are conversations ({@link SEARCH_GROUPS}); a request for letters refuses it.
+ */
+interface RelevanceCursor { readonly k: "r"; readonly t: SearchTier; readonly s: number; readonly d: number | null; readonly i: string; readonly g?: 1 }
+/** A date-order cursor: the last row's sort keys and id; in a grouped answer the last letter read, shown or not. */
+interface OrderedCursor { readonly k: "o"; readonly t: SearchTier; readonly o: string; readonly x: string | null; readonly d: number | null; readonly i: string; readonly g?: 1 }
 type SearchCursor = RelevanceCursor | OrderedCursor;
+
+/**
+ * A grouped cursor in a request for letters is refused: its position is a conversation's. A letter's cursor in a grouped
+ * request is read from where it stands (a client walking across a deploy or an upgrade): the fold is asked of each
+ * letter, and the client draws a conversation once.
+ */
+function cursorOfGrouping(c: SearchCursor | null, grouped: boolean): SearchCursor | null {
+  if (c !== null && c.g === 1 && !grouped) throw new ServiceError("validation_failed", 400, "cursor belongs to another grouping");
+  return c;
+}
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A cursor is ours or refused: the longest one this file writes is well under this. */
@@ -712,7 +784,7 @@ function decodeCursor(raw: string): SearchCursor {
   const tierOk = c.t === "exact" || c.t === "similar";
   const dateOk = c.d === null || (typeof c.d === "number" && Number.isFinite(c.d));
   const idOk = typeof c.i === "string" && UUID_RE.test(c.i);
-  if (!c || typeof c !== "object" || !tierOk || !dateOk || !idOk) bad();
+  if (!c || typeof c !== "object" || !tierOk || !dateOk || !idOk || (c.g !== undefined && c.g !== 1)) bad();
   if (c.k === "r" && typeof c.s === "number" && Number.isInteger(c.s)) return c as unknown as RelevanceCursor;
   if (c.k === "o" && typeof c.o === "string" && (SEARCH_SORTS as readonly string[]).includes(c.o)
     && (c.x === null || typeof c.x === "string")) return c as unknown as OrderedCursor;
@@ -1925,9 +1997,10 @@ export class SearchService {
    */
   private fusedArms(
     d: Dialect, where: SQL, arms: readonly Arm[], tier: SearchTier, limit: number,
-    opts: { prefix?: string; gate?: SQL; sparse?: FolderStream["sparse"] } = {},
+    opts: { prefix?: string; gate?: SQL; sparse?: FolderStream["sparse"]; widen?: number } = {},
   ): { k: number; named: SQL; all: SQL; sizes: SQL[]; sizeNames: string[]; cutRow: SQL; denseFolder?: SQL; sparse?: FolderStream["sparse"] } {
-    const k = SEARCH_ARM_FACTOR * limit;
+    // A grouped page's arms keep more ({@link GROUPED_ARM_WIDEN}); the ranked window stays the page's.
+    const k = SEARCH_ARM_FACTOR * limit * (opts.widen ?? 1);
     const window = tier === "similar" ? k : SEARCH_RANK_WINDOW_FACTOR * limit;
     const pre = opts.prefix ?? "";
     const walkName = sql.raw(pre + "lwalk");
@@ -1982,7 +2055,8 @@ export class SearchService {
     if (!q) return { items: [], tier: "exact", nextCursor: null, bounded: false, candidates: 0, cut: false };
     const limit = SearchService.pageOf(opts.limit);
     const sort: SearchSort = opts.sort ?? "relevance";
-    const cursor = opts.cursor ? decodeCursor(opts.cursor) : null;
+    const grouped = opts.group === "conversation";
+    const cursor = cursorOfGrouping(opts.cursor ? decodeCursor(opts.cursor) : null, grouped);
     const d = dialect(ctx.db);
     const where = this.whereSql(d, ctx.accountId, opts.filters ?? {});
     const folder = folderParts.get(where);
@@ -1995,23 +2069,65 @@ export class SearchService {
     // in the same statement ({@link firstRelevancePage}).
     const { tier, got, importing } = await this.session(ctx, d, async (db, built) => {
       if (cursor === null && sort === "relevance" && d.name === "pg") {
-        return this.firstRelevancePage(ctx, db, d, q, where, limit, built);
+        return this.firstRelevancePage(ctx, db, d, q, where, limit, built, grouped);
       }
       let t: SearchTier = cursor?.t ?? "exact";
-      let rows = await this.pageRows(ctx, db, d, q, t, where, sort, limit, cursor, built);
+      let rows = await this.pageRows(ctx, db, d, q, t, where, sort, limit, cursor, built, grouped);
       // The typo tier only when the exact tier is truly empty: never beside a cursor, and a cut exact
       // tier with no row stays exact.
       if (cursor === null && t === "exact" && rows.items.length === 0 && rows.next === null
-        && !(await this.cutEmpty(ctx, db, d, q, where, limit, built))) {
+        && !(await this.cutEmpty(ctx, db, d, q, where, limit, built, grouped))) {
         t = "similar";
-        rows = await this.pageRows(ctx, db, d, q, t, where, sort, limit, null, built);
+        rows = await this.pageRows(ctx, db, d, q, t, where, sort, limit, null, built, grouped);
       }
       return { tier: t, got: rows };
     });
     const items = got.items;
-    const nextCursor = got.next === null ? null : encodeCursor({ ...got.next, t: tier } as SearchCursor);
+    const nextCursor = got.next === null ? null : encodeCursor({ ...got.next, t: tier, ...(grouped ? { g: 1 } : {}) } as SearchCursor);
     const bounded = sort === "relevance" && nextCursor === null && got.cut;
-    return { items, tier, nextCursor, bounded, candidates: got.candidates, cut: got.cut, ...(importing ? { importing } : {}) };
+    return {
+      items, tier, nextCursor, bounded, candidates: got.candidates, cut: got.cut,
+      ...(got.conversations !== undefined ? { conversations: got.conversations } : {}), ...(importing ? { importing } : {}),
+    };
+  }
+
+  /**
+   * A GROUPED PAGE'S RELEVANCE ROWS over the fused candidates `fused` (`id, date, score[, t]`): each conversation's
+   * best-scoring member (then the newer, then the higher id), its members among the candidates (`matched`) and its
+   * conversation key; `fused` the candidates, `convs` their conversations. The fused set does not
+   * depend on the cursor, so a conversation's member is the same on every page; `after` is asked of that member.
+   * `cols` are the caller's further columns (scalars over its named statements), kept in its order. The page's rows
+   * are materialized on the server, read once however the page's join rescans them ({@link foldedRows}).
+   */
+  private groupedRelevance(d: Dialect, accountId: string, fused: SQL, opts: {
+    tiered: boolean; cols: readonly SQL[]; after: SQL | null; limit: number;
+  }): SQL {
+    const part = opts.tiered ? sql`f.t, ` : sql``;
+    const conv = searchConversationKeySql(d, sql`mt.thread_id`, sql`mt.id`, sql`coalesce(fx.desired_folder, mt.native_locator->>'folder', 'INBOX')`);
+    const tier = opts.tiered ? sql`, g.t as t` : sql``;
+    const shown = opts.tiered ? sql` where t < 2` : sql``;
+    const firsts = opts.tiered ? sql` where t < 2 and rn = 1` : sql` where rn = 1`;
+    return sql`
+      gf as (select f.id as id, f.date as date, f.score as score${opts.tiered ? sql`, f.t as t` : sql``}, ${conv} as conv,
+          row_number() over (partition by ${part}${conv} order by f.score desc, f.date desc nulls last, f.id desc) as rn,
+          count(*) over (partition by ${part}${conv}) as matched
+        from ${fused} f join ${this.letters} mt on mt.id = f.id and mt.account_id = ${accountId}
+        left join folder_state fx on fx.message_id = mt.id),
+      gq ${d.name === "pg" ? sql`as materialized` : sql`as`} (
+        select g.id as id, g.score as score${tier}, ${d.castInt(sql`(select count(*) from gf${shown})`)} as fused,
+          ${d.castInt(sql`(select count(*) from gf${firsts})`)} as convs,
+          ${opts.cols.length > 0 ? sql`${sql.join([...opts.cols], sql`, `)}, ` : sql``}${d.castInt(sql`g.matched`)} as matched, g.conv as conv, g.date as date
+        from gf g
+        where g.rn = 1${opts.after === null ? sql`` : sql` and ${opts.after}`}
+        order by g.score desc, g.date desc nulls last, g.id desc
+        limit ${opts.limit + 1})
+      select * from gq`;
+  }
+
+  /** A grouped row's DTO with its conversation, read off the page row's `matched` and `conv` keys at `at`. */
+  private static withConversation(dto: MessageDTO, keys: readonly unknown[], at: number): SearchItem {
+    const conversation: SearchConversation = { key: String(keys[at + 1]), matched: Math.max(1, Number(keys[at] ?? 1)) };
+    return { ...dto, conversation };
   }
 
   /**
@@ -2025,29 +2141,37 @@ export class SearchService {
    * filters, which the materializing join keeps, and is never shown.
    */
   private async firstRelevancePage(
-    ctx: ServiceContext, db: unknown, d: Dialect, q: string, where: SQL, limit: number, built: StoreFacts,
+    ctx: ServiceContext, db: unknown, d: Dialect, q: string, where: SQL, limit: number, built: StoreFacts, grouped = false,
   ): Promise<{ tier: SearchTier; got: TierRows }> {
     const empty = sql`(select count(*) from fused_e) = 0`;
-    const e = this.fusedArms(d, where, this.arms(ctx, d, q, "exact", built), "exact", limit);
+    const widen = grouped ? { widen: GROUPED_ARM_WIDEN } : {};
+    const e = this.fusedArms(d, where, this.arms(ctx, d, q, "exact", built), "exact", limit, widen);
     const none = sql`${empty} and not (${e.cutRow})`;
-    const s = this.fusedArms(d, where, this.arms(ctx, d, q, "similar", built), "similar", limit, { prefix: "s", gate: none, ...(e.sparse ? { sparse: e.sparse } : {}) });
+    const s = this.fusedArms(d, where, this.arms(ctx, d, q, "similar", built), "similar", limit, { prefix: "s", gate: none, ...widen, ...(e.sparse ? { sparse: e.sparse } : {}) });
     const sizeCount = e.sizes.length + s.sizes.length;
     const dense = e.denseFolder === undefined ? sql`` : sql`, ${e.denseFolder} as dense_folder`;
     const marker = sql`select m.id as id, m.date as date, 0 as score, 2 as t from ${this.letters} m left join folder_state fs on fs.message_id = m.id
       where ${where} and ${empty} and (${e.cutRow}) order by m.date desc nulls last, m.id desc limit 1`;
     const score = d.castInt(sql`sum(${sql.raw(String(RRF_SCALE))} / (${sql.raw(String(RRF_K))} + r))`);
-    const rows = await materializePage(db as Db, ctx.accountId, {
-      rows: sql`
+    const fusedNamed = sql`
       with ${e.named}, fused_e as (select id, date, ${score} as score from (${e.all}) x group by id, date),
       ${s.named}, fused_s as (select id, date, ${score} as score from (${s.all}) x where ${none} group by id, date),
       fused as (select id, date, score, 0 as t from fused_e union all select id, date, score, 1 as t from fused_s
-        union all select id, date, score, t from (${marker}) mk)
+        union all select id, date, score, t from (${marker}) mk)`;
+    const keys = ["score", "t", "fused", ...e.sizeNames, ...s.sizeNames, ...(e.denseFolder ? ["dense_folder"] : [])];
+    const rows = await materializePage(db as Db, ctx.accountId, {
+      rows: grouped
+        ? sql`${fusedNamed}, ${this.groupedRelevance(d, ctx.accountId, sql`fused`, {
+          tiered: true, after: null, limit,
+          cols: [...e.sizes, ...s.sizes, ...(e.denseFolder === undefined ? [] : [sql`${e.denseFolder} as dense_folder`])],
+        })}`
+        : sql`${fusedNamed}
       select f.id as id, f.score as score, f.t as t, ${d.castInt(sql`(select count(*) from fused where t < 2)`)} as fused,
         ${sql.join([...e.sizes, ...s.sizes], sql`, `)}${dense}
       from fused f
       order by f.score desc, f.date desc nulls last, f.id desc
       limit ${limit + 1}`,
-      keys: ["score", "t", "fused", ...e.sizeNames, ...s.sizeNames, ...(e.denseFolder ? ["dense_folder"] : [])],
+      keys: grouped ? [...keys, "matched", "conv", "convs"] : keys,
       order: sql`p.score desc, ${messages.date} desc nulls last, ${messages.id} desc`,
     }, dtoOf(ctx));
     const folder = folderParts.get(where);
@@ -2065,10 +2189,11 @@ export class SearchService {
     return {
       tier,
       got: {
-        items: page.map((r) => r.dto),
+        items: page.map((r) => (grouped ? SearchService.withConversation(r.dto, r.keys, keys.length) : r.dto)),
         next: rows.length > limit && last ? { k: "r", s: Number(last.keys[0]), d: millisOf(last.dto.date), i: last.dto.id } : null,
         cut: own.some((n) => n >= e.k),
         candidates: Number(rows[0]?.keys[2] ?? 0),
+        ...(grouped ? { conversations: Number(rows[0]?.keys[keys.length + 2] ?? 0) } : {}),
       },
     };
   }
@@ -2079,9 +2204,9 @@ export class SearchService {
    * a page in any order, the estimate, the summary — stays in the tier the first page answers in.
    */
   private async cutEmpty(
-    ctx: ServiceContext, db: unknown, d: Dialect, q: string, where: SQL, limit: number, built: StoreFacts,
+    ctx: ServiceContext, db: unknown, d: Dialect, q: string, where: SQL, limit: number, built: StoreFacts, grouped = false,
   ): Promise<boolean> {
-    const e = this.fusedArms(d, where, this.arms(ctx, d, q, "exact", built), "exact", limit);
+    const e = this.fusedArms(d, where, this.arms(ctx, d, q, "exact", built), "exact", limit, grouped ? { widen: GROUPED_ARM_WIDEN } : {});
     const [row] = await d.exec(db, sql`with ${e.named} select case when ${e.cutRow} then 1 else 0 end as c`);
     return Number(row?.[0] ?? 0) === 1;
   }
@@ -2092,7 +2217,7 @@ export class SearchService {
    */
   private async pageRows(
     ctx: ServiceContext, db: unknown, d: Dialect, q: string, tier: SearchTier, where: SQL,
-    sort: SearchSort, limit: number, cursor: SearchCursor | null, built: StoreFacts,
+    sort: SearchSort, limit: number, cursor: SearchCursor | null, built: StoreFacts, grouped = false,
   ): Promise<TierRows> {
     const arms = this.arms(ctx, d, q, tier, built);
     // The page's arms read newest first off the History index or their own GIN — never a table
@@ -2102,29 +2227,37 @@ export class SearchService {
     const dateOf = (dto: MessageDTO): number | null => millisOf(dto.date);
     if (sort === "relevance") {
       if (cursor !== null && cursor.k !== "r") throw new ServiceError("validation_failed", 400, "cursor belongs to another order");
-      const { k, named, all, sizes } = this.fusedArms(d, where, arms, tier, limit);
-      const after = cursor === null ? sql`` : sql`where (f.score < ${cursor.s} or (f.score = ${cursor.s} and ${afterDateDesc(d, cursor.d, cursor.i, sql`f.id`, sql`f.date`)}))`;
-      const rows = await read({
-        rows: sql`
+      const { k, named, all, sizes } = this.fusedArms(d, where, arms, tier, limit, grouped ? { widen: GROUPED_ARM_WIDEN } : {});
+      const past = (a: string): SQL | null => (cursor === null ? null
+        : sql`(${sql.raw(a)}.score < ${cursor.s} or (${sql.raw(a)}.score = ${cursor.s} and ${afterDateDesc(d, cursor.d, cursor.i, sql.raw(`${a}.id`), sql.raw(`${a}.date`))}))`);
+      const fused = sql`
         with ${named},
-        fused as (select id, date, ${d.castInt(sql`sum(${sql.raw(String(RRF_SCALE))} / (${sql.raw(String(RRF_K))} + r))`)} as score from (${all}) x group by id, date)
+        fused as (select id, date, ${d.castInt(sql`sum(${sql.raw(String(RRF_SCALE))} / (${sql.raw(String(RRF_K))} + r))`)} as score from (${all}) x group by id, date)`;
+      const sizeKeys = sizes.map((_, i) => "n" + String(i));
+      const keys = ["score", "fused", ...sizeKeys];
+      const after = past("f");
+      const rows = await read({
+        rows: grouped
+          ? sql`${fused}, ${this.groupedRelevance(d, ctx.accountId, sql`fused`, { tiered: false, cols: sizes, after: past("g"), limit })}`
+          : sql`${fused}
         select f.id as id, f.score as score, ${d.castInt(sql`(select count(*) from fused)`)} as fused, ${sql.join(sizes, sql`, `)}
         from fused f
-        ${after}
+        ${after === null ? sql`` : sql`where ${after}`}
         order by f.score desc, f.date desc nulls last, f.id desc
         limit ${limit + 1}`,
-        keys: ["score", "fused", ...sizes.map((_, i) => "n" + String(i))],
+        keys: grouped ? [...keys, "matched", "conv", "convs"] : keys,
         order: sql`p.score desc, ${messages.date} desc nulls last, ${messages.id} desc`,
       });
       const page = rows.slice(0, limit);
       const last = page[page.length - 1];
-      const sizesOf = (rows[0]?.keys ?? []).slice(2).map((n) => Number(n));
+      const sizesOf = (rows[0]?.keys ?? []).slice(2, 2 + sizes.length).map((n) => Number(n));
       const cut = sizesOf.some((n) => n >= k);
       const candidates = Number(rows[0]?.keys[1] ?? 0);
       return {
-        items: page.map((r) => r.dto),
+        items: page.map((r) => (grouped ? SearchService.withConversation(r.dto, r.keys, keys.length) : r.dto)),
         next: rows.length > limit && last ? { k: "r", s: Number(last.keys[0]), d: dateOf(last.dto), i: last.dto.id } : null,
         cut, candidates,
+        ...(grouped ? { conversations: Number(rows[0]?.keys[keys.length + 2] ?? 0) } : {}),
       };
     }
     if (cursor !== null && (cursor.k !== "o" || cursor.o !== sort)) {
@@ -2134,12 +2267,15 @@ export class SearchService {
     // Newest first reads within a bound on the server where it lists exactly the rows every match
     // read whole lists: a query with no excluded word ({@link newestPage}). Every other order, and
     // newest first beside an excluded word, reads every match ({@link orderedPage}).
-    const { statement, key } = sort === "date_desc" && this.bounds(d) && !arms.some((a) => SearchService.capped(a))
-      ? this.newestPage(d, where, this.whereSql(d, ctx.accountId, {}), arms, limit, c)
-      : this.orderedPage(d, where, arms, sort, limit, c);
-    const order = sort === "date_asc" ? sql`${messages.date} asc nulls last, ${messages.id} asc`
+    const pageOf = (from: OrderedCursor | null, n: number) => (sort === "date_desc" && this.bounds(d) && !arms.some((a) => SearchService.capped(a))
+      ? this.newestPage(d, where, this.whereSql(d, ctx.accountId, {}), arms, n, from)
+      : this.orderedPage(d, where, arms, sort, n, from));
+    const orderOf = (key: SQL | null): SQL => (sort === "date_asc" ? sql`${messages.date} asc nulls last, ${messages.id} asc`
       : key === null ? sql`${messages.date} desc nulls last, ${messages.id} desc`
-      : sql`p.k asc, ${messages.date} desc nulls last, ${messages.id} desc`;
+      : sql`p.k asc, ${messages.date} desc nulls last, ${messages.id} desc`);
+    if (grouped) return this.groupedOrdered(ctx, read, d, where, arms, sort, limit, c, pageOf, orderOf);
+    const { statement, key } = pageOf(c, limit);
+    const order = orderOf(key);
     const rows = await read({ rows: statement, keys: ["k"], order });
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
@@ -2152,6 +2288,95 @@ export class SearchService {
       cut: true,
       candidates: page.length,
     };
+  }
+
+  /**
+   * A GROUPED PAGE IN A DATE ORDER: the order's own page read as it always is, {@link GROUPED_READ_FACTOR} pages'
+   * worth, then each letter read is shown only where no other member of its conversation that the filters and the
+   * words keep comes before it in the order ({@link foldedRows}), so a conversation stands at its first match on
+   * whichever page that falls. The cursor is the page's last row, or the last letter READ, shown or not: what lies
+   * before it was shown or stands at an earlier member, so the walk is whole and every page reads as it did. A page
+   * may hold fewer rows than asked and still carry a cursor.
+   */
+  private async groupedOrdered(
+    ctx: ServiceContext, read: (source: MaterializeSource) => Promise<MaterializedRow[]>, d: Dialect, where: SQL,
+    arms: readonly Arm[], sort: Exclude<SearchSort, "relevance">, limit: number, cursor: OrderedCursor | null,
+    pageOf: (from: OrderedCursor | null, n: number) => { statement: SQL; key: SQL | null }, orderOf: (key: SQL | null) => SQL,
+  ): Promise<TierRows> {
+    const hit = sql.join(arms.flatMap((a) => a.branches)
+      .map((b) => (b.after === undefined ? sql`(${b.pred})` : sql`(${b.pred} and ${b.after})`)), sql` or `);
+    const n = limit * GROUPED_READ_FACTOR;
+    const { statement, key } = pageOf(cursor, n);
+    const rows = await read({
+      rows: this.foldedRows(d, ctx.accountId, statement, n, { where, hit, sort }),
+      keys: ["k", "shown", "rn", "n", "matched", "conv"], order: orderOf(key),
+    });
+    const readCount = Number(rows[0]?.keys[3] ?? 0);
+    const shown = rows.filter((r) => truthy(r.keys[1]));
+    // More shown than the page: it ends at its last row, every letter before which is shown or stands at an earlier
+    // member. Else past the read when the order goes on: at the read's last letter, shown or not.
+    const at = shown.length > limit ? shown[limit - 1]
+      : readCount > n ? rows.find((r) => Number(r.keys[2]) === n) ?? rows[rows.length - 1] : undefined;
+    const items = shown.slice(0, limit).map((r) => SearchService.withConversation(r.dto, r.keys, 4));
+    return {
+      items,
+      next: at === undefined ? null
+        : { k: "o", o: sort, x: key === null ? null : String(at.keys[0] ?? ""), d: millisOf(at.dto.date), i: at.dto.id },
+      // A date order walks the whole match set, so its page says nothing about the count.
+      cut: true,
+      candidates: items.length,
+      conversations: items.length,
+    };
+  }
+
+  /**
+   * THE FOLD OVER AN ORDERED READ `statement` (`id, date, k`, at most `n` + 1 letters, in the order asked): each letter
+   * with its place in the read (`rn`), how many the read holds (`n`), its conversation (`conv`), how many of the read
+   * share it (`matched`), and `shown`: no other member of its thread that the filters (`where`) and the words (`hit`)
+   * keep comes before it in the order, a letter held at the gate always its own. Kept: the shown letters of the first
+   * `n`, and the read's last one there, the cursor's. A later letter of a conversation the read holds earlier is not
+   * shown, asking nothing; the first asks at most {@link FOLD_MEMBER_CAP} entries of its thread off the index.
+   */
+  private foldedRows(d: Dialect, accountId: string, statement: SQL, n: number, o: {
+    where: SQL; hit: SQL | null; sort: Exclude<SearchSort, "relevance">;
+  }): SQL {
+    // `m` a member, `x` the letter read: does `m` come before `x` in the order asked?
+    const desc = sql`(m.date > x.mdate or (m.date = x.mdate and m.id > x.id) or (x.mdate is null and (m.date is not null or m.id > x.id)))`;
+    const before = o.sort === "date_asc"
+      ? sql`(m.date < x.mdate or (m.date = x.mdate and m.id < x.id) or (x.mdate is null and (m.date is not null or m.id < x.id)))`
+      : o.sort === "sender" ? sql`(lower(m.from_address) < x.k or (lower(m.from_address) = x.k and ${desc}))`
+      : o.sort === "mailbox" ? sql`(lower(mbx.address) < x.k or (lower(mbx.address) = x.k and ${desc}))`
+      : desc;
+    const order = o.sort === "date_asc" ? sql`p0.date asc nulls last, p0.id asc`
+      : o.sort === "sender" || o.sort === "mailbox" ? sql`p0.k asc, p0.date desc nulls last, p0.id desc`
+      : sql`p0.date desc nulls last, p0.id desc`;
+    const placed = sql`coalesce(fx.desired_folder, mt.native_locator->>'folder', 'INBOX')`;
+    const conv = searchConversationKeySql(d, sql`mt.thread_id`, sql`mt.id`, placed);
+    // At most FOLD_MEMBER_CAP entries of the thread read off its index, then those before the letter asked; a member
+    // held at the gate hides nothing.
+    const entries = sql`select tm.id as id from ${this.letters} tm where tm.account_id = ${accountId} and tm.thread_id = x.thread
+      limit ${FOLD_MEMBER_CAP}`;
+    const earlier = sql`exists (select 1 from (${entries}) e join ${this.letters} m on m.id = e.id
+        ${o.sort === "mailbox" ? sql`left join mailboxes mbx on mbx.id = m.mailbox_id ` : sql``}left join ${this.documents} s on s.message_id = m.id
+        left join message_bodies b on b.message_id = m.id left join folder_state fs on fs.message_id = m.id
+      where m.id <> x.id and ${before} and ${o.where} and not ${heldSql(this.folderExpr)}${o.hit === null ? sql`` : sql` and (${o.hit})`})`;
+    // A later letter of a conversation in the same read stands at its first one there (every letter read matches); the
+    // first asks the members before the read, on the thread index.
+    const rows = sql`select y.* from (
+        select x.id as id, x.date as date, x.k as k, x.conv as conv, x.rn as rn, x.n as n, x.matched as matched,
+          case when x.rn > ${n} or x.rp > 1 then 0 when x.thread is null or x.held = 1 then 1 when ${earlier} then 0 else 1 end as shown
+        from (
+          select p0.id as id, p0.date as date, p0.k as k, mt.date as mdate, mt.thread_id as thread, ${conv} as conv,
+            case when ${heldSql(placed)} then 1 else 0 end as held,
+            ${d.castInt(sql`row_number() over (order by ${order})`)} as rn, ${d.castInt(sql`count(*) over ()`)} as n,
+            ${d.castInt(sql`count(*) over (partition by ${conv})`)} as matched,
+            row_number() over (partition by ${conv} order by ${order}) as rp
+          from (${statement}) p0 join ${this.letters} mt on mt.id = p0.id and mt.account_id = ${accountId}
+          left join folder_state fx on fx.message_id = mt.id) x) y
+      where y.rn <= ${n} and (y.shown = 1 or y.rn = (case when y.n < ${n} then y.n else ${n} end))`;
+    // READ ONCE: the page's join takes this as its inner side and the server's planner, reading a few rows, rescanned
+    // it a letter of the account each (30 s on 2,000 letters). A materialized statement is read once and rewound.
+    return d.name === "pg" ? sql`with fr as materialized (${rows}) select * from fr` : rows;
   }
 
   /**
@@ -2240,21 +2465,22 @@ export class SearchService {
     const d = dialect(ctx.db);
     const where = this.whereSql(d, ctx.accountId, opts.filters ?? {});
     const limit = SearchService.pageOf(opts.limit);
+    const grouped = opts.group === "conversation";
     const counts = (whole: boolean) => this.session(ctx, d, async (db, built) => {
       let tier: SearchTier = "exact";
-      const count = (t: SearchTier) => (whole ? this.wholeFacets(ctx, db, d, where, this.arms(ctx, d, q, t, built), t, limit, pastCap)
-        : this.candidateFacets(ctx, db, d, where, this.arms(ctx, d, q, t, built), t, limit));
+      const count = (t: SearchTier) => (whole ? this.wholeFacets(ctx, db, d, where, this.arms(ctx, d, q, t, built), t, limit, pastCap, grouped)
+        : this.candidateFacets(ctx, db, d, where, this.arms(ctx, d, q, t, built), t, limit, grouped));
       let counted = await count(tier);
       await ctx.searchSupersede?.turn();
       // The page's tier: a first page cut with no row stayed exact, so its count is this one, 0.
-      if (counted.exact && showSimilar(counted.total) && !(await this.cutEmpty(ctx, db, d, q, where, limit, built))) {
+      if (counted.exact && showSimilar(counted.total) && !(await this.cutEmpty(ctx, db, d, q, where, limit, built, grouped))) {
         tier = "similar";
         counted = await count(tier);
         await ctx.searchSupersede?.turn();
       }
-      const { total, facets, exact } = counted;
+      const { total, facets, exact, conversations } = counted;
       const indexed = await this.indexing(ctx, db, built);
-      return { total, facets, tier, exact, ...(indexed ? { indexed } : {}) };
+      return { total, facets, tier, exact, ...(conversations !== undefined ? { conversations } : {}), ...(indexed ? { indexed } : {}) };
     }, true, this.bounds(d));
     try {
       return await counts(true);
@@ -2280,27 +2506,38 @@ export class SearchService {
    */
   private async wholeFacets(
     ctx: ServiceContext, db: unknown, d: Dialect, where: SQL, arms: readonly Arm[], tier: SearchTier, limit: number, pastCap = false,
-  ): Promise<{ total: number; facets: Facets | null; exact: boolean }> {
-    if (!this.bounds(d)) return { ...(await this.facets(ctx, db, d, this.unionSql(where, arms))), exact: true };
-    const { named, over } = this.matchSet(where, arms.flatMap((a) => a.branches), { facets: true });
-    const read = await this.facets(ctx, db, d, sql`select unread, att, date, addr, folder from ur where not ${over}`, {
+    grouped = false,
+  ): Promise<{ total: number; facets: Facets | null; exact: boolean; conversations?: number }> {
+    if (!this.bounds(d)) return { ...(await this.facets(ctx, db, d, this.unionSql(where, arms), undefined, grouped)), exact: true };
+    const { named, over } = this.matchSet(where, arms.flatMap((a) => a.branches), { facets: true, ...(grouped ? { conv: d } : {}) });
+    const read = await this.facets(ctx, db, d, sql`select unread, att, date, addr, folder${grouped ? sql`, conv` : sql``} from ur where not ${over}`, {
       named, shaped: true,
-      extras: [sql`${d.castInt(sql`case when ${over} then 1 else 0 end`)} as x0`, sql`${d.castInt(sql`(select count(*) from ur)`)} as x1`],
-    });
-    if (read.extras[0] === 0) return { total: read.total, facets: read.facets, exact: true };
+      extras: [
+        sql`${d.castInt(sql`case when ${over} then 1 else 0 end`)} as x0`, sql`${d.castInt(sql`(select count(*) from ur)`)} as x1`,
+        // Past the cap, the conversations among the matches read: a lower bound, as the count is.
+        ...(grouped ? [sql`${d.castInt(sql`(select count(distinct conv) from ur)`)} as x2`] : []),
+      ],
+    }, grouped);
+    const atLeast = grouped ? { conversations: read.extras[2] ?? 0 } : {};
+    if (read.extras[0] === 0) {
+      return { total: read.total, facets: read.facets, exact: true, ...(grouped ? { conversations: read.conversations ?? 0 } : {}) };
+    }
     // Past the cap: at least the matches read; their facets are not counted (the estimate's stand).
-    if (!pastCap) return { total: read.extras[1] ?? 0, facets: null, exact: false };
-    const cand = await this.candidateFacets(ctx, db, d, where, arms, tier, limit);
-    return { total: Math.max(cand.total, read.extras[1] ?? 0), facets: cand.facets, exact: false };
+    if (!pastCap) return { total: read.extras[1] ?? 0, facets: null, exact: false, ...atLeast };
+    const cand = await this.candidateFacets(ctx, db, d, where, arms, tier, limit, grouped);
+    return {
+      total: Math.max(cand.total, read.extras[1] ?? 0), facets: cand.facets, exact: false,
+      ...(grouped ? { conversations: Math.max(cand.conversations ?? 0, read.extras[2] ?? 0) } : {}),
+    };
   }
 
   /** The page's candidates' count and facets: never exact. */
   private async candidateFacets(
-    ctx: ServiceContext, db: unknown, d: Dialect, where: SQL, arms: readonly Arm[], tier: SearchTier, limit: number,
-  ): Promise<{ total: number; facets: Facets; exact: boolean }> {
-    const { named, all, sizes } = this.fusedArms(d, where, arms, tier, limit);
-    const cand = await this.facets(ctx, db, d, sql`select id from (${all}) x group by id`, { named, extras: sizes });
-    return { total: cand.total, facets: cand.facets, exact: false };
+    ctx: ServiceContext, db: unknown, d: Dialect, where: SQL, arms: readonly Arm[], tier: SearchTier, limit: number, grouped = false,
+  ): Promise<{ total: number; facets: Facets; exact: boolean; conversations?: number }> {
+    const { named, all, sizes } = this.fusedArms(d, where, arms, tier, limit, grouped ? { widen: GROUPED_ARM_WIDEN } : {});
+    const cand = await this.facets(ctx, db, d, sql`select id from (${all}) x group by id`, { named, extras: sizes }, grouped);
+    return { total: cand.total, facets: cand.facets, exact: false, ...(cand.conversations !== undefined ? { conversations: cand.conversations } : {}) };
   }
 
   /**
@@ -2315,7 +2552,8 @@ export class SearchService {
    * the cap, so `ur` holds the newest of the matches read rather than all of them, and a held branch
    * with no `xeN` adds none. Nothing is read unless `gate` holds.
    */
-  private matchSet(where: SQL, branches: readonly Branch[], opts: { gate?: SQL; facets?: boolean } = {}): { named: SQL; over: SQL } {
+  private matchSet(where: SQL, branches: readonly Branch[], opts: { gate?: SQL; facets?: boolean; conv?: Dialect } = {}): { named: SQL; over: SQL } {
+    // `conv` (with `facets`): each letter's conversation, from its folder as read once.
     const cap = SUMMARY_EXACT_CAP;
     const doc = (i: number): SQL => sql.raw("sd" + String(i));
     const scan = (i: number): SQL => sql.raw("sr" + String(i));
@@ -2369,9 +2607,9 @@ export class SearchService {
       over,
       named: sql`${sql.join(named, sql`, `)},
         ud as materialized (select id from (${sql.join(ids, sql` union `)}) u limit ${cap + 1}),
-        ur as (select m.id as id, ${opts.facets === true ? SearchService.displayedDate : sql`m.date`} as date${opts.facets === true ? sql`, m.unread as unread, m.has_attachments as att, m.from_address as addr, ${folder} as folder` : sql``}
+        ur as (${opts.conv === undefined ? sql`` : sql`select u0.*, ${searchConversationKeySql(opts.conv, sql`u0.thread`, sql`u0.id`, sql`u0.folder`)} as conv from (`}select m.id as id, ${opts.facets === true ? SearchService.displayedDate : sql`m.date`} as date${opts.facets === true ? sql`, m.unread as unread, m.has_attachments as att, m.from_address as addr, ${folder} as folder` : sql``}${opts.conv === undefined ? sql`` : sql`, m.thread_id as thread`}
           from ud join messages m on m.id = ud.id${foldered ? sql` left join folder_state fs on fs.message_id = m.id` : sql``} where ${where}
-          order by m.date desc nulls last, m.id desc limit ${cap})`,
+          order by m.date desc nulls last, m.id desc limit ${cap}${opts.conv === undefined ? sql`` : sql`) u0`})`,
     };
   }
 
@@ -2400,11 +2638,12 @@ export class SearchService {
     const limit = SearchService.pageOf(opts.limit);
     const d = dialect(ctx.db);
     const where = this.whereSql(d, ctx.accountId, opts.filters ?? {});
+    const grouped = opts.group === "conversation";
     const { tier, got, indexed, importing } = await this.session(ctx, d, async (db, built) => {
       const ofTier = async (t: SearchTier) => {
         const arms = this.arms(ctx, d, q, t, built);
-        const { k, named, all, sizes } = this.fusedArms(d, where, arms, t, limit);
-        const counted = await this.facets(ctx, db, d, sql`select id from (${all}) x group by id`, { named, extras: sizes });
+        const { k, named, all, sizes } = this.fusedArms(d, where, arms, t, limit, grouped ? { widen: GROUPED_ARM_WIDEN } : {});
+        const counted = await this.facets(ctx, db, d, sql`select id from (${all}) x group by id`, { named, extras: sizes }, grouped);
         return { ...counted, arms, cut: counted.extras.some((n) => n >= k) };
       };
       let t: SearchTier = "exact";
@@ -2414,7 +2653,7 @@ export class SearchService {
         // A cut exact tier is never replaced by guesses, though no row survived: the set is counted
         // as the summary counts it — 0 when nothing matches.
         // No candidate: past the cap their facets are empty.
-        const whole = await this.wholeFacets(ctx, db, d, where, counted.arms, "exact", limit);
+        const whole = await this.wholeFacets(ctx, db, d, where, counted.arms, "exact", limit, false, grouped);
         counted = { ...whole, facets: whole.facets ?? emptyFacets(), extras: [], arms: counted.arms, cut: !whole.exact };
         await ctx.searchSupersede?.turn();
       } else if (showSimilar(counted.total)) {
@@ -2426,6 +2665,7 @@ export class SearchService {
     }, true);
     return {
       total: got.total, facets: got.facets, tier, exact: !got.cut,
+      ...(got.conversations !== undefined ? { conversations: got.conversations } : {}),
       ...(indexed ? { indexed } : {}), ...(importing ? { importing } : {}),
     };
   }
@@ -2476,31 +2716,33 @@ export class SearchService {
         totalExact: true, tier: "exact", nextCursor: null, bounded: false, ms: ms(),
       };
     }
+    // Grouped: said so, with the conversations beside `total` (0 where a part counted none).
+    const grouping = (n: number | undefined) => (opts.group === "conversation" ? { grouped: "conversation" as const, conversations: n ?? 0 } : {});
     if (parts === "summary") {
       const s = await this.summary(ctx, opts);
       return {
-        items: [], facets: s.facets, total: s.total, tier: s.tier, totalExact: s.exact,
+        items: [], facets: s.facets, total: s.total, ...grouping(s.conversations), tier: s.tier, totalExact: s.exact,
         nextCursor: null, bounded: false, ...(s.indexed ? { indexed: s.indexed } : {}), ...cov(s), ms: ms(),
       };
     }
     if (parts === "estimate") {
       const e = await this.estimate(ctx, opts);
       return {
-        items: [], facets: e.facets, total: e.total, tier: e.tier, totalExact: e.exact,
+        items: [], facets: e.facets, total: e.total, ...grouping(e.conversations), tier: e.tier, totalExact: e.exact,
         nextCursor: null, bounded: false, ...(e.indexed ? { indexed: e.indexed } : {}), ...cov(e), ms: ms(),
       };
     }
     const page = await this.page(ctx, opts);
     if (parts === "page") {
       return {
-        items: page.items, facets: null, total: page.candidates, tier: page.tier, totalExact: !page.cut,
+        items: page.items, facets: null, total: page.candidates, ...grouping(page.conversations), tier: page.tier, totalExact: !page.cut,
         nextCursor: page.nextCursor, bounded: page.bounded, ...cov(page), ms: ms(),
       };
     }
     // Asked with the page, past the cap the summary's facets are the page's candidates'.
     const s = await this.summary(ctx, opts, true);
     return {
-      items: page.items, facets: s.facets ?? emptyFacets(), total: s.total, tier: page.tier, totalExact: s.exact,
+      items: page.items, facets: s.facets ?? emptyFacets(), total: s.total, ...grouping(s.conversations), tier: page.tier, totalExact: s.exact,
       nextCursor: page.nextCursor, bounded: page.bounded, ...(s.indexed ? { indexed: s.indexed } : {}), ...cov(s), ms: ms(),
     };
   }
@@ -2690,7 +2932,8 @@ export class SearchService {
    */
   private async filterPage(ctx: ServiceContext, opts: SearchOptions, f: SearchFilters): Promise<SearchPage> {
     SearchService.wordlessOrder(opts);
-    const cursor = opts.cursor ? decodeCursor(opts.cursor) : null;
+    const grouped = opts.group === "conversation";
+    const cursor = cursorOfGrouping(opts.cursor ? decodeCursor(opts.cursor) : null, grouped);
     if (cursor !== null && (cursor.k !== "o" || cursor.o !== "date_desc")) {
       throw new ServiceError("validation_failed", 400, "cursor belongs to another order");
     }
@@ -2701,30 +2944,48 @@ export class SearchService {
       keyset: afterDateDesc(d, cursor.d, cursor.i, sql`m.id`),
       dated: cursor.d === null ? null : sql`m.date <= ${d.ts(new Date(cursor.d))}`,
     });
+    // Grouped: the letters read, folded as a date order's page is ({@link foldedRows}), the filters standing for the words.
+    const folded = grouped ? this.foldedRows(d, ctx.accountId, sql`select id, date, null as k, pick from pg`, limit, {
+      where: this.whereSql(d, ctx.accountId, f), hit: null, sort: "date_desc",
+    }) : null;
+    const pageKeys = sql`, 0 as shown, 0 as rn, 0 as n, 0 as matched, null as conv`;
     // An empty page from a walk brings back the walk's last letter, flagged: its cursor, and the pick, in the page's own statement.
-    const rows = r.tail === null ? sql`select id, date, pick, 0 as tail from (${r.rows}) pg`
+    const rows = folded !== null
+      ? sql`with ${r.with === null ? sql`` : sql`${r.with}, `}pg as (${r.rows}),
+        fp as (${folded})
+        select fp.id, fp.date, (select pick from pg limit 1) as pick, 0 as tail, fp.shown, fp.rn, fp.n, fp.matched, fp.conv from fp${r.tail === null ? sql``
+          : sql` union all select t.id, t.date, ${r.pick}, 1${pageKeys} from (${r.tail}) t where not exists (select 1 from pg)`}`
+      : r.tail === null ? sql`select id, date, pick, 0 as tail from (${r.rows}) pg`
       : sql`with ${r.with === null ? sql`` : sql`${r.with}, `}pg as (${r.rows})
         select id, date, pick, 0 as tail from pg
         union all select t.id, t.date, ${r.pick}, 1 from (${r.tail}) t where not exists (select 1 from pg)`;
     const { items, next, importing } = await this.session(ctx, d, async (db) => {
       const read = await materializePage(db as Db, ctx.accountId, {
         // Ordered by the read's own columns: a store that walked the page's join from History would ask the read once a letter.
-        rows, keys: ["pick", "tail"], order: sql`p.date desc nulls last, p.id desc`,
+        rows, keys: folded === null ? ["pick", "tail"] : ["pick", "tail", "shown", "rn", "n", "matched", "conv"],
+        order: sql`p.date desc nulls last, p.id desc`,
       }, dtoOf(ctx));
       const walkEnd = read.find((x) => truthy(x.keys[1]));
       const rows0 = read.filter((x) => x !== walkEnd);
-      const page = rows0.slice(0, limit).map((x) => x.dto);
-      const tail = page[page.length - 1];
-      if (rows0.length > limit && tail) return { items: page, next: { d: millisOf(tail.date), i: tail.id } };
+      // Grouped, the page is the shown letters of the first `limit` read, and the read's count decides as its rows did.
+      const readCount = folded === null ? rows0.length : Number(rows0[0]?.keys[4] ?? 0);
+      const page: SearchItem[] = folded === null ? rows0.slice(0, limit).map((x) => x.dto)
+        : rows0.filter((x) => truthy(x.keys[2])).map((x) => SearchService.withConversation(x.dto, x.keys, 5));
+      const tail = folded === null ? rows0[limit - 1]?.dto : rows0.find((x) => Number(x.keys[3]) === limit)?.dto;
+      if (readCount > limit && tail) return { items: page, next: { d: millisOf(tail.date), i: tail.id } };
       if (walkEnd !== undefined) return { items: page, next: { d: millisOf(walkEnd.dto.date), i: walkEnd.dto.id } };
       // The pick the page made: a person's own letters read whole leave nothing past them; a walk reads on from its last letter.
-      const last = rows0.length === 0 ? null : r.last(Number(rows0[0]!.keys[0]));
+      const last = readCount === 0 || rows0.length === 0 ? null : r.last(Number(rows0[0]!.keys[0]));
       if (last === null) return { items: page, next: null };
       const [w] = await d.exec(db, last);
       return { items: page, next: w === undefined ? null : { d: millisOf(w[1]), i: String(w[0]) } };
     });
-    const nextCursor = next === null ? null : encodeCursor({ k: "o", t: "exact", o: "date_desc", x: null, d: next.d, i: next.i });
-    return { items, tier: "exact", nextCursor, bounded: false, candidates: items.length, cut: true, ...(importing ? { importing } : {}) };
+    const nextCursor = next === null ? null
+      : encodeCursor({ k: "o", t: "exact", o: "date_desc", x: null, d: next.d, i: next.i, ...(grouped ? { g: 1 as const } : {}) });
+    return {
+      items, tier: "exact", nextCursor, bounded: false, candidates: items.length, cut: true,
+      ...(grouped ? { conversations: items.length } : {}), ...(importing ? { importing } : {}),
+    };
   }
 
   /**
@@ -2739,10 +3000,14 @@ export class SearchService {
     const r = this.filterRows(p, SUMMARY_EXACT_CAP + 1, null);
     const named = sql`${r.with === null ? sql`` : sql`${r.with}, `}fb as (select ${r.beyond} as v)`;
     const { read, importing } = await this.session(ctx, d, async (db) => ({
-      read: await this.facets(ctx, db, d, sql`select id from (${r.rows}) x`, { named, extras: [sql`${d.castInt(sql`(select v from fb)`)} as x0`] }),
+      read: await this.facets(ctx, db, d, sql`select id from (${r.rows}) x`, { named, extras: [sql`${d.castInt(sql`(select v from fb)`)} as x0`] },
+        opts.group === "conversation"),
     }), true);
     const exact = read.total <= SUMMARY_EXACT_CAP && read.extras[0] === 0;
-    return { total: read.total, facets: read.facets, tier: "exact", exact, ...(importing ? { importing } : {}) };
+    return {
+      total: read.total, facets: read.facets, tier: "exact", exact,
+      ...(read.conversations !== undefined ? { conversations: read.conversations } : {}), ...(importing ? { importing } : {}),
+    };
   }
 
   /**
@@ -2938,7 +3203,8 @@ export class SearchService {
   private async facets(
     ctx: ServiceContext, db: unknown, d: Dialect, ids: SQL,
     arms?: { named: SQL; extras: readonly SQL[]; shaped?: true },
-  ): Promise<{ total: number; facets: Facets; extras: number[] }> {
+    grouped = false,
+  ): Promise<{ total: number; facets: Facets; extras: number[]; conversations?: number }> {
     const now = ctx.now();
     const todayStart = new Date(now); todayStart.setUTCHours(0, 0, 0, 0);
     // The instant is a different literal on each store — an ISO string the server parses, a count
@@ -2947,28 +3213,31 @@ export class SearchService {
     const d7 = d.ts(new Date(todayStart.getTime() - 7 * 86_400_000));
     const d30 = d.ts(new Date(todayStart.getTime() - 30 * 86_400_000));
     const n = (e: SQL): SQL => d.castInt(e);
-    const extras = arms?.extras ?? [];
+    // Grouped, every count is of conversations (`h.conv`), and the conversations are one column more after the extras.
+    const extras = grouped ? [...(arms?.extras ?? []), sql`${n(sql`count(distinct h.conv)`)} as cv`] : arms?.extras ?? [];
+    const each = grouped ? sql`count(distinct h.conv)` : sql`count(*)`;
     // Typed: a subquery's bare `null` reads as text on the server, and a union refuses the mix.
     const nulls = sql.join(Array.from({ length: 8 + extras.length }, () => n(sql`null`)), sql`, `);
     const scalars = [
-      sql`count(*) filter (where h.unread)`, sql`count(*) filter (where not h.unread)`,
-      sql`count(*) filter (where h.att)`, sql`count(*) filter (where not h.att)`,
-      sql`count(*) filter (where h.date >= ${today})`,
-      sql`count(*) filter (where h.date >= ${d7} and h.date < ${today})`,
-      sql`count(*) filter (where h.date >= ${d30} and h.date < ${d7})`,
-      sql`count(*) filter (where h.date is null or h.date < ${d30})`,
+      sql`${each} filter (where h.unread)`, sql`${each} filter (where not h.unread)`,
+      sql`${each} filter (where h.att)`, sql`${each} filter (where not h.att)`,
+      sql`${each} filter (where h.date >= ${today})`,
+      sql`${each} filter (where h.date >= ${d7} and h.date < ${today})`,
+      sql`${each} filter (where h.date >= ${d30} and h.date < ${d7})`,
+      sql`${each} filter (where h.date is null or h.date < ${d30})`,
     ].map((e, i) => sql`${n(e)} as ${sql.raw("c" + String(i))}`);
+    const conv = grouped ? sql`, ${searchConversationKeySql(d, sql`m.thread_id`, sql`m.id`, this.folderExpr)} as conv` : sql``;
     const statement = sql`
       with ${arms ? sql`${arms.named}, ` : sql``}${arms?.shaped ? sql`h as (${ids})` : sql`u as (${ids}),
-      h as (select m.unread as unread, m.has_attachments as att, ${SearchService.displayedDate} as date, m.from_address as addr, ${this.folderExpr} as folder
+      h as (select m.unread as unread, m.has_attachments as att, ${SearchService.displayedDate} as date, m.from_address as addr, ${this.folderExpr} as folder${conv}
             from u join messages m on m.id = u.id left join folder_state fs on fs.message_id = m.id)`}
       select 0 as k, null as key, ${n(sql`count(*)`)} as n, 0 as o, ${sql.join([...scalars, ...extras], sql`, `)} from h
       union all
-      select 1, folder, ${n(sql`count(*)`)}, 0, ${nulls} from h group by folder
+      select 1, folder, ${n(each)}, 0, ${nulls} from h group by folder
       union all
       select * from (
-        select 2 as k, addr as key, ${n(sql`count(*)`)} as n, ${n(sql`row_number() over (order by count(*) desc, addr asc)`)} as o, ${nulls}
-        from h group by addr order by count(*) desc, addr asc limit ${SENDER_FACET_LIMIT}) s`;
+        select 2 as k, addr as key, ${n(each)} as n, ${n(sql`row_number() over (order by ${each} desc, addr asc)`)} as o, ${nulls}
+        from h group by addr order by ${each} desc, addr asc limit ${SENDER_FACET_LIMIT}) s`;
     const rows = await d.exec(db, statement);
     const num = (v: unknown): number => Number(v ?? 0);
     const head = rows.find((r) => num(r[0]) === 0) ?? [];
@@ -2977,6 +3246,7 @@ export class SearchService {
     for (const r of rows) if (num(r[0]) === 1) folder[String(r[1])] = num(r[2]);
     const sender = rows.filter((r) => num(r[0]) === 2).sort((a, b) => num(a[3]) - num(b[3]))
       .map((r) => ({ address: String(r[1]), count: num(r[2]) }));
+    const tail = head.slice(12).map(num);
     return {
       total: num(head[2]),
       facets: {
@@ -2986,7 +3256,8 @@ export class SearchService {
         hasAttachments: { true: s[2] ?? 0, false: s[3] ?? 0 },
         date: { today: s[4] ?? 0, last7: s[5] ?? 0, last30: s[6] ?? 0, older: s[7] ?? 0 },
       },
-      extras: head.slice(12).map(num),
+      extras: grouped ? tail.slice(0, -1) : tail,
+      ...(grouped ? { conversations: tail[tail.length - 1] ?? 0 } : {}),
     };
   }
 

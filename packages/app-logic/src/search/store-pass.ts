@@ -15,6 +15,7 @@ import {
 import {
   STORE_SEARCH_FOLLOWUP_HOLD_MS,
   StoreSearchWalker,
+  searchConversationKeyOf,
   type LocalSearchResult,
   type OhmailEngine,
   type ServerSearchFilters,
@@ -35,7 +36,7 @@ function logUnanswered(cause: string): void {
   console.warn("[search] the whole-mailbox pass did not answer:", cause);
 }
 
-/** The device's rows at the moment the store's first page lands, by tier — they keep their places. */
+/** The device's rows' conversations at the moment the store's first page lands, by tier — they keep their places. */
 export interface DeviceOrder {
   exact: string[];
   similar: string[];
@@ -79,8 +80,8 @@ export function useStorePass(
   /* The device's rows at this render, which the walker reads when the store's first page lands. */
   const deviceOrder = useRef<DeviceOrder>({ exact: [], similar: [] });
   deviceOrder.current = {
-    exact: (result?.items ?? []).map((h) => h.message.id),
-    similar: (result?.similar ?? []).map((h) => h.message.id),
+    exact: (result?.items ?? []).map((h) => searchConversationKeyOf(h.message)),
+    similar: (result?.similar ?? []).map((h) => searchConversationKeyOf(h.message)),
   };
   const walker = useMemo(() => new StoreSearchWalker(engine), [engine]);
   const rev = useSyncExternalStore(walker.subscribe, walker.revision, walker.revision);

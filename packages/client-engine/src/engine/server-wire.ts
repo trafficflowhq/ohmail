@@ -21,6 +21,14 @@ export interface ServerSearchWire {
   /** Matches for the query across the WHOLE corpus, which is more than `items.length`. */
   total: number;
   /**
+   * `conversation`: the store answered one row per conversation (asked with {@link ServerSearchOpts.group}); its
+   * `conversations` counts them and its facets count conversations. Absent: a row per letter, as an older store
+   * answers whatever it is asked.
+   */
+  grouped?: "conversation";
+  /** With `grouped`: the conversations among the letters `total` counts. */
+  conversations?: number;
+  /**
    * WHICH TIER THE ARCHIVE'S ANSWER IS — `exact` when its lexical arm matched, `similar` when these rows are
    * typo-tolerant guesses because nothing matched literally. The rule and its floor are
    * `@trafficflow/core/search-rank`'s, applied identically by the local index. Optional on the wire, and ABSENT MEANS
@@ -112,6 +120,12 @@ export type ServerSearchPart = "page" | "summary" | "estimate" | "senders";
 /** What a caller may ask of one archive pass. */
 export interface ServerSearchOpts {
   limit?: number;
+  /**
+   * `conversation`: one row per conversation, each the matching letter that stands for it, counted in
+   * conversations. Sent in the request's body like every search parameter; an older store reads no such field and
+   * answers a row per letter, which the answer says by carrying no `grouped`.
+   */
+  group?: "conversation";
   /** Absent ⇒ `relevance`, and nothing is put on the wire. */
   sort?: ServerSearchSort;
   /**
@@ -504,6 +518,9 @@ export type ServerSearchOutcome =
     state: "ready"; items: EngineMessage[]; total: number; tier: SearchTier; totalExact: boolean; ms: number | null;
     nextCursor: string | null; bounded: boolean; indexed: { done: number; total: number } | null;
     facets: ServerSearchFacets | null;
+    /** The store answered a row per conversation, `conversations` of them ({@link ServerSearchWire.grouped}). */
+    grouped?: true;
+    conversations?: number;
     /** The store answered over part of the mailbox ({@link ServerSearchWire.importing}). */
     importing?: true;
     /** The answer is a paired desktop's mirror's, not the whole mailbox's ({@link ServerSearchWire.answeredFrom}). */
@@ -523,6 +540,9 @@ export type ServerEstimateOutcome =
   | {
     state: "ready"; total: number; totalExact: boolean; totalEstimate: number | null; tier: SearchTier;
     ms: number | null; indexed: { done: number; total: number } | null; facets: ServerSearchFacets | null;
+    /** Counted in conversations, `conversations` of them ({@link ServerSearchWire.grouped}). */
+    grouped?: true;
+    conversations?: number;
     importing?: true;
     fromMirror?: true;
   }
@@ -537,6 +557,7 @@ function estimateFrom(r: ReadySearch, totalEstimate: unknown): Extract<ServerEst
   return {
     state: "ready", total: r.total, totalExact: r.totalExact, totalEstimate: about, tier: r.tier, ms: r.ms,
     indexed: r.indexed, facets: r.facets, ...(r.importing ? { importing: true as const } : {}),
+    ...(r.grouped ? { grouped: true as const, conversations: r.conversations ?? 0 } : {}),
     ...(r.fromMirror ? { fromMirror: true as const } : {}),
   };
 }
