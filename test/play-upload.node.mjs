@@ -36,7 +36,7 @@ const upload = (pkg = "app.ohmail", tag = mailTag) => ["upload", pkg, "bundle.aa
 
 async function run(t, args, {
   failUpload = false, inReview = false, production = [], retained = production, artifact = mail,
-  target = mail, tagged = target, playNotes = notes, uploadedCode = Number(target.androidVersionCode),
+  target = mail, tagged = target, playNotes = notes, notesInput = JSON.stringify(playNotes), uploadedCode = Number(target.androidVersionCode),
 } = {}) {
   const dir = await mkdtemp(join(tmpdir(), "play-upload-"));
   t.after(() => rm(dir, { recursive: true }));
@@ -155,7 +155,7 @@ esac
   const result = await new Promise((resolve) => {
     execFile(process.execPath, [script, "--dry-run", url, ...args], {
       cwd: dir,
-      env: { PATH: dir, PLAY_SERVICE_ACCOUNT_JSON: dummySecret, PLAY_MANIFEST: manifest, PLAY_NOTES: JSON.stringify(playNotes) },
+      env: { PATH: dir, PLAY_SERVICE_ACCOUNT_JSON: dummySecret, PLAY_MANIFEST: manifest, PLAY_NOTES: notesInput ?? undefined },
     }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, output: stdout + stderr }));
   });
   for (const value of [dummySecret, dummyToken, assertion].filter(Boolean)) {
@@ -332,3 +332,19 @@ test("calendar internal notes contain no release number", async () => {
   const file = new URL("../.github/ohcal-play-release-notes.json", import.meta.url);
   for (const note of JSON.parse(await readFile(file, "utf8"))) assert.doesNotMatch(note.text, /\d+\.\d+/);
 });
+
+test("a track probe refuses an unknown package before contacting Play", async (t) => {
+  const result = await run(t, ["probe", "app.other"]);
+  assert.equal(result.code, 1);
+  assert.match(result.output, /Use the app\.ohmail or app\.ohcal package/);
+  assert.deepEqual(result.calls, []);
+});
+
+for (const notesInput of [null, ""]) {
+  test("promotion explains " + (notesInput === null ? "missing" : "empty") + " release notes", async (t) => {
+    const result = await run(t, promote(), { notesInput });
+    assert.equal(result.code, 1);
+    assert.match(result.output, /PLAY_NOTES/);
+    assert.deepEqual(result.calls, []);
+  });
+}

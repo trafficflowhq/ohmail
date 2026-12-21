@@ -35,13 +35,14 @@ beforeAll(async () => {
 }, 120_000);
 afterEach(closeMailPage);
 
-async function reader({ plain = false, invitation = asks, native = false, nativeSequence, nativeAccess = "owner", nativeAnswer = "none", nativeShown = true, writablePersonal = true, collision = false, duplicate = false, metadataOnly = false, selfhost = false, connected = true, calendarEnabled = true, copy, refuseUpdate = false, refuseWrite = false, keepWrite = false, text = GOOGLE.text, place, title, calendarBytesReady }:
-  { plain?: boolean; invitation?: MessageInvitationDTO; native?: boolean; nativeSequence?: number; nativeAccess?: CalendarAccess; nativeAnswer?: CalendarEventRecord["myAnswer"]; nativeShown?: boolean; writablePersonal?: boolean; collision?: boolean; duplicate?: boolean; metadataOnly?: boolean; selfhost?: boolean; connected?: boolean; calendarEnabled?: boolean; copy?: CalendarEventRecord; refuseUpdate?: boolean; refuseWrite?: boolean; keepWrite?: boolean; text?: string; place?: string; title?: string; calendarBytesReady?: Promise<void> } = {}) {
+async function reader({ rule, plain = false, invitation = asks, native = false, nativeSequence, nativeAccess = "owner", nativeAnswer = "none", nativeShown = true, writablePersonal = true, collision = false, duplicate = false, metadataOnly = false, selfhost = false, connected = true, calendarEnabled = true, copy, refuseUpdate = false, refuseWrite = false, keepWrite = false, text = GOOGLE.text, place, title, calendarBytesReady }:
+  { rule?: string; plain?: boolean; invitation?: MessageInvitationDTO; native?: boolean; nativeSequence?: number; nativeAccess?: CalendarAccess; nativeAnswer?: CalendarEventRecord["myAnswer"]; nativeShown?: boolean; writablePersonal?: boolean; collision?: boolean; duplicate?: boolean; metadataOnly?: boolean; selfhost?: boolean; connected?: boolean; calendarEnabled?: boolean; copy?: CalendarEventRecord; refuseUpdate?: boolean; refuseWrite?: boolean; keepWrite?: boolean; text?: string; place?: string; title?: string; calendarBytesReady?: Promise<void> } = {}) {
   const id = "calendar-letter";
   const parts = (metadataOnly ? [] : selfhost ? GOOGLE.parts.slice(0, 1) : GOOGLE.parts).map((part) => ({
     ...part,
     bytes: part.bytes
       .replace("METHOD:REQUEST", `METHOD:${plain ? "PUBLISH" : invitation.method}`)
+      .replace("END:VEVENT", rule ? `RRULE:${rule}\r\nEND:VEVENT` : "END:VEVENT")
       .replace("SEQUENCE:0", `SEQUENCE:${invitation.sequence}`)
       .replaceAll("20261027", invitation.start?.slice(0, 8) ?? "20261027"),
   }));
@@ -677,6 +678,16 @@ it("opens a saved invitation on the day the appointment was moved to", async () 
   await tick(500);
   expect(location.hash).toContain(`#/cal/day/2026-10-30/e/${filedEvent.id}`);
   expect(screen.getByRole("dialog", { name: "Quarterly planning" })).toBeTruthy();
+});
+
+it.each([
+  { rule: "FREQ=WEEKLY;BYDAY=TU,TH", pressed: "false" },
+  { rule: "BYDAY=FR,TU;INTERVAL=1;FREQ=WEEKLY", pressed: "true" },
+  { rule: undefined, pressed: "false" },
+])("checks the repeat rule before carrying over an answer ($rule)", async ({ rule, pressed }) => {
+  const copy = { ...filedEvent, repeat: { rules: ["FREQ=WEEKLY;BYDAY=TU,FR"], added: [], excluded: [] } };
+  const { card } = await reader({ selfhost: true, rule, copy });
+  expect(card.getByRole("button", { name: "Yes" }).getAttribute("aria-pressed")).toBe(pressed);
 });
 
 it.each([

@@ -236,6 +236,10 @@ describe("the words inside an address, a host name or a dotted name", () => {
     expect(out.startsWith("person0 family0 host0 example person1")).toBe(true);
   });
 
+  it("splits a host on refill even when a longer file name contains it", () => {
+    expect(compoundWords("luma.example", "luma.example.pdf")).toBe("luma example");
+  });
+
   it("leaves out a run the text's file names hold", () => {
     expect(compoundWords("quince-invoice.pdf kari@fjord.example", "quince-invoice.pdf")).toBe("kari fjord example");
   });
