@@ -8,7 +8,7 @@ import { serviceContext } from "../context.js";
 import { answer } from "../responses.js";
 import type { Route } from "../router.js";
 import {
-  message, drafting, drafter, readBody, spendOf, accessPortOf, refundObligationsOf,
+  message, drafting, drafter, readBody, spendOf, accessPortOf, refundObligationsOf, search,
 } from "./shared.js";
 import { pagingNumber } from "../query-bounds.js";
 
@@ -32,6 +32,9 @@ export const messageRoutes: Route[] = [
     wire: true,
     relay: true,
     cost: "read",
+    // A list read with a person's words (`q`) arrives as a JSON query over POST, as Search's do, so the words stay
+    // out of request paths and every log that keeps one.
+    options: { queryBody: true },
     handler: async (req, deps) => {
       const url = new URL(req.url);
       const view = url.searchParams.get("view") ?? "";
@@ -46,6 +49,17 @@ export const messageRoutes: Route[] = [
       // `view=all` (History): `atDate`/`atId` start the page AT a position — the rail's jump.
       const atId = url.searchParams.get("atId") ?? undefined;
       const atDate = url.searchParams.get("atDate") ?? undefined;
+      // `q` (Trash's and a folder's own field): the words asked of the whole list, read as Search reads them and
+      // refused past its length; `found` tells the caller the answer holds only the letters they find.
+      const q = url.searchParams.get("q") ?? "";
+      if (q.trim() !== "" && (view === "trash" || view === "folder")) {
+        const ctx = serviceContext(deps, req);
+        const finder = await (deps.searchFor?.() ?? search(deps));
+        const found = view === "trash"
+          ? await message(deps).findInTrash(ctx, finder, { q, cursor, limit })
+          : await message(deps).findInFolder(ctx, finder, { q, cursor, limit, folderId });
+        return answer<"GET /messages">()({ items: found.items, nextCursor: found.nextCursor, found: true });
+      }
       const page = await message(deps).list(serviceContext(deps, req), {
         view, cursor, limit, folderId,
         ...(beforeId ? { before: { date: beforeDate ?? null, id: beforeId } } : {}),

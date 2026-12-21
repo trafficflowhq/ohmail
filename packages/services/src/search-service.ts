@@ -210,6 +210,8 @@ export interface SearchFilters {
   hasAttachments?: boolean;
   dateFrom?: string;          // ISO — inclusive lower bound on date
   dateTo?: string;            // ISO — inclusive upper bound on date
+  /** One mailbox's letters: a folder's own field names its folder in its mailbox. Not a route's filter. */
+  mailboxId?: string;
 }
 
 /**
@@ -2503,6 +2505,36 @@ export class SearchService {
     };
   }
 
+  /**
+   * THE WORDS OF A LIST NO SEARCH WALKS (Trash, whose letters are deleted and so outside every arm's scope): `read` is
+   * handed `found(id)`, which holds where the letter `id` matches as the exact tier reads a letter (its document, its
+   * body and the pre-document columns, the same arms' own predicates ORed), in this search's session. The caller walks
+   * its own rows and asks each. Null where the words ask for nothing (blank, or excluded words alone); too long a query
+   * is refused as {@link search} refuses it.
+   */
+  async matchWords<T extends object>(
+    ctx: ServiceContext, q: string, read: (db: unknown, found: (id: SQL) => SQL) => Promise<T>,
+  ): Promise<T | null> {
+    const words = SearchService.termOf(q);
+    if (!words) return null;
+    const d = dialect(ctx.db);
+    return this.session(ctx, d, async (db, store) => {
+      const asked = this.arms(ctx, d, words, "exact", store).flatMap((arm) => arm.branches)
+        .map((b) => (b.after === undefined ? b.pred : sql`(${b.pred} and ${b.after})`));
+      const match = sql.join(asked, sql` or `);
+      // On Postgres each part is read by its key and fenced (`offset 0`), so the words are asked of that one row: left
+      // to the planner, a common word's index was read whole for every letter walked.
+      const found = (id: SQL): SQL => d.name === "pg"
+        ? sql`exists (select 1 from (select * from ${this.letters} where id = ${id} and account_id = ${ctx.accountId} offset 0) m
+          left join lateral (select * from ${this.documents} where message_id = m.id offset 0) s on true
+          left join lateral (select * from message_bodies where message_id = m.id offset 0) b on true
+          where ${match})`
+        : sql`exists (select 1 from ${this.letters} m left join ${this.documents} s on s.message_id = m.id
+          left join message_bodies b on b.message_id = m.id where m.id = ${id} and m.account_id = ${ctx.accountId} and (${match}))`;
+      return read(db, found);
+    });
+  }
+
   // ── a search with no words: the filters alone, newest first ─────────────────────────────
 
   /**
@@ -3013,6 +3045,7 @@ export class SearchService {
     // Literals, not bound booleans — see `boolLiteral`.
     if (f.unread !== undefined) preds.push(sql`m.unread = ${boolLiteral(f.unread)}`);
     if (f.hasAttachments !== undefined) preds.push(sql`m.has_attachments = ${boolLiteral(f.hasAttachments)}`);
+    if (f.mailboxId !== undefined) preds.push(sql`m.mailbox_id = ${f.mailboxId}`);
     const ranges = SearchService.dateRanges(d, f);
     if (ranges !== null) preds.push(sql`(${ranges[0]} or ${ranges[1]})`);
     // LAST: the folder is the one filter that reads another row (the letter's folder state, by its key). A walk asks

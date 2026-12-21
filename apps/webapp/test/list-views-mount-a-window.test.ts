@@ -27,7 +27,7 @@ const DRAFTS_SOURCE = resolve(process.cwd(), "packages/app/src/drafts/DraftsList
  * read; an entry that no longer matches a map in its file refuses as stale.
  */
 const BOUNDED: readonly { file: string; receiver: string; bound: string }[] = [
-  { file: TRASH, receiver: "live.items", bound: "the server's own Trash, one page per press" },
+  { file: TRASH, receiver: "live.rows", bound: "the server's own Trash, one page per press" },
   { file: JUNK, receiver: "kept", bound: "the live Junk window: one provider page per press" },
   { file: JUNK, receiver: "found", bound: "the Junk search's appended server hits, one page" },
 ];
@@ -302,8 +302,8 @@ describe("every list view mounts its window", () => {
     expect(refusals("PilesList.tsx", piles)).toEqual([]);
     expect(readings.get(TRASH)?.callsWindow).toBe(true);
     expect(readings.get(TRASH)?.maps.map(({ receiver, windowed }) => [receiver, windowed])).toEqual([
-      ["page.items.slice(window.start, window.end)", true],
-      ["live.items", false],
+      ["rows.slice(window.start, window.end)", true],
+      ["live.rows", false],
     ]);
     const screener = readFileSync("packages/app/src/screener/list/Rows.tsx", "utf8");
     expect(screener).toContain("rows.slice(win.start, Math.min(win.end, rows.length))");

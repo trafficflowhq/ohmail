@@ -228,6 +228,8 @@ interface ServerAddressSearchCapableAdapter {
 export interface ListOlderWire {
   items: EngineMessage[];
   nextCursor: string | null;
+  /** Asked with `q`: the server kept only the letters the words find. Absent: it ignored them. */
+  found?: boolean;
 }
 
 /**
@@ -254,6 +256,8 @@ export type ListOlderFn = (
      */
     startBelow?: { date: string | null; id: string };
     seek?: StoreMonthSeek;
+    /** A folder's own words, asked of the whole folder (`view: "folder"` only). */
+    q?: string;
   },
 ) => Promise<ListOlderWire | null>;
 
@@ -591,7 +595,7 @@ export type ServerAddressOutcome =
  */
 export type ListOlderOutcome =
   | { state: "unavailable" }
-  | { state: "ready"; items: EngineMessage[]; nextCursor: string | null }
+  | { state: "ready"; items: EngineMessage[]; nextCursor: string | null; found?: true }
   | { state: "failed"; error: string; code: string | null };
 
 /**
@@ -632,6 +636,8 @@ export interface TrashRowWire extends EngineMessage {
 export interface ListTrashWire {
   items: TrashRowWire[];
   nextCursor: string | null;
+  /** Asked with `q`: the server kept only the letters the words find. Absent: it ignored them. */
+  found?: boolean;
 }
 
 /**
@@ -639,7 +645,7 @@ export interface ListTrashWire {
  * {@link ListOlderFn} is: the demo is fixtures and zero network, and a surface with no server
  * behind it must be able to say "Trash is not available here" rather than spin.
  */
-export type ListTrashFn = (opts: { cursor?: string; limit?: number }) => Promise<ListTrashWire | null>;
+export type ListTrashFn = (opts: { cursor?: string; limit?: number; q?: string }) => Promise<ListTrashWire | null>;
 
 /**
  * `POST /messages/:id/restore` as this client calls it.
@@ -700,7 +706,8 @@ interface RestoreFromTrashCapableAdapter {
  */
 export type ListTrashOutcome =
   | { state: "unavailable" }
-  | { state: "ready"; items: TrashRowWire[]; nextCursor: string | null }
+  /** `found`: asked with words, the server kept only the letters they find (an older server ignores them). */
+  | { state: "ready"; items: TrashRowWire[]; nextCursor: string | null; found?: true }
   | { state: "failed"; error: string; code: string | null };
 
 /**

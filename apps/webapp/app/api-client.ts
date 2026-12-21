@@ -963,15 +963,39 @@ function refusedForAnotherAccount(first: Response, path: string, press: boolean)
  * server reads one press. A refused renewal or a second refusal is the answer the caller sees.
  */
 const BODY_READS = new Set(["/search", "/trash/window/search", "/screener/junk/search", "/img"]);
+/** A list read (Trash, a folder) carries a person's words only with `q`; without them it stays a plain read. */
+const LIST_READ = "/messages";
+
+/** The list read's words, where it carries any: a read with them never puts them in a request path. */
+function listWords(url: string, method: string, base: string): boolean {
+  const split = url.indexOf("?");
+  return method === "GET" && split >= 0 && url.startsWith(base) && url.slice(base.length, split) === LIST_READ
+    && (new URLSearchParams(url.slice(split + 1)).get("q") ?? "").trim() !== "";
+}
 
 /** Change only the outgoing request. Scheduling, ownership and renewal still treat this as a read. */
 function privateRead(url: string, method: string, base: string) {
   const split = url.indexOf("?");
-  if (method !== "GET" || split < 0 || !url.startsWith(base) || !BODY_READS.has(url.slice(base.length, split))) return null;
+  if (method !== "GET" || split < 0 || !url.startsWith(base)) return null;
+  if (!BODY_READS.has(url.slice(base.length, split)) && !listWords(url, method, base)) return null;
   return { path: url.slice(0, split), body: { query: url.slice(split + 1) } };
 }
 
+/**
+ * A SERVER OLDER THAN THE LIST FIELD answers its words in a body with 405: the list is read again without them (its
+ * answer says no words were asked, and the list narrows what it holds), never with the words in the request path.
+ */
 async function sessionTransport(url: string, init?: RequestInit, owner?: string | null): Promise<Response> {
+  const res = await sessionDoor(url, init, owner);
+  if (res.status !== 405 || !API_BASE || !listWords(url, init?.method ?? "GET", API_BASE)) return res;
+  void res.body?.cancel().catch(() => undefined);
+  const split = url.indexOf("?");
+  const query = new URLSearchParams(url.slice(split + 1));
+  query.delete("q");
+  return sessionDoor(`${url.slice(0, split)}?${query.toString()}`, init, owner);
+}
+
+async function sessionDoor(url: string, init?: RequestInit, owner?: string | null): Promise<Response> {
   const path = apiPathOf(url);
   const press = isPress(init);
   // Anonymous routes and storage uploads have no account answer.

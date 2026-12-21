@@ -1,6 +1,7 @@
 /**
  * A LIST'S OWN FIELD: the words typed in the field at the head of a mail list (the Ohbox, News, Receipts, the piles,
- * the Screener), kept per list while the app runs, and the one match the lists filter their rows by. The match is
+ * the Screener, Trash, a folder), kept per list while the app runs, and the one match the lists filter their rows by.
+ * Trash and a folder also ask their words of the whole list on the server (`whole-find.ts`). The match is
  * on the device and instant: the sender, every person on the letter, their addresses, the subject and the preview
  * (and what a list adds, a receipt's amount). After Enter the list is widened: the same words from the rest of the
  * mail stand under its own matches.
@@ -32,6 +33,8 @@ export const QUICK_PLACES = [
   "tags",
   "drafts",
   "history",
+  "trash",
+  "folder",
 ] as const;
 export type QuickPlace = (typeof QUICK_PLACES)[number];
 export const isQuickPlace = (place: string): place is QuickPlace =>
@@ -117,6 +120,13 @@ export function createQuickStore() {
   function quickHeld(place: string): ReadonlySet<string> {
     return shown.get(place) ?? new Set();
   }
+  /** The list a place's words were typed in (a folder's id): another list of the place starts with an empty field. */
+  const lists = new Map<string, string>();
+  function quickList(place: string, list: string): void {
+    const was = lists.get(place);
+    lists.set(place, list);
+    if (was !== undefined && was !== list) setQuickWords(place, "");
+  }
 
   return {
     subscribe,
@@ -128,6 +138,7 @@ export function createQuickStore() {
     widenQuick,
     forgetQuick,
     quickHeld,
+    quickList,
     shown,
   };
 }

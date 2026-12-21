@@ -9,8 +9,8 @@
  * leaves the field; one met inside the words stays words. Elsewhere it is searched as words.
  */
 import { Button } from "@ohmail/ui/base";
-import { useQuickSearchFrom } from "../place-list/QuickFind.js";
-import { useLayoutEffect, useMemo, useRef, type UIEvent } from "react";
+import { quickSearchFromName, useQuickSearchFrom } from "../place-list/QuickFind.js";
+import { useLayoutEffect, useMemo, useRef, useState, type UIEvent } from "react";
 import type { AddressBookEntry } from "@ohmail/client-engine";
 import { useFocusFollows } from "@ohmail/app-logic/keys";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
@@ -249,6 +249,17 @@ function useReturningSearchPosition(
 
 const capital = (place: string) => place[0]!.toUpperCase() + place.slice(1);
 
+/** Opened from a list's field: the way back names that list, a folder by its own name. */
+function SearchBack({ from, onPress }: { from: string; onPress: () => void }) {
+  const t = useText("search");
+  const [name] = useState(quickSearchFromName);
+  return (
+    <Button kind="quiet" size="s" icon="back" label={t(`backTo${capital(from)}`, { name })} onPress={onPress}>
+      {t(`backLabel${capital(from)}`, { name })}
+    </Button>
+  );
+}
+
 export function SearchList({ route, plan }: PaneProps) {
   const model = useSearchModel();
   const from = useQuickSearchFrom();
@@ -320,19 +331,7 @@ export function SearchList({ route, plan }: PaneProps) {
       <ListHead
         title={t("title")}
         lead={plan.rail === "dock" ? <ProductSwitch kind="round" /> : undefined}
-        aside={
-          from === null ? undefined : (
-            <Button
-              kind="quiet"
-              size="s"
-              icon="back"
-              label={t(`backTo${capital(from)}`)}
-              onPress={commands.closeSearch}
-            >
-              {t(`backLabel${capital(from)}`)}
-            </Button>
-          )
-        }
+        aside={from === null ? undefined : <SearchBack from={from} onPress={commands.closeSearch} />}
         below={
           <div className="sr-below" data-filter-stack="">
             <SearchField
