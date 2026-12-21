@@ -241,8 +241,11 @@ export interface Routes {
   };
 
   // ── letters ─────────────────────────────────────────────────────────────────
-  /** One keyset page of a view. `view=trash` answers the deleted letters, each with its restore target. */
-  "GET /messages": { params: None; body: never; answer: Page<MessageDTO> | Page<TrashRowDTO> };
+  /**
+   * One keyset page of a view. `view=trash` answers the deleted letters, each with its restore target. With `q` on
+   * `view=trash` or `view=folder`, only the letters the words find, and `found` says so (a server without it ignored `q`).
+   */
+  "GET /messages": { params: None; body: never; answer: (Page<MessageDTO> | Page<TrashRowDTO>) & { found?: true } };
   "GET /messages/timeline": {
     params: None; body: never;
     answer: { total: number; months: TimelineMonth[]; undated: number; seek?: true };

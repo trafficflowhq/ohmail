@@ -1378,6 +1378,8 @@ const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
   // `view=all`'s inclusive jump: a total instant (`readInstant`) and a uuid, or a 400.
   "routes/messages.ts#atDate": "identifier",
   "routes/messages.ts#atId": "identifier",
+  // Trash's and a folder's own words: read as Search reads `q`, refused past `SEARCH_QUERY_MAX_CHARS`.
+  "routes/messages.ts#q": "length-capped",
   "routes/messages.ts#cursor": "identifier",
   "routes/messages.ts#folderId": "identifier",
   "routes/messages.ts#ids": "clamped",

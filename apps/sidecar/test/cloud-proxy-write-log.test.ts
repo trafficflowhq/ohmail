@@ -51,6 +51,21 @@ function door(answer: (path: string) => Answer) {
 }
 
 describe("a forwarded write leaves one line in the engine log", () => {
+  it("sends a list's words in the body, a plain list read as it is, and reads an older server's list without them", async () => {
+    const d = door(() => ({ status: 200, body: {} }));
+    await d.proxy.forward(new Request("http://engine/messages?view=trash&q=brass%20lantern"));
+    await d.proxy.forward(new Request("http://engine/messages?view=trash"));
+    expect(d.sent).toEqual(["/messages", "/messages?view=trash"]);
+    expect(d.options.map((o) => o.method)).toEqual(["POST", "GET"]);
+    expect(JSON.parse(String(d.options[0]?.body))).toEqual({ query: "view=trash&q=brass%20lantern" });
+    const older = door((path) =>
+      path === "/messages" ? { status: 405, body: { error: { code: "method_not_allowed" } } } : { status: 200, body: { items: [] } });
+    const res = await older.proxy.forward(new Request("http://engine/messages?view=folder&folderId=f1&q=rose"));
+    expect(res.status).toBe(200);
+    expect(older.sent).toEqual(["/messages", "/messages?view=folder&folderId=f1"]);
+    expect(older.options.map((o) => o.method)).toEqual(["POST", "GET"]);
+  });
+
   it("sends private reads in the body and keeps them out of write tracking", async () => {
     for (const path of ["/search", "/trash/window/search", "/screener/junk/search", "/img"]) {
       const d = door(() => ({ status: 200, body: {} }));

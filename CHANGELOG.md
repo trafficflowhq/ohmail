@@ -21,6 +21,26 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.5] — 2026-12-21
+
+### Searches from a paired browser keep your words out of request URLs
+
+When you open ohmail on your phone through a paired computer, the browser sends search words in the request body. If the computer runs an older version, the browser filters the messages it loads locally.
+
+### History keeps its results on Android
+
+History now shows the full list when Android is set to GMT. Searching the list no longer asks you to
+reload it. Sign-in and Devices identify an iPad correctly, and the Calendar view menu stays under its
+button when you rotate a tablet.
+
+### Trash and folders have the search field every list has
+
+Trash and each of your folders now have the same search field under their title as the Ohbox, News and
+History, and `/` puts the caret in it. What you type narrows the list at once and is also looked up in the
+whole of Trash or the folder on your server, so a message far down the list is found without scrolling to
+it first. If nothing matches, the list says so. A folder's field says the folder's name. On the web,
+desktop and phone apps; a self-hosted server needs this release for the lookup beyond what is loaded.
+
 ## [2.2.4] — 2026-12-21
 
 ### German setup explains why a mail server was refused
@@ -24839,7 +24859,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.4...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.5...HEAD
+[2.2.5]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.5
 [2.2.4]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.4
 [2.2.3]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.3
 [2.2.2]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.2

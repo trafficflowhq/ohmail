@@ -46,6 +46,7 @@ import {
 import { durableIdbCommit, storageDoor, type StorageDoor } from "@ohmail/client-engine/durable";
 import { BUILD_VERSION } from "../../desktop/src/build-id.js";
 import { RELOAD_REMEDY, hearUpdateAnswer } from "../../webapp/app/shell/update-answer.js";
+import { pairedRequest, type LooseInit } from "./private-read.js";
 
 /** The wire pair the redeem and the refresh both answer. */
 export interface BearerTokens {
@@ -246,13 +247,6 @@ function mayRenewFor(url: string): boolean {
 
 /** The same loose-init shape `bridge-fetch.ts` uses, satisfying both http-adapter declarations. */
 type FetchLike = (url: string, init?: unknown) => Promise<Response>;
-
-interface LooseInit {
-  method?: string;
-  headers?: Record<string, string>;
-  body?: unknown;
-  signal?: AbortSignal;
-}
 
 /**
  * THIS PAGE NAMES ITSELF ON EVERY REQUEST (`x-ohmail-client`). Everything it asks goes to the
@@ -723,10 +717,10 @@ export class BearerManager {
         throw new DOMException("The browser paired to another computer.", "AbortError");
       }
     };
-    const stamped = (): LooseInit => {
+    const send = pairedRequest(url, options, (path, request) => {
       checkPairing();
-      return { ...options, headers: { ...(options.headers ?? {}), ...this.headers() } };
-    };
+      return this.fetchImpl(path, { ...request, headers: { ...request.headers, ...this.headers() } });
+    });
     // An engine keeps its pairing across both attempts, even when the bearer rotates.
     checkPairing();
     // A press whose 401 is never renewed leaves on a live token: a lapsed window rotates FIRST,
@@ -734,7 +728,7 @@ export class BearerManager {
     // today's path.
     if (!mayReplay && this.refresh !== null && this.windowLapsed()) await this.rotate();
     const stampedIn = this.generation;
-    const first = await this.fetchImpl(url, stamped());
+    const first = await send();
     checkPairing();
     if (first.status !== 401 || this.refresh === null || !mayReplay) return first;
     // The server named the CREDENTIAL (a wrong code): the answer itself, never a lapsed session.
@@ -743,7 +737,7 @@ export class BearerManager {
     if (this.generation === stampedIn && !(await this.rotate())) return first;
     // Either the rotation minted a fresh pair, or one had ALREADY happened since this request
     // was stamped — both mean the same thing: replay once under the current generation.
-    const replay = await this.fetchImpl(url, stamped());
+    const replay = await send();
     checkPairing();
     return replay;
   }

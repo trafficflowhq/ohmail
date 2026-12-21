@@ -10,6 +10,7 @@ export {
   QuickNone,
   focusQuickField,
   quickSearchFrom,
+  quickSearchFromName,
   leftQuickSearch,
   useQuickSearchFrom,
 } from "./QuickFind.js";

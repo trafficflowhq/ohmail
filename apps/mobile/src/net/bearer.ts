@@ -208,6 +208,8 @@ export class BearerManagerRN implements SessionRenewalDoor {
   private readonly origin: string;
   // This manager belongs to one server. Recheck support on the next app launch.
   private legacyReads = false;
+  /** This server predates a list's words in a body: its lists are read without them. */
+  private legacyListWords = false;
   /** The account this pairing is for (`ServerProfile.accountId`) — what an erased answer must name. */
   private readonly accountId: string | null;
   private readonly vault: RefreshVault;
@@ -508,9 +510,19 @@ export class BearerManagerRN implements SessionRenewalDoor {
     const { [CREDENTIAL_CHECK]: check, [CREDENTIAL_PROBE]: probe, ...options } = (init ?? {}) as LooseInit;
     const originalUrl = url;
     let request = options;
-    if (!this.legacyReads && (options.method ?? "GET").toUpperCase() === "GET" && url.includes("?")) {
+    /* A list read (Trash, a folder) is private only with a person's words (`q`). Its words never go in the URL: an
+       older host, which refuses them in a body, is asked the list without them, and its answer says so. */
+    let withoutWords: string | null = null;
+    if ((options.method ?? "GET").toUpperCase() === "GET" && url.includes("?")) {
       const read = new URL(url);
-      if (/^\/(?:api\/)?(?:search|screener\/junk\/search|trash\/window\/search|img)\/?$/.test(read.pathname)) {
+      if (/^\/(?:api\/)?messages\/?$/.test(read.pathname) && (read.searchParams.get("q") ?? "").trim() !== "") {
+        const plain = new URL(read.href);
+        plain.searchParams.delete("q");
+        withoutWords = plain.href;
+      }
+      if (withoutWords !== null && (this.legacyReads || this.legacyListWords)) url = withoutWords;
+      else if (withoutWords !== null
+        || (!this.legacyReads && /^\/(?:api\/)?(?:search|screener\/junk\/search|trash\/window\/search|img)\/?$/.test(read.pathname))) {
         request = {
           ...options, method: "POST",
           headers: { ...options.headers, "content-type": "application/json" },
@@ -543,8 +555,9 @@ export class BearerManagerRN implements SessionRenewalDoor {
       const error = await response.clone().json().catch(() => null);
       if (error?.error?.code !== "method_not_allowed") return response;
       checkAbort();
-      this.legacyReads = true;
-      url = originalUrl;
+      if (withoutWords !== null) this.legacyListWords = true;
+      else this.legacyReads = true;
+      url = withoutWords ?? originalUrl;
       request = options;
       return attempt();
     };

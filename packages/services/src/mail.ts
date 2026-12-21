@@ -181,7 +181,7 @@ export {
   // `BODIES_IDS_MAX` is exported because a CALLER has to respect it: the desktop mirror batches its
   // body requests and the server REFUSES an over-long id list rather than truncating it, so the cap
   // is shared rather than copied — a change here cannot leave a client asking for one too many.
-  MessageService, messageService, MARK_SEEN_MAX_IDS, BODIES_IDS_MAX,
+  MessageService, messageService, MARK_SEEN_MAX_IDS, BODIES_IDS_MAX, TRASH_FIND_WALK,
   type MessageView, type ListMessagesOptions,
   type MarkSeenBody, type MarkSeenResult,
   type MoveIdempotency, type MoveResult, type MoveRequestResult, type AlreadyGoneResult, type PatchResult,
