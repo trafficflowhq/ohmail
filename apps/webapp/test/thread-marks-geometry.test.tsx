@@ -109,7 +109,9 @@ describe("the scrolled reader stays under its tile's top line", () => {
  * rooms the paper stays put as the reply joins, both rings fit, and the stream's other cards stay
  * where they were. Without the desktop stream's reclaim its box cuts the rings.
  */
-const NO_RECLAIM = '[data-reading-scroll]:has(.rd-stream-conversation){clip-path:inset(0 24px)}';
+/* The clip reaches into the paper on both sides: past the room the stream keeps beside its sheets, and at the end past
+   the classic scrollbar's room too, which stands beside the paper as in the reader. */
+const NO_RECLAIM = '[data-reading-scroll]:has(.rd-stream-conversation){clip-path:inset(0 34px)}';
 const STREAM_CASES = [1440, 1024, 390] as const;
 
 async function streamRead(viewport: number, theme: "light" | "dark", panels: number, placed = true, extra = "") {
@@ -218,11 +220,12 @@ describe("a letter answered in its reading stream", () => {
         }
       }, 60_000);
 
-  // Keep the original case name for the test ledger. These exact positions are the studio's Mono frame.
+  // Keep the original case name for the test ledger. These exact positions are the Ohbox reader's in Mono at 1440: a
+  // conversation's letter beside its squares, and a single letter at the column's edge.
   it("at 1440 the paper stands where the Ohbox's does (x692, 736 wide), the cards where they stood (x736)", async () => {
     const r = await streamRead(1440, "light", 2);
-    expect([r.panels[0]!.left, r.panels[0]!.right - r.panels[0]!.left], "the Ohbox's paper box").toEqual([726, 702]);
-    expect([r.resting.left, r.resting.right], "a resting card has the same paper edges").toEqual([726, 1428]);
+    expect([r.panels[0]!.left, r.panels[0]!.right - r.panels[0]!.left], "the Ohbox's paper box").toEqual([726, 692]);
+    expect([r.resting.left, r.resting.right], "a resting card stands where a single letter does").toEqual([684, 1418]);
   }, 60_000);
 
   it("RED CONTROL: without the stream's reclaim the ring and the paper's edge are cut, and the measurement says so", async () => {

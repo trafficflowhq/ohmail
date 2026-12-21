@@ -238,28 +238,36 @@
     animation-name: none;
   }
 
-  /* Room for a raised sheet's shadow: a stream's column (News, Receipts) reaches a gap further on each side, and its
-     sheets stand where they stood, so the shadow of the one the panel holds is never cut at the column's
-     sides. */
+  /* Room for a raised sheet's shadow: a stream's column (News, Receipts) keeps the shadow room beside its sheets and
+     reaches that far past its own edge beside the list, so its sheets start where the reader's letters start and the
+     shadow of the one the panel holds is never cut. At the window's edge it reaches a gap, and the rest of the room
+     stays inside; the scrollbar keeps its own room beside the sheets, as in the reader. */
   :root:not([data-device="phone"])
     .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body [data-stream-window])
     > .oh-sheet-body
     > .oh-sheet-scroll {
     --oh-sheet-room: var(--gap);
     --oh-sheet-room-out: calc(-1 * var(--oh-sheet-room));
-    --oh-sheet-edge: calc(var(--oh-sheet-room) + var(--ringw));
-    /* Share the room at the outer edge with the classic scrollbar, keeping the card's ring inside. */
-    --oh-sheet-edge-end: max(
-      var(--ringw),
-      calc(var(--oh-sheet-edge) - var(--oh-stream-scrollbar-gutter, 0px))
-    );
+    --oh-sheet-shadow-room: var(--oh-sheet-room);
+    --oh-sheet-shadow-out: calc(-1 * var(--oh-sheet-shadow-room));
+    --oh-sheet-edge: calc(var(--oh-sheet-shadow-room) + var(--ringw));
+    /* From the scroller's end to the sheets' end: the room, the ring and a classic scrollbar. */
+    --oh-sheet-edge-end: calc(var(--oh-sheet-edge) + var(--oh-stream-scrollbar-gutter, 0px));
     --oh-sheet-corner: var(--r-sheet);
     --oh-stream-pad-top: max(var(--oh-sheet-scroll-top), var(--s5));
     --oh-sheet-dim-mask: linear-gradient(var(--ink), var(--ink));
 
-    margin-inline: var(--oh-sheet-room-out);
-    padding-inline: var(--oh-sheet-edge) var(--oh-sheet-edge-end);
+    margin-inline: var(--oh-sheet-shadow-out) var(--oh-sheet-room-out);
+    padding-inline: var(--oh-sheet-edge);
     padding-block-start: var(--oh-stream-pad-top);
+  }
+
+  /* Paper lifts the sheet the panel holds on a shadow that reaches further. */
+  :root[data-face="paper"]:not([data-device="phone"])
+    .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body [data-stream-window])
+    > .oh-sheet-body
+    > .oh-sheet-scroll {
+    --oh-sheet-shadow-room: var(--s4);
   }
 
   :root:not([data-device="phone"])
@@ -286,14 +294,15 @@
       linear-gradient(var(--ink), var(--ink));
     mask-size:
       100% 100%,
-      calc(100% - 2 * (var(--oh-sheet-edge) + var(--oh-sheet-corner))) var(--oh-sheet-corner),
+      calc(100% - var(--oh-sheet-edge) - var(--oh-sheet-edge-end) - 2 * var(--oh-sheet-corner))
+        var(--oh-sheet-corner),
       var(--oh-sheet-corner) var(--oh-sheet-corner),
       var(--oh-sheet-corner) var(--oh-sheet-corner),
       100% calc(100% - var(--oh-sheet-corner));
     mask-position:
       0 0,
-      50% 100%,
-      right var(--oh-sheet-edge) bottom 0,
+      left calc(var(--oh-sheet-edge) + var(--oh-sheet-corner)) bottom 0,
+      right var(--oh-sheet-edge-end) bottom 0,
       left var(--oh-sheet-edge) bottom 0,
       0 0;
     mask-repeat: no-repeat;
@@ -316,39 +325,12 @@
     }
   }
 
-  /* The scrollbar takes its own space alongside the raised receipt. */
-  :root[data-face="paper"]:not([data-device="phone"])
-    .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body [data-receipts])
-    > .oh-sheet-body
-    > .oh-sheet-scroll {
-    --oh-sheet-edge: var(--s4);
-    --oh-sheet-edge-end: var(--oh-sheet-edge);
-    --oh-receipt-edge-out: calc(-1 * var(--oh-sheet-edge));
-
-    margin-inline-start: var(--oh-receipt-edge-out);
-  }
-
-  /* Keep full-size News paper centred and take the gutter from the available space beside it. */
-  :root[data-face="paper"][data-device="desktop"]
-    .oh-sheet[data-kind="reading"]
-    > .oh-sheet-body:has([data-stream-window="news"]) {
-    --oh-sheet-paper-margin: calc((100% - var(--readw)) / 2 - var(--s5) + var(--gap));
-    --oh-sheet-news-margin-start: max(0px, calc(var(--oh-sheet-paper-margin) - var(--sq-gutter)));
-    --oh-sheet-news-margin-end: max(0px, var(--oh-sheet-paper-margin));
-
-    margin-inline: var(--oh-sheet-news-margin-start) var(--oh-sheet-news-margin-end);
-  }
-
-  /* The paper and its shadow have room at rest. A card crossing the viewport edge fades out. */
+  /* A News card crossing the viewport edge fades out. */
   :root:not([data-device="phone"])
     .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body [data-stream-window="news"])
     > .oh-sheet-body
     > .oh-sheet-scroll {
-    --oh-news-shadow-room: var(--s5);
-    --oh-news-pad-start: calc(var(--sq-gutter) + var(--oh-news-shadow-room));
-
     border-radius: 0;
-    padding-inline: var(--oh-news-pad-start) var(--oh-news-shadow-room);
     mask-image: linear-gradient(
       to bottom,
       transparent,
@@ -356,28 +338,6 @@
       var(--ink) calc(100% - var(--s1)),
       transparent
     );
-  }
-
-  :root[data-face="mono"]:not([data-device="phone"])
-    .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body [data-stream-window="news"])
-    > .oh-sheet-body
-    > .oh-sheet-scroll {
-    --oh-news-shadow-room: var(--oh-sheet-edge);
-
-    /* Reserve only the space the scrollbar has not already taken from the paper. */
-    padding-inline-end: var(--oh-sheet-edge-end);
-  }
-
-  /* Thread navigation sits above the cards here. Only the ring and shadow need space. */
-  :root[data-device="fold"][data-face]
-    .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body [data-stream-window="news"])
-    > .oh-sheet-body
-    > .oh-sheet-scroll {
-    --oh-sheet-room: var(--s4);
-    --oh-news-end-out: calc(-1 * var(--edge));
-
-    margin-inline-end: var(--oh-news-end-out);
-    padding-inline: var(--oh-sheet-edge);
   }
 
   @keyframes oh-sheet-pull {
