@@ -2,7 +2,12 @@
  * THE VERDICT, AS DATA: one always on screen while a question is — searching, matched, nothing matched, or the server
  * did not answer — and it says truthfully whose mail was searched. A refusal is the third, never the server's text.
  */
-import { storeRefused, type StoreSearchMeta, type StoreSearchState } from "@ohmail/client-engine";
+import {
+  STORE_CUT_SHORT,
+  storeRefused,
+  type StoreSearchMeta,
+  type StoreSearchState,
+} from "@ohmail/client-engine";
 import type { SearchCount, SearchListModel, SearchVerdict } from "./types.js";
 
 export interface VerdictReading {
@@ -84,6 +89,7 @@ export function verdictModel(
   | "storeIndexing"
   | "syncing"
   | "bounded"
+  | "cutShort"
   | "headMs"
   | "similarSynced"
 > {
@@ -101,6 +107,7 @@ export function verdictModel(
       (ready?.bounded || atBound) && (atEnd || atBound) && !(ready?.totalExact && ready.total === 0)
         ? walked
         : null,
+    cutShort: passState === "unfinished" && reading.cause === STORE_CUT_SHORT,
     headMs: ready === null ? tookMs : ready.waitedMs,
     similarSynced: ready !== null && ready.importing && !ready.fromMirror,
   };

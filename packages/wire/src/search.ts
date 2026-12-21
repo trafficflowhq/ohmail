@@ -92,6 +92,14 @@ export interface SearchResult {
   indexed?: { done: number; total: number };
   /** Present on every part while the store has not taken in the whole mailbox ({@link importOpen}). */
   importing?: true;
+  /**
+   * THE ANSWER WAS CUT SHORT, and says so: `time`, the part ran out of the server's time limit for it; `busy`, the
+   * server's searches were all busy. A page so cut carries the rows it has (none, usually) and a `nextCursor` that
+   * asks it again, so a client that follows an empty page's cursor searches on; a count so cut is a lower bound
+   * (`totalExact` false) with no facets. A page whose typo tier ran out of time after an empty exact tier is the exact
+   * tier's answer, no cursor. Absent: the whole answer. An older client reads none of it and still follows the cursor.
+   */
+  partial?: "time" | "busy";
 }
 
 /** Each count is of letters, or of conversations in a grouped answer ({@link SearchResult.grouped}). */

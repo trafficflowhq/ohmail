@@ -22,6 +22,7 @@ import type {
   ServerAddressOpts,
   ServerAddressWire,
   ServerSearchFacets,
+  ServerSearchInit,
   ServerSearchOpts,
   ServerSearchWire,
 } from "../engine.js";
@@ -1423,7 +1424,7 @@ export class HttpAdapter implements EngineAdapter {
    * carrying the server's own sentence about spent credits, and rendering "nothing matched"
    * over a refusal would be a lie the user cannot see through.
    */
-  async searchServer(query: string, opts: ServerSearchOpts = {}): Promise<ServerSearchWire> {
+  async searchServer(query: string, opts: ServerSearchOpts = {}, init: ServerSearchInit = {}): Promise<ServerSearchWire> {
     const q = new URLSearchParams({ q: query });
     if (opts.limit !== undefined) q.set("limit", String(opts.limit));
     /**
@@ -1447,8 +1448,11 @@ export class HttpAdapter implements EngineAdapter {
     if (opts.filters?.unread !== undefined) q.set("unread", String(opts.filters.unread));
     if (opts.filters?.dateFrom) q.set("dateFrom", opts.filters.dateFrom);
     if (opts.filters?.dateTo) q.set("dateTo", opts.filters.dateTo);
-    const res = await this.call("GET /search",
-      { query: q, ...(opts.lane ? { urgent: true, searchLane: `${opts.lane.id}.${opts.lane.generation}` } : { urgent: true }) });
+    const res = await this.call("GET /search", {
+      query: q, ...(opts.lane ? { urgent: true, searchLane: `${opts.lane.id}.${opts.lane.generation}` } : { urgent: true }),
+      // The walker's question ended: the fetch is abandoned, and the store, which reads the client's leave, stops.
+      ...(init.signal ? { signal: init.signal } : {}),
+    });
     if (!res.ok) throw await this.rejectionOf(res);
     // The text arm of the route's two answers. `totalEstimate` is in no server's answer in this
     // tree; the read stays as it was.
@@ -1475,6 +1479,7 @@ export class HttpAdapter implements EngineAdapter {
       ...(typeof wire.indexed === "object" && wire.indexed !== null
         ? { indexed: wire.indexed as { done: number; total: number } } : {}),
       ...(wire.importing === true ? { importing: true } : {}),
+      ...(wire.partial === "time" || wire.partial === "busy" ? { partial: wire.partial } : {}),
       ...(facetsOf(wire.facets) ? { facets: facetsOf(wire.facets)! } : {}),
       ...(wire.answeredFrom === "mirror" ? { answeredFrom: "mirror" as const } : {}),
     };

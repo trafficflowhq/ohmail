@@ -40,7 +40,8 @@ describe("the search walker folds by conversation", () => {
     expect(pageOne.filter((id) => a.includes(id))).toEqual([a[0]]);
     expect(walker.info()?.total, "the rows walked, not the store's letters").toBe(HISTORY_PAGE_ROWS - 2);
     expect(walker.info()?.totalExact).toBe(false);
-    expect(walker.info()?.facets, "a count of letters is no chip's count").toBeNull();
+    expect(walker.info()?.facetsExact, "a count of letters is no chip's count").toBe(false);
+    expect(walker.info()?.facets, "the store's facets still filter on the store").not.toBeNull();
 
     walker.more();
     await settle();
@@ -53,6 +54,25 @@ describe("the search walker folds by conversation", () => {
     expect(all.filter((id) => b.includes(id))).toEqual([b[0]]);
     expect(walker.info()?.total).toBe(all.length);
     expect(walker.info()?.totalExact, "exact at the walk's end").toBe(true);
+  });
+
+  it("an older store's facets stay with their counts unsaid, so a sender picked there filters on the store", async () => {
+    const fake = new FakeStore(ROWS, { perLetter: true });
+    const walker = new StoreSearchWalker(await fake.engine());
+    walker.start({ query: "invoice", sort: "date_desc" }, () => [], 0);
+    await settle();
+    const info = walker.info()!;
+    expect(info.grouped).toBe(false);
+    expect(info.facetsExact).toBe(false);
+    expect(info.facets?.sender.length, "the senders the store found").toBeGreaterThan(0);
+    expect(fake.searched, "no summary for a store that counts letters").not.toContain("summary");
+    // At the walk's end the count of rows is exact; the facets still count letters, said so.
+    walker.more();
+    await settle();
+    expect(walker.atEnd()).toBe(true);
+    expect(walker.info()?.totalExact).toBe(true);
+    expect(walker.info()?.facetsExact).toBe(false);
+    expect(walker.info()?.facets).not.toBeNull();
   });
 
   it("asks one row per conversation and reads the store's count of them, the page, the estimate and the summary", async () => {

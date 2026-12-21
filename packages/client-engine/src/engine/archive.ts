@@ -73,9 +73,13 @@ export abstract class EngineArchive extends EngineLocalSearch {
   searchServer(query: string, opts?: ServerSearchOpts & { parts?: Exclude<ServerSearchPart, "estimate"> }): Promise<ServerSearchOutcome>;
   async searchServer(query: string, asked: ServerSearchOpts = {}): Promise<ServerSearchOutcome | ServerEstimateOutcome> {
     // The lane only where the option is on: elsewhere the request stays byte for byte what it was.
-    const { lane: askedLane, ...unlaned } = asked;
+    const { lane: askedLane, signal, ...unlaned } = asked;
     const lane = this.searchSupersede ? askedLane : undefined;
     const opts: ServerSearchOpts = lane ? { ...unlaned, lane } : unlaned;
+    // A request its walker may abandon is that walker's question alone: never joined by another caller's. Its leave
+    // goes to the transport beside the question, never into it.
+    const owner = signal !== undefined && askedLane !== undefined ? askedLane : lane;
+    const init = signal !== undefined ? { signal } : undefined;
     const fn = this.serverSearchFn;
     if (fn === null) return { state: "unavailable" };
     const q = query.trim();
@@ -101,7 +105,7 @@ export abstract class EngineArchive extends EngineLocalSearch {
       opts.limit ?? null, opts.sort ?? null, opts.parts ?? null, opts.cursor ?? null,
       filterKey(f), q, opts.group ?? null,
       // A retyped question never joins an older one's request, which a newer one may have dropped.
-      ...(lane ? [`${lane.id}.${lane.generation}`] : []),
+      ...(owner ? [`${owner.id}.${owner.generation}`] : []),
     ]);
     const inFlight = this.serverSearches.get(key);
     if (inFlight) return inFlight;
@@ -110,7 +114,7 @@ export abstract class EngineArchive extends EngineLocalSearch {
     // Through a resolved promise, so a transport that throws SYNCHRONOUSLY lands in the `catch`
     // below as a failed outcome — called bare, the throw rejected this method, which never rejects.
     const request = Promise.resolve()
-      .then(() => fn(q, opts))
+      .then(() => (init === undefined ? fn(q, opts) : fn(q, opts, init)))
       .then((wire): ServerSearchOutcome | ServerEstimateOutcome => {
         // `null` ⇒ this transport serves no archive. Same shape as `fetchBody`'s `null`, and
         // it must not become an empty `ready`: "we searched everything and found nothing" is
@@ -135,6 +139,7 @@ export abstract class EngineArchive extends EngineLocalSearch {
             ? { grouped: true as const, conversations: wire.conversations } : {}),
           ...(wire.importing === true ? { importing: true as const } : {}),
           ...(wire.answeredFrom === "mirror" ? { fromMirror: true as const } : {}),
+          ...(wire.partial === "time" || wire.partial === "busy" ? { partial: wire.partial } : {}),
         };
         return opts.parts === "estimate" ? estimateFrom(ready, wire.totalEstimate) : ready;
       })

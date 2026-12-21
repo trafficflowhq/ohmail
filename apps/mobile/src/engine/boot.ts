@@ -629,7 +629,8 @@ function accountGuarded(
       : {}),
     fetchBody: (id) => adapter.fetchBody(id),
     fetchBodies: (ids: string[]) => adapter.fetchBodies(ids),
-    searchServer: (query, opts) => adapter.searchServer(query, opts),
+    // The walker's leave rides beside the question: a replaced question's request is abandoned and its search stops.
+    searchServer: (query, opts, init) => adapter.searchServer(query, opts, init),
     searchPlaces: async () => {
       if (!(await inventoryCleared(true))) return null;
       const places = await adapter.searchPlaces();

@@ -13,6 +13,7 @@ import { runMigrations, openMigrationSession, setMigrationDdlLockTimeout, JOURNA
 import { ROLE_DEFAULT_TIMEOUTS } from "./client.js";
 import {
   ensureSearchExtensions, ensureWithheldProvenanceIndex, ensureWordIndex, retireOldSearch, TRIGRAM_INDEX_SPECS, WORD_INDEX_SPEC,
+  FILE_NAME_INDEX_SPEC,
   OLD_SEARCH_INDEXES, PREMIGRATION_PREBUILD_SPECS, RETIRED_PREBUILD_SPECS,
   type OldSearchRetirement,
 } from "./search-setup.js";
@@ -64,7 +65,7 @@ export const TRIGRAM_INDEXES = [
  * hot-path list built and mail 0200 drops.
  */
 export const SETUP_OWN_INDEXES: readonly string[] = [...new Set([
-  ...[...PREMIGRATION_PREBUILD_SPECS, ...RETIRED_PREBUILD_SPECS, ...TRIGRAM_INDEX_SPECS, WORD_INDEX_SPEC, ...HOT_PATH_INDEX_SPECS].map((s) => s.name),
+  ...[...PREMIGRATION_PREBUILD_SPECS, ...RETIRED_PREBUILD_SPECS, ...TRIGRAM_INDEX_SPECS, WORD_INDEX_SPEC, FILE_NAME_INDEX_SPEC, ...HOT_PATH_INDEX_SPECS].map((s) => s.name),
   ...MAINTENANCE_INDEXES,
   ...OLD_SEARCH_INDEXES,
   "folder_state_screener_held_floor_idx",
@@ -833,7 +834,7 @@ export async function setupProdDatabase(
       db,
       sql`select indexname from pg_indexes where schemaname = 'public'
           and (tablename::text, indexname::text) in (${sql.join(
-            [...TRIGRAM_INDEX_SPECS, WORD_INDEX_SPEC].map((s) => sql`(${s.table}::text, ${s.name}::text)`), sql`, `)})`,
+            [...TRIGRAM_INDEX_SPECS, WORD_INDEX_SPEC, FILE_NAME_INDEX_SPEC].map((s) => sql`(${s.table}::text, ${s.name}::text)`), sql`, `)})`,
     );
     // Every `ensureHotPathIndexes` build, read back by name — the list is DERIVED from the specs,
     // never typed here. `indisvalid` as well as existence: a failed CONCURRENTLY build leaves an
@@ -937,6 +938,7 @@ export async function setupProdDatabase(
       if (!report.trigramIndexes.includes(want)) problems.push(`trigram GIN index missing: ${want}`);
     }
     if (!report.trigramIndexes.includes(WORD_INDEX_SPEC.name)) problems.push(`search word index missing: ${WORD_INDEX_SPEC.name}`);
+    if (!report.trigramIndexes.includes(FILE_NAME_INDEX_SPEC.name)) problems.push(`search file-name index missing: ${FILE_NAME_INDEX_SPEC.name}`);
     if (oldSearch.trigger === "bounded") problems.push("message_bodies_body_tsv_tg still runs message_bodies_body_tsv_bounded (every new body stores a vector)");
     for (const want of requiredHotIndexes) {
       if (!report.hotPathIndexes.includes(want)) {

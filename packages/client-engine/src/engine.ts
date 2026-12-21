@@ -44,7 +44,7 @@ export {
   SERVER_ADDRESS_DIRECTIONS, SERVER_ADDRESS_DIRECTIONS_SERVED, SERVER_SEARCH_SORTS, type ServerAddressDirection,
   type ServerAddressOpts, type ServerAddressOutcome, type ServerAddressSearchFn, type ServerAddressWire,
   type ServerEstimateOutcome, type ServerSearchFacets, type ServerSearchFilters, type ServerSearchFn,
-  type ServerSearchOpts, type ServerSearchOutcome, type ServerSearchPart, type ServerSearchSort,
+  type ServerSearchInit, type ServerSearchOpts, type ServerSearchOutcome, type ServerSearchPart, type ServerSearchSort,
   type ServerSearchWire, SNAPSHOT_PAGE_1_STATE_KINDS, type SnapshotFn, type StoreCoverage, type StorePolicy,
   type TrashRowWire,
 } from "./engine/server-wire.js";

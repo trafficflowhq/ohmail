@@ -78,6 +78,13 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.7" date="2026-12-21">
+      <description>
+        <ul>
+          <li>Searching no longer slows down or stops the rest of ohmail</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.6" date="2026-12-21">
       <description>
         <ul>
@@ -129,18 +136,6 @@
           <li>Calendar opens in GMT and Mail can recover from a stalled view</li>
           <li>Reopen a letter on your phone after a successful retry</li>
           <li>Every Settings entry has a detail line</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.2" date="2026-12-20">
-      <description>
-        <ul>
-          <li>Today stays within reach in Month</li>
-          <li>Cloud drafts keep blind recipients and attachment names on desktop</li>
-          <li>Desktop keeps the messages you picked to forward</li>
-          <li>Deleting mail when a mailbox has no Trash folder</li>
-          <li>Calendar stays available when the phone loses its connection</li>
-          <li>The Screener and filing work with Proton Mail Bridge</li>
         </ul>
       </description>
     </release>
