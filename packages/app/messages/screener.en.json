@@ -288,6 +288,7 @@
       "correspondent": "You wrote to this sender, or they answered a message of yours.",
       "conversation": "This person replied in a conversation you accepted into your Ohbox."
     },
+    "aiExplain": "Why?",
     "aiWhy": "{why}",
     "heldCaption": "{count, plural, one {1 message — shown} other {# messages — all shown}} · first contact {time}",
     "heldCaptionAll": "{count, plural, one {1 message — all shown} other {# messages — all shown}}",

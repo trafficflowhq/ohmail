@@ -4,6 +4,7 @@ import type { CalendarAct, CalendarEventRecord, CalendarProposalAct, Cursor } fr
 import type { MirrorRecord } from "./apply.js";
 import {
   durableIdbCommit,
+  lost,
   durableProbe,
   durableSet,
   type DurableWrite,
@@ -717,8 +718,11 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
   private readonly calendarOnly: boolean;
   private readonly dbName: string;
   private readonly owner: string | null;
-  private readonly factory: IDBFactory;
+  private readonly factory: IDBFactory | undefined;
   private db: IDBDatabase | null = null;
+  // A denied first open permits a live mirror only. Local transactions must still
+  // reject so the outbox never promises a durable send on a memory-only page.
+  private denied: DOMException | null = null;
   /**
    * The {@link GEN_KEY} value this store last observed on disk — the baseline every write is
    * fenced against. Refreshed by `open()`, by `load()`, and by this store's own `wipe()`.
@@ -834,11 +838,16 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
         "IndexedDbMirrorStore requires `owner` (a server-verified account id) — an unowned mirror is shared between accounts on the same browser",
       );
     }
-    const factory = opts.factory ?? (typeof indexedDB !== "undefined" ? indexedDB : undefined);
-    if (!factory) {
+    try {
+      this.factory = opts.factory ?? globalThis.indexedDB;
+    } catch (err) {
+      if (this.calendarOnly || !(err instanceof DOMException && err.name === "SecurityError")) throw err;
+      this.denied = err;
+      lost(MIRROR_STORE);
+    }
+    if (!this.factory && !this.denied) {
       throw new Error("IndexedDB is unavailable in this environment — use MemoryMirrorStore instead");
     }
-    this.factory = factory;
     this.bus = new OutboxNoticeBus(outboxNoticeChannel(this.dbName), opts.notices);
   }
 
@@ -847,6 +856,7 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
     // wipe — see {@link WIPE_EPOCH}. Latched, so the answer cannot flicker back.
     if (readEpoch() !== this.bornEpoch) this.fenced = true;
     if (this.fenced) throw new Error(MIRROR_FENCED);
+    if (!this.factory || this.denied) throw this.denied;
     if (this.db) return this.db;
     // WRITTEN DOWN BEFORE THE DATABASE EXISTS, not after. `open` with a version CREATES the
     // database, so a name recorded on success would be missing for exactly the failure that
@@ -962,7 +972,17 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
       this.ver++; // hydration is a change: any per-version cache over the records is stale
       return;
     }
-    const db = await this.open();
+    if (this.denied) return;
+    let db: IDBDatabase;
+    try {
+      db = await this.open();
+    } catch (err) {
+      if (this.calendarOnly || this.ver !== 0 || !(err instanceof DOMException) ||
+          (err.name !== "SecurityError" && err.name !== "QuotaExceededError")) throw err;
+      this.denied = err;
+      lost(MIRROR_STORE);
+      return;
+    }
     const tx = db.transaction([ENTITIES, META], "readonly");
 
     const entities = tx.objectStore(ENTITIES);
@@ -1203,6 +1223,7 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
     cursor: Cursor | null,
     metaEntries: Array<[string, unknown]>,
   ): Promise<void> {
+    if (this.denied && !this.fenced && readEpoch() === this.bornEpoch) return;
     if (dirty.length === 0 && cursor === null && metaEntries.length === 0) return;
     const db = await this.open();
     const tx = db.transaction([ENTITIES, META], "readwrite");
@@ -1314,6 +1335,7 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
    */
   protected async wipe(keep: MirrorRecord[] = []): Promise<void> {
     this.resident.clear();
+    if (this.denied) return;
     const db = await this.open();
     const tx = db.transaction([ENTITIES, META], "readwrite");
     const meta = tx.objectStore(META);

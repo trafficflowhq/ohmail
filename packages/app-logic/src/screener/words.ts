@@ -47,20 +47,35 @@ const reasonValues = (ai: Ai): Record<string, string | number> => ({
   count: ai.reasonCount ?? 0,
 });
 
+// Keep the original verdict for routing. Reject the entire sentence if it exposes implementation vocabulary.
+function plainRationale(text: string): WordsLine | null {
+  const value = text
+    .normalize("NFKC")
+    .replace(/\p{Cf}/gu, "")
+    .trim();
+  if (!value || /\w_\w|[`{}]/u.test(value)) return null;
+  if (
+    /\b(?:ohboxbar|ohboxpolicy|senderfacts|learnedwords|recentcorrections|headersdigest|fewshot|settings\.screener|ohmail\/\w+|quarantine)\b/i.test(
+      value,
+    )
+  )
+    return null;
+  return { key: "aiWhy", values: { why: value } };
+}
+
 function reasonOf(ai: Ai): WordsLine | null {
   if (ai.reasonCode === "personal_letter") return { key: "aiReasonLine.personal_letter" };
   if (ai.reasonCode === "impersonation") {
     return ai.reasonBrand ? null : { key: "senderCheck.billingClaim" };
   }
   if (ai.reasonCode) return { key: `aiReasonChip.${ai.reasonCode}`, values: reasonValues(ai) };
-  return ai.rationale.trim() ? { key: "aiWhy", values: { why: ai.rationale } } : null;
+  return plainRationale(ai.rationale);
 }
 
 /** The line under a check's chip: the model's own words, else the check's sentence. */
 function whyOf(ai: Ai): WordsLine | null {
   if (!ai.reasonCode || ai.reasonCode === "impersonation" || ai.reasonCode === "personal_letter") return null;
-  if (ai.rationale.trim()) return { key: "aiWhy", values: { why: ai.rationale } };
-  return { key: `aiReasonLine.${ai.reasonCode}`, values: reasonValues(ai) };
+  return plainRationale(ai.rationale) ?? { key: `aiReasonLine.${ai.reasonCode}`, values: reasonValues(ai) };
 }
 
 export function suggestionWords(sender: ScreenerSenderDTO, why: NoAdvice): SuggestionWords {

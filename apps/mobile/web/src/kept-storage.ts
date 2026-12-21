@@ -20,6 +20,7 @@ import { calendarEventDraftOwner } from "@ohmail/app-logic/storage/persisted-ui"
 import type { WordDigest } from "../../src/shell/bridge-kinds";
 import { CALENDAR_EVENT_DRAFT_PREFIX, isKept, scopeNamedBy } from "../../src/shell/kept-families";
 import { SCOPE_SHAPE } from "../../src/shell/scope";
+import { BridgeRefused } from "./bridge";
 import { lost } from "./engine-package";
 
 /** What the keeper's door is to the page: post a word now, not awaited; the answer comes later. */
@@ -51,8 +52,24 @@ export function installKeptStorage(target: StorageLike, post: KeepPost, refused:
 
   // An empty native draft records a removal, so an older page copy can only be imported once.
   const nativeValue = (key: string, value: string | null) => isCalendarDraft(key) ? value ?? "" : value;
+  // A missed bridge answer can mean the serial native queue is still writing.
+  // Retry once on this page, never over a newer edit or an Undo of the same word.
+  const latest = new Map<string, object>();
   const keep = async (key: string, value: string | null): Promise<boolean> => {
-    const kept = await post(key, nativeValue(key, value)).catch(() => false);
+    const attempt = {};
+    latest.set(key, attempt);
+    const write = () => post(key, nativeValue(key, value));
+    let kept = false;
+    try {
+      kept = await write();
+    } catch (error) {
+      if (error instanceof BridgeRefused && (error.refused === "notReady" || error.refused === "deadline")) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 150));
+        if (latest.get(key) !== attempt) return false;
+        kept = await write().catch(() => false);
+      }
+    }
+    if (latest.get(key) === attempt) latest.delete(key);
     if (!kept) {
       lost("keeper");
       refused();
@@ -76,6 +93,7 @@ export function installKeptStorage(target: StorageLike, post: KeepPost, refused:
   };
   return {
     restore() {
+      latest.clear();
       proto.setItem = set;
       proto.removeItem = remove;
       proto.clear = clear;

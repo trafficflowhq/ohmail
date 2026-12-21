@@ -174,6 +174,8 @@ export const SCREENING_PREFIX = /* @__PURE__ */ [
   "You are recommending, not filing. Nothing moves until the person agrees, so give the decision",
   "you would defend. Return confidence in [0,1]. Explain the recommendation in one short",
   "sentence that agrees with the destination. Never echo secrets or one-time codes.",
+  "Write the rationale in plain German when language is de, otherwise in plain English.",
+  "Address the reader directly. Never mention internal names, fields, settings keys, paths or codes.",
   "Respond ONLY with the structured JSON object.",
 ].join("\n");
 
@@ -329,6 +331,7 @@ export function prepareScreeningQuestion(ask: ScreeningAsk): ClassifierInput | n
     fewShot: [],
     ...(ask.ohboxBar ? { ohboxBar: ask.ohboxBar } : {}),
     ...(ask.senderFacts ? { senderFacts: ask.senderFacts } : {}),
+    ...(ask.language ? { language: ask.language } : {}),
     ...(ask.learnedWords ? { learnedWords: ask.learnedWords } : {}),
     ...(ask.recentCorrections?.length ? { recentCorrections: ask.recentCorrections.slice(-5) } : {}),
   };
@@ -406,6 +409,7 @@ export function classifyUserPayload(input: ClassifierInput): ClassifyUserPayload
     fewShot: input.fewShot ?? [],
     ...(bar ? { ohboxBar: bar } : {}),
     ...(facts ? { senderFacts: facts } : {}),
+    ...(input.language === "de" ? { language: input.language } : {}),
     ...(input.learnedWords ? { learnedWords: input.learnedWords } : {}),
     ...(input.recentCorrections?.length ? { recentCorrections: input.recentCorrections.slice(-5) } : {}),
   }) };
