@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useSyncExternalStore } from "react";
+import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { NONE } from "../host/contract.js";
 import type { FrameHost, Route, WindowFacts } from "./contract.js";
 import { layoutPlan } from "./layout-plan.js";
@@ -13,6 +13,37 @@ export const noticePlaceAt = (host: FrameHost, fragment: string) => {
   return notice?.fragment === fragment ? notice.place : null;
 };
 
+/** Only an opaque reference travels through history. Reload, a shared link or a new account
+ * has no corresponding question. Filters can contain typed words too. */
+function localSearches() {
+  const questions = new Map<string, Route["words"]>();
+  return {
+    read(route: Route): Route {
+      const local = route.words.local;
+      if (!local) return route;
+      return { ...route, words: questions.get(local) ?? { local, q: "" } };
+    },
+    keep(here: Route, next: Route): Route {
+      if (next.place !== "search" && next.place !== "calsearch") return next;
+      const widening = (here.place === "trash" || here.place === "folder") && next.words.q;
+      if (!widening && !here.words.local && !next.words.local) return next;
+      if (next.words.local && questions.get(next.words.local) === next.words) return next;
+      // Plain HTTP on a private network has getRandomValues but no randomUUID.
+      const local =
+        crypto.randomUUID?.() ??
+        Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+          byte.toString(16).padStart(2, "0"),
+        ).join("");
+
+      const words = { ...next.words, local };
+      questions.set(local, words);
+      // Editing replaces history entries. Bound the lifetime of older questions in a long-lived tab.
+      if (questions.size > 100) questions.delete(questions.keys().next().value!);
+      return { ...next, words };
+    },
+  };
+}
+
 export function useFrameAddress(
   host: FrameHost,
   facts: WindowFacts,
@@ -20,7 +51,8 @@ export function useFrameAddress(
 ) {
   const address = host.device.address;
   const fragment = useSyncExternalStore(address.subscribe, address.read, address.read);
-  const addressed = useMemo(() => routeOf(fragment), [fragment]);
+  const [searches] = useState(localSearches);
+  const addressed = useMemo(() => searches.read(routeOf(fragment)), [fragment, searches]);
   const calendar = calendarOf(host);
   const calendarOnly = calendar !== null && host.capabilities.products === "calendar";
   const noticePlace = noticePlaceAt(host, fragment);
@@ -52,5 +84,5 @@ export function useFrameAddress(
       return;
     if (canonical !== fragment && address.read() === fragment) address.write(canonical, "replace");
   }, [address, detached, entry, fragment, lost, route]);
-  return { route, calendar, entry };
+  return { route, calendar, entry, searches };
 }

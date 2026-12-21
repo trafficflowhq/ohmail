@@ -22,6 +22,9 @@
 //! no window without a `create` handler, wry's own WebView2 handler denies, and on macOS wry's
 //! delegate hands the request to the navigation lock, which refuses it. A failure to arm is one
 //! log line.
+//!
+//! The same per-window hook holds each engine's context menu: a right-click inside a letter's frame,
+//! which runs no script, gets the page's own menu instead of the engine's (`letter_menu.rs`).
 
 use crate::engine::Activation;
 
@@ -67,21 +70,34 @@ pub fn arm<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
 pub fn arm_window<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
     use tauri::Manager;
     let handle = window.app_handle().clone();
-    if window.with_webview(move |platform| hook(&platform, handle)).is_err() {
+    let label = window.label().to_owned();
+    if window.with_webview(move |platform| hook(&platform, handle, label)).is_err() {
         unarmed("no_webview");
     }
 }
 
-/// WebKitGTK: pin the preference, then route every `create` and answer it with no view.
+/// WebKitGTK: pin the preference, then route every `create` and answer it with no view. A context
+/// menu goes to the page where the click was a letter's (`letter_menu.rs`), else it is filtered.
 #[cfg(target_os = "linux")]
-fn hook<R: tauri::Runtime>(platform: &tauri::webview::PlatformWebview, app: tauri::AppHandle<R>) {
-    use webkit2gtk::{ContextMenuExt, ContextMenuItemExt, SettingsExt, URIRequestExt, WebViewExt};
+fn hook<R: tauri::Runtime>(platform: &tauri::webview::PlatformWebview, app: tauri::AppHandle<R>, label: String) {
+    use webkit2gtk::{ContextMenuExt, ContextMenuItemExt, HitTestResultExt, SettingsExt, URIRequestExt, WebViewExt};
     let view = platform.inner();
     match WebViewExt::settings(&view) {
         Some(settings) => settings.set_javascript_can_open_windows_automatically(false),
         None => unarmed("no_settings"),
     }
-    view.connect_context_menu(|_, menu, _, _| {
+    let app_menu = app.clone();
+    view.connect_context_menu(move |view, menu, event, hit| {
+        let under = crate::letter_menu::Under {
+            editable: hit.context_is_editable(),
+            selection: hit.context_is_selection(),
+            main_frame: None,
+        };
+        // The menu key opens it with no pointer: the page finds the letter that holds the focus.
+        let at = event.coords().and_then(|(x, y)| crate::letter_menu::css_point(x, y, view.zoom_level()));
+        if crate::letter_menu::ask(&app_menu, &label, under, at) {
+            return true;
+        }
         for item in menu.items() {
             if !crate::menu::keep_context_item(item.stock_action()) {
                 menu.remove(&item);
@@ -100,7 +116,10 @@ fn hook<R: tauri::Runtime>(platform: &tauri::webview::PlatformWebview, app: taur
 /// WebView2: a second `NewWindowRequested` handler, after wry's, which has already denied the
 /// window; this one reads the address and the activation, routes, and stays denied.
 #[cfg(target_os = "windows")]
-fn hook<R: tauri::Runtime>(platform: &tauri::webview::PlatformWebview, app: tauri::AppHandle<R>) {
+fn hook<R: tauri::Runtime>(platform: &tauri::webview::PlatformWebview, app: tauri::AppHandle<R>, label: String) {
+    if let Err(reason) = letter_menu_hook(platform, app.clone(), label) {
+        unarmed(reason);
+    }
     let handler = webview2_com::NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
         let Some(args) = args else { return Ok(()) };
         let mut uri = Default::default();
@@ -120,20 +139,69 @@ fn hook<R: tauri::Runtime>(platform: &tauri::webview::PlatformWebview, app: taur
     }
 }
 
-/// WKWebView: the gate in front of wry's navigation delegate (`link_gate_macos.rs`).
+/// WebView2 names the frame a context menu is for: a letter's (no main frame) is the page's
+/// (`letter_menu.rs`), and handled, so WebView2 opens none of its own. Its point is in the
+/// controller's pixels: divided by the display scale and the zoom.
+#[cfg(target_os = "windows")]
+fn letter_menu_hook<R: tauri::Runtime>(
+    platform: &tauri::webview::PlatformWebview,
+    app: tauri::AppHandle<R>,
+    label: String,
+) -> Result<(), &'static str> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Controller3, ICoreWebView2_11};
+    use windows_core::Interface;
+    let controller = platform.controller();
+    let core = unsafe { controller.CoreWebView2() }.map_err(|_| "no_core_webview")?;
+    let core = core.cast::<ICoreWebView2_11>().map_err(|_| "no_context_menu_event")?;
+    let handler = webview2_com::ContextMenuRequestedEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else { return Ok(()) };
+        let target = unsafe { args.ContextMenuTarget()? };
+        let mut main = Default::default();
+        unsafe { target.IsRequestedForMainFrame(&mut main)? };
+        let mut editable = Default::default();
+        unsafe { target.IsEditable(&mut editable)? };
+        let mut selection = Default::default();
+        unsafe { target.HasSelection(&mut selection)? };
+        let under = crate::letter_menu::Under {
+            editable: editable.as_bool(),
+            selection: selection.as_bool(),
+            main_frame: Some(main.as_bool()),
+        };
+        let mut at = Default::default();
+        unsafe { args.Location(&mut at)? };
+        let mut zoom = 1.0f64;
+        unsafe { controller.ZoomFactor(&mut zoom)? };
+        let mut raster = 1.0f64;
+        if let Ok(scaled) = controller.cast::<ICoreWebView2Controller3>() {
+            unsafe { scaled.RasterizationScale(&mut raster)? };
+        }
+        let at = crate::letter_menu::css_point(f64::from(at.x), f64::from(at.y), zoom * raster);
+        if crate::letter_menu::ask(&app, &label, under, at) {
+            unsafe { args.SetHandled(true)? };
+        }
+        Ok(())
+    }));
+    let mut token = 0i64;
+    unsafe { core.add_ContextMenuRequested(&handler, &mut token) }.map_err(|_| "no_context_menu_handler")
+}
+
+/// WKWebView: the gate in front of wry's navigation delegate, and the context menu's question to the
+/// page (`link_gate_macos.rs`).
 #[cfg(target_os = "macos")]
-fn hook<R: tauri::Runtime>(platform: &tauri::webview::PlatformWebview, app: tauri::AppHandle<R>) {
+fn hook<R: tauri::Runtime>(platform: &tauri::webview::PlatformWebview, app: tauri::AppHandle<R>, label: String) {
+    let app_menu = app.clone();
+    let ask: macos::Ask = Box::new(move |under, at| crate::letter_menu::ask(&app_menu, &label, under, at));
     let route: macos::Route = Box::new(move |url, activation| {
         crate::engine::route_and_deliver(&app, url, activation);
     });
-    if let Err(reason) = macos::install(platform.inner(), route) {
+    if let Err(reason) = macos::install(platform.inner(), route, ask) {
         unarmed(reason);
     }
 }
 
 /// No gate is written for any other webview, so no link opens there.
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
-fn hook<R: tauri::Runtime>(_platform: &tauri::webview::PlatformWebview, _app: tauri::AppHandle<R>) {
+fn hook<R: tauri::Runtime>(_platform: &tauri::webview::PlatformWebview, _app: tauri::AppHandle<R>, _label: String) {
     unarmed("unsupported_platform");
 }
 

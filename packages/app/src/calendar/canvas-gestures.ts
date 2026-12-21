@@ -85,11 +85,10 @@ export function openFace(
   pending?: CalendarEventFace | null,
 ) {
   if (route.open === null || route.words.panel === "new") return undefined;
-  return (
-    events.find((event) => event.id === route.open) ??
-    beside?.find((event) => event.id === route.open) ??
-    (pending?.id === route.open && pending.id === route.words.invitation
-      ? (events.find((event) => event.recordId === pending.invitation?.invitation.calendarEventId) ?? pending)
-      : undefined)
-  );
+  const selected =
+    events.find((event) => event.id === route.open) ?? beside?.find((event) => event.id === route.open);
+  if (selected || pending?.id !== route.open || pending.id !== route.words.invitation) return selected;
+  // The earlier appointment can still be on this day while its new time awaits an answer.
+  if (pending.waits) return pending;
+  return events.find((event) => event.recordId === pending.invitation?.invitation.calendarEventId) ?? pending;
 }

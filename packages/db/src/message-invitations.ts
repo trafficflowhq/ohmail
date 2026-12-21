@@ -142,6 +142,15 @@ function invitedAddressOf(w: InvitationWrite, mailboxAddress: string | null): st
   return w.attendees.find((a) => sameAddress(a, mailboxAddress)) ?? null;
 }
 
+type InvitationStart = Pick<RowValues, "startsAt" | "startRaw">;
+
+// A reply may omit the start. When both letters give one, a reused sequence
+// must not carry an answer from an earlier time to the new proposal.
+function compatibleStart(a: InvitationStart, b: InvitationStart): boolean {
+  if (a.startsAt && b.startsAt) return a.startsAt.getTime() === b.startsAt.getTime();
+  return a.startRaw === null || b.startRaw === null || a.startRaw === b.startRaw;
+}
+
 /**
  * WRITE THE INVITATION ONE LETTER CARRIES, in the caller's transaction: the row, and on the
  * person's own REPLY the answer it records on the REQUEST it answers. `written` says whether a row
@@ -181,6 +190,7 @@ export async function writeInvitation(tx: Tx, w: InvitationWrite): Promise<{ wri
     // An answer the person sent this organizer before this letter arrived (its Sent copy stored
     // first) is on record. Another organizer's letter for the same UID is another invitation.
     const given = (await tx.select({
+      startsAt: messageInvitations.startsAt, startRaw: messageInvitations.startRaw,
       answer: messageInvitations.answer, answeredAt: messageInvitations.answeredAt, organizer: messageInvitations.organizer,
     })
       .from(messageInvitations)
@@ -191,7 +201,7 @@ export async function writeInvitation(tx: Tx, w: InvitationWrite): Promise<{ wri
         sql`${messageInvitations.invitedAddress} is not null`, sql`${messageInvitations.answer} is not null`,
       ))
       .orderBy(desc(messageInvitations.answeredAt)))
-      .find((r) => sameAddress(r.organizer, row.organizer));
+      .find((r) => sameAddress(r.organizer, row.organizer) && compatibleStart(r, row));
     if (given !== undefined && ANSWERS.has(given.answer ?? "")) {
       row.answer = given.answer;
       row.answeredAt = given.answeredAt;
@@ -204,6 +214,7 @@ export async function writeInvitation(tx: Tx, w: InvitationWrite): Promise<{ wri
   const touched = w.method === "REPLY" && invitedAddress !== null && answer !== null && answeredAt !== null
     ? await recordInvitationAnswer(tx, {
       accountId: w.accountId, mailboxId: letter.mailboxId, uid: row.uid, recurrenceId: row.recurrenceId,
+      startsAt: row.startsAt, startRaw: row.startRaw,
       sequence: row.sequence, organizer: row.organizer, answer, at: answeredAt,
     })
     : [];
@@ -211,7 +222,7 @@ export async function writeInvitation(tx: Tx, w: InvitationWrite): Promise<{ wri
 }
 
 /** The answer a mailbox gave an invitation, to whom, and when. */
-export interface InvitationAnswerRecord {
+export interface InvitationAnswerRecord extends InvitationStart {
   accountId: string;
   mailboxId: string;
   uid: string;
@@ -234,7 +245,10 @@ export interface InvitationAnswerRecord {
 export async function recordInvitationAnswer(tx: Tx, a: InvitationAnswerRecord): Promise<string[]> {
   if (!ANSWERS.has(a.answer) || !instantInDomain(a.at) || a.organizer === null) return [];
   const older = or(isNull(messageInvitations.answeredAt), lt(messageInvitations.answeredAt, a.at));
-  const asked = await tx.select({ messageId: messageInvitations.messageId, organizer: messageInvitations.organizer })
+  const asked = await tx.select({
+    messageId: messageInvitations.messageId, organizer: messageInvitations.organizer,
+    startsAt: messageInvitations.startsAt, startRaw: messageInvitations.startRaw,
+  })
     .from(messageInvitations)
     .where(and(
       eq(messageInvitations.accountId, a.accountId), eq(messageInvitations.mailboxId, a.mailboxId),
@@ -244,7 +258,7 @@ export async function recordInvitationAnswer(tx: Tx, a: InvitationAnswerRecord):
         and ${messages.accountId} = ${a.accountId} and ${messages.deletedAt} is null)`,
     ));
   // Addresses are compared here, never in SQL (see the module's header).
-  const ids = asked.filter((r) => sameAddress(r.organizer, a.organizer)).map((r) => r.messageId);
+  const ids = asked.filter((r) => sameAddress(r.organizer, a.organizer) && compatibleStart(r, a)).map((r) => r.messageId);
   if (ids.length === 0) return [];
   const changed = await tx.update(messageInvitations).set({ answer: a.answer, answeredAt: a.at })
     .where(and(eq(messageInvitations.accountId, a.accountId), inArray(messageInvitations.messageId, ids), older))

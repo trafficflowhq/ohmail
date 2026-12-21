@@ -27,7 +27,7 @@ beforeAll(async () => {
   dirs.push(out);
   await build({
     stdin: {
-      contents: `import { holdLetterFocusWatch } from "./letter-focus"; import { FRAME_SANDBOX, MessageBody } from "./MessageBody";
+      contents: `import { copyLetterSelection, holdLetterFocusWatch, selectWholeLetter } from "./letter-focus"; import { FRAME_SANDBOX, MessageBody } from "./MessageBody";
         import { createRoot } from "react-dom/client";
         import { createElement } from "react";
         import { Message } from "../../ui/src/mail/Reading/Message";
@@ -44,7 +44,7 @@ beforeAll(async () => {
             { head, clip: { open, word: open ? "Collapse" : "Expand" } },
             createElement(MessageBody, { owner: null, html, text, look: "reader", fitDesign: true })));
         }
-        window.rig = { draw, FRAME_SANDBOX, hold: () => holdLetterFocusWatch(window) };`,
+        window.rig = { draw, FRAME_SANDBOX, hold: () => holdLetterFocusWatch(window), copy: copyLetterSelection, all: selectWholeLetter };`,
       resolveDir: join(ROOT, "packages/letter-body/src"), loader: "ts", sourcefile: "rig.ts",
     },
     bundle: true, format: "iife", platform: "browser", target: ["es2020"], jsx: "automatic", outfile: join(out, "rig.js"),
@@ -68,7 +68,8 @@ async function open(browser: Browser, content: string | boolean = LETTER): Promi
     return route.fulfill({
       contentType: "text/html",
       body: `<!doctype html><meta charset="utf-8"><body style="margin:0"><p id="app">Inbox list and toolbar</p>` +
-        `<textarea id="paste" style="width:400px;height:40px"></textarea><div id="reader"></div></body><script src="/rig.js"></script>`,
+        `<textarea id="paste" style="width:400px;height:40px"></textarea><button id="menu-copy">Copy</button>` +
+        `<button id="menu-all">Select all</button><div id="reader"></div></body><script src="/rig.js"></script>`,
     });
   });
   await page.goto(`${ORIGIN}/index.html`);
@@ -78,7 +79,10 @@ async function open(browser: Browser, content: string | boolean = LETTER): Promi
       (window as unknown as { rig: { draw(open: boolean): void } }).rig.draw(letter);
       return;
     }
-    const w = window as unknown as { rig: { FRAME_SANDBOX: string; hold: () => void }; keys: string[] };
+    const w = window as unknown as {
+      rig: { FRAME_SANDBOX: string; hold: () => void; copy: (f: HTMLIFrameElement) => boolean; all: (f: HTMLIFrameElement) => void };
+      keys: string[];
+    };
     w.keys = [];
     document.addEventListener("keydown", (e) => w.keys.push(e.key));
     // The window blurs each time the letter takes the focus.
@@ -90,6 +94,9 @@ async function open(browser: Browser, content: string | boolean = LETTER): Promi
     f.srcdoc = `<!doctype html><html><body>${letter}</body></html>`;
     document.getElementById("reader")!.append(f);
     w.rig.hold();
+    // The app's own menu over the letter (the desktop's, where the engine's would open): its Copy and Select all.
+    document.getElementById("menu-copy")!.addEventListener("click", () => w.rig.copy(f));
+    document.getElementById("menu-all")!.addEventListener("click", () => w.rig.all(f));
   }, content);
   if (typeof content === "string") {
     await page.waitForFunction(() => document.querySelector("iframe")?.contentDocument?.getElementById("code") != null);
@@ -200,6 +207,28 @@ for (const [name, engine] of ENGINES) {
         expect(await pasted(page)).toContain("Your parcel code is ZX12345");
         await page.keyboard.press("Escape");
         expect((await state(page)).keys).toContain("Escape");
+      } finally {
+        await page.context().close();
+      }
+    }, 60_000);
+
+    it("the app's menu over the letter: Copy copies its selection, and the copy key copies it after Select all", async () => {
+      const page = await open(browser!);
+      try {
+        await page.frameLocator("iframe").locator("#code").dblclick({ position: { x: 150, y: 8 } });
+        const word = await page.evaluate(() => document.querySelector("iframe")!.contentDocument!.getSelection()!.toString());
+        expect(word.length, "the double-click selected nothing: the case is not exercised").toBeGreaterThan(0);
+        await page.waitForTimeout(400);
+        await page.click("#menu-copy");
+        await page.waitForTimeout(300);
+        expect(await pasted(page), "the menu's Copy missed the letter's selection").toBe(word);
+        await page.click("#menu-all");
+        expect((await state(page)).letterSelection).toBeGreaterThan(3000);
+        await page.keyboard.press("ControlOrMeta+c");
+        await page.waitForTimeout(400);
+        expect(await pasted(page), "the copy key after the menu's Select all missed the letter").toContain(
+          "Some more of the letter to read on with.",
+        );
       } finally {
         await page.context().close();
       }

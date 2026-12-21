@@ -233,6 +233,8 @@ export async function exchangeInvitationPass(input: ExchangeInvitationInput): Pr
                 uid: row.uid,
                 recurrenceId: row.recurrenceId,
                 sequence: row.sequence,
+                startsAt: row.startsAt,
+                startRaw: row.startRaw,
                 organizer: row.organizer,
                 answer: mine,
                 at: new Date(input.now()),

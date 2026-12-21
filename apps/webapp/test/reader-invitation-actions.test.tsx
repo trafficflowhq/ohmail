@@ -679,6 +679,33 @@ it("opens a saved invitation on the day the appointment was moved to", async () 
   expect(screen.getByRole("dialog", { name: "Quarterly planning" })).toBeTruthy();
 });
 
+it.each([
+  { sequence: 1, start: time("10"), end: time("11") },
+  { sequence: 0, start: time("10"), end: time("11") },
+  { sequence: 1, start: time("13"), end: time("14") },
+  { sequence: 0, start: time("13"), end: time("15") },
+])("leaves a rescheduled invitation unanswered until the new time is accepted ($sequence, $start.value)", async ({ sequence, start, end }) => {
+  if (sequence === 0) {
+    const details = await reader({ selfhost: true, copy: { ...filedEvent, title: "Earlier title" } });
+    expect(details.card.getByRole("button", { name: "Yes" }).getAttribute("aria-pressed")).toBe("true");
+    closeMailPage();
+  }
+  const result = await reader({
+    selfhost: true,
+    invitation: { ...asks, sequence, answer: null, answeredAt: null },
+    copy: { ...filedEvent, sequence: 0, start, end },
+  });
+  expect(result.card.getByRole("button", { name: "Yes" }).getAttribute("aria-pressed")).toBe("false");
+  expect(result.card.queryByRole("button", { name: "Retry calendar update" })).toBeNull();
+  fireEvent.click(result.card.getByRole("button", { name: "Show in calendar" }));
+  await tick(500);
+  const preview = within(screen.getByRole("dialog", { name: "Quarterly planning" }));
+  expect(preview.getByRole("button", { name: "Yes" }).getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(preview.getByRole("button", { name: "Yes" }));
+  await tick(1_200);
+  expect(result.replies).toEqual([{ answer: "accepted", basis: null }]);
+});
+
 it("opens the proposed day from an unanswered organizer update", async () => {
   const { card } = await reader({
     selfhost: true,

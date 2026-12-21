@@ -936,11 +936,12 @@ export default defineConfig({
       { find: "@ohmail/app-logic/calendar/invitations", replacement: r("../../packages/app-logic/src/calendar/invitations/index.ts") },
       { find: /^@ohmail\/app-logic\/([a-z-]+)$/, replacement: `${r("../../packages/app-logic/src")}/$1/index.ts` },
       { find: /^@ohmail\/app-logic\/([a-z-]+(?:\/[a-z-]+)*\/[A-Za-z0-9-]+)$/, replacement: `${r("../../packages/app-logic/src")}/$1.ts` },
-      // The letter's body: its three leaves ABOVE its door, each by its own file. `tsconfig.json`'s `paths` carries the same four.
+      // The letter's body: its leaves ABOVE its door, each by its own file. `tsconfig.json`'s `paths` carries the same.
       { find: "@ohmail/letter-body/copy", replacement: r("../../packages/letter-body/src/body-copy.ts") },
       { find: "@ohmail/letter-body/links", replacement: r("../../packages/letter-body/src/rendered-links.ts") },
       { find: "@ohmail/letter-body/cache", replacement: r("../../packages/letter-body/src/mail-doc-cache.ts") },
       { find: "@ohmail/letter-body/words", replacement: r("../../packages/letter-body/src/words.ts") },
+      { find: "@ohmail/letter-body/letter-focus", replacement: r("../../packages/letter-body/src/letter-focus.ts") },
       { find: /^@ohmail\/letter-body$/, replacement: r("../../packages/letter-body/src/index.ts") },
       { find: "@ohmail/app/calendar", replacement: r("../../packages/app/src/calendar/index.ts") },
       { find: "@ohmail/app/account/way-out", replacement: r("../../packages/app/src/account/way-out/index.ts") },

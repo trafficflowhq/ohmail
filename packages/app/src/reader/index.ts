@@ -21,6 +21,13 @@ export type {
 } from "./ports.js";
 export type { PictureSeam } from "@ohmail/app-logic/reader";
 export { ContactDetails, useOpenCard, type ContactScreeningProps } from "./contact/Contact.js";
+/** A letter's own frame and its text, for a menu over it: Copy and Select all run as the copy keys run them. */
+export {
+  copyLetterSelection,
+  LETTER_FRAME,
+  letterHoldsSelection,
+  selectWholeLetter,
+} from "@ohmail/letter-body/letter-focus";
 
 export { InvitationLetterCard, type InvitationLetterProps } from "./InvitationLetterCard.js";
 export { calendarFileSeed, calendarFileDay } from "../frame/calendar-file.js";
