@@ -7,14 +7,18 @@
  * A letter's Move into another of its mailbox's folders is the one act `moveIntoFolder` sends through the frame's
  * seam, offered over the folders `foldersToMoveInto` reads (never Junk, never where it is).
  * The device mirror paints first. The older-mail hook holds the remaining pages for this Folder visit.
+ * Under the list's own words what it holds narrows at once, and the server is asked for every letter of the folder they
+ * find (`lists/whole-find`); another folder is another list, whose field starts empty.
  */
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { storeInstantOf, storeKeyOf } from "@ohmail/client-engine";
 import type { EngineMessage, FolderEntity } from "@ohmail/wire";
 import { useConsent } from "../consent/consent-row.js";
 import { atStamp, useDerivedVersion, useEngine, useSyncStatus } from "../engine/context.js";
 import { folderTailVerdict } from "../lists/folders.js";
 import { useOlderMail } from "../lists/older-mail.js";
+import { useFiltering, useQuickLetters, useQuickStore } from "../lists/quick-find.js";
+import { useWholeFind, WHOLE_FIND_PAGE } from "../lists/whole-find.js";
 import type { PlaceLiveArgs } from "../lists/place-live.js";
 import { useMailState } from "../mail-state/mail-state-binding.js";
 import { usePlaceListFeed, usePlaceListKeys, type PlaceListLiveOwn } from "../place-list/live.js";
@@ -88,7 +92,8 @@ export function useFolderLive(args: PlaceLiveArgs, own: FolderLiveOwn): FolderMo
   const { held } = args.press.deleting;
   const tail = useMemo(() => older.items.filter((message) => !held.has(message.id)), [older.items, held]);
   const surface = useMemo(() => [...messages, ...tail], [messages, tail]);
-  const feed = usePlaceListFeed(args, own, surface);
+  const found = useFolderFind(folder, surface, held, older.available);
+  const feed = usePlaceListFeed(args, own, found.surface);
   const probe =
     folder !== null &&
     messages.length === 0 &&
@@ -116,9 +121,10 @@ export function useFolderLive(args: PlaceLiveArgs, own: FolderLiveOwn): FolderMo
     folderId,
     folders,
     openFolder: useStableCallback((id: string) => commands.go({ place: "folder", sub: id })),
-    messages,
-    older,
-    tail,
+    messages: found.rows ?? messages,
+    ...(found.rows === null ? { older, tail } : {}),
+    find: found.find,
+    ...(found.rows === null ? {} : { wholeCount: surface.length }),
     settled: feed.settled,
     owed: feed.owed,
     stamp: useMemo(() => stampOver(now), [now]),
@@ -126,6 +132,66 @@ export function useFolderLive(args: PlaceLiveArgs, own: FolderLiveOwn): FolderMo
   });
   usePlaceListKeys(model.list, own);
   return model;
+}
+
+/**
+ * UNDER THE LIST'S WORDS: the folder's letters this device holds narrow at once, and every letter of the folder the
+ * server finds for them joins, this device's own row standing for it where it holds one (and none that has left the
+ * folder). `rows` is null while no words stand; `surface` is every row a verb may act on.
+ */
+function useFolderFind(
+  folder: FolderEntity | null,
+  surface: readonly EngineMessage[],
+  held: ReadonlySet<string>,
+  serverHolds: boolean,
+) {
+  const engine = useEngine();
+  const presented = usePresented();
+  const derived = useDerivedVersion();
+  const { quickList } = useQuickStore();
+  const folderId = folder?.id ?? null;
+  useLayoutEffect(() => {
+    if (folderId !== null) quickList("folder", folderId);
+  }, [folderId, quickList]);
+  const filtering = useFiltering("folder");
+  const local = useQuickLetters("folder", surface);
+  const whole = useWholeFind<EngineMessage>(
+    "folder",
+    folderId ?? "",
+    folder !== null && serverHolds
+      ? (q, cursor) =>
+          engine.listOlder("folder", {
+            folderId: folder.id,
+            q,
+            limit: WHOLE_FIND_PAGE,
+            ...(cursor ? { cursor } : {}),
+          })
+      : null,
+  );
+  const extra = useMemo(() => {
+    if (!filtering || folder === null || whole.rows.length === 0) return [];
+    const have = new Set(surface.map((m) => m.id));
+    const out: EngineMessage[] = [];
+    for (const r of whole.rows) {
+      if (have.has(r.id) || held.has(r.id)) continue;
+      const own = atStamp(derived, presented.get<EngineMessage>("message", r.id));
+      if (own === undefined) out.push(r);
+      else if (own.mailboxId === folder.mailboxId && own.folder === folder.name) out.push(own);
+    }
+    return out;
+  }, [filtering, folder, whole.rows, surface, held, presented, derived]);
+  const rows = useMemo(() => (filtering ? [...local, ...extra] : null), [filtering, local, extra]);
+  const asking = filtering && !whole.local;
+  return {
+    rows,
+    surface: useMemo(() => (extra.length === 0 ? surface : [...surface, ...extra]), [surface, extra]),
+    find: {
+      filtering,
+      pending: asking && !whole.done && local.length + extra.length === 0,
+      loading: asking && whole.loading,
+      more: asking && !whole.done ? whole.more : null,
+    },
+  };
 }
 
 /**

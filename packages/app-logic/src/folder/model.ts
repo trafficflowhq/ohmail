@@ -20,6 +20,17 @@ export interface FolderMove {
   readonly send: (source: string, m: EngineMessage, folder: FolderEntity) => void;
 }
 
+/** Under the list's own words: whether the server is still being asked, and how to ask for more of what they find. */
+export interface FolderFind {
+  readonly filtering: boolean;
+  /** Nothing found yet and the server has not said there is no more: no "nothing matches" yet. */
+  readonly pending: boolean;
+  readonly loading: boolean;
+  readonly more: (() => void) | null;
+}
+
+const NOT_FINDING: FolderFind = { filtering: false, pending: false, loading: false, more: null };
+
 export interface FolderInput extends Omit<PlaceListInput, "rows"> {
   /** The folder the route names, as the mirror holds it; null where the mirror holds no such folder. */
   readonly folder: FolderEntity | null;
@@ -37,6 +48,9 @@ export interface FolderInput extends Omit<PlaceListInput, "rows"> {
   readonly owed: boolean;
   readonly stamp: (iso: string) => string;
   readonly move?: FolderMove;
+  readonly find?: FolderFind;
+  /** Under words: how many letters the list holds without them, which its head keeps saying. */
+  readonly wholeCount?: number;
 }
 
 export interface FolderModel {
@@ -57,6 +71,8 @@ export interface FolderModel {
   readonly stamp: (iso: string) => string;
   /** A letter's Move into another folder, where the seat hands one. */
   readonly move: FolderMove | null;
+  /** Under the list's own words: the rows are every letter they find in the folder, asked of the server too. */
+  readonly find: FolderFind;
 }
 
 export function useFolderList(input: FolderInput): FolderModel {
@@ -106,12 +122,13 @@ export function useFolderList(input: FolderInput): FolderModel {
     fresh: folder === null ? [] : fresh,
     earlier: folder === null ? [] : previous,
     older: input.older ?? null,
-    count: countWhen(facts, facts.count),
+    count: countWhen(facts, input.wholeCount ?? facts.count),
     loading: goneName === null && (surface === "skeleton" || surface === "pending"),
     empty: folder !== null && saysEmpty(surface) && (!input.older?.available || input.older.exhausted),
     goneName,
     stamp: input.stamp,
     move: input.move ?? null,
+    find: input.find ?? NOT_FINDING,
   };
 }
 

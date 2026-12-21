@@ -177,7 +177,7 @@ export {
   type PushSubscribeBody, type PushSubscribeResult, type PushIdempotency, type PushTransport,
 } from "./push-service.js";
 export {
-  MessageService, messageService, MARK_SEEN_MAX_IDS,
+  MessageService, messageService, MARK_SEEN_MAX_IDS, TRASH_FIND_WALK,
   type MessageView, type ListMessagesOptions,
   type MarkSeenBody, type MarkSeenResult,
   type MoveIdempotency, type MoveResult, type MoveRequestResult, type AlreadyGoneResult, type PatchResult,

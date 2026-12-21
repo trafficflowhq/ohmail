@@ -30,14 +30,14 @@ export abstract class EngineTrash extends EngineOptimisticMutations {
    * caller is a React effect; the outcome is a value the UI renders). `cost: "read"` on the
    * server, so this caller changes no cost class.
    */
-  async listTrash(opts: { cursor?: string; limit?: number } = {}): Promise<ListTrashOutcome> {
+  async listTrash(opts: { cursor?: string; limit?: number; q?: string } = {}): Promise<ListTrashOutcome> {
     const fn = this.listTrashFn;
     if (fn === null) return { state: "unavailable" };
 
     // JSON rather than a joined string, for `listOlder`'s reason: no hand-picked delimiter, and
     // no control character in this file (a single one makes tooling classify the whole file as
     // binary and skip it).
-    const key = JSON.stringify([opts.cursor ?? null, opts.limit ?? null]);
+    const key = JSON.stringify([opts.cursor ?? null, opts.limit ?? null, opts.q ?? null]);
     const inFlight = this.trashPages.get(key);
     if (inFlight) return inFlight;
 
@@ -50,6 +50,7 @@ export abstract class EngineTrash extends EngineOptimisticMutations {
           state: "ready",
           items: Array.isArray(wire.items) ? wire.items : [],
           nextCursor: typeof wire.nextCursor === "string" && wire.nextCursor !== "" ? wire.nextCursor : null,
+          ...(wire.found === true ? { found: true as const } : {}),
         };
       })
       .catch((err: unknown): ListTrashOutcome => ({

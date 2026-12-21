@@ -23,7 +23,9 @@
       "action": "Search Action",
       "tags": "Search Tags",
       "drafts": "Search Drafts",
-      "history": "Search History"
+      "history": "Search History",
+      "trash": "Search Trash",
+      "folder": "Search {name}"
     },
     "none": {
       "ohbox": "Nothing in the Ohbox matches “{q}”.",
@@ -36,7 +38,9 @@
       "action": "Nothing in Action matches “{q}”.",
       "tags": "Nothing in Tags matches “{q}”.",
       "drafts": "Nothing in Drafts matches “{q}”.",
-      "history": "Nothing in History matches “{q}”."
+      "history": "Nothing in History matches “{q}”.",
+      "trash": "Nothing in Trash matches “{q}”.",
+      "folder": "Nothing in {name} matches “{q}”."
     },
     "said": {
       "ohbox": "{count} in the Ohbox",
@@ -49,7 +53,9 @@
       "action": "{count} in Action",
       "tags": "{count} in Tags",
       "drafts": "{count} in Drafts",
-      "history": "{count} in History"
+      "history": "{count} in History",
+      "trash": "{count} in Trash",
+      "folder": "{count} in {name}"
     },
     "saidWide": {
       "ohbox": "{count} in the Ohbox, {elsewhere} elsewhere",
@@ -62,7 +68,9 @@
       "action": "{count} in Action, {elsewhere} elsewhere",
       "tags": "{count} in Tags, {elsewhere} elsewhere",
       "drafts": "{count} in Drafts, {elsewhere} elsewhere",
-      "history": "{count} in History, {elsewhere} elsewhere"
+      "history": "{count} in History, {elsewhere} elsewhere",
+      "trash": "{count} in Trash, {elsewhere} elsewhere",
+      "folder": "{count} in {name}, {elsewhere} elsewhere"
     },
     "clear": "Clear",
     "all": "Search all mail for “{q}”",

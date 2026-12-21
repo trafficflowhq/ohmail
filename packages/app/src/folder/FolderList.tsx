@@ -2,9 +2,10 @@
  * A FOLDER'S LIST: its name with the way to it (Folders, then each folder above it), how many letters it holds and the
  * list's menu, followed by its rows. A row's own menu moves its letter into another of the mailbox's
  * folders, where the seat hands the Move.
- * Empty, it says the folder holds nothing; gone from the mail server, it says so by name.
+ * Empty, it says the folder holds nothing; gone from the mail server, it says so by name. Its field stands under the
+ * way, saying the folder's name: the words narrow what the device holds at once and are asked of the whole folder.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import { useFolderModel, type FolderMove } from "@ohmail/app-logic/folder";
 import { folderLeafOf } from "@ohmail/app-logic/lists/folders";
@@ -15,6 +16,7 @@ import type { PaneProps } from "../frame/contract.js";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { routeOf } from "../frame/route.js";
 import { LetterRows, ListColumn, ListMenu } from "../place-list/index.js";
+import { useListFind } from "../place-list/QuickFind.js";
 import { useCursorWindow } from "../place-list/cursor-window.js";
 import { unreadIdsOf } from "../place-list/mark-all-read.js";
 import { useText } from "../text/index.js";
@@ -50,6 +52,10 @@ function FolderColumn({
   const selected = rows.findIndex((m) => m.id === cursor);
   const { scroller, window } = useCursorWindow(rows.length, selected, cursor);
   const visible = rows.slice(window.start, window.end);
+  const find = useListFind("folder", rows.length, plan.device === "phone", {
+    name: model.path.at(-1) ?? t("way.all"),
+    pending: model.find.pending,
+  });
   return (
     <ListColumn
       foot={
@@ -59,7 +65,7 @@ function FolderColumn({
           moveToFolder={move ? setBatchMoveAt : undefined}
         />
       }
-      head={<FolderHead model={model} dock={plan.rail === "dock"} />}
+      head={<FolderHead model={model} dock={plan.rail === "dock"} field={find.field} />}
       plan={plan}
       cursor={cursor}
       scrollerRef={scroller}
@@ -95,9 +101,14 @@ function FolderColumn({
       ) : null}
       {window.padBottom > 0 ? <div aria-hidden style={{ height: window.padBottom }} /> : null}
       {model.goneName !== null ? <Empty label={t("gone", { name: model.goneName })} /> : null}
-      {model.empty ? <Empty label={t("emptyTitle")} /> : null}
+      {find.tail}
+      {!find.filtering && model.empty ? <Empty label={t("emptyTitle")} /> : null}
       {model.loading ? <Empty label={t("loading")} /> : null}
-      <FolderOlder older={older} />
+      {find.filtering ? (
+        <FolderFindMore find={model.find} shown={rows.length} />
+      ) : (
+        <FolderOlder older={older} />
+      )}
       {move !== null && asked !== null && letter !== undefined ? (
         <FolderMoveAsk
           move={move}
@@ -154,7 +165,27 @@ function FolderOlder({ older }: { older: ReturnType<typeof useFolderModel>["olde
   );
 }
 
-function FolderHead({ model, dock }: { model: ReturnType<typeof useFolderModel>; dock: boolean }) {
+/** Under the list's words, past what they found so far: the server is still asked, or a press asks for more. */
+function FolderFindMore({ find, shown }: { find: ReturnType<typeof useFolderModel>["find"]; shown: number }) {
+  const olderWords = useText("ohbox");
+  if (find.loading && shown === 0) return <div role="status" aria-busy="true" />;
+  if (find.more === null) return null;
+  return (
+    <Button kind="quiet" disabled={find.loading} onPress={find.more}>
+      {find.loading ? olderWords("olderLoading") : olderWords("olderAction")}
+    </Button>
+  );
+}
+
+function FolderHead({
+  model,
+  dock,
+  field,
+}: {
+  model: ReturnType<typeof useFolderModel>;
+  dock: boolean;
+  field: ReactNode;
+}) {
   const t = useText("folder");
   const leaf = model.path.at(-1) ?? "";
   /* Where it lives: Folders, then each folder above it. Folders opens the fold of every folder once the rail has
@@ -182,6 +213,7 @@ function FolderHead({ model, dock }: { model: ReturnType<typeof useFolderModel>;
         model.count !== undefined && model.count > 0 ? t("metaCount", { count: model.count }) : undefined
       }
       aside={<ListMenu label={t("list.menu")} mail unread={unreadIdsOf(model.list.rows)} />}
+      below={field}
     />
   );
 }

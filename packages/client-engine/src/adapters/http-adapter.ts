@@ -1544,6 +1544,7 @@ export class HttpAdapter implements EngineAdapter {
       cursor?: string; limit?: number; folderId?: string;
       startBelow?: { date: string | null; id: string };
       seek?: StoreMonthSeek;
+      q?: string;
     } = {},
   ): Promise<ListOlderWire | null> {
     // A FOLDER page (the folders foundation): the entity id is the whole address — the server
@@ -1558,12 +1559,15 @@ export class HttpAdapter implements EngineAdapter {
         qf.set("beforeId", opts.startBelow.id);
       }
       if (opts.limit !== undefined) qf.set("limit", String(opts.limit));
+      // A folder's own words, asked of the whole folder: the answer says it kept only what they find.
+      if (opts.q !== undefined && opts.q.trim() !== "") qf.set("q", opts.q);
       const resf = await this.call("GET /messages", { query: qf });
       if (!resf.ok) throw await this.rejectionOf(resf);
       const wiref = await this.readAnswer<"GET /messages">(resf);
       return {
         items: Array.isArray(wiref.items) ? wiref.items : [],
         nextCursor: typeof wiref.nextCursor === "string" && wiref.nextCursor !== "" ? wiref.nextCursor : null,
+        ...(wiref.found === true ? { found: true } : {}),
       };
     }
     // THE WHOLE TIMELINE (History): every message the account owns, the same strict keyset.
@@ -1658,16 +1662,19 @@ export class HttpAdapter implements EngineAdapter {
    * A non-2xx THROWS through `rejectionOf`, exactly as `listMessages` does, so a 402 from the spend gate arrives
    * carrying the server's own sentence.
    */
-  async listTrash(opts: { cursor?: string; limit?: number } = {}): Promise<ListTrashWire | null> {
+  async listTrash(opts: { cursor?: string; limit?: number; q?: string } = {}): Promise<ListTrashWire | null> {
     const q = new URLSearchParams({ view: "trash" });
     if (opts.cursor) q.set("cursor", opts.cursor);
     if (opts.limit !== undefined) q.set("limit", String(opts.limit));
+    // Trash's own words, asked of all of it: the answer says it kept only what they find.
+    if (opts.q !== undefined && opts.q.trim() !== "") q.set("q", opts.q);
     const res = await this.call("GET /messages", { query: q });
     if (!res.ok) throw await this.rejectionOf(res);
     const wire = await this.readAnswer<"GET /messages">(res);
     return {
       items: Array.isArray(wire.items) ? wire.items : [],
       nextCursor: typeof wire.nextCursor === "string" && wire.nextCursor !== "" ? wire.nextCursor : null,
+      ...(wire.found === true ? { found: true } : {}),
     };
   }
 

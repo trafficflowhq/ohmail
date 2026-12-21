@@ -2,7 +2,8 @@
  * A LIST'S OWN FIELD, in the list's head under its title: what is typed narrows the list at once, on the device.
  * Enter widens it in place (the rest of the mail under "Elsewhere"); Enter again, or the last line, opens Search with
  * the same words, and Search's way back returns here. `/` reaches the field where a list is open; Escape clears it,
- * and again gives the keys back to the list. The field never takes the keyboard by itself.
+ * and again gives the keys back to the list. The field never takes the keyboard by itself. A list that pages from the
+ * server (Trash, a folder) asks its words of the whole list there too; a folder's field says the folder's own name.
  */
 import { usePresentedMirror } from "@ohmail/app-logic/reading";
 import { useActionIds } from "@ohmail/app-logic/action";
@@ -30,8 +31,9 @@ import "./quick-find.css";
 
 /** The place whose field `/` reaches, and how. One list stands at a time. */
 let reach: { place: QuickPlace; focus: () => void } | null = null;
-/** Opened from a list's field: Search's way back names that list, and Escape there goes straight back. */
-let searchFrom: QuickPlace | null = null;
+/** Opened from a list's field: Search's way back names that list (by its own name, a folder's), and Escape there goes
+ * straight back. */
+let searchFrom: { place: QuickPlace; name?: string } | null = null;
 
 /** `/` on a list: the caret in its field, its words selected. False where no list's field stands. */
 export function focusQuickField(): boolean {
@@ -41,7 +43,11 @@ export function focusQuickField(): boolean {
 }
 /** The list Search was opened from by its field, while Search stands. */
 export function quickSearchFrom(): QuickPlace | null {
-  return searchFrom;
+  return searchFrom?.place ?? null;
+}
+/** That list's own name where it has one (a folder's), for Search's way back. */
+export function quickSearchFromName(): string | undefined {
+  return searchFrom?.name;
 }
 export function leftQuickSearch(): void {
   searchFrom = null;
@@ -137,7 +143,7 @@ function useQuickReach(place: QuickPlace, box: { readonly current: HTMLInputElem
 }
 
 /** What a screen reader hears once typing settles: the count, or that nothing matches. */
-function useQuickSaid(place: QuickPlace, matched: number | null, elsewhere: number): string {
+function useQuickSaid(place: QuickPlace, matched: number | null, elsewhere: number, name?: string): string {
   const t = useText("quickFind");
   const { words, widened } = useQuickState(place);
   const typed = quickTerms(words).length > 0;
@@ -149,12 +155,12 @@ function useQuickSaid(place: QuickPlace, matched: number | null, elsewhere: numb
     }
     const timer = setTimeout(() => {
       const q = words.trim();
-      if (matched === 0 && (!widened || elsewhere === 0)) setSaid(t(`none.${place}`, { q }));
-      else if (widened) setSaid(t(`saidWide.${place}`, { count: matched, elsewhere }));
-      else setSaid(t(`said.${place}`, { count: matched }));
+      if (matched === 0 && (!widened || elsewhere === 0)) setSaid(t(`none.${place}`, { q, name }));
+      else if (widened) setSaid(t(`saidWide.${place}`, { count: matched, elsewhere, name }));
+      else setSaid(t(`said.${place}`, { count: matched, name }));
     }, SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [typed, matched, widened, elsewhere, words, place, t]);
+  }, [typed, matched, widened, elsewhere, words, place, t, name]);
   return said;
 }
 
@@ -163,8 +169,11 @@ export function QuickFind({
   matched,
   phone,
   elsewhere,
+  name,
 }: {
   place: QuickPlace;
+  /** The list's own name, where its field says it (a folder's). */
+  name?: string;
   /** At a phone's width: the keyboard's search key, and no key glyph. */
   phone: boolean;
   /** The list's rows its words keep, for the sentence a screen reader hears; null where the list cannot count. */
@@ -183,10 +192,10 @@ export function QuickFind({
   const { widenQuick } = useQuickStore();
   useQuickReach(place, box);
   useMarks(box, words);
-  const said = useQuickSaid(place, matched, elsewhere);
+  const said = useQuickSaid(place, matched, elsewhere, name);
 
   const openSearch = () => {
-    searchFrom = place;
+    searchFrom = { place, ...(name === undefined ? {} : { name }) };
     frame?.commands.go({ place: "search", open: null, words: { q: shown.trim() } });
   };
   const enter = () => {
@@ -233,8 +242,8 @@ export function QuickFind({
       <FindField
         ref={box}
         size={phone ? undefined : "m"}
-        label={t(`label.${place}`)}
-        placeholder={t(`label.${place}`)}
+        label={t(`label.${place}`, { name })}
+        placeholder={t(`label.${place}`, { name })}
         value={shown}
         onChange={change}
         onKeyDown={keys}
@@ -274,31 +283,55 @@ export function QuickFind({
   );
 }
 
-/** The field and its two possible additions for an ordinary list column. */
-export function useListFind(place: QuickPlace, matched: number, phone: boolean) {
+/**
+ * The field and its two possible additions for an ordinary list column. `pending`: the list is still asking the
+ * server for what its words find, so it says neither a count nor that nothing matches yet. `name`: the list's own.
+ */
+export function useListFind(
+  place: QuickPlace,
+  matched: number,
+  phone: boolean,
+  { name, pending = false }: { name?: string; pending?: boolean } = {},
+) {
   const filtering = useFiltering(place);
   const rest = useQuickElsewhere(place);
   return {
     filtering,
-    field: <QuickFind place={place} matched={matched} phone={phone} elsewhere={rest.length} />,
+    field: (
+      <QuickFind
+        place={place}
+        matched={pending ? null : matched}
+        phone={phone}
+        elsewhere={rest.length}
+        {...(name === undefined ? {} : { name })}
+      />
+    ),
     tail: filtering ? (
       <>
-        <QuickNone place={place} matched={matched} />
-        {rest.length ? <QuickElsewhere place={place} rest={rest} /> : null}
+        {pending ? null : <QuickNone place={place} matched={matched} name={name} />}
+        {rest.length ? <QuickElsewhere place={place} rest={rest} name={name} /> : null}
       </>
     ) : null,
   };
 }
 
 /** What the list says under its rows while words find nothing in it. */
-export function QuickNone({ place, matched }: { place: QuickPlace; matched: number }) {
+export function QuickNone({
+  place,
+  matched,
+  name,
+}: {
+  place: QuickPlace;
+  matched: number;
+  name?: string | undefined;
+}) {
   const t = useText("quickFind");
   const { words } = useQuickState(place);
   if (matched > 0 || quickTerms(words).length === 0) return null;
-  return <ListLine>{t(`none.${place}`, { q: words.trim() })}</ListLine>;
+  return <ListLine>{t(`none.${place}`, { q: words.trim(), name })}</ListLine>;
 }
 
-type ElsewhereProps = { place: QuickPlace; rest: readonly EngineMessage[] };
+type ElsewhereProps = { place: QuickPlace; rest: readonly EngineMessage[]; name?: string | undefined };
 
 /**
  * Under the list's own matches after Enter: the same words from the rest of the mail, newest first. Each row keeps its
@@ -316,7 +349,7 @@ function ElsewhereWithAction(props: ElsewhereProps) {
   return <ElsewhereRows {...props} inAction={inAction} />;
 }
 
-function ElsewhereRows({ place, rest, inAction }: ElsewhereProps & { inAction?: ReadonlySet<string> }) {
+function ElsewhereRows({ place, rest, name, inAction }: ElsewhereProps & { inAction?: ReadonlySet<string> }) {
   const t = useText("quickFind");
   const { commands } = useFrame();
   const where = usePlaceLabel();
@@ -324,7 +357,7 @@ function ElsewhereRows({ place, rest, inAction }: ElsewhereProps & { inAction?: 
   const now = useDayClock(null, activeFormatZone());
   const { words } = useQuickState(place);
   const open = (m: EngineMessage) => {
-    searchFrom = place;
+    searchFrom = { place, ...(name === undefined ? {} : { name }) };
     commands.go({ place: "search", open: m.id, words: { q: words.trim() } }, { entered: true });
   };
   return (
