@@ -16,6 +16,8 @@ import type { SearchPhaseVerdict, WindowSearchPhases } from "./search-phases.js"
 
 /** How long a list waits for the store before it says so — Search's ceiling. */
 export const STORE_ANSWER_TIMEOUT_MS = 15_000;
+/** A search walk's "not finished" cause where the store cut its pages short (its time limit, or its searches busy). */
+export const STORE_CUT_SHORT = "cut_short";
 
 /** A page that failed is asked again no sooner than this, on the window's next move. */
 export const STORE_PAGE_RETRY_MS = 5_000;
@@ -846,6 +848,13 @@ export class StoreSearchWalker {
   private epoch = 0;
   /** This walker's lane (`ServerSearchOpts.lane`): the desktop's engine drops its older questions' requests. */
   private readonly laneId = newLaneId();
+  /**
+   * This question's requests' leave: aborted when the question ends (a new one, the visit's end), so the store stops a
+   * search nobody waits for. A fresh one per question.
+   */
+  private asking = new AbortController();
+  /** The walk's last page was cut short by the store ({@link ServerSearchWire.partial}): its "not finished" says so. */
+  private cutShort = false;
   /** This question's count and facets, waiting for its hold to end; `null` once asked or free. */
   private heldFollowUp: (() => void) | null = null;
   /** Has this question stood its hold (always true for a settled one)? */
@@ -871,9 +880,10 @@ export class StoreSearchWalker {
       const first = !o.transient && this.meta === null;
       const m = first && this.marks?.epoch === epoch ? this.marks : null;
       if (m && m.sent === null) { m.sent = performance.now(); m.sentAt = Date.now(); }
-      return engine.pageSearch(key, { cursor: a, at: o.at, transient: o.transient, lane: { id: this.laneId, generation: epoch } })
+      return engine.pageSearch(key, { cursor: a, at: o.at, transient: o.transient, lane: { id: this.laneId, generation: epoch }, signal: this.asking.signal })
         .then((out: ServerSearchOutcome): PageAnswer<string> => {
           const mine = first && epoch === this.epoch;
+          if (epoch === this.epoch && out.state === "ready") this.cutShort = out.partial !== undefined;
           // An empty page with a cursor settles nothing: the walk asks the page after it.
           const settles = out.state !== "ready" || out.items.length > 0 || out.nextCursor === null;
           if (m && settles) {
@@ -913,11 +923,12 @@ export class StoreSearchWalker {
       failed: (start) => {
         if (start === 0 && this.status === "searching" && this.meta === null) this.status = "unanswered";
       },
-      // Nothing found in the newest pages, and the end not reached: its own state, never "nothing found".
+      // Nothing found in the newest pages, and the end not reached: its own state, never "nothing found". Where the
+      // store cut its pages short, the cause says so.
       bound: () => {
         if (this.meta !== null || this.status === "unavailable") return;
         this.status = "unfinished";
-        this.cause = null;
+        this.cause = this.cutShort ? STORE_CUT_SHORT : null;
       },
     });
   }
@@ -995,9 +1006,12 @@ export class StoreSearchWalker {
     this.signal.bump();
   }
 
-  /** The visit ended: nothing that answers after this is read. */
+  /** The visit ended: nothing that answers after this is read, and nothing still asked is waited for. */
   stop(): void {
     this.epoch += 1;
+    this.asking.abort();
+    this.asking = new AbortController();
+    this.cutShort = false;
     this.walk.stop();
     for (const t of this.timers.splice(0)) clearTimeout(t);
     if (this.ceiling !== null) clearTimeout(this.ceiling);
@@ -1041,11 +1055,16 @@ export class StoreSearchWalker {
   ): void {
     const epoch = this.epoch;
     const lane = { id: this.laneId, generation: epoch };
-    void this.engine.searchServer(key.query, { parts: "estimate", limit: HISTORY_PAGE_ROWS, group: "conversation", ...filters, lane }).then((est) => {
+    const signal = this.asking.signal;
+    void this.engine.searchServer(key.query, { parts: "estimate", limit: HISTORY_PAGE_ROWS, group: "conversation", ...filters, lane, signal }).then((est) => {
       if (epoch !== this.epoch || this.meta === null) return;
-      // An older store counts letters: of its answer only the progress is read, and no summary is asked.
+      // An older store counts letters: of its answer the progress is read, and its facets with their counts unsaid (a
+      // count of letters is no chip's count, but From still filters on the store); no summary is asked.
       if (est.state === "ready" && sameStore(est) && est.grouped !== true) {
-        this.meta = { ...this.meta, indexed: est.indexed, importing: est.importing === true };
+        this.meta = {
+          ...this.meta, indexed: est.indexed, importing: est.importing === true,
+          ...(est.facets === null ? {} : { facets: est.facets, facetsExact: false }),
+        };
         this.signal.bump();
         return;
       }
@@ -1063,7 +1082,7 @@ export class StoreSearchWalker {
         this.signal.bump();
         if (est.totalExact) return;
       }
-      void this.engine.searchServer(key.query, { parts: "summary", group: "conversation", ...filters, lane }).then((sum) => {
+      void this.engine.searchServer(key.query, { parts: "summary", group: "conversation", ...filters, lane, signal }).then((sum) => {
         if (epoch !== this.epoch || sum.state !== "ready" || this.meta === null || !sameStore(sum) || sum.grouped !== true) return;
         const total = sum.conversations ?? 0;
         this.meta = {
@@ -1113,14 +1132,18 @@ export class StoreSearchWalker {
     return this.epoch;
   }
 
-  /** Why the store did not answer this question: a failure's class, or `timeout`. */
+  /**
+   * Why the store did not answer this question: a failure's class, or `timeout`; and why a walk is not finished, where
+   * the store cut its pages short ({@link STORE_CUT_SHORT}).
+   */
   failureCause(): string | null {
-    return this.status === "unanswered" ? this.cause : null;
+    return this.status === "unanswered" || this.status === "unfinished" ? this.cause : null;
   }
 
   /**
    * The store's reading of the match set, once page one answered. An older store's letters are not the rows drawn:
-   * its count is the conversations walked ("at least" until the end), and its facets are not said.
+   * its count is the conversations walked ("at least" until the end), and its facets are kept with their counts unsaid
+   * (`facetsExact` false: they count letters), so a chip still filters on the store.
    */
   info(): StoreSearchMeta | null {
     if (this.status !== "ready" || this.meta === null) return null;
@@ -1129,7 +1152,8 @@ export class StoreSearchWalker {
     const end = this.walk.end !== null;
     const f = this.folded;
     if (f !== null && f.meta === this.meta && f.reached === reached && f.end === end) return f.out;
-    const out: StoreSearchMeta = { ...this.meta, total: reached, totalExact: end, about: null, facets: null, facetsExact: false };
+    // The store's facets stand, their counts unsaid: they count letters, the list conversations.
+    const out: StoreSearchMeta = { ...this.meta, total: reached, totalExact: end, about: null, facetsExact: false };
     this.folded = { meta: this.meta, reached, end, out };
     return out;
   }

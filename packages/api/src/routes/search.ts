@@ -31,6 +31,9 @@ import type { ApiDeps } from "../deps.js";
  * statement count) and logs one `search_timing` line with the same: never the query or an address.
  */
 
+/** A search lane header, `<lane>.<generation>` (the desktop engine's door reads the same; no query text). */
+const SEARCH_LANE = /^([a-z0-9]{1,32})\.\d{1,15}$/;
+
 /** "true"/"1" → true, "false"/"0" → false, else undefined (filter omitted). */
 function boolParam(v: string | null): boolean | undefined {
   if (v === null) return undefined;
@@ -77,7 +80,7 @@ export const searchRoutes: Route[] = [
         };
         const timing = new SearchTiming();
         const t0 = performance.now();
-        const found = await (await finder()).searchByAddress({ ...serviceContext(deps, req), timing }, addrOpts);
+        const found = await (await finder()).searchByAddress({ ...serviceContext(deps, req), timing, searchSignal: req.signal }, addrOpts);
         timing.add("total", performance.now() - t0);
         timing.note({ part: "address", cut: found.totalExact === false, items: found.items.length });
         return timed(answer<"GET /search">()(found), timing, deps);
@@ -86,7 +89,7 @@ export const searchRoutes: Route[] = [
       if (url.searchParams.get("places") === "1") {
         const timing = new SearchTiming();
         const started = performance.now();
-        const result = await (await finder()).places(serviceContext(deps, req));
+        const result = await (await finder()).places({ ...serviceContext(deps, req), searchSignal: req.signal });
         timing.add("total", performance.now() - started);
         timing.note({ part: "places" });
         return timed(answer<"GET /search">()(result), timing, deps);
@@ -128,7 +131,12 @@ export const searchRoutes: Route[] = [
         ...(group !== null ? { group } : {}),
       };
       const timing = new SearchTiming();
-      const result = await (await finder()).search({ ...serviceContext(deps, req), timing }, opts);
+      // The client's leave reaches the search: a replaced question it abandoned stops (`search-gate.ts`). Its search
+      // lane, where it names one, is the asker whose older questions a new one replaces; else its session.
+      const lane = SEARCH_LANE.exec(req.headers.get("x-ohmail-search-lane") ?? "")?.[1];
+      const result = await (await finder()).search({
+        ...serviceContext(deps, req), timing, searchSignal: req.signal, ...(lane ? { searchScope: `lane:${lane}` } : {}),
+      }, opts);
       return timed(answer<"GET /search">()(result), timing, deps);
     },
   },

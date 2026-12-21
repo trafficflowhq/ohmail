@@ -214,6 +214,17 @@ export interface ServiceContext {
    */
   searchSupersede?: SearchSupersede;
   /**
+   * The search's client left: `GET /search` hands the request's signal, which the host aborts when the socket closes
+   * before the answer is written. On a pooled store the search then leaves the gate's queue, or stops at its next
+   * check point and is answered at once (`search-gate.ts`). Absent: nobody can leave.
+   */
+  searchSignal?: AbortSignal;
+  /**
+   * Which of the account's askers a search is (`GET /search`: the client's search lane id where it names one): a new
+   * question replaces only that asker's older searches (`search-gate.ts`). Absent: the session.
+   */
+  searchScope?: string;
+  /**
    * One turn of the host's event loop, which a long organize walk awaits after a counted amount of
    * work (`@trafficflow/core/mail` `turnsEvery`). Set by the desktop engine's own door only.
    */
@@ -271,6 +282,11 @@ export type OpenPassSendAdapter = (mailboxId: string, db: BoundDb) => Promise<Se
 export interface SearchSupersede {
   check(): void;
   turn(): Promise<void>;
+  /**
+   * The server's gate (`search-gate.ts`): a newer request is seen the moment it arrives, so a search checks before its
+   * first statement without awaiting, and begin, the settings and the first read stay one write.
+   */
+  readonly inline?: true;
 }
 
 /**
