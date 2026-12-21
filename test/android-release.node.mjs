@@ -361,3 +361,24 @@ test("both apps take the 2.0.7 release and its build from the same app.json", (t
     assert.deepEqual([version, androidVersionCode, iosBuildNumber], ["2.0.7", "131", "131"]);
   }
 });
+
+test("Play reads the calendar package and shared build from the calendar tag", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "play-tag-"));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const calendar = releaseIdentity("ohcal");
+  const step = workflowStep("play-track", "Read the tagged Android version");
+  ok(bash(`set -eo pipefail
+    gh() {
+      case "$*" in
+        */app.json?ref=ohcal-android-v"$VERSION") cat apps/mobile/app.json ;;
+        */variants.json?ref=ohcal-android-v"$VERSION") cat apps/mobile/variants.json ;;
+        *) exit 1 ;;
+      esac
+    }
+    ${step}`, process.cwd(), { RUNNER_TEMP: dir, VERSION: calendar.version, PLAY_APP: "ohcal" }));
+  const { expo } = JSON.parse(readFileSync(join(dir, "play-manifest.json"), "utf8"));
+  assert.equal(expo.android.package, calendar.androidPackage);
+  assert.equal(String(expo.android.versionCode), calendar.androidVersionCode);
+  assert.equal(expo.ios.buildNumber, calendar.iosBuildNumber);
+  assert.equal(expo.version, calendar.version);
+});
