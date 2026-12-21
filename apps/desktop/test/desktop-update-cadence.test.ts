@@ -963,6 +963,20 @@ describe("the cadence, running", () => {
     stop();
   });
 
+  it("shows a pressed download failure immediately after a scheduled failure", async () => {
+    vi.useFakeTimers();
+    const failed = report({ state: "failed", lastResult: "failed", downloadFailed: true, lastCheckedAt: START, autoInstall: true });
+    const s = shell(() => failed);
+    const stop = startUpdateCadence({ ...s.options, now: () => START });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(currentUpdateOffer()?.failed).toBe("download");
+    putUpdateAway();
+    expect(currentUpdateOffer()).toBeNull();
+    s.tell({ ...failed, pressedAt: START });
+    expect(currentUpdateOffer()?.failed).toBe("download");
+    stop();
+  });
+
   it("A SCHEDULED DOWNLOAD THAT KEEPS FAILING IS ONE LINE AND ONE DOWNLOAD A DAY, not one an hour", async () => {
     /* With installs automatic a scheduled check downloads the release. Every check that fails to download stamps
        a fresh check instant, so a line keyed by that instant would be new every hour, and the next scheduled check
@@ -995,13 +1009,13 @@ describe("the cadence, running", () => {
       count();
     }
     expect(downloads, "no scheduled download inside the day").toBeLessThanOrEqual(1);
-    expect(lines, "one line inside the day").toBeLessThanOrEqual(1);
+    expect(lines, "one line inside the day").toBe(1);
     for (let left = 24 * HOUR; left > 0; left -= POLL_EVERY_MS) {
       await run(clock, POLL_EVERY_MS);
       count();
     }
     expect(downloads, "the next day, one more").toBeLessThanOrEqual(2);
-    expect(lines).toBeLessThanOrEqual(2);
+    expect(lines).toBe(2);
     stop();
   });
 

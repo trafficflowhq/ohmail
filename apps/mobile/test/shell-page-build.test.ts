@@ -837,6 +837,21 @@ describe("the built page in a browser", () => {
     }
   }, 120_000);
 
+  it("warns only on the automatic restore when a person leaves and reopens the letter", async () => {
+    const { page, close } = await drawn({
+      ...CONFIG, language: "en", os: "ios", place: "#/ohbox/m/message-1", recovering: true,
+    }, [], undefined, undefined, {}, { snapshot: [mail] });
+    try {
+      const warning = page.getByText("Couldn't load this letter. Try again.", { exact: true });
+      await browserExpect(warning).toBeVisible();
+      await page.evaluate(() => { window.location.hash = "#/ohbox"; });
+      await browserExpect(warning).toHaveCount(0);
+      await letterRow(page, { name: `Fixture sender: ${mail.subject}`, exact: true }).click();
+      await browserExpect(page.getByText("The fixture letter body", { exact: true })).toBeVisible();
+      await browserExpect(warning).toHaveCount(0);
+    } finally { await close(); }
+  }, 120_000);
+
   it("waits for a retry before rendering the restored letter after a WebKit exit", async () => {
     const { page, close } = await drawn({
       ...CONFIG, language: "en", os: "ios", place: "#/ohbox/m/message-1", recovering: true,

@@ -87,13 +87,15 @@ export function filterScenarios(browser: () => Browser) {
       }
     });
   }
-  it("leaves the German pile switch and filter on separate lines", async () => {
+  it("keeps the German Later heading and filter on separate lines without a pile switch", async () => {
     const { page, field } = await open("later", 390);
     try {
       await field.fill("Glaze");
-      const tabs = await page.locator(".oh-listhead .oh-seg").first().boundingBox();
+      const head = page.locator(".oh-listhead");
+      expect(await head.locator(".oh-seg").count()).toBe(0);
+      const title = await head.getByRole("heading", { level: 1, name: "Später", exact: true }).boundingBox();
       const box = await field.boundingBox();
-      expect(box!.y).toBeGreaterThanOrEqual(tabs!.y + tabs!.height);
+      expect(box!.y).toBeGreaterThanOrEqual(title!.y + title!.height);
       expect(box!.x + box!.width).toBeLessThan(390);
     } finally {
       await page.close();
