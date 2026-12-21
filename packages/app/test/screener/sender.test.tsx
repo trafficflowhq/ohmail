@@ -105,6 +105,21 @@ it("keeps German dates and abbreviations together in the folded reason", () => {
   expect(details?.querySelector("p")?.textContent).toBe(explanation);
 });
 
+it("shows a shortened sentence only until the full explanation opens", async () => {
+  const note =
+    "Lumi asks about the clay workshop and whether you can bring the sketches you made last week for the new bowls.";
+  const row = sender("lumi", "Lumi Vale", suggested("ohbox", 0.91, note));
+  mountPlace(modelOf(asked, { waiting: [row], waitingCount: 1 }));
+  const details = reading().querySelector("details.sc-suggestion")!;
+  const summary = details.querySelector("summary")!;
+  expect(summary.textContent).toContain("…");
+  fireEvent.click(summary);
+  await waitFor(() => expect(summary.textContent).not.toContain("Lumi asks"));
+  expect(details.querySelector("p")?.textContent).toBe(note);
+  fireEvent.click(summary);
+  await waitFor(() => expect(summary.textContent).toContain("…"));
+});
+
 describe("the sentence", () => {
   it("says where a real suggestion files the sender, as a word to press, how sure, and why", () => {
     mountPlace(
