@@ -41,6 +41,7 @@ export type { Entries, FrameSupplies, MayBeNone, Transports } from "./supplies.j
 export { createFeed } from "./feed.js";
 export { junkVia, JunkBridgeError } from "./junk-wire.js";
 export { trashVia, TrashBridgeError } from "./trash-wire.js";
+export { invitationAnswerVia } from "./invitation-answer-wire.js";
 export { gapLettersVia } from "./gap-letters-wire.js";
 export { draftReplyVia, DraftReplyRefused } from "./draft-reply-wire.js";
 export { imagePipeVia } from "./image-pipe-wire.js";

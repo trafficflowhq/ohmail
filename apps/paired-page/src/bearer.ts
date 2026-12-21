@@ -693,20 +693,17 @@ export class BearerManager {
   /**
    * The transport `HttpAdapter` and every injected wire run on: the platform fetch with the
    * Authorization header stamped by the MANAGER on every attempt, plus ONE recovery: a 401 rotates
-   * the pair and replays once, never where the 401 is an answer ({@link NEVER_RENEW}). One, not a
+   * the pair and replays once when the caller and {@link mayRenewFor} allow it. One, not a
    * loop: a second 401 on a token minted milliseconds ago is a revocation. The recovery is bound to
    * the GENERATION the refused attempt was stamped in: a 401 whose stamp an earlier rotation
    * replaced restamps and replays WITHOUT rotating — rotating on stale refusals burns the fresh
    * refresh token and invalidates the fresh access token under requests already carrying it. The
    * manager's header merges LAST, so a rotation landing between the adapter building its headers and
-   */
-
-  /*
    * this call still sends the live token; everything else the caller set (the idempotency key
    * included) travels as it was. An arrow property so it can be handed bare, receiverless.
    */
-  fetch = async (url: string, init?: unknown, pairing?: string): Promise<Response> => {
-    const res = await this.stampedFetch(url, init, pairing);
+  fetch = async (url: string, init?: unknown, pairing?: string, mode?: "once"): Promise<Response> => {
+    const res = await this.stampedFetch(url, mode !== "once" && mayRenewFor(url), init, pairing);
     // The computer this page is served from says this page is too old for it, or that it is being
     // updated: the one update line (AppShell mounts it) says so, with Reload. The act under way is
     // not judged here, and the answer goes back to its caller whole.
@@ -714,7 +711,12 @@ export class BearerManager {
     return res;
   };
 
-  private async stampedFetch(url: string, init?: unknown, pairing?: string): Promise<Response> {
+  private async stampedFetch(
+    url: string,
+    mayReplay: boolean,
+    init?: unknown,
+    pairing?: string,
+  ): Promise<Response> {
     const options = (init ?? {}) as LooseInit;
     const checkPairing = () => {
       if (pairing !== undefined && this.pairScope() !== pairing) {
@@ -730,11 +732,11 @@ export class BearerManager {
     // A press whose 401 is never renewed leaves on a live token: a lapsed window rotates FIRST,
     // then the press is sent once (the phone's rule). An unstated window with a token held is
     // today's path.
-    if (!mayRenewFor(url) && this.refresh !== null && this.windowLapsed()) await this.rotate();
+    if (!mayReplay && this.refresh !== null && this.windowLapsed()) await this.rotate();
     const stampedIn = this.generation;
     const first = await this.fetchImpl(url, stamped());
     checkPairing();
-    if (first.status !== 401 || this.refresh === null || !mayRenewFor(url)) return first;
+    if (first.status !== 401 || this.refresh === null || !mayReplay) return first;
     // The server named the CREDENTIAL (a wrong code): the answer itself, never a lapsed session.
     if (await isCredentialRefusal(first)) return first;
     checkPairing();
