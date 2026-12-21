@@ -78,6 +78,15 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.10" date="2026-12-21">
+      <description>
+        <ul>
+          <li>Illustrated letters use less memory</li>
+          <li>Invitations show a shorter guest list</li>
+          <li>Less work when scrolling through News and Receipts</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.9" date="2026-12-21">
       <description>
         <ul>
@@ -121,15 +130,6 @@
           <li>Search shows each conversation once</li>
           <li>Search finds the words inside addresses and links</li>
           <li>Searching Trash no longer denies a match from your mail server's Trash</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.5" date="2026-12-21">
-      <description>
-        <ul>
-          <li>Searches from a paired browser keep your words out of request URLs</li>
-          <li>History keeps its results on Android</li>
-          <li>Trash and folders have the search field every list has</li>
         </ul>
       </description>
     </release>

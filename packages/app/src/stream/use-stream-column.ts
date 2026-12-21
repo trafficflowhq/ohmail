@@ -112,24 +112,28 @@ export function useStreamViewport(model: StreamModel, phone: boolean) {
   const openingIds = useMemo(() => ids.slice(0, opening), [ids, opening]);
   const { near, onApproach } = useStreamNear(mounted, openingIds, armed, () => root.current, inFlight);
   const mountedKey = mounted.join("\u0000");
-  const { prefetch } = model;
+  const { prefetch, scroller, place } = model;
   const engine = useEngine();
   useEffect(() => {
-    const scroller = model.scroller;
     const Observer = scroller?.ownerDocument.defaultView?.IntersectionObserver;
     if (!scroller || !armed || !Observer) return;
     let active = true;
     const observer = new Observer(
       (entries) => {
         if (!active) return;
-        const near: string[] = [];
+        const changes = new Map<string, boolean>();
         for (const entry of entries) {
           const id = (entry.target as HTMLElement).dataset.streamItem;
-          if (entry.isIntersecting && id) near.push(id);
+          if (id) changes.set(id, entry.isIntersecting);
         }
-        if (near.length === 0) return;
-        onApproach(near);
-        if (model.place === "news") prefetch?.(near);
+        const near: string[] = [];
+        const departed = new Set<string>();
+        for (const [id, visible] of changes) {
+          if (visible) near.push(id);
+          else departed.add(id);
+        }
+        onApproach(near, departed);
+        if (near.length && place === "news") prefetch?.(near);
       },
       { root: scroller, rootMargin: "100% 0px" },
     );
@@ -138,7 +142,7 @@ export function useStreamViewport(model: StreamModel, phone: boolean) {
       active = false;
       observer.disconnect();
     };
-  }, [model.scroller, model.place, armed, onApproach, prefetch, engine, mountedKey]);
+  }, [scroller, place, armed, onApproach, prefetch, engine, mountedKey]);
   return {
     attach,
     root,

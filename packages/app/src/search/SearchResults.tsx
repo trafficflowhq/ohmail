@@ -44,29 +44,33 @@ export function SearchResults({
   const t = useText("search");
   const squareRoom = useSquaresRoom(model.scrollerRef);
   const exactCount = model.similarFrom ?? model.length;
-  const item = (hit: SearchHit, i: number, similar: boolean, placed: boolean): ReactNode => (
-    <div
-      key={searchConversationKeyOf(hit.message)}
-      role="listitem"
-      className="sr-hit"
-      data-hit={hit.message.id}
-      data-index={i}
-      aria-setsize={placed ? model.setSize : i < exactCount ? exactCount : model.length - exactCount}
-      aria-posinset={placed || i < exactCount ? i + 1 : i + 1 - exactCount}
-      aria-current={(openId === null ? i === model.cursor : hit.message.id === openId) ? "true" : undefined}
-      data-similar={similar ? "hit" : undefined}
-    >
-      <SearchHitRow
-        hit={hit}
-        beside={beside}
-        cursor={i === model.cursor}
-        open={hit.message.id === openId}
-        onOpen={model.open}
-        selection={selection}
-        contact={contact}
-      />
-    </div>
-  );
+  const item = (hit: SearchHit, i: number, similar: boolean, placed: boolean): ReactNode => {
+    const conversation = searchConversationKeyOf(hit.message);
+    const open = openId !== null && (hit.message.id === openId || conversation === model.openKey);
+    return (
+      <div
+        key={conversation}
+        role="listitem"
+        className="sr-hit"
+        data-hit={hit.message.id}
+        data-index={i}
+        aria-setsize={placed ? model.setSize : i < exactCount ? exactCount : model.length - exactCount}
+        aria-posinset={placed || i < exactCount ? i + 1 : i + 1 - exactCount}
+        aria-current={(openId === null ? i === model.cursor : open) ? "true" : undefined}
+        data-similar={similar ? "hit" : undefined}
+      >
+        <SearchHitRow
+          hit={hit}
+          beside={beside}
+          cursor={i === model.cursor}
+          open={open}
+          onOpen={model.open}
+          selection={selection}
+          contact={contact}
+        />
+      </div>
+    );
+  };
   const group = (rows: ReactNode[], similar: boolean, hot: boolean, leading: boolean, placed: boolean) => (
     <Fragment key={similar ? "similar" : "exact"}>
       <GroupHeading

@@ -6,9 +6,7 @@ import {
   eventTimeOf,
   explicitlyHidden,
   readerZones,
-  platformZoneName,
   storedTimeOf,
-  wallInstants,
   type CalendarEventRecord,
   type CalendarPort,
   type GridItem,
@@ -22,7 +20,8 @@ import type { NONE } from "../host/index.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 import { useFaces, useSettings, useSources } from "../calendar/where.js";
 import { isAnswer } from "../invitations/AnswerChoices.js";
-import { normalizedRule } from "../calendar/repeat.js";
+import { invitationChanged, sameTime, unansweredChange } from "./invitation-change.js";
+export { sameTime } from "./invitation-change.js";
 import { draftCalendars } from "../calendar/event-draft.js";
 import { calendarInterval, eventWhen } from "../calendar/event-words.js";
 import type { CalendarEventFace } from "../calendar/faces.js";
@@ -30,25 +29,6 @@ import type { InvitationLetterProps } from "./InvitationLetterCard.js";
 
 const zones = readerZones();
 const folded = (address: string | undefined | null) => address?.trim().toLowerCase() ?? "";
-export const sameTime = (a: CalendarTime | null | undefined, b: CalendarTime | null | undefined) =>
-  !!a &&
-  !!b &&
-  a.kind === b.kind &&
-  a.value === b.value &&
-  (a.zone === b.zone ||
-    (!!a.zone && !!b.zone && (platformZoneName(a.zone) ?? a.zone) === (platformZoneName(b.zone) ?? b.zone)));
-
-// A calendar can store the same appointment in UTC that the letter gives in a named zone.
-function matchesTime(saved: CalendarTime | null, proposed: CalendarTime | null) {
-  if (!proposed || sameTime(saved, proposed)) return true;
-  if (!saved) return false;
-  const a = eventTimeOf(saved);
-  const b = eventTimeOf(proposed);
-  const epoch = a?.kind === "instant" ? a.epochMs : b?.kind === "instant" ? b.epochMs : null;
-  const zoned = a?.kind === "zoned" ? a : b?.kind === "zoned" ? b : null;
-  return epoch !== null && !!zoned && wallInstants(zoned.wall, zoned.tzid, zones).includes(epoch);
-}
-
 function attendeeInvitation(record: CalendarEventRecord, invitation: InvitationLetterProps["invitation"]) {
   return (
     !!invitation.organizer &&
@@ -152,15 +132,6 @@ function earlierStart(
   if (old?.start && /^\d{8}$/.test(old.start)) return { kind: "date", value: old.start };
   if (old?.startsAt) return { kind: "instant", value: old.startsAt.slice(0, 19).replace(/[-:]/g, "") + "Z" };
   if (old?.start && /^\d{8}T\d{6}$/.test(old.start)) return { kind: "floating", value: old.start };
-}
-
-function unansweredChange(props: InvitationLetterProps, copy?: CalendarEventRecord) {
-  const { invitation, start, end, repeat, copyable } = props;
-  if (!copy || invitation.method !== "REQUEST" || invitation.answer !== null) return false;
-  if (copy.sequence !== invitation.sequence) return copy.sequence < invitation.sequence;
-  if (!matchesTime(copy.start, start) || !matchesTime(copy.end, end)) return true;
-  // Until the calendar part arrives, a missing rule does not mean the series ended.
-  return !!(copyable || repeat) && normalizedRule(repeat) !== normalizedRule(copy.repeat?.rules[0] ?? null);
 }
 
 function followsSavedCopy(invitation: InvitationLetterProps["invitation"], record: CalendarEventRecord) {
@@ -286,7 +257,6 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
     senderCheckFact(props.message)?.reason !== "failed" &&
     !!invitation.organizer &&
     !!invitation.invitedAddress;
-
   return {
     dateBlock: () => compactDateOf(day, locale),
     compactWhen: compactClock(span, locale),
@@ -310,6 +280,9 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
     declinedCopy,
     hidden,
     conflicts,
+    changed:
+      !!previous ||
+      (props.linkedRecord ? invitationChanged(props, props.linkedRecord) : invitation.sequence > 0),
     previous,
     letterAnswer,
     answer,

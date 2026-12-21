@@ -21,8 +21,8 @@ export const NEAR_SEED = 2;
 
 export interface StreamNear {
   near: ReadonlySet<string>;
-  /** `StreamShell.onApproach`: the reported cards join the queue, none twice. */
-  onApproach: (ids: string[]) => void;
+  /** Only waiting cards leave the queue. Mounted viewers keep their height and selection. */
+  onApproach: (ids: string[], departed: ReadonlySet<string>) => void;
 }
 
 export function useStreamNear(
@@ -51,11 +51,22 @@ export function useStreamNear(
     }
     if (added) setQueued((n) => n + 1);
   }, []);
+  const outside = useRef(new Set<string>());
+  const onApproach = useCallback(
+    (ids: string[], departed: ReadonlySet<string>) => {
+      for (const id of departed) outside.current.add(id);
+      for (const id of ids) outside.current.delete(id);
+      if (departed.size) queue.current = queue.current.filter((id) => !departed.has(id));
+      enqueue(ids);
+    },
+    [enqueue],
+  );
   const mountedKey = mounted.join("\u0000");
   const openingKey = opening.join("\u0000");
   /* Pruned to the mounted cards; the opening slice queues while it is mounted. */
   useEffect(() => {
     const here = new Set(mounted);
+    for (const id of outside.current) if (!here.has(id)) outside.current.delete(id);
     queue.current = queue.current.filter((id) => here.has(id));
     if (inFlight.current !== null && !here.has(inFlight.current)) inFlight.current = null;
     setNear((prev) => {
@@ -67,7 +78,7 @@ export function useStreamNear(
       }
       return changed ? next : prev;
     });
-    enqueue(opening.filter((id) => here.has(id)));
+    enqueue(opening.filter((id) => here.has(id) && !outside.current.has(id)));
     // The keys stand for the arrays' contents.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mountedKey, openingKey]);
@@ -110,5 +121,5 @@ export function useStreamNear(
     },
     [armed],
   );
-  return { near, onApproach: enqueue };
+  return { near, onApproach };
 }

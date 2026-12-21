@@ -389,6 +389,7 @@ describe("the model's input", () => {
 
 describe("what the open sender's sentence says", () => {
   it.each([
+    "quarantine",
     "per their ohboxBar",
     "Nutze settings.screener",
     "Aus sender_facts",
@@ -403,6 +404,7 @@ describe("what the open sender's sentence says", () => {
   });
 
   it.each([
+    "Lumi explains the quarantine rules for pets.",
     "A PayPal receipt for your order.",
     "Your LinkedIn connection writes about a job.",
     "GitHub notifications for your project.",

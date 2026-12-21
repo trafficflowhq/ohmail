@@ -537,12 +537,12 @@ export function useListWindow({
       setSamples((n) => n + 1);
       return;
     }
+    const section = sectionRef?.current ?? el;
     if (target) {
       appliedRange.current = range;
-      el.scrollTop = target.bottom ? el.scrollHeight - el.clientHeight : listOrigin(el) + rel;
+      el.scrollTop = target.bottom ? el.scrollHeight - el.clientHeight : listOrigin(el, section) + rel;
       setScrollTop(el.scrollTop);
     }
-    const section = sectionRef?.current ?? el;
     const { moved, found } = measureRows(section, count, heights.current, frozen.current, compact);
     if (moved) settle(() => setSamples((n) => n + 1));
     /* THE FLOOR, decided once and before paint: a list that drew items and stamped none is priced

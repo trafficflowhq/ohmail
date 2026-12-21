@@ -192,14 +192,36 @@ for (const name of ["News", "Receipts"] as const) {
       const { host } = mount(name);
       armGeometry(host, 800);
       const steps: number[] = [];
-      for (let i = 0; i < 8; i += 1) {
-        await act(async () => { vi.advanceTimersByTime(17); });
+      const frame = () => act(async () => { vi.advanceTimersByTime(17); });
+      for (let i = 0; i < 2; i++) {
+        await frame();
         steps.push(mounted(host).length);
       }
-      vi.useRealTimers();
+      // The lookahead grows while the tail of the opening slice leaves the near band.
+      const fitted = host.querySelector<HTMLIFrameElement>('[data-stream-item="m1"] iframe')!;
+      fitted.style.height = "816px";
+      const last = mounted(host)[openingCount(window.innerHeight) - 1]!;
+      expect(viewers(host)).not.toContain(last);
+      const observer = FakeIO.near.at(-1)!;
+      await act(async () => observer.cb(["m1", last].map((id) => ({
+        target: host.querySelector(`[data-stream-item="${id}"]`)!,
+        isIntersecting: false,
+      }))));
+      for (let i = 2; i < 8; i++) {
+        await frame();
+        steps.push(mounted(host).length);
+      }
       const first = steps.find((n) => n > 0);
       expect(first, `the cards' first commit carried the lookahead (${steps.join(",")})`).toBe(openingCount(window.innerHeight));
       expect(Math.max(...steps), "control: the lookahead grew").toBeGreaterThan(openingCount(window.innerHeight));
+      for (let i = 0; i < 4; i++) await frame();
+      expect(mounted(host)).toContain(last);
+      expect(viewers(host)).not.toContain(last);
+      await approach(host, [last, "m1"]);
+      for (let i = 0; i < 3; i++) await frame();
+      expect(viewers(host)).toContain(last);
+      expect(host.querySelector('[data-stream-item="m1"] iframe')).toBe(fitted);
+      expect(fitted.style.height).toBe("816px");
     });
 
     it("no viewer joins while the stream flies, and the queue moves again where it stops", async () => {
