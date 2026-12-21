@@ -214,10 +214,11 @@ export default defineConfig({
       { find: "@ohmail/client-engine", replacement: r("./packages/client-engine/src/index.ts") },
       // Behaviour without a screen. A folder's door first, then a file by its own name (the files moved
       // out of the web app's shell are imported one by one, as they were).
-      // The letter's body: its door and its three leaves, each by its own file, the leaves ABOVE the door.
+      // The letter's body: its door and its four leaves, each by its own file, the leaves ABOVE the door.
       { find: "@ohmail/letter-body/links", replacement: r("./packages/letter-body/src/rendered-links.ts") },
       { find: "@ohmail/letter-body/cache", replacement: r("./packages/letter-body/src/mail-doc-cache.ts") },
       { find: "@ohmail/letter-body/words", replacement: r("./packages/letter-body/src/words.ts") },
+      { find: "@ohmail/letter-body/letter-focus", replacement: r("./packages/letter-body/src/letter-focus.ts") },
       { find: /^@ohmail\/letter-body$/, replacement: r("./packages/letter-body/src/index.ts") },
       // The calendar's doors that are folders, above the file rule that would read them as files.
       { find: "@ohmail/app-logic/calendar/alerts", replacement: r("./packages/app-logic/src/calendar/alerts/index.ts") },

@@ -14,6 +14,7 @@ import {
   STORE_ANSWER_TIMEOUT_MS,
   STORE_PAGE_RETRY_MS,
   StoreSearchWalker,
+  conversationKeyOf,
   type OhmailEngine,
   type PageAnswer,
 } from "../src/index.js";
@@ -87,7 +88,8 @@ describe("a Search walked through thousands of matches", () => {
     const matches = fake.rows.filter((m) => m.subject.includes("invoice"));
     const device = [matches[7]!.id, matches[3]!.id, idOf(1)];
     const walker = new StoreSearchWalker(engine);
-    walker.start({ query: "invoice" }, () => device, 0);
+    // The device's rows are handed by their conversations: each of these letters is one of its own.
+    walker.start({ query: "invoice" }, () => device.map((id) => conversationKeyOf({ id, threadId: null })), 0);
     await settle();
     const firstPage = Array.from({ length: HISTORY_PAGE_ROWS }, (_, i) => (walker.rowAt(i) as EngineMessage).id);
     expect(firstPage.slice(0, 2), "the device's rows the store also found, where the device put them")

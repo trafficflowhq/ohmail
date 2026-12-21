@@ -110,6 +110,17 @@ describe("ColumnHandle", () => {
     expect(selectionStarts()).toBe(true);
   });
 
+  it("ends a drag for the surrounding columns when the handle unmounts", () => {
+    const events: boolean[] = [];
+    const view = render(<ColumnHandle column="rail" label="Sidebar width" value={232} min={200} max={360} />);
+    view.container.addEventListener("oh-column-drag", (event) =>
+      events.push((event as CustomEvent<boolean>).detail),
+    );
+    fireEvent.pointerDown(handle(), { pointerId: 1, clientX: 300 });
+    view.unmount();
+    expect(events).toEqual([true, false]);
+  });
+
   it("ends a drag when the window loses the focus, as when the pointer is let go outside it", () => {
     const onChange = vi.fn();
     const ends = vi.fn();

@@ -122,6 +122,9 @@ mod rendered_links;
 // click or key press. Gated with the engine, like the door it feeds.
 #[cfg(feature = "local-engine")]
 mod link_gate;
+// The engine's menu over a letter, whose frame runs no script: the gate's hooks ask the page for its own.
+#[cfg(feature = "local-engine")]
+mod letter_menu;
 // The Linux opener's routes: the desktop portal's OpenURI, then xdg-open, then gio. Gated with the
 // engine, like the door it serves.
 #[cfg(all(feature = "local-engine", target_os = "linux"))]

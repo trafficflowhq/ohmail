@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import {
   NOT_DERIVED_FROM,
+  searchConversationKeyOf,
   type LocalSearchResult,
   type OhmailEngine,
   type SearchHit,
@@ -128,6 +129,7 @@ export interface DevicePaint {
   readonly merged: readonly SearchHit[];
   /** The closest words in the chosen order, listed only under the floor of matches. */
   readonly mergedSimilar: readonly SearchHit[];
+  /** The matches drawn: one per conversation, after the facets and the narrowing. */
   readonly shownExact: readonly SearchHit[];
   /** The rows as one sequence: matches, then the closest words. */
   readonly shown: readonly SearchHit[];
@@ -136,6 +138,22 @@ export interface DevicePaint {
 }
 
 const NO_HITS: readonly SearchHit[] = [];
+
+/**
+ * ONE HIT PER CONVERSATION, as the store answers: the first in the order given stands for it (the best match under
+ * relevance, the first in a date order), after the filters chose which members count. `taken` holds conversations
+ * already drawn above, and grows.
+ */
+export function foldHits(hits: readonly SearchHit[], taken: Set<string> = new Set()): SearchHit[] {
+  const out: SearchHit[] = [];
+  for (const hit of hits) {
+    const key = searchConversationKeyOf(hit.message);
+    if (taken.has(key)) continue;
+    taken.add(key);
+    out.push(hit);
+  }
+  return out;
+}
 
 /** THE DEVICE'S FIRST PAINT — its two tiers, ordered by the chosen sort. Once the store's page lands the list IS the store's. */
 export function useDevicePaint(
@@ -155,12 +173,19 @@ export function useDevicePaint(
     [similarRaw, similarOn, sort, storeReady],
   );
   const shownExact = useMemo(
-    () => (storeReady ? NO_HITS : applyNarrowing(applyFilter(merged, pressed), narrowing, openId)),
+    () => (storeReady ? NO_HITS : foldHits(applyNarrowing(applyFilter(merged, pressed), narrowing, openId))),
     [merged, pressed, storeReady, narrowing, openId],
   );
+  // The closest words never draw a conversation the matches already drew.
   const shownSimilar = useMemo(
-    () => (storeReady ? NO_HITS : applyNarrowing(applyFilter(mergedSimilar, pressed), narrowing, openId)),
-    [mergedSimilar, pressed, storeReady, narrowing, openId],
+    () =>
+      storeReady
+        ? NO_HITS
+        : foldHits(
+            applyNarrowing(applyFilter(mergedSimilar, pressed), narrowing, openId),
+            new Set(shownExact.map((hit) => searchConversationKeyOf(hit.message))),
+          ),
+    [mergedSimilar, pressed, storeReady, narrowing, openId, shownExact],
   );
   const shown = useMemo(() => [...shownExact, ...shownSimilar], [shownExact, shownSimilar]);
   return { merged, mergedSimilar, shownExact, shown, similarOn };

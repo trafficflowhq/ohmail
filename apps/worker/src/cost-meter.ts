@@ -78,9 +78,11 @@ class Meter {
       gmx_other: capabilityCounts(),
       other: capabilityCounts(),
     };
+    let eligible_dovecot = 0;
     for (const { adapter } of this.fleet?.() ?? []) {
       if (!(adapter instanceof ImapAdapter)) continue;
       const caps = adapter.workerCapabilities();
+      if (adapter.quietProfileName(caps) === "dovecot") eligible_dovecot++;
       for (const row of [counts.all, counts[caps.family]]) {
         row.mailboxes++;
         if (caps.idle) row.idle++;
@@ -92,11 +94,12 @@ class Meter {
         if (caps.notify && caps.condstore) row.notify++;
       }
     }
-    return counts;
+    return { capabilities: counts, eligible_dovecot };
   }
 
   readonly context = new AsyncLocalStorage<Reason>();
   private counts = counters();
+  private readonly quietMailboxes = new Set<string>();
   private readonly seen = new Set<string>();
   private readonly retries = new WeakSet<Assignment>();
   private readonly signals = new Map<string, number>();
@@ -114,7 +117,11 @@ class Meter {
     const sample = this.comparison.getStore();
     if (sample) sample.worked = true;
   }
-  count(name: "mail_signals" | "light" | "agree_quiet" | "agree_busy" | "unsupported_turns") { this.counts[name]++; }
+  agreeQuiet(mailboxId?: string) {
+    this.counts.agree_quiet++;
+    if (mailboxId) this.quietMailboxes.add(mailboxId);
+  }
+  count(name: "mail_signals" | "light" | "agree_busy" | "unsupported_turns") { this.counts[name]++; }
   discrepancy(name: "would_skip_but_changed" | "light_audit_changed" | "tail_would_skip_but_worked" | "tail_audit_worked" | "tail_would_skip", pass: Reason) {
     increment(this.counts[name], pass);
   }
@@ -242,6 +249,7 @@ class Meter {
       ...this.counts,
       folder_watch_live: this.folderLive,
       folder_watch_skipped: this.folderTurnedAway,
+      agree_quiet_mailboxes: this.quietMailboxes.size,
       shard: this.shard,
       elapsedMs: now - this.start,
       cpuUs: cpu.user + cpu.system,
@@ -249,11 +257,12 @@ class Meter {
     };
     // With the watch off its fields are left out, not written as zeros; `capabilities.*.notify` stays.
     if (!this.folders) for (const key of Object.keys(window)) if (key.startsWith("folder_")) delete (window as Record<string, unknown>)[key];
+    this.quietMailboxes.clear();
     this.cpu = process.cpuUsage();
     this.start = now;
     this.counts = { ...counters(), poolPeak: this.busy.size, socketPeak: this.sockets };
     // A bad capability snapshot must not roll this interval into the next one.
-    return { ...window, capabilities: this.coverage() };
+    return { ...window, ...this.coverage() };
   }
 }
 

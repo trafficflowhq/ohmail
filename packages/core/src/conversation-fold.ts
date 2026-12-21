@@ -46,6 +46,15 @@ export function conversationKey(m: Pick<FoldMember, "id" | "threadId">): string 
 }
 
 /**
+ * THE CONVERSATION A SEARCH ROW STANDS FOR: {@link conversationKey}, except that a letter held at the gate (`held`:
+ * in a held folder, `isHeldFolder`) stands alone, so it neither speaks for a placed conversation another sender's
+ * headers threaded it into nor hides behind one. The server writes the same key in SQL (`SearchService`).
+ */
+export function searchConversationKey(m: Pick<FoldMember, "id" | "threadId">, held: boolean): string {
+  return held ? `msg:${m.id}` : conversationKey(m);
+}
+
+/**
  * The conversations the pins bring back. A conversation is a row when a member is `resurfaced`,
  * or when a member is `bubbled_up` and somebody wrote into it after that pin (the PULL-FORWARD:
  * read state is not the question, a read reply still moved the thread on). Members keep the

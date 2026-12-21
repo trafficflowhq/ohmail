@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { attachments, eraseOwedMailbox, mailboxes, messageBodies, messages, stampMailboxErasure } from "@trafficflow/db";
 import { dialect, ENGLISH_STOPWORDS, queryOperandsOf } from "@trafficflow/db/dialect";
-import { reindexMessageSearch, searchIndexBackfillPass } from "@trafficflow/core/mail";
+import { reindexMessageSearch, SEARCH_FILE_NAMES_SHAPE_AT, SEARCH_REFILL_LOCAL_BATCH, searchIndexBackfillPass } from "@trafficflow/core/mail";
 import { positiveText, SEARCH_STOPWORDS } from "@trafficflow/core/search-rank";
 import { SearchIndex } from "@ohmail/client-engine";
 import { SearchService, type SearchParts, type SearchSort } from "../src/index.js";
@@ -37,6 +37,10 @@ const CORPUS: ReadonlyArray<readonly [key: string, subject: string, body: string
   ["lunch", "Lunch with Mara", "At noon."], ["withdrawal", "Refund", "The withdrawal went through."],
   ["yours", "Thanks", "Yours sincerely, Ann."], ["yourself", "Kit", "Do it yourself."], ["against", "Vote", "We voted against it."],
   ["about", "Hotel", "A word about the rooms."], ["aboutus", "About us", "Who we are."],
+  // Words a parser keeps inside one token: an address and a link's host in the text, a dotted name in a subject.
+  ["address", "Ads account access", "Access was granted to ola.nordmann.ch@post.example today."],
+  ["dotted", "Minutes from erika.mustermann", "See the minutes."],
+  ["host", "Shipment tracking", "Track it at https://parcels.lindqvist.example/track?id=8812 today."],
 ];
 
 /** Query → the keys Postgres answers in the exact tier; `[]` is a closest-words answer or none. */
@@ -65,6 +69,10 @@ const TABLE: ReadonlyArray<readonly [q: string, keys: readonly string[]]> = [
   ["with", ["lunch", "withdrawal"]], ["your", ["duns", "email", "invoice"]], ["yours", []], ["again", []],
   // a start that only completes to stopwords in the text: the subject still counts
   ["agai", []], ["agains", []], ["yourse", []], ["abou", ["aboutus"]],
+  // each part of an address, a dotted name or a host name is a word; the whole is still found as typed
+  ["nordmann", ["address"]], ["ola nordmann", ["address"]], ["ola.nordmann.ch@post.example", ["address"]],
+  ["mustermann", ["dotted"]], ["erika mustermann", ["dotted"]], ["erika.mustermann", ["dotted"]],
+  ["lindqvist", ["host"]], ["lindqvist parcels", ["host"]], ["parcels.lindqvist.example", ["host"]],
 ];
 
 /**
@@ -1000,4 +1008,35 @@ describe("past the summary's cap, a minus word nobody holds leaves the count alo
     }
     expect(seen.size).toBe(N);
   }, 240_000);
+});
+
+/**
+ * A LETTER INDEXED BEFORE THE WORDS INSIDE ITS ADDRESSES: the desktop's store refills its document in
+ * small rounds and finds it by the name inside the address; the phone's store has no document to refill
+ * and finds it as it is.
+ */
+describe("a letter indexed before the words inside its addresses", () => {
+  it("is found by them once the store's refill has run, on every store", async () => {
+    const { db, ctx, accountId, mailboxId } = await makeCtx();
+    const device = dialect(db).name === "sqlite";
+    const body = "Access was granted to ola.nordmann.ch@post.example today.";
+    const id = await seedMessage(db, accountId, mailboxId, { subject: "Ads account access", from: "desk@ads.example", snippet: "", folder: "INBOX" });
+    await db.insert(messageBodies).values({ messageId: id, accountId, text: body });
+    expect((await searchIndexBackfillPass({ db: db as never, accountId })).marked).toBe(true);
+    // As the writer before the words left it: the text as the parser reads it, in that shape.
+    if (!device) {
+      await db.execute(sql`update message_search set text_tsv = to_tsvector('english', ${body}),
+        built_at = ${SEARCH_FILE_NAMES_SHAPE_AT.toISOString()}::timestamptz where message_id = ${id}`);
+    }
+    const found = async () => {
+      const r = await new SearchService().search(ctx, { q: "ola nordmann", limit: 50 });
+      return r.tier === "exact" ? r.items.map((m) => m.id) : [];
+    };
+    expect(await found()).toEqual(device ? [id] : []);
+    const refill = { db: db as never, accountId, refillParts: true, refillBatch: SEARCH_REFILL_LOCAL_BATCH, rounds: 1 };
+    let marked = false;
+    for (let r = 0; r < 5 && !marked; r++) marked = (await searchIndexBackfillPass(refill)).marked;
+    expect(await found()).toEqual([id]);
+    expect(await searchIndexBackfillPass(refill)).toMatchObject({ ran: false });
+  });
 });

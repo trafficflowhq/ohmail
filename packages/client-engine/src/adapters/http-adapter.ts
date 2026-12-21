@@ -1436,6 +1436,8 @@ export class HttpAdapter implements EngineAdapter {
     if (opts.sort !== undefined && opts.sort !== "relevance") q.set("sort", opts.sort);
     if (opts.parts !== undefined) q.set("parts", opts.parts);
     if (opts.cursor) q.set("cursor", opts.cursor);
+    /* Only when asked: without it the request is the one this build always sent, and an older server ignores it. */
+    if (opts.group !== undefined) q.set("group", opts.group);
     if (opts.filters?.folder) q.set("folder", opts.filters.folder);
     if (opts.filters?.sender) q.set("sender", opts.filters.sender);
     if (opts.filters?.hasAttachments !== undefined) q.set("hasAttachments", String(opts.filters.hasAttachments));
@@ -1459,6 +1461,8 @@ export class HttpAdapter implements EngineAdapter {
         s.count > 0 && Number.isFinite(s.lastAt)) ? { senders: wire.senders } : {}),
       items: Array.isArray(wire.items) ? wire.items : [],
       total: typeof wire.total === "number" ? wire.total : (wire.items?.length ?? 0),
+      ...(wire.grouped === "conversation" && typeof wire.conversations === "number"
+        ? { grouped: "conversation" as const, conversations: wire.conversations } : {}),
       // `similar` only when the server says so, and every other reading — absent, unknown
       // string, a deploy that predates the field — is `exact`. Read `ServerSearchWire.tier`
       // for why the unknown case takes that side rather than the cautious-looking one.

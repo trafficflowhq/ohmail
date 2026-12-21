@@ -184,6 +184,23 @@ describe("the door: one invitation per letter", () => {
     expect([await answerOf(u.db, asked), await answerOf(u.db, later)]).toEqual([null, null]);
   });
 
+  it("matches a reply only to the requested time even when the organizer reused the sequence", async () => {
+    const { db, accountId, letter } = await doorWorld();
+    const original = await letter();
+    const moved = { ...REQUEST, startRaw: null, startsAt: new Date(REQUEST.startsAt.getTime() + 3600000) };
+    await writeInvitation(db, { accountId, messageId: original, ...REQUEST });
+    await writeInvitation(db, { accountId, messageId: await letter(), ...moved });
+    const reply = await writeInvitation(db, {
+      accountId, messageId: await letter(), ...replyOf("accepted", REQUEST.startsAt.toISOString()),
+      startsAt: REQUEST.startsAt, startRaw: REQUEST.startRaw,
+    });
+    expect(reply.touched).toEqual([original]);
+    await writeInvitation(db, { accountId, messageId: await letter(), ...moved });
+    await writeInvitation(db, { accountId, messageId: await letter(), ...REQUEST });
+    const requests = (await rowsOf(db, accountId)).filter((row) => row.method === "REQUEST");
+    expect(requests.map((row) => row.answer)).toEqual(["accepted", "accepted", null, null]);
+  });
+
   it("an answer at another revision or occurrence is no answer to this one", async () => {
     const w = await doorWorld();
     await writeInvitation(w.db, { accountId: w.accountId, messageId: await w.letter(), ...REQUEST });

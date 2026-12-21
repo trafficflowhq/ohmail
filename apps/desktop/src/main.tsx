@@ -46,9 +46,9 @@ import { desktopRootErrors, GateBoundary } from "./GateBoundary.js";
 import { GateNotice } from "./GateNotice.js";
 import { DesktopBootStatus, DesktopGate } from "./DesktopGate.js";
 import { installOfflineGuard } from "./offline-guard.js";
-import { shutEnginePageMenu } from "./engine-menu.js";
+import { openLetterMenu, shutEnginePageMenu } from "./engine-menu.js";
 import { LinkMenu } from "./LinkMenu.js";
-import { claimCalendarFile, onCalendarFile, reportRenderedLinksToShell, reportUiVitals, reportWindowReady, watchWindowCanvas } from "./native.js";
+import { claimCalendarFile, onCalendarFile, onLetterMenu, reportRenderedLinksToShell, reportUiVitals, reportWindowReady, watchWindowCanvas } from "./native.js";
 
 const secondary = secondaryWindowAt(new URL(window.location.href));
 
@@ -82,8 +82,10 @@ if (!secondary) window.addEventListener("drop", (event) => {
 
 installOfflineGuard();
 /* A right-click no ohmail menu answered opens nothing (no Reload in a mail app); a link or a picture gets
-   ohmail's own menu (`engine-menu.ts`, `LinkMenu.tsx`). */
+   ohmail's own menu (`engine-menu.ts`, `LinkMenu.tsx`). Inside a letter's frame, which runs no script, the shell
+   shuts the engine's menu and asks for the page's (`letter_menu.rs`). */
 shutEnginePageMenu();
+void onLetterMenu((at) => openLetterMenu(document, at)).catch(() => undefined);
 
 /* THE WINDOW'S CANVAS, TO THE SHELL. The head's stamps have run and every stylesheet has loaded
    (a module script waits for both), so this is the colour the first frame is composed on: a first

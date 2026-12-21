@@ -11,9 +11,14 @@
  * app's own selection is empty copies the letter's, and mod+a with the focus at the page root
  * selects the whole letter. A press in the letter drops a selection left in the app, so the app's
  * own selection is empty then. Tab can resume traversal inside the letter after a press.
+ *
+ * The app's own menu over a letter (the desktop opens it where the engine's would have opened,
+ * `engine-menu.ts`) runs the same Copy and Select all ({@link copyLetterSelection},
+ * {@link selectWholeLetter}), and its letter counts as the one last pressed, so mod+c copies it after.
  */
 
-const FRAME = "iframe.mb-frame";
+/** The frame a letter's own HTML is drawn in (`MessageBody.tsx`). */
+export const LETTER_FRAME = "iframe.mb-frame";
 /** How often the letter is looked at while it holds the focus and the window is in front. */
 export const LETTER_FOCUS_POLL_MS = 100;
 /** And while the window is not in front: no focus is taken back then, so slowly. */
@@ -21,7 +26,7 @@ const AWAY_POLL_MS = 1000;
 
 const focusedFrame = (doc: Document): HTMLIFrameElement | null => {
   const a = doc.activeElement;
-  return a instanceof HTMLIFrameElement && a.matches(FRAME) && a.isConnected ? a : null;
+  return a instanceof HTMLIFrameElement && a.matches(LETTER_FRAME) && a.isConnected ? a : null;
 };
 
 /** Does the letter still want the keys: a press under way, or a link reached with Tab. */
@@ -117,25 +122,17 @@ function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS) {
       const own = doc.getSelection();
       const editable = a instanceof HTMLElement && (a.isContentEditable || a.matches("input, textarea, select"));
       if (editable || (own && !own.isCollapsed) || (inner.getSelection()?.isCollapsed ?? true)) return;
-      // Firefox copies from the focused document even for a command on the letter.
-      const supply = (event: ClipboardEvent) => {
-        const text = inner.getSelection()?.toString();
-        if (!text || !event.clipboardData) return;
-        event.clipboardData.setData("text/plain", text);
-        event.preventDefault();
-      };
-      doc.addEventListener("copy", supply);
-      try {
-        if (doc.execCommand("copy") || inner.execCommand("copy")) e.preventDefault();
-        else last.focus();
-      } finally {
-        doc.removeEventListener("copy", supply);
-      }
+      if (copyFrom(doc, inner)) e.preventDefault();
+      else last.focus();
       return;
     }
     if (a && a !== doc.body && a !== doc.documentElement) return;
     e.preventDefault();
     inner.getSelection()?.selectAllChildren(inner.body);
+  };
+  /** The app's menu over a letter makes it the letter last pressed, after the press on the menu. */
+  const pick = (frame: HTMLIFrameElement): void => {
+    last = frame;
   };
   win.addEventListener("blur", onBlur);
   win.addEventListener("keydown", onKey, true);
@@ -147,7 +144,49 @@ function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS) {
     if (timer !== null) win.clearTimeout(timer);
     timer = null;
   };
-  return { stop, wake: onBlur };
+  return { stop, wake: onBlur, pick };
+}
+
+/** Copy the letter's selection from the app's side. Answers whether a copy ran. */
+function copyFrom(doc: Document, inner: Document): boolean {
+  // Firefox copies from the focused document even for a command on the letter.
+  const supply = (event: ClipboardEvent) => {
+    const text = inner.getSelection()?.toString();
+    if (!text || !event.clipboardData) return;
+    event.clipboardData.setData("text/plain", text);
+    event.preventDefault();
+  };
+  doc.addEventListener("copy", supply);
+  try {
+    return doc.execCommand("copy") || inner.execCommand("copy");
+  } finally {
+    doc.removeEventListener("copy", supply);
+  }
+}
+
+/** Does the letter hold selected text. */
+export function letterHoldsSelection(frame: HTMLIFrameElement): boolean {
+  return !(frame.contentDocument?.getSelection()?.isCollapsed ?? true);
+}
+
+/** The menu's Copy: the letter's selected text, as mod+c copies it. Answers whether a copy ran. */
+export function copyLetterSelection(frame: HTMLIFrameElement): boolean {
+  const inner = frame.contentDocument;
+  pickLetter(frame);
+  if (!inner || !letterHoldsSelection(frame)) return false;
+  return copyFrom(frame.ownerDocument, inner);
+}
+
+/** The menu's Select all: the whole letter, as mod+a selects it. */
+export function selectWholeLetter(frame: HTMLIFrameElement): void {
+  const inner = frame.contentDocument;
+  pickLetter(frame);
+  if (inner?.body) inner.getSelection()?.selectAllChildren(inner.body);
+}
+
+function pickLetter(frame: HTMLIFrameElement): void {
+  const win = frame.ownerDocument.defaultView;
+  if (win) watchers.get(win)?.pick(frame);
 }
 
 /** Firefox fires focus inside the letter without always blurring the containing window. */

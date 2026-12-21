@@ -2,7 +2,7 @@
 //!
 //! Building a real menu needs an event loop and a display, which a headless test runner has
 //! neither of — so what is asserted here is the part that decides BEHAVIOUR: which ids mean
-//! "navigate", which view each one names, and that the accelerators are the five distinct keys
+//! "navigate", which view each one names, and that the accelerators are the seven distinct keys
 //! the frontend expects. The rest of the bar (that it appears, that ⌘C copies) is a property of
 //! the platform's own items and is checked by opening the app.
 

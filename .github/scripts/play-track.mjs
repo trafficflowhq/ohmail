@@ -1,5 +1,4 @@
 // Production uses a fresh edit after the read-only probe. Google checks write access on update.
-const base = "/androidpublisher/v3/applications/app.ohmail/edits";
 const codePattern = /^[1-9]\d*$/;
 const validCode = code => typeof code === "string" && codePattern.test(code);
 function check(ok, reason) {
@@ -18,7 +17,7 @@ function checkedNotes(notes) {
   });
 }
 
-async function edit(api, work) {
+async function edit(api, base, work) {
   const { id } = await api("Open edit", "POST", base, "{}", "application/json");
   check(typeof id === "string" && /^[a-zA-Z0-9_-]+$/.test(id), "Invalid Play edit.");
   const path = base + "/" + id;
@@ -61,12 +60,13 @@ function localized(release, notes) {
   return [...others, ...notes];
 }
 
-export async function manageTrack(api, mode, code, input) {
+export async function manageTrack(api, mode, code, input, packageName = "app.ohmail") {
+  const base = "/androidpublisher/v3/applications/" + packageName + "/edits";
   check(["probe", "notes", "complete"].includes(mode), "Unknown Play operation.");
   const notes = mode === "probe" ? null : checkedNotes(input);
   if (notes) check(validCode(code), "Invalid version code.");
   if (mode !== "notes") {
-    await edit(api, async path => {
+    await edit(api, base, async path => {
       const track = await api("Read production", "GET", path + "/tracks/production");
       check(track.track === "production", "Unexpected production track.");
     });
@@ -74,7 +74,7 @@ export async function manageTrack(api, mode, code, input) {
   }
   if (!notes) return;
 
-  const committed = await edit(api, async path => {
+  const committed = await edit(api, base, async path => {
     const { tracks } = await api("Read tracks", "GET", path + "/tracks");
     const { internal, production } = validateTracks(tracks, code);
     const { bundles } = await api("Read bundles", "GET", path + "/bundles");

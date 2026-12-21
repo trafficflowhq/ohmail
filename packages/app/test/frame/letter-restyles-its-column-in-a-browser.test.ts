@@ -218,3 +218,33 @@ it.each([
     }
   },
 );
+
+it("Mono leaves the full list scrollbar clickable beside a stream", async () => {
+  const page = await browser!.newPage({ viewport: { width: 1100, height: 760 } });
+  try {
+    const html = frame.html
+      .replace('<div class="oh-rows"', '<div class="pl-list"><div class="pl-scroll"><div class="oh-rows"')
+      .replace("</section>", "</div></div></section>")
+      .replace(
+        '<div class="rd-column"></div>',
+        '<div class="oh-sheet" data-kind="reading"><div class="oh-sheet-body"><div class="oh-sheet-gutter"></div><div class="oh-sheet-scroll"><div data-stream-window="news"></div></div></div></div>',
+      );
+    await page.setContent(
+      pageOf({ root: frame.root, html }, "", ["packages/app/src/place-list/place-list.css"]).replace(
+        'data-face="paper"',
+        'data-face="mono"',
+      ),
+    );
+    expect(
+      await page.evaluate(() => {
+        const list = document.querySelector(".pl-scroll")!;
+        const box = list.getBoundingClientRect();
+        return (
+          document.elementFromPoint(box.right - 1, box.top + box.height / 2)?.closest(".pl-scroll") === list
+        );
+      }),
+    ).toBe(true);
+  } finally {
+    await page.close();
+  }
+});

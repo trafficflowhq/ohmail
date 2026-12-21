@@ -1,10 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useEffect, useState, type ComponentProps } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Opening } from "@ohmail/ui/base";
 import { MailboxOpening } from "./MailboxOpening";
-import { productStylesReady } from "../product-styles-ready";
+import { productStylesReady, setupStylesReady } from "../product-styles-ready";
 
 // Let the document paint its opening frame while the mailbox and its styles download.
 const opening = () => <MailboxOpening serverFrame immediate />;
@@ -27,5 +28,23 @@ export const ReturningMailbox = dynamic(async () => {
   }
 }, { ssr: false, loading: opening });
 
-export const CloudMailbox = dynamic(() => import("./CloudShell").then((module) => module.CloudShell));
+export const CloudMailbox = dynamic(async () => {
+  const { CloudShell } = await import("./CloudShell");
+
+  // The first-run fragment is visible only in the browser. Keep the shell's opening
+  // frame during hydration until the setup overlay can cover the mailbox.
+  return function Mailbox(props: ComponentProps<typeof CloudShell>) {
+    const [phase, setPhase] = useState(() =>
+      !props.demo && typeof window !== "undefined" && /^#\/first-run(?:[/?]|$)/.test(window.location.hash)
+        ? "checking" : "ready",
+    );
+    useEffect(() => {
+      if (phase === "checking") setPhase(setupStylesReady() ? "ready" : "failed");
+    }, [phase]);
+    if (phase === "checking") return opening();
+    if (phase === "failed") return <MailboxLoadFailure />;
+    return <CloudShell {...props} />;
+  };
+});
+
 export const WakeMailbox = dynamic(() => import("./CloudShell").then((module) => module.WakeMailboxEntry));

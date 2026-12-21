@@ -25,9 +25,12 @@ vi.setConfig({ testTimeout: PGLITE_STANDUP_BUDGET_MS * 2 });
  */
 const ADDRESS = "owner@trafficflow.test";
 const LANE_HEADER = "x-ohmail-search-lane";
-/** More than the arms keep (4 pages of 50), so each word's estimate is cut and a summary follows. */
-const HARBOUR = 300;
-const LANTERN = 260;
+/**
+ * More than the arms keep (4 pages of 50, twice that for a search by conversation, which the window asks), so each
+ * word's estimate is cut and a summary follows.
+ */
+const HARBOUR = 500;
+const LANTERN = 460;
 
 const dirs: string[] = [];
 const sidecars: Sidecar[] = [];

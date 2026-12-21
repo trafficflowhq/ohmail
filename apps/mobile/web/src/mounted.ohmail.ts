@@ -11,7 +11,7 @@ import { routeOf } from "@ohmail/app/frame";
 import type { LetterProps } from "@ohmail/app/reader";
 import { useText } from "@ohmail/app/text";
 import { TextNotKept } from "@ohmail/ui/mail";
-import { createElement, useState } from "react";
+import { createElement, useEffect, useState } from "react";
 import { letterBody } from "@ohmail/app/reader/body";
 import {
   BrowserFoldersPane, BrowserRulesPane, BrowserSignaturesPane, BrowserTagsPane,
@@ -30,15 +30,18 @@ export const calendarBuild = false;
 
 // A replacement page must not immediately feed the same letter back to WebKit.
 function restoredBody(id: string) {
-  let retried = false;
+  let warned = false;
   return function RestoredBody(props: LetterProps) {
     const text = useText("body");
-    const [retry, setRetry] = useState(retried);
+    const [retry, setRetry] = useState(warned);
+    useEffect(() => {
+      if (props.messageId === id && !props.noticeOnly) warned = true;
+    }, [props.messageId, props.noticeOnly]);
     if (props.messageId !== id || retry) return createElement(letterBody, props);
     if (props.noticeOnly) return null;
     return createElement(TextNotKept, {
       kind: "refused", warn: text("liveFailed"),
-      way: { label: text("kept.tryAgain"), onPress: () => { retried = true; setRetry(true); } },
+      way: { label: text("kept.tryAgain"), onPress: () => setRetry(true) },
     });
   };
 }

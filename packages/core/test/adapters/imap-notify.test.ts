@@ -70,6 +70,16 @@ describe("which notices ask for a visit", () => {
     expect(changes).toBe(1);
   });
 
+  it("asks for a visit when INBOX is recreated even if its next uid grew", () => {
+    const g = gate();
+    g.seed({ path: "INBOX", uidNext: 10, uidValidity: "7" });
+    g.notice({ path: "INBOX", uidNext: 20, uidValidity: "8" });
+    vi.advanceTimersByTime(150);
+    expect(changes).toBe(1);
+    g.notice({ path: "INBOX", uidNext: 21, uidValidity: "8" });
+    expect(events).toEqual(["notice", "change", "notice", "arrival"]);
+  });
+
   it("hears its own writes, the record folder and restated folders as nothing", () => {
     const g = gate();
     g.seed({ path: "Sent", messages: 1, uidNext: 2, uidValidity: "3", highestModseq: "2" });

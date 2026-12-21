@@ -2562,7 +2562,7 @@ dependencies = [
 
 [[package]]
 name = "ohmail"
-version = "2.2.5"
+version = "2.2.6"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -2590,6 +2590,7 @@ dependencies = [
  "tauri-plugin-updater",
  "webkit2gtk",
  "webview2-com",
+ "windows-core 0.61.2",
  "windows-sys 0.60.2",
  "zbus",
 ]

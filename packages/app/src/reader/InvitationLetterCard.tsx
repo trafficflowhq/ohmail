@@ -19,7 +19,7 @@ import { useText } from "../text/index.js";
 import { commitAction } from "../calendar/commit-event-action.js";
 import { useInvitationAnswer } from "../invitations/EventAnswers.js";
 import { AnswerChoices } from "../invitations/AnswerChoices.js";
-import { mailAnswerOf, useLetterView, withLetterAnswer, type LetterView } from "./invitation-letter-view.js";
+import { useLetterView, withLetterAnswer, type LetterView } from "./invitation-letter-view.js";
 import type { CalendarEventFace } from "../calendar/faces.js";
 import { useInvitationFiling } from "./use-invitation-filing.js";
 
@@ -76,8 +76,7 @@ function useLetterActions(props: LetterCardProps, view: LetterView) {
 
   const providerCopy =
     record && !view.personal && view.current && provider.invitation(record.id) ? record : null;
-  const answer =
-    confirmed ?? (providerCopy ? view.answer : mailAnswerOf(invitation.answer, view.copy?.mailAnswer));
+  const answer = confirmed ?? (providerCopy ? view.answer : view.letterAnswer);
   const { canFile, maySave, failed, waiting, save } = useInvitationFiling(props, answer, port, view, live);
   const mayAdd = !providerCopy && answer !== null && !waiting && maySave;
   /* With no calendar to keep it in, the answer still goes by mail; connecting one is offered beside it. */

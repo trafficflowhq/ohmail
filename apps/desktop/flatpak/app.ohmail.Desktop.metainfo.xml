@@ -78,6 +78,19 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.6" date="2026-12-21">
+      <description>
+        <ul>
+          <li>Long calendar names stay beside their colour</li>
+          <li>Right-clicking inside Show original opens ohmail's menu</li>
+          <li>List search and unread mail</li>
+          <li>Rescheduled invitations wait for a new answer</li>
+          <li>Search shows each conversation once</li>
+          <li>Search finds the words inside addresses and links</li>
+          <li>Searching Trash no longer denies a match from your mail server's Trash</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.5" date="2026-12-21">
       <description>
         <ul>
@@ -128,17 +141,6 @@
           <li>Deleting mail when a mailbox has no Trash folder</li>
           <li>Calendar stays available when the phone loses its connection</li>
           <li>The Screener and filing work with Proton Mail Bridge</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.1" date="2026-12-20">
-      <description>
-        <ul>
-          <li>Replies from new participants reach the Ohbox</li>
-          <li>Right-clicking a message opens its row menu on Mac</li>
-          <li>New mail shows up sooner with worker cost metering enabled</li>
-          <li>Mark a letter unread while reading it</li>
-          <li>Delete repeating events on shared calendars</li>
         </ul>
       </description>
     </release>

@@ -4,11 +4,12 @@ import { MailRow } from "../place-list/MailRowMenu.js";
  * heading. Once the store answered, its rows replace them in place, as a window over the walked slots: a result, a
  * place owed until its page lands, or nothing where a row was deleted. Each result is a list item that carries its
  * place in the list (`aria-setsize`, `aria-posinset`) and the marks a reading finds it by (`data-hit`, `data-index`)
- * around the kit's row, which stays a button; the cursor is the item's `aria-current` and the row's own mark.
+ * around the kit's row, which stays a button; the cursor is the item's `aria-current` and the row's own mark. A
+ * result is a conversation, keyed by it: the matching letter that stands for it, with the conversation's squares.
  */
 import { Fragment, type ReactNode } from "react";
 import type { SearchHit } from "@ohmail/client-engine";
-import type { SearchListModel } from "@ohmail/app-logic/search";
+import { searchConversationKeyOf, type SearchListModel } from "@ohmail/app-logic/search";
 import { GroupHeading, ListLine, Row, Rows } from "@ohmail/ui/mail";
 import { useText } from "../text/index.js";
 import type { SearchBeside } from "./beside.js";
@@ -17,6 +18,8 @@ import { SearchSort } from "./SearchSort.js";
 
 import type { RowContact } from "../place-list/use-row-contact.js";
 import type { RowSelection } from "../place-list/use-row-selection.js";
+import { ConversationSquares } from "../place-list/ConversationSquares.js";
+import { SquaresRoomContext, useSquaresRoom } from "../ohbox/squares-run.js";
 
 /** The owed slot's row stands for nobody. */
 const OWED_PEOPLE: readonly [] = [];
@@ -39,9 +42,10 @@ export function SearchResults({
   contact?: RowContact;
 }) {
   const t = useText("search");
+  const squareRoom = useSquaresRoom(model.scrollerRef);
   const item = (hit: SearchHit, i: number, similar: boolean, placed: boolean): ReactNode => (
     <div
-      key={hit.message.id}
+      key={searchConversationKeyOf(hit.message)}
       role="listitem"
       className="sr-hit"
       data-hit={hit.message.id}
@@ -82,6 +86,9 @@ export function SearchResults({
     </Fragment>
   );
 
+  const rooms = (list: ReactNode): ReactNode => (
+    <SquaresRoomContext.Provider value={squareRoom}>{list}</SquaresRoomContext.Provider>
+  );
   if (model.listing === "store") {
     /* THE STORE'S LIST: the walker's slots in the window. */
     const slots: ReactNode[] = [];
@@ -100,7 +107,7 @@ export function SearchResults({
         slots.push(item(s.hit, i, model.similar, true));
       }
     }
-    return <>{group(slots, model.similar, hot, true, true)}</>;
+    return rooms(group(slots, model.similar, hot, true, true));
   }
   /* THE DEVICE'S PAINT, whole: the matches under Results, then the closest words under their own heading. */
   const exact: ReactNode[] = [];
@@ -115,11 +122,11 @@ export function SearchResults({
     else exactHot ||= s.hit.message.unread;
     (after ? near : exact).push(item(s.hit, i, s.similar, false));
   }
-  return (
+  return rooms(
     <>
       {exact.length > 0 ? group(exact, false, exactHot, true, false) : null}
       {near.length > 0 ? group(near, true, nearHot, exact.length === 0, false) : null}
-    </>
+    </>,
   );
 }
 
@@ -144,6 +151,7 @@ export function SearchHitRow({
   const m = hit.message;
   const who = hitWho(hit, beside.words);
   const cut = markedSubject(m.subject, hit);
+  const marks = beside.marks?.(m);
   const subject = (
     <>
       {cut === null ? (
@@ -167,10 +175,11 @@ export function SearchHitRow({
       preview={m.snippet || undefined}
       when={beside.words.stamp(m)}
       where={beside.words.place(m)}
+      squares={marks ? <ConversationSquares marks={marks} /> : undefined}
       unread={m.unread}
       cursor={cursor}
       open={open}
-      actions={{ message: m, verbs: beside.selection?.verbs, screen: contact?.screen(m) }}
+      actions={{ message: m, verbs: beside.selection?.verbs, screen: contact?.screen(m), conversation: true }}
       onOpen={() => onOpen(hit)}
     />
   );

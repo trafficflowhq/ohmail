@@ -28,6 +28,12 @@
       "node": "./dist/mail-doc-cache.js",
       "default": "./src/mail-doc-cache.ts"
     },
+    "./letter-focus": {
+      "types": "./src/letter-focus.ts",
+      "ohmail-source": "./src/letter-focus.ts",
+      "node": "./dist/letter-focus.js",
+      "default": "./src/letter-focus.ts"
+    },
     "./copy": {
       "types": "./src/body-copy.ts",
       "ohmail-source": "./src/body-copy.ts",

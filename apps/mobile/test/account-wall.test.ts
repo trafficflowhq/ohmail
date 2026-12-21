@@ -514,7 +514,7 @@ describe("the census over the two screens", () => {
     expect(stray).toEqual([]);
   });
 
-  it("both decks carry every key these screens read, and the German carries no eszett", () => {
+  it("both decks carry every key these screens read, and both subscription buttons use standard German", () => {
     const keys = Object.keys(EN).filter((k) => k.startsWith("wall") || k.startsWith("strip"));
     expect(keys.length).toBeGreaterThan(25);
     for (const k of keys) {
@@ -526,7 +526,10 @@ describe("the census over the two screens", () => {
         return typeof v === "function" ? (v as (...a: never[]) => string)(1 as never, "1.1.2026" as never) : String(v);
       })
       .join("\n");
-    expect(german).not.toContain("ß");
+    expect(DE.wallSubscribe).toBe("Abo abschließen");
+    expect(DE.stripSubscribe).toBe("Abo abschließen");
+    expect(german.match(/\S*ß\S*/gu)).toEqual(["abschließen", "abschließen"]);
+    expect(german).not.toContain("abschliessen");
     // Informal register and the lower-case wordmark, both owner rulings.
     expect(german).not.toMatch(/\bSie\b|\bIhr(e|en|em)?\b/);
     expect(german).not.toContain("OhMail");
@@ -534,9 +537,7 @@ describe("the census over the two screens", () => {
   });
 
   it("THE DECK IS THE BROWSER WALL'S, word for word, wherever the browser has the same sentence", () => {
-    /* `copy.en.ts` claims this block is held against `accessLock`; this is the holding. The German
-       differs only by Swiss `ss`. Two sentences are the phone's own: it HANDS OVER the file (a
-       share sheet), where the browser downloads it. A key the browser does not carry is not read. */
+    // The phone shares the file where the browser downloads it. Only those two lines differ.
     const OWN = new Set(["moveOutHint", "moveOutFailed"]);
     const catalogue = (lang: string): Record<string, string> =>
       (JSON.parse(fs.readFileSync(path.join(APP, `../webapp/messages/${lang}.json`), "utf8")) as {
@@ -552,7 +553,7 @@ describe("the census over the two screens", () => {
       const phone = `wall${key[0]!.toUpperCase()}${key.slice(1)}`;
       if (OWN.has(key) || !(phone in EN)) continue;
       expect(said(EN, phone), `${phone} is not the browser's ${key}`).toBe(en[key]);
-      expect(said(DE, phone), `${phone} (de) is not the browser's ${key}`).toBe(de[key]!.replace(/ß/g, "ss"));
+      expect(said(DE, phone), `${phone} (de) is not the browser's ${key}`).toBe(de[key]);
       compared.push(key);
     }
     // A census that compared nothing would pass for a deck that shares no sentence at all.

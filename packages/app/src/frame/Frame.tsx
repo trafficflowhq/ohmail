@@ -77,6 +77,7 @@ function useCommands(
   route: Route,
   plan: LayoutPlan,
   { draft, entered, searchFocus, openingView }: ReturnType<typeof useFrameStores>,
+  searches: ReturnType<typeof useFrameAddress>["searches"],
   report: ReportSlotApi["report"],
 ) {
   const [railOpen, setRailOpen] = useState(false);
@@ -95,7 +96,7 @@ function useCommands(
   const arrival = useArrivalPress();
   const go = useCallback(
     function go(to: RouteTarget, how?: GoHow) {
-      const next: Route = { sub: null, open: null, stage: null, words: {}, ...to };
+      const next = searches.keep(now.current, { sub: null, open: null, stage: null, words: {}, ...to });
       /* A way back that names no letter opens the one the place kept, where a column stands for it. */
       const restore = to.open === undefined && next.stage === null && layout.current.columns === 2;
       const again = restore ? keptReader(next) : undefined;
@@ -120,7 +121,7 @@ function useCommands(
       setRailOpen(false);
       setOver(null);
     },
-    [host, keptReader, entered, readerWindow, arrival, carryList, searchFocus],
+    [host, keptReader, entered, readerWindow, arrival, carryList, searchFocus, searches],
   );
   const commands: FrameCommands = useMemo(
     () => ({
@@ -225,7 +226,7 @@ function FrameBody({ host }: { host: FrameHost }) {
   const facts = useSignal(host.device.window);
   const look = useSignal(host.device.appearance);
   const address = host.device.address;
-  const { route, calendar, entry } = useFrameAddress(host, facts, current);
+  const { route, calendar, entry, searches } = useFrameAddress(host, facts, current);
   const placeHere = routeSpot(route);
   const [startupPlace, setStartupPlace] = useState<string | null>(() =>
     route.open === null ? placeHere : null,
@@ -253,6 +254,7 @@ function FrameBody({ host }: { host: FrameHost }) {
     route,
     plan,
     inner,
+    searches,
     slot.report,
   );
   const calendarText = useText("calendar");

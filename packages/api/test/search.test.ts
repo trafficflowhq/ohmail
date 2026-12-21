@@ -2,7 +2,7 @@ import { accountSettings } from "@trafficflow/db";
 import { describe, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { mailboxFolders, messages } from "@trafficflow/db";
+import { mailboxFolders, messages, threads } from "@trafficflow/db";
 import { createApp, apiRoutes, csrfTokenFor, type ApiDeps } from "@trafficflow/api";
 import { createLogger, reindexMessageSearch } from "@trafficflow/core/mail";
 import { makeDeps, seedSession, seedMailbox, seedMessage, seedBody, seedSearchDocuments, req, FIXED_NOW } from "./helpers.js";
@@ -192,6 +192,58 @@ describe("GET /search — hybrid search endpoint", () => {
 
     const bad = await H(req("GET", "/search?q=invoice&parts=guess", { bearer: s.token }), deps);
     expect(bad.status).toBe(400);
+  });
+
+  it("group=conversation in the request's body answers one row per conversation, the timing saying no word; an unknown grouping answers per letter", async () => {
+    const { db, deps } = await makeDeps();
+    const s = await seedSession(db, { now: FIXED_NOW });
+    const mb = await seedMailbox(db, { accountId: s.accountId });
+    const [thread] = await db.insert(threads).values({ accountId: s.accountId, subject: "Invoice from Anna" }).returning();
+    const members: string[] = [];
+    for (let k = 0; k < 4; k++) {
+      const m = await seedMessage(db, {
+        accountId: s.accountId, mailboxId: mb, folder: "INBOX", threadId: thread!.id,
+        subject: k === 0 ? "Invoice from Anna" : "Re: Invoice from Anna", fromAddress: "anna@acme-com.example", unread: false,
+        date: new Date(FIXED_NOW.getTime() - (4 - k) * 60_000),
+      });
+      members.push(m.id);
+    }
+    await seedMessage(db, {
+      accountId: s.accountId, mailboxId: mb, folder: "INBOX", subject: "Invoice reminder", fromAddress: "billing@shop.example", date: FIXED_NOW,
+    });
+    await seedSearchDocuments(db, s.accountId);
+    const lines: string[] = [];
+    const logged = { ...deps, logger: createLogger({ service: "api", level: "debug", sink: (l: string) => { lines.push(l); } }) };
+    const ask = (query: string) => H(req("POST", "/search", { bearer: s.token, body: JSON.stringify({ query }) }), logged);
+    const plain = await (await ask("q=invoice&sort=date_desc")).json();
+    expect(plain.items).toHaveLength(5);
+    expect(plain.grouped).toBeUndefined();
+    lines.length = 0;
+    const res = await ask("q=invoice&sort=date_desc&group=conversation");
+    expect(res.status).toBe(200);
+    // What the answer says of its time and its log line carry counts and closed words, never what was asked.
+    const told = [res.headers.get("server-timing") ?? "", ...lines.filter((l) => l.includes("search_timing"))];
+    expect(told.length).toBeGreaterThan(1);
+    for (const said of told) {
+      for (const secret of ["invoice", "anna", "acme", "conversation", thread!.id, s.accountId]) {
+        expect(said.toLowerCase()).not.toContain(secret.toLowerCase());
+      }
+    }
+    const grouped = await res.json();
+    expect(grouped.grouped).toBe("conversation");
+    expect(grouped.conversations).toBe(2);
+    expect(grouped.total).toBe(5);
+    expect(grouped.items).toHaveLength(2);
+    const row = grouped.items.find((m: { threadId: string | null }) => m.threadId === thread!.id);
+    expect(row.id, "the conversation's newest match").toBe(members[3]);
+    expect(row.conversation).toEqual({ key: thread!.id, matched: 4 });
+    expect(grouped.facets.folder).toEqual({ INBOX: 2 });
+    // A grouping this server does not know: the answer per letter, as an older server's, and it says so by no `grouped`.
+    const unknown = await ask("q=invoice&sort=date_desc&group=thread");
+    expect(unknown.status).toBe(200);
+    const perLetter = await unknown.json();
+    expect(perLetter.grouped).toBeUndefined();
+    expect(perLetter.items).toHaveLength(5);
   });
 
   it("a folder filter narrows the result set", async () => {

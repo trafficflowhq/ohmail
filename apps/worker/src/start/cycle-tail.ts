@@ -901,6 +901,7 @@ export function cycleTailSection(scope: WorkerScope): void {
           await scope.runTailStage("cycle.searchIndexOwedAccounts", "database", async () => {
             owed = await searchIndexOwedAccounts(scope.roster as unknown as Tx, {
               limit: SEARCH_INDEX_ACCOUNTS_PER_TAIL, shard: accountShardFilter(scope.selection, accounts.id), forAccount,
+              refillParts: scope.config.searchPartsRefill === true,
             });
           }, (err) => {
             scope.log.warn("search_index_owed_read_failed", {
@@ -911,10 +912,12 @@ export function cycleTailSection(scope: WorkerScope): void {
         },
         run: async (accountId) => {
           await scope.runTailStage("cycle.searchIndexBackfillPass", "database", async () => {
-            const indexed = await searchIndexBackfillPass({ db: scope.forAccount(accountId).db as unknown as Tx, accountId });
-            if (indexed.ran && indexed.written > 0) {
+            const indexed = await searchIndexBackfillPass({
+              db: scope.forAccount(accountId).db as unknown as Tx, accountId, refillParts: scope.config.searchPartsRefill === true,
+            });
+            if (indexed.ran && (indexed.written > 0 || indexed.marked || (indexed.skipped ?? 0) > 0)) {
               scope.log.info("search_index_backfill_pass", {
-                accountId, written: indexed.written, rounds: indexed.rounds, marked: indexed.marked,
+                accountId, written: indexed.written, rounds: indexed.rounds, marked: indexed.marked, skipped: indexed.skipped ?? 0,
               });
             }
           }, (err) => {

@@ -7,9 +7,9 @@ import { useListFind } from "../place-list/QuickFind.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useHistoryModel, type HistoryModel, type HistoryMonth } from "@ohmail/app-logic/history";
 import { Empty, RefusalLine, Seg } from "@ohmail/ui/base";
-import { ListHead, MonthRail, ReadSquares, type SquareKind } from "@ohmail/ui/mail";
-import type { ThreadMark } from "@ohmail/client-engine";
-import { SquaresRoomContext, useSquaresRoom, useSquaresRun } from "../ohbox/squares-run.js";
+import { ListHead, MonthRail } from "@ohmail/ui/mail";
+import { SquaresRoomContext, useSquaresRoom } from "../ohbox/squares-run.js";
+import { ConversationSquares } from "../place-list/ConversationSquares.js";
 import type { PaneProps } from "../frame/contract.js";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { LetterRows, ListColumn, ListMenu } from "../place-list/index.js";
@@ -131,7 +131,7 @@ export function HistoryList({ plan }: PaneProps) {
               where={model.placeOf}
               squares={(m) => {
                 const marks = model.conversationMarks?.get(m.id);
-                return marks ? <HistorySquares marks={marks} /> : undefined;
+                return marks ? <ConversationSquares marks={marks} /> : undefined;
               }}
               spoken={(m) => (m.unread ? t("row.unread") : t("row.read"))}
             />
@@ -143,25 +143,6 @@ export function HistoryList({ plan }: PaneProps) {
       </MonthRail>
       {contact.card}
     </ListColumn>
-  );
-}
-
-const SQUARE: Record<ThreadMark, SquareKind> = { read: "seen", unread: "unseen", mine: "own" };
-
-function HistorySquares({ marks }: { readonly marks: readonly ThreadMark[] }) {
-  const t = useText("ohbox");
-  const run = useSquaresRun(marks.length, -1);
-  if (run === null) return null;
-  return (
-    <ReadSquares
-      axis="row"
-      squares={marks.map((mark) => SQUARE[mark])}
-      run={run}
-      label={t("row.marks", {
-        count: marks.length,
-        unread: marks.filter((mark) => mark === "unread").length,
-      })}
-    />
   );
 }
 
