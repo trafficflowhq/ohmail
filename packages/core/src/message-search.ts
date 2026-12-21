@@ -135,17 +135,19 @@ function compoundPart(p: string): boolean {
  * the work with it.
  */
 export function compoundWords(text: string, except = ""): string {
-  const seen = new Set<string>();
+  const runs = /[\p{L}\p{M}\p{N}_+.@-]+/gu;
+  const edges = /^[_+.@-]+|[_+.@-]+$/gu;
+  const seen = new Set((except.match(runs) ?? []).map((run) => run.replace(edges, "")));
   const words = new Set<string>();
   const out: string[] = [];
   let size = 0;
-  for (const m of text.matchAll(/[\p{L}\p{M}\p{N}_+.@-]+/gu)) {
-    const run = m[0].replace(/^[_+.@-]+|[_+.@-]+$/gu, "");
+  for (const m of text.matchAll(runs)) {
+    const run = m[0].replace(edges, "");
     if (!/[.@]/u.test(run) || !/\p{L}/u.test(run)) continue;
     const before = text.slice(Math.max(0, m.index - 2), m.index);
     if (before.endsWith("/") && before !== "//") continue;
     const key = run.toLowerCase();
-    if (seen.has(key) || (except !== "" && except.includes(key))) continue;
+    if (seen.has(key)) continue;
     const parts = run.split(/[.@+]+/u).filter(compoundPart);
     if (parts.length === 0) continue;
     const fresh = new Set(parts.map((p) => p.toLowerCase()).filter((p) => !words.has(p)));

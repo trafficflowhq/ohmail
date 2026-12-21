@@ -40,7 +40,7 @@ let host: HTMLDivElement | null = null;
 let drawnIn: typeof en | typeof de = en;
 
 /** The new shell as an entry mounts it (the frame over the mail ground), in the language the case names. */
-async function mount(messages: typeof en | typeof de = en): Promise<void> {
+async function mount(messages: typeof en | typeof de = en, surface: "web" | "desktop" | "phone" = "web"): Promise<void> {
   drawnIn = messages;
   const engine = engineOver(await storeWith([]));
   const { MailShell } = await import("./_mail-shell");
@@ -51,7 +51,7 @@ async function mount(messages: typeof en | typeof de = en): Promise<void> {
   await act(async () => {
     root!.render(h(NextIntlClientProvider, {
       locale: messages === de ? "de" : "en", messages: messages as never, timeZone: "UTC",
-      children: h(ThemeProvider, { children: h(ToastHost, { children: h(MailShell, { demo: false, engine }) }) }),
+      children: h(ThemeProvider, { children: h(ToastHost, { children: h(MailShell, { demo: false, engine, desktopOffer: { surface, url: null, openLink: "none" } }) }) }),
     }));
   });
 }
@@ -150,5 +150,19 @@ describe("the notice", () => {
     durableSet("k", "v", "probe");
     await mount(de);
     expect(strip()?.textContent).toContain(de.session.storageRefused);
+    for (const { session } of [en, de]) {
+      expect(session.storageRefused).not.toMatch(/privat/i);
+      expect(session.noUndoHere).not.toMatch(/browser/i);
+    }
+    // The same refusal and language on a native host must never say the device is a browser.
+    for (const surface of ["phone", "desktop"] as const) {
+      await act(async () => root!.unmount());
+      host?.remove();
+      await mount(de, surface);
+      await act(async () => { durableSet("k", "v", "probe"); });
+      expect(durabilityLost()).toBe(true);
+      expect(strip() === null).toBe(true);
+      expect(host?.textContent).not.toContain(de.session.storageRefused);
+    }
   });
 });

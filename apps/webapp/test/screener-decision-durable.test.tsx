@@ -10,10 +10,12 @@ import { useScreenerWords } from "../../../packages/app/src/screener/words.js";
 import {
   OhmailEngine,
   MemoryMirrorStore,
+  MutationRejectedError,
   mutationEffects,
   type MirrorStore,
   type SyncChange,
 } from "@ohmail/client-engine";
+import { dismissDurabilityLost, lost, resetDurabilityForTest } from "@ohmail/client-engine/durable";
 import en from "../messages/en.json";
 import { settleFirstPaint } from "./_first-paint.js";
 import { screenerIntentsKey, type ScreenerIntent } from "@ohmail/app-logic/screener/screener-intents";
@@ -112,7 +114,7 @@ async function seed(store: MirrorStore): Promise<void> {
  * queue; `door.answered` holds each verb's answer, as a server door's round trip does.
  */
 function engineOver(
-  store: MirrorStore, door: { queue?: () => Promise<ScreenerWaitingWire>; answered?: Promise<void> } = {},
+  store: MirrorStore, door: { queue?: () => Promise<ScreenerWaitingWire>; answered?: Promise<void>; attempt?: (id: string) => void } = {},
 ): OhmailEngine {
   return new OhmailEngine({
     store,
@@ -122,7 +124,8 @@ function engineOver(
         changes: { creates: [], updates: [], moves: [], deletes: [] },
         cursor: store.getCursor(), hasMore: false, serverTime: NOW.toISOString(),
       }),
-      mutate: async (m) => {
+      mutate: async (m, opts) => {
+        door.attempt?.(opts.idempotencyKey);
         sent.push(m);
         await door.answered;
         const changes: SyncChange[] = mutationEffects(store, m, {
@@ -239,6 +242,7 @@ beforeEach(() => {
   undoAction = null;
   said = [];
   counts = [];
+  resetDurabilityForTest();
   window.localStorage.clear();
 });
 
@@ -323,7 +327,7 @@ describe("a Screener decision is durable at the moment it is taken", () => {
    * settle) while `s.pending` has already been cleared, so a read taken THERE sees a decision
    * nobody owns. Measured as a duplicate `screener_decide` and a duplicate `mark_seen`.
    */
-  it("a decision this session committed is sent exactly once, however often the hook re-renders", async () => {
+  it.each(["timer", "native refusal"])("a decision this session committed is sent exactly once, however often the hook re-renders", async (end) => {
     const store = await freshStore(true);
     const first = await mountState(engineOver(store));
     /* PRESSED WHILE THE HANDSHAKE IS STILL IN FLIGHT, which is what a press in the first second
@@ -332,6 +336,13 @@ describe("a Screener decision is durable at the moment it is taken", () => {
     await act(async () => {
       first.get().decide(first.get().waiting[0], "ohbox", { read: true, scope: "sender" });
     });
+    if (end === "native refusal") {
+      expect(undoAction).not.toBeNull();
+      expect(decides()).toHaveLength(0);
+      await act(async () => { lost("keeper"); });
+      expect(decides()).toHaveLength(1);
+      expect(first.get().waitingCount).toBe(0);
+    }
     /* THE WINDOW CLOSES NORMALLY, and the clock is turned SYNCHRONOUSLY on purpose: that is a
        browser firing a timer, and it leaves the commit's mutation still in flight — the journal
        entry is on disk and `s.pending` is already cleared, which is the exact window the read
@@ -543,26 +554,50 @@ describe("a Screener decision is durable at the moment it is taken", () => {
    * instead of through a crash. With nothing on disk to postpone against, the decide is sent at
    * once and the sentence says the undo is not on offer.
    */
-  it("a REFUSED jar sends the decision at once and offers no undo", async () => {
+  it.each(["quota", "silent discard", "mirror offline"])("a REFUSED jar sends the decision at once and offers no undo", async (failure) => {
     const store = await freshStore(true);
-    const first = await mountState(engineOver(store));
-    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("QuotaExceededError");
+    const attempts: string[] = [];
+    const engine = engineOver(store, {
+      attempt(id) {
+        attempts.push(id);
+        if (failure === "mirror offline" && attempts.length === 1) {
+          throw new MutationRejectedError("offline", { code: "network", retryable: true });
+        }
+      },
+    });
+    const first = await mountState(engine);
+    if (failure === "mirror offline") {
+      lost("mirror");
+      dismissDurabilityLost();
+      vi.spyOn(store, "commitLocal").mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    }
+    const setItem = failure === "mirror offline" ? null : vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      if (failure === "quota") throw new Error("QuotaExceededError");
     });
     try {
       await act(async () => {
         first.get().decide(first.get().waiting[0], "screened", { read: false, scope: "sender" });
       });
     } finally {
-      setItem.mockRestore();
+      setItem?.mockRestore();
     }
-
+    expect(attempts, failure).toHaveLength(1);
+    expect(undoAction, "an undo was offered over a write that failed").toBeNull();
+    expect(said.at(-1)).toBe(`Screened out ${HELD.from.address}. ${en.session.noUndoHere}`);
+    if (failure === "mirror offline") {
+      expect(first.get().waitingCount).toBe(0);
+      await act(async () => {
+        expect(await engine.flushPending()).toMatchObject([{ status: "confirmed" }]);
+      });
+      expect(attempts).toHaveLength(2);
+      expect(attempts[0]).toBeTruthy();
+      expect(attempts[1]).toBe(attempts[0]);
+    }
     expect(decides(), "the decision was postponed against a record nobody holds").toHaveLength(1);
     expect(decides()[0]).toMatchObject({
       kind: "screener_decide", senderId: "h1", decision: "no", dest: "screened",
     });
-    expect(undoAction, "an undo was offered over a write that failed").toBeNull();
-    expect(said.at(-1)).toBe(`Screened out ${HELD.from.address}. ${en.session.noUndoHere}`);
+    expect(first.get().waitingCount).toBe(0);
   });
 
   it("a COLD mirror neither sends nor loses the decision, and lands it once the row arrives", async () => {

@@ -49,9 +49,13 @@ describe("locating a folded conversation", () => {
     ];
 
     for (const letter of letters) {
-      await mountShell("#/search", letters);
+      // All three match. Give each member the strongest match in turn so it represents the conversation.
+      const rows = letters.map((m) => m === letter ? m : { ...m, subject: m.subject.replace("Kiln ", ""), snippet: m.subject });
+      await mountShell("#/search", rows);
       await findResults();
-      await press(await screen.findByRole("button", { name: new RegExp(letter.subject) }), "a member's result");
+      const hit = await screen.findByRole("button", { name: new RegExp(letter.subject) });
+      expect(document.querySelectorAll(".sr-hit")).toHaveLength(1);
+      await press(hit, "a member's result");
       await waitFor(() => window.location.hash === `#/search/m/${letter.id}?q=kiln`, "the member's Search address");
       const selected = document.querySelectorAll(".sr-hit .oh-row[data-open]");
       expect(selected).toHaveLength(1);

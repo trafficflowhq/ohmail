@@ -314,6 +314,7 @@ final class ShellView: ExpoView, WKNavigationDelegate, WKUIDelegate, WKScriptMes
     let k = Keeper.shared
     switch kind {
     case "keep":
+      guard !k.families.isEmpty else { return answer(at, id, ["ok": false, "refused": "notReady"]) }
       guard let key = m["key"] as? String else { return answer(at, id, ["ok": false, "refused": "malformed"]) }
       let value = m["value"] as? String
       k.run({ k.keep(live, key, value) }) { ok in

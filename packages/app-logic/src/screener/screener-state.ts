@@ -85,6 +85,7 @@ import {
   type ScreenerIntent,
 } from "./screener-intents.js";
 import { createIntentWindows, intentWindowsChannel } from "../press/intent-windows.js";
+import { onDurabilityLost, storageHasFailed } from "@ohmail/client-engine/durable";
 import { usePinnedScope, type StorageScope } from "../storage/scope.js";
 import {
   dispatchScreeningChange,
@@ -785,7 +786,8 @@ export function useScreenerState(
   screenedBy: string | null = role.name,
 ): ScreenerState {
   const owner = useRef(usePinnedScope(scope));
-  const mirrorAccount = hostMirrorAccount ?? mirrorOwnerOf(engine) ?? owner.current;
+  // A mailbox or pairing scope partitions local storage. Only a known account can filter synced rows.
+  const mirrorAccount = hostMirrorAccount ?? mirrorOwnerOf(engine);
   const activeMirror = useRef<{ engine: OhmailEngine; account: string | null } | null>(null);
   useLayoutEffect(() => {
     activeMirror.current = { engine, account: mirrorAccount };
@@ -1644,11 +1646,17 @@ export function useScreenerState(
       activeMirror.current.account === mirrorAccount &&
       confirmedSyncEngine(engine) !== null;
     const mayDispatch = () => confirmed === undefined || mayReport();
-    if (!mayDispatch()) {
+    const skipped = (reason: "account" | "empty") => {
       done();
       forgetDecision?.();
-      return;
-    }
+      s.pins = s.pins.filter((pin) => pin.id !== d.id);
+      // A changed session must not see the previous account's sender in a toast.
+      if (reason === "account") markRefused(d.id);
+      else refuse(d);
+      console.warn("ohmail: screener decision not applied", { reason });
+      return false;
+    };
+    if (!mayDispatch()) return skipped("account");
     /* What moved is said only while it is the moment the decision was done; the press said the decision already. */
     const sentAt = Date.now();
     const prompt = () => Date.now() - sentAt <= LATE_ANSWER_MS;
@@ -1693,9 +1701,7 @@ export function useScreenerState(
           : (confirmed[0] ?? cardFiled[0])
         : d.id;
     if (id === undefined || (confirmed !== undefined && !confirmed.length && !cardFiled.length)) {
-      done();
-      forgetDecision?.();
-      return;
+      return skipped("empty");
     }
     const cardMoves: Array<Extract<EngineMutation, { kind: "move" }>> =
       cardTo === FOLDER_OF_VIEW.ohbox
@@ -1958,9 +1964,7 @@ export function useScreenerState(
         // mirror cannot see, so reaching here means the mirror has looked
         // and the message is not there — holding the decision would be a
         // retry loop with no terminating condition but the TTL.
-        done();
-        forgetDecision?.();
-        refuse(d);
+        return skipped("empty");
       }
     }
 
@@ -1983,6 +1987,7 @@ export function useScreenerState(
         });
       }
     }
+    return true;
   };
 
   const undo = (ids: string[]) => {
@@ -2119,7 +2124,8 @@ export function useScreenerState(
      * resolves one way — the next boot reads it and commits. The timers still own the happy
      * path.
      */
-    const written = armScreenerIntent(intentOf(id, entry), owner.current);
+    // A writable page journal alone cannot vouch for a mirror or native keeper that already refused a write.
+    const written = storageHasFailed() ? "lost" : armScreenerIntent(intentOf(id, entry), owner.current);
     /**
      * A REFUSED JAR TAKES THE UNDO AWAY, NOT THE DECISION.
      *
@@ -2153,12 +2159,13 @@ export function useScreenerState(
       if (dest === "spam" && entry.sender.derived && entry.sender.held.length)
         s.pins = [entry.sender, ...s.pins];
       s.overrides.delete(id);
-      dispatchDecision({
+      const dispatched = dispatchDecision({
         ...intentOf(id, entry),
         ...(!opts.quick && opts.unsubscribeIds !== undefined
           ? { unsubscribeIds: [...opts.unsubscribeIds] }
           : {}),
       });
+      if (!dispatched) return false;
     }
     bump();
     opts.quick?.advance?.();
@@ -2480,7 +2487,7 @@ export function useScreenerState(
     const finish = setTimeout(() => {
       endRun();
       const ids = snaps.map(({ id }) => id);
-      if (!reversible || !ids.length) {
+      if (!reversible || !ids.length || storageHasFailed()) {
         commitAll();
         toast(summary(snaps));
         return;
@@ -2883,6 +2890,10 @@ export function useScreenerState(
     }
   };
 
+  // The phone writes its journal through the native bridge. A refusal can
+  // arrive after the press has already opened Undo. End that window now.
+  useLayoutEffect(() => onDurabilityLost(flush));
+
   /**
    * Decisions this session inherited — the restart half of the durable-intent contract. Loaded
    * ONCE, then drained as the mirror becomes able to carry each one. Once:
@@ -3000,7 +3011,10 @@ export function useScreenerState(
           (r.confirmedIds === undefined
             ? named(r.id)
             : confirmedSyncEngine(engine) !== null &&
-              [...r.confirmedIds, ...(r.inboxIds ?? [])].some(named))),
+              // Older phone journals can contain a decision that matched no letters.
+              // There is nothing to hydrate for it. Report the refusal and release the sender.
+              ((!r.confirmedIds.length && !r.inboxIds?.length) ||
+                [...r.confirmedIds, ...(r.inboxIds ?? [])].some(named)))),
     );
     if (ready.length === 0) return;
     restoredIntents.current = queue.filter((r) => !ready.includes(r));

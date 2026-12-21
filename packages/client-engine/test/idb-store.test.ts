@@ -16,6 +16,19 @@ function serialize(store: IndexedDbMirrorStore): string {
 }
 
 describe("IndexedDbMirrorStore", () => {
+  it("can read a live mailbox in memory when the browser blocks opening the database", async () => {
+    const factory = new IDBFactory();
+    vi.spyOn(factory, "open").mockImplementation(() => { throw new DOMException("blocked", "SecurityError"); });
+    const store = new IndexedDbMirrorStore({ dbName: "private-window", factory });
+    await store.load();
+    const page = await new FixturesAdapter().sync({ since: "0", limit: 2000 });
+    await store.applyResponse(page);
+    expect(store.getCursor()).toBe(page.cursor);
+    expect(store.snapshot().size).toBeGreaterThan(0);
+    await expect(store.commitLocal([{ type: "outbox", id: "pending", entity: {} }], [])).rejects.toThrow();
+    store.close();
+  });
+
   it("persists entities + cursor + meta across instances (page and cursor land together)", async () => {
     const factory = new IDBFactory();
     const resp = await new FixturesAdapter().sync({ since: "0", limit: 2000 });

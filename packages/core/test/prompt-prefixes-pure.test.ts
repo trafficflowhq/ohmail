@@ -13,7 +13,7 @@ const digest = (v: unknown): string => createHash("sha256").update(JSON.stringif
 
 const EXPECTED = {
   TAXONOMY_PREFIX: "1578eddc020dada5496db04a51b9d37fa3fd2da75638cad25b5cd378bc548eb4",
-  SCREENING_PREFIX: "00b6e17ff1073acf3773dfdcc020816ea1454a4f8567bb2ca3ec96e7a72aca73",
+  SCREENING_PREFIX: "2910a802dbf100bcba695d4889513588c3643ad98c5fe4cac737990831ffba31",
   DRAFT_PREFIX: "c07cf98d8dbcc0c6ee8e06c7aec0a37666e6e22cd1e7a6423388006db17a675a",
   SCREEN_DESTINATIONS: "9bbccf79cc7347ffa9c68857318c3185180b3a9aa97ecfd7fcdf7924d89c6c20",
 };

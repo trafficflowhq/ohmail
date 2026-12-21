@@ -78,6 +78,18 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.8" date="2026-12-21">
+      <description>
+        <ul>
+          <li>A changed repeat schedule asks for your answer again</li>
+          <li>Clearer Screener suggestions</li>
+          <li>Screener decisions on phones</li>
+          <li>A shorter suggestion above your mail</li>
+          <li>The Screener uses the same spacing as the mail list on phones and tablets</li>
+          <li>Search finds more words inside host names</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.7" date="2026-12-21">
       <description>
         <ul>
@@ -117,25 +129,6 @@
           <li>Every list is headed alike and names each place one way</li>
           <li>Answer invitations from a phone paired with the desktop app</li>
           <li>News and Receipts letters use the whole reading column</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.3" date="2026-12-20">
-      <description>
-        <ul>
-          <li>The invitation count reflects the replies you can send</li>
-          <li>Move an event just after resizing it</li>
-          <li>A right-click on an empty part of the desktop app opens no browser menu</li>
-          <li>The desktop app looks for updates every hour</li>
-          <li>Discarded drafts stay discarded across devices</li>
-          <li>Drafts keeps its search field while a draft is open</li>
-          <li>Later, Parked and Resurface each open as their own list</li>
-          <li>Cmd+C and Ctrl+C copy the text you select in a letter</li>
-          <li>Dragging a column's width no longer selects text</li>
-          <li>Right-clicking a letter's head, a News card or a file opens ohmail's menu on Mac</li>
-          <li>Calendar opens in GMT and Mail can recover from a stalled view</li>
-          <li>Reopen a letter on your phone after a successful retry</li>
-          <li>Every Settings entry has a detail line</li>
         </ul>
       </description>
     </release>

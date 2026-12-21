@@ -6,7 +6,7 @@
  * with its queue. Every `localStorage` name of the registry is classed, kept or device.
  */
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { IDBFactory, IDBKeyRange as FakeKeyRange } from "fake-indexeddb";
 import { STORED_KEYS } from "../../../packages/client-engine/src/stored-keys";
 import { calendarEventDraftKey, legacyLetterEventDraftKey } from "@ohmail/app-logic/storage/persisted-ui";
@@ -57,6 +57,28 @@ class FakeStorage {
   removeItem(k: string) { this.log.push(`page remove ${k}`); this.map.delete(k); }
   clear() { this.log.push("page clear"); this.map.clear(); }
 }
+
+it("restores native decisions even if the persistent shell cannot read local storage", async () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const journal = "ohmail.screener.intents.sample";
+  vi.stubGlobal("location", { search: "?epoch=test" });
+  vi.stubGlobal("ohmailShell", { postMessage() {}, addEventListener() {} });
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true, get() { throw new DOMException("blocked", "SecurityError"); },
+  });
+  try {
+    const { kept } = await import("../web/src/boot");
+    await kept!.adopt([[journal, "decision"]], []);
+    expect(globalThis.localStorage.getItem(journal)).toBe("decision");
+    expect(durabilityLost()).toBe(true);
+    kept!.restore();
+  } finally {
+    if (previous) Object.defineProperty(globalThis, "localStorage", previous);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+    vi.unstubAllGlobals();
+    resetDurabilityForTest();
+  }
+});
 
 describe("the classing of the page's storage names", () => {
   it("classes every localStorage name of the registry, and keeps every one that holds a person's words", () => {
@@ -240,6 +262,42 @@ describe("the words door", () => {
       },
     };
   }
+
+  it.each(["notReady", "deadline", "superseded", "exhausted"])("bounds a transient keeper failure (%s)", async (failure) => {
+    resetDurabilityForTest();
+    vi.useFakeTimers();
+    const storage = new FakeStorage();
+    const refused = vi.fn();
+    const writes: (string | null)[] = [];
+    let receive: (text: string) => void;
+    const bridge = createBridge({
+      listen(take) { receive = take; return () => {}; },
+      post(text) {
+        const { kind, id, epoch, value } = JSON.parse(text);
+        if (kind !== "keep") return;
+        writes.push(value);
+        if (writes.length === 1 && failure === "deadline") return;
+        const ready = writes.length > 1 && failure !== "exhausted";
+        receive(JSON.stringify({ id, epoch, ok: ready, kept: ready, refused: "notReady" }));
+      },
+    }, "page");
+    const door = installKeptStorage(storage, async (key, value) => (await bridge.request("keep", { key, value })).kept, refused);
+    try {
+      const journal = "ohmail.screener.intents.sample";
+      storage.setItem(journal, "decision");
+      await vi.advanceTimersByTimeAsync(failure === "deadline" ? 60_000 : 0);
+      expect(durabilityLost()).toBe(false);
+      if (failure === "superseded") storage.removeItem(journal);
+      await vi.runAllTimersAsync();
+      expect(writes).toEqual(["decision", failure === "superseded" ? null : "decision"]);
+      expect(durabilityLost()).toBe(failure === "exhausted");
+      expect(refused).toHaveBeenCalledTimes(failure === "exhausted" ? 1 : 0);
+    } finally {
+      door.restore();
+      vi.useRealTimers();
+      resetDurabilityForTest();
+    }
+  });
 
   it("says a word the keeper refused through the product's notice and to native", async () => {
     resetDurabilityForTest();
@@ -645,6 +703,40 @@ describe("the queue, kept natively", () => {
     return { keeper, rows };
   }
   const send = { kind: "message_send", key: "send-1", draftId: "d1" };
+
+  it("opens the native queue when the web view denies access to the database property", async () => {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
+    Object.defineProperty(globalThis, "indexedDB", {
+      configurable: true, get() { throw new DOMException("blocked", "SecurityError"); },
+    });
+    try {
+      const { keeper } = keeperDouble();
+      const store = new KeptIdbStore({ owner: "sample" }, keeper);
+      await store.load();
+      store.close();
+    } finally {
+      if (previous) Object.defineProperty(globalThis, "indexedDB", previous);
+      else Reflect.deleteProperty(globalThis, "indexedDB");
+    }
+  });
+
+  it("retires a confirmed Screener decision from native storage even when the web view denies its copy", async () => {
+    const { keeper, rows } = keeperDouble();
+    const factory = new IDBFactory();
+    factory.open = () => { throw new DOMException("blocked", "SecurityError"); };
+    const store = new KeptIdbStore({ owner: "sample", factory }, keeper);
+    await store.load();
+    const entry = { type: OUTBOX_TYPE, id: "decision" };
+    await store.commitLocal([{ ...entry, entity: { kind: "screener_decide" } }], []);
+    expect(rows.size).toBe(1);
+    await store.pruneSerialized([entry]);
+    store.close();
+    const again = new KeptIdbStore({ owner: "sample", factory: new IDBFactory() }, keeper);
+    await again.load();
+    expect(again.entries(OUTBOX_TYPE)).toEqual([]);
+    expect(rows.size).toBe(0);
+    again.close();
+  });
 
   it("comes back with its queue when the web view's storage is gone and the keeper is not", async () => {
     const { keeper, rows } = keeperDouble();
