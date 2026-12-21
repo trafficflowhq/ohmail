@@ -86,15 +86,20 @@ async function engineFor(setting: Setting): Promise<OhmailEngine> {
     });
     const from = o.cursor === "c1" ? 30 : 0;
     const mirror = setting === "mirror" ? { answeredFrom: "mirror" as const } : {};
+    // A store of this build answers a row per conversation when asked (these rows are each their own), as the
+    // client-engine's fake store does: without it the client reads an older store and keeps its facets unsaid.
+    const grouped = o.group === "conversation" ? { grouped: "conversation" as const, conversations: 60 } : {};
     if (o.parts === "estimate" || o.parts === "summary")
       return {
         items: [], total: 60, totalExact: true, ms: 4, tier: "exact",
         facets: { folder: { INBOX: 60 }, sender: [{ address: "ann@example.test", count: 60 }], hasAttachments: { true: 0, false: 60 }, unread: { true: 0, false: 60 } },
+        ...grouped,
         ...mirror,
       };
     return {
       items: Array.from({ length: 30 }, (_, i) => msg(from + i)), total: 60, totalExact: false, ms: 4, tier: "exact",
       nextCursor: from === 0 ? "c1" : null,
+      ...grouped,
       ...mirror,
     };
   };

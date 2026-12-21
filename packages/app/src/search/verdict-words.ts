@@ -57,7 +57,8 @@ export function saidOf(model: SearchListModel, t: Text, locale: string): Said {
   if (model.bounded !== null) {
     lines.push(
       model.found === 0
-        ? { say: t("saidBoundedEmpty"), further: true }
+        ? // The store cut its pages short: not "nothing matches", the search did not finish.
+          { say: t(model.cutShort ? "saidCutShort" : "saidBoundedEmpty"), further: true }
         : { say: t("saidBounded", { count: model.bounded.toLocaleString(locale) }) },
     );
   }

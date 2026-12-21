@@ -43,5 +43,5 @@ export {
  * own indexes. The closure is `search-setup.ts` → `concurrent-index.ts` → `migration-lock.ts`,
  * none of which opens a server connection or names the server driver.
  */
-export { ensureSearchExtensions, TRIGRAM_INDEX_SPECS } from "./search-setup.js";
+export { ensureFileNameIndex, ensureSearchExtensions, TRIGRAM_INDEX_SPECS } from "./search-setup.js";
 export { validateCalendarSessionScope } from "./calendar-session-scope.js";

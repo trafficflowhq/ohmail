@@ -52,6 +52,11 @@ export interface ServerSearchWire {
   indexed?: { done: number; total: number };
   /** Present while the store has not taken in the whole mailbox: a first import is still open. */
   importing?: true;
+  /**
+   * The store cut this answer short, by its time limit (`time`) or because its searches were all busy (`busy`): a
+   * page so cut carries a cursor that asks it again (the walk follows it), a count is a lower bound.
+   */
+  partial?: "time" | "busy";
   /** Counts over the WHOLE match set (the summary part), keyed as the store keys them. */
   facets?: ServerSearchFacets;
   /** A paired desktop's door answered from its mirror, a window of the account, which was unreachable. */
@@ -143,6 +148,17 @@ export interface ServerSearchOpts {
    * drops a lane's older requests when a newer generation arrives. Never sent with the option off.
    */
   lane?: { id: string; generation: number };
+  /**
+   * The asking walker's question ended (a newer question, the screen left): the request is abandoned, its fetch
+   * aborted, and the store stops its search (`GET /search` reads the client's leave). The engine hands it to the
+   * transport apart from the question ({@link ServerSearchInit}); never on the wire.
+   */
+  signal?: AbortSignal;
+}
+
+/** What a transport is handed beside the question: the request's leave ({@link ServerSearchOpts.signal}). */
+export interface ServerSearchInit {
+  signal?: AbortSignal;
 }
 
 /**
@@ -152,6 +168,7 @@ export interface ServerSearchOpts {
 export type ServerSearchFn = (
   query: string,
   opts: ServerSearchOpts,
+  init?: ServerSearchInit,
 ) => Promise<ServerSearchWire | null>;
 
 /**
@@ -525,6 +542,8 @@ export type ServerSearchOutcome =
     importing?: true;
     /** The answer is a paired desktop's mirror's, not the whole mailbox's ({@link ServerSearchWire.answeredFrom}). */
     fromMirror?: true;
+    /** The store cut the answer short ({@link ServerSearchWire.partial}). */
+    partial?: "time" | "busy";
   }
   /** `errorClass` is what a log line may carry ({@link errorClassOf}); `error` is the text. */
   | { state: "failed"; error: string; errorClass: string };

@@ -27,6 +27,8 @@ import { afterSettings, afterSettingsRead } from "./settings-first.js";
 import { importOpen, storeStillImporting, truthy } from "./search-coverage.js";
 import { instantRefusal, readInstant } from "./instant.js";
 import type { SearchSize } from "./search-timing.js";
+import type { SearchSupersede } from "./context.js";
+import { searchGateOf, SearchBusyError, type SearchAsk } from "./search-gate.js";
 
 /**
  * SEARCH OVER THE STORE'S SEARCH DOCUMENT (mail 0125), fused from index-shaped ARMS — each its own
@@ -165,6 +167,19 @@ const SENDER_FACET_LIMIT = 10;
 const SUMMARY_EXACT_CAP = 2_000;
 /** The exact count's own time box, transaction-local; past it the summary answers as past the cap. */
 const SUMMARY_EXACT_TIMEOUT_MS = 1_500;
+/**
+ * A PAGE'S TIME LIMIT ON A POOLED STORE, and the estimate's: every statement of the part is held to it,
+ * transaction-local, set by the session's own settings statement (no round trip of its own). Past it the part answers
+ * what it knows and says so (`partial`), its connection back at once, never a fault: a search held a connection for
+ * 22 s on 21 Dec and the pool's other routes were refused. Pages measured 13-200 ms on the budget's 74k mailbox.
+ */
+const SEARCH_PAGE_TIMEOUT_MS = 2_500;
+/** The typo tier's own limit where it is a statement of its own: an exact miss never becomes a long scan. */
+const SEARCH_SIMILAR_TIMEOUT_MS = 1_000;
+/** The most letters a file name's attachments are read for: a name shared by more is a word, read by the other arms too. */
+const FILES_READ_MAX = 2_000;
+/** The id of a cursor that asks page one again ({@link SearchService.againCursor}): after every letter's id. */
+const AGAIN_ID = "ffffffff-ffff-ffff-ffff-ffffffffffff";
 /** The account-wide Place inventory is a single menu and one response. */
 const SEARCH_PLACES_MAX = 1_000;
 /** The address view counts exactly up to this many letters, then says "at least". */
@@ -361,6 +376,8 @@ interface SearchPage {
   conversations?: number;
   cut: boolean;
   importing?: true;
+  /** The typo tier ran out of its own time after an empty exact tier: the answer is the exact tier's, said so. */
+  partial?: "time";
 }
 
 /** The counts over the match set: exact unless `exact` is false (past the cap, a lower bound). */
@@ -749,10 +766,15 @@ interface FilterRead {
  * A relevance cursor: the last row's fused score, date and id, and the tier it belongs to. `g` (1): written by a
  * grouped answer, whose rows are conversations ({@link SEARCH_GROUPS}); a request for letters refuses it.
  */
-interface RelevanceCursor { readonly k: "r"; readonly t: SearchTier; readonly s: number; readonly d: number | null; readonly i: string; readonly g?: 1 }
+interface RelevanceCursor { readonly k: "r"; readonly t: SearchTier; readonly s: number; readonly d: number | null; readonly i: string; readonly g?: 1; readonly a?: 1 }
 /** A date-order cursor: the last row's sort keys and id; in a grouped answer the last letter read, shown or not. */
-interface OrderedCursor { readonly k: "o"; readonly t: SearchTier; readonly o: string; readonly x: string | null; readonly d: number | null; readonly i: string; readonly g?: 1 }
+interface OrderedCursor { readonly k: "o"; readonly t: SearchTier; readonly o: string; readonly x: string | null; readonly d: number | null; readonly i: string; readonly g?: 1; readonly a?: 1 }
 type SearchCursor = RelevanceCursor | OrderedCursor;
+/*
+ * `a` (1): PAGE ONE ASKED AGAIN, written by an answer cut by its time limit or by a busy store
+ * ({@link SearchService.againCursor}). Read as no cursor, and page one is then read the split way (the exact tier, then
+ * the typo tier under its own limit). Its other fields read from the start on a server that knows no `a`.
+ */
 
 /**
  * A grouped cursor in a request for letters is refused: its position is a conversation's. A letter's cursor in a grouped
@@ -784,7 +806,7 @@ function decodeCursor(raw: string): SearchCursor {
   const tierOk = c.t === "exact" || c.t === "similar";
   const dateOk = c.d === null || (typeof c.d === "number" && Number.isFinite(c.d));
   const idOk = typeof c.i === "string" && UUID_RE.test(c.i);
-  if (!c || typeof c !== "object" || !tierOk || !dateOk || !idOk || (c.g !== undefined && c.g !== 1)) bad();
+  if (!c || typeof c !== "object" || !tierOk || !dateOk || !idOk || (c.g !== undefined && c.g !== 1) || (c.a !== undefined && c.a !== 1)) bad();
   if (c.k === "r" && typeof c.s === "number" && Number.isInteger(c.s)) return c as unknown as RelevanceCursor;
   if (c.k === "o" && typeof c.o === "string" && (SEARCH_SORTS as readonly string[]).includes(c.o)
     && (c.x === null || typeof c.x === "string")) return c as unknown as OrderedCursor;
@@ -873,7 +895,18 @@ export class SearchService {
   }
 
   /** The folder filter uses paths across all of the account's mailboxes. Count that same corpus. */
+  /** The account's Place inventory, under the pool's search gate ({@link gated}); busy, a retryable refusal. */
   async places(ctx: ServiceContext): Promise<SearchPlacesResult> {
+    return this.gated(ctx, { accountId: ctx.accountId, question: "places", replaces: false, ...(ctx.searchSignal ? { signal: ctx.searchSignal } : {}) },
+      (c) => this.placesRead(c), SearchService.busyRefusal);
+  }
+
+  /** A read the gate could not fit in: the client's own retry, never a fault row. */
+  private static busyRefusal(): never {
+    throw new ServiceError("rate_limited", 429, "the store's searches are all busy; ask again shortly", undefined, true);
+  }
+
+  private async placesRead(ctx: ServiceContext): Promise<SearchPlacesResult> {
     const d = dialect(ctx.db);
     const live = this.whereSql(d, ctx.accountId, {});
     // The two sparse indexes find non-Inbox rows on the server. Inbox is what remains of the
@@ -1108,10 +1141,47 @@ export class SearchService {
           ...(oldSubs[0] ?? []).map((_, j) => bare(anySide(oldSubs.map((o) => o[j]!))))],
       });
     }
+    // A FILE NAME TYPED WHOLE (or its start) is read from the attachments first, on a store with the letters' own
+    // tables: a letter whose document lacks the name is found, and one found keeps the typo tier off. Never walked:
+    // it reads its own index ({@link filesBranch}) on the desktop's store too.
+    const files: Arm[] = d.name === "pg" && ops.none.length === 0 && SearchService.fileNameShaped(pos)
+      ? [{ name: "files", ranked: false, branches: [this.filesBranch(ctx.accountId, pos)] }] : [];
     // Every branch is then the document's own (`own`), so the bounded read can ask it by itself. An
     // arm with no branch matches nothing and is left out: an empty union is no statement.
-    return (local ? out.map((a) => ({ ...a, local: { account: ctx.accountId }, bounded: false })) : read(out))
+    return [...(local ? out.map((a) => ({ ...a, local: { account: ctx.accountId }, bounded: false })) : read(out)), ...files]
       .filter((a) => a.branches.length > 0);
+  }
+
+  /**
+   * DOES `q` LOOK LIKE A FILE NAME? One token, no space, quote, colon or `@`, ending in a dot and an extension that
+   * starts with a letter (`inv-209900123.pdf`, `Invoice_2025-02-14.PDF`; not `v1.2`, not an address). Such a query is
+   * read from the attachments' names first ({@link filesBranch}) and its page one the split way ({@link page}).
+   */
+  static fileNameShaped(q: string): boolean {
+    return /^[^\s"'@:()\-][^\s"'@:()]*\.\p{L}[\p{L}\p{N}]{0,7}$/u.test(q.trim());
+  }
+
+  /**
+   * THE LETTERS WITH AN ATTACHMENT NAMED `q`, or whose name starts with it, case-folded: read off
+   * `attachments_account_filename_idx` (the account, then `lower(filename)`, a prefix-capable key), at most
+   * {@link FILES_READ_MAX} letters, then each letter by its key under the search's filters. Its predicate (`pred`) is
+   * the same set, for the counts and the date orders.
+   */
+  private filesBranch(accountId: string, q: string): Branch {
+    const like = `${q.trim().toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const named = sql`select fa.message_id from attachments fa where fa.account_id = ${accountId} and lower(fa.filename) like ${like}`;
+    return {
+      pred: sql`m.id in (${named})`,
+      rank: sql`0`,
+      newest: (where, cut) => sql`(select m.id as id, m.date as date, 0 as rank, true as kept
+        from (${named} group by fa.message_id limit ${FILES_READ_MAX}) fx(id)
+        join ${this.letters} m on m.id = fx.id
+        left join ${this.documents} s on s.message_id = m.id
+        left join message_bodies b on b.message_id = m.id
+        left join folder_state fs on fs.message_id = m.id
+        where ${where}
+        order by m.date desc nulls last, m.id desc limit ${cut})`,
+    };
   }
 
   /**
@@ -2056,7 +2126,12 @@ export class SearchService {
     const limit = SearchService.pageOf(opts.limit);
     const sort: SearchSort = opts.sort ?? "relevance";
     const grouped = opts.group === "conversation";
-    const cursor = cursorOfGrouping(opts.cursor ? decodeCursor(opts.cursor) : null, grouped);
+    const asked0 = cursorOfGrouping(opts.cursor ? decodeCursor(opts.cursor) : null, grouped);
+    // Page one asked again (`a`): read from the start, the split way; a file name's page one too, so an exact miss
+    // reads its typo tier under that tier's own limit, never a long scan inside the page's one statement.
+    const again = asked0?.a === 1;
+    const split = again || SearchService.fileNameShaped(q);
+    const cursor = again ? null : asked0;
     const d = dialect(ctx.db);
     const where = this.whereSql(d, ctx.accountId, opts.filters ?? {});
     const folder = folderParts.get(where);
@@ -2066,22 +2141,39 @@ export class SearchService {
 
     // ONE session for the page: its settings and the marker, the tier's rows joined into their
     // DTOs, and the typo tier in the same transaction when the exact tier is empty — on Postgres
-    // in the same statement ({@link firstRelevancePage}).
-    const { tier, got, importing } = await this.session(ctx, d, async (db, built) => {
-      if (cursor === null && sort === "relevance" && d.name === "pg") {
-        return this.firstRelevancePage(ctx, db, d, q, where, limit, built, grouped);
+    // in the same statement ({@link firstRelevancePage}), unless page one is read the split way.
+    // Every statement is held to the page's limit on a pooled store; the typo tier read on its own to its own.
+    let exactEmpty = false;
+    const bounded0 = this.bounds(d);
+    let read: { tier: SearchTier; got: TierRows } & Coverage;
+    try {
+      read = await this.session(ctx, d, async (db, built) => {
+        if (cursor === null && sort === "relevance" && d.name === "pg" && !split) {
+          return this.firstRelevancePage(ctx, db, d, q, where, limit, built, grouped);
+        }
+        let t: SearchTier = cursor?.t ?? "exact";
+        let rows = await this.pageRows(ctx, db, d, q, t, where, sort, limit, cursor, built, grouped);
+        // The typo tier only when the exact tier is truly empty: never beside a cursor, and a cut exact
+        // tier with no row stays exact.
+        if (cursor === null && t === "exact" && rows.items.length === 0 && rows.next === null
+          && !(await this.cutEmpty(ctx, db, d, q, where, limit, built, grouped))) {
+          exactEmpty = true;
+          ctx.searchSupersede?.check();
+          const lower = bounded0 ? d.search.searchSession({ typoThreshold: FUZZY_THRESHOLD, statementTimeoutMs: SEARCH_SIMILAR_TIMEOUT_MS }) : null;
+          if (lower !== null) await d.exec(db, lower);
+          t = "similar";
+          rows = await this.pageRows(ctx, db, d, q, t, where, sort, limit, null, built, grouped);
+        }
+        return { tier: t, got: rows };
+      }, false, bounded0 ? SEARCH_PAGE_TIMEOUT_MS : undefined);
+    } catch (err) {
+      // The exact tier answered empty and the typo tier ran out of its time: the exact tier's answer, said so.
+      if (exactEmpty && isStatementTimeout(err)) {
+        return { items: [], tier: "exact", nextCursor: null, bounded: false, candidates: 0, cut: false, partial: "time" };
       }
-      let t: SearchTier = cursor?.t ?? "exact";
-      let rows = await this.pageRows(ctx, db, d, q, t, where, sort, limit, cursor, built, grouped);
-      // The typo tier only when the exact tier is truly empty: never beside a cursor, and a cut exact
-      // tier with no row stays exact.
-      if (cursor === null && t === "exact" && rows.items.length === 0 && rows.next === null
-        && !(await this.cutEmpty(ctx, db, d, q, where, limit, built, grouped))) {
-        t = "similar";
-        rows = await this.pageRows(ctx, db, d, q, t, where, sort, limit, null, built, grouped);
-      }
-      return { tier: t, got: rows };
-    });
+      throw err;
+    }
+    const { tier, got, importing } = read;
     const items = got.items;
     const nextCursor = got.next === null ? null : encodeCursor({ ...got.next, t: tier, ...(grouped ? { g: 1 } : {}) } as SearchCursor);
     const bounded = sort === "relevance" && nextCursor === null && got.cut;
@@ -2361,7 +2453,8 @@ export class SearchService {
         left join message_bodies b on b.message_id = m.id left join folder_state fs on fs.message_id = m.id
       where m.id <> x.id and ${before} and ${o.where} and not ${heldSql(this.folderExpr)}${o.hit === null ? sql`` : sql` and (${o.hit})`})`;
     // A later letter of a conversation in the same read stands at its first one there (every letter read matches); the
-    // first asks the members before the read, on the thread index.
+    // first asks the members before the read, on the thread index. Fenced on the server (`offset 0`): flattened,
+    // `shown` stood in the select list and in the filter, and its thread check was planned and run twice a letter.
     const rows = sql`select y.* from (
         select x.id as id, x.date as date, x.k as k, x.conv as conv, x.rn as rn, x.n as n, x.matched as matched,
           case when x.rn > ${n} or x.rp > 1 then 0 when x.thread is null or x.held = 1 then 1 when ${earlier} then 0 else 1 end as shown
@@ -2372,7 +2465,7 @@ export class SearchService {
             ${d.castInt(sql`count(*) over (partition by ${conv})`)} as matched,
             row_number() over (partition by ${conv} order by ${order}) as rp
           from (${statement}) p0 join ${this.letters} mt on mt.id = p0.id and mt.account_id = ${accountId}
-          left join folder_state fx on fx.message_id = mt.id) x) y
+          left join folder_state fx on fx.message_id = mt.id) x${d.name === "pg" ? sql` offset 0` : sql``}) y
       where y.rn <= ${n} and (y.shown = 1 or y.rn = (case when y.n < ${n} then y.n else ${n} end))`;
     // READ ONCE: the page's join takes this as its inner side and the server's planner, reading a few rows, rescanned
     // it a letter of the account each (30 s on 2,000 letters). A materialized statement is read once and rewound.
@@ -2481,7 +2574,7 @@ export class SearchService {
       const { total, facets, exact, conversations } = counted;
       const indexed = await this.indexing(ctx, db, built);
       return { total, facets, tier, exact, ...(conversations !== undefined ? { conversations } : {}), ...(indexed ? { indexed } : {}) };
-    }, true, this.bounds(d));
+    }, true, this.bounds(d) ? SUMMARY_EXACT_TIMEOUT_MS : undefined);
     try {
       return await counts(true);
     } catch (err) {
@@ -2662,7 +2755,7 @@ export class SearchService {
         await ctx.searchSupersede?.turn();
       }
       return { tier: t, got: counted, indexed: await this.indexing(ctx, db, built) };
-    }, true);
+    }, true, this.bounds(d) ? SEARCH_PAGE_TIMEOUT_MS : undefined);
     return {
       total: got.total, facets: got.facets, tier, exact: !got.cut,
       ...(got.conversations !== undefined ? { conversations: got.conversations } : {}),
@@ -2697,13 +2790,97 @@ export class SearchService {
   async search(ctx: ServiceContext, opts: SearchOptions): Promise<SearchResult>;
   async search(ctx: ServiceContext, opts: SearchOptions): Promise<SearchResult> {
     const t0 = performance.now();
-    const out = await this.answer(ctx, opts, t0);
+    // A blank question reads nothing (the warm-up the client sends while it debounces): no slot, and it replaces nothing.
+    const reads = SearchService.termOf(opts.q) !== "" || SearchService.wordless(opts) !== null || opts.parts === "senders";
+    const parts: SearchParts = opts.parts ?? "both";
+    const out = !reads ? await this.answer(ctx, opts, t0) : await this.gated(ctx, {
+      accountId: ctx.accountId, question: SearchService.questionOf(opts),
+      replaces: !opts.cursor && (parts === "both" || parts === "page"),
+      // A second tab's lane or another device's session asks its own questions: they never replace each other.
+      scope: ctx.searchScope ?? ctx.sessionId ?? "",
+      ...(ctx.searchSignal ? { signal: ctx.searchSignal } : {}),
+    }, (c) => this.answer(c, opts, t0), () => SearchService.cutShort(opts, "busy", t0));
     ctx.timing?.add("total", performance.now() - t0);
     ctx.timing?.note({ part: opts.parts ?? "both", tier: out.tier, cut: !out.totalExact, items: out.items.length, size: searchSizeOf(ctx.db, ctx.accountId) });
     return out;
   }
 
+  /**
+   * RUN `work` UNDER THE POOL'S SEARCH GATE ({@link searchGateOf}) where the handle is a pool (a read flight, on the
+   * server's store); elsewhere (the desktop's own store, the phone, a test's PGlite) as it is. Busy past the gate's
+   * wait: `busy()`. The slot is the work's until it settles; its caller is answered at once once the search is
+   * replaced or its client leaves (`409 search_superseded`), and the work stops at its next check point.
+   */
+  private async gated<T>(ctx: ServiceContext, ask: SearchAsk, work: (ctx: ServiceContext) => Promise<T>, busy: () => T): Promise<T> {
+    if (!this.bounds(dialect(ctx.db)) || readFlightOf(ctx.db as unknown as object) === undefined) return work(ctx);
+    let ticket;
+    try {
+      ticket = await searchGateOf(poolKeyOf(ctx.db)).enter(ask);
+    } catch (err) {
+      if (err instanceof SearchBusyError) return busy();
+      throw err;
+    }
+    const own = ticket.supersede;
+    const sup = ctx.searchSupersede;
+    const both: SearchSupersede = sup === undefined ? own
+      : { check: () => { sup.check(); own.check(); }, turn: async () => { await sup.turn(); own.check(); } };
+    const running = work({ ...ctx, searchSupersede: both });
+    const release = ticket.done.bind(ticket);
+    running.then(release, release);
+    return Promise.race([running, ticket.stopped]);
+  }
+
+  /** The question a first page asks, as the gate compares it: never kept, never logged. */
+  private static questionOf(opts: SearchOptions): string {
+    const text = JSON.stringify([opts.q, opts.filters ?? {}, opts.sort ?? "relevance", opts.group ?? null]);
+    // FNV-1a over the text, so the gate holds a number and no words.
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+    return `${text.length}:${h.toString(36)}`;
+  }
+
+  /**
+   * THE CURSOR THAT ASKS A PAGE AGAIN: the page's own, or for page one a cursor flagged `a` (1) that reads from the
+   * start ({@link SearchService.page}), in the order and grouping asked. Its other fields read from the start too on a
+   * server that knows no `a`: the highest score, the last id.
+   */
+  private static againCursor(opts: SearchOptions): string {
+    if (opts.cursor) return opts.cursor;
+    const g = opts.group === "conversation" ? { g: 1 as const } : {};
+    const sort = SearchService.wordless(opts) !== null ? "date_desc" : opts.sort ?? "relevance";
+    return encodeCursor(sort === "relevance"
+      ? { k: "r", t: "exact", s: Number.MAX_SAFE_INTEGER, d: null, i: AGAIN_ID, a: 1, ...g }
+      : { k: "o", t: "exact", o: sort, x: null, d: null, i: AGAIN_ID, a: 1, ...g });
+  }
+
+  /**
+   * AN ANSWER CUT SHORT, by the part's time limit (`time`) or by a busy store (`busy`): a normal answer that says so,
+   * never a fault. A page carries no row and the cursor that asks it again ({@link againCursor}): an older client
+   * follows an empty page that has a cursor, and says "not finished" after a few, never "nothing matches". A count is
+   * a lower bound with no facets (the page's stand); the sender directory is absent (the client reads none).
+   */
+  private static cutShort(opts: SearchOptions, why: "time" | "busy", t0: number): SearchResult {
+    const parts: SearchParts = opts.parts ?? "both";
+    const grouping = opts.group === "conversation" ? { grouped: "conversation" as const, conversations: 0 } : {};
+    const page = parts === "both" || parts === "page";
+    return {
+      items: [], facets: parts === "both" ? emptyFacets() : null, total: 0, ...grouping, tier: "exact", totalExact: false,
+      nextCursor: page ? SearchService.againCursor(opts) : null, bounded: false, partial: why,
+      ms: Math.round(performance.now() - t0),
+    };
+  }
+
   private async answer(ctx: ServiceContext, opts: SearchOptions, t0: number): Promise<SearchResult> {
+    try {
+      return await this.answerParts(ctx, opts, t0);
+    } catch (err) {
+      // A part past its time limit: its statement ended and its connection is back; the answer says what it knows.
+      if (isStatementTimeout(err)) return SearchService.cutShort(opts, "time", t0);
+      throw err;
+    }
+  }
+
+  private async answerParts(ctx: ServiceContext, opts: SearchOptions, t0: number): Promise<SearchResult> {
     ctx.searchSupersede?.check();
     const parts: SearchParts = opts.parts ?? "both";
     const ms = (): number => Math.round(performance.now() - t0);
@@ -2733,17 +2910,30 @@ export class SearchService {
       };
     }
     const page = await this.page(ctx, opts);
+    const partial = page.partial ? { partial: page.partial } : {};
     if (parts === "page") {
       return {
-        items: page.items, facets: null, total: page.candidates, ...grouping(page.conversations), tier: page.tier, totalExact: !page.cut,
-        nextCursor: page.nextCursor, bounded: page.bounded, ...cov(page), ms: ms(),
+        // A page whose typo tier ran out of its time is the exact tier's answer, as exact as ever (`partial` says the rest).
+        items: page.items, facets: null, total: page.candidates, ...grouping(page.conversations), tier: page.tier,
+        totalExact: !page.cut, nextCursor: page.nextCursor, bounded: page.bounded, ...cov(page), ...partial, ms: ms(),
       };
     }
     // Asked with the page, past the cap the summary's facets are the page's candidates'.
-    const s = await this.summary(ctx, opts, true);
+    let s: SearchSummary;
+    try {
+      s = await this.summary(ctx, opts, true);
+    } catch (err) {
+      if (!isStatementTimeout(err)) throw err;
+      // The page answered and the count ran out of time: the page, its candidates a lower bound, said so.
+      return {
+        items: page.items, facets: emptyFacets(), total: page.candidates, ...grouping(page.conversations), tier: page.tier, totalExact: false,
+        nextCursor: page.nextCursor, bounded: page.bounded, ...cov(page), partial: "time", ms: ms(),
+      };
+    }
     return {
-      items: page.items, facets: s.facets ?? emptyFacets(), total: s.total, ...grouping(s.conversations), tier: page.tier, totalExact: s.exact,
-      nextCursor: page.nextCursor, bounded: page.bounded, ...(s.indexed ? { indexed: s.indexed } : {}), ...cov(s), ms: ms(),
+      items: page.items, facets: s.facets ?? emptyFacets(), total: s.total, ...grouping(s.conversations), tier: page.tier,
+      totalExact: s.exact, nextCursor: page.nextCursor, bounded: page.bounded, ...(s.indexed ? { indexed: s.indexed } : {}),
+      ...cov(s), ...partial, ms: ms(),
     };
   }
 
@@ -2933,7 +3123,9 @@ export class SearchService {
   private async filterPage(ctx: ServiceContext, opts: SearchOptions, f: SearchFilters): Promise<SearchPage> {
     SearchService.wordlessOrder(opts);
     const grouped = opts.group === "conversation";
-    const cursor = cursorOfGrouping(opts.cursor ? decodeCursor(opts.cursor) : null, grouped);
+    const asked0 = cursorOfGrouping(opts.cursor ? decodeCursor(opts.cursor) : null, grouped);
+    // Page one asked again (`a`) reads from the start.
+    const cursor = asked0?.a === 1 ? null : asked0;
     if (cursor !== null && (cursor.k !== "o" || cursor.o !== "date_desc")) {
       throw new ServiceError("validation_failed", 400, "cursor belongs to another order");
     }
@@ -2979,7 +3171,7 @@ export class SearchService {
       if (last === null) return { items: page, next: null };
       const [w] = await d.exec(db, last);
       return { items: page, next: w === undefined ? null : { d: millisOf(w[1]), i: String(w[0]) } };
-    });
+    }, false, this.bounds(d) ? SEARCH_PAGE_TIMEOUT_MS : undefined);
     const nextCursor = next === null ? null
       : encodeCursor({ k: "o", t: "exact", o: "date_desc", x: null, d: next.d, i: next.i, ...(grouped ? { g: 1 as const } : {}) });
     return {
@@ -3002,7 +3194,7 @@ export class SearchService {
     const { read, importing } = await this.session(ctx, d, async (db) => ({
       read: await this.facets(ctx, db, d, sql`select id from (${r.rows}) x`, { named, extras: [sql`${d.castInt(sql`(select v from fb)`)} as x0`] },
         opts.group === "conversation"),
-    }), true);
+    }), true, this.bounds(d) ? SEARCH_PAGE_TIMEOUT_MS : undefined);
     const exact = read.total <= SUMMARY_EXACT_CAP && read.extras[0] === 0;
     return {
       total: read.total, facets: read.facets, tier: "exact", exact,
@@ -3021,6 +3213,13 @@ export class SearchService {
    * the honest answer to "everything from nobody" is nothing.
    */
   async searchByAddress(
+    ctx: ServiceContext, opts: AddressSearchOptions,
+  ): Promise<AddressSearchResult> {
+    return this.gated(ctx, { accountId: ctx.accountId, question: "address", replaces: false, ...(ctx.searchSignal ? { signal: ctx.searchSignal } : {}) },
+      (c) => this.byAddress(c, opts), SearchService.busyRefusal);
+  }
+
+  private async byAddress(
     ctx: ServiceContext, opts: AddressSearchOptions,
   ): Promise<AddressSearchResult> {
     if (!ADDRESS_DIRECTIONS_SERVED.includes(opts.direction)) {
@@ -3111,14 +3310,17 @@ export class SearchService {
    * the import on its own handle, no round trip away.
    */
   private async session<T extends object>(
-    ctx: ServiceContext, d: Dialect, fn: (db: unknown, store: StoreFacts) => Promise<T>, followUp = false, box = false,
+    ctx: ServiceContext, d: Dialect, fn: (db: unknown, store: StoreFacts) => Promise<T>, followUp = false, limitMs?: number,
   ): Promise<T & Coverage> {
     const covered = (out: T, open: boolean): T & Coverage => (open ? { ...out, importing: true as const } : out);
     /* A SUPERSEDED SEARCH STOPS BEFORE ITS FIRST STATEMENT. A queued transaction is reached by
        microtasks right after the holder's statement, before the engine reads the next request: a
        count or a summary takes one loop turn first; a page only checks, its path unchanged. */
     const sup = ctx.searchSupersede;
-    const gate = sup === undefined ? null : followUp ? () => sup.turn() : async () => sup.check();
+    // The server's gate is checked in line: a newer request is flagged as it arrives, and an await here would split
+    // the transaction's first write.
+    const gate: (() => Promise<void> | undefined) | null = sup === undefined ? null
+      : sup.inline ? () => { sup.check(); return undefined; } : followUp ? () => sup.turn() : async () => sup.check();
     // Before the transaction: the probe runs on the handle, and memoized, once per handle.
     const facts = await storeIndexes(ctx.db);
     const { trigram, words, oldColumns } = facts;
@@ -3126,10 +3328,10 @@ export class SearchService {
     const estimated = facts.docs.get(ctx.accountId.toLowerCase());
     const letters = estimated === undefined ? {} : { letters: estimated };
     const setup = d.search.searchSession({
-      typoThreshold: FUZZY_THRESHOLD, preferIndexes: true, ...(box ? { statementTimeoutMs: SUMMARY_EXACT_TIMEOUT_MS } : {}),
+      typoThreshold: FUZZY_THRESHOLD, preferIndexes: true, ...(limitMs !== undefined ? { statementTimeoutMs: limitMs } : {}),
     });
     if (setup === null) {
-      if (gate) await gate();
+      if (gate) { const g = gate(); if (g !== undefined) await g; }
       const [built, open] = await Promise.all([searchIndexBuilt(ctx.db as never, ctx.accountId), storeStillImporting(ctx)]);
       return covered(await fn(ctx.db, { built, trigram, words, oldColumns, docs: true, ...letters }), open);
     }
@@ -3141,7 +3343,7 @@ export class SearchService {
       // The warm settings carry no parameter, so the import rides them with the account inlined.
       const warm = sql`select ${importOpen(d, ctx.accountId, ctx.now(), { inline: true })} as importing, s.* from (${setup}) s`;
       return tx(async (t) => {
-        if (gate) await gate();
+        if (gate) { const g = gate(); if (g !== undefined) await g; }
         const { out, settings } = await afterSettingsRead(t, d, warm, () => fn(t, { built: true, trigram, words, oldColumns, docs: true, ...letters }));
         return covered(out, truthy(settings[0]?.[0]));
       });
@@ -3150,7 +3352,7 @@ export class SearchService {
     const marker = passDone("search_index_backfill", ctx.accountId);
     const docs = sql`exists (select 1 from ${messageSearch} where ${messageSearch.accountId} = ${ctx.accountId})`;
     return tx(async (t) => {
-      if (gate) await gate();
+      if (gate) { const g = gate(); if (g !== undefined) await g; }
       const [row] = await d.exec(t, sql`select ${marker} as built, ${importOpen(d, ctx.accountId, ctx.now())} as importing, ${docs} as docs, s.* from (${setup}) s`);
       const built = truthy(row?.[0]);
       if (built) {

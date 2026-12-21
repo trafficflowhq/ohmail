@@ -100,6 +100,8 @@ export class FakeStore {
   searched: string[] = [];
   /** …and what each of them asked, in the same order. */
   searchedWith: ServerSearchOpts[] = [];
+  /** …and the leave each was handed beside its question (`ServerSearchInit`), in the same order. */
+  searchedSignals: (AbortSignal | undefined)[] = [];
   private gate: Promise<void> | null = null;
   private held = new Map<string, Promise<void>>();
 
@@ -196,10 +198,11 @@ export class FakeStore {
       }
       return { total: this.rows.length, months, undated: 0 };
     },
-    searchServer: async (q: string, o: ServerSearchOpts) => {
+    searchServer: async (q: string, o: ServerSearchOpts, init?: { signal?: AbortSignal }) => {
       const part = o.parts ?? "both";
       this.searched.push(part);
       this.searchedWith.push(o);
+      this.searchedSignals.push(init?.signal);
       const gate = this.held.get(part);
       if (gate) {
         this.held.delete(part);

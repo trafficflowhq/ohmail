@@ -79,6 +79,15 @@ function partLetter(q: string, head: SQL, text: SQL): SQL | null {
   }), sql` and `)})`;
 }
 
+/**
+ * An address the Postgres parser always reads as one `email` token, and only such: a local part of ASCII letter and digit
+ * runs joined by single `.`, `_` or `-`; host labels of letter and digit runs joined by single hyphens; a top-level
+ * domain of two or more letters. Anything else is read as several words (checked with `to_tsvector`): `hello+tag@`, an
+ * international host (`xn--`), doubled or trailing punctuation (`ab--cd@`, `foo-@`), a label's edge hyphen, a domain
+ * ending in a digit, a host without a dot. Those keep the body check below: read off the index alone they found nothing.
+ */
+const EMAIL_WORD = /^[a-z0-9]+(?:[._-][a-z0-9]+)*@[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)*\.[a-z]{2,}$/;
+
 /** Native compound lexemes can be read directly from the word index. Other parsers split them. */
 function compoundPgWord(
   operand: QueryOperand,
@@ -90,6 +99,13 @@ function compoundPgWord(
   const prefix = operand.quoted ? null : compoundPrefixOf(operand.text);
   if (prefix === null) return null;
   const direct = eszettForms(prefix.text).map((v) => sql`${`'${v}':*`}::tsquery`);
+  // AN ADDRESS IS ONE WORD of every vector that holds it (the parser's `email` token: an ASCII address, case-folded,
+  // never stemmed), so its prefix read off the index is the whole answer. The fallback below asked every letter with
+  // a word starting like its local part (`hello`, `info`) to scan its body: 1.5 s on 50,000 letters for nothing more.
+  if (EMAIL_WORD.test(prefix.text)) {
+    const word = sql`(${sql.join(direct, sql` || `)})`;
+    return { head: sql`(${head} @@ ${word})`, text: sql`(${text} @@ ${word})` };
+  }
   const first = eszettForms(prefix.first).map((v) => sql`${`'${v}':*`}::tsquery`);
   const regex = "(^|[^[:alnum:]])(" + eszettForms(prefix.text)
     .map((v) => v.replace(/[.+]/g, "\\$&")).join("|") + ")";
