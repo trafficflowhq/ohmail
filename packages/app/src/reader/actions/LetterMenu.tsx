@@ -2,7 +2,8 @@
  * ONE LETTER'S OWN MENU, at its head: answer this letter (not the conversation's newest), forward it, or mark it
  * unread. Answers open `write`'s reply where the shell handed one, else a draft for `write`; nothing is sent here. Mark unread goes through the room's seam.
  * Reply all stands only where its audience differs from Reply's, as on the panel; Mark unread only on a letter that
- * is read and is not the account's own.
+ * is read and is not the account's own. Opened over a letter's own frame (the desktop asks for it where the engine's
+ * menu would have opened, `engine-menu.ts`), it also copies the letter's selected text and selects the whole letter.
  */
 import { useEffect, useState, type MouseEvent } from "react";
 import type { MenuTarget } from "../../frame/ContextMenu.js";
@@ -17,6 +18,12 @@ import {
   type Point,
 } from "@ohmail/ui/base";
 import { markSeenOver, mayMarkUnread } from "@ohmail/app-logic/reader";
+import {
+  copyLetterSelection,
+  LETTER_FRAME,
+  letterHoldsSelection,
+  selectWholeLetter,
+} from "@ohmail/letter-body/letter-focus";
 import { useMessageWindow, useWindowHost } from "../../frame/windows.js";
 import { useFrame } from "../../frame/commands.js";
 import { useOwnAddresses, usePressWhereOn } from "../../frame/room.js";
@@ -29,12 +36,15 @@ export function LetterMenu({
   returnFocus,
   onClose,
   markUnread,
+  letter,
 }: {
   message: EngineMessage;
   anchor: Element | Point | null;
   returnFocus?: HTMLElement;
   onClose: () => void;
   markUnread?: (id: string) => void;
+  /** The letter's own frame the menu was opened over: Copy and Select all act on its text. */
+  letter?: HTMLIFrameElement | null;
 }) {
   const t = useText("reader");
   const tm = useText("message");
@@ -63,6 +73,19 @@ export function LetterMenu({
       label={t("head.menu")}
       right={!returnFocus}
     >
+      {letter ? (
+        <>
+          {letterHoldsSelection(letter) ? (
+            <MenuItem icon="copy" onPress={then(() => void copyLetterSelection(letter))}>
+              {tm("menuCopy")}
+            </MenuItem>
+          ) : null}
+          <MenuItem icon="pick" onPress={then(() => selectWholeLetter(letter))}>
+            {tm("menuSelectAll")}
+          </MenuItem>
+          <MenuRule />
+        </>
+      ) : null}
       {windows ? (
         <>
           <MenuItem
@@ -107,7 +130,7 @@ export function useReaderWindow(message: EngineMessage | null) {
   const host = useWindowHost();
   const words = useText("message");
   const windowItem = useMessageWindow(message?.id);
-  const [menu, setMenu] = useState<MenuTarget | null>(null);
+  const [menu, setMenu] = useState<(MenuTarget & { letter: HTMLIFrameElement | null }) | null>(null);
   const subject = message?.subject;
   useEffect(() => {
     if (host?.current?.kind === "reader" && subject !== undefined) {
@@ -123,7 +146,8 @@ export function useReaderWindow(message: EngineMessage | null) {
           if (target instanceof Element && target.closest("a[href], img")) return;
           const keep = keepsNativeMenuOnPress(event);
           if (event.defaultPrevented || keep) return;
-          contextTrigger((at) => setMenu({ at, anchor: event.currentTarget })).onContextMenu(event);
+          const letter = target instanceof HTMLIFrameElement && target.matches(LETTER_FRAME) ? target : null;
+          contextTrigger((at) => setMenu({ at, anchor: event.currentTarget, letter })).onContextMenu(event);
         }
       : undefined,
     menu:
@@ -133,6 +157,7 @@ export function useReaderWindow(message: EngineMessage | null) {
           anchor={menu.at}
           returnFocus={menu.anchor}
           onClose={() => setMenu(null)}
+          letter={menu.letter}
         />
       ) : null,
   };

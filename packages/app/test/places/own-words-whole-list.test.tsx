@@ -16,6 +16,7 @@ import searchEn from "../../messages/search.en.json" with { type: "json" };
  */
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   forgetQuick();
 });
 
@@ -228,6 +229,7 @@ it("Search opened from a folder's field goes back to the folder by its name", as
   expect(address.read()).toContain("search");
   expect([quickSearchFrom(), quickSearchFromName()]).toEqual(["folder", "Projects"]);
   expect(searchEn.search.backToFolder.replace("{name}", "Projects")).toBe("Back to Projects");
+  expect(address.read()).not.toContain("note");
 });
 
 it("another folder is another list: its field starts empty", async () => {
@@ -249,4 +251,77 @@ it("another folder is another list: its field starts empty", async () => {
   const field = await screen.findByRole("textbox", { name: "Search Archive" });
   expect((field as HTMLInputElement).value).toBe("");
   await waitFor(() => expect(rows()).toEqual(["Ben Kiln: Archived note"]));
+});
+
+it.each([
+  ["#/trash", "Search Trash", "all"],
+  ["#/trash", "Search Trash", "enter"],
+  ["#/folder/projects", "Search Projects", "plain http"],
+  ["#/folder/projects", "Search Projects", "all"],
+  ["#/trash", "Search Trash", "filters"],
+  ["#/folder/projects", "Search Projects", "filters"],
+  ["#/trash", "Search Trash", "elsewhere"],
+  ["#/folder/projects", "Search Projects", "elsewhere"],
+])("keeps the question private from %s via %s and %s", async (first, name, way) => {
+  const outside = letter("outside", { subject: "Lantern workshop", hasAttachments: true });
+  const { host, address } = listFrame({
+    letters: [...filed, outside],
+    first,
+    consent: FOLDERS_ON,
+    more,
+    engine: () => ({
+      trashAvailable: () => true,
+      listTrash: server,
+      search: () => ({ items: [{ message: outside, score: 1, matches: [] }], similar: [] }),
+      warmSearchIndex: async () => undefined,
+      searchSenders: async () => [],
+      searchPlaces: async () => [],
+      serverSearchAvailable: () => false,
+      resetStorePages: () => undefined,
+      pageSearch: async () => ({ state: "unavailable" }),
+    }),
+  });
+  const mount = () =>
+    render(
+      <TextProvider
+        locale="en"
+        messages={{ ...LIST_WORDS, ...trashEn, ...searchEn }}
+        timeZone="Europe/Zurich"
+      >
+        <Frame host={host} />
+      </TextProvider>,
+    );
+  const view = mount();
+  const field = await screen.findByRole("textbox", { name });
+  type(name, "lantern");
+  if (way === "plain http") {
+    vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+  }
+  if (way !== "all") fireEvent.keyDown(field, { key: "Enter" });
+  if (way === "elsewhere") fireEvent.click(await screen.findByRole("button", { name: /Lantern workshop/ }));
+  else if (way === "enter" || way === "plain http") fireEvent.keyDown(field, { key: "Enter" });
+  else
+    fireEvent.click(
+      screen.getByRole("button", { name: way === "all" ? /Search all mail/ : "Search with filters" }),
+    );
+  const search = await screen.findByRole("textbox", { name: "Search" });
+  expect((search as HTMLInputElement).value).toBe("lantern");
+  const files = screen.getByRole("button", { name: "Has attachment" });
+  fireEvent.click(files);
+  await waitFor(() => expect(files.getAttribute("aria-pressed")).toBe("true"));
+  fireEvent.click(files);
+  await waitFor(() => expect(files.getAttribute("aria-pressed")).toBe("false"));
+  expect(address.read()).not.toContain("lantern");
+  if (way === "elsewhere") expect(address.read()).toContain("/m/outside");
+  type("Search", "candle");
+  await waitFor(() => expect((search as HTMLInputElement).value).toBe("candle"));
+  const shared = address.read();
+  act(() => address.visit(first));
+  await screen.findByRole("textbox", { name });
+  act(() => address.visit(shared));
+  expect(await screen.findByDisplayValue("candle")).toBeTruthy();
+  expect(address.writes.some(({ next }) => /lantern|candle/.test(next))).toBe(false);
+  view.unmount();
+  mount();
+  expect(((await screen.findByRole("textbox", { name: "Search" })) as HTMLInputElement).value).toBe("");
 });

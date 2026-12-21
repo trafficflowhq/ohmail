@@ -347,6 +347,11 @@ zbus = { version = "5", default-features = false, features = ["async-io", "block
 # `=0.38.2`), so naming it adds no third-party code to audit; MIT, like everything else here.
 [target.'cfg(target_os = "windows")'.dependencies]
 webview2-com = "=0.38.2"
+# WINDOWS-CORE, NAMED FOR ONE TRAIT: `Interface::cast`, which reaches `ContextMenuRequested` on
+# `ICoreWebView2_11` and the controller's display scale, so a right-click in a letter's frame gets the
+# page's menu (`src/link_gate.rs`). Already in this binary's graph at the version webview2-com and wry
+# link, so naming it adds no code to audit; MIT OR Apache-2.0.
+windows-core = "=0.61.2"
 # WINDOWS-SYS, NAMED FOR ONE CALL: `GetSystemMetrics(SM_SHUTTINGDOWN)`, so an update never starts
 # its installer while Windows ends the session (`src/updater.rs`). Already in this binary's graph
 # at the version and features `tauri-plugin-updater` resolves, so it adds no code to audit; MIT OR

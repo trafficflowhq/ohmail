@@ -7,13 +7,19 @@
 //! Every other action, and every other selector wry's delegate answers, goes to it unchanged
 //! (`respondsToSelector:` and `forwardingTargetForSelector:`, never a list written out here), so
 //! its page-load and pending-script handling keep running.
+//!
+//! The view's context menu is read here too, as AppKit is about to open it: a right-click inside a
+//! letter's frame, which runs no script, asks the page for its own menu and opens none of WebKit's
+//! (`letter_menu.rs`); any other keeps only what `menu.rs` keeps.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ffi::c_void;
 
 use block2::Block;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject, Sel};
-use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly};
+use objc2::{define_class, msg_send, sel, DefinedClass, Encode, Encoding, MainThreadMarker, MainThreadOnly};
 use objc2_web_kit::{
     WKNavigationAction, WKNavigationActionPolicy, WKNavigationDelegate, WKWebView, WKWebViewConfiguration,
 };
@@ -22,6 +28,48 @@ use crate::engine::Activation;
 
 /// What the gate does with a new-window request: the shell's route, without the runtime's type.
 pub type Route = Box<dyn Fn(&str, Activation)>;
+
+/// The context menu's question to the page (`letter_menu::ask`), without the runtime's type: `true`
+/// when the page took the click and WebKit's menu stays shut.
+pub type Ask = Box<dyn Fn(crate::letter_menu::Under, Option<(f64, f64)>) -> bool>;
+
+thread_local! {
+    /// Each armed view's question, by the view's address. AppKit calls the menu hook on the main thread.
+    static ASKS: RefCell<HashMap<usize, Ask>> = RefCell::new(HashMap::new());
+}
+
+/// AppKit's geometry, as `msg_send!` reads it.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Point {
+    x: f64,
+    y: f64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Size {
+    width: f64,
+    height: f64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Rect {
+    origin: Point,
+    size: Size,
+}
+
+// SAFETY: the layouts and names of CGPoint, CGSize and CGRect on 64-bit macOS.
+unsafe impl Encode for Point {
+    const ENCODING: Encoding = Encoding::Struct("CGPoint", &[f64::ENCODING, f64::ENCODING]);
+}
+unsafe impl Encode for Size {
+    const ENCODING: Encoding = Encoding::Struct("CGSize", &[f64::ENCODING, f64::ENCODING]);
+}
+unsafe impl Encode for Rect {
+    const ENCODING: Encoding = Encoding::Struct("CGRect", &[Point::ENCODING, Size::ENCODING]);
+}
 
 pub struct GateIvars {
     /// wry's own delegate: every navigation that is not a new window, and every other selector.
@@ -91,11 +139,11 @@ define_class!(
 
 /// Stand the gate in front of wry's delegate on the main window's webview, on the main thread.
 /// It is leaked once: WKWebView holds its delegate weakly, and the window lives as long as the app.
-pub fn install(webview: *mut c_void, route: Route) -> Result<(), &'static str> {
+pub fn install(webview: *mut c_void, route: Route, ask: Ask) -> Result<(), &'static str> {
     let mtm = MainThreadMarker::new().ok_or("not_main_thread")?;
     // tauri hands the webview over retained once (`PlatformWebview::inner`); taken back here.
     let webview: Retained<WKWebView> = unsafe { Retained::from_raw(webview.cast()) }.ok_or("no_webview")?;
-    filter_context_menu(&webview);
+    filter_context_menu(&webview, ask);
     let inner = unsafe { webview.navigationDelegate() }.ok_or("no_delegate")?;
     let gate = mtm.alloc::<NewWindowGate>().set_ivars(GateIvars { inner, route });
     let gate: Retained<NewWindowGate> = unsafe { msg_send![super(gate), init] };
@@ -127,10 +175,11 @@ pub fn opener_activation(features: &tauri::webview::NewWindowFeatures) -> Activa
 
 /// AppKit calls this on the view even for a frame that cannot run a contextmenu listener.
 /// Add the override to wry's subclass only. Leave both WebKit delegates in place.
-fn filter_context_menu(view: &WKWebView) {
+fn filter_context_menu(view: &WKWebView, ask: Ask) {
     use objc2::runtime::Imp;
     use objc2::ClassType;
 
+    ASKS.with(|asks| asks.borrow_mut().insert(view as *const WKWebView as usize, ask));
     let class = AnyObject::class(view);
     if class == WKWebView::class() {
         return;
@@ -165,11 +214,42 @@ unsafe extern "C-unwind" fn will_open_menu(
         }).collect();
         // Cut and spelling suggestions can have no identifier. Keep those in text fields.
         let editing = identifiers.iter().any(|id| id == "WKMenuItemIdentifierPaste");
+        let selection = identifiers.iter().any(|id| id == "WKMenuItemIdentifierCopy");
+        let at = point_in(view, event);
+        if page_took(view, editing, selection, at) {
+            let _: () = msg_send![menu, removeAllItems];
+            return;
+        }
         for (index, id) in identifiers.iter().enumerate().rev() {
             let edit_item = editing && (id.is_empty() || id == "WKMenuItemIdentifierPaste");
             if !edit_item && !crate::menu::keep_mac_letter_item(id) {
                 let _: () = msg_send![menu, removeItemAtIndex: index as isize];
             }
         }
+    }
+}
+
+/// The view's question to the page, where it was armed with one.
+fn page_took(view: &WKWebView, editable: bool, selection: bool, at: Option<(f64, f64)>) -> bool {
+    let under = crate::letter_menu::Under { editable, selection, main_frame: None };
+    let key = view as *const WKWebView as usize;
+    ASKS.with(|asks| asks.borrow().get(&key).is_some_and(|ask| ask(under, at)))
+}
+
+/// The click's point in the view, in CSS px, or `None` for a menu with no pointer event.
+fn point_in(view: &WKWebView, event: *mut AnyObject) -> Option<(f64, f64)> {
+    if event.is_null() {
+        return None;
+    }
+    // SAFETY: an NSEvent's locationInWindow, and NSView's convertPoint:fromView:, isFlipped and bounds.
+    // pageZoom is WKWebView's from macOS 11; older systems draw at 1.
+    unsafe {
+        let location: Point = msg_send![event, locationInWindow];
+        let local: Point = msg_send![view, convertPoint: location, fromView: std::ptr::null_mut::<AnyObject>()];
+        let flipped: bool = msg_send![view, isFlipped];
+        let bounds: Rect = msg_send![view, bounds];
+        let y = if flipped { local.y } else { bounds.size.height - local.y };
+        let zoom: f64 = if view.respondsToSelector(sel!(pageZoom)) { msg_send![view, pageZoom] } else { 1.0 };
+        crate::letter_menu::css_point(local.x, y, zoom)
     }
 }

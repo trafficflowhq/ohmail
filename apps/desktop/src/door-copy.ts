@@ -202,6 +202,10 @@ const EN = {
   linkMenuCopy: "Copy link address",
   linkMenuOpen: "Open link",
   linkMenuImage: "Copy image address",
+  /* …and a letter's, where the menu over its frame found no surface of the page to answer (`engine-menu.ts`). */
+  letterMenu: "Message",
+  letterMenuCopy: "Copy",
+  letterMenuSelectAll: "Select all",
   browserSignInFailed: "The browser sign-in could not be started.",
   cloudApproveTryAgain: "Browser sign-in couldn’t start. Try again in a moment.",
   /* The Cloud door's way to an account. The press leads to the purchase step, so a store build

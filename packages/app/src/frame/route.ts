@@ -196,6 +196,8 @@ function placeOf(path: string, query: string): Route {
   if (path === "search") {
     const params = new URLSearchParams(query);
     const words: Record<string, string> = {};
+    const local = params.get("local");
+    if (local) return route("search", { words: { local } });
     for (const key of SEARCH_LINK_FIELDS) {
       const value = params.get(key);
       if (value) words[key] = value;
@@ -239,6 +241,7 @@ export function fragmentOf(to: Route): string {
     case "ohbox":
       return `#/${head}${tail}`;
     case "search":
+      if (to.words.local) return `#/${head}${tail}${queryOf({ local: to.words.local })}`;
       return `#/${head}${tail}${queryOf(Object.fromEntries(SEARCH_LINK_FIELDS.map((key) => [key, to.words[key] ?? ""])))}`;
     case "tags":
       return to.sub === null ? `#/${head}${tail}` : `#/${head}/${to.sub}${tail}`;
@@ -349,7 +352,9 @@ function calendarRouteOf(whole: string): Route | null {
   )
     words.invitation = invitation;
   const q = query.get("q");
-  if (place === "calsearch" && q !== null && q.trim() !== "") words.q = q;
+  const local = query.get("local");
+  if (place === "calsearch" && local) words.local = local;
+  else if (place === "calsearch" && q !== null && q.trim() !== "") words.q = q;
   return route(place, { sub, open: place === "calsettings" ? null : open, words });
 }
 
@@ -377,6 +382,8 @@ function calendarFragmentOf(place: CalendarPlaceId, to: Route): string {
   if (panel === "new" && to.words.draftDay !== undefined) words.draftDay = to.words.draftDay;
   if (panel === "new" && to.words.slot !== undefined) words.slot = to.words.slot;
   if (place === "day" && to.words.invitation) words.invitation = to.words.invitation;
-  if (place === "calsearch" && to.words.q !== undefined && to.words.q.trim() !== "") words.q = to.words.q;
+  if (place === "calsearch" && to.words.local) words.local = to.words.local;
+  else if (place === "calsearch" && to.words.q !== undefined && to.words.q.trim() !== "")
+    words.q = to.words.q;
   return `${head}${day}${open}${queryOf(words)}`;
 }

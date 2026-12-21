@@ -58,7 +58,9 @@ function useOwn(): SearchLiveOwn {
   const { enabled: tagsEnabled } = useTagsPreference();
   const straightBack = useQuickSearchFrom() !== null;
   const position = useSearchPosition();
-  const rememberedQuery = useSearchQuery();
+  const sharedQuery = useSearchQuery();
+  const localQuery = useRef("");
+  const rememberedQuery = route.words.local ? localQuery : sharedQuery;
   /* Back from Calendar to the question it was opened from: the cursor stands on the result it stood on. */
   const [resumeId] = useState(() => {
     const at = position.current;

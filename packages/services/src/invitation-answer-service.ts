@@ -192,6 +192,7 @@ async function recorded(
   const seq = await withAccountTx(ctx, async (tx) => {
     const touched = await recordInvitationAnswer(bridgeTx(tx), {
       accountId: ctx.accountId, mailboxId: row.mailboxId, uid: row.uid, recurrenceId: row.recurrenceId,
+      startsAt: row.startsAt, startRaw: row.startRaw,
       sequence: row.sequence, organizer: row.organizer, answer, at: draft.createdAt,
     });
     const calendarChange = touched.length > 0

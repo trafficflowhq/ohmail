@@ -94,6 +94,7 @@ const WINDOW_READY_COMMAND = "window_ready";
 const TEXT_SIZE_COMMAND = "set_text_size";
 const RENDERED_LINKS_COMMAND = "rendered_links_batch";
 const LINK_ASK_OPEN_COMMAND = "link_ask_open";
+const PAGE_SELECTION_COMMAND = "page_selection";
 
 /**
  * The places on the web this app can open, named as PLACES and never as addresses. A hosted
@@ -418,6 +419,38 @@ export async function linkAskOpen(token: string): Promise<void> {
   const shell = internals();
   if (!shell) throw new Error("There is no app shell to ask.");
   await shell.invoke(LINK_ASK_OPEN_COMMAND, { token });
+}
+
+/**
+ * THE ENGINE'S MENU OVER A LETTER. A letter's own frame runs no script, so a right-click in it reaches no page code;
+ * the shell's hook shuts the engine's menu there and hands the page the point in CSS px, or no point when the menu
+ * key opened it (`letter_menu.rs`). The page opens the menu it opens beside the letter (`engine-menu.ts`).
+ */
+export const LETTER_MENU_EVENT = "letter:menu";
+
+/** Where the menu was asked for: the point, or `null` for the menu key. `null` overall for any other shape. */
+export function letterMenuOfPayload(event: unknown): { at: { x: number; y: number } | null } | null {
+  const value = (event as { payload?: unknown } | null)?.payload;
+  if (value === null || typeof value !== "object") return null;
+  const { x, y } = value as { x?: unknown; y?: unknown };
+  if (x === undefined && y === undefined) return { at: null };
+  if (typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+  return { at: { x, y } };
+}
+
+/** Run `open` whenever the shell asks for the page's menu over a letter. Same contract as {@link onMenuNavigate}. */
+export async function onLetterMenu(open: (at: { x: number; y: number } | null) => void): Promise<void> {
+  await listen(LETTER_MENU_EVENT, letterMenuOfPayload, ({ at }) => open(at));
+}
+
+/**
+ * The page's half of that question on WebKit, which cannot say which document a right-click landed in: whether the
+ * page's own document holds selected text, so a right-click on that text keeps the system's Copy. One bool.
+ */
+export function reportPageSelection(held: boolean): void {
+  const shell = internals();
+  if (!shell) return;
+  void shell.invoke(PAGE_SELECTION_COMMAND, { held }).catch(() => undefined);
 }
 
 /** A targeted shell event belongs only to the window Tauri created with this label. */
