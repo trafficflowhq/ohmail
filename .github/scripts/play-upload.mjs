@@ -90,13 +90,29 @@ function serviceAccount() {
   }
 }
 
+async function playApi(dryRun, origin) {
+  const credentials = dryRun ? {
+    client_email: "dry-run@example.invalid",
+    private_key: generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey,
+  } : serviceAccount();
+  const token = await accessToken(credentials, dryRun ? origin + "/token" : oauth);
+  return (operation, method, path, body, type) => request(operation, origin + path, {
+    method,
+    body,
+    headers: { Authorization: "Bearer " + token, ...(type && { "Content-Type": type }) },
+  });
+}
+
 async function main(args) {
   const dryRun = args[0] === "--dry-run";
   const origin = dryRun ? dryRunOrigin(args[1]) : publisher;
   const [command, targetPackage, target, tag, ...rest] = dryRun ? args.slice(2) : args;
+  if (targetPackage !== "app.ohmail" && targetPackage !== "app.ohcal") {
+    throw new PlayError("Use the app.ohmail or app.ohcal package.");
+  }
   if (["probe", "complete", "notes"].includes(command)) {
-    if (dryRun || targetPackage !== "app.ohmail" || rest.length) throw new PlayError("Invalid track request.");
-    if (!process.env.PLAY_SERVICE_ACCOUNT_JSON) throw new PlayError("Play publisher unavailable.");
+    if (rest.length) throw new PlayError("Invalid track request.");
+    if (!dryRun && !process.env.PLAY_SERVICE_ACCOUNT_JSON) throw new PlayError("Play publisher unavailable.");
     let notes;
     if (command !== "probe") {
       const manifest = JSON.parse(await readFile(process.env.PLAY_MANIFEST, "utf8")).expo;
@@ -106,18 +122,12 @@ async function main(args) {
       }
       notes = JSON.parse(process.env.PLAY_NOTES);
     }
-    const bearer = await accessToken(serviceAccount(), oauth);
-    const api = (operation, method, path, body, type) => request(operation, publisher + path, {
-      method, body, headers: { Authorization: "Bearer " + bearer, ...(type && { "Content-Type": type }) },
-    });
-    return manageTrack(api, command, target, notes);
+    const api = await playApi(dryRun, origin);
+    return manageTrack(api, command, target, notes, targetPackage);
   }
   const promote = command === "promote";
   const [fraction, replace] = promote ? rest : [];
   const replaceStaged = replace === "--replace-staged";
-  if (targetPackage !== "app.ohmail" && targetPackage !== "app.ohcal") {
-    throw new PlayError("Use the app.ohmail or app.ohcal package.");
-  }
   if (!target || !tag || (promote ? !fraction || (replace && !replaceStaged) || rest.length > 2
       : command !== "upload" || rest.length !== 2)) {
     throw new PlayError("Use upload <package> <bundle.aab> <tag> <bundletool jar> <digest> or promote <package> <version-code> <tag> <fraction> [--replace-staged].");
@@ -163,23 +173,15 @@ async function main(args) {
     throw new PlayError("Supply a positive Play version code and a rollout fraction between 0 and 1.");
   }
   const notesFile = identity.app === "ohcal" ? "../ohcal-play-release-notes.json" : "../play-release-notes.json";
-  const releaseNotes = JSON.parse(await readFile(new URL(notesFile, import.meta.url), "utf8"));
+  const releaseNotes = JSON.parse(promote ? process.env.PLAY_NOTES
+    : await readFile(new URL(notesFile, import.meta.url), "utf8"));
   if (!Array.isArray(releaseNotes) || releaseNotes.length !== 2
       || !["en-US", "de-DE"].every((language) => releaseNotes.some((note) => note.language === language
         && typeof note.text === "string" && note.text.trim() && Array.from(note.text).length <= 500))) {
     throw new PlayError("Provide nonempty en-US and de-DE release notes, at most 500 characters each.");
   }
 
-  const credentials = dryRun ? {
-    client_email: "dry-run@example.invalid",
-    private_key: generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey,
-  } : serviceAccount();
-  const token = await accessToken(credentials, dryRun ? origin + "/token" : oauth);
-  const api = (operation, method, path, body, type) => request(operation, origin + path, {
-    method,
-    body,
-    headers: { Authorization: "Bearer " + token, ...(type && { "Content-Type": type }) },
-  });
+  const api = await playApi(dryRun, origin);
 
   const edit = await api("edits.insert", "POST", edits, "{}", "application/json");
   if (typeof edit?.id !== "string" || !/^[A-Za-z0-9_-]+$/.test(edit.id)) {

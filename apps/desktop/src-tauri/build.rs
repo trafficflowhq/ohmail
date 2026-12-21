@@ -158,6 +158,10 @@ const WINDOW_COMMANDS: &[&str] = &[
     // THE SHELL'S LANGUAGE (`src/shell_language.rs`): one of two tags exactly, kept in one file the
     // shell names for the words it draws from the next launch. Any other text is refused.
     "set_shell_language",
+    // THE ENGINE'S MENU OVER A LETTER (`src/letter_menu.rs`): one bool, whether the page's own
+    // document holds selected text, which the shell reads only so a right-click on that text keeps
+    // the system's Copy while one inside a letter's frame gets the page's menu.
+    "page_selection",
 ];
 
 fn main() {

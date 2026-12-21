@@ -68,8 +68,8 @@ describe("a search's count follows its first page", () => {
     await settle();
     const [page, estimate, summary] = fake.searchedWith;
     expect(page).toMatchObject({ parts: "page", limit: HISTORY_PAGE_ROWS, sort: "date_desc", filters: { folder: "INBOX" } });
-    expect(estimate).toEqual({ parts: "estimate", limit: HISTORY_PAGE_ROWS, filters: { folder: "INBOX" } });
-    expect(summary).toEqual({ parts: "summary", filters: { folder: "INBOX" } });
+    expect(estimate).toEqual({ parts: "estimate", limit: HISTORY_PAGE_ROWS, group: "conversation", filters: { folder: "INBOX" } });
+    expect(summary).toEqual({ parts: "summary", group: "conversation", filters: { folder: "INBOX" } });
   });
 
   it("an UNCUT search asks page and estimate — the count exact from the estimate, no summary", async () => {

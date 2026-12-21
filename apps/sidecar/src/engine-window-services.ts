@@ -1,7 +1,7 @@
 // The engine's OWN resolution of the Ohbox posture, never a second reading of it. `rules.ts` owns
 // what an absent or unrecognised value means, and both hosts ask it the same question.
 import {
-  searchIndexBackfillPass,
+  SEARCH_REFILL_LOCAL_BATCH, searchIndexBackfillPass,
 } from "@trafficflow/core/mail";
 import { type Tx, seqBounds } from "@trafficflow/db";
 import { resolveSession, type SearchSupersede } from "@trafficflow/services/mail";
@@ -105,7 +105,10 @@ export function windowServicesSection(scope: EngineScope, config: SidecarConfig)
        see `search-backfill.ts`. Local door only (`composition-passes.ts`). */
     const searchBackfill = runsStorePass(scope.organizerKind, "search-index-backfill")
       ? startSearchIndexBackfill({
-          round: () => searchIndexBackfillPass({ db: scope.db as unknown as Tx, accountId: scope.world.accountId, rounds: 1 }),
+          // Older documents get their address and host words too, a small window a round: the store has one connection.
+          round: () => searchIndexBackfillPass({
+            db: scope.db as unknown as Tx, accountId: scope.world.accountId, rounds: 1, refillParts: true, refillBatch: SEARCH_REFILL_LOCAL_BATCH,
+          }),
           quietForMs: () => attention.quietForMs(),
           ingesting: ingestIsRunning,
           ...(config.hostPower ? { power: config.hostPower } : {}),

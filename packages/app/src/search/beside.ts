@@ -7,7 +7,7 @@ import type { ListVerbs } from "@ohmail/app-logic/place-list";
  */
 import type { EngineMessage, SearchSender } from "@ohmail/wire";
 import { createContext, useContext } from "react";
-import type { AddressBookEntry } from "@ohmail/client-engine";
+import type { AddressBookEntry, ThreadMark } from "@ohmail/client-engine";
 import type { None } from "../host/index.js";
 
 export interface SearchWords {
@@ -41,6 +41,8 @@ export interface SearchBeside {
     /** An address's own view: everything from and to that person. */
     address(address: string): void;
   };
+  /** The squares of the conversation a row stands for, as History draws them; absent or none: no squares. */
+  readonly marks?: (m: EngineMessage) => readonly ThreadMark[] | undefined;
 }
 
 export const SearchBesideContext = createContext<SearchBeside | null>(null);

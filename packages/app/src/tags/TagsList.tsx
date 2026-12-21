@@ -58,7 +58,7 @@ function TagsColumn({ plan, model }: { plan: PaneProps["plan"]; model: TagsModel
   const head = (
     <ListHead
       title={tag?.name ?? t("title")}
-      hot={tag !== null && model.list.rows.some((m) => m.unread)}
+      hot={model.list.rows.some((m) => m.unread)}
       lead={plan.rail === "dock" ? <ProductSwitch kind="round" /> : undefined}
       count={
         tag !== null && model.count !== undefined && model.count > 0

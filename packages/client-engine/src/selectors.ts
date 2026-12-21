@@ -33,7 +33,7 @@ import { opensWithForwardPrefix } from "@trafficflow/core/reply-subject";
 import { isAcknowledgementSubject } from "@trafficflow/core/ics";
 import { authScreens, mayGroupByMessageId } from "@trafficflow/core/sender-headers";
 import { ruleMatchKey, sharedProviderAllowRefusal } from "@trafficflow/core/rule-order";
-import { resurfacedFolds } from "@trafficflow/core/conversation-fold";
+import { conversationKey, resurfacedFolds, searchConversationKey } from "@trafficflow/core/conversation-fold";
 import { isHeldFolder } from "@trafficflow/core/destinations";
 import type { EntityReader } from "./store.js";
 import { derivedStamp, keptPerHeld, type KeptPerHeld } from "./derived-stamp.js";
@@ -1141,11 +1141,21 @@ export function conversationSize(
 }
 
 /**
- * WHICH CONVERSATION A MESSAGE BELONGS TO, as the Ohbox places and draws it: its thread, or the
- * message alone. The `msg:` prefix keeps a thread id from ever colliding with a message id.
+ * WHICH CONVERSATION A MESSAGE BELONGS TO, as the Ohbox places and draws it and Search groups it: its thread, or
+ * the message alone. Core's one key (`conversationKey`), which the store writes in SQL too: the `msg:` prefix keeps a
+ * thread id from ever colliding with a message id.
  */
 export function conversationKeyOf(m: Pick<EngineMessage, "id" | "threadId">): string {
-  return m.threadId ?? `msg:${m.id}`;
+  return conversationKey(m);
+}
+
+/**
+ * THE CONVERSATION A SEARCH ROW STANDS FOR, the key the store groups its answer by (core's `searchConversationKey`):
+ * {@link conversationKeyOf}, except a letter held at the gate stands alone, never speaking for a placed conversation
+ * another sender's headers threaded it into, never hidden behind one.
+ */
+export function searchConversationKeyOf(m: Pick<EngineMessage, "id" | "threadId" | "folder">): string {
+  return searchConversationKey(m, isHeldFolder(m.folder));
 }
 
 const rowsCache = new WeakMap<EntityReader, { v: number; rows: ResurfacedThreadRow[] }>();

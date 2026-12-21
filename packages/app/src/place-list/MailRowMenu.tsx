@@ -4,8 +4,14 @@ import type { EngineMessage, TagEntity } from "@ohmail/wire";
 import { cssPoint } from "@ohmail/app-logic/geometry";
 import { useRowHold } from "@ohmail/app-logic/lists/row-hold";
 import type { ListVerbs } from "@ohmail/app-logic/place-list";
-import type { MessageAction, MoveTarget } from "@ohmail/app-logic/press/actions";
-import { awaitsReplyCopy, moveTargetsOf, readIsItsRelease } from "@ohmail/app-logic/reader";
+import type { MessageAction, MoveSubject, MoveTarget } from "@ohmail/app-logic/press/actions";
+import {
+  CONVERSATION_ROW_MOVE,
+  awaitsReplyCopy,
+  conversationRowReads,
+  moveTargetsOf,
+  readIsItsRelease,
+} from "@ohmail/app-logic/reader";
 import { Dialog, type IconName } from "@ohmail/ui/base";
 import { MovePicker, Row, type RowProps } from "@ohmail/ui/mail";
 import { useMessageWindow } from "../frame/windows.js";
@@ -89,6 +95,8 @@ interface RowMenuActions {
   markUnread?: () => void;
   screen?: (anchor: HTMLElement) => void;
   folderMove?: boolean;
+  /** The row stands for its conversation (Search): its verbs follow the Ohbox row's rule (`conversationRowReads`). */
+  conversation?: boolean;
 }
 
 /** A long press on the letter opens the same actions as a right click. */
@@ -175,14 +183,18 @@ export function LetterRowMenu({
   const host = useContext(FrameContext)?.api.host;
   const trashAcknowledged = useScreenerAcknowledgements().has("moveToTrash");
   const [ask, setAsk] = useState<"tag" | "move" | "delete" | null>(null);
-  const { message, verbs, markUnread, screen, folderMove } = actions ?? {};
+  const { message, verbs, markUnread, screen, folderMove, conversation } = actions ?? {};
   const act = (action: MessageAction) => () => {
     if (message) verbs?.onMessageAction(action, message);
   };
+  const rowReader = host?.engine.verbRead();
   const read =
     verbs && message
       ? () => {
-          verbs.bulkVerbs.run("read", [message.id]);
+          verbs.bulkVerbs.run(
+            "read",
+            conversation && rowReader ? conversationRowReads(rowReader, message) : [message.id],
+          );
         }
       : undefined;
   const unread =
@@ -218,7 +230,7 @@ export function LetterRowMenu({
       ...(pick ? { [picked ? "deselect" : "select"]: () => pick.onPress(false) } : {}),
       delete: canDelete
         ? trashAcknowledged
-          ? act("delete")
+          ? () => verbs?.onMessageAction("delete", message!, conversation ? CONVERSATION_ROW_MOVE : undefined)
           : { onPress: () => setAsk("delete"), keepOpen: true }
         : undefined,
     },
@@ -235,6 +247,7 @@ export function LetterRowMenu({
         message={message}
         moves={moves}
         onClose={onClose}
+        subject={conversation ? CONVERSATION_ROW_MOVE : undefined}
       />
     );
   }
@@ -248,6 +261,7 @@ function LetterRowAsk({
   message,
   moves,
   onClose,
+  subject,
 }: {
   ask: "tag" | "move" | "delete";
   target: MenuTarget;
@@ -255,6 +269,8 @@ function LetterRowAsk({
   message: EngineMessage;
   moves: readonly MoveTarget[];
   onClose: () => void;
+  /** What the move and the delete act on; absent, the verbs' own default. */
+  subject?: MoveSubject;
 }) {
   const t = useText("ohbox");
   const reader = useText("reader");
@@ -264,7 +280,7 @@ function LetterRowAsk({
   const folders = useFolderMovePicker([message.id], onClose);
   const run = (action: MessageAction) => {
     onClose();
-    verbs.onMessageAction(action, message);
+    verbs.onMessageAction(action, message, subject);
   };
   if (ask === "move") {
     return (

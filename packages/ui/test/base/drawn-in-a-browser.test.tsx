@@ -4469,6 +4469,45 @@ it("lets the pointer resize timed events across their top and bottom edges", asy
   expect(directions.decoration).toEqual(["none", "none"]);
 });
 
+it.each([
+  [1440, "en"],
+  [1440, "de"],
+  [390, "en"],
+  [390, "de"],
+] as const)(
+  "keeps the colour square beside a long calendar name in the event card at %i in %s",
+  async (width, lang) => {
+    const phone = width === 390;
+    const row = await drawn(
+      <EventCard
+        frame={phone ? "sheet" : "card"}
+        title="Open studio"
+        tone={243}
+        close={{ label: "Close" }}
+        rows={[
+          {
+            label: lang === "de" ? "Kalender" : "Calendar",
+            tone: 243,
+            text: "Workshop planning and community events for the coming season",
+          },
+        ]}
+      />,
+      () => {
+        const name = document.querySelector(".oh-ecard-text")!;
+        const label = name.getBoundingClientRect();
+        const square = name.previousElementSibling!.getBoundingClientRect();
+        return {
+          overflow: getComputedStyle(name).textOverflow,
+          clipped: name.scrollWidth > name.clientWidth,
+          beside: square.right <= label.left && square.top >= label.top && square.bottom <= label.bottom,
+        };
+      },
+      { entry: "calendar", lang, device: phone ? "phone" : "desktop", window: [width, 844] },
+    );
+    expect(row).toEqual({ overflow: "ellipsis", clipped: true, beside: true });
+  },
+);
+
 it("draws a small lock in the view-only event's calendar row from the shared token", async () => {
   const size = await drawn(
     <EventCard

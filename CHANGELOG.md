@@ -21,6 +21,52 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.6] — 2026-12-21
+
+### Long calendar names stay beside their colour
+
+In the event card on a phone or a larger screen, a long calendar name now ends with an ellipsis and stays on the same line as its colour square.
+
+### Right-clicking inside Show original opens ohmail's menu
+
+On the desktop, a right-click inside a letter shown with Show original, or inside a designed letter, opens the same menu as beside it, with Select all and, when text is selected, Copy; a link or a picture gets ohmail's link menu. The web engine's own menu no longer opens there, on Windows either, and Ctrl+C or Cmd+C copies the highlighted text as before.
+
+### List search and unread mail
+
+Tags now shows the unread dot on its overview. German search fields quote each list name consistently. In Mono, the full list scrollbar works beside a stream. Resizing a column no longer leaves the letter scaled if the divider disappears.
+
+On phones, reopening a letter after an interrupted view shows the warning only once. The sign-in screen uses the same time zone as the mailbox.
+
+### Rescheduled invitations wait for a new answer
+
+When an organizer sends a new time or a new invitation revision, the letter and its calendar preview now let you answer again. An earlier Yes stays in place for changes to details such as the title within the same revision.
+
+### Search shows each conversation once
+
+A search no longer lists every message of a conversation as its own row. Each conversation is one row, like in
+the Ohbox and History: the message that matched best, or the first match in the order you chose, with the
+conversation's squares beside it. Opening the row opens the conversation at that message, the matched words
+marked. The count beside Results and the counts on the filters are conversations, so a filter never says more
+than it lists; while the count is not complete it says at least so many. A filter such as Unread or a folder
+decides which message of the conversation the row shows. A message delivered to two of your mailboxes is one row
+too, and a message waiting in the Screener stays a row of its own. Moving or deleting from a row's menu acts on
+that message, and marking it read reads the conversation, as in the Ohbox. On the web, desktop and phone apps and ohmail
+Cloud; a self-hosted server needs this release, and until then the apps fold the rows themselves as they arrive.
+
+### Search finds the words inside addresses and links
+
+Search finds a letter by a name or word that appears only inside an e-mail address, a web address or a
+dotted name: the first and last name of an address written in the text, a host name in a link, a dotted
+name in a subject or a sender's name. The whole address still finds the letter as before. New mail is
+indexed this way on every app. On the desktop app and on your own server, the letters you already have
+are brought up to date in the background, a few hundred at a time.
+
+### Searching Trash no longer denies a match from your mail server's Trash
+
+When the words you type in Trash find a message in your mail server's own Trash, the list no longer says that
+nothing in Trash matches above it, and the count it reads out includes it. While the server's Trash is still
+being read, nothing is said yet. On the web, desktop and phone apps.
+
 ## [2.2.5] — 2026-12-21
 
 ### Searches from a paired browser keep your words out of request URLs
@@ -24859,7 +24905,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.5...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.6...HEAD
+[2.2.6]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.6
 [2.2.5]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.5
 [2.2.4]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.4
 [2.2.3]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.3

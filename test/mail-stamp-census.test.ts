@@ -219,6 +219,10 @@ const PINNED: Record<string, { calls: number; why: string }> = {
     calls: 1,
     why: "The Calendar repeat picker formats short and long weekday labels for weekly recurrence.",
   },
+  "packages/app/src/place-list/ListMenu.tsx": {
+    calls: 1,
+    why: "The list menu groups the digits of the unread count in the reader's locale.",
+  },
   "packages/app/src/stream/StreamList.tsx": {
     calls: 1,
     why: "The stream menu formats the unread count using the reader's digit grouping. No date is formatted here.",

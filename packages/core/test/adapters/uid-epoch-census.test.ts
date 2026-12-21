@@ -128,6 +128,8 @@ const PINS: Record<string, { kind: Kind; with?: string; why: string }> = {
     { kind: "epoch-beside-it", with: "uidValidity", why: "what the retry row is written from" },
   "adapters/drizzle-repo.ts WorkerRepo.uid":
     { kind: "epoch-beside-it", with: "uidValidity", why: "`resolveMessageFailure`'s site argument" },
+  "adapters/imap-notify.ts FolderStatusNotice.uidNext":
+    { kind: "epoch-beside-it", with: "uidValidity", why: "the folder watch reads both fields from the same STATUS notice" },
   "adapters/imap-types.ts FolderKeys.uidNext":
     { kind: "epoch-beside-it", with: "uidValidity", why: "the Junk check's proof keys, compared only under their own epoch" },
   "adapters/imap-types.ts PersistedFolderCursor.scanNextUid":

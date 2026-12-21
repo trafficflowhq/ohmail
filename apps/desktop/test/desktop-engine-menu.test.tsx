@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { shutEnginePageMenu } from "../src/engine-menu.js";
+import { openLetterMenu, shutEnginePageMenu } from "../src/engine-menu.js";
 import { LinkMenu } from "../src/LinkMenu.js";
 
 /*
@@ -211,5 +211,119 @@ describe("Copy in the desktop window", () => {
     field.select();
     expect(fireEvent.keyDown(field, copy)).toBe(true);
     expect(fireEvent.keyDown(line, { key: "c", metaKey: true })).toBe(true);
+  });
+});
+
+/*
+ * A LETTER'S OWN FRAME runs no script, so a right-click in it never reaches the page: the shell shuts the engine's
+ * menu there and hands over the point (`letter_menu.rs`). The frame here is a plain one with the letter's class; the
+ * engine's geometry is stood in by `elementFromPoint` and the frame's box.
+ */
+describe("the menu over a letter's own frame", () => {
+  const BOX = { left: 100, top: 50, right: 700, bottom: 450, width: 600, height: 400, x: 100, y: 50 };
+  function letterIn(surface: HTMLElement, html: string) {
+    const frame = document.createElement("iframe");
+    frame.className = "mb-frame";
+    surface.appendChild(frame);
+    const inner = frame.contentDocument!;
+    inner.body.innerHTML = html;
+    frame.getBoundingClientRect = () => ({ ...BOX, toJSON: () => BOX }) as DOMRect;
+    document.elementFromPoint = (x: number, y: number) =>
+      x >= BOX.left && x <= BOX.right && y >= BOX.top && y <= BOX.bottom ? frame : document.body;
+    let under: Element = inner.body;
+    inner.elementFromPoint = () => under;
+    return { frame, inner, point: (el: Element) => (under = el) };
+  }
+  const items = () => screen.queryAllByRole("menuitem").map((item) => item.textContent);
+  afterEach(() => {
+    for (const frame of document.querySelectorAll("iframe.mb-frame")) frame.remove();
+    Reflect.deleteProperty(document, "elementFromPoint");
+    Reflect.deleteProperty(document, "execCommand");
+  });
+
+  it("offers the surface around the letter its own right-click there, at the point", () => {
+    const heard: { target: EventTarget | null; x: number; y: number }[] = [];
+    open = shutEnginePageMenu(document, () => {});
+    render(
+      <section
+        aria-label="Reader"
+        onContextMenu={(event) => {
+          event.preventDefault();
+          heard.push({ target: event.target, x: event.clientX, y: event.clientY });
+        }}
+      />,
+    );
+    const { frame } = letterIn(screen.getByRole("region", { name: "Reader" }), "<p>Golden pears and plum cake</p>");
+    render(<LinkMenu />);
+    act(() => openLetterMenu(document, { x: 240, y: 130 }));
+    expect(heard).toEqual([{ target: frame, x: 240, y: 130 }]);
+    expect(items(), "the letter's own menu opened over the reader's").toEqual([]);
+  });
+
+  it("gives the letter Copy and Select all where no surface answers, and runs them on the letter", () => {
+    open = shutEnginePageMenu(document, () => {});
+    render(<LinkMenu />);
+    const { frame, inner } = letterIn(document.body, "<p>Golden pears and plum cake</p>");
+    act(() => openLetterMenu(document, { x: 240, y: 130 }));
+    expect(items()).toEqual(["Select all"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Select all" }));
+    expect(inner.getSelection()!.toString()).toBe("Golden pears and plum cake");
+
+    const copied = vi.fn(() => true);
+    inner.execCommand = copied;
+    document.execCommand = () => false;
+    act(() => openLetterMenu(document, { x: 240, y: 130 }));
+    expect(items()).toEqual(["Copy", "Select all"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copy" }));
+    expect(copied).toHaveBeenCalledWith("copy");
+    expect(frame.isConnected).toBe(true);
+  });
+
+  it("gives a link or a picture in the letter the menu a link or a picture gets", () => {
+    open = shutEnginePageMenu(document, () => {});
+    render(<LinkMenu />);
+    const { inner, point } = letterIn(
+      document.body,
+      '<p><a href="https://garden.test/plan" target="_blank">the garden plan</a></p>',
+    );
+    point(inner.querySelector("a")!);
+    act(() => openLetterMenu(document, { x: 240, y: 130 }));
+    expect(items()).toEqual(["Copy link address", "Open link"]);
+  });
+
+  it("opens at the letter holding the focus when the menu key asked, with no point", () => {
+    open = shutEnginePageMenu(document, () => {});
+    render(<LinkMenu />);
+    const { frame, inner } = letterIn(document.body, '<p><a href="https://garden.test/plan">the garden plan</a></p>');
+    Object.defineProperty(document, "activeElement", { value: frame, configurable: true });
+    Object.defineProperty(inner, "activeElement", { value: inner.querySelector("a"), configurable: true });
+    try {
+      act(() => openLetterMenu(document, null));
+      expect(items()).toEqual(["Copy link address", "Open link"]);
+    } finally {
+      Reflect.deleteProperty(document, "activeElement");
+    }
+  });
+
+  it("opens nothing for a point beside every letter", () => {
+    open = shutEnginePageMenu(document, () => {});
+    render(<LinkMenu />);
+    letterIn(document.body, "<p>Golden pears and plum cake</p>");
+    act(() => openLetterMenu(document, { x: 20, y: 20 }));
+    expect(items()).toEqual([]);
+  });
+
+  it("tells the shell whether the page's own document holds selected text, when armed and once per change", () => {
+    const held: boolean[] = [];
+    open = shutEnginePageMenu(document, (value) => held.push(value));
+    render(<Window />);
+    const line = screen.getByText("Hello, all clear.");
+    window.getSelection()!.setBaseAndExtent(line.firstChild!, 0, line.firstChild!, 5);
+    document.dispatchEvent(new Event("selectionchange"));
+    window.getSelection()!.setBaseAndExtent(line.firstChild!, 0, line.firstChild!, 7);
+    document.dispatchEvent(new Event("selectionchange"));
+    window.getSelection()!.removeAllRanges();
+    document.dispatchEvent(new Event("selectionchange"));
+    expect(held).toEqual([false, true, false]);
   });
 });

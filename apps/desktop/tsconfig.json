@@ -108,6 +108,7 @@
       "@ohmail/letter-body/links": ["../../packages/letter-body/src/rendered-links.ts"],
       "@ohmail/letter-body/cache": ["../../packages/letter-body/src/mail-doc-cache.ts"],
       "@ohmail/letter-body/words": ["../../packages/letter-body/src/words.ts"],
+      "@ohmail/letter-body/letter-focus": ["../../packages/letter-body/src/letter-focus.ts"],
       "@ohmail/letter-body": ["../../packages/letter-body/src/index.ts"],
       "@ohmail/app/calendar": ["../../packages/app/src/calendar/index.ts"],
       "@ohmail/app/account": ["../../packages/app/src/account/index.ts"],

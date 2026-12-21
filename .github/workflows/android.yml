@@ -121,7 +121,7 @@ on:
         description: Localized release notes as a JSON array
         type: string
       play_version_code:
-        description: Internal Play version code to promote to production (Android tag only)
+        description: Internal Play version code for promotion, notes or completion
         type: string
       play_rollout_fraction:
         description: Production rollout fraction (0.05 is 5%)
@@ -1294,6 +1294,7 @@ jobs:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           PLAY_APP: ${{ inputs.app }}
           PLAY_VERSION_CODE: ${{ inputs.play_version_code }}
+          PLAY_NOTES: ${{ inputs.play_notes }}
           PLAY_ROLLOUT_FRACTION: ${{ inputs.play_rollout_fraction }}
           PLAY_REPLACE_STAGED: ${{ inputs.play_replace_staged }}
         run: |
@@ -1305,9 +1306,11 @@ jobs:
 
   play-track:
     name: android · Google Play track
+    env:
+      PLAY_APP: ${{ inputs.app }}
     if: >-
       ${{ github.repository == 'trafficflowhq/ohmail' && github.event_name == 'workflow_dispatch' &&
-          startsWith(github.ref, 'refs/heads/') && inputs.app == 'ohmail' &&
+          startsWith(github.ref, 'refs/heads/') && (inputs.app == 'ohmail' || inputs.app == 'ohcal') &&
           (inputs.play_operation == 'probe' || inputs.play_operation == 'notes' || inputs.play_operation == 'complete') }}
     environment: play-release
     permissions:
@@ -1333,8 +1336,21 @@ jobs:
           VERSION: ${{ inputs.play_version }}
         run: |
           [[ "$VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
-          gh api -H 'Accept: application/vnd.github.raw+json' \
-            "repos/$GITHUB_REPOSITORY/contents/apps/mobile/app.json?ref=android-v$VERSION" > "$RUNNER_TEMP/play-manifest.json"
+          tag="android-v$VERSION"
+          if [[ "$PLAY_APP" == ohcal ]]; then
+            tag="ohcal-$tag"
+          fi
+          mobile_file() {
+            gh api -H 'Accept: application/vnd.github.raw+json' \
+              "repos/$GITHUB_REPOSITORY/contents/apps/mobile/$1?ref=$tag"
+          }
+          manifest="$RUNNER_TEMP/play-manifest.json"
+          if [[ "$PLAY_APP" == ohcal ]]; then
+            package=$(mobile_file variants.json | jq -er '.ohcal.id')
+            mobile_file app.json | jq --arg package "$package" '.expo.android.package = $package' > "$manifest"
+          else
+            mobile_file app.json > "$manifest"
+          fi
       - name: Check or update the Play tracks
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
@@ -1343,7 +1359,7 @@ jobs:
           PLAY_VERSION: ${{ inputs.play_version }}
           PLAY_NOTES: ${{ inputs.play_notes }}
           PLAY_MANIFEST: ${{ runner.temp }}/play-manifest.json
-        run: node .github/scripts/play-upload.mjs "$PLAY_OPERATION" app.ohmail "$PLAY_VERSION_CODE" "$PLAY_VERSION"
+        run: node .github/scripts/play-upload.mjs "$PLAY_OPERATION" "app.$PLAY_APP" "$PLAY_VERSION_CODE" "$PLAY_VERSION"
 
   ohcal-page:
     name: android · check calendar release page

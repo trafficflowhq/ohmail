@@ -8,6 +8,7 @@ import {
   readerZones,
   platformZoneName,
   storedTimeOf,
+  wallInstants,
   type CalendarEventRecord,
   type CalendarPort,
   type GridItem,
@@ -36,21 +37,15 @@ export const sameTime = (a: CalendarTime | null | undefined, b: CalendarTime | n
   (a.zone === b.zone ||
     (!!a.zone && !!b.zone && (platformZoneName(a.zone) ?? a.zone) === (platformZoneName(b.zone) ?? b.zone)));
 
-export function mailAnswerOf(
-  invitationAnswer: InvitationAnswer | null,
-  savedAnswer: InvitationAnswer | null | undefined,
-) {
-  return invitationAnswer !== null ? invitationAnswer : (savedAnswer ?? null);
-}
-
-function invitationAnswerOf(
-  providerAnswer: string | null | undefined,
-  invitationAnswer: InvitationAnswer | null,
-  savedAnswer: InvitationAnswer | null | undefined,
-) {
-  return providerAnswer && isAnswer(providerAnswer)
-    ? providerAnswer
-    : mailAnswerOf(invitationAnswer, savedAnswer);
+// A calendar can store the same appointment in UTC that the letter gives in a named zone.
+function matchesTime(saved: CalendarTime | null, proposed: CalendarTime | null) {
+  if (!proposed || sameTime(saved, proposed)) return true;
+  if (!saved) return false;
+  const a = eventTimeOf(saved);
+  const b = eventTimeOf(proposed);
+  const epoch = a?.kind === "instant" ? a.epochMs : b?.kind === "instant" ? b.epochMs : null;
+  const zoned = a?.kind === "zoned" ? a : b?.kind === "zoned" ? b : null;
+  return epoch !== null && !!zoned && wallInstants(zoned.wall, zoned.tzid, zones).includes(epoch);
 }
 
 function attendeeInvitation(record: CalendarEventRecord, invitation: InvitationLetterProps["invitation"]) {
@@ -158,6 +153,13 @@ function earlierStart(
   if (old?.start && /^\d{8}T\d{6}$/.test(old.start)) return { kind: "floating", value: old.start };
 }
 
+function unansweredChange(props: InvitationLetterProps, copy?: CalendarEventRecord) {
+  const { invitation, start, end } = props;
+  if (!copy || invitation.method !== "REQUEST" || invitation.answer !== null) return false;
+  if (copy.sequence !== invitation.sequence) return copy.sequence < invitation.sequence;
+  return !matchesTime(copy.start, start) || !matchesTime(copy.end, end);
+}
+
 function followsSavedCopy(invitation: InvitationLetterProps["invitation"], record: CalendarEventRecord) {
   // Revisions share a calendar copy. The copy holds this revision, or a later one, once its sequence reached it;
   // a newer revision the calendar has not taken (unanswered, or its filing refused) shows its own time.
@@ -208,18 +210,20 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
   const [choice, choose] = useLetterDestination(props.message.id, props.chosenCalendarId);
   const record = mirrorInvitation(props, sources);
   const personal = !!record && record.id === invitation.calendarEventId;
-  const saved = !!record && followsSavedCopy(invitation, record);
+  const copy = invitation.calendarEventId
+    ? host.engine.store.get<CalendarEventRecord>("calendar_event", invitation.calendarEventId)
+    : undefined;
+  const openChange = unansweredChange(props, copy);
+  const saved = !!record && !openChange && followsSavedCopy(invitation, record);
   const start = saved ? record.start : (props.start ?? record?.start);
   const end = saved ? record.end : (props.end ?? record?.end);
   const current =
     !!record &&
+    !openChange &&
     (personal
       ? saved || (sameTime(record.start, start) && sameTime(record.end, end))
       : record.sequence === invitation.sequence);
   const calendar = sources.calendars.find(({ id }) => id === record?.calendarId);
-  const copy = invitation.calendarEventId
-    ? host.engine.store.get<CalendarEventRecord>("calendar_event", invitation.calendarEventId)
-    : undefined;
   const alreadyOnCalendar = !copy && hasStoredAttendeeCopy(props, sources, host.engine.store);
   const target = copy
     ? calendars.find(({ id }) => id === copy.calendarId)
@@ -231,14 +235,8 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
   const endTime = end && eventTimeOf(end);
   const span = startTime && daySpanOf({ start: startTime, end: endTime || startTime }, zone, zones);
   const day = span?.first ?? null;
-  const availability = useFaces(
-    port,
-    sources,
-    day ? { first: day, last: span?.last ?? day } : null,
-    day,
-    zone,
-    zones,
-  );
+  const range = day ? { first: day, last: span?.last ?? day } : null;
+  const availability = useFaces(port, sources, range, day, zone, zones);
   const faces = availability?.events ?? [];
   const placed =
     (saved || current) &&
@@ -279,7 +277,8 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
   const previous =
     previousText && previousText !== eventWhen({ start }, zone, zones, locale) ? previousText : null;
   const providerAnswer = !personal && current ? received?.myAnswer : null;
-  const answer = invitationAnswerOf(providerAnswer, invitation.answer, copy?.mailAnswer);
+  const letterAnswer = invitation.answer ?? (openChange ? null : (copy?.mailAnswer ?? null));
+  const answer = providerAnswer && isAnswer(providerAnswer) ? providerAnswer : letterAnswer;
   const mailAnswer =
     senderCheckFact(props.message)?.reason !== "failed" &&
     !!invitation.organizer &&
@@ -309,6 +308,7 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
     hidden,
     conflicts,
     previous,
+    letterAnswer,
     answer,
     mailAnswer,
     text,

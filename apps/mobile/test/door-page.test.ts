@@ -76,6 +76,7 @@ describe("the door's page, built", () => {
     expect(doorInputs.filter((p: string) => /^packages\/(client-engine|core|db|db-mail|services|api|testing)\//.test(p) && p !== PROVIDER_LEAF)).toEqual([]);
     // The census reads a real list: the door's own files and the doors' stage are in it, and the scoped page's has the engine.
     expect(doorInputs).toContain("apps/mobile/web/src/door/main.tsx");
+    expect(doorInputs).toContain("apps/mobile/web/src/device-zone.ts");
     expect(doorInputs).toContain("apps/mobile/web/src/door/pages.tsx");
     expect(doorInputs.some((p: string) => p.startsWith("packages/app/src/doors/stage/"))).toBe(true);
     expect(inputs.some((p: string) => scoped.test(p))).toBe(true);

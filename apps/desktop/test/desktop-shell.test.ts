@@ -192,7 +192,7 @@ describe("tauri.conf.json", () => {
     // from the file it is asserting — an assertion that reads its own subject
     // asserts nothing — so it MUST be bumped by hand with the rest. Every
     // release.
-    expect(conf.version).toBe("2.2.5");
+    expect(conf.version).toBe("2.2.6");
     expect(conf.identifier).toBe("io.ohmail.desktop");
   });
 
@@ -753,6 +753,11 @@ describe("the Rust side", () => {
       // at a bound. It writes one file, the kept canvas, under the app's own data directory.
       "launch_window.rs",
       "launch_window_tests.rs",
+      // THE ENGINE'S MENU OVER A LETTER: whether a right-click the page did not answer was inside a
+      // letter's frame, which runs no script, and the point the page then opens its own menu at. It
+      // emits one event and keeps one bool per window. Compiled only under `local-engine`.
+      "letter_menu.rs",
+      "letter_menu_tests.rs",
       // THE GESTURE GATE: each engine's new-window hook, which opens a link only on a click or a key
       // press the webview itself counted as the person's — WebKitGTK's `is_user_gesture`,
       // WebView2's `IsUserInitiated`, and on macOS a navigation delegate in front of wry's that
@@ -1230,6 +1235,8 @@ describe("the Rust side", () => {
     const calendarFileModule = read("src-tauri/src/calendar_file.rs");
     const secondaryWindowModule = read("src-tauri/src/secondary_window.rs");
     const outboxLocksModule = read("src-tauri/src/window_outbox_locks.rs");
+    // …and the page's word about its own selection beside the menu over a letter that reads it.
+    const letterMenuModule = read("src-tauri/src/letter_menu.rs");
     const COMMANDS = [
       "open_secondary_window",
       "close_secondary_window",
@@ -1387,6 +1394,10 @@ describe("the Rust side", () => {
       // The shell's own words' language: "en" or "de" exactly, kept for the next launch in one
       // file the shell names. `shell_language.rs` refuses any other text and answers one bool.
       "set_shell_language",
+      // Whether the page's own document holds selected text: one bool, which the shell reads only so
+      // a right-click on that text keeps the system's Copy while one inside a letter's frame, which
+      // runs no script, gets the page's own menu (`letter_menu.rs`).
+      "page_selection",
     ];
 
     expect(build).toMatch(/CARGO_FEATURE_LOCAL_ENGINE/);
@@ -1423,7 +1434,8 @@ describe("the Rust side", () => {
       // has to name the runtime it belongs to, or the handler cannot be built for one.
       expect(
         engine + hostModule + defaultMailModule + omarchyModule + updaterModule + launchModule + textScaleModule + previewModule +
-          renderedLinksModule + droppedFilesModule + calendarFileModule + shellLanguageModule + secondaryWindowModule + outboxLocksModule,
+          renderedLinksModule + droppedFilesModule + calendarFileModule + shellLanguageModule + secondaryWindowModule + outboxLocksModule +
+          letterMenuModule,
         `${command} is not defined`,
       ).toMatch(new RegExp(`fn ${command}[<(]`));
       expect(engine, `${command} is not registered`).toMatch(

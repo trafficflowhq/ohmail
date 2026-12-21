@@ -283,6 +283,9 @@
     margin: 0;
     overflow-wrap: anywhere;
   }
+  .oh-ecard-value:has(> .oh-csq + .oh-ecard-text) {
+    flex-wrap: nowrap;
+  }
   .oh-ecard-value > * {
     min-inline-size: 0;
     max-inline-size: 100%;

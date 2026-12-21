@@ -177,12 +177,10 @@ export function attachSection(scope: WorkerScope): void {
         const folderWatch = scope.config.folderWatch ?? "off";
         const ownWrites = folderWatch === "off" ? undefined : new OwnWrites();
         meter()?.beginAttach(mb);
-        // The folder watch dials with this very config, so it reaches the address this check cleared.
+        // Both connections use the same checked addresses and plaintext policy.
+        const dial = await checkedDial(scope.dialHostGuard, creds.imap.host, creds.imap.port, "imap", creds.imap);
         const imapConfig: ImapConfig = {
           host: creds.imap.host, port: creds.imap.port, secure: creds.imap.secure,
-          // The row's plaintext consent reaches the adapter only through the check, which admits
-          // it at an address on the person's own network, pinned there.
-          ...(await checkedDial(scope.dialHostGuard, creds.imap.host, creds.imap.port, "imap", creds.imap)),
           // The `auth` union already assembled by the shared builder: `{ user, pass }` for a
           // password mailbox, `{ user, fetchAccessToken }` for oauth2. Passed through untouched.
           auth: creds.imap.auth,
@@ -195,7 +193,7 @@ export function attachSection(scope: WorkerScope): void {
           // can exceed legitimately. See `WORKER_NET_TIMEOUTS`.
           timeouts: WORKER_NET_TIMEOUTS,
         };
-        adapter = scope.makeAdapter(imapConfig, {
+        adapter = scope.makeAdapter({ ...imapConfig, ...dial }, {
           accountId: mb.accountId, mailboxId: mb.mailboxId,
           onConnectionError: (err) => scope.handleConnectionError(mb.mailboxId, mb.accountId, err, dialled.adapter),
           ...(ownWrites ? { onFolderWrite: ownWrites.note } : {}),
@@ -679,7 +677,7 @@ export function attachSection(scope: WorkerScope): void {
           : await adapter.watch(wake);
         // The folder watch lives exactly as long as the INBOX watch: every path that unwatches closes it.
         const closeFolders = adapter instanceof ImapAdapter && ownWrites
-          ? startFolderWatch(scope, folderWatch, { mailboxId: mb.mailboxId, adapter, config: imapConfig, writes: ownWrites },
+          ? startFolderWatch(scope, folderWatch, { mailboxId: mb.mailboxId, adapter, config: { ...imapConfig, ...dial }, writes: ownWrites },
             folderSlots ??= new FolderWatchSlots(scope.config.folderWatchMax ?? DEFAULT_FOLDER_WATCH_MAX))
           : undefined;
         if (closeFolders) {

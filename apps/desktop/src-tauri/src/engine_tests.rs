@@ -2257,7 +2257,7 @@ fn companion_windows_only_have_the_commands_for_their_work() {
     let shared = [
         "allow-close-secondary-window", "allow-dropped-file-chunk", "allow-dropped-files-take",
         "allow-engine-request", "allow-engine-status", "allow-host-state", "allow-leave-saved",
-        "allow-link-ask-open", "allow-omarchy-theme", "allow-open-link", "allow-open-secondary-window",
+        "allow-link-ask-open", "allow-omarchy-theme", "allow-open-link", "allow-open-secondary-window", "allow-page-selection",
         "allow-release-attachment-preview", "allow-rendered-links-batch", "allow-save-attachment",
         "allow-stage-attachment-preview", "allow-title-secondary-window", "allow-window-outbox-lock",
         "core:event:allow-listen",

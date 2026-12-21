@@ -215,10 +215,13 @@ export const WORKER_PASSES: readonly WorkerPass[] = [
     // gated there on idle and power; here it runs in the cycle tail.
     triggers: ["cycle-tail"],
     cadence: "every cycle tail, for this shard's accounts with living mail and no done mark of this pass in pass_progress, or one older than "
-      + "SEARCH_DOCUMENT_SHAPE_AT — synced or not, parked or not",
-    budget: "SEARCH_INDEX_ACCOUNTS_PER_TAIL accounts × SEARCH_INDEX_ROUNDS_PER_CYCLE rounds × SEARCH_INDEX_BATCH rows, one transaction per round",
-    owns: "every living message has its search document in the present shape (an older document of a letter with a file name gets its head again without "
-      + "the names, the names whole and in parts appended to its text, and the substring corpus with the names behind its mark), from the store alone (no mailbox read)",
+      + "SEARCH_FILE_NAMES_SHAPE_AT (SEARCH_DOCUMENT_SHAPE_AT with TF_SEARCH_PARTS_REFILL on) — synced or not, parked or not",
+    budget: "SEARCH_INDEX_ACCOUNTS_PER_TAIL accounts × SEARCH_INDEX_ROUNDS_PER_CYCLE rounds × SEARCH_INDEX_BATCH rows, one transaction per round; "
+      + "a refill round reads a fixed window of SEARCH_INDEX_BATCH letters under SEARCH_REFILL_STATEMENT_TIMEOUT_MS a statement",
+    owns: "every living message has its search document (an older document of a letter with a file name gets its head again without "
+      + "the names, the names whole and in parts appended to its text, and the substring corpus with the names behind its mark); with "
+      + "TF_SEARCH_PARTS_REFILL on, an older document holding an address, a host name or a dotted name gets those runs' words, read off its own "
+      + "vectors, from a resume point in the done mark's row; from the store alone (no mailbox read)",
     fence: "store-only — no adapter, no lease; the document's FK refuses a row whose message is gone, and a failure is logged and never fails the tail",
   },
   {

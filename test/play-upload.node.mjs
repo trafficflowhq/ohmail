@@ -36,11 +36,16 @@ const upload = (pkg = "app.ohmail", tag = mailTag) => ["upload", pkg, "bundle.aa
 
 async function run(t, args, {
   failUpload = false, inReview = false, production = [], retained = production, artifact = mail,
-  target = mail, uploadedCode = Number(target.androidVersionCode),
+  target = mail, tagged = target, playNotes = notes, uploadedCode = Number(target.androidVersionCode),
 } = {}) {
   const dir = await mkdtemp(join(tmpdir(), "play-upload-"));
   t.after(() => rm(dir, { recursive: true }));
   await writeFile(join(dir, "bundle.aab"), fixture);
+  const manifest = join(dir, "manifest.json");
+  await writeFile(manifest, JSON.stringify({ expo: {
+    version: tagged.version, android: { package: tagged.androidPackage, versionCode: Number(tagged.androidVersionCode) },
+    ios: { buildNumber: tagged.iosBuildNumber },
+  } }));
   const digest = createHash("sha256").update(fixture).digest("hex");
   const api = "/androidpublisher/v3/applications/" + target.androidPackage + "/edits";
   const commit = api + "/test-edit:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW";
@@ -92,18 +97,43 @@ esac
             result = { releases: [{ versionCodes: ["123"], status: "completed" }] };
             break;
           case "GET " + api + "/test-edit/tracks/production":
-            result = { releases: production };
+            result = { track: "production", releases: production };
+            break;
+          case "DELETE " + api + "/test-edit":
+            break;
+          case "GET " + api + "/test-edit/tracks":
+            result = { tracks: [
+              { track: "internal", releases: [{ versionCodes: [target.androidVersionCode], status: "completed" }] },
+              { track: "production", releases: production },
+            ] };
+            break;
+          case "GET " + api + "/test-edit/bundles":
+            result = { bundles: [{ versionCode: target.androidVersionCode }] };
             break;
           case "PUT " + api + "/test-edit/tracks/internal":
+            if (args[0] !== "upload") {
+              result = JSON.parse(body);
+              assert.deepEqual(result, { track: "internal", releases: [
+                { versionCodes: [target.androidVersionCode], releaseNotes: playNotes, status: "completed" },
+              ] });
+              break;
+            }
             assert.deepEqual(JSON.parse(body), {
               track: "internal",
               releases: [{ versionCodes: [target.androidVersionCode], releaseNotes: internalNotes, status: "completed" }],
             });
             break;
           case "PUT " + api + "/test-edit/tracks/production":
+            if (args[0] === "complete") {
+              result = JSON.parse(body);
+              assert.deepEqual(result, { track: "production", releases: [
+                { versionCodes: [target.androidVersionCode], releaseNotes: playNotes, status: "completed" },
+              ] });
+              break;
+            }
             assert.deepEqual(JSON.parse(body), {
               track: "production",
-              releases: [...retained, { versionCodes: ["123"], releaseNotes: notes, status: "inProgress", userFraction: 0.05 }],
+              releases: [...retained, { versionCodes: ["123"], releaseNotes: playNotes, status: "inProgress", userFraction: 0.05 }],
             });
             break;
           case "POST " + commit:
@@ -125,7 +155,7 @@ esac
   const result = await new Promise((resolve) => {
     execFile(process.execPath, [script, "--dry-run", url, ...args], {
       cwd: dir,
-      env: { PATH: dir, PLAY_SERVICE_ACCOUNT_JSON: dummySecret },
+      env: { PATH: dir, PLAY_SERVICE_ACCOUNT_JSON: dummySecret, PLAY_MANIFEST: manifest, PLAY_NOTES: JSON.stringify(playNotes) },
     }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, output: stdout + stderr }));
   });
   for (const value of [dummySecret, dummyToken, assertion].filter(Boolean)) {
@@ -256,4 +286,49 @@ test("refuses an upload version that Play reads differently before updating the 
   assert.equal(result.code, 1);
   assert.match(result.output, /Play returned a version code/);
   assert.deepEqual(result.calls, ["POST /token", "POST " + api, "POST /upload" + api + "/test-edit/bundles?uploadType=media"]);
+});
+
+const supplied = [
+  { language: "en-US", text: "Events open faster." },
+  { language: "de-DE", text: "Termine öffnen sich schneller." },
+];
+for (const [target, tag, sibling] of [[mail, mailTag, calendar], [calendar, calendarTag, mail]]) {
+  const production = [{ status: "completed", versionCodes: ["1"] }];
+  for (const mode of ["probe", "notes", "complete"]) {
+    test(target.app + " dry run for " + mode + " uses only its own tracks", async (t) => {
+      const args = [mode, target.androidPackage, target.androidVersionCode, target.version];
+      const result = await run(t, args, { target, production, playNotes: supplied });
+      assert.equal(result.code, 0, result.output);
+      const base = "/androidpublisher/v3/applications/" + target.androidPackage + "/edits";
+      const edit = base + "/test-edit";
+      assert.deepEqual(result.calls.slice(1), [
+        ...(mode === "notes" ? [] : ["POST " + base, "GET " + edit + "/tracks/production", "DELETE " + edit]),
+        ...(mode === "probe" ? [] : [
+          "POST " + base, "GET " + edit + "/tracks", "GET " + edit + "/bundles", "PUT " + edit + "/tracks/internal",
+          ...(mode === "complete" ? ["PUT " + edit + "/tracks/production"] : []),
+          "POST " + edit + ":commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW",
+        ]),
+      ]);
+    });
+  }
+  test(target.app + " rejects its sibling's tagged manifest before authentication", async (t) => {
+    for (const mode of ["notes", "complete"]) {
+      const args = [mode, target.androidPackage, target.androidVersionCode, target.version];
+      const result = await run(t, args, { target, tagged: sibling });
+      assert.equal(result.code, 1);
+      assert.match(result.output, /does not match the Android tag/);
+      assert.deepEqual(result.calls, []);
+    }
+  });
+  test(target.app + " stages production with the supplied notes", async (t) => {
+    const result = await run(t, ["promote", target.androidPackage, "123", tag, "0.05"],
+      { target, production, playNotes: supplied });
+    assert.equal(result.code, 0, result.output);
+    assert.ok(result.calls.some(call => call.startsWith("PUT ") && call.endsWith("/tracks/production")));
+  });
+}
+
+test("calendar internal notes contain no release number", async () => {
+  const file = new URL("../.github/ohcal-play-release-notes.json", import.meta.url);
+  for (const note of JSON.parse(await readFile(file, "utf8"))) assert.doesNotMatch(note.text, /\d+\.\d+/);
 });
