@@ -386,3 +386,60 @@ it("forgets detached mailboxes even when an auth retry expires before connecting
     vi.useRealTimers();
   }
 });
+
+import { QuietAudit } from "../src/start/quiet-turn.js";
+
+it("logs distinct quiet mailboxes and the live Dovecot roster without starting a watch", async () => {
+  vi.useFakeTimers();
+  const lines: string[] = [];
+  const log = createLogger({ service: "worker", level: "info", sink: (line) => lines.push(line) });
+  const stop = startMeter(true, 60000, log);
+  try {
+    const box = (name: string, watchArmed: boolean) => {
+      const adapter = Object.create(ImapAdapter.prototype) as ImapAdapter;
+      Object.assign(adapter, {
+        watchArmed,
+        config: { auth: {}, host: "fixture.invalid" },
+        client: { capabilities: new Set(["IDLE", "CONDSTORE", "LIST-STATUS"]), serverInfo: { name } },
+      });
+      return { adapter };
+    };
+    const fleet = [box("other", true), box("Dovecot", false), box("Dovecot", true)];
+    meter()!.observeFleet(() => fleet);
+    const audit = new QuietAudit(vi.fn());
+    for (const id of ["private-first", "private-first", "private-second", "private-busy"]) {
+      await audit.compare("turn", "shadow", "cycle.visit.full", "shared", async () => {
+        if (id === "private-busy") meter()!.worked();
+      }, undefined, id);
+    }
+    vi.advanceTimersByTime(60000);
+    expect(JSON.parse(lines[0]!)).toMatchObject({
+      agree_quiet: 3, agree_quiet_mailboxes: 2, eligible_dovecot: 1,
+    });
+    fleet.pop();
+    vi.advanceTimersByTime(60000);
+    expect(JSON.parse(lines[1]!)).toMatchObject({ agree_quiet_mailboxes: 0, eligible_dovecot: 0 });
+    expect(lines.join("")).not.toContain("private-");
+  } finally {
+    stop();
+    vi.useRealTimers();
+  }
+});
+
+it("counts each quiet mailbox once per window even when it returns in the next window", async () => {
+  const stop = startMeter(true, 0);
+  try {
+    const audit = new QuietAudit(vi.fn());
+    const turn = (id: string) =>
+      audit.compare("turn", "shadow", "cycle.visit.full", "shared", async () => {}, undefined, id);
+    await turn("first");
+    await turn("second");
+    await turn("first");
+    expect(meter()!.window()).toMatchObject({ agree_quiet: 3, agree_quiet_mailboxes: 2 });
+    await turn("second");
+    await turn("second");
+    expect(meter()!.window()).toMatchObject({ agree_quiet: 2, agree_quiet_mailboxes: 1 });
+  } finally {
+    stop();
+  }
+});
