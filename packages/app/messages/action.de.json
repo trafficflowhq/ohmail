@@ -1,7 +1,7 @@
 {
   "action": {
     "title": "Aktion",
-    "empty": "Hier ist nichts",
+    "empty": "Nichts hier",
     "list": {
       "label": "Aktion",
       "menu": "Liste"

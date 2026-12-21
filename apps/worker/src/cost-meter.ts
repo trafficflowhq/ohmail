@@ -1,4 +1,5 @@
 import { ImapAdapter, type MailboxAdapter } from "@trafficflow/core/adapters/imap";
+import type { FolderWatchEvent } from "@trafficflow/core/adapters/imap-notify";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { setStatementSink, type StatementClass } from "@trafficflow/db/cloud";
 import { type Logger, workerCostReasons, workerCostVerbs, workerCostWakes } from "@trafficflow/core";
@@ -34,17 +35,33 @@ function counters() {
     poolWaitMs: 0,
     idleMs: 0,
     attachedMs: 0,
+    ...folderCounters(),
   };
+}
+
+/** The folder watch's counters. Each `FolderWatchEvent` and the wake land on one field. */
+const FOLDER_FIELDS = {
+  opened: "folder_watch_opened", closed: "folder_watch_closed", failed: "folder_watch_failed",
+  refused: "folder_watch_refused", unsupported: "folder_watch_unsupported", command: "folder_watch_commands",
+  notice: "folder_notices", ignored: "folder_ignored", same: "folder_same", arrival: "folder_arrivals",
+  echo: "folder_echoes", change: "folder_changes", capped: "folder_capped", wake: "folder_wakes",
+} as const satisfies Record<FolderWatchEvent | "wake", string>;
+type FolderField = (typeof FOLDER_FIELDS)[keyof typeof FOLDER_FIELDS];
+function folderCounters() {
+  const out = {} as Record<FolderField, number>;
+  for (const field of Object.values(FOLDER_FIELDS)) out[field] = 0;
+  return out;
 }
 
 type Assignment = { mailboxId: string; accountId: string };
 type Fleet = () => Iterable<{ adapter: MailboxAdapter }>;
 function capabilityCounts() {
-  return { mailboxes: 0, idle: 0, condstore: 0, qresync: 0, listStatus: 0, listStatusAndCondstore: 0 };
+  return { mailboxes: 0, idle: 0, condstore: 0, qresync: 0, listStatus: 0, listStatusAndCondstore: 0, notify: 0 };
 }
 
 class Meter {
-  constructor(private readonly shard: number) {}
+  /** `folders`: the folder watch is shadow or on, so its fields belong in the window. */
+  constructor(private readonly shard: number, private readonly folders = false) {}
   private fleet?: Fleet;
 
   observeFleet(current: Fleet) {
@@ -71,6 +88,8 @@ class Meter {
         if (caps.qresync) row.qresync++;
         if (caps.listStatus) row.listStatus++;
         if (caps.listStatus && caps.condstore) row.listStatusAndCondstore++;
+        // What the folder watch needs: NOTIFY, and CONDSTORE so a flag change carries HIGHESTMODSEQ.
+        if (caps.notify && caps.condstore) row.notify++;
       }
     }
     return counts;
@@ -124,6 +143,18 @@ class Meter {
   };
   wake(cause: Wake) {
     increment(this.counts.wakes, cause);
+  }
+  /** Listening folder-watch connections now open; reported as `folder_watch_live`. */
+  private folderLive = 0;
+  /** Attached mailboxes the cap turned away, now; reported as `folder_watch_skipped`. */
+  private folderTurnedAway = 0;
+  folderSkipped(delta: 1 | -1) {
+    this.folderTurnedAway = Math.max(0, this.folderTurnedAway + delta);
+  }
+  folder(event: FolderWatchEvent | "wake") {
+    if (event === "opened") this.folderLive++;
+    if (event === "closed") this.folderLive = Math.max(0, this.folderLive - 1);
+    this.counts[FOLDER_FIELDS[event]]++;
   }
   turn(kind: Turn) {
     increment(this.counts.turns, kind);
@@ -209,11 +240,15 @@ class Meter {
     const cpu = process.cpuUsage(this.cpu);
     const window = {
       ...this.counts,
+      folder_watch_live: this.folderLive,
+      folder_watch_skipped: this.folderTurnedAway,
       shard: this.shard,
       elapsedMs: now - this.start,
       cpuUs: cpu.user + cpu.system,
       rssKiB: process.resourceUsage().maxRSS,
     };
+    // With the watch off its fields are left out, not written as zeros; `capabilities.*.notify` stays.
+    if (!this.folders) for (const key of Object.keys(window)) if (key.startsWith("folder_")) delete (window as Record<string, unknown>)[key];
     this.cpu = process.cpuUsage();
     this.start = now;
     this.counts = { ...counters(), poolPeak: this.busy.size, socketPeak: this.sockets };
@@ -231,9 +266,9 @@ export function attributed<A extends unknown[], T>(reason: Reason, fn: (...args:
   return active ? (...args: A) => byReason(reason, () => fn(...args)) : fn;
 }
 
-export function startMeter(enabled: boolean, logMs: number, log?: Logger, shard = 0) {
+export function startMeter(enabled: boolean, logMs: number, log?: Logger, shard = 0, folders = false) {
   if (!enabled) return () => {};
-  const current = (active = new Meter(shard));
+  const current = (active = new Meter(shard, folders));
   setStatementSink(current.statement, current);
   const timer = logMs
     ? setInterval(() => {

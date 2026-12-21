@@ -21,7 +21,7 @@
     },
     "cancelled": "abgesagt",
     "mark": "oh",
-    "empty": "Hier ist nichts.",
+    "empty": "Nichts hier.",
     "allAnswered": "{count, plural, one {# beantwortet} other {# beantwortet}}",
     "allDay": "ganztägig",
     "span": "{from}–{to}",

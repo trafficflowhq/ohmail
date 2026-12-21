@@ -1,3 +1,4 @@
+import { chromium, pageOf } from "../../support/browser-page.js";
 /** @vitest-environment jsdom */
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { useSyncExternalStore } from "react";
@@ -129,3 +130,25 @@ describe("the guided decision rail", () => {
     expect(railLabel()).toBe("Step 5 of 5, First decisions");
   });
 });
+
+it("leaves the standard inset inside the desktop sender group's focus ring", async () => {
+  stage(1);
+  await settle();
+  const browser = await chromium.launch();
+  try {
+    const tab = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const html = document.body.innerHTML;
+    const root = 'data-device="desktop" data-scheme="light" data-touch="0"';
+    await tab.setContent(pageOf({ html, root }, "", ["packages/app/src/mailboxes/first-run/placement.css"]));
+    const group = tab.getByRole("group", { name: "Rig Sender" });
+    await group.focus();
+    expect(
+      await group.evaluate((node) => {
+        const style = getComputedStyle(node);
+        return style.padding === style.gap && parseFloat(style.padding) > 0;
+      }),
+    ).toBe(true);
+  } finally {
+    await browser.close();
+  }
+}, 60_000);

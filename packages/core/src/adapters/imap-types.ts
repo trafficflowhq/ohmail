@@ -844,6 +844,13 @@ export interface ImapAdapterOpts {
   idleRearm?: boolean;
   onCommand?: (verb: string) => void;
   onSocketState?: (state: "open" | "close" | "watch" | "unwatch") => void;
+  /**
+   * Told the decoded server path of every folder a write on this connection changes (APPEND, MOVE
+   * and COPY targets, the selected folder of STORE, MOVE and EXPUNGE), as the command is sent. The
+   * worker's folder watch uses it to recognise the server's report of our own write. In memory
+   * only: the path is never logged or counted.
+   */
+  onFolderWrite?: (path: string) => void;
   /** Durable mailbox-scoped admission for provider history and refusals. */
   historyStore?: ImapHistoryStore;
   /** Inject a preconstructed (or fake) client for tests; when set, connect() does not dial. */

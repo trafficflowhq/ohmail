@@ -4,11 +4,14 @@
  * the place it is in, opened in place beside the reader; a letter's verbs through the frame's one seam; the store
  * that does not answer said with its way back; its rail entry and its key.
  */
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { EngineMessage } from "@ohmail/wire";
+import { calendar } from "../../src/calendar/entry.js";
+import { Frame } from "../../src/frame/Frame.js";
+import { TextProvider } from "../../src/text/index.js";
 import { letter } from "../reader/support/mail.js";
-import { listSeat, sent } from "../places/list-seat.js";
+import { LIST_WORDS, listFrame, listSeat, sent } from "../places/list-seat.js";
 
 /** A letter of a day of November; a folder by any name the mail server may give one. */
 const at = (
@@ -63,6 +66,31 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("History's own seat, over the mail ground", () => {
+  it("on the phone it is headed as the Ohbox is: the round switch leads the name inside the head, the field under it", () => {
+    for (const first of ["#/history", "#/ohbox"]) {
+      const { host } = listFrame({ letters: THREE, first, room: "phone" });
+      render(
+        <TextProvider locale="en" messages={LIST_WORDS} timeZone="Europe/Zurich">
+          <Frame
+            host={{
+              ...host,
+              capabilities: { ...host.capabilities, products: "both" },
+              features: { ...host.features, calendar },
+            }}
+          />
+        </TextProvider>,
+      );
+      const head = screen.getByRole("banner");
+      const title = within(head).getByRole("heading", { level: 1 });
+      const lead = head.querySelector(".oh-switcher-round");
+      expect(lead, first).not.toBeNull();
+      expect(lead!.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING, first).toBeTruthy();
+      expect(head.closest("[data-heading-overlay]"), first).toBeNull();
+      expect(within(head).getByRole("textbox"), first).toBeTruthy();
+      cleanup();
+    }
+  });
+
   it("lists every letter newest first, each with the place it is in, whoever sent it", () => {
     listSeat({ letters: THREE, first: "#/history" });
     expect(rows().map((r) => r.dataset.id)).toEqual(["c", "b", "a"]);

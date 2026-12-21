@@ -46,7 +46,7 @@
     "attachCompressed": "{from} → {to}",
     "attachQualityLabel": "Qualität",
     "attachQualityScope": "Bereits angehängte Bilder werden ebenfalls in dieser Qualität neu codiert, immer vom Original. Andere Dateien bleiben unverändert.",
-    "attachQualityCap": "Einige Bilder behalten ihre bisherige Grösse — insgesamt sind höchstens {size} möglich.",
+    "attachQualityCap": "Einige Bilder behalten ihre bisherige Größe — insgesamt sind höchstens {size} möglich.",
     "attachDuplicate": "Bereits angehängt: {filenames}",
     "draftNote": "Dein Entwurf wird automatisch gespeichert.",
     "connectToSave": "Verbinde ein Postfach, um diesen Entwurf zu speichern.",
@@ -500,7 +500,7 @@
       "saved": "{from} → {to}",
       "quality": "Bilder werden in der Stufe <level>{word}</level> gesendet",
       "qualityLabel": "Bildqualität",
-      "qualityKept": "Einige Bilder behalten ihre bisherige Grösse — insgesamt sind höchstens {size} möglich.",
+      "qualityKept": "Einige Bilder behalten ihre bisherige Größe — insgesamt sind höchstens {size} möglich.",
       "twice": "Bereits angehängt: {filenames}",
       "level": {
         "low": "Niedrig",

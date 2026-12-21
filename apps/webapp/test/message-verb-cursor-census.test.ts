@@ -90,6 +90,9 @@ const EXEMPT: Record<string, string> = {
     "Reply Run opens Answer Later with its queue, regardless of the cursor in the current place.",
   "piles/PilesList.tsx":
     "Reply Run starts from the eligible Answer Later queue, regardless of which row has the cursor.",
+  "screener/sender/held-read.tsx":
+    "Mark read and Mark unread act on the held letter the Screener has open for its sender; the binding "
+    + "exists only while that letter is there, and no list cursor chooses it.",
   "stream/StreamColumn.tsx":
     "Escape collapses the addressed reading card on the phone; the binding exists only while that card is open.",
   "trash/keys.ts":

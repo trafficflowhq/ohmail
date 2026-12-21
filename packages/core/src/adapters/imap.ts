@@ -1534,6 +1534,71 @@ function isMetaFolder(mailbox: { path?: unknown; delimiter?: unknown } | false |
 }
 
 /**
+ * A folder name as the server spelt it, decoded as imapflow decodes LIST paths: modified UTF-7
+ * (RFC 3501 section 5.1.3) unless the session runs UTF-8 names. The write report below and the
+ * worker's folder watch both decode through this, so they compare one alphabet.
+ */
+export function decodeMailboxName(name: string, utf8: boolean): string {
+  if (utf8 || !name.includes("&")) return name;
+  return name.replace(/&([^-]*)-/g, (_whole, encoded: string) => {
+    if (encoded === "") return "&";
+    const bytes = Buffer.from(encoded.replace(/,/g, "/"), "base64");
+    let out = "";
+    for (let i = 0; i + 1 < bytes.length; i += 2) out += String.fromCharCode((bytes[i]! << 8) | bytes[i + 1]!);
+    return out;
+  });
+}
+
+/** Whether a session's folder names travel as UTF-8: the two enabled extensions for which imapflow skips UTF-7. */
+export function sessionUsesUtf8Names(client: unknown): boolean {
+  const enabled = (client as { enabled?: Iterable<unknown> }).enabled;
+  if (!enabled || typeof (enabled as { [Symbol.iterator]?: unknown })[Symbol.iterator] !== "function") return false;
+  for (const value of enabled) if (typeof value === "string" && /^(?:utf8=accept|imap4rev2)$/i.test(value)) return true;
+  return false;
+}
+
+const FOLDER_WRITES = new Set([
+  "APPEND", "MOVE", "COPY", "STORE", "EXPUNGE", "UID MOVE", "UID COPY", "UID STORE", "UID EXPUNGE",
+]);
+
+/**
+ * Report every folder a write on this connection changes, once per command, as it is sent: the
+ * APPEND target, the MOVE or COPY destination, and the selected folder of STORE, MOVE and EXPUNGE.
+ * See {@link ImapAdapterOpts.onFolderWrite}. A report that throws never stops the command.
+ */
+export function reportFolderWrites(client: unknown, report: (path: string) => void): void {
+  const driver = client as {
+    currentRequest?: { command?: unknown; tag?: unknown; attributes?: unknown } | false;
+    mailbox?: { path?: unknown } | false | null;
+    write?: (data: unknown) => unknown;
+  };
+  const write = driver.write;
+  if (typeof write !== "function") return;
+  let last: unknown;
+  driver.write = function (this: typeof driver, data: unknown) {
+    const request = this.currentRequest;
+    if (request && request.tag !== last && typeof request.command === "string") {
+      last = request.tag;
+      const verb = request.command.toUpperCase();
+      if (FOLDER_WRITES.has(verb)) {
+        try {
+          const utf8 = sessionUsesUtf8Names(this);
+          const args = Array.isArray(request.attributes) ? request.attributes as Array<{ value?: unknown }> : [];
+          const named = (arg: { value?: unknown } | undefined) =>
+            typeof arg?.value === "string" ? decodeMailboxName(arg.value, utf8) : undefined;
+          const target = verb === "APPEND" ? named(args[0])
+            : verb.endsWith("MOVE") || verb.endsWith("COPY") ? named(args[args.length - 1]) : undefined;
+          if (target !== undefined) report(target);
+          const selected = this.mailbox && typeof this.mailbox.path === "string" ? this.mailbox.path : undefined;
+          if (verb !== "APPEND" && !verb.endsWith("COPY") && selected !== undefined) report(selected);
+        } catch { /* the report is advisory */ }
+      }
+    }
+    return write.call(this, data);
+  };
+}
+
+/**
  * The longest a folder may go unread while its SELECT keys stay equal — {@link ImapAdapter.provedQuiet}.
  * Equal UIDVALIDITY, UIDNEXT and EXISTS prove no arrival and no expunge (RFC 3501: an append takes a
  * UID at or above UIDNEXT, so an expunge hidden by an append still moves UIDNEXT); HIGHESTMODSEQ
@@ -2578,6 +2643,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     } finally {
       if (this.abortDial === abort) this.abortDial = null;
     }
+    if (this.opts.onFolderWrite) reportFolderWrites(this.client, this.opts.onFolderWrite);
     withholdUidExpunge(this.client);
     const list = await this.listBounded();
     /**
@@ -2768,7 +2834,17 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       condstore: advertised?.has("CONDSTORE") === true,
       qresync: advertised?.has("QRESYNC") === true,
       listStatus: advertised?.has("LIST-STATUS") === true,
+      // RFC 5465: the server reports changes in folders this connection has not selected.
+      notify: advertised?.has("NOTIFY") === true,
     } as const;
+  }
+
+  /**
+   * Whether a decoded server path is the organizer's record folder. Visits write there (the lease,
+   * the profile) and the lease gate reads it on every visit, so the folder watch never wakes for it.
+   */
+  isOrganizerRecordFolder(serverPath: string): boolean {
+    return this.toCanonical(serverPath) === META_FOLDER;
   }
 
   async capabilities(): Promise<ImapCapabilities> {

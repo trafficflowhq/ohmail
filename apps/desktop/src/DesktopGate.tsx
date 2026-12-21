@@ -34,7 +34,7 @@ import { linkSlot } from "./link-in.js";
 import { setStorageOwner, storageOwner } from "@ohmail/app-logic/storage/storage-owner";
 import { setComposerScope } from "@ohmail/app-logic/writing/compose";
 import { prepareWriting } from "../../webapp/app/shell/browser-mail";
-import { go, goFirstRun, goSettings, useHashRoute } from "../../webapp/app/shell/routing";
+import { go, goFirstRun, goSettings, goTriage, useHashRoute } from "../../webapp/app/shell/routing";
 import { goCompose } from "@ohmail/app-logic/writing/compose-door";
 import { setMailtoSink } from "@ohmail/app-logic/session/open-external";
 import { agoStamp } from "@ohmail/app-logic/text/format";
@@ -101,11 +101,11 @@ import { junkOverBridge } from "./local-junk.js";
 import { trashOverBridge } from "./local-trash.js";
 import { cloudSuggestWire } from "./cloud-suggest.js";
 import { draftReplyOverBridgeFor } from "./local-draft-reply.js";
-import { readAiStatus, type LocalAiStatus } from "./local-ai.js";
+import { useLocalAiStatus } from "./local-ai-status.js";
 import { AiProviderForm } from "./DesktopAiSettings.js";
 import { useLocalFirstRun } from "./local-first-run.js";
 import {
-  claimMailto, closeSecondaryWindow, offLinkAsk, offLinkRefused, onLinkAsk, onLinkRefused, onMailto, onMenuCommand, onMenuNavigate,
+  claimMailto, closeSecondaryWindow, offLinkAsk, offLinkRefused, onLinkAsk, onLinkRefused, onMailto, onMenuCommand, onMenuNavigate, openMenuView,
   setBadge, type LinkAsk as HeldPress, type LinkRefusal, type MenuCommand,
 } from "./native.js";
 import { LinkAsk } from "./LinkAsk.js";
@@ -360,7 +360,7 @@ function GateScreens({
      the palette makes and the bare number keys make — so the menu is a second way to reach the
      one route rather than a second routing implementation. */
   useEffect(() => {
-    void onMenuNavigate((view) => go(view));
+    void onMenuNavigate((view) => openMenuView(view, { go, goPile: goTriage }));
     void onMenuCommand(runMenuCommand);
   }, []);
 
@@ -502,17 +502,18 @@ function GateScreens({
   // The frame canonicalizes addresses, including Calendar routes the first-run reader never handles.
   const routeNow = useHashRoute(false);
 
+  const door = shell?.kind === "status" ? (shell.status.mode ?? null) : null;
   /**
-   * WHAT THIS INSTALL HAS FOR A MODEL — read once, here, because two surfaces need the
-   * answer: the Settings pane could read it itself, but the Screener's suggest control must
-   * tell somebody who never opened Settings that nothing is behind it yet. Reading it at the
-   * gate keeps the two saying the same thing, and the pane publishes what it changes, so a
-   * saved key makes the Screener control live without a relaunch (the engine rebuilds its
-   * services per request). `null` means "not on this door, or not asked yet": only the
+   * WHAT THIS INSTALL HAS FOR A MODEL — read here, because two surfaces need the answer: the
+   * Settings pane could read it itself, but the Screener's suggest control must tell somebody
+   * who never opened Settings that nothing is behind it yet. Reading it at the gate keeps the
+   * two saying the same thing, and the pane publishes what it changes, so a saved key makes the
+   * Screener control live without a relaunch (the engine rebuilds its services per request).
+   * Asked again whenever the engine starts serving, and until an answer lands
+   * (`local-ai-status.ts`). `null` means "not on this door, or not known yet": only the
    * standalone door has a local model — a hosted install's AI is the account's.
    */
-  const [ai, setAi] = useState<LocalAiStatus | null>(null);
-  const door = shell?.kind === "status" ? (shell.status.mode ?? null) : null;
+  const [ai, setAi] = useLocalAiStatus(door, shell?.kind === "status" && shell.status.state === "serving");
   useEffect(() => {
     if (door !== null) leftDoor.current = door;
   }, [door]);
@@ -856,26 +857,6 @@ function GateScreens({
       },
     );
   };
-
-  useEffect(() => {
-    if (door !== "local") {
-      setAi(null);
-      return;
-    }
-    let cancelled = false;
-    void readAiStatus().then(
-      (next) => {
-        if (!cancelled) setAi(next);
-      },
-      () => {
-        /* The engine is still coming up, or it did not answer. Left as "not asked yet": the
-           control says it is checking rather than claiming there is no model. */
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [door]);
 
   /**
    * THE CLIENT ENGINE ON SCREEN — one per mailbox, kept across a restart of the process

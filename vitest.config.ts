@@ -74,6 +74,7 @@ export default defineConfig({
       // The node-only http adapter (the self-host server's entry and the desktop host door's
       // loopback listener). Above the bare package name like every other subpath.
       { find: "@trafficflow/core/adapters/http-host", replacement: r("./packages/core/src/adapters/http-host.ts") },
+      { find: "@trafficflow/core/adapters/imap-notify", replacement: r("./packages/core/src/adapters/imap-notify.ts") },
       { find: "@trafficflow/core/adapters/imap-types", replacement: r("./packages/core/src/adapters/imap-types.ts") },
       { find: "@trafficflow/core/adapters/imap", replacement: r("./packages/core/src/adapters/imap.ts") },
       { find: "@trafficflow/core/adapters/organizer-lease", replacement: r("./packages/core/src/adapters/organizer-lease.ts") },

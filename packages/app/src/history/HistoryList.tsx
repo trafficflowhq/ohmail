@@ -18,6 +18,7 @@ import { monthAt, railOf, yearsOf } from "./months.js";
 import "./history.css";
 
 import { MailSelectionFoot } from "../place-list/MailSelectionFoot.js";
+import { unreadIdsOf } from "../place-list/mark-all-read.js";
 import { useRowContact } from "../place-list/use-row-contact.js";
 import { useMailRowSelection } from "../place-list/use-row-selection.js";
 
@@ -59,13 +60,14 @@ export function HistoryList({ plan }: PaneProps) {
     <ListHead
       title={t("title")}
       hot={model.list.rows.some((m) => m.unread)}
+      lead={plan.rail === "dock" ? <ProductSwitch kind="round" /> : undefined}
       /* Where the store does not answer, the device's mail stands and is not every letter owned: no count. */
       count={
         model.count !== undefined && (model.count > 0 || windowed !== undefined) && !model.store.down
           ? t("metaCount", { count: model.count })
           : undefined
       }
-      aside={<ListMenu label={t("list.menu")} mail />}
+      aside={<ListMenu label={t("list.menu")} mail unread={unreadIdsOf(model.list.rows)} />}
       below={
         <>
           {find.field}
@@ -83,12 +85,7 @@ export function HistoryList({ plan }: PaneProps) {
   );
   return (
     <ListColumn
-      head={
-        <div className="history-head" data-heading-overlay="">
-          {plan.rail === "dock" ? <ProductSwitch kind="round" /> : null}
-          {head}
-        </div>
-      }
+      head={<div className="history-head">{head}</div>}
       plan={plan}
       showEdges
       cursor={model.list.cursor}

@@ -28,16 +28,29 @@ export const LINK_CODE_EVENT = "link:code";
 
 /**
  * The views the menu can reach, in the order it lists them — and therefore the order their
- * ⌘1…⌘5 accelerators run in.
+ * ⌘1…⌘7 accelerators run in.
  *
- * FIVE, and the same five the rail lists first. It is deliberately not every view: Search has
+ * SEVEN, and the same seven the rail lists first. It is deliberately not every view: Search has
  * its own key, Settings is not somewhere anybody flicks to, and Tags are the user's own and
  * change. The Rust side names the same list; `menu.rs` carries the reasoning for why the two
  * are written down twice and what keeps them in step.
  */
-export const MENU_VIEWS = ["ohbox", "reads", "receipts", "screener", "triage"] as const;
+export const MENU_VIEWS = ["ohbox", "reads", "receipts", "screener", "triage", "parked", "resurface"] as const;
 
 export type MenuView = (typeof MENU_VIEWS)[number];
+
+/** A pile the menu opens at its own address, as the rail does; every other view goes by its name. */
+type MenuPileView = "parked" | "resurface";
+const PILE_OF_VIEW: Readonly<Record<MenuPileView, "aside" | "resurface">> = { parked: "aside", resurface: "resurface" };
+
+/** A View item's place, opened through the client's own navigation: the rail's way to a pile, `go` for the rest. */
+export function openMenuView(
+  view: MenuView,
+  ways: { go: (view: Exclude<MenuView, MenuPileView>) => void; goPile: (pile: "aside" | "resurface") => void },
+): void {
+  if (view === "parked" || view === "resurface") ways.goPile(PILE_OF_VIEW[view]);
+  else ways.go(view);
+}
 
 /**
  * The commands the menu can ask for, and therefore what its ⌘N / ⌘, / ⌘F / ⌘K / ⌘/ items do.

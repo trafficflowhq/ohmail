@@ -16,6 +16,8 @@ import {
   probeTlsOf as shippedTls,
 } from "../app/shell/probe-refusal";
 import { refusalCopy } from "../app/shell/server-refusal";
+import { createTranslator } from "next-intl";
+import german from "../messages/de.json";
 import messages from "../messages/en.json";
 
 /**
@@ -68,6 +70,25 @@ const JOIN_ROWS = CONNECT_STATES.filter((state) => state.refusal !== null && sta
 beforeAll(() => setActiveCatalog("en", messages as never));
 
 describe("the refusal table against the shipped classifiers", () => {
+  it.each([
+    {
+      details: { why: "private_network", transport: "imap" },
+      en: "That incoming (IMAP) server address points inside a private network and cannot be used here.",
+      de: "Die Adresse des Eingangsservers (IMAP) verweist auf ein privates Netzwerk und kann hier nicht verwendet werden.",
+    },
+    {
+      details: { port: 28443, ports: [143, 993] },
+      en: "Mail is not carried on port 28443. Use 143, 993.",
+      de: "Über Port 28443 werden keine E-Mails übertragen. Verwende einen dieser Ports: 143, 993.",
+    },
+  ])("translates the server refusal $en", ({ details, en, de }) => {
+    const said = saidOf(refusalOf(new ApiError(400, "validation_failed", en, details)), joinContext("imap"));
+    for (const [locale, catalogue, expected] of [["en", messages, en], ["de", german, de]] as const) {
+      const t = createTranslator({ locale, messages: catalogue });
+      expect("server" in said ? said.server : t(`${said.ns}.${said.key}`, said.values)).toBe(expected);
+    }
+  });
+
   it("covers every state a refusal makes", () => {
     expect(ROWS.length).toBe(50);
   });

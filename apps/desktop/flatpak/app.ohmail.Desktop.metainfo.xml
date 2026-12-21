@@ -78,6 +78,19 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.4" date="2026-12-21">
+      <description>
+        <ul>
+          <li>German setup explains why a mail server was refused</li>
+          <li>Yes, Maybe and No on an invitation are sent from the desktop app</li>
+          <li>Right-clicking a letter keeps it open</li>
+          <li>The desktop Screener stops checking for a model after setup</li>
+          <li>Every list is headed alike and names each place one way</li>
+          <li>Answer invitations from a phone paired with the desktop app</li>
+          <li>News and Receipts letters use the whole reading column</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.3" date="2026-12-20">
       <description>
         <ul>
@@ -132,23 +145,6 @@
           <li>Set up a mailbox on the configured server</li>
           <li>Switch back to Calendar from Mail on a tablet</li>
           <li>Tablet search sits just below the Ohbox title</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.40" date="2026-12-20">
-      <description>
-        <ul>
-          <li>Delete a date just after editing it</li>
-          <li>Calendar invitations explain when replies are unavailable</li>
-          <li>Save stays clear of Undo in the calendar</li>
-          <li>Desktop sign-in sends a confirmation code once</li>
-          <li>Keyboard focus stays visible in Settings</li>
-          <li>Fewer redraws when resizing the mail window</li>
-          <li>Open the calendar after adding an account</li>
-          <li>The Screener gives senders more room</li>
-          <li>The Screener keeps the message preview visible</li>
-          <li>The Screener count leaves old holds in History</li>
-          <li>Signing out clears account startup data</li>
         </ul>
       </description>
     </release>

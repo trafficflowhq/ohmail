@@ -56,7 +56,8 @@ export function cycleSection(scope: WorkerScope): void {
       // turn the second half into another INBOX check and starve filing.
       const fullVisits = new Map<MailboxRuntime, boolean>();
       const checkInbox = (rt: MailboxRuntime): boolean =>
-        rt.wokenAt !== null && rt.lastSuccessAt !== null && rt.adapter instanceof ImapAdapter && !fullVisits.has(rt);
+        rt.wokenAt !== null && rt.lastSuccessAt !== null && rt.adapter instanceof ImapAdapter && !fullVisits.has(rt)
+        && !scope.folderWakes.has(rt);
       const woken = (rt: MailboxRuntime): boolean => rt.lastSuccessAt !== null && rt.wokenAt !== null;
       const settled = (rt: MailboxRuntime): boolean => rt.lastSuccessAt !== null && !woken(rt);
       /**
@@ -1306,6 +1307,7 @@ export function cycleSection(scope: WorkerScope): void {
           }
           const providerOnly = scope.arrivals.delete(rt) && inboxOnly && !rt.initialImportPending
             && !rt.owesBacklog && rt.nextImportAt === null && !visits.has(rt.mailboxId);
+          scope.folderWakes.delete(rt);
           rt.wokenAt = null;
           const pacedImport = rt.nextImportAt !== null;
           if (!inboxOnly) rt.nextImportAt = null;

@@ -127,6 +127,7 @@ export function queueSection(scope: WorkerScope): void {
     scope.noteCheckCompleted = (mailboxId) => { wakes.delete(mailboxId); };
     scope.wakeStats = () => ({ wakes: totalWakes, wakeLoops: Number(loopUntil > Date.now()) });
     scope.arrivals = new WeakSet<MailboxRuntime>();
+    scope.folderWakes = new WeakSet<MailboxRuntime>();
     function noteWake(mailboxId: string | undefined, cause: Wake, reason?: "arrival"): void {
       // A shard timer only kicks a cycle. Leave the mailbox wake queue and loop guard untouched.
       if (mailboxId === undefined) { meter()?.wake(cause); return; }
@@ -147,6 +148,10 @@ export function queueSection(scope: WorkerScope): void {
       // A press, a history timer or an app action always wins, in either order.
       if (reason !== "arrival") scope.arrivals.delete(rt);
       else if (rt.wokenAt === null) scope.arrivals.add(rt);
+      // A change outside INBOX needs the walk, not an INBOX check first. Any other wake, an arrival
+      // included, restores the INBOX check, in either order.
+      if (cause !== "folder.notify") scope.folderWakes.delete(rt);
+      else if (rt.wokenAt === null) scope.folderWakes.add(rt);
       rt.wokenAt ??= Date.now();
       nudgeCycle();
     }

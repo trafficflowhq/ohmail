@@ -110,7 +110,7 @@
     "signIn": "Anmelden",
     "unreachableTitle": "Server nicht erreichbar",
     "unreachableBody": "Prüfe, ob er läuft, und versuch es dann noch einmal.",
-    "retry": "Noch einmal versuchen"
+    "retry": "Erneut versuchen"
   },
   "join": {
     "progress": "Fortschritt der Einrichtung",
@@ -140,7 +140,7 @@
     "codesDownload": "Herunterladen",
     "codesFileHeader": "ohmail-Wiederherstellungscodes. Jeder meldet dich einmal an.",
     "codesElsewhere": "Dieser Account hat schon Wiederherstellungscodes, erstellt in einem anderen Tab oder bei einem früheren Versuch. Ein neuer Satz würde sie ungültig machen, darum wird hier keiner erstellt. Hast du sie nicht, ersetz sie nach der Einrichtung unter Einstellungen → Sicherheit.",
-    "codesRetry": "Nochmal versuchen",
+    "codesRetry": "Erneut versuchen",
     "didYouMean": "Meintest du {address}?",
     "accountChanged": "Dieser Browser ist jetzt als {email} angemeldet. Hier wurde nichts erstellt oder geändert, denn es würde zu diesem Account gehören und nicht zu dem, mit dem du begonnen hast. Beende oder schließe den anderen Tab und lade diese Seite neu.",
     "accountConflict": "Dieser Browser wurde seit deinem Beginn mit einem anderen Account angemeldet. Es wurde nichts erstellt oder geändert. Beende oder schließe den anderen Tab und lade diese Seite neu.",
@@ -499,7 +499,7 @@
     "erasedBody": "Seine Kopie deiner Mails ist aus diesem Browser entfernt. Die Mails auf deinem Mailserver sind unberührt.",
     "erasedUntouched": "Die Mails auf deinem Mailserver sind unberührt.",
     "erasedGone": "Seine Kopie deiner Mails ist aus diesem Browser entfernt.",
-    "erasedBlocked": "Ein anderer ohmail-Tab hält die Kopie noch offen, deshalb konnte sie noch nicht entfernt werden. Schliesse die anderen ohmail-Tabs und lade diese Seite neu.",
+    "erasedBlocked": "Ein anderer ohmail-Tab hält die Kopie noch offen, deshalb konnte sie noch nicht entfernt werden. Schließe die anderen ohmail-Tabs und lade diese Seite neu.",
     "erasedHome": "Zurück zur Startseite"
   },
   "subscribed": {

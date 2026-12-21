@@ -22,7 +22,7 @@
  *
  * The real Settings registration and API client, with recorded fetch and clipboard calls.
  */
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -33,7 +33,7 @@ import { resetSessionTruthForTests } from "@ohmail/app-logic/session/session-tru
 import { resetStorageOwnerForTest } from "@ohmail/app-logic/storage/storage-owner";
 import {
   installConfirmEnv, mountCloudShell, refresh204, rememberOwner, scriptRefresh, scriptSession,
-  sessionFull, teardownConfirmEnv, tick,
+  sessionFull, teardownConfirmEnv, tick, warmCloudShell,
 } from "./fixtures/cloud-confirm-shell";
 import { bindApiOwner } from "../app/api-client";
 import { decodeQr, matrixFromSvg } from "./fixtures/qr-decode";
@@ -82,6 +82,13 @@ const LIVE_ROW = {
   id: "pt-1", grant: "invite", label: "Mara", createdAt: "2026-08-10T09:00:00.000Z",
   expiresAt: "2026-08-17T09:00:00.000Z", consumedAt: null, revokedAt: null, status: "live",
 };
+
+/* The shells' modules load once, before the first case, so no case pays their cold transform: alone, the
+   demo case spent 9.8 s of its 15 s loading them at load 22, and it ran out inside the whole file. */
+beforeAll(async () => {
+  await warmCloudShell();
+  await import("../app/(product)/demo/DemoShell.js");
+}, 90_000);
 
 beforeEach(() => {
   answers = { "GET /api/pair": { status: 200, body: { items: [] } } };
@@ -160,6 +167,9 @@ async function mountSettings(hash: string, pairing = true, strict = false): Prom
   window.location.hash = hash;
   const container = await mountCloudShell(strict ? (shell) => h(React.StrictMode, null, shell) : undefined);
   await tick(2500);
+  // A section opened by the address loads lazily too, like the Invites pane: wait for its import, then draw it.
+  await act(() => vi.dynamicImportSettled());
+  await tick(100);
   return container;
 }
 
@@ -226,6 +236,9 @@ describe("the Settings nav — a wired invitesSection is an entry, an absent one
     const entry = settingsMenu(c).getByRole("button", { name: "Invites" });
     expect(entry, "the Invites nav entry").toBeTruthy();
     await click(entry);
+    // The Invites pane loads lazily: its import is real work that fake time cannot finish.
+    await act(() => vi.dynamicImportSettled());
+    await tick(100);
     expect(getByRole(c, "textbox", { name: messages.invites.mintFor })).toBeTruthy();
   });
 

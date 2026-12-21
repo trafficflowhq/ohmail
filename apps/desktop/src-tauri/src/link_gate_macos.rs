@@ -95,6 +95,7 @@ pub fn install(webview: *mut c_void, route: Route) -> Result<(), &'static str> {
     let mtm = MainThreadMarker::new().ok_or("not_main_thread")?;
     // tauri hands the webview over retained once (`PlatformWebview::inner`); taken back here.
     let webview: Retained<WKWebView> = unsafe { Retained::from_raw(webview.cast()) }.ok_or("no_webview")?;
+    filter_context_menu(&webview);
     let inner = unsafe { webview.navigationDelegate() }.ok_or("no_delegate")?;
     let gate = mtm.alloc::<NewWindowGate>().set_ivars(GateIvars { inner, route });
     let gate: Retained<NewWindowGate> = unsafe { msg_send![super(gate), init] };
@@ -122,4 +123,53 @@ pub fn opener_activation(features: &tauri::webview::NewWindowFeatures) -> Activa
         features.opener().webview.configuration().preferences().javaScriptCanOpenWindowsAutomatically()
     };
     super::of_popup_policy(can_open)
+}
+
+/// AppKit calls this on the view even for a frame that cannot run a contextmenu listener.
+/// Add the override to wry's subclass only. Leave both WebKit delegates in place.
+fn filter_context_menu(view: &WKWebView) {
+    use objc2::runtime::Imp;
+    use objc2::ClassType;
+
+    let class = AnyObject::class(view);
+    if class == WKWebView::class() {
+        return;
+    }
+    // SAFETY: NSView's willOpenMenu:withEvent: takes a menu and an event and returns void.
+    // class_addMethod does not replace an existing override when another window opens.
+    unsafe {
+        objc2::ffi::class_addMethod(
+            std::ptr::from_ref(class).cast_mut(),
+            sel!(willOpenMenu:withEvent:),
+            std::mem::transmute::<*const (), Imp>(will_open_menu as *const ()),
+            c"v@:@@".as_ptr(),
+        );
+    }
+}
+
+unsafe extern "C-unwind" fn will_open_menu(
+    view: &WKWebView, _: Sel, menu: &AnyObject, event: *mut AnyObject,
+) {
+    use objc2::ClassType;
+    use objc2_foundation::NSString;
+
+    // SAFETY: AppKit supplies the NSMenu for this view on the main thread. Walk backwards
+    // so removing an action does not invalidate the indices still to visit.
+    unsafe {
+        let _: () = msg_send![super(view, WKWebView::class()), willOpenMenu: menu, withEvent: event];
+        let count: isize = msg_send![menu, numberOfItems];
+        let identifiers: Vec<_> = (0..count).map(|index| {
+            let item: Retained<AnyObject> = msg_send![menu, itemAtIndex: index];
+            let id: Option<Retained<NSString>> = msg_send![&*item, identifier];
+            id.map(|s| s.to_string()).unwrap_or_default()
+        }).collect();
+        // Cut and spelling suggestions can have no identifier. Keep those in text fields.
+        let editing = identifiers.iter().any(|id| id == "WKMenuItemIdentifierPaste");
+        for (index, id) in identifiers.iter().enumerate().rev() {
+            let edit_item = editing && (id.is_empty() || id == "WKMenuItemIdentifierPaste");
+            if !edit_item && !crate::menu::keep_mac_letter_item(id) {
+                let _: () = msg_send![menu, removeItemAtIndex: index as isize];
+            }
+        }
+    }
 }

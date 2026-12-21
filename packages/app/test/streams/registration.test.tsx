@@ -204,7 +204,7 @@ describe("News, Receipts and the piles, each registered with the frame", () => {
     cleanup();
     mountStream({ place: "receipts", input: streamInput([], said()), lang: "de" });
     expect(
-      within(screen.getByRole("region", { name: "Belege" })).getByText(line("Hier ist nichts")),
+      within(screen.getByRole("region", { name: "Belege" })).getByText(line("Nichts hier")),
     ).toBeTruthy();
   });
 

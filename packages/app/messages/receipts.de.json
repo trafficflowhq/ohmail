@@ -16,7 +16,7 @@
     },
     "stream": {
       "label": "Belege-Strom",
-      "empty": "Hier ist nichts"
+      "empty": "Nichts hier"
     },
     "item": {
       "keyboardOpen": "Drücke in der Nachrichtenzeile die Eingabetaste, um die Nachricht zu öffnen",

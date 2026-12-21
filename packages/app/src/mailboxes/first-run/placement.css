@@ -9,6 +9,11 @@
   min-width: 0;
 }
 
+/* Leave space inside the sender group’s keyboard focus ring. */
+:root[data-device="desktop"] .mbx-run-material[role="group"] {
+  padding: var(--s4);
+}
+
 /* The provider question breaks between words on a phone. The base sentence's anywhere rule would split
    “Another is with” into single letters when the blank has not claimed its width yet. Only that question: the
    sentence whose blank is the provider's. */

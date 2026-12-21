@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -15,6 +15,13 @@ const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Prom
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let roots: Root[] = [];
+
+/* The shell's modules load once, before the first case. Cold, that load took the first case 6.5 s at load 10; past
+   its budget the timed-out case kept loading behind the next ones, and every case of the file failed. */
+beforeAll(async () => {
+  await import("./_mail-shell.js");
+  await import("@ohmail/ui");
+}, 120_000);
 
 beforeEach(() => {
   vi.stubGlobal("innerWidth", 1440);

@@ -12,8 +12,10 @@ import { useActionModel, type ActionModel } from "@ohmail/app-logic/action";
 import { Empty } from "@ohmail/ui/base";
 import { GroupHeading, ListHead, Rows } from "@ohmail/ui/mail";
 import type { PaneProps } from "../frame/contract.js";
+import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { ListColumn, ListMenu } from "../place-list/index.js";
 import { MailRow } from "../place-list/MailRowMenu.js";
+import { unreadIdsOf } from "../place-list/mark-all-read.js";
 import { useRowPeople } from "../place-list/people.js";
 import { useMovingRows } from "../place-list/use-moving-rows.js";
 import { useRowContact, type RowContact } from "../place-list/use-row-contact.js";
@@ -45,7 +47,8 @@ export function ActionList({ plan }: PaneProps) {
           title={t("title")}
           below={find.field}
           hot={(model.unread ?? 0) > 0}
-          aside={<ListMenu label={t("list.menu")} mail />}
+          lead={plan.rail === "dock" ? <ProductSwitch kind="round" /> : undefined}
+          aside={<ListMenu label={t("list.menu")} mail unread={unreadIdsOf(model.list.rows)} />}
         />
       }
       plan={plan}

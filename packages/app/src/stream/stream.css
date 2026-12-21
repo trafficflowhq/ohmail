@@ -33,31 +33,25 @@
   }
 }
 
-/* The desktop has room beside the paper for a column of squares. */
-:root[data-device="desktop"] .st-window[data-stream-window="news"] {
+/* The desktop: the cards take the column's whole reading width, as the reader's letters do. A conversation keeps its
+   column of squares beside its letters, as a conversation does in the reader, and the squares stay in view while it
+   scrolls. */
+:root[data-device="desktop"] .st-window {
   position: relative;
-
-  .rd-stream-conversation[data-thread] {
-    position: relative;
-    display: block;
-  }
-
-  .rd-stream-conversation[data-thread] > .rd-stream-squares {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-end: 100%;
-    inline-size: var(--sq-gutter);
-    display: flex;
-    align-items: start;
-    pointer-events: none;
-  }
 
   .rd-stream-squares > [data-axis="column"] {
     position: sticky;
     /* Sticky offsets start inside the scrollport's shadow padding. */
     inset-block-start: calc(var(--s3) - var(--oh-stream-pad-top, 0px));
-    pointer-events: auto;
   }
+}
+
+/* The marker stands on the paper's edge, beside a conversation's squares. */
+:root[data-device="desktop"]
+  .st-window:has(> .st-window-card > [data-stream-item][data-marked] .rd-stream-conversation[data-thread])
+  > [data-stream-marker],
+:root[data-device="desktop"] .st-window [data-markable]:has(.rd-stream-conversation[data-thread])::before {
+  inset-inline-start: calc(var(--sq-gutter) + var(--ringw));
 }
 
 .st-window-card {

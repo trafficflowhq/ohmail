@@ -34,7 +34,7 @@ import { useWriting } from "@ohmail/app/write";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { autoFiledVia, screeningVia, seedReviewVia, connectWireOver, NONE, type FeatureEntry, type HostConnectionState, type HostDevice, type Signal } from "@ohmail/app/host";
 import {
-  BrowserHelpContactPane, browserMailParts, browserOpenLink, MAILBOXES_NOTICES, MailFrame, useBrowserMail,
+  BrowserHelpContactPane, browserMailParts, browserOpenLink, browserReaderVia, MAILBOXES_NOTICES, MailFrame, useBrowserMail,
 } from "../../webapp/app/shell/browser-mail";
 import type { FirstRunHost } from "@ohmail/app-logic/doors/first-run-host";
 import type { LiveBodyWire } from "@ohmail/app-logic/reading/live-body";
@@ -76,6 +76,7 @@ import { gapLettersOverBridge } from "./local-gap-letters.js";
 import { localImageDoor } from "./local-images.js";
 import { trashOverBridge } from "./local-trash.js";
 import { junkOverBridge } from "./local-junk.js";
+import { invitationAnswerOverBridge } from "./local-invitation-answer.js";
 import { readMailboxFacts, readSearchMailboxTotal } from "./local-mailbox-facts.js";
 import { desktopMailboxWire } from "./local-mailboxes-wire.js";
 import { olderBodyOverBridge } from "./local-older-body.js";
@@ -197,7 +198,9 @@ const NATIVE_PANE_PARTS = {
   useDesktopSummary,
   screener: DesktopScreenerPane,
 };
-const INSTALL_MAIL_PARTS = browserMailParts(NATIVE_PANE_PARTS);
+/* The web's reader, its invitation answered over the bridge: this window has no Cloud client of its own. */
+const DESKTOP_READER = browserReaderVia(invitationAnswerOverBridge);
+const INSTALL_MAIL_PARTS = { ...browserMailParts(NATIVE_PANE_PARTS), reader: DESKTOP_READER };
 const DesktopMailboxContext = createContext<Omit<Parameters<typeof DesktopMailboxes>[0], "capabilities" | "render"> | null>(null);
 
 function DesktopMailboxOperations({ goToSetup, render }: MailboxOperations) {
@@ -357,6 +360,7 @@ const DESKTOP_PANE_PARTS = {
 };
 const DESKTOP_MAIL_PARTS = {
   ...browserMailParts(DESKTOP_PANE_PARTS),
+  reader: DESKTOP_READER,
   settingsAbove: DesktopSettingsAbove,
 };
 const DesktopServerSettings = createContext<(section: ServerSettingsPane) => Promise<void>>(

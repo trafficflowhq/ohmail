@@ -71,7 +71,10 @@ export function probeHostRefusal(err: unknown, transport: ProbeLeg): unknown {
   const { name, example } = LEG[transport];
   const hit = CLASSES.find((c) => err.message.endsWith(c.why));
   const say = hit ? hit.say(name, example) : GENERIC(name);
-  return new ServiceError(err.code, err.httpStatus, say + switchHint(err, hit?.why), err.details, err.retryable);
+  const details = hit?.why === "host resolves to a non-public address"
+    ? { ...(typeof err.details === "object" ? err.details : {}), why: "private_network", transport }
+    : err.details;
+  return new ServiceError(err.code, err.httpStatus, say + switchHint(err, hit?.why), details, err.retryable);
 }
 
 /** The two classes a mail server on the operator's own network lands in. */
