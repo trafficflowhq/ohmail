@@ -1528,7 +1528,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
           if (applied.ok) return applied;
         }
         held = day;
-      } else if (held.item.version !== target.version) {
+      } else if (held.item.version !== target.version && !target.sameInvitation?.(held.item)) {
         return answeredBefore(held, req.as, status);
       }
       const id = segment(held.item.id);

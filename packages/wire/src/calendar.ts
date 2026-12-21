@@ -181,6 +181,8 @@ export interface CalendarRepeat {
  * reminders ride inside it, so a device never holds the event without them.
  */
 export interface CalendarEventRecord {
+  /** Microsoft attendee copy's item id, for matching an Outlook invitation link within its mailbox. */
+  outlookItemId?: string;
   id: string;
   calendarId: string;
   uid: string;

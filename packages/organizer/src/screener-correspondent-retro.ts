@@ -7,13 +7,14 @@ import {
 import { dialect } from "@trafficflow/db/dialect";
 import {
   correspondentsAmong, messagesCitingOwnWriting, notAClaimSql, recipientsOfOwnWriting, sendersAnsweringOwnWriting,
-  type CorrespondentEvidence,
+  sendersInConversationsTakenPart, type CorrespondentEvidence,
 } from "@trafficflow/core/adapters/drizzle-repo";
 import { isDeliveryReportShape, silentLogger, type Logger } from "@trafficflow/core/mail";
 import { ruleMatchKey } from "@trafficflow/core/rule-order";
 import { upsertDesired } from "./rule-pass.js";
 import { writeSenderChecks } from "./sender-check-backfill.js";
 import { screenerThreadAdmissionPass } from "./screener-thread-admission.js";
+import { knownSenderBackfill, type KnownSenderBackfillDeps, type KnownSenderBackfillResult } from "./known-sender-backfill.js";
 
 /* THE SCREENER'S CORRESPONDENT RETRO — what the gate knows at ingest, applied once to what it held
  * before it knew, for somebody this account wrote to after its consent point (`correspondent.ts`):
@@ -40,11 +41,17 @@ interface CorrespondentRetroDeps {
   now?: () => Date;
   /** Test seam. Default {@link CORRESPONDENT_RETRO_SENDERS}. */
   senders?: number;
+  /** The tail runner's hook: a fault the known-sender walk contains still reaches the runner. */
+  noteFault?: (err: unknown) => void;
+  /** Test seam. Default {@link knownSenderBackfill}. */
+  walk?: (db: Tx, deps: KnownSenderBackfillDeps) => Promise<KnownSenderBackfillResult>;
 }
 
 interface CorrespondentRetroResult {
   /** Addresses newly taught to `contacts` from the account's own post-consent writing. */
   learned: number;
+  /** Addresses the known-sender walk taught from Sent and Ohbox history (`known-sender-backfill.ts`). */
+  known: number;
   /** Held senders asked about. */
   examined: number;
   /** Held messages released to the Ohbox. */
@@ -70,7 +77,7 @@ export async function screenerCorrespondentRetroPass(
   const limit = deps.senders ?? CORRESPONDENT_RETRO_SENDERS;
   const { accountId } = deps;
   const result: CorrespondentRetroResult = {
-    learned: 0, examined: 0, released: 0, retired: 0, threadRuled: 0, threadReleased: 0, threadUndone: 0,
+    learned: 0, known: 0, examined: 0, released: 0, retired: 0, threadRuled: 0, threadReleased: 0, threadUndone: 0,
   };
 
   // Every write below goes through the erasure fence: a contact is a correspondent's ADDRESS in a
@@ -95,10 +102,16 @@ export async function screenerCorrespondentRetroPass(
     const found = await correspondentsAmong(db, { accountId, senders: held, references: "held" });
     // An answer held under a newer mail of theirs citing nothing: every held message is asked.
     const answering = await sendersAnsweringOwnWriting(db, accountId, held.filter((a) => !found.has(a)));
+    /* A letter held in a conversation the person took part in (owner, 21 Dec 2026), read off the
+       conversation it is filed in: the gate's conversation route, as the client's waiting set reads it. */
+    const conversing = await sendersInConversationsTakenPart(db, accountId,
+      held.filter((a) => found.get(a)?.named !== true && answering.get(a)?.named !== true));
     // One read for the run: which of these senders a list posts as (mail 0150).
     const lists = await readListAddresses(db, accountId, held);
-    for (const [address, evidence] of [...found, ...answering]) {
-      result.released += await release(db, accountId, address, evidence, lists.has(address), now);
+    const evidence = new Map<string, CorrespondentEvidence>([...found, ...answering]);
+    for (const [address, ev] of conversing) evidence.set(address, ev);
+    for (const [address, ev] of evidence) {
+      result.released += await release(db, accountId, address, ev, lists.has(address), now);
     }
   }
 
@@ -111,9 +124,23 @@ export async function screenerCorrespondentRetroPass(
   result.threadReleased = thread.released;
   result.threadUndone = thread.undone;
 
-  if (result.learned + result.released + result.retired > 0) {
+  /* Last, and on its own: the account's history, a few pages a run (whom it wrote to, whom the person
+     placed in the Ohbox). A fault there costs this run's pages, never the releases above; the walk has
+     already moved past the page that failed. */
+  try {
+    result.known = (await (deps.walk ?? knownSenderBackfill)(db, { accountId, now })).learned;
+  } catch (err) {
+    deps.noteFault?.(err);
+    log.warn("known_sender_backfill_failed", {
+      accountId, err,
+      reason: "the walk passed the page it was reading before it failed; the next run goes on after it, "
+        + "and the next daily walk reads that page again",
+    });
+  }
+
+  if (result.learned + result.known + result.released + result.retired > 0) {
     log.info("screener_correspondent_retro", {
-      accountId, learned: result.learned, examined: result.examined, moved: result.released,
+      accountId, learned: result.learned + result.known, examined: result.examined, moved: result.released,
       resolved: result.retired,
       reason: "people this account wrote to are known, their held mail is on its way to the "
         + "Ohbox, and spam rules the Screener promoted over them on its own are switched off",

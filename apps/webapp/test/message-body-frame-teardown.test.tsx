@@ -87,6 +87,23 @@ describe("the body frame is torn down between messages", () => {
     expect(second!.getAttribute("srcdoc")).toContain("Issue 2");
   });
 
+  it("keeps a loaded picture until its letter leaves the reader", async () => {
+    await mount();
+    const first = await open({ text: "First issue", html: newsletter(1) });
+    // jsdom does not parse the frame's srcdoc. Stand in for a picture that has finished loading.
+    const doc = first!.contentDocument!;
+    const picture = doc.createElement("img");
+    picture.src = "data:image/png;base64,";
+    Object.defineProperty(picture, "complete", { value: true });
+    doc.body.append(picture);
+
+    await open({ text: "First issue", html: newsletter(1) });
+    expect(picture.hasAttribute("src")).toBe(true);
+    const next = await open({ text: "Second issue", html: newsletter(2) });
+    expect(picture.hasAttribute("src")).toBe(false);
+    expect(next!.getAttribute("srcdoc")).not.toContain("Issue 1");
+  });
+
   it("a REBUILT document with the same bytes keeps the frame it has", async () => {
     // THE COST OF GETTING THE KEY WRONG, and why it is a hash of the bytes rather than a
     // counter. `cidImages` is a memo dependency whose identity moves once per arrival batch, so

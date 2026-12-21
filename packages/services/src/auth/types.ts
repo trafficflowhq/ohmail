@@ -6,6 +6,7 @@ export interface TwofaEnrolled {
   webauthn: boolean;
   totp: boolean;
   recoveryCodes: boolean;
+  recoveryCount?: number;
   recoveryGeneration?: string;
 }
 

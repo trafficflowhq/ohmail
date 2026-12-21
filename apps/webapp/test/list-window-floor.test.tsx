@@ -135,3 +135,11 @@ describe("the window's floor follows what the list measures", () => {
     expect(await anchorOf(false), "a list that stamps nothing keeps the browser's anchoring").toBe("");
   });
 });
+
+it("keeps only the viewport and overscan once a short measured list has layout", async () => {
+  const host = await mountList(50, true);
+  const scroller = host.querySelector(".scroller")!;
+  Object.defineProperty(scroller, "clientHeight", { value: ESTIMATED_ROW_PX * 4 });
+  await act(async () => { window.dispatchEvent(new Event("resize")); });
+  expect(host.querySelectorAll(".row").length).toBeLessThanOrEqual(13);
+});

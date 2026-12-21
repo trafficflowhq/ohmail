@@ -220,6 +220,21 @@ describe("Microsoft's writer, at the double", () => {
     expect(sent.map((r) => r.method)).toEqual(["GET"]);
   });
 
+  it("sends one response when the same invitation has a newer Graph change key", async () => {
+    const [invited] = await held("evt-catalogue-shoot");
+    if (invited?.kind !== "upsert") throw new Error("Missing meeting");
+    const target = {
+      id: invited.id,
+      version: 'W/"earlier"',
+      text: null,
+      occurrence: null,
+      sameInvitation: (item: { version: string }) => item.version === invited.version,
+    };
+    const answer = { as: invited.event.attendees[0]!.email!, reply: "TENTATIVE" } as const;
+    expect(word(await writer.answer(signedIn(), studio, target, answer, never))).toBe("ok");
+    expect(sent.filter((s) => s.method === "POST")).toHaveLength(1);
+  });
+
   it("takes an answer whose first attempt landed as done when it is sent again, and asks nothing more; another answer on that copy is refused", async () => {
     const [invited] = await held("evt-catalogue-shoot");
     if (invited === undefined || invited.kind !== "upsert") throw new Error("the invitation is not there");

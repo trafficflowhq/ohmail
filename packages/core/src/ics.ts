@@ -357,6 +357,44 @@ export function owaInvitationItemId(text: string): string | null {
   return null;
 }
 
+interface OutlookMeeting {
+  outlookItemId?: string;
+  uid: string;
+  organizer: { address: string } | null;
+  title: string;
+  startsAt: string;
+}
+
+/** Only the receiving mailbox's Microsoft invitations are candidates. Never follow a mail link. */
+export function linkedOutlookEvent<T extends OutlookMeeting>(
+  text: string, letter: { from: { address: string }; subject: string; date: string | null }, candidates: readonly T[],
+): T | null {
+  const link = owaStubLinks(text)?.item;
+  if (!link || !owaInvitationStub(text)?.optionsHref) return null;
+  const id = owaItemIdOf(link.params.get("itemid"))?.replaceAll("/", "-").replaceAll("+", "_");
+  const uid = link.params.get("icaluid") || link.params.get("uid");
+  const sender = letter.from.address.trim().toLowerCase();
+  if (!sender) return null;
+  const fromSender = candidates.filter(event => event.organizer?.address.trim().toLowerCase() === sender);
+  const exact = fromSender.filter(event => (id && event.outlookItemId === id) || (uid && event.uid === uid));
+  if (exact.length || uid) {
+    const event = exact[0];
+    if (!event || exact.length !== 1 || (uid && event.uid !== uid) ||
+      (id && event.outlookItemId && event.outlookItemId !== id)) return null;
+    return event;
+  }
+  // Older calendar records have no item id. Require a unique upcoming meeting in the month after delivery.
+  const subject = letter.subject.trim().toLowerCase();
+  if (!letter.date || !subject) return null;
+  const sent = Date.parse(letter.date);
+  const possible = fromSender.filter(event => {
+    const ahead = Date.parse(event.startsAt) - sent;
+    return event.title.trim().toLowerCase() === subject && ahead >= 0 && ahead <= 30 * 86_400_000;
+  });
+  const only = possible.length === 1 ? possible[0] : undefined;
+  return only && !(id && only.outlookItemId) ? only : null;
+}
+
 /**
  * The `method=` parameter of a Content-Type, uppercased — RFC 6047's iTIP marker
  * (`text/calendar; method=REPLY`). Returns `null` when the parameter is absent.

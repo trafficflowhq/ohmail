@@ -406,6 +406,33 @@ it("opens a resident letter locally and holds eager reads until the list and idl
   store.close();
 });
 
+it("shares one parked body read and one publication between selection and the reader", async () => {
+  const { IDBFactory, IDBKeyRange } = await import("fake-indexeddb");
+  vi.stubGlobal("IDBKeyRange", IDBKeyRange);
+  onTestFinished(() => vi.unstubAllGlobals());
+  const store = new IndexedDbMirrorStore({ factory: new IDBFactory(), owner: "orchard" });
+  const id = "plum";
+  const adapter = adapterOf([msg({ id })]);
+  await store.load();
+  await store.applyResponse(await adapter.sync({ since: "0", limit: 20 }));
+  await store.putLocal("message_body", id, { state: "ready", text: "Orchard", html: null });
+  store.deferBodies(new Promise(() => {}));
+  const engine = new OhmailEngine({ adapter, store, now: () => NOW });
+  await engine.hydrate();
+  const observer = vi.fn();
+  engine.subscribe(observer);
+  for (let visit = 1; visit <= 2; visit++) {
+    expect(store.residentBody(id)).toBe(true);
+    await Promise.all([engine.hydrateBody(id, { urgent: true }), engine.hydrateBody(id, { urgent: true })]);
+    expect(store.bodyValuesRead).toBe(visit);
+    expect(observer).toHaveBeenCalledTimes(visit);
+    expect(engine.read().get("message_body", id)).toMatchObject({ text: "Orchard" });
+    store.parkBodies([id]);
+  }
+  expect(fetchedIds(adapter)).toEqual([]);
+  store.close();
+});
+
 it("reads a thread of resident letters together and publishes once", async () => {
   const { IDBDatabase,IDBFactory, IDBKeyRange } = await import("fake-indexeddb");
   vi.stubGlobal("IDBKeyRange", IDBKeyRange);
@@ -428,4 +455,73 @@ it("reads a thread of resident letters together and publishes once", async () =>
   for(const id of ids) expect(engine.read().get("message_body",id)).toMatchObject({text:"local"});
   expect(fetchedIds(adapter)).toEqual([]);
   store.close();
+});
+
+it("keeps the offline window on disk while two hundred opens leave a small decoded window", async () => {
+  const { IDBFactory, IDBKeyRange } = await import("fake-indexeddb");
+  vi.stubGlobal("IDBKeyRange", IDBKeyRange);
+  onTestFinished(() => vi.unstubAllGlobals());
+  const store = new IndexedDbMirrorStore({ factory: new IDBFactory(), owner: "orchard" });
+  const ids = Array.from({ length: 240 }, (_, i) => "note-" + i);
+  const adapter = adapterOf(ids.map((id) => msg({ id })));
+  const engine = new OhmailEngine({
+    adapter, store, now: () => NOW, eagerBodies: true,
+    storePolicy: { mode: "windowed", days: 90, minRows: 500 },
+  });
+  await engine.start();
+  await engine.prefetchRecentBodies();
+  expect(fetchedIds(adapter)).toHaveLength(ids.length);
+  for (const id of ids.slice(0, 200)) {
+    await engine.hydrateBody(id);
+    expect(store.get("message_body", id)).toMatchObject({ text: "FULL " + id });
+  }
+  const ready = () => store.list<MessageBodyRecord>("message_body").filter((body) => body.state === "ready");
+  expect(ready().length).toBeLessThanOrEqual(96);
+  const cold = ids.find(id => store.residentBody(id))!;
+  expect(cold).toBeDefined();
+  const reads = store.bodyValuesRead;
+  await engine.prefetchRecentBodies();
+  expect(store.bodyValuesRead).toBe(reads);
+  await engine.hydrateBody(cold);
+  expect(store.get("message_body", cold)).toMatchObject({ text: "FULL " + cold });
+  expect(fetchedIds(adapter)).toHaveLength(ids.length);
+  expect(ready().length).toBeLessThanOrEqual(96);
+  store.close();
+});
+
+it("keeps the window backed by a local mail service small without a refetch loop", async () => {
+  const ids = Array.from({ length: 240 }, (_, i) => "note-" + i);
+  const adapter = adapterOf(ids.map((id) => msg({ id })));
+  const store = Object.assign(new MemoryMirrorStore(), { localBodySource: true });
+  const engine = new OhmailEngine({
+    adapter, store, now: () => NOW, eagerBodies: true,
+    storePolicy: { mode: "windowed", days: 90, minRows: 500 },
+  });
+  await engine.start();
+  await engine.prefetchRecentBodies();
+  expect(fetchedIds(adapter)).toHaveLength(96);
+  for (const id of ids.slice(0, 200)) await engine.hydrateBody(id);
+  expect(store.list("message_body").length).toBeLessThanOrEqual(96);
+  await engine.prefetchRecentBodies();
+  const count = fetchedIds(adapter).length;
+  await engine.syncOnce();
+  await engine.prefetchRecentBodies();
+  expect(fetchedIds(adapter)).toHaveLength(count);
+});
+
+it("starts a sliced index once after the eager window settles, outside the first query", async () => {
+  const adapter = adapterOf(Array.from({ length: 600 }, (_, i) => msg({ id: "vessel-" + i })));
+  const engine = new OhmailEngine({
+    adapter, now: () => NOW, eagerBodies: true,
+    storePolicy: { mode: "windowed", days: 90, minRows: 600 },
+  });
+  const warm = vi.spyOn(engine, "warmSearchIndex");
+  await engine.start();
+  expect(warm).not.toHaveBeenCalled();
+  await engine.prefetchRecentBodies();
+  expect(warm).toHaveBeenCalledTimes(1);
+  await warm.mock.results[0]!.value;
+  expect(engine.searchIndexRevision()).toBeGreaterThan(0);
+  await engine.prefetchRecentBodies();
+  expect(warm).toHaveBeenCalledTimes(1);
 });

@@ -1,6 +1,6 @@
 import { MailRow } from "../place-list/MailRowMenu.js";
 /**
- * THE ONE LIST OF RESULTS. The device's first paint is drawn whole: the matches, then the closest words under their
+ * THE ONE LIST OF RESULTS. The device's first paint is windowed: the matches, then the closest words under their
  * heading. Once the store answered, its rows replace them in place, as a window over the walked slots: a result, a
  * place owed until its page lands, or nothing where a row was deleted. Each result is a list item that carries its
  * place in the list (`aria-setsize`, `aria-posinset`) and the marks a reading finds it by (`data-hit`, `data-index`)
@@ -43,6 +43,7 @@ export function SearchResults({
 }) {
   const t = useText("search");
   const squareRoom = useSquaresRoom(model.scrollerRef);
+  const exactCount = model.similarFrom ?? model.length;
   const item = (hit: SearchHit, i: number, similar: boolean, placed: boolean): ReactNode => (
     <div
       key={searchConversationKeyOf(hit.message)}
@@ -50,8 +51,8 @@ export function SearchResults({
       className="sr-hit"
       data-hit={hit.message.id}
       data-index={i}
-      aria-setsize={placed ? model.setSize : undefined}
-      aria-posinset={placed ? i + 1 : undefined}
+      aria-setsize={placed ? model.setSize : i < exactCount ? exactCount : model.length - exactCount}
+      aria-posinset={placed || i < exactCount ? i + 1 : i + 1 - exactCount}
       aria-current={(openId === null ? i === model.cursor : hit.message.id === openId) ? "true" : undefined}
       data-similar={similar ? "hit" : undefined}
     >
@@ -77,9 +78,9 @@ export function SearchResults({
       </GroupHeading>
       {similar && model.partsSaid ? <ListLine fine>{t("saidPart")}</ListLine> : null}
       <Rows listLabel={similar && !placed ? t("similarHead") : t("aria")}>
-        {placed ? <div aria-hidden data-window-top="" style={{ height: model.window.padTop }} /> : null}
+        {leading ? <div aria-hidden data-window-top="" style={{ height: model.window.padTop }} /> : null}
         {rows}
-        {placed && model.window.padBottom > 0 ? (
+        {(placed || similar || model.window.end <= exactCount) && model.window.padBottom > 0 ? (
           <div aria-hidden style={{ height: model.window.padBottom }} />
         ) : null}
       </Rows>
@@ -109,12 +110,12 @@ export function SearchResults({
     }
     return rooms(group(slots, model.similar, hot, true, true));
   }
-  /* THE DEVICE'S PAINT, whole: the matches under Results, then the closest words under their own heading. */
+  /* THE DEVICE'S PAINT, windowed: the matches under Results, then the closest words under their own heading. */
   const exact: ReactNode[] = [];
   const near: ReactNode[] = [];
   let exactHot = false;
   let nearHot = false;
-  for (let i = 0; i < model.length; i++) {
+  for (let i = model.window.start; i < model.window.end; i++) {
     const s = model.slotAt(i);
     if (s.kind !== "hit") continue;
     const after = model.similarFrom !== null && i >= model.similarFrom;

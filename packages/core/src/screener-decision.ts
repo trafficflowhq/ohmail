@@ -116,19 +116,35 @@ interface ScreenerFacts {
   /** A covering store page can answer for contacts absent from the mirror. */
   notWaiting?: boolean;
   heldAhead?: boolean;
+  /**
+   * A letter the mailbox keeps in the INBOX belongs to a conversation the person took part in: a letter
+   * they wrote on it (Sent) names its sender and no rule decides the sender. It is never pulled to the
+   * gate (owner, 21 Dec 2026). A held letter is the server's to release, never this copy's.
+   */
+  conversation?: boolean;
 }
 
 interface ScreenerDecision {
   place: Folder | null;
   reason: "own" | "resurfaced" | "filed" | "decided" | "removed" | "decided-relay" | "review" |
-    "individual" | "retired-relay" | "rule" | "store" | "pending" | "active" | "dormant";
+    "individual" | "retired-relay" | "rule" | "store" | "pending" | "active" | "dormant" | "conversation";
   /** Consent counts track sender standing, even when a store page settles presentation. */
   count?: "active" | "dormant" | undefined;
   retired?: boolean;
 }
 
-/** Decide one organized letter. A null place means History. No folder is changed. */
+/**
+ * Decide one organized letter. A null place means History. No folder is changed. An INBOX letter of a
+ * conversation the person took part in that would be pulled to the gate stays in the Ohbox, uncounted;
+ * one under review, a dormant one and anything a rule decides keep their answer.
+ */
 export function decideScreener(f: ScreenerFacts): ScreenerDecision {
+  const decided = decideOne(f);
+  return f.conversation === true && decided.place === gate && (decided.reason === "active" || decided.reason === "store")
+    ? { place: "INBOX", reason: "conversation" } : decided;
+}
+
+function decideOne(f: ScreenerFacts): ScreenerDecision {
   const { letter: m, standing = null, placed = null, rulesOnly = false } = f;
   const held = m.folder === gate;
   if (f.own) return { place: held && !authScreens(m.authVerdict) ? "INBOX" : m.folder, reason: "own" };

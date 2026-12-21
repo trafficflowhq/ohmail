@@ -6,3 +6,4 @@ export { SETTINGS_MENU_NAMESPACE } from "./namespace.js";
 export { PaneColumn, type PaneColumnProps } from "./PaneColumn.js";
 export { SettingsMenu, type SettingsMenuProps } from "./SettingsMenu.js";
 export { settingsPlace } from "./place.js";
+export * from "./values.js";

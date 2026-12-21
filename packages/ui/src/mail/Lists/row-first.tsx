@@ -32,6 +32,11 @@ function fitFirstLine(line: HTMLElement) {
   }
 }
 
+const fitting = new Set<HTMLElement>();
+function refitLines() {
+  for (const el of fitting) fitFirstLine(el);
+}
+
 function useFirstLineFit(enabled: boolean) {
   const line = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
@@ -43,10 +48,12 @@ function useFirstLineFit(enabled: boolean) {
     const fit = () => fitFirstLine(el);
     const watch = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
     watch?.observe(el);
-    document.fonts?.addEventListener("loadingdone", fit);
+    if (!fitting.size) document.fonts?.addEventListener("loadingdone", refitLines);
+    fitting.add(el);
     return () => {
       watch?.disconnect();
-      document.fonts?.removeEventListener("loadingdone", fit);
+      fitting.delete(el);
+      if (!fitting.size) document.fonts?.removeEventListener("loadingdone", refitLines);
       delete el.dataset.foldAddress;
       delete el.dataset.foldTag;
     };

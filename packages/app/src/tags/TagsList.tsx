@@ -37,13 +37,21 @@ function TagsColumn({ plan, model }: { plan: PaneProps["plan"]; model: TagsModel
       : undefined;
   const find = useListFind("tags", rows.length, plan.device === "phone");
   const contact = useRowContact();
+  // Each heading takes one measured slot, even when the group is closed.
+  const count = rows.length + model.groups.length;
+  let index = cursor === null ? -1 : rows.findIndex((row) => row.id === cursor);
+  if (index >= 0) {
+    let next = 0;
+    for (const group of model.groups) {
+      index++;
+      next += 1 + (group.shut ? 0 : group.rows.length);
+      if (index < next) break;
+    }
+  }
   const win = useListWindow({
     scrollerRef: scroller,
-    count: model.tag === null ? 0 : rows.length,
-    cursor:
-      model.tag === null || cursor === null
-        ? undefined
-        : { id: cursor, index: rows.findIndex((row) => row.id === cursor) },
+    count,
+    cursor: cursor === null ? undefined : { id: cursor, index },
   });
   const { commands } = useFrame();
   const t = useText("tags");
@@ -116,12 +124,12 @@ function TagsColumn({ plan, model }: { plan: PaneProps["plan"]; model: TagsModel
       plan={plan}
       cursor={model.list.cursor}
       scrollerRef={scroller}
-      manualScrollAnchor={tag !== null && win.end - win.start < rows.length}
+      manualScrollAnchor={win.end - win.start < count}
     >
       {tag !== null ? (
         <OneTag model={model} t={t} win={win} selection={selection} contact={contact} />
       ) : (
-        <EveryTag model={model} t={t} selection={selection} contact={contact} />
+        <EveryTag win={win} model={model} t={t} selection={selection} contact={contact} />
       )}
       {model.loading ? <Empty label={t("loading")} /> : null}
       {find.tail}
@@ -175,37 +183,59 @@ function OneTag({
   );
 }
 
-function EveryTag({ model, t, selection, contact }: TagRowsProps) {
+function EveryTag({
+  model,
+  t,
+  selection,
+  contact,
+  win,
+}: TagRowsProps & { win: ReturnType<typeof useListWindow> }) {
   const place = usePlaceLabel();
+  let next = 0;
   return (
     <>
-      {model.groups.map((g) => (
-        <section key={g.tag.id} aria-label={g.tag.name}>
-          <GroupHeading
-            count={String(g.rows.length)}
-            expanded={!g.shut}
-            onPress={() => model.toggle(g.tag.id)}
-          >
-            {g.tag.name}
-          </GroupHeading>
-          {!g.shut && g.rows.length > 0 ? (
-            <LetterRows
-              verbs={model.list.verbs}
-              selection={selection}
-              contact={contact}
-              label={g.tag.name}
-              rows={g.rows}
-              where={(message) => place(message.physicalFolder ?? message.folder)}
-              cursor={model.list.cursor}
-              press={model.list.press}
-              stamp={model.stamp}
-              file={t("row.file")}
-              who={(m) => m.from.name ?? m.from.address}
-              spoken={(m) => (m.unread ? t("row.unread") : t("row.read"))}
-            />
-          ) : null}
-        </section>
-      ))}
+      <div aria-hidden data-window-top="" style={{ height: win.padTop }} />
+      {model.groups.map((g) => {
+        const heading = next;
+        const base = heading + 1;
+        next = base + (g.shut ? 0 : g.rows.length);
+        if (next <= win.start || heading >= win.end) return null;
+        const start = Math.max(base, win.start);
+        const end = Math.min(next, win.end);
+        return (
+          <section key={g.tag.id} aria-label={g.tag.name}>
+            {heading >= win.start ? (
+              <div data-index={heading}>
+                <GroupHeading
+                  count={String(g.rows.length)}
+                  expanded={!g.shut}
+                  onPress={() => model.toggle(g.tag.id)}
+                >
+                  {g.tag.name}
+                </GroupHeading>
+              </div>
+            ) : null}
+            {start < end ? (
+              <LetterRows
+                verbs={model.list.verbs}
+                selection={selection}
+                contact={contact}
+                label={g.tag.name}
+                rows={g.rows.slice(start - base, end - base)}
+                slice={{ index: start, first: start - base, total: g.rows.length }}
+                where={(message) => place(message.physicalFolder ?? message.folder)}
+                cursor={model.list.cursor}
+                press={model.list.press}
+                stamp={model.stamp}
+                file={t("row.file")}
+                who={(m) => m.from.name ?? m.from.address}
+                spoken={(m) => (m.unread ? t("row.unread") : t("row.read"))}
+              />
+            ) : null}
+          </section>
+        );
+      })}
+      {win.padBottom > 0 ? <div aria-hidden style={{ height: win.padBottom }} /> : null}
     </>
   );
 }

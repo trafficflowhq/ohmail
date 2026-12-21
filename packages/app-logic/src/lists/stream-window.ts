@@ -62,13 +62,13 @@ function windowColumnPx(): number {
 export const STREAM_WINDOW_MAX = 120;
 
 /** Mounted run kept below the fold, as viewports. */
-const LOOKAHEAD_VIEWPORTS = 2;
+const LOOKAHEAD_VIEWPORTS = 1.5;
 
 /** …and above the top of the scrollport, for a cheap return scroll. */
 const LOOKBEHIND_VIEWPORTS = 1;
 
 /** A derived edge may drift this many cards before the mounted range is re-committed. */
-const SHED_SLACK_CARDS = 24;
+const SHED_SLACK_CARDS = 2;
 
 /** Cards one step of the post-paint growth adds: a commit of the whole lookahead held a frame. */
 const GROW_STEP_CARDS = 6;
@@ -265,7 +265,12 @@ export function useStreamWindow({
       const moved = fl.lastTop === null ? 0 : Math.abs(scrollTop - fl.lastTop);
       fl.lastTop = scrollTop;
       // A pinned jump's landing is the app's own scroll, never a flight.
-      if (!fl.on && !pin.current && moved > viewport * FLIGHT_VIEWPORTS && typeof requestAnimationFrame === "function") {
+      if (
+        !fl.on &&
+        !pin.current &&
+        moved > viewport * FLIGHT_VIEWPORTS &&
+        typeof requestAnimationFrame === "function"
+      ) {
         fl.on = true;
         fl.heard = false;
         fl.still = 0;
@@ -320,7 +325,10 @@ export function useStreamWindow({
         cur.end - SHED_SLACK_CARDS > desired.end;
       if (needs) {
         // Slack on both edges so the very next scroll pixel does not re-commit.
-        let next = clamp(desired.start - Math.floor(SHED_SLACK_CARDS / 2), desired.end + Math.floor(SHED_SLACK_CARDS / 2));
+        let next = clamp(
+          desired.start - Math.floor(SHED_SLACK_CARDS / 2),
+          desired.end + Math.floor(SHED_SLACK_CARDS / 2),
+        );
         if (!later) {
           setRange(next);
           return false;

@@ -1831,6 +1831,29 @@ describe("Google's writer", () => {
     expect(g.sent.filter(({ method }) => method === "POST")).toHaveLength(1);
   });
 
+  it("uses the freshly read Google tag for the same invitation on the first press", async () => {
+    const g = google();
+    const guest = ["clay", "example.test"].join("@");
+    const invited = g.plant("meeting", {
+      organizer: { email: ["glaze", "example.test"].join("@") },
+      attendees: [{ email: guest, self: true, responseStatus: "needsAction" }],
+    });
+    const reviewed = {
+      ...target(invited),
+      version: '"earlier"',
+      sameInvitation: (item: { id: string }) => item.id === invited.id,
+    };
+    const reply = await g.writer.answer(
+      connection,
+      calendar,
+      reviewed,
+      { as: guest, reply: "ACCEPTED" },
+      never,
+    );
+    expect(word(reply)).toBe("ok");
+    expect(g.sent.filter((s) => s.method === "PATCH").map((s) => s.ifMatch)).toEqual([invited.version]);
+  });
+
   it("answers an invitation on the account's own line, written back under the tag of the read it was made on", async () => {
     const g = google();
     const invited = g.plant("evt-9", {

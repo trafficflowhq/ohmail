@@ -72,3 +72,14 @@ describe("the AI entry in the Settings list", () => {
     expect(document.body.textContent).not.toContain("18.885");
   });
 });
+
+it("shows the account's AI choice when there is no budget",async()=>{
+  globalThis.fetch = async () => new Response(JSON.stringify({ metered:true, access:"open", aiEnabled:false }));
+  await account.access();
+  function Choice(){
+    const row=WEB_PANE_PARTS.useAiSummary?.();
+    return <p>{row?.value}</p>;
+  }
+  render(<TextProvider locale="en" messages={en} timeZone="UTC"><Choice/></TextProvider>);
+  expect(screen.getByText("Off")).toBeTruthy();
+});

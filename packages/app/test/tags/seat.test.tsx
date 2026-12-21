@@ -513,3 +513,11 @@ it("the undivided Tags address keeps account order and leaves the reader neutral
   fireEvent.click(screen.getByRole("button", { name: "List" }));
   expect(screen.getByRole("menuitem", { name: "New tag" })).toBeTruthy();
 });
+
+it("windows the letters across tag groups and counts each group separately", () => {
+  const letters = Array.from({ length: 200 }, (_, i) => at(10, { id: String(i), labels: ["t1"] }));
+  listSeat({ letters, more: MORE, first: "#/tag" });
+  expect(rows().length).toBeLessThan(40);
+  expect(rows()[0]?.closest('[role="listitem"]')?.getAttribute("aria-setsize")).toBe("200");
+  expect(rows()[0]?.closest('[role="listitem"]')?.getAttribute("aria-posinset")).toBe("1");
+});

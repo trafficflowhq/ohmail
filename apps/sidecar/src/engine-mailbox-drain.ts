@@ -469,9 +469,16 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
             if (!scope.passDue(scope.lastCorrespondentRetroAt, CORRESPONDENT_RETRO_EVERY_MS)) return;
             scope.lastCorrespondentRetroAt = stampNow(scope.cadenceClocks);
             try {
-              const r = await screenerCorrespondentRetroPass(scope.db as unknown as Tx, { accountId: scope.world.accountId, now: scope.now });
-              if (r.released > 0 || r.retired > 0 || r.learned > 0) {
-                scope.log("correspondent_retro", { learned: r.learned, released: r.released, retired: r.retired });
+              const r = await screenerCorrespondentRetroPass(scope.db as unknown as Tx, {
+                accountId: scope.world.accountId, now: scope.now,
+                // The history walk's fault keeps the releases above it, and is still said here.
+                noteFault: (err) => scope.log("known_sender_backfill_failed", {
+                  err,
+                  reason: "the walk passed the page it was reading; the next drain goes on after it, and the next daily walk reads it again",
+                }),
+              });
+              if (r.released > 0 || r.retired > 0 || r.learned + r.known > 0) {
+                scope.log("correspondent_retro", { learned: r.learned + r.known, released: r.released, retired: r.retired });
               }
             } catch (err) {
               scope.log("correspondent_retro_failed", {

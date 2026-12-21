@@ -42,6 +42,7 @@ export type ResolveImage = (address: string) => Promise<string | null>;
 export interface ProxiedImageQueue {
   /** Start the parked pictures of a frame's document that has just loaded. */
   admit(doc: Document | null | undefined, reportFailure?: (failed: boolean) => void, resolve?: ResolveImage): void;
+  release(doc: Document): void;
   retry(doc: Document): void;
   /** How many pictures are being fetched now. */
   inFlight(): number;
@@ -160,17 +161,18 @@ export function createProxiedImageQueue(max = PROXIED_IMAGES_IN_FLIGHT): Proxied
   /** One batch per admitted document, newest first. */
   const waiting: Task[][] = [];
   type Flight = { image?: HTMLImageElement; at: number; refused?: boolean };
-  const flying = new Map<Task, Flight>();
+  const flying = new Map<Flight, Task>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   const failures = new WeakMap<Document, Task[]>();
   const reports = new WeakMap<Document, (failed: boolean) => void>();
 
   const pump = (): void => {
     const now = Date.now();
-    for (const [task, { image, at, refused }] of flying) {
+    for (const [flight, task] of flying) {
+      const { image, at, refused } = flight;
       const gone = !live(task.owner);
       if (refused || image?.complete || gone || now - at > SLOT_MAX_MS) {
-        flying.delete(task);
+        flying.delete(flight);
         if (gone) continue;
         const failedLoad = !image?.complete || image.naturalWidth === 0;
         task.settle(failedLoad);
@@ -189,16 +191,17 @@ export function createProxiedImageQueue(max = PROXIED_IMAGES_IN_FLIGHT): Proxied
       if (batch.length === 0) waiting.shift();
       if (!task || !live(task.owner)) continue;
       const flight: Flight = { at: now };
-      flying.set(task, flight);
+      flying.set(flight, task);
       if (task.resolve) {
         // Count the request and decode against the same slot. A retry owns a different flight.
         void task.resolve(task.address).then((data) => {
-          if (flying.get(task) !== flight || !live(task.owner)) return;
+          const active = flying.get(flight);
+          if (!active || !live(active.owner)) return;
           if (!data || !/^data:image\/(?:png|jpeg|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon|apng);base64,[a-z0-9+/]+=*$/i.test(data)) {
             flight.refused = true;
             return;
           }
-          flight.image = task.start(data);
+          flight.image = active.start(data);
         }).catch(() => { flight.refused = true; });
       } else {
         flight.image = task.start(task.address);
@@ -219,6 +222,24 @@ export function createProxiedImageQueue(max = PROXIED_IMAGES_IN_FLIGHT): Proxied
       if (resolve) for (const task of parked) task.resolve = resolve;
       if (parked.length > 0) waiting.unshift(parked);
       pump();
+    },
+    release(doc) {
+      // Batches belong to one frame. A late resolver holds only its flight, never the document.
+      for (let i = waiting.length - 1; i >= 0; i--) {
+        if (waiting[i]?.[0]?.owner.ownerDocument === doc) waiting.splice(i, 1);
+      }
+      for (const [flight, task] of flying) {
+        if (task.owner.ownerDocument !== doc) continue;
+        flying.delete(flight);
+        flight.image?.removeAttribute("src");
+      }
+      failures.delete(doc);
+      reports.delete(doc);
+      if (!flying.size && timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (waiting.length) pump();
     },
     retry(doc) {
       const failed = failures.get(doc);

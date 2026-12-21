@@ -19,7 +19,7 @@ import { usePresented, usePresentedMirror } from "../reading/presented-mirror.js
 import type { ActionVisit, ListVisit } from "../reading/list-meeting.js";
 import { useDayClock } from "../session/day-clock.js";
 import { stampOver } from "../text/format.js";
-import { actionOriginOf, actionView } from "./engine.js";
+import { actionOriginOf, actionView, type ActionView } from "./engine.js";
 import { countOf, isEmpty, type ActionModel } from "./model.js";
 import { usePlaceList } from "../place-list/place-list.js";
 import { listSurface } from "@ohmail/client-engine";
@@ -67,10 +67,11 @@ export function useActionLive(args: PlaceLiveArgs, own: ActionLiveOwn): ActionMo
   else if (keptNew.current !== openId)
     keptNew.current = base.fresh.some((m) => m.id === openId) ? openId : null;
   const kept = keptNew.current;
-  const view = useMemo(
+  const standing = useMemo(
     () => (kept === null ? base : atStamp(derived, actionView(presented, { openHeld: kept }))),
     [base, kept, presented, derived],
   );
+  const view = useVisibleAction(standing);
   const all = useMemo(() => [...view.fresh, ...view.earlier], [view]);
   const rows = useQuickLetters("action", all);
   const fresh = useQuickLetters("action", view.fresh, false);
@@ -81,11 +82,13 @@ export function useActionLive(args: PlaceLiveArgs, own: ActionLiveOwn): ActionMo
   const surface = listSurface({ settled: feed.settled, count: rows.length, pending: feed.owed });
   const { wire, actionWords: words, sender, origin } = own;
   const settle = useActionSettle();
-  const report = args.press.undoToast;
+  const { undoToast: report, reserveUndo } = args.press;
   const presses = useMemo(
     () =>
-      wire === null ? null : actionPresses({ settle, change: wire.change, report, words, sender, origin }),
-    [wire, settle, report, words, sender, origin],
+      wire === null
+        ? null
+        : actionPresses({ settle, change: wire.change, report, reserveUndo, words, sender, origin }),
+    [wire, settle, report, reserveUndo, words, sender, origin],
   );
   /* The letter that leaves: where two columns stand, the next one opens in its place; on one, the list comes back. */
   const leave = useStableCallback((m: EngineMessage) => {
@@ -94,7 +97,7 @@ export function useActionLive(args: PlaceLiveArgs, own: ActionLiveOwn): ActionMo
     const next = rows[at + 1] ?? rows[at - 1] ?? null;
     args.commands.open(args.plan.columns === 2 && next !== null ? next.id : null);
   });
-  const { doneOffered, done } = useDone(view.fresh, presses);
+  const { doneOffered, done } = useDone(standing.fresh, presses, leave);
   const notAction = useStableCallback((m: EngineMessage) => {
     if (presses === null) return;
     leave(m);
@@ -177,17 +180,23 @@ function completionStore() {
 // A save can outlive the Action screen. Only visits using the same engine share it.
 const completions = new WeakMap<ReturnType<typeof useEngine>, ReturnType<typeof completionStore>>();
 
-function useDone(fresh: readonly EngineMessage[], presses: ActionPresses | null) {
+function useCompletions() {
   const engine = useEngine();
   let store = completions.get(engine);
   if (!store) {
     store = completionStore();
     completions.set(engine, store);
   }
-  const { held, snapshot, subscribe, refresh } = store;
+  return store;
+}
+
+// A completion hides the row until the mirror files it under Earlier or the write is refused.
+function useVisibleAction(view: ActionView) {
+  const { held, subscribe, snapshot, refresh } = useCompletions();
   const revision = useSyncExternalStore(subscribe, snapshot, snapshot);
-  const rows = useMemo(() => new Map(fresh.map((m) => [m.id, m])), [fresh]);
   useEffect(() => {
+    if (!held.size) return;
+    const rows = new Map(view.fresh.map((m) => [m.id, m]));
     for (const [id, press] of held) {
       const row = rows.get(id);
       if (row && !row.unread) press.read = true;
@@ -198,7 +207,23 @@ function useDone(fresh: readonly EngineMessage[], presses: ActionPresses | null)
         refresh();
       }
     }
-  }, [rows, revision, held, refresh]);
+  }, [view, revision, held, refresh]);
+  return useMemo(() => {
+    if (!atStamp(revision, held).size) return view;
+    const visible = (m: EngineMessage) => !held.has(m.id);
+    const fresh = view.fresh.filter(visible);
+    const earlier = view.earlier.filter(visible);
+    return { fresh, earlier, unread: fresh.filter((m) => m.unread).length };
+  }, [view, held, revision]);
+}
+
+function useDone(
+  fresh: readonly EngineMessage[],
+  presses: ActionPresses | null,
+  leave: (m: EngineMessage) => void,
+) {
+  const { held, refresh } = useCompletions();
+  const rows = useMemo(() => new Map(fresh.map((m) => [m.id, m])), [fresh]);
   const doneOffered = useStableCallback(
     (m: EngineMessage) => presses !== null && rows.has(m.id) && !held.has(m.id),
   );
@@ -206,6 +231,7 @@ function useDone(fresh: readonly EngineMessage[], presses: ActionPresses | null)
     if (!presses || !doneOffered(m)) return;
     const press: Completion = { read: !m.unread };
     held.set(m.id, press);
+    leave(m);
     refresh();
     presses.done(m, (settledAt) => {
       if (held.get(m.id) !== press) return;
@@ -257,9 +283,14 @@ export function useActionUnread(): number | null {
   const presented = usePresented(); // throws where no ground stands above
   const derived = useDerivedVersion();
   const { state } = useMailState();
-  const counted = useMemo(() => atStamp(derived, actionView(presented)), [presented, derived]);
+  const counted = useVisibleAction(
+    useMemo(() => atStamp(derived, actionView(presented)), [presented, derived]),
+  );
   return (
-    countOf({ settled: state.settled, owed: state.owed, count: counted.ids.size }, counted.unread) ?? null
+    countOf(
+      { settled: state.settled, owed: state.owed, count: counted.fresh.length + counted.earlier.length },
+      counted.unread,
+    ) ?? null
   );
 }
 

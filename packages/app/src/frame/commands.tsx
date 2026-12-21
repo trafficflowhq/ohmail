@@ -130,6 +130,7 @@ export interface FrameInner {
   /** A letter handed to `write`, taken once by the place that writes. */
   readonly draft: { current: LinkedDraft | null };
   readonly calendarInvitation: {
+    propose?: { id: string; base: string };
     current: import("../calendar/faces.js").CalendarEventFace | null;
     destination: Feed<{ messageId: string; calendarId: string } | null>;
   };

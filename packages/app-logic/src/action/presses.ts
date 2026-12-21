@@ -9,6 +9,7 @@
  * A refused press puts everything back and says so. To Ohbox is the shipped Move › Ohbox and is not here.
  */
 import type { EngineMessage } from "@ohmail/wire";
+import type { ShellDispatch } from "../press/shell-dispatch.js";
 import type { UndoToastFn } from "../press/undo-door.js";
 import { UNDO_MS } from "../press/undo-window.js";
 import type { ActionEdit, ActionSettings } from "./wire.js";
@@ -28,6 +29,7 @@ export interface ActionPressParts {
   readonly change: (edit: ActionEdit) => Promise<ActionSettings>;
   /** The press seam's report: an offer raised with `undo` is the one `z` takes back. */
   readonly report: UndoToastFn;
+  readonly reserveUndo?: ShellDispatch["reserveUndo"];
   readonly words: ActionPressWords;
   /** The sender as a row names them, and the place a letter came from, as a word. */
   readonly sender: (m: EngineMessage) => string;
@@ -52,7 +54,9 @@ export function actionPresses(parts: ActionPressParts): ActionPresses {
     return view.returned?.ids ?? [];
   };
   const done: ActionPresses["done"] = (m, update) => {
+    const reservation = parts.reserveUndo?.();
     const refused = () => {
+      reservation?.drop();
       update?.(null);
       failed();
     };
@@ -60,10 +64,17 @@ export function actionPresses(parts: ActionPressParts): ActionPresses {
       const { resolved, settledAt } = view;
       if (resolved !== true || !settledAt) return refused();
       update?.(settledAt);
-      reportWithUndo(report, words.done, words.undo, () => {
-        void reopen(m.id, settledAt).then((ids) => {
-          if (ids.includes(m.id)) update?.(null);
-        }, failed);
+      report(words.done, {
+        undo: true,
+        action: words.undo,
+        duration: UNDO_MS,
+        claim: reservation?.claim,
+        signal: reservation?.signal,
+        onAction: () => {
+          void reopen(m.id, settledAt).then((ids) => {
+            if (ids.includes(m.id)) update?.(null);
+          }, failed);
+        },
       });
     }, refused);
   };

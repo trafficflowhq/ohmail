@@ -15,7 +15,7 @@ import {
   BrowserFoldersPane, BrowserNotificationsPane, BrowserRulesPane, BrowserSignaturesPane, BrowserTagsPane,
   useScreenerLearningSettings, useScreenerWindowSetting, useSuggestionSettings, useUnsubscribeSetting,
 } from "@ohmail/app/settings/browser";
-import type { PaneBodyProps } from "@ohmail/app/settings";
+import { useDeviceLine, usePlanLine, SessionFactors, type DeviceLabel, type FactorFacts, type PlanFacts, type PaneBodyProps } from "@ohmail/app/settings";
 import { ScreenerPane, useFiledLetters } from "@ohmail/app/settings/screener";
 import { calendarNoticeFragment, fragmentOf, SearchIndexProgress, useFrame, type FrameNotice } from "@ohmail/app/frame";
 import { type WayOutDoor, type WayOutSection } from "@ohmail/app/account/way-out";
@@ -112,6 +112,8 @@ export interface DesktopFrameProps {
   aiCredits?: AiCredits | null;
   mayLinkOut: boolean;
   lifecycleState?: string | null;
+  factors?: FactorFacts;
+  planFacts?: PlanFacts;
   /** The service serves a page for the account's subscription. */
   manageOffered: boolean;
   withdrawManage: () => void;
@@ -248,18 +250,28 @@ function useDesktopAiSummary() {
   return useAiBudgetSummary(useContext(DesktopAiCreditsContext));
 }
 
-/* Where the plan stands, for the Subscription entry in the Settings list: the access answer's lifecycle, in the plan's words. */
-const DesktopPlanContext = createContext<string | null>(null);
-const PLAN_WORDS: Readonly<Record<string, string>> = {
-  active: "webStatus_active",
-  trialing: "webStatus_trialing",
-  past_due: "webStatus_past_due",
-};
+const DesktopPlanContext = createContext<PlanFacts>({});
 function useDesktopBillingSummary() {
-  const state = useContext(DesktopPlanContext);
-  const t = useText("settings");
-  const key = state === null ? undefined : PLAN_WORDS[state];
-  return key === undefined ? null : { value: t(key), hot: state === "past_due" };
+  return usePlanLine({ ...useContext(DesktopPlanContext), self: useFrame().host.capabilities.service === "self" });
+}
+function useDesktopDevicesSummary() {
+  const { host, route } = useFrame();
+  const { account, mirrorAccount, scope, state } = host.session;
+  const local = host.capabilities.pairing === "hostMode";
+  const open = local && route.sub === "devices";
+  const owner = local ? scope : state === "live" && account === mirrorAccount ? account : null;
+  const [seen, setSeen] = useState<{owner: string; items: DeviceLabel[]} | null>(null);
+  useEffect(() => {
+    if (!owner || open) return;
+    let current = true;
+    void bridgeFetch("/devices").then(async response => {
+      if (!response.ok) return;
+      const { items } = await response.json();
+      if (current && Array.isArray(items)) setSeen({owner, items});
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [owner, open]);
+  return useDeviceLine(seen && seen.owner === owner ? seen.items : null);
 }
 
 function DesktopDevicesPane() {
@@ -354,6 +366,7 @@ const DESKTOP_PANE_PARTS = {
   ai: DesktopAiPane,
   useAiSummary: useDesktopAiSummary,
   devices: DesktopDevicesPane,
+  useDevicesSummary: useDesktopDevicesSummary,
   billing: DesktopBillingPane,
   useBillingSummary: useDesktopBillingSummary,
   storage: { useDoor: useStorageDoor, factor: () => null },
@@ -692,10 +705,12 @@ export function DesktopFrame(p: DesktopFrameProps) {
       <DesktopInstallContext.Provider value={install}>
       <DesktopMailboxContext.Provider value={mailboxPane}>
       <DesktopAiCreditsContext.Provider value={p.aiCredits}>
-      <DesktopPlanContext.Provider value={p.lifecycleState ?? null}>
+      <DesktopPlanContext.Provider value={{ ...p.planFacts, state: p.lifecycleState ?? undefined }}>
+      <SessionFactors.Provider value={hostedAccount && !p.sessionRefused && p.account && p.account === status.accountId ? p.factors : undefined}>
         <SearchIndexProgress.Provider value={status.mode === "local" ? readIndexProgress : null}>
           <MailFrame host={host} reserve={reserveDesktopWindow} close={closeSecondaryWindow} title={titleSecondaryWindow} focusComposer={focusSecondaryComposer} />
         </SearchIndexProgress.Provider>
+      </SessionFactors.Provider>
       </DesktopPlanContext.Provider>
       </DesktopAiCreditsContext.Provider>
       </DesktopMailboxContext.Provider>

@@ -2772,6 +2772,8 @@ export async function openLocalDb(dataDir: string, opts: OpenLocalDbOptions = {}
     const compactMs = Date.now() - tCompact;
     // AFTER the migrator (the indexed tables must exist) and BEFORE serving, like the compaction.
     const tSearch = Date.now();
+    // Bound scratch memory for index builds and maintenance on the single local backend.
+    await client.exec("SET maintenance_work_mem = '16MB'");
     if (!opts.withoutSearchExtensions) await setUpLocalSearch(db, log);
     const searchSetupMs = Date.now() - tSearch;
     await client.exec(`SET gin_pending_list_limit = ${GIN_PENDING_LIST_KB}`);

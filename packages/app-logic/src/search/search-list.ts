@@ -69,7 +69,8 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     return x === null || x === "gone" ? null : x.message.id;
   };
   const cursor = useSearchCursor(asked, length, idAt, input.openId, input.resumeId);
-  const { win, want } = useStoreWindow(walker, storeReady, storeLength, rev, scrollerRef, rows.offset);
+  const walked = length - rows.offset;
+  const { win, want } = useStoreWindow(walker, storeReady, walked, rev, scrollerRef, rows.offset);
   useSearchMembership(input.openId, rows.openMatches, storeReady, walker, rev);
   const { open, afterAction } = useSearchInteraction(input, {
     open: (hit, entered) => onOpen(hit, searchLink(query, saved, narrowing), entered),
@@ -125,9 +126,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
       if (walker.atBound()) walker.further();
       else walker.more();
     },
-    window: storeReady
-      ? { start: win.start, end: win.end, padTop: win.padTop, padBottom: win.padBottom }
-      : { start: 0, end: length, padTop: 0, padBottom: 0 },
+    window: { start: win.start, end: win.end, padTop: win.padTop, padBottom: win.padBottom },
     addressOnly: ADDRESS_QUERY.test(trimmed),
     listing: storeReady ? "store" : "device",
     similarFrom: similarStart(storeReady, similarOn, rows.paint),
@@ -296,7 +295,7 @@ function useSearchInteraction(input: SearchListInput, list: SearchInteraction) {
     if (!el) return;
     const row = el.querySelector<HTMLElement>(`[data-index="${i}"]`);
     if (row) revealInScroller(el, row);
-    else if (walker !== null) el.scrollTop = win.offsetOf(i);
+    else win.scrollTo(i);
     want(i, i + 1);
   };
   const pending = useRef<{ index: number; direction: number; question: string; openId: string } | null>(null);

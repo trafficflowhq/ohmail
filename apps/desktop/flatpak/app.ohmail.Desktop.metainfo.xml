@@ -78,6 +78,20 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.9" date="2026-12-21">
+      <description>
+        <ul>
+          <li>Done clears the Action row immediately</li>
+          <li>Answer an unchanged meeting on the first press</li>
+          <li>Start an event from a calendar day or time</li>
+          <li>Reading illustrated newsletters uses less memory on Linux</li>
+          <li>Open an Outlook meeting from its invitation email</li>
+          <li>Reading through a mailbox keeps fewer copies in memory</li>
+          <li>A conversation you take part in never waits in the Screener</li>
+          <li>Settings shows your current choices</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.8" date="2026-12-21">
       <description>
         <ul>
@@ -116,19 +130,6 @@
           <li>Searches from a paired browser keep your words out of request URLs</li>
           <li>History keeps its results on Android</li>
           <li>Trash and folders have the search field every list has</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.4" date="2026-12-21">
-      <description>
-        <ul>
-          <li>German setup explains why a mail server was refused</li>
-          <li>Yes, Maybe and No on an invitation are sent from the desktop app</li>
-          <li>Right-clicking a letter keeps it open</li>
-          <li>The desktop Screener stops checking for a model after setup</li>
-          <li>Every list is headed alike and names each place one way</li>
-          <li>Answer invitations from a phone paired with the desktop app</li>
-          <li>News and Receipts letters use the whole reading column</li>
         </ul>
       </description>
     </release>

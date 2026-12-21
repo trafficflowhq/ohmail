@@ -30,6 +30,7 @@ export function useNewDraft(
   port: CalendarPort,
   now: Props["now"],
   zone: string,
+  choices: Props["calendars"],
   initialTitle?: string,
   sourceLetter?: string,
 ) {
@@ -38,6 +39,7 @@ export function useNewDraft(
   const owner = scopeSuffix(host.session.scope);
   const storageKey = calendarEventDraftKey(owner, sourceLetter);
   const legacyKey = sourceLetter === undefined ? undefined : legacyLetterEventDraftKey(owner, sourceLetter);
+  const initialChoices = useRef(choices);
   const hydrated = useRef(false);
   const [written, setDraft] = useState<NewEventDraft>(() => {
     const clock = nowIn(Date.now(), zone, readerZones()) ?? now;
@@ -81,7 +83,7 @@ export function useNewDraft(
         const saved = JSON.parse(raw) as { draft?: NewEventDraft; calendar?: string | null };
         if (saved.draft?.day && saved.draft.from && saved.draft.to) {
           setDraft(saved.draft);
-          choose(saved.calendar ?? null);
+          choose(initialChoices.current.find((c) => c.id === saved.calendar)?.id ?? null);
         }
       }
     } catch {

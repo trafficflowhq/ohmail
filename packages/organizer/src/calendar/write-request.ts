@@ -6,6 +6,7 @@
  */
 import {
   eventTimeOf,
+  instantOf,
   formatRRule,
   parseRRule,
   storedTimeOf,
@@ -59,7 +60,7 @@ import {
   invitedRepeatSupported,
   seriesEditShape,
 } from "@ohmail/cal-providers/repeat-shapes";
-import { timeOfKey } from "./map.js";
+import { rowsOfObject, timeOfKey } from "./map.js";
 
 type Act = CalendarWritePayload["act"];
 type Fields = Extract<Act, { kind: "calendar_event_create" }>["event"];
@@ -76,6 +77,12 @@ export interface StoredEvent extends CalendarWriteRowFacts {
   readonly providerId: string;
   readonly calendarOrganizer?: boolean;
   readonly uid?: string;
+  readonly sequence?: number;
+  readonly title?: string;
+  readonly place?: string | null;
+  readonly callLink?: string | null;
+  readonly private?: boolean;
+  readonly answerGuests?: readonly { address: string; role: string; name: string | null }[];
   readonly startsAt?: Date;
   readonly endsAt?: Date | null;
   readonly partial?: boolean;
@@ -117,6 +124,69 @@ const endOf = (e: StoredEvent, zones: ZoneSource): EventTime | null =>
           ? { kind: e.endKind, value: e.endLocal }
           : { kind: e.endKind, value: e.endLocal, zone: e.endZone }) as StoredTime,
       );
+
+function sameMeetingTime(a: EventTime | null, b: EventTime | null, zones: ZoneSource) {
+  if (!a || !b) return a === b;
+  if (sameTime(a, b)) return true;
+  if (a.kind === "date" || b.kind === "date" || a.kind === "floating" || b.kind === "floating") return false;
+  const first = instantOf(a, zones);
+  const second = instantOf(b, zones);
+  return first !== null && second !== null && sameTime(first, second);
+}
+
+function guestsOf(people: NonNullable<StoredEvent["answerGuests"]>) {
+  return JSON.stringify(
+    people.map(({ address, role, name }) => JSON.stringify([address.toLowerCase(), role, name])).sort(),
+  );
+}
+
+// A reminder or another guest's reply can advance the provider version without changing the invitation.
+function reviewedInvitation(event: StoredEvent, zones: ZoneSource): WriteTarget["sameInvitation"] {
+  const guest = event.ownInvitee;
+  if (!guest || !event.answerGuests || !event.organizer || event.partial || event.calendarOrganizer) return;
+  const guests = guestsOf(event.answerGuests);
+  return (item) => {
+    if (
+      item.id !== event.providerId ||
+      !item.version ||
+      item.calendarOrganizer ||
+      item.event.uid !== event.uid ||
+      item.event.recurrenceId ||
+      item.event.rules.length ||
+      item.event.added.length ||
+      item.event.excluded.length
+    )
+      return false;
+    const mapped = rowsOfObject([item], {
+      zones,
+      principal: guest,
+      ownCalendar: true,
+      ownAddresses: new Set([guest]),
+    });
+    if (!mapped.ok || !mapped.rows[0]) return false;
+    const { values: live, invitees } = mapped.rows[0];
+    return (
+      !live.partial &&
+      live.organizer === event.organizer &&
+      live.myAnswer === event.myAnswer &&
+      live.sequence === event.sequence &&
+      live.status === event.status &&
+      live.title === event.title &&
+      live.notes === event.notes &&
+      live.place === event.place &&
+      live.callLink === event.callLink &&
+      live.private === event.private &&
+      live.duration === event.duration &&
+      guestsOf(invitees) === guests &&
+      sameMeetingTime(startOf(event), item.event.start, zones) &&
+      sameMeetingTime(
+        endOf(event, zones),
+        item.event.end ?? implicitSeriesEnd(item.event.start, live.duration, zones),
+        zones,
+      )
+    );
+  };
+}
 
 export type WriteCall =
   | { readonly kind: "create"; readonly draft: EventDraft }
@@ -783,7 +853,12 @@ export function writeCallOf(o: {
         return { kind: "refuse", reason: "content_refused" };
       return {
         kind: "answer",
-        target: day === null ? target : { ...target, recurringSeries: true },
+        target:
+          day !== null
+            ? { ...target, recurringSeries: true }
+            : o.firstAttempt && o.access === "owner" && !seriesRow && o.base === o.event.versionTag
+              ? { ...target, sameInvitation: reviewedInvitation(o.event, o.zones) }
+              : target,
         as: o.event.ownInvitee,
         reply: REPLY[act.answer],
       };

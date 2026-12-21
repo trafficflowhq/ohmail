@@ -735,7 +735,9 @@ export function cycleTailSection(scope: WorkerScope): void {
           if (Date.now() - (scope.correspondentRetroAt.get(accountId) ?? 0) < CORRESPONDENT_RETRO_EVERY_MS) return;
           scope.correspondentRetroAt.set(accountId, Date.now());
           await scope.runTailStage("cycle.screenerCorrespondentRetroPass", "database",
-            () => screenerCorrespondentRetroPass(scope.forAccount(accountId).db as unknown as Tx, { accountId, log: scope.log }), (err) => {
+            () => screenerCorrespondentRetroPass(scope.forAccount(accountId).db as unknown as Tx, {
+              accountId, log: scope.log, noteFault: scope.tailFaultNote("cycle.screenerCorrespondentRetroPass"),
+            }), (err) => {
               scope.log.error("screener_correspondent_retro_failed", {
                 accountId, err,
                 reason: "each sender is released in its own transaction and nothing is marked, so the "

@@ -211,3 +211,15 @@ it("putting a flagged letter away keeps it out of the News count and list", () =
   expect(newsIds(reader)).toEqual(["origin-control"]);
   expect(readsPartition(reader).newCount).toBe(1);
 });
+
+it("keeps a bounded number of Action lists as different letters are held open", () => {
+  const letters = Array.from({ length: 200 }, (_, i) => inNews(String(i), { unread: false }));
+  const reader = readerOf(letters);
+  const held = (openHeld: string) => actionView(reader, { openHeld });
+  const first = held("0");
+  for (const letter of letters) held(letter.id);
+  const latest = held("199");
+  expect(held("0")).not.toBe(first);
+  expect(held("199")).toBe(latest);
+  expect(held("0").fresh.map((m) => m.id)).toEqual(["0"]);
+});

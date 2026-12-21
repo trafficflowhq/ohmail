@@ -866,3 +866,20 @@ it("keeps the actual waiting count when the search finds no sender", () => {
   expect(reading().textContent).not.toContain("No one’s waiting");
   expect(screen.getByRole("region", { name: "Messages" }).textContent).toContain("matches “absent”");
 });
+
+it("windows failed checks together with the waiting senders", () => {
+  const failed = Array.from({ length: 200 }, (_, i) => ({
+    id: String(i),
+    subject: "Orchard visit",
+    from: QUEUE[0]!.from,
+    time: "08:00",
+    mailboxId: "mb",
+    own: false,
+  }));
+  mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3, failedAtGate: failed as never }));
+  const list = screen.getByRole("list", { name: "Messages that failed the sender check" });
+  const rows = list.querySelectorAll(".oh-row");
+  expect(rows.length).toBeLessThan(40);
+  expect(rows[0]?.getAttribute("aria-setsize")).toBe("200");
+  expect(rows[0]?.getAttribute("aria-posinset")).toBe("1");
+});

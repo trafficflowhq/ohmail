@@ -2045,7 +2045,8 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     if (held.item.id !== target.id) return refused("version_stale");
     if (held.raw.isCancelled === true) return refused("version_stale");
     if (held.item.selfResponse === req.reply) return answered([held.item]);
-    if (!matchesAnswerVersion(target.version, held.item, held.raw)) return refused("version_stale");
+    if (!matchesAnswerVersion(target.version, held.item, held.raw) && !target.sameInvitation?.(held.item))
+      return refused("version_stale");
     const sent = await sendAnswer(token, target.id, target.id, req, signal);
     return "ok" in sent ? sent : confirmAnswer(token, target, sent, null, req.reply, signal);
   };

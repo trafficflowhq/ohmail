@@ -461,6 +461,17 @@ export function partitionMail({
     }
   }
   const heldClaim = sendersWithAHeldClaim(live, cutOf, index, opts.firstImportDoneAt);
+  /* A CONVERSATION THE PERSON TOOK PART IN (owner, 21 Dec 2026): per thread, whom a letter they wrote on
+     it names — their Sent mail only, the folder no stranger writes into (a From header is anybody's). */
+  const wroteTo = new Map<string, Set<string>>();
+  if (!rulesOnly) {
+    for (const m of messages) {
+      if (!m.threadId || !isOwnSent(m)) continue;
+      const named = wroteTo.get(m.threadId) ?? new Set<string>();
+      for (const r of [...(m.to ?? []), ...(m.cc ?? [])]) if (r?.address) named.add(senderKey(r.address));
+      wroteTo.set(m.threadId, named);
+    }
+  }
   /** A removed mailbox's letters held at the gate, which no thread rescues into a pile. */
   const goneHeld = new Set<string>();
 
@@ -563,13 +574,17 @@ export function partitionMail({
     const placed = screen ? placement(m) : null;
     const active = activity.get(key) === "active";
     const askStore = screen && !removed && standing === null && placed === null && (rulesOnly || active);
+    /* A letter the mailbox keeps in the INBOX stays there. A held one waits for the server, whose release
+       reads what this copy cannot (the letter's list headers, the stored advice), within the hour. */
+    const conversation = screen && standing === null && placed === null && !!m.threadId
+      && m.folder !== "ohmail/Screener" && wroteTo.get(m.threadId)?.has(key) === true && !authScreens(m.authVerdict);
     const result = decideScreener({
       letter: m, window: cutOf(m.mailboxId), imports: opts.firstImportDoneAt, rulesOnly,
       own: ours, gone: removed, active, standing, placed,
       share: shares.has(m.id), relay: relays.has(key), heldClaim: heldClaim.has(key),
       review: routingReviews?.has(m.id) === true,
       personSkip: screen && isHeldClaim(m) && personSkip(index, m, key),
-      notWaiting: askStore && notWaiting(m, key), heldAhead: heldAhead.has(key),
+      notWaiting: askStore && notWaiting(m, key), heldAhead: heldAhead.has(key), conversation,
     });
     placeOf.set(m.id, result.place);
     if (!screen) continue;

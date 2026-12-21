@@ -1,13 +1,15 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 /** Each group names its list of messages. Selection belongs to the individual controls. */
 export function Rows({
   children,
+  rowsRef,
   label,
   listLabel,
   group,
 }: {
   children: ReactNode;
+  rowsRef?: Ref<HTMLDivElement>;
   label?: string;
   /** Names a list whose rows are list items. */
   listLabel?: string;
@@ -15,7 +17,7 @@ export function Rows({
   group?: boolean;
 }) {
   return (
-    <div className="oh-rows" role={group ? "group" : "list"} aria-label={label ?? listLabel}>
+    <div ref={rowsRef} className="oh-rows" role={group ? "group" : "list"} aria-label={label ?? listLabel}>
       {children}
     </div>
   );

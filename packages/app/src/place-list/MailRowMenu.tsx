@@ -92,6 +92,7 @@ interface RowMenuActions {
   message: EngineMessage;
   filingIds?: readonly string[];
   verbs?: ListVerbs;
+  done?: () => void;
   markUnread?: () => void;
   screen?: (anchor: HTMLElement) => void;
   folderMove?: boolean;
@@ -211,6 +212,7 @@ export function LetterRowMenu({
   const rowItems = useMailRowItems(
     {
       open,
+      done: actions?.done,
       ...(verbs && message
         ? {
             reply: act("reply"),
