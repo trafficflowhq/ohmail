@@ -187,7 +187,8 @@ class Cache<T> implements MailDocCache<T> {
     this.byKey.set(key, variants);
     this.entries.set(entry, key);
     this.chars += chars;
-    if (entry.html.length >= LARGE_SOURCE_CHARS && this.entries.size > LARGE_DOCS_MAX) {
+    // A preview keeps a notice, not a second copy of the letter. Its source counts against the character bound below.
+    if (!("locale" in inputs) && entry.html.length >= LARGE_SOURCE_CHARS && this.entries.size > LARGE_DOCS_MAX) {
       const large = [...this.entries].filter(([doc]) => doc.html.length >= LARGE_SOURCE_CHARS);
       if (large.length > LARGE_DOCS_MAX) this.remove(...large[0]!);
     }

@@ -155,6 +155,7 @@ export interface SearchListModel {
   readonly tookMs: number;
   /** How many slots the list has, and what stands in each. */
   readonly length: number;
+  readonly openKey?: string | null;
   slotAt(i: number): SearchSlot;
   /** The list's size as a screen reader hears it; -1 while unknown. */
   readonly setSize: number;

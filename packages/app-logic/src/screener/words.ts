@@ -53,9 +53,9 @@ function plainRationale(text: string): WordsLine | null {
     .normalize("NFKC")
     .replace(/\p{Cf}/gu, "")
     .trim();
-  if (!value || /\w_\w|[`{}]/u.test(value)) return null;
+  if (!value || /^quarantine$/i.test(value) || /\w_\w|[`{}]/u.test(value)) return null;
   if (
-    /\b(?:ohboxbar|ohboxpolicy|senderfacts|learnedwords|recentcorrections|headersdigest|fewshot|settings\.screener|ohmail\/\w+|quarantine)\b/i.test(
+    /\b(?:ohboxbar|ohboxpolicy|senderfacts|learnedwords|recentcorrections|headersdigest|fewshot|settings\.screener|ohmail\/\w+)\b/i.test(
       value,
     )
   )

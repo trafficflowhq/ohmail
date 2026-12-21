@@ -21,6 +21,20 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.10] — 2026-12-21
+
+### Illustrated letters use less memory
+
+The web and desktop readers draw smaller copies of large pictures on screen. Saving, opening and printing still use the originals.
+
+### Invitations show a shorter guest list
+
+Expand the guest list to see everyone. Outlook invitations can match by calendar identifier even when the link uses a different item identifier. Search highlights the conversation when you open another letter in it. The Screener shows long explanations without repeating the first words.
+
+### Less work when scrolling through News and Receipts
+
+On the web and desktop, ohmail skips previews that have already scrolled away before they start loading. Cards that have opened keep their height, and scrolling back reuses more of the notices about blocked pictures.
+
 ## [2.2.9] — 2026-12-21
 
 ### Done clears the Action row immediately
@@ -24986,7 +25000,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.9...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.10...HEAD
+[2.2.10]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.10
 [2.2.9]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.9
 [2.2.8]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.8
 [2.2.7]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.7

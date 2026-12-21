@@ -65,6 +65,15 @@ describe("locating a folded conversation", () => {
         .toEqual(expect.arrayContaining(letters.map(({ id }) => id)));
       await unmountAll();
     }
+
+    // A route can also open a member that is not the matching letter.
+    const lead = message("lead", { subject: "Kiln estimate", threadId: "shared" });
+    const reply = message("reply", { subject: "Pottery", threadId: "shared" });
+    await mountShell("#/search/m/reply?q=kiln", [lead, reply]);
+    await screen.findByRole("button", { name: /Kiln estimate/ });
+    const row = document.querySelector('[data-hit="lead"]');
+    expect(row?.getAttribute("aria-current")).toBe("true");
+    expect(row?.querySelector(".oh-row")?.hasAttribute("data-open")).toBe(true);
   }, 20_000);
 });
 

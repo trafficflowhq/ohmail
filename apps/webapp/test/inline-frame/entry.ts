@@ -3,7 +3,9 @@
  * frame the reader mounts — or one control: the frame without `allow-same-origin`, or the frame's
  * policy without `blob:`. And the web's ask: a marked link and an honest one in the reader's
  * frame, armed (`link-ask.ts`) or not. Bundled by the test; nothing here is product code. */
-import { buildMailDocument, COPY, FRAME_SANDBOX, sanitizeMailHtml } from "../../../../packages/letter-body/src/MessageBody";
+import { displayPictures, SCREEN_PICTURES } from "../../../../packages/letter-body/src/display-pictures";
+import { EngineContext, type EngineBinding } from "@ohmail/app-logic/engine";
+import { MessageBody, buildMailDocument, COPY, FRAME_SANDBOX, sanitizeMailHtml } from "../../../../packages/letter-body/src/MessageBody";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { LinkWarning } from "../../app/(product)/link-warning/warning";
@@ -110,8 +112,26 @@ async function mountAsk(arm: boolean, hosted = false): Promise<Record<string, un
   };
 }
 
+function mountPictures(png: number[], consent: boolean) {
+  const blob = new Blob([new Uint8Array(png)], { type: "image/png" });
+  const objectUrl = URL.createObjectURL(blob);
+  const data = `data:image/png;base64,${btoa(String.fromCharCode(...png))}`;
+  const engine = { attachmentsOf: () => ({ state: "ready", items: [{ objectUrl, blob }] }) };
+  const requested: string[] = [];
+  const proxy = Object.assign((url: string) => `${location.origin}/img#${url}`, {
+    resolveImage: async (url: string) => { requested.push(url); return data; },
+  });
+  const story = "https://art.invalid/story";
+  const html = `<table><tr><td><img width="16" height="16" src="cid:art"><img width="16" height="16" src="cid:art">
+    <img width="16" height="16" src="${story}"><img width="1" height="1" src="https://art.invalid/pixel"></td></tr></table>`;
+  createRoot(document.body).render(createElement(EngineContext.Provider, { value: { engine } as unknown as EngineBinding },
+    createElement(MessageBody, { owner: null, text: "", html, messageId: "story", look: "reader", remoteLoaded: consent,
+      imageProxy: proxy, cidImages: new Map([["art", objectUrl]]) })));
+  return { requested, objectUrl, data };
+}
+
 if (location.pathname === "/link-warning") {
   createRoot(document.body).render(createElement(LinkWarning, { copy: { en: en.mailBody, de: de.mailBody } }));
 } else {
-  (window as unknown as { rig: unknown }).rig = { mount, mountAsk, redPixels, FRAME_SANDBOX };
+  (window as unknown as { rig: unknown }).rig = { mount, mountPictures, mountAsk, redPixels, FRAME_SANDBOX, displayPictures, SCREEN_PICTURES };
 }

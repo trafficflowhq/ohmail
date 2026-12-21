@@ -96,6 +96,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     indexing: rows.result?.indexing ?? false,
     tookMs: rows.tookMs,
     length,
+    openKey: rows.openKey,
     slotAt: rows.slotAt,
     /* The list's size as a screen reader hears it: the walked slots once the store's last page is in, the count the
        head states while that count is exact, and unknown (-1) until then. */

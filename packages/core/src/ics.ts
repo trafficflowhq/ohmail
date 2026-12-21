@@ -371,16 +371,17 @@ export function linkedOutlookEvent<T extends OutlookMeeting>(
 ): T | null {
   const link = owaStubLinks(text)?.item;
   if (!link || !owaInvitationStub(text)?.optionsHref) return null;
-  const id = owaItemIdOf(link.params.get("itemid"))?.replaceAll("/", "-").replaceAll("+", "_");
+  const item = owaItemIdOf(link.params.get("itemid"));
+  const id = item?.replaceAll("/", "-").replaceAll("+", "_");
   const uid = link.params.get("icaluid") || link.params.get("uid");
   const sender = letter.from.address.trim().toLowerCase();
   if (!sender) return null;
   const fromSender = candidates.filter(event => event.organizer?.address.trim().toLowerCase() === sender);
-  const exact = fromSender.filter(event => (id && event.outlookItemId === id) || (uid && event.uid === uid));
+  const exact = fromSender.filter(event => (id && (event.outlookItemId === id || event.outlookItemId === item)) || (uid && event.uid === uid));
   if (exact.length || uid) {
     const event = exact[0];
-    if (!event || exact.length !== 1 || (uid && event.uid !== uid) ||
-      (id && event.outlookItemId && event.outlookItemId !== id)) return null;
+    // A translated Graph id can differ from the link even for the same iCalendar event.
+    if (!event || exact.length !== 1 || (uid && event.uid !== uid)) return null;
     return event;
   }
   // Older calendar records have no item id. Require a unique upcoming meeting in the month after delivery.

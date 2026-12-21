@@ -79,6 +79,9 @@ afterAll(() => {
 
 interface Arm { carrier: "blob" | "data"; sandbox?: string; policyWithoutBlob?: boolean }
 type Rig = {
+  displayPictures: typeof import("../../../packages/letter-body/src/display-pictures").displayPictures;
+  SCREEN_PICTURES: string;
+  mountPictures: (png: number[], consent: boolean) => { requested: string[]; objectUrl: string; data: string };
   mount: (png: number[], arm: Arm) => Promise<{ written: boolean; policy: string | null; sandbox: string; naturalWidth: number | null }>;
   mountAsk: (arm: boolean, hosted?: boolean) => Promise<{
     asks: string[]; href: string | null; marked: boolean; at: Record<"ask" | "honest", { x: number; y: number }>;
@@ -116,6 +119,137 @@ for (const [name, engine] of ENGINES) {
     let browser: Browser | null = null;
     beforeAll(async () => { browser = await engine.launch(); }, 120_000);
     afterAll(async () => { await browser?.close(); });
+
+    it("settles a resize burst and reuses larger copies across repeated column changes", async () => {
+      const page = await open(browser!, POLICIES["the web app's"]!);
+      try {
+        const result = await page.evaluate(async () => {
+          const rig = (window as unknown as { rig: Rig }).rig;
+          Object.defineProperty(window, "devicePixelRatio", { value: 2 });
+          const sheet = document.createElement("style");
+          sheet.textContent = rig.SCREEN_PICTURES;
+          const column = document.createElement("div");
+          document.body.append(sheet, column);
+          const canvas = document.createElement("canvas");
+          const ctx = canvas.getContext("2d")!;
+          const images = Array.from({ length: 28 }, (_, i) => {
+            ctx.fillRect(i, 0, 1, 1);
+            const img = new Image();
+            img.style.width = "100%";
+            img.src = canvas.toDataURL();
+            column.append(img);
+            return img;
+          });
+          await Promise.all(images.map((img) => img.decode()));
+          const create = URL.createObjectURL;
+          const revoke = URL.revokeObjectURL;
+          let made = 0;
+          let live = 0;
+          URL.createObjectURL = (blob) => { made++; live++; return create(blob); };
+          URL.revokeObjectURL = (url) => { live--; revoke(url); };
+          const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+          const check = async (width: number) => {
+            column.style.width = width + "px";
+            await wait(220);
+            for (let tries = 0; tries < 80; tries++) {
+              const copies = images.map((img) => getComputedStyle(img).backgroundImage);
+              if (copies.every((copy) => copy.startsWith("url("))) {
+                const sizes = await Promise.all(copies.map(async (copy) => {
+                  const image = new Image();
+                  image.src = copy.slice(5, -2);
+                  await image.decode();
+                  return image.naturalWidth;
+                }));
+                if (Math.min(...sizes) >= width * devicePixelRatio) return { made, live };
+              }
+              await wait(40);
+            }
+            throw Error("Missing or undersized screen picture");
+          };
+          column.style.width = "40px";
+          const release = rig.displayPictures(column, () => undefined);
+          const counts = [await check(40)];
+          for (const width of [45, 50, 55]) {
+            column.style.width = width + "px";
+            await wait(30);
+          }
+          for (const width of [60, 35, 50, 80, 40]) counts.push(await check(width));
+          release?.();
+          await Promise.resolve();
+          return { counts, live };
+        });
+        expect(result).toEqual({ counts: [28, 56, 56, 56, 84, 84].map((made) => ({ made, live: 28 })), live: 0 });
+      } finally {
+        await page.context().close();
+      }
+    }, 30_000);
+
+    it("shows the original during pinch zoom and restores the screen copy afterwards", async () => {
+      const page = await open(browser!, POLICIES["the web app's"]!);
+      try {
+        await page.evaluate((bytes) => (window as unknown as { rig: Rig }).rig.mountPictures(bytes, false), PNG);
+        const picture = page.frameLocator("iframe").locator("img").first();
+        await page.waitForFunction(() => {
+          const img = document.querySelector("iframe")?.contentDocument?.images[0];
+          return img && getComputedStyle(img).backgroundImage.startsWith("url(");
+        });
+        const zoom = (scale: number) => page.evaluate((value) => {
+          Object.defineProperty(visualViewport, "scale", { configurable: true, value });
+          visualViewport!.dispatchEvent(new Event("resize"));
+        }, scale);
+        const background = () => picture.evaluate((img) => getComputedStyle(img).backgroundImage);
+        const before = await background();
+        await zoom(2);
+        expect(await background()).toBe("none");
+        expect(await picture.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBe(32);
+        await zoom(1);
+        expect(await background()).toBe(before);
+      } finally {
+        await page.context().close();
+      }
+    });
+
+    for (const consent of [true, false]) {
+      it(`uses one screen copy per picture, keeps originals for save and print, consent ${consent}`, async () => {
+        const page = await open(browser!, POLICIES["the web app's"]!);
+        try {
+          const requests: string[] = [];
+          page.on("request", (r) => { if (/^https?:/.test(r.url())) requests.push(r.url()); });
+          const result = await page.evaluate(async ([bytes, allow]) => {
+            const { requested, objectUrl, data } = (window as unknown as { rig: Rig }).rig.mountPictures(bytes, allow);
+            for (let tries = 0; tries < 100; tries++) {
+              const doc = document.querySelector("iframe")?.contentDocument;
+              const images = Array.from(doc?.images ?? []);
+              const copies = images.map((img) => getComputedStyle(img).backgroundImage);
+              if (copies.length === 4 && copies.filter((c) => c.startsWith("url(")).length === (allow ? 3 : 2)) {
+                const variant = new Image();
+                variant.src = copies[0]!.slice(5, -2);
+                await variant.decode();
+                return {
+                  size: [variant.naturalWidth, variant.naturalHeight],
+                  shared: copies[0] === copies[1],
+                  originals: images[0]!.currentSrc === objectUrl && (!allow || images[2]!.currentSrc === data),
+                  blocked: copies[3] === "none" && (allow || copies[2] === "none"),
+                  requests: requested.map((url) => url.endsWith("/story")),
+                };
+              }
+              await new Promise((resolve) => setTimeout(resolve, 20));
+            }
+            return null;
+          }, [PNG, consent] as const);
+          expect(result).toEqual({ size: [16, 16], shared: true, originals: true, blocked: true, requests: consent ? [true] : [] });
+          expect(requests.length).toBe(0);
+          const shot = await page.locator("iframe").screenshot();
+          expect(await page.evaluate((b64) => (window as unknown as { rig: Rig }).rig.redPixels(b64), shot.toString("base64")))
+            .toBeGreaterThanOrEqual(consent ? 768 : 512);
+          await page.emulateMedia({ media: "print" });
+          expect(await page.frameLocator("iframe").locator("img").first().evaluate((img) => getComputedStyle(img).backgroundImage)).toBe("none");
+          if (name === "chromium") expect((await page.pdf()).toString("latin1")).toMatch(/\/Width 32\s+\/Height 32/);
+        } finally {
+          await page.context().close();
+        }
+      }, 60_000);
+    }
 
     it("the letter asks for asynchronous decoding and keeps the picture on screen and in print", async () => {
       const page = await open(browser!, POLICIES["the web app's"]!);

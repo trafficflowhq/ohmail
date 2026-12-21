@@ -285,6 +285,10 @@ const PINNED: Record<string, { calls: number; why: string }> = {
     calls: 1,
     why: "The search limit is a count shown in the reader's digit grouping.",
   },
+  "packages/app/src/settings/values.ts": {
+    calls: 1,
+    why: "Settings shows the end of the account’s trial or grace period in the selected time zone.",
+  },
 };
 
 describe("nothing outside the rule formats a mail date", () => {

@@ -212,6 +212,7 @@ export function useResultSlots(
       bounded: awaitingTagRows && found === 0 ? null : emptyTagPage ? storeLength : verdict.bounded,
     },
     offset,
+    openKey,
     openMatches,
     ...(retained === null ? slots : prependHit(slots, retained, similarOn)),
   };
