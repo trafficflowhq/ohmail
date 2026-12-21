@@ -65,7 +65,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
   markStartup("hostReady");
   if ((config.app === "ohcal") !== calendarBuild) throw new Error("Phone app and page disagree");
   // Read the local language alongside the mailbox, before mounting either.
-  const opening = openCatalogue(load, config.language);
+  const opening = openCatalogue(load, config.language, config.pad);
   const calendarOnly = calendarBuild;
   if (calendarOnly) {
     await kept.adopt([], []);

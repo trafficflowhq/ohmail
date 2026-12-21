@@ -1,3 +1,4 @@
+import { platformZone } from "../zone.js";
 import { IMAP_ADMISSION_WINDOW_MS } from "@ohmail/imap-admission-policy";
 import { hasEditedQuotedHistory } from "@trafficflow/core/outbound-text";
 import { BODY_PRELOAD_IDS_MAX, BODY_PRELOAD_LIMIT_HEADER } from "@trafficflow/core/drain-policy";
@@ -254,15 +255,6 @@ export interface HttpAdapterOptions {
    * {@link HttpAdapter.scheduleFilesAnnounced} exists too. Every door's client sets it.
    */
   scheduleFilesCheck?: boolean;
-}
-
-/** The zone this runtime names for itself, or `null` where it cannot name one. */
-function platformZone(): string | null {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
-  } catch {
-    return null;
-  }
 }
 
 function defaultGetCookie(name: string): string | null {

@@ -1,5 +1,5 @@
 import type { EngineMessage, MutationOutcome } from "@ohmail/wire";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   HISTORY_PAGE_CACHE_ROWS,
   HISTORY_PAGE_ROWS,
@@ -277,6 +277,19 @@ describe("the HTTP door", () => {
     const t = await http(seen, { total: 1, months: [{ month: "2026-09", count: 1, first: { date: null, id: id(0) } }] }).timeline();
     expect(new URL(seen[2]!).pathname).toBe("/messages/timeline");
     expect(t?.total).toBe(1);
+  });
+
+  it("requests History in UTC when the device reports a zero offset for GMT", async () => {
+    const seen: string[] = [];
+    const options = Intl.DateTimeFormat().resolvedOptions();
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+      .mockReturnValue({ ...options, timeZone: "+00:00" });
+    try {
+      await http(seen, { total: 0, months: [] }).timeline();
+      expect(new URL(seen[0]!).searchParams.get("zone")).toBe("UTC");
+    } finally {
+      zone.mockRestore();
+    }
   });
 
   it("asks the timeline in the reader's zone, so its months are the ones the rows read in", async () => {
