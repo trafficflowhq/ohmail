@@ -18,7 +18,7 @@ const letter = (id: string, threadId: string | null): EngineMessage =>
     folder: "INBOX",
     unread: false,
     date: null,
-    subject: "Cenfil",
+    subject: "Fernquell",
     from: { name: null, address: "a@b.example" },
     labels: [],
   }) as unknown as EngineMessage;
@@ -38,7 +38,7 @@ vi.mock("../../src/search/store-pass.js", () => ({
       atBound: () => false,
     },
     available: true,
-    askedText: { current: { text: "cenfil", filters: undefined } },
+    askedText: { current: { text: "fernquell", filters: undefined } },
     passState: "ready",
     cause: null,
   }),
@@ -48,7 +48,7 @@ function render(openId: string, openResult: EngineMessage) {
   return renderHook(() =>
     useResultSlots(
       { engine: { storePageRow: (m: EngineMessage) => m } as unknown as OhmailEngine, openId, openResult },
-      "cenfil",
+      "fernquell",
       "date_desc",
       [],
       { narrowing: NO_NARROWING, isNarrowed: false, storeFilters: undefined } as Parameters<

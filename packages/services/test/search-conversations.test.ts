@@ -133,7 +133,7 @@ describe("search groups by conversation when asked", () => {
     expect(sum.totalExact).toBe(true);
     expect(sum.facets?.folder).toEqual({ INBOX: 5, "Sent Items": 2 });
     expect(Object.fromEntries(sum.facets!.sender.map((x) => [x.address, x.count]))).toEqual({
-      "lena@cenfil.example": 2, [ME]: 2, "ops@kingnature.example": 1, "shop@kingnature.example": 1, "info@cenfil.example": 1,
+      "nora@fernquell.example": 2, [ME]: 2, "ops@waldkraut.example": 1, "shop@waldkraut.example": 1, "info@fernquell.example": 1,
     });
     expect(sum.facets?.unread).toEqual({ true: 3, false: 4 });
     const est = await svc.search(ctx, { q: WORD, parts: "estimate", group: "conversation" });
@@ -178,7 +178,7 @@ describe("search groups by conversation when asked", () => {
   it("a letter held at the gate that another sender's headers threaded in neither stands for the conversation nor hides behind it", async () => {
     const { db, ctx, accountId, mailboxId, s } = await world();
     const held = await seedLetter(db, accountId, mailboxId, {
-      subject: "Re: L&L: Mails und Cenfil", from: "stranger@elsewhere.example", at: BASE_AT + 30 * 3_600_000,
+      subject: "Re: R&R: Mails und Fernquell", from: "stranger@elsewhere.example", at: BASE_AT + 30 * 3_600_000,
       folder: "ohmail/Screener", unread: true, threadId: s.threadOf.A,
     });
     // As ingest writes a letter's document with the letter: the account's backfill is done already.
@@ -215,13 +215,13 @@ describe("search groups by conversation when asked", () => {
 
   it("one conversation of 250 strong matches beside twenty others: relevance reaches every conversation or says it is bounded", async () => {
     const { db, ctx, accountId, mailboxId } = await makeCtx(new Date(BASE_AT + 40 * 3_600_000));
-    const big = await newThread(db, accountId, "Cenfil Lieferungen");
+    const big = await newThread(db, accountId, "Fernquell Lieferungen");
     // More than an arm's cut at the apps' page size (4 × 50), so without the grouped widening it fills the fused set.
     for (let k = 0; k < 250; k++) {
-      await seedLetter(db, accountId, mailboxId, { subject: `Cenfil Lieferung ${k} cenfil`, from: "ops@cenfil.example", at: BASE_AT + k * 60_000, threadId: big });
+      await seedLetter(db, accountId, mailboxId, { subject: `Fernquell Lieferung ${k} fernquell`, from: "ops@fernquell.example", at: BASE_AT + k * 60_000, threadId: big });
     }
     for (let i = 0; i < 20; i++) {
-      await seedLetter(db, accountId, mailboxId, { subject: `Rechnung ${i} Cenfil`, from: `kunde${i}@kingnature.example`, at: BASE_AT - i * 3_600_000, threadId: null });
+      await seedLetter(db, accountId, mailboxId, { subject: `Rechnung ${i} Fernquell`, from: `kunde${i}@waldkraut.example`, at: BASE_AT - i * 3_600_000, threadId: null });
     }
     await searchIndexBackfillPass({ db: db as never, accountId });
     const keys: string[] = [];
@@ -245,8 +245,8 @@ describe("search groups by conversation when asked", () => {
     const { db, ctx, accountId, mailboxId } = await makeCtx(new Date(BASE_AT + 40 * 3_600_000));
     const [second] = await db.insert(mailboxes).values({ accountId, provider: "imap", address: "info@lichtgrat.example" }).returning();
     const t = await newThread(db, accountId, "Kingfisher order");
-    const copyA = await seedLetter(db, accountId, mailboxId, { subject: "Kingfisher order", from: "ops@kingnature.example", at: BASE_AT, threadId: t, messageId: "<order-1@kingnature.example>" });
-    const copyB = await seedLetter(db, accountId, second!.id, { subject: "Kingfisher order", from: "ops@kingnature.example", at: BASE_AT, threadId: t, messageId: "<order-1@kingnature.example>" });
+    const copyA = await seedLetter(db, accountId, mailboxId, { subject: "Kingfisher order", from: "ops@waldkraut.example", at: BASE_AT, threadId: t, messageId: "<order-1@waldkraut.example>" });
+    const copyB = await seedLetter(db, accountId, second!.id, { subject: "Kingfisher order", from: "ops@waldkraut.example", at: BASE_AT, threadId: t, messageId: "<order-1@waldkraut.example>" });
     const s1 = await seedLetter(db, accountId, mailboxId, { subject: "Kingfisher notice", from: "x@stranger.example", at: BASE_AT + 1000, threadId: null, messageId: "<same@stranger.example>" });
     const s2 = await seedLetter(db, accountId, mailboxId, { subject: "Kingfisher notice", from: "y@stranger.example", at: BASE_AT + 2000, threadId: null, messageId: "<same@stranger.example>" });
     await searchIndexBackfillPass({ db: db as never, accountId });
@@ -261,7 +261,7 @@ describe("search groups by conversation when asked", () => {
   it("the store writes the conversation key exactly as core does, a held letter alone", async () => {
     const { db, ctx, s, accountId, mailboxId } = await world();
     await seedLetter(db, accountId, mailboxId, {
-      subject: "Re: L&L", from: "stranger@elsewhere.example", at: BASE_AT, folder: "ohmail/Screener", threadId: s.threadOf.A,
+      subject: "Re: R&R", from: "stranger@elsewhere.example", at: BASE_AT, folder: "ohmail/Screener", threadId: s.threadOf.A,
     });
     const d = dialect(ctx.db);
     const folder = sql`coalesce(fs.desired_folder, m.native_locator->>'folder', 'INBOX')`;
