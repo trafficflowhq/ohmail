@@ -48,6 +48,7 @@ async function reader({ outlook, phone, rule, plain = false, invitation = asks, 
     bytes: part.bytes
       .replace("METHOD:REQUEST", `METHOD:${plain ? "PUBLISH" : invitation.method}`)
       .replace("END:VEVENT", rule ? `RRULE:${rule}\r\nEND:VEVENT` : "END:VEVENT")
+      .replace("LOCATION:Room Aare", place ? `LOCATION:${place}` : "LOCATION:Room Aare")
       .replace("SEQUENCE:0", `SEQUENCE:${invitation.sequence}`)
       .replaceAll("20261027", invitation.start?.slice(0, 8) ?? "20261027"),
   }));
@@ -67,7 +68,8 @@ async function reader({ outlook, phone, rule, plain = false, invitation = asks, 
     ...(outlook && {
       startsAt: asks.startsAt, hideAttendee: MAILBOX.address,
       ...(outlook === "item" && { outlookItemId: OWA_ITEM_ID.replaceAll("/", "-") }),
-      invitees: [...nativeEvent.invitees, { ...nativeEvent.invitees[0], name: "Sable", address: ["sable","example.test"].join("@") }],
+      invitees: [...nativeEvent.invitees, { ...nativeEvent.invitees[0], name: "Sable", address: ["sable","example.test"].join("@") },
+        ...["Lumi", "Nori", "Fenna"].map(name => ({ ...nativeEvent.invitees[0], name, address: name }))],
     }),
     ...(place && { place }), ...(title && { title }),
   };
@@ -435,6 +437,15 @@ it("closes the event at once on its Close button, however soon after Show in cal
   fireEvent.click(opened.getByRole("button", { name: "Close" }), { detail: 1 });
   await tick(50);
   expect(location.hash).not.toContain("/e/provider-event");
+});
+
+it("keeps Changed on a place update already applied to the calendar", async () => {
+  const { card } = await reader({
+    invitation: { ...asks, sequence: 1 }, native: true, nativeSequence: 1, place: "Linden Hall",
+  });
+  expect(card.getByText("Linden Hall")).toBeTruthy();
+  expect(card.getByText(/is on Studio/)).toBeTruthy();
+  expect(card.getByText("Changed")).toBeTruthy();
 });
 
 it("shows the former time on the changed invitation and leaves at most one calendar tile", async () => {
@@ -819,6 +830,22 @@ it.each(["item", "uid", "window"] as const)("answers a linked Outlook invitation
   await tick(1000);
   expect(result.writes).toMatchObject([{ kind: "calendar_event_answer", eventId: nativeEvent.id, answer: "accepted" }]);
   expect(result.replies).toEqual([]);
+});
+
+it("reveals the remaining guests on demand", async () => {
+  const { sheet } = await reader({ outlook: "item" });
+  const card = sheet.querySelector(".oh-invcard")!;
+  expect(card.textContent).toContain("and 2 more");
+  expect(card.textContent).not.toContain("Fenna");
+  fireEvent.click(within(card as HTMLElement).getByText(/and 2 more/));
+  expect(card.textContent).toContain("Fenna");
+});
+
+it("keeps a linked invitation label when only the sequence is known", async () => {
+  const { sheet } = await reader({ outlook: "item", nativeSequence: 2 });
+  const card = sheet.querySelector(".oh-invcard")!;
+  expect(card.textContent).toContain("Invitation");
+  expect(card.textContent).not.toContain("Changed");
 });
 
 it("opens the calendar proposal from an Outlook card without sending an answer", async () => {

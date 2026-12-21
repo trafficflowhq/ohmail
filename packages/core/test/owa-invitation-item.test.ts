@@ -86,6 +86,12 @@ it("matches one Outlook invitation and leaves ambiguous or contradictory hints a
   const letter = { from: {address}, subject: "Clay workshop", date: new Date(sent).toISOString() };
   const event = { title: letter.subject, organizer: letter.from, uid: "clay", startsAt: new Date(sent + day).toISOString() };
   const exact = {...event, title: "Moved", outlookItemId: ID.replaceAll("/", "-")};
+  const stored = { ...exact, outlookItemId: ID };
+  expect(linkedOutlookEvent(STUB, letter, [stored])).toBe(stored);
+  const translated = { ...exact, outlookItemId: "translatedcalendaritem" };
+  const withUid = STUB.replace("itemid=", "iCalUId=clay&itemid=");
+  expect(linkedOutlookEvent(withUid, letter, [translated])).toBe(translated);
+  expect(linkedOutlookEvent(withUid, letter, [translated, exact])).toBeNull();
   expect(linkedOutlookEvent(STUB, letter, [event, exact])).toBe(exact);
   expect(linkedOutlookEvent(STUB, letter, [event])).toBe(event);
   expect(linkedOutlookEvent(STUB, letter, [event, {...event, uid: "other"}])).toBeNull();

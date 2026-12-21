@@ -8242,6 +8242,8 @@
     "changed": "Geändert",
     "cancelled": "Abgesagt",
     "from": "Von {organizer}",
+    "moreGuests": "und {count} weitere",
+    "fewerGuests": "Weniger Gäste anzeigen",
     "overlaps": "Überschneidung",
     "busyOverlap": "Belegt",
     "show": "Im Kalender zeigen",

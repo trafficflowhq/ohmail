@@ -1,3 +1,4 @@
+import { InvitationGuests } from "./InvitationGuests.js";
 import { linkedText } from "../text/linked-text.js";
 import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
@@ -218,7 +219,7 @@ function useLetterRemoval(props: LetterCardProps, view: LetterView, live: { curr
 }
 
 function LetterCard({ compactTarget, ...props }: LetterCardProps) {
-  const { invitation, from, port } = props;
+  const { from, port } = props;
   const view = useLetterView(props);
   const { current, record, calendar, target, cancelled, conflicts, previous, text } = view;
   // A letter that carries no event of its own (an Outlook Web App link) shows its calendar event's title and place.
@@ -241,9 +242,8 @@ function LetterCard({ compactTarget, ...props }: LetterCardProps) {
       )}
     </>
   );
-  const guests = eventOnly?.invitees.map((person) => person.name || person.address).join(", ");
   const cardProps = {
-    kind: text(cancelled ? "cancelled" : invitation.sequence > 0 || previous ? "changed" : "invitation"),
+    kind: text(cancelled ? "cancelled" : view.changed ? "changed" : "invitation"),
     title,
     when: view.when ?? "",
     compactWhen: view.compactWhen,
@@ -252,7 +252,9 @@ function LetterCard({ compactTarget, ...props }: LetterCardProps) {
     lines: [
       ...(place ? [linkedText(place)] : []),
       ...(from ? [text("from", { organizer: eventOnly?.organizer?.name || from })] : []),
-      ...(guests ? [guests] : []),
+      ...(eventOnly?.invitees.length
+        ? [<InvitationGuests key={eventOnly.id} invitees={eventOnly.invitees} />]
+        : []),
     ],
     around: conflicts,
     answers: answers(),

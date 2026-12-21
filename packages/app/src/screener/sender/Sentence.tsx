@@ -1,7 +1,7 @@
 /** A sender’s place, identity, scope and advice. */
 import { ShareNotice, waitingShare } from "./Share.js";
 import type { ScreenerSenderDTO } from "@ohmail/wire";
-import type { RefObject } from "react";
+import { useState, type RefObject } from "react";
 import {
   PILE_KEY,
   PILE_VERB_KEY,
@@ -214,6 +214,7 @@ function ConversationLine({ view, sender }: { view: ScreenerView; sender: Screen
 export function DecisionLines({ sender }: { sender: ScreenerSenderDTO }) {
   const t = useText("screener");
   const rules = useText("rules");
+  const [expanded, setExpanded] = useState<string | null>(null);
   const words = suggestionWords(sender, useNoAdvice());
   const learned = sender.ai?.learnedReason === "webinar" && sender.ai.reasonCode === undefined;
   if (waitingShare(sender) && sender.ai?.reasonCode === "share_link") return null;
@@ -222,7 +223,8 @@ export function DecisionLines({ sender }: { sender: ScreenerSenderDTO }) {
   if (!explanation && words.reason?.key === "aiWhy" && reason && reason.length > 90) {
     const first = reason.match(/^(.{0,86}?\p{L}{3}[.!?])\s+(\p{Lu}.*)$/su);
     explanation = first?.[2] ?? reason;
-    reason = first?.[1] ?? reason.slice(0, 86).replace(/\s+\S*$/u, "") + "…";
+    reason =
+      first?.[1] ?? (expanded === sender.id ? null : reason.slice(0, 86).replace(/\s+\S*$/u, "") + "…");
   }
   const summary = words.dest !== null && (
     <>
@@ -247,7 +249,12 @@ export function DecisionLines({ sender }: { sender: ScreenerSenderDTO }) {
           <Tag>{t(words.badge)}</Tag>
         </p>
       ) : summary && explanation ? (
-        <details className="sc-suggestion" aria-label={t("aiExplain")} key={sender.id}>
+        <details
+          onToggle={(event) => setExpanded(event.currentTarget.open ? sender.id : null)}
+          className="sc-suggestion"
+          aria-label={t("aiExplain")}
+          key={sender.id}
+        >
           <summary className="sc-summary">{summary}</summary>
           <p className="sc-explanation">{explanation}</p>
         </details>
