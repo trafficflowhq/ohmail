@@ -72,6 +72,8 @@ async function switchTo(page: Page, letter: Letter, keyboard: boolean) {
   if (keyboard) await current.focus();
   const elapsed = await target.evaluate(
     async (button, { keyboard, letter }) => {
+      // Let the outgoing edit reach layout before timing the next press.
+      await new Promise<void>((done) => requestAnimationFrame(() => done()));
       const start = performance.now();
       if (keyboard) {
         const active = document.activeElement!;
@@ -924,6 +926,11 @@ it("keeps a discarded create hidden under both identities during Undo and a dela
       const pending = page.locator(".dr-row").filter({ hasText: "throwaway" });
       await pending.waitFor();
       const temp = await pending.getAttribute("data-id");
+      const create = await page.evaluate(
+        (id) => (window as unknown as { engine: OhmailEngine }).engine.pendingCreateOf(id),
+        temp!,
+      );
+      expect(create).not.toBeNull();
       await discardNote(page, temp!);
       await page.evaluate(() => {
         const seen: boolean[] = [];
@@ -936,9 +943,11 @@ it("keeps a discarded create hidden under both identities during Undo and a dela
         }).observe(document.body, { subtree: true, childList: true });
       });
       created();
-      await page.waitForFunction(
-        () => !!(window as unknown as { engine: OhmailEngine }).engine.confirmedDraft("landed"),
-      );
+      // The mirror gets the row before the engine publishes the receipt linking the two ids.
+      await page.waitForFunction((key) => {
+        const { engine } = window as unknown as { engine: OhmailEngine };
+        return !!engine.confirmedDraft("landed") && engine.createdDraftOf(key)?.id === "landed";
+      }, create!);
       await place(page, "ohbox");
       await place(page, "drafts");
       await expect.poll(() => discards, { timeout: 12000 }).toEqual(["landed"]);

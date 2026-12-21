@@ -139,6 +139,10 @@ it("Mark all read turns the list's unread letters read in one step, and Undo tur
     fireEvent.click(screen.getByRole("menuitem", { name: /^Mark all read/ }));
   });
   const marked = sent(mail).slice(before);
+  for (const line of marked.filter((entry) => entry.startsWith("mark_seen"))) {
+    for (const other of LETTERS.filter((entry) => !entry.labels?.includes("tg")))
+      expect(line).not.toContain(other.id);
+  }
   expect(
     marked.some((line) => line.startsWith("mark_seen") && line.includes("t1") && line.includes("t2")),
   ).toBe(true);
@@ -150,4 +154,13 @@ it("Mark all read turns the list's unread letters read in one step, and Undo tur
       .slice(before + marked.length)
       .some((line) => line.includes("unread")),
   ).toBe(true);
+});
+
+it("the Tags overview shows the hot dot beside its unread count", async () => {
+  mount("#/tag");
+  const items = await menuOf("Tags");
+  expect(items.some((item) => item.startsWith("Mark all read"))).toBe(true);
+  expect(
+    screen.getByRole("heading", { name: "Tags" }).querySelector(".oh-dot")?.getAttribute("data-kind"),
+  ).toBe("hot");
 });

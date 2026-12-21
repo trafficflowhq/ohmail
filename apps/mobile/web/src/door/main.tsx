@@ -14,6 +14,7 @@ import { NONE } from "@ohmail/app/host/contract";
 import { browserWindowFacts } from "@ohmail/app/host/browser/window-facts";
 import { TextProvider, type Messages, type Locale } from "@ohmail/app/text";
 import { systemAppearance } from "../appearance";
+import { deviceZone } from "../device-zone";
 import { pagePort } from "../port";
 import { createDoorBridge, type DoorBridge } from "./bridge";
 import load, { recovery } from "./catalogue";
@@ -52,7 +53,7 @@ function Door({ door, made, locale, messages }: {
   useEffect(() => keyboardRoom(window, door.facts.keyboard, document.documentElement), [door]);
   const Page = pages[route];
   return (
-    <TextProvider locale={locale} messages={messages} timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}>
+    <TextProvider locale={locale} messages={messages} timeZone={deviceZone()}>
       <DoorStage device={made}>{Page === NONE ? null : <Page door={door} />}</DoorStage>
     </TextProvider>
   );

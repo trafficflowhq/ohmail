@@ -8299,18 +8299,18 @@
   },
   "quickFind": {
     "label": {
-      "ohbox": "In der Ohbox suchen",
-      "news": "In News suchen",
-      "receipts": "In Belegen suchen",
+      "ohbox": "In „Ohbox“ suchen",
+      "news": "In „News“ suchen",
+      "receipts": "In „Belege“ suchen",
       "later": "In „Später“ suchen",
       "parked": "In „Geparkt“ suchen",
       "resurface": "In „Wieder auftauchen“ suchen",
-      "screener": "Im Screener suchen",
-      "action": "In Aktion suchen",
-      "tags": "In Tags suchen",
-      "drafts": "In Entwürfen suchen",
-      "history": "In der Historie suchen",
-      "trash": "Im Papierkorb suchen",
+      "screener": "In „Screener“ suchen",
+      "action": "In „Aktion“ suchen",
+      "tags": "In „Tags“ suchen",
+      "drafts": "In „Entwürfe“ suchen",
+      "history": "In „Historie“ suchen",
+      "trash": "In „Papierkorb“ suchen",
       "folder": "In „{name}“ suchen"
     },
     "none": {

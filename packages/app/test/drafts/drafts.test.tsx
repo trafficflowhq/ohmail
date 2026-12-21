@@ -770,14 +770,14 @@ describe("the field stands in one place in every state", () => {
       <Drafts seen={fresh()} drafts={[draft({ id: "one", subject: "Glasur" })]} place="write" />,
       "de",
     );
-    fireEvent.change(screen.getByRole("textbox", { name: "In Entwürfen suchen" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "In „Entwürfe“ suchen" }), {
       target: { value: "Markt" },
     });
     expect(screen.getByText("Nichts in Entwürfen passt zu „Markt“.")).toBeTruthy();
     view.unmount();
     forgetQuick();
     draw(<Drafts seen={fresh()} drafts={[]} />, "de");
-    expect(screen.getByRole("textbox", { name: "In Entwürfen suchen" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "In „Entwürfe“ suchen" })).toBeTruthy();
     expect(document.body.textContent).toContain("Keine Entwürfe");
   });
 });

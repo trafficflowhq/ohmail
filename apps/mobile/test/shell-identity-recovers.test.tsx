@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { design } from "@ohmail/tokens/design";
 import { act, createElement as h, useEffect, useImperativeHandle, type Ref } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ShellSession } from "../src/net/pairing";
@@ -25,6 +26,7 @@ const fixture = vi.hoisted(() => {
 vi.mock("react-native", async () => ({
   ...(await import("./_rendered-dom")).rnDom,
   ActivityIndicator: () => null,
+  useColorScheme: () => "dark",
   AppState: {
     get currentState() { return fixture.appState; },
     addEventListener: (_event: string, listener: (status: string) => void) => {
@@ -299,6 +301,7 @@ it("restores the letter after a renderer exit and lets a stalled replacement be 
     await advance(30_000);
     const retry = view.el.querySelector("button");
     expect(retry?.textContent).toBe("Try again");
+    expect(JSON.parse(retry!.parentElement!.dataset.style!)).toMatchObject({ backgroundColor: design.faces.paper.dark.ground });
     await act(async () => retry!.click());
     expect(fixture.paints).toEqual(["mail", "mail"]);
     await advance(30_000);

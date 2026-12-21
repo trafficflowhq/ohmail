@@ -149,6 +149,8 @@ const CENSUS: ReadonlyArray<readonly [string, string, Kind]> = [
   ["packages/api/src/mailbox-self-check.ts", 'epochVerdict(epochOf(m.epoch), epochOf(a.uidValidity)) === "stale"', "door"],
   ["packages/api/src/mailbox-self-check.ts", "r.epoch == null", "presence"],
   ["packages/core/src/adapters/drizzle-repo.ts", "r.uidvalidity != null", "presence"],
+  // A STATUS notice can replace the folder watch's baseline only on a proven epoch change.
+  ["packages/core/src/adapters/imap-notify.ts", 'epochVerdict(epochOf(previous?.uidValidity), reported) === "stale"', "door"],
   ["packages/core/src/adapters/imap.ts", "appended.uidValidity != null", "presence"],
   ["packages/core/src/adapters/imap.ts", "dstUidValidity == null", "presence"],
   ["packages/core/src/adapters/imap.ts", 'epochVerdict(epochOf(prev.uidValidity), epochOf(curUidValidity)) === "stale"', "door"],

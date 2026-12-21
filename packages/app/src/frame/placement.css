@@ -169,8 +169,8 @@
   min-height: 0;
 }
 
-/* The writing scrollport extends past the gap to let the shadow fade under the list. */
-:root[data-face="paper"] .fr-columns[data-columns="2"] .fr-list {
+/* The writing and stream scrollports reach under the list. Keep its scrollbar clickable. */
+:root:is([data-face="paper"], [data-face="mono"]) .fr-columns[data-columns="2"] .fr-list {
   z-index: var(--oh-layer-raised);
 }
 
