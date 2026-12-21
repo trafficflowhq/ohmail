@@ -288,6 +288,7 @@
       "correspondent": "Du hast diesem Absender geschrieben, oder er hat auf eine Nachricht von dir geantwortet.",
       "conversation": "Diese Person hat in einem Gespräch geantwortet, das du in deine Ohbox aufgenommen hast."
     },
+    "aiExplain": "Warum?",
     "aiWhy": "{why}",
     "heldCaption": "{count, plural, one {1 Nachricht — gezeigt} other {# Nachrichten — alle gezeigt}} · erster Kontakt {time}",
     "heldCaptionAll": "{count, plural, one {1 Nachricht — gezeigt} other {# Nachrichten — alle gezeigt}}",

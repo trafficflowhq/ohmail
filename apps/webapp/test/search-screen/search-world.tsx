@@ -4,6 +4,7 @@
  * letters and whose store answers as a case says, the list drawn from its model with the place files' words, beside
  * it what a shell would say. Every store request is written down; a case moves the clock and reads by role and name.
  */
+import { withConversationCounts } from "../search-store-fixture";
 import type { EngineMessage, MutationOutcome } from "@ohmail/wire";
 import { act, render, type RenderResult } from "@testing-library/react";
 import { useRef, useState } from "react";
@@ -129,7 +130,7 @@ async function engineOf(rows: readonly EngineMessage[], store: StoreAnswer, aske
           },
         }),
   } as EngineAdapter;
-  return new OhmailEngine({ adapter, store: mirror, now: () => NOW });
+  return new OhmailEngine({ adapter: withConversationCounts(adapter), store: mirror, now: () => NOW });
 }
 
 /** A store page of these letters, its count exact. */

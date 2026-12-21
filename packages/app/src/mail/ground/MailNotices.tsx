@@ -17,7 +17,7 @@
  */
 import { dismissDurabilityLost } from "@ohmail/app-logic/storage/durable";
 import { useDurabilityLost } from "@ohmail/app-logic/storage/durability-lost";
-import { useNotice, type FrameNotice } from "../../frame/index.js";
+import { useFrame, useNotice, type FrameNotice } from "../../frame/index.js";
 import { useText } from "../../text/index.js";
 import { useAskingNotice } from "./AskingSends.js";
 import { useSendingNotices, useUnsavedNotice } from "./send-notices.js";
@@ -26,8 +26,9 @@ import { updateNotice, useRestartHold, useUpdateOffer } from "./update-notice.js
 /** A durable write this browser refused, said once per session, until the person puts it away. */
 function useNotKeptNotice(): FrameNotice | null {
   const t = useText("session");
+  const { surface } = useFrame().host.device.build;
   const lost = useDurabilityLost();
-  return lost
+  return lost && (surface === "web" || surface === "pairedPage")
     ? {
         kind: "notKept",
         title: t("storageRefusedTitle"),

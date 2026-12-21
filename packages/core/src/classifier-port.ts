@@ -20,6 +20,7 @@ export interface ScreenerCorrection {
 }
 
 export interface ScreenerLearningContext {
+  language?: "en" | "de";
   learnedWords?: string;
   recentCorrections?: readonly ScreenerCorrection[];
 }

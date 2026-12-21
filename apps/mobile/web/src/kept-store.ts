@@ -12,7 +12,7 @@
  */
 import type { KeptRow } from "../../src/shell/bridge-kinds";
 import {
-  IndexedDbMirrorStore, isCalendarQueueType, isCarriedLocalType, recordKey, type IndexedDbMirrorStoreOptions, type MirrorRecord,
+  IndexedDbMirrorStore, lost, isCalendarQueueType, isCarriedLocalType, recordKey, type IndexedDbMirrorStoreOptions, type MirrorRecord,
 } from "./engine-package";
 
 /** The keeper's door, as the store needs it: the scope is native's, whatever the page names. */
@@ -57,12 +57,30 @@ export class KeptIdbStore extends IndexedDbMirrorStore {
 
   protected override async transact(puts: MirrorRecord[], deletes: string[]): Promise<void> {
     await this.keep(puts.filter((r) => this.carries(r.type)), deletes.filter((k) => this.carries(typeOf(k))));
-    return super.transact(puts, deletes);
+    try {
+      await super.transact(puts, deletes);
+    } catch (error) {
+      // Native committed these rows. Publish them so confirmation can retire
+      // them there, even when the web view could not save its second copy.
+      if (!puts.every((r) => this.carries(r.type)) || !deletes.every((k) => this.carries(typeOf(k)))) throw error;
+      this.refusedCopy(error);
+    }
   }
 
   protected override async purge(keys: string[]): Promise<void> {
     await this.keep([], keys.filter((k) => this.carries(typeOf(k))));
-    return super.purge(keys);
+    try {
+      await super.purge(keys);
+    } catch (error) {
+      if (!keys.every((k) => this.carries(typeOf(k)))) throw error;
+      this.refusedCopy(error);
+    }
+  }
+
+  private refusedCopy(error: unknown): void {
+    if (this.keepsCalendar || !(error instanceof DOMException) ||
+        (error.name !== "SecurityError" && error.name !== "QuotaExceededError")) throw error;
+    lost("mirror");
   }
 
   /**

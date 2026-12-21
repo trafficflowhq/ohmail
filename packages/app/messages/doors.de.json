@@ -24,9 +24,9 @@
     "tryAgain": "Erneut versuchen",
     "signIn": "Anmelden",
     "openDemo": "Demo öffnen",
-    "storageRefused": "Dieser Browser behält sie beim Neuladen nicht: Das Fenster ist privat oder der Speicher voll.",
+    "storageRefused": "Lass diesen Tab offen, bis deine Änderungen synchronisiert sind. Prüfe, ob diese Website Daten speichern darf und genug Speicherplatz frei ist.",
     "storageRefusedDismiss": "Ausblenden",
-    "noUndoHere": "Kein Rückgängig — dieser Browser kann keins aufbewahren.",
+    "noUndoHere": "Du kannst diese Änderung nicht rückgängig machen.",
     "refusedOwnerAbsent": "Dieser Browser weiß nicht mehr, zu welchem Account dieses Fenster gehört. Lade die Seite neu und versuche es noch einmal.",
     "refusedOwnerSignedOut": "Auf diesem Browser steht noch eine Abmeldung aus. Melde dich neu an, um dieses Fenster zu nutzen.",
     "refusedOwnerMismatch": "Dieses Fenster gehört zu einem anderen Account als dem, den dieser Browser jetzt hält.",
@@ -41,7 +41,7 @@
     "passkeyDismissedHint": "Die Passkey-Abfrage wurde geschlossen. Du kannst es noch einmal versuchen oder stattdessen eine Authenticator-App verwenden.",
     "passkeyExists": "Dieses Gerät hat schon einen Passkey für diesen Account. Melde dich stattdessen damit an.",
     "somethingWrong": "Da ist etwas schiefgegangen. Versuch es nochmal.",
-    "storageRefusedTitle": "Entscheidungen bleiben hier nicht gespeichert"
+    "storageRefusedTitle": "Dieser Browser konnte eine Änderung nicht speichern."
   },
   "login": {
     "title": "Anmelden",

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  askScreeningQuestion, classifyUserPayload, screenerInputSize, SCREENER_INPUT_LIMIT,
+  SCREENING_PREFIX, askScreeningQuestion, classifyUserPayload, screenerInputSize, SCREENER_INPUT_LIMIT,
 } from "../src/classify-prompt.js";
 import type { ClassifierInput, ClassifierPort } from "../src/classifier-port.js";
 
@@ -13,6 +13,16 @@ function fixture() {
 }
 
 describe("Screener learning prompt", () => {
+  it("requests plain explanations in the account language without internal names", async () => {
+    const { classifier, screen, beforeDispatch } = fixture();
+    await askScreeningQuestion(classifier, {
+      fromAddress: "lumi.example", subject: "Meeting", snippet: "Notes", language: "de",
+    }, { beforeDispatch });
+    expect(classifyUserPayload(screen.mock.calls[0]![0])).toMatchObject({ language: "de" });
+    expect(SCREENING_PREFIX).toContain("plain German");
+    expect(SCREENING_PREFIX).toContain("internal names");
+  });
+
   it("passes the person's words, the note and only five generic corrections", async () => {
     const { classifier, screen, beforeDispatch } = fixture();
     const recentCorrections = Array.from({ length: 7 }, (_, i) => ({

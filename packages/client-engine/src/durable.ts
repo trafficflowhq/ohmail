@@ -47,6 +47,11 @@ export function durabilityLost(): boolean {
   return announced && !dismissed;
 }
 
+/** Dismissing the notice does not make it safe to delay sending a decision. */
+export function storageHasFailed(): boolean {
+  return announced;
+}
+
 /** Put the notice away for the rest of this session. */
 export function dismissDurabilityLost(): void {
   if (dismissed) return;
@@ -91,6 +96,9 @@ export function lost(store: string): DurableWrite {
 export function durableSet(key: string, value: string, store: string): DurableWrite {
   try {
     globalThis.localStorage.setItem(key, value);
+    // Undo delays a server request. Verify the journal even when the browser
+    // silently accepts a write without keeping the new value.
+    if (store === "screener.intents" && globalThis.localStorage.getItem(key) !== value) return lost(store);
     return "stored";
   } catch {
     return lost(store);
