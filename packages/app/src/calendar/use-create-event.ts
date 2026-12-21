@@ -11,6 +11,8 @@ import {
   type CalendarRecord,
 } from "@ohmail/app-logic/calendar";
 import { wayOfConnection } from "@ohmail/app-logic/calendar/setup";
+import { useSetupPort } from "../calsetup/index.js";
+import { NONE } from "../host/index.js";
 import { useMonthDraftRange } from "../month/MonthRunScope.js";
 import type { Route } from "../frame/contract.js";
 import { useFrame, useReport } from "../frame/commands.js";
@@ -53,7 +55,7 @@ export function useCreateEvent(
     const actual = host.engine.store.get<CalendarRecord>("calendar", target.id);
     const connection =
       actual && host.engine.store.get<CalendarConnectionRecord>("calendar_connection", actual.connectionId);
-    if (!actual?.shown || viewOnlyOf(actual, connection)) {
+    if (!actual || viewOnlyOf(actual, connection)) {
       setFailure(e("refusal.readOnly"));
       return;
     }
@@ -101,6 +103,7 @@ export function useCreateEvent(
         draft,
         {
           dav,
+          hidden: actual.shown ? undefined : actual.name,
           draftCalendar: actual.access === "owner" || sharedCalDav(actual.access, connection),
           iCloud: connection !== undefined && wayOfConnection(connection) === "icloud",
           replaceWriteId,
@@ -151,15 +154,31 @@ function useFinishCreatedEvent(
   const e = useText("event");
   const locale = useLocale();
   const report = useReport();
+  const setup = useSetupPort();
   return async (
     act: Extract<CalendarAct, { kind: "calendar_event_create" }>,
     draft: NewEventDraft,
-    options: { dav: boolean; draftCalendar: boolean; iCloud: boolean; replaceWriteId?: string },
+    options: {
+      hidden?: string;
+      dav: boolean;
+      draftCalendar: boolean;
+      iCloud: boolean;
+      replaceWriteId?: string;
+    },
     active: () => boolean,
     commit: () => void,
   ) => {
     const finish = () => {
       commit();
+      if (options.hidden !== undefined) {
+        const name = options.hidden;
+        const failed = () => report(t("create.notShown", { name }));
+        if (setup === NONE || setup.setCalendar === NONE) failed();
+        else
+          void setup
+            .setCalendar(act.calendarId, { shown: true })
+            .then(() => report(t("create.shown", { name })), failed);
+      }
       clearStored?.();
       closeEventDraft(card.current, act.eventId);
       if (phoneDay) setPhoneDay?.(draft.day);
@@ -178,6 +197,7 @@ function useFinishCreatedEvent(
     const reportAdded = () => {
       if (draft.copied && !act.event.invitees.length)
         return reportCopy(port, act, t("actions.copyCreated"), report, e, options.draftCalendar);
+      if (options.hidden !== undefined && !draft.invitees?.length) return;
       const guests = (draft.invitees ?? []).map(({ name, address }) => name || address);
       report(
         guests.length && !options.iCloud

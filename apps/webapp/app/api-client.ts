@@ -1583,7 +1583,7 @@ export interface SessionUser {
   accountId: string;
   email: string;
   displayName: string;
-  twofaEnrolled: { webauthn: boolean; totp: boolean; recoveryCodes: boolean; recoveryGeneration?: string };
+  twofaEnrolled: { webauthn: boolean; totp: boolean; recoveryCodes: boolean; recoveryCount?: number; recoveryGeneration?: string };
   /**
    * Has this address been proven? `withVerifiedEmail` refuses `POST /billing/checkout`
    * and `POST /mailboxes` while this is false, so `JoinScreen`'s `bootstrap()` reads it to
@@ -3668,25 +3668,31 @@ const REUSE_SWEEPS_ACK_PATH = "/auth/reuse-sweeps/ack";
  * THE REUSE FEED — the last session read's sweeps, PER OWNER (the access feed's shape). A sweep this
  * page acknowledged stays out of every later read: an answer already on its way cannot bring it back.
  */
-let reuseFeed: { owner: string; sweeps: readonly ReuseSweep[] } | null = null;
+type SessionFacts = { owner:string; sweeps:readonly ReuseSweep[]; factors?: Pick<SessionUser["twofaEnrolled"],"totp"|"webauthn"|"recoveryCodes"|"recoveryCount"> };
+let reuseFeed: SessionFacts | null = null;
+export function factorsFor(owner:string|null){
+ return reuseFeed?.owner===owner?reuseFeed.factors:undefined;
+}
 const reuseAcknowledged = new Set<string>();
 const reuseListeners = new Set<() => void>();
 
-function tellReuseFeed(next: { owner: string; sweeps: readonly ReuseSweep[] } | null): void {
+function tellReuseFeed(next: SessionFacts | null): void {
   reuseFeed = next;
   for (const listener of [...reuseListeners]) listener();
 }
 
 /** A full answer's sweeps, published for its own account; an answer without the field lists none. */
-function publishReuseSweeps(answer: { user?: { accountId?: unknown }; scope?: unknown; reuseSweeps?: unknown } | null): void {
+function publishReuseSweeps(answer: { user?: { accountId?: unknown; twofaEnrolled?:SessionUser["twofaEnrolled"] }; scope?: unknown; reuseSweeps?: unknown } | null): void {
   const owner = answer?.user?.accountId;
   if (answer?.scope !== "full" || typeof owner !== "string" || owner === "") return;
-  tellReuseFeed({ owner, sweeps: reuseSweepLinesOf(answer.reuseSweeps).filter((s) => !reuseAcknowledged.has(s.id)) });
+  const enrolled=answer.user?.twofaEnrolled;
+  const factors=enrolled?{totp:enrolled.totp,webauthn:enrolled.webauthn,recoveryCodes:enrolled.recoveryCodes,recoveryCount:enrolled.recoveryCount}:undefined;
+  tellReuseFeed({ owner, factors, sweeps: reuseSweepLinesOf(answer.reuseSweeps).filter((s) => !reuseAcknowledged.has(s.id)) });
 }
 
 function dropReuseSweeps(ids: readonly string[]): void {
   for (const id of ids) reuseAcknowledged.add(id);
-  if (reuseFeed !== null) tellReuseFeed({ owner: reuseFeed.owner, sweeps: reuseFeed.sweeps.filter((s) => !ids.includes(s.id)) });
+  if (reuseFeed !== null) tellReuseFeed({ ...reuseFeed, sweeps: reuseFeed.sweeps.filter((s) => !ids.includes(s.id)) });
 }
 
 /** This owner's sweeps, or `null` — the stored array, so a snapshot is stable. */

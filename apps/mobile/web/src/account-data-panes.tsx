@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { DRAFT_REPLY_COST_CREDITS } from "@ohmail/app-logic/writing/draft-reply";
 import { useConsent } from "@ohmail/app-logic/consent/consent-row";
 import { TrialProgress } from "@ohmail/app/account/subscription";
 import { StorageExplanation, StorageInfo } from "@ohmail/app/account/storage";
 import { NONE, type AwayWire } from "@ohmail/app/host";
 import type { MailPaneParts } from "@ohmail/app/mail";
-import { AiPane, aiCreditsOf, useAiDoor, type AiDoor } from "@ohmail/app/settings/ai";
+import { usePlanLine } from "@ohmail/app/settings";
+import { AiPane, aiCreditsOf, useAiBudgetSummary, useAiSummary, useAiDoor, type AiDoor } from "@ohmail/app/settings/ai";
 import { PhoneAwaySettings } from "@ohmail/app/settings/away";
 import { useLocale, useText } from "@ohmail/app/text";
 import { design, Empty, Tag } from "@ohmail/ui/base";
@@ -21,6 +22,7 @@ type AccountData = {
   access?: "open" | "refused";
   aiUsage?: import("@ohmail/wire").MonthlyAiUsage;
   aiCredits?: unknown;
+  aiEnabled?: boolean;
   trialProgress?: { day: number; total: number };
   lifecycle?: { state: keyof typeof STATE; trialEndsAt?: string | null };
   storage?: StorageUsage;
@@ -32,7 +34,7 @@ type StorageUsage = {
   card?: "near" | "full" | "drop" | null;
   withheldOnArrival?: number;
   emptyingNow?: boolean;
-  offer?: { current?: { plan?: "solo" | "plus" | "pro" | null } };
+  offer?: { interval?: string; current?: { plan?: "solo" | "plus" | "pro" | null } };
   planLimitBytes?: number;
   limitReason?: "trial" | "held" | "plan";
   mailboxes?: Array<{ id: string; usedBytes: number; letters: number; expectedBytes: number }>;
@@ -150,7 +152,9 @@ function AccountUsage({ read, readRoster, manageOnWeb = false }: {
   const sub = useText("accountSubscription");
   const load = useText("viewError");
   const locale = useLocale();
-  const access = useRead(read);
+  const shared = useContext(AccessContext);
+  const own = useRead(shared === undefined ? read : undefined);
+  const access = shared === undefined ? own : shared;
   const roster = useRead(readRoster);
   if (access === "failed" || access === null) {
     return <SettingsSheet><SettingNote warn={access === "failed"} busy={access === null}>
@@ -213,9 +217,44 @@ function OrganizerNote({ bridge }: { bridge: Bridge }) {
   return notes.length ? <SettingsSheet>{notes.map((note) => <SettingNote key={note}>{note}</SettingNote>)}</SettingsSheet> : null;
 }
 
+const AccessContext = createContext<AccountData | null | "failed" | undefined>(undefined);
+
+function useAccessFacts() {
+  const answer = useContext(AccessContext);
+  return answer === "failed" ? null : answer;
+}
+
+function usePhoneBillingSummary(setting: ShellConfig["setting"]) {
+  const access = useAccessFacts();
+  const offer = access?.storage?.offer;
+  return usePlanLine({
+    self: setting === "selfHosted", plan: offer?.current?.plan, interval: offer?.interval,
+    ...access?.lifecycle, trialProgress: access?.trialProgress,
+  });
+}
+
+function usePhoneAiSummary() {
+  const access = useAccessFacts();
+  const credits = useAiBudgetSummary(access?.metered && access.access === "open" ? aiCreditsOf(access.aiCredits, access.lifecycle) : null);
+  const enabled = useAiSummary(access?.aiEnabled ?? null);
+  return credits ?? enabled;
+}
+
+function usePhoneStorageSummary() {
+  const storage = useAccessFacts()?.storage;
+  const locale = useLocale();
+  const t = useText("settings");
+  if (!storage || !Number.isSafeInteger(storage.usedBytes) || storage.usedBytes < 0 ||
+      !Number.isSafeInteger(storage.limitBytes) || storage.limitBytes <= 0) return null;
+  return {
+    value: new Intl.NumberFormat(locale, { style: "percent" }).format(storage.usedBytes / storage.limitBytes),
+    detail: t("storageOf", { used: formatFileSize(storage.usedBytes, locale), limit: formatFileSize(storage.limitBytes, locale) }),
+  };
+}
+
 export function accountDataPanes(
   bridge: Bridge, { scope, setting }: Pick<ShellConfig, "scope" | "setting">,
-): Pick<MailPaneParts, "useAiUsage" | "ai" | "away" | "billing" | "storage"> {
+): Pick<MailPaneParts, "useAiUsage" | "ai" | "away" | "billing" | "storage" | "useAiSummary" | "useStorageSummary" | "useBillingSummary"> & { Above: (props: { children: ReactNode }) => ReactNode } {
   const request = accountFetch(bridge, scope);
   const hosted = hasHostedAccount(setting);
   const read = (signal: AbortSignal) => request<AccountData>("/account/access", "GET", undefined, signal);
@@ -223,6 +262,13 @@ export function accountDataPanes(
   const roster = async (signal: AbortSignal) =>
     (await request<{ items: StorageMailbox[] }>("/mailboxes", "GET", undefined, signal)).items;
   return {
+    Above: function PhoneSettingsAbove({ children }) {
+      const access = useRead(hosted ? read : undefined);
+      return <AccessContext.Provider value={access}>{children}</AccessContext.Provider>;
+    },
+    useBillingSummary: () => usePhoneBillingSummary(setting),
+    useStorageSummary: usePhoneStorageSummary,
+    useAiSummary: usePhoneAiSummary,
     useAiUsage: function usePhoneUsage() {
       const access = useRead(hosted ? usage : undefined);
       return access && access !== "failed" ? access.aiUsage : undefined;

@@ -21,6 +21,42 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.9] — 2026-12-21
+
+### Done clears the Action row immediately
+
+Marking a letter Done takes it out of New and updates the Action count while the change saves. If saving fails, the row comes back.
+
+### Answer an unchanged meeting on the first press
+
+A reminder or another guest's reply can change the version of a meeting. Outlook, Google and CalDAV invitations now take your answer when the meeting is still the one you reviewed. A reschedule still asks you to review the new time.
+
+### Start an event from a calendar day or time
+
+On desktop and web, right-click a day or time and choose New event. On a phone, press and hold, then lift your finger. If only hidden calendars allow changes, you can choose one of them. If you cannot add events to any calendar, the editor explains how to get access.
+
+### Reading illustrated newsletters uses less memory on Linux
+
+The reader lets WebKit decode pictures as it needs them and releases them when you leave the letter. Your settings for loading remote pictures still apply.
+
+### Open an Outlook meeting from its invitation email
+
+When Outlook sends a link instead of a calendar file, ohmail can show the meeting from your connected Microsoft calendar. See the guests and your answer, reply or propose a new time. If ohmail cannot identify one meeting, the Outlook note stays in the message.
+
+### Reading through a mailbox keeps fewer copies in memory
+
+As you open letters, ohmail releases old copies of the sender routing information and the Action list.
+
+### A conversation you take part in never waits in the Screener
+
+A reply in a conversation you wrote in now goes to the Ohbox, however long ago you wrote, and its sender is known from then on. Before, answering the Sent review again or adding a mailbox again could make your earlier replies count for nothing, so the next letter in a running conversation waited as if from a stranger. A reply that only names the sender's own earlier letter is checked against the conversation and needs the sender's provider to confirm it; a forged sender or a letter that only looks like a reply still waits.
+
+ohmail also reads your mail history in the background, a little at a time: people you wrote to and people whose letters you kept in the Ohbox become known senders. Senders you screened out, marked as spam or removed a rule for are left as they are, and people the Sent review showed you keep your answer there.
+
+### Settings shows your current choices
+
+See your devices, subscription, security settings and fault report preference directly in the Settings list. While a value is loading, its line stays blank.
+
 ## [2.2.8] — 2026-12-21
 
 ### A changed repeat schedule asks for your answer again
@@ -24950,7 +24986,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.8...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.9...HEAD
+[2.2.9]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.9
 [2.2.8]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.8
 [2.2.7]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.7
 [2.2.6]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.6

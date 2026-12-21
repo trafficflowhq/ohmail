@@ -635,12 +635,13 @@ function GateScreens({
    * on some paths only ("Rendered more hooks than during the previous render"). `accountDoor`
    * gates the ask as well as the mount: a door with no hosted account has nothing to ask.
    */
-  const { manageOffered, withdrawManage, storage, aiCredits, lifecycleState, reread: rereadAccess } =
+  const { manageOffered, withdrawManage, storage, aiCredits, lifecycleState, planFacts, reread: rereadAccess } =
     useDesktopManageOffer(accountDoor, authKey);
   const {
     accountId: hostedAccountId,
     address: hostedAddress,
     displayName: hostedDisplayName,
+    factors,
     reuseSweeps,
     recheck: recheckHostedSession,
   } = useHostedSession(accountDoor, authKey);
@@ -1454,6 +1455,8 @@ function GateScreens({
               aiCredits={aiCredits}
               mayLinkOut={mayLinkOut}
               lifecycleState={lifecycleState}
+              planFacts={planFacts}
+              factors={factors}
               manageOffered={manageOffered}
               withdrawManage={withdrawManage}
               rereadAccess={rereadAccess}

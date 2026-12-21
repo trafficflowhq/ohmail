@@ -482,6 +482,7 @@ function creationActions(browser: CalendarBrowser, view: View, day: string, open
           const drag = await hold(browser, p);
           if (!phone) await drag.move({ x: p.x + 8, y: p.y });
           await drag.release();
+          if (phone) await page.getByRole("menuitem", { name: "New event", exact: true }).click();
         },
         true,
       ],

@@ -39,16 +39,16 @@ const WORDS: Messages = {
   settingsMenu: menuEn.settingsMenu,
 };
 
-it("says what a section holds when it has no data", () => {
+it("leaves the line empty when it has no data", () => {
   render(
     <TextProvider locale="en" messages={WORDS}>
       <SettingsMenu menu={[paneOf("ai", { Body: () => null })]} current={null} go={() => {}} />
     </TextProvider>,
   );
   const row = screen.getByRole("button", { name: "AI" });
-  expect(row.textContent).toBe(`AI${menuEn.settingsMenu.lines.ai}`);
+  expect(row.textContent).toBe("AI");
   const line = document.getElementById(row.getAttribute("aria-describedby") ?? "");
-  expect(line?.textContent).toBe(menuEn.settingsMenu.lines.ai);
+  expect(line?.textContent ?? "").toBe("");
 });
 
 /** Every section of the contract stands in the menu; the device's answer comes from the mounted model alone. */
@@ -523,4 +523,27 @@ it.each(["en", "de"] as const)("gives each Settings button its own list item in 
   first.focus();
   await user.keyboard("{Enter}");
   expect(go).toHaveBeenCalledOnce();
+});
+
+it("counts mailboxes without showing an unconfirmed address", () => {
+  const pane = paneOf(
+    "mailboxes",
+    mailboxesPane({
+      factor: NONE,
+      calendar: NONE,
+      mailState: () => ({
+        state: { key: "ready" },
+        refresh: () => {},
+        mailboxes: [{ status: "connected", address: "Unconfirmed address" }],
+      }),
+    }),
+  );
+  render(
+    <TextProvider locale="en" messages={WORDS}>
+      <SettingsMenu menu={[pane]} current={null} go={() => {}} />
+    </TextProvider>,
+  );
+  const row = screen.getByRole("button", { name: "Mailboxes" });
+  expect(row.textContent).not.toContain("Unconfirmed address");
+  expect(within(row).getByText("1 mailbox")).toBeTruthy();
 });

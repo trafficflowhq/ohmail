@@ -746,6 +746,23 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
     return this.resident.has(id) && this.records.get(BODY_PREFIX + id)?.entity === LOCAL_LOADING;
   }
 
+  parkBodies(ids: readonly string[]): void {
+    if (this.fenced || this.residentGeneration !== this.generation) return;
+    let moved = false;
+    for (const id of ids) {
+      const key = BODY_PREFIX + id;
+      const record = this.records.get(key);
+      if (this.pendingWrite(key) || record?.seq !== 0 || (record.entity as { state?: string } | null)?.state !== "ready") continue;
+      this.resident.add(id);
+      this.records.set(key, { ...record, entity: LOCAL_LOADING });
+      moved = true;
+    }
+    if (moved) {
+      this.ver++;
+      this.stampTypes(["message_body"]);
+    }
+  }
+
   private mergeBody(id: string, value: unknown): void {
     if (!this.residentBody(id)) return;
     this.resident.delete(id);
@@ -1065,13 +1082,14 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
     const db = await this.open();
     const tx = db.transaction([ENTITIES, META], "readonly");
     const meta = tx.objectStore(META);
+    const body = type === "message_body" && (this.bodiesAfterList || this.residentBody(id));
     const [owner, record, gen] = await Promise.all([
       requestDone(meta.get(OWNER_KEY)),
       requestDone<MirrorRecord | undefined>(tx.objectStore(ENTITIES).get(`${type}:${id}`)),
-      type === "message_body" && this.bodiesAfterList ? requestDone(meta.get(GEN_KEY)) : undefined,
+      body ? requestDone(meta.get(GEN_KEY)) : undefined,
     ]);
     await txDone(tx);
-    if (type === "message_body" && this.bodiesAfterList) {
+    if (body) {
       if (record) this.noteBodyValue();
       if (generationOf(gen) !== this.residentGeneration) throw new MirrorGenerationChanged(this.residentGeneration, generationOf(gen));
     }
@@ -1313,6 +1331,8 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
     for (const rec of puts) entities.put(rec, `${rec.type}:${rec.id}`);
     for (const key of deletes) entities.delete(key);
     await commitWrite(tx);
+    for (const key of deletes) if (key.startsWith(BODY_PREFIX)) this.resident.delete(key.slice(BODY_PREFIX.length));
+    for (const put of puts) if (put.type === "message_body") this.resident.delete(put.id);
     this.noticeOutbox([...puts.map((r) => `${r.type}:${r.id}`), ...deletes]);
   }
 

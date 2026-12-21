@@ -13,6 +13,7 @@ import type { ContactSource } from "../src/ports.js";
 import { normalizeMime } from "../src/mime.js";
 import { fingerprintDedupKey, foldMessageIdDomain, messageFingerprint } from "../src/identity.js";
 import { isSentFolderPath } from "../src/types.js";
+import { isListOrBulkMail } from "../src/rules.js";
 import type { CorrespondentEvidence } from "../src/correspondent.js";
 import type { PlannedInvitation } from "../src/invitation-mail.js";
 import type { InvitationWritten } from "../src/ports.js";
@@ -446,22 +447,26 @@ export class FakeRepo implements RepoPort {
    * ONE read both the reply arm and the bounce arm ask, as production's two readers share one
    * statement: a stored row of this account with an instance in its mailbox's Sent set, arrived
    * after {@link correspondenceSince}, not one of our automatic replies, its To and Cc unioned per
-   * header. `correspondentCalls` counts the reply arm's questions.
+   * header. `anyTime` is the reply arm's reading (`correspondent.ts#ownLetterScope`): a Sent copy
+   * whenever written, `historic` while every copy predates the consent point.
+   * `correspondentCalls` counts the reply arm's questions.
    */
   correspondenceSince = new Date(0);
   correspondentCalls = 0;
   private sentCopiesByHeader(
-    accountId: string, references: readonly string[],
-  ): Map<string, { sentAt: Date; recipients: Set<string> }> {
-    const out = new Map<string, { sentAt: Date; recipients: Set<string> }>();
+    accountId: string, references: readonly string[], anyTime = false,
+  ): Map<string, { sentAt: Date; recipients: Set<string>; historic: boolean }> {
+    const out = new Map<string, { sentAt: Date; recipients: Set<string>; historic: boolean }>();
     for (const { stored, input } of this.rows.values()) {
       if (input.accountId !== accountId) continue;
       if (!stored.messageIdHeader || !references.includes(stored.messageIdHeader)) continue;
       const at = input.arrivedAt ?? input.date ?? null;
-      if (!this.hasSentInstance(stored.id) || at === null || at <= this.correspondenceSince) continue;
+      if (at === null || !this.hasSentInstance(stored.id)) continue;
+      if (!anyTime && at <= this.correspondenceSince) continue;
       if (this.isOurAutomaticReply(stored.id)) continue;
-      const copy = out.get(stored.messageIdHeader) ?? { sentAt: at, recipients: new Set<string>() };
+      const copy = out.get(stored.messageIdHeader) ?? { sentAt: at, recipients: new Set<string>(), historic: true };
       if (at > copy.sentAt) copy.sentAt = at;
+      if (at > this.correspondenceSince) copy.historic = false;
       for (const a of [...(input.to ?? []), ...(input.cc ?? [])]) {
         const address = a.address.trim().toLowerCase();
         if (address !== "") copy.recipients.add(address);
@@ -471,15 +476,40 @@ export class FakeRepo implements RepoPort {
     return out;
   }
   async isCorrespondent(
-    accountId: string, sender: string, references: readonly string[],
+    accountId: string, sender: string, references: readonly string[], opts: { conversation?: boolean } = {},
   ): Promise<CorrespondentEvidence | null> {
     this.correspondentCalls += 1;
     const s = sender.trim().toLowerCase();
     let best: CorrespondentEvidence | null = null;
-    // A named reading outranks an unnamed one, then the newer writing — the predicate's own order.
-    for (const copy of this.sentCopiesByHeader(accountId, references).values()) {
-      const ev: CorrespondentEvidence = { sentAt: copy.sentAt, via: "replied", named: copy.recipients.has(s) };
+    const keep = (ev: CorrespondentEvidence): void => {
+      // A named reading outranks an unnamed one, then the newer writing — the predicate's own order.
       if (!best || (ev.named && !best.named) || (ev.named === best.named && ev.sentAt > best.sentAt)) best = ev;
+    };
+    for (const copy of this.sentCopiesByHeader(accountId, references, true).values()) {
+      const named = copy.recipients.has(s);
+      // An unnamed answer counts only for a copy after the consent point.
+      if (!named && copy.historic) continue;
+      keep({ sentAt: copy.sentAt, via: "replied", named });
+    }
+    if ((best as CorrespondentEvidence | null)?.named === true || opts.conversation !== true) return best;
+    // The conversation route: the thread filing gives the reply, read whole, a letter the person wrote naming them.
+    if (this.own.has(s) || this.lists.has(s)) return best;
+    let threadId: string | null = null;
+    for (const ref of references) {
+      const named = [...this.rows.values()].filter((r) => r.input.accountId === accountId && r.stored.messageIdHeader === ref);
+      if (named.length > 0) {
+        threadId = (named.find((r) => r.stored.threadId !== null) ?? named[0]!).stored.threadId;
+        break;
+      }
+    }
+    if (threadId === null) return best;
+    const letters = [...this.rows.values()].filter((r) => r.input.accountId === accountId && r.stored.threadId === threadId);
+    if (letters.some((r) => isListOrBulkMail(this.bodies.get(r.stored.id)?.headers ?? {}))) return best;
+    for (const { stored, input } of letters) {
+      const at = input.arrivedAt ?? input.date ?? null;
+      if (at === null || !this.hasSentInstance(stored.id) || this.isOurAutomaticReply(stored.id)) continue;
+      const names = [...(input.to ?? []), ...(input.cc ?? [])].some((a) => a.address.trim().toLowerCase() === s);
+      if (names) keep({ sentAt: at, via: "replied", named: true });
     }
     return best;
   }

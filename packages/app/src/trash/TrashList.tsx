@@ -7,12 +7,13 @@ import { MailRow } from "../place-list/MailRowMenu.js";
  */
 import { trashLiveKeyOf, useTrashModel, type TrashModel } from "@ohmail/app-logic/trash";
 import { Button, Empty, RefusalLine } from "@ohmail/ui/base";
-import { GroupHeading, ListHead, ListLine, Rows } from "@ohmail/ui/mail";
+import { GroupHeading, ListHead, ListLine } from "@ohmail/ui/mail";
 import type { PaneProps } from "../frame/contract.js";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { ListColumn, ListMenu } from "../place-list/index.js";
 import { useListFind } from "../place-list/QuickFind.js";
-import { useCursorWindow } from "../place-list/cursor-window.js";
+import { useRef, type RefObject } from "react";
+import { WindowRows } from "../place-list/WindowRows.js";
 import { useText, type Text } from "../text/index.js";
 
 import { SelectionFoot } from "../place-list/SelectionFoot.js";
@@ -49,8 +50,7 @@ export function TrashList({ plan }: PaneProps) {
       ]}
     />
   );
-  const selected = rows.findIndex((row) => row.id === model.cursor);
-  const { scroller, window } = useCursorWindow(rows.length, selected, model.cursor);
+  const scroller = useRef<HTMLDivElement>(null);
   const head = (
     <ListHead
       title={t("title")}
@@ -63,10 +63,14 @@ export function TrashList({ plan }: PaneProps) {
     <ListColumn foot={foot} head={head} plan={plan} cursor={model.cursor} scrollerRef={scroller}>
       {!page.available ? <Empty label={t("unavailable")} /> : null}
       {rows.length > 0 ? (
-        <Rows label={t("title")} many>
-          <div aria-hidden data-window-top="" style={{ height: window.padTop }} />
-          {rows.slice(window.start, window.end).map((r, offset) => {
-            const index = window.start + offset;
+        <WindowRows
+          label={t("title")}
+          scroller={scroller}
+          items={rows}
+          idOf={(row) => row.id}
+          cursor={model.cursor}
+        >
+          {(r, index) => {
             const open = model.cursor === r.id;
             const pick = selection.rowProps(r.id);
             const who = r.from.name ?? r.from.address;
@@ -100,9 +104,8 @@ export function TrashList({ plan }: PaneProps) {
                 mark={{ id: r.id, index }}
               />
             );
-          })}
-          {window.padBottom > 0 ? <div aria-hidden style={{ height: window.padBottom }} /> : null}
-        </Rows>
+          }}
+        </WindowRows>
       ) : null}
       {/* A failed read with the server's own sentence says it; with none, the way to ask again stands alone. */}
       {page.available && page.error !== null && page.error !== "" ? (
@@ -126,7 +129,7 @@ export function TrashList({ plan }: PaneProps) {
         </Button>
       ) : null}
       {model.live.shown && !(find.filtering && model.live.rows.length === 0) ? (
-        <LiveSection model={model} t={t} />
+        <LiveSection scroller={scroller} model={model} t={t} />
       ) : null}
     </ListColumn>
   );
@@ -144,7 +147,15 @@ function TrashFindMore({ model, t }: { model: TrashModel; t: Text }) {
 }
 
 /** The mail server's own Trash: rows with no verb, or the one sentence its state is. */
-function LiveSection({ model, t }: { model: TrashModel; t: Text }) {
+function LiveSection({
+  model,
+  t,
+  scroller,
+}: {
+  model: TrashModel;
+  t: Text;
+  scroller: RefObject<HTMLDivElement | null>;
+}) {
   const { live } = model;
   const said: Record<Exclude<typeof live.state.state, "rows">, string> = {
     loading: t("liveLoading"),
@@ -171,8 +182,14 @@ function LiveSection({ model, t }: { model: TrashModel; t: Text }) {
         {t("liveHead")}
       </GroupHeading>
       {state === "rows" ? (
-        <Rows label={t("liveHead")}>
-          {live.rows.map((i) => {
+        <WindowRows
+          label={t("liveHead")}
+          scroller={scroller}
+          items={live.rows}
+          idOf={trashLiveKeyOf}
+          cursor={model.cursor}
+        >
+          {(i, index) => {
             const key = trashLiveKeyOf(i);
             const who = i.from.name ?? i.from.address;
             const open = model.cursor === key;
@@ -192,12 +209,13 @@ function LiveSection({ model, t }: { model: TrashModel; t: Text }) {
                   spoken: t("liveOrigin"),
                   selected: open,
                   stop: open,
+                  place: { at: index + 1, of: live.rows.length },
                 }}
-                mark={{ id: key }}
+                mark={{ id: key, index }}
               />
             );
-          })}
-        </Rows>
+          }}
+        </WindowRows>
       ) : state === "failed" ? (
         <RefusalLine way={{ label: t("liveRetry"), onPress: live.reload }}>{said.failed}</RefusalLine>
       ) : state === "empty" ? null : (

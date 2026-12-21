@@ -851,7 +851,7 @@ export interface ActionView {
   ids: ReadonlySet<string>;
 }
 
-const actionCache = new WeakMap<EntityReader, Map<string, { v: number; view: ActionView }>>();
+const actionCache: KeptPerHeld<ActionView> = new WeakMap();
 
 /**
  * THE PLACE ACTION: every letter that carries a lift (`isLifted`: in Action on the server's side, not settled
@@ -867,26 +867,20 @@ export function actionView(
   const openHeld = o.openHeld ?? null;
   const mailboxId = o.mailboxId ?? null;
   const v = typeof reader.version === "function" ? reader.version() : null;
-  const key = JSON.stringify([openHeld, mailboxId]);
-  const hit = v === null ? undefined : actionCache.get(reader)?.get(key);
-  if (hit && hit.v === v) return hit.view;
-  const parked = parkedMessageIds(reader);
-  const members = messagesByDateDesc(reader).filter((m) =>
-    isLifted(m) && !parked.has(m.id) && (mailboxId === null || m.mailboxId === mailboxId));
-  const isNew = (m: EngineMessage): boolean => presentsUnread(m) || m.id === openHeld;
-  const view: ActionView = {
-    fresh: members.filter(isNew),
-    earlier: placeEarlier(members.filter((m) => !isNew(m)), reader),
-    unread: members.filter((m) => m.unread).length,
-    ids: new Set(members.map((m) => m.id)),
+  const make = (): ActionView => {
+    const parked = parkedMessageIds(reader);
+    const members = messagesByDateDesc(reader).filter((m) =>
+      isLifted(m) && !parked.has(m.id) && (mailboxId === null || m.mailboxId === mailboxId));
+    const isNew = (m: EngineMessage): boolean => presentsUnread(m) || m.id === openHeld;
+    return {
+      fresh: members.filter(isNew),
+      earlier: placeEarlier(members.filter((m) => !isNew(m)), reader),
+      unread: members.filter((m) => m.unread).length,
+      ids: new Set(members.map((m) => m.id)),
+    };
   };
-  if (v !== null) {
-    let byKey = actionCache.get(reader);
-    if (!byKey) actionCache.set(reader, (byKey = new Map()));
-    // One entry per argument pair the surfaces ask with; a stale version is replaced, never kept beside.
-    byKey.set(key, { v, view });
-  }
-  return view;
+  // Each answer includes the entire list and its id set. Share the Ohbox's bound on held rows.
+  return v === null ? make() : keptPerHeld(actionCache, reader, v, JSON.stringify([openHeld, mailboxId]), make);
 }
 
 /** Every letter in Action, all mailboxes: what News, Receipts, Screened out and the Ohbox leave out. */

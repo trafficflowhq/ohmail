@@ -42,3 +42,12 @@ describe("the local store's GIN pending lists", () => {
       .toBeLessThanOrEqual(Math.ceil(GIN_PENDING_LIST_KB / 8) + 1);
   }, 120_000);
 });
+
+it("limits maintenance memory before serving mail", async () => {
+  const dir = await freshDataDir("ohmail-maintenance-");
+  dirs.push(dir);
+  const h = await openLocalDb(dir);
+  open.push(h);
+  expect(Number(first(await h.db.execute("select setting from pg_settings where name='maintenance_work_mem'"))))
+    .toBeLessThanOrEqual(32 * 1024);
+}, 90_000);

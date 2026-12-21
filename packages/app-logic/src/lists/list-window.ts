@@ -77,7 +77,11 @@ interface MeasuredRange {
 }
 
 function measuredOffsets(
-  count: number, center: number, mean: number, limit: number, heights: ReadonlyMap<number, number>,
+  count: number,
+  center: number,
+  mean: number,
+  limit: number,
+  heights: ReadonlyMap<number, number>,
 ) {
   const start = Math.max(0, Math.min(count, center) - MEASURED_RADIUS);
   const end = Math.min(count, center + MEASURED_RADIUS + 1);
@@ -91,7 +95,8 @@ function measuredOffsets(
   const outsideRow = outside > 0 ? Math.max(0, (total - bandHeight) / outside) : mean;
   const head = start * outsideRow;
   return {
-    start, end,
+    start,
+    end,
     scale: outsideRow / mean,
     at(index: number): number {
       if (index === count) return total;
@@ -103,7 +108,10 @@ function measuredOffsets(
 }
 
 function measureRows(
-  el: HTMLElement, count: number, heights: Map<number, number>, frozen: Map<number, number>,
+  el: HTMLElement,
+  count: number,
+  heights: Map<number, number>,
+  frozen: Map<number, number>,
   compact: { start: number; end: number } | null,
 ): { moved: boolean; found: boolean } {
   let moved = false;
@@ -151,11 +159,11 @@ export const MEASURED_FULL_RANGE_MAX_ROWS = 50;
 export const WINDOW_TOP = "data-window-top";
 
 /**
- * Where slot 0 starts in `el`'s scroll content: its top spacer's place. 0 when the list marks no
+ * Where this section starts in `el`'s scroll content: its top spacer's place. 0 when the list marks no
  * spacer, or when the scroller has no box to measure (not laid out yet, or jsdom).
  */
-export function listOrigin(el: HTMLElement): number {
-  const top = el.querySelector<HTMLElement>(`[${WINDOW_TOP}]`);
+export function listOrigin(el: HTMLElement, section = el): number {
+  const top = section.querySelector<HTMLElement>(`[${WINDOW_TOP}]`);
   if (!top) return 0;
   const box = cssRect(el);
   if (box.width === 0 && box.height === 0) return 0;
@@ -183,7 +191,8 @@ export function revealInScroller(scroller: HTMLElement, row: HTMLElement): void 
   const r = cssRect(row);
   // Rounded outward: the browser snaps `scrollTop` to a device pixel and a fraction short clips.
   if (r.top < top) scroller.scrollTop = Math.floor(scroller.scrollTop - (top - r.top));
-  else if (r.bottom > bottom) scroller.scrollTop = Math.ceil(scroller.scrollTop + Math.min(r.bottom - bottom, r.top - top));
+  else if (r.bottom > bottom)
+    scroller.scrollTop = Math.ceil(scroller.scrollTop + Math.min(r.bottom - bottom, r.top - top));
   /* A SHORT VIEWPORT SCROLLS THE PAGE TOO (app.css, 200 % zoom): the list's box can run past the
      window, so the row is then kept inside the window the same minimal way. The ROOT scroller
      answers in viewport px under a stamped zoom (measured), so this half stays in viewport px. */
@@ -225,6 +234,8 @@ export interface ListWindow {
 export interface UseListWindowOptions {
   /** The element that scrolls — `ListPane`'s own, via its `scrollerRef` prop. */
   scrollerRef: RefObject<HTMLElement | null>;
+  /** Measure only this section when several independent lists share a scroller. */
+  sectionRef?: RefObject<HTMLElement | null>;
   /** How many items the list holds in total — rows, and any group header given its own index. */
   count: number;
   /** First-frame row height, before one has been measured. */
@@ -252,6 +263,7 @@ export interface UseListWindowOptions {
  */
 export function useListWindow({
   scrollerRef,
+  sectionRef,
   count,
   estimate = ESTIMATED_ROW_PX,
   overscan = OVERSCAN_ROWS,
@@ -281,7 +293,13 @@ export function useListWindow({
    * The item under the top edge at the last commit, where the DOM had it (from slot 0), at which
    * count and origin, and whether the top edge was inside the rows rather than above them.
    */
-  const anchor = useRef<{ index: number; offset: number; count: number; origin: number; inRows: boolean } | null>(null);
+  const anchor = useRef<{
+    index: number;
+    offset: number;
+    count: number;
+    origin: number;
+    inRows: boolean;
+  } | null>(null);
   /**
    * Where slot 0 started at the last commit — {@link listOrigin}. State, so a move re-derives the
    * slice; and a ref, so an effect holding an older render's `offsetOf` still scrolls to the place.
@@ -318,7 +336,10 @@ export function useListWindow({
         else sample();
       });
     };
-    const resize = (bounded || scrollStep > 0) && typeof ResizeObserver !== "undefined" ? new ResizeObserver(sample) : null;
+    const resize =
+      (bounded || scrollStep > 0) && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(sample)
+        : null;
     resize?.observe(el);
     el.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", sample);
@@ -354,7 +375,13 @@ export function useListWindow({
   /** Where a slot starts, omitting the chrome above the list. */
   const { compact, position } = useMemo(() => {
     if (maxScrollHeight !== undefined) {
-      const compact = measuredOffsets(count, range.center, mean, Math.max(0, maxScrollHeight - origin), heights.current);
+      const compact = measuredOffsets(
+        count,
+        range.center,
+        mean,
+        Math.max(0, maxScrollHeight - origin),
+        heights.current,
+      );
       return { compact, position: compact.at };
     }
     const p = new Float64Array(count + 1);
@@ -370,18 +397,21 @@ export function useListWindow({
     [position, count],
   );
 
-  const scrollTo = useCallback((i: number): void => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    const index = Math.max(0, Math.min(count - 1, i));
-    anchor.current = null;
-    if (compact && Math.abs(index - range.center) > MEASURED_RADIUS / 2) {
-      setRange({ center: index, target: { index, within: 0 } });
-      return;
-    }
-    el.scrollTop = offsetOf(index);
-    setScrollTop(el.scrollTop);
-  }, [compact, count, offsetOf, range.center, scrollerRef]);
+  const scrollTo = useCallback(
+    (i: number): void => {
+      const el = scrollerRef.current;
+      if (!el) return;
+      const index = Math.max(0, Math.min(count - 1, i));
+      anchor.current = null;
+      if (compact && Math.abs(index - range.center) > MEASURED_RADIUS / 2) {
+        setRange({ center: index, target: { index, within: 0 } });
+        return;
+      }
+      el.scrollTop = offsetOf(index);
+      setScrollTop(el.scrollTop);
+    },
+    [compact, count, offsetOf, range.center, scrollerRef],
+  );
 
   const toTop = useCallback(() => {
     const el = scrollerRef.current;
@@ -404,14 +434,21 @@ export function useListWindow({
     return lo;
   };
 
-  const windowed = count > (stamped === false ? FULL_RANGE_MAX_ROWS : MEASURED_FULL_RANGE_MAX_ROWS);
+  // The floor only avoids extra work while layout is unknown. Once measured, even
+  // a short list can extend several screens beyond a small viewport.
+  const windowed =
+    (stamped && viewport > 0) ||
+    count > (stamped === false ? FULL_RANGE_MAX_ROWS : MEASURED_FULL_RANGE_MAX_ROWS);
   // Measuring folded tail slots can shorten the list before the browser reports its clamped scroll position.
   const rowsEnd = position(count);
   const lastStart = rowsEnd === position(count - 1) ? Math.max(0, rowsEnd - height) : Infinity;
   /** The top edge in slot pixels: negative while the chrome above the rows is on screen. */
   const edgeAt = (top: number) => Math.min(top - origin, lastStart);
   const rel = target
-    ? Math.min(target.bottom ? Infinity : position(target.index) + target.within, Math.max(0, rowsEnd - height))
+    ? Math.min(
+        target.bottom ? Infinity : position(target.index) + target.within,
+        Math.max(0, rowsEnd - height),
+      )
     : edgeAt(scrollTop);
   const visibleStart = Math.max(0, Math.min(count, indexAt(rel) - overscan));
   const visibleEnd = Math.min(count, indexAt(rel + height) + 1 + overscan);
@@ -446,7 +483,7 @@ export function useListWindow({
     drawAt.current = (top) => {
       const edge = edgeAt(top);
       const moved = Math.max(Math.abs(indexAt(edge) - first), Math.abs(indexAt(edge + height) - last));
-      if (moved >= step || (edge > 0) !== (rel > 0)) setScrollTop(top);
+      if (moved >= step || edge > 0 !== rel > 0) setScrollTop(top);
     };
   });
 
@@ -505,7 +542,8 @@ export function useListWindow({
       el.scrollTop = target.bottom ? el.scrollHeight - el.clientHeight : listOrigin(el) + rel;
       setScrollTop(el.scrollTop);
     }
-    const { moved, found } = measureRows(el, count, heights.current, frozen.current, compact);
+    const section = sectionRef?.current ?? el;
+    const { moved, found } = measureRows(section, count, heights.current, frozen.current, compact);
     if (moved) settle(() => setSamples((n) => n + 1));
     /* THE FLOOR, decided once and before paint: a list that drew items and stamped none is priced
        at one height, so it goes back to rendering whole below FULL_RANGE_MAX_ROWS. */
@@ -515,16 +553,17 @@ export function useListWindow({
        row growing above the viewport moved the rows on screen by its growth, the other way. */
     if (found && el.style.overflowAnchor !== "none") el.style.overflowAnchor = "none";
     /* WHERE SLOT 0 IS — the top spacer's place, which moves with whatever stands above it. */
-    const o = listOrigin(el);
+    const o = listOrigin(el, section);
     originAt.current = o;
     if (Math.abs(o - origin) >= 0.5) settle(() => setOrigin(o));
 
     if (heights.current.size === 0) {
       /* The pre-cache fallback, for a list that stamps no index: one row's height, taken only at
          the top where the leading row's identity does not depend on the height it produces. */
-      const row = el.querySelector<HTMLElement>(".row");
+      const row = section.querySelector<HTMLElement>(".row");
       const rh = row?.offsetHeight ?? 0;
-      if (rh > 0 && Math.abs(rh - measured) >= 1 && (measured === 0 || start === 0)) settle(() => setMeasured(rh));
+      if (rh > 0 && Math.abs(rh - measured) >= 1 && (measured === 0 || start === 0))
+        settle(() => setMeasured(rh));
       return;
     }
 
@@ -564,7 +603,10 @@ export function useListWindow({
       off += priced(idx);
       idx += 1;
     }
-    anchor.current = { index: idx, offset: off, count, origin: o, inRows: edge > 0 };
+    anchor.current =
+      sectionRef && (edge < 0 || edge >= rowsEnd)
+        ? null
+        : { index: idx, offset: off, count, origin: o, inRows: edge > 0 };
   });
 
   const cursorId = cursor?.id;
@@ -579,7 +621,19 @@ export function useListWindow({
   }, [cursorId, cursorIndex, start, end, scrollTo, scrollerRef]);
 
   if (!windowed) {
-    return { start: 0, end: count, padTop: 0, padBottom: 0, rowHeight: mean, origin, offsetOf, scrollTo, visibleStart, visibleEnd, toTop };
+    return {
+      start: 0,
+      end: count,
+      padTop: 0,
+      padBottom: 0,
+      rowHeight: mean,
+      origin,
+      offsetOf,
+      scrollTo,
+      visibleStart,
+      visibleEnd,
+      toTop,
+    };
   }
 
   return {

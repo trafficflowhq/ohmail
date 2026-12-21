@@ -30,16 +30,17 @@ export function useNewEvent(seed?: CalendarDraftSeed, accountsFallback = false, 
   const { run, saved, phoneDay } = useMonthDraftRange();
   const zone = useTimeZone();
   const port = host.wires.calendar;
-  const canCreate = useSyncExternalStore(
+  const canOpen = useSyncExternalStore(
     port === NONE ? noChanges : port.subscribe,
     () => {
       if (port === NONE) return false;
       const connections = host.engine.store.entries<CalendarConnectionRecord | null>("calendar_connection");
+      if (accountsFallback && connections.some(({ entity }) => entity)) return true;
       return host.engine.store
         .entries<CalendarRecord | null>("calendar")
         .some(
           ({ entity: calendar }) =>
-            calendar?.shown &&
+            calendar &&
             !viewOnlyOf(
               calendar,
               connections.find(({ entity }) => entity?.id === calendar.connectionId)?.entity ?? undefined,
@@ -48,7 +49,7 @@ export function useNewEvent(seed?: CalendarDraftSeed, accountsFallback = false, 
     },
     () => false,
   );
-  if (!canCreate) {
+  if (!canOpen) {
     if (!accountsFallback || port === NONE) return null;
     return () => commands.go({ place: "calsettings" });
   }

@@ -120,7 +120,7 @@ it("the first Not action shortcut opens the first row and only the next changes 
 
 it("Action letter shortcuts run their own verbs and g o stays navigation", async () => {
   const edits: string[] = [];
-  const { address } = await mountMailFrame("#/action", [plain, lifted], {
+  const { address } = await mountMailFrame("#/action", [plain, lifted, { ...lifted, id: "another" }], {
     wires: { screening: {
       readNeedsAction: async () => settings(true),
       changeNeedsAction: async (edit: { kind: string; outcome?: string }) => {
@@ -134,6 +134,7 @@ it("Action letter shortcuts run their own verbs and g o stays navigation", async
   await screen.findByText(/^Update the card/, { selector: ".rd-action-what" });
   fireEvent.keyDown(document.body, { key: "I", shiftKey: true });
   expect(edits).toEqual(["done"]);
+  expect(address.read()).toContain("another");
   fireEvent.keyDown(document.body, { key: "n" });
   expect(edits).toEqual(["done", "not_action"]);
   fireEvent.keyDown(document.body, { key: "g" });

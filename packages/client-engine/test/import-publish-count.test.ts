@@ -64,6 +64,7 @@ function rigOf(
   feed: SyncChange[],
   opts: {
     page?: number;
+    windowed?: boolean;
     eagerBodies?: boolean;
     fetchBodies?: (ids: string[]) => Promise<Array<Record<string, unknown>>>;
     fetchBody?: (id: string) => Promise<{ text: string; html: null; loadedRemoteContent: boolean } | null>;
@@ -89,6 +90,7 @@ function rigOf(
   const store = new MemoryMirrorStore();
   const engine = new OhmailEngine({
     adapter, store, now: () => NOW,
+    ...(opts.windowed ? { storePolicy: { mode: "windowed" as const, days: 90, minRows: 500 } } : {}),
     ...(opts.eagerBodies === true ? { eagerBodies: true } : {}),
   });
   let seen = -1;
@@ -114,6 +116,15 @@ describe("what a first import publishes", () => {
     expect(rig.pages()).toBe(1);
     expect(rig.store.entries("message").length).toBe(2);
     expect(rig.publishes()).toBe(1);
+  });
+
+  it("shows the first page of an empty mail window before the backlog batch", async () => {
+    const feed = Array.from({ length: 200 }, (_, i) => create("orchard-" + i, 400 - i));
+    const { engine, store } = rigOf(feed, { page: 10, windowed: true, eagerBodies: true });
+    const sizes: number[] = [];
+    engine.subscribe(() => sizes.push(store.entries("message").length));
+    await engine.syncOnce();
+    expect(sizes).toEqual([10, 80, 160, 200]);
   });
 
   it("publishes once per group of backlog pages, not once per page", async () => {

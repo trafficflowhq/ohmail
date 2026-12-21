@@ -32,3 +32,4 @@ export {
 export { InvitationLetterCard, type InvitationLetterProps } from "./InvitationLetterCard.js";
 export { calendarFileSeed, calendarFileDay } from "../frame/calendar-file.js";
 export { useNewEvent } from "../calendar/use-new-event.js";
+export { LinkedInvitation } from "./LinkedInvitation.js";

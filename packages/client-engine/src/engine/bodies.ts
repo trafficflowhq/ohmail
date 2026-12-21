@@ -65,7 +65,33 @@ function unscreenedParts(held: UnscreenedWire, part: UnscreenedWire): Unscreened
   };
 }
 
+// Keep room beyond the reader's pinned messages for the next screen of previews.
+const DECODED_BODIES = 96;
+
 export abstract class EngineBodies extends EngineWindowed {
+  protected bodyLimit(): number {
+    return this.store.localBodySource ? DECODED_BODIES : BODY_CACHE_MAX;
+  }
+
+  /** Only committed copies can be parked. Keep active readers and text used for routing. */
+  protected releaseColdBodies(): void {
+    if (!this.store.parkBodies || this.heldBodies.size <= DECODED_BODIES ||
+        !this.eagerBodiesOn || this.storePolicy.mode !== "windowed") return;
+    const read = this.read();
+    const ready = [...this.heldBodies].filter(id => !this.store.residentBody?.(id));
+    let excess = ready.length - DECODED_BODIES;
+    if (excess <= 0) return;
+    const cold: string[] = [];
+    for (const id of ready) {
+      if (this.renderedIds.has(id)) continue;
+      const message = read.get<EngineMessage>("message", id);
+      if (message && (isOwnSent(message) || namedByBodyTerm(read, message.from.address))) continue;
+      cold.push(id);
+      if (--excess === 0) break;
+    }
+    this.store.parkBodies(cold);
+  }
+
   protected bodyRestoreFailed = false;
   protected restoringBodies: Promise<void> | null = null;
 
@@ -73,6 +99,7 @@ export abstract class EngineBodies extends EngineWindowed {
     await this.store.loadResidentBody?.(id);
     const body = this.store.get<MessageBodyRecord>("message_body", id);
     this.holdBody(id, body?.state === "ready");
+    this.releaseColdBodies();
     this.notify();
   }
 
@@ -120,7 +147,13 @@ export abstract class EngineBodies extends EngineWindowed {
      */
     this.noteRendered(messageId);
     if (this.store.residentBody?.(messageId)) {
-      await this.readLocalBody(messageId);
+      // Selection and the reader can ask in the same turn. Share the local read and its publication.
+      let local = this.bodyRequests.get(messageId);
+      if (!local) {
+        local = this.readLocalBody(messageId).finally(() => this.settleBodies([messageId]));
+        this.trackBodies([messageId], local, true);
+      }
+      await local;
       if (this.store.get<MessageBodyRecord>("message_body", messageId)?.state === "ready") return;
     }
     // JOINED, and then re-prioritised: the request may have been created by the background pass
@@ -414,13 +447,14 @@ export abstract class EngineBodies extends EngineWindowed {
   ): Promise<void> {
     const fetchBodies = this.fetchBodiesFn;
     const ids = [...new Set(messageIds)];
-    const local = this.store.bodiesAfterList ? ids.filter(id => this.store.residentBody?.(id)) : [];
+    // A background eager sweep must leave already persisted letters on disk.
+    const local = opts.stopped ? [] : ids.filter(id => this.store.residentBody?.(id));
     if (local.length && this.store.loadResidentBodies) {
       if(opts.rendered) for(const id of local)this.noteRendered(id);
       return this.store.loadResidentBodies(local).then(() => {
         for(const id of local)this.holdBody(id,this.store.get<MessageBodyRecord>("message_body",id)?.state==="ready");
+        this.releaseColdBodies();
         this.notify();
-        if (opts.stopped?.()) return;
         return this.hydrateMany(ids.filter(id => !this.store.residentBody?.(id)), opts);
       });
     }
@@ -1645,8 +1679,8 @@ export abstract class EngineBodies extends EngineWindowed {
    * are still there while records holding nothing were counted as if they were.
    */
   protected holdBody(messageId: string, ready: boolean): void {
+    this.heldBodies.delete(messageId);
     if (ready) this.heldBodies.add(messageId);
-    else this.heldBodies.delete(messageId);
   }
 
   /**
@@ -1680,7 +1714,8 @@ export abstract class EngineBodies extends EngineWindowed {
    */
   protected async trimBodyCache(): Promise<void> {
     if (this.trimmingBodies) return; // a concurrent batch is already trimming — see the latch
-    if (this.heldBodies.size <= BODY_CACHE_MAX) return;
+    this.releaseColdBodies();
+    if (this.heldBodies.size <= this.bodyLimit()) return;
     /**
      * COUNTED FROM THE HELD SET AND DATED BY KEYED READS, NEVER BY A STORE SCAN.
      * `entries("message")` goes through `bucketsOf`, which rebuilds every type bucket whenever the
@@ -1688,7 +1723,7 @@ export abstract class EngineBodies extends EngineWindowed {
      * against the same records and rebuilds nothing, so dating the held set costs one lookup per
      * held body rather than the O(mailbox) pass batching the writes removed.
      */
-    const owed = this.heldBodies.size - BODY_CACHE_MAX;
+    const owed = this.heldBodies.size - this.bodyLimit();
     const view = this.read();
     const dated: Array<{ id: string; t: number }> = [];
     for (const id of this.heldBodies) {

@@ -381,6 +381,8 @@ export interface MasterEditReceipt {
 
 /** The stored object a write is made on, as a reading handed it out. */
 export interface WriteTarget {
+  /** On the first reply to a single meeting, compare a newer provider copy with the reviewed invitation. */
+  readonly sameInvitation?: (item: Extract<ChangeItem, { kind: "upsert" }>) => boolean;
   /**
    * The event's own clock, handed in where a timed event becomes whole days: Outlook is told the days
    * from midnight to midnight on that clock. A new whole-day event has no clock to name (Graph's list

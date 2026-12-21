@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { owaInvitationItemId } from "../src/ics.js";
+import { owaInvitationItemId, linkedOutlookEvent } from "../src/ics.js";
 import {
   OWA_ANSWER_LINKS, OWA_BASE as BASE, OWA_DEEP_LINK, OWA_ITEM_ID as ID, OWA_ORDINARY, OWA_STUB as STUB, OWA_STUB_ONPREM,
 } from "./fixtures/owa-invitation-stub.js";
@@ -77,4 +77,20 @@ describe("owaInvitationItemId: a malformed id is refused", () => {
   it("the stub's base is no part of the id", () => {
     expect(BASE).not.toContain(ID);
   });
+});
+
+it("matches one Outlook invitation and leaves ambiguous or contradictory hints alone", () => {
+  const address = ["glaze", "example.test"].join("@");
+  const sent = Date.UTC(2026, 11, 21, 9);
+  const day = 86_400_000;
+  const letter = { from: {address}, subject: "Clay workshop", date: new Date(sent).toISOString() };
+  const event = { title: letter.subject, organizer: letter.from, uid: "clay", startsAt: new Date(sent + day).toISOString() };
+  const exact = {...event, title: "Moved", outlookItemId: ID.replaceAll("/", "-")};
+  expect(linkedOutlookEvent(STUB, letter, [event, exact])).toBe(exact);
+  expect(linkedOutlookEvent(STUB, letter, [event])).toBe(event);
+  expect(linkedOutlookEvent(STUB, letter, [event, {...event, uid: "other"}])).toBeNull();
+  expect(linkedOutlookEvent(STUB, letter, [{...event, startsAt: new Date(sent + 90 * day).toISOString()}])).toBeNull();
+  expect(linkedOutlookEvent(STUB, letter, [{...event, outlookItemId: "anothercalendaritem"}])).toBeNull();
+  expect(linkedOutlookEvent(STUB, letter, [{...exact, organizer: null}])).toBeNull();
+  expect(linkedOutlookEvent(STUB.replace("itemid=", "iCalUId=other&itemid="), letter, [exact])).toBeNull();
 });

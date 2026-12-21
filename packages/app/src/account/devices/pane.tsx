@@ -10,12 +10,11 @@
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { useFrame } from "../../frame/index.js";
 import { confirmedAccountForScope, type HostContract } from "../../host/index.js";
-import type { PaneBodyProps, PaneSheet, PaneSummary, SettingsPane } from "../../settings/contract.js";
+import type { PaneBodyProps, PaneSheet, SettingsPane } from "../../settings/contract.js";
 import { PANE_FACTS, paneOf } from "../../settings/facts.js";
 import { accountBodies } from "../bodies.js";
 import type { FactorSlot, QrSlot } from "../contract.js";
-import { useLocale, useText } from "../../text/index.js";
-import { deviceKindText } from "./device-kind.js";
+import { useDeviceLine, type DeviceLabel } from "../../settings/values.js";
 import { lazyView } from "../../frame/lazy-view.js";
 import type { DevicesDoor } from "./model.js";
 import { useDevices } from "./use-devices.js";
@@ -26,6 +25,7 @@ const DevicesPane = lazyView(() => import("./DevicesPane.js").then((m) => ({ def
 export interface DevicesPaneParts {
   /** The devices' door on this host. The same door at every draw. */
   readonly useDoor: () => DevicesDoor;
+  readonly readSessions?: (account: string) => Promise<readonly DeviceLabel[]>;
   /** Subscribe to changes to the account's pairing counts. */
   readonly useWatch?: () => ((refresh: () => void) => () => void) | undefined;
   /** The second factor's dialog, drawn while an act waits for it. */
@@ -40,7 +40,12 @@ const draws = (host: HostContract): boolean => accountBodies(host).devices === "
 
 /** The Devices section over one host's parts. Call it once per mount: a registration made again is a pane mounted again. */
 export function devicesPane(parts: DevicesPaneParts): SettingsPane {
-  let snapshot: { owner: string; summary: PaneSummary } | null = null;
+  let snapshot: {
+    owner: string;
+    devices: readonly DeviceLabel[];
+    browsers: number;
+    pairing: boolean;
+  } | null = null;
   const listeners = new Set<() => void>();
   const read = () => snapshot;
   const subscribe = (listener: () => void) => {
@@ -50,9 +55,35 @@ export function devicesPane(parts: DevicesPaneParts): SettingsPane {
     };
   };
   function useSummary() {
-    const owner = confirmedAccountForScope(useFrame().host);
+    const { host, route } = useFrame();
+    const owner = confirmedAccountForScope(host);
+    const open = route.sub === "devices";
     const seen = useSyncExternalStore(subscribe, read, () => null);
-    return seen && seen.owner === owner ? seen.summary : null;
+    const watch = parts.useWatch?.();
+    useEffect(() => {
+      const readSessions = parts.readSessions;
+      if (!owner || !readSessions || open) return;
+      let current = true;
+      const refresh = () => {
+        const before = snapshot;
+        void readSessions(owner)
+          .then((devices) => {
+            if (!current || before !== snapshot) return;
+            snapshot = { owner, devices, browsers: 0, pairing: false };
+            for (const listener of listeners) listener();
+          })
+          .catch(() => {});
+      };
+      refresh();
+      const stop = watch?.(refresh);
+      return () => {
+        current = false;
+        stop?.();
+      };
+    }, [owner, watch, open]);
+    const own = seen?.owner === owner ? seen : null;
+    const line = useDeviceLine(own?.devices ?? null, own?.browsers);
+    return line ? { ...line, hot: own?.pairing } : null;
   }
   function Drawn({ sheet }: { sheet?: PaneSheet }): ReactNode {
     const door = parts.useDoor();
@@ -60,24 +91,27 @@ export function devicesPane(parts: DevicesPaneParts): SettingsPane {
     const model = useDevices(door, watch);
     const { host } = useFrame();
     const owner = confirmedAccountForScope(host);
-    const t = useText("devices");
-    const locale = useLocale();
     const pairing = model.made !== null;
     useEffect(() => {
       if (owner === null || model.list.at !== "read") return;
       const { devices, webGroup } = model.list;
-      const count = new Intl.NumberFormat(locale).format(devices.length + (webGroup?.count ?? 0));
-      const detail = devices.map((device) => deviceKindText(device.kind, t)).join(" · ") || undefined;
       snapshot = {
         owner,
-        summary: { count, detail, hot: pairing, value: pairing ? t("pairing") : undefined },
+        devices: devices.map(({ current, kind, name, plainWeb }) => ({
+          named: !plainWeb,
+          current,
+          kind,
+          label: name.by === "person" ? name.said : null,
+        })),
+        browsers: webGroup?.count ?? 0,
+        pairing,
       };
       for (const listener of listeners) listener();
-    }, [locale, model.list, owner, pairing, t]);
+    }, [model.list, owner, pairing]);
     useEffect(
       () => () => {
-        if (snapshot?.owner !== owner || !snapshot.summary.hot) return;
-        snapshot = { owner: snapshot.owner, summary: { ...snapshot.summary, hot: false, value: undefined } };
+        if (snapshot?.owner !== owner || !snapshot.pairing) return;
+        snapshot = { ...snapshot, pairing: false };
         for (const listener of listeners) listener();
       },
       [owner],

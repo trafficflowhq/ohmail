@@ -140,13 +140,15 @@ const CLOUD: Partial<DesktopFrameProps> = {
   lifecycleState: "trialing",
 };
 
-it("gives every entry of the Cloud window's list its line", async () => {
+it("shows confirmed Cloud values and leaves unread rows blank", async () => {
   const menu = await mount(CLOUD);
   const entries = lines(menu);
   expect(entries.map((entry) => entry.name)).toEqual(
     expect.arrayContaining([en.settings.tags, en.settings.billing, en.settings.security, en.settings.account]),
   );
-  for (const { name, line } of entries) expect(line, `${name} has no second line`).not.toBe("");
+  expect(entries.find(row=>row.name===en.settings.security)?.line).toBe("");
+  expect(entries.find(row=>row.name===en.settings.billing)?.line).toBe("Trial");
+  expect(entries.find(row=>row.name===en.settings.account)?.line).toContain("Robin Example");
 }, SLOW);
 
 it("says the plan's standing and the signed-in account on the Cloud window", async () => {
@@ -165,9 +167,19 @@ it("calls an overdue payment out on the Subscription entry", async () => {
   expect(subscription.hasAttribute("data-unread")).toBe(true);
 }, SLOW);
 
-it("gives every entry of a window reading this computer's mailbox its line", async () => {
+it("keeps missing local values blank", async () => {
   const menu = await mount({ status: { state: "serving", mode: "local" }, session: "out", account: null });
   const entries = lines(menu);
   expect(entries.length).toBeGreaterThan(3);
-  for (const { name, line } of entries) expect(line, `${name} has no second line`).not.toBe("");
+  expect(entries.find(row=>row.name===en.settings.help)?.line).toBe("");
+  expect(entries.find(row=>row.name===en.settings.general)?.line).toContain("English");
 }, SLOW);
+
+
+it("shows the confirmed plan and enrolled factors in the Cloud window",async()=>{
+ const menu=await mount({...CLOUD,lifecycleState:"active",planFacts:{plan:"pro",interval:"month"},factors:{totp:true,webauthn:true,recoveryCodes:true,recoveryCount:4}});
+ const entries=lines(menu);
+ expect(entries.find(row=>row.name===en.settings.billing)?.line).toContain("Pro");
+ expect(entries.find(row=>row.name===en.settings.billing)?.line).toContain("Monthly");
+ expect(entries.find(row=>row.name===en.settings.security)?.line).toContain("4 recovery codes left");
+},SLOW);

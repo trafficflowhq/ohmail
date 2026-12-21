@@ -1,5 +1,5 @@
 import { useMailPatterns, CalendarList } from "./patterns.js";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { RefusalLine } from "@ohmail/ui/base";
 import { addDays, readerZones, type CalendarPort } from "@ohmail/app-logic/calendar";
 import { useInvitationAnswer } from "../invitations/EventAnswers.js";
@@ -33,6 +33,7 @@ import { ProposalQuestion } from "./use-event-proposals.js";
 import { openFace } from "./canvas-gestures.js";
 import { useCalendarCanvas } from "./use-calendar-canvas.js";
 import { useTodayPulse, type TodayVisit } from "./use-today-pulse.js";
+import { SlotMenu } from "./event-menu-trigger.js";
 import { CalendarMenus } from "./CalendarMenus.js";
 import { useCalendarConnectionNotice } from "./connection-notice.js";
 import "./placement.css";
@@ -76,7 +77,7 @@ function CalendarOn({
   readonly port: CalendarPort;
   readonly sources: ReturnType<typeof useSources>;
 }) {
-  const create = useNewEvent();
+  const create = useNewEvent(undefined, true);
   const { commands } = useFrame();
   const t = useText("calendar");
   const zone = useTimeZone();
@@ -216,13 +217,15 @@ function CalendarSurface(props: CalendarSurfaceProps) {
   const view = useRef<HTMLDivElement>(null);
   const pulse = anchor === today && todayVisit?.place === place ? todayVisit : null;
   useTodayPulse(body, view, pulse, monthRun?.scrollElement);
-  const invitation = useCalendarInvitation().current;
+  const pending = useCalendarInvitation();
+  const invitation = pending.current;
   const selected = openFace(route, found.events, beside?.events, invitation);
   const insideSheet =
     plan.device === "phone" && route.words.panel === "invitations" && selected !== invitation;
   const opened = insideSheet ? undefined : selected;
   const canvas = useCalendarCanvas(props, commands, selected, view);
   const { actions, input, edge, go, clipboard } = canvas;
+  useProposeFromLetter(pending, opened, actions.proposal, route.words.invitation);
   const compact = useCompactInvitation(
     insideSheet ? selected : undefined,
     found.events,
@@ -253,6 +256,15 @@ function CalendarSurface(props: CalendarSurfaceProps) {
         create={props.create}
         onDay={(day) => go({ place: "day", sub: day })}
       >
+        {canvas.menu.context && (
+          <SlotMenu
+            context={canvas.menu.context}
+            create={canvas.menu.context.kind === "date" ? (day) => props.create?.(day, day) : props.create}
+            close={canvas.menu.close}
+            onDay={(day) => go({ place: "day", sub: day })}
+            place={place === "day" ? "day" : "week"}
+          />
+        )}
         <div className="cal-body-views">
           <div ref={view} className="cal-body-view" {...canvas.handlers}>
             <CalendarProgress />
@@ -309,6 +321,21 @@ function CalendarSurface(props: CalendarSurfaceProps) {
       </CalendarMenus>
     </section>
   );
+}
+
+/** A time proposal asked from a letter's invitation card opens once that event is the one shown. */
+function useProposeFromLetter(
+  pending: ReturnType<typeof useCalendarInvitation>,
+  opened: ReturnType<typeof openFace> | undefined,
+  proposal: ReturnType<typeof useCalendarCanvas>["actions"]["proposal"],
+  shownInvitation: unknown,
+) {
+  useLayoutEffect(() => {
+    const request = pending.propose;
+    if (!request || !opened || opened.id !== request.id || shownInvitation !== request.id) return;
+    delete pending.propose;
+    if (proposal.baseOf(opened) === request.base) proposal.open(opened);
+  }, [proposal, pending, opened, shownInvitation]);
 }
 
 function GridProgress({ place }: { place: string }) {

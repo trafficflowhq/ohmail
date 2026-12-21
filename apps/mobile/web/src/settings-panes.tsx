@@ -274,6 +274,15 @@ export function phoneYourNamePane(bridge: Bridge, scope: string) {
   };
 }
 
+export function usePhoneMailSummary() {
+  const { scope } = useFrame().host.session;
+  const t = useText("settingsNotifications");
+  useNoticesVersion(0);
+  if (!scope) return null;
+  const channels = storedNoticeChoices(localStorage, false, scope);
+  return { value: t(channels.master ? "on" : "off"), detail: channels.master && channels.ohbox ? t("ohbox") : undefined };
+}
+
 export function phoneNewMailPane(bridge: Bridge, scope: string, showsDetails: boolean) {
   return function PhoneNewMailPane() {
     const t = useText("settingsNotifications");

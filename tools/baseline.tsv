@@ -458,7 +458,6 @@ packages/app-logic/src/lists/list-window.ts	max-lines	1	lift-a
 packages/app-logic/src/lists/list-window.ts	max-lines-per-function	1	lift-a
 packages/app-logic/src/lists/list-window.ts	no-restricted-globals	2	lift-a
 packages/app-logic/src/lists/list-window.ts	ohmail/no-inline-config	2	lift-a
-packages/app-logic/src/lists/list-window.ts	prettier	1	lift-a
 packages/app-logic/src/lists/list-window.ts	react-hooks/exhaustive-deps	3	lift-a
 packages/app-logic/src/lists/older-mail.ts	eslint:unused-directive	1	lift-a
 packages/app-logic/src/lists/older-mail.ts	max-lines	1	lift-a
@@ -477,7 +476,6 @@ packages/app-logic/src/lists/stream-window.ts	max-lines	1	lift-a
 packages/app-logic/src/lists/stream-window.ts	max-lines-per-function	2	lift-a
 packages/app-logic/src/lists/stream-window.ts	no-restricted-globals	4	lift-a
 packages/app-logic/src/lists/stream-window.ts	ohmail/no-inline-config	3	lift-a
-packages/app-logic/src/lists/stream-window.ts	prettier	1	lift-a
 packages/app-logic/src/lists/stream-window.ts	react-hooks/exhaustive-deps	2	lift-a
 packages/app-logic/src/lists/trash-page.ts	max-lines-per-function	1	lift-a
 packages/app-logic/src/lists/trash-page.ts	ohmail/no-inline-config	1	lift-a

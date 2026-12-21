@@ -24,7 +24,7 @@ import type { Bridge } from "./bridge";
 import type { Mounted } from "./frame-supplies";
 import { phoneMailboxWires } from "./mailboxes-wire";
 import { phoneSettingsParts } from "./remaining-settings";
-import { phoneGeneralPane, phoneHelpPane, phoneNewMailPane, PhoneScreenerPane } from "./settings-panes";
+import { phoneGeneralPane, phoneHelpPane, phoneNewMailPane, usePhoneMailSummary, PhoneScreenerPane } from "./settings-panes";
 
 export const calendarBuild = false;
 
@@ -54,13 +54,15 @@ export default function mounted(
   /* Made once, at the page's start: a file is looked at in the system's viewer, and the page frames no PDF. */
   const interrupted = config.recovering && config.place ? routeOf(config.place).open : null;
   const reader = mailReader({ body: interrupted ? restoredBody(interrupted) : letterBody, look: phoneLook(bridge, config.scope) });
+  const { Above, ...accountPanes } = accountDataPanes(bridge, config);
   const places = {
     ...mailPlaces(),
     settings: mailSettings({
       ...NO_PANE_PARTS,
       ...hostedSettingsPanes(bridge, config),
       ...phoneSettingsParts(bridge, config),
-      ...accountDataPanes(bridge, config),
+      ...accountPanes,
+      useNotificationsSummary: usePhoneMailSummary,
       general: phoneGeneralPane(bridge, config),
       notifications: phoneNewMailPane(bridge, config.scope, config.os === "android"),
       screener: PhoneScreenerPane,
@@ -69,7 +71,7 @@ export default function mounted(
       folders: BrowserFoldersPane,
       signatures: BrowserSignaturesPane,
       help: phoneHelpPane(config.os),
-    }),
+    }, Above),
   };
   return {
     places: Object.fromEntries(PLACE_IDS.map((id) => [id, places[id] ?? NONE])) as FramePlaces,

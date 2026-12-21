@@ -3,6 +3,7 @@ import { Blob } from "node:buffer";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import type { CalendarAccess, CalendarEventAct, CalendarEventRecord, MessageInvitationDTO } from "@ohmail/wire";
+import { OWA_ITEM_ID } from "../../../packages/core/test/fixtures/owa-invitation-stub";
 import { GOOGLE } from "../../../packages/core/test/fixtures/invite-shapes";
 import { calendarOf, connection, event } from "../../../packages/app-logic/test/calendar/invitations/fixtures";
 import { json } from "./account/account-harness";
@@ -35,9 +36,13 @@ beforeAll(async () => {
 }, 120_000);
 afterEach(closeMailPage);
 
-async function reader({ rule, plain = false, invitation = asks, native = false, nativeSequence, nativeAccess = "owner", nativeAnswer = "none", nativeShown = true, writablePersonal = true, collision = false, duplicate = false, metadataOnly = false, selfhost = false, connected = true, calendarEnabled = true, copy, refuseUpdate = false, refuseWrite = false, keepWrite = false, text = GOOGLE.text, place, title, calendarBytesReady }:
-  { rule?: string; plain?: boolean; invitation?: MessageInvitationDTO; native?: boolean; nativeSequence?: number; nativeAccess?: CalendarAccess; nativeAnswer?: CalendarEventRecord["myAnswer"]; nativeShown?: boolean; writablePersonal?: boolean; collision?: boolean; duplicate?: boolean; metadataOnly?: boolean; selfhost?: boolean; connected?: boolean; calendarEnabled?: boolean; copy?: CalendarEventRecord; refuseUpdate?: boolean; refuseWrite?: boolean; keepWrite?: boolean; text?: string; place?: string; title?: string; calendarBytesReady?: Promise<void> } = {}) {
+async function reader({ outlook, phone, rule, plain = false, invitation = asks, native = false, nativeSequence, nativeAccess = "owner", nativeAnswer = "none", nativeShown = true, writablePersonal = true, collision = false, duplicate = false, metadataOnly = false, selfhost = false, connected = true, calendarEnabled = true, copy, refuseUpdate = false, refuseWrite = false, keepWrite = false, text = GOOGLE.text, place, title, calendarBytesReady }:
+  { outlook?: "item" | "uid" | "window"; phone?: boolean; rule?: string; plain?: boolean; invitation?: MessageInvitationDTO; native?: boolean; nativeSequence?: number; nativeAccess?: CalendarAccess; nativeAnswer?: CalendarEventRecord["myAnswer"]; nativeShown?: boolean; writablePersonal?: boolean; collision?: boolean; duplicate?: boolean; metadataOnly?: boolean; selfhost?: boolean; connected?: boolean; calendarEnabled?: boolean; copy?: CalendarEventRecord; refuseUpdate?: boolean; refuseWrite?: boolean; keepWrite?: boolean; text?: string; place?: string; title?: string; calendarBytesReady?: Promise<void> } = {}) {
   const id = "calendar-letter";
+  if (outlook) {
+    text = outlook === "uid" ? OWA_STUB.replace("itemid=", "iCalUId=" + encodeURIComponent(asks.uid) + "&itemid=") : OWA_STUB;
+    metadataOnly = plain = native = true;
+  }
   const parts = (metadataOnly ? [] : selfhost ? GOOGLE.parts.slice(0, 1) : GOOGLE.parts).map((part) => ({
     ...part,
     bytes: part.bytes
@@ -53,15 +58,20 @@ async function reader({ rule, plain = false, invitation = asks, native = false, 
   const letter = {
     id, accountId: ACCOUNT, mailboxId: MAILBOX.id, threadId: null, folder: "INBOX",
     subject: "Quarterly planning", from: { name: "Ada Organizer", address: organiser }, to: [], cc: [],
-    date: ISO, unread: false, snippet: "Come to quarterly planning", hasAttachments: true,
+    date: outlook ? new Date(Date.UTC(2026, 9, 25)).toISOString() : ISO, unread: false, snippet: "Come to quarterly planning", hasAttachments: !outlook,
     attachmentCount: metadataOnly ? 0 : duplicate ? 3 : 2, sensitivity: {}, labels: [], remoteContent: "none", updatedAt: ISO,
     invitation: plain ? null : invitation,
   };
   const providerCopy = {
     ...nativeEvent, sequence: nativeSequence ?? invitation.sequence, myAnswer: nativeAnswer,
+    ...(outlook && {
+      startsAt: asks.startsAt, hideAttendee: MAILBOX.address,
+      ...(outlook === "item" && { outlookItemId: OWA_ITEM_ID.replaceAll("/", "-") }),
+      invitees: [...nativeEvent.invitees, { ...nativeEvent.invitees[0], name: "Sable", address: ["sable","example.test"].join("@") }],
+    }),
     ...(place && { place }), ...(title && { title }),
   };
-  const providerConnection = connection({ ...(selfhost && { provider: "caldav" }), grantMailboxId: selfhost ? null : MAILBOX.id });
+  const providerConnection = connection({ ...(outlook && { provider: "microsoft" }), ...(selfhost && { provider: "caldav" }), grantMailboxId: selfhost ? null : MAILBOX.id });
   const rows = [
     ["message", letter],
     ["rule", { id: "trust", kind: "sender", match: organiser, destination: "INBOX", enabled: true, createdAt: ISO }],
@@ -157,6 +167,7 @@ async function reader({ rule, plain = false, invitation = asks, native = false, 
   vi.stubGlobal("matchMedia", (media: string) => ({
     media, matches: media.includes("prefers-reduced-motion"), addEventListener() {}, removeEventListener() {},
   }));
+  if (phone) vi.stubGlobal("innerWidth", 390);
   await mountMailPage();
   await act(async () => {
     window.location.hash = `#/ohbox/m/${id}`;
@@ -791,4 +802,32 @@ it.each([0, 1])("opens a moved provider appointment at revision %i from the orig
   await tick(500);
   expect(location.hash).toContain("#/cal/day/2026-10-30/e/provider-event");
   expect(screen.getByRole("dialog", { name: "Quarterly planning" })).toBeTruthy();
+});
+
+it.each(["item", "uid", "window"] as const)("answers a linked Outlook invitation by %s through the calendar only", async (outlook) => {
+  const result = await reader({ outlook, phone: outlook === "uid", nativeAnswer: "tentative",
+    title: outlook === "window" ? undefined : "Stoneware workshop" });
+  const card = result.sheet.querySelector(".oh-invcard");
+  expect(card).toBeTruthy();
+  expect(card?.textContent).toContain("Sable");
+  expect(card?.textContent).toContain(nativeEvent.organizer.name);
+  expect(card?.textContent).toContain(outlook === "window" ? nativeEvent.title : "Stoneware workshop");
+  expect(result.sheet.querySelector(".rd-invitation-note")).toBeNull();
+  expect(result.card.getByRole("button", { name: "Maybe" }).getAttribute("aria-pressed")).toBe("true");
+  expect(result.card.getByRole("button", { name: "Propose a new time" })).toBeTruthy();
+  fireEvent.click(result.card.getByRole("button", { name: "Yes" }));
+  await tick(1000);
+  expect(result.writes).toMatchObject([{ kind: "calendar_event_answer", eventId: nativeEvent.id, answer: "accepted" }]);
+  expect(result.replies).toEqual([]);
+});
+
+it("opens the calendar proposal from an Outlook card without sending an answer", async () => {
+  const result = await reader({ outlook: "item" });
+  const propose = result.card.queryByRole("button", { name: "Propose a new time" });
+  expect(propose).toBeTruthy();
+  fireEvent.click(propose!);
+  await tick(700);
+  expect(document.querySelector("[data-proposal]")).toBeTruthy();
+  expect(result.writes).toEqual([]);
+  expect(result.replies).toEqual([]);
 });

@@ -9,9 +9,10 @@ import type { Rule } from "../src/rules.js";
  * A CORRESPONDENT IS NEVER FIRST CONTACT (owner defect, 2026-09-23): the account wrote to a
  * person, their reply was held as a stranger and a bought Spam verdict filed it. Two arms reach
  * ingest: the reply arm (their In-Reply-To names a Sent copy this account wrote) and the Sent
- * copy's own ingest teaching its recipients, so a later message with no reference is known. Both
- * only past the consent point. An answer from an address the copy does not name arrives and is not
- * remembered (owner ruling 2026-10-08). Every sender here is `.invalid`.
+ * copy's own ingest teaching its recipients, so a later message with no reference is known. The Sent
+ * copy teaches only past the consent point; an answer to it counts whenever it was written (owner,
+ * 21 Dec 2026). An answer from an address the copy does not name arrives and is not remembered (owner
+ * ruling 2026-10-08). Every sender here is `.invalid`.
  */
 
 const ME = "me@own.invalid";
@@ -186,13 +187,19 @@ describe("the reply arm — their mail answers a message this account sent", () 
     expect(plan.new!.desired).toBe("ohmail/Screener");
   });
 
-  it("CONTROL: a reply to a Sent copy from BEFORE the consent point is the seed's question", async () => {
+  // Moved on 21 Dec 2026 (owner: "he's already in my ohbox and I have a running thread"): an
+  // answer to a letter the person wrote is no first contact whenever that letter was written. Writing
+  // before the consent point still teaches nothing at the Sent copy's own ingest (the wrote arm below).
+  it("a reply to a Sent copy from BEFORE the consent point is admitted and its named author known", async () => {
     const s = setup();
     await ingest(s, sent(eml({ from: ME, to: THEM, messageId: "old-1@own.invalid" }), BEFORE));
+    expect(s.repo.senders.has(THEM), "the copy's own ingest taught nothing").toBe(false);
     const { plan } = await ingest(s, inbox(eml({
       from: THEM, to: ME, messageId: "reply-2@corr.invalid", inReplyTo: "old-1@own.invalid",
     })));
-    expect(plan.new!.desired).toBe("ohmail/Screener");
+    expect(plan.new!.desired).toBe("INBOX");
+    expect(plan.new!.correspondentAdmission).toMatchObject({ via: "replied", sentAt: BEFORE, named: true });
+    expect(s.repo.senders.has(THEM)).toBe(true);
   });
 
   it("the person's own rule still wins — a correspondent they ruled out stays ruled out", async () => {

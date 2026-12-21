@@ -406,7 +406,7 @@ it("clears an open calendar menu when the engine changes on the same route", () 
   expect(screen.queryByRole("menu", { name: "Event actions" })).toBeNull();
 });
 
-it("offers only navigation from a Week slot on a read-only calendar", () => {
+it("offers navigation and explains write access from a read-only Week slot", () => {
   const world = eventWorld(meeting());
   world.put("calendar", "cal-1", calendarRecord({ access: "reader" }));
   mountFrame("#/cal/week/2026-11-16", world, NONE);
@@ -414,7 +414,8 @@ it("offers only navigation from a Week slot on a read-only calendar", () => {
   vi.spyOn(tuesday, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 90, 1440));
   fireEvent.contextMenu(tuesday, { clientX: 45, clientY: 687 });
   expect(screen.getByRole("menuitem", { name: "Go to this day" })).toBeTruthy();
-  expect(screen.queryByRole("menuitem", { name: "New event" })).toBeNull();
+  fireEvent.click(screen.getByRole("menuitem", { name: "New event" }));
+  expect(screen.getByText(/You cannot add events to any of your calendars/)).toBeTruthy();
 });
 
 it("opens the Day menu for an all-day event", () => {

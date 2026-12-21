@@ -157,6 +157,7 @@ export function mailboxesPane(slots: MailboxesSlots): Pick<SettingsPane, "Body" 
     const statuses = live.map((m) =>
       m.syncBlockedReason || (!("hostedLastSyncAt" in m) && m.lastSyncAt === undefined) ? null : statusKey(m),
     );
+    const names = mailboxNames(live);
     const connecting = statuses.includes("status_connecting");
     const connected = statuses.length > 0 && statuses.every((status) => status === "status_connected");
     return {
@@ -170,12 +171,10 @@ export function mailboxesPane(slots: MailboxesSlots): Pick<SettingsPane, "Body" 
           ? t("mailboxConnecting")
           : connected
             ? t("mailboxConnected")
-            : undefined,
-      detail:
-        live
-          .map((m) => m.displayName || m.address)
-          .filter(Boolean)
-          .join(" · ") || undefined,
+            : names
+              ? undefined
+              : t("folderMailboxes", { count: live.length }),
+      detail: names || undefined,
       hot: full,
     };
   }
@@ -189,4 +188,11 @@ export function mailboxesPane(slots: MailboxesSlots): Pick<SettingsPane, "Body" 
     );
   }
   return { Body, useSummary, preload: MailboxesPane.preload };
+}
+
+function mailboxNames(live: NonNullable<PaneMailState["mailboxes"]>) {
+  return live
+    .map((m) => m.displayName)
+    .filter((name) => name && !name.includes("@"))
+    .join(" · ");
 }

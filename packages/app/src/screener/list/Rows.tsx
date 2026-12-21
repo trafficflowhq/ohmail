@@ -1,3 +1,4 @@
+import { WindowRows } from "../../place-list/WindowRows.js";
 import { rowPlace, shelfFacts } from "./shelf-facts.js";
 import { useScreenedRow } from "./use-screened-row.js";
 import { ListTouch } from "../../touch/index.js";
@@ -182,7 +183,8 @@ function SenderRowsWindow({
   const decided = view.segment === "waiting" ? view.decided : NO_DECISIONS;
   const size = rows.length + decided.length;
   const pendingStart = rows.length + 1;
-  const win = useListWindow({ scrollerRef: scroller, count: size + Number(decided.length > 0) });
+  const sectionRef = useRef<HTMLDivElement>(null);
+  const win = useListWindow({ scrollerRef: scroller, sectionRef, count: size + Number(decided.length > 0) });
   const waitingRows = rows.slice(win.start, Math.min(win.end, rows.length));
   const pendingFrom = Math.max(0, win.start - pendingStart);
   const pendingRows = decided.slice(pendingFrom, Math.max(0, win.end - pendingStart));
@@ -219,7 +221,7 @@ function SenderRowsWindow({
   }, [scroller, openId, rows, decided, pendingStart, win]);
 
   return (
-    <div role="list" aria-label={label}>
+    <div ref={sectionRef} role="list" aria-label={label}>
       <div aria-hidden data-window-top="" style={{ height: win.padTop }} />
       {waitingRows.length > 0 ? (
         <KitRows group>
@@ -279,7 +281,7 @@ export function Rows({
   model: ReturnType<typeof useScreener>;
   view: ScreenerView;
   label?: string;
-  scroller?: RefObject<HTMLDivElement | null>;
+  scroller: RefObject<HTMLDivElement | null>;
   selection?: RowSelection;
   contact?: RowContact;
 }) {
@@ -329,8 +331,14 @@ export function Rows({
       {failed.length > 0 ? (
         <>
           <GroupHeading count={String(failed.length)}>{t("place.failedHeading")}</GroupHeading>
-          <KitRows label={t("failedAria")}>
-            {failed.map((f) => {
+          <WindowRows
+            label={t("failedAria")}
+            scroller={scroller}
+            items={failed}
+            idOf={(row) => row.id}
+            cursor={view.failedOpen?.id ?? null}
+          >
+            {(f, index) => {
               const who = f.from.name?.trim() || displayAddress(f.from.address);
               const open = view.failedOpen?.id === f.id;
               const mailbox = f.mailboxId ? mailboxWord(f.mailboxId, "short") : null;
@@ -346,16 +354,21 @@ export function Rows({
                   labels={mailbox ? [t("place.checkFailed"), mailbox] : [t("place.checkFailed")]}
                   open={open}
                   cursor={open}
-                  listing={{ name: `${who}: ${f.subject}`, selected: open, stop: open }}
-                  mark={{ id: f.id }}
+                  listing={{
+                    name: `${who}: ${f.subject}`,
+                    selected: open,
+                    stop: open,
+                    place: { at: index + 1, of: failed.length },
+                  }}
+                  mark={{ id: f.id, index }}
                   onOpen={() => view.openFailed(f.id)}
                 />
               );
-            })}
-          </KitRows>
+            }}
+          </WindowRows>
         </>
       ) : null}
-      {scroller && (view.rows.length > 0 || (waiting && view.decided.length > 0)) ? (
+      {view.rows.length > 0 || (waiting && view.decided.length > 0) ? (
         <ListTouch scroller={scroller} pull={NONE} off={selection?.active || !deciding} run={false}>
           <SenderRowsWindow
             view={view}
@@ -364,8 +377,6 @@ export function Rows({
             renderRow={renderRow}
           />
         </ListTouch>
-      ) : view.rows.length > 0 ? (
-        <KitRows label={label ?? t("title")}>{view.rows.map((row) => renderRow(row))}</KitRows>
       ) : null}
       {open !== null && menuAt !== null ? <PlaceMenu view={view} sender={open} anchor={menuAt} card /> : null}
     </>

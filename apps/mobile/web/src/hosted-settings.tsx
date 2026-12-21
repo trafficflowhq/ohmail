@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState, useSyncExternalStore } from "react";
+import { SessionFactors, useSecurityLine, type FactorFacts } from "@ohmail/app/settings";
 import type {
   AccountDoor, Answer, DeviceKind, DeviceSession, DevicesDoor, FactorSlot, InvitesDoor, PasswordDoor, SecurityDoor,
 } from "@ohmail/app/account";
@@ -24,7 +25,7 @@ type Session = {
     accountId: string;
     email: string;
     displayName?: string | null;
-    twofaEnrolled?: { webauthn?: boolean; totp?: boolean; recoveryCodes?: boolean; recoveryGeneration?: string };
+    twofaEnrolled?: { webauthn?: boolean; totp?: boolean; recoveryCodes?: boolean; recoveryCount?: number; recoveryGeneration?: string };
   };
 };
 type PairRow = { id: string; grant: PairGrant; label: string; createdAt: string; expiresAt: string; status: string };
@@ -166,7 +167,7 @@ export function phoneSettingsFactor(
 export function hostedSettingsPanes(
   bridge: Bridge, config: Pick<ShellConfig, "scope" | "setting" | "accountId" | "serverName">,
   expected: HostedScope = "full",
-): Pick<MailPaneParts, "account" | "devices" | "invites" | "security"> {
+): Pick<MailPaneParts, "account" | "devices" | "invites" | "security" | "useSecuritySummary"> {
   const { scope, setting } = config;
   const calendarOnly = expected === "calendar";
   const Servers = phoneDevicesPane(bridge);
@@ -253,6 +254,19 @@ export function hostedSettingsPanes(
     }, [locale, ref]);
   }
 
+  // These panes belong to one paired account. Keep only the facts the menu needs across pane changes.
+  let factors: FactorFacts | undefined;
+  const listeners = new Set<() => void>();
+  const subscribe = (notify: () => void) => {
+    listeners.add(notify);
+    return () => { listeners.delete(notify); };
+  };
+  const snapshot = () => factors;
+  function useSecuritySummary() {
+    const initial = useContext(SessionFactors);
+    return useSecurityLine(useSyncExternalStore(subscribe, snapshot, snapshot) ?? initial);
+  }
+
   function useSecurityDoor(): SecurityDoor {
     const ref = useText("viewError");
     return useMemo(() => ({
@@ -260,6 +274,9 @@ export function hostedSettingsPanes(
         try {
           const { twofaEnrolled } = await readUser();
           if (!twofaEnrolled) throw new Error("Missing enrolled factors");
+          const { totp, webauthn, recoveryCodes, recoveryCount } = twofaEnrolled;
+          factors = { totp, webauthn, recoveryCodes, recoveryCount };
+          for (const notify of listeners) notify();
           return { ok: true, value: {
             passkey: twofaEnrolled.webauthn === true,
             authenticator: twofaEnrolled.totp === true,
@@ -328,6 +345,7 @@ export function hostedSettingsPanes(
 
 
   const devices = {
+    readSessions: async () => (await request<{ items: DeviceRow[] }>("/devices")).items,
     useDoor: useDevicesDoor, factor: phoneSettingsFactor(bridge, config, "devices", expected),
     End: phoneDevicesPane(bridge, true),
   };
@@ -335,12 +353,14 @@ export function hostedSettingsPanes(
     account: { useDoor: useAccountDoor, password: NONE, identityOnly: true },
     devices,
     invites: NONE,
+    useSecuritySummary,
     security: { useDoor: useSecurityDoor },
   };
   return {
     account: { useDoor: useAccountDoor, password: { useDoor: usePasswordDoor, factor: phoneSettingsFactor(bridge, config, "account") } },
     devices: { ...devices, qr },
     invites: setting === "selfHosted" ? { useDoor: useInvitesDoor, factor: phoneSettingsFactor(bridge, config, "invites"), qr } : unavailableInvites,
+    useSecuritySummary,
     security: { useDoor: useSecurityDoor, factor: phoneSettingsFactor(bridge, config, "security"), qr },
   };
 }
