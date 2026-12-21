@@ -596,6 +596,12 @@ export interface WorkerConfig extends Partial<ReturnType<typeof quietConfigFrom>
    */
   ingestRuns?: IngestRunBounds | null;
   /**
+   * Whether the search backfill brings older documents to the shape with the words inside addresses,
+   * host names and dotted names (`message-search.ts#searchIndexBackfillPass`), from
+   * `TF_SEARCH_PARTS_REFILL` ({@link searchPartsRefillFrom}). Absent is off.
+   */
+  searchPartsRefill?: boolean;
+  /**
    * THIS DEPLOYMENT'S POLICY ON THE HOSTS IT MAY DIAL, and unlike the seam below `loadConfig` DOES
    * populate it — from `TF_PROBE_ALLOW_PRIVATE`, the same variable the API reads for its add-time
    * probe. Every mailbox dial is assembled through it, so a stored server whose name has since
@@ -950,6 +956,19 @@ export function ingestRunsFrom(value: string | undefined): IngestRunBounds | nul
   const v = (value ?? "").trim().toLowerCase();
   if (v === "") return INGEST_RUN_BOUNDS;
   return v === "off" ? null : "invalid";
+}
+
+/**
+ * `TF_SEARCH_PARTS_REFILL`: `1` lets the search backfill rewrite the documents written before the words
+ * inside addresses, host names and dotted names were indexed, a bounded window of letters per round;
+ * `0` leaves them as they are (new mail has the words either way, and so does any letter indexed again).
+ * Unset is off on a managed worker, whose operator switches it on, and on elsewhere. Anything else is
+ * refused at boot.
+ */
+export function searchPartsRefillFrom(value: string | undefined, o: { readonly managed: boolean }): boolean | "invalid" {
+  const v = (value ?? "").trim();
+  if (v === "") return !o.managed;
+  return v === "1" ? true : v === "0" ? false : "invalid";
 }
 
 export class WorkerConfigError extends Error {
@@ -1476,9 +1495,14 @@ export function loadConfig(
   // Managed is the billing marker, the worker's one: a worker beside the billing plane is never
   // handed its own network, whatever OHCAL_ALLOW_PRIVATE says.
   const calendar = calendarConfigFrom(env, { managed: entitlements !== null });
+  const searchPartsRefill = searchPartsRefillFrom(env.TF_SEARCH_PARTS_REFILL, { managed: entitlements !== null });
+  if (searchPartsRefill === "invalid") {
+    throw new WorkerConfigError("TF_SEARCH_PARTS_REFILL", "TF_SEARCH_PARTS_REFILL must be unset, 1 or 0");
+  }
   return {
     blankRepair,
     ingestRuns,
+    searchPartsRefill,
     databaseUrl: url,
     entitlements,
     calendar,

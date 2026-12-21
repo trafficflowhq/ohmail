@@ -35,10 +35,24 @@ export interface SearchPlacesResult {
   places: SearchPlaceCount[];
 }
 
+/**
+ * THE CONVERSATION A GROUPED ROW STANDS FOR (`group=conversation`). The row itself is the matching letter that
+ * stands for it: relevance's best match, a date order's first match in that order, always one the filters keep.
+ */
+export interface SearchConversation {
+  /** Core's `searchConversationKey`: the thread id, or `msg:` and the letter's id (a letter held at the gate alone). */
+  key: string;
+  /** At least this many of its letters match: those among the letters this answer read, the row's own included. */
+  matched: number;
+}
+
+/** A result row: a letter, and in a grouped answer the conversation it stands for. */
+export type SearchItem = MessageDTO & { conversation?: SearchConversation };
+
 export interface SearchResult {
   /** Present for a sender-only summary, including an empty directory. */
   senders?: SearchSender[];
-  items: MessageDTO[];
+  items: SearchItem[];
   /**
    * `null` when only the page was asked for (`parts: "page"`), and on a summary past its cap: the
    * estimate's, over the page's candidates, stand. Over the candidates for `estimate`.
@@ -46,6 +60,13 @@ export interface SearchResult {
   facets: Facets | null;
   /** How many messages match, over the tier being returned — never over both tiers. */
   total: number;
+  /**
+   * `conversation` when the question asked `group=conversation`: one row per conversation, `conversations` counts
+   * them and every facet counts conversations. Absent: one row per letter, as an older server answers.
+   */
+  grouped?: "conversation";
+  /** With `grouped`: how many conversations match, over the same letters `total` counts and as exactly. */
+  conversations?: number;
   /** WHICH TIER THIS ANSWER IS: `exact` literal matches, or `similar` typo guesses. Never mixed. */
   tier: SearchTier;
   /**
@@ -73,6 +94,7 @@ export interface SearchResult {
   importing?: true;
 }
 
+/** Each count is of letters, or of conversations in a grouped answer ({@link SearchResult.grouped}). */
 export interface Facets {
   /** desiredFolder (else native locator, else INBOX) → count. */
   folder: Record<string, number>;

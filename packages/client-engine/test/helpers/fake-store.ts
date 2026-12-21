@@ -82,6 +82,8 @@ export interface FakeStoreOpts {
   lag?: boolean;
   engine?: Partial<EngineOptions>;
   store?: MirrorStore;
+  /** An older store: a row per letter, whatever the search asks (no `grouped` in its answers). */
+  perLetter?: boolean;
 }
 
 export class FakeStore {
@@ -207,14 +209,17 @@ export class FakeStore {
       const limit = o.limit ?? 50;
       const candidates = hits.slice(0, FAKE_ARM_PAGES * limit);
       const cut = hits.length > candidates.length;
+      // A store of this build groups by conversation when asked: these rows are each their own (no thread).
+      const grouped = (n: number) => (o.group === "conversation" && !this.opts.perLetter
+        ? { grouped: "conversation" as const, conversations: n } : {});
       if (part === "summary") {
-        return { items: [], total: hits.length, totalExact: true, tier: "exact" as const, facets: fakeFacets(hits), ms: 40 };
+        return { items: [], total: hits.length, ...grouped(hits.length), totalExact: true, tier: "exact" as const, facets: fakeFacets(hits), ms: 40 };
       }
       if (part === "estimate") {
         // A planner's guess: under the exact count, never under the candidates it already has.
         const guess = Math.max(candidates.length, Math.round(hits.length * 0.9));
         return {
-          items: [], facets: fakeFacets(candidates), total: candidates.length, totalExact: !cut,
+          items: [], facets: fakeFacets(candidates), total: candidates.length, ...grouped(candidates.length), totalExact: !cut,
           ...(cut ? { totalEstimate: guess } : {}), tier: "exact" as const, nextCursor: null, bounded: false, ms: 2,
         };
       }
@@ -222,7 +227,7 @@ export class FakeStore {
       const from = o.cursor ? Number(o.cursor) : 0;
       const items = hits.slice(from, from + limit);
       const next = from + limit < hits.length ? String(from + limit) : null;
-      return { items, total: candidates.length, totalExact: !cut, tier: "exact" as const, ms: 3, nextCursor: next, bounded: false };
+      return { items, total: candidates.length, ...grouped(candidates.length), totalExact: !cut, tier: "exact" as const, ms: 3, nextCursor: next, bounded: false };
     },
   } as unknown as EngineAdapter & { listMessages: ListOlderFn };
 

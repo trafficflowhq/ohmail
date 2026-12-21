@@ -9,6 +9,7 @@ export * from "./letter-seams.js";
 export * from "./mailbox-label.js";
 export * from "./mark-seen.js";
 export * from "./move-model.js";
+export * from "./conversation-row.js";
 export * from "./open-conversation.js";
 export * from "./press-words.js";
 export * from "./resurface-times.js";

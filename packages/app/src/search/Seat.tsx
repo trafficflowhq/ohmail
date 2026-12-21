@@ -119,7 +119,7 @@ export function SearchSeat({ children }: { readonly children: ReactNode }): Reac
   const own = useOwn();
   const live = useSearchLive(args, own);
   const heldPlaces = own.holds.places;
-  const { model, archiveHit, now, placeOf, junk, junkReadable, people, senders } = live;
+  const { model, archiveHit, now, placeOf, junk, junkReadable, people, senders, marksOf } = live;
   // A lifted letter stands in Action, not in the place it came from.
   const inAction = useActionIds();
   const actionWord = useText("action")("title");
@@ -133,7 +133,24 @@ export function SearchSeat({ children }: { readonly children: ReactNode }): Reac
     }
     return rows;
   }, [length, slotAt]);
-  const { verbs } = usePlaceVerbs(args, usePlaceListOwn(), surface);
+  const { verbs: placeVerbs } = usePlaceVerbs(args, usePlaceListOwn(), surface);
+  /* A ROW STANDS FOR ITS CONVERSATION, as an Ohbox row does: a set of rows moved is a set of conversations moved (the
+     Ohbox's picks pass every picked conversation the same way). */
+  const verbs = useMemo(
+    () => ({
+      ...placeVerbs,
+      bulkVerbs: {
+        ...placeVerbs.bulkVerbs,
+        run: (...[action, ids, options]: Parameters<typeof placeVerbs.bulkVerbs.run>) =>
+          placeVerbs.bulkVerbs.run(
+            action,
+            ids,
+            action.startsWith("move:") ? { ...options, conversationIds: new Set(ids) } : options,
+          ),
+      },
+    }),
+    [placeVerbs],
+  );
   const { onMessageAction } = verbs;
   const move: ListMove = useStableCallback<ListMove>((message, destination) =>
     onMessageAction(`move:${destination}`, message, "letter"),
@@ -165,6 +182,7 @@ export function SearchSeat({ children }: { readonly children: ReactNode }): Reac
       senders,
       events,
       go: { address: (address) => commands.go({ place: "address", sub: address }) },
+      marks: marksOf,
     }),
     [
       now,
@@ -182,6 +200,7 @@ export function SearchSeat({ children }: { readonly children: ReactNode }): Reac
       commands,
       surface,
       verbs,
+      marksOf,
     ],
   );
   return (

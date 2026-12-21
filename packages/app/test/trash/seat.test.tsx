@@ -879,6 +879,21 @@ describe("Trash's list: its first deleted letter on arrival, and its walk by key
     expect(bin.address.read(), "another letter took the column the restored one left").toBe("#/trash");
   });
 
+  it("does not say nothing matches when the mail server's Trash has a match", async () => {
+    seat({
+      rows: [],
+      folders: true,
+      wire: serverTrash([serverRow(41, "Crocus tour"), serverRow(42, "Garnet tour")], []),
+    });
+    await settled();
+    fireEvent.change(screen.getByRole("textbox", { name: "Search Trash" }), { target: { value: "Crocus" } });
+    await settle(350);
+    const list = screen.getByRole("list", { name: T.liveHead });
+    expect(list.textContent).toContain("Crocus tour");
+    expect(list.textContent).not.toContain("Garnet tour");
+    expect(screen.queryByText(/Nothing in Trash matches/)).toBeNull();
+  });
+
   it("whichever read lands first, the letter standing on arrival is ohmail's first deleted one; where ohmail deleted nothing, none stands, and never one of the server's Trash", async () => {
     let answer = (): void => undefined;
     const asked: string[] = [];

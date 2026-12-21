@@ -47,17 +47,24 @@ const emptyPage = (since: string): SyncResponse => ({
   changes: { creates: [], updates: [], moves: [], deletes: [] }, cursor: since, hasMore: false, serverTime: iso(),
 });
 
-/** The account's answers: a page of one hosted row, an exact count, its own server ms. */
+/**
+ * The account's answers: a page of one hosted row, an exact count, its own server ms. Asked by conversation, as a
+ * server of this build answers: each of its letters is a conversation of its own.
+ */
 function accountSearch(url: URL): unknown {
   if (url.searchParams.get("places") === "1") return { places: [{ folder: "Archive/Reports", count: 28 }] };
   const parts = url.searchParams.get("parts");
+  const grouped = (n: number) => (url.searchParams.get("group") === "conversation" ? { grouped: "conversation", conversations: n } : {});
   if (url.searchParams.has("address")) return { items: [dto(HOSTED_ONLY, "From the heron")], total: 812, direction: "from" };
   if (parts === "senders") return { senders: [{ address: "news@birds.test", name: "Heron", count: 9, lastAt: 42 }] };
   if (parts === "estimate") {
-    return { items: [], total: 4321, totalExact: true, tier: "exact", ms: 11, nextCursor: null, bounded: false, facets: null, indexed: { done: 1, total: 4 } };
+    return {
+      items: [], total: 4321, ...grouped(4321), totalExact: true, tier: "exact", ms: 11, nextCursor: null, bounded: false, facets: null,
+      indexed: { done: 1, total: 4 },
+    };
   }
   return {
-    items: [dto(HOSTED_ONLY, "Heron census, all years")], total: 50, totalExact: false, tier: "exact", ms: 37,
+    items: [dto(HOSTED_ONLY, "Heron census, all years")], total: 50, ...grouped(50), totalExact: false, tier: "exact", ms: 37,
     nextCursor: ACCOUNT_CURSOR, bounded: false, facets: null,
   };
 }

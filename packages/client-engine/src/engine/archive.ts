@@ -99,7 +99,7 @@ export abstract class EngineArchive extends EngineLocalSearch {
     const f = opts.filters;
     const key = JSON.stringify([
       opts.limit ?? null, opts.sort ?? null, opts.parts ?? null, opts.cursor ?? null,
-      filterKey(f), q,
+      filterKey(f), q, opts.group ?? null,
       // A retyped question never joins an older one's request, which a newer one may have dropped.
       ...(lane ? [`${lane.id}.${lane.generation}`] : []),
     ]);
@@ -130,6 +130,9 @@ export abstract class EngineArchive extends EngineLocalSearch {
           bounded: wire.bounded === true,
           indexed: indexedOf(wire.indexed),
           facets: wire.facets ?? null,
+          // Grouped only where the store says so, with its count; anything else is a row per letter.
+          ...(wire.grouped === "conversation" && typeof wire.conversations === "number"
+            ? { grouped: true as const, conversations: wire.conversations } : {}),
           ...(wire.importing === true ? { importing: true as const } : {}),
           ...(wire.answeredFrom === "mirror" ? { fromMirror: true as const } : {}),
         };

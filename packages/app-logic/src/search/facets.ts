@@ -5,6 +5,7 @@
  */
 import type { EngineMessage } from "@ohmail/wire";
 import { useEffect, useState } from "react";
+import { searchConversationKeyOf } from "@ohmail/client-engine";
 import type {
   OhmailEngine,
   SearchHit,
@@ -174,20 +175,27 @@ export function facetGroupsOf(
     }
     return groups;
   }
-  const senders = new Map<string, number>();
-  const folders = new Map<string, number>();
-  let attachments = 0;
+  // Each chip counts the conversations a press would list: one row per conversation, a member deciding.
+  const senders = new Map<string, Set<string>>();
+  const folders = new Map<string, Set<string>>();
+  const attached = new Set<string>();
+  const add = (into: Map<string, Set<string>>, at: string, key: string): void => {
+    const held = into.get(at);
+    if (held) held.add(key);
+    else into.set(at, new Set([key]));
+  };
   for (const m of rows()) {
-    const who = m.from.name ?? displayAddress(m.from.address);
-    senders.set(who, (senders.get(who) ?? 0) + 1);
-    const view = folderKeyOf(m.folder);
-    folders.set(view, (folders.get(view) ?? 0) + 1);
-    if (m.hasAttachments) attachments++;
+    const key = searchConversationKeyOf(m);
+    add(senders, m.from.name ?? displayAddress(m.from.address), key);
+    add(folders, folderKeyOf(m.folder), key);
+    if (m.hasAttachments) attached.add(key);
   }
+  const attachments = attached.size;
   if (senders.size) {
     groups.push({
       group: "from",
       items: [...senders.entries()]
+        .map(([label, keys]) => [label, keys.size] as const)
         .sort((a, b) => b[1] - a[1])
         .slice(0, 5)
         .map(([label, count]) => item({ group: "from", key: label, raw: null }, label, count)),
@@ -196,8 +204,8 @@ export function facetGroupsOf(
   if (folders.size) {
     groups.push({
       group: "folder",
-      items: [...folders.entries()].map(([view, count]) =>
-        item({ group: "folder", key: view, raw: null }, view, count),
+      items: [...folders.entries()].map(([view, keys]) =>
+        item({ group: "folder", key: view, raw: null }, view, keys.size),
       ),
     });
   }

@@ -23,7 +23,14 @@ export function TrashList({ plan }: PaneProps) {
   const model = useTrashModel();
   const t = useText("trash");
   const { page, rows } = model;
-  const find = useListFind("trash", rows.length, plan.device === "phone", { pending: model.find.pending });
+  /* The mail server's own Trash is Trash too: the rows the words find there count, read-only and out of the selection,
+     and while its read is still out nothing is said to match nothing. */
+  const liveFinding = model.find.filtering && model.live.shown;
+  const liveFound = liveFinding ? model.live.rows.length : 0;
+  const liveDue = liveFinding && (model.live.state.state === "loading" || model.live.olderLoading);
+  const find = useListFind("trash", rows.length + liveFound, plan.device === "phone", {
+    pending: model.find.pending || liveDue,
+  });
   const selection = useRowSelection(rows, undefined, model.cursor);
   const restore = () => {
     const ids = new Set(selection.ids);

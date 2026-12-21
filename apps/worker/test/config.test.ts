@@ -40,6 +40,20 @@ describe("OHMAIL_BLANK_REPAIR", () => {
   });
 });
 
+describe("TF_SEARCH_PARTS_REFILL", () => {
+  const MANAGED = { ENTITLEMENTS_URL: "https://plane.example", BILLING_PLANE_SECRET: "search-refill-fixture-token" };
+
+  it("refills older documents on a person's own worker unless switched off, on a managed one only when switched on", () => {
+    expect(loadConfig(BASE).searchPartsRefill).toBe(true);
+    expect(loadConfig({ ...BASE, TF_SEARCH_PARTS_REFILL: "0" }).searchPartsRefill).toBe(false);
+    expect(loadConfig({ ...BASE, ...MANAGED }).searchPartsRefill).toBe(false);
+    expect(loadConfig({ ...BASE, ...MANAGED, TF_SEARCH_PARTS_REFILL: "" }).searchPartsRefill).toBe(false);
+    expect(loadConfig({ ...BASE, ...MANAGED, TF_SEARCH_PARTS_REFILL: "1" }).searchPartsRefill).toBe(true);
+    // A mistyped switch read as either default would be a guess: it refuses the boot instead.
+    expect(refusal({ TF_SEARCH_PARTS_REFILL: "on" }).configVar).toBe("TF_SEARCH_PARTS_REFILL");
+  });
+});
+
 describe("OHMAIL_INGEST_RUNS", () => {
   it("stores new letters in runs unless switched off, and refuses any other value by name", () => {
     expect(loadConfig(BASE).ingestRuns).toEqual({ maxMembers: 100, maxBodyBytes: 8 * 1024 * 1024, maxAgeMs: 10_000 });

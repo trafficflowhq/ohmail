@@ -456,6 +456,7 @@ export {
   resurfacedThreads,
   // ONE ROW PER CONVERSATION across every Ohbox section — the key both folds and the census read.
   conversationKeyOf,
+  searchConversationKeyOf,
   // The instant a row dates a message by (`Date:` else arrival) — exported so the surfaces order
   // and open by the rule the selector sorts by, rather than each re-spelling it.
   arrivalMs,

@@ -4,11 +4,12 @@
  */
 import type { EngineMessage } from "@ohmail/wire";
 import { useMemo } from "react";
-import type {
-  LocalSearchResult,
-  SearchHit,
-  ServerSearchSort,
-  StoreSearchWalker,
+import {
+  searchConversationKeyOf,
+  type LocalSearchResult,
+  type SearchHit,
+  type ServerSearchSort,
+  type StoreSearchWalker,
 } from "@ohmail/client-engine";
 import { matchesFacet, matchesFolder, type Pressed } from "./facets.js";
 import { useDevicePaint, useLocalPass, type DevicePaint } from "./local-pass.js";
@@ -81,7 +82,8 @@ function prependHit(slots: Slots, hit: SearchHit, similar: boolean): Slots {
   };
 }
 
-function countSlots(slots: Slots, walked: number, openId: SearchListInput["openId"]) {
+/** `openKey`: the open letter's conversation — a row stands for it whichever of its letters is open. */
+function countSlots(slots: Slots, walked: number, openId: SearchListInput["openId"], openKey: string | null) {
   let removed = 0;
   let confirmed = 0;
   let openShown = false;
@@ -92,7 +94,8 @@ function countSlots(slots: Slots, walked: number, openId: SearchListInput["openI
     else if (hit === null) hasOwed = true;
     else {
       confirmed++;
-      if (hit.message.id === openId) openShown = true;
+      if (hit.message.id === openId || (openKey !== null && searchConversationKeyOf(hit.message) === openKey))
+        openShown = true;
     }
   }
   return { removed, confirmed, openShown, hasOwed };
@@ -132,7 +135,8 @@ export function useResultSlots(
   };
   const slots = useSlots(result, walker, ready !== null, paint, similarOn, present);
   const walked = ready === null ? paint.shown.length : storeLength;
-  const { removed, confirmed, openShown, hasOwed } = countSlots(slots, walked, openId);
+  const openKey = openResult && openResult.id === openId ? searchConversationKeyOf(openResult) : null;
+  const { removed, confirmed, openShown, hasOwed } = countSlots(slots, walked, openId, openKey);
   const liveOpen =
     ready !== null && narrowing.unread && !openShown && openResult && openResult.id === openId
       ? engine.storePageRow(openResult)

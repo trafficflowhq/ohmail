@@ -209,9 +209,9 @@ export {
 } from "./thread-service.js";
 export {
   SearchService, searchService, SEARCH_SORTS, isSearchSort, SEARCH_PARTS, isSearchParts,
-  SEARCH_QUERY_MAX_CHARS,
+  SEARCH_GROUPS, isSearchGroup, conversationKeySql, searchConversationKeySql, SEARCH_QUERY_MAX_CHARS,
   ADDRESS_DIRECTIONS, ADDRESS_DIRECTIONS_SERVED, isAddressSearchDirection,
-  type SearchOptions, type SearchFilters, type SearchSort, type SearchParts,
+  type SearchOptions, type SearchFilters, type SearchSort, type SearchParts, type SearchGroup,
   type AddressSearchDirection, type AddressSearchOptions,
 } from "./search-service.js";
 export { SearchTiming, SEARCH_TIMING_PHASES, type SearchTimingPhase, type SearchTimingFacts } from "./search-timing.js";

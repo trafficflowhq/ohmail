@@ -255,6 +255,8 @@ export default defineConfig({
       "packages/services/test/search-sort.r12.test.ts",
       "packages/services/test/search-estimate.test.ts",
       "packages/services/test/search-coverage.test.ts",
+      /* Search's rows by conversation: the window, the fold over a date order and the counts, on this store too. */
+      "packages/services/test/search-conversations.test.ts",
       /* The attachment door's repair write (a compare-and-set on the section read, IS NULL for a
          null read) and its gate: the phone serves attachments through this store too. */
       "packages/services/test/attachments-part-gate.test.ts",
