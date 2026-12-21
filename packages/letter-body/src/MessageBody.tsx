@@ -46,6 +46,7 @@ import { ASK_ATTR, armAsks, askPage, linkWarningHref, LinkWarningPathContext, ty
 import { IDN_TLDS } from "./idn-tlds";
 import { CAPTION_KEY, type BlockNotice, type NoticeKind } from "./BlockNotice";
 import { treeWithin } from "@ohmail/client-engine/html-tree-budget";
+import { displayPictures, SCREEN_PICTURES } from "./display-pictures";
 import { DEFERRED_SHEET_ATTR, DEFERRED_SRC_ATTR, DEFERRED_STYLE_ATTR, PARK_FLAT_ATTR, deferCss, proxiedImages, type ResolveImage } from "./proxied-images";
 import { QUOTED_HISTORY_LIMITS, drawsNoWords, hiddenByOwnStyle, isForwardSubject, quotedDomTree, quotedHistoryVerdictOfHtml, withoutFiller, type QuotedDomNode, type QuotedHint, type QuotedVerdict } from "@ohmail/client-engine";
 import {
@@ -3888,6 +3889,7 @@ body{margin:0;padding:16px var(--ohmail-paper-inset,16px);background:var(--ohmai
 :where(body > :is(table,div,center), td:only-child > table:only-child){
   margin-inline:auto}
 img{border:0}
+${SCREEN_PICTURES}
 img:not([width]){max-width:100%;height:auto}
 a{color:#1a56db}
 /* A blocked image keeps its space and says what it is, instead of leaving a broken glyph.
@@ -5317,6 +5319,16 @@ export function MessageBody({
     if (doc) showPictures(doc, mail.blocked, pictures);
   }, [mail, pictures, frameKey, loadedKey]);
   useLayoutEffect(() => {
+    if (original || showOriginal || mail?.state !== "ok") return;
+    const root = framelessView ? shellRef.current : loadedKey === frameKey ? frameRef.current?.contentDocument?.documentElement : null;
+    if (!root) return;
+    return displayPictures(root, (src) => {
+      if (!messageId || !ownImages.has(src)) return;
+      const list = engine?.attachmentsOf(messageId, { includeInlineParts: true });
+      return list?.state === "ready" ? list.items.find((item) => item.objectUrl === src)?.blob : undefined;
+    });
+  }, [original, showOriginal, mail, framelessView, loadedKey, frameKey, engine, messageId, ownImages]);
+  useLayoutEffect(() => {
     // The height is already written when this commit adds the frame's end marker.
     if (!framelessView && frameKey !== null && loadedKey === frameKey) {
       reportLayout.current?.();
@@ -5726,6 +5738,7 @@ export function MessageBody({
 
   return (
     <div className="mb" ref={shellRef} data-look={look}>
+      {proseView && mail.rich ? <style href="ohmail-screen-pictures" precedence="default">{SCREEN_PICTURES}</style> : null}
       {showBar ? (
         <div
           className={hostTakesNotice ? "mb-bar mb-bar-quiet" : "mb-bar"}
