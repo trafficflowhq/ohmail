@@ -19,7 +19,7 @@ import { draftsList, IndexedDbMirrorStore, INLINE_DRAFT_WRITE_TYPE, OUTBOX_TYPE 
 import { editorOf, typeInto } from "./fixtures/rich-editor-driver";
 import { settleEditor } from "./_first-paint.js";
 import {
-  act, DraftServer, fillForward, FORWARD_PARTS, letterVerb, message, mountShell, NOW, press, replyText, storeWith, stubDom, unmountAll, waitFor, type DraftShell,
+  act, DraftServer, fillForward, FORWARD_PARTS, letterVerb, message, mountShell, NOW, press, replyDraft, replySurface, replyText, storeWith, stubDom, unmountAll, waitFor, type DraftShell,
 } from "./_draft-shell.js";
 import { resetStorageOwnerForTest, setStorageOwner, storageOwner } from "@ohmail/app-logic/storage/storage-owner";
 import { replyDraftKey, replyMetaKey } from "@ohmail/app-logic/writing/mail-send";
@@ -129,6 +129,43 @@ it("does not adopt a local invitation answer as an editable reply during sync", 
     expect(text().includes(messages.reply.sentElsewhere)).toBe(false);
   }
 }, 30000);
+
+describe("a reopened draft discarded on another device", () => {
+  async function discardElsewhere() {
+    shell.remote.push({
+      type: "draft", op: "delete", id: D, seq: 0, updatedAt: NOW.toISOString(), entity: null,
+    } as unknown as SyncChange);
+    await act(async () => { await shell.engine.syncOnce(); });
+    await waitFor(() => shell.store.isTombstoned("draft", D), "the delete applied");
+    await pause(AUTOSAVE_DELAY_MS + 400);
+  }
+
+  it("closes a reopened reply without recreating it", async () => {
+    const reply = replyDraft(D, "original", "Written on the web");
+    shell = await mountShell("#/drafts", [message("original")], [{ ...reply, attachmentNames: ["apples.txt"] }]);
+    const row = () => shell.el.querySelector<HTMLElement>(`.oh-row[data-id="${D}"]`);
+    await waitFor(() => row() !== null, "the saved reply");
+    await press(row(), "open the reply");
+    await waitFor(() => replySurface(shell.el)?.textContent?.includes("Written on the web") === true, "the saved words");
+    await discardElsewhere();
+    expect(replySurface(shell.el)).toBeNull();
+    expect(saves()).toEqual([]);
+  }, 30_000);
+
+  it("keeps a file picked here before the discard", async () => {
+    shell = await mountShell("#/drafts", [], [letter({ attachmentNames: ["apples.txt"] })]);
+    await openFridayDraft();
+    await waitFor(() => text().includes("apples.txt"), "the saved reminder");
+    const file = new File(["fruit"], "apples.txt", { type: "text/plain" });
+    await act(async () => { fireEvent.change(composer()!.querySelector('input[type="file"]')!, { target: { files: [file] } }); });
+    await waitFor(() => button("Remove apples.txt") !== null, "the file picked here");
+    await discardElsewhere();
+    expect(button("Remove apples.txt")).not.toBeNull();
+    expect(saves()).toMatchObject([{ attachmentNames: ["apples.txt"] }]);
+    const saved = shell.sent.find((mutation) => mutation.kind === "draft_save");
+    expect(saved?.draftId ?? null).toBeNull();
+  }, 30_000);
+});
 
 describe("a draft sent from another device while it is open here", () => {
   it("says so at once, and stops promising to save", async () => {

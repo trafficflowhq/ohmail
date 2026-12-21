@@ -15,10 +15,10 @@ import { DesktopFrame, type DesktopFrameProps } from "../src/DesktopFrame";
 import { DesktopLocale } from "../src/DesktopLocale";
 import { linkSlot } from "../src/link-in";
 
-vi.mock("../src/local-mailbox-facts", async () => ({
-  ...(await vi.importActual<typeof import("../src/local-mailbox-facts")>("../src/local-mailbox-facts")),
-  readMailboxFacts: async () => ROSTER,
-}));
+vi.mock("../src/local-mailbox-facts", async () => {
+  const actual = await vi.importActual<typeof import("../src/local-mailbox-facts")>("../src/local-mailbox-facts");
+  return { ...actual, readMailboxFacts: async () => ROSTER };
+});
 
 const noChange = () => undefined;
 /** Room for the mount's own wait above the suite's default test timeout. */

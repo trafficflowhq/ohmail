@@ -1,4 +1,5 @@
 import { ImapFlow } from "imapflow";
+import { epochOf, epochVerdict } from "../epoch.js";
 import { decodeMailboxName, imapFlowOptions, resolveImapAuth, sessionUsesUtf8Names } from "./imap.js";
 import type { ImapConfig } from "./imap-types.js";
 
@@ -145,18 +146,17 @@ export class FolderChangeGate {
 
   private remember(notice: FolderStatusNotice): FolderStatusNotice | undefined {
     const key = isInbox(notice.path) ? "INBOX" : notice.path;
-    const before = this.known.get(key);
+    const previous = this.known.get(key);
+    const reported = epochOf(notice.uidValidity);
+    // A recreated folder starts over. Even a larger UIDNEXT need not be an arrival.
+    const before = epochVerdict(epochOf(previous?.uidValidity), reported) === "stale" ? undefined : previous;
     const merged: FolderStatusNotice = {
       ...before, path: notice.path,
       ...(notice.messages !== undefined ? { messages: notice.messages } : {}),
       ...(notice.uidNext !== undefined ? { uidNext: notice.uidNext } : {}),
-      ...(notice.uidValidity !== undefined ? { uidValidity: notice.uidValidity } : {}),
+      ...(reported.known ? { uidValidity: reported.value } : {}),
       ...(notice.highestModseq !== undefined ? { highestModseq: notice.highestModseq } : {}),
     };
-    // A new epoch starts the folder over: the old UIDNEXT says nothing about it.
-    if (before?.uidValidity !== undefined && notice.uidValidity !== undefined && notice.uidValidity !== before.uidValidity) {
-      if (notice.uidNext === undefined) delete merged.uidNext;
-    }
     this.known.set(key, merged);
     return before;
   }

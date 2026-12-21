@@ -39,6 +39,9 @@ async function openGeneral(): Promise<void> {
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   });
   await tick(0);
+  // Settings mounts first, then loads General. Advancing the clock cannot settle either import.
+  await act(() => vi.dynamicImportSettled());
+  await act(() => vi.dynamicImportSettled());
 }
 
 const patches = () => server.on("PATCH /api/consent/settings").map((entry) => entry.body);
