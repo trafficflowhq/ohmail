@@ -394,6 +394,7 @@ export {
 // horizons with it, rather than each keeping a copy that drifts on a DST edge.
 export {
   composeZonedWallClock,
+  platformZone,
   firstDayOffset,
   morningDayOffset,
   SMALL_HOURS_END,

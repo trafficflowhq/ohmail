@@ -171,6 +171,7 @@ export interface ShellConfig {
   readonly notices: readonly BridgeNoticeKind[];
   /** The readings as they stand now; each later change comes as its event. */
   readonly os?: "android" | "ios";
+  readonly pad?: boolean;
   readonly facts: {
     readonly posture: FoldReading;
     readonly insets: SafeInsets;

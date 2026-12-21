@@ -14,7 +14,12 @@ import { DRAFT_REPLY_COST_CREDITS } from "@ohmail/app-logic/writing/draft-reply"
 import type { UnsubSaid, UnsubToast } from "./state/unsub-arms";
 import { isPinFailure } from "./net/host-pinning";
 
-export const PAIRING_DEVICE_NAMES = { "mobile-ios": "iPhone", "mobile-android": "Android" };
+import { isPadDevice } from "./i18n/device";
+
+export const PAIRING_DEVICE_NAMES = {
+  get "mobile-ios"() { return isPadDevice() ? "iPad" : "iPhone"; },
+  "mobile-android": "Android",
+};
 
 /** Hoisted for {@link PIN_CHANGED}'s reason: `bootMigratingOf` counts under this sentence. */
 const BOOT_MIGRATING = "Updating the mail store on this phone…";
