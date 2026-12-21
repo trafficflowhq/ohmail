@@ -375,13 +375,17 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     member: string,
     target: WriteTarget,
   ): Promise<{ readonly tag: string; readonly text: string } | Refusal> {
-    if (sendableTag(target.version) && target.text !== null)
+    if (!target.sameInvitation && sendableTag(target.version) && target.text !== null)
       return { tag: target.version, text: target.text };
     const now = await readMember(s, collection, member);
     if (failedRead(now)) return now;
     if (now === "gone") return refused("event_gone");
     if (now.tag === null || !sendableTag(now.tag)) return refused("version_unknown");
-    if (now.tag !== target.version) return refused("version_stale");
+    if (now.tag !== target.version) {
+      const items = target.sameInvitation && itemsOf(member, now);
+      const item = items?.length === 1 && items[0];
+      if (!item || item.kind !== "upsert" || !target.sameInvitation?.(item)) return refused("version_stale");
+    }
     return { tag: now.tag, text: now.text };
   }
 

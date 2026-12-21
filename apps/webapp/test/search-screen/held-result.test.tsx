@@ -315,3 +315,18 @@ it.each(["t", "m"])("holds Park and Later when a conversation reply targets anot
     writes: s.sent.flatMap((m) => (m.kind === "triage_set" ? [m.messageId] : [])),
   }).toEqual({ parkDisabled: true, laterDisabled: true, sending: true, writes: [] });
 }, 20_000);
+
+it("windows device results and announces the size of the matching group", async () => {
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(400);
+  const letters = Array.from({ length: 100 }, (_, i) =>
+    message("ceramic-" + i, { subject: "Ceramic vessel " + i, threadId: null }),
+  );
+  await mountShell("#/search", letters);
+  const field = await screen.findByRole("textbox", { name: "Search" });
+  await act(async () => { fireEvent.change(field, { target: { value: "ceramic" } }); });
+  await waitFor(() => document.querySelector("[data-hit]") !== null, "the device results");
+  const rows = document.querySelectorAll("[data-hit]");
+  expect(rows.length).toBeLessThan(40);
+  expect(Number(rows[0]?.getAttribute("aria-setsize"))).toBeGreaterThan(rows.length);
+  expect(rows[0]?.getAttribute("aria-posinset")).toBe("1");
+});

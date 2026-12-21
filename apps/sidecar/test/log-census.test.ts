@@ -276,6 +276,9 @@ const EXPECTED_LEVEL: Record<string, "info" | "error"> = {
   // neither names an address — the correspondents it acted on are identified by nothing on the line.
   correspondent_retro: "info",
   correspondent_retro_failed: "error",
+  // engine.ts — the known-sender walk inside that retro: a fault it contains (the retro's releases stand)
+  // is said with the error's class and a reason, no address.
+  known_sender_backfill_failed: "error",
   // engine.ts — the inbound-quiet pass (forwarding detection, mail 0078) at the drain tail. The
   // info line carries the two episode counters only (tripped/cleared); the failure line is
   // `_failed`-suffixed so the level filter files a caught judgment failure as the error it is,

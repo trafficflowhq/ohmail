@@ -299,6 +299,26 @@ describe("CalDAV's writer", () => {
   const organizer = ["kiln-owner", "example.test"].join("@");
   const guest = ["potter", "example.test"].join("@");
   const hiddenGuest = ["extra", "example.test"].join("@");
+  it("answers once on the current CalDAV resource when only its tag changed", async () => {
+    const b = await bench({ autoSchedule: true });
+    const text = personalText([
+      `ORGANIZER:mailto:${organizer}`,
+      `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${guest}`,
+    ]).replace("RRULE:FREQ=DAILY;COUNT=5\r\n", "");
+    const name = "meeting.ics";
+    b.dav.put("studio", name, text);
+    const target = {
+      id: b.member(name),
+      version: '"earlier"',
+      text,
+      occurrence: null,
+      sameInvitation: (item: { text: string | null }) => item.text === text,
+    };
+    const answer = { as: guest, reply: "ACCEPTED" } as const;
+    expect(word(await b.writer.answer(b.connection, b.cal, target, answer, never))).toBe("ok");
+    expect(b.writes().map((s) => s.headers["if-match"])).toEqual(['"studio-meeting.ics-1"']);
+  });
+
   const forkName = `${UID}.ics`;
   it.each([
     ["ACCEPTED", null, "different", "answer_not_kept"],

@@ -746,11 +746,13 @@ async function claimNext(
               input.provider.reader.provider,
             );
       let ownInvitee: string | null = null;
+      let answerGuests: StoredEvent["answerGuests"];
       if (event !== undefined && payload.act.kind === "calendar_event_answer") {
         const people = await tx
-          .select({ address: calAttendees.address, role: calAttendees.role })
+          .select({ address: calAttendees.address, role: calAttendees.role, name: calAttendees.name })
           .from(calAttendees)
           .where(and(eq(calAttendees.accountId, key.accountId), eq(calAttendees.eventId, head.eventId!)));
+        answerGuests = people;
         const attendee = connectedAttendee(
           people
             .filter(({ role }) => role === "required" || role === "optional")
@@ -909,7 +911,7 @@ async function claimNext(
         firstKey: first?.key ?? null,
         firstEnded: first !== undefined && first.state === "applied" ? endedDayOf(first.payload) : null,
         place: proofPlaceOf(input.provider.reader.provider, held.serverUrl),
-        event: event === undefined ? null : { ...event, ownInvitee },
+        event: event === undefined ? null : { ...event, ownInvitee, answerGuests },
       };
     }
     return { kind: "busy" };
@@ -1028,6 +1030,11 @@ async function storedEventOf(
       portableCopy: calEvents.portableCopy,
       partial: calEvents.partial,
       uid: calEvents.uid,
+      sequence: calEvents.sequence,
+      title: calEvents.title,
+      place: calEvents.place,
+      callLink: calEvents.callLink,
+      private: calEvents.private,
       versionTag: calEvents.versionTag,
       notes: calEvents.notes,
       updatedAt: calEvents.updatedAt,

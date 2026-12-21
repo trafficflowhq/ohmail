@@ -211,7 +211,7 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
   const settings = useSettings(port);
   const calendars = draftCalendars(sources.calendars, sources.connections);
   const [choice, choose] = useLetterDestination(props.message.id, props.chosenCalendarId);
-  const record = mirrorInvitation(props, sources);
+  const record = props.linkedRecord ?? mirrorInvitation(props, sources);
   const personal = !!record && record.id === invitation.calendarEventId;
   const copy = invitation.calendarEventId
     ? host.engine.store.get<CalendarEventRecord>("calendar_event", invitation.calendarEventId)

@@ -198,6 +198,15 @@ describe("the reading stream is a sliding window", () => {
     });
   }
 
+  it("keeps just the viewport and a small overscan of cards after a jump", async () => {
+    const host = (await visit(issue, N)).host;
+    const scroller = armGeometry(host, 800);
+    await scrollTo(scroller, 2500 * STREAM_CARD_ESTIMATE_PX);
+    const cards = cardIndices(host);
+    expect(cards).toContain(2500);
+    expect(cards.length).toBeLessThanOrEqual(16);
+  });
+
   it("scrolling deep SLIDES the window: cards left behind unmount, the count stays bounded", async () => {
     const host = (await visit(issue, N)).host;
     const scroller = armGeometry(host, 800);

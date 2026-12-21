@@ -86,6 +86,8 @@ export interface WindowOutboxStoreOptions {
 }
 
 export class WindowOutboxStore extends BaseMirrorStore {
+  // The sidecar keeps the durable body, including while offline.
+  readonly localBodySource = true;
   private readonly write: OutboxFetch;
   private readonly read: OutboxFetch;
   private readonly path: string;

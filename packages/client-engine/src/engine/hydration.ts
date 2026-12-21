@@ -1,3 +1,4 @@
+import { SEARCH_INDEX_SYNC_MAX } from "./ceilings.js";
 import type {
   EngineDraft,
   EngineMessage,
@@ -22,7 +23,7 @@ import type {
   AppliedRuleRequest, OrganizerRequestView, UnsettledRulePress, WaitingOnOrganizerView,
 } from "./mutation-views.js";
 import {
-  EAGER_BODIES_MAX, EAGER_BODIES_SLICE, LAST_DRAIN_AT_META, ORGANIZER_REQUEST_SLOW_MS, ORGANIZER_REQUESTS_REREAD_MS,
+  EAGER_BODIES_SLICE, LAST_DRAIN_AT_META, ORGANIZER_REQUEST_SLOW_MS, ORGANIZER_REQUESTS_REREAD_MS,
   RECEIVED_MESSAGES_META, SENT_FOLDERS_META, SNAPSHOT_PREFIX_SEQ_META, STORE_POLICY_GENERATION,
   STORE_POLICY_GENERATION_META, WINDOW_REFILL_OWED_META,
 } from "./options.js";
@@ -150,7 +151,8 @@ export abstract class EngineHydration extends EnginePastEnd {
        list unfinished, and latching there would drop the rest for the life of the engine. */
     const rankedAt = this.store.version();
     if (rankedAt === this.eagerRankedAt) return;
-    const newest = newestBodies(this.read().entries<EngineMessage>("message"));
+    const messages = this.read().entries<EngineMessage>("message");
+    const newest = newestBodies(messages).slice(0, this.bodyLimit());
     /**
      * ASK FOR WHAT THE CACHE CAN ACTUALLY HOLD. The trim never evicts a body the reader has open,
      * so every pinned message OLDER than this window is holding one of the {@link BODY_CACHE_MAX}
@@ -160,7 +162,7 @@ export abstract class EngineHydration extends EnginePastEnd {
     const inWindow = new Set(newest.map((w) => w.id));
     let reserved = 0;
     for (const id of this.renderedIds) if (!inWindow.has(id) && this.heldBodies.has(id)) reserved += 1;
-    const ids = newest.slice(0, Math.max(0, EAGER_BODIES_MAX - reserved)).map((w) => w.id);
+    const ids = newest.slice(0, Math.max(0, this.bodyLimit() - reserved)).map((w) => w.id);
     // The stop check is BETWEEN slices here and INSIDE the slice via `stopped` — a batch answer
     // the server truncated on its byte budget leaves a per-id tail of up to
     // {@link EAGER_BODIES_SLICE} single requests, and without a check in there a teardown between
@@ -173,6 +175,12 @@ export abstract class EngineHydration extends EnginePastEnd {
     }
     // The pass reached the end of its own want list — see the note at the top.
     this.eagerRankedAt = this.store.version();
+    // The first large index takes many frames. Begin only after the list and its
+    // eager reads have settled, and share the sliced build with an arriving query.
+    if (!stopped() && this.storePolicy.mode === "windowed" && !this.searchCache &&
+        !this.searchBuild && messages.length > SEARCH_INDEX_SYNC_MAX) {
+      void this.warmSearchIndex();
+    }
   }
 
   /**

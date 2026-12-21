@@ -1,10 +1,10 @@
 import { useLayoutEffect, useState } from "react";
-import { InvitationLetterCard, type InvitationLetterProps, type ReaderInvitationProps } from "@ohmail/app/reader";
+import { InvitationLetterCard, LinkedInvitation, type InvitationLetterProps, type ReaderInvitationProps } from "@ohmail/app/reader";
 import type { DistinctCalendarEvent } from "@ohmail/client-engine";
 import { useDemoMode } from "@ohmail/app-logic/engine";
 import { useDoors } from "@ohmail/app-logic/reader/doors";
 import type { CalendarTime, InvitationAnswerBody, InvitationAnswerResult, MessageInvitationDTO } from "@ohmail/wire";
-import type { IcsEventPreview, IcsTime } from "@trafficflow/core/ics";
+import { linkedOutlookEvent, owaInvitationStub, owaStubDrawn, type IcsEventPreview, type IcsTime } from "@trafficflow/core/ics";
 import { useFrame } from "@ohmail/app/frame";
 import { cssRect } from "@ohmail/ui/viewport";
 import { api } from "../api-client";
@@ -102,12 +102,15 @@ export function readerInvitationVia(send: InvitationReply) {
     const invitation = message?.invitation;
     const activeInvitation = invitation && (invitation.method === requestMethod || invitation.method === cancelMethod);
     const action = message && invitationPart(message, events);
-    const compactTarget = useCompactTarget(topSlot, full && (!!activeInvitation || events.length > 0));
+    const linked = message && !invitation && !events.length && full && text && owaInvitationStub(text) && (!html || owaStubDrawn(text, html));
+    const compactTarget = useCompactTarget(topSlot, full && (!!activeInvitation || !!linked || events.length > 0));
+    const note = <InvitationNote message={{ invitationWithoutEvent }} text={text} html={html} full={full} className="rd-invitation-note" />;
     const reply = (body: InvitationAnswerBody, key: string) => send(messageId, body, key, host.session.scope);
     return (
       <>
         {/* A letter whose event is known (from its calendar part, or looked up for an Outlook Web App link) shows its card instead. */}
-        {!activeInvitation && <InvitationNote message={{ invitationWithoutEvent }} text={text} html={html} full={full} className="rd-invitation-note" />}
+        {linked && message ? <LinkedInvitation message={message} compactTarget={compactTarget} reply={reply}
+          match={(records) => linkedOutlookEvent(text, message, records)} fallback={note} /> : !activeInvitation && note}
         {message && invitation && activeInvitation && <InvitationLetterCard key={messageId}
           message={message} invitation={invitation} {...detailsOf(message, invitation, action?.event)}
           compactTarget={compactTarget}

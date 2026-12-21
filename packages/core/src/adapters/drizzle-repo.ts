@@ -74,7 +74,7 @@ import type { ImapHistoryState, ImapHistoryStore } from "./imap-history.js";
 import type { BudgetStop, FolderBudgetStop, ImapConfig, LetterAsk, MailboxAdapter } from "./imap-types.js";
 import { outgoingHostOf } from "./imap-auth.js";
 import { providerAuthservIds } from "../authserv-ids.js";
-import { addressesOf, headerLines, correspondentsAmong, inSentFolderSql, ownSentCopies, recipientsOfOwnWriting, type CorrespondentEvidence } from "../correspondent.js";
+import { addressesOf, headerLines, conversationTakenPartIn, correspondentsAmong, inSentFolderSql, ownSentCopies, recipientsOfOwnWriting, type CorrespondentEvidence } from "../correspondent.js";
 import {
   acceptedConversationOf, conversationStillAccepts, hasWrittenTo, THREAD_ADMISSION_LETTERS,
   type ThreadAdmissionEvidence, type ThreadReplyQuestion,
@@ -83,7 +83,8 @@ import { ruleMatchKey } from "../rule-order.js";
 // The one correspondent predicate, on the leaf the worker passes and the services already import.
 export {
   correspondentsAmong, messagesCitingOwnWriting, notAClaimSql, recipientsOfOwnWriting, sendersAnsweringOwnWriting,
-  CORRESPONDENT_SCAN_ROWS, type CorrespondentEvidence,
+  sendersInConversationsTakenPart, ownWritingOnThreads, inSentFolderSql, addressesOf, CORRESPONDENT_SCAN_ROWS,
+  type CorrespondentEvidence,
 } from "../correspondent.js";
 // The thread arm's one predicate, on the same leaf: the gate, the thread-admission pass, the Screener.
 export {
@@ -3018,15 +3019,20 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     return Boolean(prior?.read) || await hasWrittenTo(db, accountId, sender);
   }
 
-  /** {@link RepoPort.isCorrespondent} — the reply arm of the one predicate, on this connection. */
+  /**
+   * {@link RepoPort.isCorrespondent} — the reply arm of the one predicate, on this connection, then the
+   * conversation route where the caller allows it and the reply arm named nobody.
+   */
   async isCorrespondent(
-    accountId: string, sender: string, references: readonly string[],
+    accountId: string, sender: string, references: readonly string[], opts: { conversation?: boolean } = {},
   ): Promise<CorrespondentEvidence | null> {
     const key = sender.trim().toLowerCase();
     const found = await correspondentsAmong(this.db as unknown as Tx, {
       accountId, senders: [key], references: new Map([[key, references]]), arms: "reply",
     });
-    return found.get(key) ?? null;
+    const direct = found.get(key) ?? null;
+    if (direct?.named === true || opts.conversation !== true) return direct;
+    return (await conversationTakenPartIn(this.db as unknown as Tx, accountId, key, references)) ?? direct;
   }
 
   async acceptedConversation(accountId: string, question: ThreadReplyQuestion): Promise<ThreadAdmissionEvidence | null> {

@@ -6,6 +6,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { OhmailEngine, type EngineAdapter } from "@ohmail/client-engine";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 import { EngineProvider, enableDesktopAttachments, ROSTER, storeWith } from "../../../test/support/web-mail-fixtures.js";
+import { calendarOf, connection, invitation } from "../../../packages/app-logic/test/calendar/invitations/fixtures";
+import { OWA_STUB, OWA_ITEM_ID } from "../../../packages/core/test/fixtures/owa-invitation-stub";
 import { GOOGLE } from "../../../packages/core/test/fixtures/invite-shapes";
 import { DesktopFrame, type DesktopFrameProps } from "../src/DesktopFrame";
 import { DesktopLocale } from "../src/DesktopLocale";
@@ -64,7 +66,7 @@ const message = {
 /* The account's next changes, drained by the engine's next sync. */
 const owed: unknown[] = [];
 
-async function engineServing(): Promise<OhmailEngine> {
+async function engineServing(linked = false): Promise<OhmailEngine> {
   const adapter: EngineAdapter = {
     sync: async () => ({
       changes: { creates: [], updates: owed.splice(0) as never[], moves: [], deletes: [] }, cursor: "1", hasMore: false, serverTime: sent,
@@ -72,31 +74,47 @@ async function engineServing(): Promise<OhmailEngine> {
     mutate: async () => ({ changes: [], seq: null }),
     withdrawSend: async () => ({ outcome: "unsupported" as const }),
     fetchBody: async () => ({
-      text: GOOGLE.text, html: GOOGLE.html, loadedRemoteContent: false, unsubscribe: "no_header", unsubscribeUrl: null,
+      text: linked ? OWA_STUB : GOOGLE.text, html: linked ? null : GOOGLE.html, loadedRemoteContent: false, unsubscribe: "no_header", unsubscribeUrl: null,
     }),
-    listAttachments: async () => GOOGLE.parts.map((p) => ({
+    listAttachments: async () => linked ? [] : GOOGLE.parts.map((p) => ({
       id: p.id, filename: p.filename, contentType: p.contentType, sizeBytes: p.bytes.length,
       inline: p.inline, contentId: p.contentId, messageId: ID,
     })),
     fetchAttachment: async (id: string) => new Blob([GOOGLE.parts.find((p) => p.id === id)!.bytes], { type: "application/octet-stream" }),
   };
-  return new OhmailEngine({ adapter, store: await storeWith([{ ...message, mailboxId: ROSTER[0]!.id }], []) });
+  const mailbox = ROSTER[0]!;
+  const store = await storeWith([{ ...message, mailboxId: mailbox.id,
+    ...(linked && { invitation: undefined, snippet: OWA_STUB, hasAttachments: false, attachmentCount: 0 }) }], []);
+  if (linked) {
+    const record = invitation("clay", "20261027", {
+      title: "Clay workshop", organizer: message.from, hideAttendee: mailbox.address,
+      invitees: [{ address: mailbox.address, role: "required", answer: "none", name: "River" }],
+      outlookItemId: OWA_ITEM_ID.replaceAll("/", "-"),
+    });
+    await store.setMeta("calendarReadFor", sent);
+    await store.applyChanges([
+      ["settings", { id: "acct", calendarEnabledAt: sent, updatedAt: sent }],
+      ["calendar_connection", connection({ provider: "microsoft", grantMailboxId: mailbox.id })],
+      ["calendar", calendarOf()], ["calendar_event", record],
+    ].map(([type, entity], i) => ({ type, entity, id: (entity as typeof record).id, updatedAt: sent, seq: 500+i, op: "create" })) as never);
+  }
+  return new OhmailEngine({ adapter, store });
 }
 
 const noChange = () => undefined;
 let opened: OhmailEngine | null = null;
 
-async function openInDesktop(mode: "cloud" | "local" = "cloud"): Promise<HTMLElement> {
-  const engine = await engineServing();
+async function openInDesktop(mode: "cloud" | "local" = "cloud", linked = false): Promise<HTMLElement> {
+  const engine = await engineServing(linked);
   opened = engine;
   const props: DesktopFrameProps = {
-    engine, status: { state: "serving", mode }, session: "live", sessionRefused: false,
+    engine, status: { state: "serving", mode, ...(linked && { noticeSession: 2, noticeDocument: 1 }) }, session: "live", sessionRefused: false,
     sealFailed: false, paired: false, hostLabel: null, freshness: null, account: "acct", storage: null,
     mayLinkOut: false, manageOffered: false, withdrawManage: noChange, rereadAccess: noChange,
     reuseSweeps: [], recheckSweeps: async () => undefined, ai: null, setAi: noChange, onStatus: noChange,
     openOverlay: noChange, takeOver: noChange, firstRunOpen: false, firstRun: undefined, takesMailLinks: true,
     scope: "acct-invitation-answer", onUnread: noChange,
-    liveBody: async () => ({ kind: "loaded", text: GOOGLE.text, html: GOOGLE.html }),
+    liveBody: async () => ({ kind: "loaded", text: linked ? OWA_STUB : GOOGLE.text, html: linked ? null : GOOGLE.html }),
     links: linkSlot(), connection: { read: () => null, subscribe: () => noChange },
   };
   window.location.hash = `#/ohbox/m/${ID}`;
@@ -119,6 +137,8 @@ beforeEach(() => {
       const url = String(payload?.url ?? "");
       const method = String(payload?.method ?? "");
       const body = new TextDecoder().decode(new Uint8Array((payload?.body as number[] | undefined) ?? []));
+      if (url.split("?")[0]!.endsWith("/mailboxes")) return framed(200, { items: ROSTER });
+      if (url.endsWith("/calendar/settings")) return framed(200, { enabledAt: sent });
       asked.push({ command, url, method, headers: (payload?.headers as [string, string][] | undefined) ?? [], body });
       return command === "engine_request" && method === "POST" && url.endsWith("/invitation/answer") ? answering() : null;
     },
@@ -254,4 +274,13 @@ describe("answering a letter's invitation on the desktop", () => {
     expect(answerButton(host, "Yes")!.getAttribute("aria-pressed")).toBe("true");
     expect(host.textContent, "the answer on record settles what the press could not confirm").not.toContain(UNCONFIRMED);
   });
+});
+
+it("shows a linked Outlook invitation from the desktop calendar", async () => {
+  const host = await openInDesktop("cloud", true);
+  await until(() => !!host.querySelector(".oh-invcard"));
+  const card = host.querySelector(".oh-invcard");
+  expect(card?.textContent).toContain("Clay workshop");
+  expect(card?.textContent).toContain("River");
+  expect(host.querySelector(".rd-invitation-note")).toBeNull();
 });

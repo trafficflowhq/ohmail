@@ -3601,6 +3601,8 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
       RETURN_DOM: true,
     }) as unknown as HTMLElement | null;
 
+  // The sanitizer's diagnostic entries point back to elements and their entire document.
+  purify.removed.length = 0;
   // `IS_EMPTY_INPUT` returns null under `RETURN_DOM`, which is a message with no html left.
   if (!sanitized) {
     return { html: "", blocked, sheets, light: true, reflow: false, prose: false, rich: null, background: null, cids, links, asks, fold: null, frameWidth, breaks: media.breaks };
@@ -5041,7 +5043,13 @@ export function MessageBody({
    * Stable, so React detaches and attaches the ref only when the ELEMENT changes — which is
    * exactly once per document now, and is where the remembered height goes back on.
    */
+  const disarm = useRef<(() => void) | null>(null);
   const attachFrame = useCallback((el: HTMLIFrameElement | null) => {
+    if (!el) {
+      disarm.current?.();
+      disarm.current = null;
+      setFailedPictures(null);
+    }
     frameRef.current = el;
     /* A first element has no height of its own to carry; the height this document was last fitted
        to (`mail-doc-cache.ts`) stands in until its load measures it, so a card shown again opens at
@@ -5433,7 +5441,6 @@ export function MessageBody({
    * THE ASK PAGES THE LOADED FRAME'S MARKED LINKS POINT AT (`link-ask.ts`), taken back when the
    * next document loads and on unmount.
    */
-  const disarm = useRef<(() => void) | null>(null);
   useEffect(() => () => {
     disarm.current?.();
     disarm.current = null;
@@ -5820,12 +5827,17 @@ export function MessageBody({
               const releaseAsks = armAsks(frame?.contentDocument, (url) => askPage(url, copy), askHref);
               const releaseWrite = frame && askInPage ? armWrite(frame) : undefined;
               const releaseFocus = frame && armLetterFocus(frame);
-              disarm.current = () => { releaseAsks(); releaseWrite?.(); releaseFocus?.(); };
+              const doc = frame?.contentDocument;
+              disarm.current = () => {
+                if (doc) proxiedImages.release(doc);
+                releaseAsks();
+                releaseWrite?.();
+                releaseFocus?.();
+              };
               flushRenderedLinks();
               if (pictures && frame?.contentDocument) showPictures(frame.contentDocument, mail.blocked, pictures);
               setLoadedKey(shownKey);
               measure();
-              const doc = frameRef.current?.contentDocument;
               setFailedPictures(null);
               proxiedImages.admit(doc, (failed) => {
                 if (frameRef.current?.contentDocument === doc) setFailedPictures(failed ? doc ?? null : null);

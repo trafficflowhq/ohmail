@@ -5,13 +5,13 @@
  * read again only when something it was read from moves.
  */
 
-interface Sign<T> {
+interface Signs {
   readonly from: readonly unknown[];
-  readonly place: T;
+  readonly places: Map<string, unknown>;
 }
 
 const SIGNS_KEPT = 256;
-const signs = new WeakMap<object, Map<string, Sign<unknown>>>();
+const signs = new WeakMap<object, Signs>();
 
 const same = (a: readonly unknown[], b: readonly unknown[]) =>
   a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
@@ -21,13 +21,16 @@ const same = (a: readonly unknown[], b: readonly unknown[]) =>
  * every input the reading takes) is no longer what it was read from.
  */
 export function senderSign<T>(engine: object, key: string, from: readonly unknown[], read: () => T): T {
+  // The inputs include the whole placement map. Keeping them per letter pins old copies as mail changes.
   let kept = signs.get(engine);
-  if (!kept) signs.set(engine, (kept = new Map()));
-  const sign = kept.get(key);
-  if (sign && same(sign.from, from)) return sign.place as T;
+  if (!kept || !same(kept.from, from)) {
+    kept = { from, places: new Map() };
+    signs.set(engine, kept);
+  }
+  const places = kept.places;
+  if (places.has(key)) return places.get(key) as T;
   const place = read();
-  kept.delete(key);
-  if (kept.size >= SIGNS_KEPT) kept.delete(kept.keys().next().value as string);
-  kept.set(key, { from, place });
+  if (places.size >= SIGNS_KEPT) places.delete(places.keys().next().value as string);
+  places.set(key, place);
   return place;
 }

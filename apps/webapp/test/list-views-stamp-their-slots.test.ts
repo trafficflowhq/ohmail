@@ -214,8 +214,14 @@ describe("every windowed list stamps its slots", () => {
     expect(piles).toContain("mark={{ id: row.key, index }}");
     expect(readFileSync(OHBOX_LIST, "utf8"), "useOhboxList mounts no window").toMatch(/useListWindow\(\{ scrollerRef: listScrollerRef/);
     const trash = readFileSync("packages/app/src/trash/TrashList.tsx", "utf8");
-    expect(trash).toMatch(/useCursorWindow\(rows\.length,/);
-    expect(trash).toMatch(/const index = window\.start \+ offset/);
+    const section = readFileSync("packages/app/src/place-list/WindowRows.tsx", "utf8");
+    expect(section).toContain("const win = useListWindow(");
+    expect(section).toContain("count: items.length");
+    expect(section).toContain("children(item, win.start + offset)");
+    expect(trash).toMatch(/<WindowRows[^>]*items=\{rows\}/);
+    expect(trash).toMatch(/<WindowRows[^>]*items=\{live\.rows\}/);
+    expect(trash).toContain("place: { at: index + 1, of: live.rows.length }");
+    expect(trash).toContain("mark={{ id: key, index }}");
     expect(trash).toMatch(/place: \{ at: index \+ 1, of: rows\.length \}/);
     expect(trash).toContain("mark={{ id: r.id, index }}");
     const stream = readFileSync("packages/app/src/stream/StreamList.tsx", "utf8");

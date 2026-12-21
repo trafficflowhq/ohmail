@@ -339,6 +339,9 @@ export default defineConfig({
       "packages/organizer/test/correspondent-retro-holds-the-claim.test.ts",
       // An answer the gate admits is decided for that letter, through the ingest and the retro: this store too.
       "packages/organizer/test/admitted-answer-is-decided.test.ts",
+      // A conversation the person took part in is never screened, and the walk over the history: the local
+      // engine's ingest and retro run on this store too.
+      "packages/organizer/test/known-senders.test.ts",
       // A report reaches the Ohbox only citing the account's own Sent copy, and the own-sent twin
       // adopts only a row that already has a Sent instance: both through this store's ingest too.
       "apps/worker/test/bounce-cites-own-sent.test.ts",

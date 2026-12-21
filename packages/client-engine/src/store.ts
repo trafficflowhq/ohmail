@@ -218,6 +218,10 @@ export interface MirrorStore extends EntityReader {
   readonly bodiesAfterList?: Promise<void>;
   beforePrefetch?: (first: boolean) => Promise<void>;
   onBodiesHydrated?(): void;
+  /** The local sidecar can serve an evicted copy without a provider fetch. */
+  readonly localBodySource?: boolean;
+  /** Release decoded values while retaining their committed IndexedDB records. */
+  parkBodies?(ids: readonly string[]): void;
   residentBody?(id: string): boolean;
   loadResidentBody?(id: string): Promise<void>;
   loadResidentBodies?(ids?: readonly string[]): Promise<void>;
@@ -413,6 +417,12 @@ export abstract class BaseMirrorStore implements MirrorStore {
   private unflushedCursor: Cursor | null = null;
   /** A `wipe()` that was asked for and did not complete. Nothing may be written while it stands. */
   private wipeOwed = false;
+
+  /** Until the write lands, this copy may be the only readable one. */
+  protected pendingWrite(key: string): boolean {
+    return this.wipeOwed || this.unflushed.has(key);
+  }
+
   /** The seq-0 rows an owed wipe must carry back through — see {@link resetForBootstrap}. */
   private wipeKeep: MirrorRecord[] = [];
 

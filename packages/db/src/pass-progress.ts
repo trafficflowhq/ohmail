@@ -58,6 +58,8 @@ export const PASS_NAMES = [
   "screener_correspondent_retro",
   /** Per account: the last provisional placement visited by the same pass's promotion walk. */
   "screener_thread_promotion",
+  /** Per account: where the same pass's walk over Sent and Ohbox history for known senders stands. */
+  "known_sender_backfill",
   /** Per account, historical reverse anchors and oversized moves. */
   "thread_anchors",
   /** Per account, recent-first citation indexing and deferred reverse lookups. */

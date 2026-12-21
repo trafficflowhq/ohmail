@@ -1,9 +1,10 @@
 import { linkedText } from "../text/linked-text.js";
 import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { Button, Dot, Menu, MenuItem, RefusalLine, Slot } from "@ohmail/ui/base";
-import { CalendarSquare, InvitationCard, type EventCardRow } from "@ohmail/ui/calendar";
-import type { CalendarPort } from "@ohmail/app-logic/calendar";
+import { Button, Dot, RefusalLine } from "@ohmail/ui/base";
+import { InvitationCard, type EventCardRow } from "@ohmail/ui/calendar";
+import { InvitationCalendarSlot } from "./InvitationCalendarSlot.js";
+import type { CalendarEventRecord, CalendarPort } from "@ohmail/app-logic/calendar";
 import { useDoors } from "@ohmail/app-logic/reader/doors";
 import type { DistinctCalendarEvent } from "@ohmail/client-engine";
 import type {
@@ -25,6 +26,7 @@ import { useInvitationFiling } from "./use-invitation-filing.js";
 
 export interface InvitationLetterProps {
   message: EngineMessage;
+  linkedRecord?: CalendarEventRecord;
   invitation: NonNullable<EngineMessage["invitation"]>;
   title: string;
   when: string | null;
@@ -94,6 +96,7 @@ function useLetterActions(props: LetterCardProps, view: LetterView) {
         await provider.answerRecord(providerCopy, value, placed ? placed.seriesUpdatedAt : undefined);
         return;
       }
+      if (props.linkedRecord) return;
       const result = await props.reply(
         { answer: value, basis: confirmed ?? invitation.answer },
         crypto.randomUUID(),
@@ -158,6 +161,8 @@ function useLetterActions(props: LetterCardProps, view: LetterView) {
   return {
     send,
     mayAnswerThroughProvider: !!providerCopy,
+    linked: !!props.linkedRecord,
+    canPropose: !!(providerCopy && placed && !placed.viewOnly && port !== NONE && port.holdProposal && open),
     open,
     remove,
     add,
@@ -236,6 +241,7 @@ function LetterCard({ compactTarget, ...props }: LetterCardProps) {
       )}
     </>
   );
+  const guests = eventOnly?.invitees.map((person) => person.name || person.address).join(", ");
   const cardProps = {
     kind: text(cancelled ? "cancelled" : invitation.sequence > 0 || previous ? "changed" : "invitation"),
     title,
@@ -243,7 +249,11 @@ function LetterCard({ compactTarget, ...props }: LetterCardProps) {
     compactWhen: view.compactWhen,
     compactNote: actions.notice ?? actions.unavailable ?? (waiting ? text("calendarPending") : undefined),
     was: previous ?? undefined,
-    lines: [...(place ? [linkedText(place)] : []), ...(from ? [text("from", { organizer: from })] : [])],
+    lines: [
+      ...(place ? [linkedText(place)] : []),
+      ...(from ? [text("from", { organizer: eventOnly?.organizer?.name || from })] : []),
+      ...(guests ? [guests] : []),
+    ],
     around: conflicts,
     answers: answers(),
     goes: waiting ? (
@@ -287,7 +297,21 @@ function LetterAnswers({
   view: LetterView;
   actions: ReturnType<typeof useLetterActions>;
 }) {
-  if (view.cancelled || !view.mailAnswer) return null;
+  const calendarText = useText("calendar");
+  const pending = useCalendarInvitation();
+  const propose =
+    actions.canPropose && view.placed && view.record
+      ? {
+          label: calendarText("proposal.action"),
+          onPress: () => {
+            if (!view.placed || !view.record) return;
+            pending.propose = { id: view.placed.id, base: view.record.updatedAt };
+            actions.open?.();
+          },
+        }
+      : undefined;
+  if (view.cancelled || !view.mailAnswer || (actions.linked && !actions.mayAnswerThroughProvider))
+    return null;
   const { text } = view;
   const { send, add, addLabel, answer, mayAdd, connect, unavailable, notice, waiting } = actions;
   return (
@@ -312,6 +336,7 @@ function LetterAnswers({
           on="sheet"
           answer={answer ?? "none"}
           readOnly={waiting}
+          propose={propose}
           onAnswer={(value) => void send(value)}
         />
       )}
@@ -319,37 +344,6 @@ function LetterAnswers({
         <Button kind="quiet" size="s" onPress={() => void add()}>
           {addLabel}
         </Button>
-      )}
-    </>
-  );
-}
-
-function InvitationCalendarSlot({ view }: { view: LetterView }) {
-  const [anchor, show] = useState<HTMLElement | null>(null);
-  const t = useText("calendar");
-  const { target, calendars, choose, sources } = view;
-  if (!target) return null;
-  return (
-    <>
-      <Slot expanded={!!anchor} onPress={(event) => show(event.currentTarget)}>
-        {target.name}
-      </Slot>
-      {anchor && (
-        <Menu open anchor={anchor} label={t("create.calendar")} onClose={() => show(null)}>
-          {calendars.map((calendar) => (
-            <MenuItem
-              key={calendar.id}
-              checked={calendar.id === target.id}
-              leading={<CalendarSquare tone={sources.tones.get(calendar.id) ?? "neutral"} />}
-              onPress={() => {
-                choose(calendar.id);
-                show(null);
-              }}
-            >
-              {calendar.name}
-            </MenuItem>
-          ))}
-        </Menu>
       )}
     </>
   );

@@ -414,3 +414,13 @@ it("closes the Quarantine confirmation when a fresh preview arrives for the same
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Move 2 messages" }));
   expect(request.mock.calls).toEqual([["fresh-preview"]]);
 });
+
+it("mounts only a window of the provider's junk", () => {
+  const items = Array.from({ length: 200 }, (_, i) => item(i + 1, "Orchard"));
+  mountJunk(junkOf({ items, visible: items }).junk);
+  const list = screen.getByRole("list", { name: "Junk" });
+  const rows = list.querySelectorAll(".oh-row");
+  expect(rows.length).toBeLessThan(40);
+  expect(rows[0]?.getAttribute("aria-setsize")).toBe("200");
+  expect(rows[0]?.getAttribute("aria-posinset")).toBe("1");
+});

@@ -194,6 +194,11 @@ const CLASSIFIED: Record<string, Row> = {
     terms: ["references"], classes: ["threading-corroborated"],
     why: "the retro releases a held sender only on the correspondent predicate's answer, and for an answer the cited copy does not name only the messages that themselves cite it",
   },
+  "packages/organizer/src/known-sender-backfill.ts": {
+    terms: ["ccAddresses", "in-reply-to", "messageIdHeader", "references", "toAddresses"],
+    classes: ["threading-corroborated", "refused"],
+    why: "the known-sender walk teaches the To and Cc of a letter the person wrote (an instance in a Sent folder, the server's locator), and the sender of an Ohbox letter its provider confirmed only when a letter the person wrote on its conversation names them; a stranger's own To or Cc decides nothing. A placed letter whose In-Reply-To or References name any stored letter is refused as a placement: it may have been let in for itself alone, so its references only ever take a sender out",
+  },
   "packages/services/src/screener-service.ts": {
     terms: ["references"], classes: ["threading-corroborated"],
     why: "the pressed suggestion's correspondent signal, from the one predicate",

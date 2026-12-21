@@ -7,7 +7,7 @@ import { NextIntlClientProvider } from "next-intl";
 import messages from "../messages/en.json";
 import DOMPurify from "dompurify";
 import { OhmailEngine, type EngineAdapter } from "@ohmail/client-engine";
-import { MessageBody } from "../../../packages/letter-body/src/MessageBody";
+import { frameIdentity, MessageBody } from "../../../packages/letter-body/src/MessageBody";
 import {
   forgetMailDocs, mailDocCacheFor, MAIL_DOC_ENTRIES_MAX, type MailDocInputs,
 } from "../../../packages/letter-body/src/mail-doc-cache";
@@ -75,7 +75,7 @@ afterEach(async () => {
 type BodyProps = React.ComponentProps<typeof MessageBody>;
 
 /** Mount one body under `engine` (or none), return its frame's document and the passes it cost. */
-async function show(engine: OhmailEngine | null, props: BodyProps): Promise<{ doc: string; passes: number; host: HTMLElement }> {
+async function show(engine: OhmailEngine | null, props: BodyProps): Promise<{ doc: string; height: string; passes: number; host: HTMLElement }> {
   const before = sanitize.mock.calls.length;
   const host = document.createElement("div");
   document.body.append(host);
@@ -89,11 +89,12 @@ async function show(engine: OhmailEngine | null, props: BodyProps): Promise<{ do
     }));
   });
   const doc = host.querySelector("iframe")?.getAttribute("srcdoc") ?? "";
+  const height = host.querySelector("iframe")?.style.height ?? "";
   const passes = sanitize.mock.calls.length - before;
   await act(() => root.unmount());
   roots = roots.filter((r) => r !== root);
   host.remove();
-  return { doc, passes, host };
+  return { doc, height, passes, host };
 }
 
 const base = (over: Partial<BodyProps> = {}): BodyProps => ({
@@ -110,6 +111,41 @@ describe("a body shown again is read back, not sanitized again", () => {
     const again = await show(engine, base());
     expect(again.passes, "a revisit sanitized the body again").toBe(0);
     expect(again.doc).toBe(first.doc);
+  });
+
+  it("scrolling back past evicted stream frames restores the fitted height on remount", async () => {
+    const engine = new OhmailEngine({ adapter: inertAdapter() });
+    const cache = mailDocCacheFor(engine);
+    // The stream sheds each card off screen. Supply the measurement a browser would write.
+    const first = await show(engine, base());
+    const key = frameIdentity(first.doc);
+    cache.setFit(key, { width: 600, height: "843px" });
+    for (let i = 2; i <= 26; i++) {
+      const card = await show(engine, base({ messageId: String(i), html: DESIGNED(i) }));
+      cache.setFit(frameIdentity(card.doc), { width: 600, height: "500px" });
+    }
+    const back = await show(engine, base());
+    expect(back.passes).toBeGreaterThan(0);
+    expect(back.height).toBe("843px");
+    for (let i = 26; i < 200; i++) cache.setFit(`card-${i}`, { width: 600, height: "500px" });
+    expect(cache.fitOf(key)?.height).toBe("843px");
+    cache.setFit("next", { width: 600, height: "500px" });
+    expect(cache.fitOf(key)).toBeUndefined();
+  });
+
+  it("returning to News after Receipts runs no sanitizer passes for light cards", async () => {
+    const engine = new OhmailEngine({ adapter: inertAdapter() });
+    async function visit(stream: "news" | "receipts") {
+      let passes = 0;
+      for (let i = 0; i < 12; i++) {
+        const card = await show(engine, base({ messageId: `${stream}-${i}`, html: DESIGNED(i) }));
+        passes += card.passes;
+      }
+      return passes;
+    }
+    expect(await visit("news")).toBeGreaterThan(0);
+    expect(await visit("receipts")).toBeGreaterThan(0);
+    expect(await visit("news")).toBe(0);
   });
 
   it("each input that changes the document is a new document", async () => {
@@ -231,6 +267,35 @@ describe("the keep itself", () => {
     cache.write(inputs({ proxied: true, html: "<p>y</p>" }), "minted past the gate", 10);
     identity = "holds";
     expect(cache.read(inputs({ proxied: true, html: "<p>y</p>" })), "a document made past the gate was kept").toBeUndefined();
+  });
+
+  it("leaves no sanitizer references to the last closed document", async () => {
+    const engine = new OhmailEngine({ adapter: inertAdapter() });
+    await show(engine, base({ html: DESIGNED() + '<p data-forged="discard">Orchard</p>' }));
+    expect(DOMPurify.removed.length).toBe(0);
+  });
+
+  it("keeps only a few recent documents on the heap after two hundred opens", async () => {
+    const { queryObjects } = await import("node:v8");
+    class RenderedLetter {
+      html = "a".repeat(32_000);
+    }
+    const engine = new OhmailEngine({ adapter: inertAdapter() });
+    const cache = mailDocCacheFor<RenderedLetter>(engine);
+    for (let i = 0; i < 200; i++) {
+      const doc = new RenderedLetter();
+      cache.write(inputs({ messageId: String(i), html: doc.html }), doc, doc.html.length);
+    }
+    expect(queryObjects(RenderedLetter, { format: "count" })).toBeLessThanOrEqual(6);
+    expect(cache.size).toBeLessThanOrEqual(6);
+    expect(cache.read(inputs({ messageId: "199", html: "a".repeat(32_000) }))).toBeDefined();
+  });
+
+  it("caps the retained characters of heavy newsletters", () => {
+    const engine = new OhmailEngine({ adapter: inertAdapter() });
+    const cache = mailDocCacheFor<string>(engine);
+    for (let i = 0; i < 200; i++) cache.write(inputs({ messageId: String(i) }), "letter", 512 * 1024);
+    expect(cache.size).toBe(2);
   });
 
   it("the theme and a forward's subject are keys, and the keep is bounded", () => {
