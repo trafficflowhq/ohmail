@@ -63,7 +63,7 @@ function useLetterActions(props: LetterCardProps, view: LetterView) {
   const pending = useCalendarInvitation();
   const provider = useInvitationAnswer(port);
   const [confirmed, setConfirmed] = useState<InvitationAnswer | null>(null);
-  const [replyNotice, setReplyNotice] = useState<string | null>(null);
+  const [replyNotice, setReplyNotice] = useState<{ said: string; at: string | null } | null>(null);
   const request = useRef(false);
   const live = useRef(false);
   useLayoutEffect(() => {
@@ -100,14 +100,14 @@ function useLetterActions(props: LetterCardProps, view: LetterView) {
         crypto.randomUUID(),
       );
       if (result.status !== "sent" && result.status !== "already") {
-        if (live.current)
-          setReplyNotice(text(result.status === "unverified" ? "answerUnverified" : "answerPending"));
+        const said = text(result.status === "unverified" ? "answerUnverified" : "answerPending");
+        if (live.current) setReplyNotice({ said, at: invitation.answeredAt ?? null });
         return;
       }
       if (live.current) setConfirmed(value);
       if (canFile) await save(value);
     } catch {
-      if (live.current) setReplyNotice(text("answerUnverified"));
+      if (live.current) setReplyNotice({ said: text("answerUnverified"), at: invitation.answeredAt ?? null });
     } finally {
       request.current = false;
     }
@@ -118,9 +118,9 @@ function useLetterActions(props: LetterCardProps, view: LetterView) {
   const existingCopy = !!view.copy && !view.copy.uid.startsWith("pending:");
   const couldNotFile = !providerCopy && !canFile && answer !== null && (!existingCopy || confirmed !== null);
   const reason = failed ?? (couldNotFile ? unavailable : null);
+  const shown = replyNotice?.at === (invitation.answeredAt ?? null) ? replyNotice.said : null;
   const notice =
-    replyNotice ??
-    (reason ? text(existingCopy ? "calendarUpdateRefused" : "calendarRefused", { reason }) : null);
+    shown ?? (reason ? text(existingCopy ? "calendarUpdateRefused" : "calendarRefused", { reason }) : null);
   const open =
     face && !view.hidden
       ? () => {
@@ -169,7 +169,7 @@ function useLetterActions(props: LetterCardProps, view: LetterView) {
     connect,
     notice,
     waiting,
-    unavailable: !connect && reason && !replyNotice ? null : unavailable,
+    unavailable: !connect && reason && !shown ? null : unavailable,
     addLabel: text(existingCopy ? "retryUpdate" : "add"),
   };
 }

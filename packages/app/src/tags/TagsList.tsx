@@ -11,8 +11,10 @@ import { Empty } from "@ohmail/ui/base";
 import { GroupHeading, ListHead } from "@ohmail/ui/mail";
 import type { PaneProps } from "../frame/contract.js";
 import { useFrame } from "../frame/index.js";
+import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { LetterRows, ListColumn, ListMenu, usePlaceLabel } from "../place-list/index.js";
 import { useText, type Text } from "../text/index.js";
+import { unreadIdsOf } from "../place-list/mark-all-read.js";
 import { TagDelete, TagRename } from "./TagAsks.js";
 
 import { MailSelectionFoot } from "../place-list/MailSelectionFoot.js";
@@ -57,6 +59,7 @@ function TagsColumn({ plan, model }: { plan: PaneProps["plan"]; model: TagsModel
     <ListHead
       title={tag?.name ?? t("title")}
       hot={tag !== null && model.list.rows.some((m) => m.unread)}
+      lead={plan.rail === "dock" ? <ProductSwitch kind="round" /> : undefined}
       count={
         tag !== null && model.count !== undefined && model.count > 0
           ? t("count.letters", { count: model.count })
@@ -80,7 +83,8 @@ function TagsColumn({ plan, model }: { plan: PaneProps["plan"]; model: TagsModel
         <ListMenu
           label={t("list.menu")}
           anchorRef={menuAt}
-          mail={tag === null}
+          mail
+          unread={unreadIdsOf(model.list.rows)}
           items={
             tag !== null
               ? [

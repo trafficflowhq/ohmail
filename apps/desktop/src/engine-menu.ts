@@ -92,9 +92,23 @@ export function shutEnginePageMenu(doc: Document = document): () => void {
     const found = linkMenuOf(event.target);
     if (found !== null) asked?.({ at: cssPoint(event), ...found });
   };
+  // WebKitGTK takes the clipboard even for an empty Copy. The Edit item sends the same keystroke.
+  // The letter focus watcher gets first chance in capture, including after focus returns to the page.
+  const copy = (event: KeyboardEvent): void => {
+    if (event.defaultPrevented || !event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (event.key.toLowerCase() !== "c") return;
+    const field = doc.activeElement;
+    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+      // Email and number fields can have a selection without exposing its bounds.
+      if (field.selectionStart === null || field.selectionStart !== field.selectionEnd) return;
+    }
+    if (doc.getSelection()?.isCollapsed ?? true) event.preventDefault();
+  };
+  doc.addEventListener("keydown", copy);
   doc.addEventListener("mousedown", pressed, true);
   doc.addEventListener("contextmenu", menu);
   return () => {
+    doc.removeEventListener("keydown", copy);
     doc.removeEventListener("mousedown", pressed, true);
     doc.removeEventListener("contextmenu", menu);
   };

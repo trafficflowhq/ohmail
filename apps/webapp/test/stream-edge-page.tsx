@@ -22,8 +22,10 @@ document.documentElement.dataset.theme = look.scheme;
 const geometry = query.has("geometry");
 const layout = query.has("layout");
 const place = query.get("geometry") === "receipts" ? "receipts" : "reads";
+/* The same letters in the Ohbox, with this one open in the reader. */
+const ohbox = query.get("ohbox");
 const letters = Array.from({ length: layout ? 20 : geometry ? 2 : 8 }, (_, i) => letter(`news-${i}`, {
-  folder: place === "receipts" ? "ohmail/Receipts" : "ohmail/News",
+  folder: ohbox ? "INBOX" : place === "receipts" ? "ohmail/Receipts" : "ohmail/News",
   ...(geometry && place === "receipts" ? {
     amount: "CHF 36.00",
     from: { name: "Open-Air Kino Seeblick", address: "tickets@kino-seeblick.example.test" },
@@ -78,7 +80,7 @@ if (geometry || layout || query.has("filing")) {
 }
 const { host } = fakeHost({
   engine, service: "self", scope: "acct-1",
-  address: fakeAddress(query.has("long-thread") ? "#/reads/m/news-2" : query.has("linked") ? "#/reads/m/news-1" : `#/${place}`),
+  address: fakeAddress(ohbox ? `#/ohbox/m/${ohbox}` : query.has("long-thread") ? "#/reads/m/news-2" : query.has("linked") ? "#/reads/m/news-1" : `#/${place}`),
   window: viewport,
   ...(query.has("delivery") ? { mailboxes: async () => [
     { id: "mb-1", address: "work@example.test", displayName: "Work", status: "connected" },

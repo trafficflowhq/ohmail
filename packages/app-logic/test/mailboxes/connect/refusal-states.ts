@@ -123,7 +123,12 @@ export const CONNECT_STATES: readonly ConnectStateRow[] = [
   row(
     "c-host-private",
     "imap",
-    address("That incoming (IMAP) server address points inside a private network and cannot be used here."),
+    refused(
+      "validation_failed",
+      { why: "private_network", transport: "imap" },
+      400,
+      "That incoming (IMAP) server address points inside a private network and cannot be used here.",
+    ),
     "edit",
   ),
   row(

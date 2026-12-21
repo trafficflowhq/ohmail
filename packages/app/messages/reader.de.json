@@ -61,7 +61,7 @@
     "toast": {
       "queued": "Später",
       "aside": "Geparkt",
-      "unqueued": "Aus Später entfernt",
+      "unqueued": "Aus „Später“ entfernt",
       "unparked": "Nicht mehr geparkt",
       "resurfaces": "{when}",
       "resurfaceNow": "Wieder aufgetaucht"
@@ -134,7 +134,7 @@
       "tooLargeLine": "ohmail lädt bis zu 64 MB herunter, darum werden Text und Dateien dieser Nachricht hier nicht gezeigt. Öffne sie bei deinem Mailanbieter.",
       "removedLine": "Dein Speicher war voll, und ohmail liest dieses Postfach nicht mehr, darum kommt der Text dieser Nachricht hier nicht zurück.",
       "failed": "Die vollständige Nachricht ließ sich nicht laden, darum ist das ihre Vorschau.",
-      "tryAgain": "Noch einmal versuchen"
+      "tryAgain": "Erneut versuchen"
     },
     "withheldJunk": "Der Text dieser Nachricht ist hier nicht gespeichert — dein Spam-Urteil hat sie in den Spam-Ordner deines eigenen Mailservers einsortiert. Dort lebt sie weiter, und solange sie dort liegt, bleiben Header, diese Vorschau und die Wörter, über die die Suche sie findet, gespeichert.",
     "withheldJunkLoading": "Diese Nachricht wird von deinem Mailserver geladen…",

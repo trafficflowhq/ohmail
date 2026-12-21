@@ -119,6 +119,56 @@ it("counts missed scans once and carries live IDLE time over a window boundary",
   }
 });
 
+it("leaves the folder watch's fields out while the watch is off, and keeps the NOTIFY count", () => {
+  vi.useFakeTimers();
+  const lines: string[] = [];
+  const log = createLogger({ service: "worker", level: "info", sink: (line) => lines.push(line) });
+  const close = startMeter(true, 60000, log);
+  try {
+    const adapter = new ImapAdapter({ host: "private-host.invalid", port: 993, secure: true, auth: { user: "fixture", pass: "fixture" } });
+    Object.assign(adapter, { client: { capabilities: new Map([["NOTIFY", true], ["CONDSTORE", true]]), serverInfo: { name: "Dovecot" } } });
+    meter()!.observeFleet(() => [{ adapter }]);
+    vi.advanceTimersByTime(60000);
+    const window = JSON.parse(lines[0]!);
+    expect(Object.keys(window).filter((key) => key.startsWith("folder_"))).toEqual([]);
+    expect(window.capabilities.all.notify).toBe(1);
+  } finally {
+    close();
+    vi.useRealTimers();
+  }
+});
+
+it("counts the folder watch per window and carries its open connections across windows", () => {
+  vi.useFakeTimers();
+  const lines: string[] = [];
+  const log = createLogger({ service: "worker", level: "info", sink: (line) => lines.push(line) });
+  const close = startMeter(true, 60000, log, 0, true);
+  try {
+    const m = meter()!;
+    m.folder("opened");
+    m.folder("opened");
+    for (const event of ["command", "command", "notice", "notice", "notice", "notice", "notice", "notice"] as const) m.folder(event);
+    for (const event of ["ignored", "same", "arrival", "echo", "change", "capped", "wake"] as const) m.folder(event);
+    m.wake("folder.notify");
+    vi.advanceTimersByTime(60000);
+    m.folder("closed");
+    m.folder("failed");
+    vi.advanceTimersByTime(60000);
+    const [first, second] = lines.map((line) => JSON.parse(line));
+    expect(first).toMatchObject({
+      folder_watch_live: 2, folder_watch_skipped: 0, folder_watch_opened: 2, folder_watch_closed: 0, folder_watch_commands: 2,
+      folder_notices: 6, folder_ignored: 1, folder_same: 1, folder_arrivals: 1, folder_echoes: 1,
+      folder_changes: 1, folder_capped: 1, folder_wakes: 1, wakes: { "folder.notify": 1 },
+    });
+    expect(second).toMatchObject({
+      folder_watch_live: 1, folder_watch_opened: 0, folder_watch_closed: 1, folder_watch_failed: 1, folder_notices: 0,
+    });
+  } finally {
+    close();
+    vi.useRealTimers();
+  }
+});
+
 it("counts each attached mailbox once, including the joint capability, across windows", () => {
   vi.useFakeTimers();
   const lines: string[] = [];
@@ -145,14 +195,15 @@ it("counts each attached mailbox once, including the joint capability, across wi
       ["private-five", box("imap.gmx.net", [])],
       [
         "private-six",
-        box("private-host.invalid", ["IDLE", "CONDSTORE", "QRESYNC", "LIST-STATUS"], "Dovecot"),
+        box("private-host.invalid", ["IDLE", "CONDSTORE", "QRESYNC", "LIST-STATUS", "NOTIFY"], "Dovecot"),
       ],
-      ["private-seven", box("imap.gmail.com.private-host.invalid", ["private-feature"])],
+      ["private-seven", box("imap.gmail.com.private-host.invalid", ["private-feature", "NOTIFY"])],
     ]);
     const m = meter()!;
     m.observeFleet(() => fleet.values());
     vi.advanceTimersByTime(60000);
     const first = JSON.parse(lines[0]!).capabilities;
+    // `notify` needs CONDSTORE beside NOTIFY, so the seventh (NOTIFY alone) is not counted.
     expect(first.all).toEqual({
       mailboxes: 7,
       idle: 3,
@@ -160,12 +211,14 @@ it("counts each attached mailbox once, including the joint capability, across wi
       qresync: 2,
       listStatus: 2,
       listStatusAndCondstore: 1,
+      notify: 1,
     });
     expect(first.gmail).toMatchObject({ mailboxes: 2, listStatusAndCondstore: 0 });
     expect(first.microsoft).toMatchObject({ idle: 1, condstore: 0 });
     expect(first.icloud.qresync).toBe(1);
     expect(first.gmx_other.mailboxes).toBe(1);
-    expect(first.other).toMatchObject({ mailboxes: 2, listStatusAndCondstore: 1 });
+    expect(first.other).toMatchObject({ mailboxes: 2, listStatusAndCondstore: 1, notify: 1 });
+    expect(first.gmail.notify).toBe(0);
     expect(Object.keys(first).sort()).toEqual(["all", "gmail", "gmx_other", "icloud", "microsoft", "other"]);
     vi.advanceTimersByTime(60000);
     expect(JSON.parse(lines[1]!).capabilities).toEqual(first);

@@ -680,7 +680,10 @@ export async function startWorkerWithLock(
   let running: RunningWorker | undefined;
   const quietEnabled = (config.quietTail ?? "off") !== "off" || (config.quietTurn ?? "off") !== "off";
   const extendedFloor = (config.quietFloorMs ?? 0) > SYNC_KICK_EVERY_MS;
-  const endMeter = startMeter(!!config.meter || quietEnabled || extendedFloor, config.costLogMs ?? 0, config.logger, config.shardIndex ?? 0);
+  // The folder watch reports only through the meter, so shadow is never blind.
+  const folderWatching = (config.folderWatch ?? "off") !== "off";
+  const endMeter = startMeter(!!config.meter || quietEnabled || extendedFloor || folderWatching,
+    config.costLogMs ?? 0, config.logger, config.shardIndex ?? 0, folderWatching);
 
   try {
     if (config.entitlements) {
@@ -874,6 +877,7 @@ export async function startWorkerWithLock(
         ...meter()?.socket(ctx.mailboxId),
         idleRearm: config.idleRearm,
         onConnectionError: ctx.onConnectionError,
+        ...(ctx.onFolderWrite ? { onFolderWrite: ctx.onFolderWrite } : {}),
         historyStore: binding.forAccount(ctx.accountId).repo.imapHistoryStore(ctx.accountId, ctx.mailboxId),
         log: (event, detail) => { log.info(event, { ...detail, mailboxId: ctx.mailboxId, accountId: ctx.accountId }); },
       }));

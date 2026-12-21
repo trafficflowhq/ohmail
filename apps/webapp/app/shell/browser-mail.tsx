@@ -17,10 +17,10 @@ import { ohboxPicksKey } from "@ohmail/app-logic/ohbox";
 import { OhboxShapeContext } from "@ohmail/app/ohbox";
 import { PdfLookContext } from "@ohmail/app/reader";
 import { usePdfLook } from "@ohmail/app/host/browser";
-import { type FrameSupplies, type HostContract, type HostSession } from "@ohmail/app/host";
+import { type FrameSupplies, type HostContract, type HostSession, type ReaderEntry } from "@ohmail/app/host";
 import { browserClipboard, browserLinkOut } from "@ohmail/app/host/browser";
 import {
-  mailReader, NO_STAGE_PARTS, useMailSupplies, useThemeLook, type MailHostParts, type MailPaneParts,
+  mailReader, NO_STAGE_PARTS, useMailSupplies, useThemeLook, type MailHostParts, type MailPaneParts, type MailReaderHost,
 } from "@ohmail/app/mail";
 import { mailboxesNotices } from "@ohmail/app/mailboxes";
 import { letterBody } from "@ohmail/app/reader/body";
@@ -32,7 +32,7 @@ import { useMailState } from "@ohmail/app-logic/mail-state";
 import { detachedComposeEditorIsLive, receiveComposeWindowFiles, setComposerScope } from "@ohmail/app-logic/writing/compose";
 import { navigatorOs } from "@ohmail/app-logic/writing/support";
 import { ReaderInvitation } from "../components/ReaderInvitation";
-import { invitationPart } from "../components/ReaderInvitation";
+import { invitationPart, readerInvitationVia, type InvitationReply } from "../components/ReaderInvitation";
 
 export type { GapLettersWire, OrganizerNoticeWire } from "@ohmail/app/host";
 export type { JunkWire } from "@ohmail/app-logic/screener/junk-window";
@@ -41,14 +41,28 @@ export type { AwayTransport } from "../api-client";
 export { NO_STAGE_PARTS, type MailHostParts, type MailPaneParts } from "@ohmail/app/mail";
 export { prepareWriting } from "@ohmail/app/mail";
 
+const READER_LOOK = { usePdf: usePdfLook };
+const readerInvitationFile: MailReaderHost["invitationFile"] = (message, files) => message.invitation
+  ? invitationPart(message, files.eventsOf(message.id, { attachmentTiles: true }))?.partId
+  : undefined;
+const readerCopy = (text: string) => browserCopy(text);
+
 /** A browser host's reader over the mail ground: one for the page's life. */
 export const BROWSER_READER = mailReader({
-  body: letterBody, look: { usePdf: usePdfLook }, invitation: ReaderInvitation,
-  invitationFile: (message, files) => message.invitation
-    ? invitationPart(message, files.eventsOf(message.id, { attachmentTiles: true }))?.partId
-    : undefined,
-  copy: (text) => browserCopy(text),
+  body: letterBody, look: READER_LOOK, invitation: ReaderInvitation,
+  invitationFile: readerInvitationFile, copy: readerCopy,
 });
+
+/**
+ * The same reader, its invitation answered over the host's own transport (the desktop's window has no web client).
+ * One for the host's life: call it at its module scope.
+ */
+export function browserReaderVia(reply: InvitationReply): ReaderEntry {
+  return mailReader({
+    body: letterBody, look: READER_LOOK, invitation: readerInvitationVia(reply),
+    invitationFile: readerInvitationFile, copy: readerCopy,
+  });
+}
 
 /**
  * The parts of a browser host that hands the stages nothing of its own (the demo; the desktop's window and the page

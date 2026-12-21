@@ -23,7 +23,11 @@ const NAMES = {
 } as const;
 const FIELDS = {
   en: { later: "Search Later", parked: "Search Parked", resurface: "Search Resurface" },
-  de: { later: "In „Später“ suchen", parked: "In Geparkt suchen", resurface: "In Wieder auftauchen suchen" },
+  de: {
+    later: "In „Später“ suchen",
+    parked: "In „Geparkt“ suchen",
+    resurface: "In „Wieder auftauchen“ suchen",
+  },
 } as const;
 const SUBJECT = { later: "Quote for the kiln", parked: "Lease draft", resurface: "Kiln service" } as const;
 const PLACES = ["later", "parked", "resurface"] as const;
@@ -51,6 +55,30 @@ describe("Later, Parked and Resurface, each its own list", () => {
       });
     }
   }
+
+  it("Later's name ends in the hot dot while it holds an unread letter, as the Ohbox's and History's do", () => {
+    const dot = () => heading().querySelector("[data-kind]")?.getAttribute("data-kind");
+    mountPiles({ piles: PILES, letters: LETTERS, at: "#/later" });
+    expect(dot()).toBe("hot");
+    cleanup();
+    const read = [letter("l1", { subject: "Quote for the kiln", unread: false })];
+    mountPiles({ piles: pilesOf({ replyLater: read }), letters: read, at: "#/later" });
+    expect(dot()).toBe("ink");
+  });
+
+  for (const [place, key] of [
+    ["parked", "setAside"],
+    ["resurface", "resurface"],
+  ] as const)
+    it(`${place}'s name ends in the hot dot while it holds an unread letter, as Later's does`, () => {
+      const dot = () => heading().querySelector("[data-kind]")?.getAttribute("data-kind");
+      mountPiles({ piles: PILES, letters: LETTERS, at: `#/${place}` });
+      expect(dot()).toBe("hot");
+      cleanup();
+      const read = [letter("r1", { subject: "Read already", unread: false })];
+      mountPiles({ piles: pilesOf({ [key]: read }), letters: read, at: `#/${place}` });
+      expect(dot()).toBe("ink");
+    });
 
   it("on a phone too: the list's own name heads it, and nothing switches between the piles above it", () => {
     mountPiles({ piles: PILES, letters: LETTERS, at: "#/parked", window: fakeWindow("phone") });

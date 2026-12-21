@@ -577,7 +577,7 @@ describe("the built page in a browser", () => {
 
   for (const [language, title, empty] of [
     ["en", "Action", "Nothing here"],
-    ["de", "Aktion", "Hier ist nichts"],
+    ["de", "Aktion", "Nichts hier"],
   ] as const) {
     it(`names the dock and empty Action list in the built phone page in ${language}`, async () => {
       const settings = { on: true, screened: false, excluded: [], recent: [], aiEnabled: true };

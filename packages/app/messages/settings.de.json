@@ -505,7 +505,7 @@
     "toastRetargetFailed": "Die Regel bleibt unverändert. Wähle das Ziel erneut.",
     "toastRetargetFailing": "Regel noch unverändert. Neuer Versuch folgt automatisch.",
     "toastRetargetUnsent": "Die bisherige Regel gilt, bis die Änderung eintrifft.",
-    "search": "Nach Absender oder Domain suchen",
+    "search": "Absender oder Domain suchen",
     "searchLabel": "Regeln durchsuchen",
     "facetLabel": "Regeln zeigen, die einsortieren in",
     "facetKey": "Sortiert in",

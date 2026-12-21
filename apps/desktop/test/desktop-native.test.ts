@@ -17,6 +17,7 @@ import {
   watchWindowCanvas,
   onMenuCommand,
   onMenuNavigate,
+  openMenuView,
   openServerPasswordReset,
   openWeb,
   setBadge,
@@ -137,6 +138,18 @@ describe("the menu's navigation", () => {
     expect(went).toEqual([]);
   });
 
+  it("opens Parked and Resurface at their own addresses, as the rail does, and every other view by its name", async () => {
+    const shell = shellAnswering();
+    const went: string[] = [];
+    await onMenuNavigate((view) =>
+      openMenuView(view, { go: (to) => went.push(`go ${to}`), goPile: (pile) => went.push(`pile ${pile}`) }),
+    );
+    shell.emit(MENU_NAVIGATE_EVENT, "parked");
+    shell.emit(MENU_NAVIGATE_EVENT, "resurface");
+    shell.emit(MENU_NAVIGATE_EVENT, "triage");
+    expect(went).toEqual(["pile aside", "pile resurface", "go triage"]);
+  });
+
   it("reads the payload in both shapes the runtime delivers", () => {
     expect(viewOfMenuPayload("ohbox")).toBe("ohbox");
     expect(viewOfMenuPayload({ payload: "ohbox" })).toBe("ohbox");
@@ -144,8 +157,8 @@ describe("the menu's navigation", () => {
     expect(viewOfMenuPayload(undefined)).toBeNull();
   });
 
-  it("knows the five places the menu lists and no more", () => {
-    expect([...MENU_VIEWS]).toEqual(["ohbox", "reads", "receipts", "screener", "triage"]);
+  it("knows the seven places the menu lists and no more", () => {
+    expect([...MENU_VIEWS]).toEqual(["ohbox", "reads", "receipts", "screener", "triage", "parked", "resurface"]);
   });
 
   /** Outside the app there is no menu — and no failure either. */

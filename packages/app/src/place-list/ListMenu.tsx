@@ -1,7 +1,8 @@
 /**
- * A LIST PLACE'S MENU: the list's own verbs behind one quiet button at the head's end, as every place's head has it.
- * Pull new mail comes first where the frame holds one (the rail's one pull, as the host hands it); then the place's
- * own verbs (Mark all read on a stream, Rename and Delete on a tag). With nothing to offer, no button stands.
+ * A LIST PLACE'S MENU: the list's own verbs behind one quiet button at the head's end, as every place's head has it,
+ * the same items in the same order in every list: Pull new mail where the frame holds one (the rail's one pull, as the
+ * host hands it); Mark all read where the list shows unread mail; the place's own verbs (Rename and Delete on a tag);
+ * Keyboard shortcuts last, on a window. With nothing to offer, no button stands.
  */
 import { useContext, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button, guardRepeatPress, Menu, MenuItem, MenuRule } from "@ohmail/ui/base";
@@ -11,7 +12,9 @@ import { clockOf } from "@ohmail/app-logic/text/format";
 import { FrameContext } from "../frame/commands.js";
 import type { ListMenuItem } from "../frame/ContextMenu.js";
 import { useFramePull } from "../frame/rail-pull.js";
-import { useText, useTimeZone } from "../text/index.js";
+import { useShortcutsMenu } from "../keys/ShortcutsMenuItem.js";
+import { useLocale, useText, useTimeZone } from "../text/index.js";
+import { useMarkAllRead } from "./mark-all-read.js";
 
 export type { ListMenuItem } from "../frame/ContextMenu.js";
 
@@ -19,6 +22,7 @@ export function ListMenu({
   label,
   items = [],
   mail = false,
+  unread,
   anchorRef,
   size,
 }: {
@@ -27,6 +31,8 @@ export function ListMenu({
   items?: readonly ListMenuItem[];
   /** Use the mail ground's pull in registered places that offer it. */
   mail?: boolean;
+  /** The list shows unread mail: these are its unread letters, and Mark all read turns them read. */
+  unread?: readonly string[];
   /** The button, handed out: a question one of its verbs asks stands where the menu stood. */
   anchorRef?: RefObject<HTMLButtonElement | null>;
 }) {
@@ -52,6 +58,8 @@ export function ListMenu({
   const checked = useLastMailCheckLabel(open && pull !== null);
   const own = useRef<HTMLButtonElement>(null);
   const anchor = anchorRef ?? own;
+  const markAll = useMarkAllItem(unread);
+  const shortcuts = useShortcutsMenu(() => setOpen(false));
   const all: ListMenuItem[] = [
     ...(pull
       ? [
@@ -63,9 +71,10 @@ export function ListMenu({
           },
         ]
       : []),
+    ...(markAll ? [markAll] : []),
     ...items,
   ];
-  if (all.length === 0) return null;
+  if (all.length === 0 && !shortcuts.item) return null;
   return (
     <>
       <Button
@@ -86,6 +95,7 @@ export function ListMenu({
         right
         label={label}
         title={checked}
+        onKey={shortcuts.onKey}
       >
         {all.map((item, index) => (
           <MenuGroup key={index} rule={index > 0 && item.apart === true}>
@@ -97,7 +107,7 @@ export function ListMenu({
               shortcut={item.shortcut}
               disabled={item.disabled}
               onPress={(event) => {
-                if (pull && index === 0) guardRepeatPress(event);
+                if ((pull && index === 0) || item === markAll) guardRepeatPress(event);
                 setOpen(false);
                 item.onPress();
               }}
@@ -106,9 +116,25 @@ export function ListMenu({
             </MenuItem>
           </MenuGroup>
         ))}
+        {shortcuts.item}
       </Menu>
     </>
   );
+}
+
+/** Mark all read, for a list that shows unread mail: its count beside it, and nothing to do at none. */
+function useMarkAllItem(unread: readonly string[] | undefined): ListMenuItem | null {
+  const markAll = useMarkAllRead();
+  const t = useText("markAll");
+  const locale = useLocale();
+  if (unread === undefined || markAll === null) return null;
+  return {
+    label: t("label"),
+    icon: "read",
+    note: unread.length > 0 ? unread.length.toLocaleString(locale) : undefined,
+    disabled: unread.length === 0,
+    onPress: () => markAll(unread),
+  };
 }
 
 function MenuGroup({ rule, children }: { rule: boolean; children: ReactNode }) {

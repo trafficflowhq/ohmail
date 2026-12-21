@@ -31,6 +31,7 @@ import { ListLine, ListHead, Sheet } from "@ohmail/ui/mail";
 import { useFrame, useSearchPosition, type SearchPosition } from "../frame/commands.js";
 import type { PaneProps } from "../frame/contract.js";
 import { isCalendarPlace } from "../frame/product.js";
+import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { fragmentOf, routeOf } from "../frame/route.js";
 import { NONE } from "../host/index.js";
 import { useLocale, useText } from "../text/index.js";
@@ -262,7 +263,6 @@ export function SearchList({ route, plan }: PaneProps) {
   useFocusFollows(root, { enter: false });
   useSearchResultFocus(route.open, plan.columns === 2, scrollerRef, model.boxRef);
   const position = useReturningSearchPosition(model, route);
-  const cancelScrollRestore = position.cancel;
   const people = model.searchBy === "people";
   const onScroll = (event: UIEvent<HTMLDivElement>) => {
     const el = event.currentTarget;
@@ -319,6 +319,7 @@ export function SearchList({ route, plan }: PaneProps) {
     <div className="sr-list" data-filter-list="" data-people={people ? "" : undefined} ref={root}>
       <ListHead
         title={t("title")}
+        lead={plan.rail === "dock" ? <ProductSwitch kind="round" /> : undefined}
         aside={
           from === null ? undefined : (
             <Button
@@ -357,9 +358,9 @@ export function SearchList({ route, plan }: PaneProps) {
         }}
         tabIndex={-1}
         onScroll={onScroll}
-        onWheel={cancelScrollRestore}
-        onPointerDown={cancelScrollRestore}
-        onKeyDown={cancelScrollRestore}
+        onWheel={position.cancel}
+        onPointerDown={position.cancel}
+        onKeyDown={position.cancel}
       >
         {plan.device === "phone" ? <Sheet kind="plain">{body}</Sheet> : body}
       </div>

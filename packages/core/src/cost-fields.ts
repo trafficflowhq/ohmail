@@ -69,11 +69,21 @@ export const workerCostWakes = [
   "roster.attach",
   "roster.request",
   "import.timer",
+  "folder.notify",
 ] as const;
+/**
+ * The folder watch's counts (`TF_FOLDER_WATCH`), present only while it is shadow or on.
+ * `folder_watch_live` (open connections) and `folder_watch_skipped` (mailboxes the per-process cap
+ * turned away) are the state at the window's end; the rest count events in the window.
+ */
+export const workerFolderWatchFields = (
+  "folder_watch_live folder_watch_skipped folder_watch_opened folder_watch_closed folder_watch_failed folder_watch_refused folder_watch_unsupported " +
+  "folder_watch_commands folder_notices folder_ignored folder_same folder_arrivals folder_echoes folder_changes folder_capped folder_wakes"
+).split(" ");
 const totals = (
   "mail_signals light agree_quiet agree_busy unsupported_turns shard statements transactions commands floor_found_unsignalled opened reconnects socketPeak poolPeak " +
   "poolWaitMs idleMs attachedMs elapsedMs cpuUs rssKiB"
-).split(" ");
+).split(" ").concat(workerFolderWatchFields);
 
 function numbers(source: unknown, labels: readonly string[]) {
   const values: Record<string, number> = {};
@@ -104,6 +114,7 @@ export function costFields(fields: Record<string, unknown>) {
         "qresync",
         "listStatus",
         "listStatusAndCondstore",
+        "notify",
       ]);
     }
   }

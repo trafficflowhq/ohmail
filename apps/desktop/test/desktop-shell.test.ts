@@ -192,7 +192,7 @@ describe("tauri.conf.json", () => {
     // from the file it is asserting — an assertion that reads its own subject
     // asserts nothing — so it MUST be bumped by hand with the rest. Every
     // release.
-    expect(conf.version).toBe("2.2.3");
+    expect(conf.version).toBe("2.2.4");
     expect(conf.identifier).toBe("io.ohmail.desktop");
   });
 
@@ -3062,14 +3062,14 @@ describe("the menu bar", () => {
     expect(native).toMatch(/plugin:event\|listen/);
     expect(native).not.toMatch(/plugin:event\|emit/);
 
-    /* THE FIVE VIEWS, THE SAME FIVE, IN THE SAME ORDER, IN BOTH LANGUAGES. There is no artifact a
+    /* THE VIEWS, THE SAME SEVEN, IN THE SAME ORDER, IN BOTH LANGUAGES. There is no artifact a
        Rust binary and a TypeScript bundle can share one list from, so the two are written down
        twice and compared here — the only place that can see both. Drift is otherwise silent:
        the item emits a name the window does not recognise and simply does nothing. */
     const inRust = [...menu.matchAll(/\("([a-z]+)", crate::words::EN\.view_[a-z]+, "CmdOrCtrl\+\d"\)/g)].map((m) => m[1]);
     const inTs = /MENU_VIEWS = \[([^\]]*)\]/.exec(native)?.[1] ?? "";
     const listed = [...inTs.matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
-    expect(inRust.length, "no view rows found in menu.rs — the harness matched nothing").toBe(5);
+    expect(inRust.length, "no view rows found in menu.rs — the harness matched nothing").toBe(7);
     expect(listed).toEqual(inRust);
   });
 
@@ -3087,6 +3087,11 @@ describe("the menu bar", () => {
     const views = menu.indexOf("pub const VIEWS");
     expect(views).toBeGreaterThan(0);
     expect(menu.slice(0, views)).toMatch(/#\[cfg\(feature = "local-engine"\)\]\s*$/m);
+    // Hide and its neighbours are available on Windows and macOS. Only GTK omits them.
+    const group = /#\[cfg\(not\(target_os = "linux"\)\)\]\s*let app_menu = app_menu([^;]+);/.exec(rustCode(menu))?.[1] ?? "";
+    for (const item of ["Hide", "HideOthers", "ShowAll"]) {
+      expect(group).toContain(`os_item(app, OsItem::${item}, w.os_item(OsItem::${item}))?`);
+    }
     // The platform's editing items are built unconditionally, each as the platform's own item.
     const edit = /SubmenuBuilder::new\(app, w\.menu_edit\)([\s\S]*?)\.build\(\)\?/.exec(menu)?.[1] ?? "";
     for (const item of ["Undo", "Redo", "Cut", "Copy", "Paste", "SelectAll"]) {

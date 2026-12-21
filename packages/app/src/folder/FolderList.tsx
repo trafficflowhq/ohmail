@@ -12,9 +12,11 @@ import { Button, Empty, RefusalLine } from "@ohmail/ui/base";
 import { ListHead, ListLine, MovePicker, type Way } from "@ohmail/ui/mail";
 import { useFrame } from "../frame/commands.js";
 import type { PaneProps } from "../frame/contract.js";
+import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { routeOf } from "../frame/route.js";
 import { LetterRows, ListColumn, ListMenu } from "../place-list/index.js";
 import { useCursorWindow } from "../place-list/cursor-window.js";
+import { unreadIdsOf } from "../place-list/mark-all-read.js";
 import { useText } from "../text/index.js";
 
 import { MailSelectionFoot } from "../place-list/MailSelectionFoot.js";
@@ -57,7 +59,7 @@ function FolderColumn({
           moveToFolder={move ? setBatchMoveAt : undefined}
         />
       }
-      head={<FolderHead model={model} />}
+      head={<FolderHead model={model} dock={plan.rail === "dock"} />}
       plan={plan}
       cursor={cursor}
       scrollerRef={scroller}
@@ -152,7 +154,7 @@ function FolderOlder({ older }: { older: ReturnType<typeof useFolderModel>["olde
   );
 }
 
-function FolderHead({ model }: { model: ReturnType<typeof useFolderModel> }) {
+function FolderHead({ model, dock }: { model: ReturnType<typeof useFolderModel>; dock: boolean }) {
   const t = useText("folder");
   const leaf = model.path.at(-1) ?? "";
   /* Where it lives: Folders, then each folder above it. Folders opens the fold of every folder once the rail has
@@ -174,11 +176,12 @@ function FolderHead({ model }: { model: ReturnType<typeof useFolderModel> }) {
     <ListHead
       title={model.goneName ?? leaf}
       hot={model.fresh.some((m) => m.unread)}
+      lead={dock ? <ProductSwitch kind="round" /> : undefined}
       way={way}
       count={
         model.count !== undefined && model.count > 0 ? t("metaCount", { count: model.count }) : undefined
       }
-      aside={<ListMenu label={t("list.menu")} items={[]} />}
+      aside={<ListMenu label={t("list.menu")} mail unread={unreadIdsOf(model.list.rows)} />}
     />
   );
 }

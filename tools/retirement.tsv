@@ -1058,6 +1058,7 @@ apps/webapp/test/store-row-verb-copy-census.test.ts	source-text	reads source as 
 apps/webapp/test/store-row-verb-gates.test.ts	source-text	reads source as text (ts, tsx)	layer 2	ohbox	
 apps/webapp/test/stream-action-panel.test.tsx	source-text	reads the two stream registrations and their shared reading and action wiring	layer 2	streams	
 apps/webapp/test/stream-bar.test.tsx	behaviour	keeps the opened letter's single action panel and clears its own close	layer 2	streams	held:packages/app/test/streams/addressed-actions.test.tsx#%s (%s) retargets and closes only the earlier expanded card (%#)
+apps/webapp/test/stream-column-width-in-a-browser.test.ts	source-text	reads the stream and reader CSS and the mounted browser fixture through the state-page builder	layer 2	streams	
 apps/webapp/test/stream-edge-paint.test.ts	source-text	reads the stream CSS and mounted browser fixture through the state-page builder	layer 2	streams	
 apps/webapp/test/stream-keyboard-parity.test.ts	source-text	reads the mounted stream browser fixture through the state-page builder	layer 2	streams	
 apps/webapp/test/stream-list-follows-reader.test.ts	source-text	reads the mounted stream browser fixture through the state-page builder	layer 2	streams	
@@ -1293,6 +1294,7 @@ packages/app/test/frame/seam.test.ts	artifact	reads generated files (css): the s
 packages/app/test/frame/short-window-in-a-browser.test.tsx	source-text	reads the frame styles through the Chromium browser fixture	layer 2: frame room and keyboard focus	frame	
 packages/app/test/frame/toast-in-a-browser.test.tsx	source-text	English and German reports with inline actions under the product styles in Chromium	layer 2	frame	
 packages/app/test/frame/touch-key-hints-in-a-browser.test.ts	source-text	reads source as text (css): the frame's entry bundled by esbuild, its sheets laid out in Chromium	layer 2	frame	
+packages/app/test/mailboxes/first-run/decide-rail-count.test.tsx	source-text	reads source as text (css): every sheet the product page loads and the first run's own, laid out in Chromium	layer 2	mailboxes	
 packages/app/test/mailboxes/first-run/seed-review-press-in-sight-in-a-browser.test.tsx	source-text	reads source as text (css): every sheet the product page loads and the first run's own, laid out in Chromium	layer 2	mailboxes	
 packages/app/test/mailboxes/first-run/window-in-the-middle-in-a-browser.test.tsx	source-text	reads source as text (css): every sheet the product page loads and the first run's own, laid out in Chromium	layer 2	mailboxes	
 packages/app/test/month/range-fit-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts and the views' own sheets: laid out in Chromium	layer 2	cal-views	

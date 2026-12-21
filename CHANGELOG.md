@@ -21,6 +21,54 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.4] — 2026-12-21
+
+### German setup explains why a mail server was refused
+
+When you connect a mailbox in German, setup now explains in German when the server is on a private network or the port cannot carry mail. On desktop, the Screener gives the sender details and controls more space inside the focus ring.
+
+### Yes, Maybe and No on an invitation are sent from the desktop app
+
+On the desktop app, answering an invitation in a letter never left the app: the card said it could not confirm the reply, the organizer got nothing and no copy reached your calendar. The answer now goes out through the app's own connection, to ohmail Cloud or your own server, or by your mailbox's server when the mail is organized on this computer. The card shows what came of it, a second press while an answer is still on its way sends nothing more, and the card no longer warns once the answer arrives from another device.
+
+### Right-clicking a letter keeps it open
+
+On Linux and macOS, the menus inside formatted mail still let you copy text and links. They no longer offer browser commands that could reload the letter or take you away from it.
+
+On Linux, pressing Ctrl+C with nothing selected leaves the clipboard alone. File now includes Close Window (Ctrl+W), and the ohmail menu includes Quit (Ctrl+Q).
+
+### The desktop Screener stops checking for a model after setup
+
+On the desktop app with mail organized on this computer, the Screener could keep saying "Checking for a model…" after first setup until the app was restarted. The app now asks again once it is ready, a few times shortly after, and when you come back to the window.
+
+### Every list is headed alike and names each place one way
+
+On a phone, Action, Drafts, Tags, a folder, Trash, the Screener, History and Search now start with the
+ohmail and ohcal switch beside their name, as the Ohbox, News and Receipts do, and History's search field
+spans the list like every other. Later's, Parked's and Resurface's names end in the red dot while they hold
+unread mail.
+
+Every list's "…" menu holds the same items in the same order: Pull new mail, Mark all read wherever the list
+shows unread mail (Action, the three piles, History, Tags and a tag, a folder), the list's own verbs, then
+Keyboard shortcuts on the web and the desktop. Mark all read offers one Undo. The desktop's View menu lists
+Parked (Cmd/Ctrl+6) and Resurface (Cmd/Ctrl+7) beside Later.
+
+In German, Später, Geparkt and Wieder auftauchen stand in quotes wherever a sentence names them, the
+shortcuts and the way back from Search name Aktion, Entwürfe and Belege as the rest of the app does, an
+empty list says "Nichts hier", every retry button says "Erneut versuchen", ß is written where it belongs
+("Schließen", "Größe") and the Rules field's words fit on a phone. What a screen reader hears after typing in a list's field is the same short count in every list, in
+English and German.
+
+### Answer invitations from a phone paired with the desktop app
+
+Choosing Yes, Maybe or No in the paired browser now sends your reply through your computer.
+
+### News and Receipts letters use the whole reading column
+
+On the web and desktop, the letters in News and Receipts now fill the third column with the same margins as an open
+conversation in the Ohbox, so there is no empty band beside them. A conversation's squares stand beside its letters,
+as they do in the Ohbox, and the marker stays on the letter's edge.
+
 ## [2.2.3] — 2026-12-20
 
 ### The invitation count reflects the replies you can send
@@ -24791,7 +24839,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.3...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.4...HEAD
+[2.2.4]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.4
 [2.2.3]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.3
 [2.2.2]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.2
 [2.2.1]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.1

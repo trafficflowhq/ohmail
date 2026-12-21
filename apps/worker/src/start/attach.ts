@@ -6,7 +6,9 @@ import {
 import { providerAuthservIds } from "@trafficflow/core";
 import { storedFoldersOf, recordSpecialFolders, type DrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
 import { ImapAdapter, type MailboxAdapter, learnSmtpMaxSize, WORKER_NET_TIMEOUTS } from "@trafficflow/core/adapters/imap";
-import { TURN_START_MESSAGES } from "../config.js";
+import type { ImapConfig } from "@trafficflow/core/adapters/imap-types";
+import { FolderWatchSlots, OwnWrites, startFolderWatch } from "./folder-watch.js";
+import { DEFAULT_FOLDER_WATCH_MAX, TURN_START_MESSAGES } from "../config.js";
 import { type AttachTicket, AttachAbortedError, AttachDeadlineError } from "../attach-pool.js";
 import { profileProducerVersion } from "../build-version.js";
 import { type SyncDeps, UNLABELLED_BUILD } from "@ohmail/organizer/sync";
@@ -41,6 +43,8 @@ export function kickAttachedMailbox(
 /** The worker's start function, one section: a mailbox attached and detached. */
 export function attachSection(scope: WorkerScope): void {
     meter()?.observeFleet(() => scope.runtimes.values());
+    // The process's listening connections (`TF_FOLDER_WATCH_MAX`), made by the first watch that asks.
+    let folderSlots: FolderWatchSlots | undefined;
     // Sibling mailboxes share the check. The account handle expires with
     // its attachments, so detached accounts leave no permanent cache.
     const presence = new WeakMap<object, { until: number; active: Promise<boolean> }>();
@@ -169,8 +173,12 @@ export function attachSection(scope: WorkerScope): void {
          */
         /** The adapter an error was raised on, so `handleConnectionError` can route it. */
         const dialled: { adapter: MailboxAdapter | null } = { adapter: null };
+        // Off (the default) creates nothing and hands the adapter nothing: the dial is unchanged.
+        const folderWatch = scope.config.folderWatch ?? "off";
+        const ownWrites = folderWatch === "off" ? undefined : new OwnWrites();
         meter()?.beginAttach(mb);
-        adapter = scope.makeAdapter({
+        // The folder watch dials with this very config, so it reaches the address this check cleared.
+        const imapConfig: ImapConfig = {
           host: creds.imap.host, port: creds.imap.port, secure: creds.imap.secure,
           // The row's plaintext consent reaches the adapter only through the check, which admits
           // it at an address on the person's own network, pinned there.
@@ -186,9 +194,11 @@ export function attachSection(scope: WorkerScope): void {
           // deadline chosen against Vercel's `maxDuration` is a deadline the worker's own cycle
           // can exceed legitimately. See `WORKER_NET_TIMEOUTS`.
           timeouts: WORKER_NET_TIMEOUTS,
-        }, {
+        };
+        adapter = scope.makeAdapter(imapConfig, {
           accountId: mb.accountId, mailboxId: mb.mailboxId,
           onConnectionError: (err) => scope.handleConnectionError(mb.mailboxId, mb.accountId, err, dialled.adapter),
+          ...(ownWrites ? { onFolderWrite: ownWrites.note } : {}),
         });
         dialled.adapter = adapter;
         ticket.bind(adapter);
@@ -667,6 +677,17 @@ export function attachSection(scope: WorkerScope): void {
         unwatch = adapter instanceof ImapAdapter
           ? await adapter.watch(wake, { idle: scope.config.imapIdle, active: attributed("presence", recentlySynced), onProbe: meter() && (() => { probe = true; }) })
           : await adapter.watch(wake);
+        // The folder watch lives exactly as long as the INBOX watch: every path that unwatches closes it.
+        const closeFolders = adapter instanceof ImapAdapter && ownWrites
+          ? startFolderWatch(scope, folderWatch, { mailboxId: mb.mailboxId, adapter, config: imapConfig, writes: ownWrites },
+            folderSlots ??= new FolderWatchSlots(scope.config.folderWatchMax ?? DEFAULT_FOLDER_WATCH_MAX))
+          : undefined;
+        if (closeFolders) {
+          const stopInboxWatch = unwatch;
+          unwatch = async () => {
+            try { await closeFolders(); } finally { await stopInboxWatch(); }
+          };
+        }
         rt.unwatch = unwatch;
         ticket.checkpoint();
         if (scope.stopped) throw new AttachAbortedError("stop");

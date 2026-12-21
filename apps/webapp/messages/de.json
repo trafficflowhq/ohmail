@@ -126,7 +126,7 @@
     "signIn": "Anmelden",
     "unreachableTitle": "Server nicht erreichbar",
     "unreachableBody": "Prüfe, ob er läuft, und versuch es dann noch einmal.",
-    "retry": "Noch einmal versuchen"
+    "retry": "Erneut versuchen"
   },
   "join": {
     "progress": "Fortschritt der Einrichtung",
@@ -156,7 +156,7 @@
     "codesDownload": "Herunterladen",
     "codesFileHeader": "ohmail-Wiederherstellungscodes. Jeder meldet dich einmal an.",
     "codesElsewhere": "Dieser Account hat schon Wiederherstellungscodes, erstellt in einem anderen Tab oder bei einem früheren Versuch. Ein neuer Satz würde sie ungültig machen, darum wird hier keiner erstellt. Hast du sie nicht, ersetz sie nach der Einrichtung unter Einstellungen → Sicherheit.",
-    "codesRetry": "Nochmal versuchen",
+    "codesRetry": "Erneut versuchen",
     "didYouMean": "Meintest du {address}?",
     "accountChanged": "Dieser Browser ist jetzt als {email} angemeldet. Hier wurde nichts erstellt oder geändert, denn es würde zu diesem Account gehören und nicht zu dem, mit dem du begonnen hast. Beende oder schließe den anderen Tab und lade diese Seite neu.",
     "accountConflict": "Dieser Browser wurde seit deinem Beginn mit einem anderen Account angemeldet. Es wurde nichts erstellt oder geändert. Beende oder schließe den anderen Tab und lade diese Seite neu.",
@@ -415,7 +415,7 @@
     "webGroupDone": "{count, plural, one {# Web-Sitzung abgemeldet} other {# Web-Sitzungen abgemeldet}}.",
     "loading": "Deine Geräte werden geladen …",
     "loadFailed": "Deine Geräte konnten nicht geladen werden.",
-    "retry": "Nochmal versuchen",
+    "retry": "Erneut versuchen",
     "whoseDevice": "Wessen Gerät",
     "namePlaceholder": "Name",
     "newDevice": "Neues Gerät",
@@ -882,7 +882,7 @@
     },
     "stream": {
       "label": "Belege-Strom",
-      "empty": "Hier ist nichts"
+      "empty": "Nichts hier"
     },
     "item": {
       "keyboardOpen": "Drücke in der Nachrichtenzeile die Eingabetaste, um die Nachricht zu öffnen",
@@ -960,7 +960,7 @@
     "segJunk": "Spam-Ordner",
     "junkLoading": "Der Spam-Ordner deines Mailservers wird gelesen …",
     "junkFailed": "Dein Mailserver antwortet nicht. Öffne Junk gleich noch einmal.",
-    "junkRetry": "Nochmal versuchen",
+    "junkRetry": "Erneut versuchen",
     "junkRetention": "Dein Mailserver kann Spam nach eigenem Zeitplan löschen, oft innerhalb weniger Wochen, manchmal nie.",
     "junkElsewhere": "Im Screener unter „Spam-Ordner“ kannst du ihn lesen.",
     "junkOriginVerdict": "Dein Urteil",
@@ -1348,8 +1348,8 @@
       "deliveredTo": "Zugestellt an {label}",
       "empty": {
         "waiting": "Es wartet niemand",
-        "screened": "Hier ist nichts",
-        "spam": "Hier ist nichts",
+        "screened": "Nichts hier",
+        "spam": "Nichts hier",
         "junk": "Der Spam-Ordner ist leer"
       },
       "allow": "Zulassen",
@@ -1515,7 +1515,7 @@
     "liveReadOnly": "Nur lesbar. ohmail kann diese Mail nicht zurücklegen — hier ist nicht festgehalten, wo sie herkam.",
     "liveLoading": "Der Papierkorb deines Mailservers wird gelesen…",
     "liveFailed": "Der Papierkorb deines Mailservers ließ sich gerade nicht lesen — dein Mailserver hat nicht geantwortet.",
-    "liveRetry": "Nochmal versuchen",
+    "liveRetry": "Erneut versuchen",
     "liveEmpty": "Im Papierkorb deines Mailservers ist nichts.",
     "liveUnavailable": "Dein Mailserver hat keinen eigenen Papierkorb-Ordner, hier gibt es also nichts zu lesen.",
     "liveReadLimited": "Dein Mailserver hat nicht rechtzeitig geantwortet, deshalb konnte hier noch nichts aufgelistet werden.",
@@ -1726,10 +1726,10 @@
     "addressKeyClose": "Diese Adresse verlassen",
     "backToOhbox": "Zurück zur Ohbox",
     "backToNews": "Zurück zu News",
-    "backToReceipts": "Zurück zu Belegen",
+    "backToReceipts": "Zurück zu den Belegen",
     "backToLater": "Zurück zu „Später“",
-    "backToParked": "Zurück zu Geparkt",
-    "backToResurface": "Zurück zu Wieder auftauchen",
+    "backToParked": "Zurück zu „Geparkt“",
+    "backToResurface": "Zurück zu „Wieder auftauchen“",
     "backToScreener": "Zurück zum Screener",
     "backLabelOhbox": "Ohbox",
     "backLabelNews": "News",
@@ -1794,7 +1794,7 @@
     "attachCompressed": "{from} → {to}",
     "attachQualityLabel": "Qualität",
     "attachQualityScope": "Bereits angehängte Bilder werden ebenfalls in dieser Qualität neu codiert, immer vom Original. Andere Dateien bleiben unverändert.",
-    "attachQualityCap": "Einige Bilder behalten ihre bisherige Grösse — insgesamt sind höchstens {size} möglich.",
+    "attachQualityCap": "Einige Bilder behalten ihre bisherige Größe — insgesamt sind höchstens {size} möglich.",
     "attachDuplicate": "Bereits angehängt: {filenames}",
     "draftNote": "Dein Entwurf wird automatisch gespeichert.",
     "connectToSave": "Verbinde ein Postfach, um diesen Entwurf zu speichern.",
@@ -2492,7 +2492,7 @@
     "toast": {
       "queued": "Später",
       "aside": "Geparkt",
-      "unqueued": "Aus Später entfernt",
+      "unqueued": "Aus „Später“ entfernt",
       "unparked": "Nicht mehr geparkt",
       "resurfaces": "{when}",
       "resurfaceNow": "Wieder aufgetaucht"
@@ -2565,7 +2565,7 @@
       "tooLargeLine": "ohmail lädt bis zu 64 MB herunter, darum werden Text und Dateien dieser Nachricht hier nicht gezeigt. Öffne sie bei deinem Mailanbieter.",
       "removedLine": "Dein Speicher war voll, und ohmail liest dieses Postfach nicht mehr, darum kommt der Text dieser Nachricht hier nicht zurück.",
       "failed": "Die vollständige Nachricht ließ sich nicht laden, darum ist das ihre Vorschau.",
-      "tryAgain": "Noch einmal versuchen"
+      "tryAgain": "Erneut versuchen"
     },
     "withheldJunk": "Der Text dieser Nachricht ist hier nicht gespeichert — dein Spam-Urteil hat sie in den Spam-Ordner deines eigenen Mailservers einsortiert. Dort lebt sie weiter, und solange sie dort liegt, bleiben Header, diese Vorschau und die Wörter, über die die Suche sie findet, gespeichert.",
     "withheldJunkLoading": "Diese Nachricht wird von deinem Mailserver geladen…",
@@ -3287,7 +3287,7 @@
     "signOutUnverified": "ohmail konnte nicht bestätigen, dass die in diesem Browser zwischengespeicherten Mails weg sind: Dieser Browser verrät nicht, welche lokalen Datenbanken er hat. Deine Sitzung ist beendet. Lösch die Websitedaten in den Browsereinstellungen, um sicherzugehen, oder melde dich in einem anderen Browser an.",
     "localCleanupUnverified": "Du bist abgemeldet. Möglicherweise sind noch Mails zwischengespeichert. Lösch die Daten dieser Website in den Browsereinstellungen, um sie zu entfernen.",
     "localCacheUnverified": "Du bist abgemeldet. ohmail konnte nicht bestätigen, dass dieser Browser alle zwischengespeicherten Mails gelöscht hat.",
-    "localCleanupBlocked": "Du bist abgemeldet. Dieser Browser enthält noch zwischengespeicherte Mails. Schliess alle anderen ohmail-Tabs, bevor du es erneut versuchst.",
+    "localCleanupBlocked": "Du bist abgemeldet. Dieser Browser enthält noch zwischengespeicherte Mails. Schließ alle anderen ohmail-Tabs, bevor du es erneut versuchst.",
     "retryLocalCleanup": "Browserbereinigung erneut versuchen",
     "signOutServerRefused": "Du wurdest auf diesem Gerät abgemeldet und die zwischengespeicherten Mails wurden entfernt. Deine Sitzung ließ sich auf dem Server nicht beenden: {reason} Klick noch einmal auf Abmelden oder widerrufe dieses Gerät in der Geräteliste.",
     "signOutServerRefusedUnverified": "Du wurdest auf diesem Gerät abgemeldet. Deine Sitzung ließ sich auf dem Server nicht beenden: {reason} ohmail konnte nicht bestätigen, dass alle zwischengespeicherten Mails entfernt wurden. Klick noch einmal auf Abmelden oder widerrufe dieses Gerät in der Geräteliste.",
@@ -3607,6 +3607,8 @@
     "refused_mailbox_config_changed": "{transport, select, smtp {Die Einstellungen des Ausgangsservers (SMTP) dieses Postfachs haben sich geändert, während dieses Passwort geprüft wurde, deshalb wurde es nicht gespeichert. Versuch es nochmal.} other {Die Servereinstellungen dieses Postfachs haben sich geändert, während dieses Passwort geprüft wurde, deshalb wurde es nicht gespeichert. Versuch es nochmal.}}",
     "refused_same_login": "Dieser Computer hat dieses Postfach schon. Server und Benutzername, die du eingegeben hast, öffnen ein Postfach, das hier bereits verbunden ist. Nutze bei diesem Postfach „Erneut anmelden“, um sein Passwort zu ändern.",
     "refused_organizer_host_change": "Solange dieses Handy dieses Postfach organisiert, bleibt sein Eingangsserver, wie er ist. Hör hier auf zu organisieren, ändere den Server und fang dann hier wieder an zu organisieren.",
+    "refused_private_network": "Die Adresse des {transport, select, smtp {Ausgangsservers (SMTP)} other {Eingangsservers (IMAP)}} verweist auf ein privates Netzwerk und kann hier nicht verwendet werden.{privateSwitch, select, none {} other { Wer diesen ohmail-Server betreibt, kann Mailserver im eigenen Netzwerk zulassen. Dazu muss bei der API und beim Organizer {privateSwitch}=1 gesetzt sein.}}",
+    "refused_mail_port": "Über Port {port} werden keine E-Mails übertragen. Verwende einen dieser Ports: {ports}.",
     "refused_mailbox_host_refused": "{transport, select, smtp {Der Ausgangsserver (SMTP) dieses Postfachs liegt an einer Adresse, mit der sich dieser Dienst nicht verbindet. Prüf die Servereinstellungen unter Einstellungen → Postfächer.} other {Der Eingangsserver (IMAP) dieses Postfachs liegt an einer Adresse, mit der sich dieser Dienst nicht verbindet. Prüf die Servereinstellungen unter Einstellungen → Postfächer.}}",
     "refused_mailbox_host_plaintext": "{transport, select, smtp {Die Adresse des Ausgangsservers (SMTP) dieses Postfachs liegt nicht mehr in deinem eigenen Netz, deshalb schickt ohmail dein Passwort nicht unverschlüsselt dorthin.} other {Die Adresse des Eingangsservers (IMAP) dieses Postfachs liegt nicht mehr in deinem eigenen Netz, deshalb schickt ohmail dein Passwort nicht unverschlüsselt dorthin.}}",
     "refused_step_up_required": "Bestätige dich zuerst noch einmal mit deinem zweiten Faktor.",
@@ -3947,7 +3949,7 @@
     "resumeChecking": "Wir sehen nach, wo deine Einrichtung steht…",
     "resumeUnreachableTitle": "ohmail ist gerade nicht erreichbar",
     "resumeUnreachableBody": "Es wurde nichts geändert. Versuch es gleich noch einmal.",
-    "resumeRetry": "Nochmal versuchen",
+    "resumeRetry": "Erneut versuchen",
     "resumeLeave": "Zurück zu ohmail",
     "rail_mailbox": "Postfach",
     "rail_organize": "Organisieren",
@@ -4088,7 +4090,7 @@
     "mapScreened": "Aussortiert",
     "mapScreenedMail": "Mails, die du aussortiert hast",
     "mapQuarantine": "Spam",
-    "mapSpam": "ohmail legt Spam hier ab. In anderen Mailprogrammen heisst dieser Ordner „Quarantine“ (Quarantäne).",
+    "mapSpam": "ohmail legt Spam hier ab. In anderen Mailprogrammen heißt dieser Ordner „Quarantine“ (Quarantäne).",
     "mapOther": "Alles andere",
     "mapUnchanged": "Gesendet, Entwürfe, Papierkorb, Junk und deine eigenen Ordner bleiben, wie sie sind.",
     "mapShared": "Das sind normale IMAP-Ordner. Andere Mail-Apps sehen dieselben Ordner.",
@@ -4253,7 +4255,7 @@
     "undo": "Letzte Aktion rückgängig",
     "nothingToUndo": "Nichts rückgängig zu machen.",
     "goOhbox": "Zur Ohbox",
-    "goAction": "Zu „Aktion“",
+    "goAction": "Zu Aktion",
     "goReads": "Zu News",
     "goReceipts": "Zu den Belegen",
     "goScreener": "Zum Screener",
@@ -4281,9 +4283,9 @@
     "zoneMenuDown": "Im Menü nach unten",
     "zoneScroll": "Nachricht scrollen",
     "goLater": "Zu „Später“",
-    "goParked": "Zu Geparkt",
-    "goResurface": "Zu Wieder auftauchen",
-    "goDrafts": "Zu Entwürfe",
+    "goParked": "Zu „Geparkt“",
+    "goResurface": "Zu „Wieder auftauchen“",
+    "goDrafts": "Zu den Entwürfen",
     "goHistory": "Zur Historie",
     "goTrash": "Zum Papierkorb",
     "goSettings": "Zu den Einstellungen",
@@ -4725,7 +4727,7 @@
     "subjectConfirmGo": "Regel erstellen",
     "subjectTermPlaceholder": "Rechnung",
     "subjectMatchCount": "Geht nach · {hit} von {total} passen",
-    "closeGroup": "Schliessen",
+    "closeGroup": "Schließen",
     "routeUnsubscribe": "{sender} · Aussortiert + abbestellen.",
     "routeReport": "{sender} · {place}.",
     "routeKey": "Absender einordnen",
@@ -4880,7 +4882,7 @@
     "toastRetargetFailed": "Die Regel bleibt unverändert. Wähle das Ziel erneut.",
     "toastRetargetFailing": "Regel noch unverändert. Neuer Versuch folgt automatisch.",
     "toastRetargetUnsent": "Die bisherige Regel gilt, bis die Änderung eintrifft.",
-    "search": "Nach Absender oder Domain suchen",
+    "search": "Absender oder Domain suchen",
     "searchLabel": "Regeln durchsuchen",
     "facetLabel": "Regeln zeigen, die einsortieren in",
     "facetKey": "Sortiert in",
@@ -5759,7 +5761,7 @@
       "notACode": "Kein ohmail-Code."
     },
     "signIn": {
-      "waiting": "Schliesse die Anmeldung im Browser ab.",
+      "waiting": "Schließe die Anmeldung im Browser ab.",
       "finishing": "Anmeldung wird abgeschlossen…"
     },
     "server": {
@@ -6252,7 +6254,7 @@
     "notOpened": "Nicht geöffnet",
     "notRead": "Nicht gelesen",
     "plansUnavailable": "Die Tarife und ihre Preise ließen sich gerade nicht lesen.",
-    "retry": "Nochmal versuchen",
+    "retry": "Erneut versuchen",
     "trial": "Testphase",
     "trialEnded": "Testphase abgelaufen",
     "overdue": "Zahlung überfällig",
@@ -6389,7 +6391,7 @@
     "erasedBody": "Seine Kopie deiner Mails ist aus diesem Browser entfernt. Die Mails auf deinem Mailserver sind unberührt.",
     "erasedUntouched": "Die Mails auf deinem Mailserver sind unberührt.",
     "erasedGone": "Seine Kopie deiner Mails ist aus diesem Browser entfernt.",
-    "erasedBlocked": "Ein anderer ohmail-Tab hält die Kopie noch offen, deshalb konnte sie noch nicht entfernt werden. Schliesse die anderen ohmail-Tabs und lade diese Seite neu.",
+    "erasedBlocked": "Ein anderer ohmail-Tab hält die Kopie noch offen, deshalb konnte sie noch nicht entfernt werden. Schließe die anderen ohmail-Tabs und lade diese Seite neu.",
     "erasedHome": "Zurück zur Startseite"
   },
   "subscribed": {
@@ -6635,7 +6637,7 @@
     },
     "stream": {
       "label": "News-Strom",
-      "empty": "Hier ist nichts"
+      "empty": "Nichts hier"
     },
     "item": {
       "keyboardOpen": "Drücke in der Nachrichtenzeile die Eingabetaste, um die Nachricht zu öffnen",
@@ -6772,7 +6774,7 @@
         "to": "Nichts an {address} geschickt."
       }
     },
-    "close": "Schliessen"
+    "close": "Schließen"
   },
   "stepUp": {
     "titlePasskey": "Mit meinem Passkey bestätigen.",
@@ -6937,7 +6939,7 @@
     },
     "cancelled": "abgesagt",
     "mark": "oh",
-    "empty": "Hier ist nichts.",
+    "empty": "Nichts hier.",
     "allAnswered": "{count, plural, one {# beantwortet} other {# beantwortet}}",
     "allDay": "ganztägig",
     "span": "{from}–{to}",
@@ -8104,7 +8106,7 @@
       "saved": "{from} → {to}",
       "quality": "Bilder werden in der Stufe <level>{word}</level> gesendet",
       "qualityLabel": "Bildqualität",
-      "qualityKept": "Einige Bilder behalten ihre bisherige Grösse — insgesamt sind höchstens {size} möglich.",
+      "qualityKept": "Einige Bilder behalten ihre bisherige Größe — insgesamt sind höchstens {size} möglich.",
       "twice": "Bereits angehängt: {filenames}",
       "level": {
         "low": "Niedrig",
@@ -8297,8 +8299,8 @@
       "news": "In News suchen",
       "receipts": "In Belegen suchen",
       "later": "In „Später“ suchen",
-      "parked": "In Geparkt suchen",
-      "resurface": "In Wieder auftauchen suchen",
+      "parked": "In „Geparkt“ suchen",
+      "resurface": "In „Wieder auftauchen“ suchen",
       "screener": "Im Screener suchen",
       "action": "In Aktion suchen",
       "tags": "In Tags suchen",
@@ -8310,8 +8312,8 @@
       "news": "Nichts in News passt zu „{q}“.",
       "receipts": "Nichts in Belegen passt zu „{q}“.",
       "later": "Nichts in „Später“ passt zu „{q}“.",
-      "parked": "Nichts in Geparkt passt zu „{q}“.",
-      "resurface": "Nichts in Wieder auftauchen passt zu „{q}“.",
+      "parked": "Nichts in „Geparkt“ passt zu „{q}“.",
+      "resurface": "Nichts in „Wieder auftauchen“ passt zu „{q}“.",
       "screener": "Nichts im Screener passt zu „{q}“.",
       "action": "Nichts in Aktion passt zu „{q}“.",
       "tags": "Nichts in Tags passt zu „{q}“.",
@@ -8323,26 +8325,26 @@
       "news": "{count} in News",
       "receipts": "{count} in Belegen",
       "later": "{count} in „Später“",
-      "parked": "{count} in Geparkt",
-      "resurface": "{count} in Wieder auftauchen",
+      "parked": "{count} in „Geparkt“",
+      "resurface": "{count} in „Wieder auftauchen“",
       "screener": "{count} im Screener",
-      "action": "Wir haben in Aktion {count} Treffer gefunden.",
-      "tags": "Wir haben in Tags {count} Treffer gefunden.",
-      "drafts": "Wir haben in Entwürfen {count} Treffer gefunden.",
-      "history": "Wir haben in der Historie {count} Treffer gefunden."
+      "action": "{count} in Aktion",
+      "tags": "{count} in Tags",
+      "drafts": "{count} in Entwürfen",
+      "history": "{count} in der Historie"
     },
     "saidWide": {
       "ohbox": "{count} in der Ohbox, {elsewhere} anderswo",
       "news": "{count} in News, {elsewhere} anderswo",
       "receipts": "{count} in Belegen, {elsewhere} anderswo",
       "later": "{count} in „Später“, {elsewhere} anderswo",
-      "parked": "{count} in Geparkt, {elsewhere} anderswo",
-      "resurface": "{count} in Wieder auftauchen, {elsewhere} anderswo",
+      "parked": "{count} in „Geparkt“, {elsewhere} anderswo",
+      "resurface": "{count} in „Wieder auftauchen“, {elsewhere} anderswo",
       "screener": "{count} im Screener, {elsewhere} anderswo",
-      "action": "Wir haben in Aktion {count} Treffer und anderswo {elsewhere} weitere gefunden.",
-      "tags": "Wir haben in Tags {count} Treffer und anderswo {elsewhere} weitere gefunden.",
-      "drafts": "Wir haben in Entwürfen {count} Treffer und anderswo {elsewhere} weitere gefunden.",
-      "history": "Wir haben in der Historie {count} Treffer und anderswo {elsewhere} weitere gefunden."
+      "action": "{count} in Aktion, {elsewhere} anderswo",
+      "tags": "{count} in Tags, {elsewhere} anderswo",
+      "drafts": "{count} in Entwürfen, {elsewhere} anderswo",
+      "history": "{count} in der Historie, {elsewhere} anderswo"
     },
     "clear": "Leeren",
     "all": "„{q}“ in allen Mails suchen",
@@ -8351,7 +8353,7 @@
   },
   "action": {
     "title": "Aktion",
-    "empty": "Hier ist nichts",
+    "empty": "Nichts hier",
     "list": {
       "label": "Aktion",
       "menu": "Liste"

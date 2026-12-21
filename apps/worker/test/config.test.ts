@@ -434,3 +434,36 @@ describe("worker cost counters", () => {
     expect(refusal({ TF_WORKER_METER: "yes" }).configVar).toBe("TF_WORKER_METER");
   });
 });
+
+describe("the folder watch switch, TF_FOLDER_WATCH", () => {
+  it.each([undefined, "", "   ", "0", "off", " off "])("reads %s as off, the same as unset", (value) => {
+    expect(loadConfig({ ...BASE, TF_FOLDER_WATCH: value }).folderWatch).toBe("off");
+  });
+  it.each(["shadow", "on", " on "])("reads %s", (value) => {
+    expect(loadConfig({ ...BASE, TF_FOLDER_WATCH: value }).folderWatch).toBe(value.trim());
+  });
+  it.each(["1", "yes", "ON", "invalid"])("refuses %s by name", (value) => {
+    expect(refusal({ TF_FOLDER_WATCH: value }).configVar).toBe("TF_FOLDER_WATCH");
+  });
+  it.each([undefined, "", "   ", "0"])("caps listening connections at 200 per process when TF_FOLDER_WATCH_MAX is %s", (value) => {
+    for (const mode of ["shadow", "on"]) {
+      expect(loadConfig({ ...BASE, TF_FOLDER_WATCH: mode, TF_FOLDER_WATCH_MAX: value }).folderWatchMax).toBe(200);
+    }
+  });
+  it.each([["1", 1], ["50", 50], [" 2000 ", 2000]] as const)("reads TF_FOLDER_WATCH_MAX %s", (value, max) => {
+    for (const mode of ["shadow", "on"]) {
+      expect(loadConfig({ ...BASE, TF_FOLDER_WATCH: mode, TF_FOLDER_WATCH_MAX: value }).folderWatchMax).toBe(max);
+    }
+  });
+  it.each(["-1", "1.5", "many", "100001"])("refuses TF_FOLDER_WATCH_MAX %s by name while the watch is shadow or on", (value) => {
+    for (const mode of ["shadow", "on"]) {
+      expect(refusal({ TF_FOLDER_WATCH: mode, TF_FOLDER_WATCH_MAX: value }).configVar).toBe("TF_FOLDER_WATCH_MAX");
+    }
+  });
+  // Off ignores the cap entirely: a stale or mistyped cap never stops a worker that is not watching.
+  it.each(["-1", "1.5", "many", "100001", "50"])("ignores TF_FOLDER_WATCH_MAX %s while the watch is off", (value) => {
+    for (const mode of [undefined, "", "0", "off"]) {
+      expect(loadConfig({ ...BASE, TF_FOLDER_WATCH: mode, TF_FOLDER_WATCH_MAX: value }).folderWatchMax).toBeUndefined();
+    }
+  });
+});

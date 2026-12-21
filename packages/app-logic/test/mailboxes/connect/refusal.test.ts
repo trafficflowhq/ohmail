@@ -73,7 +73,7 @@ const EXPECTED: readonly (readonly [string, string | null])[] = [
   ["c-host-empty", "server"],
   ["c-host-shape", "server"],
   ["c-host-missing", "server"],
-  ["c-host-private", "server"],
+  ["c-host-private", "mailboxes.refused_private_network"],
   ["c-host-self", "server"],
   ["c-port", "mailboxes.portInvalid"],
   ["c-dns", "providerPicker.discoveredHosts"],

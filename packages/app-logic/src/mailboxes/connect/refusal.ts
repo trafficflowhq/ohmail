@@ -1,9 +1,4 @@
-/**
- * A REFUSED CONNECT, READ ONCE. One reader takes a refusal off a transport ({@link refusalOf}: typed fields, copied
- * one by one), and one table takes it to the sentence the shipped forms said for it ({@link saidOf}): the catalogue's
- * key with its values, or the server's own sentence where no key words it. A reason this build does not know says
- * the server's sentence, never a generic apology.
- */
+/** {@link refusalOf} reads the wire fields. {@link saidOf} translates known refusals and preserves unknown server sentences. */
 import { asAuthHint, type AuthHint } from "@ohmail/client-engine/providers";
 import { probeCopyKey } from "../../doors/local-server-host.js";
 import { noPortProbeKey, type NoPortProbeKey } from "../../doors/no-port-sentence.js";
@@ -117,6 +112,16 @@ export function refusalOf(thrown: unknown, repeats?: (text: string) => boolean):
       localServer: d.localServer === true,
       field: typeof d.field === "string" && FIELD.test(d.field) ? d.field : null,
       why: word(d.why),
+      ...(typeof d.privateSwitch === "string" && /^[A-Z_]{1,64}$/.test(d.privateSwitch)
+        ? { privateSwitch: d.privateSwitch }
+        : {}),
+      ...(typeof d.port === "number" &&
+      Number.isSafeInteger(d.port) &&
+      Array.isArray(d.ports) &&
+      d.ports.length > 0 &&
+      d.ports.every(Number.isSafeInteger)
+        ? { port: d.port, ports: d.ports }
+        : {}),
       write: word(d.write),
       provider: word(d.provider),
       mailboxLimit: count(d.mailboxLimit),
@@ -335,15 +340,21 @@ const TABLE: Readonly<Record<string, (d: RefusalDetails) => Said | null>> = {
           transport: d.transport ?? "imap",
         })
       : null,
-  validation_failed: (d) =>
-    d.field !== null && FIELDS.has(d.field) ? mailboxes(`refused_field_${d.field.replace(".", "_")}`) : null,
+  validation_failed: (d) => {
+    if (d.why === "private_network" && d.transport)
+      return mailboxes("refused_private_network", {
+        transport: d.transport,
+        privateSwitch: d.privateSwitch ?? "none",
+      });
+    if (d.port !== undefined && d.ports)
+      return mailboxes("refused_mail_port", { port: String(d.port), ports: d.ports.join(", ") });
+    return d.field !== null && FIELDS.has(d.field)
+      ? mailboxes(`refused_field_${d.field.replace(".", "_")}`)
+      : null;
+  },
 };
 
-/**
- * THE ONE TABLE: a refusal to the sentence the shipped forms said for it. A closed window after a verified factor,
- * or with no dialog to ask, and a dead session say "sign in again" in the mount's words. Whatever no row words is
- * said in the server's own sentence; with no sentence at all, that the check did not finish.
- */
+/** Ask for sign-in if the session or factor expired. Fall back to the server sentence, then the unfinished check. */
 export function saidOf(r: Refusal, ctx: SaidContext): Said {
   if (ctx.purpose === "standalone") return standaloneSaid(r);
   const gate = gateOf(r);

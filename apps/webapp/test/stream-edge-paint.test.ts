@@ -420,9 +420,12 @@ async function newsLayoutPage(reducedMotion: "reduce" | "no-preference" = "no-pr
   return { page, scroll, card, open };
 }
 
-it("keeps the same paper edges when a threaded letter opens beside the squares", async () => {
+it("opens a threaded letter beside its squares, as the reader does, and keeps the single letters' edges", async () => {
   const { page, scroll, card } = await newsLayoutPage();
   try {
+    const gutter = await page.evaluate(() =>
+      parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sq-gutter")),
+    );
     const portBefore = (await scroll.boundingBox())!;
     await card(1).getByRole("heading").click();
     await card(1).locator(".rd-stream-letters").waitFor({ timeout: 5000 });
@@ -435,10 +438,13 @@ it("keeps the same paper edges when a threaded letter opens beside the squares",
     const rail = (await squares.boundingBox())!;
     expect.soft(port.x).toBeCloseTo(portBefore.x, 1);
     expect.soft(port.width).toBeCloseTo(portBefore.width, 1);
-    expect.soft(paper.x).toBeCloseTo(single.x, 1);
-    expect.soft(paper.width).toBeCloseTo(single.width, 1);
     expect.soft(rail.x).toBeGreaterThanOrEqual(port.x);
+    expect.soft(rail.x, "the squares start at a single letter's edge").toBeCloseTo(single.x, 1);
     expect.soft(rail.x + rail.width).toBeLessThanOrEqual(paper.x);
+    expect.soft(paper.x - single.x, "the letter stands one squares' gutter in").toBeCloseTo(gutter, 1);
+    expect
+      .soft(paper.x + paper.width, "the letter keeps a single letter's right edge")
+      .toBeCloseTo(single.x + single.width, 1);
     expect(rail.y).toBeGreaterThanOrEqual(Math.max(port.y, paper.y) - 1);
     expect(rail.y).toBeLessThanOrEqual(Math.max(port.y, paper.y) + 18);
 
@@ -559,12 +565,14 @@ it("leaves shadow room around the stream and softens the scroll edges", async ()
         blockStart: parseFloat(style.paddingBlockStart),
         blockEnd: parseFloat(style.paddingBlockEnd),
         shadowRoom: parseFloat(style.getPropertyValue("--s5")),
+        // The cards stand at the reader's edges; beside them is the reach of the lifted card's shadow.
+        liftRoom: parseFloat(style.getPropertyValue("--s4")),
         overflow: style.overflowY,
         mask: style.maskImage,
       };
     });
-    expect.soft(edge.inlineStart).toBeGreaterThanOrEqual(edge.shadowRoom);
-    expect.soft(edge.inlineEnd).toBeGreaterThanOrEqual(edge.shadowRoom);
+    expect.soft(edge.inlineStart).toBeGreaterThanOrEqual(edge.liftRoom);
+    expect.soft(edge.inlineEnd).toBeGreaterThanOrEqual(edge.liftRoom);
     expect.soft(edge.blockStart).toBeGreaterThanOrEqual(edge.shadowRoom);
     expect.soft(edge.blockEnd).toBeGreaterThanOrEqual(edge.shadowRoom);
     expect.soft(edge.overflow).toBe("auto");

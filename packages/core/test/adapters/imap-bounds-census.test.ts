@@ -611,9 +611,10 @@ const META_SINKS: Record<string, { how: MetaDisposition; clock: MetaClock; why: 
   "remove|messageDelete": { clock: "write_not_raced", how: "no_server_sized_result", why: "EXPUNGE answers a status line" },
   "sweepStaleAcks|messageDelete": { clock: "write_not_raced", how: "no_server_sized_result", why: "EXPUNGE answers a status line" },
   "compactMeta|messageDelete": { clock: "write_not_raced", how: "no_server_sized_result", why: "EXPUNGE answers a status line" },
-  "ensureMetaFolder|mailboxCreate": { clock: "write_not_raced", how: "no_server_sized_result", why: "CREATE answers a status line" },
+  // `ensureOrganizerMeta`: the organizer folder writes routed through it, the lease's and the profile's one way to make `_meta`.
+  "ensureOrganizerMeta|mailboxCreate": { clock: "write_not_raced", how: "no_server_sized_result", why: "CREATE answers a status line" },
   "createParentFirst|mailboxCreate": { clock: "write_not_raced", how: "no_server_sized_result", why: "CREATE of the parent answers a status line" },
-  "ensureMetaFolder|mailboxUnsubscribe": { clock: "write_not_raced", how: "no_server_sized_result", why: "UNSUBSCRIBE answers a status line" },
+  "ensureOrganizerMeta|mailboxUnsubscribe": { clock: "write_not_raced", how: "no_server_sized_result", why: "UNSUBSCRIBE answers a status line" },
 
   "enumerateMetaFolder|fetch": {
     clock: "under_read_budget",
@@ -723,8 +724,8 @@ describe("the meta folder's census — the reads the adapter hands its raw clien
       "appendProfile|getMailboxLock",
       "markSeen|getMailboxLock",
       "markSeen|messageFlagsAdd",
-      "ensureMetaFolder|mailboxCreate",
-      "ensureMetaFolder|mailboxUnsubscribe",
+      "ensureOrganizerMeta|mailboxCreate",
+      "ensureOrganizerMeta|mailboxUnsubscribe",
       "createParentFirst|mailboxCreate",
       "custodyOf|fetch",
       "probeUndeletable|getMailboxLock",
