@@ -1,3 +1,4 @@
+import { lost } from "@ohmail/client-engine/durable";
 import type { FirstPageRead } from "@ohmail/app/host";
 import {
   HttpAdapter,
@@ -254,7 +255,15 @@ export function createEngine(
 
   const initial: FirstPageRead | undefined = owner && isolatedScope === undefined && starting()
     ? (mode, since, types, limit) => firstPage(owner, mode, since, types, limit) : undefined;
-  const persist = isolatedScope === undefined && owner !== null && typeof indexedDB !== "undefined";
+  let persist = false;
+  if (isolatedScope === undefined && owner !== null) {
+    try {
+      persist = typeof indexedDB !== "undefined";
+    } catch {
+      // A denied property read is a refusal. Hosts without this API can still journal locally.
+      lost("mirror");
+    }
+  }
   if (persist) sayNoWebLocks();
   if (persist && !retiredSignOutStorageHeld()) {
     // Fire-and-forget, once per engine: the pre-repair database is not ours to read and

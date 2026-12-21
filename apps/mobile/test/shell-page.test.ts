@@ -220,7 +220,7 @@ describe("the phone shell's answers, per setting", () => {
       setup: NONE,
       session: {
         resolve: NONE, confirmed: NONE, state: w.session.state, scope: "p0123456789abcdef0123456789abcdef",
-        account: w.session.account, mirrorAccount: null, accountAddress: null, accountDisplayName: null, signOut: w.session.signOut,
+        account: w.session.account, mirrorAccount: "acct-1", accountAddress: null, accountDisplayName: null, signOut: w.session.signOut,
         recover: has.frame.recover, today: NONE,
       },
       reads: { mailboxes: expect.any(Function), copyAge: NONE, access: NONE },

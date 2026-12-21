@@ -59,6 +59,52 @@ it.each([
   expect(heading(group, "Lena Hart, Marco Pine")).toContain(`Lena Hart, Marco Pine ${plural}`);
 });
 
+it.each(["en", "de"] as const)("folds the explanation under one suggestion in %s", (lang) => {
+  const rationale = lang === "de" ? "Lumi antwortet auf deine Frage." : "Lumi replies to your question.";
+  const row = sender("lumi", "Lumi Vale", {
+    ai: { dest: "ohbox", confidence: 0.91, reasonCode: "correspondent", rationale },
+  });
+  mountPlace(modelOf(asked, { waiting: [row], waitingCount: 1 }), { lang });
+  const region = screen.getByRole("region", { name: /^(Reading|Lesen)$/ });
+  const details = region.querySelector("details.sc-suggestion");
+  expect(details).toBeInstanceOf(HTMLDetailsElement);
+  expect(within(region).getByRole("group", { name: lang === "de" ? "Warum?" : "Why?" })).toBe(details);
+  const summary = details!.querySelector("summary")!;
+  expect(summary.textContent).toContain("Ohbox");
+  expect(summary.textContent).toContain(lang === "de" ? "Warum?" : "Why?");
+  expect(summary.querySelectorAll("svg")).toHaveLength(1);
+  expect(details!.textContent?.match(/91\s*%/g)).toHaveLength(1);
+  expect(details!.querySelector("p")?.textContent).toBe(rationale);
+  expect(details!.hasAttribute("open")).toBe(false);
+  fireEvent.click(summary);
+  expect(details!.hasAttribute("open")).toBe(true);
+  fireEvent.click(summary);
+  expect(details!.hasAttribute("open")).toBe(false);
+  expect(asked.decided).toBeUndefined();
+});
+
+it("folds a long explanation even without a separate reason code", () => {
+  const note = "Lumi sent you notes from your meeting.";
+  const explanation =
+    "She remembers the conversation at the café and asks whether you can meet again next week.";
+  const row = sender("lumi", "Lumi Vale", suggested("ohbox", 0.91, note + " " + explanation));
+  mountPlace(modelOf(asked, { waiting: [row], waitingCount: 1 }));
+  const details = reading().querySelector("details.sc-suggestion");
+  expect(details?.querySelector(".sc-brief")?.textContent).toBe(note);
+  expect(details?.querySelector("p")?.textContent).toBe(explanation);
+  expect(details?.hasAttribute("open")).toBe(false);
+});
+
+it("keeps German dates and abbreviations together in the folded reason", () => {
+  const note = "Lumi trifft am 12. Mai z. B. deine Kollegin im Café.";
+  const explanation = "Sie möchte danach die nächsten Schritte mit dir besprechen.";
+  const row = sender("lumi", "Lumi Vale", suggested("ohbox", 0.91, note + " " + explanation));
+  mountPlace(modelOf(asked, { waiting: [row], waitingCount: 1 }), { lang: "de" });
+  const details = screen.getByRole("region", { name: "Lesen" }).querySelector("details.sc-suggestion");
+  expect(details?.querySelector(".sc-brief")?.textContent).toBe(note);
+  expect(details?.querySelector("p")?.textContent).toBe(explanation);
+});
+
 describe("the sentence", () => {
   it("says where a real suggestion files the sender, as a word to press, how sure, and why", () => {
     mountPlace(

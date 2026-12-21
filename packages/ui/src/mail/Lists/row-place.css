@@ -133,13 +133,17 @@
     background: var(--sheet);
   }
 
-  /* The split and its alternatives reserve space only on the subject line. */
-  :root[data-touch="0"]
-    .oh-row-slot:has(.oh-row-place[data-two] > .oh-row-place-options)
+  /* Centre each set of choices on its own line, clear of the other line. */
+  :root[data-touch="0"] .oh-row-slot:has(.oh-row-place-options) {
     > :is(.oh-row, .oh-row-beside) {
-    row-gap: var(--s2);
+      row-gap: var(--s2);
+    }
 
-    > .oh-row-first {
+    &:focus-within:not([data-open], [data-located]) {
+      --oh-row-paint: var(--hover);
+    }
+
+    &:has(.oh-row-place[data-two]) .oh-row-first {
       --oh-row-actions: 0px;
     }
   }
@@ -151,6 +155,14 @@
     align-items: center;
     gap: var(--oh-pick-gap);
     font-size: var(--oh-pick-size);
+
+    &:has(> :not([data-overflow])) {
+      --oh-pick-pull: calc(-1 * var(--s2));
+
+      margin-inline-start: var(--oh-pick-pull);
+      padding-inline-start: var(--s2);
+      background: linear-gradient(to right, transparent, var(--oh-under) var(--s2));
+    }
   }
 
   .oh-row-place[data-two] > .oh-row-place-options:has(> :not([data-overflow])) {
@@ -164,10 +176,8 @@
 
   .oh-row-place:not([data-two]) > .oh-row-place-options {
     position: absolute;
-    top: var(--s1);
     right: var(--oh-row-end);
-    padding-inline-start: var(--s5);
-    background: linear-gradient(to right, transparent, var(--oh-under) var(--s4));
+    bottom: calc(50% + 2px);
   }
 
   /* Keep measuring folded words as fonts and list width change. */
@@ -187,16 +197,20 @@
 
   .oh-row-place-option {
     pointer-events: auto;
-    background: var(--sheet);
-    box-shadow: var(--oh-row-verb-ring);
+    background: color-mix(in srgb, var(--sheet) 72%, var(--oh-under));
+    box-shadow: none;
   }
 
-  /* A standalone status keeps its alternatives above the subject. */
+  /* Replace the trailing details only while choices occupy the sender line. */
   :root[data-touch="0"]
-    .oh-row-slot:is(:hover, :focus-within)
-    .oh-row-place:not([data-two])
-    > .oh-row-place-options {
-    visibility: visible;
+    .oh-row-slot:is(:hover, :focus-within):has(.oh-row-place:not([data-two]) > .oh-row-place-options) {
+    .oh-row-place-options {
+      visibility: visible;
+    }
+
+    &:has(.oh-row-place-option:not([data-overflow])) .oh-row-first > .oh-row-identity ~ * {
+      visibility: hidden;
+    }
   }
 
   /* At rest only the split button needs room. Keep the text clickable when entered from below. */
@@ -257,16 +271,23 @@
     padding-inline-end: var(--s1);
   }
 
-  /* Give the second line both full touch targets inside the standard row. */
   :root[data-touch="1"] :is(.oh-row:has(.oh-row-place), .oh-row-beside) {
     --oh-row-actions: 0px;
-
-    grid-template-rows: repeat(2, minmax(0, 1fr));
-    row-gap: 0;
   }
 
-  /* In a tablet column keep both parts of the sender, then stack the subject and preview
-     beside the same touch target. The control and its placeholder use the same grid. */
+  /* Match the receiving mailbox label on regular mail, including its text baseline. */
+  :root[data-touch="1"] .oh-row-first:has(+ .oh-row-second[data-place]) .oh-tag[data-truncate] {
+    display: block;
+    line-height: var(--oh-tag-h);
+  }
+
+  /* Leave half a tap above the centre of the sender and address without spreading the lines. */
+  :root[data-device="phone"][data-touch="1"]
+    .oh-row-first:has(> .oh-row-identity .oh-row-address):has(+ .oh-row-second[data-place] .oh-row-preview) {
+    margin-block-start: var(--subject-preview-gap);
+  }
+
+  /* Keep both parts of the sender in a tablet column. */
   :root[data-device="fold"][data-touch="1"] {
     .oh-row-first:has(> .oh-row-identity) {
       --oh-row-room-pull: calc(-1 * var(--s1));
@@ -281,23 +302,23 @@
         max-width: max(55%, calc(100% - 16ch));
       }
     }
+  }
 
-    :is(.oh-row, .oh-row-beside):has(> .oh-row-second[data-place]) {
-      grid-template-rows: auto var(--h-s);
-      row-gap: var(--oh-row-between);
+  /* The regular mail lines set the height. Centre the targets across the subject and preview. */
+  :root[data-touch="1"] .oh-row-second[data-place]:has(> .oh-row-subject + .oh-row-preview) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--oh-row-between);
+
+    > .oh-row-place {
+      grid-column: 2;
+      grid-row: 1 / span 2;
     }
+  }
 
-    .oh-row-second[data-place]:has(> .oh-row-subject + .oh-row-preview) {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      line-height: calc(var(--h-s) / 2);
-      row-gap: 0;
-
-      > .oh-row-place {
-        grid-column: 2;
-        grid-row: 1 / span 2;
-      }
-    }
+  /* On the phone a single status reads alongside the subject. */
+  :root[data-device="phone"][data-touch="1"] .oh-row-second[data-place] > .oh-row-place:not([data-two]) {
+    grid-row: 1;
   }
 
   :root[data-touch="1"] .oh-row-beside {
@@ -305,7 +326,76 @@
   }
 
   :root[data-touch="1"] .oh-row-place {
-    --oh-pick-h: 44px;
+    --oh-pick-h: var(--h-s);
+
+    padding-left: 0;
+
+    > :is(.oh-row-place-word, .oh-row-place-more) {
+      min-width: var(--oh-pick-h);
+      padding: 0;
+      background: transparent;
+      box-shadow: none;
+      color: var(--ink2);
+    }
+
+    /* The compact split button sits inside two full touch targets. */
+    &[data-two]::before {
+      content: "";
+      position: absolute;
+      inset-inline: 0;
+      height: var(--s6);
+      border-radius: var(--r-pill);
+      background: var(--slot-soft);
+    }
+
+    &[data-two] > .oh-row-place-word {
+      padding-inline: var(--s2);
+      color: var(--ink);
+    }
+
+    > .oh-row-place-more {
+      color: var(--ink);
+
+      &::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        width: 1px;
+        height: var(--s6);
+        background: var(--line);
+      }
+    }
+
+    > .oh-control:is(.oh-row-place-word, .oh-row-place-more):is(:active, :focus-visible) {
+      background: var(--solid);
+      color: var(--on-solid);
+    }
+  }
+
+  /* Leave the subject room in a tablet column without shrinking either target. */
+  :root[data-device="fold"][data-touch="1"] {
+    .oh-row-second[data-place]:has(> .oh-row-place[data-two]) {
+      column-gap: var(--oh-row-between);
+    }
+
+    .oh-row-place[data-two] > .oh-row-place-word {
+      padding-inline: var(--s1);
+
+      &::before {
+        margin-right: var(--s1);
+      }
+    }
+  }
+
+  :root[data-touch="1"] .oh-row-slot[data-open] .oh-row-place[data-two]::before {
+    background: var(--sheet);
+  }
+
+  :root[data-touch="1"]
+    .oh-row-slot[data-open]
+    .oh-row-place:not([data-two])
+    > .oh-control:not(:active, :focus-visible) {
+    color: var(--on-row-open);
   }
 
   :root[data-touch="1"] .oh-row-place > .oh-control::after {
@@ -355,13 +445,13 @@
     display: none;
   }
 
-  /* The menu icon keeps the suggested destination one press away in a narrow column. */
+  /* Only narrow pointer columns use the menu icon instead of the word. */
   @container (width < 360px) {
     .oh-row-second[data-place] > .oh-row-place {
       padding-left: 0;
     }
 
-    .oh-row-place-word[data-kind="fill"]:has(> .oh-icon) {
+    :root[data-device="desktop"][data-touch="0"] .oh-row-place-word[data-kind="fill"]:has(> .oh-icon) {
       min-width: var(--oh-pick-h);
       padding: 0;
       justify-content: center;

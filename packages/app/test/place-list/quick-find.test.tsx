@@ -64,7 +64,7 @@ const older = msg({
 });
 const newer = msg({
   id: "w",
-  from: "Niklaus Hari",
+  from: "Jonas Brenner",
   subject: "Glaze allowlist",
   folder: "Sent",
   date: day(8, 11),

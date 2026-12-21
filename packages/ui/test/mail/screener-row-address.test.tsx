@@ -3,8 +3,9 @@ import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { launch } from "../../../../test/compare/render.mjs";
-import { Row } from "../../src/mail/index.js";
-import { entryCss } from "../compare/harness.js";
+import { Tag } from "../../src/base/index.js";
+import { Row, Rows, type RowProps } from "../../src/mail/index.js";
+import { DEVICES, entryCss, pageOf } from "../compare/harness.js";
 
 const requirePlaywright = createRequire(resolve(process.cwd(), "package.json"));
 const { chromium } = requirePlaywright("@playwright/test") as typeof import("@playwright/test");
@@ -215,3 +216,99 @@ it("keeps the address and preview beside a long sender and suggestion on a touch
     await page.close();
   }
 }, 30_000);
+
+const row: RowProps = {
+  who: "Sam",
+  people: [{ name: "Sam", address: "" }],
+  unread: true,
+  when: "Today",
+  subject: "Workshop plans",
+  preview: "Can we meet next week?",
+  onOpen() {},
+};
+const mailbox = (
+  <span>
+    <Tag truncateOnPhone>Work</Tag>
+  </span>
+);
+const choose = { label: "Choose a place", onPress() {} };
+
+function suggestion(word: string, icon: "news" | "out"): RowProps["place"] {
+  return {
+    word,
+    choose,
+    accept: { label: word, onPress() {} },
+    choices: [
+      { word, label: word, shortcut: icon === "news" ? "r" : "n", icon, suggested: true, onPress() {} },
+    ],
+  };
+}
+
+it.each(["phone", "fold"] as const)(
+  "keeps the mail row spacing beside touch decisions on %s",
+  async (device) => {
+    const [width, height] = DEVICES[device].window;
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: true });
+    try {
+      await page.setContent(
+        await pageOf(
+          "mail",
+          {
+            key: "Row/Waiting",
+            place: "block",
+            width: device === "phone" ? width : 360,
+            render: () => (
+              <Rows label="Mail">
+                <Row {...row} mailbox="Work" />
+                <Row {...row} tag={mailbox} place={suggestion("News", "news")} />
+                <Row {...row} tag={mailbox} place={suggestion("Aussortieren", "out")} />
+                <Row {...row} tag={mailbox} place={{ word: "AI: not sure", choose }} />
+              </Rows>
+            ),
+          },
+          { device, face: "paper", scheme: "light" },
+        ),
+      );
+      await page.evaluate(() => document.fonts.ready);
+      const destinations = page.locator(".oh-row-beside .oh-row-place-word[data-kind=fill]");
+      expect(await destinations.allInnerTexts()).toEqual(["News", "Aussortieren"]);
+      const [mail, ...waiting] = await page.locator(".oh-row").evaluateAll((rows) =>
+        rows.map((el) => {
+          const box = el.getBoundingClientRect();
+          const rect = (selector: string) => el.querySelector(selector)!.getBoundingClientRect();
+          const subject = rect(".oh-row-subject");
+          const preview = rect(".oh-row-preview");
+          const lines = [rect(".oh-row-who"), subject, preview, rect(".oh-avatar"), rect(".oh-dot")];
+          const label = document.createRange();
+          label.selectNodeContents(el.querySelector(".oh-tag")!);
+          lines.push(label.getBoundingClientRect());
+          const controls = [...el.parentElement!.querySelectorAll(".oh-row-beside button")].map((button) => {
+            const target = button.getBoundingClientRect();
+            const single = !button.parentElement!.hasAttribute("data-two");
+            const phone = document.documentElement.dataset.device === "phone";
+            const bottom = phone && single ? subject.bottom : preview.bottom;
+            const word = button.querySelector(":scope > span:not(.oh-vh)")?.getBoundingClientRect();
+            const whole = word && word.width > 0 && word.left >= target.left && word.right <= target.right;
+            return (
+              target.left >= Math.max(subject.right, preview.right) &&
+              target.right <= box.right &&
+              target.top >= box.top &&
+              target.bottom <= box.bottom &&
+              target.height >= 44 &&
+              target.width >= 44 &&
+              (single || (button.hasAttribute("aria-haspopup") ? target.width === 44 : whole)) &&
+              Math.abs(target.top + target.bottom - subject.top - bottom) < 2
+            );
+          });
+          return { layout: [box.height, ...lines.map((line) => line.top - box.top)], controls };
+        }),
+      );
+      for (const sender of waiting) expect(sender.layout).toEqual(mail!.layout);
+      expect(waiting[0]!.controls).toEqual([true, true]);
+      expect(waiting[1]!.controls).toEqual([true, true]);
+      expect(waiting[2]!.controls).toEqual([true]);
+    } finally {
+      await page.close();
+    }
+  },
+);

@@ -388,6 +388,36 @@ describe("the model's input", () => {
 });
 
 describe("what the open sender's sentence says", () => {
+  it.each([
+    "per their ohboxBar",
+    "Nutze settings.screener",
+    "Aus sender_facts",
+    "ohmail/Screened",
+    "RECENT_CORRECTIONS",
+    "per OHBOXBAR",
+  ])("keeps internal wording out of both explanations: %s", (rationale) => {
+    const ai = { dest: "ohbox" as const, confidence: 0.9, rationale };
+    expect(suggestionWords(sender("lumi", { ai }), NO_RUN).reason).toBeNull();
+    const coded = suggestionWords(sender("lumi", { ai: { ...ai, reasonCode: "correspondent" } }), NO_RUN);
+    expect(coded.why?.key).toBe("aiReasonLine.correspondent");
+  });
+
+  it.each([
+    "A PayPal receipt for your order.",
+    "Your LinkedIn connection writes about a job.",
+    "GitHub notifications for your project.",
+    "An invoice from billing.example.com.",
+    "Das ist eine Rechnung, d.h. ein Beleg.",
+    "A newsletter you read in your inbox.",
+    "Lumi quotes “projectPlan” from your letter.",
+  ])("keeps ordinary wording in both explanations: %s", (rationale) => {
+    const ai = { dest: "ohbox" as const, confidence: 0.9, rationale };
+    const expected = { key: "aiWhy", values: { why: rationale } };
+    expect(suggestionWords(sender("lumi", { ai }), NO_RUN).reason).toEqual(expected);
+    const coded = suggestionWords(sender("lumi", { ai: { ...ai, reasonCode: "correspondent" } }), NO_RUN);
+    expect(coded.why).toEqual(expected);
+  });
+
   const keys = (s: ScreenerSenderDTO) => suggestionWords(s, NO_RUN).lines.map((l) => l.key);
 
   it("a real suggestion is the slot's proposal, with how sure it is and its reason", () => {

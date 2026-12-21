@@ -556,6 +556,7 @@ export async function screenerAutoSuggestPass(
     const checked = screeningSignalsForQuestion(measured, deps.ohboxBar, lessons);
     const facts = senderFacts(checked);
     const letter = {
+      language: settings.locale === "de" ? ("de" as const) : ("en" as const),
       fromAddress: c.fromAddress,
       fromName: c.fromName,
       subject: c.subject,

@@ -21,6 +21,38 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.8] — 2026-12-21
+
+### A changed repeat schedule asks for your answer again
+
+When an organizer changes how often a meeting repeats but keeps the first meeting at the same time, the invitation asks for a fresh answer on the web, on desktop and on a paired phone.
+
+### Clearer Screener suggestions
+
+The Screener asks for explanations in your language and hides explanations that mention internal settings.
+
+### Screener decisions on phones
+
+On iOS and Android, marking a sender as spam or applying all suggestions could leave the same mail waiting the next time you opened the app. The Screener now matches letters to the synced account.
+
+If your device cannot save a decision, the Screener sends it immediately and retries connection failures while the app stays open. You cannot undo a decision sent this way. The phone and desktop apps no longer show browser storage advice.
+
+Unit tests and a component restart cover the iOS app relaunch path. The iOS simulator was not run.
+
+### A shorter suggestion above your mail
+
+The Screener shows the suggested place, confidence and reason together. Choose “Why?” to read the explanation.
+
+### The Screener uses the same spacing as the mail list on phones and tablets
+
+Waiting senders now have a line for the subject and another for the preview. Tap the suggested destination by name to accept it, or tap the arrow beside it to choose where the mail goes.
+
+On desktop, hover over a waiting sender or move keyboard focus to the row to see the destinations without covering the sender or the start of the subject.
+
+### Search finds more words inside host names
+
+When search updates its index for older mail, it now keeps the words in a host name even if an attachment name contains that host name.
+
 ## [2.2.7] — 2026-12-21
 
 ### Searching no longer slows down or stops the rest of ohmail
@@ -24918,7 +24950,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.7...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.8...HEAD
+[2.2.8]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.8
 [2.2.7]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.7
 [2.2.6]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.6
 [2.2.5]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.5

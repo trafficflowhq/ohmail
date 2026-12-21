@@ -24,6 +24,7 @@ describe("the answer Search shows", () => {
           }
           return {
             state: "ready", items: opts?.parts === "page" ? [match] : [],
+            ...(opts?.group === "conversation" ? { grouped: true as const, conversations: 936 } : {}),
             total: 936, totalEstimate: null, totalExact: true,
             tier: "exact", ms: 13, nextCursor: null, bounded: false, indexed: null, facets: null,
           };

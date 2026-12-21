@@ -73,6 +73,19 @@ describe("createEngine — fixtures are opted into, never fallen back to", () =>
     // gate (`sync-scheduler.ts`), and the claim under test is unchanged — what this engine
     // TALKS TO is the HTTP transport, never the fixture world.
     expect(transportOf((engine as unknown as { adapter: unknown }).adapter)).toBeInstanceOf(HttpAdapter);
+
+    // The live transport must still be built if the browser denies the database property.
+    const previous = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
+    Object.defineProperty(globalThis, "indexedDB", {
+      configurable: true, get() { throw new DOMException("blocked", "SecurityError"); },
+    });
+    try {
+      const engine = createEngine(false, { NEXT_PUBLIC_API_BASE: "/api" }, "sample");
+      expect(transportOf((engine as unknown as { adapter: unknown }).adapter)).toBeInstanceOf(HttpAdapter);
+    } finally {
+      if (previous) Object.defineProperty(globalThis, "indexedDB", previous);
+      else Reflect.deleteProperty(globalThis, "indexedDB");
+    }
   });
 
   it("`demo: true` is unaffected — it never consults the base and never throws", () => {

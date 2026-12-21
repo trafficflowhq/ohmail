@@ -10,17 +10,7 @@ import {
   type ScreenerView,
 } from "@ohmail/app-logic/screener";
 import { displayAddress, displayDomainLabel } from "@ohmail/app-logic/text/idn";
-import {
-  Button,
-  Dot,
-  EndDot,
-  Icon,
-  Menu,
-  MenuItem,
-  Sentence as KitSentence,
-  Slot,
-  Tag,
-} from "@ohmail/ui/base";
+import { Button, Dot, Icon, Menu, MenuItem, Sentence as KitSentence, Slot, Tag } from "@ohmail/ui/base";
 import { useText, type Text } from "../../text/index.js";
 import { DeliveryLabel } from "../../place-list/DeliveryLabel.js";
 import { useNoAdvice, useScreener, useScreenerBeside } from "../contract.js";
@@ -227,27 +217,42 @@ export function DecisionLines({ sender }: { sender: ScreenerSenderDTO }) {
   const words = suggestionWords(sender, useNoAdvice());
   const learned = sender.ai?.learnedReason === "webinar" && sender.ai.reasonCode === undefined;
   if (waitingShare(sender) && sender.ai?.reasonCode === "share_link") return null;
-  const advice = learned || words.badge !== null || words.sure !== null || words.reason !== null;
+  let reason = learned ? t("learnedWebinar") : words.reason && t(words.reason.key, words.reason.values);
+  let explanation = !learned && words.why ? t(words.why.key, words.why.values) : null;
+  if (!explanation && words.reason?.key === "aiWhy" && reason && reason.length > 90) {
+    const first = reason.match(/^(.{0,86}?\p{L}{3}[.!?])\s+(\p{Lu}.*)$/su);
+    explanation = first?.[2] ?? reason;
+    reason = first?.[1] ?? reason.slice(0, 86).replace(/\s+\S*$/u, "") + "…";
+  }
+  const summary = words.dest !== null && (
+    <>
+      <span className="sc-suggestion-top">
+        <Icon name="spark" size={18} />
+        <b>{t(PILE_KEY[words.dest])}</b>
+        {words.sure !== null ? (
+          <span className="sc-confidence" title={t("place.confidence")}>
+            {t("place.sure", { sure: words.sure })}
+          </span>
+        ) : null}
+        {explanation ? <span className="sc-fold">{t("aiExplain")}</span> : null}
+      </span>
+      {reason ? <span className="sc-brief">{reason}</span> : null}
+    </>
+  );
   return (
     <>
-      {advice ? (
+      {words.badge ? (
         <p className="oh-text sc-advice">
           <Icon name="spark" size={18} />
-          {words.badge !== null ? <Tag>{t(words.badge)}</Tag> : null}
-          {words.sure !== null ? (
-            <b title={t("place.confidence")}>{t("place.sure", { sure: words.sure })}</b>
-          ) : null}
-          {learned ? (
-            <span>
-              <EndDot kind="hot">{t("learnedWebinar")}</EndDot>
-            </span>
-          ) : words.reason ? (
-            <span>{t(words.reason.key, words.reason.values)}</span>
-          ) : null}
+          <Tag>{t(words.badge)}</Tag>
         </p>
-      ) : null}
-      {!learned && words.why !== null ? (
-        <p className="oh-text">{t(words.why.key, words.why.values)}</p>
+      ) : summary && explanation ? (
+        <details className="sc-suggestion" aria-label={t("aiExplain")} key={sender.id}>
+          <summary className="sc-summary">{summary}</summary>
+          <p className="sc-explanation">{explanation}</p>
+        </details>
+      ) : summary ? (
+        <div className="sc-suggestion sc-compact">{summary}</div>
       ) : null}
       {words.badge === "aiHoldChip" ? <p className="oh-text">{t("aiReviewLine")}</p> : null}
       {words.lines.map((line) => (

@@ -382,3 +382,18 @@ test("Play reads the calendar package and shared build from the calendar tag", (
   assert.equal(expo.ios.buildNumber, calendar.iosBuildNumber);
   assert.equal(expo.version, calendar.version);
 });
+
+test("Play passes the mail manifest through unchanged from the Android tag", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "play-tag-"));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const step = workflowStep("play-track", "Read the tagged Android version");
+  ok(bash(`set -eo pipefail
+    gh() {
+      case "$*" in
+        */app.json?ref=android-v"$VERSION") cat apps/mobile/app.json ;;
+        *) exit 1 ;;
+      esac
+    }
+    ${step}`, process.cwd(), { RUNNER_TEMP: dir, VERSION: mail.version, PLAY_APP: "ohmail" }));
+  assert.deepEqual(readFileSync(join(dir, "play-manifest.json")), readFileSync("apps/mobile/app.json"));
+});

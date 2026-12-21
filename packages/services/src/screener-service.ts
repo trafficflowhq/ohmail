@@ -2151,6 +2151,7 @@ export class ScreenerService extends ScreenerReadService {
     const learning = new Map(await Promise.all(mailboxIds.map(async mailboxId => [
       mailboxId, await readScreenerLearning(asTx(ctx), { accountId: ctx.accountId, mailboxId }, ctx.now()),
     ] as const)));
+    const settings = await readAccountSettings(asTx(ctx), ctx.accountId);
     const mayChargeLearning = this.credits !== undefined;
     const anyLearning = mayChargeLearning && [...rep.values()].some(row => {
       const learned = learning.get(row.mailboxId) ?? null;
@@ -2190,7 +2191,8 @@ export class ScreenerService extends ScreenerReadService {
       });
       const signals = screeningSignalsForQuestion(checked.get(r.messageId) ?? { senderDomain: "", urgency: false }, ohboxBar, lessons);
       const facts = senderFacts(signals);
-      const letter = {
+      const letter: ScreeningAsk = {
+        language: settings?.locale === "de" ? "de" : "en",
         fromAddress: r.fromAddress, fromName: r.fromName, subject: r.subject, snippet: r.snippet,
         headerFacts: evidence.get(r.messageId)?.headers,
         ...(ohboxBar ? { ohboxBar } : {}),
@@ -2247,7 +2249,7 @@ export class ScreenerService extends ScreenerReadService {
       }
     }
 
-    const autoFile = purchases.length > 0 && !!(await readAccountSettings(asTx(ctx), ctx.accountId))?.screenerAutoActAt;
+    const autoFile = purchases.length > 0 && !!settings?.screenerAutoActAt;
     const grant = automatic
       ? (purchases.length > 0 ? await readSuggestionGrant(asTx(ctx), ctx.accountId) : null)
       : undefined;

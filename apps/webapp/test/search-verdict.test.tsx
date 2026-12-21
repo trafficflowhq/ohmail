@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { withConversationCounts } from "./search-store-fixture";
 import type { EngineMessage, MutationOutcome } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
@@ -60,7 +61,7 @@ async function engineWith(rows: EngineMessage[], over: Record<string, unknown>):
   const store = new MemoryMirrorStore();
   await store.load();
   await store.applyChanges(rows.map(create));
-  return { engine: new OhmailEngine({ adapter: adapter(over as Partial<EngineAdapter>), store, now: () => NOW }), store };
+  return { engine: new OhmailEngine({ adapter: withConversationCounts(adapter(over as Partial<EngineAdapter>)), store, now: () => NOW }), store };
 }
 
 let host: HTMLDivElement;

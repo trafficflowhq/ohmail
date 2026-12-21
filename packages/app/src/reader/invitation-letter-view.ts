@@ -22,6 +22,7 @@ import type { NONE } from "../host/index.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 import { useFaces, useSettings, useSources } from "../calendar/where.js";
 import { isAnswer } from "../invitations/AnswerChoices.js";
+import { normalizedRule } from "../calendar/repeat.js";
 import { draftCalendars } from "../calendar/event-draft.js";
 import { calendarInterval, eventWhen } from "../calendar/event-words.js";
 import type { CalendarEventFace } from "../calendar/faces.js";
@@ -154,10 +155,12 @@ function earlierStart(
 }
 
 function unansweredChange(props: InvitationLetterProps, copy?: CalendarEventRecord) {
-  const { invitation, start, end } = props;
+  const { invitation, start, end, repeat, copyable } = props;
   if (!copy || invitation.method !== "REQUEST" || invitation.answer !== null) return false;
   if (copy.sequence !== invitation.sequence) return copy.sequence < invitation.sequence;
-  return !matchesTime(copy.start, start) || !matchesTime(copy.end, end);
+  if (!matchesTime(copy.start, start) || !matchesTime(copy.end, end)) return true;
+  // Until the calendar part arrives, a missing rule does not mean the series ended.
+  return !!(copyable || repeat) && normalizedRule(repeat) !== normalizedRule(copy.repeat?.rules[0] ?? null);
 }
 
 function followsSavedCopy(invitation: InvitationLetterProps["invitation"], record: CalendarEventRecord) {

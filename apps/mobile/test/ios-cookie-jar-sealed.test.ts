@@ -13,12 +13,25 @@ const swift = readFileSync(
 
 describe("the iPhone shell's cookie jar", () => {
   it("is emptied and, from iOS 17, refuses every cookie before the view is made", () => {
+    const android = readFileSync(new URL("../modules/ohmail-shell/android/src/main/java/app/ohmail/shell/ShellView.kt", import.meta.url), "utf8");
+    expect(swift).toContain("config.websiteDataStore = .default()");
+    expect(swift).toContain("removeData(ofTypes: [WKWebsiteDataTypeCookies]");
+    expect(android).toContain("domStorageEnabled = true");
     expect(swift).toMatch(/setCookiePolicy\(\.disallow\)/);
     expect(swift).toMatch(/removeData\(ofTypes: \[WKWebsiteDataTypeCookies\], modifiedSince: \.distantPast\)/);
     const sealed = swift.indexOf("ShellView.sealJar {");
     const made = swift.indexOf("self.make(list, at)", sealed);
     expect(sealed, "the view is made only once the jar is sealed").toBeGreaterThan(-1);
     expect(made).toBeGreaterThan(sealed);
+  });
+
+  it("waits for the keeper families and reports a transient gap before trying a word", () => {
+    const screen = readFileSync(new URL("../src/shell/ShellScreen.tsx", import.meta.url), "utf8");
+    expect(screen).toMatch(/setFamilies\([\s\S]*?\.then\(\(\) => scopeOf\([\s\S]*?if \(live\) setScope\(s\)/);
+    expect(swift).toMatch(/scope = next\s+asked\(\)/);
+    expect(swift).toMatch(/func asked\(\) \{\s+destroyWeb\(\)/);
+    expect(swift).toMatch(/guard let live = [^\n]+scope else \{\s+return answer[^\n]+"notReady"/);
+    expect(swift).toMatch(/case "keep":[\s\S]*?guard !k.families.isEmpty else [^\n]+"notReady"[\s\S]*?k\.keep\(live/);
   });
 
   it("keeps the inert document.cookie, so the page itself can set none", () => {
