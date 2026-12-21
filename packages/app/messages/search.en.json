@@ -131,7 +131,11 @@
     "backToDrafts": "Back to Drafts",
     "backLabelDrafts": "Drafts",
     "backToHistory": "Back to History",
-    "backLabelHistory": "History"
+    "backLabelHistory": "History",
+    "backToTrash": "Back to Trash",
+    "backLabelTrash": "Trash",
+    "backToFolder": "Back to {name}",
+    "backLabelFolder": "{name}"
   },
   "palette": {
     "placeholder": "Type a command…",

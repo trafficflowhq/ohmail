@@ -54,7 +54,7 @@ export function HistoryList({ plan }: PaneProps) {
     () => railOf(months, shown, { years: byFinger, locale, undated: t("railUndated") }),
     [months, shown, byFinger, locale, t],
   );
-  const pick = useMonthPicker(scroller, model, setAt);
+  const pick = useMonthPicker(scroller, model, at, setAt);
   const years = yearsOf(months);
   const head = (
     <ListHead
@@ -169,6 +169,7 @@ function HistorySquares({ marks }: { readonly marks: readonly ThreadMark[] }) {
 function useMonthScroll(
   scroller: RefObject<HTMLDivElement | null>,
   model: HistoryModel,
+  current: string | null,
   setAt: (month: string | null) => void,
 ) {
   const pin = useRef<{ slot: number; keyboard: boolean } | null>(null);
@@ -185,9 +186,10 @@ function useMonthScroll(
       if (!row) return;
       const slot = row.dataset.index === undefined ? at : Number(row.dataset.index);
       const month = months.find((entry) => slot >= entry.start && slot < entry.start + entry.count);
-      if (month) setAt(month.month);
+      // During a search transition, scheduling even the same month can repeat the layout pass.
+      if (month && month.month !== current) setAt(month.month);
     },
-    [months, setAt],
+    [months, current, setAt],
   );
   const move = (box: HTMLElement, offset: number): void => {
     const before = box.scrollTop;

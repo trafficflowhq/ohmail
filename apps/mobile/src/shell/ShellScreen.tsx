@@ -26,6 +26,7 @@ import { calendarAdmits, calendarNative, calendarPreviewRevision, publishMailWid
 import { flushWidgetLinks, hasCalendarWidgetLink, hasMailWidgetLink, watchMailWidgetLinks, watchWidgetLinks } from "../calendar/opened";
 import { snapshotDoor } from "../calendar/snapshot-door";
 import { launchVerdict } from "./old-copy";
+import { isPadDevice } from "../i18n/device";
 import { activeLocale } from "../i18n/locale";
 import { networkNow, onNetworkChange } from "../net/network-door";
 import { noticeDoor, noticeKindsHere } from "../notices/notice-door";
@@ -171,6 +172,7 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
         ...(APP.app === "ohcal" ? { number: appBuildNumber(Platform.OS) } : {}),
       },
       os,
+      pad: isPadDevice(),
       language: activeLocale(),
       languageChoice: localeNow.current?.chosen ?? null,
       place: lastPlace.current,

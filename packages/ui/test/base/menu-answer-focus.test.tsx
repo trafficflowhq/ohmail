@@ -67,3 +67,14 @@ describe("a menu closing after its answer", () => {
     expect(document.activeElement).toBe(button);
   });
 });
+
+it("keeps the open menu under its control after rotation", () => {
+  const button = opened();
+  const menu = screen.getByRole("menu");
+  const stage = menu.parentElement!;
+  stage.getBoundingClientRect = () => new DOMRect(0, 0, 1280, 800);
+  button.getBoundingClientRect = () => new DOMRect(1000, 24, 100, 40);
+  fireEvent(window, new Event("resize"));
+  expect(menu.style.left).toBe("1000px");
+  expect(menu.style.top).toBe("72px");
+});

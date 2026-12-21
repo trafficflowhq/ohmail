@@ -78,6 +78,15 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.5" date="2026-12-21">
+      <description>
+        <ul>
+          <li>Searches from a paired browser keep your words out of request URLs</li>
+          <li>History keeps its results on Android</li>
+          <li>Trash and folders have the search field every list has</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.4" date="2026-12-21">
       <description>
         <ul>
@@ -130,21 +139,6 @@
           <li>New mail shows up sooner with worker cost metering enabled</li>
           <li>Mark a letter unread while reading it</li>
           <li>Delete repeating events on shared calendars</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.0" date="2026-12-20">
-      <description>
-        <ul>
-          <li>Faster mail sync and calendar saves</li>
-          <li>Try opening the other app again on iPhone and iPad</li>
-          <li>The desktop app stays responsive while it watches for session changes</li>
-          <li>Attach photos on iPhone and iPad</li>
-          <li>Finish signing in on a self-hosted server</li>
-          <li>Self-hosted workers can measure quiet mailboxes</li>
-          <li>Set up a mailbox on the configured server</li>
-          <li>Switch back to Calendar from Mail on a tablet</li>
-          <li>Tablet search sits just below the Ohbox title</li>
         </ul>
       </description>
     </release>

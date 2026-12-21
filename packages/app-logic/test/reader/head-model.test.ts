@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { clock } from "@ohmail/client-engine";
-import { headStamp, placeOfFolder } from "../../src/reader/head-model.js";
+import { headStamp, placeOfFolder, readerZone } from "../../src/reader/head-model.js";
 
 /** THE HEAD'S STAMP on the reader's own calendar, read on Tuesday 10 November 2026 at 11:30 in Zurich. */
 const NOW = new Date("2026-11-10T10:30:00.000Z");
@@ -43,4 +43,16 @@ describe("the place a letter's folder is shown in", () => {
     expect(placeOfFolder("Archive/2026")).toBeNull();
     expect(placeOfFolder(null)).toBeNull();
   });
+});
+
+it("groups letters in UTC when the device gives a negative zero offset", () => {
+  const options = Intl.DateTimeFormat().resolvedOptions();
+  const zone = vi
+    .spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...options, timeZone: "-00:00" });
+  try {
+    expect(readerZone()).toBe("UTC");
+  } finally {
+    zone.mockRestore();
+  }
 });

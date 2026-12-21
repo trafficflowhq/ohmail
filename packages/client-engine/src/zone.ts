@@ -273,3 +273,14 @@ export function morningDayOffset(
 ): 0 | 1 {
   return zonedFields(from, zone).hour < SMALL_HOURS_END ? firstDayOffset(from, zone, clock) : 1;
 }
+
+/** The zone this runtime names for itself, or `null` where it cannot name one. */
+export function platformZone(): string | null {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    // Android WebView can report GMT as a bare offset, which the timeline cannot use.
+    return zone === "+00:00" || zone === "-00:00" ? "UTC" : zone || null;
+  } catch {
+    return null;
+  }
+}

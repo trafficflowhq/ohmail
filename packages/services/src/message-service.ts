@@ -34,6 +34,8 @@ import {
 } from "./pagination.js";
 import { requireUuid } from "./ids.js";
 import { heldOutByResurfacedFolds } from "./resurfaced-fold.js";
+import type { SearchService } from "./search-service.js";
+import { truthy } from "./search-coverage.js";
 import { arrivalKeyOf } from "./arrival-key.js";
 import {
   moveDestinationWord, routeMailboxWrite, writeReaderRequest, type PendingRequest,
@@ -544,6 +546,19 @@ export function ownedMessages(accountId: string, from: "messages" | "n" | "m" = 
   return sql`${t}.account_id = ${accountId} and ${t}.deleted_at is null`;
 }
 
+/**
+ * A Trash read with words walks at most this many of its letters, newest deletion first, asking each the words (the
+ * search's own walk bound: six cuts of a page of 50, `SEARCH_PART_WALK_FACTOR`). A walk that ends short of a page says
+ * where it stopped, and the next read goes on from there: no read asks the whole of a large Trash at once.
+ */
+export const TRASH_FIND_WALK = 1_200;
+
+/** One row of Trash's walk: the letter, when it was deleted, where from, and its mailbox. */
+interface TrashWalkRow { id: string; trashedAt: Date; trashedFrom: string | null; mailboxId: string }
+
+/** Where a Trash page ends: the walk goes on strictly below this row. */
+const trashCursorOf = (r: TrashWalkRow): string => encodeListCursor(`${r.trashedAt.getTime()}:${r.id}`);
+
 /** Read at most this many folder members before choosing the account's arrival walk. */
 const FOLDER_CANDIDATE_LIMIT = 512;
 
@@ -677,30 +692,78 @@ export class MessageService {
    */
   async listTrash(ctx: ServiceContext, opts: ListMessagesOptions): Promise<Page<TrashRowDTO>> {
     const limit = clampLimit(opts.limit);
+    const rows: TrashWalkRow[] = await this.trashWalkQuery(ctx.db, ctx.accountId, opts.cursor, limit + 1);
+    const pageRows = rows.slice(0, limit);
+    const last = pageRows[pageRows.length - 1];
+    const nextCursor = rows.length > limit && last ? trashCursorOf(last) : null;
+    return { items: await this.trashRows(ctx, pageRows), nextCursor };
+  }
+
+  /**
+   * TRASH'S OWN WORDS, ASKED OF ALL OF IT — the list's field. Its letters are deleted, so no search arm reaches them;
+   * the rows are walked in the list's own order (newest deletion first) at most {@link TRASH_FIND_WALK} at a time, each
+   * asked what the search's exact tier asks of a letter ({@link SearchService.matchWords}: the same words, parts and
+   * characters). A page fills to `limit` or ends where the walk did; its cursor goes on from the last row asked, so a
+   * short page with a cursor is not the end.
+   */
+  async findInTrash(ctx: ServiceContext, finder: SearchService, opts: { q: string; cursor?: string; limit?: number }): Promise<Page<TrashRowDTO>> {
+    const limit = clampLimit(opts.limit);
+    const walked = await finder.matchWords(ctx, opts.q, async (db, found) => {
+      const w = this.trashWalkQuery(db as Db, ctx.accountId, opts.cursor, TRASH_FIND_WALK).as("w");
+      // Qualified: inside the search's check `id` alone would name its own letter as well.
+      const walkedId = sql`${sql.identifier("w")}.${sql.identifier("id")}`;
+      const rows = await (db as Db)
+        .select({
+          id: w.id, trashedAt: w.trashedAt, trashedFrom: w.trashedFrom, mailboxId: w.mailboxId,
+          hit: sql<unknown>`${found(walkedId)}`,
+        })
+        .from(w)
+        .orderBy(desc(w.trashedAt), desc(w.id));
+      return { rows };
+    });
+    if (walked === null) return { items: [], nextCursor: null };
+    const kept: TrashWalkRow[] = [];
+    let at = -1;
+    for (const [i, r] of walked.rows.entries()) {
+      at = i;
+      if (!truthy(r.hit)) continue;
+      kept.push(r);
+      if (kept.length === limit) break;
+    }
+    const asked = walked.rows[at];
+    const more = at < walked.rows.length - 1 || walked.rows.length === TRASH_FIND_WALK;
+    return { items: await this.trashRows(ctx, kept), nextCursor: more && asked ? trashCursorOf(asked) : null };
+  }
+
+  /** Trash's letters in its order, from `cursor` on: rows whose desired folder is their own mailbox's Trash path. */
+  private trashWalkQuery(db: Db, accountId: string, cursor: string | undefined, limit: number) {
     const filters = [
-      eq(messages.accountId, ctx.accountId),
+      eq(messages.accountId, accountId),
       // The row's OWN mailbox's Trash path — see the block above for why this is a join and
       // not a literal. A mailbox with NO Trash folder has `trash_folder` null and the
       // comparison is null, so its rows are absent: correct, since a delete there is refused
       // 422 up front and nothing was ever filed.
       sql`${folderState.desiredFolder} = ${mailboxes.trashFolder}`,
     ];
-    if (opts.cursor) {
-      const { millis, id } = decodeKeysetCursor(opts.cursor);
+    if (cursor) {
+      const { millis, id } = decodeKeysetCursor(cursor);
       filters.push(or(
         lt(folderState.updatedAt, new Date(millis)),
         and(eq(folderState.updatedAt, new Date(millis)), lt(messages.id, id)),
       )!);
     }
-    const rows = await ctx.db
+    return db
       .select({ id: messages.id, trashedAt: folderState.updatedAt, trashedFrom: folderState.trashedFrom, mailboxId: messages.mailboxId })
       .from(messages)
       .innerJoin(folderState, eq(folderState.messageId, messages.id))
       .innerJoin(mailboxes, eq(mailboxes.id, messages.mailboxId))
       .where(and(...filters))
       .orderBy(desc(folderState.updatedAt), desc(messages.id))
-      .limit(limit + 1);
-    const pageRows = rows.slice(0, limit);
+      .limit(limit);
+  }
+
+  /** Trash rows as the list draws them: each letter with when it was deleted and where Restore puts it. */
+  private async trashRows(ctx: ServiceContext, pageRows: readonly TrashWalkRow[]): Promise<TrashRowDTO[]> {
     /* `deleted: "include"` — the whole point. Without it every row this predicate found
        materializes null and the list is empty, which is exactly what a suite with no
        tombstoned fixture would call a pass. */
@@ -718,11 +781,32 @@ export class MessageService {
         restoreTo: restoreTo(r.mailboxId, r.trashedFrom),
       });
     }
-    const last = pageRows[pageRows.length - 1];
-    const nextCursor = rows.length > limit && last
-      ? encodeListCursor(`${last.trashedAt.getTime()}:${last.id}`)
-      : null;
-    return { items, nextCursor };
+    return items;
+  }
+
+  /**
+   * A FOLDER'S OWN WORDS, ASKED OF THE WHOLE FOLDER — the list's field: the search itself, held to the folder in its
+   * own mailbox, newest first. Only letters the words find: where the search would offer its closest words instead,
+   * the answer is that nothing in the folder matches. The same gates as the folder's list: an id that names nothing,
+   * or folders turned off, answers an empty last page.
+   */
+  async findInFolder(
+    ctx: ServiceContext, finder: SearchService, opts: { folderId?: string; q: string; cursor?: string; limit?: number },
+  ): Promise<Page<MessageDTO>> {
+    if (typeof opts.folderId !== "string" || opts.folderId === "") {
+      throw new ServiceError("validation_failed", 400, "view=folder requires folderId");
+    }
+    requireUuid(opts.folderId, "folderId");
+    if (!(await foldersEnabled(ctx.db, ctx.accountId))) return { items: [], nextCursor: null };
+    const uf = await userFolderById(ctx.db, ctx.accountId, opts.folderId);
+    if (uf === null) return { items: [], nextCursor: null };
+    const page = await finder.search(ctx, {
+      q: opts.q, parts: "page", sort: "date_desc", limit: clampLimit(opts.limit),
+      filters: { folder: uf.folder, mailboxId: uf.mailboxId },
+      ...(opts.cursor ? { cursor: opts.cursor } : {}),
+    });
+    if (page.tier !== "exact") return { items: [], nextCursor: null };
+    return { items: page.items, nextCursor: page.nextCursor };
   }
 
   /**

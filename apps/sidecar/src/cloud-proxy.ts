@@ -317,8 +317,11 @@ export function createWriteThroughProxy(cfg: WriteThroughProxyConfig): WriteThro
       if (suggestion && (pendingConsentReads !== 0 || pendingConsentBodies !== 0 || pendingSuggestionWrites !== 0 ||
         !suggestionGrant || req.headers.get(SUGGESTION_GRANT_HEADER) !== suggestionGrant.value ||
         (automaticPurchase && suggestionGrant.stamp === null))) return suggestionConsentUnavailable();
-      const privateRead = method === "GET" && url.search &&
-        ["/search", "/screener/junk/search", "/trash/window/search", "/img"].some((route) => route === canonical);
+      // A list read (Trash, a folder) is private only with a person's words (`q`); without them it stays a plain read.
+      const listWords = method === "GET" && canonical === "/messages" && (url.searchParams.get("q") ?? "").trim() !== "";
+      const privateRead = listWords || (method === "GET" && url.search &&
+        ["/search", "/screener/junk/search", "/trash/window/search", "/img"].some((route) => route === canonical));
+      const readHeaders = new Headers(headers);
       if (privateRead) headers.set("content-type", "application/json");
       res = await cfg.auth.authedFetch(privateRead ? url.pathname : path, {
         method: privateRead ? "POST" : method,
@@ -329,6 +332,14 @@ export function createWriteThroughProxy(cfg: WriteThroughProxyConfig): WriteThro
            account receives it once. A read stays the session's, and a sign-out ends it. */
         ...(deadline ? { signal: deadline.signal } : {}),
       });
+      /* A SERVER OLDER THAN THE LIST FIELD refuses its words in a body: the list is read again without them (its answer
+         says no words were asked, and the window narrows what it holds), never with the words in the path. */
+      if (listWords && res.status === 405) {
+        void res.body?.cancel().catch(() => undefined);
+        const plain = new URL(url);
+        plain.searchParams.delete("q");
+        res = await cfg.auth.authedFetch(`${plain.pathname}${plain.search}`, { method: "GET", headers: readHeaders });
+      }
       if (readOrder !== null) {
         res = await consentAnswer(res, readOrder, true,
           () => !readDuringWrite && pendingSuggestionWrites === 0, () => failConsentRead(readOrder, grantAtRead));

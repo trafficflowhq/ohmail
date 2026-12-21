@@ -339,7 +339,7 @@ function useMenuPosition(
       el.toggleAttribute("data-up", to.up);
     };
     position(true);
-    if (!fit && !closeWhenFull && !report) return;
+    if (!from && !fit && !closeWhenFull && !report) return;
     return watchMenuPosition(
       stage,
       () => position(),

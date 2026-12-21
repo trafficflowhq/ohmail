@@ -111,6 +111,29 @@ function manager(opts: {
 }
 
 describe("adoption and the stamp", () => {
+  it("sends a list's words in the body, never in the URL, and an older server's list without them", async () => {
+    const wire = scripted([
+      () => json(200, {}), () => json(200, {}), () => refusal("method_not_allowed", 405), () => json(200, {}),
+      () => json(200, {}), () => json(200, {}),
+    ]);
+    const bearer = manager({ refresh: null, fetch: wire.fetch });
+    await bearer.fetch(`${ORIGIN}/messages?view=trash&q=brass%20lantern`);
+    await bearer.fetch(`${ORIGIN}/messages?view=trash`);
+    await bearer.fetch(`${ORIGIN}/api/messages?view=folder&folderId=f1&q=rose`);
+    await bearer.fetch(`${ORIGIN}/messages?view=trash&q=rose`);
+    // Search on the same server still sends its words in a body.
+    await bearer.fetch(`${ORIGIN}/search?q=words`);
+    expect(wire.seen.map((r) => [r.method, r.url])).toEqual([
+      ["POST", ORIGIN + "/messages"],
+      ["GET", ORIGIN + "/messages?view=trash"],
+      ["POST", ORIGIN + "/api/messages"],
+      ["GET", ORIGIN + "/api/messages?view=folder&folderId=f1"],
+      ["GET", ORIGIN + "/messages?view=trash"],
+      ["POST", ORIGIN + "/search"],
+    ]);
+    expect(JSON.parse(wire.seen[0]!.body!)).toEqual({ query: "view=trash&q=brass%20lantern" });
+  });
+
   it("sends private reads without the query on the hosted wire", async () => {
     for (const path of ["/search", "/trash/window/search", "/screener/junk/search", "/img"]) {
       const { vault } = memoryVault();

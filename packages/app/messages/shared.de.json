@@ -23,7 +23,9 @@
       "action": "In Aktion suchen",
       "tags": "In Tags suchen",
       "drafts": "In Entwürfen suchen",
-      "history": "In der Historie suchen"
+      "history": "In der Historie suchen",
+      "trash": "Im Papierkorb suchen",
+      "folder": "In „{name}“ suchen"
     },
     "none": {
       "ohbox": "Nichts in der Ohbox passt zu „{q}“.",
@@ -36,7 +38,9 @@
       "action": "Nichts in Aktion passt zu „{q}“.",
       "tags": "Nichts in Tags passt zu „{q}“.",
       "drafts": "Nichts in Entwürfen passt zu „{q}“.",
-      "history": "Nichts in der Historie passt zu „{q}“."
+      "history": "Nichts in der Historie passt zu „{q}“.",
+      "trash": "Nichts im Papierkorb passt zu „{q}“.",
+      "folder": "Nichts in „{name}“ passt zu „{q}“."
     },
     "said": {
       "ohbox": "{count} in der Ohbox",
@@ -49,7 +53,9 @@
       "action": "{count} in Aktion",
       "tags": "{count} in Tags",
       "drafts": "{count} in Entwürfen",
-      "history": "{count} in der Historie"
+      "history": "{count} in der Historie",
+      "trash": "{count} im Papierkorb",
+      "folder": "{count} in „{name}“"
     },
     "saidWide": {
       "ohbox": "{count} in der Ohbox, {elsewhere} anderswo",
@@ -62,7 +68,9 @@
       "action": "{count} in Aktion, {elsewhere} anderswo",
       "tags": "{count} in Tags, {elsewhere} anderswo",
       "drafts": "{count} in Entwürfen, {elsewhere} anderswo",
-      "history": "{count} in der Historie, {elsewhere} anderswo"
+      "history": "{count} in der Historie, {elsewhere} anderswo",
+      "trash": "{count} im Papierkorb, {elsewhere} anderswo",
+      "folder": "{count} in „{name}“, {elsewhere} anderswo"
     },
     "clear": "Leeren",
     "all": "„{q}“ in allen Mails suchen",

@@ -131,7 +131,11 @@
     "backToDrafts": "Zurück zu den Entwürfen",
     "backLabelDrafts": "Entwürfe",
     "backToHistory": "Zurück zur Historie",
-    "backLabelHistory": "Historie"
+    "backLabelHistory": "Historie",
+    "backToTrash": "Zurück zum Papierkorb",
+    "backLabelTrash": "Papierkorb",
+    "backToFolder": "Zurück zu „{name}“",
+    "backLabelFolder": "{name}"
   },
   "palette": {
     "placeholder": "Befehl eingeben …",

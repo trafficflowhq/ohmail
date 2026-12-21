@@ -2,7 +2,8 @@ import { MailRow } from "../place-list/MailRowMenu.js";
 /**
  * TRASH'S LIST: what ohmail deleted, each row with when and where Restore puts it, the cursor's row marked; under it,
  * the mail server's own Trash, read-only, in each of its states (a failure is said with a way to ask again, never
- * drawn as empty; an empty one says its count of nothing in its heading, with no sentence under it).
+ * drawn as empty; an empty one says its count of nothing in its heading, with no sentence under it). Its field stands
+ * under the title as every list's does: the words narrow what is read at once and are asked of all of Trash.
  */
 import { trashLiveKeyOf, useTrashModel, type TrashModel } from "@ohmail/app-logic/trash";
 import { Button, Empty, RefusalLine } from "@ohmail/ui/base";
@@ -10,6 +11,7 @@ import { GroupHeading, ListHead, ListLine, Rows } from "@ohmail/ui/mail";
 import type { PaneProps } from "../frame/contract.js";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { ListColumn, ListMenu } from "../place-list/index.js";
+import { useListFind } from "../place-list/QuickFind.js";
 import { useCursorWindow } from "../place-list/cursor-window.js";
 import { useText, type Text } from "../text/index.js";
 
@@ -20,11 +22,12 @@ import "./trash.css";
 export function TrashList({ plan }: PaneProps) {
   const model = useTrashModel();
   const t = useText("trash");
-  const { page } = model;
-  const selection = useRowSelection(page.items, undefined, model.cursor);
+  const { page, rows } = model;
+  const find = useListFind("trash", rows.length, plan.device === "phone", { pending: model.find.pending });
+  const selection = useRowSelection(rows, undefined, model.cursor);
   const restore = () => {
     const ids = new Set(selection.ids);
-    if (model.restoreMany?.(page.items.filter(({ id }) => ids.has(id)))) selection.clear();
+    if (model.restoreMany?.(rows.filter(({ id }) => ids.has(id)))) selection.clear();
   };
   const foot = (
     <SelectionFoot
@@ -39,22 +42,23 @@ export function TrashList({ plan }: PaneProps) {
       ]}
     />
   );
-  const selected = page.items.findIndex((row) => row.id === model.cursor);
-  const { scroller, window } = useCursorWindow(page.items.length, selected, model.cursor);
+  const selected = rows.findIndex((row) => row.id === model.cursor);
+  const { scroller, window } = useCursorWindow(rows.length, selected, model.cursor);
   const head = (
     <ListHead
       title={t("title")}
       lead={plan.rail === "dock" ? <ProductSwitch kind="round" /> : undefined}
       aside={<ListMenu label={t("listMenu")} mail />}
+      below={find.field}
     />
   );
   return (
     <ListColumn foot={foot} head={head} plan={plan} cursor={model.cursor} scrollerRef={scroller}>
       {!page.available ? <Empty label={t("unavailable")} /> : null}
-      {page.items.length > 0 ? (
+      {rows.length > 0 ? (
         <Rows label={t("title")} many>
           <div aria-hidden data-window-top="" style={{ height: window.padTop }} />
-          {page.items.slice(window.start, window.end).map((r, offset) => {
+          {rows.slice(window.start, window.end).map((r, offset) => {
             const index = window.start + offset;
             const open = model.cursor === r.id;
             const pick = selection.rowProps(r.id);
@@ -84,7 +88,7 @@ export function TrashList({ plan }: PaneProps) {
                   spoken: [deleted, to].filter(Boolean).join(", "),
                   selected: selection.ids.length ? pick.picked === true : open,
                   stop: open,
-                  place: { at: index + 1, of: page.items.length },
+                  place: { at: index + 1, of: rows.length },
                 }}
                 mark={{ id: r.id, index }}
               />
@@ -102,17 +106,33 @@ export function TrashList({ plan }: PaneProps) {
           {t("liveRetry")}
         </Button>
       ) : null}
-      {model.deletedEmpty ? <Empty label={t("emptyTitle")} /> : null}
-      {page.available && page.loading && page.items.length === 0 ? (
+      {find.tail}
+      {!find.filtering && model.deletedEmpty ? <Empty label={t("emptyTitle")} /> : null}
+      {page.available && (find.filtering ? model.find.loading : page.loading) && rows.length === 0 ? (
         <div role="status" aria-busy="true" />
       ) : null}
-      {page.available && !page.exhausted && page.items.length > 0 && page.error === null ? (
+      {find.filtering ? (
+        <TrashFindMore model={model} t={t} />
+      ) : page.available && !page.exhausted && page.items.length > 0 && page.error === null ? (
         <Button kind="quiet" disabled={page.loading} onPress={page.loadMore}>
           {page.loading ? t("liveOlderLoading") : t("liveOlder")}
         </Button>
       ) : null}
-      {model.live.shown ? <LiveSection model={model} t={t} /> : null}
+      {model.live.shown && !(find.filtering && model.live.rows.length === 0) ? (
+        <LiveSection model={model} t={t} />
+      ) : null}
     </ListColumn>
+  );
+}
+
+/** Under the list's words, past what they found so far: the server is still asked, or a press asks for more. */
+function TrashFindMore({ model, t }: { model: TrashModel; t: Text }) {
+  const { find, rows } = model;
+  if (find.more === null || (find.loading && rows.length === 0)) return null;
+  return (
+    <Button kind="quiet" disabled={find.loading} onPress={find.more}>
+      {find.loading ? t("liveOlderLoading") : t("liveOlder")}
+    </Button>
   );
 }
 
@@ -132,14 +152,20 @@ function LiveSection({ model, t }: { model: TrashModel; t: Text }) {
     <section className="trash-provider" aria-label={t("liveHead")}>
       {/* A count only once the last page is read: with older rows to read, the heading says no number. */}
       <GroupHeading
-        count={live.count === undefined ? undefined : String(live.count)}
+        count={
+          model.find.filtering
+            ? String(live.rows.length)
+            : live.count === undefined
+              ? undefined
+              : String(live.count)
+        }
         tag={t("liveReadOnlyTag")}
       >
         {t("liveHead")}
       </GroupHeading>
       {state === "rows" ? (
         <Rows label={t("liveHead")}>
-          {live.items.map((i) => {
+          {live.rows.map((i) => {
             const key = trashLiveKeyOf(i);
             const who = i.from.name ?? i.from.address;
             const open = model.cursor === key;

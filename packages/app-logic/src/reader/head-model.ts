@@ -10,6 +10,7 @@ import {
   fullDateTime,
   isOwnOutbound,
   messageStamp,
+  platformZone,
   shownDateOf,
   VIEW_OF_FOLDER,
   weekdayClock,
@@ -26,11 +27,7 @@ export interface StampWords {
 
 /** The zone the reader's clock shows: the window's own, as every stamp of the product reads it. */
 export function readerZone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  } catch {
-    return "UTC";
-  }
+  return platformZone() ?? "UTC";
 }
 
 const DAY = 86_400_000;

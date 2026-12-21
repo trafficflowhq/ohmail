@@ -4,6 +4,7 @@
  * reducers, callbacks and selectors, so these are a register, not a hook (the letter's body is handed its words the
  * same way). Nothing handed reads as a host's register at rest: English, the platform's own zone, no catalogue.
  */
+import { platformZone } from "@ohmail/client-engine";
 import { liveCopyOver } from "./live-copy.js";
 import type { AppLocale } from "./locale.js";
 import type { Translator } from "./translator.js";
@@ -24,19 +25,7 @@ export function setFormatWords(next: FormatWords | null): void {
   words = next;
 }
 
-let platformZone: string | null = null;
-
-/** The platform's own zone, resolved once; UTC where the platform names none. */
-function platformFormatZone(): string {
-  if (platformZone === null) {
-    try {
-      platformZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-    } catch {
-      platformZone = "UTC";
-    }
-  }
-  return platformZone;
-}
+let fallbackZone: string | null = null;
 
 /** The locale the rows' words are in. */
 export function activeFormatLocale(): AppLocale {
@@ -45,7 +34,7 @@ export function activeFormatLocale(): AppLocale {
 
 /** The IANA zone every instant of the rows' words is read in. */
 export function activeFormatZone(): string {
-  return words?.zone() ?? platformFormatZone();
+  return words?.zone() ?? (fallbackZone ??= platformZone() ?? "UTC");
 }
 
 /** A table of English sentences as a live view of one namespace of the handed catalogue. */
