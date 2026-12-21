@@ -20,9 +20,8 @@ import type { PaneBodyProps } from "@ohmail/app/settings";
 import { BrowserFoldersPane, BrowserNotificationsPane, BrowserSignaturesPane } from "./browser-settings-panes";
 import { BrowserSettingsAbove } from "./browser-settings-panes";
 import { WebRulesPane } from "./WebRulesPane";
-import { useText } from "@ohmail/app/text";
-import { standingOf } from "./subscription-door";
-import { account, accessAiCredits, accessFeedFor, onAccessFeed } from "../../api-client";
+import { usePlanLine, useSecurityLine } from "@ohmail/app/settings";
+import { devices, account, accessStorage, factorsFor, onReuseFeed, accessAiCredits, accessFeedFor, onAccessFeed } from "../../api-client";
 import { useConsent } from "@ohmail/app-logic/consent";
 import { useFrame } from "@ohmail/app/frame";
 import { useWriting } from "@ohmail/app/write";
@@ -36,7 +35,7 @@ import { WebGeneralPane } from "./WebGeneralPane";
 import { AwaySettings } from "@ohmail/app/settings/away";
 import { BrowserGeneralSettings } from "@ohmail/app/settings/browser";
 import { ScreenerPane } from "@ohmail/app/settings/screener";
-import { AiPane, useAiBudgetSummary } from "@ohmail/app/settings/ai";
+import { AiPane, useAiBudgetSummary, useAiSummary } from "@ohmail/app/settings/ai";
 import { useDevicesDoor, useDevicesWatch } from "./devices-door";
 import { useStorageDoor } from "./storage-door";
 import { useInvitesDoor } from "./invites-door";
@@ -80,16 +79,13 @@ function useWebAccess() {
 
 function useWebBillingSummary() {
   const access = useWebAccess();
-  const t = useText("settings");
-  const own = useText("accountSubscription");
-  const standing = access?.metered ? standingOf(access.lifecycle) : null;
-  if (standing?.state === "trial") {
-    return { value: own("trial"), detail: standing.ends ? t("webPlanTrialEnds", { when: standing.ends }) : undefined };
-  }
-  if (standing?.state === "overdue") return { value: own("overdue"), hot: true };
-  if (standing?.state === "grace" || standing?.state === "trialEnded") return { value: own("trialEnded"), hot: true };
-  if (standing?.state === "active") return { value: own("active") };
-  return null;
+  const offer=accessStorage(access)?.offer;
+  return usePlanLine({self:useFrame().host.capabilities.service==="self",plan:offer?.current?.plan,interval:offer?.interval,...(access?.metered?{...access.lifecycle,trialProgress:access.trialProgress}:{})});
+}
+
+function useWebSecuritySummary(){
+ const owner=useSettingsOwner();
+ return useSecurityLine(useSyncExternalStore(onReuseFeed,()=>factorsFor(owner),()=>undefined));
 }
 
 function useWebMailboxLimit() {
@@ -132,7 +128,10 @@ function WebSubscriptionPane({ sheet }: Pick<PaneBodyProps, "sheet">) {
 }
 
 function useWebAiSummary() {
-  return useAiBudgetSummary(accessAiCredits(useWebAccess()));
+  const access = useWebAccess();
+  const credits = useAiBudgetSummary(accessAiCredits(access));
+  const choice = useAiSummary(access?.metered ? access.aiEnabled ?? null : null);
+  return credits ?? choice;
 }
 
 function useUsageAccess() {
@@ -215,9 +214,10 @@ export const WEB_PANE_PARTS: MailPaneParts = {
   signatures: BrowserSignaturesPane,
   mailboxes: { factor, calendar: NONE, savedSettings: SavedMailboxSettings, useLimit: useWebMailboxLimit },
   away: AwaySettings,
-  devices: { useDoor: useWebDevicesDoor, useWatch: useDevicesWatch, factor, qr },
+  devices: { readSessions: async owner => (await devices.list(owner)).items, useDoor: useWebDevicesDoor, useWatch: useDevicesWatch, factor, qr },
   storage: { useDoor: useWebStorageDoor, factor },
   invites: { useDoor: useWebInvitesDoor, factor, qr },
+  useSecuritySummary: useWebSecuritySummary,
   security: { useDoor: useWebSecurityDoor, factor },
   account: {
     useDoor: useWebAccountDoor,

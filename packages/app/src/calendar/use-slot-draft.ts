@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { resizeSlot } from "@ohmail/app-logic/calendar";
 import { dayDelta, dayTarget, dragScrollArea, listenDrag, scrollDrag } from "./calendar-drag-target.js";
+import type { CalendarMenuTarget } from "./event-menu-trigger.js";
 import type { useNewEvent } from "./use-new-event.js";
 
 const DAY_MINUTES = 24 * 60;
@@ -8,6 +9,7 @@ const STEP = 15;
 const DRAG_DISTANCE = 4;
 const HOLD_MS = 420;
 
+type SlotMenuTarget = Exclude<CalendarMenuTarget, { kind: "event" }>;
 type Create = NonNullable<ReturnType<typeof useNewEvent>>;
 type SlotPreview =
   { kind: "time"; day: string; from: number; to: number } | { kind: "month"; first: string; last: string };
@@ -17,7 +19,9 @@ export function useSlotDraft(
   page: string,
   stepDay?: (direction: -1 | 1) => void,
   endDrag?: () => void,
+  phone = false,
 ) {
+  const [context, openMenu] = useState<SlotMenuTarget | null>(null);
   const [preview, showPreview] = useState<SlotPreview | null>(null);
   const stop = useRef<(() => void) | null>(null);
   const step = useRef(stepDay);
@@ -41,6 +45,7 @@ export function useSlotDraft(
           create,
           stepDay && ((direction) => step.current?.(direction)),
           showPreview,
+          phone ? openMenu : undefined,
           () => {
             stop.current = null;
             endDrag?.();
@@ -48,7 +53,7 @@ export function useSlotDraft(
         );
       }
     : undefined;
-  return { startSlot, preview };
+  return { startSlot, preview, menu: { context, close: () => openMenu(null) } };
 }
 
 function trackSlot(
@@ -59,6 +64,7 @@ function trackSlot(
   create: Create,
   stepDay: ((direction: -1 | 1) => void) | undefined,
   preview: (slot: SlotPreview | null) => void,
+  openMenu: ((target: SlotMenuTarget) => void) | undefined,
   stopped: () => void,
 ) {
   const doc = cell.ownerDocument;
@@ -138,13 +144,12 @@ function trackSlot(
     const range = !cancelled && !point.altKey && held && (moved ? rangeAt(point) : slot);
     done();
     if (kind === "month" && held) suppressMonthClick(view);
-    if (range) {
-      if (range.kind === "month") {
-        const days = dayDelta(range.first, range.last);
-        if (days) create(range.first, 9 * 60, days * DAY_MINUTES + 10 * 60);
-        else create(range.first, range.last);
-      } else create(range.day, range.from, range.to);
-    } else if (
+    if (range && touch && !moved && openMenu) {
+      const anchor = { at: { x, y }, opener: cell, day };
+      return openMenu(range.kind === "month" ? { ...anchor, kind: "date" } : { ...anchor, ...range });
+    }
+    if (range) return createRange(range, create);
+    if (
       !held &&
       !cancelled &&
       !point.altKey &&
@@ -170,6 +175,13 @@ function trackSlot(
     cleanup: done,
   });
   return done;
+}
+
+function createRange(range: SlotPreview, create: Create) {
+  if (range.kind === "time") return create(range.day, range.from, range.to);
+  const days = dayDelta(range.first, range.last);
+  if (days) create(range.first, 9 * 60, days * DAY_MINUTES + 10 * 60);
+  else create(range.first, range.last);
 }
 
 function suppressMonthClick(view: HTMLElement) {

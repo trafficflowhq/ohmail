@@ -222,6 +222,11 @@
       "mapsTitle": "Öffnet openstreetmap.org"
     },
     "create": {
+      "noWriteAccess": "Du kannst in keinem deiner Kalender Termine anlegen.",
+      "openAccounts": "Öffne „Kalenderzugänge“ in den Einstellungen.",
+      "loadingCalendars": "Deine Kalender werden noch geladen.",
+      "shown": "{name} wird jetzt angezeigt.",
+      "notShown": "{name} konnte nicht angezeigt werden. Wähle den Kalender in der Kalenderliste aus.",
       "endDate": "Enddatum",
       "nextDay": "nächster Tag",
       "title": "Neuer Termin",

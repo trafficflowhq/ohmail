@@ -22,6 +22,7 @@ import type { EngineMessage } from "@ohmail/wire";
 import { newEventsCalendarOf, wayOfConnection } from "@ohmail/app-logic/calendar/setup";
 import type { CalendarEventFields } from "@ohmail/wire";
 import { QuickAdd } from "@ohmail/ui/calendar";
+import { CalendarAccess, creationChoices } from "./CalendarAccess.js";
 import { RefusalLine } from "@ohmail/ui/base";
 import {
   useCalendarDraftSeed,
@@ -43,7 +44,6 @@ import { DraftTimeNotice } from "./DraftTimeNotice.js";
 import { DraftFields, readDraftEntry, type NewEventDraft } from "./DraftFields.js";
 import {
   defaultAlarmsOf,
-  draftCalendars,
   draftCalendarIsReadOnly,
   draftTimes,
   draftDropTimes,
@@ -97,21 +97,26 @@ function EventFromLetter({ id, ...props }: Props & { id: string }) {
   return <EventForm {...props} initial={initial} sourceLetter={id} />;
 }
 
+function draftTarget(choices: Props["calendars"], chosen: string | null, preferred: Props["preferred"]) {
+  return chosen === null
+    ? (newEventsCalendarOf(preferred ?? null, choices) ?? undefined)
+    : choices.find((c) => c.id === chosen);
+}
+
 function EventForm(props: Props & { initial?: CalendarDraftSeed; sourceLetter?: string }) {
   const { port, now, calendars, tones, connections, preferred, onPreview, initial } = props;
   const t = useText("calendar");
   const e = useText("event");
   const zone = useTimeZone();
-  const draftState = useNewDraft(port, now, zone, initial?.title, props.sourceLetter);
+  const choices = creationChoices(props);
+  const draftState = useNewDraft(port, now, zone, choices, initial?.title, props.sourceLetter);
   const { seed, written, setDraft, chosen, choose, recovered, clear } = draftState;
   const [suggestions] = useState(() => seed.current?.guests ?? initial?.guests ?? []);
   const today = isoOfDay(now.day);
   const parsed = useMemo(() => readDraftEntry(written, today), [written, today]);
   const draft = parsed?.draft ?? written;
-  const choices = draftCalendars(calendars, connections);
-  const proposed = newEventsCalendarOf(preferred ?? null, choices);
   const discardReport = useDiscardReport(port);
-  const target = chosen === null ? (proposed ?? undefined) : choices.find((c) => c.id === chosen);
+  const target = draftTarget(choices, chosen, preferred);
   const tone = target ? (tones.get(target.id) ?? "neutral") : null;
   const readOnly = draftCalendarIsReadOnly(calendars, connections, chosen ?? preferred, !choices.length);
   const card = useRef<HTMLDivElement>(null);
@@ -209,7 +214,8 @@ function EventForm(props: Props & { initial?: CalendarDraftSeed; sourceLetter?: 
         }}
       />
       {noInvitations && <RefusalLine start>{t("edit.noInvitations")}</RefusalLine>}
-      {(refusal || readOnly) && (
+      {!choices.length && <CalendarAccess calendars={calendars} connections={connections} />}
+      {!!choices.length && (refusal || readOnly) && (
         <RefusalLine start alert={!!failure || !!recovered}>
           {refusal ?? e("refusal.readOnly")}
         </RefusalLine>

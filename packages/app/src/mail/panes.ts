@@ -35,6 +35,8 @@ import { mailboxesPane, type MailboxesParts } from "../mailboxes/pane/pane.js";
 import { useProfileImportState } from "../profile-import/ground.js";
 import { SavedProfileSettings } from "../profile-import/SavedProfileSettings.js";
 import type { SettingsBeside, SettingsPane, SettingsPanes } from "../settings/contract.js";
+import { useSessionSecurity, useHelpLine } from "../settings/values.js";
+import { useText } from "../text/index.js";
 import { paneOf } from "../settings/facts.js";
 import { useFoldersSummary, useSignaturesSummary } from "../settings/consent-summary.js";
 import { useAwaySummary } from "../settings/away/summary.js";
@@ -71,6 +73,9 @@ export interface MailPaneParts {
   readonly billing: SettingsPane["Body"] | None;
   readonly billingHasFoot?: boolean;
   readonly useAiSummary?: NonNullable<SettingsPane["useSummary"]>;
+  readonly useDevicesSummary?: SettingsPane["useSummary"];
+  readonly useStorageSummary?: SettingsPane["useSummary"];
+  readonly useSecuritySummary?: SettingsPane["useSummary"];
   readonly useBillingSummary?: NonNullable<SettingsPane["useSummary"]>;
   readonly storage: StoragePaneParts | SettingsPane["Body"] | None;
   readonly away: SettingsPane["Body"] | None;
@@ -154,7 +159,7 @@ export function mailPanes(parts: MailPaneParts): SettingsPanes {
       parts.devices === NONE
         ? NONE
         : typeof parts.devices === "function"
-          ? paneOf("devices", { Body: parts.devices })
+          ? paneOf("devices", { Body: parts.devices, useSummary: parts.useDevicesSummary })
           : devicesPane(parts.devices),
     billing:
       parts.billing === NONE
@@ -167,7 +172,7 @@ export function mailPanes(parts: MailPaneParts): SettingsPanes {
       parts.storage === NONE
         ? NONE
         : typeof parts.storage === "function"
-          ? paneOf("storage", { Body: parts.storage })
+          ? paneOf("storage", { Body: parts.storage, useSummary: parts.useStorageSummary })
           : storagePane(parts.storage),
     invites:
       parts.invites === NONE
@@ -180,7 +185,7 @@ export function mailPanes(parts: MailPaneParts): SettingsPanes {
         ? NONE
         : typeof parts.security === "function"
           ? paneOf("security", { Body: parts.security })
-          : securityPane(parts.security),
+          : { ...securityPane(parts.security), useSummary: parts.useSecuritySummary ?? useSessionSecurity },
     account:
       parts.account === NONE
         ? NONE
@@ -188,7 +193,10 @@ export function mailPanes(parts: MailPaneParts): SettingsPanes {
           ? { ...paneOf("account", { Body: parts.account }), hasFoot: true }
           : accountPane(parts.account),
     about: parts.about === NONE ? NONE : paneOf("about", { Body: parts.about, useSummary: useAboutSummary }),
-    help: parts.help === NONE ? NONE : { ...paneOf("help", { Body: parts.help }), hasFoot: true },
+    help:
+      parts.help === NONE
+        ? NONE
+        : { ...paneOf("help", { Body: parts.help, useSummary: useHelpLine }), hasFoot: true },
   };
 }
 
@@ -211,7 +219,17 @@ const RAIL: PlaceRail = {
   keyLabel: "goSettings",
 };
 
-const SAVED_MAILBOXES = { ...paneOf("mailboxes", { Body: SavedProfileSettings }), listed: () => true };
+function useSavedSummary() {
+  const saved = useProfileImportState();
+  const t = useText("settingsMenu");
+  return saved
+    ? { value: t("folderMailboxes", { count: saved.declined.length + saved.unkept.length }) }
+    : null;
+}
+const SAVED_MAILBOXES = {
+  ...paneOf("mailboxes", { Body: SavedProfileSettings, useSummary: useSavedSummary }),
+  listed: () => true,
+};
 
 /** The mail's Settings place over one host's parts, or `none` where no section is registered. Once per mount. */
 export function mailSettings(parts: MailPaneParts, Above?: SettingsAbove): PlaceEntry | None {

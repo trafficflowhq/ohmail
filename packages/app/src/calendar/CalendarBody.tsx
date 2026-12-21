@@ -33,6 +33,7 @@ import { ProposalQuestion } from "./use-event-proposals.js";
 import { openFace } from "./canvas-gestures.js";
 import { useCalendarCanvas } from "./use-calendar-canvas.js";
 import { useTodayPulse, type TodayVisit } from "./use-today-pulse.js";
+import { SlotMenu } from "./event-menu-trigger.js";
 import { CalendarMenus } from "./CalendarMenus.js";
 import { useCalendarConnectionNotice } from "./connection-notice.js";
 import "./placement.css";
@@ -76,7 +77,7 @@ function CalendarOn({
   readonly port: CalendarPort;
   readonly sources: ReturnType<typeof useSources>;
 }) {
-  const create = useNewEvent();
+  const create = useNewEvent(undefined, true);
   const { commands } = useFrame();
   const t = useText("calendar");
   const zone = useTimeZone();
@@ -255,6 +256,15 @@ function CalendarSurface(props: CalendarSurfaceProps) {
         create={props.create}
         onDay={(day) => go({ place: "day", sub: day })}
       >
+        {canvas.menu.context && (
+          <SlotMenu
+            context={canvas.menu.context}
+            create={canvas.menu.context.kind === "date" ? (day) => props.create?.(day, day) : props.create}
+            close={canvas.menu.close}
+            onDay={(day) => go({ place: "day", sub: day })}
+            place={place === "day" ? "day" : "week"}
+          />
+        )}
         <div className="cal-body-views">
           <div ref={view} className="cal-body-view" {...canvas.handlers}>
             <CalendarProgress />

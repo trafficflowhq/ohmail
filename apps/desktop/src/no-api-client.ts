@@ -193,6 +193,7 @@ export interface SessionUser {
         webauthn: boolean;
         totp: boolean;
         recoveryCodes: boolean;
+        recoveryCount?: number;
         recoveryGeneration?: string;
     };
     emailVerified: boolean;
@@ -1201,6 +1202,10 @@ export interface ReuseSweep {
     id: string;
     at: string;
     client: string | null;
+}
+
+export function factorsFor(_owner: string | null): undefined {
+    return undefined;
 }
 
 export function reuseFeedFor(_owner: string | null): readonly ReuseSweep[] | null {
