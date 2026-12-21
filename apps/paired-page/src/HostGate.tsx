@@ -1,12 +1,6 @@
 /**
- * THE HOST-CLIENT GATE — which of two things this browser is looking at. Either it holds a
- * pairing (a refresh token the BearerManager found), and the answer is the mail client — the
- * SAME frame over the mail ground the desktop window and app.ohmail.app mount, over the shared
- * `HttpAdapter` in bearer mode — or it does not, and the answer is the pairing landing, which is also where
- * a session that DIES mid-use lands: rendering mail past a revocation would be a mailbox that
- * silently stopped being live. `baseUrl: ""` (root-relative on the served origin); the
- * `headers` seam injects Authorization; the `fetch` is the manager's, with its single 401
- * recovery; no cookie option is touched — bearer-only in both directions, by construction.
+ * A paired browser mounts the mail frame over the desktop's bearer-only HTTP adapter.
+ * When the pairing ends, return to the pairing screen so stale mail never appears live.
  */
 
 /*
@@ -28,6 +22,7 @@ import { useFrame } from "@ohmail/app/frame";
 import { BrowserGeneralSettings, PairedScreenerSettings } from "@ohmail/app/settings/browser";
 import {
   autoFiledVia,
+  invitationAnswerVia,
   screeningVia,
   NONE,
   type FeatureEntry,
@@ -37,6 +32,7 @@ import {
 import {
   browserMailParts,
   browserOpenLink,
+  browserReaderVia,
   MailFrame,
   useBrowserMail,
 } from "../../webapp/app/shell/browser-mail";
@@ -152,8 +148,6 @@ function PairedScreenerPane() {
 
 export const PAIRED_PANE_PARTS = pairedPaneParts(usePairedAccountDoor, PairedGeneralPane, PairedScreenerPane);
 
-const PAIRED_MAIL_PARTS = { ...browserMailParts(PAIRED_PANE_PARTS), settingsAbove: PairedSettingsAbove };
-
 /** The paired root supplies the language controls for adoption and the General pane. */
 export function HostGate({ bearer, language }: { bearer: BearerManager; language?: PairedLocale | null }) {
   const { paired, ended, onPairPath, signOut, onPaired } = usePairedSession(bearer);
@@ -252,6 +246,7 @@ export function HostGate({ bearer, language }: { bearer: BearerManager; language
     <EngineProvider key={scope} demo={false} engine={engine}>
       <PairingSignOut.Provider value={signOut}>
         <PairedFrame
+          bearer={bearer}
           engine={engine}
           scope={scope}
           mirrorAccount={mirrorAccount}
@@ -267,20 +262,29 @@ type PairedHas = Omit<Parameters<typeof pairedHost>[2], "notifications" | "frame
 
 /** The frame over this page's host, held to one record while its parts stand. */
 function PairedFrame({
+  bearer,
   engine,
   scope,
   mirrorAccount,
   has,
   controls,
 }: {
+  bearer: BearerManager;
   engine: HostContract["engine"];
   scope: string;
   mirrorAccount: string | null;
   has: PairedHas;
   controls: PairedLocale | null;
 }) {
-  /* What every browser host hands the frame for mail: made where the frame mounts, under the page's theme. */
-  const frame = useBrowserMail(NONE, PAIRED_MAIL_PARTS);
+  const parts = useMemo(
+    () => ({
+      ...browserMailParts(PAIRED_PANE_PARTS),
+      settingsAbove: PairedSettingsAbove,
+      reader: browserReaderVia(invitationAnswerVia((url, init) => bearer.fetch(url, init, scope, "once"))),
+    }),
+    [bearer, scope],
+  );
+  const frame = useBrowserMail(NONE, parts);
   const language = useMemo(() => languageOf(controls), [controls]);
   const { signOut, mailboxes, wires, features } = has;
   const host = useMemo(

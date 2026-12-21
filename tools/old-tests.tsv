@@ -1237,6 +1237,7 @@ apps/mobile/test/reader-verbs-census.test.ts#the rail is the prototype's exact c
 apps/mobile/test/saved-list-lock.test.tsx	behaviour	dropped: Retire-saved-list	05	RETIRED
 apps/mobile/test/shell-identity-recovers.test.tsx	behaviour	apps/mobile/test/shell-identity-recovers.test.tsx	05	KEPT
 apps/mobile/test/storage-notice.test.ts	behaviour	apps/mobile/test/storage-notice.test.ts	39	KEPT
+apps/paired-page/test/invitation-answer.test.tsx	behaviour	apps/paired-page/test/invitation-answer.test.tsx	07	KEPT
 apps/paired-page/test/screener-settings.test.tsx	behaviour	apps/paired-page/test/screener-settings.test.tsx	07	KEPT
 apps/sidecar/test/client-route-coverage.test.ts#the client's route list against the local engine > is NOT served by the local engine, and that is the intended answer	census	apps/sidecar/test/client-route-coverage.test.ts#the client's route list against the local engine > is NOT served by the local engine, and that is the intended answer	02	KEPT
 apps/sidecar/test/client-route-coverage.test.ts#the client's route list against the local engine > reads every call site in the wire client	census	apps/sidecar/test/client-route-coverage.test.ts#the client's route list against the local engine > reads every call site in the wire client	02	KEPT
