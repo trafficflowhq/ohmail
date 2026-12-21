@@ -37,16 +37,16 @@ export function useCalendarCanvas(
 ) {
   const { host } = useFrame();
   const locale = useLocale();
-  const { route, port, zones, where, found, zone } = props;
+  const { route, port, zones, where, found, zone, stepDrag, endDrag } = props;
   const { settings, plan, agendaPanel, cursor, create, sources } = props;
   const actions = useEventActions(port, zones);
   const clipboard = useEventClipboard(props, actions, view, opened);
-  const { stepDrag, endDrag } = props;
-  const { startSlot, preview: slot } = useSlotDraft(
+  const slots = useSlotDraft(
     !actions.proposal.draft && route.open === null && route.words.panel !== "new" ? create : null,
     where.place,
     stepDrag,
     endDrag,
+    plan.device === "phone",
   );
   const moving = useEventDrag(actions, clipboard, where.place, zone, zones, where.today, stepDrag, endDrag);
   const { drag, preview: dragged, suppressClick, rangePreview, monthSelection } = moving;
@@ -100,6 +100,7 @@ export function useCalendarCanvas(
     zone,
     zones,
   );
+  const slot = slots.preview;
   const draftTone = slot && newEventTone(settings, sources);
   const dragPreview = slot?.kind === "time" ? draftSlotChip(slot, draftTone, locale) : dragged;
   const timeProps: CalendarViewProps = {
@@ -124,7 +125,7 @@ export function useCalendarCanvas(
         ? (direction: -1 | 1) => go({ place, sub: addDays(anchor, direction) })
         : undefined,
     onOpen: open,
-    onSlot: startSlot,
+    onSlot: slots.startSlot,
     monthSelection: slot?.kind === "month" ? { ...slot, tone: draftTone } : monthSelection,
     drafting: route.words.panel === "new",
     onResizeTime: onDrag ? calendarResizeHandler(actions, found.events, preview, zone, zones) : undefined,
@@ -135,6 +136,7 @@ export function useCalendarCanvas(
   return {
     actions,
     clipboard,
+    menu: slots.menu,
     handlers: { onClickCapture: canvasClick, ...clipboard.hover },
     setPreview,
     rangePreview,

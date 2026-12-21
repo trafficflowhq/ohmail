@@ -919,6 +919,8 @@ describe("AuthService — a sign-in refused after its session was written", () =
     const unused = await h.db.select().from(recoveryCodes)
       .where(and(eq(recoveryCodes.userId, user.userId), isNull(recoveryCodes.usedAt)));
     expect(unused, "the refused sign-in spent the recovery code").toHaveLength(10);
+    const context = await stepUppedCtx(h, user);
+    expect((await h.svc.getSession(context)).user.twofaEnrolled.recoveryCount).toBe(10);
     await allow();
     const est = await h.svc.recoveryVerify(h.ctxFor(), { loginToken: ch.loginToken, code: codes[0]! });
     expect(est.remainingCodes).toBe(9);

@@ -3334,6 +3334,8 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
     }
 
     if (tag === "img") {
+      // Let WebKit defer decoding pictures below the reading line without delaying their load.
+      node.setAttribute("decoding", "async");
       const src = node.getAttribute("src") ?? "";
       const style = (node as HTMLImageElement).style;
       const height = node.getAttribute("height") ?? "";
@@ -5048,6 +5050,8 @@ export function MessageBody({
     if (!el) {
       disarm.current?.();
       disarm.current = null;
+      // The queue cancels pending loads. Release finished pictures before the frame loses its document.
+      for (const image of frameRef.current?.contentDocument?.images ?? []) image.removeAttribute("src");
       setFailedPictures(null);
     }
     frameRef.current = el;

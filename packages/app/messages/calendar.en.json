@@ -222,6 +222,11 @@
       "mapsTitle": "Opens openstreetmap.org"
     },
     "create": {
+      "noWriteAccess": "You cannot add events to any of your calendars.",
+      "openAccounts": "Open Calendar accounts in Settings.",
+      "loadingCalendars": "Your calendars are still loading.",
+      "shown": "{name} is now shown.",
+      "notShown": "Could not show {name}. Select it in the calendar list.",
       "endDate": "End date",
       "nextDay": "next day",
       "title": "New event",

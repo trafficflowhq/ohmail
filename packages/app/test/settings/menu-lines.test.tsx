@@ -1,9 +1,4 @@
 /** @vitest-environment jsdom */
-/**
- * EVERY ENTRY OF THE SETTINGS LIST HAS ITS LINE: a name and, under it, one line that says something of the section,
- * on every host's menu, in both languages, on a phone and on a computer. A section whose state is in memory says it;
- * one with nothing in memory says what it holds, never a key and never an empty line.
- */
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Frame } from "../../src/frame/Frame.js";
@@ -17,7 +12,6 @@ import { NONE } from "../../src/host/index.js";
 import { mailPanes, NO_PANE_PARTS } from "../../src/mail/panes.js";
 import {
   PANE_IDS,
-  type PaneId,
   type SettingsBeside,
   type SettingsPane,
   type SettingsPaneId,
@@ -79,10 +73,14 @@ function entries(locale: "en" | "de"): { name: string; line: string }[] {
     });
 }
 
-function expectLines(list: { name: string; line: string }[]) {
+function expectLines(locale: "en" | "de", list: { name: string; line: string }[]) {
   expect(list.length).toBeGreaterThan(0);
   for (const { name, line } of list) {
-    expect(line, `${name} has no second line`).not.toBe("");
+    expect(name.trim()).not.toBe("");
+    const general = locale === "de" ? "Allgemein" : "General";
+    const language = locale === "de" ? "Deutsch" : "English";
+    // This fixture has a locale but no mirror from which to read tags or any other account facts.
+    expect(line, name).toBe(name === general ? language : "");
     expect(line, `${name} shows a key`).not.toMatch(/^[a-z]+([.-][a-zA-Z-]+)+$/);
   }
 }
@@ -97,17 +95,17 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("every entry of each host's Settings list has a second line", () => {
+describe("each host shows only known values", () => {
   for (const setting of Object.keys(SETTINGS))
     for (const room of ["desktop", "phone"] as const)
       for (const locale of ["en", "de"] as const)
         it(`${setting} on a ${room} in ${locale}`, () => {
           mountHost(setting, room, locale);
-          expectLines(entries(locale));
+          expectLines(locale, entries(locale));
         });
 });
 
-describe("the calendar's entries have a second line", () => {
+describe("calendar entries wait for values", () => {
   const calendar = (id: SettingsPaneId, key: string): SettingsPane => ({
     id,
     group: "calendar",
@@ -134,6 +132,7 @@ describe("the calendar's entries have a second line", () => {
     const rows = screen.getAllByRole("button").filter((row) => row.hasAttribute("data-entry"));
     expect(rows).toHaveLength(3);
     expectLines(
+      locale,
       rows.map((row) => ({
         name: row.getAttribute("aria-label") ?? "",
         line: document.getElementById(row.getAttribute("aria-describedby") ?? "")?.textContent?.trim() ?? "",
@@ -147,17 +146,17 @@ describe("a section whose state is in memory keeps saying it", () => {
     return screen.getByRole("button", { name });
   }
 
-  it("Storage says what it holds until its figures are read", () => {
+  it("Storage waits for its figures", () => {
     const pane = storagePane({ useDoor: () => fakeStorageDoor({ figures: null }), factor: () => null });
     render(
       <TextProvider locale="en" messages={WORDS.en}>
         <SettingsMenu menu={[pane]} current={null} go={() => {}} />
       </TextProvider>,
     );
-    expect(within(row("Storage")).getByText(menuEn.settingsMenu.lines.storage)).toBeTruthy();
+    expect(row("Storage").textContent).toBe("Storage");
   });
 
-  it("Help says how to reach us", () => {
+  it("Help waits for report preferences", () => {
     const panes = mailPanes({ ...NO_PANE_PARTS, help: () => null });
     if (panes.help === NONE) throw new Error("missing pane");
     render(
@@ -165,7 +164,7 @@ describe("a section whose state is in memory keeps saying it", () => {
         <SettingsMenu menu={[panes.help]} current={null} go={() => {}} />
       </TextProvider>,
     );
-    expect(within(row("Hilfe & Kontakt")).getByText("Schreib uns · Diagnose")).toBeTruthy();
+    expect(row("Hilfe & Kontakt").textContent).toBe("Hilfe & Kontakt");
   });
 
   it("Account names the signed-in account where the mirror is that account's, as on a desktop", () => {
@@ -195,7 +194,7 @@ describe("a section whose state is in memory keeps saying it", () => {
     expect(within(row("Account")).getByText("person@example.test")).toBeTruthy();
   });
 
-  it("Account says what it holds where the mirror is another account's", () => {
+  it("Account stays blank where the mirror is another account's", () => {
     const pane = accountPane({ useDoor: () => ({}) as AccountDoor, password: NONE });
     const frame = {
       api: {
@@ -219,17 +218,25 @@ describe("a section whose state is in memory keeps saying it", () => {
       </TextProvider>,
     );
     expect(within(row("Account")).queryByText("person@example.test")).toBeNull();
-    expect(within(row("Account")).getByText(menuEn.settingsMenu.lines.account)).toBeTruthy();
+    expect(row("Account").textContent).toBe("Account");
   });
 });
 
-it("names a line for every section the list can show, in both languages", () => {
+it.each(["en", "de"] as const)("shows the supplied value for every section in %s", (locale) => {
   const ids: readonly SettingsPaneId[] = [...PANE_IDS, "calaccounts", "calview", "calmail"];
-  const lines = (catalogue: typeof menuEn) => catalogue.settingsMenu.lines as Record<string, string>;
-  for (const id of ids as readonly (PaneId | SettingsPaneId)[]) {
-    expect(lines(menuEn)[id], `${id} in English`).toMatch(/\S/);
-    expect(lines(menuDe as typeof menuEn)[id], `${id} in German`).toMatch(/\S/);
-  }
-  expect(Object.keys(lines(menuEn)).sort()).toEqual([...ids].sort());
-  expect(Object.keys(lines(menuDe as typeof menuEn)).sort()).toEqual([...ids].sort());
+  const menu = ids.map((id) => ({
+    ...paneOf("about", { Body: () => null }),
+    id,
+    useSummary: () => ({ value: id }),
+  }));
+  render(
+    <TextProvider locale={locale} messages={WORDS[locale]}>
+      <SettingsMenu menu={menu} current={null} go={() => {}} />
+    </TextProvider>,
+  );
+  expect(
+    entries(locale)
+      .map((entry) => entry.line)
+      .sort(),
+  ).toEqual([...ids].sort());
 });

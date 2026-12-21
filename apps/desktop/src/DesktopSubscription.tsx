@@ -23,6 +23,7 @@ import type { StorageChange } from "../../webapp/app/shell/StorageNotice";
 import { openWeb } from "./native.js";
 
 import { ACCESS_REFUSED_STATUS, ACCOUNT_ACCESS_PATH, bridgeFetch } from "./bridge-fetch.js";
+import type { FactorFacts, PlanFacts } from "@ohmail/app/settings";
 import { readSessionWithRetry } from "@ohmail/app-logic/session/read-session";
 import { QUIET_RETURN_MS, RETURN_DEBOUNCE_MS, useAccessSchedule } from "@ohmail/app-logic/doors/wall-lift";
 import { linkHref, useRenderedLinks } from "@ohmail/letter-body/links";
@@ -66,6 +67,7 @@ export interface ManageOffer {
   aiCredits: AiCredits | null;
   /** The same answer's lifecycle state. */
   lifecycleState: string | null;
+  planFacts?: PlanFacts;
   /** Ask again now, after a storage write (a dismissal, the mails switch). */
   reread: () => void;
 }
@@ -86,7 +88,7 @@ export function useDesktopManageOffer(accountDoor: boolean, scope: string | null
   const [state, setState] = useState<OfferState>("unknown");
   const [storage, setStorage] = useState<StorageFacts | null>(null);
   const [credits, setCredits] = useState<{ scope: string | null; value: AiCredits | null } | null>(null);
-  const [lifecycleState, setLifecycleState] = useState<string | null>(null);
+  const [plan, setPlan] = useState<{ scope: string | null; facts: PlanFacts } | null>(null);
   /** The account door an answer belongs to: one for an earlier door is dropped. */
   const door = useRef(0);
   const flight = useRef<Promise<boolean> | null>(null);
@@ -101,7 +103,7 @@ export function useDesktopManageOffer(accountDoor: boolean, scope: string | null
     const read = (async (): Promise<boolean> => {
       let next: OfferState | null = null;
       let body = null as {
-        metered?: unknown; access?: unknown; aiCredits?: unknown; storage?: unknown; lifecycle?: { state?: unknown };
+        metered?: unknown; access?: unknown; aiCredits?: unknown; storage?: unknown; lifecycle?: { state?: unknown; trialEndsAt?: string; graceUntil?: string }; trialProgress?: PlanFacts["trialProgress"];
       } | null;
       try {
         const res = await bridgeFetch(ACCOUNT_ACCESS_PATH);
@@ -114,9 +116,15 @@ export function useDesktopManageOffer(accountDoor: boolean, scope: string | null
       if (next === null || asked !== door.current) return false;
       answeredAt.current = Date.now();
       setState(withdrawn.current ? "not-offered" : next);
-      setStorage(body?.metered === true ? storageFactsOf(body.storage) : null);
+      const facts = body?.metered === true ? storageFactsOf(body.storage) : null;
+      setStorage(facts);
       setCredits({ scope, value: body?.metered === true && body.access === "open" ? aiCreditsOf(body.aiCredits, body.lifecycle) : null });
-      setLifecycleState(typeof body?.lifecycle?.state === "string" ? body.lifecycle.state : null);
+      const offer = facts?.offer;
+      setPlan({ scope, facts: {
+        state: typeof body?.lifecycle?.state === "string" ? body.lifecycle.state : undefined,
+        plan: offer?.current?.plan, interval: offer?.interval, trialProgress: body?.trialProgress,
+        trialEndsAt: body?.lifecycle?.trialEndsAt, graceUntil: body?.lifecycle?.graceUntil,
+      } });
       return true;
     })().finally(() => { if (flight.current === read) flight.current = null; });
     flight.current = read;
@@ -132,7 +140,7 @@ export function useDesktopManageOffer(accountDoor: boolean, scope: string | null
        that nothing behind this door serves. Any offer an earlier door made goes with it. */
     setStorage(null);
     setCredits(null);
-    setLifecycleState(null);
+    setPlan(null);
     if (!accountDoor) {
       setState("not-offered");
       return;
@@ -152,8 +160,9 @@ export function useDesktopManageOffer(accountDoor: boolean, scope: string | null
   // A withdrawal holds for the session: a later answer does not bring the pane back.
   const withdrawManage = useCallback(() => { withdrawn.current = true; setState("not-offered"); }, []);
   const reread = useCallback(() => { void readOffer(); }, [readOffer]);
+  const planFacts = accountDoor && plan?.scope === scope ? plan.facts : undefined;
   return {
-    manageOffered: state === "offered", withdrawManage, storage, lifecycleState, reread,
+    manageOffered: state === "offered", withdrawManage, storage, lifecycleState: planFacts?.state ?? null, planFacts, reread,
     aiCredits: accountDoor && scope !== null && credits?.scope === scope ? credits.value : null,
   };
 }
@@ -163,6 +172,7 @@ export interface HostedSessionRead {
   accountId: string | null;
   address: string | null;
   displayName: string | null;
+  factors?: FactorFacts;
   reuseSweeps: readonly ReuseSweepLine[];
 }
 
@@ -190,16 +200,21 @@ export function useHostedSession(accountDoor: boolean, key: string | null): Host
       try {
         const res = await readSessionWithRetry(bridgeFetch, request.signal);
         const body = res.ok
-          ? ((await res.json()) as { user?: { accountId?: unknown; email?: unknown; displayName?: unknown }; reuseSweeps?: unknown } | null)
+          ? ((await res.json()) as { user?: { accountId?: unknown; email?: unknown; displayName?: unknown; twofaEnrolled?: FactorFacts }; reuseSweeps?: unknown } | null)
           : null;
         const named = body?.user?.accountId;
         if (!request.signal.aborted && typeof named === "string" && named !== "") {
           const email = body?.user?.email;
           const displayName = body?.user?.displayName;
+          const enrolled = body?.user?.twofaEnrolled;
           setRead({
             key,
             value: {
               accountId: named,
+              factors: enrolled ? {
+                totp: enrolled.totp, webauthn: enrolled.webauthn,
+                recoveryCodes: enrolled.recoveryCodes, recoveryCount: enrolled.recoveryCount,
+              } : undefined,
               address: typeof email === "string" && email.trim() ? email : null,
               displayName: typeof displayName === "string" ? displayName.trim() || null : null,
               reuseSweeps: reuseSweepLinesOf(body?.reuseSweeps),
@@ -216,6 +231,12 @@ export function useHostedSession(accountDoor: boolean, key: string | null): Host
       request.abort();
     };
   }, [accountDoor, key]);
+  // Enrollment happens in the browser. Refresh on return, coalescing focus and visibility events.
+  useAccessSchedule({
+    read: accountDoor ? async () => { await recheck(); return false; } : undefined,
+    minute: null,
+    owner: null,
+  });
   return { ...(accountDoor && read?.key === key ? read.value : NO_HOSTED_SESSION), recheck };
 }
 

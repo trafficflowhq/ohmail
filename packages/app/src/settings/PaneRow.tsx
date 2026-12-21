@@ -1,11 +1,10 @@
 import { Row } from "@ohmail/ui/mail";
 import { useOptionalTheme } from "@ohmail/ui/theme";
-import { useLocale, useText, useTextLookup } from "../text/index.js";
+import { useLocale, useTextLookup } from "../text/index.js";
 import type { PaneSummary, SettingsPane, SettingsPaneId } from "./contract.js";
 import { useNotificationSummary } from "./notifications/summary.js";
 import { useTagSummary } from "./tags/summary.js";
 import { useScreenerSummary } from "./screener/summary.js";
-import { SETTINGS_MENU_NAMESPACE } from "./namespace.js";
 
 export interface PaneRowProps {
   readonly pane: SettingsPane;
@@ -48,13 +47,6 @@ function useMenuSummary(id: SettingsPaneId): PaneSummary | null {
   return null;
 }
 
-/** Every entry says something under its name: its own state where it has one, else what the section holds. */
-function useLine(id: SettingsPaneId, summary: PaneSummary | null): PaneSummary {
-  const t = useText(SETTINGS_MENU_NAMESPACE);
-  if (summary?.value || summary?.detail) return summary;
-  return { ...summary, detail: t(`lines.${id}`) };
-}
-
 function Entry({
   pane,
   name,
@@ -63,7 +55,7 @@ function Entry({
   summary,
 }: PaneRowProps & { readonly summary: PaneSummary | null }) {
   const fallback = useMenuSummary(pane.id);
-  const details = useLine(pane.id, summary ?? fallback);
+  const details = summary ?? fallback ?? {};
   return (
     <Row
       entry

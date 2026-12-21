@@ -16,6 +16,7 @@ import { useSessionDead } from "@ohmail/app-logic/session/session-truth";
 import { localStorageDoor } from "@ohmail/app-logic/storage/durable";
 import { applyTextSize, readTextSize } from "@ohmail/app-logic/text/text-size";
 import { Frame } from "@ohmail/app/frame";
+import { SessionFactors } from "@ohmail/app/settings";
 import { useThemeLook } from "@ohmail/app/mail";
 import { NONE, type HostContract } from "@ohmail/app/host";
 import type { PageCatalogue } from "./page-catalogue";
@@ -191,7 +192,9 @@ export function PhonePage({ host: initialHost, readAccount, readDrafting, langua
           accountFaceScope={host.session.scope}
           systemScheme={systemScheme}
         >
-          <PhoneFrame host={host} openServers={openServers} />
+          <SessionFactors.Provider value={sessionUser?.twofaEnrolled}>
+            <PhoneFrame host={host} openServers={openServers} />
+          </SessionFactors.Provider>
         </ThemeProvider>
       </EngineContext.Provider>
       </CalendarDeviceContext.Provider>

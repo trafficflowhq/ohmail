@@ -2864,7 +2864,7 @@ export class AuthService extends SessionLifecycle {
       // Serializes regeneration per user. See the note above for why it is this row.
       await lockUserRow(db, userId);
       await this.holdCredentialSession(txCtx, userId);
-      if (ifMissing && (await this.unusedRecoveryGeneration(db, userId)) !== undefined) {
+      if (ifMissing && (await this.unusedRecoveryBatch(db, userId)) !== undefined) {
         throw new ServiceError("recovery_codes_exist", 409, "this account already has unused recovery codes");
       }
       // Regenerating invalidates the prior set.
@@ -2897,15 +2897,15 @@ export class AuthService extends SessionLifecycle {
       .limit(1);
   }
 
-  private async unusedRecoveryGeneration(db: Tx, userId: string): Promise<string | undefined> {
-    const [row] = await db.select({ batchId: recoveryCodes.batchId }).from(recoveryCodes)
+  private async unusedRecoveryBatch(db: Tx, userId: string) {
+    const [row] = await db.select({ batchId: recoveryCodes.batchId, remaining: count() }).from(recoveryCodes)
       .where(and(
         eq(recoveryCodes.userId, userId),
         eq(recoveryCodes.batchId, this.liveRecoveryBatch(db, userId)),
         isNull(recoveryCodes.usedAt),
       ))
-      .limit(1);
-    return row?.batchId;
+      .groupBy(recoveryCodes.batchId);
+    return row;
   }
 
   /**
@@ -4040,9 +4040,9 @@ export class AuthService extends SessionLifecycle {
     const wa = (await db.select({ id: webauthnCredentials.id }).from(webauthnCredentials)
       .where(eq(webauthnCredentials.userId, userId)).limit(1)).length > 0;
     const totp = await this.hasActiveTotp(db, userId);
-    const generation = await this.unusedRecoveryGeneration(db, userId);
+    const generation = await this.unusedRecoveryBatch(db, userId);
     return { webauthn: wa, totp, recoveryCodes: generation !== undefined,
-      ...(generation === undefined ? {} : { recoveryGeneration: generation }) };
+      ...(generation === undefined ? {} : { recoveryGeneration: generation.batchId, recoveryCount: generation.remaining }) };
   }
 
   protected override async audit(

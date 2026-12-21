@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { CalendarAct, CalendarSettingsWire } from "@ohmail/app-logic/calendar";
+import type { CalendarAct, CalendarEventRecord, CalendarSettingsWire } from "@ohmail/app-logic/calendar";
 import calendarDe from "../../messages/calendar.de.json" with { type: "json" };
 import dayDe from "../../messages/day.de.json" with { type: "json" };
 import { letter } from "../reader/support/mail.js";
@@ -20,6 +20,7 @@ import {
   connectionRecord,
   mirror,
   mountFrame,
+  setupPort,
   NONE,
   UPDATED,
   ZURICH,
@@ -1662,4 +1663,167 @@ it("offers the current zone on a fresh timed event and saves both times in the c
       },
     ]),
   );
+});
+
+function sharedCalendars(hiddenWriter = false) {
+  const w = mirror(prefs);
+  w.put("calendar_connection", "conn-1", connectionRecord());
+  w.put("calendar", "personal", calendarRecord({ id: "personal", access: "reader" }));
+  w.put("calendar", "stream", calendarRecord({ id: "stream", subscribed: true }));
+  w.put(
+    "calendar",
+    "birch",
+    calendarRecord({ id: "birch", name: "Birch", shown: false, access: hiddenWriter ? "writer" : "reader" }),
+  );
+  return w;
+}
+
+it.each(["button", "shortcut", "cell", "menu"])(
+  "explains missing write access from the Month %s",
+  (entry) => {
+    mountFrame("#/cal/month/2026-11-16", sharedCalendars(), NONE);
+    const cell = document.querySelector<HTMLElement>('.oh-mo-cell[data-cal-drop-day="2026-11-20"]')!;
+    if (entry === "button") fireEvent.click(screen.getByRole("button", { name: "New event" }));
+    if (entry === "shortcut") fireEvent.keyDown(document.body, { key: "c" });
+    if (entry === "cell") fireEvent.click(cell);
+    if (entry === "menu") {
+      fireEvent.contextMenu(cell, { clientX: 60, clientY: 80 });
+      fireEvent.click(screen.getByRole("menuitem", { name: "New event" }));
+    }
+    const form = within(screen.getByRole("dialog", { name: "New event" }));
+    expect(form.getByText(/You cannot add events to any of your calendars/)).toBeTruthy();
+    expect(form.getByRole<HTMLButtonElement>("button", { name: "Add" }).disabled).toBe(true);
+  },
+);
+
+for (const locale of ["de", "en"] as const) {
+  const german = locale === "de";
+  const title = german ? "Neuer Termin" : "New event";
+  const language = { locale, words: german ? { ...calendarDe, ...dayDe } : {} };
+  it(`saves to the hidden writable calendar from the Month menu in ${locale}`, async () => {
+    const w = sharedCalendars(true);
+    const pressed: CalendarAct[] = [];
+    w.port.press = async (act) => {
+      pressed.push(act);
+      if (act.kind !== "calendar_event_create") throw new Error("Unexpected calendar action");
+      w.put("calendar_event", act.eventId, {
+        ...act.event,
+        id: act.eventId,
+        calendarId: act.calendarId,
+        uid: act.eventId,
+        recurrenceId: "",
+        thisAndFuture: false,
+        sequence: 0,
+        status: "confirmed",
+        duration: null,
+        startsAt: UPDATED,
+        endsAt: UPDATED,
+        occurrenceAt: null,
+        repeat: null,
+        organizer: null,
+        myAnswer: null,
+        heldBack: false,
+        invitees: [],
+        alarms: [],
+        cut: false,
+        writes: [],
+        updatedAt: UPDATED,
+      } satisfies CalendarEventRecord);
+      return { key: "saved" };
+    };
+    w.port.verdict = () => ({ kind: "taken", write: null });
+    const setup = setupPort(async () => [], {
+      setCalendar: async (id, change) => {
+        w.put("calendar", id, { ...(w.engine.store.get("calendar", id) as object), ...change });
+      },
+    });
+    mountFrame("#/cal/month/2026-11-16", w, setup, language);
+    fireEvent.contextMenu(document.querySelector('.oh-mo-cell[data-cal-drop-day="2026-11-20"]')!, {
+      clientX: 60,
+      clientY: 80,
+    });
+    expect(screen.getByRole("menuitem", { name: german ? "Zu diesem Tag" : "Go to this day" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: title }));
+    const form = within(screen.getByRole("dialog", { name: title }));
+    expect(form.getByText("Birch")).toBeTruthy();
+    fireEvent.change(form.getByRole("textbox", { name: title }), { target: { value: "Kayaking" } });
+    await act(async () => fireEvent.click(form.getByRole("button", { name: german ? "Hinzufügen" : "Add" })));
+    expect(pressed).toMatchObject([
+      { kind: "calendar_event_create", calendarId: "birch", event: { title: "Kayaking" } },
+    ]);
+    expect(w.engine.store.get("calendar", "birch")).toMatchObject({ shown: true });
+    expect(screen.queryByRole("dialog", { name: title })).toBeNull();
+    expect(await screen.findByRole("button", { name: /Kayaking/ })).toBeTruthy();
+    const report = document.querySelector(".oh-report");
+    expect(report?.textContent).toBe(german ? "Birch wird jetzt angezeigt" : "Birch is now shown");
+    expect(report?.querySelector(".oh-dot")).not.toBeNull();
+  });
+
+  it(`links the read-only editor to calendar accounts in ${locale}`, () => {
+    const { address } = mountFrame("#/cal/week/2026-11-16?panel=new", sharedCalendars(), NONE, language);
+    const form = within(screen.getByRole("dialog", { name: title }));
+    expect(
+      form.getByText(
+        german
+          ? /Bitte die Person, die diesen Kalender geteilt hat/
+          : /Ask the person who shared this calendar/,
+      ),
+    ).toBeTruthy();
+    fireEvent.click(form.getByRole("link", { name: german ? /Kalenderzugänge/ : /Calendar accounts/ }));
+    expect(address.read()).toBe("#/cal/calendars/calaccounts");
+  });
+}
+
+it("explains the first calendar sync until calendars arrive", () => {
+  const w = mirror(prefs);
+  w.put("calendar_connection", "conn-1", connectionRecord({ lastSyncedAt: null }));
+  mountFrame("#/cal/week/2026-11-16", w, NONE);
+  fireEvent.click(screen.getByRole("button", { name: "New event" }));
+  const form = within(screen.getByRole("dialog", { name: "New event" }));
+  expect(form.queryByText(/You cannot add events/)).toBeNull();
+  expect(form.getByText("Your calendars are still loading.")).toBeTruthy();
+  act(() => w.put("calendar", "cal-1", calendarRecord()));
+  expect(form.getByText("Studio")).toBeTruthy();
+  expect(form.queryByText("Your calendars are still loading.")).toBeNull();
+});
+
+it("keeps a restored title and replaces a saved view-only destination", async () => {
+  window.localStorage.setItem(
+    "ohmail.ui.calendar.newEventDraft.acct-1",
+    JSON.stringify({ calendar: "limited", draft: { ...startDraft("2026-11-16", 540), title: "Kayaking" } }),
+  );
+  mountFrame("#/cal/week/2026-11-16?panel=new", world(), NONE);
+  const form = within(screen.getByRole("dialog", { name: "New event" }));
+  expect(form.getByDisplayValue("Kayaking")).toBeTruthy();
+  expect(await form.findByText("Personal")).toBeTruthy();
+  expect(form.getByRole<HTMLButtonElement>("button", { name: "Add" }).disabled).toBe(false);
+});
+
+it.each(["month", "week"])("opens the phone %s menu after a stationary hold", (place) => {
+  vi.useRealTimers();
+  vi.useFakeTimers({ now: new Date(2026, 10, 16, 9) });
+  mountFrame(`#/cal/${place}/2026-11-16`, world(), NONE, { window: fakeWindow("phone") });
+  const cell = document.querySelector<HTMLElement>('[data-cal-drop-day="2026-11-16"]')!;
+  const weeks = cell.closest<HTMLElement>(".oh-mo-weeks");
+  if (weeks) weeks.scrollTo = vi.fn();
+  vi.spyOn(cell, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 1440));
+  const touch = (type: string) =>
+    fireEvent(
+      cell,
+      Object.assign(new MouseEvent(type, { bubbles: true, button: 0, clientX: 20, clientY: 600 }), {
+        pointerType: "touch",
+        pointerId: 1,
+        isPrimary: true,
+      }),
+    );
+  touch("pointerdown");
+  act(() => vi.advanceTimersByTime(500));
+  expect(cell.closest(".cal-body-view")?.hasAttribute("data-cal-range-held")).toBe(true);
+  touch("pointerup");
+  expect(screen.getByRole("menuitem", { name: "Go to this day" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("menuitem", { name: "New event" }));
+  const form = within(screen.getByRole("dialog", { name: "New event" }));
+  expect(form.getByRole("button", { name: "Event date" }).textContent).toBe("Mon 16 Nov");
+  if (place === "week") expect(form.getByDisplayValue("10:00")).toBeTruthy();
+  else expect(form.getByRole("switch", { name: "All day" }).getAttribute("aria-checked")).toBe("true");
 });

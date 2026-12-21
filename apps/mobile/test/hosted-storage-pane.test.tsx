@@ -47,3 +47,28 @@ describe.each([
     expect(page.getByText(messages.settings.storageManageAtSite)).toBeTruthy();
   });
 });
+
+it("shares the phone's access read across Subscription, Storage and AI", async () => {
+  const words = { ...en, ...(await import("../../../packages/app/messages/settings-menu.en.json")).default, ...(await import("../../../packages/app/messages/settings-ai.en.json")).default };
+  let reads = 0;
+  const bridge = {
+    request: async () => {
+      reads++;
+      return { status: 200, headers: [], body: { as: "text", text: JSON.stringify({
+        metered: true, access: "open", lifecycle: { state: "active" }, aiEnabled: false,
+        storage: { usedBytes: 300, limitBytes: 1000, offer: { current: { plan: "solo" }, interval: "year" } },
+      }) } };
+    },
+  } as unknown as Bridge;
+  const parts = accountDataPanes(bridge, { setting: "managed", scope: "fixture" });
+  function Rows() {
+    const plan = parts.useBillingSummary?.();
+    const storage = parts.useStorageSummary?.();
+    const ai = parts.useAiSummary?.();
+    return <div>{[plan?.value, plan?.detail, storage?.value, ai?.value].filter(Boolean).join(" · ")}</div>;
+  }
+  const page = render(<TextProvider locale="en" messages={words} timeZone="UTC"><parts.Above><Rows /></parts.Above></TextProvider>);
+  expect(page.container.textContent).toBe("");
+  expect(await page.findByText("Solo · Yearly · 30% · Off")).toBeTruthy();
+  expect(reads).toBe(1);
+});

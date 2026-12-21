@@ -117,6 +117,25 @@ for (const [name, engine] of ENGINES) {
     beforeAll(async () => { browser = await engine.launch(); }, 120_000);
     afterAll(async () => { await browser?.close(); });
 
+    it("the letter asks for asynchronous decoding and keeps the picture on screen and in print", async () => {
+      const page = await open(browser!, POLICIES["the web app's"]!);
+      try {
+        const picture = await arm(page, { carrier: "data" });
+        expect(picture.result.naturalWidth).toBe(32);
+        expect(picture.red).toBeGreaterThan(900);
+        if (name === "chromium") {
+          const pdf = await page.pdf();
+          expect(/\/Subtype\s*\/Image\b/.test(pdf.toString("latin1"))).toBe(true);
+        }
+        const decoding = await page.evaluate(() =>
+          document.querySelector("iframe")?.contentDocument?.querySelector("img")?.decoding,
+        );
+        expect(decoding).toBe("async");
+      } finally {
+        await page.context().close();
+      }
+    }, 60_000);
+
     for (const [label, policy] of Object.entries(POLICIES)) {
       it(`${label} policy: drawn in the reader's frame; not without allow-same-origin, not without blob: in its policy`, async () => {
         const page = await open(browser!, policy);
