@@ -7,7 +7,7 @@ import { NextIntlClientProvider } from "next-intl";
 import messages from "../messages/en.json";
 import DOMPurify from "dompurify";
 import { OhmailEngine, type EngineAdapter } from "@ohmail/client-engine";
-import { frameIdentity, MessageBody } from "../../../packages/letter-body/src/MessageBody";
+import { frameIdentity, MessageBody, previewBlockNotice } from "../../../packages/letter-body/src/MessageBody";
 import {
   forgetMailDocs, mailDocCacheFor, MAIL_DOC_ENTRIES_MAX, type MailDocInputs,
 } from "../../../packages/letter-body/src/mail-doc-cache";
@@ -131,6 +131,20 @@ describe("a body shown again is read back, not sanitized again", () => {
     expect(cache.fitOf(key)?.height).toBe("843px");
     cache.setFit("next", { width: 600, height: "500px" });
     expect(cache.fitOf(key)).toBeUndefined();
+
+    // A shorter reversal keeps the notices even after large frame documents would be evicted.
+    const notice = (i: number, locale = "en", extra = "") =>
+      previewBlockNotice(DESIGNED(i) + "x".repeat(32_000) + extra, { engine, messageId: String(i), locale });
+    const originalNotice = notice(0);
+    expect(originalNotice?.kind).toBe("pixel");
+    for (let i = 1; i < 10; i++) notice(i);
+    const passes = sanitize.mock.calls.length;
+    expect(passes).toBeGreaterThan(0);
+    expect(notice(0)).toEqual(originalNotice);
+    expect(sanitize.mock.calls).toHaveLength(passes);
+    notice(0, "de");
+    notice(0, "en", "changed");
+    expect(sanitize.mock.calls.length).toBeGreaterThanOrEqual(passes + 2);
   });
 
   it("returning to News after Receipts runs no sanitizer passes for light cards", async () => {
