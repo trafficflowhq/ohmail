@@ -281,6 +281,31 @@ for (const engine of [chromium, webkit]) {
       const rows = page.locator(".oh-row-slot");
       await rows.first().waitFor();
       expect(await rows.count()).toBe(3);
+      const waiting = rows.last();
+      const time = waiting.locator(".oh-row .oh-row-when");
+      const status = waiting.locator(".oh-row-beside .oh-row-place-word");
+      const choices = waiting.locator(".oh-row-place-options");
+      expect(await time.isVisible()).toBe(true);
+      for (const input of ["keyboard", "pointer"]) {
+        if (input === "keyboard") {
+          await page.keyboard.press("Tab");
+          await status.focus();
+        } else {
+          await status.blur();
+          await waiting.hover();
+        }
+        await choices.locator("button:visible").first().waitFor();
+        expect(await time.isVisible(), input).toBe(false);
+        expect(await choices.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain("gradient");
+        const first = choices.locator("button:visible").first();
+        expect(await first.evaluate((el) => getComputedStyle(el).boxShadow)).toBe("none");
+        const sender = (await waiting.locator(".oh-row .oh-row-who").boundingBox())!;
+        const button = (await first.boundingBox())!;
+        expect(button.x).toBeGreaterThanOrEqual(sender.x + sender.width);
+        expect(Math.abs(button.y + button.height / 2 - sender.y - sender.height / 2)).toBeLessThanOrEqual(3);
+      }
+      await page.mouse.move(0, 0);
+      expect(await time.isVisible()).toBe(true);
       for (const face of ["paper", "mono"]) {
         await page.evaluate((face) => (document.documentElement.dataset.face = face), face);
         for (const row of await rows.all()) {
