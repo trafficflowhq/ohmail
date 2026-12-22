@@ -142,6 +142,7 @@ it("keeps the scrolled results and the attachment facet on open", () => inBrowse
   const facet = page.getByRole("button", { name: /has attachment/i });
   await facet.click();
   await expect.poll(() => facet.getAttribute("aria-pressed")).toBe("true");
+  await scroll(page).evaluate((el) => { el.scrollTop = el.scrollHeight * 19 / 48; });
   await page.locator('[data-hit="sample-20"][aria-posinset]').waitFor();
   const hit = row(page, 20);
   await hit.scrollIntoViewIfNeeded();
@@ -289,6 +290,7 @@ async function moveToReceipts(page: Page) {
 
 it("filing a result outside the current place advances the preview without scrolling", () => inBrowser(async (page) => {
   await searchOhbox(page, "glaze");
+  await scroll(page).evaluate((el) => { el.scrollTop = el.scrollHeight * 19 / 48; });
   await page.locator('[data-hit="sample-20"][aria-posinset]').waitFor();
   await row(page, 20).scrollIntoViewIfNeeded();
   const top = await scroll(page).evaluate((el) => el.scrollTop);

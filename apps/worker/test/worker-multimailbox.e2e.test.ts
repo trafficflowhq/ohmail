@@ -248,13 +248,16 @@ describe("worker multi-mailbox (DB creds)", () => {
         releaseParked = resolve;
       });
       fleet.behave(parkedId, { syncGate: park });
-      const visits: number[] = [];
+      const visits: { start: number; end: number; heavy: boolean }[] = [];
       const logger = createLogger({
         service: "worker",
         level: "info",
         sink: (line) => {
           const event = JSON.parse(line);
-          if (event.event === "mailbox_visit" && event.mailboxId === historyId) visits.push(Date.now());
+          if (event.event === "mailbox_visit" && event.mailboxId === historyId) {
+            const end = Date.now();
+            visits.push({ start: end - event.visitMs, end, heavy: event.heavy });
+          }
         },
       });
 
@@ -343,10 +346,19 @@ describe("worker multi-mailbox (DB creds)", () => {
         );
         await worker.stop();
         expect(visits.length).toBeLessThanOrEqual(55);
-        const gaps = visits.slice(1).map((end, index) => end - visits[index]!);
+        const gaps = visits.slice(1).map(({ end }, index) => end - visits[index]!.end);
         const maxGap = Math.max(...gaps);
         expect(maxGap).toBeLessThanOrEqual(30_000);
-        expect(Math.min(...gaps)).toBeGreaterThanOrEqual(3_900);
+        // A queued poll may follow completion immediately. Only a visit that starts
+        // after the stored completion time can be an ordinary poll on this mailbox.
+        const completed = (await mailbox(historyId)).initialImportCompletedAt!.getTime();
+        const lastImport = visits.map((visit) => visit.heavy).lastIndexOf(true);
+        expect(lastImport).toBeGreaterThanOrEqual(1);
+        expect(visits[lastImport]!.end).toBeGreaterThanOrEqual(completed);
+        for (const poll of visits.slice(lastImport + 1)) expect(poll.start).toBeGreaterThanOrEqual(completed);
+        // Measure the pause itself. A slow fetch must never count towards it.
+        const pauses = visits.slice(1, lastImport + 1).map(({ start }, index) => start - visits[index]!.end);
+        expect(Math.min(...pauses)).toBeGreaterThanOrEqual(3_900);
         console.info({ turns: visits.length, maxGapMs: maxGap, liveLatencyMs: liveLatency });
       } finally {
         releaseParked();

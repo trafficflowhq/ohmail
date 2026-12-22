@@ -472,9 +472,10 @@ describe("a far jump ends the tracked run: nothing the visit never displayed is 
     expect(commits[0]!.messageIds, "anchored News mutation").not.toContain("r2");
   });
 
+  // Only mounted cards can claim the cursor before the window lands.
   const drags: Array<{ to: string; path: number[]; after: { curs: string[]; top: number; marked: string[] } }> = [
-    { to: "mid-pile", path: [1200, 2400, 3600, 4800, 4840, 4880, 4900], after: { curs: ["r6", "r12", "r18", "r24", "r25"], top: 25 * CARD_H - (VIEW_H - CARD_H) / 2, marked: [] } },
-    { to: "the end", path: [2400, 4800, 7000, 7300, 7400], after: { curs: ["r12", "r39"], top: 7400, marked: [] } },
+    { to: "mid-pile", path: [1200, 2400, 3600, 4800, 4840, 4880, 4900], after: { curs: ["r6", "r24", "r25"], top: 25 * CARD_H - (VIEW_H - CARD_H) / 2, marked: [] } },
+    { to: "the end", path: [2400, 4800, 7000, 7300, 7400], after: { curs: ["r39"], top: 7400, marked: [] } },
   ];
   for (const { to, path, after } of drags) {
     it(`a scrollbar drag to ${to} rests the cursor on a card of the screen it shows, never one off it, and j starts from there`, async () => {

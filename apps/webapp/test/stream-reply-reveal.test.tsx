@@ -96,6 +96,8 @@ describe("a letter answered in place that grows after its reveal", () => {
       card.getBoundingClientRect = measure;
       card.parentElement!.getBoundingClientRect = measure;
     });
+    // Deliver the first layout before sampling the scroll past the tall preceding card.
+    for (const observer of observers) observer.report(cards.map((card) => card.parentElement!));
     await drainFrames(12);
     await act(async () => {
       el.scrollTop = 2000;

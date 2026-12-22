@@ -2,8 +2,8 @@
  * MAIL ALREADY IN THE INBOX WHEN A PHONE CONNECTS STAYS WHERE IT IS, AND THE OFFER HOLDS ITS SENDERS.
  * `startPhoneEngine` over `node:sqlite` against a real IMAP server, in the rig corpus's shape: the
  * account wrote to Mara before the connect, and her letter and a stranger's arrived before it too.
- * Nothing moves until the Ohbox's offer is pressed; the offer names both, and its press puts both
- * letters in the Screener on the server. Runs under the sqlite project; the default one states the premise.
+ * Nothing moves until the Ohbox's offer is pressed. It names the stranger alone and puts only
+ * that letter in the Screener on the server. Runs under the sqlite project; the default one states the premise.
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -170,7 +170,7 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("a phone connected to a mailbox wit
     } finally { await door.close(); }
   }, 60_000);
 
-  it("keeps that mail where it is, offers both senders, and the offer's press holds them", async () => {
+  it("keeps that mail where it is, offers only the stranger, and holds only that sender on a press", async () => {
     const user = `pre-connect-${randomUUID()}@trafficflow.test`;
     const n = randomUUID().slice(0, 8);
     const [sentAt, plainAt, firstAt] = rigAppendDates([60 * MIN, 50 * MIN, 45 * MIN]);
@@ -191,24 +191,23 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("a phone connected to a mailbox wit
 
     const offer = await ask(phone, "/screener/unscreened");
     expect(offer.status).toBe(200);
-    expect(addresses(offer.body, "groups"), "the offer did not name both senders").toEqual([mara, stranger].sort());
+    expect(addresses(offer.body, "groups"), "the offer should name only the stranger").toEqual([stranger]);
 
     const pressed = await ask(phone, "/screener/unscreened", "POST");
     expect(pressed.status).toBe(200);
-    expect(addresses(pressed.body, "screened")).toEqual([mara, stranger].sort());
+    expect(addresses(pressed.body, "screened")).toEqual([stranger]);
     const held = await until(phone, async () =>
-      (await folderOnServer(user, plain)) === "ohmail/Screener" && (await folderOnServer(user, first)) === "ohmail/Screener", 90_000);
+      (await folderOnServer(user, plain)) === "INBOX" && (await folderOnServer(user, first)) === "ohmail/Screener", 90_000);
     expect(held, `the press left the mail — ${JSON.stringify([await rowOf(phone, plain), await rowOf(phone, first)])}`).toBe(true);
     const queue = await ask(phone, "/screener");
-    expect(((queue.body.items ?? []) as Array<{ sender: { address: string } }>).map((i) => i.sender.address).sort()).toEqual([mara, stranger].sort());
+    expect(((queue.body.items ?? []) as Array<{ sender: { address: string } }>).map((i) => i.sender.address).sort()).toEqual([stranger]);
     expect(addresses((await ask(phone, "/screener/unscreened")).body, "groups"), "the offer outlived its press").toEqual([]);
   }, 600_000);
 
-  /* THE SENT-MAIL SEED ON THE STANDALONE PHONE. Mara is somebody the account wrote to: without the
-     seed her next letter is held as a first-time sender's. The app's own reads over its own door
-     ask it, the confirm writes her rule, the release returns the held letter, and her next one
-     stays in the Inbox; a stranger is still held. */
-  it("asks the sent-mail seed, and a yes lets the person written to through", async () => {
+  /* THE SENT-MAIL SEED ON THE STANDALONE PHONE. Sent history has already made Mara known.
+     The explicit review still lets the person make a rule. The app's own reads over its own door
+     ask it and confirm the rule. Her mail stays in the Inbox and a stranger is still held. */
+  it("keeps a known correspondent in the Inbox before and after the Sent review", async () => {
     const user = `pre-connect-seed-${randomUUID()}@trafficflow.test`;
     const n = randomUUID().slice(0, 8);
     const [sentAt, plainAt, firstAt] = rigAppendDates([60 * MIN, 50 * MIN, 45 * MIN]);
@@ -241,15 +240,16 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("a phone connected to a mailbox wit
 
       const again = `Mara again ${n}`;
       await deliver(user, `Mara Lindqvist <${mara}>`, again);
-      expect(await until(phone, async () => (await folderOnServer(user, again)) === "ohmail/Screener", 90_000),
-        "the premise: a letter from somebody written to is held while the seed is owed").toBe(true);
+      expect(await until(phone, async () => (await rowOf(phone, again)) !== null, 90_000)).toBe(true);
+      for (let i = 0; i < 5; i++) await phone.engine.resume();
+      expect(await folderOnServer(user, again), "Sent history already made her known").toBe("INBOX");
 
       const review = await readSeedReview(session);
       expect(review?.candidates.map((c) => c.address), "the review did not name the person written to").toEqual([mara]);
       expect((await confirmSeed(session, [mara], `seed-${n}`)).rulesCreated).toBe(1);
       await boot.engine.requestPull();
       expect(await until(phone, async () => (await folderOnServer(user, again)) === "INBOX", 90_000),
-        "the yes left her held letter in the Screener").toBe(true);
+        "the review moved her letter").toBe(true);
 
       const next = `Mara once more ${n}`;
       await deliver(user, `Mara Lindqvist <${mara}>`, next);

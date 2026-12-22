@@ -329,6 +329,13 @@ export function useStreamWindow({
           desired.start - Math.floor(SHED_SLACK_CARDS / 2),
           desired.end + Math.floor(SHED_SLACK_CARDS / 2),
         );
+        // A linked thread can grow and scroll to its last reply before ResizeObserver
+        // delivers its height. Never replace a still-visible card with its old estimate.
+        if (next.start > cur.start && first) {
+          const cards = el.querySelectorAll<HTMLElement>(selector);
+          const last = cards[Math.min(next.start - cur.start, cards.length) - 1];
+          if (last && cssRect(last).bottom > cssRect(el).top) return false;
+        }
         if (!later) {
           setRange(next);
           return false;

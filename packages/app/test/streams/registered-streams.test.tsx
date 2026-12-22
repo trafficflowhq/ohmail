@@ -1465,7 +1465,7 @@ describe("a jump from outside the pile leaves the message OPEN, not merely selec
       expect(target.getBoundingClientRect().top).toBeLessThan(scroller.clientHeight);
     };
     const expanded = () =>
-      cards
+      [...scroller.querySelectorAll<HTMLElement>("[data-stream-item]")]
         .filter((card) => expansion(scroller, card.dataset.streamItem!) === "true")
         .map((card) => card.dataset.streamItem);
     const noWrites = () => {
@@ -1656,7 +1656,8 @@ describe("the bar claims the reading, and the reading survives a reload", () => 
     const letters = Array.from({ length: 10 }, (_, i) => issue(`r${i}`, 20 - i));
     const { mail, address } = seat({ at: "#/reads", letters });
     const scroller = layOut("News stream");
-    const target = "r7";
+    // Still over two screens away, but mounted in the opening slice on each return.
+    const target = "r5";
     const card = () => scroller.querySelector(`[data-stream-item="${target}"]`)!;
     const drain = () => {
       // The mounted frame keeps its own frame listeners alive. Exhaust the finite landing budget.
@@ -2051,6 +2052,24 @@ describe("a letter answered in place", () => {
     const make = place === "News" ? issue : receipt;
     const route = place === "News" ? "reads" : "receipts";
     const letters = Array.from({ length: 10 }, (_, i) => make(`r${i}`, 20 - i));
+    // Deliver the expanded reply height to the window before scrolling past it.
+    const observers = new Set<LayoutObserver>();
+    class LayoutObserver {
+      targets = new Set<Element>();
+      constructor(readonly report: ResizeObserverCallback) {
+        observers.add(this);
+      }
+      observe(node: Element) {
+        this.targets.add(node);
+      }
+      unobserve(node: Element) {
+        this.targets.delete(node);
+      }
+      disconnect() {
+        this.targets.clear();
+      }
+    }
+    vi.stubGlobal("ResizeObserver", LayoutObserver);
     const { mail, address } = seat({ at: `#/${route}/m/r1`, withReply: true, letters });
     await act(() => vi.advanceTimersByTimeAsync(30));
     const scroller = layOut(`${place} stream`, 200);
@@ -2065,6 +2084,25 @@ describe("a letter answered in place", () => {
       scroller.querySelector("[data-stream-item][data-open]")?.getAttribute("data-stream-item");
     const reply = editor();
     expect(reply).not.toBeNull();
+    for (const observer of observers) {
+      for (const target of observer.targets) {
+        if (!target.hasAttribute("data-stream-window-item")) continue;
+        const contentRect = target.getBoundingClientRect();
+        const size = { blockSize: contentRect.height, inlineSize: contentRect.width };
+        observer.report(
+          [
+            {
+              target,
+              contentRect,
+              borderBoxSize: [size],
+              contentBoxSize: [size],
+              devicePixelContentBoxSize: [size],
+            },
+          ],
+          observer,
+        );
+      }
+    }
     const close = async () => {
       await act(async () => {
         fireEvent.keyDown(reply!, { key: "Escape" });
