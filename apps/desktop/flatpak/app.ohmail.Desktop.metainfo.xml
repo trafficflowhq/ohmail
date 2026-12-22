@@ -78,6 +78,13 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.11" date="2026-12-22">
+      <description>
+        <ul>
+          <li>Faster switches between News and Receipts</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.10" date="2026-12-21">
       <description>
         <ul>
@@ -117,19 +124,6 @@
       <description>
         <ul>
           <li>Searching no longer slows down or stops the rest of ohmail</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.6" date="2026-12-21">
-      <description>
-        <ul>
-          <li>Long calendar names stay beside their colour</li>
-          <li>Right-clicking inside Show original opens ohmail's menu</li>
-          <li>List search and unread mail</li>
-          <li>Rescheduled invitations wait for a new answer</li>
-          <li>Search shows each conversation once</li>
-          <li>Search finds the words inside addresses and links</li>
-          <li>Searching Trash no longer denies a match from your mail server's Trash</li>
         </ul>
       </description>
     </release>

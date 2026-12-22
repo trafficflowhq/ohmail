@@ -197,6 +197,7 @@ const NOT_STORED_HERE: Readonly<Record<string, string>> = {
   "apps/sidecar/src/db.ts PG_VERSION": "a file of the database's own inside the store; the store is a row",
   "apps/sidecar/src/fresh-store.ts PG_VERSION": "a file of the database's own inside the store; the store is a row",
   "apps/sidecar/src/host-lan-tls.ts 2.5.29.17": "an object identifier in the local door's certificate",
+  "packages/letter-body/src/MessageBody.tsx ohmail-screen-pictures": "the href React uses to share one inline picture stylesheet in the document",
   "packages/services/src/auth/auth-service.ts ack=": "the head of a field inside a row of the server's database",
   "apps/mobile/modules/organizer-service/android/src/main/java/app/ohmail/organizer/OrganizerService.kt channelName": "an intent extra's name inside the phone app",
 };
