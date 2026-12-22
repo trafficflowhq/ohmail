@@ -82,6 +82,27 @@ describe("Button", () => {
     expect(onPress).not.toHaveBeenCalled();
   });
 
+  it("a resting button takes no press, says so, and keeps the keys", () => {
+    const press = vi.fn();
+    render(
+      <Button
+        kind="quiet"
+        icon="read"
+        label="Mark all read"
+        title="No unread mail"
+        resting
+        onPress={press}
+      />,
+    );
+    const button = screen.getByRole("button", { name: "Mark all read" });
+    fireEvent.click(button);
+    expect(press).not.toHaveBeenCalled();
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.hasAttribute("aria-busy")).toBe(false);
+    button.focus();
+    expect(document.activeElement).toBe(button);
+  });
+
   /**
    * A browser sends a form by Enter in its one field when the form has no submit button left, and turns Enter into a
    * click on the submit button while there is one. A busy button stays the form's submit button and cancels that

@@ -52,7 +52,7 @@ async function watchListPaint(page: Page, listName: string, actionName: string, 
 export async function firstCachedOhboxPaint(person: Person, subject: string): Promise<ListPaint | undefined> {
   const { page } = person as PlaywrightPerson;
   const listName = say("frame.landmark.list", {}, person.lang);
-  const actionName = say("ohbox.list.menu", {}, person.lang);
+  const actionName = say("ohbox.list.pull", {}, person.lang);
   await watchListPaint(page, listName, actionName, subject);
   await page.reload({ waitUntil: "commit" });
   // The list itself may wait for storage. Release on the database answer, after giving any

@@ -44,6 +44,94 @@
     --oh-button-pad: 0 var(--s2);
   }
 
+  /* The list's own actions, each an icon that acts at once. They stay quiet: off, one fades on the head's own
+     ground; at work, its sign turns on the soft tone. */
+  .oh-listhead-tools {
+    display: flex;
+    gap: var(--s1);
+  }
+
+  /* Under a finger the reach of each is its room. A narrow list (a small window's, or one dragged narrow) gives up
+     the space around its tools before they leave the name's line. */
+  :root[data-touch="1"] .oh-listhead-tools {
+    gap: 0;
+  }
+
+  :root[data-device="fold"] .oh-listhead:has(> .oh-listhead-aside > .oh-listhead-tools) {
+    column-gap: var(--s1);
+  }
+
+  :root[data-device="fold"] .oh-listhead-tools {
+    --oh-listhead-reach: calc(var(--s1) * -1);
+
+    gap: 0;
+    margin-left: var(--oh-listhead-reach);
+  }
+
+  @container (max-width: 370px) {
+    .oh-listhead:has(> .oh-listhead-aside > .oh-listhead-tools) {
+      column-gap: var(--s1);
+    }
+
+    .oh-listhead-tools {
+      --oh-listhead-reach: calc(var(--s1) * -1);
+
+      gap: 0;
+      margin-left: var(--oh-listhead-reach);
+    }
+  }
+
+  .oh-listhead-tools > .oh-button[data-bare]:active {
+    background: color-mix(in srgb, var(--ink) 14%, transparent);
+  }
+
+  .oh-listhead-tools > .oh-button[data-bare][aria-disabled="true"] {
+    --oh-listhead-off: 0.5;
+
+    background: transparent;
+    color: var(--ink3);
+    opacity: var(--oh-listhead-off);
+  }
+
+  .oh-listhead-tools > .oh-button[data-bare][aria-busy="true"] {
+    background: var(--oh-soft);
+    color: var(--ink);
+    opacity: 1;
+  }
+
+  .oh-listhead-tools > .oh-button[data-bare][aria-busy="true"] > .oh-icon {
+    animation: oh-listhead-turn var(--d-pull) linear infinite;
+  }
+
+  @keyframes oh-listhead-turn {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+
+  /* Without motion a ring says it is at work. */
+  [data-rm="1"] .oh-listhead-tools > .oh-button[data-bare][aria-busy="true"] {
+    --oh-listhead-work: inset 0 0 0 2px currentColor;
+
+    box-shadow: var(--oh-listhead-work);
+  }
+
+  [data-rm="1"] .oh-listhead-tools > .oh-button[data-bare][aria-busy="true"] > .oh-icon {
+    animation: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .oh-listhead-tools > .oh-button[data-bare][aria-busy="true"] {
+      --oh-listhead-work: inset 0 0 0 2px currentColor;
+
+      box-shadow: var(--oh-listhead-work);
+    }
+
+    .oh-listhead-tools > .oh-button[data-bare][aria-busy="true"] > .oh-icon {
+      animation: none;
+    }
+  }
+
   /* A place's own sections: beside the name with a pointer, a size smaller than a track elsewhere. The name
      then keeps a place's first line, whether they stand on it or, in a list dragged narrow, under it. */
   .oh-listhead[data-sections] {

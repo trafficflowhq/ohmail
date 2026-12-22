@@ -3,8 +3,7 @@
     "title": "Action",
     "empty": "Nothing here",
     "list": {
-      "label": "Action",
-      "menu": "List"
+      "label": "Action"
     },
     "group": {
       "new": "New",

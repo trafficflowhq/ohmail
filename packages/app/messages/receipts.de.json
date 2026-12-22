@@ -11,8 +11,7 @@
       "undo": "Rückgängig"
     },
     "list": {
-      "label": "Belege",
-      "menu": "Liste"
+      "label": "Belege"
     },
     "stream": {
       "label": "Belege-Strom",

@@ -117,8 +117,11 @@ describe("TRI-F13 — mark all read answers with an undo", () => {
 
     const button = openMarkAll(container);
     expect(button, "no mark-all-read affordance").not.toBeNull();
+    button!.focus();
     await act(async () => button!.click());
     await waitFor(() => meta().includes("0 unread"), "everything read");
+    // The press turned the button off, and the keyboard stays on it.
+    expect(document.activeElement).toBe(button);
 
     // The toast carries the undo — the product's true-undo pattern, not a confirm dialog. At the seated Ohbox the
     // answer is said in the frame's report, its Undo the report's press.

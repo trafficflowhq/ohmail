@@ -27,7 +27,7 @@ export { Doorbell } from "./Lists/Doorbell.js";
 export type { DoorbellProps } from "./Lists/Doorbell.js";
 export { GroupHeading } from "./Lists/GroupHeading.js";
 export type { GroupHeadingProps } from "./Lists/GroupHeading.js";
-export { ListHead } from "./Lists/ListHead.js";
+export { ListHead, ListHeadTools } from "./Lists/ListHead.js";
 export type { ListHeadProps, Way, WayPart } from "./Lists/ListHead.js";
 export { Row, Rows } from "./Lists/Row.js";
 export type {

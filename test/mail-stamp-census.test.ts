@@ -223,10 +223,6 @@ const PINNED: Record<string, { calls: number; why: string }> = {
     calls: 1,
     why: "The list menu groups the digits of the unread count in the reader's locale.",
   },
-  "packages/app/src/stream/StreamList.tsx": {
-    calls: 1,
-    why: "The stream menu formats the unread count using the reader's digit grouping. No date is formatted here.",
-  },
   "packages/app/src/frame/connection.ts": {
     calls: 1,
     why: "`dayIn`: the calendar day of an instant as a comparable `en-CA` key, to tell whether the copy last synced "
