@@ -108,6 +108,8 @@ type Kind =
 const PINS: Record<string, { kind: Kind; with?: string; why: string }> = {
   "ics.ts IcsEventPreview.uid":
     { kind: "not-a-stored-uid", why: "an iCalendar event's UID (RFC 5545), compared within one message; no IMAP uid" },
+  "ics.ts OutlookMeeting.uid":
+    { kind: "not-a-stored-uid", why: "the iCalendar event UID matched against an Outlook invitation link" },
   "invitation-mail.ts LetterInvitation.uid":
     { kind: "not-a-stored-uid", why: "an iCalendar event's UID (RFC 5545) a letter's calendar part names; no IMAP uid" },
   "invitation-reply.ts InvitationReplyInput.uid":

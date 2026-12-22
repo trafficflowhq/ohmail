@@ -21,6 +21,12 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.11] — 2026-12-22
+
+### Faster switches between News and Receipts
+
+When you return to News or Receipts, ohmail can show recent newsletter previews again without preparing each one from scratch.
+
 ## [2.2.10] — 2026-12-21
 
 ### Illustrated letters use less memory
@@ -25000,7 +25006,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.10...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.11...HEAD
+[2.2.11]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.11
 [2.2.10]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.10
 [2.2.9]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.9
 [2.2.8]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.8

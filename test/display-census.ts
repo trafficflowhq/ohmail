@@ -125,6 +125,8 @@ const classified: Record<string, number> = {
   // recovery
   "apps/desktop/src/window-outbox-store.ts": 1,
   "apps/mobile/web/src/bench.ts": 2,
+  // PageCopy.setItem writes to the in-memory recovery copy when WebKit denies storage.
+  "apps/mobile/web/src/boot.ts": 1,
   "apps/mobile/web/src/kept-storage.ts": 2,
   "apps/mobile/web/src/old-copy.ts": 2,
   "apps/webapp/app/erased-door.ts": 1,

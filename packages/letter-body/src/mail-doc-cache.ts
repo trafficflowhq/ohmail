@@ -84,6 +84,8 @@ interface Entry<T> {
   html: string;
   value: T;
   chars: number;
+  sourceChars: number;
+  largeLetter: boolean;
   media: MailDocMedia | undefined;
 }
 
@@ -181,15 +183,20 @@ class Cache<T> implements MailDocCache<T> {
     for (const entry of variants) {
       if (entry.html !== inputs.html || fitsWidth(entry.media, media?.width)) this.remove(entry, key);
     }
-    if (chars > MAIL_DOC_CHARS_MAX) return;
-    const entry = { html: inputs.html, value, chars, media };
+    // News and Receipts fit several cards at once. Count each layout and share its
+    // source across widths. A changed source already removed all the old layouts.
+    const card = "fitDesign" in inputs && inputs.fitDesign && !inputs.reader;
+    const html = variants.values().next().value?.html ?? inputs.html;
+    const sourceChars = card ? html.length : 0;
+    if (chars + sourceChars > MAIL_DOC_CHARS_MAX) return;
+    const largeLetter = !card && !("locale" in inputs) && html.length >= LARGE_SOURCE_CHARS;
+    const entry = { html, value, chars, sourceChars, media, largeLetter };
     variants.add(entry);
     this.byKey.set(key, variants);
     this.entries.set(entry, key);
-    this.chars += chars;
-    // A preview keeps a notice, not a second copy of the letter. Its source counts against the character bound below.
-    if (!("locale" in inputs) && entry.html.length >= LARGE_SOURCE_CHARS && this.entries.size > LARGE_DOCS_MAX) {
-      const large = [...this.entries].filter(([doc]) => doc.html.length >= LARGE_SOURCE_CHARS);
+    this.chars += chars + (variants.size === 1 ? sourceChars : 0);
+    if (largeLetter && this.entries.size > LARGE_DOCS_MAX) {
+      const large = [...this.entries].filter(([doc]) => doc.largeLetter);
       if (large.length > LARGE_DOCS_MAX) this.remove(...large[0]!);
     }
     for (const [old, oldKey] of this.entries) {
@@ -203,7 +210,10 @@ class Cache<T> implements MailDocCache<T> {
     this.chars -= entry.chars;
     const variants = this.byKey.get(key)!;
     variants.delete(entry);
-    if (variants.size === 0) this.byKey.delete(key);
+    if (variants.size === 0) {
+      this.chars -= entry.sourceChars;
+      this.byKey.delete(key);
+    }
   }
 
   fitOf(frameKey: string): MailDocFit | undefined {
