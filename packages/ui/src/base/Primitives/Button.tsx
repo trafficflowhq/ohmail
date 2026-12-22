@@ -43,6 +43,11 @@ interface ButtonRuns {
    * nothing: Enter in a field of the form reaches it and is cancelled there.
    */
   busy?: boolean;
+  /**
+   * Off for now, yet a stop of the keys: its hint can say why, and the keys stay on a button that its own press
+   * turned off. It takes no press. `disabled` wins over it.
+   */
+  resting?: boolean;
   /** What it opens, said to a screen reader, and whether that stands open. */
   opens?: "menu" | "dialog";
   /** Whether what it opens stands open. Without `opens`: what it shows and hides in place, shown or not. */
@@ -76,6 +81,7 @@ interface ButtonGoes {
   pressed?: never;
   disabled?: never;
   busy?: never;
+  resting?: never;
   opens?: never;
   expanded?: never;
   type?: never;
@@ -137,6 +143,7 @@ export function Button(props: ButtonProps) {
     );
   }
   const { pressed, disabled, busy, opens, expanded, type = "button", stop, onPress, ref } = props;
+  const held = busy || props.resting;
   return (
     <button
       ref={ref}
@@ -147,10 +154,10 @@ export function Button(props: ButtonProps) {
       aria-expanded={opens ? (expanded ?? false) : expanded}
       aria-controls={props.controls}
       aria-busy={busy ? true : undefined}
-      aria-disabled={busy ? true : undefined}
+      aria-disabled={held ? true : undefined}
       disabled={disabled}
       tabIndex={stop === false ? -1 : undefined}
-      onClick={busy ? (event) => event.preventDefault() : onPress}
+      onClick={held ? (event) => event.preventDefault() : onPress}
     >
       {inside}
     </button>

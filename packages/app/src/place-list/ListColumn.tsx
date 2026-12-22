@@ -78,7 +78,7 @@ export function ListColumn({
     [scrollerRef],
   );
   useCursorRowInView(cursor, scroller);
-  /* The ground's one flight: the rail's foot, the list's menu and this pull press the same binding. */
+  /* The ground's one flight: the rail's foot, the list's head and this pull press the same binding. */
   const pull = useGroundPull();
   useEffect(() => {
     const el = scroller.current;

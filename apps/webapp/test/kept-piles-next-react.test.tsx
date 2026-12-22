@@ -110,11 +110,8 @@ describe("News and Receipts under Next's own React", () => {
       window.dispatchEvent(new Event("scroll"));
     });
     expect(mail.mutations).toEqual([]);
-    const menu = region("Receipts")!.querySelector<HTMLButtonElement>('button[aria-label="List"]')!;
-    await act(async () => { menu.click(); });
-    const markAll = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
-      .find((item) => item.textContent?.startsWith("Mark all read"));
-    expect(markAll).toBeDefined();
+    const markAll = region("Receipts")!.querySelector<HTMLButtonElement>('button[aria-label="Mark the 1 unread message read"]');
+    expect(markAll).not.toBeNull();
     await act(async () => { markAll!.click(); });
     expect(mail.mutations.filter((m) => m.kind === "mark_seen").map((m) => m.messageIds)).toEqual([["receipt"]]);
     expect(mail.mutations.filter((m) => m.kind === "feed_mark_seen").map((m) => m.view)).toEqual(["receipts"]);

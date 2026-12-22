@@ -4,16 +4,12 @@
  * host hands it); Mark all read where the list shows unread mail; the place's own verbs (Rename and Delete on a tag);
  * Keyboard shortcuts last, on a window. With nothing to offer, no button stands.
  */
-import { useContext, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button, guardRepeatPress, Menu, MenuItem, MenuRule } from "@ohmail/ui/base";
-import { useLastMailCheck } from "@ohmail/app-logic/mail-state/mail-state-binding";
-import { usePull } from "@ohmail/app-logic/session/pull-new-mail";
-import { clockOf } from "@ohmail/app-logic/text/format";
-import { FrameContext } from "../frame/commands.js";
 import type { ListMenuItem } from "../frame/ContextMenu.js";
-import { useFramePull } from "../frame/rail-pull.js";
 import { useShortcutsMenu } from "../keys/ShortcutsMenuItem.js";
-import { useLocale, useText, useTimeZone } from "../text/index.js";
+import { useLocale, useText } from "../text/index.js";
+import { useLastMailCheckLabel, useListPull } from "./list-pull.js";
 import { useMarkAllRead } from "./mark-all-read.js";
 
 export type { ListMenuItem } from "../frame/ContextMenu.js";
@@ -36,24 +32,7 @@ export function ListMenu({
   /** The button, handed out: a question one of its verbs asks stands where the menu stood. */
   anchorRef?: RefObject<HTMLButtonElement | null>;
 }) {
-  const railPull = useFramePull();
-  const frame = useContext(FrameContext)?.api;
-  const groundPull = usePull();
-  const t = useText("ohbox");
-  const ts = useText("sync");
-  const mailbox = groundPull?.result?.mailboxId;
-  const pull =
-    railPull ??
-    (mail && groundPull
-      ? {
-          label: groundPull.result ? ts(groundPull.result.key) : t("list.pull"),
-          busy: groundPull.pulling,
-          onPress:
-            mailbox && frame
-              ? () => frame.commands.go({ place: "settings", sub: "mailboxes", words: { mailbox } })
-              : groundPull.pull,
-        }
-      : null);
+  const pull = useListPull(mail);
   const [open, setOpen] = useState(false);
   const checked = useLastMailCheckLabel(open && pull !== null);
   const own = useRef<HTMLButtonElement>(null);
@@ -144,13 +123,4 @@ function MenuGroup({ rule, children }: { rule: boolean; children: ReactNode }) {
       {children}
     </>
   );
-}
-
-export function useLastMailCheckLabel(shown: boolean): string | undefined {
-  const checked = useLastMailCheck();
-  const t = useText("ohbox");
-  const timeZone = useTimeZone();
-  if (!shown || checked === null) return undefined;
-  const when = clockOf(checked, timeZone);
-  return t("list.checked", { when });
 }

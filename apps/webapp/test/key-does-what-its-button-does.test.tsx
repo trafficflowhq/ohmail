@@ -462,8 +462,7 @@ describe("z takes back what the toast's Undo takes back, inside the window", () 
       await tick(500);
       const before = fresh();
       expect(Number(before), "News shows nothing new").toBeGreaterThan(0);
-      await click(queryByRole(seatedList(host!) ?? host!, "button", { name: "List" }));
-      await click(menuItem("Mark all read"));
+      await click(queryByRole(seatedList(host!) ?? host!, "button", { name: /^Mark all \d+ unread messages read$/ }));
       await tick(500);
       expect(fresh()).toBe("Nothing");
       if (via === "the button") await click(undoCapsule());

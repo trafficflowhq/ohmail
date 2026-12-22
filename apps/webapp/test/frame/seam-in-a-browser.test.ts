@@ -160,14 +160,12 @@ describe("Action inside the mounted mail frame", () => {
 
   afterEach(() => { unmountAll(); forgetActionSwitches(); localStorage.clear(); sessionStorage.clear(); });
 
-  it("go chord, circle, menu and row dimensions in Chromium", async () => {
+  it("go chord, circle, head and row dimensions in Chromium", async () => {
     const { address } = await mountMailFrame("#/ohbox", [plain, lifted], {
       wires: { screening: { readNeedsAction: async () => settings(true), changeNeedsAction: async () => settings(true) } } as never,
     });
     await screen.findByRole("button", { name: "1 unread, Action" });
-    fireEvent.click(screen.getByRole("button", { name: "Ohbox actions" }));
-    expect(screen.getByText("Mark all read")).toBeTruthy();
-    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.getByRole("button", { name: "Mark the 1 unread message read" })).toBeTruthy();
     const ohbox = pageOf({ html: document.body.innerHTML, root: layoutRoot() });
     fireEvent.keyDown(document.body, { key: "g" });
     fireEvent.keyDown(document.body, { key: "a" });

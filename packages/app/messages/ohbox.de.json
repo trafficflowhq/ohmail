@@ -1,6 +1,7 @@
 {
   "markAll": {
     "label": "Alles als gelesen markieren",
+    "none": "Keine ungelesenen Mails",
     "aria": "{count, plural, one {Die 1 ungelesene Nachricht als gelesen markieren} other {Alle # ungelesenen Nachrichten als gelesen markieren}}",
     "ariaFresh": "{count, plural, one {Die 1 Nachricht, die seit deinem letzten Besuch neu ist, als gelesen markieren} other {Alle # Nachrichten, die seit deinem letzten Besuch neu sind, als gelesen markieren}}",
     "done": "{count} gelesen",

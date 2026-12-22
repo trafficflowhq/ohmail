@@ -21,6 +21,18 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.13] — 2026-12-22
+
+### Pull new mail and mark all read in one press
+
+Receipts, News and Action now show both as buttons beside the list's name, in place of the three-dot menu, on the web, desktop, tablets and phones. The Ohbox does the same on the web and desktop. Point at a button to see when mail was last checked or how many messages it marks. If a mailbox could not be checked, the button shows a warning and opens that mailbox's settings.
+
+The keyboard shortcuts open with ?, and in Settings under About ohmail also in a narrow window.
+
+### News and Receipts keep filling in below a long conversation
+
+Scrolling through a long open conversation in News or Receipts now loads the messages under it before you reach them, so the end of the conversation no longer meets an empty space.
+
 ## [2.2.12] — 2026-12-22
 
 ### Keep your place in a long letter
@@ -25016,7 +25028,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.12...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.13...HEAD
+[2.2.13]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.13
 [2.2.12]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.12
 [2.2.11]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.11
 [2.2.10]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.10

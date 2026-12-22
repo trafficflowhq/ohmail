@@ -1,7 +1,7 @@
 /**
  * THE OHBOX'S HEAD: its name with the hot dot while something waits, and its own tools: Action's circle while the
- * setting is on and something there is unread, the Screener's doorbell, and the list's menu with Pull new mail and
- * Mark all read.
+ * setting is on and something there is unread, the Screener's doorbell, Pull new mail and Mark all read. On a phone
+ * and a tablet under a finger the last two stand in the list's menu, which is the way to Sync activity there.
  */
 import { useState } from "react";
 import type { OhboxListModel } from "@ohmail/app-logic/ohbox";
@@ -15,7 +15,8 @@ import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { Doorbell, ListHead } from "@ohmail/ui/mail";
 import type { FrameNotice, LayoutPlan } from "../frame/contract.js";
 import { useFrame, useNotice } from "../frame/index.js";
-import { useLastMailCheckLabel } from "../place-list/ListMenu.js";
+import { ListActions } from "../place-list/ListActions.js";
+import { useLastMailCheckLabel, type ListPull } from "../place-list/list-pull.js";
 import { QuickFind } from "../place-list/QuickFind.js";
 import { useShortcutsMenu } from "../keys/ShortcutsMenuItem.js";
 import { NONE } from "../host/index.js";
@@ -42,25 +43,23 @@ export function OhboxHead({
 }) {
   const t = useText("ohbox");
   const ts = useText("sync");
-  const { commands } = useFrame();
   const locale = useLocale();
   const all = useText("markAll");
   const [menuOpen, setMenuOpen] = useState(false);
   const close = () => setMenuOpen(false);
   const shortcuts = useShortcutsMenu(close);
   const activity = useActivityTrigger();
-  const menuButton = activity.trigger;
-  if (displayOnly && menuOpen) setMenuOpen(false);
+  const phone = plan.device === "phone";
+  const inMenu = phone || (plan.device === "fold" && plan.pointer === "coarse");
+  if ((displayOnly || !inMenu) && menuOpen) setMenuOpen(false);
   /* The engine's unread letters: Mark all read names them as soon as rows stand, as the shipped head did. The hot
      dot is a claim about the mailbox and waits until the Ohbox may say it. */
   const unread = model.unreadIds.length;
-  const pull = beside.pull;
-  const failedMailbox = pull === NONE ? undefined : pull.result?.mailboxId;
-  const checked = useLastMailCheckLabel(menuOpen && pull !== NONE);
+  const pull = useOhboxPull(beside.pull);
+  const checked = useLastMailCheckLabel(menuOpen && pull !== null);
   const markAll = onMarkAllRead && unread > 0 ? () => onMarkAllRead(model.unreadIds) : null;
-  const phone = plan.device === "phone";
-  const showSync = !displayOnly && pull !== NONE;
-  const menuSync = showSync && (phone || (plan.device === "fold" && plan.pointer === "coarse"));
+  const showSync = !displayOnly && pull !== null;
+  const menuSync = showSync && inMenu;
   if (!menuSync && activity.open) activity.close();
   return (
     <>
@@ -79,12 +78,16 @@ export function OhboxHead({
           <>
             {displayOnly ? null : <ActionCircle />}
             <OhboxDoor model={model} beside={beside} />
-            <OhboxActions
-              activity={activity}
-              menuSync={menuSync}
-              open={menuOpen}
-              toggle={() => setMenuOpen((open) => !open)}
-            />
+            {inMenu ? (
+              <OhboxActions
+                activity={activity}
+                menuSync={menuSync}
+                open={menuOpen}
+                toggle={() => setMenuOpen((open) => !open)}
+              />
+            ) : (
+              <WindowActions model={model} pull={pull} onMarkAllRead={onMarkAllRead} />
+            )}
           </>
         }
       />
@@ -93,24 +96,22 @@ export function OhboxHead({
         portal={plan.device === "phone"}
         onClose={close}
         onKey={shortcuts.onKey}
-        anchor={menuButton}
+        anchor={activity.trigger}
         right
         label={t("list.menu")}
         title={checked}
       >
-        {pull !== NONE ? (
+        {pull ? (
           <MenuItem
             icon="pull"
             disabled={pull.busy}
             onPress={(event) => {
               guardRepeatPress(event);
               setMenuOpen(false);
-              if (failedMailbox)
-                commands.go({ place: "settings", sub: "mailboxes", words: { mailbox: failedMailbox } });
-              else pull.run();
+              pull.onPress();
             }}
           >
-            {pull.busy ? ts("pulling") : failedMailbox ? ts("pullMailboxFailed") : t("list.pull")}
+            {pull.label}
           </MenuItem>
         ) : null}
         {menuSync && (
@@ -141,6 +142,46 @@ export function OhboxHead({
         {shortcuts.item}
       </Menu>
     </>
+  );
+}
+
+/** Pull new mail as the head and the menu show it: a mailbox that could not be checked takes the press to its settings. */
+function useOhboxPull(source: OhboxBeside["pull"]): ListPull | null {
+  const t = useText("ohbox");
+  const ts = useText("sync");
+  const { commands } = useFrame();
+  if (source === NONE) return null;
+  const mailbox = source.result?.mailboxId;
+  return {
+    label: source.busy ? ts("pulling") : mailbox ? ts("pullMailboxFailed") : t("list.pull"),
+    busy: source.busy,
+    failed: mailbox !== undefined,
+    onPress: mailbox
+      ? () => commands.go({ place: "settings", sub: "mailboxes", words: { mailbox } })
+      : source.run,
+  };
+}
+
+/** The two actions in the head of a window. The count is said once the Ohbox may state one; the press needs no count. */
+function WindowActions({
+  model,
+  pull,
+  onMarkAllRead,
+}: Pick<Parameters<typeof OhboxHead>[0], "model" | "onMarkAllRead"> & { pull: ListPull | null }) {
+  const t = useText("markAll");
+  const unread = model.unreadIds.length;
+  return (
+    <ListActions
+      pull={pull}
+      markAll={
+        onMarkAllRead && {
+          spoken: model.mayState && unread > 0 ? t("aria", { count: unread }) : undefined,
+          disabled: unread === 0,
+          clear: model.mayState && unread === 0,
+          onPress: () => onMarkAllRead(model.unreadIds),
+        }
+      }
+    />
   );
 }
 

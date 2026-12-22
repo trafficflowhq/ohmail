@@ -5,8 +5,16 @@ function actions(root: ParentNode): HTMLButtonElement | null {
   return seatedList(root)?.querySelector<HTMLButtonElement>('button[aria-label="Ohbox actions"]') ?? null;
 }
 
-/** Open the list menu and leave the command ready to press. */
+/** Mark all read as the head of a window shows it: a button that names how many it turns. */
+function headButton(root: ParentNode): HTMLButtonElement | null {
+  return [...(seatedList(root)?.querySelectorAll<HTMLButtonElement>(".oh-listhead-aside button") ?? [])]
+    .find((button) => /^Mark (all|the 1)\b/.test(button.getAttribute("aria-label") ?? "")) ?? null;
+}
+
+/** The command ready to press: the head's own button, else the item of the list menu a phone keeps. */
 export function openMarkAll(root: ParentNode): HTMLButtonElement | null {
+  const button = headButton(root);
+  if (button) return button;
   const trigger = actions(root);
   if (!trigger) return null;
   if (trigger.getAttribute("aria-expanded") !== "true") fireEvent.click(trigger);
@@ -14,8 +22,11 @@ export function openMarkAll(root: ParentNode): HTMLButtonElement | null {
   return item instanceof HTMLButtonElement && item.getAttribute("role") === "menuitem" ? item : null;
 }
 
-/** Read the count the menu shows beside Mark all read. Only a disabled command means zero. */
+/** Read the count Mark all read shows. Only a disabled command means zero. */
 export function headCount(root: ParentNode): string | null {
+  const button = headButton(root);
+  if (button)
+    return button.getAttribute("aria-disabled") === "true" ? "0" : /\d[\d,.]*/.exec(button.getAttribute("aria-label")!)?.[0] ?? null;
   const trigger = actions(root);
   if (!trigger) return null;
   const open = trigger.getAttribute("aria-expanded") === "true";

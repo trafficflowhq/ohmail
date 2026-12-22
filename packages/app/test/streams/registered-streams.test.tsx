@@ -219,10 +219,8 @@ describe.each([
     });
     const point = { clientX: 150, clientY: 120 };
 
-    fireEvent.click(screen.getByRole("button", { name: "List" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Pull new mail" }), { ...point, detail: 1 });
-    expect(screen.queryByRole("menu", { name: "List" })).toBeNull();
-    // The menu has gone, so the second tap is delivered to the reader control underneath.
+    fireEvent.click(screen.getByRole("button", { name: "Pull new mail" }), { ...point, detail: 1 });
+    // What the pull says over the cards can move one under the finger, so the second tap may meet the reader control.
     fireEvent.click(read, { ...point, detail: 1 });
     expect(onPull).toHaveBeenCalledTimes(1);
     expect(address.read()).toBe(home);
@@ -1098,8 +1096,7 @@ describe("News and Receipts on their own seats, over the mail ground", () => {
   it("Mark all read marks the unread letters read and moves the line to the top; its Undo, which z presses, takes both back", async () => {
     const { mail } = seat({ at: "#/reads" });
     const head = within(screen.getByRole("region", { name: "News" })).getByRole("banner");
-    fireEvent.click(within(head).getByRole("button", { name: "List" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Mark all 3 unread messages read" }));
+    fireEvent.click(within(head).getByRole("button", { name: "Mark all 3 unread messages read" }));
     await settle();
     expect(sent(mail)).toEqual(["mark_seen n3,n2,n1 read", "feed_mark_seen reads up to n3"]);
     expect(said()).toBe("3 read");
@@ -1122,8 +1119,7 @@ describe("Mark all read clears WHAT THE VIEW SHOWS, not just its own button", ()
     const { mail } = seat({ at: "#/reads", letters });
     const head = within(screen.getByRole("region", { name: "News" })).getByRole("banner");
     expect(sent(mail)).toEqual([]);
-    fireEvent.click(within(head).getByRole("button", { name: "List" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Mark all 2 unread messages read" }));
+    fireEvent.click(within(head).getByRole("button", { name: "Mark all 2 unread messages read" }));
     await settle();
     expect(sent(mail)).toEqual(["mark_seen new1,skip1 read", "feed_mark_seen reads up to new1"]);
   });

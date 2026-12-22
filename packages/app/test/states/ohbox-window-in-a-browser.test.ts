@@ -109,29 +109,28 @@ it.each([
         route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
       );
       await page.goto(`${ORIGIN}/?open=none&device=${device}`);
-      await page.getByRole("button", { name: "Ohbox actions" }).click();
-      const markAll = page.getByRole("menuitem", { name: "Mark all read" });
+      const inMenu = device === "phone";
+      if (inMenu) await page.getByRole("button", { name: "Ohbox actions" }).click();
+      const markAll = page.getByRole(inMenu ? "menuitem" : "button", { name: /^Mark all/ });
       await markAll.waitFor();
       const row = (await markAll.boundingBox())!;
       const x = row.x + row.width / 2;
       const y = row.y + row.height / 2;
 
       await page.evaluate(() => {
-        document.addEventListener("click", (event) => {
-          if (!(event.target as Element).closest('[role="menu"]'))
-            document.body.dataset.pressedBehindMenu = "yes";
-        });
+        let arrived = 0;
+        document.addEventListener("click", () => (document.body.dataset.presses = String(++arrived)));
       });
+      const arrived = () => page.locator("body").getAttribute("data-presses");
       const press = () => (hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
       await press();
-      await markAll.waitFor({ state: "hidden" });
+      if (inMenu) await markAll.waitFor({ state: "hidden" });
       await page.waitForTimeout(120);
       await press();
-
-      expect(await page.locator("body").getAttribute("data-pressed-behind-menu")).toBeNull();
+      expect(await arrived(), "the second press reached something").toBe("1");
 
       await press();
-      expect(await page.locator("body").getAttribute("data-pressed-behind-menu")).toBe("yes");
+      expect(await arrived()).toBe("2");
     } finally {
       await page.close();
     }

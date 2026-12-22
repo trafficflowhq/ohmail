@@ -78,6 +78,14 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.13" date="2026-12-22">
+      <description>
+        <ul>
+          <li>Pull new mail and mark all read in one press</li>
+          <li>News and Receipts keep filling in below a long conversation</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.12" date="2026-12-22">
       <description>
         <ul>
@@ -112,18 +120,6 @@
           <li>Reading through a mailbox keeps fewer copies in memory</li>
           <li>A conversation you take part in never waits in the Screener</li>
           <li>Settings shows your current choices</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.8" date="2026-12-21">
-      <description>
-        <ul>
-          <li>A changed repeat schedule asks for your answer again</li>
-          <li>Clearer Screener suggestions</li>
-          <li>Screener decisions on phones</li>
-          <li>A shorter suggestion above your mail</li>
-          <li>The Screener uses the same spacing as the mail list on phones and tablets</li>
-          <li>Search finds more words inside host names</li>
         </ul>
       </description>
     </release>
