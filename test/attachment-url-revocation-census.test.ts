@@ -71,6 +71,8 @@ const PINNED: Record<string, Role> = {
   "packages/letter-body/src/link-ask.ts": { mints: true, asks: false, releases: true },
   // The shared composer's image tile owns its local attachment preview until the tile changes or unmounts.
   "packages/app/src/write/files/Files.tsx": { mints: true, asks: false, releases: true },
+  // Display-sized copies mint their own URLs and revoke them when the last picture lets go.
+  "packages/letter-body/src/display-pictures.ts": { mints: true, asks: false, releases: true },
   // The compose rows' pictures: one URL per attached raster image, revoked when its row leaves or the form closes.
   "apps/webapp/app/components/compose-attach-look.tsx": { mints: true, asks: false, releases: true },
 };

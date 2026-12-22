@@ -58,6 +58,14 @@ const picked = (page: Page) =>
           circle.closest(".oh-row-slot")!.querySelector<HTMLElement>(".oh-row[data-id]")!.dataset.id!,
       ),
     );
+// Let the entire fixture fit so the comparison includes every message, even after windowing.
+async function fullList(page: Page) {
+  await page.setViewportSize({ width: 1440, height: 2400 });
+  const port = page.locator(".ob-scroll");
+  await expect.poll(async () => (await listed(page)).length).toBe(20);
+  expect(await port.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+  return listed(page);
+}
 const listed = (page: Page) =>
   page
     .locator(".ob-scroll .oh-row[data-listing][data-id]")
@@ -142,7 +150,7 @@ describe.each(ENGINES.map(([name]) => name))("the Delete key in %s", (name) => {
     async (key) => {
       const page = await ohbox(name);
       try {
-        const before = await listed(page);
+        const before = await fullList(page);
         /* The New rows: a resurfaced row is no row the page's Trash window holds. */
         const three = (await firstFour(page)).slice(1);
         await circles(page).nth(1).click();
@@ -167,7 +175,7 @@ describe.each(ENGINES.map(([name]) => name))("the Delete key in %s", (name) => {
   it("Delete in a text field deletes the next character and leaves the picked rows", async () => {
     const page = await ohbox(name);
     try {
-      const before = await listed(page);
+      const before = await fullList(page);
       const two = (await firstFour(page)).slice(0, 2);
       await circles(page).nth(0).click();
       await circles(page)

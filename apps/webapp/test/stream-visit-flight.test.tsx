@@ -209,9 +209,10 @@ describe("a far jump ends the tracked run: nothing the visit never displayed is 
     expect(visitAt.leave()).toEqual([commit("r37", END_SCREEN)]);
   });
 
+  // The window holds through a flight. Only mounted cards can claim the cursor before landing.
   const drags = [
-    { to: "mid-pile", path: [1200, 2400, 3600, 4800, 4840, 4880, 4900], after: { curs: ["r6", "r12", "r18", "r24", "r25"], top: 25 * CARD - (VIEW - CARD) / 2, marked: [] } },
-    { to: "the end", path: [2400, 4800, 7000, 7300, END], after: { curs: ["r12", "r39"], top: END, marked: [] } },
+    { to: "mid-pile", path: [1200, 2400, 3600, 4800, 4840, 4880, 4900], after: { curs: ["r6", "r24", "r25"], top: 25 * CARD - (VIEW - CARD) / 2, marked: [] } },
+    { to: "the end", path: [2400, 4800, 7000, 7300, END], after: { curs: ["r39"], top: END, marked: [] } },
   ];
   for (const { to, path, after } of drags) {
     it.each(["News", "Receipts"] as const)(`%s: a scrollbar drag to ${to} rests the cursor on a card of the screen it shows, never one off it, and j starts from there`, (place) => {

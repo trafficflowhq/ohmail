@@ -39,6 +39,7 @@ describe("the desktop download in the mail frame", () => {
       window.location.hash = "#/settings/general";
       window.dispatchEvent(new Event("hashchange"));
     });
+    await act(() => vi.dynamicImportSettled());
     const download = view.getByRole("button", { name: en.rail.getDesktopOpen });
     expect(view.getByText(en.rail.getDesktop, { exact: true })).toBeTruthy();
     expect(download.closest('[role="status"]')).toBeNull();

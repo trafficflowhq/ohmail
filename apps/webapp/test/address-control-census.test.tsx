@@ -108,7 +108,7 @@ describe("the search result row — the address is printed, and it is the contro
   const unnamed = "accounts@example.test";
   const results = () => mountSearch([
     msg("named", 0, { subject: namedSubject, from: RECIPIENT }).entity,
-    msg("nameless", 1, { subject: unnamedSubject, from: { name: null, address: unnamed } }).entity,
+    msg("nameless", 1, { threadId: "table", subject: unnamedSubject, from: { name: null, address: unnamed } }).entity,
   ]);
 
   it("prints the name on line one and the address on line two, linked to the address view", async () => {

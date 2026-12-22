@@ -145,8 +145,9 @@ let sentDeadlines: { url: string; method: string; deadlineMs?: number }[] = [];
  * of those would have been invisible to every exact-count assertion in this file, which is the
  * one thing they exist to catch.
  */
+let deviceSummary: (typeof bridged)[number] | undefined;
 const pressed = (): { url: string; method: string }[] =>
-  bridged.filter((c) => !(c.method === "GET"
+  bridged.filter((c) => c !== deviceSummary && !(c.method === "GET"
     && (c.url === "/local/mailboxes/connections" || c.url === "/local/search-index")));
 
 // Synced Action visibility needs no separate screening request. Keep the entire
@@ -409,6 +410,8 @@ async function render(door: string | null, extra: DoorFact = {}, at = "#/setting
   if (engine && at === "#/settings/mailboxes") {
     await within(mountPoint).findByRole("region", { name: (extra.locale === "de" ? messagesDe : messages).settings.mailboxes });
   }
+  // Only the device summary read already sent on mount is background traffic.
+  deviceSummary = bridged.find((call) => call.method === "GET" && call.url === "/devices");
   if (expand) {
     await act(async () => {
       for (const row of mountPoint!.querySelectorAll<HTMLButtonElement>('.mbx-pane .oh-accountrow-row[aria-expanded="false"]')) row.click();
@@ -599,6 +602,7 @@ describe("the desktop mailbox pane and a mail server it cannot reach", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const el = await render("local");
+      expect(deviceSummary).toEqual({ method: "GET", url: "/devices" });
       expect(reads(), "the pane waited a whole interval before asking").toBe(1);
 
       // ── A PRESS IS NOT A REASON TO RE-READ ─────────────────────────────────────────────
