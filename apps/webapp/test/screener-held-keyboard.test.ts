@@ -61,7 +61,14 @@ it.each([390, 1100])("at %ipx keeps the newest letter below the stationary sende
       await first.locator(".oh-row-open").focus();
       for (let i = 0; i < 23; i++) await page.keyboard.press("j");
       await page.getByRole("button", { name: /Sender 23: Newest letter 23/ }).and(page.locator('.oh-row-open[aria-current="true"]')).locator("xpath=parent::*[@data-listing]").waitFor();
-      expect((await rect(first)).y).toBeLessThan((await rect(sections)).y);
+      const list = page.getByRole("list", { name: "Screener", exact: true });
+      expect(await list.evaluate((el) => el.closest(".sc-scroll")!.scrollTop)).toBeGreaterThan(0);
+      // The windowed list may keep its first rows mounted while the foot is shown; what counts is that the first sender left the view.
+      if (await first.count()) {
+        const port = await rect(list.locator("xpath=ancestor::*[@class='sc-scroll']"));
+        const gone = await rect(first);
+        expect(gone.y + gone.height).toBeLessThanOrEqual(port.y + 0.5);
+      }
       for (let i = 0; i < 23; i++) await page.keyboard.press("k");
       await page.getByRole("button", { name: /Sender 0: Newest letter 0/ }).and(page.locator('.oh-row-open[aria-current="true"]')).locator("xpath=parent::*[@data-listing]").waitFor();
       const listHead = await rect(sections);

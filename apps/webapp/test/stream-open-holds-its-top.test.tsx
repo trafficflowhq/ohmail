@@ -303,6 +303,18 @@ describe("a letter answered in place that grows after its reveal", () => {
       card.getBoundingClientRect = measure;
       card.parentElement!.getBoundingClientRect = measure;
     });
+    // Deliver the first layout before sampling the scroll past the tall preceding card.
+    const report = (changed: Element[]) => {
+      for (const observer of observers) {
+        const entries = changed.filter((target) => observer.on.has(target)).map((target) => {
+          const contentRect = target.getBoundingClientRect();
+          const size = { blockSize: contentRect.height, inlineSize: contentRect.width };
+          return { target, contentRect, borderBoxSize: [size], contentBoxSize: [size], devicePixelContentBoxSize: [size] };
+        });
+        if (entries.length > 0) observer.cb(entries);
+      }
+    };
+    report(cards.map((card) => card.parentElement!));
     await drainFrames(12);
     await act(async () => {
       el.scrollTop = 2000;
@@ -323,14 +335,7 @@ describe("a letter answered in place that grows after its reveal", () => {
       heights[1] = height;
       await act(async () => {
         const changed = [cards[1]!, cards[1]!.parentElement!];
-        for (const observer of observers) {
-          const entries = changed.filter((target) => observer.on.has(target)).map((target) => {
-            const contentRect = target.getBoundingClientRect();
-            const size = { blockSize: contentRect.height, inlineSize: contentRect.width };
-            return { target, contentRect, borderBoxSize: [size], contentBoxSize: [size], devicePixelContentBoxSize: [size] };
-          });
-          if (entries.length > 0) observer.cb(entries);
-        }
+        report(changed);
       });
       await drainFrames(4);
     };

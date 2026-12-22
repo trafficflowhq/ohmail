@@ -649,7 +649,6 @@ packages/app/src/mail/ground/MailStateMount.tsx	prettier	1	ruling:composition-li
 packages/app/src/mail/ground/MailStateMount.tsx	react-hooks/exhaustive-deps	2	ruling:composition-lift
 packages/app/src/write/editor/commands.ts	prettier	1	ruling:write-lift
 packages/app/src/write/editor/marks.ts	prettier	1	ruling:write-lift
-packages/app/test/borders.test.ts	prettier	1	lift-a
 packages/app/test/host-contract.test.ts	prettier	1	lift-a
 packages/app/tsconfig.json	prettier	1	lift-a
 packages/cal-core/src/ical/calendar.ts	prettier	1	cal-core

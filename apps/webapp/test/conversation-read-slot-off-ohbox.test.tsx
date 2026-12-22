@@ -70,10 +70,13 @@ describe("the active letter outside Ohbox", () => {
     await tick(1500);
 
     const results = () => within(screen.getByRole("list", { name: "Search" }));
-    await click(results().getByRole("button", { name: /Sent.*Q3 plan/ }), "the Sent result");
+    expect(results().getAllByRole("listitem")).toHaveLength(1);
+    await click(results().getByRole("button", { name: /Ohbox.*plan/ }), "the grouped result");
+    expect(active(/Message 2 of 2 from Robin/)).toBeTruthy();
+    await click(screen.getByRole("button", { name: /Message 1 of 2, sent by you/ }), "the Sent copy");
     expect(active(/Message 1 of 2, sent by you/)).toBeTruthy();
 
-    await click(results().getByRole("button", { name: /Ohbox.*Q3 plan/ }), "the delivered result");
+    await click(screen.getByRole("button", { name: /Message 2 of 2 from Robin/ }), "the delivered copy");
     expect(active(/Message 2 of 2 from Robin/)).toBeTruthy();
   }, 30_000);
 

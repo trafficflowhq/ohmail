@@ -547,6 +547,7 @@ it("centres a listed letter and keyboard steps, clamping only at the stream ends
       { timeout: 5000 },
     ).toBeLessThanOrEqual(2);
     expect(new Set(await endApproach.jsonValue()).size).toBeGreaterThan(2);
+    await page.locator(".fr-list .pl-scroll").evaluate((list) => { list.scrollTop = 0; });
     await open(0);
     await expect.poll(() => scroll.evaluate((node) => node.scrollTop), { timeout: 5000 }).toBeLessThanOrEqual(2);
   } finally {

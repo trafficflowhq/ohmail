@@ -452,7 +452,10 @@ export function useListWindow({
     : edgeAt(scrollTop);
   const visibleStart = Math.max(0, Math.min(count, indexAt(rel) - overscan));
   const visibleEnd = Math.min(count, indexAt(rel + height) + 1 + overscan);
-  const start = windowed ? visibleStart : 0;
+  // At the foot, keep the unused lookahead above the viewport. Dropping a row
+  // there can clamp the scroll before its spacer grows, covering the cursor.
+  const lastWindow = Math.max(0, indexAt(rowsEnd - height) - 2 * overscan);
+  const start = windowed ? Math.min(visibleStart, lastWindow) : 0;
   const end = windowed ? visibleEnd : count;
   const padTop = windowed ? position(start) : 0;
 
