@@ -124,7 +124,10 @@ case "$1" in
 esac
 case "$1 $2" in
   "release list")
-    if [ -n "\${GH_STUB_RELEASES_JSON:-}" ]; then printf '%s\\n' "$GH_STUB_RELEASES_JSON"; else printf '%s\\n' '[{"tagName":"v9.9.9","isDraft":false}]'; fi ;;
+    if [ -n "\${GH_STUB_LIST_FAILS:-}" ]; then echo "gh: HTTP 502 Bad Gateway" >&2; exit 1; fi
+    if [ -n "\${GH_STUB_RELEASES_AFTER_RESTORE:-}" ] && [ "$(grep -ac "^release edit" "$STUB/gh.log")" -ge 2 ]; then printf '%s\\n' "$GH_STUB_RELEASES_AFTER_RESTORE"
+    elif [ -n "\${GH_STUB_RELEASES_AFTER_EDIT:-}" ] && grep -aq "^release edit" "$STUB/gh.log"; then printf '%s\\n' "$GH_STUB_RELEASES_AFTER_EDIT"
+    elif [ -n "\${GH_STUB_RELEASES_JSON:-}" ]; then printf '%s\\n' "$GH_STUB_RELEASES_JSON"; else printf '%s\\n' '[{"tagName":"v9.9.9","isDraft":false,"isPrerelease":true}]'; fi ;;
   "release view")
     if [ -n "\${GH_STUB_VIEW_FAILS:-}" ]; then echo "gh: HTTP 502 Bad Gateway" >&2; exit 1; fi
     case "$*" in
@@ -502,6 +505,67 @@ describe("latest, granted last", () => {
     expect(r.code).not.toBe(0);
     expect(r.err).toContain(`LATEST-NOT-GRANTED ${TAG}`);
     expect(r.outputs).toContain("promoted=no");
+  });
+
+  /* A run can stand at this step hours after its fence, waiting for a machine or run again. */
+  const listed = (...rows: [string, boolean, boolean][]) => JSON.stringify(rows.map(([tagName, isDraft, isPrerelease]) => ({ tagName, isDraft, isPrerelease })));
+  const OWN: [string, boolean, boolean] = [TAG, false, true];
+  const GRANT = { TAG_SHAPE: "release", PROMOTE: "true", FENCE: "fenced" };
+
+  it("does not take Latest from a newer release that came out after the fence answered", () => {
+    const r = run(PROMOTE, { prerelease: true, latest: "v9.9.10", markers: ALL_MARKERS,
+      env: { ...GRANT, GH_STUB_RELEASES_JSON: listed(["v9.9.10", false, false], OWN) } });
+    expect(r.code, r.err).toBe(0);
+    expect(r.ghLog, "an older release edited a page").not.toContain("release edit");
+    expect(r.state).toContain("latest v9.9.10");
+    expect(r.outputs).toContain("reason=v9.9.10 is out and newer");
+  });
+
+  it("gives Latest back when the newer release comes out between the question and the write", () => {
+    const r = run(PROMOTE, { prerelease: true, markers: ALL_MARKERS,
+      env: { ...GRANT, GH_STUB_RELEASES_JSON: listed(OWN), GH_STUB_RELEASES_AFTER_EDIT: listed(["v10.0.0", false, false], ["v9.9.10", false, false], [TAG, false, false]) } });
+    expect(r.code, r.err).toBe(0);
+    expect(r.state).toContain("latest v10.0.0");
+    expect(r.outputs).toContain("promoted=no");
+    expect(r.out).not.toContain("LATEST-GRANTED");
+  });
+
+  it("settles on a third release that comes out while Latest is being given back", () => {
+    /* The restoring write takes Latest from it, so that write has to be followed by the question too. */
+    const second: [string, boolean, boolean] = ["v9.9.10", false, false];
+    const r = run(PROMOTE, { prerelease: true, markers: ALL_MARKERS,
+      env: { ...GRANT, GH_STUB_RELEASES_JSON: listed(OWN), GH_STUB_RELEASES_AFTER_EDIT: listed(second, [TAG, false, false]),
+        GH_STUB_RELEASES_AFTER_RESTORE: listed(["v9.9.11", false, false], second, [TAG, false, false]) } });
+    expect(r.code, r.err).toBe(0);
+    expect(r.ghLog.split("\n").filter((l) => l.startsWith("release edit")).map((l) => l.split(" ")[2])).toEqual([TAG, "v9.9.10", "v9.9.11"]);
+    expect(r.state).toContain("latest v9.9.11");
+    expect(r.outputs).toContain("reason=v9.9.11 is out and newer");
+  });
+
+  it("ends in a named refusal when Latest will not settle", () => {
+    const r = run(PROMOTE, { prerelease: true, latest: TAG, latestSticks: true, markers: ALL_MARKERS,
+      env: { ...GRANT, GH_STUB_RELEASES_JSON: listed(OWN), GH_STUB_RELEASES_AFTER_EDIT: listed(["v9.9.10", false, false], [TAG, false, false]) } });
+    expect(r.code).not.toBe(0);
+    expect(r.err).toContain(`LATEST-NOT-RESTORED v9.9.10: it came out beside ${TAG} and /releases/latest answers ${TAG}`);
+    expect(r.ghLog.split("\n").filter((l) => l.startsWith("release edit")), "the rounds are bounded").toHaveLength(5);
+  });
+
+  it("is not held back by a newer version nobody can install yet, an older one or another product's tag", () => {
+    const r = run(PROMOTE, { prerelease: true, markers: ALL_MARKERS,
+      env: { ...GRANT, GH_STUB_RELEASES_JSON: listed(["v9.9.10", true, false], ["v9.9.11", false, true], ["v9.10.0-rc.1", false, false], ["android-v9.9.12", false, false], ["v9.9.8", false, false], OWN) } });
+    expect(r.code, r.err).toBe(0);
+    expect(r.state).toContain(`latest ${TAG}`);
+    expect(r.outputs).toContain("promoted=yes");
+  });
+
+  it("grants nothing when the releases cannot be listed", () => {
+    for (const env of [{ GH_STUB_LIST_FAILS: "1" }, { GH_STUB_RELEASES_JSON: "[]" }]) {
+      const r = run(PROMOTE, { prerelease: true, markers: ALL_MARKERS, env: { ...GRANT, ...env } });
+      expect(r.code).not.toBe(0);
+      expect(r.err).toContain(`LATEST-NOT-GRANTED ${TAG}`);
+      expect(r.ghLog).not.toContain("release edit");
+      expect(r.state).toContain("prerelease true");
+    }
   });
 
   it("leaves the page a prerelease when the release-state request fails", () => {

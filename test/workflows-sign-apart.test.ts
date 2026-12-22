@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import { publicPath } from "./support/public-root.mjs";
+import { evalValue, HOSTED_MAC } from "./support/workflow-if.js";
 
 /**
  * A JOB THAT HOLDS THE APPLE IDENTITY OR THE NOTARIZATION KEY RUNS NOTHING IT WAS HANDED.
@@ -13,7 +14,8 @@ import { publicPath } from "./support/public-root.mjs";
  * keeps them there. A job reading an Apple secret or the keychain password:
  *
  *   · uses download-artifact and upload-artifact, pinned to a commit, and no other action;
- *   · has no working-directory, runs its steps in bash, on a literal GitHub-hosted `macos-<n>`;
+ *   · has no working-directory, runs its steps in bash, on a literal GitHub-hosted `macos-<n>` or by the hosted-Mac
+ *     rule byte for byte (`HOSTED_MAC`), whose two ends are GitHub's own machines;
  *   · fetches by ID alone: each download's `artifact-ids` is `${{ needs.<job>.outputs.<id> || '0' }}`, the
  *     artifact-id an upload step of a job it needs returned, beside nothing but `path`. Any job of the run can
  *     write an artifact of any name, so a download by name signs whatever was written last; one written again
@@ -291,7 +293,7 @@ export function signApart(file: string, text: string): SignApart {
     }
     holders.push(at);
     const runsOn = job["runs-on"];
-    if (typeof runsOn !== "string" || !/^macos-\d+$/.test(runsOn)) findings.push(`${at}: runs on ${JSON.stringify(runsOn)}, not a literal GitHub-hosted macos-<n>`);
+    if (typeof runsOn !== "string" || (runsOn !== HOSTED_MAC && !/^macos-\d+$/.test(runsOn))) findings.push(`${at}: runs on ${JSON.stringify(runsOn)}, not a literal GitHub-hosted macos-<n>`);
     if (job.uses !== undefined) findings.push(`${at}: calls the workflow ${String(job.uses)}`);
     /* A download's own artifact-ids is the one read of another job's output a holder takes; it is judged below. */
     const admitted = (p: string[]) => p.length === 4 && p[0] === "steps" && p[2] === "with" && p[3] === "artifact-ids"
@@ -396,6 +398,16 @@ describe("the job holding the Apple identity runs nothing it was handed", () => 
     expect(all.flatMap((r) => r.findings)).toEqual([]);
   });
 
+  it("a key goes to GitHub's own Macs on every attempt, and a second attempt asks another pool than the first", () => {
+    const at = (n: number) => evalValue(HOSTED_MAC, { "github.run_attempt": String(n) });
+    expect([1, 2, 3, 4].map(at)).toEqual(["macos-15", "macos-15-intel", "macos-15", "macos-15-intel"]);
+    expect([...new Set(Array.from({ length: 40 }, (_, i) => at(i + 1)))].sort()).toEqual(["macos-15", "macos-15-intel"]);
+    expect(signApart("x.yml", CLEAN.replace("runs-on: macos-15", () => `runs-on: ${HOSTED_MAC}`)).findings).toEqual([]);
+    /* And the two jobs that hold a key on a Mac carry it. */
+    const runner = (file: string, job: string) => (yaml.load(read(file)) as Workflow).jobs?.[job]?.["runs-on"];
+    expect([runner("build.yml", "macos-sign"), runner("release-feeds.yml", "sign")]).toEqual([HOSTED_MAC, HOSTED_MAC]);
+  });
+
   it("admits the clean shape: a fetch by the build's upload ID, absolute system tools, node as an argument, a heredoc, a comment", () => {
     expect(signApart("x.yml", CLEAN)).toEqual({ holders: ["x.yml sign"], findings: [] });
     expect(CLEAN_IF).not.toBe(CLEAN);
@@ -464,6 +476,8 @@ describe("the job holding the Apple identity runs nothing it was handed", () => 
       ["npm in a trap", withLine("trap 'npm ci' EXIT")],
       ["a self-hosted runner", CLEAN.replace("runs-on: macos-15", "runs-on: [self-hosted, macOS]")],
       ["a runner by expression", CLEAN.replace("runs-on: macos-15", "runs-on: ${{ vars.MAC_RUNNER }}")],
+      ["the hosted-Mac rule with another end", CLEAN.replace("runs-on: macos-15", () => `runs-on: ${HOSTED_MAC.replace("'macos-15-intel'", "'ohmail-mac'")}`)],
+      ["the hosted-Mac rule read from a setting", CLEAN.replace("runs-on: macos-15", () => `runs-on: ${HOSTED_MAC.replace("github.run_attempt", "vars.MAC_POOL")}`)],
       ["another job's outputs", CLEAN.replace("        env:\n", "        env:\n          ID: ${{ needs.build.outputs.identity }}\n")],
       ["a download by name", CLEAN.replace(BY_ID_LINE, "          name: unsigned\n")],
       ["an ID with no fallback", CLEAN.replace(" || '0' }}", " }}")],
