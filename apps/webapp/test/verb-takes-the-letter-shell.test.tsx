@@ -1085,7 +1085,8 @@ describe("Answer later, Parked and Resurface hold a conversation as one row", ()
         expect(within(host).getByRole("button", { name: /Budget/ }).parentElement!).toBeTruthy();
         held.delete("message:u1");
         removed.push("u1");
-        await click(screen.getByRole("button", { name: /Pull new mail/ }));
+        // The rail's button and the list head's are one pull.
+        await click(screen.getAllByRole("button", { name: /Pull new mail/ })[0]!);
         await waitFor(
           () => !(within(host).queryByRole("button", { name: /Budget/ })?.parentElement ?? null) || null,
           "the original letter left the mirror",
@@ -1097,7 +1098,7 @@ describe("Answer later, Parked and Resurface hold a conversation as one row", ()
         expect(plan().dataset.ids?.split(" ")).toContain("m2");
         held.delete("message:m2");
         removed.push("m2");
-        await click(screen.getByRole("button", { name: /Pull new mail/ }));
+        await click(screen.getAllByRole("button", { name: /Pull new mail/ })[0]!);
         await waitFor(
           () => !plan().dataset.ids?.split(" ").includes("m2") || null,
           "one of the letters offered for moving left the mirror",

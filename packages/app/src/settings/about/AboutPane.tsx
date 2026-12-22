@@ -50,7 +50,7 @@ export function AboutPane(props: { readonly model: AboutModel } | { readonly dem
           label={t("mailboxesLabel")}
           value={mailboxes.kind === "failed" ? undefined : mailboxLine(mailboxes, t, locale)}
         />
-        {frame?.api.plan.device === "desktop" && help ? (
+        {frame && help ? (
           <SettingLine label={t("keyboardLabel")}>
             <Button
               kind="quiet"

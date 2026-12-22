@@ -67,7 +67,7 @@ describe("News, Receipts and the piles, each registered with the frame", () => {
     expect(stream.querySelectorAll("a")).toHaveLength(0);
   });
 
-  it("counts what is new beside its title, keeps Mark all read in the list's menu, and says when the line was drawn", () => {
+  it("counts what is new beside its title, names its unread letters on Mark all read, and says when the line was drawn", () => {
     // One letter below the line is still unread: what is new (above the line) and what is unread are two numbers.
     const letters = [LETTERS[0]!, LETTERS[1]!, letter("n3", { subject: "Issue 39", unread: true })];
     const input = streamInput(letters, said(), { fresh: 2 });
@@ -84,11 +84,8 @@ describe("News, Receipts and the piles, each registered with the frame", () => {
     const head = within(list).getByRole("banner");
     expect(within(head).getByText("2 new since you were here")).toBeTruthy();
     expect(within(head).queryByText("3 new since you were here")).toBeNull();
-    // The head carries no Mark all read of its own: it stands in the list's menu.
-    expect(within(head).queryByRole("button", { name: "Mark all read" })).toBeNull();
-    fireEvent.click(within(head).getByRole("button", { name: "List" }));
-    const all = screen.getByRole("menuitem", { name: "Mark all 3 unread messages read" });
-    expect(all.textContent).toContain("3");
+    const all = within(head).getByRole("button", { name: "Mark all 3 unread messages read" });
+    expect(all.title).toContain("3");
     fireEvent.click(all);
     expect(seen.all).toEqual([["n1", "n2", "n3"]]);
     // The line says when it was drawn, on the reader's own calendar.
@@ -107,7 +104,7 @@ describe("News, Receipts and the piles, each registered with the frame", () => {
     expect(within(stream).queryByRole("link")).toBeNull();
   });
 
-  it("on a phone the place is the stream itself, under its head: the title, what is new and the list's menu", () => {
+  it("on a phone the place is the stream itself, under its head: the title, what is new and Mark all read", () => {
     mountStream({
       place: "news",
       input: streamInput(LETTERS, said(), { fresh: 2 }),
@@ -115,7 +112,7 @@ describe("News, Receipts and the piles, each registered with the frame", () => {
     });
     const head = screen.getByRole("heading", { name: "News", level: 1 }).closest("header")!;
     expect(within(head).getByText("2 new since you were here")).toBeTruthy();
-    expect(within(head).getByRole("button", { name: "List" })).toBeTruthy();
+    expect(within(head).getByRole("button", { name: "Mark all 2 unread messages read" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "News stream" })).toBeTruthy();
   });
 
@@ -158,18 +155,14 @@ describe("News, Receipts and the piles, each registered with the frame", () => {
     expect(stamp("Receipts stream")).toBe(stamp("Receipts"));
   });
 
-  it.each(["news", "receipts"] as const)(
-    "keeps Mark all read disabled in the clear %s list menu",
-    (place) => {
-      const seen = said();
-      mountStream({ place, input: streamInput([], seen) });
-      fireEvent.click(screen.getByRole("button", { name: "List" }));
-      const action = screen.getByRole("menuitem", { name: "Mark all read" });
-      expect(action.matches(':disabled, [aria-disabled="true"]')).toBe(true);
-      fireEvent.click(action);
-      expect(seen.all).toEqual([]);
-    },
-  );
+  it.each(["news", "receipts"] as const)("keeps Mark all read off in the clear %s head", (place) => {
+    const seen = said();
+    mountStream({ place, input: streamInput([], seen) });
+    const action = screen.getByRole("button", { name: "Mark all read" });
+    expect(action.matches(':disabled, [aria-disabled="true"]')).toBe(true);
+    fireEvent.click(action);
+    expect(seen.all).toEqual([]);
+  });
 
   it("puts Older in Search at the end of the phone stream", () => {
     const { address } = mountStream({
@@ -252,9 +245,10 @@ describe("News, Receipts and the piles, each registered with the frame", () => {
     const seen = said();
     mountStream({ place: "news", input: streamInput(read, seen, { fresh: 2 }) });
     const head = within(screen.getByRole("region", { name: "News" })).getByRole("banner");
-    fireEvent.click(within(head).getByRole("button", { name: "List" }));
-    const all = screen.getByRole("menuitem", { name: "Mark all 2 messages new since you were here as read" });
-    expect(all).toHaveProperty("disabled", false);
+    const all = within(head).getByRole("button", {
+      name: "Mark all 2 messages new since you were here as read",
+    });
+    expect(all.matches(':disabled, [aria-disabled="true"]')).toBe(false);
     fireEvent.click(all);
     expect(seen.all).toEqual([[]]);
   });
@@ -264,8 +258,7 @@ describe("News, Receipts and the piles, each registered with the frame", () => {
     const seen = said();
     mountStream({ place: "news", input: streamInput(read, seen, { fresh: 0 }) });
     const head = within(screen.getByRole("region", { name: "News" })).getByRole("banner");
-    fireEvent.click(within(head).getByRole("button", { name: "List" }));
-    const action = screen.getByRole("menuitem", { name: "Mark all read" });
+    const action = within(head).getByRole("button", { name: "Mark all read" });
     expect(action.matches(':disabled, [aria-disabled="true"]')).toBe(true);
     fireEvent.click(action);
     expect(seen.all).toEqual([]);

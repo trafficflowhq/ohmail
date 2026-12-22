@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMessage, EngineMutation, Folder } from "@ohmail/wire";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryMirrorStore, OhmailEngine, waterlineIdOf, type SyncChange } from "@ohmail/client-engine";
 import { mountCheckedStream, STREAM_DATE } from "./stream-check-frame.js";
@@ -85,14 +85,13 @@ it("the rail's two stream badges read the tooltip that says the same thing", asy
   }
 });
 
-function menuIn(el: HTMLElement, locale: Locale) {
+function headIn(el: HTMLElement, locale: Locale) {
   const list = within(within(el).getByRole("region", { name: "News" }));
   const header = within(list.getByRole("banner"));
-  fireEvent.click(header.getByRole("button", { name: locale === "en" ? "List" : "Liste" }));
   const label = locale === "en"
     ? /^(Mark all read|Mark all \d+ (unread|messages new))/
     : /^(Alles als gelesen markieren|Alle \d+ ungelesenen)/;
-  return { header, markAll: screen.getByRole("menuitem", { name: label }) };
+  return { header, markAll: header.getByRole("button", { name: label }) };
 }
 
 describe("the two numbers on one screen have distinct names", () => {
@@ -114,7 +113,7 @@ describe("the two numbers on one screen have distinct names", () => {
     it(`${locale}: the header says which count it is, and the control says the other`, async () => {
       const want = EXPECT[locale];
       const { el } = await mountNews(locale);
-      const { header, markAll } = menuIn(el, locale);
+      const { header, markAll } = headIn(el, locale);
       expect(header.getByText(want.head)).toBeTruthy();
       expect.soft(markAll.getAttribute("aria-label")).toBe(want.unread);
 
@@ -130,10 +129,10 @@ describe("the two numbers on one screen have distinct names", () => {
 });
 
 
-it("the menu names the arrivals it clears when the pile has no unread mail", async () => {
+it("the button names the arrivals it clears when the pile has no unread mail", async () => {
   const sent: EngineMutation[] = [];
   const { el, store, mutate } = await mountNews("en", false, sent);
-  const { header, markAll } = menuIn(el, "en");
+  const { header, markAll } = headIn(el, "en");
   expect(header.getByText("Nothing new since you were here")).toBeTruthy();
   expect.soft(markAll.getAttribute("aria-label")).toBe(
     "Mark all 2 messages new since you were here as read",

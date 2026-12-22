@@ -52,7 +52,7 @@ async function watchListPaint(page: Page, listName: string, actionName: string, 
 export async function firstCachedOhboxPaint(person: Person, subject: string): Promise<ListPaint | undefined> {
   const { page } = person as PlaywrightPerson;
   const listName = say("frame.landmark.list", {}, person.lang);
-  const actionName = say("ohbox.list.menu", {}, person.lang);
+  const actionName = say("ohbox.list.pull", {}, person.lang);
   await watchListPaint(page, listName, actionName, subject);
   await page.reload({ waitUntil: "commit" });
   // The list itself may wait for storage. Release on the database answer, after giving any
@@ -145,14 +145,14 @@ export async function sharedBrowserPaint(bench: Bench, person: Person, account: 
   // session and stale owner on an inert document, then observe the mailbox's first paint.
   await page.goto(fixtureUrl, { waitUntil: "domcontentloaded" });
   const hasSessionFamily = (familyId: string) => page.evaluate(
-    (id) => document.cookie.split("; ").includes(`tf_family=${id}`),
+    (id) => document.cookie.split("; ").includes(`__Host-tf_family=${id}`),
     familyId,
   );
   await expect.poll(() => hasSessionFamily(account.familyId), { timeout: 10_000 }).toBe(true);
   await bench.signedInElsewhere(person, other);
   expect(await hasSessionFamily(other.familyId), "sign-in replaces the previous session family").toBe(true);
-  await page.evaluate((account) => { document.cookie = `tf_owner=${account}; Path=/; Secure; SameSite=Strict`; }, owner);
-  expect(await page.evaluate((account) => document.cookie.split("; ").includes(`tf_owner=${account}`), owner),
+  await page.evaluate((account) => { document.cookie = `__Host-tf_owner=${account}; Path=/; Secure; SameSite=Strict`; }, owner);
+  expect(await page.evaluate((account) => document.cookie.split("; ").includes(`__Host-tf_owner=${account}`), owner),
     "the previous owner marker is present before opening the mailbox").toBe(true);
   await recordPrivatePaint(page, subject);
   await page.setExtraHTTPHeaders({ "x-ohmail-first-page-owner": owner });

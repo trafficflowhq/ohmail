@@ -70,9 +70,9 @@ function KeyboardHelpBinding() {
 }
 
 describe("the About pane", () => {
-  it("opens the frame's keyboard sheet from About", () => {
+  it.each(["desktop", "fold"])("opens the frame's keyboard sheet from About: %s", (device) => {
     const over = vi.fn();
-    const frame = { api: { commands: { over }, plan: { device: "desktop" } } } as unknown as FrameInner;
+    const frame = { api: { commands: { over }, plan: { device } } } as unknown as FrameInner;
     drawn(<AboutWithShortcut frame={frame} />);
     fireEvent.click(screen.getByRole("button", { name: said("en", "settingsAbout", "showKeyboard") }));
     expect(over.mock.calls).toEqual([["keys"]]);

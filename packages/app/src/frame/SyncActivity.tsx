@@ -1,6 +1,12 @@
 import { useContext, useMemo, useSyncExternalStore } from "react";
 import { useMailState } from "@ohmail/app-logic/mail-state";
-import { PULL_KEY, pullChecked, usePull, type PullBinding } from "@ohmail/app-logic/session/pull-new-mail";
+import {
+  PULL_KEY,
+  pullChecked,
+  usePull,
+  withPullAnswers,
+  type PullBinding,
+} from "@ohmail/app-logic/session/pull-new-mail";
 import { syncMayRead } from "@ohmail/app-logic/session/sync-scheduler";
 import { Button, Icon, MenuRule } from "@ohmail/ui/base";
 import { SyncMeter } from "@ohmail/ui/sync-trigger";
@@ -73,11 +79,7 @@ function MailActivity({ pull, syncing, header = false, menu }: MailProps & Phone
   const control = menu ?? local;
   const { trigger, open, close } = control;
   const snapshot = useActivitySnapshot(host, open, trigger);
-  const rows = (snapshot?.rows ?? mailboxes ?? []).map((row) => {
-    const check = pull.checks?.get(row.id);
-    if (!check?.answer || row.status === "disabled" || pullChecked(row, check.since)) return row;
-    return { ...row, ...check.answer };
-  });
+  const rows = withPullAnswers(snapshot?.rows ?? mailboxes ?? [], pull.checks);
   const notice = useSyncNotice(state, rows, rosterFailed && !snapshot);
   const canLoad = notice === null;
   const now = Date.now();

@@ -11,8 +11,7 @@
       "undo": "Undo"
     },
     "list": {
-      "label": "Receipts",
-      "menu": "List"
+      "label": "Receipts"
     },
     "stream": {
       "label": "Receipts stream",

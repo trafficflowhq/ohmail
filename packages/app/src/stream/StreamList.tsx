@@ -3,9 +3,10 @@ import { useRowRoutes } from "../reader/contact/route-sender.js";
 import { useRowSwipe } from "../touch/index.js";
 import { MailRow } from "../place-list/MailRowMenu.js";
 /**
- * A STREAM PLACE'S LIST: the head with its count of new items and the list's menu (Mark all read), one row per item,
- * and the line "Seen up to here", with when it was drawn, between what is new since the last visit and what is not. A row draws no unread dot: newness is
- * the place above the line. A press opens the item in the stream. On a phone's width the place is the stream itself.
+ * A STREAM PLACE'S LIST: the head with its count of new items, Pull new mail and Mark all read, one row per item, and
+ * the line "Seen up to here", with when it was drawn, between what is new since the last visit and what is not. A row
+ * draws no unread dot: newness is the place above the line. A press opens the item in the stream. On a phone's width
+ * the place is the stream itself.
  */
 import type { EngineMessage } from "@ohmail/wire";
 import { useCallback, useContext, useRef, useState, type RefObject, type ReactNode } from "react";
@@ -21,7 +22,7 @@ import { GroupHeading, ListHead, Rows } from "@ohmail/ui/mail";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { useListPosition } from "../frame/list-position.js";
 import type { PaneProps } from "../frame/contract.js";
-import { ListColumn, ListMenu } from "../place-list/index.js";
+import { ListActions, ListColumn, useListPull } from "../place-list/index.js";
 import { cursorRowOf } from "../place-list/ListColumn.js";
 import { QuickElsewhere, QuickFind, QuickNone } from "../place-list/QuickFind.js";
 import { quickTerms, useQuickState } from "@ohmail/app-logic/lists/quick-find";
@@ -347,7 +348,7 @@ function StreamHead({
   const compact = useText("ohbox");
   const markAll = useText("markAll");
   const t = useStreamText(model.place);
-  const locale = useLocale();
+  const pull = useListPull(true);
   const fresh = model.freshCount;
   const unread = model.items.filter((m) => m.unread).length;
   const clear =
@@ -376,19 +377,14 @@ function StreamHead({
                 ) : null}
               </span>
             ) : null}
-            <ListMenu
-              label={t("list.menu")}
-              mail
-              items={[
-                {
-                  label: t("markAll.label"),
-                  spoken: model.mayState ? clear : undefined,
-                  icon: "read",
-                  note: model.mayState && unread > 0 ? unread.toLocaleString(locale) : undefined,
-                  disabled: !model.mayState || clear === undefined,
-                  onPress: model.markAllRead,
-                },
-              ]}
+            <ListActions
+              pull={pull}
+              markAll={{
+                spoken: model.mayState ? clear : undefined,
+                disabled: !model.mayState || clear === undefined,
+                clear: model.mayState && clear === undefined,
+                onPress: model.markAllRead,
+              }}
             />
           </>
         }

@@ -43,7 +43,7 @@
  * it and `cross-surface-convergence.test.tsx` owns its agreement across surfaces.
  */
 import type { EngineMessage, Folder } from "@ohmail/wire";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { within } from "@testing-library/react";
 import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import { describe, expect, it, onTestFinished } from "vitest";
 import * as live from "./fixtures/live-walk-shell.js";
@@ -270,14 +270,13 @@ async function mountNews(locale: Locale, withReceipt = false): Promise<HTMLEleme
   return live.mountShell([live.mailbox({ lastSyncAt: live.ISO })], { engine, locale });
 }
 
-function menuIn(el: HTMLElement, locale: Locale) {
+function headIn(el: HTMLElement, locale: Locale) {
   const list = within(within(el).getByRole("region", { name: "News" }));
   const header = within(list.getByRole("banner"));
-  fireEvent.click(header.getByRole("button", { name: locale === "en" ? "List" : "Liste" }));
   const label = locale === "en"
     ? /^(Mark all read|Mark all \d+ unread)/
     : /^(Alles als gelesen markieren|Alle \d+ ungelesenen)/;
-  return { header, markAll: screen.getByRole("menuitem", { name: label }) };
+  return { header, markAll: header.getByRole("button", { name: label }) };
 }
 
 describe("the two numbers on one screen never share a word", () => {
@@ -309,7 +308,7 @@ describe("the two numbers on one screen never share a word", () => {
     it(`${locale}: the header says which count it is, and the control says the other`, async () => {
       const want = EXPECT[locale];
       const el = await mountNews(locale);
-      const { header, markAll } = menuIn(el, locale);
+      const { header, markAll } = headIn(el, locale);
       expect(header.getByText(want.head)).toBeTruthy();
       expect.soft(markAll.getAttribute("aria-label")).toBe(want.unread);
 
@@ -328,10 +327,10 @@ describe("the two counts in the mounted News list", () => {
   for (const locale of ["en", "de"] as const) {
     it(`${locale}: the header names arrivals since the visit and the menu shows the unread figure`, async () => {
       const el = await mountNews(locale);
-      const { header, markAll } = menuIn(el, locale);
+      const { header, markAll } = headIn(el, locale);
       const expected = locale === "en" ? "12 new since you were here" : "12 neue seit deinem letzten Besuch";
       expect(header.getByText(expected)).toBeTruthy();
-      expect(within(markAll).getByText("15")).toBeTruthy();
+      expect(markAll.title).toContain("15");
     });
   }
 });

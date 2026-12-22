@@ -258,10 +258,10 @@ it.each([390, 360, 412])("gives search a full field and a gap above the list at 
 
 it("preserves the desktop Ohbox header markup", async () => {
   seat(true, fakeWindow("desktop"));
-  const header = screen.getByRole("button", { name: O.menu }).closest(".oh-listhead")!;
+  const header = screen.getByRole("heading", { level: 1, name: "Ohbox" }).closest(".oh-listhead")!;
   const { createHash } = await import("node:crypto");
   const stable = header.outerHTML.replace(/«r[0-9a-z]+»/g, "id").replace(/_r_[a-z0-9]+_/g, "id");
   expect(createHash("sha256").update(stable).digest("hex")).toBe(
-    "6fa6f0e8779832b8f0ad88b0cc794026e7568061f06f0f576512308b6477d80a",
+    "3fa0de9071a9af8bfe1c5bd0e70bb4ffb23a7e872a267f761acbecfc459ae62a",
   );
 });

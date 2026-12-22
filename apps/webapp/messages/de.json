@@ -6,6 +6,7 @@
   },
   "markAll": {
     "label": "Alles als gelesen markieren",
+    "none": "Keine ungelesenen Mails",
     "aria": "{count, plural, one {Die 1 ungelesene Nachricht als gelesen markieren} other {Alle # ungelesenen Nachrichten als gelesen markieren}}",
     "ariaFresh": "{count, plural, one {Die 1 Nachricht, die seit deinem letzten Besuch neu ist, als gelesen markieren} other {Alle # Nachrichten, die seit deinem letzten Besuch neu sind, als gelesen markieren}}",
     "done": "{count} gelesen",
@@ -877,8 +878,7 @@
       "undo": "Rückgängig"
     },
     "list": {
-      "label": "Belege",
-      "menu": "Liste"
+      "label": "Belege"
     },
     "stream": {
       "label": "Belege-Strom",
@@ -6643,8 +6643,7 @@
       "undo": "Rückgängig"
     },
     "list": {
-      "label": "News",
-      "menu": "Liste"
+      "label": "News"
     },
     "stream": {
       "label": "News-Strom",
@@ -8376,8 +8375,7 @@
     "title": "Aktion",
     "empty": "Nichts hier",
     "list": {
-      "label": "Aktion",
-      "menu": "Liste"
+      "label": "Aktion"
     },
     "group": {
       "new": "Neu",

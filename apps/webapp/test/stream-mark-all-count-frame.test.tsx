@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMessage, EngineMutation, Folder } from "@ohmail/wire";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, within } from "@testing-library/react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { MemoryMirrorStore, OhmailEngine, waterlineIdOf, type SyncChange } from "@ohmail/client-engine";
 import * as live from "./fixtures/live-walk-shell.js";
@@ -84,14 +84,13 @@ async function mountNews(
   return { el, store, mutate };
 }
 
-function menuIn(el: HTMLElement, locale: Locale) {
+function headIn(el: HTMLElement, locale: Locale) {
   const list = within(within(el).getByRole("region", { name: "News" }));
   const header = within(list.getByRole("banner"));
-  fireEvent.click(header.getByRole("button", { name: locale === "en" ? "List" : "Liste" }));
   const label = locale === "en"
     ? /^(Mark all read|Mark all \d+ (unread|messages new))/
     : /^(Alles als gelesen markieren|Alle \d+ ungelesenen)/;
-  return { header, markAll: screen.getByRole("menuitem", { name: label }) };
+  return { header, markAll: header.getByRole("button", { name: label }) };
 }
 
 describe("the two numbers on one screen have distinct names", () => {
@@ -113,7 +112,7 @@ describe("the two numbers on one screen have distinct names", () => {
     it(`${locale}: the header says which count it is, and the control says the other`, async () => {
       const want = EXPECT[locale];
       const { el } = await mountNews(locale);
-      const { header, markAll } = menuIn(el, locale);
+      const { header, markAll } = headIn(el, locale);
       expect(header.getByText(want.head)).toBeTruthy();
       expect.soft(markAll.getAttribute("aria-label")).toBe(want.unread);
 
@@ -129,10 +128,10 @@ describe("the two numbers on one screen have distinct names", () => {
 });
 
 
-it("the menu names the arrivals it clears when the pile has no unread mail", async () => {
+it("the button names the arrivals it clears when the pile has no unread mail", async () => {
   const sent: EngineMutation[] = [];
   const { el, store, mutate } = await mountNews("en", { sent });
-  const { header, markAll } = menuIn(el, "en");
+  const { header, markAll } = headIn(el, "en");
   expect(header.getByText("Nothing new since you were here")).toBeTruthy();
   expect.soft(markAll.getAttribute("aria-label")).toBe(
     "Mark all 2 messages new since you were here as read",
@@ -148,18 +147,16 @@ it("the menu names the arrivals it clears when the pile has no unread mail", asy
 it.each([
   ["en", "Mark the 1 unread message read"],
   ["de", "Die 1 ungelesene Nachricht als gelesen markieren"],
-] as const)("%s: the menu names one unread message in the singular", async (locale, name) => {
+] as const)("%s: the button names one unread message in the singular", async (locale, name) => {
   const { el } = await mountNews(locale, { one: true });
   const header = within(within(el).getByRole("region", { name: "News" })).getByRole("banner");
-  fireEvent.click(within(header).getByRole("button", { name: locale === "en" ? "List" : "Liste" }));
-  expect(screen.getByRole("menuitem", { name })).toBeTruthy();
+  expect(within(header).getByRole("button", { name })).toBeTruthy();
 });
 
-it("keeps Mark all read disabled in the empty stream's list menu", async () => {
+it("keeps Mark all read off in the empty stream's head", async () => {
   const { el } = await mountNews("en", { empty: true });
   const header = within(within(el).getByRole("region", { name: "News" })).getByRole("banner");
   expect(within(header).getByText("Nothing new since you were here")).toBeTruthy();
-  fireEvent.click(within(header).getByRole("button", { name: "List" }));
-  const all = screen.getByRole<HTMLButtonElement>("menuitem", { name: "Mark all read" });
-  expect(all.disabled).toBe(true);
+  const all = within(header).getByRole("button", { name: "Mark all read" });
+  expect(all.getAttribute("aria-disabled")).toBe("true");
 });

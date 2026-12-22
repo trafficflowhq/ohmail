@@ -26,6 +26,7 @@ import {
 import { lastCheckedAt } from "@ohmail/client-engine";
 import { documentHidden } from "../session/document-hidden.js";
 import { useDemoMode, useEngine, useFreshness, useSyncStatus } from "../engine/index.js";
+import { withPullAnswers, type PullBinding } from "../session/pull-new-mail.js";
 import { SYNC_FAILURE_STREAK, syncMayRead } from "../session/sync-scheduler.js";
 import type { StorageScope } from "../storage/scope.js";
 import {
@@ -634,8 +635,9 @@ export function useMailboxFacts(): MailboxFacts[] | null {
   return useContext(MailStateContext)?.mailboxes ?? null;
 }
 
-/** The last verified check of the account's mailboxes. */
-export function useLastMailCheck(): string | null {
+/** The last verified check of the account's mailboxes, the last pull's own answers among them. */
+export function useLastMailCheck(checks: PullBinding["checks"]): string | null {
   const binding = useContext(MailStateContext);
-  return binding === null ? null : lastCheckedAt(binding.mailboxes, binding.factsReadAt(), Date.now());
+  if (!binding?.mailboxes) return null;
+  return lastCheckedAt(withPullAnswers(binding.mailboxes, checks), binding.factsReadAt(), Date.now());
 }

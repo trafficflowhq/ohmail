@@ -22,8 +22,7 @@
       "undo": "Undo"
     },
     "list": {
-      "label": "News",
-      "menu": "List"
+      "label": "News"
     },
     "stream": {
       "label": "News stream",
