@@ -41,28 +41,42 @@ describe("app's borders, read off its bundle", () => {
   });
 
   it("refuses a file of the web app", async () => {
-    const { refused } = await readPlanted(BORDERS, 'export { VIEWS } from "../../../apps/webapp/app/shell/routing";\n');
+    const { refused } = await readPlanted(
+      BORDERS,
+      'export { VIEWS } from "../../../apps/webapp/app/shell/routing";\n',
+    );
     expect(refused).toContain("apps/webapp/app/shell/routing.ts");
   });
 
   it("keeps the frame to itself: no shell's browser door, no place's folder and no app file", async () => {
-    const reach = async (planted: string) => (await readPlanted(BORDERS, planted)).inputs.filter(outsideTheFrame);
+    const reach = async (planted: string) =>
+      (await readPlanted(BORDERS, planted)).inputs.filter(outsideTheFrame);
     expect(await reach('export * from "./frame/index.js";\n')).toEqual([]);
-    expect(await reach('export * from "./frame/index.js";\nexport { VIEWS } from "../../../apps/webapp/app/shell/routing";\n'))
-      .toContain("apps/webapp/app/shell/routing.ts");
-    expect(await reach('export * from "./frame/index.js";\nexport { panesOf } from "./host/panes.js";\n')).toEqual([]);
+    expect(
+      await reach(
+        'export * from "./frame/index.js";\nexport { VIEWS } from "../../../apps/webapp/app/shell/routing";\n',
+      ),
+    ).toContain("apps/webapp/app/shell/routing.ts");
+    expect(
+      await reach('export * from "./frame/index.js";\nexport { panesOf } from "./host/panes.js";\n'),
+    ).toEqual([]);
   });
 
   it("keeps the connect form to itself: no file of the pane's or the first run's folder, no other feature and no app file", async () => {
-    const reach = async (planted: string) => (await readPlanted(BORDERS, planted)).inputs.filter(outsideTheForm);
-    const form = 'export * from "./mailboxes/connect/index.js";\nexport * from "./mailboxes/connect/from-thrown.js";\n';
+    const reach = async (planted: string) =>
+      (await readPlanted(BORDERS, planted)).inputs.filter(outsideTheForm);
+    const form =
+      'export * from "./mailboxes/connect/index.js";\nexport * from "./mailboxes/connect/from-thrown.js";\n';
     expect(await reach(form)).toEqual([]);
-    expect(await reach(`${form}export { firstRunStage } from "./mailboxes/first-run/index.js";\n`))
-      .toContain("packages/app/src/mailboxes/first-run/stage.tsx");
-    expect(await reach(`${form}export { MailboxesPane } from "./mailboxes/index.js";\n`))
-      .toContain("packages/app/src/mailboxes/pane/MailboxesPane.tsx");
-    expect(await reach(`${form}export { VIEWS } from "../../../apps/webapp/app/shell/routing";\n`))
-      .toContain("apps/webapp/app/shell/routing.ts");
+    expect(await reach(`${form}export { firstRunStage } from "./mailboxes/first-run/index.js";\n`)).toContain(
+      "packages/app/src/mailboxes/first-run/stage.tsx",
+    );
+    expect(await reach(`${form}export { MailboxesPane } from "./mailboxes/index.js";\n`)).toContain(
+      "packages/app/src/mailboxes/pane/MailboxesPane.tsx",
+    );
+    expect(await reach(`${form}export { VIEWS } from "../../../apps/webapp/app/shell/routing";\n`)).toContain(
+      "apps/webapp/app/shell/routing.ts",
+    );
     // The pane and the first run mount the form; the form's folder stays the only one of the three they share.
     const firstRun = (await readPlanted(BORDERS, 'export * from "./mailboxes/first-run/index.js";\n')).inputs;
     expect(firstRun.filter((input) => input.startsWith("packages/app/src/mailboxes/pane/"))).toEqual([]);
@@ -75,7 +89,9 @@ describe("app's borders, read off its bundle", () => {
 function outsideTheForm(input: string): boolean {
   if (input.includes("node_modules/") || input === "<stdin>") return false;
   if (input.startsWith("packages/app/src/host/browser/")) return true;
-  return !["packages/app/src/mailboxes/connect/", "packages/app/src/host/", "packages/app/src/text/"].some((own) => input.startsWith(own));
+  return !["packages/app/src/mailboxes/connect/", "packages/app/src/host/", "packages/app/src/text/"].some(
+    (own) => input.startsWith(own),
+  );
 }
 
 describe("the reader's two entries", () => {
@@ -87,7 +103,10 @@ describe("the reader's two entries", () => {
   it("the reader's door never loads the letter's renderer; its body entry does", async () => {
     const door = (await readPlanted(WHOLE, 'export * from "./reader/index.js";\n')).inputs;
     expect(door).toContain("packages/app/src/reader/Reader.tsx");
-    expect(door.filter((input) => input.startsWith("packages/letter-body/"))).toEqual([]);
+    expect(door.filter((input) => input.startsWith("packages/letter-body/"))).toEqual([
+      // Copy and Select all reach the selection helper without importing the renderer.
+      "packages/letter-body/src/letter-focus.ts",
+    ]);
     expect(door.some((input) => input.includes("node_modules/dompurify/"))).toBe(false);
     const body = (await readPlanted(WHOLE, 'export * from "./reader/body/index.js";\n')).inputs;
     expect(body).toContain("packages/letter-body/src/MessageBody.tsx");
@@ -95,9 +114,14 @@ describe("the reader's two entries", () => {
 
   it("the reader reads no list's own model: nothing of the Ohbox's behaviour or its folder", async () => {
     const reach = async (planted: string) =>
-      (await readPlanted(WHOLE, planted)).inputs.filter((input) => input.startsWith("packages/app-logic/src/ohbox/") || input.startsWith("packages/app/src/ohbox/"));
+      (await readPlanted(WHOLE, planted)).inputs.filter(
+        (input) =>
+          input.startsWith("packages/app-logic/src/ohbox/") || input.startsWith("packages/app/src/ohbox/"),
+      );
     expect(await reach('export * from "./reader/index.js";\n')).toEqual([]);
-    expect(await reach('export * from "./reader/index.js";\nexport * from "@ohmail/app-logic/ohbox";\n')).not.toEqual([]);
+    expect(
+      await reach('export * from "./reader/index.js";\nexport * from "@ohmail/app-logic/ohbox";\n'),
+    ).not.toEqual([]);
   });
 });
 
@@ -141,13 +165,17 @@ describe("the mail entry", () => {
 });
 
 describe("write's three entries", () => {
-  const editorEngine = (input: string) => input.includes("node_modules/@tiptap/") || input.includes("node_modules/prosemirror-");
+  const editorEngine = (input: string) =>
+    input.includes("node_modules/@tiptap/") || input.includes("node_modules/prosemirror-");
   it("the door loads no editor engine and nothing of the letter's body; neither does the plain entry", async () => {
     for (const entry of ["./write/index.js", "./write/plain/index.js"]) {
       const { inputs, refused } = await readPlanted(BORDERS, `export * from "${entry}";\n`);
       expect(refused, entry).toEqual([]);
       expect(inputs.filter(editorEngine), entry).toEqual([]);
-      expect(inputs.filter((input) => input.startsWith("packages/letter-body/")), entry).toEqual([]);
+      expect(
+        inputs.filter((input) => input.startsWith("packages/letter-body/")),
+        entry,
+      ).toEqual([]);
     }
     expect((await readPlanted(BORDERS, 'export * from "./write/index.js";\n')).inputs).toContain(
       "packages/app/src/write/entry.tsx",
@@ -165,7 +193,10 @@ describe("write's three entries", () => {
   it("the frame reaches no file of write", async () => {
     const { inputs } = await readPlanted(BORDERS, 'export * from "./frame/index.js";\n');
     expect(inputs.filter((input) => input.startsWith("packages/app/src/write/"))).toEqual([]);
-    const planted = await readPlanted(BORDERS, 'export * from "./frame/index.js";\nexport * from "./write/index.js";\n');
+    const planted = await readPlanted(
+      BORDERS,
+      'export * from "./frame/index.js";\nexport * from "./write/index.js";\n',
+    );
     expect(planted.inputs.filter((input) => input.startsWith("packages/app/src/write/"))).not.toEqual([]);
   });
 });
@@ -181,10 +212,16 @@ describe("search and the two overs", () => {
   it("the palette and the key sheet reach no place's folder and no reader", async () => {
     const reach = async (planted: string) =>
       (await readPlanted(WHOLE, planted)).inputs.filter((input) =>
-        ["packages/app/src/search/", "packages/app/src/ohbox/", "packages/app/src/reader/"].some((own) => input.startsWith(own)),
+        ["packages/app/src/search/", "packages/app/src/ohbox/", "packages/app/src/reader/"].some((own) =>
+          input.startsWith(own),
+        ),
       );
-    expect(await reach('export * from "./palette/index.js";\nexport * from "./keys/sheet/index.js";\n')).toEqual([]);
-    expect(await reach('export * from "./palette/index.js";\nexport * from "./search/index.js";\n')).not.toEqual([]);
+    expect(
+      await reach('export * from "./palette/index.js";\nexport * from "./keys/sheet/index.js";\n'),
+    ).toEqual([]);
+    expect(
+      await reach('export * from "./palette/index.js";\nexport * from "./search/index.js";\n'),
+    ).not.toEqual([]);
   });
 });
 
@@ -192,5 +229,7 @@ describe("search and the two overs", () => {
 function outsideTheFrame(input: string): boolean {
   if (input.includes("node_modules/") || input === "<stdin>") return false;
   if (input.startsWith("packages/app/src/host/browser/")) return true;
-  return !["packages/app/src/frame/", "packages/app/src/host/", "packages/app/src/text/"].some((own) => input.startsWith(own));
+  return !["packages/app/src/frame/", "packages/app/src/host/", "packages/app/src/text/"].some((own) =>
+    input.startsWith(own),
+  );
 }

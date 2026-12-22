@@ -304,6 +304,11 @@
     }
   }
 
+  /* Without a preview the subject alone must clear the full touch target below the sender. */
+  :root[data-touch="1"] .oh-row-second[data-place]:not(:has(> .oh-row-preview)) {
+    min-height: var(--h-s);
+  }
+
   /* The regular mail lines set the height. Centre the targets across the subject and preview. */
   :root[data-touch="1"] .oh-row-second[data-place]:has(> .oh-row-subject + .oh-row-preview) {
     display: grid;

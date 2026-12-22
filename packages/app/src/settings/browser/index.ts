@@ -11,6 +11,7 @@ export {
 } from "./ScreenerSettings.js";
 export { useFaceSettings, type FaceSettingsProps } from "./face-settings.js";
 export { TravelledChangeLine } from "./TravelledChangeLine.js";
+export { usePlanLine, useSecurityLine } from "../values.js";
 export { setTextSize } from "@ohmail/app-logic/text/text-size";
 export const BrowserGeneralPane = lazyView(() =>
   import("./GeneralSettings.js").then((m) => ({ default: m.BrowserGeneralPane })),

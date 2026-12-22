@@ -218,15 +218,11 @@ export function useThreadPosition(
   // Read the new position against the layout that still describes the letters on screen.
   const beforeLayout = useCallback(() => {
     const previous = readingAnchor.current?.scroll;
-    if (
-      scroller &&
-      previous !== undefined &&
-      scroller.scrollTop !== previous &&
-      !stampLive(scroller) &&
-      !wasClamped()
-    ) {
-      rememberHandScroll();
-    }
+    if (!scroller || previous === undefined || scroller.scrollTop === previous) return;
+    // A format switch can restore its paragraph before the scroll event. Let the
+    // next layout record that position instead of restoring the old letter offset.
+    if (stampLive(scroller)) anchorPending.current = true;
+    else if (!wasClamped()) rememberHandScroll();
   }, [scroller, wasClamped, rememberHandScroll]);
   const moved = useCallback(
     (hand: boolean): boolean => {

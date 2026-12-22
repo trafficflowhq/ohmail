@@ -1451,6 +1451,8 @@ const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
   // unknown value is a 400 rather than a default — see the route's own header for why there is
   // no direction this door can safely assume.
   "routes/search.ts#direction": "closed-set",
+  // isSearchGroup accepts only supported groupings. Unknown values keep one row per letter.
+  "routes/search.ts#group": "closed-set",
   "routes/search.ts#hasAttachments": "closed-set",
   "routes/search.ts#limit": "clamped",
   // Narrowed by `isSearchParts` against `SEARCH_PARTS`; an unknown value is a 400, never `both`.

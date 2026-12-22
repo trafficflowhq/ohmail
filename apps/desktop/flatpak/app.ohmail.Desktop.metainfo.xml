@@ -78,6 +78,13 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.12" date="2026-12-22">
+      <description>
+        <ul>
+          <li>Keep your place in a long letter</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.11" date="2026-12-22">
       <description>
         <ul>
@@ -117,13 +124,6 @@
           <li>A shorter suggestion above your mail</li>
           <li>The Screener uses the same spacing as the mail list on phones and tablets</li>
           <li>Search finds more words inside host names</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.7" date="2026-12-21">
-      <description>
-        <ul>
-          <li>Searching no longer slows down or stops the rest of ohmail</li>
         </ul>
       </description>
     </release>

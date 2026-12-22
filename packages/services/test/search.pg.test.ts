@@ -588,7 +588,13 @@ describe("every order under every filter answers 0.30.19's rows (real Postgres, 
           wrong.push(`${label} date_desc: ${got.length} ${JSON.stringify(got.slice(0, 3))}${last!.bounded ? " bounded" : ""}, 0.30.19 ${all.length} ${JSON.stringify(newest.slice(0, 3))}`);
         }
         for (const sort of ["date_asc", "sender", "mailbox"] as const) {
-          const r = await svc.search(sctx(a), { q, parts: "page", sort, filters: f.filters });
+          const ask = { q, parts: "page" as const, sort, filters: f.filters };
+          let r = await svc.search(sctx(a), ask);
+          if (r.partial === "time" && r.nextCursor) {
+            // A timed-out first page is retried from its own cursor, never counted as an empty answer.
+            expect(r.items).toEqual([]);
+            r = await svc.search(sctx(a), { ...ask, cursor: r.nextCursor });
+          }
           const page = r.items.map(ageOf);
           const want = ordered(sort, all).slice(0, 50);
           if (r.tier !== tier || JSON.stringify(page) !== JSON.stringify(want) || (r.nextCursor !== null) !== (all.length > 50) || r.bounded) {
