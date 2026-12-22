@@ -22,8 +22,7 @@
       "undo": "Rückgängig"
     },
     "list": {
-      "label": "News",
-      "menu": "Liste"
+      "label": "News"
     },
     "stream": {
       "label": "News-Strom",

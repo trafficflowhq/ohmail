@@ -1,6 +1,7 @@
 {
   "markAll": {
     "label": "Mark all read",
+    "none": "No unread mail",
     "aria": "{count, plural, one {Mark the 1 unread message read} other {Mark all # unread messages read}}",
     "ariaFresh": "{count, plural, one {Mark the 1 message new since you were here as read} other {Mark all # messages new since you were here as read}}",
     "done": "{count} read",

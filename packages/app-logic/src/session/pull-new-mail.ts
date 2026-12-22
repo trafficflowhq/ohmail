@@ -34,9 +34,22 @@ export interface PullBinding {
   arrived?: number;
 }
 
+/** The mailboxes as the last pull found them, each until its own row has read that check. */
+export function withPullAnswers<Row extends MailboxFacts>(
+  rows: readonly Row[],
+  checks: PullBinding["checks"],
+): Row[] {
+  return rows.map((row) => {
+    const check = checks?.get(row.id);
+    if (!check?.answer || row.status === "disabled" || pullChecked(row, check.since)) return row;
+    return { ...row, ...check.answer };
+  });
+}
+
 /**
  * THE ONE BINDING, HANDED: what binds it (the mail ground, once a frame) provides it here, and every part that draws a
- * pull reads it (the rail's foot, a list under a finger, a place's menu), so a finger, a menu and `p` are one flight.
+ * pull reads it (the rail's foot, a list under a finger, a place's head or menu), so a finger, a press and `p` are one
+ * flight.
  * Null where nothing binds one.
  */
 export const PullContext = createContext<PullBinding | null>(null);
@@ -212,7 +225,7 @@ async function pullOnce(
   }
 }
 
-/** The rail, list menu and touch gesture share one request and its result. */
+/** The rail, a list's head or menu and the touch gesture share one request and its result. */
 export function usePullNewMail(probe: MailboxProbe | undefined): PullBinding {
   const engine = useEngine();
   const demo = useDemoMode();

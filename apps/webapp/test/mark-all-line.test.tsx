@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FEED_SINCE_ID, waterlineIdOf } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
@@ -33,11 +33,7 @@ async function arrive(
   const header = within(list.getByRole("banner"));
   const rows = () => list.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
   const row = (id: string) => list.getByRole("button", { name: new RegExp(`Subject ${id}$`) }).parentElement!;
-  const markAll = () => screen.queryByRole("menuitem", { name: /Mark all read|Mark all \d+|Mark the 1 message new since you were here as read/ });
-  const openMenu = () => {
-    const menu = header.queryByRole("button", { name: "List" });
-    if (menu) fireEvent.click(menu);
-  };
+  const markAll = () => header.queryByRole("button", { name: /Mark all read|Mark all \d+|Mark the 1 message new since you were here as read/ });
   const mutate = vi.spyOn(shell.engine, "mutate");
   const changes = () => mutate.mock.calls.map(([change]) => change);
   async function mark() {
@@ -47,7 +43,7 @@ async function arrive(
     await waitFor(() => store.get<{ newestSeenId: string }>("view_meta", waterlineIdOf(view))?.newestSeenId === letters[0]!.id, "the stream line commits");
     expect(shell.sent).toEqual(changes().filter((m) => m.kind !== "feed_mark_seen"));
   }
-  return { ...shell, changes, list, header, rows, row, openMenu, markAll, mark };
+  return { ...shell, changes, list, header, rows, row, markAll, mark };
 }
 
 beforeEach(() => {
@@ -78,15 +74,13 @@ describe("first paint over a warm import is truthful (Reads)", () => {
 
 describe("Mark all read clears WHAT THE VIEW SHOWS, not just its own button", () => {
   it("after the flips land, nothing renders unread and Mark all read is disabled", async () => {
-    const { header, rows, openMenu, markAll, mark, changes } = await arrive("reads", warm);
-    openMenu();
+    const { header, rows, markAll, mark, changes } = await arrive("reads", warm);
     await mark();
     await waitFor(() => header.queryByText("Nothing new since you were here") !== null, "nothing remains new");
     expect(rows().map((option) => option.hasAttribute("data-unread"))).toEqual([false, false, false, false]);
-    openMenu();
-    // The studio replaces the absent button with a disabled menu item.
+    // The studio keeps the button standing, off.
     const control = markAll();
-    expect(control).toHaveProperty("disabled", true);
+    expect(control?.getAttribute("aria-disabled")).toBe("true");
     const sentBefore = changes();
     await act(async () => { fireEvent.click(control!); });
     expect(changes()).toEqual(sentBefore);
@@ -94,9 +88,8 @@ describe("Mark all read clears WHAT THE VIEW SHOWS, not just its own button", ()
 
   it("mail read in ANOTHER client: zero unread, a stale line — the headline says nothing is new, the control still clears the line", async () => {
     const pile = [mail("r0", 0, false), mail("r1", 1, false), mail("r2", 2, false)];
-    const { header, openMenu, markAll, mark, changes } = await arrive("reads", pile, { line: "r2" });
+    const { header, markAll, mark, changes } = await arrive("reads", pile, { line: "r2" });
     expect(header.getByText("Nothing new since you were here")).toBeTruthy();
-    openMenu();
     expect.soft(markAll()?.getAttribute("aria-label")).toBe("Mark all 2 messages new since you were here as read");
     await mark();
     expect(changes()).toEqual([{ kind: "feed_mark_seen", view: "reads", upToId: "r0", messageIds: [] }]);
@@ -110,11 +103,10 @@ describe("Receipts — the same contract through its own props", () => {
       mail("t1", 1, false, "ohmail/Receipts"),
       mail("t2", 2, true, "ohmail/Receipts"),
     ];
-    const { header, row, openMenu, mark, changes } = await arrive("receipts", pile, { firstSync: date(1) });
+    const { header, row, mark, changes } = await arrive("receipts", pile, { firstSync: date(1) });
     expect(header.getByText("2 new since you were here")).toBeTruthy();
     expect(row("t1").hasAttribute("data-unread")).toBe(false);
     expect(row("t0").hasAttribute("data-unread")).toBe(true);
-    openMenu();
     await mark();
     expect(changes()).toEqual([
       expect.objectContaining({ kind: "mark_seen", messageIds: ["t0", "t2"], unread: false }),
@@ -124,9 +116,8 @@ describe("Receipts — the same contract through its own props", () => {
 
   it("fresh-only receipts still get the control", async () => {
     const pile = [mail("t0", 0, false, "ohmail/Receipts"), mail("t1", 1, false, "ohmail/Receipts")];
-    const { header, openMenu, mark, changes } = await arrive("receipts", pile, { line: "t1" });
+    const { header, mark, changes } = await arrive("receipts", pile, { line: "t1" });
     expect(header.getByText("Nothing new since you were here")).toBeTruthy();
-    openMenu();
     await mark();
     expect(changes()).toEqual([{ kind: "feed_mark_seen", view: "receipts", upToId: "t0", messageIds: [] }]);
   });

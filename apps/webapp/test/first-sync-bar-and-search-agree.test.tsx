@@ -104,7 +104,9 @@ describe("the desktop copy’s catch-up", () => {
       mirrorFreshness: async () => ({ state, asOf: state === "stale" ? oldCopy : ISO }),
       mailboxesNotices: true,
     });
-    const pull = within(shell).getByRole("button", { name: "Pull new mail" });
+    const railPull = () =>
+      within(shell.querySelector<HTMLElement>(".oh-railfoot")!).getByRole("button", { name: "Pull new mail" });
+    const pull = railPull();
     expect.soft(pull.closest(".oh-railfoot")?.querySelector(".oh-notice")).toBeNull();
     expect.soft(pull.hasAttribute("data-pull-active")).toBe(true);
 
@@ -113,8 +115,6 @@ describe("the desktop copy’s catch-up", () => {
 
     state = "current";
     await tick(MAIL_CLOCK_MS);
-    expect(within(shell).getByRole("button", { name: "Pull new mail" }).hasAttribute("data-pull-active")).toBe(
-      false,
-    );
+    expect(railPull().hasAttribute("data-pull-active")).toBe(false);
   });
 });

@@ -6,6 +6,7 @@
   },
   "markAll": {
     "label": "Mark all read",
+    "none": "No unread mail",
     "aria": "{count, plural, one {Mark the 1 unread message read} other {Mark all # unread messages read}}",
     "ariaFresh": "{count, plural, one {Mark the 1 message new since you were here as read} other {Mark all # messages new since you were here as read}}",
     "done": "{count} read",
@@ -877,8 +878,7 @@
       "undo": "Undo"
     },
     "list": {
-      "label": "Receipts",
-      "menu": "List"
+      "label": "Receipts"
     },
     "stream": {
       "label": "Receipts stream",
@@ -6643,8 +6643,7 @@
       "undo": "Undo"
     },
     "list": {
-      "label": "News",
-      "menu": "List"
+      "label": "News"
     },
     "stream": {
       "label": "News stream",
@@ -8376,8 +8375,7 @@
     "title": "Action",
     "empty": "Nothing here",
     "list": {
-      "label": "Action",
-      "menu": "List"
+      "label": "Action"
     },
     "group": {
       "new": "New",

@@ -26,20 +26,16 @@ function mount(unread: number, fresh?: number, lang: "en" | "de" = "en") {
     host: { above: MailGround, places: mailPlaces(), address: fakeAddress("#/reads") },
   });
   const banner = within(within(screen.getByRole("region", { name: "News" })).getByRole("banner"));
-  const menuName = lang === "en" ? "List" : "Liste";
-  const item = (name: string) => {
-    fireEvent.click(banner.getByRole("button", { name: menuName }));
-    return within(screen.getByRole("menu", { name: menuName })).getByRole("menuitem", { name });
-  };
+  const item = (name: string) => banner.getByRole("button", { name });
   return { item, mail, line };
 }
 
-// The list menu stays visible. The studio shows its Mark all read action disabled when both counts are zero.
+// The button stays visible. The studio shows it off when both counts are zero.
 describe("MarkAllRead — disabled when there is nothing to clear", () => {
   it("is disabled and sends nothing when there is no unread or fresh count", () => {
     const { item, mail } = mount(0);
     const markAll = item("Mark all read");
-    expect(markAll).toHaveProperty("disabled", true);
+    expect(markAll.getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(markAll);
     expect(mail.mutations).toEqual([]);
   });
@@ -47,7 +43,7 @@ describe("MarkAllRead — disabled when there is nothing to clear", () => {
   it("is disabled and sends nothing when both counts are explicitly zero", () => {
     const { item, mail } = mount(0, 0);
     const markAll = item("Mark all read");
-    expect(markAll).toHaveProperty("disabled", true);
+    expect(markAll.getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(markAll);
     expect(mail.mutations).toEqual([]);
   });

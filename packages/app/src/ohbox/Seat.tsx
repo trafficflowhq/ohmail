@@ -256,7 +256,7 @@ export function OhboxSeat({ children }: { readonly children: ReactNode }): React
   useOhboxListFocus(model, page);
   const { doorbell, setupHref } = own;
   const resume = host.setup === NONE ? undefined : host.setup.resume;
-  /* The ground's one Pull new mail: the list under a finger and "Ohbox actions" ring the same flight as the foot. */
+  /* The ground's one Pull new mail: the list under a finger and the list's head ring the same flight as the foot. */
   const pull = usePull();
   /* The rows' words, held while what they say stands: a row is drawn again when its words move, never for a new
      object of the same words. */

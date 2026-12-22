@@ -479,7 +479,9 @@ describe("the keyboard ring stays on the row the verbs act on", () => {
 
   it("the list's menu, closed with Escape or by a choice, gives the keyboard back to its button", async () => {
     await shell([{ id: "m1", unread: true }, "m2", "m3"]);
-    const button = named("button", "Ohbox actions");
+    await act(async () => { window.location.hash = "#/history"; });
+    await settle();
+    const button = named("button", "List");
     await pressOn(button);
     expect(document.activeElement?.closest("[role=menu]"), "the menu took the keyboard").not.toBeNull();
     await escape();

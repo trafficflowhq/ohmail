@@ -1,9 +1,9 @@
 /**
- * ACTION'S LIST: its name with the hot dot while something is unread and the list's menu, then New (unread) and
- * Earlier (read), one row a letter at the Ohbox's own height. A row says where the letter came from as a muted word
- * on its first line, and what to do in the preview's place, one line, the date it is due whole at its end. Under the
- * pointer or the keys a row offers Done (under New) and Not action over its first line; under a finger it is swiped:
- * the read side Done, the other Not action.
+ * ACTION'S LIST: its name with the hot dot while something is unread, Pull new mail and Mark all read, then New
+ * (unread) and Earlier (read), one row a letter at the Ohbox's own height. A row says where the letter came from as a
+ * muted word on its first line, and what to do in the preview's place, one line, the date it is due whole at its end.
+ * Under the pointer or the keys a row offers Done (under New) and Not action over its first line; under a finger it is
+ * swiped: the read side Done, the other Not action.
  */
 import { useListFind } from "../place-list/QuickFind.js";
 import { Fragment, useRef } from "react";
@@ -13,9 +13,9 @@ import { Empty } from "@ohmail/ui/base";
 import { GroupHeading, ListHead, Rows } from "@ohmail/ui/mail";
 import type { PaneProps } from "../frame/contract.js";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
-import { ListColumn, ListMenu } from "../place-list/index.js";
+import { ListActions, ListColumn, useListPull } from "../place-list/index.js";
 import { MailRow } from "../place-list/MailRowMenu.js";
-import { unreadIdsOf } from "../place-list/mark-all-read.js";
+import { unreadIdsOf, useMarkAllRead } from "../place-list/mark-all-read.js";
 import { useRowPeople } from "../place-list/people.js";
 import { useMovingRows } from "../place-list/use-moving-rows.js";
 import { useRowContact, type RowContact } from "../place-list/use-row-contact.js";
@@ -48,7 +48,7 @@ export function ActionList({ plan }: PaneProps) {
           below={find.field}
           hot={(model.unread ?? 0) > 0}
           lead={plan.rail === "dock" ? <ProductSwitch kind="round" /> : undefined}
-          aside={<ListMenu label={t("list.menu")} mail unread={unreadIdsOf(model.list.rows)} />}
+          aside={<ActionHeadActions model={model} />}
         />
       }
       plan={plan}
@@ -80,6 +80,27 @@ export function ActionList({ plan }: PaneProps) {
       {!find.filtering && model.empty ? <Empty label={t("empty")} /> : null}
       {contact.card}
     </ListColumn>
+  );
+}
+
+function ActionHeadActions({ model }: { model: ActionModel }) {
+  const t = useText("markAll");
+  const pull = useListPull(true);
+  const markAll = useMarkAllRead();
+  const unread = unreadIdsOf(model.list.rows);
+  const none = unread.length === 0;
+  return (
+    <ListActions
+      pull={pull}
+      markAll={
+        markAll && {
+          spoken: none ? undefined : t("aria", { count: unread.length }),
+          disabled: none,
+          clear: model.unread === 0,
+          onPress: () => markAll(unread),
+        }
+      }
+    />
   );
 }
 

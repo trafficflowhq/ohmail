@@ -201,3 +201,8 @@ function WayStep({ part, first }: { part: WayPart; first: boolean }) {
     </span>
   );
 }
+
+/** The list's own actions in its head's `aside`: icon buttons that act at once, side by side. */
+export function ListHeadTools({ children }: { children: ReactNode }) {
+  return <span className="oh-listhead-tools">{children}</span>;
+}
