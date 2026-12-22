@@ -365,7 +365,8 @@ it("keeps the fold band clear as the browser's separated panes rotate", async ()
   });
   await capture(page, "fold-table-842");
   await expect.poll(() => page.locator("html").getAttribute("data-fold")).toBe("table");
-  expect((await page.locator(".fr-root").boundingBox())!.height).toBeLessThanOrEqual(254);
+  // The mark says which way the fold runs; the sheet that keeps the frame above it is laid out after.
+  await expect.poll(async () => (await page.locator(".fr-root").boundingBox())?.height).toBeLessThanOrEqual(254);
 }, 20_000);
 
 it.each(["mono", "paper"])("keeps taps on Discard separate from opening a folded phone draft on %s", async (face) => {

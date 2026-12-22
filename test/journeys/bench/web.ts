@@ -11,31 +11,30 @@ import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
 import { expect } from "vitest";
 import { chromium, expect as browserExpect } from "@playwright/test";
-import { apiRoutes, createApp, csrfTokenFor, matchRoute, normalizePathname, type ApiDeps } from "@trafficflow/api";
+import { apiRoutes, createApp, csrfTokenFor, matchRoute, normalizePathname, sessionCookies, type ApiDeps } from "@trafficflow/api";
 import { calendarRoutes } from "@trafficflow/api/calendar";
 import { calSettings } from "@trafficflow/db/mail";
 import { calendarFeed } from "@trafficflow/services/calendar";
 import { refreshTokens, sessions, users } from "@trafficflow/db";
-import { generateToken, hashToken, type Db } from "@trafficflow/services";
+import { DEFAULT_AUTH_CONFIG, generateToken, hashToken, type Db } from "@trafficflow/services";
 import { makeDeps, seedSession, seedSessionFor } from "../../../packages/api/test/helpers.js";
 import { language, say } from "../vocabulary/catalogue.js";
 import { apiPlanter, fixturesPlanter } from "../vocabulary/world.js";
 import { fenced, PlaywrightPerson, shown } from "./dom-playwright.js";
+import { baked } from "./far-end.js";
 import { benchOf, type Account, type Bench, type DoorFault, type Heard, type Person, type Setting, type Size } from "./seam.js";
 
-/** The jar as a completed sign-in leaves it for `a` on this bench's own name: its six cookies. */
+/** The jar as a completed sign-in leaves it for `a` on this bench's own name: the cookies the server itself writes. */
 function signedIn(a: Account) {
   const expires = Math.floor(Date.now() / 1000) + 3600;
-  const jar = { domain: "localhost", secure: true, expires } as const;
-  return [
-    { ...jar, name: "tf_session", value: a.access, path: "/", httpOnly: true, sameSite: "Strict" as const },
-    { ...jar, name: "tf_csrf", value: csrfTokenFor(a.access), path: "/", httpOnly: false, sameSite: "Strict" as const },
-    { ...jar, name: "tf_refresh", value: a.refresh, path: "/auth/refresh", httpOnly: true, sameSite: "Strict" as const },
-    { ...jar, name: "tf_resume", value: "1", path: "/", httpOnly: true, sameSite: "Lax" as const },
-    { ...jar, name: "tf_owner", value: a.accountId, path: "/", httpOnly: false, sameSite: "Strict" as const },
-    { ...jar, name: "tf_family", value: a.familyId, path: "/", httpOnly: false, sameSite: "Strict" as const },
-  ];
+  const tokens = { accessToken: a.access, refreshToken: a.refresh, tokenType: "Bearer" as const, expiresIn: 3600 };
+  return baked(sessionCookies(tokens, csrfTokenFor(a.access), DEFAULT_AUTH_CONFIG, a.accountId, a.familyId))
+    .map((cookie) => ({ ...cookie, domain: "localhost", expires }));
 }
+
+/** The jar's cookies the server is sent on every path, as one header. */
+const jarHeader = (a: Account): string =>
+  signedIn(a).filter((c) => c.path === "/").map((c) => `${c.name}=${c.value}`).join("; ");
 
 export { sharedPreferences } from "./preferences.js";
 export { firstCachedOhboxPaint, holdSignOutCookieClear, resetOhboxPaint, sharedBrowserPaint, signInPaintWhileLeaving, signOutReachedFront } from "../../support/first-list-paint.js";
@@ -550,7 +549,7 @@ export async function startBench(
       const access = o.session === "fresh"
         ? (await seedSessionFor(api!.db, { accountId: a.accountId, userId: a.userId, now: api!.now(), lastTwofaAt: api!.now() })).token
         : a.access;
-      const headers = new Headers({ cookie: `tf_session=${access}; tf_csrf=${csrfTokenFor(access)}`, "x-csrf-token": csrfTokenFor(access), origin });
+      const headers = new Headers({ cookie: jarHeader({ ...a, access }), "x-csrf-token": csrfTokenFor(access), origin });
       if (o.session === "fresh") headers.set("authorization", `Bearer ${access}`);
       if (o.body !== undefined) {
         headers.set("content-type", "application/json");
