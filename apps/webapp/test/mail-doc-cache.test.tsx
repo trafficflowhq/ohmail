@@ -305,6 +305,45 @@ describe("the keep itself", () => {
     expect(cache.read(inputs({ messageId: "199", html: "a".repeat(32_000) }))).toBeDefined();
   });
 
+  it("keeps both streams' fitted cards while charging their sources and documents together", () => {
+    const engine = new OhmailEngine({ adapter: inertAdapter() });
+    const cache = mailDocCacheFor<string>(engine);
+    const size = 32 * 1024;
+    const card = (i: number) => inputs({
+      messageId: String(i), html: String(i).padEnd(size, "x"), fitDesign: true, reader: false,
+    });
+    const keep = (i: number) => cache.write(card(i), String(i).padEnd(size), size);
+    for (let i = 0; i < 10; i++) keep(i);
+    for (let i = 0; i < 10; i++) expect(cache.read(card(i))?.value.trimEnd()).toBe(String(i));
+    for (let i = 10; i < 17; i++) keep(i);
+    expect(cache.read(card(0))).toBeUndefined();
+    expect(cache.read(card(1))).toBeDefined();
+    expect(cache.size).toBe(16);
+  });
+
+  it("charges one source and both layouts when a stream card crosses a width threshold", () => {
+    const engine = new OhmailEngine({ adapter: inertAdapter() });
+    const cache = mailDocCacheFor<string>(engine);
+    const size = 64 * 1024;
+    const card = (i: number, frameWidth: number) => inputs({
+      messageId: String(i), html: String(i).padEnd(size), fitDesign: true, reader: false, frameWidth,
+    });
+    const keep = (i: number, width: number) =>
+      cache.write(card(i, width), String(width).padEnd(size), size, {
+        width, breaks: [{ px: 480, strict: false }],
+      });
+    for (let i = 0; i < 5; i++) {
+      keep(i, 400);
+      keep(i, 600);
+    }
+    expect(cache.read(card(0, 400))?.value.trimEnd()).toBe("400");
+    expect(cache.read(card(0, 600))?.value.trimEnd()).toBe("600");
+    keep(5, 400);
+    expect(cache.read(card(1, 400))).toBeUndefined();
+    expect(cache.read(card(1, 600))?.value.trimEnd()).toBe("600");
+    expect(cache.size).toBe(10);
+  });
+
   it("caps the retained characters of heavy newsletters", () => {
     const engine = new OhmailEngine({ adapter: inertAdapter() });
     const cache = mailDocCacheFor<string>(engine);
