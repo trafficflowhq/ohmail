@@ -63,11 +63,12 @@ const expectContiguous = (idx: number[]): void => {
 
 /**
  * Give the stream a browser's geometry: a viewport, a scroll position, and card rects that
- * follow the estimate model (card i's top is `i * estimate - scrollTop`). Every card that
+ * follow the estimate model (card i's top is `i * estimate - scrollTop`; `firstPx` draws the
+ * first card taller than the estimate the window still has for it). Every card that
  * MOUNTS during the test inherits the model through a prototype-level stub keyed on its
  * `data-sid`, so window moves re-stub themselves.
  */
-function armGeometry(host: HTMLElement, viewport: number): HTMLElement {
+function armGeometry(host: HTMLElement, viewport: number, firstPx = STREAM_CARD_ESTIMATE_PX): HTMLElement {
   const scroller = host.matches("[data-reading-scroll]") ? host
     : host.querySelector<HTMLElement>("[data-reading-scroll]")!;
   Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: N * STREAM_CARD_ESTIMATE_PX });
@@ -91,8 +92,9 @@ function armGeometry(host: HTMLElement, viewport: number): HTMLElement {
     const sid = this.dataset?.streamWindowItem ?? this.dataset?.streamItem;
     if (sid) {
       const i = Number(sid.slice(1));
-      const y = i * STREAM_CARD_ESTIMATE_PX - top;
-      return { top: y, bottom: y + STREAM_CARD_ESTIMATE_PX, height: STREAM_CARD_ESTIMATE_PX } as DOMRect;
+      const y = (i === 0 ? 0 : firstPx + (i - 1) * STREAM_CARD_ESTIMATE_PX) - top;
+      const height = i === 0 ? firstPx : STREAM_CARD_ESTIMATE_PX;
+      return { top: y, bottom: y + height, height } as DOMRect;
     }
     return original.call(this);
   };
@@ -273,6 +275,24 @@ describe("the reading stream is a sliding window", () => {
       const idx = cardIndices(host);
       expect(idx).toContain(Math.floor(top / STREAM_CARD_ESTIMATE_PX));
       expect(idx.length).toBeLessThanOrEqual(STREAM_WINDOW_MAX);
+      expectContiguous(idx);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a card taller than its estimate stays while it is on screen, and the cards below it still arrive", async () => {
+    vi.useFakeTimers();
+    try {
+      const host = (await visit(issue, N)).host;
+      const scroller = armGeometry(host, 800, 6000);
+      await frames(6);
+      for (let top = 300; top <= 5100; top += 300) await step(scroller, top);
+      const idx = cardIndices(host);
+      expect(idx[0], "the card on screen was taken away").toBe(0);
+      // A viewport and a half below the fold, as everywhere else in the stream.
+      expect(idx.at(-1)!, "the lookahead stood still under the tall card")
+        .toBeGreaterThanOrEqual(Math.floor((5100 + 800 * 2.5) / STREAM_CARD_ESTIMATE_PX));
       expectContiguous(idx);
     } finally {
       vi.useRealTimers();
