@@ -867,6 +867,7 @@ describe("a CONTRADICTED browser reads nothing either", () => {
     withdrawSend: async () => { reads.push("withdrawSend"); return { outcome: "withdrawn" }; },
     forwardPartsAnnounced: async () => { reads.push("forwardPartsAnnounced"); return true; },
     scheduleFilesAnnounced: async () => { reads.push("scheduleFilesAnnounced"); return true; },
+    fetchScheduledFiles: async () => { reads.push("fetchScheduledFiles"); return []; },
   });
 
   let reads: string[] = [];

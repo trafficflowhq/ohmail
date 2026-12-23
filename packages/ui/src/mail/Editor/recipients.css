@@ -175,10 +175,10 @@
     outline: none;
   }
 
-  /* The portaled suggestions start under the whole line, at the label's end. */
+  /* The portaled suggestions start under the whole line and clear of its focus ring, at the label's end. */
   .oh-recipients-suggest-anchor {
     position: absolute;
-    inset-block: 0;
+    inset-block: 0 calc(-1 * var(--s1));
     left: var(--oh-recipients-label);
     pointer-events: none;
     width: min(var(--oh-recipients-suggest), calc(100% - var(--oh-recipients-label)));

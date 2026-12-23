@@ -973,7 +973,8 @@ function effectsOf(reader: EntityReader, m: EngineMutation, ctx: EffectContext):
       // renders, which is the honest demo of the feature (nothing in the demo ever sends). Harmless; revisit if an
       // Outbox ever renders `sending` rows.
       const draft: EngineDraft = {
-        id: ctx.uuid(),
+        // An appointment's row keeps the press's key, so a cancel queued behind it finds it after a restart too.
+        id: (m.sendAt ? ctx.key : undefined) ?? ctx.uuid(),
         mailboxId,
         // NO PARENT ⇒ NO THREAD, and `?? null` rather than `?? parent?.threadId` would have
         // been the same thing written less plainly. A compose that inherited a thread id
@@ -996,7 +997,13 @@ function effectsOf(reader: EntityReader, m: EngineMutation, ctx: EffectContext):
         ...(m.sendAt
           ? {
             status: "scheduled" as const, sendAt: m.sendAt,
-            ...(m.attachments && m.attachments.length > 0 ? { sendFiles: m.attachments.length } : {}),
+            ...(m.attachments && m.attachments.length > 0
+              ? {
+                sendFiles: m.attachments.length,
+                // The originals it forwards stand first; `forwardSources` names those.
+                attachmentNames: m.attachments.slice(m.forwardSources?.length ?? 0).map(({ filename }) => filename),
+              }
+              : {}),
           }
           : { status: "sending" as const }),
         createdAt: iso,

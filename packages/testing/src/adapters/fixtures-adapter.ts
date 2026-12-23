@@ -1,5 +1,6 @@
 import type {
   AttachmentWire,
+  ComposeAttachment,
   EngineDraft,
   EngineMessage,
   EngineMutation,
@@ -112,6 +113,7 @@ export class FixturesAdapter implements EngineAdapter {
    */
   private readonly attachmentWires = new Map<string, AttachmentWire[]>();
   private readonly attachmentBytes = new Map<string, { content: string; contentType: string }>();
+  private readonly scheduledFiles = new Map<string, ComposeAttachment[]>();
 
   constructor(opts: FixturesAdapterOptions = {}) {
     this.now = opts.now ?? (() => DEMO_NOW);
@@ -461,6 +463,16 @@ export class FixturesAdapter implements EngineAdapter {
     return new Blob([held.content], { type: held.contentType });
   }
 
+  /** The files of a letter scheduled in the demo, for the person taking it back to edit. */
+  async fetchScheduledFiles(draftId: string): Promise<ComposeAttachment[]> {
+    const files = this.scheduledFiles.get(draftId);
+    const row = this.reader().get<EngineDraft>("draft", draftId);
+    if (!files || row?.status !== "scheduled" || files.length !== (row.sendFiles ?? 0)) {
+      throw new MutationRejectedError("the files are not here", { status: 404, code: "not_found" });
+    }
+    return files.map((file) => ({ ...file }));
+  }
+
   /**
    * THE DEMO'S CANCEL, over the same ledger the send replays from: a key that already went answers
    * `already_sent`, any other is tombstoned and its send refused, as the server does. No network.
@@ -505,9 +517,11 @@ export class FixturesAdapter implements EngineAdapter {
         mailboxId: scheduled.mailboxId, subject: scheduled.subject, body: m.body,
         to: scheduled.to, cc: scheduled.cc, bcc: scheduled.bcc, html: m.html ?? null,
         status: "scheduled", sendAt: m.sendAt, sendError: null, sendFiles: m.attachments?.length ?? 0,
+        ...(scheduled.attachmentNames ? { attachmentNames: scheduled.attachmentNames } : {}),
         updatedAt: scheduled.updatedAt,
       };
       effects[0] = { type: "draft", id: row.id, entity: row };
+      this.scheduledFiles.set(row.id, m.attachments ?? []);
     }
     if (effects.length === 0) {
       throw new MutationRejectedError(`mutation target not found (${m.kind})`, { status: 404, code: "not_found" });

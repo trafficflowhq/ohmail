@@ -9,7 +9,6 @@ import { useQuickState } from "@ohmail/app-logic/lists/quick-find";
 import { useContext, useEffect, useMemo, useRef } from "react";
 import { useListWindow } from "@ohmail/app-logic/lists";
 import type { EngineDraft } from "@ohmail/wire";
-import { standDownReasonKeys } from "@ohmail/app-logic/drafts/stand-down";
 import { heldSentence, isHeld, useDraftsModel, type DraftsModel } from "@ohmail/app-logic/drafts";
 import { Empty, RefusalLine } from "@ohmail/ui/base";
 import { GroupHeading, ListHead, Rows, type RowProps } from "@ohmail/ui/mail";
@@ -23,7 +22,7 @@ import type { Writing } from "../write/ports.js";
 import { letterDiscardHeld } from "../write/verbs/Verbs.js";
 import { DraftOpenedAtContext } from "./DraftsAbove.js";
 import { currentDraftOf, missedEditorRow } from "./current-draft.js";
-import { draftVersionDetails, recipientsOf, refusalKey, type VersionDetails } from "./words.js";
+import { draftVersionDetails, notSentNote, recipientsOf, refusalKey, type VersionDetails } from "./words.js";
 import "./scheduled.css";
 import "./list.css";
 
@@ -276,7 +275,7 @@ function ScheduledRow({
   const to = recipientsOf(d);
   const first = [...d.to, ...d.cc, ...d.bcc][0];
   const subject = d.subject.trim() || t("noSubject");
-  const sends = d.sendAt ? t("scheduledWhen", { when: model.appointment(d.sendAt) }) : "";
+  const when = d.sendAt ? model.appointment(d.sendAt) : undefined;
   return (
     <MailRow
       who={to ? t("rowTo", { name: to }) : t("noRecipient")}
@@ -284,18 +283,19 @@ function ScheduledRow({
       people={first ? [{ name: first.name || first.address, address: first.address }] : []}
       sign="clock"
       labels={model.door.repliesHere(d) ? [t("isReply")] : undefined}
-      subject={sends || subject}
-      preview={sends ? subject : (d.body ?? undefined)}
-      previewWrap={Boolean(sends)}
+      labelsYield
+      subject={subject}
+      preview={d.body ?? undefined}
+      when={when}
       open={open}
       own={{ label: t("scheduledCancel"), onPress: () => model.door.cancelSchedule(d.id) }}
-      onOpen={() => model.door.editScheduled(d)}
+      onOpen={() => model.door.readScheduled(d.id)}
       menuItems={() => [
         { label: t("scheduledCancel"), icon: "clock", onPress: () => model.door.cancelSchedule(d.id) },
       ]}
       listing={{
         name: `${to || t("noRecipient")}: ${subject}`,
-        spoken: sends,
+        spoken: when && t("scheduledWhen", { when }),
         selected: open,
         place: { at: index, of: model.scheduled.length },
       }}
@@ -337,7 +337,6 @@ function DraftRow({
   const waits = model.door.waiting.has(d.id);
   const held = isHeld(model.door, d);
   const reply = model.door.repliesHere(d);
-  const reasonKey = d.sendError ? standDownReasonKeys.get(d.sendError) : undefined;
   const state = local
     ? [t("localOnly"), difference].filter(Boolean).join(" ")
     : waits
@@ -346,8 +345,8 @@ function DraftRow({
         ? t(heldSentence(d, model.now))
         : (model.door.notSent.get(d.id) ??
           (d.sendError
-            ? t("scheduleFailedNote", { reason: reasonKey && t.has(reasonKey) ? t(reasonKey) : d.sendError })
-            : d.sendFiles
+            ? notSentNote(t, d.sendError)
+            : d.sendFiles && !model.door.filesHere?.(d.id)
               ? t("filesNotKeptNote", { count: d.sendFiles })
               : null));
   const refused = model.refusal?.draftId === d.id ? model.refusal : null;

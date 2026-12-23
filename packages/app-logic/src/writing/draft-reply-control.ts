@@ -15,8 +15,6 @@ export type DraftReplyPhase = "closed" | "offered" | "running";
 export interface DraftReplyControl {
   /** The host can offer a purchase. */
   offered: boolean;
-  /** Setup guidance for a deployment without its drafter. */
-  setupNotice?: string;
   phase: DraftReplyPhase;
   /** Provisional text for this message while the draft is being written. */
   preview?: string;

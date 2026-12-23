@@ -60,6 +60,25 @@ describe("the place in the open letter's pill", () => {
     }
   });
 
+  it("opens no menu under a pointer that rests where the next letter's bar is drawn", () => {
+    open();
+    const more = pill().querySelector<HTMLButtonElement>("[data-more]")!;
+    const at = { clientX: 40, clientY: 30 };
+    fireEvent.mouseMove(more, at);
+    fireEvent.mouseOver(more, at);
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.mouseOver(more, { clientX: 41, clientY: 30 });
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("opens More on Delete by its key, as the last entry", () => {
+    open();
+    fireEvent.keyDown(document.body, { key: "d" });
+    const items = within(screen.getByRole("menu", { name: "More" })).getAllByRole("menuitem");
+    expect(document.activeElement).toBe(items.at(-1));
+    expect(document.activeElement?.textContent).toContain("Delete");
+  });
+
   it("opens a group with ArrowUp and restores focus after Escape", () => {
     open();
     const later = within(pill()).getByRole("button", { name: "Later, Park, Resurface" });

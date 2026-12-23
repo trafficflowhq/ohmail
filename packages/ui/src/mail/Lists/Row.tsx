@@ -107,6 +107,8 @@ export interface RowProps {
   /** Whole sender labels before the time, such as "Needs you" or "2 held".
    * When the name needs room, labels drop from the end. */
   labels?: readonly string[];
+  /** The subject says the labels already: beside a button of the row's own they give way to the name and the time. */
+  labelsYield?: boolean;
   /** The receiving mailbox badge, a short word; `title` says it in full. The sender's name gives way before it. */
   mailbox?: string | { label: string; title: string };
   /**

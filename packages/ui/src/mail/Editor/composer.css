@@ -87,9 +87,8 @@
     box-shadow: var(--oh-composer-line-on);
   }
 
-  .oh-root[data-keyboard]
-    .oh-composer[data-reply]
-    .oh-composer-editor:has(.oh-composer-text [role="textbox"]:focus)::after {
+  /* The text has no edge of its own beside the format bar and the foot: the ring stands around the reply's sheet. */
+  .oh-root[data-keyboard] .oh-composer[data-reply]:has(.oh-composer-text [role="textbox"]:focus) {
     outline: var(--oh-focus) solid var(--focus);
     outline-offset: calc(-1 * var(--oh-focus));
   }
@@ -116,6 +115,11 @@
     margin: var(--oh-composer-pull-marks);
     border-radius: var(--r-row);
     box-shadow: none;
+  }
+
+  /* A line about the letter starts where its text and its files start. */
+  .oh-composer > .oh-composer-editor > .oh-sendstatus[data-place="start"] {
+    padding-inline: 0;
   }
 
   .oh-composer-editor:focus-within > .oh-composer-marks,

@@ -785,6 +785,22 @@ describe("Composer", () => {
     expect([onLook.mock.calls.length, onOff.mock.calls.length]).toEqual([1, 1]);
   });
 
+  it("goes from the subject into the letter with Tab, past the format bar", () => {
+    render(
+      <Composer
+        {...frame({
+          head: <Recipients lines={LINES} subject={{ label: "Subject", value: "", onChange: vi.fn() }} />,
+        })}
+      >
+        <textarea aria-label="Letter" />
+      </Composer>,
+    );
+    const subject = screen.getByRole("textbox", { name: "Subject" });
+    subject.focus();
+    expect(fireEvent.keyDown(subject, { key: "Tab" })).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Letter" }));
+  });
+
   it("hands on the files let go over the letter, and nothing else that is dragged over it", () => {
     const onFiles = vi.fn();
     render(<Composer {...frame({ onFiles })} />);

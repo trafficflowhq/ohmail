@@ -175,6 +175,11 @@ export function useStreamLive(place: StreamPlace, args: PlaceLiveArgs, own: Stre
     const body = bodyFor(id);
     return readableText(body) === null ? (snapshotOf(id) ?? body) : body;
   };
+  /* A folded receipt draws its snippet until it is opened: nothing is fetched for it, so nothing is loading there. */
+  const receiptState = (id: string) => {
+    const state = previewOf(id)?.state;
+    return state === "loading" ? undefined : state;
+  };
   const model = useStream({
     hasOlderReceipts: useOlderDestination("receipts", oldest, press.deleting.held),
     place,
@@ -188,7 +193,7 @@ export function useStreamLive(place: StreamPlace, args: PlaceLiveArgs, own: Stre
     textOf: (id) => readableText(previewOf(id)),
     hasPreviewMarkup: (id) => Boolean(previewOf(id)?.html),
     bodyReady: (id) => readableText(bodyFor(id)) !== null,
-    bodyStateOf: (id) => (place === "news" ? bodyFor(id) : previewOf(id))?.state,
+    bodyStateOf: (id) => (place === "news" ? bodyFor(id)?.state : receiptState(id)),
     prefetch,
     prefetchSource: presented,
     revealPrefetch: (id) => {

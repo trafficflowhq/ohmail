@@ -198,7 +198,6 @@
     "failed": "Der Entwurf ließ sich nicht schreiben.",
     "unavailable": "Zum Entwerfen brauchst du einen verbundenen Account.",
     "letterLeft": "Der Entwurf liegt in den Entwürfen.",
-    "setupServer": "Bitte die Administratorin oder den Administrator dieses Servers, ein KI-Modell einzurichten.",
     "noModelHere": "Auf diesem Computer ist kein KI-Modell eingerichtet. Wähle eines unter Einstellungen → Desktop.",
     "noModelHost": "Auf dem Computer, von dem diese Mails kommen, ist kein KI-Modell eingerichtet. Wähl dort eins unter Einstellungen → Desktop.",
     "replaceTitle": "Du hast schon etwas geschrieben",
@@ -212,7 +211,9 @@
     "creditsOwed": "Das hat nicht geklappt. Deine Credits kommen zurück.",
     "declined": "Das Modell hat es abgelehnt, diese Antwort zu entwerfen.",
     "declinedCreditsReturned": "Das Modell hat es abgelehnt, diese Antwort zu entwerfen. Deine Credits sind zurück.",
-    "declinedCreditsOwed": "Das Modell hat es abgelehnt, diese Antwort zu entwerfen. Deine Credits kommen zurück."
+    "declinedCreditsOwed": "Das Modell hat es abgelehnt, diese Antwort zu entwerfen. Deine Credits kommen zurück.",
+    "emptyAnswer": "Das KI-Modell hat ohne Text geantwortet. Ein anderes Modell hilft vielleicht weiter.",
+    "providerFailed": "Das KI-Modell hat nicht geantwortet. Prüfe Namen und Adresse dort, wo die KI eingerichtet ist."
   },
   "sentCopy": {
     "missing": "Keine Kopie. Nicht erneut senden.",
@@ -572,6 +573,7 @@
     "later": {
       "verb": "Später senden",
       "title": "Später senden",
+      "before": "Gleiche Zeit wie vorher",
       "evening": "Heute Abend",
       "tomorrow": "Morgen früh",
       "thisMorning": "Heute Morgen",

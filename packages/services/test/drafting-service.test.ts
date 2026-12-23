@@ -456,6 +456,38 @@ describe("DraftingService.draftFromMessage — thread context", () => {
     // and never the target itself (ne(id) excludes it)
     expect(snippets).not.toContain("target snippet");
   });
+
+  it("answers the other side's last letter where the letter on screen is the person's own", async () => {
+    const { db, A, mbA, ctxA } = await setup();
+    const [th] = await db.insert(threads).values({ accountId: A, subject: "Lunch" }).returning();
+    const at = (seconds: number) => new Date(NOW.getTime() + seconds * 1000);
+    await seedMsg(db, { accountId: A, mailboxId: mbA, threadId: th!.id, fromAddress: "sofia@people.example", snippet: "Lunch on Friday?", date: at(1) });
+    const own = await seedMsg(db, { accountId: A, mailboxId: mbA, threadId: th!.id, fromAddress: "A@x-ch.example", snippet: "I am away until Monday", date: at(2) });
+    const drafter = mockDrafter();
+    const { draftId } = await svc.draftFromMessage(ctxA, own, { drafter });
+    const { incoming, context } = drafter.inputs[0]!;
+    expect(incoming).toMatchObject({ from: "sofia@people.example", snippet: "Lunch on Friday?" });
+    expect(context.threadMessages.map((m) => m.snippet)).toEqual(["I am away until Monday"]);
+    expect((await draftsSvc.get(ctxA, draftId)).inReplyToMessageId).toBe(own);
+  });
+
+  it("names the model as the fault where an unmetered server's provider refuses it", async () => {
+    const { db, A, mbA, ctxA } = await setup();
+    const target = await seedMsg(db, { accountId: A, mailboxId: mbA });
+    const drafter: DraftPort = { draft: async () => { throw new Error("model not found"); } };
+    await expect(svc.draftFromMessage(ctxA, target, { drafter }))
+      .rejects.toMatchObject({ code: "ai_provider_unavailable", httpStatus: 503, details: { provider: "failed" } });
+  });
+
+  it("refuses an answer without words and stores no draft", async () => {
+    const { db, A, mbA, ctxA } = await setup();
+    const target = await seedMsg(db, { accountId: A, mailboxId: mbA });
+    const drafter = makeSonnetDrafter({ messages: { async create() {
+      return { content: [{ type: "text", text: '{"subject":"","body":" ","rationale":""}' }] };
+    } } });
+    await expect(svc.draftFromMessage(ctxA, target, { drafter })).rejects.toMatchObject({ code: "ai_draft_declined", details: { answer: "empty" } });
+    expect(await db.select().from(drafts).where(eq(drafts.accountId, A))).toEqual([]);
+  });
 });
 
 describe("DraftingService.draftFromMessage — context assembly + stored-not-sent", () => {

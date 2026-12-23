@@ -394,6 +394,7 @@ function useWritingDouble(): Writing {
     composeLocked: said.locked ? { sentence: SHELL[lang].lastSession } : null,
     composeHeld: said.held === null ? null : { draftId: said.held },
     composeFilesNotKept: null,
+    plannedBefore: () => null,
     signatures: {
       text: { [MILA]: sessionStorage.getItem("signature-text") ?? SIGNATURE, [HELLO]: SIGNATURE },
       html: savedHtml ? { [MILA]: savedHtml } : {},

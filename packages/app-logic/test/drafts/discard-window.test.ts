@@ -50,6 +50,7 @@ function world(): World {
       if (w.answer.verdict.kind === "applied" && w.holds.has(id)) w.released.push(id);
       return w.answer.verdict;
     },
+    readScheduled: () => undefined,
     cancelSchedule: () => undefined,
     editScheduled: () => undefined,
     resolve: () => undefined,

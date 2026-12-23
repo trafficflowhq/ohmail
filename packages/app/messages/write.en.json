@@ -198,7 +198,6 @@
     "failed": "The draft could not be written.",
     "unavailable": "Drafting needs a connected account.",
     "letterLeft": "The draft is in Drafts.",
-    "setupServer": "Ask the administrator of this server to set up an AI model.",
     "noModelHere": "No AI model is set up on this computer. Choose one in Settings → Desktop.",
     "noModelHost": "No AI model is set up on the computer this mail comes from. Choose one there, in Settings → Desktop.",
     "replaceTitle": "You have already written something",
@@ -212,7 +211,9 @@
     "creditsOwed": "This did not work. Your credits will be returned.",
     "declined": "The model declined to draft this reply.",
     "declinedCreditsReturned": "The model declined to draft this reply. Your credits are back.",
-    "declinedCreditsOwed": "The model declined to draft this reply. Your credits will be returned."
+    "declinedCreditsOwed": "The model declined to draft this reply. Your credits will be returned.",
+    "emptyAnswer": "The AI model answered without any text. Another model may work better.",
+    "providerFailed": "The AI model did not answer. Check its name and address where AI is set up."
   },
   "sentCopy": {
     "missing": "No copy saved. Don’t resend.",
@@ -572,6 +573,7 @@
     "later": {
       "verb": "Send later",
       "title": "Send later",
+      "before": "Same time as before",
       "evening": "This evening",
       "tomorrow": "Tomorrow morning",
       "thisMorning": "This morning",

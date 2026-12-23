@@ -470,6 +470,9 @@ const door: DraftsDoor = {
   decide: () => ({ kind: "go" }),
   withdrawWaiting: async () => "none",
   discard: async () => ({ kind: "applied" }) as Awaited<ReturnType<DraftsDoor["discard"]>>,
+  readScheduled: NOTHING,
+  scheduled: (id) =>
+    state === null && id === "draft-nadja" ? { row: W.scheduledDraft(false), stand: "scheduled" } : null,
   cancelSchedule: NOTHING,
   editScheduled: NOTHING,
   resolve: NOTHING,

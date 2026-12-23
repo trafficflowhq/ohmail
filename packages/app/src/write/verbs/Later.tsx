@@ -39,6 +39,7 @@ function LaterCard({
   forward,
   hasFiles,
   attaching,
+  before,
 }: {
   anchor: HTMLElement;
   onClose: () => void;
@@ -46,12 +47,15 @@ function LaterCard({
   forward: boolean;
   hasFiles: boolean;
   attaching: readonly string[];
+  before?: () => string | null;
 }) {
   const t = useText("write");
   const { later } = useWriteBeside();
   const customKey = laterChoiceKey("custom");
   const [picking, setPicking] = useState(false);
   const [openedAt] = useState(() => Date.now());
+  /* The time a letter taken back to edit had: offered first, while it may still be booked. */
+  const [planned] = useState(() => before?.() ?? null);
   const [typed, setTyped] = useState(() => later.seed(openedAt));
   const files = later.useFiles(true);
   const floor = later.floor(openedAt);
@@ -64,7 +68,7 @@ function LaterCard({
     hasFiles,
     files,
     attaching,
-    presets: later.options(openedAt),
+    presets: [...(planned === null ? [] : [{ id: "before", at: planned }]), ...later.options(openedAt)],
     custom,
   });
   const pick = (at: string): void => {
@@ -274,6 +278,7 @@ export function Later(props: {
   forward: boolean;
   hasFiles: boolean;
   attaching: readonly string[];
+  before?: () => string | null;
 }) {
   return props.anchor === null ? null : <LaterCard {...props} anchor={props.anchor} />;
 }
