@@ -4,10 +4,12 @@
     --oh-settingline-dim: 0.5;
     --oh-settingline-sign: 20px;
     --oh-settingline-between: 2px;
+    --oh-settingline-name-min: 9em;
     --oh-settingline-pull: calc(var(--cap-q) * -1);
     --oh-settingline-reach: 0 calc(var(--s3) * -1);
     --oh-settingline-rise: calc(var(--s1) * -1);
     --oh-settingline-under-sign: calc(var(--oh-settingline-sign) + var(--s2));
+    --oh-settingline-before-sign: calc(var(--oh-settingline-under-sign) * -1);
 
     display: flex;
     flex-wrap: wrap;
@@ -235,8 +237,33 @@
     padding-bottom: var(--s2);
   }
 
+  /* A long name wraps beside the word that acts. Where even that has no room, the word goes under it, at the same edge. */
   :root[data-touch="1"] .oh-settingline[data-narrow="detail"] > .oh-settingline-name {
+    flex-basis: var(--oh-settingline-name-min);
     min-height: var(--h-s);
+  }
+
+  :root[data-touch="1"] .oh-settingline[data-narrow="detail"] > .oh-settingline-value > .oh-button {
+    margin-left: auto;
+  }
+
+  /* After a sign, a tag with no room beside the name goes under it and starts where the name does. */
+  :root[data-touch="1"] .oh-settingline[data-narrow="detail"] > .oh-settingline-name:has(> .oh-icon) {
+    flex-wrap: wrap;
+    row-gap: var(--oh-settingline-between);
+    padding-left: var(--oh-settingline-under-sign);
+  }
+
+  :root[data-touch="1"] .oh-settingline[data-narrow="detail"] > .oh-settingline-name > .oh-icon {
+    margin-left: var(--oh-settingline-before-sign);
+  }
+
+  :root[data-touch="1"] .oh-settingline[data-narrow="detail"] > .oh-settingline-name > .oh-settingline-label {
+    max-width: 100%;
+  }
+
+  :root[data-touch="1"] .oh-settingline[data-narrow="detail"] + .oh-settingnote {
+    margin-top: 0;
   }
 
   :root[data-touch="1"] .oh-settingline[data-narrow="detail"] > .oh-settingline-value {

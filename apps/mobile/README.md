@@ -336,8 +336,8 @@ the same settings, nothing reads them any more, and leaving them beside the plug
 entry left two sources for one setting with nothing to say which the build honours.
 Deleting them changes no generated file: a clean `expo prebuild --platform android`
 produces the same tree, sha256 for sha256, before and after. What that tree carries
-is the plugin's own output — `splashscreen_background` is `#fbfaf9` in `values/` and
-`#0e0b08` in `values-night/`, and `splashscreen_logo.png` is the product mark across
+is the plugin's own output — `splashscreen_background` is `#F0EBE3` in `values/` and
+`#0E0D0C` in `values-night/`, and `splashscreen_logo.png` is the product mark across
 ten buckets, five densities and five night.
 
 ### Two phone-only decisions the desktop never had to make

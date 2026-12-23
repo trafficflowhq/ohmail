@@ -22,8 +22,8 @@ function memoryKV(): SecureKV {
   return { get: async (k) => map.get(k) ?? null, set: async (k, v) => void map.set(k, v), remove: async (k) => void map.delete(k) };
 }
 
-/** The account check as the server answers it: unreachable while `failing`, naming `answerAs` when set; `asked` counts. */
-interface Checks { failing: boolean; answerAs: string | null; asked: number }
+/** The account check as the server answers it: after `slow`, unreachable while `failing`, naming `answerAs` when set; `asked` counts. */
+interface Checks { failing: boolean; answerAs: string | null; asked: number; slow?: Promise<void> }
 
 async function pairedShell(accountId = "acct-1", checks: Checks = { failing: false, answerAs: null, asked: 0 }) {
   const world = sqlWorld();
@@ -43,6 +43,7 @@ async function pairedShell(accountId = "acct-1", checks: Checks = { failing: fal
   const fetch: typeof bearer.fetch = async (url, init) => {
     if (!String(url).includes("/auth/session")) return bearer.fetch(url, init);
     checks.asked += 1;
+    await checks.slow;
     if (checks.failing) throw new TypeError("The phone could not reach the server");
     const answered = await bearer.fetch(url, init);
     return checks.answerAs === null ? answered : Response.json({ user: { accountId: checks.answerAs } });
@@ -55,6 +56,35 @@ async function pairedShell(accountId = "acct-1", checks: Checks = { failing: fal
 
 const read = (path: string) => ({ scope: SCOPE, method: "GET" as const, path, headers: [], body: null });
 const statusOf = (answer: Awaited<ReturnType<HttpDoor["request"]>>) => "status" in answer ? answer.status : answer.refused;
+
+describe("the first check of a start, while the page is open already", () => {
+  it.each([
+    ["sends the settings' read and a change once the server names the account", false],
+    ["holds them no longer than the check itself where the server does not answer", true],
+  ])("%s", async (_name, failing) => {
+    let answer = () => {};
+    const checks: Checks = { failing, answerAs: null, asked: 0, slow: new Promise((done) => { answer = done; }) };
+    const { fake, session, door } = await pairedShell("acct-1", checks);
+    try {
+      const first = session.verifyIdentity();
+      const signal = new AbortController().signal;
+      let ended = 0;
+      const asked = [read("/calendar/settings"), { ...read("/calendar/settings"), method: "PATCH" as const }]
+        .map((ask) => door.request(ask, signal).finally(() => { ended += 1; }));
+      await new Promise((done) => setTimeout(done, 20));
+      expect(ended, "nothing is refused while the check runs").toBe(0);
+      answer();
+      await first;
+      const held = (await Promise.all(asked)).map((got) => statusOf(got) === 503);
+      expect(held).toEqual([failing, failing]);
+      expect(checks.asked).toBe(1);
+      expect(fake.seen.filter((r) => r.url === "/calendar/settings").map((r) => r.method).sort())
+        .toEqual(failing ? [] : ["GET", "PATCH"]);
+    } finally {
+      fake.server.close();
+    }
+  });
+});
 
 describe("a renewed sign-in on a paired phone", () => {
   it("answers the reads that meet the renewal instead of holding them", async () => {

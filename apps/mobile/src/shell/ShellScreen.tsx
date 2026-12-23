@@ -206,6 +206,8 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
       inFront: () => AppState.currentState === "active",
     });
     const live = () => scope !== null && standing.current === session && !session.lifetime.aborted;
+    /* What a person presses while the account is still being checked waits for that check, as the page's reads do. */
+    const bound = async () => (session.boundAccount() ?? await session.rebind?.() ?? null) === session.profile.accountId;
     const readRoster = (signal: AbortSignal) => scope === null
       ? Promise.resolve(null)
       : readPhoneRoster(http, scope, session.profile, signal);
@@ -245,8 +247,7 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
       http,
       account: async (request, signal) => {
         if (request.do !== "deletePage" && request.do !== "settingsPage") return http.account(request, signal);
-        if (!live() || signal.aborted || request.scope !== scope || session.standalone ||
-          session.boundAccount() !== session.profile.accountId) return { refused: "foreignScope" };
+        if (request.scope !== scope || session.standalone || !await bound() || !live() || signal.aborted) return { refused: "foreignScope" };
         const { flavor, origin } = session.profile;
         if (flavor !== "managed" && flavor !== "selfhost") return { refused: "notReady" };
         const base = flavor === "managed" && origin.replace(/\/+$/, "") === MANAGED_ORIGIN ? WEB_APP_URL : origin;
@@ -294,7 +295,7 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
           case "notices.post":
             return door.post(a.notice, a.details);
           case "calendar.guests": {
-            if (!live() || session.boundAccount() !== session.profile.accountId) return { refused: "notReady" };
+            if (!await bound() || !live()) return { refused: "notReady" };
             const recipients = a.to.map((address) => encodeURIComponent(address)).join(",");
             return Linking.openURL(`mailto:${recipients}?subject=${encodeURIComponent(a.subject)}`)
               .then(() => ({}), () => ({ refused: "notReady" as const }));
