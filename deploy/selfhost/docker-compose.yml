@@ -108,8 +108,11 @@ services:
       # test/selfhost-proxy-reload.test.ts fails on a stale value and prints the new one.
       ohmail.proxy-config: sha256:7a5aa997545e89f6fec7fa2f475d5d8273629bc2b6c673265390e58a1d07a95e
     healthcheck:
-      # The local admin listener confirms Caddy loaded either front door.
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      # The local admin listener confirms Caddy loaded either front door. The route confirms that the container
+      # stands in a network: where port 80 or 443 was taken at the start, Docker later starts the same container
+      # with no network and no published port, and Caddy runs in it unreachable. Unhealthy then, and the next
+      # `docker compose up -d` makes the container new.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2019/config/ && grep -qv ^Iface /proc/net/route"]
       interval: 10s
       timeout: 5s
       retries: 3
