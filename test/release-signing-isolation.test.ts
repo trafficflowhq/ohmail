@@ -209,6 +209,11 @@ describe("the release signing job is isolated", () => {
     expect(fetching.head).toContain("Resolve the assets, pin the signers");
     expect([...prepare.body.matchAll(KEY_ENV)]).toEqual([]);
     expect(fetching.body).toContain("node .tools/scripts/fetch-pinned-signers.mjs");
+    /* The job that signs runs on a Mac of either kind and this one on none, so what is staged is named for the
+     * signing Mac and never read off the machine that fetches. */
+    const code = signers.split("\n").filter((l) => !/^\s*(\*|\/\*|\/\/)/.test(l)).join("\n");
+    expect(code, "the staged signers follow the fetching machine").not.toMatch(/process\.(?:platform|arch)/);
+    expect([...code.matchAll(/"(darwin|linux)-(arm64|x64)":/g)].map((m) => m[0])).toEqual(['"darwin-arm64":', '"darwin-x64":']);
   });
 
   it("hands the payloads over as named artifacts, and only those", () => {

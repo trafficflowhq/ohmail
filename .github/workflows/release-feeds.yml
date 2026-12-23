@@ -226,17 +226,38 @@ jobs:
             echo "verify-only: this run checks $RELEASE_TAG's installers against the build that made them, and stops."
             exit 0
           fi
-          # An older stable release is not the address clients use. Its feeds must stay on the
-          # newest desktop release, so fencing it would strand the newer release behind the
-          # /releases/latest read-back below. Leave the page and its feeds untouched.
-          NEWEST_TAG="$(gh release list --repo "$REPO" --limit 1000 --json tagName,isDraft | jq -er '
-            map(select(.isDraft == false and (.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))))
-            | sort_by(.tagName | ltrimstr("v") | split(".") | map(tonumber))
-            | .[-1].tagName // empty
-          ')"
-          if [ "$RELEASE_TAG" != "$NEWEST_TAG" ]; then
+          # A release older than one people can install is not the address clients use: its feeds stay
+          # as they are, and fencing it would strand the newer release behind the /releases/latest
+          # read-back below. The question is the promotion step's own, word for word: a newer page
+          # still waiting for its feeds is a prerelease, serves nobody, and holds nothing back.
+          newer_release() {
+            local attempt
+            local answer
+            for attempt in 1 2 3 4 5; do
+              if answer="$(gh release list --repo "$REPO" --limit 1000 --json tagName,isDraft,isPrerelease 2>/dev/null)" \
+                 && printf '%s' "$answer" | jq -er --arg tag "$RELEASE_TAG" '
+                      def version: ltrimstr("v") | split(".") | map(tonumber);
+                      if length == 0 then error("no release listed") else . end
+                      | map(select(.isDraft == false and .isPrerelease == false and (.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))))
+                      | map(select((.tagName | version) > ($tag | version))) | sort_by(.tagName | version)
+                      | .[-1].tagName // ""' 2>/dev/null; then
+                return 0
+              fi
+              sleep 5
+            done
+            return 1
+          }
+          # A tag that names a prerelease is left alone, as before: no feed ever serves one.
+          NEWER=""
+          if [ "$SHAPE" = release ]; then
+            NEWER="$(newer_release)" || {
+              echo "FENCE-RELEASES-UNREADABLE $RELEASE_TAG: the list of releases did not answer in five reads. No flag was touched by this run." >&2
+              exit 1
+            }
+          fi
+          if [ "$SHAPE" != release ] || [ -n "$NEWER" ]; then
             echo "fence=older-release" >> "$GITHUB_OUTPUT"
-            echo "older release: not fenced, feeds untouched"
+            echo "older release: not fenced, feeds untouched (${NEWER:-the tag names a prerelease})"
             exit 0
           fi
           # A page promoted by hand is the refence job's to read. This job touches nothing on it.
@@ -319,9 +340,9 @@ jobs:
     # verify-only dispatch alone; a skipped `needs:` is what skips them otherwise. A hand
     # promotion (`released`) runs none of the three: it is read by the refence job alone.
     if: (github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')) && github.event.action != 'released' && needs.fence.outputs.fence != 'older-release'
-    # macOS, because the app's Info.plist is read with PlistBuddy here and
-    # Sparkle's sign_update is a macOS binary in the job below.
-    runs-on: macos-15
+    # Linux: nothing here needs a Mac. The signers are fetched for the Mac that runs them and never
+    # started here, and hosted Macs are the machines GitHub runs short of.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
@@ -444,8 +465,8 @@ jobs:
           # one-directional rule would let an old release quietly grow a key that
           # nothing was ever built for.
           # The comparison is done in node rather than with `sort -V | head -1`.
-          # Two reasons, both concrete: this job runs on macOS, whose `sort` is
-          # BSD and whose `-V` cannot be relied on; and `head` closing the pipe
+          # Two reasons, both concrete: a macOS machine's `sort` is BSD, and
+          # its `-V` cannot be relied on; and `head` closing the pipe
           # is the SIGPIPE shape this repository has been bitten by, where the
           # producer's death is read as its answer.
           ARM_FROM=0.13.3
@@ -472,7 +493,7 @@ jobs:
           # a file whose provenance nobody can state.
           #
           # The comparison is the same node one-liner, for the reasons written
-          # out above it — BSD `sort -V` on this macOS runner, and `head`
+          # out above it — BSD `sort -V` on a macOS machine, and `head`
           # closing a pipe.
           RPM_FROM=0.16.0
           RPM_LINUX="$(RPM_FROM="$RPM_FROM" VERSION="$VERSION" node -e '
@@ -828,9 +849,13 @@ jobs:
           # one of those (reporting Sparkle's version, e.g. 2.9.4). Anchor on the app bundle.
           APP_PLIST="$(find appdir -path '*/ohmail.app/Contents/Info.plist' | head -1)"
           test -f "$APP_PLIST" || { echo "no Contents/Info.plist inside $MAC_TGZ" >&2; exit 1; }
-          SHORT_VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PLIST")"
-          BUNDLE_VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PLIST")"
-          MIN_OS="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP_PLIST" 2>/dev/null || echo 15.0)"
+          # A missing key is an error unless the call names a default. XML and binary plists both read.
+          plist() {
+            python3 -I -c 'import plistlib, sys; d = plistlib.load(open(sys.argv[1], "rb")); print(d.get(sys.argv[2], sys.argv[3]) if len(sys.argv) > 3 else d[sys.argv[2]])' "$APP_PLIST" "$@"
+          }
+          SHORT_VER="$(plist CFBundleShortVersionString)"
+          BUNDLE_VER="$(plist CFBundleVersion)"
+          MIN_OS="$(plist LSMinimumSystemVersion 15.0)"
           echo "app reports shortVersion=$SHORT_VER build=$BUNDLE_VER minOS=$MIN_OS"
 
           # ── THE FLOOR, AND WHY IT IS A HARD REFUSAL ───────────────────────
@@ -952,7 +977,11 @@ jobs:
     # starts (and by the fence before it, so it changes nothing); a key kept in that environment is
     # readable by no other run.
     environment: release
-    runs-on: macos-15
+    # A Mac, because Sparkle's sign_update is a macOS binary, and either kind: it is universal, and the
+    # Tauri signer is staged for both. The first attempt takes Apple Silicon. When GitHub has no such
+    # machine the job ends without starting, and every second attempt, up to the sixteenth, asks for its
+    # hosted Intel Macs (offered until August 2027). Both ends are GitHub-hosted, and nothing but the attempt picks one.
+    runs-on: ${{ contains(fromJSON('["2","4","6","8","10","12","14","16"]'), github.run_attempt) && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -1229,8 +1258,16 @@ jobs:
     needs: [fence, prepare, sign]
     # Stated rather than inherited from the skipped `sign` above: this is the job that writes.
     if: inputs.verify_only != true
-    runs-on: macos-15
+    # Linux: the feeds are written, verified and attached without a Mac.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # ONE RELEASE AT A TIME WRITES LATEST. The group above is one tag's own; this one is every
+    # release's, so two of them never read who is newest and grant it to themselves side by side.
+    # `queue: max` keeps all that wait: by default a third would cancel the second.
+    concurrency:
+      group: release-feeds-latest
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
 
@@ -1502,7 +1539,7 @@ jobs:
           # ════════════════════════════════════════════════════════════════════
           # The Sparkle release the retired macOS client embedded, so the
           # signature this produces is the one those installs know how to verify.
-          PUB_DATE_RFC="$(date -u -jf %Y-%m-%dT%H:%M:%SZ "$PUB_DATE_ISO" +"%a, %d %b %Y %H:%M:%S +0000" 2>/dev/null || date -u +"%a, %d %b %Y %H:%M:%S +0000")"
+          PUB_DATE_RFC="$(LC_ALL=C date -u -d "$PUB_DATE_ISO" +"%a, %d %b %Y %H:%M:%S +0000")"
           MAC_URL="$BASE/$(basename "$MAC_TGZ")"
 
           {
@@ -1522,7 +1559,7 @@ jobs:
             echo '</rss>'
           } > appcast-macos.xml
           # Well-formedness gate: a malformed appcast is a silent no-update.
-          xmllint --noout appcast-macos.xml
+          python3 -I -c 'import sys, xml.etree.ElementTree as tree; tree.parse(sys.argv[1])' appcast-macos.xml
           echo "--- appcast-macos.xml ---"; cat appcast-macos.xml
 
           # ══════════════════════════════════════════════════════════════════
@@ -1744,6 +1781,42 @@ jobs:
             exit 0
           fi
 
+          # ── IS THIS STILL THE NEWEST RELEASE, ASKED NOW ───────────────────
+          # The fence asked when the run began. A run whose signing waited for a machine, or whose
+          # failed jobs were run again, stands here hours later with that old answer, and granting
+          # Latest on it would take it from a newer release. What counts is a newer version that is
+          # out: neither a draft nor a prerelease, so its own feeds answer.
+          newer_release() {
+            local attempt
+            local answer
+            for attempt in 1 2 3 4 5; do
+              if answer="$(gh release list --repo "$REPO" --limit 1000 --json tagName,isDraft,isPrerelease 2>/dev/null)" \
+                 && printf '%s' "$answer" | jq -er --arg tag "$RELEASE_TAG" '
+                      def version: ltrimstr("v") | split(".") | map(tonumber);
+                      if length == 0 then error("no release listed") else . end
+                      | map(select(.isDraft == false and .isPrerelease == false and (.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))))
+                      | map(select((.tagName | version) > ($tag | version))) | sort_by(.tagName | version)
+                      | .[-1].tagName // ""' 2>/dev/null; then
+                return 0
+              fi
+              sleep 5
+            done
+            return 1
+          }
+          NEWER="$(newer_release)" || {
+            echo "promoted=no" >> "$GITHUB_OUTPUT"
+            echo "reason=the releases could not be listed" >> "$GITHUB_OUTPUT"
+            echo "LATEST-NOT-GRANTED $RELEASE_TAG: the list of releases did not answer in five reads," >&2
+            echo "so whether a newer one is out is unknown and the page stays a prerelease." >&2
+            exit 1
+          }
+          if [ -n "$NEWER" ]; then
+            echo "promoted=no" >> "$GITHUB_OUTPUT"
+            echo "reason=$NEWER is out and newer" >> "$GITHUB_OUTPUT"
+            echo "the feeds are on $RELEASE_TAG; it stays a prerelease because $NEWER came out while this run waited."
+            exit 0
+          fi
+
           # ── THE FLAG COMES OFF AND LATEST IS GRANTED IN ONE REQUEST ──────
           # Taking the prerelease flag off does not move `/releases/latest`. Measured at 0.19.2
           # and 0.19.3: the page read `prerelease: false` while the address clients resolve kept
@@ -1782,7 +1855,40 @@ jobs:
             done
             return 1
           }
-          LATEST_TAG="$(read_latest_tag)" || LATEST_TAG=""
+          # The group above holds this workflow's runs apart, not a hand or a tool that promotes a
+          # release beside them. So the page settles on what is read after the write, never on the
+          # write: which tag is Latest, then which is the newest people can install. A newer one
+          # gets Latest back, and that write is an answer of its own moment too, so both are asked
+          # again after it. The last round only reads. A tag this run never marked was marked by
+          # somebody after it, and is not written over for a newer one.
+          OURS=" $RELEASE_TAG "
+          for round in 1 2 3 4 5; do
+            LATEST_TAG="$(read_latest_tag)" || LATEST_TAG=""
+            NEWER="$(newer_release)" || {
+              echo "promoted=no" >> "$GITHUB_OUTPUT"
+              echo "reason=the releases could not be listed after the edit" >> "$GITHUB_OUTPUT"
+              echo "LATEST-NOT-CONFIRMED $RELEASE_TAG: the edit was made and whether a newer release is out is unknown." >&2
+              exit 1
+            }
+            WANT="${NEWER:-$RELEASE_TAG}"
+            if [ "$LATEST_TAG" = "$WANT" ] || [ "$round" = 5 ]; then break; fi
+            if [ -n "$LATEST_TAG" ] && { [ -z "$NEWER" ] || [[ "$OURS" == *" $LATEST_TAG "* ]]; }; then
+              gh release edit "$WANT" --repo "$REPO" --latest || true
+              OURS="$OURS$WANT "
+            fi
+            sleep 5
+          done
+          if [ -n "$NEWER" ]; then
+            echo "promoted=no" >> "$GITHUB_OUTPUT"
+            echo "reason=$NEWER is out and newer" >> "$GITHUB_OUTPUT"
+            if [ "$LATEST_TAG" != "$NEWER" ]; then
+              echo "LATEST-NOT-RESTORED $NEWER: it came out beside $RELEASE_TAG and /releases/latest answers ${LATEST_TAG:-nothing}." >&2
+              echo "Repair with: gh release edit $NEWER --repo $REPO --latest" >&2
+              exit 1
+            fi
+            echo "$NEWER came out beside this run and is Latest; $RELEASE_TAG is an older release with its feeds on it."
+            exit 0
+          fi
           if [ "$LATEST_TAG" != "$RELEASE_TAG" ]; then
             echo "promoted=no" >> "$GITHUB_OUTPUT"
             echo "reason=/releases/latest does not resolve to this release" >> "$GITHUB_OUTPUT"

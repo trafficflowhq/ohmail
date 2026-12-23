@@ -1102,6 +1102,10 @@ describe("the boot alone, on the jobs that start the engine without the app", ()
     const none = check.render(check.collectBoot({ log: OK_LOG.replace(/.*boot_phases.*\n/, ""), platform: "macos" }));
     expect(none.code).toBe(3);
     expect(check.render(check.collectBoot({ log: OK_LOG, platform: "plan9" })).code).toBe(3);
+    /* An Intel Mac's boot has no ceiling, however slow; one that serves and writes no boot line is refused all the same. */
+    expect(boot("macos_x64", M.engine_ready.ceilingMs * 4).code).toBe(0);
+    expect(last(boot("macos_x64", 9000))).toContain("PERF_SMOKE_BOOT: RECORDED -- engine_ready 9000 ms on macos_x64, no ceiling yet");
+    expect(check.render(check.collectBoot({ log: OK_LOG.replace(/.*boot_phases.*\n/, ""), platform: "macos_x64" })).code).toBe(3);
   });
 
   /* Rewritten 2026-10-21, not deleted: a slow --runner-s gave 5; now the store read from
@@ -1207,6 +1211,12 @@ describe("the workflow takes the runner's reading where the ceilings were measur
     const call = step.indexOf("node scripts/perf-smoke-check.mjs --boot --platform macos");
     expect(call).toBeGreaterThan(0);
     expect(step.slice(call, step.indexOf("RC=$?", call))).toContain('--engine-dir "$RES/engine/bin"');
+    /* An Intel Mac is asked the same questions: nothing leaves the step before the check, its row alone differs. */
+    const served = step.indexOf("using only the runtime inside the app");
+    expect(served).toBeGreaterThan(0);
+    expect(step.slice(served, call)).not.toContain("exit 0");
+    expect(step.slice(served, call)).toContain('if [ "$(uname -m)" != arm64 ]; then INTEL=_x64; fi');
+    expect(step.slice(call)).toMatch(/^node scripts\/perf-smoke-check\.mjs --boot --platform macos"\$INTEL" /);
     /* The control: an unread store fails the step by name before the band could be asked. */
     const before = step.slice(0, call);
     expect(before).toContain('readStoreIdentity(process.env.RES + "/engine/bin")');

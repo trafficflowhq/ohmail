@@ -238,7 +238,7 @@ describe("the tag states the intent", () => {
       env: {
         RELEASE_TAG: "v9.9.8",
         RUN_REF: "refs/tags/v9.9.8",
-        GH_STUB_RELEASES_JSON: '[{"tagName":"v9.9.8","isDraft":false},{"tagName":"v9.9.9","isDraft":false}]',
+        GH_STUB_RELEASES_JSON: '[{"tagName":"v9.9.8","isDraft":false,"isPrerelease":true},{"tagName":"v9.9.9","isDraft":false,"isPrerelease":false}]',
       },
     });
     expect(r.code, r.err).toBe(0);
@@ -255,13 +255,39 @@ describe("the tag states the intent", () => {
         RELEASE_TAG: "v9.9.8",
         RELEASE_ACTION: "released",
         RUN_REF: "refs/tags/v9.9.8",
-        GH_STUB_RELEASES_JSON: '[{"tagName":"v9.9.8","isDraft":false},{"tagName":"v9.9.9","isDraft":false}]',
+        GH_STUB_RELEASES_JSON: '[{"tagName":"v9.9.8","isDraft":false,"isPrerelease":true},{"tagName":"v9.9.9","isDraft":false,"isPrerelease":false}]',
       },
     });
     expect(r.code, r.err).toBe(0);
     expect(r.outputs).toContain("fence=older-release");
     expect(r.gh.some((call) => call.includes("release edit"))).toBe(false);
     expect(r.gh.some((call) => call.includes("release view"))).toBe(false);
+  });
+
+  it("goes on with an older release while the newer one waits for its feeds", () => {
+    /* Nobody can install v9.9.9 yet in either listing, so it must not cost v9.9.8 its users. */
+    for (const row of ['{"tagName":"v9.9.9","isDraft":false,"isPrerelease":true}', '{"tagName":"v9.9.9","isDraft":true,"isPrerelease":false}']) {
+      const list = `[{"tagName":"v9.9.8","isDraft":false,"isPrerelease":true},${row}]`;
+      const r = run(FENCE, { prerelease: true, env: { RELEASE_TAG: "v9.9.8", RUN_REF: "refs/tags/v9.9.8", GH_STUB_RELEASES_JSON: list } });
+      expect(r.code, r.err).toBe(0);
+      expect(r.outputs, row).toContain("fence=already");
+    }
+  });
+
+  it("leaves a tag that names a prerelease alone, and stops when the releases cannot be listed", () => {
+    const rc = run(FENCE, { prerelease: true, env: { RELEASE_TAG: "v9.9.9-rc.1" } });
+    expect(rc.code, rc.err).toBe(0);
+    expect(rc.outputs).toContain("fence=older-release");
+    const unread = run(FENCE, { env: { GH_STUB_RELEASES_JSON: "[]" } });
+    expect(unread.code).not.toBe(0);
+    expect(unread.err).toContain(`FENCE-RELEASES-UNREADABLE ${TAG}`);
+    expect(unread.outputs).not.toContain("fence=");
+    expect(unread.gh.some((call) => call.includes("release edit"))).toBe(false);
+  });
+
+  it("asks one question at the fence and at the promotion", () => {
+    expect(fnIn(FENCE, "newer_release")).toContain(".isPrerelease == false");
+    expect(fnIn(FENCE, "newer_release")).toBe(fnIn(PROMOTE, "newer_release"));
   });
 
   it("carries no output nothing consumes", () => {

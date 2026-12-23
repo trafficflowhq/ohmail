@@ -242,8 +242,15 @@ jobs:
     name: macOS · smoke · engine · universal app · dmg
     needs: changes
     if: ${{ !inputs.desktop_test_sha && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
-    runs-on: macos-15
-    timeout-minutes: 60
+    # APPLE SILICON FIRST, HOSTED INTEL ON EVERY SECOND ATTEMPT, up to the sixteenth. GitHub runs short of Apple Silicon
+    # machines, and a job it cannot place ends after fifteen minutes without starting. Running the job
+    # again then asks its Intel Macs (offered until August 2027), a pool of their own. The app is the
+    # same universal one from either: both slices are compiled and joined, whichever compiles them. An
+    # Intel machine starts the Intel slice, so macos-signed-check below opens the app on Apple Silicon
+    # for every release and never moves. Nothing but the attempt picks the machine.
+    runs-on: ${{ contains(fromJSON('["2","4","6","8","10","12","14","16"]'), github.run_attempt) && 'macos-15-intel' || 'macos-15' }}
+    # Seventeen minutes on Apple Silicon; the Intel machines are slower.
+    timeout-minutes: 90
     # NO ENVIRONMENT AND NO SECRET, ON EVERY RUN, the release tag's included: this job runs the
     # whole dependency tree, and the identity it is signed with lives in macos-sign below.
     # Its one output: the ID of the artifact macos-sign signs from, as the upload returned it.
@@ -525,9 +532,13 @@ jobs:
           # step's seconds are recorded beside it: over the ceiling on a slower
           # runner is rc 5, a question and a warning; over the runner band too
           # is red. The shipped store is read first, so the band is never blind.
+          # An Intel machine is held to all of it but the ceiling: its row has no
+          # readings yet, so its boot is parsed and recorded, not judged.
+          INTEL=""
+          if [ "$(uname -m)" != arm64 ]; then INTEL=_x64; fi
           RES="$RES" node --input-type=module -e 'import { readStoreIdentity } from "./scripts/perf-smoke-check.mjs"; const s = readStoreIdentity(process.env.RES + "/engine/bin"); console.log("engine boot: the shipped store reads " + JSON.stringify(s)); if (s.unread) process.exit(1);'
           set +e
-          node scripts/perf-smoke-check.mjs --boot --platform macos \
+          node scripts/perf-smoke-check.mjs --boot --platform macos"$INTEL" \
             --engine-log "$D/err" --runner-s "${OHMAIL_BUILD_STEP_S:-}" \
             --engine-dir "$RES/engine/bin"
           RC=$?
@@ -722,7 +733,9 @@ jobs:
     name: macOS · sign · notarize · staple
     needs: macos
     if: ${{ !cancelled() && needs.macos.result == 'success' }}
-    runs-on: macos-15
+    # The build's rule, word for word: Apple Silicon first, GitHub's hosted Intel Macs on every second
+    # attempt. The signing tools sign both slices from either, and nothing of the app runs here.
+    runs-on: ${{ contains(fromJSON('["2","4","6","8","10","12","14","16"]'), github.run_attempt) && 'macos-15-intel' || 'macos-15' }}
     # Two notarization submissions of up to 45 minutes each.
     timeout-minutes: 100
     # THE RELEASE ENVIRONMENT, ON A RELEASE TAG ONLY. A run on a `v*` tag takes it, and an Apple
@@ -1195,14 +1208,17 @@ jobs:
   # ── WHAT A SIGNED RELEASE SHIPS, OPENED ON A RUNNER THAT NEVER HELD A KEY ──
   #
   # On a release tag, once macos-sign succeeded; its `if:` names `!cancelled()`
-  # for the reason macos-sign's does. An ad-hoc release is the build's own
-  # bytes: macos-sign compared them, and the build job already opened that image
-  # and started that engine. A Developer ID release is what macos-sign made from
-  # them, so it is opened here as the build job opens its own: Gatekeeper accepts
-  # the app as notarized, the image mounts and carries the engine, and the engine
-  # starts with the app's own node — which dies on its first JIT if it was signed
-  # for the hardened runtime without its entitlements. No secret and no
-  # environment: this job reads what was uploaded.
+  # for the reason macos-sign's does. What shipped is opened here as the build job
+  # opens its own: a Developer ID app is accepted by Gatekeeper as notarized, the
+  # image mounts and carries the engine, and the engine starts with the app's own
+  # node, which dies on its first JIT if it was signed for the hardened runtime
+  # without its entitlements. No secret and no environment: this job reads what
+  # was uploaded.
+  #
+  # ON APPLE SILICON, ALWAYS. The build may have run on an Intel machine, which
+  # starts the Intel slice alone, so this is the one place every release proves
+  # the slice most Macs run. It waits for such a machine; it takes no other. An
+  # ad-hoc release is opened and started here too, for the same reason.
   macos-signed-check:
     name: macOS · the shipped app opens
     needs: macos-sign
@@ -1238,19 +1254,23 @@ jobs:
           printf '%s\n' "$SHIPPED"
           case "$SHIPPED" in
             *"Signature=adhoc"*)
-              echo "ad-hoc: the build's own bytes, which macos-sign compared and the build job opened and started"
-              exit 0 ;;
-            *"Authority=Developer ID Application"*) echo "Developer ID: opening what macos-sign made" ;;
+              NOTARIZED=0
+              echo "ad-hoc: Gatekeeper is not asked; the image and its engine are opened all the same" ;;
+            *"Authority=Developer ID Application"*)
+              NOTARIZED=1
+              echo "Developer ID: opening what macos-sign made" ;;
             *) echo "the shipped app carries neither the bundler's ad-hoc seal nor a Developer ID signature" >&2; exit 1 ;;
           esac
-          xcrun stapler validate "$APP"
-          xcrun stapler validate shipped/ohmail.dmg
-          SPCTL="$(spctl -a -t exec -vv "$APP" 2>&1 || true)"
-          printf '%s\n' "$SPCTL"
-          case "$SPCTL" in
-            *"source=Notarized Developer ID"*) echo "Gatekeeper accepts the shipped app as notarized" ;;
-            *) echo "spctl does not see a notarized Developer ID app in the updater payload" >&2; exit 1 ;;
-          esac
+          if [ "$NOTARIZED" = 1 ]; then
+            xcrun stapler validate "$APP"
+            xcrun stapler validate shipped/ohmail.dmg
+            SPCTL="$(spctl -a -t exec -vv "$APP" 2>&1 || true)"
+            printf '%s\n' "$SPCTL"
+            case "$SPCTL" in
+              *"source=Notarized Developer ID"*) echo "Gatekeeper accepts the shipped app as notarized" ;;
+              *) echo "spctl does not see a notarized Developer ID app in the updater payload" >&2; exit 1 ;;
+            esac
+          fi
           # The image, read as the build job reads its own.
           MNT="$(mktemp -d)"
           hdiutil attach shipped/ohmail.dmg -nobrowse -readonly -mountpoint "$MNT"
@@ -1264,8 +1284,11 @@ jobs:
           test -x "$RES/runtime/node"
           test -s "$RES/runtime/node.LICENSE"
           "$RES/runtime/node" --version
-          lipo -archs "$DAPP/Contents/MacOS/ohmail"
-          lipo -archs "$RES/runtime/node"
+          # Both slices in both files: one missing is an app that does not open on half the Macs.
+          for f in "$DAPP/Contents/MacOS/ohmail" "$RES/runtime/node"; do
+            lipo -archs "$f"
+            lipo "$f" -verify_arch arm64 x86_64 || { echo "$f is not universal" >&2; exit 1; }
+          done
           BUILD_VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$DAPP/Contents/Info.plist")"
           echo "CFBundleVersion=$BUILD_VER"
           case "$BUILD_VER" in ''|*[!0-9]*) echo "CFBundleVersion is not an integer" >&2; exit 1 ;; esac

@@ -259,3 +259,10 @@ export function hostedJobs(workflows: Record<string, unknown>, ev: RunEvent): st
   }
   return out;
 }
+/**
+ * The one runner rule a macOS job may carry in place of a label, byte for byte: Apple Silicon first, GitHub's hosted
+ * Intel Macs on every second attempt. It reads the attempt and nothing a repository setting, an input or a person sets.
+ */
+export const HOSTED_MAC =
+  `\${{ contains(fromJSON('["2","4","6","8","10","12","14","16"]'), github.run_attempt) && 'macos-15-intel' || 'macos-15' }}`;
+
