@@ -9,17 +9,16 @@ import { publicPath, ROOT } from "./support/public-root.mjs";
  *
  * A single, visible retry on a named infrastructure class of a non-test step is allowed, and a test is
  * never retried. `.github/scripts/retry-infra.sh` is the one way the workflows retry anything (its own
- * test holds what it does), but for one inline copy of its hdiutil-busy class in build.yml's macos-sign,
- * which holds the signing identity and so has no checkout to run the script from. This file holds where
- * each may stand:
+ * test holds what it does), but for letting go of a disk image, which `.github/scripts/detach-image.sh` does and
+ * test/detach-image.test.ts drives. This file holds where each may stand:
  *
  *   · every npm install line in ci, build and android goes through the npm-network class;
  *   · each wrapper call names a known class and wraps only that class's command: npm ci / npm install,
- *     `cargo test --locked … --no-run` (a compile, never a run), `hdiutil detach`, a `curl -fsSL -o`
+ *     `cargo test --locked … --no-run` (a compile, never a run), a `curl -fsSL -o`
  *     download, and in build-engine-app.mjs the tauri build alone, verbose, on macOS when a dmg is built;
- *   · the inline retry is one function in macos-sign and nowhere else: `hdiutil detach`, again once
- *     after the exit status 16 alone, announced as the wrapper announces one; every detach in that job
- *     goes through it;
+ *   · no job retries inline, and `hdiutil detach` stands in a workflow twice: in macos-sign's copy of the script's
+ *     function, word for word (that job holds the signing identity and has no checkout to run a script from), and
+ *     as the last touch of the image in macos-signed-check, once;
  *   · the macOS job compiles its Rust tests (the default configuration) through the wrapper BEFORE its
  *     unwrapped test step;
  *   · every "Note how long the build step took" leaves the reading empty after a retry, so a retried
@@ -55,7 +54,6 @@ export function wrapperProblems(text: string): string[] {
     const ok =
       cls === "npm-network" ? /^npm (ci|install) /.test(cmd)
       : cls === "cargo-exec-126" ? /^cargo test --locked\b.*\s--no-run\s*$/.test(cmd)
-      : cls === "hdiutil-busy" ? /^hdiutil detach /.test(cmd)
       : cls === "download-network" ? /^curl -fsSL -o \S+ https:\/\/\S+$/.test(cmd)
       : false;
     if (!ok) out.push(`${cls} may not wrap: ${cmd}`);
@@ -105,41 +103,22 @@ function jobLines(text: string): Array<{ job: string; lines: string[] }> {
   return out;
 }
 
-/**
- * Where a workflow retries inline, and what is wrong with each: a function that announces a retry the way the
- * wrapper does, or runs `hdiutil detach` more than once (a silent one), and a `Retried once` outside any function.
- */
+/** `detach` as detach-image.sh has it, by line. */
+const DETACH = /^detach\(\) \{\n[\s\S]*?\n\}$/m.exec(readFileSync(publicPath("github/scripts/detach-image.sh"), "utf8"))![0].split("\n");
+const LAST_TOUCH = /^hdiutil detach -force "\$MNT" \|\| echo "::warning /;
+
+/** The jobs that carry detach-image.sh's function, and every other inline retry or detach of a workflow. */
 export function inlineRetries(file: string, text: string): { sites: string[]; problems: string[] } {
   const sites: string[] = [];
   const problems: string[] = [];
-  const marked = (l: string) => /Retried once/.test(l) && !l.includes("retry-infra.sh");
-  /* `hdiutil detach` run, never named in an echo. */
-  const detaches = (l: string) => (/^\s*(?:echo|printf)\b/.test(l) ? 0 : (l.match(/\bhdiutil detach\b/g) ?? []).length);
   for (const { job, lines } of jobLines(text)) {
     const exec = code(lines.join("\n"));
-    const where = `${file} ${job}`;
-    const inside = new Set<number>();
-    for (let from = 0; from < exec.length; from++) {
-      const head = /^(\s*)([A-Za-z_]\w*)\(\) \{\s*$/.exec(exec[from]!);
-      if (!head) continue;
-      const to = exec.findIndex((l, i) => i > from && l.trim() === "}" && l.search(/\S/) === head[1]!.length);
-      const end = to < 0 ? exec.length : to;
-      const body = exec.slice(from + 1, end);
-      for (let i = from; i <= end; i++) inside.add(i);
-      const runs = body.reduce((n, l) => n + detaches(l), 0);
-      if (!body.some(marked) && runs < 2) continue;
-      const name = head[2]!;
-      sites.push(where);
-      if (runs !== 2) problems.push(`${where}: ${name} runs hdiutil detach ${runs} times, not once and once again`);
-      const codes = body.flatMap((l) => [...l.matchAll(/(?:-eq|-ne|==?|!=)\s*"?(\d+)"?\s*\]/g)].map((m) => m[1]));
-      if (codes.length === 0 || codes.some((c) => c !== "16")) problems.push(`${where}: ${name} retries on ${codes.length ? codes.join(", ") : "any status"}, not 16 alone`);
-      if (body.some((l) => /^\s*(?:for|while|until)\b/.test(l))) problems.push(`${where}: ${name} retries in a loop`);
-      const warn = body.findIndex((l) => l.includes("::warning title=Retried once%3A hdiutil-busy::"));
-      const retry = body.map((l, i) => (detaches(l) ? i : -1)).filter((i) => i >= 0).at(-1) ?? -1;
-      if (runs === 2 && (warn < 0 || warn > retry)) problems.push(`${where}: ${name} does not announce its retry as hdiutil-busy before it runs`);
-      for (const l of exec.filter((x, i) => (i < from || i > end) && detaches(x))) problems.push(`${where}: a detach that does not go through ${name}: ${l.trim()}`);
+    const at = exec.findIndex((l, i) => l.trim() === DETACH[0] && DETACH.every((d, k) => (exec[i + k] ?? "").trim() === d.trim()));
+    if (at >= 0) { sites.push(`${file} ${job}`); exec.splice(at, DETACH.length); }
+    for (const l of exec.map((x) => x.trim())) {
+      if (l.includes("retry-infra.sh") || !/Retried once|\bhdiutil detach\b|^detach\(\)/.test(l)) continue;
+      if (!(job === "macos-signed-check" && LAST_TOUCH.test(l))) problems.push(`${file} ${job}: ${l}`);
     }
-    exec.forEach((l, i) => { if (marked(l) && !inside.has(i)) { sites.push(where); problems.push(`${where}: an inline retry outside a function`); } });
   }
   return { sites, problems };
 }
@@ -170,10 +149,10 @@ describe("a retry wraps a named infrastructure class of a non-test step", () => 
     expect(WORKFLOWS.flatMap((n) => wrapperProblems(TEXT[n]))).toEqual([]);
   });
 
-  it("the one inline retry is macos-sign's detach: exit 16 alone, once, announced, and every detach there goes through it", () => {
+  it("no job retries inline, and macos-sign alone carries the script's detach", () => {
     const all = WORKFLOWS.map((n) => inlineRetries(`${n}.yml`, TEXT[n]));
-    expect(all.flatMap((r) => r.sites)).toEqual(["build.yml macos-sign"]);
     expect(all.flatMap((r) => r.problems)).toEqual([]);
+    expect(all.flatMap((r) => r.sites)).toEqual(["build.yml macos-sign"]);
   });
 
   it("macOS compiles its Rust tests through the wrapper, then runs them unwrapped", () => {
@@ -202,7 +181,7 @@ describe("a retry wraps a named infrastructure class of a non-test step", () => 
     expect(wrapperProblems(`          ${WRAP} npm-anything -- npm ci x\n`)).toHaveLength(1);
     expect(wrapperProblems(`          ${WRAP} npm-network -- npm run test\n`)).not.toEqual([]);
     expect(wrapperProblems(`          ${WRAP} cargo-exec-126 -- cargo test --locked --features local-engine --no-run\n`)).toEqual([]);
-    expect(wrapperProblems(`          ${WRAP} hdiutil-busy -- hdiutil detach "$MNT"\n`)).toEqual([]);
+    expect(wrapperProblems(`          ${WRAP} hdiutil-busy -- hdiutil detach "$MNT"\n`)).toHaveLength(1);
     expect(wrapperProblems(`          ${WRAP} download-network -- curl -fsSL -o "$W/x.tar.xz" https://example.com/x.tar.xz\n`)).toEqual([]);
     expect(wrapperProblems(`          ${WRAP} download-network -- curl -fsSL https://example.com/x.sh | bash\n`)).toHaveLength(1);
 
@@ -227,27 +206,12 @@ describe("a retry wraps a named infrastructure class of a non-test step", () => 
     expect(engineAppProblems(ENGINE_APP.replace('process.platform === "darwin" && ', ""))).toEqual(["no darwin + dmg condition"]);
   });
 
-  it("the inline retry reader refuses another status, a second retry, another command, a loop, a bare detach and another job", () => {
-    const fn = [
-      "detach() {", "  rc=0", '  hdiutil detach "$1" || rc=$?', '  if [ "$rc" -eq 16 ]; then',
-      '    echo "::warning title=Retried once%3A hdiutil-busy::busy; running it once more"', "    sleep 5", '    hdiutil detach "$1"',
-      "  else", '    return "$rc"', "  fi", "}", 'detach "$MNT"',
-    ].join("\n");
-    const wf = (job: string, run: string) => `jobs:\n  ${job}:\n    steps:\n      - name: s\n        run: |\n${run.split("\n").map((l) => `          ${l}`).join("\n")}\n`;
-    expect(inlineRetries("x.yml", wf("macos-sign", fn)), "the positive control").toEqual({ sites: ["x.yml macos-sign"], problems: [] });
-    const planted: Array<[string, string]> = [
-      ["another status", fn.replace('"$rc" -eq 16', '"$rc" -eq 1')],
-      ["a second retry", fn.replace('    hdiutil detach "$1"\n', '    hdiutil detach "$1" || hdiutil detach "$1"\n')],
-      ["another command", fn.replace('    hdiutil detach "$1"\n', '    hdiutil attach "$1"\n')],
-      ["a loop", fn.replace('    sleep 5\n', '    for _ in 1 2 3; do sleep 5; done\n')],
-      ["the announcement without its class", fn.replace("title=Retried once%3A hdiutil-busy::", "title=Retried once::")],
-      ["a silent retry", fn.replace('    echo "::warning title=Retried once%3A hdiutil-busy::busy; running it once more"\n', "")],
-      ["a bare detach beside it", `${fn}\nhdiutil detach "$OTHER"`],
-      ["an announcement outside a function", `${fn}\necho "::warning title=Retried once%3A hdiutil-busy::x"`],
-    ];
-    for (const [what, run] of planted) expect(inlineRetries("x.yml", wf("macos-sign", run)).problems, what).toHaveLength(1);
-    /* The same function in a job that can reach the wrapper is a second site, which the census refuses. */
-    const twice = `${wf("macos-sign", fn)}  macos:\n    steps:\n      - name: s\n        run: |\n${fn.split("\n").map((l) => `          ${l}`).join("\n")}\n`;
-    expect(inlineRetries("x.yml", twice).sites).toEqual(["x.yml macos-sign", "x.yml macos"]);
+  it("the inline reader refuses a changed copy, a bare detach, another retry and a second job", () => {
+    const wf = (job: string, run: string[]) => `jobs:\n  ${job}:\n    steps:\n      - name: s\n        run: |\n${run.map((l) => `          ${l}`).join("\n")}\n`;
+    expect(inlineRetries("x.yml", wf("macos-sign", [...DETACH, 'detach "$MNT"'])), "the positive control").toEqual({ sites: ["x.yml macos-sign"], problems: [] });
+    expect(inlineRetries("x.yml", wf("macos-sign", DETACH.map((l) => l.replace("3 6 12 5", "3 6")))).problems.length).toBeGreaterThan(0);
+    for (const line of ['hdiutil detach "$OTHER"', 'hdiutil detach "$MNT" || hdiutil detach "$MNT"', 'echo "::warning title=Retried once%3A x::y"'])
+      expect(inlineRetries("x.yml", wf("macos-sign", [...DETACH, line])).problems, line).toEqual([`x.yml macos-sign: ${line}`]);
+    expect(inlineRetries("x.yml", `${wf("macos-sign", DETACH)}${wf("macos", DETACH).slice("jobs:\n".length)}`).sites).toEqual(["x.yml macos-sign", "x.yml macos"]);
   });
 });

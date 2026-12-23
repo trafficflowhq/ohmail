@@ -76,7 +76,7 @@ describe("the matrices share the hosted runners", () => {
     /* The census has subjects: ci.yml's three matrices, and ghcr-images.yml's two, which it exempts. */
     const held = FILES.filter((f) => runsOnEveryChange((yaml.load(text(f)) as Workflow).on))
       .flatMap((f) => matricesOf(text(f)).map((m) => `${f}: ${m.job}`));
-    expect(held).toEqual(["ci.yml: suite", "ci.yml: alone", "ci.yml: sqlite"]);
+    expect(held).toEqual(["android.yml: apk", "ci.yml: suite", "ci.yml: alone", "ci.yml: sqlite"]);
     expect(matricesOf(images).map((m) => m.job)).toEqual(["build-push", "gate-boot"]);
   });
 
@@ -155,7 +155,7 @@ describe("the hosted jobs each event starts", () => {
   const nightly = (wfs = WORKFLOWS) => hosted("schedule", "refs/heads/main", { cron: "daily" }, {}, wfs);
 
   const QUICK = ["dco.yml: sign-off @ubuntu-24.04", "guard.yml: guard @ubuntu-24.04"];
-  const APK = "android.yml: apk @ubuntu-24.04", SMOKE = "selfhost-smoke.yml: boot-smoke @ubuntu-24.04";
+  const APK = "android.yml: apk (ohmail) @ubuntu-24.04", CALENDAR = "android.yml: apk (ohcal) @ubuntu-24.04", SMOKE = "selfhost-smoke.yml: boot-smoke @ubuntu-24.04";
   /** The search budget, judged alone on a hosted runner of its own, in a workflow no hold cancels. */
   const BUDGET = "search-budget.yml: search-budget @ubuntu-24.04";
   /* The 2.0 transition on Postgres 17: one more job of the budget's workflow, after the budget. */
@@ -218,6 +218,10 @@ describe("the hosted jobs each event starts", () => {
 
   it("a push to main: 0", () => {
     expect(hosted("push", "refs/heads/main")).toEqual([]);
+  });
+
+  it("a push to next: 10, every desktop package, both phone apps' packages and the job that asks for all of them", () => {
+    expect(hosted("push", "refs/heads/next")).toEqual([APK, CALENDAR, ...DESKTOP, "build.yml: packaged @ubuntu-24.04"]);
   });
 
   it("a v* tag: 22, build.yml's 10 and ghcr-images.yml's 12", () => {
@@ -286,11 +290,11 @@ describe("the hosted jobs each event starts", () => {
     ]);
     expect(promotion(ref, { ...input, "github.repository": "fork/ohmail" })).toEqual([]);
     expect(promotion("refs/tags/v2.0.0")).toEqual([]);
-    expect(promotion("refs/heads/next")).toEqual([APK]);
+    expect(promotion("refs/heads/next")).toEqual([APK, CALENDAR]);
   });
 
-  it("the nightly: 11, every platform, the APK, the search budget judged, the 2.0 transition on Postgres 17 and the self-host smoke", () => {
-    expect(nightly()).toEqual([APK, ...DESKTOP, BUDGET, PG17, SMOKE]);
+  it("the nightly: 12, every platform, both phone apps, the search budget judged, the 2.0 transition on Postgres 17 and the self-host smoke", () => {
+    expect(nightly()).toEqual([APK, CALENDAR, ...DESKTOP, BUDGET, PG17, SMOKE]);
   });
 
   it("a dispatch on main: ci.yml starts no hosted job, a release's whole run never waits on the budget; search-budget.yml judges it", () => {
@@ -338,9 +342,9 @@ describe("the hosted jobs each event starts", () => {
     expect(markedReady(BATCH, planted("    types: [opened, synchronize, reopened, ready_for_review]\n", "", "build.yml")), "build.yml's ready_for_review dropped")
       .toEqual([...FULL.slice(0, 2), ...FULL.slice(10)]);
     expect(push({}, planted("needs.changes.result != 'skipped' && ", "")), "a skipped `changes` read as unread").toEqual([APK, ...DESKTOP, SMOKE, ...QUICK]);
-    expect(nightly(planted('  schedule:\n    - cron: "41 0 * * *"\n', "", "build.yml")), "build.yml's schedule dropped").toEqual([APK, BUDGET, PG17, SMOKE]);
+    expect(nightly(planted('  schedule:\n    - cron: "41 0 * * *"\n', "", "build.yml")), "build.yml's schedule dropped").toEqual([APK, CALENDAR, BUDGET, PG17, SMOKE]);
     expect(nightly(planted('  schedule:\n    - cron: "23 2 * * *"\n', "", "search-budget.yml")), "the budget's schedule dropped")
-      .toEqual([APK, ...DESKTOP, SMOKE]);
+      .toEqual([APK, CALENDAR, ...DESKTOP, SMOKE]);
     expect(push({}, planted("\non:\n", "\non:\n  pull_request:\n", "search-budget.yml")), "the budget on every pull request").toEqual([BUDGET, PG17, ...QUICK]);
     expect(matricesOf(text("ghcr-images.yml").replace("      max-parallel: 3\n", ""))[0]).toEqual({ job: "build-push", bound: undefined });
   });
@@ -477,14 +481,14 @@ it("keeps visual evidence on failure and offers the debug phone download on requ
   for (const file of ["build.yml", "ci.yml", "android.yml"]) {
     for (const { step } of uploads(file)) {
       const name = step.with?.name;
-      if (name === "visual-tour" || name?.startsWith("ohmail-android-debug-"))
+      if (name === "visual-tour" || name?.includes("-android-debug-"))
         conditions[file + "/" + name] = step.if;
     }
   }
   expect(conditions).toEqual({
     "build.yml/visual-tour": "failure()",
     "ci.yml/visual-tour": "failure()",
-    "android.yml/ohmail-android-debug-signed": "github.event_name == 'workflow_dispatch'",
-    "android.yml/ohmail-android-debug-mapping": "github.event_name == 'workflow_dispatch'",
+    "android.yml/${{ matrix.app }}-android-debug-signed": "github.event_name == 'workflow_dispatch'",
+    "android.yml/${{ matrix.app }}-android-debug-mapping": "github.event_name == 'workflow_dispatch'",
   });
 });

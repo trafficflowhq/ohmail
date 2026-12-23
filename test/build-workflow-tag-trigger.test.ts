@@ -53,8 +53,9 @@ describe("build.yml runs at the version tag", () => {
     const at = runJobs(wf.jobs ?? {}, atTag);
     expect(at.changes, "the pull request's own job").toBe("skipped");
     expect(at["linux-desktop-tests"]).toBe("skipped");
+    expect(at.packaged, "a push to next's own job").toBe("skipped");
     const skipped = Object.entries(at)
-      .filter(([name, r]) => name !== "changes" && name !== "linux-desktop-tests" && r !== "success")
+      .filter(([name, r]) => !["changes", "linux-desktop-tests", "packaged"].includes(name) && r !== "success")
       .map(([name]) => `${name}: if: ${String(wf.jobs![name]!.if)}`);
     expect(skipped, "a job skipped at the tag is an installer the release cannot have").toEqual([]);
     const planted = runJobs({ ...wf.jobs, macos: { ...wf.jobs!.macos, if: "${{ github.event_name == 'pull_request' }}" } }, atTag);
