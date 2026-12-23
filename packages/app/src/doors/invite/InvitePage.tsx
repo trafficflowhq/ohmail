@@ -71,19 +71,16 @@ function InviteForm(p: {
   const { door, state, invite } = p;
   const { fields, pending } = door;
   /* The blank a press found not ready says it is wanted, as the old form's own checks held a press. */
-  const { wanted, want, typed, at } = useWanted(BLANKS);
+  const { wanted, press, typed, at } = useWanted(BLANKS);
   const type = (field: InviteField, value: string): void => {
     typed(field);
     door.type(field, value);
   };
-  const press = (): void => {
-    if (state.busy || pending.signingOut) return;
-    const missing = accountWanted(fields);
-    want(missing);
-    if (missing === null) door.submit();
+  const submit = (): void => {
+    if (!state.busy && !pending.signingOut) press(accountWanted(fields), door.submit);
   };
   return (
-    <DoorForm onSubmit={press}>
+    <DoorForm onSubmit={submit}>
       <Page
         back={<ColdMark />}
         aside={<Steps said={invite("progress")} part="1/3" />}

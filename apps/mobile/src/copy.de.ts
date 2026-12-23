@@ -1132,7 +1132,7 @@ export const DE: Deck = {
   autoFiledFailed: "Konnte nicht zurückgelegt werden — versuch es noch einmal.",
   impersonationTitle: "Vorgetäuschte Firmen in Spam einsortieren",
   impersonationDescription:
-    "Gibt sich eine wartende Nachricht als Firma aus, von der sie nicht stammen kann, sortiert ohmail sie ohne KI selbst in Spam ein. Der Screener zeigt jede an, und du kannst sie zurücklegen. Standardmäßig an.",
+    "Gibt sich eine wartende Nachricht als Firma aus, von der sie nicht stammen kann, und spricht noch etwas gegen sie, sortiert ohmail sie selbst in Spam ein. Der Screener zeigt jede an, und du kannst sie zurücklegen. Standardmäßig an.",
   impersonationFiled: (n: number) =>
     n === 1 ? "1 Nachricht im Spam gibt sich als Firma aus." : `${n} Nachrichten im Spam geben sich als Firmen aus.`,
   impersonationRow: (from: string, subject: string) => `${from} · ${subject}`,

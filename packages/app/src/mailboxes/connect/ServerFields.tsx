@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Field, FieldPair } from "@ohmail/ui/base";
 import type { ConnectForm } from "@ohmail/app-logic/mailboxes/connect/use-connect-form";
+import { useWantedKeys } from "./wanted.js";
 
 /**
  * The two server names, with separate port fields where the form offers them.
@@ -21,9 +22,12 @@ export function ServerFields({
     readonly defaults?: Readonly<{ imap: string; smtp: string }>;
   } | null;
 }): ReactNode {
-  const { typed } = form.state;
+  const { typed, shown } = form.state;
+  const imapAt = useWantedKeys<HTMLInputElement | HTMLTextAreaElement>(shown, "imapHost");
+  const smtpAt = useWantedKeys<HTMLInputElement | HTMLTextAreaElement>(shown, "smtpHost");
   const imap = (
     <Field
+      ref={imapAt}
       label={labels.imap}
       value={typed.imapHost}
       placeholder={ports?.keep}
@@ -32,6 +36,7 @@ export function ServerFields({
   );
   const smtp = (
     <Field
+      ref={smtpAt}
       label={labels.smtp}
       value={typed.smtpHost}
       placeholder={ports?.keep}

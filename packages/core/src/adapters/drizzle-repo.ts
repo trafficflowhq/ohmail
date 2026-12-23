@@ -18,7 +18,7 @@ import { lockSettingsStamp, readAccountSettings, accountPass, passProgress, writ
   type CutlineSet, hasScreenerReview, resolveCutline, senderIsActiveSql,
   activeSenderKeysSql, activeSenderMessageSql, cutlineInstant, senderIsDecidedSql,
   senderIsOwnSql, heldSortKey, senderHasHeldClaimSql, heldClaimKeysSql,
-  heldClaimInsideSql, heldForIdentitySql, heldArrivedInsideSql, ruleSetNamesSenderSql,
+  heldClaimInsideSql, heldForIdentitySql, heldArrivedInsideSql, ruleSetNamesSenderSql, notSpamStampSql,
 } from "@trafficflow/db";
 import type {
   RepoPort, RoutingPort, ExternalOverrideInput, ExternalOverrideOutcome,
@@ -68,6 +68,7 @@ import { effectForDestination } from "../rules.js";
 // The Sent shape's single source — the stale-residue cleanup must never take a Sent row (its
 // export in imap-types.ts carries the watermark argument).
 import { userFolderExclusion } from "./imap-types.js";
+import { COMMON_TRASH_NAMES, namesTrashOrJunk } from "./special-use-names.js";
 import type { ImapHistoryState, ImapHistoryStore } from "./imap-history.js";
 /* The stop's two shapes, imported rather than respelt: `BudgetStop` is what a pass REPORTS (it
    names the folder), `FolderBudgetStop` what one folder's row HOLDS (the row names it). */
@@ -83,7 +84,8 @@ import { ruleMatchKey } from "../rule-order.js";
 // The one correspondent predicate, on the leaf the worker passes and the services already import.
 export {
   correspondentsAmong, messagesCitingOwnWriting, notAClaimSql, recipientsOfOwnWriting, sendersAnsweringOwnWriting,
-  knownByAnswerAlone, sendersInConversationsTakenPart, ownWritingOnThreads, inSentFolderSql, addressesOf, CORRESPONDENT_SCAN_ROWS,
+  knownByAnswerAlone, sendersInConversationsTakenPart, ownWritingOnThreads, inSentFolderSql, addressesOf, headerLines,
+  atHostsSql, writtenToAtHosts, CORRESPONDENT_SCAN_ROWS,
   type CorrespondentEvidence,
 } from "../correspondent.js";
 // The thread arm's one predicate, on the same leaf: the gate, the thread-admission pass, the Screener.
@@ -2783,6 +2785,8 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
         desiredFolder: s.desiredFolder, observedFolder: s.observedFolder, lastSetBy: s.lastSetBy,
         reconcileStatus, conflict: false, updatedAt: new Date(), decidedAt,
         attempts: 0, nextAttemptAt: null,
+        // Out of Spam into a trash folder, known to ohmail or only named like one, is no "Not spam".
+        ...(namesTrashOrJunk(s.desiredFolder) ? {} : { autoFilingUndoneAt: notSpamStampSql(this.db, s.desiredFolder, new Date()) }),
       },
       setWhere: eq(folderState.desiredFolder, expectDesiredFolder),
     }).returning({ messageId: folderState.messageId });
@@ -4895,15 +4899,31 @@ function protectedHistory(accountId: string, match: SQL, sender: boolean): SQL<b
 }
 
 function keptHistorySql(sender: boolean): SQL {
-  const excluded = ["promotions", "junk", "spam", "trash", "drafts", "sent", "werbung", "papierkorb"];
-  const leaf = sql`'/' || replace(lower(prior_folder.desired_folder), '.', '/')`;
-  return sender ? sql`(
-    lower(prior_folder.desired_folder) not like 'ohmail/%'
-    and not (${sql.join(excluded.map(name => sql`${leaf} like ${"%/" + name}`), sql` or `)})
-    and prior_folder.desired_folder is distinct from campaign_mailbox.junk_folder
-    and prior_folder.desired_folder is distinct from campaign_mailbox.trash_folder
-    and prior_folder.desired_folder is distinct from campaign_mailbox.sent_folder
-  )` : sql`prior_folder.desired_folder = 'INBOX'`;
+  return sender ? ownFolderSql(sql`prior_folder.desired_folder`, sql`campaign_mailbox`)
+    : sql`prior_folder.desired_folder = 'INBOX'`;
+}
+
+/** A path whose last part is one of these names, whichever separator the server uses. */
+function folderNamed(folder: SQL, names: readonly string[]): SQL {
+  const leaf = sql`'/' || replace(lower(${folder}), '.', '/')`;
+  return sql.join(names.map(name => sql`${leaf} like ${"%/" + name}`), sql` or `);
+}
+
+/** The inbox or a folder of the person's own: none of ohmail's, no junk, trash, drafts or sent. */
+function ownFolderSql(folder: SQL, box: SQL): SQL {
+  return sql`(
+    lower(${folder}) not like 'ohmail/%'
+    and not (${folderNamed(folder, ["promotions", "junk", "spam", "trash", "drafts", "sent", "werbung", "papierkorb"])})
+    and ${folder} is distinct from ${box}.junk_folder
+    and ${folder} is distinct from ${box}.trash_folder
+    and ${folder} is distinct from ${box}.sent_folder
+  )`;
+}
+
+/** Where a person keeps mail: the Ohbox, News, Receipts or a folder of their own that is not a trash by its name. */
+export function keptPlaceSql(folder: SQL, box: SQL): SQL {
+  return sql`(${folder} in ('ohmail/News', 'ohmail/Receipts') or (${ownFolderSql(folder, box)}
+    and not (${folderNamed(folder, COMMON_TRASH_NAMES)})))`;
 }
 
 // The lock is installed before service startup. Only a role subject to it needs

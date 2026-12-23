@@ -1573,7 +1573,7 @@ const TABLE = {
   /* Filing a held impersonation to Spam: the web switch's words, and the Screener's one line. */
   impersonationTitle: "File impersonations to Spam",
   impersonationDescription:
-    "When a waiting letter claims to be a company it can't be from, ohmail moves it to Spam on its own, without AI. The Screener lists each one, and you can put it back. On by default.",
+    "When a waiting letter claims to be a company it can't be from and something else speaks against it too, ohmail moves it to Spam on its own. The Screener lists each one, and you can put it back. On by default.",
   impersonationFiled: (n: number) =>
     n === 1 ? "1 letter in Spam poses as a company." : `${n} letters in Spam pose as companies.`,
   impersonationRow: (from: string, subject: string) => `${from} · ${subject}`,

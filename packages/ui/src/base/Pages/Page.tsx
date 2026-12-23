@@ -5,6 +5,7 @@ import {
   useRef,
   type KeyboardEventHandler,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { Icon } from "../../icons/Icon.js";
 import { Tag } from "../Primitives/Tag.js";
@@ -101,6 +102,7 @@ export function Page(props: PageProps) {
   } = props;
   const page = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  useClearOfTheFoot(page, body);
   const holdsMaterial = Boolean(material);
   const holdsLine = Boolean(line?.length || note || afterLine);
   /*
@@ -193,6 +195,41 @@ export function Page(props: PageProps) {
       </div>
     </main>
   );
+}
+
+/**
+ * WHAT STANDS AT A PHONE'S FOOT COVERS WHAT SCROLLS BENEATH IT, so the page's body is told how tall it is
+ * (`--oh-page-foot`): whatever is brought into view, a refusal or the field that has the keys, comes clear of it. When
+ * the room shrinks (the keyboard) the field typed in is brought clear again; the browser alone may leave it behind the
+ * foot. Asked after each draw, because a form in the material brings its own foot. What is watched is the page, whose
+ * size its stage alone decides: folding changes the body's, and the fold watches that.
+ */
+function useClearOfTheFoot(
+  page: RefObject<HTMLElement | null>,
+  body: RefObject<HTMLDivElement | null>,
+): void {
+  useLayoutEffect(() => {
+    const inner = body.current;
+    if (!inner) return;
+    const feet = [...inner.querySelectorAll<HTMLElement>(".oh-page-acts, [data-page-form-submit]")];
+    const tall = Math.max(0, ...feet.map((foot) => foot.offsetHeight));
+    inner.style.setProperty("--oh-page-foot", `${tall}px`);
+  });
+  useLayoutEffect(() => {
+    const main = page.current;
+    const inner = body.current;
+    if (!main || !inner || typeof ResizeObserver !== "function") return;
+    let was = main.clientHeight;
+    const watch = new ResizeObserver(() => {
+      const shrunk = main.clientHeight < was;
+      was = main.clientHeight;
+      const keys = document.activeElement;
+      if (shrunk && keys instanceof HTMLInputElement && inner.contains(keys))
+        keys.scrollIntoView?.({ block: "nearest" });
+    });
+    watch.observe(main);
+    return () => watch.disconnect();
+  }, [page, body]);
 }
 
 /** The page's top line: the way back, what stands at its right, and the stage's corner where it puts one. */

@@ -124,6 +124,25 @@ export function hasAdvisoryHoldReason(): SQL<boolean> {
   return sql<boolean>`(${sql.join(ADVISORY_HOLD_REASONS.map((r) => hasScreenerReason(r)), sql` or `)})`;
 }
 
+/**
+ * Which of these letters a model answered Spam about, by its own stored answer: never the verdict a
+ * sender check forced or held beside it. A row older than the kept answer says so by its hold alone.
+ */
+export async function lettersModelCalledSpam(db: Tx, accountId: string, messageIds: readonly string[]): Promise<Set<string>> {
+  if (messageIds.length === 0) return new Set();
+  const rows = await db.select({ id: routingDecisions.messageId, reason: routingDecisions.senderReason }).from(routingDecisions)
+    .where(and(
+      eq(routingDecisions.accountId, accountId), inArray(routingDecisions.messageId, [...messageIds]),
+      eq(routingDecisions.inputProvenance, SCREENER_SUGGESTION_PROVENANCE),
+      inArray(routingDecisions.status, [SCREENER_SUGGESTION_STATUS, SCREENER_LEARNED_SUGGESTION_STATUS]),
+    ));
+  return new Set(rows.filter((r) => {
+    const { senderReason, snapshot } = readScreenerAdvice(r.reason);
+    return snapshot === undefined ? senderReason === "spam_hold"
+      : snapshot.modelSpam === true || snapshot.modelDestination === "ohmail/Quarantine";
+  }).map((r) => r.id));
+}
+
 const SCREENER_RETRY = "screener_suggestion_retry";
 const RETRY_STATES = ["retry_due", "retry_once", "retry_twice"] as const;
 

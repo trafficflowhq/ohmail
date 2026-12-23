@@ -3,7 +3,7 @@
  * copy holds, and nothing of them leaves here but how many and which ids: the counts are the rail's
  * own, so a notice and the number beside the Ohbox never disagree.
  */
-import type { EngineDraft } from "@ohmail/wire";
+import type { EngineDraft, EngineMessage } from "@ohmail/wire";
 import { ohboxUnreadIds } from "../ohbox-rows.js";
 import { ohboxView, resurfacedThreads, screenerSegments } from "../selectors.js";
 import type { EntityReader } from "../store.js";
@@ -13,6 +13,26 @@ import type { CalendarSample, NoticeDevices, NoticeSample, SendStanding } from "
 function standingOf(draft: Pick<EngineDraft, "status" | "sendError">): SendStanding {
   if (draft.status === "scheduled") return "waiting";
   return typeof draft.sendError === "string" && draft.sendError !== "" ? "failed" : "draft";
+}
+
+/** How long a letter that poses as a company waits before a notice counts it: past the moment that may file it. */
+const POSING_SETTLES_MS = 2 * 60_000;
+
+/**
+ * The waiting senders a notice counts: not yet one whose letters pose as a company and all came just now,
+ * which ohmail may file to Spam a moment later. One still waiting after that is a new sender like any
+ * other: `nextAt` says when the next one counts. By when the mailbox recorded the letter, which nothing
+ * changes later, so a sender counted once stays counted.
+ */
+function announced(reader: EntityReader, nowMs: number): { waiting: number; nextAt: number | null } {
+  const s = screenerSegments(reader);
+  const settling = s.waiting.filter((row) => row.checked?.reason === "impersonation")
+    .map((row) => POSING_SETTLES_MS + Math.min(...row.held.map((held) => {
+      const at = Date.parse(reader.get<EngineMessage>("message", held.id)?.arrivedAt ?? "");
+      return Number.isNaN(at) ? 0 : at;
+    })))
+    .filter((at) => at > nowMs);
+  return { waiting: s.waitingTotal - settling.length, nextAt: settling.length === 0 ? null : Math.min(...settling) };
 }
 
 /** A whole number from nothing upwards, as a count is: no string, no fraction, nothing negative. */
@@ -44,11 +64,14 @@ export function devicesOf(reader: EntityReader): NoticeDevices | null {
  * record, and a surface that is not told hands `null`. So is `calendar`, the calendar's sample as
  * the page reads it on the reader's clock (`calendarSampleOf`); a surface with no calendar hands `null`.
  * `ohboxIds` is every letter of the Ohbox, read or not: only one that was not there before arrived, and
- * a letter marked unread again did not.
+ * a letter marked unread again did not. `nextWaitingAtMs` is when the next waiting sender starts to count,
+ * with nothing else moving; `null`: none is held back.
  */
 export function noticeSampleOf(
-  reader: EntityReader, devices: NoticeDevices | null = null, calendar: CalendarSample | null = null,
-): NoticeSample & { readonly unreadIds: ReadonlySet<string>; readonly ohboxIds: ReadonlySet<string> } {
+  reader: EntityReader, devices: NoticeDevices | null = null, calendar: CalendarSample | null = null, nowMs: number = Date.now(),
+): NoticeSample & {
+  readonly unreadIds: ReadonlySet<string>; readonly ohboxIds: ReadonlySet<string>; readonly nextWaitingAtMs: number | null;
+} {
   const sends = new Map<string, SendStanding>();
   for (const draft of reader.list<EngineDraft>("draft")) {
     if (draft.status !== "sent") sends.set(draft.id, standingOf(draft));
@@ -60,11 +83,13 @@ export function noticeSampleOf(
   for (const row of resurfaced) for (const m of row.members) ohboxIds.add(m.id);
   for (const m of view.newForYou) ohboxIds.add(m.id);
   for (const m of view.previouslySeen) ohboxIds.add(m.id);
+  const screener = announced(reader, nowMs);
   return {
     ohboxUnread: unreadIds.size,
     unreadIds,
     ohboxIds,
-    screenerWaiting: screenerSegments(reader).waitingTotal,
+    screenerWaiting: screener.waiting,
+    nextWaitingAtMs: screener.nextAt,
     sends,
     devices,
     calendar,

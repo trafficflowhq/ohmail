@@ -32,10 +32,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { apiConfigured, auth, codeOf, messageOf, pair } from "../../api-client";
+import { apiConfigured, auth, codeOf, pair } from "../../api-client";
 import { serverHello } from "../../hello";
 import { checkAnswered, revokedWipeSettled } from "../../revoked-door";
+import { registerSaid } from "../join/signup-refusals";
 import { usePublicSessionClaim } from "../public-session";
+import { useSaidNow } from "../said-now";
 
 /**
  * What this page knows about the server, in order of discovery. `checking` is the mount state;
@@ -62,13 +64,14 @@ export interface SetupCeremony {
 
 export function useSetupDoor(): SetupCeremony {
   const t = useTranslations("setup");
+  const join = useTranslations("join");
   const locale = useLocale() === "de" ? "de" : "en";
   const router = useRouter();
   const mayHaveSession = usePublicSessionClaim();
 
   const [phase, setPhase] = useState<Phase>("checking");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useSaidNow({ t, join });
 
   const [token, setToken] = useState("");
   const [email, setEmail] = useState("");
@@ -127,7 +130,7 @@ export function useSetupDoor(): SetupCeremony {
         if (code === null && minted !== null) {
           // The token was already spent for a DIFFERENT address. Re-redeeming cannot work and
           // the register below would refuse the mismatched code — say the real remedy instead.
-          setError(t("tokenSpent", { email: minted.email }));
+          setError((w) => w.t("tokenSpent", { email: minted.email }));
           return;
         }
         if (code === null) {
@@ -137,7 +140,7 @@ export function useSetupDoor(): SetupCeremony {
             setMinted({ code, email: address });
           } catch (err) {
             // The one wire refusal that needs this form's own sentence — see the header.
-            setError(codeOf(err) === "pairing_invalid" ? t("badToken") : messageOf(err));
+            setError(codeOf(err) === "pairing_invalid" ? (w) => w.t("badToken") : (w) => registerSaid(err, w.join));
             return;
           }
         }
@@ -152,9 +155,7 @@ export function useSetupDoor(): SetupCeremony {
         // `/join` would still land on the right step if it ever answered.)
         router.replace("/join");
       } catch (err) {
-        // Register refusals carry the SERVICE's own human sentences (invite taxonomy, password
-        // policy) — shown verbatim, the api-client's standing rule.
-        setError(messageOf(err));
+        setError((w) => registerSaid(err, w.join));
       } finally {
         setBusy(false);
       }

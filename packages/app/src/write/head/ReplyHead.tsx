@@ -75,6 +75,7 @@ export function ReplyPeople({
               asked: audience.to
                 .filter((p) => p.elsewhere)
                 .map((p) => ({ name: p.name, address: displayAddress(p.address) })),
+              askedMore: (count: number) => t("reply.more", { count }),
               names: foldedNames(
                 audience.to.filter((p) => !p.elsewhere),
                 audience.cc,

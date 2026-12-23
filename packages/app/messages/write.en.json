@@ -534,6 +534,7 @@
       "names": "{to}",
       "namesCc": "{to} · Cc {cc}",
       "change": "Change recipients",
+      "more": "and {count} more",
       "ask": {
         "otp": "It holds a verification code.",
         "verification": "ohmail flagged this message as an account verification.",

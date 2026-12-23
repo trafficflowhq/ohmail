@@ -48,6 +48,8 @@ export interface AddressFirst {
   guess: Discovery | null;
   /** A lookup for this domain is out. The form stays usable meanwhile. */
   looking: boolean;
+  /** The table does not know this domain and its lookup has not answered, asked or not: nothing can be said of it yet. */
+  unanswered: boolean;
   /** The address field was left: look the domain up, once, if the table does not know it. */
   lookUp: () => void;
   /** A tile chosen by the person: from now on the guess no longer chooses. */
@@ -151,7 +153,13 @@ export function useAddressFirst({
     manualBefore.current = providerById(id).manual && open ? d : null;
   }, []);
 
-  return { guess, looking: domain !== null && looking === domain, lookUp, pick };
+  const unanswered =
+    lookup !== undefined &&
+    domain !== null &&
+    ASKABLE.test(domain) &&
+    tableGuess(address) === null &&
+    !answers.has(domain);
+  return { guess, looking: domain !== null && looking === domain, unanswered, lookUp, pick };
 }
 
 /** A discovered server as one host field holds it: the bare name on its protocol's usual ports. */

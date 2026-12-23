@@ -23,20 +23,49 @@ export function Outcome({ d }: { d: Drawn }): ReactNode {
   const guarded = ask.guard?.said ?? null;
   const shown = guarded ?? (state.shown === null ? null : sentenceOf(state.shown.said, text));
   const calm = guarded === null && state.shown?.calm === true;
-  /* The refusal is brought into view and takes the keys. */
-  const saidAt = useRefusalAtThePress<HTMLParagraphElement>(shown !== null && !calm ? shown : null);
+  /* The refusal is brought into view and takes the keys; one that asks for a blank leaves them to that blank. */
+  const saidAt = useRefusalAtThePress<HTMLParagraphElement>(
+    shown !== null && !calm ? shown : null,
+    guarded !== null || state.shown?.wants === undefined,
+  );
   const needsApproval = guarded === null && state.lastReason === "admin_consent_required";
   const approval = door.signIn === NONE ? undefined : door.signIn.microsoftApproval;
   const picker = text("providerPicker");
   const suggestion = guarded === null ? state.suggestion : null;
-  const servers = form.found
-    ? [form.found.imap ? `IMAP ${form.found.imap}` : null, form.found.smtp ? `SMTP ${form.found.smtp}` : null]
-        .filter(Boolean)
-        .join(", ")
-    : null;
+  const offers = guarded === null ? state.shown?.offers : undefined;
+  const way =
+    suggestion !== null
+      ? {
+          label: text("mailboxes")("useSuggestedHost", { host: suggestion.host }),
+          onPress: form.takeSuggestion,
+        }
+      : offers?.kind === "servers"
+        ? { label: picker("discoveredUse"), onPress: form.takeFound }
+        : offers?.kind === "provider"
+          ? {
+              label: text("mailboxes")("useProvider", { provider: offers.label }),
+              onPress: () => d.toProvider(offers.id),
+            }
+          : undefined;
+  const servers =
+    form.found && offers === undefined
+      ? [
+          form.found.imap ? `IMAP ${form.found.imap}` : null,
+          form.found.smtp ? `SMTP ${form.found.smtp}` : null,
+        ]
+          .filter(Boolean)
+          .join(", ")
+      : null;
   return (
     <>
       {state.tested !== null ? <Tested ok={state.tested} onboarding={text("onboarding")} /> : null}
+      {form.waits ? (
+        <div role="status">
+          <SettingNote>
+            {picker("lookingUp", { domain: state.typed.address.trim().split("@").pop() ?? "" })}
+          </SettingNote>
+        </div>
+      ) : null}
       {form.longWait && words.test ? <SettingNote>{say(words.test.waitingLong)}</SettingNote> : null}
       {shown === null ? null : calm ? (
         /* A settled outcome that is no fault is a status; a refusal is an alert, as the shipped forms said both. */
@@ -45,22 +74,9 @@ export function Outcome({ d }: { d: Drawn }): ReactNode {
         </div>
       ) : (
         <>
-          {suggestion !== null ? (
-            <RefusalLine
-              alert
-              ref={saidAt}
-              way={{
-                label: text("mailboxes")("useSuggestedHost", { host: suggestion.host }),
-                onPress: form.takeSuggestion,
-              }}
-            >
-              {shown}
-            </RefusalLine>
-          ) : (
-            <RefusalLine alert ref={saidAt}>
-              {shown}
-            </RefusalLine>
-          )}
+          <RefusalLine alert start ref={saidAt} way={way}>
+            {shown}
+          </RefusalLine>
           {needsApproval ? <MicrosoftApproval read={approval} /> : null}
           {state.authHint !== null && authHintWantsLinks(state.authHint) ? (
             <ProviderHelp preset={authHintPreset()} picker={picker} />

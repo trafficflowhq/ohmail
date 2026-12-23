@@ -1,28 +1,34 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 import {
-  accountSettings, contacts, folderState, messageInstances, messages, rules,
+  accountSettings, contacts, folderState, mailboxes, messageBodies, messageInstances, messages, rules,
   fencedAccountWrite, fileImpersonationLetters, impersonationReturnedSenders, AccountErasedError,
   resolveCutline, onServerPool, senderIsActiveSql, heldSenderKeysSql, heldArrivedInsideSql, senderIsDecidedSql, heldSortKey,
-  notGoneSql, readGoneMailboxIds, readListAddresses, readOwnAddresses, domainOf, ruleMatchKeySql,
-  IMPERSONATION_FILING_IDS_MAX, SCREENER_FOLDER,
+  notGoneSql, readGoneMailboxIds, readListAddresses, readOwnAddresses, domainOf, ruleMatchKeySql, lettersModelCalledSpam,
+  IMPERSONATION_FILING_FOLDER, IMPERSONATION_FILING_IDS_MAX, SCREENER_FOLDER,
   type ResolvedCutline, type Tx,
 } from "@trafficflow/db";
-import { correspondentsAmong, sendersAnsweringOwnWriting } from "@trafficflow/core/adapters/drizzle-repo";
 import {
-  impersonationFiling, silentLogger, type ImpersonationKeep, type ImpersonationTies, type Logger,
+  atHostsSql, correspondentsAmong, headerLines, keptPlaceSql, sendersAnsweringOwnWriting, writtenToAtHosts,
+} from "@trafficflow/core/adapters/drizzle-repo";
+import {
+  customMailDomain, impersonationFiling, sameSenderKey, senderDomainOf, silentLogger, wasPassedOn,
+  type ImpersonationKeep, type ImpersonationTies, type Logger,
 } from "@trafficflow/core/mail";
 
 /* THE HELD IMPERSONATION, FILED TO SPAM ON ITS OWN — for an account whose switch is on (the default),
- * the organizer files a held letter whose name claims a dictionary company it cannot be from, by the
- * one pure decision (`impersonationFiling`): no model, no spend, no rule, no contact, no learning
- * signal, never an unsubscribe, never a sender let in. Each letter is filed alone through
+ * the organizer files a held letter whose name claims a dictionary company it cannot be from and that a
+ * second sign speaks against, by the one pure decision (`impersonationFiling`). It asks no model and
+ * spends nothing; a stored Spam answer about the letter is one of the second signs. No rule, no contact,
+ * no learning signal, never an unsubscribe, never a sender let in. Each letter is filed alone through
  * `fileImpersonationLetters`, listed under Filed automatically with its reason, and Put back returns
  * it for good and exempts its sender, as does any other way a filing comes back to the gate. A letter
  * with a code in it, a sender with any tie to the account, and a letter held for want of confirmation
  * stay where the person decides. A walk kept between runs passes the senders the rule keeps, so they
  * never fill the page for good. */
 
+/** How long an account that owes nothing goes without being asked again: an answer a press bought can be a second sign. */
+export const IMPERSONATION_ASK_AGAIN_MS = 10 * 60_000;
 /** Senders one run files at most — the act's per-cycle bound. */
 export const IMPERSONATION_SENDERS_PER_RUN = 50;
 /** Held claim letters one run reads at most, in turns across its senders; at least one per sender. */
@@ -135,16 +141,24 @@ export async function screenerImpersonationPass(
   const settings = deps.settings ?? await readImpersonationSettings(db, accountId, deps.noteFault);
   if (!settings.on) return EMPTY();
 
+  /* NOT BEFORE A MAILBOX'S FIRST IMPORT IS DONE: the newest mail is read first, so the letters that tie
+     this sender to the person (kept for years, or written to) are not in the store yet. Still owed. */
+  const mailboxIds = (await db.select({ id: mailboxes.id }).from(mailboxes).where(and(
+    eq(mailboxes.accountId, accountId), inArray(mailboxes.id, [...deps.mailboxIds]), isNotNull(mailboxes.initialImportCompletedAt),
+  ))).map((r) => r.id);
+  if (mailboxIds.length === 0) return EMPTY();
+  const importing = mailboxIds.length < new Set(deps.mailboxIds).size;
+
   const cutline = resolveCutline({
     baselineAt: settings.screeningBaselineAt, dormancyDays: settings.dormancyDays,
     scope: settings.screeningScope, now: now(),
   });
   const limit = deps.sendersPerRun ?? IMPERSONATION_SENDERS_PER_RUN;
   const walk = deps.walk ?? {};
-  const over = [...deps.mailboxIds].sort().join(" ");
+  const over = [...mailboxIds].sort().join(" ");
   if (walk.over !== over) Object.assign(walk, { over, after: null, again: false });
   const page = (after: ImpersonationWalk["after"]): Promise<ClaimSender[]> => selectClaimSenders(db, {
-    accountId, mailboxIds: deps.mailboxIds, cutline, after: after ?? null, limit: limit + 1,
+    accountId, mailboxIds, cutline, after: after ?? null, limit: limit + 1,
   });
   let waiting = await page(walk.after);
   if (waiting.length === 0 && walk.after != null) {
@@ -155,11 +169,11 @@ export async function screenerImpersonationPass(
   if (waiting.length === 0) walk.again = false;
   const more = waiting.length > limit;
   if (more) waiting = waiting.slice(0, limit);
-  const result: ScreenerImpersonationResult = { ...EMPTY(), ran: true, examined: waiting.length, capped: more };
+  const result: ScreenerImpersonationResult = { ...EMPTY(), ran: true, examined: waiting.length, capped: more || importing };
   if (waiting.length === 0) return result;
 
   const senders = waiting.map((w) => w.address);
-  const letters = await readClaimLetters(db, accountId, deps.mailboxIds, senders,
+  const letters = await readClaimLetters(db, accountId, mailboxIds, senders,
     Math.max(deps.lettersPerRun ?? IMPERSONATION_LETTERS_PER_RUN, senders.length));
   const bySender = new Map<string, ClaimLetter[]>();
   for (const l of letters) {
@@ -172,7 +186,11 @@ export async function screenerImpersonationPass(
   // A filing back at the gate is asked only of senders who would otherwise have a letter filed.
   const asked = senders.filter((s) => lettersOf(s).some((l) => impersonationFiling({ letter: l, ties: early(s) }).file));
   const returned = await impersonationReturnedSenders(db, accountId, asked);
-  const ties = (s: string): ImpersonationTies => ({ ...early(s), putBack: early(s).putBack || returned.has(s) });
+  const relatives = await readRelatives(db, accountId, asked);
+  const ties = (s: string): ImpersonationTies => ({
+    ...early(s), putBack: early(s).putBack || returned.has(s) || relatives.putBack.has(s),
+    keptBefore: early(s).keptBefore || relatives.known.has(s),
+  });
 
   const keep = (k: keyof ScreenerImpersonationResult["kept"], n = 1): void => {
     result.kept[k] = (result.kept[k] ?? 0) + n;
@@ -204,6 +222,10 @@ export async function screenerImpersonationPass(
           if (filed.rerouted.length > 0) {
             result.filed += filed.rerouted.length;
             result.senders++;
+            // One line per letter, so the filings can be counted without reading any mail.
+            for (let i = 0; i < filed.rerouted.length; i++) {
+              log.info("screener_impersonation_filed", { accountId, reason: "impersonation" });
+            }
             // Cut short at the read: the rest of this sender's letters are the next lap's.
             if (mine[0]!.total > mine.length) walk.again = true;
           }
@@ -223,7 +245,7 @@ export async function screenerImpersonationPass(
     walk.after = { at: latest, address: sender };
   }
   // Turned off mid-page, nothing is owed: turning it on again owes the run.
-  result.capped = switchedOff ? false : result.capped || walk.again === true;
+  result.capped = switchedOff ? false : result.capped || importing || walk.again === true;
 
   // `examined`, `moved`, `skipped`, `failed` and `capped` are names the hardened logger keeps.
   const skipped = Object.values(result.kept).reduce((n, k) => n + (k ?? 0), 0);
@@ -314,6 +336,12 @@ interface ClaimLetter {
   senderCheck: string | null;
   senderCheckBrand: string | null;
   sensitivityCategory: string | null;
+  replyTo: string[];
+  signatures: string[];
+  inKeptConversation: boolean;
+  authVerdict: string | null;
+  passedOn: boolean;
+  modelSaidSpam: boolean;
   /** How many such letters its sender has, of which the read took its turns. */
   total: number;
 }
@@ -325,15 +353,29 @@ interface ClaimLetter {
 async function readClaimLetters(
   db: Tx, accountId: string, mailboxIds: readonly string[], senders: readonly string[], limit: number,
 ): Promise<ClaimLetter[]> {
+  const d = dialect(db);
   const sender = sql`lower(${messages.fromAddress})`;
+  // Joined to the conversation by its stored thread, which the reply headers alone make.
+  const inKeptConversation = sql<number>`case when exists (
+    select 1 from ${messages} peer
+      join ${folderState} peer_folder on peer_folder.message_id = peer.id
+      join ${mailboxes} peer_box on peer_box.id = peer.mailbox_id
+     where peer.account_id = ${messages.accountId} and peer.thread_id = ${messages.threadId}
+       and peer.deleted_at is null and lower(peer.from_address) <> ${sender}
+       and ${keptPlaceSql(sql`peer_folder.desired_folder`, sql`peer_box`)}
+  ) then 1 else 0 end`;
   const claims = db.select({
     id: messages.id, fromName: messages.fromName, fromAddress: messages.fromAddress, subject: messages.subject,
     senderCheck: messages.senderCheck, senderCheckBrand: messages.senderCheckBrand,
     sensitivityCategory: messages.sensitivityCategory, createdAt: messages.createdAt,
+    replyTo: sql<unknown>`${d.jsonGet(messageBodies.headers, "reply-to")}`.as("claim_reply_to"),
+    signatures: sql<unknown>`${d.jsonGet(messageBodies.headers, "dkim-signature")}`.as("claim_signatures"),
+    inKeptConversation: inKeptConversation.as("in_kept_conversation"), authVerdict: messages.authVerdict,
     turn: sql<number>`row_number() over (partition by ${sender} order by ${messages.createdAt} desc, ${messages.id} desc)`.as("turn"),
     total: sql<number | string>`count(*) over (partition by ${sender})`.as("total"),
   }).from(messages)
     .innerJoin(folderState, eq(folderState.messageId, messages.id))
+    .leftJoin(messageBodies, eq(messageBodies.messageId, messages.id))
     .where(and(
       eq(messages.accountId, accountId),
       inArray(messages.mailboxId, [...mailboxIds]),
@@ -349,22 +391,33 @@ async function readClaimLetters(
   const rows = await db.select().from(claims)
     .orderBy(asc(claims.turn), desc(claims.createdAt), desc(claims.id))
     .limit(limit);
+  const calledSpam = await lettersModelCalledSpam(db, accountId, rows.map((r) => r.id));
+  const failed = rows.filter((r) => r.authVerdict === "fail").map((r) => r.id);
+  const passedOn = new Set(failed.length === 0 ? [] : (await db.select({ id: messageBodies.messageId, headers: messageBodies.headers })
+    .from(messageBodies).where(and(eq(messageBodies.accountId, accountId), inArray(messageBodies.messageId, failed))))
+    .filter((r) => wasPassedOn((r.headers ?? {}) as Record<string, string[]>)).map((r) => r.id));
   return rows.map((r) => ({
     id: r.id, fromName: r.fromName ?? null, fromAddress: r.fromAddress, subject: r.subject ?? "",
     senderCheck: r.senderCheck, senderCheckBrand: r.senderCheckBrand, sensitivityCategory: r.sensitivityCategory,
+    replyTo: headerLines(r.replyTo), signatures: headerLines(r.signatures),
+    inKeptConversation: Number(r.inKeptConversation) === 1,
+    authVerdict: r.authVerdict, passedOn: passedOn.has(r.id), modelSaidSpam: calledSpam.has(r.id),
     // A bigint on the server arrives as a string.
     total: Number(r.total),
   }));
 }
 
 /**
- * EVERY TIE BETWEEN THESE SENDERS AND THE ACCOUNT, read once per page: its own addresses, a rule of
- * any kind or state naming the address or its domain, a contact of any source, someone it wrote to
- * or whose mail answers its own (a claim's answer too: here it only keeps a letter held), a list
- * address, and a letter the person put back.
+ * EVERY TIE BETWEEN THESE SENDERS AND THE ACCOUNT, read once per page: its own addresses and their
+ * domains, a rule of any kind or state naming the address or its domain, a contact of any source,
+ * someone it wrote to or whose mail answers its own (a claim's answer too: here it only keeps a letter
+ * held), an earlier letter that lies where the person keeps mail, a list address, and a letter the
+ * person put back.
  */
 async function readTies(db: Tx, accountId: string, senders: readonly string[]): Promise<(s: string) => ImpersonationTies> {
   const own = await readOwnAddresses(db, accountId);
+  // A shared mail provider's domain is everybody's, never the account's own.
+  const ownDomains = new Set([...own].filter((a) => customMailDomain(a) !== "").map(senderDomainOf));
   const domains = [...new Set(senders.map(domainOf).filter((x) => x !== ""))];
   const named = ruleMatchKeySql(rules.match);
   const ruled = await db.select({ kind: rules.kind, key: sql<string>`${named}` }).from(rules).where(and(
@@ -382,17 +435,79 @@ async function readTies(db: Tx, accountId: string, senders: readonly string[]): 
   const wrote = await correspondentsAmong(db, { accountId, senders, references: "held" });
   const answering = await sendersAnsweringOwnWriting(db, accountId, senders.filter((s) => !wrote.has(s)), { claims: true });
   const lists = await readListAddresses(db, accountId, senders);
-  const putBack = new Set((await db.selectDistinct({ address: sql<string>`lower(${messages.fromAddress})` })
-    .from(messages).innerJoin(folderState, eq(folderState.messageId, messages.id))
-    .where(and(
-      eq(messages.accountId, accountId), inArray(sql`lower(${messages.fromAddress})`, [...senders]),
-      isNotNull(folderState.autoFilingUndoneAt),
-    ))).map((r) => r.address));
+  const address = sql<string>`lower(${messages.fromAddress})`;
+  const undone = isNotNull(folderState.autoFilingUndoneAt);
+  const kept = and(isNull(messages.deletedAt), keptPlaceSql(sql`${folderState.desiredFolder}`, sql`${mailboxes}`))!;
+  const placed = await db.select({
+    address,
+    putBack: sql<number | string>`max(case when ${undone} then 1 else 0 end)`,
+    kept: sql<number | string>`max(case when ${kept} then 1 else 0 end)`,
+  }).from(messages)
+    .innerJoin(folderState, eq(folderState.messageId, messages.id))
+    .innerJoin(mailboxes, eq(mailboxes.id, messages.mailboxId))
+    .where(and(eq(messages.accountId, accountId), inArray(address, [...senders]), or(undone, kept)))
+    .groupBy(address);
+  const putBack = new Set(placed.filter((r) => Number(r.putBack) === 1).map((r) => r.address));
+  const keptBefore = new Set(placed.filter((r) => Number(r.kept) === 1).map((r) => r.address));
   return (s) => ({
-    own: own.has(s),
+    own: own.has(s) || ownDomains.has(senderDomainOf(s)),
     consented: ruledSenders.has(s) || ruledDomains.has(domainOf(s)) || contacted.has(s),
     correspondent: wrote.has(s) || answering.has(s),
+    keptBefore: keptBefore.has(s),
     listed: lists.has(s),
     putBack: putBack.has(s),
   });
+}
+
+/**
+ * WHAT THE PERSON KNOWS OF THE SENDER UNDER ANOTHER ADDRESS ({@link sameSenderKey}): somebody else at the
+ * company's own mail domain or a subdomain of it, or the same mailbox at a shared provider spelled
+ * another way. `known`: such an address is a contact, has a rule that is no screen-out, was written to,
+ * or has a letter where the person keeps mail. `putBack`: one of its letters was taken out of Spam. Asked
+ * only of senders who would otherwise have a letter filed.
+ */
+async function readRelatives(
+  db: Tx, accountId: string, senders: readonly string[],
+): Promise<{ known: Set<string>; putBack: Set<string> }> {
+  const known = new Set<string>();
+  const putBack = new Set<string>();
+  if (senders.length === 0) return { known, putBack };
+  const d = dialect(db);
+  const keys = new Set(senders.map(sameSenderKey));
+  const hosts = [...new Set([...keys].flatMap((k) => {
+    const host = k.slice(k.lastIndexOf("@") + 1);
+    return host === "gmail.com" ? ["gmail.com", "googlemail.com"] : [host];
+  }))];
+  // Read by host, subdomains included; the key decides which of them count.
+  const near = (address: SQL): SQL => atHostsSql(d, address, hosts);
+  const knownKeys = new Set<string>();
+  const learn = (address: string): void => { const k = sameSenderKey(address); if (keys.has(k)) knownKeys.add(k); };
+
+  for (const c of await db.select({ address: contacts.address }).from(contacts)
+    .where(and(eq(contacts.accountId, accountId), near(sql`${contacts.address}`)))) learn(c.address);
+  const ruled = await db.select({ kind: rules.kind, match: rules.match }).from(rules).where(and(
+    eq(rules.accountId, accountId), inArray(rules.kind, ["sender", "domain"]),
+    sql`${rules.destination} not in (${IMPERSONATION_FILING_FOLDER}, 'ohmail/Screened')`,
+  ));
+  for (const r of ruled) learn(r.kind === "domain" ? `any@${r.match.trim()}` : r.match);
+  for (const address of await writtenToAtHosts(db, accountId, hosts)) learn(address);
+
+  const address = sql<string>`lower(${messages.fromAddress})`;
+  const undone = isNotNull(folderState.autoFilingUndoneAt);
+  const kept = and(isNull(messages.deletedAt), keptPlaceSql(sql`${folderState.desiredFolder}`, sql`${mailboxes}`))!;
+  const putBackKeys = new Set<string>();
+  for (const r of await db.select({ address, undone: sql<number | string>`max(case when ${undone} then 1 else 0 end)`,
+    kept: sql<number | string>`max(case when ${kept} then 1 else 0 end)` }).from(messages)
+    .innerJoin(folderState, eq(folderState.messageId, messages.id))
+    .innerJoin(mailboxes, eq(mailboxes.id, messages.mailboxId))
+    .where(and(eq(messages.accountId, accountId), near(sql`${messages.fromAddress}`), or(undone, kept)))
+    .groupBy(address)) {
+    if (Number(r.kept) === 1) learn(r.address);
+    if (Number(r.undone) === 1) putBackKeys.add(sameSenderKey(r.address));
+  }
+  for (const s of senders) {
+    if (knownKeys.has(sameSenderKey(s))) known.add(s);
+    if (putBackKeys.has(sameSenderKey(s))) putBack.add(s);
+  }
+  return { known, putBack };
 }

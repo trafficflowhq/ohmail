@@ -225,7 +225,7 @@
     "postureLabel": "Meine Ohbox für das Wichtige freihalten",
     "postureWhy": "Ein: echte Menschen und dazu die Service-Mails, auf die du reagierst. Offensichtliche Massenmails wie Newsletter und Werbung gehen nach News und Belege. Aus: Alles von Absendern, denen du geschrieben hast, landet in der Ohbox. Das gilt für die NÄCHSTEN Nachrichten; was schon in deiner Ohbox liegt, bleibt liegen.",
     "impersonationLabel": "Vorgetäuschte Firmen in Spam einsortieren",
-    "impersonationWhy": "Gibt sich eine wartende Nachricht als Firma aus, von der sie nicht stammen kann, sortiert ohmail sie ohne KI selbst in Spam ein. Der Screener zeigt jede an, und du kannst sie zurücklegen.",
+    "impersonationWhy": "Gibt sich eine wartende Nachricht als Firma aus, von der sie nicht stammen kann, und spricht noch etwas gegen sie, sortiert ohmail sie selbst in Spam ein. Der Screener zeigt jede an, und du kannst sie zurücklegen.",
     "saveFailed": "Das wurde nicht gespeichert. Es hat sich nichts geändert.",
     "autoSuggestLabel": "Bei neuen Absendern automatisch vorschlagen",
     "autoSuggestNoModel": "Auf dieser Installation ist noch kein Modell eingerichtet, es wird also nichts vorgeschlagen. Hinterleg unter Desktop einen eigenen API-Key oder verweis ohmail auf ein Modell auf diesem Rechner. Dann beginnen die Vorschläge mit der nächsten Ladung Mails.",

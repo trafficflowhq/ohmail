@@ -20,6 +20,9 @@ export const LEAVE_KEY = "Escape";
 export const SEND_AND_DONE_KEY = "mod+shift+Enter";
 export const DRAFT_REPLY_KEY = "mod+shift+y";
 
+/** A key that belongs to a word being composed, never the letter's; one browser says so by the key code alone. */
+export const isComposingKey = (event: KeyboardEvent): boolean => event.isComposing || event.keyCode === 229;
+
 export function isSendKey(event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey">): boolean {
   const key = SEND_KEY.slice(SEND_KEY.indexOf("+") + 1);
   return event.key === key && (event.metaKey || event.ctrlKey);
