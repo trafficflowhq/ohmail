@@ -76,6 +76,7 @@ type Transport = { sendMail(mail: Record<string, unknown>): Promise<{ accepted: 
 type Probe = {
   createTransport: (options: Record<string, unknown>) => Transport;
   smtpTransportOptions: (config: Record<string, unknown>) => Record<string, unknown>;
+  outboundToMail: (letter: Record<string, unknown>, messageId: string, date: Date) => Record<string, unknown>;
 };
 
 describe("on a bundle built under the same table", () => {
@@ -85,7 +86,7 @@ describe("on a bundle built under the same table", () => {
   beforeAll(async () => {
     const probe = await bundleProbe(
       `import nodemailer from ${JSON.stringify(NODEMAILER_ENTRY)};\n`
-      + `export { smtpTransportOptions } from ${JSON.stringify(IMAP)};\n`
+      + `export { smtpTransportOptions, outboundToMail } from ${JSON.stringify(IMAP)};\n`
       + "export const createTransport = (o: object) => nodemailer.createTransport(o);\n",
     );
     dir = probe.dir;
@@ -126,7 +127,8 @@ describe("on a bundle built under the same table", () => {
       .toThrow(/^DKIM signing is not available in this app\.$/);
   });
 
-  it("the SMTP transport built from the engine's own options still delivers a message", async () => {
+  /** Sends one letter through a transport of the engine's own options; the lines a local server took. */
+  async function delivered(mail: Record<string, unknown>): Promise<{ accepted: string[]; received: string[] }> {
     const received: string[] = [];
     const server: Server = createServer((socket) => {
       let data = false;
@@ -156,13 +158,33 @@ describe("on a bundle built under the same table", () => {
       });
       const transport = phone.createTransport(options);
       expect(transport.transporter.name).toBe("SMTP");
-      const info = await transport.sendMail({ from: "a@example.test", to: "b@example.test", subject: "probe", text: "the body line" });
+      const { accepted } = await transport.sendMail(mail);
       transport.close();
-      expect(info.accepted).toEqual(["b@example.test"]);
-      expect(received).toContain("the body line");
-      expect(received).toContain("Subject: probe");
+      return { accepted, received };
     } finally {
       await new Promise<void>((r) => server.close(() => r()));
     }
+  }
+
+  it("the SMTP transport built from the engine's own options still delivers a message", async () => {
+    const { accepted, received } = await delivered({ from: "a@example.test", to: "b@example.test", subject: "probe", text: "the body line" });
+    expect(accepted).toEqual(["b@example.test"]);
+    expect(received).toContain("the body line");
+    expect(received).toContain("Subject: probe");
+  });
+
+  it("a file handed over without a type goes out with the type the plain library reads from its name", async () => {
+    const names = ["scan.pdf", "photo.JPG", "archive.tar.gz", "notes"];
+    const letter = (types: string[]) => ({
+      from: "a@example.test", to: "b@example.test", subject: "files", text: "hello",
+      attachments: names.map((filename, i) => ({ filename, contentType: types[i]!, content: new Uint8Array([37]) })),
+    });
+    // The engine's own mapping of a letter onto the library's options.
+    const mail = phone.outboundToMail(letter(names.map(() => "")), "<files@example.test>", new Date(0));
+    const { received } = await delivered(mail);
+    const typed = received.flatMap((line) => /^Content-Type: (\S+); name=/.exec(line)?.[1] ?? []);
+    const own = require_(join(NODEMAILER_ROOT, "lib", "mime-funcs", "mime-types.js")) as { detectMimeType(name: string): string };
+    expect(typed).toEqual(names.map((name) => own.detectMimeType(name)));
+    expect(typed[0]).toBe("application/pdf");
   });
 });

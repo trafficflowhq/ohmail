@@ -1,7 +1,7 @@
 /**
- * The modules that are not there — `fs`, `fs/promises`, `os`, `path`, `http`, `https`, `child_process`. Reached only
+ * The modules that are not there — `fs`, `fs/promises`, `os`, `http`, `https`, `child_process`. Reached only
  * by dependency code paths this app does not use (attachments from disk, temp files, a proxy dialler), so a refusal
- * is the right answer. It throws when CALLED, not when read: libraries do `const join = path.join` at module scope,
+ * is the right answer. It throws when CALLED, not when read: libraries do `const read = fs.readFile` at module scope,
  * and throwing on access would fail while the bundle initialises, naming the import rather than the caller (`default`
  * must not throw either — interop reads it). Answering on read is not enough, because the bundler copies rather than
  * reads: esbuild walks the module's own property names, and a Proxy over an empty target has none, so the namespace

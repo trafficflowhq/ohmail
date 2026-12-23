@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
 import { desktopFiles } from "./test/support/ci-shards.mjs";
+import { keptTransforms } from "./test/support/kept-transforms";
 
 const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 /* The webapp's own next-intl where the workspace installs it per package (pnpm), the hoisted root copy
@@ -61,7 +62,7 @@ if (needsDesktopTree.length > 0 && !said[NOTICE]) {
 }
 
 export default defineConfig({
-  plugins: [oneDependencyTree],
+  plugins: [oneDependencyTree, keptTransforms()],
   resolve: {
     // A workspace subpath the table below does not name resolves through its package's exports,
     // where `node` (which vite matches for a test) names the compiled twin; this condition, listed

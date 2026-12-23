@@ -163,6 +163,8 @@ export async function sharedPreferences(bench: Bench) {
   for (const name of ["mailOffers", "calendarMailboxesOff", "mailEvidenceOff", "master"])
     expect(visible).not.toContain(name);
   const separate = await bench.account();
+  // An account without a mailbox is led to add one; this browser is to stand in its Ohbox.
+  await separate.planter.mailboxId();
   const third = (await bench.person({ account: separate, lang: "en" })) as PlaywrightPerson;
   await third.arrive("ohbox");
   expect(

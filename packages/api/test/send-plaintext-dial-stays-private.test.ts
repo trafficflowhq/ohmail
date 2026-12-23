@@ -111,6 +111,8 @@ describe("the send path's plaintext dial", () => {
     vi.restoreAllMocks();
     (d.deps.services as unknown as { probeHostGuard: unknown }).probeHostGuard =
       makeProbeHostGuard({ resolve: async () => ["93.184.216.34"] });
+    // A name that answers a private address when asked again opens nothing either.
+    (d.deps.services as unknown as { probeScopeResolver: unknown }).probeScopeResolver = resolverAnswering(["127.0.0.1"]);
     const id = await seed(d, { host: HOME_NAME, port: 143, consent: true }, null);
     let built = 0;
     const never = (() => { built += 1; throw new Error("an adapter was built for a refused dial"); }) as never;

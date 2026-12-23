@@ -4,19 +4,19 @@
  * ══════════════════════════════════════════════════════════════════════════════════════════
  *
  * `node-absent.js` promises that reaching a module a phone does not have fails at the CALL, naming
- * the module and the member. It kept that promise for `import path from "node:path"` and broke it
- * for `import { join } from "node:path"` — the form nearly every consumer writes.
+ * the module and the member. It kept that promise for `import fs from "node:fs"` and broke it
+ * for `import { existsSync } from "node:fs"` — the form nearly every consumer writes.
  *
  * The cause is the bundler and not the stub's logic. esbuild wires an ES import of a CommonJS
  * module by walking the module's OWN PROPERTY NAMES and defining one accessor per name on a fresh
  * namespace object. A Proxy over an empty target has no own property names, so the namespace came
- * out empty, `join` was `undefined`, and the call failed as `(0, import_node_path.join) is not a
+ * out empty, `existsSync` was `undefined`, and the call failed as `(0, import_node_fs.existsSync) is not a
  * function` — naming neither the module nor the member.
  *
  * ── WHY THIS DRIVES THE REAL BUNDLER ──────────────────────────────────────────────────────
  *
  * The defect lives in the seam between the Proxy's traps and the wrapper esbuild GENERATES, so
- * nothing that constructs the stub by hand can see it: called directly, `absent("path").join` has
+ * nothing that constructs the stub by hand can see it: called directly, `absent("fs").existsSync` has
  * always refused correctly. The only way to watch it is to bundle an import and load the result,
  * which is what `bundleProbe` is for — the artifact's own plugin, alias table, platform and
  * format, with the entry point swapped.
@@ -70,21 +70,21 @@ const thrown = (fn: () => unknown): string => {
 describe("an absent module reached through a NAMED import still refuses by name", () => {
   it("names the module and the member — the form that used to answer `undefined`", async () => {
     const mod = await wired(
-      'import { join } from "node:path";\nexport const f = (): string => join("a", "b");\n',
+      'import { existsSync } from "node:fs";\nexport const f = (): boolean => existsSync("a");\n',
     );
-    // Anchored at the start: `(0, import_node_path.join) is not a function` also contains the
-    // word `join`, and a loose match would have passed over the defect this file exists for.
-    expect(thrown(mod.f!)).toMatch(/^path\.join\(\) is not available/);
+    // Anchored at the start: `(0, import_node_fs.existsSync) is not a function` also contains the
+    // word `existsSync`, and a loose match would have passed over the defect this file exists for.
+    expect(thrown(mod.f!)).toMatch(/^fs\.existsSync\(\) is not available/);
   }, 60_000);
 
   it("and the DEFAULT import form, which already worked, still does", async () => {
     // The positive control. Without it a change that broke the default-import path while fixing
-    // the named one would pass this file — and that path is how libraries read `path.join` at
+    // the named one would pass this file — and that path is how libraries read `fs.existsSync` at
     // module scope, which is the read the stub's whole "throw on call, not on read" rule is about.
     const mod = await wired(
-      'import path from "node:path";\nexport const g = (): string => path.join("a", "b");\n',
+      'import fs from "node:fs";\nexport const g = (): boolean => fs.existsSync("a");\n',
     );
-    expect(thrown(mod.g!)).toMatch(/^path\.join\(\) is not available/);
+    expect(thrown(mod.g!)).toMatch(/^fs\.existsSync\(\) is not available/);
   }, 60_000);
 
   it("wires a module the phone HAS as itself — the probe is not refusing everything", async () => {
@@ -162,7 +162,7 @@ describe("the recorded export lists are a measurement, not a curated set", () =>
 
   it("covers every module the stub is constructed for, and each list is non-empty", () => {
     expect(Object.keys(TABLE).sort()).toEqual([
-      "child_process", "fs", "http", "https", "os", "path", "perf_hooks",
+      "child_process", "fs", "http", "https", "os", "perf_hooks",
     ]);
     for (const [name, { members }] of Object.entries(TABLE)) {
       expect(members.length, name).toBeGreaterThan(0);
@@ -179,11 +179,11 @@ describe("the recorded export lists are a measurement, not a curated set", () =>
   });
 
   it("reports the recorded names as its own, so a copy finds them", () => {
-    const stub = absent("path");
-    expect(Object.getOwnPropertyNames(stub)).toEqual(TABLE.path!.members);
+    const stub = absent("fs");
+    expect(Object.getOwnPropertyNames(stub)).toEqual(TABLE.fs!.members);
     // And the descriptor a copy reads is enumerable and configurable — without `configurable` the
     // Proxy invariant makes reporting a property the target lacks a TypeError.
-    const d = Object.getOwnPropertyDescriptor(stub, "join");
+    const d = Object.getOwnPropertyDescriptor(stub, "existsSync");
     expect(d?.enumerable).toBe(true);
     expect(d?.configurable).toBe(true);
   });

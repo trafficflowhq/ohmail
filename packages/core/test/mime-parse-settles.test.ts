@@ -84,6 +84,35 @@ describe("normalizeMime settles on a throw inside mailparser's header processing
   });
 });
 
+describe("a throw inside the splitter's own line settles the parse", () => {
+  it("rejects MimeParseError (refused) for that letter alone, and nothing escapes", async () => {
+    const escaped: unknown[] = [];
+    const onUncaught = (e: unknown): void => { escaped.push(e); };
+    process.on("uncaughtException", onUncaught);
+    // The splitter asks `path` for the type of a file that names none, on the line that ends its head.
+    const parse = vi.spyOn(require_("path") as typeof import("node:path"), "parse")
+      .mockImplementation(() => { throw new Error("injected: the splitter's line threw"); });
+    try {
+      const raw = Buffer.from([
+        "From: Alice <alice@example.com>", "To: bob@example.org", "Subject: file",
+        'Content-Type: multipart/mixed; boundary="B"', "", "--B", "Content-Type: text/plain", "", "hi",
+        "--B", 'Content-Disposition: attachment; filename="a.pdf"', "", "x", "--B--", "",
+      ].join("\r\n"));
+      const t = track(normalizeMime(raw));
+      await realTicks();
+      expect(escaped, "the throw reached uncaughtException").toEqual([]);
+      expect(parse).toHaveBeenCalled();
+      expect(t.state()).toBe("rejected");
+      expect(t.error()).toBeInstanceOf(MimeParseError);
+      expect((t.error() as MimeParseError).reason).toBe("refused");
+      expect((await normalizeMime(msg())).from.address, "the next letter reads").toBe("alice@example.com");
+    } finally {
+      parse.mockRestore();
+      process.off("uncaughtException", onUncaught);
+    }
+  });
+});
+
 describe("an attachment stream's error settles the parse", () => {
   it("a fault in an attachment's stream rejects MimeParseError, and nothing escapes", async () => {
     const escaped: unknown[] = [];

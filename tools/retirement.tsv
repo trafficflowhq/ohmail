@@ -1740,6 +1740,7 @@ test/journeys/journeys/settings.journeys.test.ts	data	through test/journeys/benc
 test/journeys/journeys/sign-out.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
 test/journeys/journeys/trash.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
 test/journeys/journeys/triage.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
+test/kept-transforms.test.ts	data	reads sources, settings and the kept entries of a tree it writes itself (ts, json)	none	tools	
 test/landing-pricing-matches-plan-card.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
 test/macos-update-signing.test.ts	data	reads data files (plist, yml)	none	unassigned	
 test/mail-colours-are-the-tokens.test.ts	data	reads data files (json): the paper face's colours and measures	none	around	
