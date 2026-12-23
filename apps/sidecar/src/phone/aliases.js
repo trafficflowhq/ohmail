@@ -121,6 +121,9 @@ const NODE_MODULES = {
 /** Non-builtin packages the engine reaches that also have no place on a phone. */
 const PACKAGE_ALIASES = {
   "@ohmail/organizer/thread-join-heal": path.join(PHONE, "store-passes.ts"),
+  /* A phone has no model, so the two passes that ask one never run. See `phone/model-passes.ts`. */
+  "@ohmail/organizer/screener-auto-suggest": path.join(PHONE, "model-passes.ts"),
+  "@ohmail/organizer/needs-action-pass": path.join(PHONE, "model-passes.ts"),
   /* readable-stream's spelling of the `process` row above — the package path, not the builtin. */
   "process/": path.join(SHIMS, "process.js"),
   /* `imapflow` requires this at module scope for its proxy connector and calls it only for a
@@ -146,6 +149,9 @@ const PACKAGE_ALIASES = {
      The parser (about 211 KB) stays out. If parsing is enabled, sanitize-html catches the shim's
      error and drops the attribute. */
   postcss: path.join(SHIMS, "postcss.js"),
+  /* The sign-in origins check asks about a server's public name; the phone's one configuration is for
+     `localhost`, answered before the list of domain endings is needed (about 160 KB). */
+  tldts: path.join(SHIMS, "tldts.js"),
 };
 
 /**
@@ -166,6 +172,10 @@ const PACKAGE_MODULE_SUBSTITUTES = {
     "./json-transport": path.join(SHIMS, "nodemailer-json-transport.js"),
     "./ses-transport": path.join(SHIMS, "nodemailer-ses-transport.js"),
   },
+  /* The providers it knows by a `service` name, an option this engine never sets (about 13 KB). */
+  "nodemailer/lib/smtp-transport/index.js": {
+    "../well-known": path.join(SHIMS, "mail-providers-by-name.js"),
+  },
   "nodemailer/lib/mailer/index.js": {
     "../dkim": path.join(SHIMS, "nodemailer-dkim.js"),
     "../mime-funcs/mime-types": path.join(SHIMS, "nodemailer-mime-types.js"),
@@ -181,6 +191,22 @@ const PACKAGE_MODULE_SUBSTITUTES = {
      its narrower exported subpath: the same functions, without the tables nothing here calls. */
   "dom-serializer/lib/esm/index.js": {
     "entities": "entities/lib/escape.js",
+  },
+  /* Its two tables from Unicode to JIS, which it reads backwards for every letter in ISO-2022-JP or EUC-JP, are
+     iconv-lite's EUC-JP rows over again (about 250 KB). The shim builds them from those. */
+  "encoding-japanese/src/config.js": {
+    "./encoding-table": path.join(SHIMS, "encoding-japanese-table.js"),
+  },
+  "encoding-japanese/src/encoding-convert.js": {
+    "./encoding-table": path.join(SHIMS, "encoding-japanese-table.js"),
+  },
+  /* mailparser only encodes with `he`, whose name tables the entity trie below holds as well (about 90 KB). */
+  "mailparser/lib/mail-parser.js": {
+    "he": path.join(SHIMS, "he.mjs"),
+  },
+  /* sanitize-html takes launder's link check alone; its date cleaners bring a date library (about 11 KB). */
+  "launder/index.js": {
+    "dayjs": path.join(SHIMS, "dayjs.js"),
   },
   /* Both htmlparser2 versions ship the same HTML entity trie. Keep each decoder's code and
      reuse the table from core's parser, with entry-for-entry parity checked in the bundle test. */
@@ -215,6 +241,14 @@ const WORKSPACE_MODULE_SUBSTITUTES = {
      `mobile.ts`): the pass and its one store read, each twin refusing by name (about 11 KB). */
   "packages/organizer/sync": { "./blank-repair.js": path.join(PHONE, "blank-repair.ts") },
   "packages/core/adapters/drizzle-repo": { "./blank-rows.js": path.join(PHONE, "blank-rows.ts") },
+  /* The sessions of devices paired with a host; a phone hosts none. The mailbox service keeps the real module for the
+     one check it makes there, which is a function of its own. */
+  "packages/services/auth": { "./auth/session-lifecycle.js": path.join(PHONE, "session-lifecycle.ts") },
+  /* A phone has no model to write a draft and keeps no appointments. See `phone/drafts-and-appointments.ts`. */
+  "packages/services/mail": {
+    "./drafting-service.js": path.join(PHONE, "drafts-and-appointments.ts"),
+    "./schedule-send-pass.js": path.join(PHONE, "drafts-and-appointments.ts"),
+  },
   /* A mailbox's erasure, its calendar part: a phone's own store keeps no calendar. */
   "packages/db/mailbox-erasure": { "./calendar/erasure.js": path.join(PHONE, "calendar-erasure.ts") },
 };
@@ -275,6 +309,8 @@ const SIDECAR_SUBSTITUTES = {
   /* The desktop's streamed save writes a file the shell named; a phone names none. The route's own
      module, the specifier `engine.ts` writes; `attachment-file.ts` then is in no phone graph. */
   "./attachment-file-route.js": path.join(PHONE, "attachment-file-route.ts"),
+  /* The window's queued changes, kept in a file on a computer; a phone's outbox lives in its store. */
+  "./window-outbox.js": path.join(PHONE, "window-outbox.ts"),
   /* The copies a desktop's store update keeps in its data folder, and what removes them
      (`node:fs`). A phone's store keeps none there, so its engine removes none. */
   "./store-copies.js": path.join(PHONE, "store-copies.ts"),

@@ -176,11 +176,14 @@ describe("the phone engine bundle contains no door and no desktop store", () => 
     // `host-pin-probe.ts` with the local door's reader of a loopback server's certificate (`node:tls`),
     // `calendar-erasure.ts` with a mailbox erasure's calendar step (a phone's own store keeps no calendar),
     // `store-copies.ts` with the copies a desktop's store update keeps in its data folder (`node:fs`; a phone keeps none there).
-    // `folder-ops.ts` joined when the embedded phone stopped bundling desktop folder mutations.
+    // `folder-ops.ts` joined when the embedded phone stopped bundling desktop folder mutations,
+    // and the twins of `phone-engine-leaves-out-unoffered-parts.test.ts` with what a phone offers nowhere.
     expect(substitutes.sort()).toEqual([
       "ai-provider.ts", "attachment-file-route.ts", "blank-repair.ts", "blank-rows.ts", "calendar-erasure.ts", "cloud-probe.ts", "db.ts", "desktop-host.ts", "dialect-pg.ts",
+      "drafts-and-appointments.ts",
       "events.ts", "folder-ops.ts", "health-markers.ts", "host-lan-tls.ts", "host-lan.ts", "host-listener.ts", "host-pair-routes.ts",
-      "host-pin-probe.ts", "host-static.ts", "lan-routes.ts", "store-copies.ts", "store-lanes.ts", "store-passes.ts",
+      "host-pin-probe.ts", "host-static.ts", "lan-routes.ts", "model-passes.ts", "session-lifecycle.ts", "store-copies.ts",
+      "store-lanes.ts", "store-passes.ts", "window-outbox.ts",
     ]);
   });
 
