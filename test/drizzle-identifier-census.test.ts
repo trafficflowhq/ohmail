@@ -41,6 +41,8 @@ export function identifierSites(file: string, src: string): IdentifierSite[] {
     // alias(table, name): the name is the second argument.
     let arg = kept.slice(span.start, span.end).trim();
     if (call === "alias(") arg = arg.slice(arg.indexOf(",") + 1).trim();
+    // The formatter ends a folded call's argument with a comma: it names nothing.
+    arg = arg.replace(/,$/, "").trimEnd();
     const literal = /^(["'])[^"'\\]*\1$/.test(arg) || /^`[^`$]*`$/.test(arg);
     const cls: SiteClass = literal ? "literal"
       : /^[\w$]+(?:\.[\w$]+)*\.name$/.test(arg) ? "column.name"
@@ -98,6 +100,8 @@ describe("every drizzle identifier is code-chosen", () => {
     const cls = (src: string) => identifierSites("planted.ts", src).map((s) => s.cls);
     expect(cls("db.select().from(users).orderBy(sql.identifier(req.query.sort));")).toEqual(["unclassified"]);
     expect(cls("sql`${x}`.as(name);")).toEqual(["unclassified"]);
+    expect(cls("sql`${x}`.as(\n  name,\n);")).toEqual(["unclassified"]);
+    expect(cls("sql`${x}`.as(\n  \"n\",\n);")).toEqual(["literal"]);
     expect(cls("db.$with(cteName).as(db.select().from(t));")).toEqual(["unclassified", "query"]);
     expect(cls("alias(users, input);")).toEqual(["unclassified"]);
     expect(cls("sql`${x}`.as(\"m_flag\"); sql.identifier(users.id.name); alias(users, \"u2\");")).toEqual(["literal", "column.name", "literal"]);

@@ -2,9 +2,10 @@ import { decodeHTMLStrict } from "entities/decode";
 import type { RowProps } from "./Row.js";
 import { RowPlaceFace } from "./row-place.js";
 import { breakable } from "./row-tick.js";
+import { OwnRoom } from "./RowVerbs.js";
 import { previewWords } from "./preview-words.js";
 
-/** A row's subject and preview, or the room held for its place. */
+/** A row's subject and preview, and the room held for its place or for its own button. */
 export function RowSecond({
   subject,
   preview,
@@ -16,6 +17,7 @@ export function RowSecond({
   tick,
   place,
   ask,
+  own,
   id,
 }: RowProps & { id?: string }) {
   const besidePreview = squaresBelow && squares;
@@ -56,6 +58,7 @@ export function RowSecond({
         </>
       )}
       {place ? <RowPlaceFace place={place} room /> : null}
+      {own ? <OwnRoom own={own} /> : null}
     </span>
   );
 }

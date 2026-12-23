@@ -24,6 +24,7 @@
       "messageIdHeader": "header-3@corpus.test",
       "openReadAt": null,
       "remoteContent": "none",
+      "replyTo": [],
       "senderCheck": null,
       "sensitivity": {
         "category": null,

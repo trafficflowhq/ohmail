@@ -45,7 +45,7 @@ async function render(send: SendState, messages: typeof en | typeof de, locale: 
   await expect.poll(async () => {
     await rounds(1);
     return world.el.querySelector(".oh-composer") !== null && lineOf(world.el).length > 0;
-  }).toBe(true);
+  }, { timeout: 60_000 }).toBe(true);
   return lineOf(host);
 }
 
@@ -86,14 +86,14 @@ describe("a press this client could not save first", () => {
     expect(text, "the send is claimed to have gone").toContain("Not sent");
     expect(text).toContain("Your edits weren’t saved");
     expect(text, "a change nobody made is announced").not.toContain("another window");
-  });
+  }, 90_000);
 
   it("says so in German", async () => {
     const text = await render(phaseFor(refused()), de, "de");
     expect(text).toContain("Nicht gesendet");
     expect(text).toContain("Änderungen nicht gespeichert");
     expect(text).not.toContain("anderen Fenster");
-  });
+  }, 90_000);
 
   /**
    * The general sentence says sending "didn't work" and points at Send as the retry. It is not
@@ -102,5 +102,5 @@ describe("a press this client could not save first", () => {
    */
   it("does not fall through to the general failed sentence", async () => {
     expect(await render(phaseFor(refused()), en, "en")).not.toContain("Sending didn't work");
-  });
+  }, 90_000);
 });

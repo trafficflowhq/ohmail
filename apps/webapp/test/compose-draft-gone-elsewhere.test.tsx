@@ -7,7 +7,7 @@
  */
 import type { EngineDraft, EngineMutation } from "@ohmail/wire";
 import { fullRailWindow } from "./fixtures/full-rail-window.js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { fireEvent, within } from "@testing-library/react";
 import type { SyncChange } from "@ohmail/client-engine";
 import messages from "../messages/en.json";
@@ -92,9 +92,15 @@ async function openLetter(over: Partial<EngineDraft> = {}): Promise<void> {
   await waitFor(() => subject()?.value === "Plans for Friday", "the editor on the letter");
 }
 
+/** The rail marks Drafts while a letter is written beside it too, so the switch is over once the editor is gone. */
+async function toDrafts(): Promise<void> {
+  await act(async () => { window.location.hash = "#/drafts"; });
+  await waitFor(() => subject() === null, "Drafts without the editor");
+}
+
 /** Discard commits after its Undo window closes. */
 async function deleteFromDrafts(): Promise<void> {
-  await act(async () => { window.location.hash = "#/drafts"; });
+  await toDrafts();
   await waitFor(() => draftRow(D) !== null, "the row in Drafts");
   const row = draftRow(D)!.closest<HTMLElement>(".dr-row")!;
   await press(within(row).getByRole("button", { name: drafts.discard }), "Discard");
@@ -147,6 +153,12 @@ async function reopenSent(
   shell.remote.push({ type: "draft", op: mirror === "draft" ? "update" : "create", id: D, seq: 0, updatedAt: NOW.toISOString(), entity: sent } as unknown as SyncChange);
   await sync();
 }
+
+/* The app's modules load before the first case's own clock starts: a cold load outlasts it on a busy machine, and a
+   case that timed out runs on under the next ones. */
+beforeAll(async () => {
+  await Promise.all([import("./_mail-shell.js"), import("@ohmail/ui")]);
+}, 240_000);
 
 beforeEach(fullRailWindow);
 beforeEach(() => { window.localStorage.clear(); window.sessionStorage.clear(); resetComposerForTest(); setStorageOwner(OWNER); stubDom(); });
@@ -854,7 +866,7 @@ describe("a save refused, then a draft opened from Drafts", () => {
   const TYPED = "Plans for Friday, typed here";
   const field = (): string | null => subject()?.value ?? null;
   async function openRow(id: string): Promise<void> {
-    await act(async () => { window.location.hash = "#/drafts"; });
+    await toDrafts();
     await waitFor(() => draftRow(id) !== null, `${id} in Drafts`);
     await press(draftRow(id), `open ${id}`);
     await pause(300);
@@ -915,7 +927,7 @@ describe("a save refused, then a draft opened from Drafts", () => {
     shell.saveGate.wait = new Promise<void>((r) => { land = r; });
     await typeSubject(TYPED);
     await pause(AUTOSAVE_DELAY_MS + 200);
-    await act(async () => { window.location.hash = "#/drafts"; });
+    await toDrafts();
     await waitFor(() => draftRow(D) !== null, "the letter in Drafts");
     await press(draftRow(D), "open it again");
     await act(async () => { shell.saveGate.wait = null; land(); });
