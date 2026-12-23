@@ -26,7 +26,7 @@ import { listAddressBackfillPass } from "@ohmail/organizer/list-address-backfill
 import { pruneWorkerSendFingerprints, retentionPrunePass, signInRetentionPass } from "../retention-prune.js";
 import { ohboxTidyPass } from "../ohbox-tidy.js";
 import { screenerAutoActPass, screenerActConsentFrom } from "@ohmail/organizer/screener-auto-act";
-import { screenerImpersonationPass } from "@ohmail/organizer/screener-impersonation";
+import { IMPERSONATION_ASK_AGAIN_MS, screenerImpersonationPass } from "@ohmail/organizer/screener-impersonation";
 import { expireRoutingApprovalsPass } from "@ohmail/organizer/routing-approval-expiry";
 import { retireActAdmissionsPass } from "@ohmail/organizer/act-admission-retire";
 import { CORRESPONDENT_RETRO_EVERY_MS, releaseKnownAtGate, screenerCorrespondentRetroPass } from "@ohmail/organizer/screener-correspondent-retro";
@@ -159,6 +159,11 @@ export function cycleTailSection(scope: WorkerScope): void {
         return left;
       },
     });
+    /** A model just answered about waiting letters: one it called Spam is filed now where it also poses as a company. */
+    const fileAfterAnswers = async (accountId: string, walk: TailWalk): Promise<void> => {
+      scope.impersonationSettled.delete(accountId);
+      await TAIL_IMPL.screener_impersonation.run(accountId, walk);
+    };
     // BEGIN TAIL_IMPL — the no-IMAP census reads this block: no adapter, runtime or lease here.
     const TAIL_IMPL = {
       screener_suggest_owed: {
@@ -192,7 +197,8 @@ export function cycleTailSection(scope: WorkerScope): void {
           }
           return owed;
         },
-        run: async (accountId, walk, readAt = scope.owedReadAt) => {
+        run: async (accountId, walk, readAt = scope.owedReadAt): Promise<void> => {
+          let answered = false;
           scope.suggestOwedHints.delete(accountId);
           // MIXED: the suggest pass buys from the model and the entitlements program, so only the
           // database-only calls around it carry the tag.
@@ -216,6 +222,7 @@ export function cycleTailSection(scope: WorkerScope): void {
             if (ran) walk.suggestedAccounts.add(accountId);
             if (ran && (bought > 0 || why)) {
               if (quiet && bought > 0) scope.quietBusy.add(accountId);
+              answered = bought > 0;
               scope.log.info("screener_suggest_owed_served", { accountId, bought, chargedAttempts, stopped: why, capped });
             }
             // Cleared after ANY non-throwing pass, opted-in or not: a stale mark for an account
@@ -241,6 +248,7 @@ export function cycleTailSection(scope: WorkerScope): void {
                 "retries it; nothing is marked twice and the suggest section below still runs",
             });
           });
+          if (answered) await fileAfterAnswers(accountId, walk);
         },
       },
       bubble_up: {
@@ -383,11 +391,13 @@ export function cycleTailSection(scope: WorkerScope): void {
         // no rule, one letter at a time, each listed with its undo. Only the mailboxes this process
         // organizes; the door reads each mailbox's role under lock again. After the list addresses
         // above, which keep a list's claims held.
-        run: async (accountId, walk) => {
+        run: async (accountId, walk): Promise<void> => {
           // A mailbox whose settings question is open or unread waits: an Import may bring a tie or the off choice.
           const mailboxIds = organizedMailboxIdsOf(walk.mailboxes, accountId)
             .filter((id) => scope.gapClearances.get(id)?.kind === "clear").sort();
-          const over = mailboxIds.join(" ");
+          // Asked again after ten quiet minutes: an answer bought by a press reaches the store without a
+          // word to this process, and it can be the second sign a waiting letter lacked.
+          const over = [Math.floor(Date.now() / IMPERSONATION_ASK_AGAIN_MS), ...mailboxIds].join(" ");
           if (scope.impersonationSettled.get(accountId) === over) return;
           let senders = scope.impersonationWalks.get(accountId);
           if (senders === undefined) scope.impersonationWalks.set(accountId, senders = {});
@@ -397,7 +407,11 @@ export function cycleTailSection(scope: WorkerScope): void {
               noteFault: scope.tailFaultNote("cycle.screenerImpersonationPass"),
             });
             if (r.capped || r.failed > 0) quiet?.owe(accountId,"screener_impersonation");
-            if (r.ran && !r.capped && r.failed === 0) scope.impersonationSettled.set(accountId, over);
+            if (r.ran && !r.capped && r.failed === 0) {
+              scope.impersonationSettled.set(accountId, over);
+              // The next lap starts at the top: a letter kept by this one may have its second sign by then.
+              scope.impersonationWalks.delete(accountId);
+            }
           }, (err) => {
             quiet?.owe(accountId,"screener_impersonation");
             scope.log.error("screener_impersonation_failed", {
@@ -793,8 +807,9 @@ export function cycleTailSection(scope: WorkerScope): void {
         // the first refusal stopping the account). Off by default. It books the SAME `debit_classify`
         // reason ingest meters with (the `classify:screener:<message_id>` source is a real duplicate
         // check), but the `screener` ACTION — an exclusive claim and the screening-only setup grant first.
-        run: async (accountId, walk) => {
+        run: async (accountId, walk): Promise<void> => {
           if (walk.suggestedAccounts.has(accountId)) return;
+          let answered = false;
           // MIXED and untagged: the pass buys from the model and the entitlements program, and its
           // database calls carry no tag yet (a gap row names it).
           await scope.runTailStage("cycle.screenerAutoSuggestPass", "mixed", async () => {
@@ -819,6 +834,7 @@ export function cycleTailSection(scope: WorkerScope): void {
             );
             if (ran && (bought > 0 || why)) {
               if (quiet && bought > 0) scope.quietBusy.add(accountId);
+              answered = bought > 0;
               scope.log.info("screener_auto_suggest_pass", { accountId, bought, chargedAttempts, stopped: why, capped });
             }
           }, (err) => {
@@ -828,6 +844,7 @@ export function cycleTailSection(scope: WorkerScope): void {
                 "suggestions go through the refund path before the next cycle retries.",
             });
           });
+          if (answered) await fileAfterAnswers(accountId, walk);
         },
       },
       screener_auto_act: {

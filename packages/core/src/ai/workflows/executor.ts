@@ -660,5 +660,3 @@ export class WorkflowExecutor {
     return { status: "failed", reason, stepIndex };
   }
 }
-
-export const workflowExecutor = new WorkflowExecutor();

@@ -1,144 +1,18 @@
-import { useRef, useState, type ReactNode, type Ref } from "react";
-import {
-  Button,
-  EndDot,
-  Field,
-  FieldStack,
-  Icon,
-  Menu,
-  MenuItem,
-  RadioLines,
-  StepDots,
-} from "@ohmail/ui/base";
+import type { ReactNode } from "react";
+import { Button, Field, FieldStack, RadioLines } from "@ohmail/ui/base";
 import { SettingActs, SettingNote } from "@ohmail/ui/mail";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
-import { SaidWith } from "../../text/Said.js";
-import { SentenceBlank } from "../../text/SentenceBlank.js";
 import { Consents } from "./Consents.js";
 import type { Drawn } from "./drawn.js";
 import { PasswordField } from "./PasswordField.js";
-import { helpFacts } from "@ohmail/app-logic/mailboxes/connect/use-connect-form";
 import { GmailPasswordGuide, ProviderNote } from "./ProviderNote.js";
 import { otherTileName, ProviderTiles } from "./ProviderTiles.js";
 import { ServerFields } from "./ServerFields.js";
 import { SignInWay } from "./SignInWay.js";
+import { useWantedKeys } from "./wanted.js";
 import { EDIT_WORDS } from "./words.js";
 
-function ManualProgress({ d, back }: { d: Drawn; back: () => void }) {
-  const t = d.text("onboarding");
-  const join = d.text("join");
-  const { setup, later, help } = d.ask;
-  const anchor = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
-  return (
-    <div data-page-form-progress="">
-      <StepDots label={join("manualProgress")} steps={4} at={0} sub="2/3" />
-      <Button
-        ref={anchor}
-        kind="quiet"
-        size="s"
-        icon="more"
-        label={t("setupMenu")}
-        opens="menu"
-        expanded={open}
-        onPress={() => setOpen(!open)}
-      />
-      <Menu open={open} anchor={anchor} label={t("setupMenu")} onClose={close} right>
-        <MenuItem
-          onPress={() => {
-            close();
-            (setup?.restart ?? back)();
-          }}
-        >
-          {setup ? t("restart") : join("manualBack")}
-        </MenuItem>
-        {setup || later ? (
-          <MenuItem
-            onPress={() => {
-              close();
-              (setup?.close ?? later)?.();
-            }}
-          >
-            {t("cancel")}
-          </MenuItem>
-        ) : null}
-        {help ? (
-          <MenuItem
-            onPress={() => {
-              close();
-              help(helpFacts(d.form));
-            }}
-          >
-            {join("mailboxWriteUs")}
-          </MenuItem>
-        ) : null}
-      </Menu>
-    </div>
-  );
-}
-
-export function ManualSignIn({
-  d,
-  back,
-  heading,
-}: {
-  d: Drawn;
-  back: () => void;
-  heading: Ref<HTMLHeadingElement>;
-}) {
-  const { form, words, say, text } = d;
-  const join = text("join");
-  return (
-    <>
-      <ManualProgress d={d} back={back} />
-      <div data-page-form-back="">
-        <Button kind="two" icon="back" label={join("manualBack")} onPress={back} />
-      </div>
-      <h1 ref={heading} tabIndex={-1} className="oh-text mbx-manual-title">
-        <EndDot kind="ink">{join("manualTitle")}</EndDot>
-      </h1>
-      <div data-page-form-sentence="">
-        <SaidWith
-          parts={join.rich("manualSignIn", {
-            address: () => (
-              <span onBlur={form.lookUp}>
-                <SentenceBlank
-                  label={say(words.address)}
-                  placeholder={join("manualAddress")}
-                  type="email"
-                  inputMode="email"
-                  value={form.state.typed.address}
-                  onChange={(value) => form.type("address", value)}
-                  onEnter={form.lookUp}
-                />
-              </span>
-            ),
-            password: () => (
-              <PasswordField
-                label={say(words.password)}
-                handle={form.password}
-                onChange={form.passwordChanged}
-                blank={join("manualSignInBlank")}
-              />
-            ),
-          })}
-        />
-      </div>
-      <details className="mbx-manual-ports">
-        <summary className="mbx-manual-disclosure">
-          {join("manualPorts")} <Icon name="down" size={16} className="mbx-manual-arrow" />
-        </summary>
-        <FieldStack>
-          <NewServers d={d} />
-          <Username d={d} />
-        </FieldStack>
-      </details>
-      <Consents lines={form.lines} tick={form.tick} words={text("mailboxes")} />
-    </>
-  );
-}
-function Username({ d }: { d: Drawn }) {
+export function Username({ d }: { d: Drawn }) {
   const { form, words, say } = d;
   const { typed } = form.state;
   return words.user ? (
@@ -161,6 +35,7 @@ export function Head({
 }): ReactNode {
   const { form, subject, words, say, text } = d;
   const picker = text("providerPicker");
+  const addressAt = useWantedKeys<HTMLInputElement | HTMLTextAreaElement>(form.state.shown, "address");
   if (subject !== null)
     return (
       <>
@@ -185,6 +60,7 @@ export function Head({
       {words.note && !form.microsoftOnly ? <SettingNote>{say(words.note)}</SettingNote> : null}
       <FieldStack>
         <Field
+          ref={addressAt}
           label={say(words.address)}
           type="email"
           value={typed.address}
@@ -235,7 +111,12 @@ function EditFields({ d, nameOnly = false }: { d: Drawn; nameOnly?: boolean }): 
       ) : null}
       {nameOnly ? null : (
         <>
-          <PasswordField label={say(words.password)} handle={form.password} onChange={form.passwordChanged} />
+          <PasswordField
+            label={say(words.password)}
+            handle={form.password}
+            shown={form.state.shown}
+            onChange={form.passwordChanged}
+          />
           <ServerFields
             form={form}
             labels={{ imap: say(words.imapHost), smtp: say(words.smtpHost) }}
@@ -259,7 +140,7 @@ function EditFields({ d, nameOnly = false }: { d: Drawn; nameOnly?: boolean }): 
   );
 }
 
-function NewServers({ d: { form, words, say } }: { d: Drawn }): ReactNode {
+export function NewServers({ d: { form, words, say } }: { d: Drawn }): ReactNode {
   return (
     <ServerFields
       form={form}
@@ -279,6 +160,7 @@ function NewFields({ d }: { d: Drawn }): ReactNode {
         label={say(words.password)}
         hint={form.preset?.id !== "gmail" && words.passwordHint ? say(words.passwordHint) : undefined}
         handle={form.password}
+        shown={form.state.shown}
         onChange={form.passwordChanged}
       />
       {words.name ? (

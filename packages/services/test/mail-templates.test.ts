@@ -192,6 +192,9 @@ const MAILS: Array<{ id: string; template: TemplateName; langs: Array<"en" | "de
     ["default", lifecycle({ kind: "closed" })],
     ["no-date", lifecycle({ kind: "closed", erasureDate: null })],
   ] },
+  { id: "trial-ended", template: "lifecycle_notice", langs: ["en", "de"], states: [
+    ["default", (lang) => ({ ...lifecycle({ kind: "closed" })(lang), trialEndDate: date(lang, "15 September 2026, 00:00 UTC", "15. September 2026, 00:00 UTC") })],
+  ] },
   { id: "account-closed", template: "lifecycle_notice", langs: ["en", "de"], states: [
     ["default", lifecycle({ kind: "closed", noMailbox: true })],
     ["no-date", lifecycle({ kind: "closed", noMailbox: true, erasureDate: null })],
@@ -449,7 +452,7 @@ describe("templates — the set is closed and complete", () => {
 
   it("the state table covers every template, and every state the brand kit draws", () => {
     expect([...new Set(STATES.map((s) => s.template))].sort()).toEqual([...ALL].sort());
-    expect(CUSTOMER).toHaveLength(58);
+    expect(CUSTOMER).toHaveLength(60);
   });
 
   it("the closed-set guarantee still holds: no template can carry a free-form body", () => {
@@ -794,7 +797,7 @@ describe("German says Mail and Konto, never E-Mail, Account or Nachricht", () =>
   const de = STATES.filter((s) => s.lang === "de");
 
   it("in every German mail", () => {
-    expect(de).toHaveLength(26);
+    expect(de).toHaveLength(27);
     for (const s of de) {
       const { subject, text } = render(s);
       for (const part of [subject, text]) {
@@ -833,6 +836,29 @@ describe("the lifecycle notices — every kind, both locales, and no price anywh
       const rendered = renderTemplate("lifecycle_notice", { ...FIXTURES.lifecycle_notice, kind: "closed", locale, erasureDate: null });
       expect(rendered.text).not.toMatch(/we erase|löschen wir|null/);
     }
+  });
+
+  it("a closure that is a trial's end speaks of the trial and the day it ended, never of a subscription that ended", () => {
+    const trialEndDate = { en: "15 September 2026, 00:00 UTC", de: "15. September 2026, 00:00 UTC" } as const;
+    for (const locale of locales) {
+      const out = renderTemplate("lifecycle_notice", { ...FIXTURES.lifecycle_notice, kind: "closed", locale, trialEndDate: trialEndDate[locale] });
+      expect(out.subject).toBe(locale === "de" ? "Deine ohmail-Testphase ist beendet" : "Your ohmail trial has ended");
+      expect(out.text).toContain(locale === "de"
+        ? `Deine Testphase endete am ${trialEndDate.de}, deshalb organisiert und synchronisiert ohmail nicht mehr.`
+        : `Your trial ended on ${trialEndDate.en}, so ohmail has stopped organizing and syncing.`);
+      expect(out.text).toContain(locale === "de" ? "um ein Abo abzuschließen" : "Sign in to subscribe,");
+      for (const part of [out.subject, out.text]) {
+        expect(part, locale).not.toMatch(/subscription (has )?ended|Abo ist beendet|Abo endete|subscribe again|wieder zu abonnieren/);
+      }
+      // The day the wall rose is not said beside it: one date for the trial's end.
+      expect(out.text).not.toContain(FIXTURES.lifecycle_notice.anchorDate);
+    }
+    // A paid plan's closure keeps its own words.
+    const paid = renderTemplate("lifecycle_notice", { ...FIXTURES.lifecycle_notice, kind: "closed", locale: "en" });
+    expect(paid.subject).toBe("Your ohmail subscription has ended");
+    // An account that never connected a mailbox keeps the bare notice, whatever the closure was.
+    const bare = renderTemplate("lifecycle_notice", { ...FIXTURES.lifecycle_notice, kind: "closed", locale: "en", noMailbox: true, trialEndDate: trialEndDate.en });
+    expect(bare.subject).toBe("Your ohmail account has closed");
   });
 
   it("an unknown kind is refused with a message that names no value", () => {

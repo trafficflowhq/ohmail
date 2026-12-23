@@ -15,7 +15,7 @@ import {
 import type { MailContext } from "./mail/index.js";
 
 /**
- * THE NIGHTLY ACCOUNT-LIFECYCLE PASS (cloud 0040, the wall) — the reminder mails, and naming the
+ * THE ACCOUNT-LIFECYCLE PASS (cloud 0040, the wall) — the reminder mails, and naming the
  * erasures. It iterates `accounts WHERE erased_at IS NULL` having at least one user, acts only on a
  * verdict the plane ANSWERED, and owes at most one mail per FACT: idempotency is the
  * `account_lifecycle_notices` PRIMARY KEY (account, kind, anchor), `anchor` the plane's own ISO
@@ -101,6 +101,8 @@ export interface LifecycleNoticeMailer {
       anchor: Date;
       erasureAt: Date | null;
       noMailbox: boolean;
+      /** A closure that is a trial's end: the day the trial ended. Absent for a paid plan's closure. */
+      trialEnded?: Date | null;
     },
     // The WEAKEST shape the pass reads — `status` alone — so the API's structural declaration of
     // this method (which cannot name `MailSendResult`) satisfies it; `MailService`'s own richer
@@ -145,6 +147,12 @@ export interface AccountLifecyclePassDeps {
   connectReminder?: ConnectReminderMode;
   /** `TF_CONNECT_REMINDER_SINCE` as the host read it: the instant `send` counts from, judged by the pass. */
   connectReminderSince?: string | null;
+  /**
+   * THE MAILS ALONE. The pass is poked every hour so that a closure's mail reaches a person within the hour;
+   * what cannot be taken back keeps the one pass of the day it always had. With this set the pass sends what
+   * is owed and does nothing else: it expires no unconfirmed signup and names no account for erasure.
+   */
+  noticesOnly?: boolean;
 }
 
 export interface AccountLifecyclePassResult {
@@ -178,6 +186,8 @@ interface DueNotice {
   kind: "trial_two_days" | "closed" | "erasure_week";
   anchor: Date;
   erasureAt: Date | null;
+  /** On a closure that is a trial's end: the day the mail says the trial ended, instead of naming a subscription. */
+  trialEnded?: Date | null;
 }
 
 /** Every kind this pass writes to the notice ledger. */
@@ -206,7 +216,11 @@ export function noticesDue(lc: AccessLifecycle, now: Date): DueNotice[] {
     // does a closure name a date already past.
     const stated = erasureAt !== null && erasureClearsEpoch(lc) ? erasureAt : null;
     const ahead = stated === null ? 0 : stated.getTime() - now.getTime();
-    out.push({ kind: "closed", anchor: closedAt, erasureAt: ahead > 0 ? stated : null });
+    out.push({
+      kind: "closed", anchor: closedAt, erasureAt: ahead > 0 ? stated : null,
+      // The day the wall and the billing page name for it, so the mail says the same day they do.
+      ...(lc.closedReason === "trial_ended" ? { trialEnded: closedAt } : {}),
+    });
     // Owed past the date too: the erasure waits for it, and a late one names a date a week out.
     if (stated !== null && ahead <= ERASURE_REMINDER_AHEAD_MS) {
       out.push({
@@ -387,6 +401,8 @@ export async function runAccountLifecyclePass(
           result.withLifecycle += 1;
 
           if (!verdict.ok && verdict.signupUncommitted && reminderSwitch.mode !== "refused") {
+            // The expiry is the day's whole pass's alone; a pass for the mails leaves the signup as that one does, unmailed.
+            if (deps.noticesOnly === true) return;
             const write = reminderSwitch.mode === "send";
             try {
               // Confirmation and expiry serialize on the same user row inside deleteAccount.
@@ -442,7 +458,8 @@ export async function runAccountLifecyclePass(
 
           // DUE IS NAMED, NEVER ACTED ON HERE: the erasure runs in its own invocation, where one
           // large account's single transaction cannot cost the rest of the sweep its budget.
-          if (erasureDue(lc, now())) result.erasureDue.push(id);
+          // And never by a pass that is poked for the mails alone.
+          if (deps.noticesOnly !== true && erasureDue(lc, now())) result.erasureDue.push(id);
         } catch (err) {
           result.faults += 1;
           log.error("account_lifecycle_account_failed", {
@@ -622,13 +639,13 @@ async function sendClaimed(
   }
   const undelivered = undeliveredNotice(accountId, kind, anchor);
   if (anyFailed) {
-    // The claim is handed back so the next nightly run retries; the mailer's own idempotency
+    // The claim is handed back so the next run retries; the mailer's own idempotency
     // key (recipient, kind, anchor) keeps a half-delivered account from double-mailing.
     checkBackgroundWrite("lifecycle_notice", await bridgeTx(db).delete(accountLifecycleNotices).where(undelivered).returning({ one: sql`1` }), 1, log);
     result.faults += 1;
     log.error("account_lifecycle_notice_send_failed", {
       accountId, kind,
-      reason: "the notice's claim was handed back; the next nightly run sends it again",
+      reason: "the notice's claim was handed back; the next run sends it again",
     });
     return;
   }
@@ -664,7 +681,10 @@ async function claimAndSend(
   await sendClaimed(db, deps, accountId, due.kind, due.anchor, result, log, (to, locale) =>
     mail.sendLifecycleNotice(
       { db, now: deps.now },
-      { to, kind: due.kind, locale, anchor: due.anchor, erasureAt: due.erasureAt, noMailbox },
+      {
+        to, kind: due.kind, locale, anchor: due.anchor, erasureAt: due.erasureAt, noMailbox,
+        ...(due.trialEnded ? { trialEnded: due.trialEnded } : {}),
+      },
     ));
 }
 

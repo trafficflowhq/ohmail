@@ -740,18 +740,18 @@ export function EngineProvider({
    * There is no mirror to show and no answer yet, which is the state `resolving` already
    * renders: an empty live region that grows one muted line past `useLoadingGrace`. A second,
    * different waiting screen for the second ask would be a visible transition announcing that
-   * something went wrong, on a load that may yet succeed 600 ms later. Nothing has gone wrong
-   * that the person can act on, so nothing is said.
+   * something went wrong, on a load that may yet succeed 600 ms later. A wait that lasts until
+   * Reload is offered says that the server does not answer.
    */
   if (binding.status === "checking" && binding.warm === null) {
-    return <SessionScreen status="resolving" />;
+    return <SessionScreen status="resolving" unanswered />;
   }
 
   if (binding.status === "unconfirmed" && !warmMayPaint) {
     return <UnconfirmedGate onRetry={retryConfirm} />;
   }
   if (binding.status !== "ready" && !warmMayPaint) {
-    return <SessionScreen status="resolving" />;
+    return <SessionScreen status="resolving" unanswered={binding.status === "checking"} />;
   }
 
   // Expiry clears the cookie. This mount's confirmed mailbox stays covered by the sign-in dialog.
@@ -922,9 +922,9 @@ function UnconfirmedGate({ onRetry }: { onRetry: () => void }) {
 }
 
 /** A pending confirmation gets the opening frame. Only an answered refusal offers sign-in. */
-function SessionScreen({ status }: { status: "resolving" | "unauthenticated" }) {
+function SessionScreen({ status, unanswered }: { status: "resolving" | "unauthenticated"; unanswered?: boolean }) {
   const t = useTranslations("session");
-  if (status === "resolving") return <MailboxOpening />;
+  if (status === "resolving") return <MailboxOpening unanswered={unanswered} />;
   return (
     <WebDoor>
       <SignedOutPage

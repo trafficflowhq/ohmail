@@ -20,12 +20,14 @@ import {
   appPasswordPresetFor,
   providerById,
   type DiscoveredServer,
+  type Discovery,
   type ProviderPreset,
 } from "./providers.js";
 import { PORT_INVALID } from "./refusal.js";
 import { secretIsEmpty } from "./secret.js";
 import { senderNameOf } from "./sender-name.js";
 import { codeElsewhere, newWaysOf, wayOf, WAYS_SHUT } from "./sign-in.js";
+import { useMissingBlanks } from "./missing.js";
 import { NAME_REFUSED } from "./standalone-said.js";
 import {
   hostsNow,
@@ -97,6 +99,8 @@ export interface ConnectForm {
   readonly ready: boolean;
   /** A lookup of who hosts this domain's mail is out. */
   readonly looking: boolean;
+  /** Connect was pressed with no servers while that lookup is out: it is answered when the lookup is. */
+  readonly waits: boolean;
   /** The servers the lookup found, as two host fields would hold them, where the fields do not hold them yet. */
   readonly found: { readonly imap: string | null; readonly smtp: string | null } | null;
   /** The test waits on a server on this computer, which may take minutes. */
@@ -132,6 +136,16 @@ function foundFor(
   if (!server) return null;
   const value = hostFieldOf(server, kind);
   return value === field.trim() ? null : value;
+}
+
+/** The found servers on offer: those a press with no servers was answered with, or those after a server that did not. */
+function foundNow(state: ConnectState, guess: Discovery | null, manual: boolean): ConnectForm["found"] {
+  const { shown, offerHosts, typed } = state;
+  if (shown?.offers?.kind === "servers") return shown.offers;
+  if (!manual || !offerHosts) return null;
+  const imap = foundFor(guess?.imap, "imap", typed.imapHost);
+  const smtp = foundFor(guess?.smtp, "smtp", typed.smtpHost);
+  return imap !== null || smtp !== null ? { imap, smtp } : null;
 }
 
 /**
@@ -181,22 +195,17 @@ function askingOf(machine: Machine): ConnectForm["asking"] {
   };
 }
 
-/** Whether the form holds enough to press: an edit its changed name or password; a new connection its required fields. */
+/**
+ * Whether Connect can be pressed. An edit needs a changed name or password. A new connection's press is always live
+ * once its provider is known: with a blank still empty it sends nothing and says which one.
+ */
 function readyOf(machine: Machine, facts: ConnectFacts, door: ConnectFormInput["door"]): boolean {
-  if (facts.purpose === "edit" || facts.purpose === "reconnect") {
-    if (door.edit === NONE || facts.subject === null) return false;
-    const nameChanged =
-      senderNameOf(machine.state.typed.displayName ?? "") !== senderNameOf(facts.subject.displayName ?? "");
-    return machine.passwordInput.filled || nameChanged;
-  }
-  if (!machine.passwordInput.filled) return false;
-  const { typed } = machine.state;
-  const preset = presetOf(typed, facts);
-  if (preset === null || !filled(typed.address)) return false;
-  return (
-    preset.manual !== true ||
-    (filled(typed.imapHost) && (door.incomingOnly === true || filled(typed.smtpHost)))
-  );
+  if (facts.purpose !== "edit" && facts.purpose !== "reconnect")
+    return presetOf(machine.state.typed, facts) !== null;
+  if (door.edit === NONE || facts.subject === null) return false;
+  const nameChanged =
+    senderNameOf(machine.state.typed.displayName ?? "") !== senderNameOf(facts.subject.displayName ?? "");
+  return machine.passwordInput.filled || nameChanged;
 }
 
 function useConnectAddress(
@@ -232,6 +241,7 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
   const machine = useMachine(input, facts);
   const { state, dispatch } = machine;
   const addressFirst = useConnectAddress(door.discover, edits, state.typed, dispatch);
+  const missing = useMissingBlanks(machine, facts, door, addressFirst);
   const guessed = addressFirst.guess?.preset;
   const preset = guessed?.id === "microsoft" ? guessed : presetOf(state.typed, facts);
   const microsoftOnly = !edits && preset?.id === "microsoft";
@@ -249,6 +259,7 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
   const press = (verb: Parked["verb"]): void => {
     // A submit event can arrive even when the button is disabled.
     if (microsoftOnly || (door.localServerWait && localTestPending.read())) return;
+    if (missing.say()) return;
     const separatePorts = edits || (newServerPortFields(facts.purpose) && preset?.manual === true);
     const bad = (port: string): boolean => filled(port) && !validPort(port.trim());
     if (separatePorts && (bad(state.typed.imapPort) || bad(state.typed.smtpPort)))
@@ -256,11 +267,7 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
     const act = pressOf(verb, machine, facts);
     if (act !== null) dispatch({ kind: "press", act });
   };
-  const offered = !edits && preset?.manual === true && state.offerHosts;
-  const found = {
-    imap: offered ? foundFor(addressFirst.guess?.imap, "imap", state.typed.imapHost) : null,
-    smtp: offered ? foundFor(addressFirst.guess?.smtp, "smtp", state.typed.smtpHost) : null,
-  };
+  const found = foundNow(state, addressFirst.guess, !edits && preset?.manual === true);
   const gate = state.gate;
   const hosts = hostsNow(state.typed, facts);
   const submit = (): void => {
@@ -299,12 +306,17 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
     asking: askingOf(machine),
     ready: !microsoftOnly && !longWait && readyOf(machine, facts, door),
     looking: !edits && addressFirst.looking,
-    found: found.imap !== null || found.smtp !== null ? found : null,
+    waits: missing.waits,
+    found,
     longWait,
     password: machine.password,
     passwordInput: machine.passwordInput,
-    type: (field, value) => dispatch({ kind: "typed", field, value }),
+    type: (field, value) => {
+      missing.forget();
+      dispatch({ kind: "typed", field, value });
+    },
     choose: (id) => {
+      missing.forget();
       addressFirst.pick(id);
       dispatch({ kind: "provider", id, byHand: true });
     },
@@ -320,7 +332,7 @@ export function useConnectForm(input: ConnectFormInput): ConnectForm {
     tick: (line, on) => dispatch({ kind: "tick", consent: line.kind, leg: line.legs, on }),
     takeSuggestion: () => dispatch({ kind: "suggestionTaken" }),
     takeFound: () => {
-      dispatch({ kind: "hostsTaken", imap: found.imap, smtp: found.smtp });
+      if (found !== null) dispatch({ kind: "hostsTaken", imap: found.imap, smtp: found.smtp });
       input.guard?.clear();
     },
     lookUp: addressFirst.lookUp,

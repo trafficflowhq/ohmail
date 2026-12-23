@@ -25,7 +25,7 @@ import {
   // `@trafficflow/db` for why the transactional core and the eligibility read live there.
   senderIsActiveSql, senderIsDecidedSql, senderIsOwnSql, type CutlineSet, notGoneSql, readGoneMailboxIds,
   senderHasHeldArrivalSql, screenerSuggestedSenderExists,
-  heldRowById, applyScreenerDecision, parseDecisionScope, confirmedScreenerRows, AccountErasedError, readAccountErasedAt, domainOf, ruleNamesSenderSql,
+  heldRowById, impersonationFiledRowById, applyScreenerDecision, parseDecisionScope, confirmedScreenerRows, AccountErasedError, readAccountErasedAt, domainOf, ruleNamesSenderSql,
   readRequestEligibility, decisionCanBeApplied, readListAddresses, readListAddressesLetIn, mailboxTakesPressSql,
   readListClaimsFiledAlone, listOutstandingForAccount, inTransactionHandle, onServerPool, carryBinding, readFlightOf,
   OrganizedElsewhereError, MailboxNotFoundError, ringFilingDoorbell,
@@ -1090,6 +1090,8 @@ export class ScreenerReadService extends WaitingReader {
     scope: "sender" | "domain"; decision: "yes" | "no"; dest: Destination | undefined;
     target: AppliedScreenerRow; shareOnly: boolean; pair?: string; address: string; domain: string; appliedFolder: Destination;
     applyRetro: boolean; confirmedIds?: string[]; unsubscribeIds?: string[]; shownSuggestionId?: string;
+    /** The pressed letter was filed to Spam by ohmail in the meantime. */
+    filedLetterId?: string;
   }> {
     // ── THE ROUTE HANDS THIS BODY OVER UNVALIDATED ──────────────────────────────────────────
     //
@@ -1162,7 +1164,10 @@ export class ScreenerReadService extends WaitingReader {
     // "not in the Screener" — deciding on mail not at the gate would promote a rule for a sender
     // nobody was asked about. `@trafficflow/db#heldRowById`, the ONE implementation the drain
     // also reads through, and the one that carries `mailboxId`, which the role branch needs.
-    const target = await heldRowById(asTx(ctx), ctx.accountId, id);
+    // One letter outside the gate counts: ohmail filed it to Spam on its own while the person was
+    // looking at it, and their answer is about the sender they saw waiting.
+    const waiting = await heldRowById(asTx(ctx), ctx.accountId, id);
+    const target = waiting ?? await impersonationFiledRowById(asTx(ctx), ctx.accountId, id);
     if (!target) throw new ServiceError("not_found", 404, "screener item not found");
 
     const relay = isRelayShare(target.fromAddress, target.fromName, target.subject, target.snippet);
@@ -1209,7 +1214,7 @@ export class ScreenerReadService extends WaitingReader {
       pair = sharePairMatch(notice.service, notice.address);
     }
     return { ...parsed, scope, decision, dest, target, address, domain, appliedFolder, pair, applyRetro: !relay && applyRetro,
-      shareOnly: relay,
+      shareOnly: relay, ...(waiting ? {} : { filedLetterId: id }),
       ...(shownSuggestionId ? { shownSuggestionId } : {}) };
   }
 
@@ -1291,6 +1296,7 @@ export class ScreenerReadService extends WaitingReader {
     v: {
       scope: "sender" | "domain"; decision: "yes" | "no"; address: string; domain: string;
       appliedFolder: Destination; target: AppliedScreenerRow; shareOnly: boolean; pair?: string; applyRetro: boolean; confirmedIds?: string[]; unsubscribeIds?: string[]; shownSuggestionId?: string;
+      filedLetterId?: string;
     },
     fanOut: AccountFanOut,
     opts: { idempotency?: ScreenIdempotency | null },
@@ -1324,6 +1330,7 @@ export class ScreenerReadService extends WaitingReader {
           learning: { messageId: id, ...(v.shownSuggestionId ? { shownSuggestionId: v.shownSuggestionId } : {}),
             ...(ctx.pressFloor === undefined || ctx.pressFloor === null ? {} : { pressedAt: ctx.pressFloor }) },
           ...(v.shareOnly ? { onlyMessageId: id } : {}),
+          ...(v.filedLetterId === undefined ? {} : { filedLetterId: v.filedLetterId }),
           isRelayShare,
           ...(confirmedIds ? { within: confirmedScreenerRows(confirmedIds) } : {}),
           // A press: the decision is the person's, so a `no` licenses the unsubscribe pass, and it

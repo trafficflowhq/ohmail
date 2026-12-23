@@ -78,6 +78,29 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.18" date="2026-12-23">
+      <description>
+        <ul>
+          <li>A sent letter says so once</li>
+          <li>The page after paying says thank you and where to go</li>
+          <li>An AI draft answers the letter on screen</li>
+          <li>The desktop app's closed-account page says where to subscribe</li>
+          <li>A choice for everyone at a domain moves the mail already here</li>
+          <li>Escape and Enter belong to the word you are composing</li>
+          <li>The list stays where you are</li>
+          <li>You see who gets your answer</li>
+          <li>Pasted text keeps every word</li>
+          <li>Phishing in a company's name goes to Spam sooner</li>
+          <li>The phone and desktop apps explain a failed pairing in plain words</li>
+          <li>Two messages no longer wait for a press</li>
+          <li>Setup stays in one language</li>
+          <li>Setup says why it did not go on</li>
+          <li>The page says when your server does not answer</li>
+          <li>The mail after a trial says the trial ended, within the hour</li>
+          <li>The desktop and phone apps say when a trial has ended</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.17" date="2026-12-23">
       <description>
         <ul>
@@ -124,14 +147,6 @@
           <li>The phone apps open on your mail or calendar, not on the list of servers</li>
           <li>Opening a scheduled message no longer stops it from being sent</li>
           <li>Writing and the menu of a letter behave as expected</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.13" date="2026-12-22">
-      <description>
-        <ul>
-          <li>Pull new mail and mark all read in one press</li>
-          <li>News and Receipts keep filling in below a long conversation</li>
         </ul>
       </description>
     </release>

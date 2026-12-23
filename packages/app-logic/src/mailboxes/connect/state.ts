@@ -53,10 +53,24 @@ export interface Parked {
   readonly sent: Dialled;
 }
 
+/** What a new connection needs before it can be sent, in the order the form asks for it. */
+export type NeededField = "address" | "password" | "imapHost" | "smtpHost";
+
+/** The servers a lookup found for the typed address, where the form does not hold them yet. */
+export interface ServersOffer {
+  readonly kind: "servers";
+  readonly imap: string | null;
+  readonly smtp: string | null;
+}
+
 /** A sentence on screen. `calm`: a settled outcome that is no fault, said as a status. */
 export interface Shown {
   readonly said: Said;
   readonly calm: boolean;
+  /** The blank the sentence asks for: a press found it empty and sent nothing. It takes the keys. */
+  readonly wants?: NeededField;
+  /** What is known of the address instead, as one press: its servers, or the provider that runs its mail. */
+  readonly offers?: ServersOffer | { readonly kind: "provider"; readonly id: string; readonly label: string };
 }
 
 /** What the form ended with. */

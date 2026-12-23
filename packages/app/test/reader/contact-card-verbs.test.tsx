@@ -170,3 +170,52 @@ it("keeps the phone reader's organizer notice about its open mailbox", async () 
   expect(card.getByText(en.screening.ruleAll)).toBeTruthy();
   expect(card.queryByText(en.screening.orgNobody)).toBeNull();
 });
+
+it("takes the sender's older rule along when everyone at their domain goes elsewhere", async () => {
+  const from = { name: "Bigexchange", address: "do-not-reply@mail.bigexchange.example" };
+  const letters = ["n1", "n2", "n3"].map((id) => letter(id, { from, folder: "ohmail/News" }));
+  const rule = {
+    id: "older",
+    kind: "sender",
+    match: from.address,
+    destination: "ohmail/News",
+    subjectContains: null,
+    bodyContains: null,
+    enabled: true,
+    priority: 0,
+    provenance: "manual",
+    stats: { hits: 0, lastHitAt: null, demotions: 0 },
+    createdAt: letters[0]!.updatedAt,
+    updatedAt: letters[0]!.updatedAt,
+  };
+  const { mail } = mountReader({
+    letters,
+    open: "n1",
+    rows: { "rule:older": rule },
+    host: {
+      places: { ohbox: READER_PLACE, screener: { ...READER_PLACE, id: "screener", body: "screener" } },
+    },
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: /^Bigexchange / }));
+  });
+  const card = within(screen.getByRole("dialog", { name: /Bigexchange$/ }));
+  await act(async () => {
+    fireEvent.click(card.getByRole("radio", { name: /^Everyone at @mail\.bigexchange\.example 3 messages/ }));
+  });
+  const older = card.getByText("1 sender’s own rule");
+  expect(older.parentElement?.textContent).toBe("News1 sender’s own rule3 messages");
+  await act(async () => {
+    fireEvent.click(card.getByRole("radio", { name: "Screened out" }));
+  });
+  expect(mail.mutations.filter((m) => m.kind === "rule_update" || m.kind === "rule_create")).toEqual([
+    { kind: "rule_update", ruleId: "older", destination: "ohmail/Screened", applyRetro: true },
+    {
+      kind: "rule_create",
+      ruleKind: "domain",
+      match: "mail.bigexchange.example",
+      destination: "ohmail/Screened",
+      applyRetro: true,
+    },
+  ]);
+});

@@ -36,6 +36,7 @@ import { loopTurn } from "./loop-hold.js";
 import type { LoopDelayReader, LoopDelaySample } from "./loop-delay.js";
 import type { SidecarConfig } from "./engine-types.js";
 import { LOCAL_JOIN_HEAL_EVERY_MS, LOCAL_INBOUND_QUIET_EVERY_MS, summarizeDrain } from "./engine-routes.js";
+import { IMPERSONATION_ASK_AGAIN_MS } from "@ohmail/organizer/screener-impersonation";
 import type { EngineScope } from "./engine-scope.js";
 import type { MailboxScope } from "./engine-mailbox-scope.js";
 
@@ -461,7 +462,9 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
              settings read reads as off, and a mailbox whose settings question is open or unread waits:
              an Import may bring a tie or the off choice. */
           tail.phase("screener-impersonation");
-          if (census.observed > 0) scope.impersonationOwed = true;
+          if (census.observed > 0 || scope.passDue(scope.lastImpersonationAt, IMPERSONATION_ASK_AGAIN_MS)) {
+            scope.impersonationOwed = true;
+          }
           const impersonationOn = impersonation?.on === true;
           if (impersonationOn && scope.impersonationLastOn === false) scope.impersonationOwed = true;
           scope.impersonationLastOn = impersonationOn;

@@ -377,7 +377,6 @@
   },
   "frame": {
     "windows": {
-      "dismiss": "Schließen",
       "open": "In neuem Fenster öffnen",
       "popupsBlocked": "Dein Browser hat das neue Fenster blockiert.",
       "openFailed": "Das Fenster konnte nicht geöffnet werden.",
@@ -490,6 +489,10 @@
       "payment": {
         "title": "Zahlung fehlgeschlagen"
       },
+      "grace": {
+        "title": "Testphase beendet"
+      },
+      "organizingUntil": "Organisiert bis {date}.",
       "signedOut": {
         "title": "Abgemeldet",
         "restart": "Starte ohmail neu, um dich anzumelden."

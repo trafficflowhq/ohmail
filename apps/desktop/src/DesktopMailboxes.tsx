@@ -1851,7 +1851,7 @@ export function DesktopMailboxes(
                  The modern reader is CONNECTED AND SYNCING, which is what every sentence below is
                  about. A pre-role engine's stand-down did the opposite: it closed the IMAP handle and
                  stopped the poll timer, so that row is not reading anything — and its own state
-                 column says "Handed over to another install" three lines to the right. It also needs
+                 column says "Handed over to another ohmail" three lines to the right. It also needs
                  the restart, which the sentence says, because that engine spends the stamp at its
                  next process assembly rather than on a tick. */
               : m.legacyStandDown === true

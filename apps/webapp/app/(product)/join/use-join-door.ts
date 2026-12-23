@@ -38,6 +38,7 @@ import { usePublicSessionClaim } from "../public-session";
 import { bootCacheKey, readBootCache, writeBootCache } from "@ohmail/app-logic/session/boot-cache";
 import { durableRemove } from "@ohmail/app-logic/storage/durable";
 import { usePendingSignOut } from "../login/pending-sign-out";
+import { useSaidNow } from "../said-now";
 import { registerRefusal, totpRefusal } from "./signup-refusals";
 import { useConnectKept } from "@ohmail/app/mailboxes/connect";
 import { awaitHandoff } from "./handoff";
@@ -150,11 +151,6 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
     else setHint(recalledPlanHint());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planHint?.plan, planHint?.interval]);
-  /* `bootstrap` is a `useCallback([])` — its identity drives the mount effect, so a translator
-     in its dependency list would re-run it on every render. The ref is the same device
-     `remote-images.ts` uses for `onFailed`, and for the same reason. */
-  const tRef = useRef(t);
-  tRef.current = t;
 
   /**
    * The invite step is part of this journey when the deployment gates on a code.
@@ -168,9 +164,9 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
   const [needsInvite, setNeedsInvite] = useState(!publicSignup);
   const [step, setStep] = useState<Step>(initialCode || publicSignup ? "account" : "invite");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useSaidNow(t);
   /** A refusal that is not retryable in place — it needs a different screen. */
-  const [fatal, setFatal] = useState<string | null>(null);
+  const [fatal, setFatal] = useSaidNow(t);
   /** Which way OUT that screen offers. `"signIn"` is the original default; the capacity valve added the other. */
   const [fatalAction, setFatalAction] = useState<"signIn" | "freshSignIn" | "waitlist">("signIn");
   /** Until the first bootstrap settles a signed-in account's step is unknown, and it must not see the sign-up form. */
@@ -298,7 +294,7 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
       if (wizardOwner.current === null) {
         wizardOwner.current = s.user.accountId;
       } else if (wizardOwner.current !== s.user.accountId) {
-        setError(tRef.current("accountChanged", { email: s.user.email }));
+        setError((said) => said("accountChanged", { email: s.user.email }));
         return;
       }
       setEmail(s.user.email);
@@ -358,7 +354,7 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
       // After a grant there IS a session to read, so its absence is the expired screen, never the form.
       const noSession = err instanceof ApiError && err.status === 401;
       if (handedOver.current && noSession) {
-        setFatal(tRef.current("expiredOpen"));
+        setFatal((said) => said("expiredOpen"));
         setFatalAction("signIn");
       } else if ((signedIn || handedOver.current) && !noSession) {
         setUnreachable(true);
@@ -450,7 +446,7 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
       const left = until - Date.now();
       if (left <= 0 || reads >= RETURN_MAX_READS) {
         setWaiting(false);
-        setError(t("planPending"));
+        setError((said) => said("planPending"));
         return;
       }
       timer = setTimeout(() => { void tick(); }, Math.min(gap, left));
@@ -495,7 +491,7 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
   }, [step, lang]);
 
   /** `sentenceOf` puts a step's own words on a refusal it knows; null leaves the server's sentence. */
-  const run = async (fn: () => Promise<void>, sentenceOf?: (err: unknown) => string | null): Promise<void> => {
+  const run = async (fn: () => Promise<void>, sentenceOf?: (err: unknown, said: typeof t) => string | null): Promise<void> => {
     setBusy(true);
     setError(null);
     try {
@@ -509,7 +505,7 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
         // again", which is a fact about an invite. Somebody who signed up openly never had
         // one, and telling them theirs is spent is a small lie in the one message whose
         // whole job is to explain what just happened.
-        setFatal(t(needsInvite ? "expired" : "expiredOpen"));
+        setFatal((said) => said(needsInvite ? "expired" : "expiredOpen"));
         setFatalAction("signIn");
       } else if (code === "session_conflict" || code === "session_mismatch" || code === "owner_mismatch") {
         /**
@@ -522,25 +518,25 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
          * server side and this client was never told whose session it collided with — naming an
          * account we did not read would be inventing the most load-bearing word in the sentence.
          */
-        setError(t("accountConflict"));
+        setError((said) => said("accountConflict"));
       } else if (code === "step_up_required") {
         // Recovery codes and a refused connect both need a genuinely fresh second factor.
-        setFatal(t(step === "codes" ? "codesStepUpExpired" : "stepUpExpired"));
+        setFatal((said) => said(step === "codes" ? "codesStepUpExpired" : "stepUpExpired"));
         setFatalAction("freshSignIn");
       } else if (code === "signup_capacity") {
         // The capacity valve. This is the ONE refusal the wizard cannot retry its way
         // out of, and the remedy is a different surface: the waitlist, which is exactly what
         // it is for once it stops being the front door. Its sentence is the screen's own.
-        setFatal(t("refusedFull"));
+        setFatal((said) => said("refusedFull"));
         setFatalAction("waitlist");
       } else if (code === "payment_required") {
         // The allowance gate refused for payment. With the corrected step order this is only
         // reachable when Checkout's webhook has not landed, or when a subscription lapsed
         // mid-onboarding — either way the remedy is the plan step, not an inline error.
         setStep("plan");
-        setError(messageOf(err));
+        setError(() => messageOf(err));
       } else {
-        setError(sentenceOf?.(err) ?? messageOf(err));
+        setError((said) => sentenceOf?.(err, said) ?? messageOf(err));
       }
     } finally {
       setBusy(false);
@@ -551,7 +547,7 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
 
   const submitInvite = (e: React.FormEvent) => {
     e.preventDefault();
-    if (code.trim().length === 0) { setError(t("inviteMissing")); return; }
+    if (code.trim().length === 0) { setError((said) => said("inviteMissing")); return; }
     setError(null);
     setStep("account");
   };
@@ -594,7 +590,7 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
         if (!needsInvite && codeOf(err) === "validation_failed" && err instanceof ApiError && /\binviteCode\b/.test(err.message)) {
           setNeedsInvite(true);
           setStep("invite");
-          setError(t(SELF_HOST_BUILD ? "inviteRequiredAfterAllSelfHost" : "inviteRequiredAfterAll"));
+          setError((said) => said(SELF_HOST_BUILD ? "inviteRequiredAfterAllSelfHost" : "inviteRequiredAfterAll"));
           return;
         }
         throw err;
@@ -626,14 +622,14 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
       // bootstrap 401s and leaves this null — is where the value comes from.
       wizardOwner.current ??= out.user.accountId;
       if (wizardOwner.current !== out.user.accountId) {
-        setError(t("accountConflict"));
+        setError((said) => said("accountConflict"));
         return;
       }
       wizardEnrollment.current ??= captureEnrollment(out.user.accountId, out.familyId);
       setStep("factor");
-    }, (err) => {
+    }, (err, said) => {
       const key = registerRefusal(err);
-      return key === null ? null : t(key);
+      return key === null ? null : said(key);
     });
   };
 
@@ -661,7 +657,7 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
       await auth.totpActivate({ code: totpCode.trim() }, undefined, enrollment);
       setTotpCode("");
       setStep("codes");
-    }, (err) => (totpRefusal(err) === null ? null : t("refusedTotpCode")));
+    }, (err, said) => (totpRefusal(err) === null ? null : said("refusedTotpCode")));
   };
 
   /**
@@ -707,7 +703,7 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
   const sessionIfSame = async (): Promise<Awaited<ReturnType<typeof auth.session>> | null> => {
     const now = await auth.session();
     if (wizardOwner.current !== null && now.user.accountId === wizardOwner.current) return now;
-    setError(t("accountChanged", { email: now.user.email }));
+    setError((said) => said("accountChanged", { email: now.user.email }));
     return null;
   };
   const holdsSession = useCallback((accountId: string) =>
@@ -728,7 +724,7 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
       return null;
     }
     if (!expected || now.familyId !== expected.expectedFamily || !expected.mayProceed()) {
-      setError(t("accountConflict"));
+      setError((said) => said("accountConflict"));
       return null;
     }
     return expected;

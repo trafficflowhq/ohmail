@@ -415,7 +415,7 @@ export async function tour(page, visit, { state, surface, origin }) {
   await mail(page, visit, state === "empty");
   if (state === "empty") {
     if (surface === "web") {
-      const answer = page.getByRole("button", { name: /^(Not now|Jetzt nicht)$/ });
+      const answer = page.getByRole("button", { name: /^(Not now|Nicht jetzt)$/ });
       await visit("fault-reports-question", async () => {
         await route(page, "first-run?mailbox=workshop");
         await answer.scrollIntoViewIfNeeded();

@@ -117,11 +117,6 @@ function dueReason(live: LiveMailbox[], rows: StatsRow[], now: Date): StorageSta
   return live.some((m) => isDue(m, byId.get(m.id), now)) ? "stale" : null;
 }
 
-/** Why a round is due for this account now, or null. Two indexed reads. */
-export async function storageStatsDue(db: Tx, accountId: string, now: Date): Promise<StorageStatsReason | null> {
-  return dueReason(await liveMailboxesOf(db, accountId), await statsRowsOf(db, accountId), now);
-}
-
 /** The account's committed seq, prune floor and last trim: two primary-key reads. */
 async function marksOf(db: Tx, accountId: string): Promise<Marks> {
   const [s] = await db.select({ nextSeq: accountSyncState.nextSeq, pruned: accountSyncState.prunedThroughSeq })

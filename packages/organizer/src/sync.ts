@@ -329,9 +329,10 @@ export interface SyncDeps {
    * right for every other composition: the standalone engine's pass runs at its own drain tail,
    * and the reconcile backstop must not re-mark what ingest marked. Called AFTER the commit
    * settles, never inside the transaction, and it may not throw into the cycle — the worker's
-   * callback is fire-and-forget; the 60 s cycle is the backstop for a lost mark.
+   * callback is fire-and-forget; the 60 s cycle is the backstop for a lost mark. `claim` says the
+   * letter held names a company its address is not of, so the visit can file it before it ends.
    */
-  onScreenerHold?: (accountId: string) => void;
+  onScreenerHold?: (accountId: string, claim?: boolean) => void;
   /**
    * THE ORGANIZER LEASE THIS CYCLE WRITES UNDER — a permit, or the named reason there is none. The
    * fence above answers worker-to-worker; this answers install-to-install, and only this one can
@@ -1951,7 +1952,7 @@ async function syncCycleWithin(
     else if (relearnedUnderNewEpoch(plan)) deadLetters.noteProgressIn(ch.locator.folder);
     // AFTER the commit settles, outside the transaction — a hold that committed owes the
     // account a suggest visit ({@link SyncDeps.onScreenerHold}); a refused commit threw above.
-    if (planHeldAtGate(plan)) deps.onScreenerHold?.(accountId);
+    if (planHeldAtGate(plan)) deps.onScreenerHold?.(accountId, plan.new?.senderCheck != null);
   };
   const commitAlone = async (ch: Change, plan: ChangePlan): Promise<void> => {
     const committed = await fencedIngest(deps, async (txRepo) =>
@@ -2725,7 +2726,7 @@ async function retryFailedMessages(
         await runOwedDemotions(repo, accountId, mailboxId, committed.owedDemotions ?? [], log);
         // The retry is the SAME two-phase ingest, so a held sender it commits owes the same
         // visit — the path beside the one above, fixed together ({@link SyncDeps.onScreenerHold}).
-        if (planHeldAtGate(plan)) deps.onScreenerHold?.(accountId);
+        if (planHeldAtGate(plan)) deps.onScreenerHold?.(accountId, plan.new?.senderCheck != null);
       } catch (err) {
         // BOTH REFUSALS STOP THE CYCLE where the two arms below return, and the removal is NAMED
         // before it leaves — which is why it is read here rather than left to `rethrowRefusal`,

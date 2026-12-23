@@ -81,11 +81,6 @@ export interface UidRef {
   readonly uid: number;
 }
 
-/** Pair each uid with the epoch of the read that named it. */
-export function uidRefsAt(epoch: Epoch, uids: readonly number[]): UidRef[] {
-  return uids.map((uid) => ({ epoch, uid }));
-}
-
 /**
  * THE ONE GUARD BEHIND EVERY REMEMBERED-UID DECISION — the passive folder skip and all three
  * `ohmail/_meta` cleanups. `reported` is what the server states NOW, read back at the moment of use

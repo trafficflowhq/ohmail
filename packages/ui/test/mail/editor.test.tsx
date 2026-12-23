@@ -201,6 +201,36 @@ describe("Recipients", () => {
     expect(onMore).toHaveBeenCalledTimes(1);
   });
 
+  it("tells the first of many people a letter asks to answer, and all of them after one press", () => {
+    const asked = Array.from({ length: 12 }, (_, i) => ({
+      name: null,
+      address: `singer-${i}@${i === 7 ? "elsewhere" : "choir"}.example`,
+    }));
+    render(
+      <Recipients
+        reply
+        lines={LINES}
+        folded={{
+          label: "To",
+          names: "",
+          asked,
+          askedMore: (count) => `and ${count} more`,
+          change: { label: "Change recipients" },
+        }}
+      />,
+    );
+    const told = () => screen.getAllByText(/@/).map((part) => part.textContent);
+    // Nobody from another domain is only counted.
+    expect(told()).toEqual([
+      "singer-0@choir.example",
+      "singer-1@choir.example",
+      "singer-7@elsewhere.example",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "and 9 more" }));
+    expect(told()).toEqual(asked.map((person) => person.address));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change recipients" }));
+  });
+
   it("types the subject, and holds everything while the letter sends", () => {
     const onSubject = vi.fn();
     const subject = { label: "Subject", placeholder: "Subject", value: "Glaze order", onChange: onSubject };
@@ -797,6 +827,9 @@ describe("Composer", () => {
     );
     const subject = screen.getByRole("textbox", { name: "Subject" });
     subject.focus();
+    expect(fireEvent.keyDown(subject, { key: "Tab", isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(subject, { key: "Tab", keyCode: 229 })).toBe(true);
+    expect(document.activeElement).toBe(subject);
     expect(fireEvent.keyDown(subject, { key: "Tab" })).toBe(false);
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Letter" }));
   });

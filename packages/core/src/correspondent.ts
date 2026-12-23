@@ -296,6 +296,31 @@ export async function knownByAnswerAlone(db: Tx, accountId: string, addresses: r
   return out;
 }
 
+/** An address at one of these mail hosts, or at a subdomain of one. */
+export function atHostsSql(d: ReturnType<typeof dialect>, address: SQL, hosts: readonly string[]): SQL {
+  const host = d.domainOf(address);
+  return sql`(${sql.join(hosts.map((h) => sql`(${host} = ${h} or ${host} like ${`%.${h}`})`), sql` or `)})`;
+}
+
+/**
+ * EVERYONE THIS ACCOUNT EVER WROTE TO AT THESE MAIL HOSTS, by its own Sent copies, whenever they were
+ * written: asked only to keep a letter from being filed, so the consent point, which guards what is let
+ * in, is not read.
+ */
+export async function writtenToAtHosts(db: Tx, accountId: string, hosts: readonly string[]): Promise<Set<string>> {
+  const inSent = hosts.length === 0 ? null : await inOwnSentSql(db, accountId);
+  if (inSent === null) return new Set();
+  const d = dialect(db);
+  const to = d.jsonArrayElements(messages.toAddresses, "wh_to");
+  const cc = d.jsonArrayElements(messages.ccAddresses, "wh_cc");
+  const rows = await db.select({ to: messages.toAddresses, cc: messages.ccAddresses }).from(messages).where(and(
+    eq(messages.accountId, accountId), inSent,
+    sql`(exists (select 1 from ${to.from} where ${atHostsSql(d, sql`${to.value}->>'address'`, hosts)})
+      or exists (select 1 from ${cc.from} where ${atHostsSql(d, sql`${cc.value}->>'address'`, hosts)}))`,
+  ));
+  return new Set(rows.flatMap((r) => [...addressesOf(r.to), ...addressesOf(r.cc)]));
+}
+
 /** One of the account's own Sent copies, by its Message-ID — see {@link ownSentCopies}. */
 export interface OwnSentCopy {
   /** The newest copy's arrival, else its date. */

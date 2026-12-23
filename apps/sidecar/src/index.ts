@@ -37,7 +37,7 @@ export {
 } from "./frame.js";
 export {
   decodeRequest, decodeResponse, encodeRequest, encodeResponse, readBodyBounded,
-  type AnyHeader, type ErrorHeader, type ReadyHeader, type ReadyInfo, type RequestHeader, type ResponseHeader,
+  type ErrorHeader, type ReadyHeader, type ReadyInfo, type RequestHeader, type ResponseHeader,
 } from "./protocol.js";
 export { serveOverStdio, type StdioHost, type StdioHostOptions } from "./host.js";
 // An embedder that assembles its own sidecar must be able to reach the redacting logger, or it

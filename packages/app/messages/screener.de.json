@@ -545,6 +545,7 @@
     "cardFuture": "Regel für künftige Nachrichten",
     "cardExisting": "Vorhandene Nachrichten verschieben",
     "cardSubject": "Regel für einen Betreff",
+    "cardOwnRules": "{senders, plural, one {Eigene Regel, 1 Absender} other {Eigene Regeln, # Absender}}",
     "askAgain": "Noch einmal fragen",
     "scopeShared": "{domain} ist ein geteilter Anbieter. Entscheide hier pro Adresse.",
     "action": "Einordnen",

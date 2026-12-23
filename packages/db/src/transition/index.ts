@@ -45,7 +45,7 @@ import { SHIPPED_JOURNALS, oldRoad, readWindow, type TransitionJournals, type Wi
 export type { StoreKind } from "./expected-counts.js";
 export { MAP_2_0, accountTablesOf, tablesOf, type MappedTable } from "./expected-counts.js";
 export {
-  TransitionFailed, TransitionRefused, describeEvent, safeName, safeNames,
+  TransitionFailed, TransitionRefused, describeEvent, safeName,
   type CountLine, type TransitionEvent, type TransitionLog, type Verdict,
 } from "./report.js";
 export { NOTHING_OPENS, SEALED_SITES, sealedOpener, type Decrypts, type Opened, type SealedAssociatedData, type SealedOpener, type SealedSite } from "./sealed.js";

@@ -1342,7 +1342,7 @@ describe("a self-hosted stack: the pairing completes AND the mirror fills", () =
       });
       expect(boot.kind, hostile).toBe("refused");
       if (boot.kind !== "refused") return;
-      expect(sayRefusal(boot.reason), hostile).toContain("is not on the paired address");
+      expect(sayRefusal(boot.reason), hostile).toContain("is not at the address this phone paired with");
     }
     // …and the two derivable values are the two that are accepted.
     for (const ok of ["https://ohmail.example.com", "https://ohmail.example.com/api"]) {
@@ -1363,7 +1363,7 @@ describe("a self-hosted stack: the pairing completes AND the mirror fills", () =
     });
     expect(boot.kind).toBe("refused");
     if (boot.kind !== "refused") return;
-    expect(sayRefusal(boot.reason)).toContain("not a server API base");
+    expect(sayRefusal(boot.reason)).toContain("not the address of a server's mail API");
   });
 
   /**

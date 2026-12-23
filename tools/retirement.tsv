@@ -1644,6 +1644,7 @@ test/changelog-no-unfilled-placeholder.test.ts	data	reads data files (d, md)	non
 test/checkout-line-endings.test.ts	source-text	reads source as text (rs, ts)	layer 5	unassigned	
 test/ci-draft-costs-no-machine.test.ts	data	reads data files (yml): the workflows ci, dco and guard	none	unassigned	
 test/ci-runs-the-gate.test.ts	source-text	reads source as text (mjs, ts, tsx)	layer 5	unassigned	
+test/ci-select-candidate.test.ts	source-text	reads source as text (mjs, ts)	layer 5	unassigned	
 test/ci-select.test.ts	source-text	reads source as text (mjs, ts, tsx)	layer 5	unassigned	
 test/ci-shards-desktop.test.ts	source-text	reads source as text (ts, tsx)	layer 5	unassigned	
 test/ci-shards.test.ts	source-text	reads source as text (mjs, ts)	layer 5	unassigned	
@@ -1664,6 +1665,7 @@ test/desktop-egress-disclosed.test.ts	data	reads data files (json, md, xml)	none
 test/desktop-first-party-urls.test.ts	source-text	reads source as text (rs)	layer 5	unassigned	
 test/desktop-launch-check.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
 test/desktop-unsubscribe-note.test.tsx	source-text	reads source as text (tsx)	layer 5	unassigned	
+test/detach-image.test.ts	data	reads data files (sh)	none	unassigned	
 test/dev-compose-binds-loopback.test.ts	data	reads data files (yml)	none	unassigned	
 test/diagnostics-census.test.ts	source-text	an import census: reads source as text (ts)	ohmail/package-borders	tools	
 test/dockerignore-carries-patches.test.ts	source-text	an import census: reads source as text (mjs, ts)	ohmail/package-borders	tools	

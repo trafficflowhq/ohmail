@@ -130,7 +130,7 @@ describe("the wall names the closure and its date", () => {
     const { WallRoute } = await import("../app/(product)/mailbox/WallRoute");
     // Dated erasure sentence on screen: the hint may reference it.
     await mount(h(WallRoute, { facts: { ...WALL, lifecycle: closed("trial_ended") } }));
-    expect(text()).toMatch(/today, not on Sep 2[23], 2026/);
+    expect(text()).toMatch(/today, not on 2[23] Sept? 2026/);
     // A held account renders no date, so the hint stops pointing at one.
     await mount(h(WallRoute, {
       facts: {

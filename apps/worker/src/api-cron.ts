@@ -55,6 +55,12 @@ export interface ApiCronTarget {
    * each id in `erasureDue` is erased through `eraseRoute?account=<id>`, one call per account.
    */
   continues?: { eraseRoute: string };
+  /**
+   * Of this target's fires, only every Nth is the WHOLE pass, the first after a start among them; the fires
+   * between ask for the mails alone (`?only=notices`) and follow no erasure, whatever the body names. So a pass
+   * that is poked hourly for its mails keeps what cannot be taken back on its rhythm of one pass a day.
+   */
+  wholeEvery?: number;
 }
 
 /** Follow-up pokes one fire may make — for the continuation and for the erasures alike. */
@@ -191,21 +197,26 @@ export const API_CRON_TARGETS: readonly ApiCronTarget[] = [
     readsRemaining: true,
   },
   {
-    // THE WALL'S NIGHTLY PASS (cloud 0040): the trial, closure and erasure-week notices, and the
-    // erasure once its anchor plus a day of slack has passed. On the API host because the pass
-    // sends customer mail through the transactional provider, which only that host holds. NIGHTLY
-    // — every deadline it acts on is measured in days, and idempotency lives in the plane's own
-    // anchors (the notices PK), so a missed poke costs a day of latency and never a double mail.
+    // THE WALL'S PASS (cloud 0040): the trial, closure and erasure-week notices, and the erasure
+    // once its anchor plus a day of slack has passed. On the API host because the pass sends
+    // customer mail through the transactional provider, which only that host holds. HOURLY FOR
+    // THE MAILS: the closure's mail tells a person whose apps have just stopped what happened and
+    // where to go, and a day late it comes after they have looked for it. Idempotency lives in the
+    // plane's own anchors (the notices PK), so an hourly poke sends each mail once and a missed one
+    // costs an hour. ONCE A DAY WHOLE (`wholeEvery`), as before: an unconfirmed signup's expiry and
+    // an erasure cannot be taken back and gain nothing by an hour, so only every twenty-fourth fire,
+    // the first after a start among them, runs them; the others send mails and nothing else.
     target: "account_lifecycle",
     route: "/internal/account-lifecycle/run",
     apiDrives: false,
-    everyMs: 24 * 60 * 60 * 1000,
+    everyMs: 60 * 60 * 1000,
     // Its own stagger, past the takeover window, distinct from every sibling's.
     firstDelayMs: 11 * 60 * 1000,
     // The platform's 60 s ceiling: the sweep stops itself at 45 s and answers `next`, and each
     // erasure it names is its own invocation.
     timeoutMs: 60 * 1000,
     continues: { eraseRoute: "/internal/account-lifecycle/erase" },
+    wholeEvery: 24,
   },
   {
     // THE SIGN-IN THROTTLE'S SECURITY NOTICES: an address ceiling tripped, a pre-session second
@@ -339,6 +350,8 @@ interface TargetState {
   outcome: ApiCronOutcome | null;
   consecutiveFailures: number;
   attempts: number;
+  /** Fires that made a request since this schedule started: which of them is the whole pass (`wholeEvery`). */
+  fires: number;
   lastOkAt: Date | null;
   lastAttemptAt: Date | null;
   remaining: number | null;
@@ -413,7 +426,7 @@ export function startApiCron(deps: ApiCronDeps): ApiCronHandle {
   const states = new Map<string, TargetState>();
   for (const t of targets) {
     states.set(t.target, {
-      outcome: null, consecutiveFailures: 0, attempts: 0,
+      outcome: null, consecutiveFailures: 0, attempts: 0, fires: 0,
       lastOkAt: null, lastAttemptAt: null, remaining: null, leftToApi: false,
       inFlight: false, timer: null, controller: null,
     });
@@ -533,7 +546,11 @@ export function startApiCron(deps: ApiCronDeps): ApiCronHandle {
     state.attempts += 1;
     state.lastAttemptAt = now();
     const started = Date.now();
-    let { outcome, status, text } = await poke(t, t.route);
+    // A fire between two whole passes asks for the mails alone, and follows no erasure below.
+    const whole = t.wholeEvery === undefined || state.fires % t.wholeEvery === 0;
+    state.fires += 1;
+    const route = whole ? t.route : `${t.route}?only=notices`;
+    let { outcome, status, text } = await poke(t, route);
     if (outcome === "ok" && t.readsRemaining === true) {
       // `undefined` is the only value that leaves the row's previous answer standing: a body
       // this side cannot believe writes nothing. A number and an explicit null are both the
@@ -544,14 +561,16 @@ export function startApiCron(deps: ApiCronDeps): ApiCronHandle {
     if (outcome === "ok" && t.continues) {
       // THE CONTINUATION, then the erasures the sweep named — each its own invocation, capped.
       let sweep = readSweep(text);
-      const due = [...sweep.erasureDue];
+      // The erasures of a whole pass alone: an API that names some on a mails-only fire (an older one
+      // does not know the word) is not followed.
+      const due = whole ? [...sweep.erasureDue] : [];
       let follow = 0;
       while (sweep.next !== null && follow < API_CRON_CONTINUATIONS_PER_FIRE && !stopped) {
         follow += 1;
-        ({ outcome, status, text } = await poke(t, `${t.route}?after=${sweep.next}`));
+        ({ outcome, status, text } = await poke(t, `${route}${whole ? "?" : "&"}after=${sweep.next}`));
         if (outcome !== "ok") break;
         sweep = readSweep(text);
-        due.push(...sweep.erasureDue);
+        if (whole) due.push(...sweep.erasureDue);
       }
       if (outcome === "ok" && sweep.next !== null) {
         log.warn("api_cron_continuation_capped", {

@@ -244,7 +244,7 @@ process, with the same bearer and the same answers as the outside poke. The tabl
 | `send_reconcile` | minute | it has its own chain | not yet: it dials mail servers |
 | `away_responder` | minute | it has its own chain | not yet: it dials mail servers |
 | `unsubscribe_drain` | hour | yes; nothing ran it there | yes |
-| `account_lifecycle` | day | no: it is the managed service's | not yet: one fire makes follow-up calls |
+| `account_lifecycle` | hour for its mails, whole once a day | no: it is the managed service's | not yet: one fire makes follow-up calls |
 | `security_notices` | 5 minutes | it has its own chain | on the managed service |
 | `sent_copies` | 5 minutes | it has its own chain | not yet: it dials mail servers |
 | `storage_mails` | hour | no: it follows metering | on the managed service |

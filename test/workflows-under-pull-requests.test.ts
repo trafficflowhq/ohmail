@@ -33,13 +33,17 @@ export function concurrencyOf(text: string): { group: string | null; cancel: str
   };
 }
 
-/** build.yml's and android.yml's concurrency: a pull request's run and a push to a line's (main, or next, the
- * second line) are superseded by the next one; any other run is keyed by its commit and never cancelled. */
-export const CANCEL = "${{ github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'push' && github.ref == 'refs/heads/next' }}";
+/** build.yml's and android.yml's concurrency: a pull request's run and a push to main's are superseded by the next
+ * one; any other run, a push to next among them (a release waits for its commit's), is keyed by its commit and
+ * never cancelled. */
+export const CANCEL = "${{ github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main' }}";
 export const groupOf = (prefix: string) => {
-  const kind = prefix === "build" ? "${{ inputs.desktop_test_sha && 'desktop-rust' || 'build' }}" : prefix;
+  // A landing on next has a group no dispatch at its commit shares, in the two workflows that package it: GitHub keeps
+  // one pending run a group.
+  const landing = `github.event_name == 'push' && github.ref == 'refs/heads/next' && '${prefix}-landing' || '${prefix}'`;
+  const kind = prefix === "build" ? `\${{ inputs.desktop_test_sha && 'desktop-rust' || ${landing} }}` : prefix === "android" ? `\${{ ${landing} }}` : prefix;
   const candidate = prefix === "build" ? "inputs.desktop_test_sha || " : "";
-  return `${kind}-\${{ github.ref }}-\${{ ${candidate}github.event_name == 'pull_request' && 'pr' || github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || github.event_name == 'push' && github.ref == 'refs/heads/next' && 'next' || github.sha }}`;
+  return `${kind}-\${{ github.ref }}-\${{ ${candidate}github.event_name == 'pull_request' && 'pr' || github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || github.sha }}`;
 };
 
 /** Problems with the concurrency as written. */
@@ -59,11 +63,10 @@ const SUPERSEDED: Array<[Run, Run]> = [
     { label: "its next push", event: "pull_request", ref: "refs/pull/7/merge", sha: SHA_B }],
   [{ label: "a push to main", event: "push", ref: "refs/heads/main", sha: SHA_A },
     { label: "the next push to main", event: "push", ref: "refs/heads/main", sha: SHA_B }],
-  [{ label: "a push to next", event: "push", ref: "refs/heads/next", sha: SHA_A },
-    { label: "the next push to next", event: "push", ref: "refs/heads/next", sha: SHA_B }],
 ];
 /** Runs that are never cancelled and share a group with no other commit's run. */
 const KEPT: Run[] = [
+  { label: "a push to next", event: "push", ref: "refs/heads/next", sha: SHA_A },
   { label: "a v* tag", event: "push", ref: "refs/tags/v1.2.3", sha: SHA_A },
   { label: "an android-v* tag", event: "push", ref: "refs/tags/android-v1.2.3", sha: SHA_A },
   { label: "a merge group", event: "merge_group", ref: `refs/heads/gh-readonly-queue/main/pr-7-${SHA_A}`, sha: SHA_A },
@@ -149,7 +152,7 @@ describe("the workflows of a main that takes pull requests", () => {
     expect(android).toMatch(/^  release:\n    types: \[published, edited, released\]$/m);
   });
 
-  it("concurrency cancels a pull request's and main's superseded run, never a tag's", () => {
+  it("concurrency cancels a pull request's and main's superseded run, never next's or a tag's", () => {
     for (const [t, prefix] of [[build, "build"], [android, "android"]] as const) {
       expect(concurrencyFindings(concurrencyOf(t), prefix)).toEqual([]);
       expect(concurrencyRuns(concurrencyOf(t), prefix)).toEqual([]);
@@ -159,7 +162,7 @@ describe("the workflows of a main that takes pull requests", () => {
       ({ "github.event_name": event, "github.ref": ref, "github.sha": SHA_A, "inputs.desktop_test_sha": candidate });
     expect(valueOf(group, at("pull_request", "refs/pull/7/merge"))).toBe("build-refs/pull/7/merge-pr");
     expect(valueOf(group, at("push", "refs/heads/main"))).toBe("build-refs/heads/main-main");
-    expect(valueOf(group, at("push", "refs/heads/next")), "a push to next has next's own group, apart from main's").toBe("build-refs/heads/next-next");
+    expect(valueOf(group, at("push", "refs/heads/next")), "a push to next is keyed by its commit, apart from a dispatch there").toBe(`build-landing-refs/heads/next-${SHA_A}`);
     expect(valueOf(group, at("push", "refs/heads/release/x")), "any other branch is keyed by its commit").toBe(`build-refs/heads/release/x-${SHA_A}`);
     expect(valueOf(group, at("push", "refs/tags/v1.2.3"))).toBe(`build-refs/tags/v1.2.3-${SHA_A}`);
     expect(valueOf(group, at("workflow_dispatch", "refs/heads/main"))).toBe(`build-refs/heads/main-${SHA_A}`);
@@ -205,17 +208,14 @@ describe("the workflows of a main that takes pull requests", () => {
     expect(concurrencyRuns(concurrencyOf(before), "android")).toEqual([
       "android: a push to main and the next push to main do not share a group",
       "android: the next push to main does not cancel a push to main",
-      "android: a push to next and the next push to next do not share a group",
-      "android: the next push to next does not cancel a push to next",
     ]);
-    /* build.yml left on the block before the second line: main's runs are superseded, next's are not. */
-    const mainOnly = build
-      .replace(" || github.event_name == 'push' && github.ref == 'refs/heads/next' && 'next'", "")
-      .replace(" || github.event_name == 'push' && github.ref == 'refs/heads/next' }}", " }}");
-    expect(concurrencyOf(mainOnly)).not.toEqual(concurrencyOf(build));
-    expect(concurrencyRuns(concurrencyOf(mainOnly), "build")).toEqual([
-      "build: a push to next and the next push to next do not share a group",
-      "build: the next push to next does not cancel a push to next",
+    /* build.yml as it was while a later landing took the run a release waits for. */
+    const superseding = build
+      .replace(" && 'main' || github.sha }}", " && 'main' || github.event_name == 'push' && github.ref == 'refs/heads/next' && 'next' || github.sha }}")
+      .replace("&& github.ref == 'refs/heads/main' }}", "&& github.ref == 'refs/heads/main' || github.event_name == 'push' && github.ref == 'refs/heads/next' }}");
+    expect(concurrencyRuns(concurrencyOf(superseding), "build")).toEqual([
+      "build: a push to next cancels the run before it",
+      "build: a push to next shares its group with another commit's run",
     ]);
     /* A pull request's group without the pull request: every pull request shares one. */
     expect(concurrencyRuns(concurrencyOf(build.replace("-${{ github.ref }}-", "-")), "build")).toContain("build: two pull requests share a group");

@@ -6,7 +6,7 @@ import { resetModalGateForTests } from "@ohmail/app-logic/session/modal-gate";
 import type { FirstRunOrganizeOutcome } from "@ohmail/app-logic/doors/first-run-host";
 import type { OnboardingAi, OnboardingMailbox } from "@ohmail/app-logic/doors/onboarding";
 import type { FirstRunRow, FirstRunSender } from "@ohmail/app-logic/mailboxes/first-run/ground";
-import { O, P, fakeDoor, id } from "../../../packages/app/test/mailboxes/connect/support.js";
+import { M, O, P, fakeDoor, id } from "../../../packages/app/test/mailboxes/connect/support.js";
 import { StepUpDialog, type StepUpDoor } from "../../../packages/app/src/doors/step-up/index.js";
 import { RUNGS } from "../../../packages/app/src/mailboxes/first-run/words.js";
 import { mountStage } from "./_first-run-stage.js";
@@ -275,16 +275,17 @@ describe("R33-01: ↵ on every setup step does what the step's ↵ button does",
     expect(s.counts.completed, "↵ after a click on the text did nothing").toBe(1);
   });
 
+  /* Connect itself is always live: over an empty form ↵ says what is missing. The name is the one the ledger holds. */
   it("control: while the ↵ control is shut (Connect before a test passed), focus on the card goes to the first field and ↵ connects nothing", async () => {
     const s = await mount({ facts: { ...FIRST_RUN, mailbox: null }, add: true });
     expect(s.heading()).toBe(t.providerAnother);
     await act(async () => { s.button(P.otherShort).click(); });
     await flush();
-    expect(s.button(t.connect).disabled).toBe(true);
     await act(async () => { s.card().focus(); });
     expect(inStepForm(s), `focus on ${focusWord()}`).toBe(true);
     await enter();
     expect(s.counts.connected).toBe(0);
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe(M.missingAddress);
     expect(s.heading()).toBe(t.mailboxTitle);
   });
 

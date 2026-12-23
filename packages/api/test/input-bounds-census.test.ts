@@ -1357,6 +1357,8 @@ const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
   "routes/drafts.ts#ifUpdatedAt": "length-capped",
   // The lifecycle sweep's keyset position and the erase door's account: canonical uuids or a 400.
   "routes/internal.ts#after": "identifier",
+  // The lifecycle sweep asked for its mails alone: the one word `notices`, or a 400.
+  "routes/internal.ts#only": "closed-set",
   // A drill's ack token (cloud 0051): 43 base64url characters or the fixed 404, read by the page
   // and by the press.
   "routes/alert-drill.ts#t": "identifier",

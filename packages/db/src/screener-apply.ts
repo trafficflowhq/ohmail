@@ -292,11 +292,11 @@ type BillingFilingPolicy = (letter: {
  * `heldElsewhere`, never written.
  */
 async function heldRows(
-  tx: Tx, accountId: string, extra?: SQL, mailboxId?: string, billingPolicy?: BillingFilingPolicy,
+  tx: Tx, accountId: string, extra?: SQL, mailboxId?: string, billingPolicy?: BillingFilingPolicy, folder: string = SCREENER_FOLDER,
 ): Promise<AppliedScreenerRow[]> {
   const filters: SQL[] = [
     eq(messages.accountId, accountId),
-    eq(folderState.desiredFolder, SCREENER_FOLDER),
+    eq(folderState.desiredFolder, folder),
     isNull(messages.deletedAt),
   ];
   if (mailboxId !== undefined) filters.push(eq(messages.mailboxId, mailboxId));
@@ -601,11 +601,32 @@ export async function impersonationReturnedSenders(
 }
 
 /**
+ * "NOT SPAM", REMEMBERED — `folder_state.auto_filing_undone_at` as a person's move to `to` leaves it:
+ * a letter claiming a company that a person takes out of Spam (not to delete it) is stamped like a
+ * Put back, so its sender is never filed by the impersonation pass again, also after the letter is
+ * read and gone. Every other row keeps its value. For the `set` of an upsert on `folder_state`.
+ */
+export function notSpamStampSql(tx: Tx, to: string, at: Date): SQL {
+  const d = dialect(tx);
+  return sql`case when ${folderState.autoFilingUndoneAt} is null
+      and ${folderState.desiredFolder} = ${IMPERSONATION_FILING_FOLDER}
+      and exists (
+        select 1 from messages claim join mailboxes box on box.id = claim.mailbox_id
+         where claim.id = ${folderState.messageId} and claim.sender_check = 'impersonation'
+           and ${to} not in (${IMPERSONATION_FILING_FOLDER}, 'ohmail/Screened')
+           and ${to} is distinct from box.trash_folder and ${to} is distinct from box.junk_folder
+      ) then ${d.ts(at)} else ${folderState.autoFilingUndoneAt} end`;
+}
+
+/**
  * THE ORGANIZER'S PASS FILES A HELD LETTER THAT IMPERSONATES A COMPANY (mail 0184's switch): only the
  * named letters, each still held, still carrying the claim, with no code in it, a copy still on the
  * server and none put back, to Spam. No rule, contact, learning signal or routing decision: a claim is
  * a fact about the letter, and the address's later mail is the person's. The `no_ai` flag is not read:
- * the decision was made without a model. Under the rule-key lock, an address with any rule on it or
+ * the decision was made without a model. Nor is stored advice: {@link automaticFilingAdmits} keeps
+ * every filing that rests on advice away from a held suggestion, because advice without evidence of
+ * its own files nothing. This door rests on the letter's own claim, and a model that also says Spam
+ * must not be what leaves the letter waiting. Under the rule-key lock, an address with any rule on it or
  * its domain, any contact, any letter the person put back, or a filing of this pass back at the gate
  * is skipped whole, so the pass files a letter once. Each filing's audit row says
  * `why: "impersonation"` and holds no mail content; Put back reads its inverse.
@@ -626,7 +647,7 @@ export async function fileImpersonationLetters(
       sql`${messages.unconfirmedHold} is not true`,
       sql`exists (select 1 from ${messageInstances} ci where ci.message_id = ${messages.id})`,
     )!,
-    admits: and(isNull(messages.sensitivityCategory), sql`not ${hasAdvisoryHoldReason()}`)!,
+    admits: isNull(messages.sensitivityCategory),
     why: "impersonation",
     decided: async (address) => {
       const named = sql`${ruleMatchKeySql(rulesTbl.match)}`;
@@ -651,6 +672,18 @@ export async function fileImpersonationLetters(
 /** One held message by id, scoped to the account. `null` when it is not currently held. */
 export async function heldRowById(tx: Tx, accountId: string, id: string): Promise<AppliedScreenerRow | null> {
   const rows = await heldRows(tx, accountId, eq(messages.id, id));
+  return rows[0] ?? null;
+}
+
+/**
+ * A letter the impersonation pass filed while the person still saw it waiting: their press is a decision
+ * about its sender all the same ({@link ApplyScreenerDecisionInput.filedLetterId}). `null` for any other.
+ */
+export async function impersonationFiledRowById(tx: Tx, accountId: string, id: string): Promise<AppliedScreenerRow | null> {
+  const rows = await heldRows(tx, accountId, and(eq(messages.id, id), isNull(folderState.autoFilingUndoneAt), sql`exists (
+    select 1 from ${auditLog} where ${auditLog.accountId} = ${accountId} and ${auditLog.action} = ${auditAction("screener_auto_apply_move")}
+      and ${auditLog.payload}->>'messageId' = ${id} and ${auditLog.payload}->>'why' = 'impersonation')`),
+  undefined, undefined, IMPERSONATION_FILING_FOLDER);
   return rows[0] ?? null;
 }
 
@@ -777,6 +810,11 @@ export interface ApplyScreenerDecisionInput {
   decision: "yes" | "no";
   /** A press on a shared document moves only this letter, without teaching the address. */
   onlyMessageId?: string;
+  /**
+   * The letter pressed on had just been filed by the impersonation pass ({@link impersonationFiledRowById}):
+   * it goes back to the gate first, marked as put back, so this decision moves it with the sender's rest.
+   */
+  filedLetterId?: string;
   /** Both a local decision and a forwarded one leave the service’s other shares waiting. */
   isRelayShare?: (address: string, name: string | null, subject: string, snippet: string) => boolean;
   /** The representative of a direct press. A pass sends no learning input. */
@@ -966,6 +1004,16 @@ export async function applyScreenerDecision(
      the list row, `messages` and the counter after it, so a press holding one of those when it asked
      the row was that group's deadlock partner (40P01, a 500 on the press). */
   await lockAccountMailboxes(tx, accountId);
+
+  if (input.filedLetterId !== undefined) {
+    await tx.update(folderState).set({ desiredFolder: SCREENER_FOLDER, autoFilingUndoneAt: now }).where(and(
+      eq(folderState.messageId, input.filedLetterId), eq(folderState.accountId, accountId),
+      eq(folderState.desiredFolder, IMPERSONATION_FILING_FOLDER),
+      // Only where this install files: another organizer's mailbox hears of the decision by request.
+      sql`exists (select 1 from messages fm join mailboxes fb on fb.id = fm.mailbox_id
+        where fm.id = ${folderState.messageId} and fb.organizer_role = 'organizer' and fb.status <> 'disabled')`,
+    ));
+  }
 
   /* A LIST ADDRESS'S ROW (mail 0150) is LOCKED now, after the rule-key lock and before the first delta,
      the order every writer of the table keeps. A yes there consents brands, decided below from what the

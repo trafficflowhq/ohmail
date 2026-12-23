@@ -14,12 +14,6 @@ export function safeName(name: string): string {
   return /^[A-Za-z0-9_]{1,63}$/.test(name) ? `"${name}"` : `<name of ${Buffer.byteLength(name, "utf8")} bytes, not printed>`;
 }
 
-/** At most twenty names, then how many more. */
-export function safeNames(names: readonly string[]): string {
-  const shown = names.slice(0, 20).map(safeName).join(", ");
-  return names.length > 20 ? `${shown} and ${names.length - 20} more` : shown;
-}
-
 /** One line of the record: the program's own sentence and a count. */
 export interface CountLine { readonly what: string; readonly n: number }
 

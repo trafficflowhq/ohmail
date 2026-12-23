@@ -148,6 +148,7 @@ export interface EngineScope {
   impersonationOwed: boolean;   // changes
   impersonationLastOn: boolean | null;   // changes
   impersonationSettledOver: string | null;   // changes
+  lastImpersonationAt: CadenceStamp | null;   // changes
   settledMailboxIds: () => string[];
   fileImpersonations: (settings: { on: boolean } & ImpersonationCutlineSettings, mailboxIds: string[]) => Promise<void>;
   backfillListAddresses: () => Promise<void>;

@@ -66,7 +66,7 @@ afterEach(() => {
   window.sessionStorage.clear();
 });
 
-it.each([0, 8])("confirms the queued message in the sending tab after another tab replays it after %i days", async (days) => {
+it.each([0, 8])("ends the queued message in the sending tab without a word after another tab replayed it %i days ago", async (days) => {
   const deliveries: string[] = [];
   let offline = true;
   const adapter: EngineAdapter = {
@@ -113,7 +113,7 @@ it.each([0, 8])("confirms the queued message in the sending tab after another ta
   const reopened = openTab(returning);
   await act(async () => { await returning.start(); });
   expect(readComposeDraft(null).body).toBe("");
-  expect(reopened.notices).toEqual([messages.compose.toastSent]);
+  expect(reopened.notices).toEqual([]);
   reopened.unmount();
 
   const reloaded = openTab(returning);
@@ -121,14 +121,80 @@ it.each([0, 8])("confirms the queued message in the sending tab after another ta
   expect(deliveries).toEqual([BODY]);
 });
 
-it("keeps a recovered delivery available when the send line is covered during startup", () => {
+it("a letter that goes after a restart says so for the line's moment, and no later start says it", async () => {
+  const deliveries: string[] = [];
+  let offline = true;
+  let letGo: (() => void) | undefined;
+  const adapter: EngineAdapter = {
+    sync: async () => ({
+      changes: { creates: [], updates: [], moves: [], deletes: [] },
+      cursor: "0", hasMore: false, serverTime: new Date().toISOString(),
+    }),
+    fetchBody: async () => null,
+    withdrawSend: async () => ({ outcome: "unsupported" }),
+    mutate: async (mutation) => {
+      if (offline) throw new MutationRejectedError("Offline", { code: "network", retryable: true });
+      if (mutation.kind !== "mail_send") throw new Error("Expected the waiting letter");
+      await new Promise<void>((go) => { letGo = go; });
+      deliveries.push(mutation.body);
+      return { changes: [], seq: null, sentDraftId: "delivered-draft" };
+    },
+  };
+  const store = new MemoryMirrorStore();
+  const said = (tab: ReturnType<typeof openTab>) =>
+    sendNotices(text.t, tab.line()!, () => {}, () => {}).map((notice) => [notice.kind, notice.acts?.length ?? 0]);
+
+  setComposerScope("window");
+  writeComposeDraft({ ...EMPTY_COMPOSE, to: RECIPIENT, subject: "Plans", body: BODY }, null);
+  const before = new OhmailEngine({ store, adapter });
+  const pressed = openTab(before, true, true);
+  await act(async () => { await before.start(); });
+  await act(async () => { expect(pressed.send()).toBe(true); });
+  await waitFor(() => expect(before.pendingMutations()).toHaveLength(1));
+  pressed.unmount();
+
+  offline = false;
+  const after = new OhmailEngine({ store, adapter });
+  const restarted = openTab(after, true, true);
+  await act(async () => { void after.start(); });
+  await waitFor(() => expect(restarted.line()).toHaveLength(1));
+  expect(restarted.line()![0]!.state).not.toBe("sent");
+  await waitFor(() => expect(letGo).toBeDefined());
+  await act(async () => { letGo!(); });
+  await waitFor(() => expect(restarted.line()).toEqual([
+    expect.objectContaining({ state: "sent", to: RECIPIENT, subject: "Plans" }),
+  ]));
+  expect(said(restarted)).toEqual([["sending", 0]]);
+  expect(restarted.notices).toEqual([]);
+  await waitFor(() => expect(restarted.line()).toEqual([]), { timeout: 4000 });
+  expect(Object.keys(window.localStorage).filter((key) => key.includes(":queued:"))).toEqual([]);
+  restarted.unmount();
+
+  const later = openTab(new OhmailEngine({ store, adapter }), true, true);
+  expect(later.line()).toEqual([]);
+  expect(later.notices).toEqual([]);
+  expect(deliveries).toEqual([BODY]);
+});
+
+it("says nothing at a start about a letter that went before it, and drops its record", () => {
   setComposerScope("sending-tab");
   rememberQueuedSend(sentCopyNotesKey(null), "queued-letter", "sending-tab");
   finishQueuedSend(sentCopyNotesKey(null), "queued-letter", "sent");
+  const engine = new OhmailEngine({ store: new MemoryMirrorStore(), adapter: {} as EngineAdapter });
+  const tab = openTab(engine, true, true);
+  expect(tab.line()).toEqual([]);
+  expect(tab.notices).toEqual([]);
+  expect(Object.keys(window.localStorage).filter((key) => key.includes(":queued:"))).toEqual([]);
+});
+
+it("keeps a letter that went with earlier words until it is let go", () => {
+  setComposerScope("sending-tab");
+  rememberQueuedSend(sentCopyNotesKey(null), "queued-letter", "sending-tab");
+  finishQueuedSend(sentCopyNotesKey(null), "queued-letter", "earlier");
   const store = new MemoryMirrorStore();
   const engine = new OhmailEngine({ store, adapter: {} as EngineAdapter });
   const tab = openTab(engine, true);
-  const delivered = tab.line()?.find((item) => item.state === "sent");
+  const delivered = tab.line()?.find((item) => item.recovered === "earlier");
   expect(delivered).toBeDefined();
   expect(tab.notices).toEqual([]);
   act(() => tab.dismiss(delivered!.id));
@@ -137,13 +203,13 @@ it("keeps a recovered delivery available when the send line is covered during st
   expect(openTab(engine, true).line()).toEqual([]);
 });
 
-it("does not announce a recovered delivery again after the visible notice was presented", () => {
+it("does not announce a letter that went with earlier words again after its notice was presented", () => {
   setComposerScope("sending-tab");
   rememberQueuedSend(sentCopyNotesKey(null), "queued-letter", "sending-tab");
-  finishQueuedSend(sentCopyNotesKey(null), "queued-letter", "sent");
+  finishQueuedSend(sentCopyNotesKey(null), "queued-letter", "earlier");
   const engine = new OhmailEngine({ store: new MemoryMirrorStore(), adapter: {} as EngineAdapter });
   const tab = openTab(engine, true);
-  const notice = tab.line()?.find((item) => item.state === "sent");
+  const notice = tab.line()?.find((item) => item.recovered === "earlier");
   expect(notice).toBeDefined();
   notice?.onPresented?.();
   tab.unmount();
@@ -247,10 +313,10 @@ it("keeps an already confirmed delivery through a stale cancellation result", ()
   const notesKey = sentCopyNotesKey(null);
   setComposerScope("sending-tab");
   rememberQueuedSend(notesKey, "queued-letter", "sending-tab");
-  finishQueuedSend(notesKey, "queued-letter", "sent");
+  finishQueuedSend(notesKey, "queued-letter", "earlier");
   finishQueuedSend(notesKey, "queued-letter", "withdrawn");
   const engine = new OhmailEngine({ store: new MemoryMirrorStore(), adapter: {} as EngineAdapter });
-  expect(openTab(engine, true).line()?.some((item) => item.state === "sent")).toBe(true);
+  expect(openTab(engine, true).line()?.some((item) => item.recovered === "earlier")).toBe(true);
 });
 
 it("reopens a refused letter after reload and delivers it once on reconnect", async () => {

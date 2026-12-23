@@ -156,7 +156,7 @@ export function ContactCard(props: ContactCardProps) {
               <span className="oh-contactcard-about" title={rule.note}>
                 {rule.note}
               </span>
-              {rule.detail ? <small>{rule.detail}</small> : null}
+              {rule.detail ? <small className="oh-contactcard-count">{rule.detail}</small> : null}
             </p>
           ))}
         </div>

@@ -135,7 +135,7 @@ describe("with a German catalogue set, the standalone window answers German", ()
     expect(DOOR_COPY.changesWaiting(3, "kestrel", "PC")).toBe(
       "3 Änderungen für kestrel warten auf diesem PC. Sie werden gesendet, sobald sich kestrel hier wieder anmeldet.",
     );
-    expect(DOOR_COPY.errorRefused("503")).toBe("Die Anfrage wurde abgelehnt (503).");
+    expect(DOOR_COPY.errorRefused("503")).toBe("Das hat nicht geklappt (503). Versuch es noch einmal.");
     // A revoke takes this computer's copy, and both doors' cards say so.
     expect(DOOR_COPY.cloudLeadRevoked("Mac")).toBe(
       "Dieser Mac wurde abgemeldet, von einem anderen Gerät aus oder nach einer Sicherheitsprüfung. Die Kopie deiner Mails hier wurde entfernt.",

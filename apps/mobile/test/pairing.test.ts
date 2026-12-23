@@ -663,7 +663,7 @@ describe("pairing the desktop-host LAN door — plain http, no secure context ne
       expect(outcome.kind).toBe("refused");
       if (outcome.kind !== "refused") return;
       expect(sayRefusal(outcome.reason)).toMatch(/not offering device pairing/);
-      expect(sayRefusal(outcome.reason)).toContain("descriptor");
+      expect(sayRefusal(outcome.reason)).toContain("not offering device pairing right now");
       expect(sayRefusal(outcome.reason), "no promise about a later update").not.toMatch(/\byet\b|later update/);
       expect(fake.seen.some((r) => r.url === "/pair/redeem")).toBe(false);
     } finally {
@@ -680,7 +680,7 @@ describe("pairing the desktop-host LAN door — plain http, no secure context ne
       const outcome = await pairThroughConfirm(env, { origin, token: "tok-never-minted" });
       expect(outcome.kind).toBe("refused");
       if (outcome.kind !== "refused") return;
-      expect(sayRefusal(outcome.reason)).toMatch(/mint a fresh one and scan again/);
+      expect(sayRefusal(outcome.reason)).toMatch(/Make a new one and scan again/);
       expect(await env.profiles.list()).toEqual([]);
     } finally {
       fake.server.close();
@@ -700,7 +700,7 @@ describe("pairing the desktop-host LAN door — plain http, no secure context ne
       expect(outcome.kind).toBe("refused");
       if (outcome.kind !== "refused") return;
       expect(sayRefusal(outcome.reason)).toMatch(/could not name the account/);
-      expect(sayRefusal(outcome.reason)).toMatch(/mint a fresh code/); // the token above is burned — say so
+      expect(sayRefusal(outcome.reason)).toMatch(/[Mm]ake a new code/); // the token above is burned — say so
       expect(await env.profiles.list()).toEqual([]);
       // …and the session the redeem minted is ended there, not left live under nobody's control.
       expect(fake.seen.filter((r) => r.url === "/auth/logout").map((r) => r.auth)).toEqual(["Bearer acc-1"]);
