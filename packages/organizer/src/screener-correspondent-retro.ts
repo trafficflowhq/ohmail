@@ -3,7 +3,7 @@ import {
   accountSettings, activeSenderMessageSql, contactOnlyHeldWhere, cutlineInstant, hasAdvisoryHoldReason, heldArrivedInsideSql, heldSortKey,
   notHeldForIdentitySql, recordChanges, resolveCutline, senderHasPersonConsentSql,
   hasScreenerReview, auditAction, auditLog, contacts, fencedAccountWrite, folderState, learningSignals, lockAccountRuleKeys, messageBodies,
-  messages, notFailedAuthSql, readListAddresses, recordChange, recordRuleDelta, ruleMatchKeySql, rules as rulesTbl,
+  messages, notFailedAuthSql, readListAddresses, readOwnAddresses, recordChange, recordRuleDelta, ruleMatchKeySql, rules as rulesTbl,
   SCREENER_FOLDER, admitsDestination, SCREENER_ACT_TRIGGER_PREFIX, type LedgerTx, type Tx, upgradeContactsToPerson, upsertPersonContacts,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
@@ -359,6 +359,7 @@ export async function releaseKnownAtGate(
   // A sender or domain rule keeps a letter out of the page; a rule about a header still files it.
   const rules = (await makeDrizzleRepo(db as never).listRules(accountId)).filter((r) => r.enabled && r.kind === "header");
   const needsText = rules.some((r) => (r.bodyContains ?? "") !== "");
+  const own = await readOwnAddresses(db, accountId);
   return fencedAccountWrite(db, { accountId }, async (tx) => {
     // The order every release keeps: the rule-key lock, then the rows, then the change log.
     await lockAccountRuleKeys(tx, accountId);
@@ -376,7 +377,7 @@ export async function releaseKnownAtGate(
     // A claim found only now carries its mark and leaves the next step's selection, or comes back with consent.
     const marked = new Set((await writeSenderChecks(tx, accountId, page.filter((r) => r.senderCheck === null))).map((r) => r.id));
     const moving = page.filter((r) => !marked.has(r.id))
-      .flatMap((r) => { const to = placeOf(r, rules); return to === null ? [] : [{ ...r, to }]; });
+      .flatMap((r) => { const to = placeOf(r, rules, own); return to === null ? [] : [{ ...r, to }]; });
     for (const to of new Set(moving.map((r) => r.to))) {
       await writePlacementIntents(tx, moving.filter((r) => r.to === to)
         .map((r) => ({ messageId: r.id, observedFolder: r.observedFolder })), to, now);
@@ -403,6 +404,7 @@ export async function releaseKnownAtGate(
 function placeOf(
   r: { fromAddress: string; fromName: string | null; subject: string; auth: string | null; sensitivity: string | null; headers: unknown; text: string | null },
   rules: readonly Rule[],
+  ownAddresses: ReadonlySet<string>,
 ): string | null {
   const author = r.fromAddress.trim().toLowerCase();
   const decision = evaluateRules({
@@ -411,7 +413,7 @@ function placeOf(
       senderCheck: null, senderCheckBrand: null,
     }),
     rules: rules as Rule[], knownSenders: { addresses: new Set([author]), inferred: new Set(), lists: new Map() },
-    auth: asAuthVerdict(r.auth) ?? "unavailable", ohboxPolicy: DEFAULT_OHBOX_POLICY, ownAddresses: new Set(), identity: null,
+    auth: asAuthVerdict(r.auth) ?? "unavailable", ohboxPolicy: DEFAULT_OHBOX_POLICY, ownAddresses, identity: null,
   });
   // A rule that says the Screener leaves it there, or every step would let it in again and write.
   if (decision.source === "screener" || decision.destination === SCREENER_FOLDER) return null;

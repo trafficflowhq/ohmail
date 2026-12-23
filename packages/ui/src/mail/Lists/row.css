@@ -952,6 +952,10 @@
     visibility: hidden;
   }
 
+  .oh-row-second > .oh-row-verb[data-room] {
+    display: none;
+  }
+
   .oh-row-verb[data-room] > [data-label]::before {
     content: attr(data-label);
   }
@@ -1132,10 +1136,39 @@
     inset: var(--oh-row-own-reach);
   }
 
-  :root[data-touch="1"] .oh-row[data-own] .oh-row-preview {
-    --oh-row-own-room: 104px;
+  /* Where the button has a line of its own, the row grows by it. */
+  :root[data-touch="1"] .oh-row[data-own]:not([data-preview-wrap]) {
+    height: auto;
+    min-height: var(--row);
+    padding-block: var(--s2);
+  }
 
-    padding-right: var(--oh-row-own-room);
+  /* The button stands at the last line's end, the preview's or the subject's. Its box stands in that line, unseen, so
+     the words end before it whatever its label and the text size; short of a few letters' room it has its own line. */
+  :root[data-touch="1"] .oh-row[data-own] > .oh-row-second {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--oh-row-between) 0;
+
+    > :is(.oh-row-subject, .oh-row-preview) {
+      flex: 1 1 3em;
+      min-width: 0;
+    }
+
+    > .oh-row-subject:has(~ .oh-row-preview) {
+      flex-basis: 100%;
+    }
+
+    > .oh-row-verb[data-room] {
+      --oh-row-own-least: 96px;
+
+      display: inline-flex;
+      position: static;
+      flex: none;
+      min-width: var(--oh-row-own-least);
+      height: calc(var(--oh-row-verb-h) - var(--s1));
+      margin-left: var(--s2);
+    }
   }
 
   /* Under a finger the row travels, and the verb it lands on stands on the ground behind it. */

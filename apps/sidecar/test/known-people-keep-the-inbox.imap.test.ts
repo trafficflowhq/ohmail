@@ -12,6 +12,7 @@ import { folderState, mailboxes, messages } from "@trafficflow/db/mail";
 import { serviceUp } from "@trafficflow/db/testing";
 import { createSidecar, type AdapterDialContext, type Sidecar } from "../src/engine.js";
 import { rawClient } from "../../../packages/organizer/test/_workerenv.js";
+import { rigAppendDates } from "../../../test/support/rig-append-date.js";
 import { freshDataDir } from "./_datadir.js";
 import { PGLITE_STANDUP_BUDGET_MS } from "./pglite-budget.js";
 
@@ -35,8 +36,9 @@ async function onServer<T>(user: string, fn: (c: Awaited<ReturnType<typeof rawCl
 
 async function put(user: string, letters: readonly Letter[]): Promise<void> {
   await onServer(user, async (c) => {
-    for (const l of letters) {
-      const at = new Date(Date.now() - l.daysAgo * DAY);
+    const dates = rigAppendDates(letters.map((l) => l.daysAgo * DAY));
+    for (const [n, l] of letters.entries()) {
+      const at = dates[n]!;
       const raw = [
         `From: ${l.from}`, `To: ${l.to}`, ...(l.cc ? [`Cc: ${l.cc}`] : []), `Subject: ${l.subject}`,
         `Message-ID: <${randomUUID()}@known-people.example>`, `Date: ${at.toUTCString()}`,

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMutation, MutationAnswer, MutationOutcome } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { within } from "@testing-library/react";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -135,6 +135,12 @@ type Scripted =
   | { kind: "organizerQueued" };
 let scripted: Scripted | null = null;
 let discardRequests: string[] = [];
+
+/* The app's modules load before the first case's own clock starts: a cold load outlasts it on a busy machine, and a
+   case that timed out runs on under the next ones. */
+beforeAll(async () => {
+  await Promise.all([import("./_mail-shell.js"), import("@ohmail/ui")]);
+}, 240_000);
 
 beforeEach(() => {
   window.location.hash = "";
