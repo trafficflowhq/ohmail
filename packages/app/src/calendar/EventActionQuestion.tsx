@@ -4,6 +4,9 @@ import { useLocale, useText, type Text } from "../text/index.js";
 import { guestNames } from "./event-words.js";
 import type { EventActions } from "./use-event-actions.js";
 
+/** The product's English writes the day before the month. */
+const dateLocale = (locale: string) => (locale === "en" ? "en-GB" : locale);
+
 type Rule = NonNullable<ReturnType<typeof parseRRule>>;
 type CivilDate = { year: number; month: number; day: number };
 
@@ -59,7 +62,7 @@ function patternLine(rule: Rule, start: CivilDate, t: Text, locale: string): str
     const month = rule.byMonth[0] ?? start.month;
     const stamp = dateOf({ year: 2000, month, day });
     const format = (part: "month" | "date") =>
-      new Intl.DateTimeFormat(locale, {
+      new Intl.DateTimeFormat(dateLocale(locale), {
         month: "long",
         ...(part === "date" && { day: "numeric" }),
         timeZone: "UTC",
@@ -83,6 +86,7 @@ export function repeatLine(
   locale: string,
   zone = "UTC",
 ): string {
+  if (value === undefined) return t("actions.repeat.dates");
   const rule = value && parseRRule(value);
   const description =
     rule &&
@@ -96,13 +100,13 @@ export function repeatLine(
       t,
       locale,
     );
-  if (!rule || !description) return t("actions.repeat.rule", { rule: value ?? "" });
+  if (!rule || !description) return t("actions.repeat.rule", { rule: value });
   if (rule.count !== null) return t("actions.repeat.count", { frequency: description, count: rule.count });
   const until = rule.until;
   if (!until) return description;
   const stamp =
     until.kind === "instant" ? new Date(until.epochMs) : dateOf(until.kind === "date" ? until : until.wall);
-  const date = new Intl.DateTimeFormat(locale, {
+  const date = new Intl.DateTimeFormat(dateLocale(locale), {
     dateStyle: "medium",
     timeZone: until.kind === "instant" ? zone : "UTC",
   }).format(stamp);

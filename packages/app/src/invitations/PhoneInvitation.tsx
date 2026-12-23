@@ -27,6 +27,7 @@ type PhoneInvitationProps = {
   close(): void;
   calendar: { name: string; tone: CalendarTone } | null;
   answer(value: InvitationAnswer): void;
+  openLetter(id: string): void;
   retry: InvitationItemProps["onRetry"];
   letGo(id: string): void;
   onKeys: KeyboardEventHandler<HTMLDivElement>;
@@ -43,6 +44,7 @@ export function PhoneInvitation({
   close,
   calendar,
   answer,
+  openLetter,
   retry,
   letGo,
   onKeys,
@@ -112,7 +114,7 @@ export function PhoneInvitation({
         }
       >
         {row ? (
-          <InvitationContent {...{ row, today, calendar, answer, retry, letGo, compact }} />
+          <InvitationContent {...{ row, today, calendar, answer, openLetter, retry, letGo, compact }} />
         ) : rows.length === 0 ? (
           <CalendarList label={t("empty")} legacy={<Empty label={t("empty")} />} />
         ) : groups.answered.length === rows.length ? (
@@ -148,14 +150,19 @@ function InvitationContent({
   today,
   calendar,
   answer,
+  openLetter,
   retry,
   letGo,
   compact,
-}: Pick<PhoneInvitationProps, "today" | "calendar" | "answer" | "retry" | "letGo" | "compact"> & {
+}: Pick<
+  PhoneInvitationProps,
+  "today" | "calendar" | "answer" | "openLetter" | "retry" | "letGo" | "compact"
+> & {
   row: InvitationRow;
 }) {
   const t = useText("invitations");
   const event = useText("event");
+  const actions = useText("calendar");
   const locale = useLocale();
   return (
     <div className="cal-invitation-content">
@@ -192,7 +199,19 @@ function InvitationContent({
       ) : row.viewOnly ? (
         <RefusalLine>{event(row.connectionStopped ? "refusal.connection" : "refusal.readOnly")}</RefusalLine>
       ) : null}
-      {row.cancelled || row.viewOnly ? null : (
+      {row.letter ? (
+        <ActionPanel
+          label={t("title")}
+          items={[
+            {
+              id: "letter",
+              label: actions("actions.openLetter"),
+              kind: "ink",
+              onPress: () => openLetter(row.letter!),
+            },
+          ]}
+        />
+      ) : row.cancelled || row.viewOnly ? null : (
         <AnswerChoices answer={row.answer} fill onAnswer={answer} propose={compact?.propose} />
       )}
       <InvitationRefusal row={row} onRetry={retry} onLetGo={letGo} />

@@ -54,6 +54,11 @@
     width: var(--av);
     height: var(--av);
   }
+  /* A title with nothing below it stands level with its mark. */
+  .oh-erow:not(:has(.oh-erow-second)) :is(.oh-erow-mark, .oh-erow-first) {
+    grid-row: 1;
+    align-self: center;
+  }
   .oh-erow-ico {
     color: var(--ink2);
   }

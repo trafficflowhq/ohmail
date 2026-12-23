@@ -604,8 +604,10 @@ export function writeCallOf(o: {
       (act.kind === "calendar_event_move" &&
         act.audience !== undefined &&
         (cloud || (caldav && !act.copyThenRemove)));
+    const listedDay =
+      seriesEdit && caldav && act.scope.kind === "occurrence" && writeRowOf(o.event) === "listed";
     if (
-      (stored === null && !masterPatch && !(reviewedDelete && act.scope.kind === "record")) ||
+      (stored === null && !masterPatch && !listedDay && !(reviewedDelete && act.scope.kind === "record")) ||
       first === null ||
       (stored &&
         !reviewedDelete &&

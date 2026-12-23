@@ -5,12 +5,13 @@
  * of, and asks for more at its foot as it is scrolled: the body works out the occurrences of exactly those days.
  * Where the list reaches past what this device holds, it says so.
  */
+import { ZoneNotice } from "../calendar/ZoneNotice.js";
 import { usePendingEvents } from "../calendar/CalendarFirstStep.js";
 import { CalendarList } from "../calendar/patterns.js";
 import { useRowStop, useCalendarHold, useRowDescription } from "../calendar/row-stop.js";
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject, type UIEvent } from "react";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
-import { Button, RefusalLine } from "@ohmail/ui/base";
+import { Button } from "@ohmail/ui/base";
 import { GroupHeading, ListHead } from "@ohmail/ui/mail";
 import { useCalendarMenu } from "../calendar/event-menu-trigger.js";
 import { AgendaRow, MiniMonth, SidePanel } from "@ohmail/ui/calendar";
@@ -128,7 +129,7 @@ export function AgendaView({
         today={input.today}
         className="cal-ag-note"
       />
-      {unplaced > 0 ? <RefusalLine>{t("unplaced", { count: unplaced })}</RefusalLine> : null}
+      <ZoneNotice events={onClose ? [] : items.map((row) => row.item)} pending={unplaced} />
       {listing && pending && !items.length ? (
         <CalendarList />
       ) : (

@@ -2,13 +2,11 @@ import { useMemo, type ReactNode } from "react";
 import { design } from "@ohmail/tokens/design";
 import { useTheme, type Theme } from "./index";
 import { MailThemeContext } from "./mail-context";
-import { css, oklch } from "./oklch";
 import { nativePaperType, paperMailType } from "./type";
 import { useMailFonts } from "./mail-fonts";
 
 const paper = design.faces.paper.light;
 const phone = design.faces.paper.phone;
-export const calendarMark = "#2953FF";
 const px = (value: string) => Number.parseFloat(value);
 export const mailSize = {
   avatar: px(paper.av),
@@ -34,20 +32,6 @@ export const mailSize = {
 
 export function mailColors(theme: Pick<Theme, "scheme">) {
   return design.faces.paper[theme.scheme === "dark" ? "dark" : "light"];
-}
-
-export function avatarColors(address: string, theme: Pick<Theme, "scheme">) {
-  let hash = 0x811c9dc5;
-  const key = address.trim().toLowerCase();
-  for (let i = 0; i < key.length; i++) {
-    hash = Math.imul(hash ^ key.charCodeAt(i), 0x01000193) >>> 0;
-  }
-  const hues = design.avatarHues;
-  const hue = hues[hash % hues.length]!;
-  const tokens = mailColors(theme);
-  const [bgLight, bgChroma] = tokens["av-bg"].split(" ").map(Number);
-  const [fgLight, fgChroma] = tokens["av-fg"].split(" ").map(Number);
-  return { background: css(oklch(bgLight!, bgChroma!, hue)), ink: css(oklch(fgLight!, fgChroma!, hue)) };
 }
 
 function projectMailTheme(theme: Theme, fontsReady: boolean): Theme {

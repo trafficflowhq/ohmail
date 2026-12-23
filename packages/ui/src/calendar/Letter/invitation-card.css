@@ -39,11 +39,20 @@
   .oh-invcard-around {
     --oh-invcard-around-gap: 6px var(--s2);
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: var(--oh-invcard-around-gap);
     margin-top: var(--s3);
     color: var(--ink);
+  }
+  /* A long name gives way: its square, its time and the tag stay on the one line. */
+  .oh-invcard-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .oh-invcard-around > .oh-tag {
+    flex: none;
   }
   .oh-invcard-around + .oh-invcard-around {
     margin-top: var(--s1);
@@ -71,13 +80,13 @@
   .oh-invcard-foot {
     --oh-invcard-foot-gap: var(--s1) var(--s3);
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: var(--oh-invcard-foot-gap);
     margin-top: var(--s3);
   }
   .oh-invcard-goes {
     --dot-size: 5px;
+    min-width: 0;
     font-weight: var(--w-mid);
   }
   .oh-invcard-goes .oh-dot {
@@ -88,6 +97,7 @@
   }
   .oh-invcard-foot > .oh-button {
     --oh-invcard-show-out: 0 calc(var(--s3) * -1) 0 0;
+    flex: none;
     margin: var(--oh-invcard-show-out);
   }
   .oh-invcard-compact {

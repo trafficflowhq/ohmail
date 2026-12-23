@@ -742,6 +742,50 @@ describe.skipIf(!AVAILABLE)("a series written through the worker's turn, at the 
       ]);
     });
 
+    it.each([
+      {
+        name: "a date added to an event",
+        lines: ["DTSTART:20261221T140000Z", "DTEND:20261221T143000Z", "RDATE:20261223T140000Z", "SUMMARY:Extra lesson"],
+        days: [], day: Date.UTC(2026, 11, 23, 14), scopes: ["occurrence", "record"] as const,
+      },
+      {
+        name: "the day that stands of a cancelled series",
+        lines: ["DTSTART:20261221T150000Z", "DTEND:20261221T160000Z", "RRULE:FREQ=DAILY;COUNT=3", "STATUS:CANCELLED", "SUMMARY:Single survivor"],
+        days: ["RECURRENCE-ID:20261222T150000Z", "DTSTART:20261222T150000Z", "DTEND:20261222T160000Z", "STATUS:CONFIRMED", "SUMMARY:Still on"],
+        day: Date.UTC(2026, 11, 22, 15), scopes: ["occurrence"] as const,
+      },
+    ])("changes $name and keeps every line of the file nobody here knows", async ({ lines, days, day, scopes }) => {
+      const component = (more: readonly string[]) =>
+        ["BEGIN:VEVENT", "UID:odd@studio.example.test", "DTSTAMP:20261201T080000Z", "SEQUENCE:1", ...more, "X-ELSEWHERE-KEEP:marigold", "END:VEVENT"];
+      const text = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//elsewhere//calendar//EN", ...component(lines),
+        ...(days.length ? component(days) : []), "END:VCALENDAR", ""].join("\r\n");
+      const b = await bench({ "odd.ics": text }, undefined, { proven: PROVEN_REPEATS });
+      const ctx = { db: dbFor(w.db, b.t.accountId), accountId: b.t.accountId, userId: null, now: () => new Date(), requestId: randomUUID() };
+      for (const kind of scopes) {
+        const rows = await b.rows("odd.ics");
+        const row = kind === "occurrence" ? (rows.find((r) => r.recurrenceId !== "") ?? rows[0]!) : rows[0]!;
+        const held = (await CALENDAR_BUILDERS.calendar_event(ctx.db, ctx.accountId, [row.id])).get(row.id)!;
+        const { answer } = await recordCalendarWrite(ctx, `odd-${kind}`, {
+          kind: "calendar_event_update", eventId: row.id, base: held.updatedAt, audience: { organizer: null, guests: [] },
+          scope: kind === "occurrence" ? { kind, at: String(day) } : { kind },
+          change: kind === "record" ? { title: "All of it" } : {
+            title: "Only this one", start: { kind: "instant", value: "20261224T090000Z" }, end: { kind: "instant", value: "20261224T100000Z" },
+          },
+        });
+        expect(answer.write?.state).toBe("pending");
+        const from = b.dav.seen.length;
+        await b.turn();
+        expect(await b.writes()).toContainEqual([`odd-${kind}`, "applied", null]);
+        const [put] = b.written(from);
+        const [series, own] = partsOf(put!.body).components;
+        if (kind === "occurrence") expect(series!.text).toBe(component(lines).join("\r\n"));
+        else expect(series!.text).toContain("RDATE:20261223T140000Z\r\nSUMMARY:All of it\r\n");
+        expect(own!.text).toContain("DTSTART:20261224T090000Z\r\n");
+        expect(own!.text).toContain("SUMMARY:Only this one\r\n");
+        expect([series!, own!].every((c) => c.text.includes("X-ELSEWHERE-KEEP:marigold"))).toBe(true);
+      }
+    });
+
     it("moves one day to another weekday than its series' own: the series' rule is not asked of that day", async () => {
       const b = await bench({ "weekly.ics": WEEKLY });
       const [series] = await b.rows("weekly.ics");

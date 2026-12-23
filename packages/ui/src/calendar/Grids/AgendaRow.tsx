@@ -149,7 +149,8 @@ export function AgendaRow(p: AgendaRowProps) {
         {p.tag}
         <time className="oh-erow-time">{p.time}</time>
       </span>
-      <span className="oh-erow-second">{p.second ?? " "}</span>
+      {/* With nothing to say below, the title stands level with its mark. */}
+      {p.second || p.tail ? <span className="oh-erow-second">{p.second}</span> : null}
       {p.dayEdges && <DayGrips {...p.dayEdges} />}
       {p.tail ? (
         <span

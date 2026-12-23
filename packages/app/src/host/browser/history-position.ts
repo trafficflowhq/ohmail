@@ -1,3 +1,5 @@
+import { markEntry } from "./page-marks.js";
+
 /** The runtime's index, or a relative index shared only by entries this app can identify. */
 export interface EntryPosition {
   readonly sequence: string;
@@ -33,7 +35,7 @@ export function historyPosition(window: Window) {
     last = position;
     size = history.length;
     if (position.sequence !== "browser" && Number.isFinite(size)) {
-      if (history.state == null) history.replaceState({ ohmailPosition: position }, "");
+      if (history.state == null) markEntry(window, { ohmailPosition: position });
       else if (typeof history.state === "object") remembered.set(history.state, position);
     }
     return position;

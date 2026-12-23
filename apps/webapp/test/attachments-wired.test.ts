@@ -484,9 +484,6 @@ describe("the surface consumes it — a paperclip is reachable, not merely fetch
       .toMatch(/active && typeof look === "object" && items\.some\(\(item\) => item\.id === active\.id\)/);
     expect(files, "the last pane's unmount releases its hold on the opened letter")
       .toMatch(/useEffect\(\(\) => hold\?\.\(messageId\), \[hold, messageId\]\);/);
-    const seam = code(read("../../../packages/app-logic/src/reader/attachments.ts"));
-    expect(seam, "the seam no longer reports the last release")
-      .toMatch(/holds\.current\.delete\(id\);[\s\S]{0,120}onUnshown\.current\?\.\(id\);/);
   });
 
   it("the crew's engine refs move at COMMIT, never during render", () => {

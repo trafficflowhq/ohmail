@@ -45,6 +45,20 @@ export function repeatPresets(day: string): (string | null)[] {
   ];
 }
 
+/**
+ * The repeat of an event that moves from one day to another before it is saved: "every year on 22 December" becomes
+ * "every year on 13 January", and keeps its end or count. A repeat a person put together from several days stays.
+ */
+export function repeatOnDay(value: string | null | undefined, from: string, to: string) {
+  const rule = value ? parseRRule(value) : null;
+  if (!rule || from === to || !dayOfIso(from) || !dayOfIso(to)) return value;
+  const plain = normalizedRule(formatRRule({ ...rule, count: null, until: null }));
+  const at = repeatPresets(from).findIndex((preset) => normalizedRule(preset) === plain);
+  const next = at < 0 ? null : repeatPresets(to)[at];
+  const moved = next ? parseRRule(next) : null;
+  return moved ? formatRRule({ ...moved, count: rule.count, until: rule.until }) : value;
+}
+
 export function untilForDay(day: string, allDay: boolean, from: string, zone: string): string | null {
   const date = dayOfIso(day);
   if (!date) return null;

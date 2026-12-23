@@ -43,11 +43,7 @@ function ReadingOn({ port, route, plan }: PaneProps & { readonly port: CalendarP
   const { rows, today, target, toneOf, onCalendar } = found;
   if (row === undefined) {
     const waiting = target === null ? 0 : foundCountOf(rows);
-    return (
-      <Sheet kind="plain">
-        <BlankColumn hot={waiting > 0}>{t("waiting", { count: waiting })}</BlankColumn>
-      </Sheet>
-    );
+    return <BlankColumn hot={waiting > 0}>{t("waiting", { count: waiting })}</BlankColumn>;
   }
   const on = row.alreadyOn;
   const tone = toneOf(on === null ? (target?.id ?? null) : onCalendar(row));

@@ -396,4 +396,29 @@
     inset: -11px;
     content: "";
   }
+
+  /* The phone: a row, and everything in it that is pressed, is as high as a finger needs; the day and the hour are one
+     kind of word. */
+  :root[data-device="phone"] .oh-evform {
+    --oh-evform-row: var(--cal-edit-touch);
+    --oh-evform-toggle-pad: 0 var(--s3);
+  }
+  :root[data-device="phone"] .oh-evform .oh-slot {
+    --oh-slot-pad: 0 var(--s3);
+    display: inline-block;
+    line-height: var(--cal-edit-touch);
+  }
+  :root[data-device="phone"] .oh-evform-toggle,
+  :root[data-device="phone"] .oh-evform-field:not([data-kind="notes"]) {
+    height: var(--cal-edit-touch);
+  }
+  :root[data-device="phone"] .oh-evform-field[data-kind="time"] {
+    --oh-evform-time-r: 0.4em;
+    min-width: var(--cal-edit-touch-time);
+    border-radius: var(--oh-evform-time-r);
+    font-weight: var(--w-bold);
+  }
+  :root[data-device="phone"] .oh-evform-add {
+    --oh-evform-add-h: var(--cal-edit-touch);
+  }
 }

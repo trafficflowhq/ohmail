@@ -10,7 +10,6 @@
  */
 /* The refusals this module returns are rendered on the address field, so they are copy and live
    in the deck. See `copy.en.ts`'s "transport & pairing refusals" block. */
-import { Copy } from "../copy";
 import { refuse, type Refusal } from "../refusal";
 import { originNeedsPin } from "@ohmail/client-engine";
 import {

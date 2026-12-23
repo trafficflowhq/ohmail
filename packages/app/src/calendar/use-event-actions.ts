@@ -15,6 +15,7 @@ import {
   seriesMoveAudience,
   type EditableEvent,
 } from "./editable-event.js";
+import { changeScopes } from "./change-scopes.js";
 import type { CalendarEventFace } from "./faces.js";
 import { commitAction } from "./commit-event-action.js";
 import { reviewedEventAct } from "./event-action-act.js";
@@ -85,10 +86,11 @@ function requestFor(
     scopes:
       change.kind === "delete" && record.repeat
         ? deleteScopesAt(record, face.ref.occurrence)
-        : ["occurrence", "following", "record"],
+        : changeScopes(record, current.connection, true),
     repeatRule: record.repeat?.rules[0],
     repeatStart: record.start,
-    changedOccurrence: exception !== null,
+    changedOccurrence:
+      exception !== null && record.repeat?.added.length === 0 && record.status !== "cancelled",
     firstOccurrence: Number(face.ref.occurrence) === Date.parse(record.startsAt),
     movedAcross: record.repeat !== null && movedAcross(port.events(), record.uid, face.ref.occurrence),
     guests: names,

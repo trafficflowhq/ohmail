@@ -27,7 +27,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import type { OhmailEngine } from "@ohmail/client-engine";
 import { Button } from "@ohmail/ui";
 
-import { createFeed, NONE, type HostConnectionState } from "@ohmail/app/host";
+import { createFeed, type HostConnectionState } from "@ohmail/app/host";
 import { EngineProvider } from "../../webapp/app/shell/engine";
 import { DesktopFrame } from "./DesktopFrame.js";
 import { linkSlot } from "./link-in.js";
@@ -62,16 +62,8 @@ import {
   cloudNoticeDue, copyRemovedBy, sessionOf, sessionReaders, signInCauseOf, waitForSessionMove, type CloudSessionWire,
 } from "./cloud-session.js";
 import { DoorChooser, focusFirstControl } from "./DoorChooser.js";
-import { BUILD_SHA, BUILD_VERSION } from "./build-id.js";
 import { readMirrorFreshness } from "./DesktopMailboxes.js";
-import { MailboxSelfCheck } from "../../webapp/app/shell/MailboxSelfCheck";
-import { ReuseSweepNotice } from "../../webapp/app/shell/ReuseSweepNotice";
-import { MailboxFilings } from "../../webapp/app/shell/MailboxFilings";
-import { filingsOverBridge } from "./local-filings.js";
-import { checkMailboxHere } from "./local-self-check.js";
 import { readMailboxFacts } from "./local-mailbox-facts.js";
-/* The OS-answer reader this window has to bring itself — see the injection below. */
-import { desktopNotificationHost } from "./notify-host.js";
 import { GateNotice } from "./GateNotice.js";
 import { DOOR_COPY, keyringSentence, machineWord } from "./door-copy.js";
 import { BUILD_PLATFORM } from "./platform.js";
@@ -83,24 +75,10 @@ import { DesktopAccessLock } from "./DesktopAccessLock.js";
 import { useDesktopFirstPaint, useDesktopUnnamedWall } from "./desktop-first-paint.js";
 import { reviveStandingDown } from "@ohmail/app-logic/session/sync-scheduler";
 import {
-  accountDoorFor, awayDoorFor, consentDoorFor, firstRunDoorFor, flavorOf, gateFor, imagesFromComputer,
-  hostDoorFor, isDesktopHost, isManagedDoor, listedOnLabel, mailMount, pairedHostOf, pairedViaOf, profileImportDoorFor, readShell,
-  restorePairingSwitch, selfHostedServerOf, suggestDoorFor, type HostedSession, type Shell,
+  accountDoorFor, firstRunDoorFor, flavorOf, gateFor, hostDoorFor, isDesktopHost, isManagedDoor, listedOnLabel, mailMount, pairedHostOf, pairedViaOf, readShell,
+  restorePairingSwitch, suggestDoorFor, type HostedSession, type Shell,
 } from "./doors.js";
 import { DesktopPairingDevices } from "./DesktopDevices.js";
-import { awayOverBridge } from "./local-away.js";
-import { organizerNoticeOverBridge } from "./local-organizer-notice.js";
-import { reuseSweepsOverBridge } from "./reuse-sweeps-wire.js";
-import { gapLettersOverBridge } from "./local-gap-letters.js";
-import { profileImportOverBridge } from "./local-profile-import.js";
-import { localImageDoor } from "./local-images.js";
-import { consentOverBridge, consentOverBridgeStandalone } from "./local-consent.js";
-import { olderBodyOverBridge } from "./local-older-body.js";
-
-import { junkOverBridge } from "./local-junk.js";
-import { trashOverBridge } from "./local-trash.js";
-import { cloudSuggestWire } from "./cloud-suggest.js";
-import { draftReplyOverBridgeFor } from "./local-draft-reply.js";
 import { useLocalAiStatus } from "./local-ai-status.js";
 import { AiProviderForm } from "./DesktopAiSettings.js";
 import { useLocalFirstRun } from "./local-first-run.js";
@@ -110,11 +88,10 @@ import {
 } from "./native.js";
 import { LinkAsk } from "./LinkAsk.js";
 import { parseMailto } from "@trafficflow/core/mailto";
-import { DefaultMailAsk, DefaultMailRow } from "./DesktopDefaultMail.js";
 import {
   createLocalEngine, onAccessRefused, waitingFor, type AccessRefusedFacts, type EngineStatus, type SignedOut,
 } from "./bridge-fetch.js";
-import { desktopSendSurface, stagesAttachments } from "./desktop-send-surface.js";
+import { stagesAttachments } from "./desktop-send-surface.js";
 import { forgetErasedWindowScopes, forgetWindowScopes, rememberCloudScope, rememberedCloudDisclosureOwner, rememberedCloudScope } from "./window-sweep.js";
 
 /** How much of a refused address the one-line toast shows. The host is at the front. */

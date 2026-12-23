@@ -33,16 +33,6 @@ export function ruleTwins(rules: readonly RuleDTO[], kind: "sender" | "domain", 
     && ruleMatchKey(r.match) === match);
 }
 
-/**
- * The twins a press at `wanted` rewrites: every one filing elsewhere. The sheet's ladder and the
- * decide's overlay both read it, so what the list shows after a decide is what the server wrote.
- */
-export function twinsElsewhere(
-  rules: readonly RuleDTO[], kind: "sender" | "domain", match: string, wanted: Folder,
-): RuleDTO[] {
-  return ruleTwins(rules, kind, match).filter((r) => r.destination !== wanted);
-}
-
 /** The twin the router files the subject's mail by — the minimum under its order, input order aside. */
 export function twinWinner(twins: readonly RuleDTO[]): RuleDTO | null {
   let winner: RuleDTO | null = null;

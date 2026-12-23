@@ -92,6 +92,7 @@ export abstract class EngineLifecycle extends EngineTrash {
         // publish below already carries every un-sent verb's optimistic effect — the boot
         // render is continuous with the killed session. See {@link OhmailEngine.restoreOutbox}.
         this.storeLoaded = true;
+        this.seqWhenRead = this.store.maxSeq();
         this.restoreSentFolders();
         if (!this.calendarOnly) {
           this.restoreOutbox();
@@ -442,6 +443,7 @@ export abstract class EngineLifecycle extends EngineTrash {
     // own door — a host that loaded and restored has nothing left for `restoreOutboxIfLoaded` to
     // wait on.
     this.storeLoaded = true;
+    this.seqWhenRead ??= this.store.maxSeq();
     /**
      * THE HOST'S STATEMENT THAT IT LOADED FIRST. Calling this latches the restore, so a caller
      * that has not loaded the store latches over an empty one and the previous session's verbs
@@ -681,6 +683,7 @@ export abstract class EngineLifecycle extends EngineTrash {
     this.cancelGatheredNotify();
     this.cancelSentReplyCheck?.();
     this.cancelSentReplyCheck = undefined;
+    this.screenerWait.cancelWalk?.();
     this.partLane.dropAll();
     this.partReasksDue.clear();
     this.unlistenDisk?.();

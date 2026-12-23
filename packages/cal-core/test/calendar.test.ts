@@ -11,6 +11,7 @@ import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
 import { calendarInfo, newCalendar, readCalendar, readCalendars, withEvent, withNewEvent, writeCalendar, zonesOf, type CalObject } from "../src/ical/calendar.js";
 import { writeComponent, type Component, type Property } from "../src/ical/component.js";
+import { inKnownZones } from "../src/ical/known-zones.js";
 import { eventOf, newEventComponent, withPartstat, withSequence, withStatus, withText, withTimes } from "../src/ical/event.js";
 import { makeParam, unfold } from "../src/ical/lines.js";
 import { parseDuration } from "../src/ical/values.js";
@@ -745,5 +746,47 @@ describe("a calendar written new", () => {
     expect(more.tree.components.map((c) => c.name)).toEqual(["VEVENT", "VEVENT", "VEVENT", "VTIMEZONE"]);
     expect(more.events[2]!.component).toBe(extra.component);
     expect(unfold(write(more)).length).toBe(unfold(text(icloud_wheel_class)).length + unfold(textOf(writeComponent(extra.component))).length);
+  });
+});
+
+describe("a zone only the file defines", () => {
+  const zone = (name: string, ...blocks: string[][]): string =>
+    ["BEGIN:VTIMEZONE", `TZID:${name}`, ...blocks.flat(), "END:VTIMEZONE"].join("\r\n");
+  const block = (kind: string, start: string, from: string, to: string, ...more: string[]): string[] =>
+    [`BEGIN:${kind}`, `DTSTART:${start}`, `TZOFFSETFROM:${from}`, `TZOFFSETTO:${to}`, ...more, `END:${kind}`];
+  const file = (zoned: string, ...events: string[][]): CalObject =>
+    read(["BEGIN:VCALENDAR", "VERSION:2.0", zoned, ...events.flatMap((e) => ["BEGIN:VEVENT", "UID:one", ...e, "END:VEVENT"]), "END:VCALENDAR", ""].join("\r\n"));
+  const told = (calendar: CalObject) => inKnownZones(calendar.events, calendar.timezones, platform);
+
+  it("is told by a zone every device knows, at the hour the file means", () => {
+    const calendar = file(zone("Hill/Harbor", block("STANDARD", "19700101T000000", "+0545", "+0545")),
+      ["DTSTART;TZID=Hill/Harbor:20261222T090000", "DTEND;TZID=Hill/Harbor:20261222T093000"]);
+    const [event] = told(calendar);
+    expect(event).toMatchObject({ start: zoned(wall(2026, 12, 22, 9), "Asia/Kathmandu"), end: zoned(wall(2026, 12, 22, 9, 30), "Asia/Kathmandu") });
+    expect(iso(instantOf(event!.start as never, platform)!.epochMs)).toBe("2026-12-22T03:15:00Z");
+    expect(event!.component).toBe(calendar.events[0]!.component);
+  });
+
+  it("keeps a series on its clock through the year, with its removed and its changed day", () => {
+    const name = "Customized Time Zone";
+    const calendar = file(zone(name,
+      block("STANDARD", "16010101T030000", "+0200", "+0100", "RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10"),
+      block("DAYLIGHT", "16010101T020000", "+0100", "+0200", "RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3")),
+      [`DTSTART;TZID=${name}:20261222T090000`, "DURATION:PT1H", "RRULE:FREQ=WEEKLY", `EXDATE;TZID=${name}:20261229T090000`],
+      [`RECURRENCE-ID;TZID=${name}:20270105T090000`, `DTSTART;TZID=${name}:20270105T110000`, "DURATION:PT1H"]);
+    const events = told(calendar);
+    const [series] = seriesOf(events, platform);
+    const days = (from: string, to: string) => expandSeries(series!, { startMs: at(from), endMs: at(to), viewerZone: "Etc/UTC" }, platform)
+      .occurrences.map((o) => iso(instantOf(o.start as never, platform)!.epochMs));
+    expect(events[0]!.start).toMatchObject({ tzid: "Europe/Berlin" });
+    expect(days("2026-12-20T00:00:00Z", "2027-01-08T00:00:00Z")).toEqual(["2026-12-22T08:00:00Z", "2027-01-05T10:00:00Z"]);
+    expect(days("2027-07-05T00:00:00Z", "2027-07-08T00:00:00Z")).toEqual(["2027-07-06T07:00:00Z"]);
+  });
+
+  it("a clock no place keeps still says the moment of a single event, and an undefined zone stays as written", () => {
+    const start = ["DTSTART;TZID=Odd/Island:20261222T090000"];
+    expect(told(file(zone("Odd/Island", block("STANDARD", "19700101T000000", "+0130", "+0130")), start))[0]!.start).toEqual(instant(at("2026-12-22T07:30:00Z")));
+    const undefinedZone = file(zone("Other", block("STANDARD", "19700101T000000", "+0130", "+0130")), start);
+    expect(told(undefinedZone)).toBe(undefinedZone.events);
   });
 });

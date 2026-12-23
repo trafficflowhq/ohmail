@@ -5,13 +5,7 @@
  */
 import type { EngineMessage, Folder } from "@ohmail/wire";
 import type { RefObject } from "react";
-import type {
-  AddressBookEntry,
-  OhmailEngine,
-  SearchHit,
-  ServerSearchFacets,
-  ServerSearchSort,
-} from "@ohmail/client-engine";
+import type { AddressBookEntry, OhmailEngine, SearchHit, ServerSearchSort } from "@ohmail/client-engine";
 import type { StorageScope } from "../storage/scope.js";
 import type { Translator } from "../text/translator.js";
 import type { RestingSearchPerson } from "./people.js";

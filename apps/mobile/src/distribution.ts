@@ -14,9 +14,6 @@ export const DISTRIBUTIONS = ["store", "sideload"] as const;
 
 export type Distribution = (typeof DISTRIBUTIONS)[number];
 
-/** The environment name Expo's bundler inlines. `EXPO_PUBLIC_*` is a literal at bundle time. */
-export const DISTRIBUTION_ENV = "EXPO_PUBLIC_OHMAIL_DISTRIBUTION";
-
 /**
  * Read the flag, defaulting to the withholding face.
  *

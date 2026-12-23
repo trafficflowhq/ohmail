@@ -13,6 +13,10 @@ export type { EventRef };
 export interface CalendarEventView extends GridEvent {
   readonly ref: EventRef;
   readonly timeEditable?: boolean;
+  /** Its time zone is unknown: it stands at the time written in it. */
+  readonly zoneUnknown?: true;
+  /** Its time zone is still being worked out: no view places it yet. */
+  readonly zonePending?: true;
 }
 
 /** The settings a view draws by; until the account's settings answer: no week numbers, no second zone, and 06:00–22:00. */

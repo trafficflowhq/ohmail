@@ -3,8 +3,9 @@
  * A press on a date opens its Day, on a cell picks the day (on the picked one, opens it), on +N opens the
  * Day, on a line opens the event. On a phone, a date opens its agenda under a compact month.
  */
+import { ZoneNotice } from "../calendar/ZoneNotice.js";
 import { useMemo } from "react";
-import { Button, RefusalLine } from "@ohmail/ui/base";
+import { Button } from "@ohmail/ui/base";
 import { EventChip, MiniMonth, MonthGrid, type MonthGridWeek } from "@ohmail/ui/calendar";
 import {
   addDays,
@@ -50,6 +51,16 @@ export interface MonthViewProps {
 }
 
 const keyOf = (e: ViewEvent): string => e.id;
+
+/** A cancelled event is struck for the eye; its name says it for the ear. */
+const offLabel = (
+  piece: { readonly item: ViewEvent; readonly startMinute: number | null },
+  t: ReturnType<typeof useText>,
+  locale: string,
+) =>
+  [piece.startMinute === null ? "" : clockTime(piece.startMinute, locale), piece.item.title]
+    .filter(Boolean)
+    .join(" ") + `, ${t("edit.cancelled")}`;
 
 export function MonthView({
   input,
@@ -123,7 +134,7 @@ export function MonthView({
         today={input.today}
         className="cal-mo-note"
       />
-      {grid.unplaced > 0 ? <RefusalLine>{t("unplaced", { count: grid.unplaced })}</RefusalLine> : null}
+      <ZoneNotice events={input.events} />
     </>
   );
 
@@ -254,6 +265,7 @@ function GridMonth(props: GridMonthProps) {
           run
           time={p.startMinute === null ? undefined : clockTime(p.startMinute, locale)}
           title={p.item.title}
+          label={p.item.state === "off" ? offLabel(p, calendar, locale) : undefined}
           recordId={p.item.ref.event}
           saveMark={p.item.status?.mark}
           saving={!!p.item.status && !p.item.status.confirmed && !p.item.status.failed}
@@ -297,6 +309,7 @@ function GridMonth(props: GridMonthProps) {
               size="line"
               compact={phone}
               title={p.item.title}
+              label={p.item.state === "off" ? offLabel(p, calendar, locale) : undefined}
               recordId={p.item.ref.event}
               saveMark={p.item.status?.mark}
               saving={!!p.item.status && !p.item.status.confirmed && !p.item.status.failed}

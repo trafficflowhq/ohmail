@@ -177,44 +177,6 @@ export async function verifyAiProvider(): Promise<LocalAiStatus> {
   return readStatus(await bridgeFetch(`${AI_PATH}/verify`, { method: "POST" }));
 }
 
-/**
- * The vendor's own name, for a sentence a person reads.
- *
- * With two key-carrying providers, "no API key is stored" is ambiguous in exactly the situation
- * that needs precision — somebody who has a key saved for one vendor and has just switched to the
- * other. The provider comes from the status the engine sent, so the name and the state are one
- * fact rather than two that can disagree.
- */
-function vendorName(provider: AiProviderKind | null): string {
-  switch (provider) {
-    case "anthropic": return "Anthropic";
-    case "openai": return "OpenAI";
-    case "opencode-go": return "OpenCode Go";
-    case "custom-local": return "Custom Local Endpoint";
-    default: return "The chosen provider";
-  }
-}
-
-/** Why the configured provider cannot answer, for a person, or null when it can. */
-export function unavailableLine(status: LocalAiStatus): string | null {
-  switch (status.unavailableReason) {
-    case null:
-      return null;
-    case "not_configured":
-      return "No model is set up on this install.";
-    case "key_absent":
-      return `${vendorName(status.provider)} is chosen and no API key is stored.`;
-    case "key_unreadable":
-      return "A key is stored and this install's key does not open it. Enter it again to seal it afresh.";
-    case "unverified":
-      return "These settings have not been tested yet.";
-    case "unreachable":
-      return probeLine(status.probe) ?? "The model did not answer when it was last asked.";
-    default:
-      return null;
-  }
-}
-
 /** What the last verification found, in a sentence, or null when there has not been one. */
 export function probeLine(probe: AiProbeReport | null): string | null {
   if (!probe) return null;

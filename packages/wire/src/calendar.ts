@@ -150,6 +150,11 @@ export interface CalendarRecord {
   nativeMove?: true;
   /** The CalDAV server sends invitations when this calendar stores an event with guests. */
   autoSchedule?: true;
+  /**
+   * The zones its events name are worked out as far as they can be. Absent (an older server, or one that has not come
+   * to it yet), a zone the device does not know may still be told, and nobody guesses at the hour.
+   */
+  zonesRead?: true;
   capabilities?: readonly string[];
   /**
    * The reminders every new event of this calendar starts with, whatever its kind. Where the calendar

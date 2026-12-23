@@ -71,11 +71,6 @@ export function css(color: Oklch): string {
   return `rgba(${r}, ${g}, ${b}, ${round(color.a)})`;
 }
 
-/** Same colour at a new alpha (a few tokens reuse a hue at new opacity). */
-export function withAlpha(color: Oklch, a: number): Oklch {
-  return { ...color, a };
-}
-
 function round(n: number): number {
   return Math.round(n * 1000) / 1000;
 }

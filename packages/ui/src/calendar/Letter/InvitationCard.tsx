@@ -108,7 +108,7 @@ export function InvitationCard({
       {around?.map((a, i) => (
         <p key={i} className="oh-text oh-invcard-around">
           {a.tone === undefined ? null : <CalendarSquare tone={a.tone} />}
-          <span>{a.text}</span>
+          <span className="oh-invcard-text">{a.text}</span>
           <span className="oh-tag oh-invcard-tag">{a.tag}</span>
         </p>
       ))}

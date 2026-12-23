@@ -11,6 +11,7 @@ import {
   type CalendarPort,
   type GridItem,
 } from "@ohmail/app-logic/calendar";
+import { sameOccurrence } from "@ohmail/app-logic/calendar/invitations";
 import { newEventsCalendarOf } from "@ohmail/app-logic/calendar/setup";
 import { senderCheckFact } from "@ohmail/app-logic/screener";
 import type { EntityReader } from "@ohmail/client-engine";
@@ -20,6 +21,7 @@ import type { NONE } from "../host/index.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 import { useFaces, useSettings, useSources } from "../calendar/where.js";
 import { isAnswer } from "../invitations/AnswerChoices.js";
+import { useStanding } from "./invitation-standing.js";
 import { invitationChanged, sameTime, unansweredChange } from "./invitation-change.js";
 export { sameTime } from "./invitation-change.js";
 import { draftCalendars } from "../calendar/event-draft.js";
@@ -33,7 +35,7 @@ function attendeeInvitation(record: CalendarEventRecord, invitation: InvitationL
   return (
     !!invitation.organizer &&
     record.uid === invitation.uid &&
-    record.recurrenceId === invitation.recurrenceId &&
+    sameOccurrence(record, invitation.recurrenceId, zones) &&
     folded(record.organizer?.address) === folded(invitation.organizer) &&
     record.myAnswer !== null
   );
@@ -118,7 +120,15 @@ function hiddenInvitation(
   const master = series.length === 1 ? series[0] : undefined;
   const copy = record ?? master;
   const copyCalendar = sources.calendars.find(({ id }) => id === copy?.calendarId);
-  return !!copy && explicitlyHidden(copy, master, invitation.recurrenceId || null, copyCalendar?.access);
+  return (
+    !!copy &&
+    explicitlyHidden(
+      copy,
+      master,
+      record?.recurrenceId || invitation.recurrenceId || null,
+      copyCalendar?.access,
+    )
+  );
 }
 
 function earlierStart(
@@ -226,15 +236,15 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
     current &&
     calendar?.access !== "busy" &&
     received?.myAnswer === "declined" &&
-    received.recurrenceId === invitation.recurrenceId &&
+    sameOccurrence(received, invitation.recurrenceId, zones) &&
     !received.removedOccurrences?.some((key) => key === "" || key === received.recurrenceId) &&
     !hidden
       ? received
       : undefined;
-  const cancelled = invitation.method === "CANCEL" || record?.status === "cancelled";
+  const later = useStanding(props, record, start);
   const face = day && startTime ? pendingFace(props, day, startTime, endTime || startTime) : null;
   const conflicts =
-    face && !cancelled
+    face && !later.cancelled
       ? overlapping(
           face,
           faces,
@@ -276,7 +286,7 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
     target,
     placed,
     face,
-    cancelled,
+    ...later,
     declinedCopy,
     hidden,
     conflicts,

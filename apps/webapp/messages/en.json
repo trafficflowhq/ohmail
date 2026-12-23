@@ -6868,7 +6868,6 @@
     "chipAllDay": "{title}, all day",
     "above": "{count, plural, one {An event above the hours in view: show it} other {# events above the hours in view: show the nearest}}",
     "below": "{count, plural, one {An event below the hours in view: show it} other {# events below the hours in view: show the nearest}}",
-    "unplaced": "{count, plural, one {1 event is not shown: its time zone is not known on this device.} other {# events are not shown: their time zone is not known on this device.}}",
     "capped": "This week holds more than can be worked out at once. Some events may not be shown."
   },
   "day": {
@@ -6878,9 +6877,9 @@
     "chipAllDay": "{title}, all day",
     "above": "{count, plural, one {An event above the hours in view: show it} other {# events above the hours in view: show the nearest}}",
     "below": "{count, plural, one {An event below the hours in view: show it} other {# events below the hours in view: show the nearest}}",
+    "free": "{length} free",
     "freeHours": "{hours} h",
     "freeHoursMinutes": "{hours} h {minutes} min",
-    "unplaced": "{count, plural, one {1 event is not shown: its time zone is not known on this device.} other {# events are not shown: their time zone is not known on this device.}}",
     "capped": "This day holds more than can be worked out at once. Some events may not be shown."
   },
   "month": {
@@ -6893,7 +6892,6 @@
     "weekLabel": "Week {number}, Week",
     "today": "Today",
     "nothing": "Nothing",
-    "unplaced": "{count, plural, one {# event} other {# events}} in a time zone this device does not know",
     "allDay": "all day",
     "until": "until {time}",
     "untilDay": "until {day}",
@@ -6903,8 +6901,7 @@
     "title": "Year",
     "monthLabel": "{month}, Month",
     "week": "Week {number}",
-    "weekLabel": "Week {number}, Week",
-    "unplaced": "{count, plural, one {# event} other {# events}} in a time zone this device does not know"
+    "weekLabel": "Week {number}, Week"
   },
   "agenda": {
     "landmark": "Agenda",
@@ -6914,7 +6911,6 @@
     "tomorrow": "Tomorrow",
     "nothingToday": "Nothing today",
     "nothing": "Nothing",
-    "unplaced": "{count, plural, one {# event} other {# events}} in a time zone this device does not know",
     "allDay": "all day",
     "until": "until {time}",
     "untilDay": "until {day}",
@@ -6932,7 +6928,6 @@
     "count": "{count, plural, one {# event} other {# events}}",
     "readAs": "Read as {words}",
     "nothing": "Nothing found",
-    "unplaced": "{count, plural, one {# event} other {# events}} in a time zone this device does not know",
     "held": "Searched from {from} to {to}",
     "allDay": "all day",
     "span": "{from}–{to}"
@@ -7115,6 +7110,7 @@
   },
   "calsettings": {
     "unread": "The calendar cannot be read on this device.",
+    "about": "About ohcal",
     "noSettings": "Settings is not here on this device",
     "notSaved": "Not saved.",
     "notChecked": "Not checked.",
@@ -7334,6 +7330,7 @@
       "noFollowingDelete": "Ending this series could undo earlier changes or leave changed dates behind.",
       "deleteTitle": "Delete {title}",
       "repeat": {
+        "dates": "Its dates are set one by one.",
         "daily": "{count, plural, one {Daily} other {Every # days}}",
         "weekly": "{count, plural, one {Every week} other {Every # weeks}}",
         "on": "{frequency} on {days}",
@@ -7411,6 +7408,7 @@
       "invited": "Invited",
       "repeatLabel": "Repeat",
       "repeatUnavailable": "The series is incomplete. Refresh the calendar and reopen the event.",
+      "repeatElsewhere": "This repeating event can only be changed in the app its calendar belongs to.",
       "repeatReadOnly": "This calendar is view only",
       "askAccess": "Ask the person who shared this calendar for editing access.",
       "changeSubscription": "Change the event in the original calendar.",
@@ -7426,6 +7424,7 @@
       "changedScope": "{repeat} · This and following replaces this event’s separate changes. All events keeps its other changes",
       "changedFirstScope": "{repeat} · Both series choices keep this event’s other changes",
       "movedAcrossScope": "{repeat} · This and following loses the change to an event moved across this date: it shows again on its first date, unchanged",
+      "seriesOff": "The other days of the series are cancelled.",
       "onlyThisEvent": "Only this event",
       "thisEvent": "This event",
       "following": "This and following",
@@ -7482,6 +7481,7 @@
       "noWriteAccess": "You cannot add events to any of your calendars.",
       "openAccounts": "Open Calendar accounts in Settings.",
       "loadingCalendars": "Your calendars are still loading.",
+      "added": "Added: {title}, {when}",
       "shown": "{name} is now shown.",
       "notShown": "Could not show {name}. Select it in the calendar list.",
       "endDate": "End date",
@@ -7530,6 +7530,9 @@
       "untitled": "Untitled event"
     },
     "noZone": "The calendar cannot be drawn: this device does not know its time zone.",
+    "zonePending": "{count, plural, one {1 event is not shown yet: its time zone is still being worked out.} other {# events are not shown yet: their time zones are still being worked out.}}",
+    "zoneUnknown": "{count, plural, one {# event has an unknown time zone. It is shown at the time written in it.} other {# events have an unknown time zone. They are shown at the times written in them.}}",
+    "zoneUnknownEvent": "The time zone of this event is unknown. The time shown is the one written in it.",
     "notHere": "This part of the calendar is not here yet.",
     "views": "View",
     "view": {
@@ -8263,6 +8266,11 @@
     "demoAnswer": "You can respond to invitations from your own mailbox.",
     "answerPending": "The answer is still being sent",
     "answerUnverified": "We couldn't confirm whether your reply was sent. Check Sent before answering again.",
+    "answerSent": "Your reply was sent.",
+    "answeredElsewhere": "This invitation was already answered somewhere else. Nothing was sent.",
+    "answerRefused": "Your reply was not sent. This invitation cannot be answered from this mailbox.",
+    "replaced": "The organizer has changed this event since. Answer the newer invitation.",
+    "openNewer": "Open the newer invitation",
     "calendarDisabled": "Calendar is unavailable on this server. Save the event in your calendar app.",
     "detailsUnavailable": "The event details needed to save this invitation are unavailable. Ask the organizer for an updated invitation.",
     "calendarRefused": "Your reply was sent. The event could not be added to your calendar. {reason}",

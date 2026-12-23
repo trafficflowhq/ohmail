@@ -19,6 +19,10 @@ const zero = () => 0;
 type SettingsChange = CalendarSettingsBody | ((current: CalendarSettingsWire) => CalendarSettingsBody | null);
 type SettingsSnapshot = { port: CalendarPort; said: CalendarSettingsWire };
 
+/** A failed first reading is asked again: soon at first, then once a minute. */
+const RETRY_FIRST_MS = 5_000;
+const RETRY_MOST_MS = 60_000;
+
 export interface SettingsRead {
   readonly said: CalendarSettingsWire | null;
   readonly save: ((change: SettingsChange) => Promise<boolean>) | "none";
@@ -37,6 +41,8 @@ function useObservedCalendarSettings(
   const firstReads = useRef(
     new WeakMap<CalendarPort, { promise: Promise<CalendarSettingsWire>; stamp: number }>(),
   );
+  const failures = useRef(0);
+  const [attempt, askAgain] = useState(0);
   const lastRead = useRef<{ port: CalendarPort; version: number } | null>(null);
   const snapshot = useRef<SettingsSnapshot | null>(null);
   const publish = useCallback((next: SettingsSnapshot) => {
@@ -64,6 +70,7 @@ function useObservedCalendarSettings(
     lastRead.current = null;
     const started = ++revision.current;
     let live = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     let read = reading?.port === port ? undefined : firstReads.current.get(port);
     if (read === undefined) {
       const promise = port.settings();
@@ -81,16 +88,24 @@ function useObservedCalendarSettings(
     void promise.then(
       (said) => {
         if (live && started === revision.current && latest.current?.port === port) {
+          failures.current = 0;
           lastRead.current = { port, version: stamp };
           publish({ port, said });
         }
       },
-      () => undefined,
+      () => {
+        // The app may have started without a network: its settings are not the defaults for the whole run.
+        if (!live || started !== revision.current) return;
+        const wait = Math.min(RETRY_FIRST_MS * 2 ** failures.current, RETRY_MOST_MS);
+        failures.current += 1;
+        retry = setTimeout(() => askAgain((n) => n + 1), wait);
+      },
     );
     return () => {
       live = false;
+      clearTimeout(retry);
     };
-  }, [port, publish, reading?.port, settingsVersion, version]);
+  }, [port, publish, reading?.port, settingsVersion, version, attempt]);
 
   const save = useCallback(
     async (change: SettingsChange) => {

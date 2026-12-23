@@ -1,11 +1,12 @@
 /** The questions a change to a repeating or shared event asks before it is sent: which days, and whether to tell the guests. */
 import type { RefObject } from "react";
-import { parseRRule, type CalendarEventRecord, type CalendarPort } from "@ohmail/app-logic/calendar";
+import type { CalendarConnectionRecord, CalendarEventRecord, CalendarPort } from "@ohmail/app-logic/calendar";
 import { QuestionBeforeAct } from "@ohmail/ui/calendar";
 import { useLocale, useText } from "../text/index.js";
 import type { EventDraft } from "./event-draft.js";
 import { guestNames } from "./event-words.js";
 import { editScopeLine, movedAcross, repeatLine } from "./EventActionQuestion.js";
+import { changeScopes } from "./change-scopes.js";
 import type { CalendarEventFace } from "./faces.js";
 import type { useEditLeave } from "./use-edit-leave.js";
 
@@ -18,6 +19,9 @@ type EditQuestionsProps = Pick<
   draft: EventDraft;
   original: CalendarEventRecord;
   exception: CalendarEventRecord | null;
+  connection: CalendarConnectionRecord | undefined;
+  /** The change names another time. */
+  moves: boolean;
   port: CalendarPort;
   /** The day being changed: a day of the series moved across it is lost to This and following. */
   face: CalendarEventFace;
@@ -29,6 +33,8 @@ export function EditQuestions({
   draft,
   original,
   exception,
+  connection,
+  moves,
   port,
   face,
   scopeAsked,
@@ -42,8 +48,7 @@ export function EditQuestions({
   const whom = guestNames(question?.names ?? [], locale, t);
   const title = draft.title.trim();
   const moved = original.repeat !== null && movedAcross(port.events(), original.uid, face.ref.occurrence);
-  const repeat = original.repeat;
-  const byDay = repeat && repeat.rules.length === 1 && !repeat.added.length && parseRRule(repeat.rules[0]!);
+  const scopes = changeScopes(original, connection, moves);
   const scope = (id: Parameters<typeof chooseScope>[0], label: string, keyHint: string) => ({
     id,
     label: t(`edit.${label}`),
@@ -58,19 +63,27 @@ export function EditQuestions({
           anchor={scopeAnchor ?? anchor}
           onClose={cancel}
           question={t("edit.changeSeries", { title })}
-          follows={editScopeLine(
-            repeatLine(original.repeat?.rules[0], original.start.value, t, locale, original.start.zone),
-            exception !== null,
-            Number(exception?.recurrenceId) === Date.parse(original.startsAt),
-            t,
-            moved,
-          )}
+          follows={
+            original.status === "cancelled"
+              ? t("edit.seriesOff")
+              : editScopeLine(
+                  repeatLine(original.repeat?.rules[0], original.start.value, t, locale, original.start.zone),
+                  exception !== null && scopes.includes("following"),
+                  Number(exception?.recurrenceId) === Date.parse(original.startsAt),
+                  t,
+                  moved && scopes.includes("following"),
+                )
+          }
           cancel={t("edit.cancel")}
           scopes={[
             // A changed rule cannot be one occurrence's; a removed rule leaves no following part.
-            ...(byDay && draft.repeat === repeat.rules[0] ? [scope("occurrence", "onlyThisEvent", "1")] : []),
-            ...(byDay && draft.repeat !== null ? [scope("following", "following", "2")] : []),
-            scope("record", "allEvents", "3"),
+            ...(scopes.includes("occurrence") && draft.repeat === (original.repeat?.rules[0] ?? null)
+              ? [scope("occurrence", "onlyThisEvent", "1")]
+              : []),
+            ...(scopes.includes("following") && draft.repeat !== null
+              ? [scope("following", "following", "2")]
+              : []),
+            ...(scopes.includes("record") ? [scope("record", "allEvents", "3")] : []),
           ]}
         />
       )}

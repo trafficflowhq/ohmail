@@ -28,7 +28,7 @@ import { publishSentReaderChanges } from "./sent-reader-audience.js";
 import { requireDraftForwardAttachments } from "./forward-draft-sources.js";
 import { scheduledFilesMeta, type ScheduledFileMeta } from "./scheduled-send-files.js";
 import {
-  readerFor, repairedPart, REPAIRS_PER_REQUEST, type FetchedBytes, type OpenAdapter, type RepairBudget,
+  inLetterOrder, readerFor, repairedPart, REPAIRS_PER_REQUEST, type FetchedBytes, type OpenAdapter, type RepairBudget,
 } from "./attachments-service.js";
 import { ServiceError, SettleFailed, TransientDialRefusal } from "./errors.js";
 import { headerPeople } from "./dto/header-people.js";
@@ -539,7 +539,7 @@ export interface SendInput {
   forwardOf?: string | null;
   /**
    * WHICH OF THE ORIGINAL'S PARTS GO — attachment ids, only beside `forwardOf`. Absent: every part
-   * (the first `FORWARD_MAX_PARTS` by id). Present: exactly these, selected among the original's
+   * (the first `FORWARD_MAX_PARTS` in the letter's order). Present: exactly these, selected among the original's
    * own rows; one that is not refuses `forward_parts_changed` (409) and nothing is reserved.
    */
   forwardParts?: readonly string[];
@@ -3537,18 +3537,17 @@ export class SendService {
         }).from(messageBodies).where(eq(messageBodies.messageId, orig.id)).limit(1);
         // The original's attachment parts — metadata only; bytes stream at send. Capped so a huge
         // forward cannot OOM the serverless function (the same bound `download-all` needs), and
-        // ORDERED BY ID, which is load-bearing beyond determinism: `AttachmentsService
+        // IN THE LETTER'S OWN ORDER, which is load-bearing beyond what a person reads: `AttachmentsService
         // .listForMessage` orders the same way, and the client's optimistic sent copy projects a
-        // forward's inherited parts as the first `FORWARD_MAX_PARTS` of that list — a capped
-        // SELECT with no ORDER BY is free to pick a different subset, and the projection would
-        // then name a file the recipient never got while omitting one they did.
+        // forward's inherited parts as the first `FORWARD_MAX_PARTS` of that list, so the cap is cut
+        // from the ordered rows, or the projection would name a file the recipient never got while
+        // omitting one they did.
         // scoped-by: orig was loaded by (id, accountId) earlier in this send
-        const attRows = await tx.select({
+        const attRows = inLetterOrder(await tx.select({
           id: attachments.id, contentSha256: attachments.contentSha256,
           filename: attachments.filename, contentType: attachments.contentType,
           partId: attachments.partId, contentId: attachments.contentId, inline: attachments.inline,
-        }).from(attachments).where(eq(attachments.messageId, orig.id))
-          .orderBy(asc(attachments.id)).limit(FORWARD_MAX_PARTS);
+        }).from(attachments).where(eq(attachments.messageId, orig.id))).slice(0, FORWARD_MAX_PARTS);
         // THE ORIGINAL IS WHAT ITS MAILBOX HOLDS: refused only when neither its words nor its files
         // can be read. Stored words or at least one part forward from the store; a body the store let
         // go (`storage_cap`, `junk_filed`) has its words read from the mailbox at send. No body row,
@@ -3571,12 +3570,12 @@ export class SendService {
         if (kept !== undefined) {
           const want = [...new Set(kept)];
           // scoped-by: orig was loaded by (id, accountId) earlier in this send
-          sentRows = want.length === 0 ? [] : await tx.select({
+          sentRows = want.length === 0 ? [] : inLetterOrder(await tx.select({
             id: attachments.id, contentSha256: attachments.contentSha256,
             filename: attachments.filename, contentType: attachments.contentType,
             partId: attachments.partId, contentId: attachments.contentId, inline: attachments.inline,
           }).from(attachments).where(and(eq(attachments.messageId, orig.id), inArray(attachments.id, want)))
-            .orderBy(asc(attachments.id)).limit(FORWARD_MAX_PARTS);
+            .limit(FORWARD_MAX_PARTS));
           if (sentRows.length !== want.length) throw forwardPartsChanged();
         }
         // An edited quote is stored with the draft body. The original was still checked above,

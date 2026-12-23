@@ -227,6 +227,7 @@ function useReadEventContent({
   const call = useEventCall(event);
   const { letters, links } = useEventLetters(event);
   const rows = useEventCardRows(event, host, t, links);
+  if (event.zoneUnknown) rows.unshift({ label: "", note: t("zoneUnknownEvent") });
   if (event.repliesUnsupported) rows.unshift({ label: "", note: e("fault.repliesUnsupported") });
   if (event.replyUnconfirmed) rows.unshift({ label: "", note: e("replyMayNotHaveReachedOrganizer") });
   else if (

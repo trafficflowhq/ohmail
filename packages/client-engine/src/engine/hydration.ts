@@ -54,32 +54,18 @@ export abstract class EngineHydration extends EnginePastEnd {
   // ── eager recent-window hydration ──────────────────────────────────────────
 
   /**
-   * Start (or queue) one eager pass — see {@link EngineOptions.eagerBodies} and the {@link EAGER_BODIES_MAX}/{@link
-   * EAGER_BODIES_SLICE} bounds. Called by the SHELL's scheduler after a settled drain, deliberately not by `drain()`
-   * itself: the engine owns the mechanism, the driver owns WHEN background work is welcome — the first wiring had
-   * `drain()` fire it, and every bare `syncOnce()` in a test (and every discarded engine whose drain settled after
-   * teardown) issued body fetches from behind the caller's back, the "requests on behalf of nobody" shape the gate
-   * refuses; the opt-in flag makes even the ask a no-op until the embedder means it.
-   */
-
-  /**
-   * Single-flight with ONE queued re-run: a kick during a pass must not stack passes, and must not be lost either —
-   * the drain that kicked may have applied mail the running pass's snapshot predates; one boolean is exactly "run
-   * once more with fresh eyes", and a settled mailbox's re-run costs nothing (every id plans to `skip`). Never
-   * rejects: failures land as per-id `failed` records exactly as an explicit open's would.
+   * Start one eager pass over the newest bodies, or queue one (see {@link EngineOptions.eagerBodies}). The shell's
+   * scheduler calls it after a settled drain. Not `drain()` itself: a drain that settles after its engine was
+   * discarded would fetch bodies for nobody.
+   *
+   * One pass at a time with one queued re-run, because the drain that asked may have applied mail the running pass
+   * did not see. Never rejects: a failure is a `failed` record on its letter, as for an opened one.
    */
   prefetchRecentBodies(): Promise<void> {
     if (!this.eagerBodiesOn) return Promise.resolve();
-    /*
-     * NOT WHILE THE MIRROR IS STILL CATCHING UP. The pass asks for the newest EAGER_BODIES_MAX
-     * after every settled drain; during an import the newest N keeps MOVING, so each pass fetches
-     * a thousand bodies the next one evicts — the pass and the BODY_CACHE_MAX evictor chasing each
-     * other, the condition that bound was chosen to prevent. Measured over a large first import
-     * arriving as polls: 3 549 of 3 770 whole-mirror derivations and 320 MB of a 525 MB peak, still
-     * held after two full collects. A drain that needed more than one page was a catch-up; the
-     * next poll that settles in one page runs the pass, so this defers the work rather than
-     * dropping it, and a mailbox that is merely busy loses nothing.
-     */
+    /* Not while the mirror is catching up: the newest letters keep moving during an import, so each pass would
+       fetch a thousand bodies the next one evicts. A drain that needed more than one page was a catch-up; the next
+       one-page poll runs the pass. */
     if (!this.caughtUpInOnePage) return Promise.resolve();
     if (this.eagerRun) {
       this.eagerAgain = true;
@@ -94,25 +80,16 @@ export abstract class EngineHydration extends EnginePastEnd {
         this.eagerRun = null;
         const again = this.eagerAgain;
         this.eagerAgain = false;
-        /*
-         * THE QUEUED RE-RUN IS ALSO CANCELLED BY TEARDOWN, and it was not. `stopEagerBodies()`
-         * bumps the generation, which the running pass checks between slices — but the re-run was
-         * started from here unconditionally and then read the CURRENT generation, so a discarded
-         * engine (a live→demo navigation swaps it) resumed fetching hundreds of bodies on behalf
-         * of nobody, which is the exact shape the opt-in and the driver-owned kick exist to
-         * prevent. The flag is consumed either way: it is a request for another pass in THIS
-         * engine's life, not a standing order.
-         */
+        /* Teardown cancels the queued re-run too. Started regardless, it would read the current generation and go
+           on fetching for a discarded engine. */
         if (again && gen === this.eagerGen) void this.prefetchRecentBodies();
       });
     return this.eagerRun;
   }
 
   /**
-   * ABORT the background pass between steps — a teardown's call (a live→demo navigation swaps
-   * the engine; the discarded one must not keep fetching on behalf of nobody). Bodies already
-   * in the air complete into the store; no new step starts. The next drain's kick resumes from
-   * whatever is still missing, because the pass re-derives its want-list from the mirror.
+   * Stop the background pass between steps, for a teardown. Bodies already in the air still land in the store, no
+   * new step starts, and the next pass works out from the mirror what is missing.
    */
   stopEagerBodies(): void {
     this.eagerGen++;
@@ -124,14 +101,10 @@ export abstract class EngineHydration extends EnginePastEnd {
   }
 
   /**
-   * One pass: the mirror's newest {@link EAGER_BODIES_MAX} messages, offered to the SAME
-   * admission and transport every explicit hydration uses ({@link bodyPlan} through
-   * {@link hydrateMany}) — a ready body is never re-fetched, a failed one is never re-asked
-   * within the session, protected and fixture-bodied rows issue nothing, and the four-wide
-   * non-urgent slot queue is shared so an OPEN always jumps ahead. `rendered: false` is the one
-   * divergence from a thread open, and it is load-bearing: a thousand prefetched ids must not
-   * flush the {@link RENDERED_PINS} LRU that keeps the windowed prune off a message someone is
-   * actually reading.
+   * One pass: the newest letters go through the same admission and transport as an opened one ({@link bodyPlan},
+   * {@link hydrateMany}), so a ready body is never fetched again, a failed one is not asked twice in a session, and
+   * an open jumps the shared queue. `rendered: false` matters: a thousand prefetched ids must not flush the
+   * {@link RENDERED_PINS} that keep the prune off a letter someone is reading.
    */
   protected async runEagerBodies(gen: number): Promise<void> {
     if (this.store.bodiesAfterList) {
@@ -141,32 +114,24 @@ export abstract class EngineHydration extends EnginePastEnd {
       await this.store.beforePrefetch?.(true);
       if (gen !== this.eagerGen) return;
     }
-    /* AND ONLY WHEN THE MIRROR HAS MOVED SINCE THE LAST PASS. The ranking below reads every
-       message in the mirror, and the shell kicks the pass after every settled drain —
-       so a client nobody is writing to ranked its whole mailbox once per poll to pick the same
-       window, offer the same ids and have every one of them refused by the admission as already
-       held. {@link StoreReader.version} moves for any record write, bodies included, which is
-       exactly the breadth this wants: a body that landed is one the pass no longer owes.
-       Recorded only on a pass that RAN TO THE END — a teardown between slices leaves the want
-       list unfinished, and latching there would drop the rest for the life of the engine. */
+    /* Only when the mirror has moved since the last pass: the ranking reads every letter, and the shell asks after
+       every drain. Recorded only by a pass that ran to its end, or a teardown between slices would drop the rest of
+       the list for the life of the engine. */
     const rankedAt = this.store.version();
     if (rankedAt === this.eagerRankedAt) return;
     const messages = this.read().entries<EngineMessage>("message");
     const newest = newestBodies(messages).slice(0, this.bodyLimit());
     /**
-     * ASK FOR WHAT THE CACHE CAN ACTUALLY HOLD. The trim never evicts a body the reader has open,
-     * so every pinned message OLDER than this window is holding one of the {@link BODY_CACHE_MAX}
-     * slots the pass would fill; asking for the full window anyway would have the pass and the
-     * trim trade its oldest ranks on every drain, which is the loop this order exists to close.
+     * Ask only for what the cache can hold. The trim never evicts an open letter's body, so each open letter older
+     * than this window keeps one of the {@link BODY_CACHE_MAX} slots; asking for the full window would have the
+     * pass and the trim trade its oldest ranks on every drain.
      */
     const inWindow = new Set(newest.map((w) => w.id));
     let reserved = 0;
     for (const id of this.renderedIds) if (!inWindow.has(id) && this.heldBodies.has(id)) reserved += 1;
     const ids = newest.slice(0, Math.max(0, this.bodyLimit() - reserved)).map((w) => w.id);
-    // The stop check is BETWEEN slices here and INSIDE the slice via `stopped` — a batch answer
-    // the server truncated on its byte budget leaves a per-id tail of up to
-    // {@link EAGER_BODIES_SLICE} single requests, and without a check in there a teardown between
-    // the batch response and its tail let a discarded engine issue every one of them.
+    // Asked between slices here and inside a slice through `stopped`: an answer the server cut at its byte budget
+    // leaves up to {@link EAGER_BODIES_SLICE} single requests, which a discarded engine must not send.
     const stopped = (): boolean => gen !== this.eagerGen;
     for (let i = 0; i < ids.length; i += EAGER_BODIES_SLICE) {
       if (i && this.store.beforePrefetch) await this.store.beforePrefetch(false);
@@ -184,45 +149,19 @@ export abstract class EngineHydration extends EnginePastEnd {
   }
 
   /**
-   * A stale resume fetches the newest page before it replays its backlog. The delta feed is ascending-seq, so a
-   * mirror resuming days stale replays oldest-first: the mail a returning user is looking for is in the LAST page.
-   * Measured in production (2026-08-10): a full-log replay took 4 pages and 28.5 s, the newest message applying at
-   * the very end, while `GET /sync/snapshot` page 1 (the newest messages plus ALL small state) answered in 509 ms —
-   * on a real mailbox that reads as "the app takes minutes to show what I did on the other machine". So when {@link
-   * LAST_DRAIN_AT_META} says no drain completed within {@link STALE_RESUME_MS}, snapshot page 1 is applied ROWS-ONLY
-   * before the delta loop: Ohbox, counts and Screener are current after one round trip, and the backlog replays
-   * behind content that is already right.
-   */
-
-  /**
-   * Applying a snapshot page over a warm mirror is sound: snapshot rows carry `seq === asOfSeq`, ≥ every seq in the
-   * backlog, so the backlog's replay of the same rows is refused by the older-or-equal guard; anything after the
-   * snapshot read has a higher seq and wins; a row deleted while away is absent from the snapshot and the delta's
-   * tombstone removes it. The CURSOR is never touched — committing `asOfSeq` here would skip every tombstone in the
-   * backlog and keep ghosts for ever; the delta replay from the OLD cursor stays the mechanism of record, and
-   * mutations are untouched (this is a READ overlay). Failure is swallowed and must not latch {@link
-   * snapshotUnavailable} — that latch is the BOOTSTRAP probe's, and latching here on a transient would push a later
-   * 410 re-bootstrap onto the full `since=0` replay for the life of the tab.
-   */
-
-  /**
-   * A missing stamp on a warm cursor is stale: every pre-upgrade mirror, exactly the mailboxes that reported the
-   * symptom; the arm fires at most once per such mirror.
-   */
-  /**
-   * IS THIS DRAIN A STALE RESUME — a warm cursor whose last completed drain is older than
-   * {@link STALE_RESUME_MS} (or was never stamped, the pre-upgrade-mirror arm the freshen
-   * documents)? ONE predicate, two consumers with one condition by construction:
-   * {@link OhmailEngine.freshenStaleResume} decides whether to fetch the newest page first,
-   * and {@link OhmailEngine.drain} decides whether to ask for {@link BACKLOG_PAGE_LIMIT} pages
-   * — a freshen without the dense drain leaves the convergence tail, a dense drain without the
-   * freshen labels nothing, so the two firing on different verdicts would be a defect.
+   * Is this drain a stale resume: a warm cursor whose last completed drain is older than {@link STALE_RESUME_MS},
+   * or was never stamped? {@link OhmailEngine.freshenStaleResume} and {@link OhmailEngine.drain} ask the same
+   * question, so the newest page first and the dense backlog pages always go together.
+   *
+   * The delta feed is oldest first, so after days away the mail a person looks for would come last. The freshen
+   * applies the snapshot's first page before it, rows only. That is sound: those rows carry `asOfSeq`, so the
+   * backlog's older changes to them are refused and newer ones win. The cursor stays the delta's, because taking
+   * `asOfSeq` would skip every deletion in the backlog. A failure is swallowed and never latches
+   * {@link snapshotUnavailable}, which would put a later bootstrap on the full replay.
    */
   protected isStaleResume(): boolean {
     if (this.store.getCursor() === "0") return false; // a cold mirror is the bootstrap's, not ours
-    // The COLD GATE above is this engine's own — "am I bootstrapping" is a fact about this
-    // store's cursor, not about the policy — and the stamp comparison below is the shared one
-    // the sidecar's mirror makes (`@trafficflow/core/drain-policy`), absent-is-stale arm and all.
+    // The comparison the desktop engine's mirror makes too; a missing stamp counts as stale.
     return mirrorStale(this.store.getMeta<string>(LAST_DRAIN_AT_META), this.now(), this.staleResumeMs);
   }
 
@@ -242,24 +181,19 @@ export abstract class EngineHydration extends EnginePastEnd {
   }
 
   /**
-   * THE ONE-TIME RE-HYDRATION A WIDENED POLICY OWES A MIRROR IT ALREADY PRUNED. Pinning tagged
-   * mail stops the next eviction and brings nothing back, and no delta will: the `message_tags`
-   * change sits below this mirror's cursor. So a mirror stamped behind {@link
-   * STORE_POLICY_GENERATION} walks the snapshot's LABELED TAIL once — `phase=tail`, bounded by
-   * what somebody tagged by hand rather than by the mailbox.
+   * The one-time walk a widened policy owes a mirror it already pruned: no delta brings the evicted mail back, its
+   * change lies below this cursor. Walks the snapshot's labelled tail once (`phase=tail`), bounded by what somebody
+   * tagged by hand.
    *
-   * ROWS ONLY, on {@link OhmailEngine.freshenStaleResume}'s argument and for its reasons: the
-   * cursor stays the delta's (committing `asOfSeq` would skip every tombstone below it), and
-   * {@link SNAPSHOT_PREFIX_SEQ_META} is not claimed — that marker names a BOOTSTRAP's abandoned
-   * prefix, and writing it here would make the next cold start sweep what this walk wrote.
+   * Rows only, as in {@link OhmailEngine.freshenStaleResume}. {@link SNAPSHOT_PREFIX_SEQ_META} is not claimed
+   * either: it names a bootstrap's abandoned prefix, and the next cold start would sweep what this walk wrote.
    */
   protected async rehydrateForPolicy(): Promise<void> {
     if (this.store.getMeta<number>(STORE_POLICY_GENERATION_META) === STORE_POLICY_GENERATION) return;
-    // A COLD MIRROR OWES NOTHING: the bootstrap below runs the whole snapshot, tail included.
-    // Read as a fact about the cursor, like {@link isStaleResume}'s own cold gate.
+    // A cold mirror owes nothing: the bootstrap below runs the whole snapshot, tail included.
     if (this.store.getCursor() === "0") return;
-    // A `full` mirror evicted nothing to get back, and an adapter with no snapshot route has
-    // nowhere to ask; both are stamped at the settle rather than walked.
+    // A `full` mirror evicted nothing, and without a snapshot route there is nowhere to ask; both are stamped at
+    // the settle.
     if (this.storePolicy.mode !== "windowed") return;
     if (!this.snapshotFn || this.snapshotUnavailable) return;
 
@@ -271,9 +205,8 @@ export abstract class EngineHydration extends EnginePastEnd {
       try {
         page = await this.readCeiling(snapshot({ phase: "tail", ...(cursor !== undefined ? { cursor } : {}) }));
       } catch {
-        // NOT STAMPED. The delta drain that follows is the source of truth and of error
-        // reporting; this mirror is owed the walk again on the next drain, which is the safe
-        // direction — a stamp on a half-finished walk is the defect this method exists to end.
+        // Not stamped, so the next drain owes the walk again: a stamp on a half-finished walk would hide the loss.
+        // The delta drain that follows reports the error.
         this.policyWalkFailed = true;
         return;
       }
@@ -296,12 +229,10 @@ export abstract class EngineHydration extends EnginePastEnd {
   }
 
   /**
-   * THE REFILL a removal owes ({@link WINDOW_REFILL_OWED_META}): the snapshot walked ROWS ONLY,
-   * applying what the mirror holds neither live nor as a tombstone — the rows the removed
-   * mailbox's mail displaced. The cursor stays the delta's ({@link freshenStaleResume}'s
-   * argument); a tombstone is never overwritten, so nothing the delta deleted comes back; the
-   * settle prune then trims to the policy. Not counted as received: these rows were taken in
-   * once already. A failed page leaves it owed. Answers whether it wrote anything.
+   * The refill a mailbox removal owes ({@link WINDOW_REFILL_OWED_META}): walks the snapshot, rows only, and applies
+   * what the mirror holds neither live nor as a tombstone, so nothing the delta deleted comes back. The settle
+   * prune then trims to the policy. Not counted as received, these rows were taken in before. A failed page leaves
+   * it owed. Answers whether it wrote anything.
    */
   protected async refillWindow(): Promise<boolean> {
     if (this.store.getMeta<boolean>(WINDOW_REFILL_OWED_META) !== true) return false;
@@ -333,45 +264,31 @@ export abstract class EngineHydration extends EnginePastEnd {
   }
 
   /**
-   * THE ACCOUNT'S SCREENING CUTLINE, so the window can cover it. Dormancy is measured over the
-   * WHOLE account on the server and over the MIRROR here, and those agree only while the mirror
-   * holds every message the cutline reads — the dial offers 90, 180 and 365 days against a
-   * 90-day window, so two of its three rungs put the cutline past it by a click, and a sender
-   * whose only mail the window evicted is then retired into History while the Screener on
-   * another device still asks about them.
-   *
-   * So {@link pruneToPolicy}'s age term keeps the WIDER of the two. `maxRows` is untouched and
-   * still decides the size — the reason the ceiling exists. `all_time` retires nobody by age.
-   * A host that never calls this gets today's window exactly.
+   * The account's screening cutline, so the window can cover it. The server measures dormancy over the whole
+   * account, this device over its mirror; with a cutline of 180 or 365 days and a window of 90, a sender whose only
+   * mail was evicted would be retired here while another device still asks about them. {@link pruneToPolicy}
+   * therefore keeps the wider of the two; `maxRows` still bounds the size. `all_time` retires nobody by age.
    */
   setCutline(cutline: { dormancyDays?: number | null; scope?: string | null } | null): void {
     const days = cutline?.dormancyDays;
-    // `Number.isFinite` and nothing else: it is the one part with a reachable contrary state.
-    // A cutline NARROWER than the window (zero, negative, anything under `days`) is already
-    // inert — `ageFloor` takes the wider of the two — so a bound on the low side would be a
-    // condition nothing could ever be watched fail. `Infinity` and `NaN` are not inert: one
-    // makes the age term keep the whole mailbox, the other makes every comparison against the
-    // floor false and evicts it.
+    // Only `Infinity` and `NaN` need refusing: one would keep the whole mailbox, the other evict it. A cutline
+    // narrower than the window does nothing, because `ageFloor` takes the wider one.
     const resolved = typeof days === "number" && Number.isFinite(days) ? days : null;
-    // Anything not exactly `all_time` reads as the window — the client cutline's own rule, and
-    // the safe failure direction here too (a narrower window, never a wider one, by accident).
+    // Anything but exactly `all_time` reads as the window: the client cutline's own rule, and the safe side.
     const allTime = cutline?.scope === "all_time";
-    /* A NEW ANSWER IS A NEW AGE TERM, and no record moves to say so — see {@link cutlineGen}. Only
-       a DIFFERENT answer, though: every caller re-states the cutline whenever its own consent read
-       settles, and a shell that re-states the same answer per poll would bump this per poll and
-       put the windowed prune back on a tick. */
+    /* A new answer is a new age term, and no record moves to say so ({@link cutlineGen}). Only a different one
+       counts: callers state it again on every read, and a bump each time would run the prune on every poll. */
     if (resolved !== this.cutlineDays || allTime !== this.cutlineAllTime) this.cutlineGen += 1;
     this.cutlineDays = resolved;
     this.cutlineAllTime = allTime;
   }
 
   /**
-   * EACH MAILBOX'S RECORDED SENT FOLDER, from one whole `GET /mailboxes` read (never a failed
-   * one): `isOwnSent` then knows a Sent folder by the server's own name ('Envoyés'). Kept only
-   * when it is a non-empty path that is not INBOX and not already Sent-shaped; a mailbox left out
-   * or stating `null` is cleared. A different statement bumps the overlay and notifies in one
-   * turn, so every derivation re-runs; the same one returns false and changes nothing. Written
-   * beside the mirror ({@link SENT_FOLDERS_META}) for the next start's first frame.
+   * Each mailbox's recorded Sent folder, from one whole `GET /mailboxes` read and never from a failed one, so
+   * `isOwnSent` knows a folder by the server's own name ('Envoyés'). Kept only when it is a real path, not INBOX
+   * and not Sent-shaped already; a mailbox left out or stating `null` is cleared. A different statement re-runs
+   * every derivation; the same one answers `false`. Written beside the mirror for the next start's first frame
+   * ({@link SENT_FOLDERS_META}).
    */
   setSentFolders(mailboxes: Iterable<{ id: string; sentFolder?: string | null }>): boolean {
     const next = new Map<string, string>();
@@ -405,9 +322,8 @@ export abstract class EngineHydration extends EnginePastEnd {
   }
 
   /**
-   * At hydration, before the publish: the mirror's stored statement becomes the module's — an empty
-   * one too, so an engine over a wiped mirror never reads the previous account's. A statement made
-   * before the load is written instead.
+   * At hydration, before the publish: the stored statement becomes the module's, an empty one too, so an engine
+   * over a wiped mirror never reads the previous account's. A statement made before the load is written instead.
    */
   protected restoreSentFolders(): void {
     if (this.sentFoldersLive) {
@@ -438,9 +354,8 @@ export abstract class EngineHydration extends EnginePastEnd {
   }
 
   /**
-   * The instant the windowed prune's AGE term measures back from: the wider of the policy's own
-   * `days` and the cutline the account screens by. `-Infinity` under `all_time` — no age retires
-   * anything, and the ceiling is the only bound left.
+   * The instant the prune's age term counts back from: the wider of the policy's `days` and the screening cutline.
+   * `-Infinity` under `all_time`, where only the ceiling bounds the window.
    */
   protected ageFloor(policyDays: number): number {
     if (this.cutlineAllTime) return Number.NEGATIVE_INFINITY;
@@ -450,125 +365,65 @@ export abstract class EngineHydration extends EnginePastEnd {
   }
 
   /**
-   * Fetch `GET /sync/snapshot` to completion, committing the cursor with the LAST page and not one page earlier.
-   * Every page but the last goes through `applyChanges` (writes rows, never the cursor); only the last goes through
-   * `applyResponse`, whose single flush carries the rows and the cursor together (contract §3.3 step 3). A restart
-   * can observe two states only: cursor "0" — a prefix of the snapshot present, and the next drain re-snapshots (rows
-   * carry `seq === asOfSeq`, so a re-read skips or overwrites them; it converges) — or cursor `asOfSeq`, the whole
-   * snapshot landed. The fatal third state — a cursor past rows that never arrived — is unreachable, because nothing
-   * but the final page can write the cursor at all.
-   */
-
-  /**
-   * Resuming at `asOfSeq` misses nothing: it is the point the snapshot was READ at, identical on every page; changes
-   * committed while paging have seqs above it and the delta drain picks them up.
-   */
-
-  /**
-   * The paging token is never the cursor (`nextCursor` is opaque server state, passed straight
-   * back), and the cursor is not a decimal: it is {@link encodeSeqCursor}'s base64url, NOT
-   * `String(seq)` — measured, not assumed: the first version committed `String(asOfSeq)` and eight
-   * `contract.test.ts` tests went red with `CursorExpiredError`, because `SyncService.decodeCursor`
-   * base64url-decodes what it is given and a bare "900" decodes to non-digits, so every drain
-   * after a snapshot 410'd. The two encoders are the same function on both sides of the wire and
-   * must stay that way.
-   */
-
-  /**
-   * A first-page failure falls back; a later one does not. Page 1 failing latches {@link snapshotUnavailable} and the
-   * caller takes the `since=0` path every client used before — an engine whose cold start hard-fails on a missing
-   * route is a mailbox rendering empty in silence (`http-adapter-binding.test.ts` exists because that shipped once).
-   * The swallow cannot hide an outage: the very next call is `/sync` on the same origin, which still rejects through
-   * the path that has always reported it. A LATER page's failure is rethrown, different in kind: rows carrying `seq
-   * === asOfSeq` are already in the mirror, and `since=0` over them would be silently wrong — the seq guard drops
-   * every replayed change at or below `asOfSeq`, so the unreached pages would never be delivered by either path and
-   * the mirror would settle into a permanently truncated state that looks healthy.
-   */
-
-  /**
-   * Rethrowing leaves the cursor at "0", so the next drain re-snapshots from page 1. An abandoned attempt's rows do
-   * not survive into the next one — see {@link OhmailEngine.claimSnapshotPrefix}.
-   */
-  /**
-   * Claim this snapshot's seq, and sweep an earlier attempt's rows before writing over them. A
-   * snapshot says nothing about what it OMITS: attempt A (asOfSeq 100) applies pages 1–3 holding
-   * message M, page 4 fails, cursor stays "0"; M is deleted at seq 150; attempt B (asOfSeq 200)
-   * never mentions M — a snapshot states LIVE state — completes, and commits the cursor at 200. M
-   * is now in the mirror for ever: its delete sits at 150, below the adopted cursor, and `/sync`
-   * sends a delta once. Deleted mail comes back and stays — the store.ts persistence class, the
-   * falsified fact being "the rows on disk belong to the snapshot the cursor names".
-   */
-
-  /**
-   * The predicate is the seq: every row a snapshot emits carries that snapshot's `asOfSeq`, so one seq names one
-   * attempt's output exactly. The seq of the on-disk prefix is written to {@link SNAPSHOT_PREFIX_SEQ_META} BEFORE the
-   * first row is applied, and an attempt finding a DIFFERENT seq sweeps those records first ({@link
-   * MirrorStore.pruneBySeq}, a hard delete — anything the new snapshot still carries is re-materialized by its own
-   * pages). The alternative, remembering applied ids in a field, is the defect in another shape: the failure is a
-   * process that stopped, and a list in that process's memory stops with it. `pruneBySeq` refuses seq 0, which
-   * protects the durable outbox and hydrated bodies (client-local by construction); an empty log answers `asOfSeq: 0`
-   * and is a no-op on both halves.
-   */
-
-  /**
-   * The marker is NOT cleared on completion, deliberately: after the last page it is a true statement, its only
-   * reader is this method at cursor "0", and `resetForBootstrap` clears meta anyway.
+   * Claim this snapshot's seq, and first sweep the rows an abandoned attempt left. A snapshot does not say what it
+   * omits: a letter an earlier, broken attempt wrote may have been deleted since, its delete lies below the cursor
+   * this attempt will adopt, and `/sync` sends a delta once, so it would stay for ever.
+   *
+   * Every row of a snapshot carries its `asOfSeq`, so one seq names one attempt's rows
+   * ({@link MirrorStore.pruneBySeq}); a list of ids in memory would be lost with the process that stopped.
+   * `pruneBySeq` refuses seq 0, which protects the outbox and the bodies; an empty log answers `asOfSeq: 0` and
+   * nothing happens. The marker stays after completion: it is true, and only this method at cursor "0" reads it.
    */
   protected async claimSnapshotPrefix(asOfSeq: number): Promise<void> {
     const prior = this.store.getMeta<number>(SNAPSHOT_PREFIX_SEQ_META);
     if (typeof prior === "number" && prior !== asOfSeq) {
-      // The prefix belongs to a snapshot taken at another point. It cannot be reconciled with
-      // this one — a snapshot says nothing about what it omits — so it goes before this attempt
-      // writes a single row over it.
+      // The prefix belongs to a snapshot of another moment, so it goes before this one writes a row over it.
       if (await this.store.pruneBySeq(prior)) this.notify();
     }
-    // DURABLE BEFORE THE FIRST ROW, for the reason the whole class exists: a kill between this
-    // write and the page's must leave a marker that names an attempt with no rows (harmless — the
-    // sweep finds nothing), never rows with no marker (the defect above, unrecoverable). It goes
-    // FIRST for that reason: every other write this method makes queues behind it.
+    // Durable before the first row, and before every other write here. A kill in between must leave a marker
+    // without rows (the sweep finds nothing), never rows without a marker.
     await this.store.setMeta(SNAPSHOT_PREFIX_SEQ_META, asOfSeq);
-    // A BOOTSTRAP THE OLD MARKER DID NOT NAME HOLDS NONE OF THE MAIL THE COUNT STANDS FOR. Three
-    // ways here: the prefix just swept above; a first-ever mirror, already zero; and a baseline
-    // another tab wiped under this one, where meta went too and a written count would be the last
-    // survivor of a mirror that is gone. A resumed attempt at the SAME seq keeps prefix and count.
-    // Reachable only at cursor "0", where no delta rows stand above the prefix.
+    // Another seq, or none: a prefix just swept, a first mirror, or a baseline another tab wiped. None of the mail
+    // the written count stands for is here any more. A resumed attempt at the same seq keeps its prefix and its
+    // count.
     if (prior !== asOfSeq) await this.resetReceived();
   }
 
   /**
-   * A SENT DRAFT'S TEXT NEVER ENTERS THE COLD MIRROR — the client's half of a bound both sides
-   * keep. An older server or a page replayed across a deploy can still hand this walk a sent
-   * draft carrying its body, and no eviction pass takes a `draft` row back.
-   */
-  /**
-   * `sent` ONLY: a `draft`, a `scheduled`, a `sending` and an `unverified` row are messages
-   * somebody still owns, and compose seeds its editor from exactly that body.
+   * A sent draft's text never enters the cold mirror, and no eviction would take it back. The server withholds it
+   * too, but an older server or a replayed page can still hand it over. `sent` only: every other draft is
+   * somebody's, and the composer opens with exactly that body.
    */
   protected static withoutSentDraftText(changes: SyncChange[]): SyncChange[] {
     return changes.map((ch) => {
       if (ch.type !== "draft" || ch.entity === undefined) return ch;
       /**
-       * `html` is read STRUCTURALLY and not off {@link EngineDraft}, which does not declare it:
-       * `applyToRecords` stores the server's DTO verbatim, so the rich half of every draft has
-       * always been in the mirror under a key no client type names. A strip written against the
-       * declared type would have taken the plain body and left the same words beside it.
+       * {@link EngineDraft} does not declare `html`, but `applyToRecords` stores the server's DTO as it came, so
+       * the rich half is there. Stripping only the declared body would leave the same words beside it.
        */
       const d = ch.entity as EngineDraft & { html?: string | null };
       if (d.status !== "sent") return ch;
       if (d.body === null && (d.html ?? null) === null) return ch;
-      // The rest of the row is untouched: the sent list renders from it and the address book
-      // learns its recipients from it. `html` goes with `body` — one message, two encodings.
+      // The rest of the row stays: the sent list and the address book read it.
       return { ...ch, entity: { ...d, body: null, html: null, bodyOmitted: "sent" } };
     });
   }
 
   /**
-   * A PRUNE PER PAGE HERE TOO, once the drafts are in: every page carries the next drafts until
-   * none are left, and a draft pins the message it answers — which may have landed pages earlier.
-   * Before, the walk landed everything the door served and pruned once at the settle, so a door
-   * serving past the window put its whole reach in the mirror at the peak.
+   * Fetch `GET /sync/snapshot` to its end. Answers `true` when the last page committed the cursor, `false` when the
+   * route is absent or latched off.
+   *
+   * - Only the last page may write the cursor, in one flush with its rows. A restart therefore finds cursor "0"
+   *   with a prefix, and starts again, or `asOfSeq` with the whole snapshot. Changes committed while paging have
+   *   higher seqs and come with the next drain.
+   * - `nextCursor` is the server's paging token, handed straight back. The committed cursor is
+   *   {@link encodeSeqCursor}'s, never `String(seq)`: the server would refuse that and every drain after it.
+   * - A failed first page latches {@link snapshotUnavailable} and the caller replays from `since=0`; a real outage
+   *   shows on that very next call. A later page's failure is thrown: rows at `asOfSeq` are in the mirror already,
+   *   the seq guard would drop the replay's older changes, and the mailbox would stay short for good.
+   * - Pruned per page once the drafts are in, or a door that serves past the window would put its whole reach in
+   *   memory. Drafts first, because a draft pins the letter it answers.
    */
-  /** True when the last page committed the cursor; false when the route is absent or latched off. */
   protected async runSnapshot(): Promise<boolean> {
     const snapshot = this.snapshotFn;
     if (!snapshot || this.snapshotUnavailable) return false;
@@ -590,8 +445,8 @@ export abstract class EngineHydration extends EnginePastEnd {
         }
         if (err instanceof SyncAbortedError) throw err;
         if (applied) throw err; // unsound to fall back — see the note above
-        // A TIMEOUT SAYS NOTHING ABOUT THE ROUTE: latched, a dead connection would put this tab on
-        // the `since=0` replay for its life. The drive fails as a drain, and the next one asks again.
+        // A timeout says nothing about the route: latched, a dead connection would put this tab on the full replay
+        // for its life. The drive fails as a drain, and the next one asks again.
         if (err instanceof MutationRejectedError && err.code === "timeout") throw err;
         this.snapshotUnavailable = true;
         return false; // nothing was written; `since=0` takes over
@@ -606,20 +461,17 @@ export abstract class EngineHydration extends EnginePastEnd {
       if (page.calendarWindow !== undefined) {
         this.calendarWindow = page.calendarWindow;
       }
-      // Before the count and before the apply, so neither the received count nor the store ever
-      // sees the bytes. See {@link OhmailEngine.withoutSentDraftText}.
+      // Before the count and the apply, so neither ever sees the text ({@link OhmailEngine.withoutSentDraftText}).
       if (!this.calendarOnly) page = { ...page, changes: OhmailEngine.withoutSentDraftText(page.changes) };
       const last = page.nextCursor == null || page.nextCursor === "";
       if (last) {
-        // Rows + cursor in ONE flush. The buckets are a formality: `flattenResponse` concatenates
-        // all four and `applyToRecords` dispatches on each change's own `op`, so which bucket a
-        // change sits in cannot affect the result. Snapshot changes are all `op:"create"`.
+        // Rows and cursor in one flush. Which bucket a change sits in does not matter: they are joined, and each
+        // change says its own `op`.
         this.noteApplied(page.changes);
         await this.store.applyResponse({
           changes: { creates: page.changes, updates: [], moves: [], deletes: [] },
-          /* The run of the server's store goes into the cursor with the seq, from the LAST page
-             — the one whose cursor is committed. A server that states none mints the cursor this
-             client has always minted. See `SyncSnapshotPage.storeGeneration`. */
+          /* The run of the server's store goes into the cursor with the seq (`SyncSnapshotPage.storeGeneration`). A
+             server that states none gets the cursor clients have always made. */
           cursor: encodeSeqCursor(page.asOfSeq, page.storeGeneration),
           hasMore: false,
           serverTime: this.now().toISOString(),
@@ -632,8 +484,7 @@ export abstract class EngineHydration extends EnginePastEnd {
         await this.store.applyChanges(page.changes); // rows only — the cursor stays "0"
         await this.persistReceived();
         draftsIn ||= !page.changes.some((c) => c.type === "draft");
-        // Every snapshot row carries `asOfSeq`, so no row is graced: a message's children ride
-        // its own page, and the drafts gate above covers the one pin that does not.
+        // No row is graced here: a letter's children ride its own page, and the drafts are in.
         if (draftsIn) await this.pruneToPolicy(page.asOfSeq);
       }
       applied = true;
@@ -645,19 +496,8 @@ export abstract class EngineHydration extends EnginePastEnd {
   }
 
   /**
-   * COUNT THE LIVE MESSAGE ROWS THIS PAGE BRINGS OR TAKES AWAY. Read against the mirror BEFORE the
-   * apply, so a row it already holds adds nothing and a replayed page and a message's later updates
-   * are free. A DELETE subtracts, and only for a row that was live: mail the server no longer holds
-   * was not delivered, and without this the number would drift above the account's own count.
-   * Together that makes it the mirror's row count wherever nothing is evicted — see
-   * {@link receivedMessages} — and one change per id per page, resolved at the highest seq exactly
-   * as `applyToRecords` resolves it.
-   */
-  /**
-   * ONE ROAD FOR EVERY PAGE THIS ENGINE APPLIES — the row count and the organizer-request
-   * settlement both hang off it, so a new apply site cannot bring changes in past one of them.
-   * Called BEFORE the write, which is right for both: the count reads the mirror as it stood, and
-   * the settlement only needs to know the confirming change has arrived.
+   * Every page this engine applies passes here, before the write: the count reads the mirror as it stood, and the
+   * listeners read what a letter still says before it becomes a tombstone.
    */
   protected noteApplied(changes: SyncChange[]): void {
     this.countReceived(changes);
@@ -675,10 +515,9 @@ export abstract class EngineHydration extends EnginePastEnd {
   }
 
   /**
-   * DID THIS PAGE CHANGE THE STORE'S LIST — read before the apply, like the count. Mail the mirror
-   * has no record of (a new message, or one a coalesced page carries as its latest update), or a
-   * message taken away that was not already a tombstone here. A row the mirror holds changing in
-   * place is a page cache adoption, not a change of list. An open History re-reads on it.
+   * Did this page change the store's list? Read before the apply: a letter the mirror has no record of, or one
+   * taken away that was not already a tombstone. A row changing in place is no change of list. An open History
+   * reads again on it.
    */
   protected noteStoreChanges(changes: SyncChange[]): void {
     if (changes.some((ch) => ch.type === "message" && (ch.op === "delete"
@@ -689,13 +528,9 @@ export abstract class EngineHydration extends EnginePastEnd {
   }
 
   /**
-   * WHICH MESSAGES THIS PAGE TAKES AWAY — told to whoever asked, BEFORE the write, which is the
-   * whole of why this hangs off {@link noteApplied}: a listener's business is with what the row
-   * still lets it derive (its mailbox, a reply's audience, the subject), and after the apply the
-   * row is a tombstone carrying none of it. The webapp's reply-lane promotion is the consumer.
-   *
-   * Deduped, and NOT gated on the row being live: the lane is keyed on the id, so a message this
-   * device had already evicted is still one somebody may be answering.
+   * Tell the listeners which letters this page takes away, before the write: afterwards the row is a tombstone and
+   * no longer says its mailbox, audience or subject. The web's reply lanes listen. Not limited to live rows:
+   * somebody may be answering a letter this device had evicted.
    */
   protected noteMessagesRemoved(changes: SyncChange[]): void {
     if (this.removalListeners.size === 0) return;
@@ -714,15 +549,14 @@ export abstract class EngineHydration extends EnginePastEnd {
       if (change.op === "delete") applied.add(change.id);
     }
     for (const l of this.removalListeners) {
-      // A listener that throws is a listener's defect, never a reason to abandon a drain
-      // mid-page — the apply below it is what keeps this mirror convergent.
+      // A listener that throws must not stop a drain in the middle of a page.
       try { l(ids, applied); } catch { /* the consumer's own problem */ }
     }
   }
 
   /**
-   * SETTLE EVERY QUEUED REQUEST THIS PAGE CONFIRMS, and nothing else. A request whose confirming
-   * change is not in this page stays exactly where it was — absence of news is not confirmation.
+   * Settle every queued request this page confirms. One without its confirming change stays as it was: no news is
+   * no confirmation.
    */
   protected settleOrganizerRequests(changes: SyncChange[]): void {
     if (this.organizerQueue.size === 0 || changes.length === 0) return;
@@ -739,11 +573,9 @@ export abstract class EngineHydration extends EnginePastEnd {
   }
 
   /**
-   * DOES THIS CHANGE SAY THE ORGANIZER CARRIED THAT REQUEST OUT? Per verb, and deliberately
-   * narrow: a move is confirmed by the message arriving IN the folder that was asked for (a move
-   * elsewhere is somebody else's act, not this request's), a delete by its tombstone, a screener
-   * decision by its sender's own row. Any other kind answers `false` and the request keeps
-   * waiting — a guess here would be the settling-on-nothing this path exists to end.
+   * Does this change say the organizer carried that request out? Narrow on purpose: a move by the letter arriving
+   * in the folder that was asked for, a delete by its tombstone, a screener decision by the sender's own row. Any
+   * other kind answers `false` and the request keeps waiting.
    */
   protected static confirmsOrganizerRequest(m: EngineMutation, ch: SyncChange): boolean {
     switch (m.kind) {
@@ -756,8 +588,7 @@ export abstract class EngineHydration extends EnginePastEnd {
         return ch.type === "message" && ch.id === m.messageId && ch.op === "delete";
       case "screener_decide":
         return ch.type === "screener_sender" && ch.id === m.senderId;
-      // A rule request is confirmed by the rule's own change saying what was asked: the row gone,
-      // the row filing where the change asked (an edit by somebody else is not this request's), or
+      // A rule request by the rule's own change saying what was asked: the row gone, filing where it was asked, or
       // a row under the created key (the organizer applies a create of an existing key as an edit).
       case "rule_delete":
         return ch.type === "rule" && ch.id === m.ruleId && ch.op === "delete";
@@ -779,9 +610,8 @@ export abstract class EngineHydration extends EnginePastEnd {
   }
 
   /**
-   * WHAT IS WAITING ON THE ORGANIZER, oldest first — the surface's read. `slow` is the only thing
-   * time decides here: past {@link ORGANIZER_REQUEST_SLOW_MS} the sentence changes and the
-   * request does not.
+   * What waits on the organizer, oldest first. Time decides only `slow`: past {@link ORGANIZER_REQUEST_SLOW_MS} the
+   * sentence changes, the request does not.
    */
   organizerRequests(): OrganizerRequestView[] {
     const now = this.now().getTime();
@@ -800,11 +630,10 @@ export abstract class EngineHydration extends EnginePastEnd {
   }
 
   /**
-   * WHAT WAITS ON THE ORGANIZER, as every surface lists it — the server's list (`GET
-   * /organizer-requests`, the record that outlives this session) merged with the requests this
-   * session sent and the server has not listed yet, keyed by request id; the server's state wins.
-   * Newest first. A request the server lists as over is not in it; a refusal is, for a day. The
-   * first read asks the server; an answer settles the in-session queue.
+   * What waits on the organizer, as every surface lists it, newest first: the server's list (`GET
+   * /organizer-requests`, which outlives this session) merged with this session's requests the server has not
+   * listed yet. The server's state wins. A request that is over is not in it; a refusal is, for a day. The first
+   * read asks the server, and an answer settles the session's queue.
    */
   waitingOnOrganizer(): WaitingOnOrganizerView[] {
     if (!this.waitingAsked) this.refreshWaitingOnOrganizer();
@@ -818,8 +647,7 @@ export abstract class EngineHydration extends EnginePastEnd {
     for (const w of this.waitingServer ?? []) {
       listed.add(w.id);
       if (w.state === "applied" || w.state === "expired") continue;
-      // Refused behind a newer decision on the organizer: that decision owns the sentence. A
-      // `stale` refusal (the request outlived the window) is still listed, as it always was.
+      // Refused behind a newer decision, which owns the sentence. A `stale` refusal is still listed.
       if (w.state === "refused" && w.refusedReason === "superseded") continue;
       const t = w.target as Record<string, unknown>;
       const rule = (t.rule ?? null) as { kind: string; match: string; subjectContains: string | null; bodyContains: string | null } | null;
@@ -847,9 +675,8 @@ export abstract class EngineHydration extends EnginePastEnd {
   }
 
   /**
-   * THE RULE REQUESTS THE LAST `GET /organizer-requests` READ ANSWERED `applied` — what a reader-only
-   * Rules page lays over a published copy that may not include them yet. The first call asks, as
-   * {@link waitingOnOrganizer} does; no timer of its own.
+   * The rule requests the last read answered `applied`: a reader-only Rules page lays them over a published copy
+   * that may lack them. The first call asks, as {@link waitingOnOrganizer} does.
    */
   appliedRuleRequests(): AppliedRuleRequest[] {
     if (!this.waitingAsked) this.refreshWaitingOnOrganizer();
@@ -861,9 +688,9 @@ export abstract class EngineHydration extends EnginePastEnd {
   }
 
   /**
-   * THIS INSTALL'S RULE PRESSES NOT APPLIED YET, newest first: the outbox and the wire (pressed
-   * last), then the requests this session holds, then the server's pending and sent ones. A press
-   * planned over a published copy reads these, which the copy cannot show yet.
+   * This install's rule presses not applied yet, newest first: the outbox and the wire, then the requests this
+   * session holds, then the server's open ones. A press planned over a published copy needs them, because that copy
+   * cannot show them yet.
    */
   unsettledRulePresses(): UnsettledRulePress[] {
     const out: UnsettledRulePress[] = [];
@@ -898,9 +725,8 @@ export abstract class EngineHydration extends EnginePastEnd {
   }
 
   /**
-   * ASK THE SERVER WHAT WAITS, coalesced: one read in flight at a time, a second ask during it runs
-   * once more after it. A request the answer lists as over (applied, expired or refused) leaves the
-   * in-session queue: the server row is the settle of record when no change says so. Never throws.
+   * Ask the server what waits: one read at a time, and an ask during it runs once more after. A request the answer
+   * lists as over leaves the session's queue. Never throws.
    */
   refreshWaitingOnOrganizer(): void {
     const ask = this.adapter.organizerRequests?.bind(this.adapter);
@@ -913,8 +739,7 @@ export abstract class EngineHydration extends EnginePastEnd {
         const rows = await ask();
         this.waitingRefused = false;
         this.waitingServer = rows;
-        // A press the server lists, under every id it made, is the server's to say from now on:
-        // its rows carry the state, so the session's entry leaves rather than speak twice.
+        // A press the server lists under every id it made is the server's to say from now on.
         const listed = new Set(rows.map((w) => w.id));
         for (const [id, r] of this.organizerQueue) {
           if (r.requestIds.length > 0 && r.requestIds.every((rid) => listed.has(rid))) this.organizerQueue.delete(id);
@@ -932,10 +757,9 @@ export abstract class EngineHydration extends EnginePastEnd {
   }
 
   /**
-   * THE SURFACE'S CADENCE ASKS, the engine owns no timer: the web scheduler's tick and the phone's
-   * drain round call this after their sync. It reads only while something waits, not under
-   * {@link ORGANIZER_REQUESTS_REREAD_MS} since the last read, and never after a refused read until
-   * a page with changes or a queued press clears it. A no-op where the adapter lists nothing.
+   * Called on the surface's own cadence (the web scheduler's tick, the phone's drain round); the engine owns no
+   * timer. Reads only while something waits, not more often than {@link ORGANIZER_REQUESTS_REREAD_MS}, and not
+   * after a refused read until a page with changes or a queued press clears it.
    */
   pollWaitingOnOrganizer(): void {
     if (!this.adapter.organizerRequests || !this.somethingWaits() || this.waitingRefused) return;
@@ -949,13 +773,16 @@ export abstract class EngineHydration extends EnginePastEnd {
       || (this.waitingServer ?? []).some((w) => w.state === "pending" || w.state === "sent");
   }
 
+  /**
+   * Count the letters a page brings or takes away, read against the mirror before the page is applied. One change per
+   * letter counts, the one with the highest seq, as `applyToRecords` decides, so a replayed page adds nothing. A delete
+   * subtracts only for a letter that was live here, or the number drifts from the account's own.
+   */
   protected countReceived(changes: SyncChange[]): void {
     this.restoreReceivedCount();
-    /* A MAILBOX RECEIPT IS READ FIRST AND IT IS AUTHORITATIVE. One `mailbox` delete stands for
-       every message that mailbox had (`store.ts#cascadeMailboxRemoval`), so this number has to
-       move by all of them — left out, the window went on reporting the removed mailbox's mail as
-       received. Its own arm rather than a case in the loop below, because the loop counts per
-       CHANGE and this counts per ROW: the page names the mailbox, the mirror names the mail. */
+    /* A mailbox receipt first: one `mailbox` delete stands for every letter it had
+       (`store.ts#cascadeMailboxRemoval`). Apart from the loop below, which counts changes: the page names the
+       mailbox, the mirror its letters. */
     const removedMailboxes = new Set<string>();
     for (const ch of changes) {
       if (ch.type === MAILBOX_TYPE && ch.op === "delete") removedMailboxes.add(ch.id);
@@ -975,8 +802,7 @@ export abstract class EngineHydration extends EnginePastEnd {
       if (prev === undefined || ch.seq >= prev.seq) last.set(ch.id, ch);
     }
     for (const [id, ch] of last) {
-      // A message of a mailbox this very page removes is neither added nor subtracted here: the
-      // arm below answers for every row it had, and counting the change too would double it.
+      // The arm below answers for every row of that mailbox; counted here too, it would be doubled.
       if (inRemoved(id, ch)) continue;
       const live = this.store.get("message", id) !== undefined;
       if (ch.op === "delete") {
@@ -987,24 +813,16 @@ export abstract class EngineHydration extends EnginePastEnd {
     for (const m of this.store.list<EngineMessage>("message")) {
       if (!removedMailboxes.has(m.mailboxId)) continue;
       this.receivedMessageRows -= 1;
-      /* AND THE BODY SLOT GOES BACK, through the door that owns that statement: the cascade
-         tombstones the `message_body` records, so this id holds no mail and must not be counted
-         against {@link BODY_CACHE_MAX} — `holdBody`'s own argument for why a purge gives its slot
-         back, reached here by the one act that empties a whole mailbox at once. `trimBodyCache`
-         would also date a message-less body 0 and evict it first; this makes the removal say so
-         rather than leaving the bound to be corrected by the next trim. */
+      /* Its body slot goes back too: the cascade tombstones the `message_body`, and a slot without a letter would
+         count against {@link BODY_CACHE_MAX}. */
       this.holdBody(m.id, false);
     }
   }
 
   /**
-   * READ THE COUNT BACK AT BOOT, ONCE. Every write comes through {@link countReceived} and every
-   * read through {@link receivedMessages}, and both come here first, so no construction order can
-   * miss it. Gated on the store being LOADED, {@link restoreOutbox}'s rule — a restore over an
-   * unread store latches a zero over the real answer. A mirror written before this key existed has
-   * nothing to read back: its live message rows are the honest start, and they are also what keeps
-   * the arithmetic sound, since `countReceived` subtracts for a row that was LIVE and from a fresh
-   * zero one backfill would walk the count below it.
+   * Read the count back once at boot. Every write and read of it comes through here first, and only after the store
+   * has loaded, or a zero would stand for the real answer. A mirror from before this key starts at its live
+   * letters, because `countReceived` subtracts live rows and would fall below zero.
    */
   protected restoreReceivedCount(): void {
     if (this.receivedRestored || !this.storeLoaded) return;
@@ -1016,10 +834,7 @@ export abstract class EngineHydration extends EnginePastEnd {
     this.persistedMessageRows = this.receivedMessageRows;
   }
 
-  /**
-   * Write the count down beside the page that moved it. A page that moved nothing writes nothing —
-   * the ordinary poll, the rules pass and every replayed page leave the value exactly where it is.
-   */
+  /** Write the count beside the page that moved it. A page that moved nothing writes nothing. */
   protected async persistReceived(): Promise<void> {
     if (this.receivedMessageRows === this.persistedMessageRows) return;
     this.persistedMessageRows = this.receivedMessageRows;
@@ -1027,10 +842,8 @@ export abstract class EngineHydration extends EnginePastEnd {
   }
 
   /**
-   * Nothing has been received any more, and the DISK must not hold a count whose mirror is gone.
-   * The write is skipped exactly where there is no survivor to clear — a first-ever bootstrap, and
-   * the 410 wipe, which empties meta itself — so a reset costs a durable write only when it is
-   * undoing one.
+   * Nothing has been received any more. The disk is written only where it still holds a count: a first bootstrap
+   * has none, and a 410 wipe empties the meta itself.
    */
   protected async resetReceived(): Promise<void> {
     const written = this.store.getMeta<number>(RECEIVED_MESSAGES_META);

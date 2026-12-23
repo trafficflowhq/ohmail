@@ -3,13 +3,21 @@ import { createTranslator } from "use-intl/core";
 import en from "../../messages/calendar.en.json";
 import de from "../../messages/calendar.de.json";
 import { repeatLine } from "../../src/calendar/EventActionQuestion.js";
-import { repeatPresets, untilForDay } from "../../src/calendar/repeat.js";
+import { repeatOnDay, repeatPresets, untilForDay } from "../../src/calendar/repeat.js";
 import type { Text } from "../../src/text/index.js";
 
 describe("repeats on the event's calendar", () => {
   const day = "2027-03-31";
   const english = createTranslator({ locale: "en", namespace: "calendar", messages: en }) as Text;
   const german = createTranslator({ locale: "de", namespace: "calendar", messages: de }) as Text;
+
+  it("follows an event to its new day, with its end, and leaves a repeat of several chosen days alone", () => {
+    const moved = (rule: string) => repeatOnDay(rule, "2026-12-22", "2027-01-13");
+    expect(moved("FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=22")).toBe("FREQ=YEARLY;BYMONTHDAY=13;BYMONTH=1");
+    expect(moved("FREQ=WEEKLY;BYDAY=TU;COUNT=10")).toBe("FREQ=WEEKLY;COUNT=10;BYDAY=WE");
+    expect(moved("FREQ=DAILY")).toBe("FREQ=DAILY");
+    expect(moved("FREQ=WEEKLY;BYDAY=TU,TH")).toBe("FREQ=WEEKLY;BYDAY=TU,TH");
+  });
 
   it("offers rules and sentences for the chosen day including its last weekday", () => {
     const presets = repeatPresets(day);

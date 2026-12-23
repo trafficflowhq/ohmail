@@ -299,8 +299,8 @@ describe("the away responder's end date", () => {
   it("names a stored date and says the responder is on until it", async () => {
     await mountRow(async (next) => ({ ...next, updatedAt: null }),
       { enabled: true, endsAt: "2036-09-14T23:59:59.000Z" });
-    expect(dateTrigger("Sep 14, 2036").textContent).toBe("Sep 14, 2036");
-    expect(host.textContent).toContain("On until Sep 14, 2036.");
+    expect(dateTrigger("14 Sept 2036").textContent).toBe("14 Sept 2036");
+    expect(host.textContent).toContain("On until 14 Sept 2036.");
   });
 
   /**
@@ -315,7 +315,7 @@ describe("the away responder's end date", () => {
       async (next) => { puts += 1; return { ...next, updatedAt: null }; },
       { enabled: true, endsAt: "2020-01-02T23:59:59.000Z" },
     );
-    expect(host.textContent).toContain("The end date passed on Jan 2, 2020.");
+    expect(host.textContent).toContain("The end date passed on 2 Jan 2020.");
     expect(host.textContent).not.toContain("On until");
     await press("Save");
     expect(puts, "the pane sent a save the server answers 400 for").toBe(0);
@@ -375,8 +375,8 @@ describe("the away responder's end date", () => {
     });
 
     // END of that day, in the zone this block pinned — the last instant a reply may go out on it.
-    expect(dateTrigger(new Date(day).toLocaleDateString("en", { dateStyle: "medium", timeZone: "UTC" })).textContent, "the trigger does not read the picked day back")
-      .toBe(new Date(`${day}${"T"}23:59:59.000Z`).toLocaleDateString("en", {
+    expect(dateTrigger(new Date(day).toLocaleDateString("en-GB", { dateStyle: "medium", timeZone: "UTC" })).textContent, "the trigger does not read the picked day back")
+      .toBe(new Date(`${day}${"T"}23:59:59.000Z`).toLocaleDateString("en-GB", {
         dateStyle: "medium", timeZone: "UTC",
       }));
     await press("Save");

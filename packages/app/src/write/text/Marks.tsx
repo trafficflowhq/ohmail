@@ -16,7 +16,7 @@ import { editorHelp, paragraphChoices } from "../format-help.js";
 import { Button, Field, Menu, MenuItem } from "@ohmail/ui/base";
 import type { ComposerMark, ComposerMarksProps, ComposerProps } from "@ohmail/ui/mail";
 import { useText } from "../../text/index.js";
-import type { EditorHandle, EditorLink, EditorMarks, MarkId, ParagraphStyle } from "../ports.js";
+import type { EditorHandle, EditorLink, EditorMarks, MarkId } from "../ports.js";
 import "./link-panel.css";
 
 const NONE: ReadonlySet<MarkId> = new Set();

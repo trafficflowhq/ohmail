@@ -107,7 +107,13 @@ export function eventTimeRestriction(
   if (event.repeats && event.state !== "off") {
     return {
       label: t("edit.action"),
-      children: t(event.viewOnly ? "edit.repeatReadOnly" : "edit.repeatUnavailable"),
+      children: t(
+        event.viewOnly
+          ? "edit.repeatReadOnly"
+          : event.seriesUpdatedAt
+            ? "edit.repeatElsewhere"
+            : "edit.repeatUnavailable",
+      ),
       note: event.viewOnly
         ? t(
             event.viewOnlyReason === "permission"

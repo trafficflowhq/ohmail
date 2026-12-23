@@ -21,6 +21,82 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.17] — 2026-12-23
+
+### Back shows the letter at once
+
+The browser's Back button started the whole app again when you returned to a letter: an empty window for three
+seconds, and a report with its Undo was gone. It now goes back where you were at once. On the web.
+
+### Single added dates and surviving days of a cancelled series can be changed
+
+An event with extra dates, and a day that still takes place although its series was cancelled, could only be
+looked at. In CalDAV calendars you can now change that one day, or the details of all dates. Everything else in
+the calendar file stays as it was. Where a repeating event can only be changed in another app, the calendar says
+that instead of asking you to refresh.
+
+### An invitation says when it was changed or cancelled, and that it repeats
+
+An invitation the organizer has since changed no longer offers Yes. It says so and leads to the newer one, and a
+cancelled one is shown as cancelled. The card says that an event repeats before you answer. Invitations in the
+calendar also lists those that so far stand only in a letter.
+
+### Large calendars open faster
+
+With thousands of events, the day, the week and the list of invitations now look only at the events that can stand in
+them, so switching between views takes a fraction of the work.
+
+### Making an event on the phone is easier
+
+In a new event the repeat follows the day you pick, so a birthday can be set up in any order. The little month begins
+with the same weekday as the calendar, everything you press is large enough for a thumb, and Alert opens its choices
+at once. After adding an event the notice names it and offers Undo. The phone no longer offers a week it cannot show.
+
+### The phone calendar stays readable at a large text size
+
+The week strip shows all seven dates and the whole week number, and the names at the foot stay whole. The time between
+two events says that it is free.
+
+### Screen readers hear cancelled events and the hour the clocks repeat
+
+A cancelled event is announced as cancelled in the day, the week and the month. On the night the clocks go back an
+event is announced with both hours and its length. When an event was changed in two places, both sides show the
+whole time.
+
+### The calendar app opens again as soon as the account does
+
+After a closed account was paid again, ohcal kept saying that it is closed. And when the calendar started without a
+connection, your working hours, second time zone and week numbers stayed at their defaults until the next start.
+Both now follow by themselves.
+
+### Every appointment stands in the calendar, whatever its time zone is called
+
+Some calendar files name a time zone of their own and describe it in the file. Such appointments were missing
+from the day and the week. They now stand at the right hour, on the web, the desktop and the phones, and remind you
+then. Those already in your calendar follow by themselves soon after the update. Where a file names a time zone and
+does not say which one it is, the appointment stands at the time written in it, and the calendar says so.
+
+### Dates in the settings put the day first
+
+Invites, Devices, the Away responder and AI usage write a date in English as 29 Dec 2026, like the rest of ohmail.
+
+### A letter's files and invitation are there after a reload
+
+A letter opened directly, by a reload or by coming back to it, could end at its signature: its files were
+missing without a word and an invitation said that its details were unavailable. Both now appear as they do when you open the letter
+from the list. On the web, the desktop and the phones.
+
+### Attached files stand in the order they were sent
+
+The files of a letter were listed, previewed and forwarded in an order drawn by chance, so "the third picture"
+could be another one than your friend meant. They now stand in the letter's own order, everywhere.
+
+### Letters from people you know stay in the Ohbox after a reload
+
+After a reload the Ohbox could leave out letters from people you write to, sometimes for minutes, until you
+opened the Screener. They now stay where you saw them, however long the Screener's list is and also while
+the server cannot be reached. On the web, the desktop and the phones.
+
 ## [2.2.16] — 2026-12-23
 
 ### A new message is always announced
@@ -25128,7 +25204,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.16...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.17...HEAD
+[2.2.17]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.17
 [2.2.16]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.16
 [2.2.15]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.15
 [2.2.14]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.14

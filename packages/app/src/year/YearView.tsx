@@ -2,8 +2,9 @@
  * THE YEAR: twelve small months. A day with something is bold; a run of two days or more is marked on its
  * days. A press on a day opens Day, or Month on a phone, focused on that date.
  */
+import { ZoneNotice } from "../calendar/ZoneNotice.js";
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { EndDot, RefusalLine } from "@ohmail/ui/base";
+import { EndDot } from "@ohmail/ui/base";
 import { MiniMonth } from "@ohmail/ui/calendar";
 import {
   dayLong,
@@ -60,7 +61,7 @@ export function YearView({ input, acts, edge }: YearViewProps) {
   return (
     <div className="cal-yr" data-device={input.device}>
       <HeldNotice edge={edge} first={`${year}-01-01`} today={input.today} className="cal-yr-note" />
-      {data.unplaced > 0 ? <RefusalLine>{t("unplaced", { count: data.unplaced })}</RefusalLine> : null}
+      <ZoneNotice events={input.events} />
       <div className="cal-yr-grid">
         {data.months.map((m) => {
           const name = monthName(m.month, locale);

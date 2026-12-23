@@ -68,6 +68,7 @@ export function CalendarFrameHead(props: CalendarFrameHeadProps) {
     invitations,
     setMenu,
     close,
+    one,
   } = head;
   return (
     <>
@@ -92,7 +93,8 @@ export function CalendarFrameHead(props: CalendarFrameHeadProps) {
           settings={settings}
           port={port}
           anchors={anchors}
-          views={views}
+          views={one ? views.filter(({ value }) => value !== "week") : views}
+          current={one && where.place === "week" ? "day" : where.place}
           dated={dated}
           desktop={props.plan.device === "desktop"}
           toDate={jump}

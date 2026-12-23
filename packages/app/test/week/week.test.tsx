@@ -146,25 +146,15 @@ describe("the week", () => {
     expect(screen.queryByRole("button", { name: /Lunch/ })).not.toBeNull();
   });
 
-  it("says what it cannot place, and that the expansion stopped, never drawing either as whole", () => {
+  it("draws an event in an unknown zone and says so, and says that the expansion stopped", () => {
     mountView(WeekView, {
       anchor: date(2026, 11, 18),
       capped: true,
-      events: [
-        event(
-          "Atlantis call",
-          {
-            kind: "zoned",
-            wall: { year: 2026, month: 11, day: 18, hour: 9, minute: 0, second: 0 },
-            tzid: "Nowhere/Atlantis",
-          },
-          at(2026, 11, 18, 10),
-        ),
-      ],
+      events: [event("Atlantis call", at(2026, 11, 18, 9), at(2026, 11, 18, 10), { zoneUnknown: true })],
     });
-    expect(screen.getByText("1 event is not shown: its time zone is not known on this device.")).toBeTruthy();
+    expect(screen.getByText(/1 event has an unknown time zone/)).toBeTruthy();
     expect(screen.getByText(/more than can be worked out at once/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Atlantis call/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Atlantis call/ })).toBeTruthy();
   });
 
   it("on a phone's narrow width the week is the picked day's hours, with no day head of its own", () => {
@@ -182,6 +172,18 @@ describe("the week", () => {
     );
     expect(screen.queryByRole("button", { name: /^Wed,/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Thu,/ })).not.toBeNull();
+  });
+
+  it("says aloud that an event is cancelled, with an hour or on a whole day", () => {
+    mountView(WeekView, {
+      anchor: date(2026, 11, 18),
+      events: [
+        event("Pottery", at(2026, 11, 18, 9), at(2026, 11, 18, 10), { state: "off" }),
+        event("Fair", date(2026, 11, 19), date(2026, 11, 20), { state: "off" }),
+      ],
+    });
+    expect(screen.getByRole("button", { name: "Pottery, 09:00 to 10:00, cancelled" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Fair, all day, cancelled" })).toBeTruthy();
   });
 
   it("on the unfolded phone the hinge falls in the gap after the third day", () => {
