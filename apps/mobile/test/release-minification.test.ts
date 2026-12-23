@@ -394,7 +394,7 @@ describe("the obfuscation mapping outlives the runner that made it", () => {
   });
 
   it("the build check keeps the mapping for as long as it keeps its APK", () => {
-    expect(workflow).toContain("name: ohmail-android-debug-mapping");
+    expect(workflow).toContain("name: ${{ matrix.app }}-android-debug-mapping");
     expect(workflow).toContain(MAPPING_PATH);
   });
 

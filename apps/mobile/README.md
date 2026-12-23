@@ -437,8 +437,8 @@ one minification run and one deobfuscation mapping retraces either.
 
 `.github/workflows/android.yml` has two lanes:
 
-- **Build check** — the nightly, a manual run and the pull requests that
-  build every platform (a fork's among them) build both. The bundle is read
+- **Build check** — every change that lands on `next`, the nightly, a manual run and
+  the pull requests that build every platform (a fork's among them) build both. The bundle is read
   for its structure and its code is compared to the APK's, dex for dex, so the scans
   that clear the APK say something about the bundle too. The APK (signed with
   the generated debug keystore, installable for smoke-testing) and its mapping

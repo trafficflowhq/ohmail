@@ -195,10 +195,15 @@ export function startsOn(on: unknown, ev: RunEvent): boolean {
   return types === undefined || types.includes(ev.action ?? "");
 }
 
-/** A matrix value written `${{ fromJSON(needs.<job>.outputs.<name>) }}`, read from ctx; any other as written. */
+/** A matrix value written `${{ fromJSON(needs.<job>.outputs.<name>) }}`, read from ctx, or an expression over fixed
+ *  lists (`fromJSON('[…]')`); any other as written. */
 function fromNeeds(v: unknown, ctx: IfContext): unknown {
   if (typeof v !== "string" || !v.includes("${{")) return v;
   const m = /^\$\{\{\s*fromJSON\((needs\.[\w-]+\.outputs\.[\w-]+)\)\s*\}\}$/.exec(v.trim());
+  if (!m && /^\$\{\{[^}]*fromJSON\('[^}]*\}\}$/.test(v.trim())) {
+    const list = evalValue(v, ctx);
+    if (Array.isArray(list)) return list;
+  }
   if (!m) throw new Error(`a matrix value this does not read: ${v}`);
   if (!(m[1] in ctx)) throw new Error(`no value given for the context ${m[1]}`);
   return JSON.parse(String(ctx[m[1]]));
