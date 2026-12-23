@@ -3,17 +3,19 @@
  * (`replyEnvelopePlan`, `forwardSend`, `resolveReplyFrom`), so the fold, the lines, the From line and Send's gate are
  * one derivation with the wire.
  */
-import type { EngineMessage } from "@ohmail/wire";
+import type { EmailAddress, EngineMessage } from "@ohmail/wire";
 import { forwardSubject, replySubject, type FromOption, type OhmailEngine } from "@ohmail/client-engine";
 import type { MailSend } from "./compose.js";
 import { inlineForwardKey, sendRefusal, sendStateFor } from "./mail-send.js";
 import {
+  answeredBefore,
   formatRecipientChips,
   replyAllRecipients,
   replyEnvelopeOnWire,
   replyEnvelopePlan,
   replyRecipients,
   resolveReplyFrom,
+  type LetterPeople,
 } from "./compose-from.js";
 import { forwardEnvelopePlan, forwardSend } from "./forward-send.js";
 import type { ShellCompose } from "./shell-compose.js";
@@ -73,10 +75,12 @@ export function replyOf(compose: ShellCompose, ctx: ReplyContext) {
       held: null,
     };
   }
-  const plan = replyEnvelopePlan(message, own, compose.replyAll, compose.replyEnvelope);
-  const all = compose.replyAll ? replyAllRecipients(message, own) : null;
+  const answered = compose.replyAll ? answeredBefore(ctx.engine.read(), message, own) : null;
+  const plan = replyEnvelopePlan(message, own, compose.replyAll, compose.replyEnvelope, answered);
+  const all = compose.replyAll ? replyAllRecipients(message, own, answered) : null;
   const to = all ? all.to : (replyRecipients(message, own) ?? [message.from]);
   const cc = all ? all.cc : [];
+  const told = personOf(message, answered);
   const would: MailSend = {
     kind: "mail_send",
     inReplyTo: message.id,
@@ -87,7 +91,7 @@ export function replyOf(compose: ShellCompose, ctx: ReplyContext) {
   return {
     ...base,
     mode,
-    audience: { to: to.map(personOf), cc: cc.map(personOf) },
+    audience: { to: to.map(told), cc: cc.map(told) },
     seed: { to: formatRecipientChips(to), cc: formatRecipientChips(cc), bcc: "" },
     invalid: plan.invalid,
     subject: { value: compose.replySubjectEdit ?? replySubject(message.subject), editable: true },
@@ -97,10 +101,26 @@ export function replyOf(compose: ShellCompose, ctx: ReplyContext) {
   };
 }
 
-const personOf = (p: {
-  name?: string | null;
-  address: string;
-}): { name: string | null; address: string } => ({
-  name: p.name ?? null,
-  address: p.address,
-});
+/**
+ * Whoever a letter asks to answer instead of its sender is told by the address too, wherever else the letter names
+ * them: every line of it is the sender's to write, and the name can be that of somebody the person knows.
+ */
+const personOf = (...letters: readonly (LetterPeople | null)[]) => {
+  const elsewhere = new Set(
+    letters.flatMap((letter) =>
+      letter === null
+        ? []
+        : [...(letter.replyTo ?? []), ...(letter.authors ?? [])]
+            .map((p) => p.address.toLowerCase())
+            .filter((address) => address !== letter.from.address.toLowerCase()),
+    ),
+  );
+  return (p: EmailAddress) => ({
+    name: p.name?.replace(DIRECTION_MARKS, "").trim() || null,
+    address: p.address,
+    ...(elsewhere.has(p.address.toLowerCase()) ? { elsewhere: true as const } : {}),
+  });
+};
+
+/** What turns letters round on screen: in a name it would reach the address beside it. */
+const DIRECTION_MARKS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;

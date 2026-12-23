@@ -449,6 +449,15 @@ describe("worker cost counters", () => {
   });
 });
 
+describe("the return of held letters from known people, TF_GATE_RETURN", () => {
+  it.each([[undefined, "on"], ["", "on"], ["   ", "on"], [" on ", "on"], ["off", "off"], ["0", "off"]] as const)("reads %s as %s", (value, mode) => {
+    expect(loadConfig({ ...BASE, TF_GATE_RETURN: value }).gateReturn).toBe(mode);
+  });
+  it.each(["1", "shadow", "OFF"])("refuses %s by name", (value) => {
+    expect(refusal({ TF_GATE_RETURN: value }).configVar).toBe("TF_GATE_RETURN");
+  });
+});
+
 describe("the folder watch switch, TF_FOLDER_WATCH", () => {
   it.each([undefined, "", "   ", "0", "off", " off "])("reads %s as off, the same as unset", (value) => {
     expect(loadConfig({ ...BASE, TF_FOLDER_WATCH: value }).folderWatch).toBe("off");

@@ -216,6 +216,9 @@ export const READ_ROUTES: ReadRoute[] = [
   {
     method: "GET",
     pattern: "/messages/:id",
+    accountFirst: {
+      reason: "a letter copied from an older server lacks whom to answer (Reply-To); the account's own row has it",
+    },
     handler: async (_req, ctx, params) => answer<"GET /messages/:id">()(await messageService.get(ctx, params.id!)),
   },
   /**

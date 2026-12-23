@@ -46,6 +46,16 @@ describe("the resolver gates on the account, not on the caller", () => {
     expect(resolve("b")).toBe("b@x.invalid");
   });
 
+  it("a name two addresses share tells neither apart, so the address answers", () => {
+    const facts = [
+      { id: "a", address: "anna@x.invalid", displayName: "Anna Muster" },
+      { id: "b", address: "anna@y.invalid", displayName: "Anna Muster" },
+    ];
+    const resolve = mailboxLabelResolver(facts);
+    expect([resolve("a"), resolve("b")]).toEqual(["anna@x.invalid", "anna@y.invalid"]);
+    expect([resolve("a", "short"), resolve("b", "label")]).toEqual(["x.invalid", null]);
+  });
+
   it("keeps chips distinct when company mailboxes share the same local part", () => {
     const facts = [
       { id: "a", address: "support@amber.invalid" },

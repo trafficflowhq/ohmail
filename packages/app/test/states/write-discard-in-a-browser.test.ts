@@ -23,6 +23,73 @@ afterAll(async () => {
   await browser?.close();
 });
 
+const at = (name: string | null, address: string) => ({ name, address, elsewhere: true });
+const ASKED = {
+  short: at("Vera Frei", "vera@home.example"),
+  "a long name": at(
+    `Anna Berger, ${"Leiterin Kundendienst ".repeat(6)}(anna@bank.example)`,
+    "anna@evil.example",
+  ),
+  "a long address": at(
+    "Anna Berger",
+    "anna.berger.kundendienst.vorgang@kundendienst.bank-example.langer-name.evil.example",
+  ),
+  "a Hebrew name": at("ענת ברגר", "anat@home.example"),
+  "no name": at(null, "desk@shop.example"),
+};
+
+it.each([390, 1024, 1440])(
+  "at %i draws the address an answer goes to instead of the sender's whole, told and opened",
+  async (width) => {
+    const phone = width === 390;
+    const page = await browser!.newPage({ viewport: { width, height: 844 }, hasTouch: phone });
+    try {
+      await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+      for (const [what, who] of Object.entries(ASKED)) {
+        const line = who.name === null ? who.address : `"${who.name}" <${who.address}>`;
+        const told = { to: [who], cc: [{ name: "Cara Wyss", address: "cara@post.example" }] };
+        for (const opened of [undefined, { to: `${line}, `, cc: "", bcc: "" }]) {
+          const asked = encodeURIComponent(JSON.stringify({ told, opened }));
+          await page.goto(
+            `${ORIGIN}/?state=draft&device=${phone ? "phone" : "desktop"}&inline=reply&people=${asked}`,
+          );
+          await page.locator('html[data-ready="1"]').waitFor();
+          const name = `${what.replaceAll(" ", "-")}-${opened ? "opened" : "told"}-${width}`;
+          if (process.env.WRITE_SHOTS)
+            await page
+              .locator(".oh-recipients")
+              .first()
+              .screenshot({ path: `${process.env.WRITE_SHOTS}/${name}.png` });
+          const drawn = await page.evaluate((address) => {
+            const parts = [...document.querySelectorAll(".oh-recipients bdi, .oh-recipients-who > *")];
+            const part = parts.find((element) => element.textContent === address);
+            if (!part) return "nowhere";
+            const range = document.createRange();
+            range.selectNodeContents(part);
+            const lines = [...range.getClientRects()];
+            if (lines.length === 0) return "not drawn";
+            for (let box: Element | null = part; box; box = box.parentElement) {
+              if (getComputedStyle(box).overflowX === "visible") continue;
+              const edge = box.getBoundingClientRect();
+              if (
+                lines.some(
+                  (l) => l.left < edge.left - 1 || l.right > edge.right + 1 || l.bottom > edge.bottom + 1,
+                )
+              )
+                return `cut by ${box.className}`;
+            }
+            return "whole";
+          }, who.address);
+          expect.soft(drawn, name).toBe("whole");
+        }
+      }
+    } finally {
+      await page.close();
+    }
+  },
+  60_000,
+);
+
 it.each(["reply", "forward"])(
   "keeps the sender readable beside a substitution notice in %s",
   async (mode) => {

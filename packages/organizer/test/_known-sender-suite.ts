@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   accountSettings,
   accounts,
+  attachments,
+  changeLog,
   contacts,
   folderState,
   mailboxFolders,
@@ -17,7 +19,7 @@ import {
 } from "@trafficflow/db";
 import { makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
 import { commitChange, planChange, UNMETERED_STORAGE_CAP, type Change } from "@trafficflow/core/mail";
-import { screenerCorrespondentRetroPass } from "../src/screener-correspondent-retro.js";
+import { releaseKnownAtGate, screenerCorrespondentRetroPass } from "../src/screener-correspondent-retro.js";
 
 /**
  * A CONVERSATION THE PERSON TOOK PART IN IS NEVER SCREENED, AND WHOM THEY WROTE TO OR KEPT IS KNOWN
@@ -119,6 +121,12 @@ export function knownSenderKit(store: () => Tx) {
       headers?: Record<string, string[]>;
       messageId?: string;
       uidvalidity?: bigint;
+      subject?: string;
+      /** The `Date:` its sender wrote, where it is not when the letter arrived. */
+      dated?: Date;
+      /** The stored type of each part, as ingest writes it. */
+      parts?: string[];
+      goneFromServer?: boolean;
     },
   ): Promise<string> {
     const at = uid++;
@@ -130,10 +138,10 @@ export function knownSenderKit(store: () => Tx) {
         mailboxId: w.mailboxId,
         bodyHash: "h",
         dedupKey: `k:${randomUUID()}`,
-        subject: "Re: the orchard lease",
+        subject: o.subject ?? "Re: the orchard lease",
         fromAddress: o.from,
         messageIdHeader: o.messageId ?? `${randomUUID()}@stored.invalid`,
-        date: o.at,
+        date: o.dated ?? o.at,
         arrivedAt: o.at,
         createdAt: o.at,
         toAddresses: (o.to ?? [w.me]).map((address) => ({ name: null, address })),
@@ -141,8 +149,13 @@ export function knownSenderKit(store: () => Tx) {
         nativeLocator: { folder: o.folder, ref: `${uidvalidity}:${at}` },
         ...(o.threadId ? { threadId: o.threadId } : {}),
         ...(o.auth && o.auth !== "none" ? { authVerdict: o.auth } : {}),
+        ...(o.goneFromServer ? { serverMissingAt: o.at } : {}),
       })
       .returning();
+    for (const contentType of o.parts ?? [])
+      await store()
+        .insert(attachments)
+        .values({ accountId: w.accountId, messageId: m!.id, contentType, createdAt: o.at });
     await store().insert(messageInstances).values({
       accountId: w.accountId,
       mailboxId: w.mailboxId,
@@ -570,6 +583,229 @@ export function defineKnownSenderSuite(label: string, openDb: () => Promise<Tx>)
         });
         await screenerCorrespondentRetroPass(db, { accountId: w.accountId, now: () => TODAY });
         expect(await desiredOf(held)).toBe("INBOX");
+      });
+    });
+
+    describe("the held letters of somebody who is known by now", () => {
+      const them = "mara.lindqvist@orchard.invalid";
+      const moves = async (id: string): Promise<number> =>
+        (
+          await db
+            .select({ op: changeLog.op })
+            .from(changeLog)
+            .where(and(eq(changeLog.entityId, id), eq(changeLog.op, "move")))
+        ).length;
+
+      it("go to the Ohbox once history has taught who wrote them; every other held letter stays", async () => {
+        const w = await newWorld({ consented: true });
+        await insertLetter(w, { from: w.me, to: [them], folder: "Sent", at: day(3, 4) });
+        const at = day(11, 20);
+        const hers = await insertLetter(w, { from: them, folder: SCREENER, at });
+        const byHand = await insertLetter(w, { from: them, folder: SCREENER, at, decided: true });
+        const elsewhere = await insertLetter(w, { from: them, folder: SCREENER, at });
+        await db
+          .update(folderState)
+          .set({ lastSetBy: "external" })
+          .where(eq(folderState.messageId, elsewhere));
+        const forged = await insertLetter(w, { from: them, folder: SCREENER, at, auth: "fail" });
+        const stranger = await insertLetter(w, { from: "nobody@elsewhere.invalid", folder: SCREENER, at });
+        const guess = "shop@elsewhere.invalid";
+        await db.insert(contacts).values({ accountId: w.accountId, address: guess, source: "inferred" });
+        const guessed = await insertLetter(w, { from: guess, folder: SCREENER, at });
+
+        await screenerCorrespondentRetroPass(db, { accountId: w.accountId, now: () => TODAY });
+        expect((await known(w)).get(them)).toBe("person");
+        expect(await desiredOf(hers)).toBe("INBOX");
+        for (const [id, why] of [
+          [byHand, "the person placed it there"],
+          [elsewhere, "another mail program moved it there"],
+          [forged, "its provider says it is not hers"],
+          [stranger, "nobody wrote to them"],
+          [guessed, "only an automatic pass knows them"],
+        ] as const)
+          expect(await desiredOf(id), why).toBe(SCREENER);
+        await screenerCorrespondentRetroPass(db, { accountId: w.accountId, now: () => TODAY });
+        expect(await moves(hers), "moved once, never again").toBe(1);
+      });
+
+      it("an automatic answer makes nobody known, and lets nobody in who was known through one alone", async () => {
+        const w = await newWorld({ consented: true });
+        const held = new Map<string, string>();
+        const answers = {
+          invited: { parts: ["text/plain", "text/calendar; method=REPLY"] },
+          countered: { parts: ["text/calendar; method=COUNTER"] },
+          receipt: {
+            headers: { "content-type": ["multipart/report; report-type=disposition-notification"] },
+          },
+          away: { headers: { "auto-submitted": ["auto-replied"] } },
+        };
+        // Sent before the consent point (the history walk's question) and after it (the pass's own).
+        for (const [n, at] of [day(3, 4), day(11, 20)].entries()) {
+          for (const [kind, o] of Object.entries(answers)) {
+            const stranger = `${kind}.${n}@stranger.invalid`;
+            await insertLetter(w, { from: w.me, to: [stranger], folder: "Sent", at, ...o });
+            held.set(stranger, await insertLetter(w, { from: stranger, folder: SCREENER, at: day(11, 20) }));
+          }
+        }
+        const pass = () => screenerCorrespondentRetroPass(db, { accountId: w.accountId, now: () => TODAY });
+        await pass();
+        expect([...(await known(w)).keys()]).toEqual([]);
+        for (const [who, id] of held) expect(await desiredOf(id), who).toBe(SCREENER);
+
+        // An earlier version made contacts of them. Whoever the person also wrote to, or placed, is known.
+        for (const address of held.keys())
+          await db.insert(contacts).values({ accountId: w.accountId, address, source: "person" });
+        await insertLetter(w, {
+          from: w.me,
+          to: ["invited.0@stranger.invalid"],
+          folder: "Sent",
+          at: day(4, 1),
+        });
+        await insertLetter(w, {
+          from: "receipt.0@stranger.invalid",
+          folder: "INBOX",
+          auth: "pass",
+          decided: true,
+          at: day(11, 2),
+        });
+        await pass();
+        for (const [who, id] of held)
+          expect(await desiredOf(id), who).toBe(
+            ["invited.0@stranger.invalid", "receipt.0@stranger.invalid"].includes(who) ? "INBOX" : SCREENER,
+          );
+      });
+
+      it("bring back what the Ohbox shows, and leave what History shows where it is", async () => {
+        const w = await newWorld({ consented: true });
+        await db
+          .update(accountSettings)
+          .set({ screeningScope: "window", dormancyDays: 90, screeningBaselineAt: TODAY })
+          .where(eq(accountSettings.accountId, w.accountId));
+        await db
+          .update(mailboxes)
+          .set({ initialImportCompletedAt: day(11, 1) })
+          .where(eq(mailboxes.id, w.mailboxId));
+        await db.insert(contacts).values({ accountId: w.accountId, address: them, source: "person" });
+        const recent = await insertLetter(w, { from: them, folder: SCREENER, at: day(11, 1) });
+        const oldDate = await insertLetter(w, {
+          from: them,
+          folder: SCREENER,
+          at: day(11, 5),
+          dated: day(2, 1),
+        });
+        const old = await insertLetter(w, { from: them, folder: SCREENER, at: day(2, 1) });
+        await releaseKnownAtGate(db, { accountId: w.accountId, now: TODAY });
+        expect(await desiredOf(recent)).toBe("INBOX");
+        expect(await desiredOf(oldDate), "it arrived inside the window").toBe("INBOX");
+        expect(await desiredOf(old), "unread, and long before the window").toBe(SCREENER);
+      });
+
+      it("go where the gate files them today, the newest first, and never one gone from the server", async () => {
+        const w = await newWorld({ consented: true });
+        await db.insert(contacts).values({ accountId: w.accountId, address: them, source: "person" });
+        const list = { "list-unsubscribe": ["<mailto:off@orchard.invalid>"] };
+        const letter = await insertLetter(w, { from: them, folder: SCREENER, at: day(11, 10) });
+        const news = await insertLetter(w, { from: them, folder: SCREENER, at: day(11, 12), headers: list });
+        const receipt = await insertLetter(w, {
+          from: them,
+          folder: SCREENER,
+          at: day(11, 11),
+          headers: list,
+          subject: "Your receipt",
+        });
+        const gone = await insertLetter(w, {
+          from: them,
+          folder: SCREENER,
+          at: day(11, 13),
+          goneFromServer: true,
+        });
+        await releaseKnownAtGate(db, { accountId: w.accountId, now: TODAY, limit: 2 });
+        expect(await desiredOf(letter), "the oldest waits for the next step").toBe(SCREENER);
+        await releaseKnownAtGate(db, { accountId: w.accountId, now: TODAY, limit: 2 });
+        expect([
+          await desiredOf(letter),
+          await desiredOf(news),
+          await desiredOf(receipt),
+          await desiredOf(gone),
+        ]).toEqual(["INBOX", "ohmail/News", "ohmail/Receipts", SCREENER]);
+      });
+
+      it("stay where a rule about a header says the Screener, and are not counted as let in", async () => {
+        const w = await newWorld({ consented: true });
+        await db.insert(contacts).values({ accountId: w.accountId, address: them, source: "person" });
+        await db.insert(rules).values({
+          accountId: w.accountId,
+          kind: "header",
+          match: "list-unsubscribe",
+          destination: SCREENER,
+          provenance: "manual",
+          enabled: true,
+        });
+        const held = await insertLetter(w, {
+          from: them,
+          folder: SCREENER,
+          at: day(11, 20),
+          headers: { "list-unsubscribe": ["<mailto:off@orchard.invalid>"] },
+        });
+        expect(await releaseKnownAtGate(db, { accountId: w.accountId, now: TODAY, limit: 1 })).toEqual({
+          released: 0,
+          more: false,
+        });
+        expect(await desiredOf(held)).toBe(SCREENER);
+      });
+
+      it("a sender the person screened out is let in by no contact, whenever the rule came", async () => {
+        const w = await newWorld({ consented: true });
+        await db.insert(contacts).values({ accountId: w.accountId, address: them, source: "person" });
+        const held = await insertLetter(w, { from: them, folder: SCREENER, at: day(11, 20) });
+        const [rule] = await db
+          .insert(rules)
+          .values({
+            accountId: w.accountId,
+            kind: "sender",
+            match: them,
+            destination: "ohmail/Screened",
+            provenance: "promoted",
+            enabled: true,
+            personDecidedAt: TODAY,
+          })
+          .returning();
+        expect(await releaseKnownAtGate(db, { accountId: w.accountId, now: TODAY })).toEqual({
+          released: 0,
+          more: false,
+        });
+        expect(await desiredOf(held)).toBe(SCREENER);
+        await db.update(rules).set({ enabled: false }).where(eq(rules.id, rule!.id));
+        await releaseKnownAtGate(db, { accountId: w.accountId, now: TODAY });
+        expect(await desiredOf(held), "CONTROL: the rule kept it").toBe("INBOX");
+      });
+
+      it("goes in small steps, and goes on where a stop left it", async () => {
+        const w = await newWorld({ consented: true });
+        await db.insert(contacts).values({ accountId: w.accountId, address: them, source: "person" });
+        const ids: string[] = [];
+        for (let n = 0; n < 5; n++)
+          ids.push(await insertLetter(w, { from: them, folder: SCREENER, at: day(11, 10 + n) }));
+        const off = await screenerCorrespondentRetroPass(db, {
+          accountId: w.accountId,
+          now: () => TODAY,
+          returnKnown: false,
+        });
+        expect(off, "switched off, nothing is let in").toMatchObject({ released: 0, knownOwed: false });
+        const first = await screenerCorrespondentRetroPass(db, {
+          accountId: w.accountId,
+          now: () => TODAY,
+          knownBatch: 2,
+        });
+        expect(first).toMatchObject({ released: 2, knownOwed: true });
+        const step = (): Promise<{ released: number; more: boolean }> =>
+          releaseKnownAtGate(db, { accountId: w.accountId, now: TODAY, limit: 2 });
+        expect([await step(), await step(), await step()]).toEqual([
+          { released: 2, more: true },
+          { released: 1, more: false },
+          { released: 0, more: false },
+        ]);
+        for (const id of ids) expect([await desiredOf(id), await moves(id)]).toEqual(["INBOX", 1]);
       });
     });
   });

@@ -9,9 +9,9 @@
  * `connected`. Pure: the view renders from these functions and `AppShell` builds the mutation from them.
  */
 
-import { cleanDisplayName } from "@trafficflow/core/mailbox-address";
-import type { EmailAddress } from "@ohmail/wire";
-import { defaultFrom, type FromOption } from "@ohmail/client-engine";
+import { cleanDisplayName, wentToItsPeople } from "@trafficflow/core/mailbox-address";
+import type { EmailAddress, EngineMessage } from "@ohmail/wire";
+import { defaultFrom, messageIdKey, threadOf, type EntityReader, type FromOption } from "@ohmail/client-engine";
 import { parseRecipients } from "./compose.js";
 
 /* The options and the default are shared with the phone's composer. */
@@ -272,25 +272,80 @@ export function resolveReplyFrom(
   };
 }
 
+/** The people one letter names: what an audience is read from. */
+export interface LetterPeople {
+  from: EmailAddress;
+  to: readonly EmailAddress[];
+  cc?: readonly EmailAddress[];
+  /** Whom the author asks to answer (`Reply-To`); empty or absent: the author. */
+  replyTo?: readonly EmailAddress[];
+  /** Everybody who wrote it, where there are several. */
+  authors?: readonly EmailAddress[];
+}
+
 /**
- * Who a reply is addressed to — the sender, UNLESS you were the sender. `Engine.enrich` defaults a
- * reply's recipient to `[parent.from]` — right ordinarily; on a message YOU sent, that addresses
- * the reply back to your own mailbox and the correspondent never hears it. When `parent.from` is
- * one of `ownAddresses`, the reply goes to whom the message was addressed TO, with your own
- * addresses filtered out; a message to yourself alone leaves nothing, and there `[parent.from]` is
- * restored rather than a reply with no recipient. Returns `null` for the ordinary case (enrich
- * keeps owning it) and when `ownAddresses` is empty — the demo, a provider-less pane:
- * no way to know the parent is self-authored, so the default stands rather than a guess.
+ * WHOM A LETTER ASKS TO ANSWER: its Reply-To, else everybody who wrote it. The reader's own addresses are nobody to
+ * answer, so a Reply-To that names only them says nothing and the author stands.
+ */
+function askedToAnswer(letter: LetterPeople, mine: ReadonlySet<string>): readonly EmailAddress[] {
+  const reachable = (people: readonly EmailAddress[] | undefined) =>
+    (people ?? []).filter((p) => p.address !== "" && !mine.has(foldAddress(p.address)));
+  const asked = reachable(letter.replyTo);
+  if (asked.length > 0) return asked;
+  const wrote = reachable(letter.authors);
+  return wrote.length > 0 ? wrote : [letter.from];
+}
+
+/**
+ * Who a reply is addressed to: whom the letter asks to answer (its Reply-To, else its authors), UNLESS you wrote it.
+ * On a message YOU sent that would address your own mailbox and the correspondent never hears it, so the reply goes to
+ * whom the message was addressed TO, with your own addresses filtered out. A letter from yourself to yourself alone is
+ * what a contact form on your own site sends: its Reply-To is the person who filled it in. Without one there is nobody,
+ * and `[parent.from]` stands rather than a reply with no recipient. Returns `null` where the answer goes to the From
+ * alone (`Engine.enrich` keeps owning that default).
  */
 export function replyRecipients(
-  parent: { from: EmailAddress; to: readonly EmailAddress[] },
+  parent: LetterPeople,
   ownAddresses: readonly string[],
 ): EmailAddress[] | null {
   const mine = new Set(ownAddresses.map(foldAddress));
-  if (mine.size === 0) return null;
+  const asked = askedToAnswer(parent, mine);
+  if (mine.has(foldAddress(parent.from.address))) {
+    const others = parent.to.filter((r) => r.address !== "" && !mine.has(foldAddress(r.address)));
+    return others.length > 0 ? others : [...asked];
+  }
+  const plain = asked.length === 1 && foldAddress(asked[0]!.address) === foldAddress(parent.from.address);
+  return plain ? null : [...asked];
+}
+
+/** How many letters of one's own in a row are followed back to the one they answer. */
+const OWN_LETTERS_MAX = 20;
+
+/**
+ * THE LETTER ONE'S OWN ANSWERED. An own letter names only whom that one letter went to, so Reply all on it takes the
+ * people of the letter it answered as well: the one its reference names, past further letters of one's own. Everybody
+ * the own letter went to has to stand on it. A forward carries a reference too, and the people of what was forwarded
+ * are not the conversation it began. `null` for a letter somebody else wrote and wherever any of this is not known.
+ */
+export function answeredBefore(
+  reader: EntityReader,
+  parent: Pick<EngineMessage, "id" | "from" | "to" | "cc" | "sentBcc" | "answersId">,
+  ownAddresses: readonly string[],
+): LetterPeople | null {
+  const mine = new Set(ownAddresses.map(foldAddress));
   if (!mine.has(foldAddress(parent.from.address))) return null;
-  const others = parent.to.filter((r) => !mine.has(foldAddress(r.address)));
-  return others.length > 0 ? [...others] : [parent.from];
+  const wentTo = [...parent.to, ...(parent.cc ?? []), ...(parent.sentBcc ?? [])];
+  const byId = new Map(
+    threadOf(reader, parent.id).flatMap((m) => (m.messageIdHeader ? [[messageIdKey(m.messageIdHeader), m] as const] : [])),
+  );
+  let named = parent.answersId;
+  for (let i = 0; i < OWN_LETTERS_MAX && named !== undefined; i++) {
+    const letter = byId.get(named);
+    if (letter === undefined) return null;
+    if (!mine.has(foldAddress(letter.from.address))) return wentToItsPeople(wentTo, letter, mine) ? letter : null;
+    named = letter.answersId;
+  }
+  return null;
 }
 
 /** The reply-all envelope: who stands on the To line, and who rides Cc. */
@@ -300,52 +355,44 @@ export interface ReplyAllRecipients {
 }
 
 /**
- * Who a reply to all is addressed to — or `null` when "all" is nobody beyond the plain reply. The
- * `null` is the visibility rule: a surface offers Reply all exactly when this returns an envelope,
- * and the send path asks the SAME call. Envelope: the sender leads To, then every other To
- * recipient minus the reader; the parent's Cc keeps its line minus the reader; nobody twice.
- * Self-authored parent: offered only when the Cc line survives the self-filter. No `ownAddresses`:
- * offered from two DISTINCT recipients, withheld at one. Distinct people, not header slots: `to +
- * cc` once counted one address on both lines as two, offering Reply all on a 1:1 message — the gate
- * counts the folded set across both lines.
+ * Who a reply to all is addressed to — or `null` when "all" is nobody beyond the plain reply. The `null` is the
+ * visibility rule: a surface offers Reply all exactly when this returns an envelope, and the send path asks the SAME
+ * call. Envelope: the plain reply's own people lead To, then every other To recipient minus the reader; the parent's Cc
+ * keeps its line minus the reader; nobody twice. A letter with a Reply-To leaves its From out unless a line names it:
+ * the author asked for answers elsewhere, and the other mail apps read it so. A letter of one's own also takes the
+ * people of the letter it answered (`answered`, from {@link answeredBefore}). No `ownAddresses`: offered from two
+ * DISTINCT recipients, withheld at one. Distinct people, not header slots: `to + cc` once counted one address on both
+ * lines as two, offering Reply all on a 1:1 message.
  */
 export function replyAllRecipients(
-  parent: { from: EmailAddress; to: readonly EmailAddress[]; cc?: readonly EmailAddress[] },
+  parent: LetterPeople,
   ownAddresses: readonly string[],
+  answered: LetterPeople | null = null,
 ): ReplyAllRecipients | null {
-  const fold = foldAddress;
-  const mine = new Set(ownAddresses.map(fold));
-  const sender = fold(parent.from.address);
+  const mine = new Set(ownAddresses.map(foldAddress));
   const cc = parent.cc ?? [];
-  /** One appearance per address across BOTH lines, reader excluded. Order is the parent's. */
-  const seen = new Set<string>();
+  const plain = replyRecipients(parent, ownAddresses) ?? [parent.from];
+  /** One appearance per address across BOTH lines, the plain reply's people and the reader excluded. */
+  const seen = new Set(plain.map((p) => foldAddress(p.address)));
   const others = (list: readonly EmailAddress[]): EmailAddress[] =>
     list.filter((r) => {
-      const a = fold(r.address);
-      if (mine.has(a) || seen.has(a)) return false;
+      const a = foldAddress(r.address);
+      if (a === "" || mine.has(a) || seen.has(a)) return false;
       seen.add(a);
       return true;
     });
-
-  if (mine.size > 0 && mine.has(sender)) {
-    // Self-authored. The To line is the plain reply's own answer; only a surviving Cc line
-    // makes "all" mean more than "reply", so its absence is the degenerate case here.
-    const toOthers = others(parent.to);
-    const ccOthers = others(cc);
-    if (ccOthers.length === 0) return null;
-    return { to: toOthers.length > 0 ? toOthers : [parent.from], cc: ccOthers };
-  }
-
-  // Ordinary case: the sender leads To and never repeats in either line.
-  seen.add(sender);
   const toOthers = others(parent.to);
   const ccOthers = others(cc);
-  if (toOthers.length === 0 && ccOthers.length === 0) return null;
+  const toBefore = answered ? others([...askedToAnswer(answered, mine), ...answered.to]) : [];
+  const ccBefore = answered ? others(answered.cc ?? []) : [];
+  if (toOthers.length + ccOthers.length + toBefore.length + ccBefore.length === 0) return null;
   // Reader unknown: one listed PERSON is (almost always) the reader — see the header. Folded
   // across both lines, so one address in To and Cc counts once instead of filling the quota.
-  const listed = new Set([...parent.to, ...cc].map((r) => fold(r.address)));
-  if (mine.size === 0 && listed.size < 2) return null;
-  return { to: [parent.from, ...toOthers], cc: ccOthers };
+  if (mine.size === 0 && new Set([...parent.to, ...cc].map((r) => foldAddress(r.address))).size < 2) return null;
+  // A note to oneself has nobody of its own to lead the line; whoever it answered does.
+  const lead = plain.filter((p) => !mine.has(foldAddress(p.address)));
+  const to = [...lead, ...toOthers, ...toBefore];
+  return { to: to.length > 0 ? to : [parent.from], cc: [...ccOthers, ...ccBefore] };
 }
 
 /* ── the editable reply envelope ───────────────────────────────────────────────────────── */
@@ -379,20 +426,21 @@ export interface ReplyEnvelopePlan {
  * discipline: the Write editor (`packages/app/src/write`) judges the lock with this and `AppShell.sendReply` builds the wire from
  * it, so the head, the button and the envelope cannot be three opinions. Untouched (`edit ===
  * null`): exactly the derivation `sendReply` always made — `replyAllRecipients`, `replyRecipients`
- * for the self-authored plain case, else `null` so `Engine.enrich` keeps deriving `[parent.from]`;
+ * where the answer does not go to the From alone, else `null` so `Engine.enrich` keeps deriving `[parent.from]`;
  * `bcc` is NEVER derived — a blind recipient exists only when somebody typed one. Edited: parsed
  * with the compose form's own parser and rule. A typo in any row empties the whole envelope, so
  * `canSend` refuses the send.
  */
 export function replyEnvelopePlan(
-  parent: { from: EmailAddress; to: readonly EmailAddress[]; cc?: readonly EmailAddress[] } | null,
+  parent: LetterPeople | null,
   ownAddresses: readonly string[],
   replyAll: boolean,
   edit: ReplyEnvelopeEdit | null,
+  answered: LetterPeople | null = null,
 ): ReplyEnvelopePlan {
   const none = { to: [], cc: [], bcc: [] };
   if (edit === null) {
-    const all = replyAll && parent ? replyAllRecipients(parent, ownAddresses) : null;
+    const all = replyAll && parent ? replyAllRecipients(parent, ownAddresses, answered) : null;
     const to = all ? all.to : parent ? replyRecipients(parent, ownAddresses) : null;
     return { to, cc: all && all.cc.length > 0 ? all.cc : null, bcc: null, invalid: none };
   }

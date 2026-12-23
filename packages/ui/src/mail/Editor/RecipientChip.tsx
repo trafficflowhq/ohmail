@@ -10,6 +10,8 @@ export interface RecipientPerson {
   address?: string;
   /** The displayed name or address, where the wire form needs decoding or shortening. */
   display?: { name: string; address?: string; accessible: string };
+  /** The answer goes here at another address than its sender's: the address is drawn whole, under a finger too. */
+  whole?: boolean;
   /** Refused: it stays on its line, marked. Never dropped silently. */
   refused?: boolean;
   /** The way off, said with the name: "Remove Ben Arnold". */
@@ -38,6 +40,7 @@ export function RecipientChip(props: RecipientChipProps) {
     <span
       className="oh-recipients-person"
       data-refused={person.refused ? "" : undefined}
+      data-whole={person.whole ? "" : undefined}
       data-lifted={lifted ? "" : undefined}
     >
       <button

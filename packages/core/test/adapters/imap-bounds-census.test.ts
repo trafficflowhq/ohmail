@@ -151,6 +151,10 @@ const SINKS: Record<string, { how: Disposition; why: string }> = {
     how: "bounded_loop",
     why: "IMAP_SAMPLE_MAX_ROWS, and boundEnvelopeAddresses per message so one 4 000-address header is not spread whole",
   },
+  "recentSentHeads|fetch": {
+    how: "bounded_loop",
+    why: "a page names SENT_HEADS_PAGE sequence numbers and keeps no more rows, each at most SENT_HEAD_MAX_BYTES; IMAP_SAMPLE_MAX_ROWS on rows examined ends the connection, and `limit` and the caller's time end the pages",
+  },
 
   // ── THE TWO BOUNDED PAGES ──────────────────────────────────────────────────────────────────
   "listFolderPage|fetch": {
@@ -332,6 +336,7 @@ const SINKS: Record<string, { how: Disposition; why: string }> = {
   "rearmWatch|getMailboxLock": { how: "no_server_sized_result", why: "SELECT" },
   "sampleSenders|getMailboxLock": { how: "no_server_sized_result", why: "SELECT" },
   "scanSentRecipients|getMailboxLock": { how: "no_server_sized_result", why: "SELECT" },
+  "recentSentHeads|getMailboxLock": { how: "no_server_sized_result", why: "SELECT" },
   "searchFolderPage|getMailboxLock": { how: "no_server_sized_result", why: "SELECT" },
   "uidsHeld|getMailboxLock": { how: "no_server_sized_result", why: "SELECT" },
   "messageIdsGone|getMailboxLock": { how: "no_server_sized_result", why: "SELECT" },

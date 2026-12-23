@@ -183,7 +183,7 @@ function filingReason(
     f.mailboxes > 1
       ? t("filingMailboxes", { count: f.mailboxes })
       : f.first
-        ? f.first.displayName?.trim() || displayAddress(f.first.address)
+        ? displayAddress(f.first.address)
         : null;
   const why = f.reasonsDiffer
     ? t("filingReasonsDiffer")

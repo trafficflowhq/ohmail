@@ -63,6 +63,10 @@ const READS: Record<string, Answer> = {
     how: "rows_are_true",
     why: "a sample of recipients: a flag change carries no envelope, so it adds no address and costs one examined row against IMAP_SAMPLE_MAX_ROWS",
   },
+  "recentSentHeads|fetch": {
+    how: "rows_are_true",
+    why: "header lines of the letters in one page of the Sent sequence: a flag change carries no header and is skipped, and at most the page's own number of rows is kept",
+  },
   "oversizeHeads|fetch": {
     how: "rows_are_true",
     why: "a header block is kept only when `wholeHeadBlock` finds one in the row's own bytes and the UID is one the size gate refused (`sizeOf`); a flag change carries no header and is skipped there",

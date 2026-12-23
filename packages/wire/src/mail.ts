@@ -41,6 +41,19 @@ export interface MessageDTO {
   cc: EmailAddress[];
   /** The blind audience from this mailbox’s own completed send, available only on its Sent copy. */
   sentBcc?: EmailAddress[];
+  /**
+   * WHOM AN ANSWER GOES TO, as the author asked (`Reply-To`), each person once. Empty: the author named nobody, so the
+   * answer goes to {@link from}. ABSENT means "not known" (an older server, a letter whose headers are gone) and is
+   * answered the same way.
+   */
+  replyTo?: EmailAddress[];
+  /** Everybody the letter names as its author, only where there are several; {@link from} is the first. */
+  authors?: EmailAddress[];
+  /**
+   * On a letter of one's own from its Sent folder: the Message-ID it left as an answer to, as {@link messageIdHeader}
+   * spells one. A forward names its original here too. ABSENT: it answers nothing, or it is not known.
+   */
+  answersId?: string;
   date: ISODateTime | null;
   /**
    * WHEN THE MAILBOX RECORDED THIS MESSAGE — `messages.created_at`, never null.

@@ -27,6 +27,8 @@ import type { LetterControl, LetterDetailsState, LetterNotice } from "./ports.js
 const CARD_RECIPIENT_CHIPS = 2;
 
 const nameOf = (p: { name: string | null; address: string }): string => p.name?.trim() || p.address;
+/** Everybody who wrote it: a joint letter names several, and shows them all. */
+const authorsOf = (message: EngineMessage) => message.authors ?? [message.from];
 
 /** A person as the details print them: the name and the whole address, or the address alone. */
 const whole = (p: { name: string | null; address: string }): string =>
@@ -92,9 +94,11 @@ export function useLetterHeadPresentation(props: LetterHeadProps) {
     staticMetadata: props.pending || listSender ? true : undefined,
     selection: props.selection,
     sender: {
-      name: nameOf(message.from),
+      name: authorsOf(message).map(nameOf).join(", "),
       address: message.from.address,
-      displayAddress: displayAddress(message.from.address),
+      displayAddress: authorsOf(message)
+        .map((author) => displayAddress(author.address))
+        .join(", "),
       printed: props.pending || mine(message.from.address) ? t("head.youSender") : undefined,
       expanded: card === `${message.id} from`,
       controls: senderCard,
@@ -377,7 +381,9 @@ function detailLines({
   const location = place !== null && tp.has(place) ? tp(place) : message.folder;
   return [
     ...(date ? [{ term: t("sent"), value: date }] : []),
-    { term: t("from"), value: nameOf(message.from), note: message.from.address },
+    message.authors
+      ? { term: t("from"), value: message.authors.map(whole).join(", ") }
+      : { term: t("from"), value: nameOf(message.from), note: message.from.address },
     ...(message.to.length > 0 ? [{ term: t("detail.to"), value: message.to.map(whole).join(", ") }] : []),
     ...(message.cc.length > 0 ? [{ term: t("detail.cc"), value: message.cc.map(whole).join(", ") }] : []),
     ...(bcc.length > 0 ? [{ term: t("detail.bcc"), value: bcc.map(whole).join(", ") }] : []),

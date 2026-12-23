@@ -3,7 +3,7 @@ import { attachments, messageBodies } from "./schema-mail.js";
 import { SQL_TRIM_BLANK, type Dialect } from "./dialect/index.js";
 
 /**
- * The two calendar facts a message row cannot answer for itself, stated once in SQL so the DTO
+ * The calendar facts a message row cannot answer for itself, stated once in SQL so the DTO
  * batch and any later reader cannot drift. `packages/core/src/mime.ts` holds the TS half
  * (`invitationWithoutEvent`, `itipReplyByHeaders`) and `calendar-facts-parity.test.ts` asserts the
  * two agree row by row — the same two-engines-one-definition shape `autoReplyByUsWhere` uses.
@@ -86,6 +86,29 @@ export function invitationWithoutEventWhere(d: Dialect, row: CalendarRow): SQL {
                   where ${ct.isString} and (${hasMethodParam(d, ct.text, ";method=")}))
     )
     and not ${calendarPart}
+  )`;
+}
+
+/** The methods a calendar answers an invitation with, as a parameter of a type with its quotes dropped. */
+function namesAnAnswer(d: Dialect, type: SQL): SQL {
+  const bare = sql`replace(${type}, ${'"'}, ${""})`;
+  return sql`(${sql.join(["reply", "counter", "declinecounter"].map((m) => hasMethodParam(d, bare, `;method=${m}`)), sql` or `)})`;
+}
+
+/**
+ * IS THIS OWN LETTER AN AUTOMATIC ANSWER — a calendar's answer to an invitation or a report, which
+ * nobody wrote and which so makes nobody known. The SQL half of `automaticAnswerByHeaders`; an away
+ * message is `autoReplyByUsWhere`'s.
+ */
+export function automaticAnswerWhere(d: Dialect, row: CalendarRow): SQL {
+  const ct = headerElements(d, row.id, "content-type", "ct");
+  return sql`(
+    exists (select 1 from ${ct.from}
+             where ${ct.isString} and (${namesAnAnswer(d, ct.text)} or ${baseType(d, ct.text)} = 'multipart/report'))
+    or exists (select 1 from ${attachments} a
+                where ${attachmentsOf(row)}
+                  and ${baseType(d, sql`a.content_type`)} in ('text/calendar', 'application/ics')
+                  and ${namesAnAnswer(d, sql`a.content_type`)})
   )`;
 }
 

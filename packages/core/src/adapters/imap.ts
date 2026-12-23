@@ -72,11 +72,11 @@ import { enumerateSections, isFileNode, locateSections, nonFileSections, transfe
 import { googleAppPassword } from "./google-auth.js";
 import { HISTORY_TURN_MS, HISTORY_DAILY_BYTES, HISTORY_DAY_MS, MAX_PROVIDER_WAIT_MS, HistoryMembership, HistoryPace, historyExpiry, historyPace, historyPolicy, membershipWindow, providerRefusal, type ImapHistoryState, type ImapHistoryStore } from "./imap-history.js";
 import {
-  WATCHED_FOLDERS, OHMAIL_FOLDERS, DEFAULT_NET_TIMEOUTS, DEFAULT_SENT_SCAN_MESSAGES,
+  WATCHED_FOLDERS, OHMAIL_FOLDERS, DEFAULT_NET_TIMEOUTS, DEFAULT_SENT_SCAN_MESSAGES, SENT_HEAD_FIELDS,
   DEFAULT_SYNC_BATCH_MAX_MESSAGES, DEFAULT_SYNC_BATCH_MAX_BYTES, DEFAULT_SYNC_BATCH_MAX_FLAGS,
   passiveFolderExclusion, inOhmailNamespace,
   imapTlsFloor, smtpTlsFloor, loopbackDialPin, LOCALHOST_DIAL_ADDRESS,
-  type ImapConfig, type ImapAdapterOpts, type ImapCapabilities, type MailboxAdapter, type TlsPin,
+  type ImapConfig, type ImapAdapterOpts, type ImapCapabilities, type MailboxAdapter, type SentHead, type TlsPin,
   newImapTurnDiagnostics, type ImapCursor, type ChangeBatch, type ChangeBudget, type ImapTurnDiagnostics, type PersistedFolderCursor, type FolderCursor,
   type BudgetStop, type MessageSite,
   type KnownEntry,
@@ -120,7 +120,7 @@ import {
   ImapBoundExceeded, ImapDeadline, boundedCollect, boundedFetch, boundListResponse, boundSearchResult,
   boundEnvelopeAddresses, bodyOverrunCeiling, minOf, slicedFetch,
   IMAP_ENUM_MAX_UIDS, IMAP_SEARCH_MAX_UIDS, IMAP_CANDIDATE_BODY_PROBES_MAX,
-  IMAP_FLAG_SCAN_MAX_ROWS, IMAP_SAMPLE_MAX_ROWS,
+  IMAP_FLAG_SCAN_MAX_ROWS, IMAP_SAMPLE_MAX_ROWS, SENT_HEAD_MAX_BYTES, SENT_HEADS_FIRST_PAGE, SENT_HEADS_MAX_BYTES, SENT_HEADS_PAGE,
   IMAP_READ_DEADLINE_MS, IMAP_CYCLE_DEADLINE_MS,
 } from "./imap-bounds.js";
 import type { MetaIdentity } from "./meta-memo.js";
@@ -1132,6 +1132,15 @@ function slimAttachments(structure: MimeStructure, html: string, parts: Readonly
       contentSha256: decoded === undefined ? null : createHash("sha256").update(decoded).digest("hex"),
     }];
   });
+}
+
+/** A letter's own parts by type, a calendar part's with its method, and none of a letter it forwards; null unless all are stated. */
+function partTypesOf(structure: MimeStructure | undefined): string[] | null {
+  const sections = structure === undefined ? null : enumerateSections(structure);
+  if (sections === null) return null;
+  const forwarded = sections.filter((s) => s.kind === "rfc822").map((s) => `${s.section}.`);
+  return sections.filter((s) => !forwarded.some((at) => s.section.startsWith(at)))
+    .map(({ node }) => withCalendarMethod(node.type, node.params.method));
 }
 
 function decodeTextPart(raw: Buffer, node: MimeStructure): string {
@@ -4039,6 +4048,59 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           out.push(addr);
           if (out.length >= limit) break outer;
         }
+      }
+      return out;
+    } finally {
+      lock.release();
+    }
+  }
+
+  /**
+   * {@link MailboxAdapter.recentSentHeads}: pages of the sequence from its end, each read whole, for a
+   * FETCH nobody reads to its end leaves the connection busy. So the clock is kept by the pages' length:
+   * the first is short, and each next one asks for no more than half the time left has room for.
+   */
+  async recentSentHeads(limit: number, forMs: number): Promise<SentHead[]> {
+    const folder = await this.findSentForScan();
+    if (!folder) return [];
+    let lock: { release(): void };
+    try {
+      lock = await this.bounded(this.client.getMailboxLock(this.toServerPath(folder)), folder);
+    } catch (err) {
+      if (err instanceof ImapBoundExceeded) throw err;
+      return [];   // not present / not selectable
+    }
+    try {
+      const mb = this.client.mailbox as MailboxObject | false;
+      const out: SentHead[] = [];
+      const started = this.now();
+      const most = Math.min(limit, IMAP_SAMPLE_MAX_ROWS);
+      let bytes = 0;
+      let size = SENT_HEADS_FIRST_PAGE;
+      for (let last = mb ? mb.exists : 0; last > 0 && out.length < most && size > 0 && bytes < SENT_HEADS_MAX_BYTES;) {
+        const first = Math.max(1, last - Math.min(size, most - out.length) + 1);
+        const page: SentHead[] = [];
+        const deadline = this.readDeadline();
+        const pageStarted = this.now();
+        let examined = 0;
+        for await (const m of this.client.fetch(`${first}:${last}`, { headers: [...SENT_HEAD_FIELDS], bodyStructure: true })) {
+          deadline.check(folder);
+          // A server answering far more rows than asked ends the connection.
+          if (++examined > IMAP_SAMPLE_MAX_ROWS) {
+            this.retireConnection(new ImapBoundExceeded("sample_rows", IMAP_SAMPLE_MAX_ROWS, examined, folder));
+            return out;
+          }
+          const parts = partTypesOf(structureOf(m.bodyStructure));
+          // A letter whose parts the server does not state may be an automatic answer: it teaches nobody here.
+          if (!m.headers || parts === null || m.headers.length > SENT_HEAD_MAX_BYTES || page.length > last - first) continue;
+          bytes += m.headers.length;
+          page.push({ lines: m.headers, parts });
+        }
+        out.push(...page.reverse());
+        const now = this.now();
+        const perLetter = Math.max(0.01, (now - pageStarted) / (last - first + 1));
+        size = Math.min(SENT_HEADS_PAGE, Math.floor((started + forMs - now) / 2 / perLetter));
+        last = first - 1;
       }
       return out;
     } finally {

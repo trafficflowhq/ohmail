@@ -122,6 +122,8 @@ export interface WriteForwardFiles {
 export interface WritePerson {
   readonly name: string | null;
   readonly address: string;
+  /** The answer goes here only because the letter asks for it (`Reply-To`): the address is said beside the name. */
+  readonly elsewhere?: true;
 }
 
 /**

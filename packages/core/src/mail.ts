@@ -86,6 +86,7 @@ export * from "./model-rules.js";
 // and imports nothing but this package's own types. It belongs BESIDE the prompt because the
 // question and the facts the question is asked WITH are one contract: a deployment asking the
 // screening question without them is the state this file exists to end.
+export { peopleOfHeader } from "./address-header.js";
 export * from "./sender-check.js";
 export * from "./screener-advice.js";
 export * from "./brands.js";

@@ -1157,3 +1157,14 @@ describe("in German", () => {
     expect(pane.textContent).not.toMatch(/\b(?:verb|reader|message|toast)\.[a-zA-Z]/);
   });
 });
+
+it("a letter several people wrote shows them all as its sender", () => {
+  const authors = [
+    { name: "Mira", address: "mira@hall.example" },
+    { name: "Jan", address: "jan@hall.example" },
+  ];
+  mountReader({ letters: [letter("joint", { from: authors[0]!, authors })], open: "joint" });
+  expect(
+    screen.getByRole("button", { name: "Mira, Jan mira@hall.example, jan@hall.example" }).textContent,
+  ).toContain("Mira, Jan");
+});

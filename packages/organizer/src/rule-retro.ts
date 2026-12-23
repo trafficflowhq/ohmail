@@ -896,7 +896,8 @@ async function selectCandidates(
       ORGANIZED_FOLDERS.map((f) => sql`${f}`),
       sql`, `,
     )})`}`,
-    /* ONE OF TWO PASSES THAT ADMIT `'peer'`, BOTH ONLY ON A PRESS (own mail: the release).
+    /* ONE OF TWO PASSES THAT ADMIT `'peer'` ON A PRESS. Unasked, only the releases at the gate do: own mail, and the
+     * held letters of people the person knows (`releaseKnownAtGate`), each where the gate files it now, and none a person placed.
      * `'peer'` is a placement by ANOTHER install of this account in a folder ohmail organizes,
      * recorded by a READER (`pipeline.ts#readerAdoption`). It was once `'external'` ("hands off, for
      * ever"), which stranded mail behind a decision already made. Safe because it is gated on a

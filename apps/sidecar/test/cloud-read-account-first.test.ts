@@ -11,6 +11,7 @@ import { READ_ROUTES, matchReadRoute, type ReadRoute } from "../src/cloud-read.j
 
 const PINNED: Record<string, string> = {
   "/search": "a search's whole-mailbox verdict and count are the account's; the mirror holds a window of it",
+  "/messages/:id": "a letter copied from an older server lacks whom to answer (Reply-To); the account's own row has it",
 };
 
 const accountFirst = (reads: readonly ReadRoute[]): Record<string, string> =>

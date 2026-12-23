@@ -148,6 +148,7 @@ export interface WorkerScope {
   stagingStorage: AttachmentStagingStorage | null;
   lastBubbleUpAt: number;   // changes
   correspondentRetroAt: Map<string, number>;
+  knownAtGateOwed: Set<string>;
   actAdmissionsRetired: Set<string>;
   actAdmissionCursor: Map<string, string>;
   goneLettersTidied: Set<string>;

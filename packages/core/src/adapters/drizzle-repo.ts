@@ -83,7 +83,7 @@ import { ruleMatchKey } from "../rule-order.js";
 // The one correspondent predicate, on the leaf the worker passes and the services already import.
 export {
   correspondentsAmong, messagesCitingOwnWriting, notAClaimSql, recipientsOfOwnWriting, sendersAnsweringOwnWriting,
-  sendersInConversationsTakenPart, ownWritingOnThreads, inSentFolderSql, addressesOf, CORRESPONDENT_SCAN_ROWS,
+  knownByAnswerAlone, sendersInConversationsTakenPart, ownWritingOnThreads, inSentFolderSql, addressesOf, CORRESPONDENT_SCAN_ROWS,
   type CorrespondentEvidence,
 } from "../correspondent.js";
 // The thread arm's one predicate, on the same leaf: the gate, the thread-admission pass, the Screener.
@@ -3050,7 +3050,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
    * the account's list addresses, once.
    */
   async citesOwnWriting(accountId: string, ids: readonly string[]): Promise<string | null> {
-    const copies = await ownSentCopies(this.db as unknown as Tx, accountId, ids);
+    const copies = await ownSentCopies(this.db as unknown as Tx, accountId, ids, { automatic: true });
     if (copies.size === 0) return null;
     const recipients = [...new Set([...copies.values()].flatMap((c) => [...c.recipients]))];
     const lists = await readListAddresses(this.db as unknown as Tx, accountId, recipients);
@@ -5349,6 +5349,23 @@ export async function writePlacementIntent(
     set: {
       desiredFolder: destination, observedFolder: row.observedFolder, lastSetBy: "us",
       reconcileStatus, conflict: false, updatedAt: now, ...admission,
+    },
+  });
+}
+
+/** {@link writePlacementIntent} for many rows, one statement a destination: a step holds its locks for as long as it writes. */
+export async function writePlacementIntents(
+  t: Tx, rows: readonly PlacementRow[], destination: string, now: Date,
+): Promise<void> {
+  if (rows.length === 0) return;
+  await t.insert(folderState).values(rows.map((row) => ({
+    messageId: row.messageId, accountId: accountOfMessage(row.messageId), desiredFolder: destination, observedFolder: row.observedFolder,
+    lastSetBy: "us" as const, reconcileStatus: destination === row.observedFolder ? "reconciled" as const : "pending" as const, conflict: false,
+  }))).onConflictDoUpdate({
+    target: folderState.messageId,
+    set: {
+      desiredFolder: destination, observedFolder: sql`excluded.observed_folder`, lastSetBy: "us",
+      reconcileStatus: sql`excluded.reconcile_status`, conflict: false, updatedAt: now,
     },
   });
 }
