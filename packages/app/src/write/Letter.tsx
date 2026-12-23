@@ -196,6 +196,7 @@ function ComposeLater({
       forward={Boolean(w.compose.forwardOf)}
       hasFiles={(w.compose.attachments?.length ?? 0) > 0}
       attaching={attaching}
+      before={w.plannedBefore}
     />
   );
 }

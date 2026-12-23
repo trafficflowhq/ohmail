@@ -2,18 +2,18 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomBytes, randomUUID } from "node:crypto";
 import { connectMaintenanceFixture, eq, inArray, sql, type SQL } from "../packages/db/test/_maintenance-role-fixture.js";
 import {
-  accounts, accountSyncState, auditLog, bindDb, changeLog, devices, erasureRemaining, mailboxes, messageBodies, messages,
+  accounts, accountSyncState, auditLog, bindDb, changeLog, contacts, devices, erasureRemaining, mailboxes, messageBodies, messageInstances, messages,
   outboundSendFingerprints, outboundSends, pairingTokens, PROFILE_FOUND_AUDIT_ACTION, readDrainCursor, refreshTokens, sessions, stampMailboxErasure, users, type Tx,
 } from "@trafficflow/db";
 import { createPolicyStatement, ensureMaintenanceIndexes } from "@trafficflow/db/admin";
 import {
   API_ROLE, authEvents, claimRefundObligations, invites, LOCK_READERS, loginTokens, makeOwnedDb, pendingRefundObligations, policyList, readerStatement, READER_SCHEMA, waitlist,
-  pruneChangeLogForAccount, pruneSendFingerprints, pruneSignInRecords, recordRefundObligation, serverTables, WORKER_ROLE, type OwnedDb,
+  pruneChangeLogForAccount, pruneSendFingerprints, pruneSignInRecords, recordRefundObligation, serverTables, WORKER_ROLE, type OwnedDb, credentials,
 } from "@trafficflow/db/cloud";
 import { realPgAvailable, ruleVerbs, throwawayDb } from "@trafficflow/db/testing";
 import { MAILBOX_ERASURE_PASS_BUDGET_MS, mailboxErasurePass } from "../apps/worker/src/mailbox-erasure-pass.js";
 import { silentLogger } from "@trafficflow/core/mail";
-import { accountErasurePass } from "../apps/worker/src/account-erasure-pass.js";
+import { accountErasureBacklog, accountErasurePass, erasureMemory, startAccountErasures } from "../apps/worker/src/account-erasure-pass.js";
 import { refundObligationDrainPass } from "../apps/worker/src/refund-obligation-drain.js";
 import { retentionPrunePass } from "../apps/worker/src/retention-prune.js";
 import {
@@ -733,5 +733,140 @@ describe.skipIf(!pgUp)("worker maintenance under the runtime account policies", 
     await expect(acceptAccountErasure(applicant, { drainsRefunds: true })).resolves.toBe("erased");
     expect(releases).toBe(1);
   }, 45_000);
+
+  /** An accepted erasure of `letters` letters, each with a body and a place on the server. */
+  async function largeErasure(letters: number) {
+    const a = await mailbox("A", false);
+    const db = migrator.db;
+    const user = await erasureUser(a.accountId);
+    await db.insert(credentials).values({ accountId: a.accountId, userId: user.id, passwordHash: "fixture" });
+    await db.insert(contacts).values({ accountId: a.accountId, address: ["mila", "example.invalid"].join("@") });
+    await db.execute(sql`insert into messages (account_id, mailbox_id, body_hash, dedup_key, subject)
+      select ${a.accountId}::uuid, ${a.mailboxId}::uuid, 'fixture', 'fixture-' || i, 'fixture' from generate_series(1, ${letters}::int) i`);
+    await db.execute(sql`insert into message_bodies (account_id, message_id, text)
+      select account_id, id, 'fixture' from messages where account_id = ${a.accountId}::uuid`);
+    await db.execute(sql`insert into message_instances (account_id, mailbox_id, message_id, folder, uidvalidity, uid)
+      select account_id, mailbox_id, id, 'INBOX', 1, substr(dedup_key, 9)::int from messages where account_id = ${a.accountId}::uuid`);
+    await db.execute(sql`insert into change_log (account_id, seq, entity_type, entity_id, op)
+      select account_id, substr(dedup_key, 9)::int, 'message', id, 'create' from messages where account_id = ${a.accountId}::uuid`);
+    await acceptAccountErasure(erasureCtx(a.accountId, bindDb(api.db, { account: a.accountId })), {});
+    const left = async (table: typeof messages | typeof messageInstances | typeof contacts | typeof credentials | typeof changeLog) =>
+      Number((await db.select({ n: sql<number>`count(*)::int` }).from(table).where(eq(table.accountId, a.accountId)))[0]!.n);
+    const complete = async () => (await db.select({ p: accounts.erasureProgress }).from(accounts)
+      .where(eq(accounts.id, a.accountId)))[0]!.p?.complete;
+    return { ...a, left, complete };
+  }
+
+  /** One worker's turn over the named accounts, as the cycle tail composes it. */
+  function erasuresOf(ids: string[], shardKey: string, lines: unknown[][] = [], stopped = () => false) {
+    const own = bindWorker(worker.db);
+    const scope = {
+      now: () => new Date(), shard: inArray(accounts.id, ids),
+      forAccount: (id: string) => own.forAccount(id).db as unknown as Tx,
+    };
+    const record = (...line: unknown[]) => { lines.push(line); };
+    const log = { ...silentLogger, info: record, warn: record, error: record };
+    return startAccountErasures({
+      log, stopped,
+      round: () => accountErasurePass(own.roster as unknown as Tx, log, { ...scope, shardKey, stopped }),
+      read: () => accountErasureBacklog(own.roster as unknown as Tx, scope),
+    });
+  }
+
+  it("takes credentials and contacts first, and each letter with its place on the server", async () => {
+    const a = await largeErasure(600);
+    const ctx = erasureCtx(a.accountId, forAccount(a.accountId));
+    const memory = erasureMemory();
+    const remaining = async (forAccountOnce: (id: string) => Tx) => (await accountErasureBacklog(
+      bindWorker(worker.db).roster as unknown as Tx,
+      { now: () => new Date(), forAccount: forAccountOnce, shard: eq(accounts.id, a.accountId), memory },
+    ))!.remaining;
+    expect(await remaining(forAccount)).toBe(600);
+    // The slice ends inside the letters: every body first, then a part of the rows.
+    await expect(resumeAccountErasure(ctx, { slice: { page: 100, rows: 802, ms: 30_000 } })).resolves.toBeNull();
+    expect(await a.left(credentials)).toBe(0);
+    expect(await a.left(contacts)).toBe(0);
+    expect(await a.left(messages)).toBe(400);
+    expect(await a.left(messageInstances)).toBe(400);
+    expect(await a.left(changeLog)).toBe(600);
+    // The letters are counted once; after that the account's own record says how many are gone.
+    expect(await remaining(() => { throw new Error("the letters were counted again"); })).toBe(400);
+  });
+
+  it("rests far longer than a slow slice took, takes smaller pages, and still stops at once", async () => {
+    const a = await largeErasure(300);
+    const memory = erasureMemory();
+    let stop = false;
+    let sliceMs = 0;
+    const slow = (id: string): Tx => {
+      const db = bindWorker(worker.db).forAccount(id).db as unknown as Tx;
+      return new Proxy(db, { get: (target, key) => key !== "transaction" ? Reflect.get(target, key) : async (run: never) => {
+        const started = Date.now();
+        await new Promise((done) => setTimeout(done, 1_100));
+        try { return await target.transaction(run); } finally { sliceMs = Date.now() - started; }
+      } });
+    };
+    let ended = 0;
+    const round = accountErasurePass(bindWorker(worker.db).roster as unknown as Tx, silentLogger, {
+      now: () => new Date(), forAccount: slow, shard: eq(accounts.id, a.accountId),
+      shardKey: "slow-" + randomUUID(), stopped: () => stop, memory,
+    }).then(() => { ended = Date.now(); });
+    await expect.poll(() => sliceMs, { timeout: 20_000 }).toBeGreaterThan(0);
+    await new Promise((done) => setTimeout(done, 2 * sliceMs));
+    expect(ended, "the rest was over after twice the slice").toBe(0);
+    expect(memory.page).toBeLessThan(50);
+    stop = true;
+    const stopped = Date.now();
+    await round;
+    expect(ended - stopped).toBeLessThan(sliceMs);
+  }, 60_000);
+
+  it("finishes a large erasure from one start, and says how much is left in counts only", async () => {
+    const a = await largeErasure(2_100);
+    const b = await mailbox("B", true);
+    const lines: unknown[][] = [];
+    const turn = erasuresOf([a.accountId, b.accountId], "turn-" + randomUUID(), lines);
+    turn.kick();
+    turn.kick();
+    await turn.settled();
+    expect(await a.complete()).toBe(true);
+    expect(await a.left(messages)).toBe(0);
+    expect(await erasureRemaining(migrator.db as unknown as Tx, b.accountId, b.mailboxId)).toBe(1);
+    expect(turn.backlog()).toBeNull();
+    const progress = lines.filter(([event]) => event === "account_erasure_progress");
+    expect(progress.length).toBeGreaterThan(0);
+    for (const [, fields] of progress) {
+      expect(fields).toEqual({ accounts: 1, oldestSeconds: expect.any(Number), remaining: expect.any(Number) });
+    }
+    expect(lines.filter(([event]) => event === "account_erasure_complete")).toHaveLength(1);
+  }, 60_000);
+
+  it("stops after the slice in flight, and another worker goes on from there", async () => {
+    const a = await largeErasure(2_100);
+    let stop = false;
+    let slices = 0;
+    const first = erasuresOf([a.accountId], "stop-" + randomUUID(), [], () => stop || (stop = ++slices > 2));
+    first.kick();
+    await first.settled();
+    const deleted = async () => (await migrator.db.select({ p: accounts.erasureProgress }).from(accounts)
+      .where(eq(accounts.id, a.accountId)))[0]!.p!;
+    const before = await deleted();
+    const second = erasuresOf([a.accountId], "stop-" + randomUUID());
+    second.kick();
+    await second.settled();
+    const after = await deleted();
+    expect(after.complete).toBe(true);
+    expect(after.finished.slice(0, before.finished.length)).toEqual(before.finished);
+    expect(after.deleted).toMatchObject({ messages: 2_100, message_bodies: 2_100, message_instances: 2_100, change_log: 2_100 });
+  }, 60_000);
+
+  it("counts every row once when two workers erase the same account", async () => {
+    const a = await largeErasure(2_100);
+    const turns = ["one", "two"].map((name) => erasuresOf([a.accountId], name + "-" + randomUUID()));
+    for (const turn of turns) turn.kick();
+    await Promise.all(turns.map((turn) => turn.settled()));
+    const [row] = await migrator.db.select({ p: accounts.erasureProgress }).from(accounts).where(eq(accounts.id, a.accountId));
+    expect(row!.p).toMatchObject({ complete: true, deleted: { messages: 2_100, message_bodies: 2_100, change_log: 2_100 } });
+  }, 60_000);
 
 });

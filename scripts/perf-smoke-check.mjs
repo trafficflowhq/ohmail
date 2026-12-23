@@ -21,7 +21,7 @@
  *   perf-smoke-check.mjs --samples <tsv> --engine-log <log> [--bundle <file>]
  *                        [--expect-messages <n>] [--fixture-messages <n>] [--runner-s <build step s>]
  *                        [--engine-dir <dir>] [--budget-table <file>]   (both derived when absent)
- *   perf-smoke-check.mjs --boot --platform <linux_x64|macos|windows> --engine-log <log> [--runner-s <n>]
+ *   perf-smoke-check.mjs --boot --platform <linux_x64|macos|macos_x64|windows> --engine-log <log> [--runner-s <n>]
  *                        [--engine-dir <dir>]   (macOS: the store's open is read as the runner only with it)
  *   perf-smoke-check.mjs --sample --pid <pid> --out <tsv> --seconds <n> [--interval <s>]
  *   perf-smoke-check.mjs --perf-smoke-only   the selftest: every arm watched failing and admitting
@@ -96,6 +96,13 @@ export const TIMING_READINGS = {
       [242, 1, 3578, 2278, 977, 137, 87, 502],
     ],
     store: { pglite: "0.2.17", extensions: ["btree_gin", "pg_trgm"] },
+  },
+  macos_x64: {
+    // The same check on an Intel Mac, which the build takes on a second attempt. The rows above are Apple Silicon's.
+    instrument: "The packaged engine starts with no node on PATH: an empty data dir, a dead IMAP port",
+    runnerStep: "Build the engine-bearing app (universal), smoking its bundle",
+    columns: ["run", "attempt", "totalReadyMs", "pgliteOpenMs", "migrateMs", "adoptBaselineMs", "searchSetupMs", "buildStepS"],
+    rows: [],
   },
   windows: {
     // 33 job logs of runs 216-242 carry no boot line: the job printed none until this change.

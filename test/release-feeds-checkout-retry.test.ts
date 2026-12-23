@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { publicPath, ROOT } from "./support/public-root.mjs";
+import { HOSTED_MAC } from "./support/workflow-if.js";
 
 /**
  * EVERY CHECKOUT IN THE FEEDS WORKFLOW IS BOUNDED, AND RUNS ONCE MORE, VISIBLY.
@@ -91,7 +92,7 @@ export function shapeOf(text: string) {
     concurrency: wf.concurrency,
     jobs: Object.fromEntries(Object.entries(wf.jobs).map(([n, j]) => [n, {
       needs: j.needs, if: j.if, "runs-on": j["runs-on"], "timeout-minutes": j["timeout-minutes"],
-      permissions: j.permissions, environment: j.environment,
+      permissions: j.permissions, environment: j.environment, concurrency: j.concurrency,
       checkouts: (j.steps ?? []).filter((s) => isCheckout(s) && s.if === undefined).map((s) => s.with ?? null),
     }])),
   };
@@ -121,15 +122,16 @@ describe("every checkout in release-feeds.yml is bounded and retried once", () =
       jobs: {
         fence: { if: ON_A_TAG, "runs-on": "ubuntu-24.04", "timeout-minutes": 5, permissions: { contents: "write" }, checkouts: [] },
         prepare: {
-          needs: "fence", if: `(${ON_A_TAG}) && github.event.action != 'released' && needs.fence.outputs.fence != 'older-release'`, "runs-on": "macos-15", "timeout-minutes": 30,
+          needs: "fence", if: `(${ON_A_TAG}) && github.event.action != 'released' && needs.fence.outputs.fence != 'older-release'`, "runs-on": "ubuntu-24.04", "timeout-minutes": 30,
           permissions: { contents: "read", actions: "read" }, checkouts: [TAG_TREE, TOOLS_TREE],
         },
         sign: {
-          needs: "prepare", if: "inputs.verify_only != true", environment: "release", "runs-on": "macos-15", "timeout-minutes": 20,
+          needs: "prepare", if: "inputs.verify_only != true", environment: "release", "runs-on": HOSTED_MAC, "timeout-minutes": 20,
           permissions: { contents: "read" }, checkouts: [],
         },
         publish: {
-          needs: ["fence", "prepare", "sign"], if: "inputs.verify_only != true", "runs-on": "macos-15", "timeout-minutes": 20,
+          needs: ["fence", "prepare", "sign"], if: "inputs.verify_only != true", "runs-on": "ubuntu-24.04", "timeout-minutes": 20,
+          concurrency: { group: "release-feeds-latest", "cancel-in-progress": false, queue: "max" },
           permissions: { contents: "write" }, checkouts: [TAG_TREE],
         },
         refence: {
@@ -184,7 +186,7 @@ describe("every checkout in release-feeds.yml is bounded and retried once", () =
     // The shape: a trigger narrowed, a runner moved, a job's condition changed, a credential kept.
     expect(shapeOf(TEXT.replace("types: [published, released]", "types: [published]")).release).toEqual({ types: ["published"] });
     const publish = (from: string) => shapeOf(from).jobs.publish;
-    expect(publish(TEXT.replace(/(\n {2}publish:\n(?:(?: {4}.*)?\n)*? {4}runs-on: )macos-15/, "$1self-hosted"))["runs-on"]).toBe("self-hosted");
+    expect(publish(TEXT.replace(/(\n {2}publish:\n(?:(?: {4}.*)?\n)*? {4}runs-on: )ubuntu-24\.04/, "$1self-hosted"))["runs-on"]).toBe("self-hosted");
     expect(publish(TEXT.replace(/(\n {2}publish:\n(?:(?: {4}.*)?\n)*? {4}if: )[^\n]*/, "$1always()")).if).toBe("always()");
     expect(publish(TEXT.replaceAll("persist-credentials: false", "persist-credentials: true")).checkouts)
       .toEqual([{ ...TAG_TREE, "persist-credentials": true }]);

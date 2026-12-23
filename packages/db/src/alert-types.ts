@@ -4,7 +4,7 @@
  * reads them here, which keeps alert-mail-policy.ts and alerts.ts out of an import cycle.
  */
 
-/** The conditions, twenty-five of them. Stable strings — they are the alert identity in `alert_state`. */
+/** The conditions, twenty-six of them. Stable strings — they are the alert identity in `alert_state`. */
 export type AlertKind =
   /** No leader heartbeat for a shard within the threshold: nothing is syncing. */
   | "worker_down"
@@ -180,7 +180,12 @@ export type AlertKind =
    * is ever written, so nothing reads or resolves it. Keyed by the driver. Emitted by
    * `dbUnreadableAlert` in `alerts.ts`.
    */
-  | "alert_db_unreadable";
+  | "alert_db_unreadable"
+  /**
+   * An account somebody deleted is still not fully erased past the threshold. Evaluated by the
+   * worker driver, which alone reads the erased accounts' rows.
+   */
+  | "erasure_overdue";
 
 export type AlertSeverity = "critical" | "warning";
 

@@ -125,6 +125,19 @@ describe("the shell's session", () => {
     expect(paths).toEqual(["/calendar/sync", "/api/calendar/sync"]);
   });
 
+  it("opens a computer it already knows without asking the network first", async () => {
+    const { env } = shellEnv();
+    const origin = new URL("https:" + "//computer.example.invalid").origin;
+    const profile = await env.profiles.add({
+      origin, flavor: "desktop-host", accountId: "account", refreshToken: "cal.fixture-refresh", pin: null, apiBase: origin,
+    });
+    const asked: string[] = [];
+    const result = await connectShellById({
+      ...env, calendarOnly: true, fetchImpl: async (url) => { asked.push(url); throw new Error("offline"); },
+    }, profile.id);
+    expect([result.kind, asked]).toEqual(["shell", []]);
+  });
+
   it("clears unscoped credentials and leaves the old pairing available to re-pair", async () => {
     const { env } = shellEnv();
     const origin = "https://calendar.example.invalid";

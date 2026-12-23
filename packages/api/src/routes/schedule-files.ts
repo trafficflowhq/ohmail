@@ -1,10 +1,17 @@
 import { ServiceError } from "@trafficflow/services/mail";
 import { serviceContext } from "../context.js";
+import type { ApiDeps } from "../deps.js";
 import { answer } from "../responses.js";
 import type { Route } from "../router.js";
 import { decodeSendAttachments, readContentRevision, readStagedIds } from "./drafts.js";
 import { readBody, schedules } from "./shared.js";
 import type { RequestOf } from "@ohmail/wire";
+
+const keepingOf = (deps: ApiDeps) => {
+  const keeping = deps.services?.scheduledFiles;
+  if (!keeping) throw new ServiceError("not_found", 404, "this server keeps no files for a later send");
+  return keeping;
+};
 
 /**
  * SEND LATER WITH FILES (mail 0179, 0180) — `POST /drafts/:id/schedule-with-files`, `{ sendAt,
@@ -25,8 +32,7 @@ export const scheduleFilesRoutes: Route[] = [
     cost: "work",
     replay: "state",
     handler: async (req, deps, params) => {
-      const keeping = deps.services?.scheduledFiles;
-      if (!keeping) throw new ServiceError("not_found", 404, "this server keeps no files for a later send");
+      const keeping = keepingOf(deps);
       const body = await readBody<RequestOf<"POST /drafts/:id/schedule-with-files">>(req);
       const files = decodeSendAttachments(body.attachments);
       const stagedIds = readStagedIds(body.stagedAttachmentIds);
@@ -49,6 +55,20 @@ export const scheduleFilesRoutes: Route[] = [
         readContentRevision(body.ifContentRevision),
       );
       return answer<"POST /drafts/:id/schedule-with-files">()(draft, { status: 200, seq });
+    },
+  },
+  {
+    // The files back, before the appointment is taken off to edit: a page at a time (`?after=<next>`), own rows only.
+    method: "GET",
+    pattern: "/drafts/:id/schedule/files",
+    wire: true,
+    relay: true,
+    cost: "read",
+    handler: async (req, deps, params) => {
+      const page = await schedules(deps).files(
+        serviceContext(deps, req), params.id!, new URL(req.url).searchParams.get("after"), keepingOf(deps),
+      );
+      return answer<"GET /drafts/:id/schedule/files">()(page, { headers: { "Cache-Control": "no-store" } });
     },
   },
 ];

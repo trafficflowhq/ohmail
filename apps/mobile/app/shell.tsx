@@ -25,6 +25,7 @@ import { gateFor } from "../src/state/gate";
 import { AccountWall } from "../src/ui/AccountWall";
 import { SurfaceBoundary } from "../src/ui/ErrorBoundary";
 import { UpdateCard } from "../src/ui/UpdateCard";
+import { APP } from "../src/variant-native";
 
 export default function Shell() {
   return (
@@ -35,6 +36,10 @@ export default function Shell() {
 }
 
 const FIRST_ACCESS_CHECK_MS = 3_000;
+
+/** Whether an account with no saved verdict is asked before its first paint. A calendar session may not ask: its server
+    answers that read with a refusal, and a closed account is heard on the calendar's own first read. */
+const asksFirst = (session: ShellSession) => session.profile.flavor === "managed" && APP.app !== "ohcal";
 
 function useFirstPaint(session: ShellSession | null, updating: boolean): boolean {
   const [checked, setChecked] = useState<ShellSession | null>(null);
@@ -53,7 +58,7 @@ function useFirstPaint(session: ShellSession | null, updating: boolean): boolean
     void verdictsSettled().then(() => {
       if (cancelled) return;
       const stored = storedVerdict(session.profile.id);
-      if (stored === "open" || (stored === null && session.profile.flavor !== "managed")) {
+      if (stored === "open" || (stored === null && !asksFirst(session))) {
         finish();
         return;
       }
@@ -70,7 +75,7 @@ function useFirstPaint(session: ShellSession | null, updating: boolean): boolean
   if (!verdictsReady()) return false;
   const stored = storedVerdict(session.profile.id);
   return stored === "open" ||
-    (stored === null && (session.profile.flavor !== "managed" || checked === session));
+    (stored === null && (!asksFirst(session) || checked === session));
 }
 
 function ShellRoute() {

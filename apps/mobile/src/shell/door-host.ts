@@ -67,6 +67,8 @@ export interface DoorHostDeps {
   };
   /** A mailbox was opened from the door: the app shows it. */
   readonly entered: () => void;
+  /** A press that kept the door open has ended ({@link DoorHost.busy}). */
+  readonly settled?: () => void;
   /** Out of a door that stands over an open mailbox. */
   readonly back: () => void;
   /** The page drew its first frame. */
@@ -165,6 +167,11 @@ export class DoorHost {
     return this.entering > 0;
   }
 
+  private settled(): void {
+    this.entering -= 1;
+    this.deps.settled?.();
+  }
+
   /** The door closes: the ticket's lease goes back and the camera is put away. */
   close(): void {
     this.tickets.dropAll();
@@ -173,9 +180,9 @@ export class DoorHost {
   }
 
   /**
-   * The way out. Over an open mailbox: back to it. Where the phone is held at the list with no session: this phone's
-   * own mailbox opens, else a pairing that keeps its credential (the one it opens at a start first). Otherwise
-   * nothing: the page's first screen is the way.
+   * The way out. Over an open mailbox, or one that is opening: back to it. Where the phone is held at the list with no
+   * session: this phone's own mailbox opens, else a pairing that keeps its credential (the one it opens at a start
+   * first). Otherwise nothing: the page's first screen is the way.
    */
   async leave(): Promise<"left" | "stayed"> {
     const conn = this.deps.conn();
@@ -183,7 +190,12 @@ export class DoorHost {
       this.deps.back();
       return "left";
     }
-    if (gateFor(conn.state, conn.profiles.length).to !== "servers") return "stayed";
+    const gate = gateFor(conn.state, conn.profiles.length).to;
+    if (gate === "connecting" && !this.busy()) {
+      this.deps.back();
+      return "left";
+    }
+    if (gate !== "servers") return "stayed";
     const reopen = conn.profiles.find(organizesHere)
       ?? conn.profiles.find((p) => p.id === conn.activeId && p.refreshToken !== null)
       ?? conn.profiles.find((p) => p.refreshToken !== null)
@@ -324,7 +336,7 @@ export class DoorHost {
       this.deps.entered();
       return { ok: true };
     } finally {
-      this.entering -= 1;
+      this.settled();
     }
   }
 
@@ -342,7 +354,7 @@ export class DoorHost {
       this.deps.entered();
       return { ok: true };
     } finally {
-      this.entering -= 1;
+      this.settled();
     }
   }
 
@@ -373,7 +385,7 @@ export class DoorHost {
       return { ok: true, mailboxId: outcome.door.accountId };
     } finally {
       releaseStandaloneLaunch();
-      this.entering -= 1;
+      this.settled();
     }
   }
 

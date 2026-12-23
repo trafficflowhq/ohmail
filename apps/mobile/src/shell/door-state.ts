@@ -73,7 +73,8 @@ function rowOf(p: ServerProfile, activeId: string | null): PairedRow {
     kind: own ? "own" : hosted(p.flavor, p.origin) ? "hosted"
       : p.flavor === "desktop-host" || p.flavor === "local" ? "computer" : "server",
     address: own ? "" : p.origin,
-    account: own || needsPair ? null : p.accountId,
+    // This side knows the account by the server's id alone, which is no name to show a person.
+    account: null,
     open: p.id === activeId,
     needsPair,
   };

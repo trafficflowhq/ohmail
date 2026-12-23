@@ -56,7 +56,7 @@ export function useSelectionVerbs(
   filingHold: Pick<PanelVerb, "disabled" | "disabledHint">,
 ): PanelVerb[] {
   const preview = useResurfacePreview();
-  const { resurfaceAt, date, time } = preview();
+  const { resurfaceAt, time } = preview();
   const { enabled: tagsEnabled } = useTagsPreference();
   const verbs: PanelVerb[] = [
     {
@@ -91,7 +91,8 @@ export function useSelectionVerbs(
     },
     {
       id: "resurface",
-      label: t("actionResurfaceAt", { date, time }),
+      /* The word one letter has, and when the press brings them back: it books at once. */
+      label: `${t("actionResurface")} · ${t("resurfaceHorizonAt", { horizon: t("resurfaceTomorrow"), time })}`,
       icon: "resurface",
       rank: 10,
       ...selectionHint(model, t("keySelResurface"), mod),

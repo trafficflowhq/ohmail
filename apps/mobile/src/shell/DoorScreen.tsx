@@ -52,6 +52,7 @@ export function DoorScreen({ asked, top = 0 }: { asked: DoorAt | null; top?: num
   const [permission, requestPermission] = useCameraPermissions();
   const notify = useNotifyPermission();
   const [drawn, setDrawn] = useState(false);
+  const [settled, setSettled] = useState(0);
   const [refused, setRefused] = useState<ShellRefusal | null>(null);
   const [calendarPreparationFailed, setCalendarPreparationFailed] = useState(false);
   const [camera, setCamera] = useState<Rect | null>(null);
@@ -115,6 +116,7 @@ export function DoorScreen({ asked, top = 0 }: { asked: DoorAt | null; top?: num
       allow: async () => (await requestPermission()).granted,
       show: setCamera,
     },
+    settled: () => setSettled((n) => n + 1),
     /* A mailbox was opened: over the open mailbox's own route the door is dismissed, else the root places the app. */
     entered: () => (router.canGoBack() ? router.dismissAll() : router.replace("/")),
     back: () => (router.canGoBack() ? router.back() : router.replace("/")),
@@ -135,12 +137,14 @@ export function DoorScreen({ asked, top = 0 }: { asked: DoorAt | null; top?: num
     host.changed();
   }, [host, conn.state, conn.profiles, conn.activeId, conn.syncing, conn.syncError]);
 
-  /* A door the connection's state opened gives way once a mailbox is open, unless a press of its own is still
-     between its code or password and its end: that press leaves by itself. A door asked for over an open mailbox stays. */
-  const open = conn.state.k === "shell" || conn.state.k === "live";
+  /* A door the connection's state opened gives way once a mailbox is open or the start goes on, unless a press of its
+     own is still between its code or password and its end: that press leaves by itself, and is looked at again when it
+     ends. A door asked for over an open mailbox stays; one asked for while the mailbox was opening gives way to it. */
+  const past = conn.state.k === "shell" || conn.state.k === "live" || conn.state.k === "starting";
+  const [stays] = useState(asked !== null && past);
   useEffect(() => {
-    if (asked === null && open && !host.busy()) router.replace("/");
-  }, [asked, open, host]);
+    if (!stays && past && !host.busy()) router.replace("/");
+  }, [stays, past, host, settled]);
 
   /* The facts, as they change: each one an event to the page that is open now. */
   useEffect(() => {

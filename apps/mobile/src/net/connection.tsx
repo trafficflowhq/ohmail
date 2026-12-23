@@ -657,8 +657,12 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       await env.calendar.revoke(at.session.profile.id).catch(() => false);
   }, [env, live]);
 
+  /**
+   * `pairing`: a person is pairing now, and the calendar waits for the server's word on the account and its calendar.
+   * An account this phone already knows opens its own copy at once; the word is acted on when it comes.
+   */
   const adoptShell = useCallback(
-    async (session: ShellSession, stillCurrent: () => boolean) => {
+    async (session: ShellSession, stillCurrent: () => boolean, pairing = false) => {
       runner.disown();
       offDead.current?.();
       enterShellAccess(session);
@@ -730,31 +734,36 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         }, wait);
       };
       void identity.then((verdict) => askAgain(verdict, IDENTITY_ASK_FIRST_MS)).catch(() => undefined);
-      if (env.calendarOnly && env.calendar?.open) {
+      const admitCalendar = async (standing: () => boolean) => {
+        const verdict = await identity;
+        if (!env.calendar?.open) return;
+        const selected = standing() && await calendarProfileMayRecover(env.profiles, session.profile.id);
+        if (!standing() || accessLock() !== null) return;
+        if (selected && (verdict.kind === "verified" || session.standalone)) {
+          await env.calendar.open(session.profile.id).catch(() => undefined);
+        } else if (!selected || verdict.kind !== "unverified") {
+          await env.calendar.close?.().catch(() => false);
+        }
+      };
+      const calendarApp = env.calendarOnly && env.calendar?.open !== undefined;
+      if (calendarApp && pairing) {
         const verdict = await identity;
         if (verdict.kind === "calendarUnavailable" && stillCurrent()) {
           session.leave();
           leaveShellAccess(session);
           unsubscribe();
           if (offDead.current === unsubscribe) offDead.current = null;
-          await env.calendar.close?.().catch(() => false);
+          await env.calendar?.close?.().catch(() => false);
           if (stillCurrent()) enter({ k: "refused", reason: refuse("calendarServerUnavailable") });
           return false;
         }
-        const selected = stillCurrent() && await calendarProfileMayRecover(env.profiles, session.profile.id);
-        if (stillCurrent() && accessLock() === null) {
-          if (selected && (verdict.kind === "verified" || session.standalone)) {
-            await env.calendar.open(session.profile.id).catch(() => undefined);
-          } else if (!selected || verdict.kind !== "unverified") {
-            await env.calendar.close?.().catch(() => false);
-          }
-        }
+        await admitCalendar(stillCurrent);
         if (!stillCurrent()) {
           session.leave();
           leaveShellAccess(session);
           unsubscribe();
           if (offDead.current === unsubscribe) offDead.current = null;
-          await env.calendar.revoke(session.profile.id).catch(() => false);
+          await env.calendar?.revoke(session.profile.id).catch(() => false);
           return false;
         }
       }
@@ -762,6 +771,18 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       verifyWidgets.current = reviewWidgetIdentity;
       if (!env.calendarOnly) {
         void identity.then((answer) => admitWidgets(session, answer)).catch(() => undefined);
+      } else if (calendarApp && !pairing) {
+        const standing = () => {
+          const at = live.now();
+          return at.k === "shell" && at.session === session;
+        };
+        void identity.then((verdict) => (verdict.kind !== "calendarUnavailable" ? admitCalendar(standing)
+          : gate.run(async () => {
+            if (!standing()) return;
+            await leaveShell(false);
+            await env.calendar?.close?.().catch(() => false);
+            enter({ k: "refused", reason: refuse("calendarServerUnavailable") });
+          }))).catch(() => undefined);
       }
       return true;
     },
@@ -909,7 +930,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
           if (handed.kind === "paired") handed.session.store.close();
           return;
         }
-        if (handed.kind === "shell") await adoptShell(handed.session, stillCurrent);
+        if (handed.kind === "shell") await adoptShell(handed.session, stillCurrent, true);
         else adopt(handed.session);
         void refreshProfiles();
       },
@@ -1109,7 +1130,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       return { ok: false, reason: outcome.reason };
     }
     if (outcome.kind === "shell") {
-      if (!await adoptShell(outcome.session, stillCurrent)) return { ok: false, reason: SUPERSEDED() };
+      if (!await adoptShell(outcome.session, stillCurrent, true)) return { ok: false, reason: SUPERSEDED() };
     } else adopt(outcome.session);
     return { ok: true };
   }, [adopt, adoptShell, enter, leaveEntered, refreshProfiles, teardown]);

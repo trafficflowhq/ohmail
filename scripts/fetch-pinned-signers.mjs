@@ -53,14 +53,12 @@ function fetchTo(url, dest) {
 
 /* ── 1 · THE TAURI SIGNER, laid out as node_modules so the wrapper finds its own binary ────────
  * `@tauri-apps/cli` is a JS shim that requires the platform package for the machine it is on, so
- * the two tarballs have to sit as siblings under one `node_modules/@tauri-apps/` for the shim to
- * resolve at all. The platform half is chosen from this process's own arch and platform — the job
- * runs on macOS, and naming one would break the moment the runner image changed. */
+ * the tarballs have to sit as siblings under one `node_modules/@tauri-apps/` for the shim to
+ * resolve at all. The platform halves are the SIGNING job's, never this machine's: this runs on
+ * Linux, and the job that signs runs on a Mac of either kind, so both are staged. */
 const PLATFORM_PKG = {
   "darwin-arm64": "@tauri-apps/cli-darwin-arm64",
   "darwin-x64": "@tauri-apps/cli-darwin-x64",
-  "linux-x64": "@tauri-apps/cli-linux-x64-gnu",
-  "linux-arm64": "@tauri-apps/cli-linux-arm64-gnu",
 };
 /* THE TAURI SIGNER'S PINS — version + the sha512 npm serves for that tarball, one row per
  * package, for every platform `PLATFORM_PKG` names. A package this script is asked for and does
@@ -70,8 +68,6 @@ const TAURI = {
   "@tauri-apps/cli": { version: "2.9.2", integrity: "sha512-aGzdVgxQW6WQ7e5nydPZ/30u8HvltHjO3Ytzf1wOxX1N5Yj2TsjKWRb/AWJlB95Huml3k3c/b6s0ijAvlSo9xw==" },
   "@tauri-apps/cli-darwin-arm64": { version: "2.9.2", integrity: "sha512-g1OtCXydOZFYRUEAyGYdJ2lLaE3l5jk8o+Bro8y2WOLwBLtbWjBoJIVobOKFanfjG/Xr8H/UA+umEVILPhMc2A==" },
   "@tauri-apps/cli-darwin-x64": { version: "2.9.2", integrity: "sha512-nHHIY33noUmMOyFwAJz0xQyrYIXU+bae8MNos4TGsTo491YWAF2uzr6iW+Bq0N530xDcbe7EyRvDHgK43RmmVw==" },
-  "@tauri-apps/cli-linux-x64-gnu": { version: "2.9.2", integrity: "sha512-tg85cGIM9PWwsbQg8m3uah3SfoNapgUr4vhWtkqgeTDZOjQuQ2duTwCH4UiM7acBpbZHNzvRrxSFpv0U53TqQQ==" },
-  "@tauri-apps/cli-linux-arm64-gnu": { version: "2.9.2", integrity: "sha512-Pxj5k29Rxj9xEht4gdE744t5HLXTwBojkjYDXXyJ3mE+BEg9hFX5WkStg7OkyZwH60u8NSkDSMpo7MJTH9srmA==" },
 };
 
 function pinnedPackage(name) {
@@ -120,17 +116,9 @@ const outDir = resolve(process.argv[2] ?? join(ROOT, "signers"));
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
 
-const hostKey = `${process.platform}-${process.arch}`;
-const platformName = PLATFORM_PKG[hostKey];
-if (!platformName) {
-  throw new Error(
-    `no @tauri-apps/cli platform package is named here for ${hostKey}. ` +
-    `Add it to PLATFORM_PKG and TAURI, with its version and sha512 integrity.`);
-}
-
 const nm = join(outDir, "node_modules", "@tauri-apps");
 mkdirSync(nm, { recursive: true });
-for (const name of ["@tauri-apps/cli", platformName]) {
+for (const name of ["@tauri-apps/cli", ...Object.values(PLATFORM_PKG)]) {
   const { version, integrity } = pinnedPackage(name);
   const bare = name.split("/")[1];
   const tgz = join(outDir, `${bare}-${version}.tgz`);

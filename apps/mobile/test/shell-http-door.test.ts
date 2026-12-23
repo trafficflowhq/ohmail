@@ -313,23 +313,21 @@ describe("the shell's HTTP door", () => {
     expect(t.calls.map((c) => c.url)).toEqual([`${ORIGIN}/sync?since=0`]);
   });
 
-  it("holds account reads and acts until the native probe confirms this pairing", async () => {
+  it.each([
+    ["sends them once it confirms this pairing", "acct-1", 200, accountCalls.length],
+    ["sends none of them where it names another account", "acct-2", 503, 0],
+  ])("holds account reads and acts while the native probe runs, and %s", async (_label, account, status, sent) => {
     const identity = deferred<Response>();
     const { session, calls } = pairedOver((path) => path === "/auth/session" ? identity.promise : Promise.resolve(Response.json({})));
     const door = new HttpDoor({ live: () => ({ session, scope: SCOPE }), ready: () => true });
-    const signal = new AbortController().signal;
-    const probe = session.verifyIdentity();
-    try {
-      const held = await Promise.all(accountCalls.map((ask) => door.request(ask, signal)));
-      expect(calls).toEqual(["/auth/session"]);
-      expect(held.map((answer) => "status" in answer ? answer.status : answer.refused)).toEqual(accountCalls.map(() => 503));
-    } finally {
-      identity.resolve(affirmed());
-    }
-    expect((await probe).kind).toBe("verified");
-    expect(await door.request(get("/mailboxes"), signal)).toMatchObject({ status: 200 });
-    expect(await door.request(get("/consent/settings", { method: "PATCH" }), signal)).toMatchObject({ status: 200 });
-    expect(calls).toEqual(["/auth/session", "/mailboxes", "/consent/settings"]);
+    void session.verifyIdentity();
+    let ended = 0;
+    const held = accountCalls.map((ask) => door.request(ask, new AbortController().signal).finally(() => { ended += 1; }));
+    await new Promise((done) => setTimeout(done, 20));
+    expect({ ended, calls: [...calls] }).toEqual({ ended: 0, calls: ["/auth/session"] });
+    identity.resolve(affirmed(account));
+    expect((await Promise.all(held)).map((got) => "status" in got ? got.status : got.refused)).toEqual(accountCalls.map(() => status));
+    expect(calls).toHaveLength(1 + sent);
   });
 
   it.each([

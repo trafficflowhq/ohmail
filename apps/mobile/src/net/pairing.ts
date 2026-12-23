@@ -1954,8 +1954,9 @@ export interface ShellSession {
   /** The account this session may serve to the page. Null until positively bound. */
   boundAccount(): string | null;
   /**
-   * A paired door's renewed credential, checked: once this session was bound, a renewal unbinds it until its
-   * account is asked again. Asks (one check at a time) and answers the bound account, or null.
+   * A paired door's credential, checked: waits for a check that runs, as at the start, where the page opens before the
+   * server has answered. Once this session was bound, a renewal unbinds it until its account is asked again. Asks (one
+   * check at a time) and answers the bound account, or null.
    */
   rebind?(): Promise<string | null>;
   /** Ends synchronously when native leaves this session. */
@@ -2063,7 +2064,8 @@ export function shellSessionOf(
     boundAccount: () => authorized(bearer.credentialGeneration()) ? accountId : null,
     rebind: async () => {
       const spaced = recheckFailedAt === null || Date.now() - recheckFailedAt >= REBIND_SPACING_MS;
-      if (!authorized(bearer.credentialGeneration()) && wasBound && spaced) {
+      // A check that runs, the first one too, is waited for: it ends by its own deadline.
+      if (!authorized(bearer.credentialGeneration()) && (checking !== null || (wasBound && spaced))) {
         await verifyIdentity();
         recheckFailedAt = authorized(bearer.credentialGeneration()) ? null : Date.now();
       }
@@ -2233,12 +2235,12 @@ export async function openTransport(
    */
   let apiBase = profile.apiBase;
   const calendarComputer = env.calendarOnly === true && profile.flavor === "desktop-host";
-  if (calendarComputer || (apiBase === null && profile.flavor === "selfhost")) {
+  if (apiBase === null && (calendarComputer || profile.flavor === "selfhost")) {
     const measured = await resolveApiBase(pairingFetch(env), profile.origin, { calendarOnly: env.calendarOnly });
     if (calendarComputer && measured.kind === "refused" && measured.reason.say === "baseApiNotFound") {
       return { kind: "refused", reason: refuse("calendarServerUnavailable") };
     }
-    if (measured.kind === "base" && apiBase !== measured.base) {
+    if (measured.kind === "base") {
       apiBase = measured.base;
       /* Persisted, so the next launch is wire-free again. A refusal from the keystore is not worth
          failing the boot over — the session works either way and the repair simply retries. */

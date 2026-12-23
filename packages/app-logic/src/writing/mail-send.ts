@@ -1268,6 +1268,9 @@ export interface ReplyEditorMeta {
   recipientText?: Partial<ReplyEnvelopeEdit>;
   /** Versions and missing picked files kept on this device for a saved compose draft. */
   recovery?: ComposeDraftRecovery;
+  /** The time a letter taken back to edit was to go at, and whether leaving it unsent was said. */
+  plannedFor?: string;
+  plannedTold?: true;
 }
 
 /**
@@ -1352,6 +1355,8 @@ export function readReplyMeta(lane: string, owner: StorageScope): ReplyEditorMet
       ...(forwardSources ? { forwardSources } : {}),
       ...(to || cc || bcc ? { recipientText: { to, cc, bcc } } : {}),
       ...(recovery ? { recovery } : {}),
+      ...(typeof parsed.plannedFor === "string" ? { plannedFor: parsed.plannedFor } : {}),
+      ...(parsed.plannedTold === true ? { plannedTold: true as const } : {}),
       ...(typeof row?.id === "string" && typeof row.at === "string"
         ? {
             row: {
@@ -1391,6 +1396,7 @@ export function writeReplyMeta(lane: string, meta: ReplyEditorMeta, owner: Stora
     meta.forwardParts === undefined &&
     !meta.forwardSources?.length &&
     meta.recovery === undefined &&
+    meta.plannedFor === undefined &&
     meta.recipientText === undefined &&
     meta.envelopeText === undefined;
   const key = replyMetaKey(lane, owner);

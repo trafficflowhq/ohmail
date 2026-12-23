@@ -129,6 +129,8 @@ export interface HealthSnapshot {
   lastTailMs: number | null;
   /** Where a tail walk in progress is: section, account index, of how many. Null between walks. */
   tail: { section: string; account: number; of: number } | null;
+  /** Deleted accounts still being erased: how many, the oldest's age, the letters left. Null when none. */
+  accountErasures?: import("./account-erasure-pass.js").ErasureBacklog | null;
   /** Ring fingerprint of EVERY loaded KEK version (`kekRingFingerprint`), not the active one. */
   kekFingerprint: string | null;
   /** The version new secrets are written under — the persisted `key_version`. */

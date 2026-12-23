@@ -47,12 +47,14 @@ export function clearedByAccess(err: unknown): boolean {
 /** The server reports whether a stopped draft's credits were returned, owed, or used. */
 export function draftFailureKey(
   err: unknown,
-): "creditsUsed" | "creditsReturned" | "creditsOwed" | "declined" | "declinedCreditsReturned" | "declinedCreditsOwed" | null {
-  const e = err as { code?: unknown; details?: { credits?: unknown } } | null | undefined;
+): "creditsUsed" | "creditsReturned" | "creditsOwed" | "declined" | "declinedCreditsReturned" | "declinedCreditsOwed" | "emptyAnswer" | "providerFailed" | null {
+  const e = err as { code?: unknown; details?: { credits?: unknown; answer?: unknown; provider?: unknown } } | null | undefined;
+  if (e?.code === "ai_provider_unavailable") return e.details?.provider === "failed" ? "providerFailed" : null;
   const credits = e?.details?.credits;
   if (credits === "used" && (e?.code === "ai_draft_declined" || e?.code === "ai_draft_failed")) return "creditsUsed";
   if (e?.code === "ai_draft_declined") {
-    return credits === "returned" ? "declinedCreditsReturned" : credits === "owed" ? "declinedCreditsOwed" : "declined";
+    return credits === "returned" ? "declinedCreditsReturned" : credits === "owed" ? "declinedCreditsOwed"
+      : e.details?.answer === "empty" ? "emptyAnswer" : "declined";
   }
   if (e?.code !== "ai_draft_failed") return null;
   if (credits === "returned") return "creditsReturned";

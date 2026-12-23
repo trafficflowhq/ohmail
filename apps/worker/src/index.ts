@@ -130,6 +130,7 @@ import { mailboxErasurePass } from "./mailbox-erasure-pass.js";
 import { overduePulls, type PullState } from "./pull-receipts.js";
 import { SYNC_KICK_SIGNAL_GAP_MS, startSyncKickBell, syncKickPass, type SyncKickBell } from "./sync-kick.js";
 import { calendarSection, type CalendarRunner } from "./start/calendar.js";
+import type { ErasureBacklog } from "./account-erasure-pass.js";
 import { sensitiveBackfillPass } from "./sensitive-backfill.js";
 import { SEARCH_INDEX_ACCOUNTS_PER_TAIL, searchIndexBackfillPass, searchIndexOwedAccounts } from "@trafficflow/core/mail";
 import { HTML_WORDS_ACCOUNTS_PER_TAIL, htmlWordsBackfillPass, htmlWordsOwedAccounts } from "@ohmail/organizer/html-words-backfill";
@@ -316,6 +317,8 @@ export interface WorkerStats {
   lastTailMs: number | null;
   /** Where a tail walk in progress is — section name, account INDEX and count; null between walks. */
   tail: { section: string; account: number; of: number } | null;
+  /** Deleted accounts still being erased, in counts; null when none is owed. */
+  accountErasures: ErasureBacklog | null;
   /**
    * Every configured pager arm, and whether it is actually delivering. The startup line has always
    * named the arms (`alertSinks:["mail"]`), and a name is not a state: an arm that has refused every
@@ -1887,6 +1890,7 @@ export async function startWorkerWithLock(
           lastRotationMs: scope.lastRotationMs,
           lastTailMs: scope.lastTailMs,
           tail: scope.tailPosition(),
+          accountErasures: scope.accountErasures?.backlog() ?? null,
         };
       },
       stop(): Promise<void> {
@@ -1915,6 +1919,7 @@ export async function startWorkerWithLock(
           await scope.drain();                   // let the in-flight cycle/roster pass finish
           await scope.attachPool.settled();      // and every attach, which unwinds without a row write
           await scope.calendar?.settled();       // and every calendar turn, which ends at its next step
+          await scope.accountErasures?.settled(); // and an erasure's slice, which commits or rolls back whole
           await usageBuffer?.flush();
           usageBuffer?.stop();
           try {

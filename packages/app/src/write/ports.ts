@@ -167,7 +167,6 @@ export interface WriteDraftControl {
   readonly preview?: string;
   /** The host can offer a purchase. */
   readonly offered: boolean;
-  readonly setupNotice?: string;
   readonly phase: "closed" | "offered" | "running";
   readonly messageId: string | null;
   /** What one press costs, in credits: said before the press. */
@@ -339,6 +338,8 @@ export interface Writing {
   readonly composeHeld: { readonly draftId: string } | null;
   /** Files the last session could not keep across the restart; null: none lost. */
   readonly composeFilesNotKept: number | null;
+  /** The time this letter was to go at before it was taken back to edit; null: none. */
+  readonly plannedBefore: () => string | null;
   /** The account's signatures by mailbox; `unknown` until the consent row is read. */
   readonly signatures:
     | {

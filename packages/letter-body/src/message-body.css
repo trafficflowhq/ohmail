@@ -260,6 +260,9 @@
 
 /* Headings at the APP's scale, whatever level the sender reached for: a mail heading is a
    letter's heading, not a page's. Level order survives, loudness does not. */
+/* Each paragraph runs the way its own first letter does: a Hebrew or Arabic letter without markup stands at its right. */
+:is(.msg-p, .msg-line, .msg-attribution, .msg-h, .msg-list > li, .msg-table :is(td, th)) { unicode-bidi: plaintext; }
+
 .msg-h { margin: 0 0 10px; line-height: 1.35; font-weight: 650; color: var(--ink); }
 h1.msg-h, h2.msg-h { font-size: 1.2em; }
 h3.msg-h { font-size: 1.08em; }

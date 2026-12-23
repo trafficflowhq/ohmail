@@ -855,6 +855,29 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     else await this.store.commitLocal([], [key]);
   }
 
+  /** The server's row of each appointment made here, by the row it was painted under. */
+  private readonly scheduledRows = new Map<string, string>();
+
+  /**
+   * AN APPOINTMENT TAKEN BACK BEFORE IT REACHED THE SERVER: the cancel waits behind it under the row painted here, and
+   * now names the row the server made, so the letter ends as a draft and never goes out.
+   */
+  protected async nameCancelsBehind(paintId: string, draftId: string): Promise<void> {
+    if (paintId === draftId) return;
+    this.scheduledRows.set(paintId, draftId);
+    for (const p of this.queue) {
+      if (p.mutation.kind !== "draft_schedule_cancel" || p.mutation.draftId !== paintId) continue;
+      p.mutation = { ...p.mutation, draftId };
+      const paint = this.overlays.get(p.id);
+      if (paint) {
+        this.overlays.set(p.id, paint.map((e) => ({
+          ...e, id: draftId, entity: e.entity === null ? null : { ...(e.entity as EngineDraft), id: draftId },
+        })));
+      }
+      await this.putOutbox(p);
+    }
+  }
+
   protected async putOutbox(p: PendingMutation): Promise<boolean> {
     const entry = outboxEntryOf(p);
     try {
@@ -1990,6 +2013,9 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     if (p.readsTaken !== undefined && !(await this.narrowTaken(p))) {
       return { id: p.id, key: p.key, status: "superseded", seq: null };
     }
+    /* A cancel that waited its turn behind its own scheduling is in no queue `nameCancelsBehind` reaches. */
+    const made = p.mutation.kind === "draft_schedule_cancel" ? this.scheduledRows.get(p.mutation.draftId) : undefined;
+    if (made !== undefined) p.mutation = { ...p.mutation, draftId: made } as EngineMutation;
     /**
      * THE WITHDRAWAL IS READ HERE, the line before the wire, because this is the only place every
      * road passes and the only moment at which "is this still wanted?" is a true question. A
@@ -2102,6 +2128,9 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       /** A confirm that names another install as the one to act is not shadowed (settleConfirmed). */
       const shadow = !outcome.pendingWith;
       if (p.mutation.kind === "screener_decide" && outcome.entityId) this.rekeyPromotedRule(p.id, outcome.entityId);
+      if (p.mutation.kind === "mail_send" && p.mutation.sendAt && outcome.entityId) {
+        await this.nameCancelsBehind(p.key, outcome.entityId);
+      }
       /** Whether the overlay must OUTLIVE this dispatch — set by the two no-echo-yet arms below. */
       let echoPending = false;
       /**

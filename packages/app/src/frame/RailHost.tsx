@@ -198,6 +198,9 @@ export function SideRail({
   const zone = useRef<HTMLDivElement>(null);
   const hidden = useHiddenPlaces();
   const all = handed(places, hidden, route.place);
+  /* A place without an entry of its own (a letter being written) stands in the list it draws: that one is marked. */
+  const at = all.find((p) => p.id === route.place);
+  const marked = at?.rail === null ? at.body : route.place;
   /* The digits are bound always (`chords.tsx`) and drawn always: the rail's sheet shows them while the keys are within
      the rail, so a focus moving in or out draws nothing again. */
   const digits = useMemo(() => new Map(placeDigits(places).map((d) => [d.place.id, d.digit])), [places]);
@@ -222,7 +225,7 @@ export function SideRail({
               <PlaceRailEntry
                 key={p.id}
                 place={p}
-                current={p.id === route.place}
+                current={p.id === marked}
                 digit={digits.get(p.id)}
                 go={go}
                 refusal={phoneMore ? p.rail?.navigationRefusal?.(host) : undefined}

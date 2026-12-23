@@ -476,6 +476,10 @@ it("holds each cold widget destination until the admitted surface takes it", () 
   expect(redirectSystemPath({ path: "ohcal://calendar-widget/" + calendar, initial: true })).toBe("/");
   expect(redirectSystemPath({ path: "ohmail://mail-widget/" + generation + "/r0", initial: true })).toBe("/");
   expect(redirectSystemPath({ path: "ohmail://compose", initial: true })).toBe("ohmail://compose");
+  // A widget with nothing to show opens the app as its icon does: at its start, or where it stands.
+  for (const path of ["ohcal://door", "ohmail://door", "ohmail:///door", "/door"]) {
+    expect([true, false].map((initial) => redirectSystemPath({ path, initial })), path).toEqual(["/", ""]);
+  }
   watchWidgetLinks(() => false)();
   watchMailWidgetLinks(() => false)();
   const calendarOpened: string[] = [];

@@ -858,6 +858,8 @@ const CENSUS: Readonly<Record<string, Disposition>> = {
   "POST /drafts/:id/schedule": { bounds: [SCHEDULE_MAX_AHEAD_MS] },
   // A draft from the person's own words: the words, and their own subject; the two ids are equalities.
   "POST /drafts/from-text": { bounds: [DRAFT_OWN_TEXT_MAX_CHARS, DRAFT_SUBJECT_MAX_CHARS] },
+  // The page mark names a file and a piece of this appointment, checked against its rows; an answer is one piece's room.
+  "GET /drafts/:id/schedule/files": { scalarsOnly: true },
   // Send later with files (mail 0180): the send's two transports with their own bounds, the year,
   // a server's seven days and its per-account quota, each refused before any download.
   "POST /drafts/:id/schedule-with-files": {
@@ -1336,6 +1338,8 @@ const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
   "routes/drafts.ts#by": "closed-set",
   // Each key is capped at SEND_KEY_MAX, with at most UNDO_CREATE_LOOKUP_MAX lookups per request.
   "routes/drafts.ts#undoCreate": "length-capped",
+  // A scheduled letter's file page: checked against the appointment's own rows.
+  "routes/schedule-files.ts#after": "identifier",
 
   "routes/attachments.ts#cursor": "identifier",
   "routes/attachments.ts#limit": "clamped",
@@ -1846,6 +1850,10 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
   "account-deletion-service.ts :: ownMessageIds": {
     origin: { subquery: "a `select messages.id where account_id = …` inside the predicate — the ids never leave PostgreSQL, so an account of any size erases in one statement per table" },
     count: 3,
+  },
+  "account-deletion-service.ts :: ids": {
+    origin: { bounded: "one page of a resumed erasure's letters, cut by the `limit` of the page's own select" },
+    count: 2,
   },
   // The per-mailbox erasure, now in bounded STEPS (`packages/db/src/mailbox-erasure.ts`): every
   // per-row list is one step's page, read by a `limit` on the step's own select, so a mailbox of

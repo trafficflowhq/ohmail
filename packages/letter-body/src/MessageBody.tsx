@@ -4109,6 +4109,7 @@ export function buildMailDocument(
     ? `:where(:root[data-ohmail-reflow] :not(table, table *)){max-width:100%}
        :where(:root:not([data-ohmail-reflow]) body){min-width:min-content}
        :where(table){overflow-wrap:normal}
+       :root[data-ohmail-breaks] [data-ohmail-long]{overflow-wrap:anywhere}
        :where(:root[data-ohmail-reflow] :is(td,th):not([data-ohmail-datatable] *)){overflow-wrap:anywhere}
        @media (max-width:640px){
          :where(:root[data-ohmail-reflow] :is(td,th):not([data-ohmail-datatable] *) a){font-size:max(1em, ${NATIVE_FONT_SIZE})}
@@ -4248,6 +4249,27 @@ function fitTableColumns(doc: Document): void {
     table.style.setProperty("table-layout", "auto", "important");
   }
 }
+
+/** Longer than any word a design is laid out for: a tracked link, a key, a line without spaces. */
+const LONG_WORD = /\S{40,}/u;
+const markedDocuments = new WeakSet<Document>();
+
+/** Marks what holds such a word, once per document. {@link measure} lets the marked text break where it widens a letter. */
+function markLongWords(doc: Document): void {
+  if (markedDocuments.has(doc) || !doc.body) return;
+  markedDocuments.add(doc);
+  const texts = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    if (LONG_WORD.test(node.nodeValue ?? "")) node.parentElement?.setAttribute("data-ohmail-long", "");
+  }
+}
+
+/**
+ * The widest letter that is still fitted whole. Mail is designed at 600 to 1000 px, its insets included; what is wider
+ * is a pasted sheet of data, and fitting that shrinks the sentences around it until nobody can read them. Such a letter
+ * keeps its size, its sentences keep the column and the wide part is reached by scrolling sideways.
+ */
+const FIT_MAX_PX = 1_200;
 
 /** A box as the frame's observer and its measurement both state it: whole CSS pixels. */
 function sizeKey(w: number, h: number): string {
@@ -5132,11 +5154,20 @@ export function MessageBody({
       if (!fitCanvas && column > 0 && column < REFLOW_BELOW_PX) root.setAttribute("data-ohmail-reflow", "column");
       else root.removeAttribute("data-ohmail-reflow");
     }
-    if (fitCanvas) fitTableColumns(doc);
+    root.removeAttribute("data-ohmail-breaks");
+    if (fitCanvas) {
+      // One long word must not decide the size of the whole letter: it breaks before anything is fitted.
+      if (column > 0 && root.scrollWidth > column) {
+        markLongWords(doc);
+        root.setAttribute("data-ohmail-breaks", "");
+      }
+      fitTableColumns(doc);
+      if (root.scrollWidth > Math.max(column, FIT_MAX_PX)) root.setAttribute("data-ohmail-reflow", "wide");
+    }
     const natural = root.scrollWidth;
     const reflow = root.getAttribute("data-ohmail-reflow");
     // WebKit can leave a fixed table wider than its column even in the generic sheet's reflow.
-    const scale = fitScale(column, natural, simple, fitCanvas || reflow === "column");
+    const scale = fitScale(column, natural, simple || reflow === "wide", fitCanvas || reflow === "column");
     const sideways = column > 0 && Math.ceil(natural * scale) > column;
     // Measured BEFORE the transform is applied, then scaled by the same factor — a transform is
     // a paint-time operation and never changes `offsetHeight`, so the frame would otherwise be

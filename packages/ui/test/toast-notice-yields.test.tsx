@@ -140,6 +140,23 @@ describe("interrupting notices still pre-empt", () => {
   });
 });
 
+describe("a notice of work under way", () => {
+  it("stands until the work ends, and its end takes nothing newer away", () => {
+    const work = new AbortController();
+    act(() => say("Getting the files.", { signal: work.signal, untilSignal: true }));
+    tick(60_000);
+    expect(shows(), "no timer takes it").toBe("Getting the files.");
+    act(() => say("Saved."));
+    act(() => work.abort());
+    expect(shows()).toBe("Saved.");
+
+    const next = new AbortController();
+    act(() => say("Getting the files.", { signal: next.signal, untilSignal: true }));
+    act(() => next.abort());
+    expect(shows()).toBe("");
+  });
+});
+
 describe("a notice with a dismiss button stands until it is pressed", () => {
   it("is a status named by its sentence, stays past any window, and leaves on its button", () => {
     act(() => say("The window was reloaded.", { dismiss: "Dismiss" }));

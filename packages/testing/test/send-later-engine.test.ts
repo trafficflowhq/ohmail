@@ -1,6 +1,6 @@
 import type { EngineDraft } from "@ohmail/wire";
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { bindDb, drafts, outboundSends, scheduledSendFiles } from "@trafficflow/db";
 import { apiRoutes, createApp, type ApiDeps } from "@trafficflow/api";
 import { localRoutes } from "@trafficflow/api/local";
@@ -65,7 +65,7 @@ async function world(o: {
   const { db, deps } = await makeDeps(FIXED_NOW, {}, { sendAdapter: spy.factory });
   // The desktop engine declares where it keeps a letter's files; a bag that declares nothing keeps none.
   if (o.local) deps.services = { ...deps.services!, scheduledFiles: SCHEDULED_FILES_PLAIN };
-  if (o.sealed) deps.services = { ...deps.services!, scheduledFiles: o.sealed };
+  if (o.sealed) deps.services = { ...deps.services!, scheduledFiles: o.sealed, sendSurfaceMaxTotalBytes: null };
   if (o.scheduleFiles !== undefined) {
     deps.hello = {
       flavor: o.local ? "local" : "managed", needsSetup: false,
@@ -140,6 +140,37 @@ describe("mail_send with sendAt — an appointment, not a delivery", () => {
     expect(listed).toHaveLength(1);
     expect(listed[0]!.id).toBe(rows[0]!.id);
     expect(listed[0]!.sendAt).toBe(SEND_AT);
+  });
+
+  it("a cancel pressed while the scheduling is still on its way takes that appointment off", async () => {
+    const w = await world();
+    let answer = (): void => undefined;
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    w.setIntercept((url, pass) => url.endsWith("/schedule") ? held.then(pass) : null);
+    const press = w.engine.mutate(COMPOSE(w.mailboxId));
+    await vi.waitFor(() => expect(w.calls.some((c) => c.endsWith("/schedule"))).toBe(true));
+    const [painted] = scheduledSendsList(w.engine.read());
+    const cancel = w.engine.mutate({ kind: "draft_schedule_cancel", draftId: painted!.id });
+    answer();
+    expect((await press).status).toBe("confirmed");
+    expect(await cancel).toMatchObject({ status: "confirmed" });
+    expect(await w.db.select().from(drafts)).toMatchObject([{ status: "draft", sendAt: null }]);
+  });
+
+  it("a letter scheduled and taken back without a connection ends as a draft, and never goes out", async () => {
+    const w = await world();
+    w.setIntercept(() => Promise.reject(new TypeError("offline")));
+    expect((await w.engine.mutate(COMPOSE(w.mailboxId))).status).toBe("queued");
+    const [painted] = scheduledSendsList(w.engine.read());
+    expect((await w.engine.mutate({ kind: "draft_schedule_cancel", draftId: painted!.id })).status).toBe("queued");
+    expect(scheduledSendsList(w.engine.read())).toHaveLength(0);
+
+    w.setIntercept(null);
+    for (let i = 0; i < 2; i += 1) await w.engine.flushPending();
+    await w.engine.syncOnce();
+    expect(w.engine.pendingMutations()).toHaveLength(0);
+    expect(await w.db.select().from(drafts)).toMatchObject([{ status: "draft", sendAt: null, subject: "later" }]);
+    expect(scheduledSendsList(w.engine.read())).toHaveLength(0);
   });
 
   it("draft_schedule_cancel takes the appointment off over DELETE /drafts/:id/schedule", async () => {
@@ -389,5 +420,38 @@ describe("the hosted door keeps a scheduled letter's files sealed until its pass
     expect(w.spy.delivered).toHaveLength(1);
     expect(w.spy.delivered[0]!.attachments!.map((a) => Buffer.from(a.content).toString("base64"))).toEqual([file.contentBase64]);
     expect(await w.db.select().from(scheduledSendFiles)).toHaveLength(0);
+  });
+
+  it.each([
+    ["sealed", keepScheduledFilesSealed(new StaticKeyProvider({ 1: Buffer.alloc(32, 9) }))],
+    ["plain", SCHEDULED_FILES_PLAIN],
+  ])("gives %s files back whole to another device while the letter stays scheduled, and to nobody after a cancel", async (_, sealed) => {
+    const w = await world({ local: true, scheduleFilesCheck: true, scheduleFiles: true, sealed });
+    // Past one answer's room, so it comes back over several; the small one shares an answer.
+    const files = [
+      { filename: "note.txt", contentType: "text/plain", contentBase64: Buffer.from("a note").toString("base64") },
+      { filename: "plan.pdf", contentType: "application/pdf", contentBase64: Buffer.alloc(3 * 1024 * 1024 + 70_001, 7).toString("base64") },
+      { filename: "empty.txt", contentType: "text/plain", contentBase64: "" },
+    ];
+    expect(await w.engine.mutate({ ...COMPOSE(w.mailboxId), attachments: files })).toMatchObject({ status: "confirmed" });
+    const [before] = await w.db.select().from(drafts);
+    const other = w.otherDevice();
+    await other.syncOnce();
+    const [row] = scheduledSendsList(other.read());
+    expect(row!.attachmentNames, "a letter opened to read names its files").toEqual(files.map((f) => f.filename));
+
+    const back = await other.fetchScheduledFiles(row!.id);
+    expect(back.map((f) => [f.filename, f.contentType, f.contentBase64 === files.find((x) => x.filename === f.filename)!.contentBase64]))
+      .toEqual(files.map((f) => [f.filename, f.contentType, true]));
+    expect(await w.db.select().from(drafts), "reading changes nothing about the appointment").toEqual([before]);
+
+    // The first device takes the letter back while the other one still looks at it.
+    expect((await w.engine.mutate({ kind: "draft_schedule_cancel", draftId: row!.id })).status).toBe("confirmed");
+    await expect(other.fetchScheduledFiles(row!.id)).rejects.toMatchObject({ code: "conflict" });
+    expect((await other.mutate({ kind: "draft_schedule_cancel", draftId: row!.id })).status).toBe("confirmed");
+    await runScheduledSendPass(bindDb(w.db as never, { account: null }), {
+      openSendAdapter: w.spy.factory, now: () => new Date(Date.parse(SEND_AT) + 60_000),
+    });
+    expect(w.spy.delivered, "a letter taken back never goes by itself").toHaveLength(0);
   });
 });
