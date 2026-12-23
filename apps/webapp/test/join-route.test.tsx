@@ -243,7 +243,7 @@ describe("the join's mailbox step: the one connect form under the wizard", () =>
     expect(ui.heading()?.trim()).toBe(en.onboarding.providerFirst);
     await ui.type(J.mailboxAddress, ADDRESS);
     await ui.press(FASTMAIL.label);
-    expect(ui.signIn()).toEqual([J.signIn]);
+    expect(ui.signIn()).toEqual([]);
     expect(ui.heading()).toBe(J.step_mailbox_title);
     await ui.type(J.appPasswordLabel, PASSWORD);
     return ui;

@@ -341,6 +341,8 @@ export {
 // The screening sheet's rule twins: the winner a press is read against, and what it writes.
 export {
   pressOverTwins,
+  pressLadder,
+  pressedAddressWrites,
   ruleTwins,
   twinWinner,
   oneRowPerKey,
@@ -1132,6 +1134,7 @@ export {
   type PressResolution,
   type RuleLine,
   type RulesInPlay,
+  type InsidePlace,
 } from "./press-forecast.js";
 // What a screen-out says about the one-click unsubscribe before the press. See `unsubscribe-claim.ts`.
 export {

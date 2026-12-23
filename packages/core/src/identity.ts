@@ -241,18 +241,6 @@ export function messageFingerprintV2(input: SlimFingerprintInput): string {
   return createHash("sha256").update(payload, "utf8").digest("hex");
 }
 
-export function messageFingerprintV2Of(normalized: NormalizedMessage, structure: MimeStructure): string {
-  // Compatibility helper for callers that already have a normalized message. IMAP ingest uses
-  // messageFingerprintV2 with raw section bytes so slim and full observations share wire inputs.
-  const parts: Array<{ section: string; contentType: string; text: string }> = [];
-  if (normalized.textBody !== "") parts.push({ section: "text", contentType: "text/plain", text: normalized.textBody });
-  if (normalized.htmlBody !== null) parts.push({ section: "html", contentType: "text/html", text: normalized.htmlBody });
-  if (normalized.calendar !== undefined) {
-    parts.push({ section: "calendar", contentType: "text/calendar", text: JSON.stringify(normalized.calendar) });
-  }
-  return messageFingerprintV2({ headers: normalized.headers, structure, parts });
-}
-
 export function fingerprintV2DedupKey(fingerprint: string): string {
   return `${FINGERPRINT_V2_VERSION}:${fingerprint}`;
 }

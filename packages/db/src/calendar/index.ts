@@ -23,8 +23,7 @@ export {
   holdCalendarConnection, holdCalendarMailbox, fencedConnectionWrite, CalendarConnectionGone, type CalendarConnectionLock, type HeldCalendarConnection,
 } from "./fence.js";
 export {
-  CAL_WRITE_OPS, CAL_WRITE_STATES, CALENDAR_WRITE_FAULTS, isCalWriteOp, isCalWriteState, isCalendarWriteFault, asCalendarWriteFault,
-  type CalWriteOp, type CalWriteState,
+  CAL_WRITE_OPS, CAL_WRITE_STATES, CALENDAR_WRITE_FAULTS, isCalendarWriteFault, asCalendarWriteFault,
 } from "./writes.js";
 export {
   CALENDAR_DEFAULT_ALARM, CALENDAR_WRITE_LIMITS, CALENDAR_WRITE_PAYLOAD_VERSION, CONTINUED_FIELDS, appliedPayloadOf, calendarActFingerprint, changedDaysOf, endedDayOf, exceptionBaseOf, isOccurrenceKey, isSeriesRow, isWriteKey,

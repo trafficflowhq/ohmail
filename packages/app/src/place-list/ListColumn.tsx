@@ -19,18 +19,22 @@ export function cursorRowOf(scroller: HTMLElement, id: string): HTMLElement | nu
 /**
  * THE CURSOR's ROW STAYS IN VIEW, AND THE KEYBOARD GOES WITH IT: a step by key scrolls nothing by itself, so the row
  * the cursor went to is brought to the nearest edge; a keyboard that stood on a row of this list, or on the list
- * itself, moves to that row. Focus anywhere else (a field, the reading column, the page) is never taken.
+ * itself, moves to that row. Focus anywhere else (a field, the reading column, the page) is never taken. The same
+ * row named again was in view when the cursor went to it: the list stays where the person has scrolled since.
  */
 export function useCursorRowInView(
   cursor: string | null,
   scroller: { readonly current: HTMLDivElement | null },
 ): void {
+  const shown = useRef<string | null>(null);
   useEffect(() => {
     const el = scroller.current;
     if (cursor === null || el === null) return;
     const row = cursorRowOf(el, cursor);
     if (row === null) return;
-    if (typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest" });
+    const again = shown.current === cursor;
+    shown.current = cursor;
+    if (!again && typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest" });
     const held = el.ownerDocument.activeElement;
     if (!(held instanceof HTMLElement) || held === row) return;
     if (held === el || (el.contains(held) && held.matches(".oh-row-open")))

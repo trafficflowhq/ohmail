@@ -95,13 +95,64 @@ describe("each purpose sends what its shipped form sent", () => {
     expect(of("connect")).toEqual([]);
   });
 
-  it("the hosted join needs an outgoing server for a manual mailbox", () => {
-    const { door } = fakeDoor();
+  it("a press with a blank left empty sends nothing, says which one and puts the keys on it, the folded servers opened", async () => {
+    const { door, of } = fakeDoor({ connect: [CONNECTED], discover: "none" });
     draw(door, { purpose: { kind: "join" } });
-    fillJoin(A, "");
-    expect(screen.getByRole("button", { name: J.manualConnect })).toHaveProperty("disabled", true);
+    type(J.mailboxAddress, ADDRESS);
+    press(P.otherLabel);
+    press(J.manualConnect);
+    expect(screen.getByRole("alert").textContent).toBe(M.missingPassword);
+    expect(document.activeElement).toBe(screen.getByLabelText(J.appPasswordLabel));
+    type(J.appPasswordLabel, MARKER);
+    expect(screen.queryByRole("alert")).toBeNull();
+    press(J.manualConnect);
+    expect(screen.getByRole("alert").textContent).toBe(M.missingServers);
+    expect((screen.getByText(J.manualPorts).closest("details") as HTMLDetailsElement).open).toBe(true);
+    expect(document.activeElement).toBe(screen.getByLabelText(J.imapHost));
+    type(J.imapHost, A);
+    press(J.manualConnect);
+    expect(document.activeElement).toBe(screen.getByLabelText(J.smtpHost));
+    expect(of("connect")).toEqual([]);
     type(J.smtpHost, B);
-    expect(screen.getByRole("button", { name: J.manualConnect })).toHaveProperty("disabled", false);
+    press(J.manualConnect);
+    await settle();
+    expect(of("connect")).toHaveLength(1);
+  });
+
+  /** The join's manual page with an address and a password, and no server. */
+  const noServer = (discover: unknown) => {
+    const fake = fakeDoor({ connect: [CONNECTED], discover });
+    draw(fake.door, { purpose: { kind: "join" } });
+    press(P.otherLabel);
+    type(J.mailboxAddress, ADDRESS);
+    type(J.appPasswordLabel, MARKER);
+    return fake;
+  };
+  const server = (host: string, port: number) => ({ host, port, secure: true });
+
+  it("Connect with no server waits for the lookup and then offers the servers it found: one press fills them, the next connects", async () => {
+    const { of } = noServer({ imap: server(A, 993), smtp: server(B, 465) });
+    press(J.manualConnect);
+    expect(screen.queryByRole("alert"), "nothing is said to be unknown while the answer is out").toBeNull();
+    expect(screen.getByRole("status")).toBeTruthy();
+    await settle();
+    expect(screen.getByRole("alert").textContent).toContain(`IMAP ${A}, SMTP ${B}`);
+    expect(of("connect")).toEqual([]);
+    press(P.discoveredUse);
+    press(J.manualConnect);
+    await settle();
+    expect(of("connect")[0]!.sent).toMatchObject({ input: { imap: { host: A }, smtp: { host: B } } });
+  });
+
+  it("Connect with no server for an address at Google names Gmail, and its press opens Gmail's own fields", async () => {
+    const { of } = noServer({ preset: "gmail" });
+    press(J.manualConnect);
+    await settle();
+    expect(screen.getByRole("alert").textContent).toContain("Gmail");
+    press(M.useProvider.replace("{provider}", "Gmail"));
+    expect(screen.queryByRole("heading", { name: J.manualTitle })).toBeNull();
+    expect(screen.getByLabelText(J.appPasswordLabel)).toBeTruthy();
+    expect(of("connect")).toEqual([]);
   });
 
   it.each(["join", "firstRun"] as const)("uses both labeled server ports for %s", async (kind) => {

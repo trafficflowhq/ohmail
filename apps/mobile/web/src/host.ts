@@ -22,6 +22,7 @@ import { accountFetch } from "./account-fetch";
 import { phoneAwayWire } from "./account-data-panes";
 import type { bridgeFetch } from "./bridge-fetch";
 import { readPhoneMailboxes } from "./mailboxes-wire";
+import { phoneStandingNotices } from "./standing-notice";
 
 type Engine = HostContract["engine"];
 type Supplied<T> = Exclude<T, typeof NONE>;
@@ -170,7 +171,11 @@ export function phoneHost(engine: Engine, facts: PhoneFacts, has: PhoneSupplies)
       mailboxes: mailboxWires ? { name: "mailboxes", render: () => null } : NONE,
       ai: managesAccount && mailboxWires ? { name: "ai", render: () => null } : NONE,
       subscription: managesAccount && !calendarOnly ? { name: "subscription", render: () => null } : NONE,
-      storage: managesAccount && !calendarOnly ? { name: "storage", render: () => null } : NONE, storageCard: NONE, accountStrip: NONE,
+      storage: managesAccount && !calendarOnly ? { name: "storage", render: () => null } : NONE, storageCard: NONE,
+      // The account's standing, where a hosted account stands behind the phone and the page can ask it.
+      accountStrip: managesAccount && accountFetch
+        ? { name: "accountStrip", render: () => null, notice: phoneStandingNotices(accountFetch, has.signals.wake) }
+        : NONE,
       invites: managesAccount ? { name: "invites", render: () => null } : NONE,
       security: managesAccount ? { name: "security", render: () => null } : NONE,
       about: settings ? { name: "about", render: () => null } : NONE,

@@ -30,7 +30,6 @@ export type {
   LocalAiOptions,
   LocalAiSettings,
   LocalAiSettingsInput,
-  OllamaSettings,
 } from "../ai-provider.js";
 
 /**

@@ -72,7 +72,9 @@ const DAY = 24 * HOUR;
  * reaper, the size probe and the unsubscribe drain do, and nothing ran them there; the lifecycle
  * mails and the storage mails belong to the managed service. The four sending passes and the
  * security notices are a self-hosted server's own chain ({@link startPlainChain}), so their rows
- * are the managed service's.
+ * are the managed service's. The lifecycle row's hour is the cadence of its mails: the worker, which
+ * keeps the row (`follow-ups`), runs the whole pass, with expiry and erasure, on one fire in
+ * twenty-four (`wholeEvery` there), and a program that ever drives the row itself must do the same.
  */
 export const CLOCK_ROWS: readonly ClockRow[] = [
   { target: "sessions_reap", route: SESSIONS_REAP_CRON_PATH, everyMs: DAY, firstDelayMs: 4 * MINUTE, jitterMs: CLOCK_JITTER_MS, needs: "both", hold: null },
@@ -81,7 +83,7 @@ export const CLOCK_ROWS: readonly ClockRow[] = [
   { target: "send_reconcile", route: SEND_RECONCILE_CRON_PATH, everyMs: MINUTE, firstDelayMs: 105 * 1000, jitterMs: 6 * 1000, needs: "managed", hold: "mail-dial" },
   { target: "away_responder", route: AWAY_RESPONDER_CRON_PATH, everyMs: MINUTE, firstDelayMs: 52 * 1000, jitterMs: 6 * 1000, needs: "managed", hold: "mail-dial" },
   { target: "unsubscribe_drain", route: UNSUB_DRAIN_CRON_PATH, everyMs: HOUR, firstDelayMs: 9 * MINUTE, jitterMs: CLOCK_JITTER_MS, needs: "both", hold: null },
-  { target: "account_lifecycle", route: ACCOUNT_LIFECYCLE_CRON_PATH, everyMs: DAY, firstDelayMs: 11 * MINUTE, jitterMs: CLOCK_JITTER_MS, needs: "managed", hold: "follow-ups" },
+  { target: "account_lifecycle", route: ACCOUNT_LIFECYCLE_CRON_PATH, everyMs: HOUR, firstDelayMs: 11 * MINUTE, jitterMs: CLOCK_JITTER_MS, needs: "managed", hold: "follow-ups" },
   { target: "security_notices", route: SECURITY_NOTICES_CRON_PATH, everyMs: 5 * MINUTE, firstDelayMs: 6 * MINUTE, jitterMs: 30 * 1000, needs: "managed", hold: null },
   { target: "sent_copies", route: SENT_COPIES_CRON_PATH, everyMs: 5 * MINUTE, firstDelayMs: 2 * MINUTE, jitterMs: 30 * 1000, needs: "managed", hold: "mail-dial" },
   { target: "storage_mails", route: STORAGE_MAILS_CRON_PATH, everyMs: HOUR, firstDelayMs: 13 * MINUTE, jitterMs: CLOCK_JITTER_MS, needs: "managed", hold: null },

@@ -321,7 +321,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
     const el = await render(null);
     await act(async () => { organizeButton(el)!.click(); });
     await act(async () => { confirmButton(el)!.click(); });
-    expect(el.textContent).toContain("This machine already organizes that mailbox");
+    expect(el.textContent).toContain("This computer already organizes this mailbox");
     expect(el.textContent).not.toContain("takes over on its next pass");
   });
 
@@ -418,7 +418,7 @@ describe("an install that only READS a mailbox can ask to organize it", () => {
    *
    * The modern reader is connected and syncing, which is what every other banner sentence is
    * about. A pre-role engine's stand-down closed the IMAP handle and stopped the poll timer, so
-   * the row is reading nothing — and its own state column says "Handed over to another install"
+   * the row is reading nothing — and its own state column says "Handed over to another ohmail"
    * three lines to the right. The general fallback claimed the opposite of both.
    */
   it("does not tell a frozen legacy row that it is reading the mailbox", async () => {

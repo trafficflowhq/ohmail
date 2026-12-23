@@ -136,6 +136,23 @@
     --oh-page-icon-gap: 2px 0 0;
     margin: var(--oh-page-icon-gap);
   }
+  /* A refusal a form says itself, under its blank or over its press, stands as the page's own does. */
+  .oh-page .oh-refusal[data-start] {
+    --oh-refusal-pad: 0;
+    align-items: flex-start;
+    max-width: 38em;
+    font-size: var(--t-ui);
+    /* Brought into view, it brings the press under it along. */
+    scroll-margin-block-end: calc(var(--h-l) + var(--s7));
+  }
+  /* A press held at the phone's foot is in view already, and the page keeps clear of it. */
+  :root[data-device="phone"] .oh-page .oh-refusal[data-start]:has(~ [data-page-form-submit]) {
+    scroll-margin-block-end: 0;
+  }
+  .oh-page-say > .oh-refusal,
+  .oh-page-say > .oh-refusal + .oh-sentence {
+    margin-top: var(--s3);
+  }
   .oh-page-material {
     grid-area: mat;
     min-width: 0;
@@ -282,6 +299,8 @@
     --oh-page-body-pad: 0 var(--oh-page-pad);
     --oh-page-rows: auto auto auto auto minmax(var(--s5), 1fr) auto;
     --oh-page-areas: "trail" "say" "mat" "line" "." "acts";
+    /* What is brought into view stands clear of the foot (the part measures it) and of its fade. */
+    scroll-padding-block-end: calc(var(--oh-page-foot, 0px) + var(--s5));
   }
   :root[data-device="phone"] .oh-page[data-center-lead] > .oh-page-body {
     --oh-page-rows: 0 minmax(auto, 1fr) auto auto 0 auto;
@@ -335,8 +354,9 @@
   }
   :root[data-device="phone"] .oh-page-acts > .oh-button:not([data-kind="quiet"]) {
     --oh-page-act-pad: 0 var(--s4);
+    /* Two share the line in halves; a word longer than that takes a line of its own, never the button's round ends. */
     flex: 1 1 0;
-    min-width: 0;
+    min-width: fit-content;
     padding: var(--oh-page-act-pad);
   }
   :root[data-device="phone"] .oh-page-acts > .oh-button[data-kind="quiet"] {
@@ -407,7 +427,7 @@
     /* Keep long forms in their own row so their submit can scroll past the footer. */
     --oh-page-rows: auto minmax(min-content, 1fr) auto;
     --oh-page-areas: "say" "mat" "acts";
-    padding-block: var(--s2) var(--s5);
+    padding-block: var(--s2) 0;
   }
 
   :root[data-device="phone"] .oh-page:has([data-page-filling-form]) .oh-page-material {
@@ -421,7 +441,8 @@
     position: sticky;
     inset-block-end: 0;
     margin-block-start: auto;
-    padding-block-start: var(--s3);
+    /* Down to the page's own edge, as the page's buttons are: nothing shows through under the press. */
+    padding-block: var(--s3) var(--s5);
     background: var(--stage);
   }
 

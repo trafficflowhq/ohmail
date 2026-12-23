@@ -1,17 +1,16 @@
 /**
- * WHAT A PULL REQUEST'S ci.yml RUN TESTS. A maintainer's pull request runs the files its diff can reach;
- * batches into next and pinned dispatches compare uncapped reach plus mail smoke against the whole suite.
- * Other dispatches, the nightly, a fork's or a bot's pull request, pull requests into any branch but
- * main and next, and changes to the test harness run whole
- * (into next, only what decides which files run: THE JUDGE below). Verbs:
+ * WHAT A PULL REQUEST'S ci.yml RUN TESTS. A maintainer's pull request runs the files its diff can reach, and so do
+ * a batch into next and a dispatch pinned to its parent. Other dispatches, the nightly, a fork's or a bot's pull
+ * request, pull requests into any branch but main and next, and changes to the test harness run whole (into next,
+ * only what decides which files run: THE JUDGE below). Verbs:
  *
  *   scope    whole, selected or build-only, from the event and the diff (git diff HEAD^1 HEAD on the merge commit).
  *            Node built-ins only: no module of the tree it judges is loaded before it decides.
  *   select   the selected files and their jobs (vitest's module graph, the readers' named paths, the
  *            measured costs in test/support/ci-costs.json), written to --out. Any failure leaves it whole.
  *   outputs  the plan job's outputs; whole unless the scope is build-only or a valid selected plan is handed to it.
- *   floor    the floor of a pull request into next, one file per line, from the readers alone (vitest is
- *            not loaded); --local leaves out the bundle readers and the files that run alone.
+ *   floor    the files every change into next runs, one per line, without the diff and without vitest;
+ *            --local leaves out the bundle readers and the files that run alone.
  *
  * A test file is selected by a rule: changed (added or modified); graph (vitest relates it to a changed
  * path; a changed non-module file outside the test directories counts its sibling modules); root (it is
@@ -19,32 +18,45 @@
  * scans the app or package the change is in, names a child script whose relative imports reach it, or
  * names a source module whose import closure, walked by vitest's own resolver, reaches it; or it imports a
  * deleted module by a relative path, and is never cut); tree (a change
- * outside apps/ and packages/ and it names something in that top-level directory); area (a changed
+ * outside apps/ and packages/ and it names something in that top-level directory, or a path there whose first
+ * piece it computes); area (a changed
  * non-module file, or a JSON file other than a manifest, that no reader names and no module sits beside,
  * and it lives in or names that app or package); always (it spawns git, or names a bundle or a
  * workspace's dist/ while package source or a bundler changes); sweep (it walks a directory and holds apps
  * or packages as a bare name, and a path under either changes); dovecot (a test/dovecot change, and it
  * dials Dovecot). A deleted module is whole into main.
  *
- * Into main that selection is the run: the reach set, and main is proven whole by the batch and the
- * nightly. Into next (DIRECT_BASES) the run is THE FLOOR and the DIRECT set, held to THE CAP. The direct
- * set is the part of the same selection the change can break where it is and what names it: every rule as
- * above, with graph held to the apps and packages the change touches and root to the files a reader rule would
- * select. A changed module outside apps/ and packages/ beside them adds the files the graph relates to the root
- * files alone; root files alone, or that reading failed, keep the whole reach. The floor runs on every
- * pull request into next and is never cut: every root test, every git spawner, every bundle reader, every
- * census of the whole tree, and with a migration every test of packages/db and packages/db-mail. The rest of
- * the selection is deferred, not dropped: the plan names each file with its rule, and the whole suite runs
- * it on next each night. Into next only THE JUDGE is whole (this file, ci.yml, the shard walker, the service
- * reader, vitest.config.ts beyond an admitted alias line, a root vitest workspace or projects file, test/setup
- * and what it loads), with any failure.
- * Any other harness change, a deleted module and a direct set past the cap are CAPPED: the floor, the
- * changed tests and the readers the change reaches run whatever they cost; the rest of the direct set fills
- * CAP_S, Postgres files first, then the cheapest, and what does not fit waits for the night, named (the
- * CAPPED line and its log groups; FAST when nothing was cut). A harness change that only adds lines (a
- * package's: a tsconfig entry, an alias line of vitest.config.ts, a workspace and its links in the manifests
- * and the lockfile; an alias line for a new entry of a workspace the base names nowhere; a shard map that only
- * follows the diff's own test files) is deferred and named with what it added: THE HARNESS, INTO A DIRECT BASE
+ * Into main that selection is the run: the reach set, and main is proven whole by the batch and the nightly.
+ *
+ * INTO NEXT the rules that hold whatever the diff is are narrower. THE CORE (test/support/ci-core.json: the mail
+ * smoke, the public boundary, and the files that caught a past fault nothing else in the sample caught) runs in place
+ * of every root test, every git spawner and every bundle reader. A root test runs when a rule above reaches it; a
+ * bundle reader when a bundle's own import closure, or a bundler, changes; a census of the whole tree for any change
+ * but docs and changelog fragments; and entry is a reader that bundles, spawns or crawls a module that imports the
+ * change. A migration runs every test of packages/db and packages/db-mail as well.
+ * THE SAFETY EXAMPLES (test/support/ci-safety.json) run with every change to the code of their hazard: mail loss,
+ * sending, erasure, isolation, sign-in, money, migrations.
+ * THE CAP holds that to one pass of the test machines (CAP_JOBS jobs of NEXT_TARGET_S). The core, the safety examples,
+ * the changed tests, a changed module's own test, every test that imports a changed file (itself, or by a name it
+ * exports through a package's index) and the readers of the
+ * change run whatever they cost (for a message catalogue the tests that name a changed key or quote its sentence, since
+ * nearly every view's test imports one); the tests further away fill the rest, the fewest imports from the change first (never
+ * less than NEAR_S of them). What does not fit is left by name, and the
+ * whole suite runs it on next each night: the plan's log says CAPPED then, and FAST when nothing was left. A change of
+ * WIDE_PATHS or more is several changes at once and has no cap: it runs everything it reaches.
+ * Into next only THE JUDGE is whole (this file, the core list, ci.yml, the shard walker, the service reader,
+ * vitest.config.ts beyond an admitted alias line, a root vitest workspace or projects file, test/setup and what it
+ * loads), with any failure. Any other harness change and a deleted module are a reason the plan names. On a batch
+ * each of them, and the shared engine or a service's start, runs every test.
+ * THE WAIT: a batch lands on its build and its required checks, and on these tests: on every job of a plan of at most
+ * WAIT_JOBS suite jobs, no alone file and one job of the second store. A wider plan has the core, the safety
+ * examples, the changed tests and every test that imports the change or quotes its words in its first jobs, marked `own`;
+ * the landing waits for those and for the plan's alone files. The rest, the readers of the tree among them, does not hold
+ * it: it is usually ended before it is done, and the night runs it. A batch that is whole, because the judge changed or the selection
+ * failed, has the core as such jobs. A harness change that
+ * only adds lines (a package's: a tsconfig entry, an alias line of vitest.config.ts, a workspace and its links in the
+ * manifests and the lockfile; an alias line for a new entry of a workspace the base names nowhere; a shard map that
+ * only follows the diff's own test files) is deferred and named with what it added: THE HARNESS, INTO A DIRECT BASE
  * says what is admitted. main merged across into next (pr/merge-main-*) runs the reach set and is never capped.
  *
  * Test hooks: --root, --event <json> (the github context: event_name, actor, triggering_actor,
@@ -57,8 +69,9 @@ import { dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-/** Seconds of measured file time one selected job is packed to. */
+/** Seconds of measured file time one selected job is packed to: into main, and into next, where a landing waits. */
 export const TARGET_S = 600;
+export const NEXT_TARGET_S = 390;
 /** A selection costing this share of the whole runs the whole suite instead. */
 export const WHOLE_SHARE = 0.7;
 export const UNMEASURED_MS = 5000;
@@ -67,9 +80,23 @@ export const MAX_SQLITE = 4;
 /** A capped run into a direct base: one pass of the six test machines, CAP_S of measured main-suite time,
  *  and one job of the second store. */
 export const CAP_JOBS = 6;
-export const CAP_S = CAP_JOBS * TARGET_S;
-export const SQLITE_CAP_S = TARGET_S;
+export const CAP_S = CAP_JOBS * NEXT_TARGET_S;
+export const SQLITE_CAP_S = NEXT_TARGET_S;
+/** What the nearest tests of the change get when the files that are never cut pass the cap alone: two jobs' time. */
+export const NEAR_S = 2 * NEXT_TARGET_S;
+/** A change of this many paths is several changes at once: it runs everything it reaches, with no cap. */
+export const WIDE_PATHS = 50;
+/** THE WAIT: a landing waits for every job of a plan of at most this many suite jobs, no alone file and one job of the
+ *  second store. Of a wider plan it waits for the jobs marked `own`, which hold the change's own tests, and for the
+ *  alone files. The kit's cut-stale-ci.py holds the same number. */
+export const WAIT_JOBS = 8;
 export const COSTS = "test/support/ci-costs.json";
+/** THE CORE: the test files every change into next runs, by why each is there. */
+export const CORE = "test/support/ci-core.json";
+/** THE SAFETY EXAMPLES: for mail loss, sending, erasure, isolation, sign-in, money and migrations, the direct tests of
+ *  each and the code that calls for them. The cheap ones are in the core. `night` names the long examples that run only
+ *  when the selection reaches them, and on `next` every night. */
+export const SAFETY = "test/support/ci-safety.json";
 /** Every path a plan may hand on; all test paths fit it. */
 export const PATH_OK = /^[A-Za-z0-9@._/+-]+$/;
 /** A tree path the selector reads (a changed path, a reader's name): PATH_OK, plus a Next route group as a
@@ -78,7 +105,7 @@ export const TREE_PATH_OK = /^(?:[A-Za-z0-9@._/+-]|(?<=^|\/)\([A-Za-z0-9@._+-]+\
 const MAINTAINER = ["OWNER", "MEMBER", "COLLABORATOR"];
 /** The long-lived lines a lane lands on: main and next, the second line. A pull request into any other branch runs whole. */
 const BASES = ["main", "next"];
-/** The lines whose pull requests run the direct set: the whole suite runs on the line itself, after landing. */
+/** The lines whose pull requests run capped: the whole suite runs on the line itself, at night. */
 export const DIRECT_BASES = ["next"];
 
 const oneLine = (s) => String(s).replace(/[^\x20-\x7e]/g, "?").slice(0, 400);
@@ -191,7 +218,7 @@ export function eventWhole(ctx) {
   return null;
 }
 
-/** The base whose direct set this event runs, or null: a maintainer's pull request into one of DIRECT_BASES,
+/** The base whose capped plan this event runs, or null: a maintainer's pull request into one of DIRECT_BASES,
  *  read from the event alone. main merged across (pr/merge-main-*) keeps the reach set: its diff is main's
  *  whole delta, met by the line's own code for the first time. */
 export function directBase(ctx) {
@@ -199,6 +226,9 @@ export function directBase(ctx) {
   const pr = ctx.event.pull_request;
   return DIRECT_BASES.includes(pr.base.ref) && !String(pr.head.ref).startsWith("pr/merge-main-") ? pr.base.ref : null;
 }
+
+/** The line whose narrow rules this event's plan reads, or null: a direct base's, a batch's into next among them. */
+const lineOf = (ctx) => (candidate(ctx) ? "next" : directBase(ctx));
 
 /** `git diff --name-status` output, plain or -z, as {s, p}. */
 export function parseNameStatus(text) {
@@ -279,9 +309,10 @@ export function setupClosure(root) {
 export function isJudge(root, p, admitted = false) {
   return judgeOf(new Set(setupClosure(root)))(p, admitted);
 }
-/** The judge's seven plain tests of a path, with test/setup's closure read once. */
+/** The judge's plain tests of a path, with test/setup's closure read once. */
 const judgeOf = (closure) => (p, admitted = false) => p === ".github/workflows/ci.yml"
   || p === ".github/scripts/ci-select.mjs"
+  || p === CORE || p === SAFETY
   || p === "test/support/ci-shards.mjs"
   || p === "test/support/service-needs.mjs"
   || (p === "vitest.config.ts" && !admitted)
@@ -290,6 +321,8 @@ const judgeOf = (closure) => (p, admitted = false) => p === ".github/workflows/c
 
 /** The scripts that bundle the engine and the hosts (apps/mobile's phone bundler is package source). */
 export const BUNDLERS = ["scripts/engine-bundle.mjs", "scripts/bundle-host.mjs"];
+/** What the bundles are made from: a change in the import closure of one of these is a change in a bundle. */
+export const BUNDLE_ENTRIES = ["apps/sidecar/src/desktop-entry.ts", "apps/sidecar/src/mobile.ts", "apps/server/src/index.ts", "apps/worker/src/index.ts"];
 /** The bundlers and what they load by relative import: a change to any of them reaches every bundle reader. */
 export const bundlerClosure = (root) => [...relativeClosure(root, BUNDLERS)].sort();
 
@@ -309,7 +342,7 @@ const TRIGGERS = [
   [/^vitest\.(?:workspace|projects)\.(?:[cm]?[jt]s|json)$/, "the vitest workspace"],
   [/^test\/setup\//, HARNESS],
   [/^test\/support\/ci-shards(?:-sqlite)?\.json$/, SHARD_MAP],
-  [/^\.github\/workflows\/ci\.yml$|^\.github\/scripts\/ci-select\.mjs$/, "the suite workflow or its selector"],
+  [/^\.github\/workflows\/ci\.yml$|^\.github\/scripts\/ci-select\.mjs$|^test\/support\/ci-(?:core|safety)\.json$/, "the suite workflow or its selector"],
   [/^scripts\/lane-db\.(?:sh|mjs)$/, "the lane database"],
   [MIGRATION, "a migration"],
 ];
@@ -338,10 +371,10 @@ function canonical(v) {
 
 /*
  * A harness path whose change only ADDS A PACKAGE'S LINES does not make a pull request into a direct base
- * whole: its direct set runs, and the whole suite on the base after landing runs the rest, as for any other
+ * whole: what it reaches runs, and the whole suite on the base after landing runs the rest, as for any other
  * change. What is admitted is read off both sides' text, never off a file name, and each shape is one that a
  * job of every run proves before landing (the typecheck job and each suite job run `tsc -b`, `npm ci` refuses
- * a manifest its lockfile does not match, and the direct set runs under the new config):
+ * a manifest its lockfile does not match, and that selection runs under the new config):
  *
  *   a tsconfig        added in a new app or package, its files and its output inside it (a `tsconfig.json`
  *                     there must be one of the root's new references); or gaining `references` entries,
@@ -839,27 +872,28 @@ export function decideScope({ root = ROOT, ctx, changes = null, base = null, hea
   if (pr?.base.ref === "next" && String(pr.head.ref).startsWith("pr/round-")) {
     return { scope: "build-only", why: "The round lands on the batch build. The whole suite runs after landing." };
   }
+  const startup = [];
   let list = changes;
   if (!list) {
     try { list = readDiff(root, ctx); } catch { return { scope: "whole", why: "the diff cannot be read" }; }
   }
   if (candidate(ctx)) {
-    const judge = judgeOf(new Set(setupClosure(root)));
-    if (list.some(({ p }) => judge(p) || p.startsWith(".github/workflows/"))) return { scope: "whole", why: "the test harness changed" };
     // The shared engine and service entry points reach clients across process
     // boundaries. A module graph alone cannot follow those calls.
     const runtime = /^(?:packages\/client-engine\/src\/engine\/|apps\/(?:server|sidecar|worker)\/src\/(?:index\.ts$|start\/))/;
-    if (list.some(({ p }) => runtime.test(p))) return { scope: "whole", why: "the shared engine or service startup changed" };
+    for (const { p } of list) if (runtime.test(p)) startup.push({ p, what: "the shared engine or a service's start" });
   }
-  const line = directBase(ctx);
+  const line = lineOf(ctx);
   const t = pathTriggers(root, list, line === null ? {} : { direct: true, base: base ?? (changes ? null : baseSide(root)), head });
   if (t.whole.length) return { scope: "whole", why: t.whole.length > 1 ? `${t.whole[0]} (and ${t.whole.length - 1} more)` : t.whole[0] };
   const harness = t.deferred ?? [];
-  const capped = t.capped ?? [];
+  const capped = [...(t.capped ?? []), ...startup];
+  // What a pull request into next is only capped for runs every test on a batch (THE WAIT: the landing waits for a part).
+  const all = candidate(ctx) && capped.length ? { all: true } : {};
   if (capped.length) {
     return {
       scope: "selected", why: `CAPPED into ${line}: ${capReason(capped)}`,
-      changes: list, sqliteWhole: t.sqliteWhole, dovecotAll: t.dovecotAll, ...(harness.length ? { harness } : {}), capped,
+      changes: list, sqliteWhole: t.sqliteWhole, dovecotAll: t.dovecotAll, ...(harness.length ? { harness } : {}), capped, ...all,
     };
   }
   if (!harness.length) return { scope: "selected", why: `${list.length} changed path(s)`, changes: list, sqliteWhole: t.sqliteWhole, dovecotAll: t.dovecotAll };
@@ -880,6 +914,12 @@ const BUNDLE = /(?<=["'`}])(?:apps|packages)\/[\w-]+\/dist\/|["'`](?:\.\.\/)+(?:
 const PATHCALL = /\b(?:join|resolve|URL|publicPath|publicRel|readFileSync|readdirSync|existsSync|statSync|readFile|readdir)\s*\(/g;
 /** The top-level directories a census walks the whole tree from, held as a bare literal. */
 const TREE_ROOTS = new Set(["apps", "packages"]);
+/** A file that bundles a page of its own names its entry, and reads nothing by itself. */
+const BUILDS = /\bentryPoints\b/;
+/** A census that takes its files from git's index names no directory it walks. */
+const TRACKED = /["'`]ls-files["'`]|\bgit ls-files\b/;
+/** A regular expression's own text. */
+const PATTERN = /\/((?:\\.|[^/\\\n])+)\/[a-z]*/g;
 const LIT = /(["'`])((?:\\.|(?!\1)[^\\\n])*?)\1/g;
 /** An import or export specifier: vitest's graph follows it, so it names nothing. */
 const SPECIFIER = /(\bfrom\s*|\bimport\s*\(\s*|^\s*import\s*)(["'])[^"'\n]*\2/gm;
@@ -925,6 +965,10 @@ function pathCallArgs(text) {
   return out;
 }
 
+/** The tests of the judge itself, which run with every change to it (the run is whole then): they name this tree's
+ *  folders as examples, so into next only a file they name by its own path reaches them. */
+const JUDGES_TEST = /^test\/ci-(?:select|shards)[\w-]*\.test\.ts$/;
+
 /** Whether a holder's code holds apps or packages as a whole literal: the root of a walk over the tree. */
 function holdsTreeRoot(src) {
   for (const m of src.replace(SPECIFIER, '$1""').matchAll(LIT)) {
@@ -937,6 +981,19 @@ function holdsTreeRoot(src) {
     if (TREE_ROOTS.has(v.replace(/^\.\//, "").replace(/\/+$/, ""))) return true;
   }
   return false;
+}
+
+/** The top-level folders a holder's literals begin with, a leading substitution or slash dropped: `github/${dir}`,
+ *  `${FORGE}/workflows/x.yml`, `"/scripts/" + name`. Their path cannot be resolved, so the file reads the whole folder.
+ *  apps/, packages/, test/, docs/ and changelog.d/ are told apart by the paths a file names. */
+export function namedTops(src, tops) {
+  const out = new Set();
+  for (const m of src.replace(SPECIFIER, '$1""').matchAll(LIT)) {
+    const v = m[2].replace(/^\$\{[^}]*\}/, "").replace(/^\.?\//, "");
+    const top = /^(?:github\/|github$|workflows\/[^/]*\.ya?ml$|workflows\/\$\{)/.test(v) ? ".github" : v.split("/")[0];
+    if (tops.has(top) && !/^(?:apps|packages|test|docs|changelog\.d)$/.test(top) && !/\.[a-z]+$/i.test(top.slice(1))) out.add(top);
+  }
+  return out;
 }
 
 /** The tree paths a holder's code names: literals (a template's static directory), the literal arguments
@@ -1013,7 +1070,7 @@ const HELPER = /^(?:(?:apps|packages)\/[^/]+\/)?test\//;
  * Every test file outside root test/ that reads the tree or spawns, with the paths it names. Its own
  * code and the test helpers it imports by relative path count; only its own code anchors it or scans.
  * `code` strips comments, `relativeImports` follows helpers (service-needs.mjs). `includeRoot` reads the
- * files under root test/ as well (the direct set keeps the ones a change reaches).
+ * files under root test/ as well.
  */
 export function readersOf(root, files, { code, relativeImports, deleted = [], includeRoot = false }) {
   const tops = new Set(readdirSync(root).filter((e) => e !== "node_modules" && e !== ".git"));
@@ -1024,8 +1081,8 @@ export function readersOf(root, files, { code, relativeImports, deleted = [], in
     let src = "";
     try { src = code(readFileSync(join(root, rel), "utf8")); } catch { /* gone: names nothing */ }
     const a = {
-      src, reads: READ.test(src) || SPAWN.test(src), git: GIT.test(src), bundle: BUNDLE.test(src), scans: SCAN.test(src),
-      treeRoot: holdsTreeRoot(src), paths: namedPaths(root, rel, src, tops, deleted), deps: relativeImports(src, rel, root),
+      src, reads: READ.test(src) || SPAWN.test(src) || BUILDS.test(src), git: GIT.test(src), bundle: BUNDLE.test(src), scans: SCAN.test(src), tracked: TRACKED.test(src),
+      treeRoot: holdsTreeRoot(src), paths: namedPaths(root, rel, src, tops, deleted), tops: namedTops(src, tops), deps: relativeImports(src, rel, root),
     };
     memo.set(rel, a);
     return a;
@@ -1071,6 +1128,9 @@ export function readersOf(root, files, { code, relativeImports, deleted = [], in
     const bundle = holders.some((h) => h.bundle);
     // A census over the whole tree: it walks a directory and holds apps or packages bare (its own code or a helper's).
     const sweep = holders.some((h) => h.scans) && holders.some((h) => h.treeRoot);
+    // The same, told apart from a file that only imports a helper which walks something for itself: its own code
+    // names the tree or does the walking, or the files come from git's index.
+    const census = holders.some((h) => h.tracked) || (own.treeRoot && holders.some((h) => h.scans)) || (own.scans && holders.some((h) => h.treeRoot));
     if (!reads && !gitSpawn && !bundle) continue;
     const paths = new Set(holders.flatMap((h) => [...h.paths]));
     const namesNothing = !paths.size;
@@ -1084,17 +1144,18 @@ export function readersOf(root, files, { code, relativeImports, deleted = [], in
       if (!CHILD.test(p) || !inTestDir(p) || TEST_FILE.test(p) || imported.has(p) || fileSet.has(p) || !existsSync(join(root, p))) continue;
       for (const f of closure(p)) if (!paths.has(f)) loads.add(f);
     }
-    readers.set(t, { paths: [...paths].sort(), loads: [...loads].sort(), git: gitSpawn, bundle, sweep });
+    readers.set(t, { paths: [...paths].sort(), tops: [...new Set(holders.flatMap((h) => [...h.tops]))].sort(), loads: [...loads].sort(), git: gitSpawn, bundle, sweep, census });
   }
   return readers;
 }
 
-/** The source modules the readers name (a non-test module under apps/ or packages/): their import
- *  closures are walked, so a census that crawls one by text is selected for what it reaches. */
+/** The modules the readers name under apps/ or packages/, a page or a child of the tests among them: their import
+ *  closures are walked, so a census that crawls one by text, a test that bundles one and a test that spawns one are
+ *  selected for what it reaches. */
 export function sourceEntries(readers) {
   const out = new Set();
   for (const r of readers.values()) {
-    for (const p of r.paths) if (/^(apps|packages)\//.test(p) && !inTestDir(p) && CHILD.test(p)) out.add(p);
+    for (const p of r.paths) if (/^(apps|packages)\//.test(p) && CHILD.test(p) && !TEST_FILE.test(p)) out.add(p);
   }
   return [...out].sort();
 }
@@ -1113,19 +1174,28 @@ export function relatedInputs(root, paths) {
 /**
  * The readers a change reaches, each with its rule: named, tree, area, always or sweep. `reached` are the
  * source entries (sourceEntries) whose import closure holds a changed path: a reader naming one is named.
+ * `narrow` (into next) NARROWS the rules that hold whatever the diff is: a git spawner has no rule of its own, a
+ * bundle reader needs a change in a bundle, a census is the narrower reading of one, for any change but text, and
+ * the tree rule holds for a tool's tree alone.
  */
-export function readerHits(root, changes, readers, reached = []) {
+export function readerHits(root, changes, readers, reached = [], { narrow = false } = {}) {
   const paths = changes.map((c) => c.p);
   const reach = new Set(reached);
   const hits = new Map();
   const set = (t, rule) => { if (!hits.has(t)) hits.set(t, rule); };
   for (const [t, r] of readers) {
+    if (narrow) {
+      if (paths.some((x) => r.paths.some((m) => under(x, m)))) set(t, "named");
+      else if ((r.loads ?? []).some((x) => paths.includes(x)) || r.paths.some((m) => reach.has(m))) set(t, "entry");
+      continue;
+    }
     const p = paths.find((x) => r.paths.some((m) => under(x, m)) || (r.loads ?? []).includes(x));
     if (p || r.paths.some((m) => reach.has(m))) set(t, "named");
   }
-  for (const p of paths.filter((x) => !/^(apps|packages)\//.test(x))) {
+  // Narrowed, a path under test/, docs/ or changelog.d/ is only its own name's: what a helper there reaches is the graph's.
+  for (const p of paths.filter((x) => !(narrow ? /^(apps|packages|test|docs|changelog\.d)\// : /^(apps|packages)\//).test(x))) {
     const top = p.split("/")[0];
-    for (const [t, r] of readers) if (r.paths.some((m) => m.split("/")[0] === top)) set(t, "tree");
+    for (const [t, r] of readers) if (r.paths.some((m) => m.split("/")[0] === top) || (r.tops ?? []).includes(top)) set(t, "tree");
   }
   for (const p of paths) {
     const area = areaOf(p);
@@ -1140,6 +1210,18 @@ export function readerHits(root, changes, readers, reached = []) {
   const bundlers = new Set(bundlerClosure(root));
   const source = paths.some((p) => (/^(apps|packages)\//.test(p) && !inTestDir(p)) || bundlers.has(p));
   const tree = paths.some((p) => /^(apps|packages)\//.test(p));
+  if (narrow) {
+    // The graph holds no deleted module, so one counts as every bundle's.
+    const bundled = BUNDLE_ENTRIES.some((e) => reach.has(e)) || paths.some((p) => bundlers.has(p))
+      || changes.some((c) => c.s.charAt(0) === "D" && /^(apps|packages)\//.test(c.p) && !inTestDir(c.p));
+    const code = paths.some((p) => !/^(?:docs|changelog\.d)\/|\.md$/.test(p));
+    for (const [t, r] of readers) {
+      if (r.bundle && bundled) set(t, "always");
+      if (r.census && code) set(t, "sweep");
+      if (JUDGES_TEST.test(t) && !paths.some((p) => r.paths.includes(p))) hits.delete(t);
+    }
+    return hits;
+  }
   for (const [t, r] of readers) {
     if (r.git) set(t, "always");
     else if (r.bundle && source) set(t, "always");
@@ -1164,12 +1246,10 @@ export function importersOfDeleted(root, files, deleted) {
  * vitest's own related set for `related` (repo-relative), and the project's whole file set, without
  * running a test. forceRerunTriggers is emptied: by default a package.json in `related` selects all.
  * `entries` (sourceEntries) come back in `reached` when their import closure holds a `related` path;
- * `list: false` skips vitest's own related listing. With `roots`, `rootsRelated` is the test files the graph
- * relates to those paths alone, read on this same instance by the walk `reached` takes (each module once; a
- * second listing of vitest's own walks every test file's imports again, one file at a time: minutes on this
- * tree), or null when that reading fails.
+ * `list: false` skips vitest's own related listing. With `sharedWalk` the test files are walked beside the entries,
+ * each module once, and `far` is how many imports lie between each of them and the change.
  */
-export async function vitestGraph(root, related, { config, overrides = {}, defaultTriggers = false, entries = [], list = true, roots = [], sharedWalk = false } = {}) {
+export async function vitestGraph(root, related, { config, overrides = {}, defaultTriggers = false, entries = [], list = true, sharedWalk = false } = {}) {
   const { createVitest } = await import("vitest/node");
   const options = {
     root, watch: false, run: true, passWithNoTests: true, related: related.map((p) => resolve(root, p)),
@@ -1184,23 +1264,75 @@ export async function vitestGraph(root, related, { config, overrides = {}, defau
     // Walk shared imports once for the whole candidate, including the modules
     // read by path. A transform error retains every test that reaches it.
     if (sharedWalk && related.length) {
-      const reached = new Set(await entriesReaching(ctx, root, [...new Set([...all, ...entries])], related));
-      return { all, related: all.filter((f) => reached.has(f)), reached: entries.filter((f) => reached.has(f)) };
+      const reached = await entriesReaching(ctx, root, [...new Set([...all, ...entries])], related);
+      return { all, related: all.filter((f) => reached.has(f)), far: Object.fromEntries(reached), reached: entries.filter((f) => reached.has(f)) };
     }
     const hit = related.length && list ? (await ctx.listFiles()).map(rel) : [];
-    const reached = related.length && entries.length ? await entriesReaching(ctx, root, entries, related) : [];
-    const rootsRelated = roots.length ? await entriesReaching(ctx, root, all, roots).catch(() => null) : null;
-    return { related: [...new Set(hit)].sort(), all, reached, ...(roots.length ? { rootsRelated } : {}) };
+    const reached = related.length && entries.length ? [...(await entriesReaching(ctx, root, entries, related)).keys()] : [];
+    return { related: [...new Set(hit)].sort(), all, reached };
   } finally {
     await ctx.close();
   }
+}
+
+/** A message catalogue: nearly every view's test imports one, and a changed sentence breaks the few that read it. Those
+ *  are found by what they say (namesWords); the import alone is no nearer than WORDS_FAR. */
+const CATALOGUE = /\/messages\/[^/]+\.json$/;
+/** The distance a changed catalogue counts as, so that it goes behind the tests near changed code. */
+const WORDS_FAR = 3;
+
+/** The values a module exports by name. */
+function exportedNames(src) {
+  const out = new Set();
+  for (const m of src.matchAll(/\bexport\s+(?:abstract\s+)?(?:async\s+)?(?:function\s*\*?|class|const|let|var|enum)\s+([A-Za-z_$][\w$]*)/g)) out.add(m[1]);
+  for (const m of src.matchAll(/\bexport\s*\{([^}]*)\}/g)) for (const x of m[1].split(",")) if (x.trim() && !/^type\s/.test(x.trim())) out.add(x.trim().split(/\s+as\s+/).pop());
+  return out;
+}
+/** Whether a test imports one of `names` from anywhere: a package's index hands on what the changed file exports, and
+ *  most tests import that. A whole module (`* as`, `import()`) counts when the test names one. */
+function importsName(src, names) {
+  for (const m of src.matchAll(/\bimport\s+(?!type\b)(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\b/g)) {
+    if (m[1].split(",").some((x) => !/^type\s/.test(x.trim()) && names.has(x.trim().split(/\s+as\s+/)[0]))) return true;
+  }
+  return /\bimport\s*\(|\bimport\s+\*\s+as\b/.test(src) && [...src.replace(/\bimport\b[^;"'`]*?\bfrom\b/g, "").matchAll(/[A-Za-z_$][\w$]*/g)].some((m) => names.has(m[0]));
+}
+
+/** The names under which the indexes above a module hand it on when they rename it: `export { a as b, default as C }`.
+ *  A file that renames it under another name than index is not read. */
+function renamedByIndex(root, p) {
+  const out = [];
+  for (let dir = posix.dirname(p); areaOf(dir); dir = posix.dirname(dir)) {
+    const at = ["index.ts", "index.tsx"].map((n) => `${dir}/${n}`).find((f) => existsSync(join(root, f)));
+    for (const m of at ? stripComments(readFileSync(join(root, at), "utf8")).matchAll(/\bexport\s*\{([^}]*)\}\s*from\s*["']([^"']+)["']/g) : []) {
+      if (resolveRelative(root, at, m[2]) === p) for (const x of m[1].split(",")) if (/\sas\s/.test(x)) out.push(x.trim().split(/\s+as\s+/).pop());
+    }
+  }
+  return out;
+}
+/** A module that holds test cases: 56 test files keep theirs in one beside them. */
+const CASES = /(?<![.\w$])(?:it|test|describe)(?:\.\w+)*\s*\(/;
+
+/** Whether a test's text names what one catalogue changed: a key by its last two parts, the sentence the key had (a short
+ *  label only as a whole literal), or a part of it: a string or a pattern of the test, 12 characters or more, that the old
+ *  text holds and the new one does not. `before` and `after` are the catalogue's two sides. */
+function namesWords(before, after) {
+  const flat = (v, at = []) => (isObject(v) ? Object.entries(v).flatMap(([k, x]) => flat(x, [...at, k])) : [[at.slice(-2).join("."), at.join("."), String(v)]]);
+  const now = new Map(flat(json(after ?? "") ?? {}).map(([, key, text]) => [key, text]));
+  const had = flat(json(before ?? "") ?? {}).filter(([, key, text]) => now.get(key) !== text);
+  const said = had.map(([, , text]) => text).filter((text) => text.length > 2);
+  const names = had.map(([short]) => short).filter((short) => short.includes("."));
+  const parts = had.map(([, key, text]) => [text.toLowerCase(), (now.get(key) ?? "").toLowerCase()]);
+  const quoted = (src) => [...src.matchAll(LIT), ...src.matchAll(PATTERN)].map((m) => (m[2] ?? m[1]).replace(/^\^|\$$/g, "").replace(/\\(.)/g, "$1").toLowerCase()).filter((q) => q.length >= 12);
+  return (src) => names.some((n) => src.includes(n)) || said.some((s) => (s.length < 12 ? ['"', "'", "`"].some((q) => src.includes(q + s + q)) : src.includes(s)))
+    || quoted(src).some((q) => parts.some(([was, is]) => was.includes(q) && !is.includes(q)));
 }
 
 /**
  * The entries whose import closure holds one of `targets`, walked as vitest's getTestDependencies walks a
  * test file: the project's own transform and alias-aware resolver, static and dynamic imports, nothing
  * under node_modules. Each module is walked once across all entries; a module that cannot be walked
- * counts as reaching every target.
+ * counts as reaching every target. Returns each such entry with its distance: 0 for a target itself, 1 for an
+ * entry that imports one, and so on by the shortest way.
  */
 async function entriesReaching(ctx, root, entries, targets) {
   const project = ctx.getCoreWorkspaceProject();
@@ -1240,7 +1372,7 @@ async function entriesReaching(ctx, root, entries, targets) {
   }
   // From the targets (and the modules that could not be walked) back along the imports.
   const importers = new Map();
-  const queue = [];
+  let queue = [];
   for (const id of seen) {
     const deps = await edges.get(id);
     if (deps === null || want.has(id)) queue.push(id);
@@ -1249,20 +1381,26 @@ async function entriesReaching(ctx, root, entries, targets) {
       importers.get(d).push(id);
     }
   }
-  const reaches = new Set();
-  while (queue.length) {
-    const id = queue.pop();
-    if (reaches.has(id)) continue;
-    reaches.add(id);
-    queue.push(...(importers.get(id) ?? []));
+  const reaches = new Map();
+  const words = queue.filter((id) => CATALOGUE.test(id));
+  queue = queue.filter((id) => !CATALOGUE.test(id));
+  for (let far = 0; queue.length || far <= WORDS_FAR; far++) {
+    const next = [];
+    if (far === WORDS_FAR) queue.push(...words);
+    for (const id of queue) {
+      if (reaches.has(id)) continue;
+      reaches.set(id, far);
+      next.push(...(importers.get(id) ?? []));
+    }
+    queue = next;
   }
-  return entries.filter((e) => reaches.has(resolve(root, e))).sort();
+  return new Map(entries.filter((e) => reaches.has(resolve(root, e))).sort().map((e) => [e, reaches.get(resolve(root, e))]));
 }
 
 /* ── PACKING ───────────────────────────────────────────────────────────────────────────────────── */
 
-/** Longest-first greedy into clamp(ceil(cost / TARGET_S), 1, max) jobs; a group travels as one item. */
-export function packFiles(files, costOf, max, groupOf = () => null) {
+/** Longest-first greedy into clamp(ceil(cost / target), 1, max) jobs; a group travels as one item. */
+export function packFiles(files, costOf, max, groupOf = () => null, targetS = TARGET_S) {
   if (!files.length) return [];
   const groups = new Map();
   const items = [];
@@ -1274,7 +1412,7 @@ export function packFiles(files, costOf, max, groupOf = () => null) {
   for (const fs of groups.values()) items.push({ files: fs, ms: fs.reduce((s, f) => s + costOf(f), 0) });
   items.sort((a, b) => b.ms - a.ms || (a.files[0] < b.files[0] ? -1 : 1));
   const total = items.reduce((s, it) => s + it.ms, 0);
-  const k = Math.max(1, Math.min(max, Math.ceil(total / (TARGET_S * 1000))));
+  const k = Math.max(1, Math.min(max, Math.ceil(total / (targetS * 1000))));
   const bins = Array.from({ length: k }, () => ({ files: [], ms: 0 }));
   for (const it of items) {
     const bin = bins.reduce((lo, b) => (b.ms < lo.ms ? b : lo), bins[0]);
@@ -1322,16 +1460,7 @@ export function planProblems(plan, { files, alone, desktop, sqliteAll }) {
       seenSqlite.add(f);
     }
   }
-  // A direct plan's deferred lists: test files of this run, none of them handed on as well.
-  for (const { file } of plan.deferred ?? []) {
-    check(file, "deferred", fileSet);
-    if (seen.has(file)) problems.push(`${file} is handed on and deferred`);
-  }
-  for (const f of plan.sqliteDeferred ?? []) {
-    check(f, "sqlite deferred", sqliteSet);
-    if (seenSqlite.has(f)) problems.push(`${f} is handed to the sqlite run and deferred`);
-  }
-  // A capped plan's leavings, the same way.
+  // A capped plan's leavings: test files of this run, none of them handed on as well.
   for (const { file } of plan.left ?? []) {
     check(file, "left", fileSet);
     if (seen.has(file)) problems.push(`${file} is handed on and left`);
@@ -1343,52 +1472,32 @@ export function planProblems(plan, { files, alone, desktop, sqliteAll }) {
   return problems;
 }
 
-/* ── THE DIRECT SET ────────────────────────────────────────────────────────────────────────────── */
-
-/** A changed path no workspace owns that the graph follows: a module or a list of the root (scripts/, test/support/,
- *  a root JSON), no test file. */
-const rootModule = (p) => !areaOf(p) && MODULE.test(p) && !TEST_FILE.test(p);
+/* ── THE FLOOR ─────────────────────────────────────────────────────────────────────────────────── */
 
 /**
- * Whether a test file the import graph relates to a change is the change's own: it lives in an app or a
- * package the change touches (`related`: the changed paths, test files included) or under root test/, which
- * is every workspace's. A changed root module keeps the whole reach, unless `rootReach` names the test files the
- * graph relates to the root modules alone: then those join the border, and the other workspaces' do not.
+ * THE FLOOR of a change into next, run whatever the diff and never cut: the core, and with a migration among
+ * `changes` every test file of packages/db and packages/db-mail. A core file the tree does not hold is a fault of
+ * the list, so the plan fails and the run is whole.
  */
-export function border(related, rootReach = null) {
-  const areas = new Set(related.map(areaOf));
-  const wide = related.some(rootModule);
-  const rootSet = rootReach === null ? null : new Set(rootReach);
-  return (f) => !areaOf(f) || areas.has(areaOf(f)) || (wide && (rootSet === null || rootSet.has(f)));
+export function coreFiles(root) {
+  return Object.values(JSON.parse(readFileSync(join(root, CORE), "utf8"))).flat().sort();
 }
-
-/**
- * A selection split in two. Direct: a changed test file, a reader the change reaches (`hits`, and
- * `rootHits` for the readers under root test/), a Dovecot file when its fixture changed (`dovecot`), and
- * a file the graph relates inside the border (`rootReach`: border's). Deferred, each with the rule that had
- * selected it: the rest, which is a test the graph reaches from another workspace or a root test the change
- * does not reach.
- */
-export function directSet({ picked, rule, hits, rootHits, graphRelated, related, dovecot = new Set(), rootReach = null }) {
-  const near = border(related, rootReach);
-  const graph = new Set(graphRelated);
-  const direct = [];
-  const deferred = [];
-  for (const f of picked) {
-    if (rule.get(f) === "changed" || hits.has(f) || rootHits.has(f) || dovecot.has(f) || (graph.has(f) && near(f))) direct.push(f);
-    else deferred.push({ file: f, rule: rule.get(f) });
+/** The safety examples a change calls for by its path, whatever its size or distance. A list that names a file this
+ *  tree does not hold fails the plan, and the run is whole. */
+function safetyOf(root, files, changes) {
+  if (!existsSync(join(root, SAFETY))) return [];
+  const held = new Set(files);
+  const out = new Set();
+  for (const [hazard, { code, tests }] of Object.entries(JSON.parse(readFileSync(join(root, SAFETY), "utf8")))) {
+    for (const f of tests) if (!held.has(f)) throw new Error(`${SAFETY} names a file this tree does not hold: ${f} (${hazard})`);
+    if (changes.some((c) => !inTestDir(c.p) && new RegExp(code).test(c.p))) for (const f of tests) out.add(f);
   }
-  return { direct, deferred };
+  return [...out].sort();
 }
-
-/**
- * THE FLOOR of a pull request into a direct base, run whatever the diff and never cut: every root test file,
- * every reader that spawns git, every bundle reader, every census of the whole tree, and with a migration among
- * `changes` every test file of packages/db and packages/db-mail.
- */
-function floorOf(files, readers, changes = []) {
-  const out = new Set(files.filter((f) => f.startsWith("test/")));
-  for (const [t, r] of readers) if (r.git || r.bundle || r.sweep) out.add(t);
+function floorOf(root, files, changes = []) {
+  const held = new Set(files);
+  const out = new Set(coreFiles(root));
+  for (const f of out) if (!held.has(f)) throw new Error(`${CORE} names a file this tree does not hold: ${f}`);
   if (changes.some((c) => MIGRATION.test(c.p))) for (const f of files) if (JOURNALED.includes(areaOf(f))) out.add(f);
   return [...out].sort();
 }
@@ -1400,7 +1509,9 @@ function baseOf(root) {
 
 /* ── SELECT ────────────────────────────────────────────────────────────────────────────────────── */
 
-const RULES = ["changed", "graph", "root", "named", "tree", "area", "always", "sweep", "dovecot"];
+const RULES = ["changed", "core", "safety", "graph", "root", "named", "tree", "area", "always", "sweep", "entry", "dovecot", "rest"];
+/** The rules only a plan into next has. */
+const NARROW_RULES = ["core", "safety", "entry", "rest"];
 
 /**
  * The selected plan, or a whole one with its reason. `graph(root, related, {config})` returns vitest's
@@ -1425,29 +1536,16 @@ export async function select({ root = ROOT, ctx, changes = null, graph = vitestG
   for (const p of present) add(p, "changed");
   const related = relatedInputs(root, present);
   const deleted = scope.changes.filter((x) => x.s === "D").map((x) => x.p);
-  // The direct set reads root test/ as well, in a map of its own: a root reader claims no path from the rest.
-  const line = directBase(ctx);
-  const joined = candidate(ctx);
-  const everyReader = readersOf(root, files, { code: stripComments, relativeImports, deleted, includeRoot: joined || line !== null });
-  if (joined) {
-    for (const f of MAIL_SMOKE) {
-      if (!fileSet.has(f)) throw new Error(`missing smoke test: ${f}`);
-      add(f, "always");
-    }
-    for (const f of floorOf(files, everyReader, scope.changes)) add(f, "always");
-  }
+  // Into next root test/ is read as well, in a map of its own: a root reader claims no path from the rest.
+  const line = lineOf(ctx);
+  const everyReader = readersOf(root, files, { code: stripComments, relativeImports, deleted, includeRoot: line !== null });
+  const floorSet = new Set(line === null ? [] : floorOf(root, files, scope.changes));
+  for (const f of floorSet) add(f, "core");
+  if (line !== null) for (const f of safetyOf(root, files, scope.changes)) add(f, "safety");
   const underRoot = ([t]) => t.startsWith("test/");
   const readers = line === null ? everyReader : new Map([...everyReader].filter((e) => !underRoot(e)));
-  // A deferred list file of the root (the root manifest, the lockfile, a root tsconfig, vitest.config.ts, a shard
-  // map) is no module of behaviour: it does not widen the border as a changed root module does.
-  const lists = new Set(harness.filter((h) => !areaOf(h.p)).map((h) => h.p));
-  const near = related.filter((p) => !lists.has(p));
-  // A changed root module beside a workspace's change widens the border only by the test files the graph relates to
-  // the root modules alone, read on the same graph; root modules alone (nothing to keep apart), or that reading
-  // failed, keep the whole reach. Into main the border is not read.
-  const roots = line === null ? [] : near.filter(rootModule);
-  const apart = roots.length > 0 && near.some((p) => !TEST_FILE.test(p) && !rootModule(p));
-  const main = await graph(root, related, { config: "vitest.config.ts", entries: sourceEntries(everyReader), ...(joined ? { sharedWalk: true } : {}), ...(apart ? { roots } : {}) });
+  const entries = line === null ? sourceEntries(everyReader) : [...new Set([...sourceEntries(everyReader), ...BUNDLE_ENTRIES])].filter((p) => existsSync(join(root, p))).sort();
+  const main = await graph(root, related, { config: "vitest.config.ts", entries, ...(line === null ? {} : { sharedWalk: true }) });
   // A deferred vitest.config.ts is the config this plan was collected under: every test file the tree holds
   // must be in its collection (the desktop's config importers need the desktop's own install), or the run is
   // whole. A file that stops being collected would be green for ever.
@@ -1458,42 +1556,74 @@ export async function select({ root = ROOT, ctx, changes = null, graph = vitestG
     if (lost !== undefined) return { scope: "whole", why: `the plan is refused: ${lost} is not collected under vitest.config.ts` };
   }
   for (const f of main.related) add(f, "graph");
-  for (const f of files) if (f.startsWith("test/")) add(f, "root");
-  const hits = readerHits(root, scope.changes, readers, main.reached ?? []);
-  for (const [f, r] of hits) add(f, r);
+  if (line === null) for (const f of files) if (f.startsWith("test/")) add(f, "root");
+  const reading = { narrow: line !== null };
+  const hits = readerHits(root, scope.changes, readers, main.reached ?? [], reading);
+  const rootHits = line === null ? new Map() : readerHits(root, scope.changes, new Map([...everyReader].filter(underRoot)), main.reached ?? [], reading);
+  for (const [f, r] of [...hits, ...rootHits]) add(f, r);
+  const hitOf = (f) => hits.get(f) ?? rootHits.get(f);
+  const farOf = (f) => Math.min(...[main.far?.[f], ...(hitOf(f) === "entry" ? everyReader.get(f).paths.map((p) => main.far?.[p] + 1) : [])].filter(Number.isFinite), 99);
   // A deleted module's static relative importers: named, and never cut.
-  for (const t of importersOfDeleted(root, files, deleted)) { add(t, "named"); hits.set(t, "named"); }
+  const waited = new Set([...floorSet, ...[...rule].filter(([, r]) => r === "changed" || r === "safety").map(([f]) => f)]);
+  for (const t of importersOfDeleted(root, files, deleted)) { add(t, "named"); hits.set(t, "named"); waited.add(t); }
+  // A test that names a changed catalogue key, or quotes the sentence it had: named, and never cut.
+  const catalogues = line === null ? [] : present.filter((p) => CATALOGUE.test(p));
+  const from = base ?? (changes ? null : baseSide(root));
+  if (catalogues.length && from) {
+    const named = catalogues.map((p) => namesWords(from.read(p), (head ?? headSide(root)).read(p)));
+    for (const t of files) {
+      const src = readFileSync(join(root, t), "utf8");
+      if (named.some((names) => names(src))) { add(t, "named"); hits.set(t, "named"); waited.add(t); }
+    }
+  }
   const pinned = scope.dovecotAll ? files.filter((f) => cs.dovecotPinned(root, f)) : [];
   for (const f of pinned) add(f, "dovecot");
+  if (scope.all) for (const f of files) add(f, "rest");
 
-  // Reach: everything a rule selected. Direct: what the change can break in its own workspaces and what
-  // names it; the rest is deferred to the whole run on the base, and named.
+  // Everything a rule selected.
   const reach = [...rule.keys()].sort();
-  const rootHits = line === null ? null : readerHits(root, scope.changes, new Map([...everyReader].filter(underRoot)), main.reached ?? []);
-  const rootReach = apart && Array.isArray(main.rootsRelated) ? main.rootsRelated : null;
-  const cut = line === null ? null : directSet({ picked: reach, rule, hits, graphRelated: main.related, related: near, dovecot: new Set(pinned), rootHits, rootReach });
+  const cut = line !== null;
   const suiteMs = (f) => c.suite?.[f] ?? UNMEASURED_MS;
   const sqliteMs = (f) => c.sqlite?.[f] ?? UNMEASURED_MS;
   const sum = (xs, ms) => xs.reduce((s, f) => s + ms(f), 0);
   const inMain = (f) => !alone.has(f) && !desktop.has(f);
 
-  // THE CAP, into a direct base. The floor and the never-cut files of the direct set (a changed test, a reader
-  // the change reaches, a Dovecot file for its fixture) run whatever they cost; the rest of the direct set fills
-  // CAP_S of measured main-suite time, Postgres files first, then the cheapest, then by path, and at the first
-  // file that does not fit the fill stops: it and every file after it are left. Its alone files run only when
-  // nothing is cut; its desktop files run in the desktop job, as on every run.
-  const floorSet = new Set(cut ? floorOf(files, everyReader, scope.changes) : []);
-  const pinnedSet = new Set(pinned);
-  const never = new Set(cut ? [...floorSet, ...cut.direct.filter((f) => rule.get(f) === "changed" || hits.has(f) || rootHits.has(f) || pinnedSet.has(f))] : []);
-  const rest = cut ? cut.direct.filter((f) => !never.has(f)) : [];
+  // THE CAP, into next. The floor, the safety examples of the change, a changed test, a changed module's own test, every
+  // test that imports a changed file itself (one that runs alone among them), a reader of the change and a Dovecot file
+  // for its fixture run whatever they cost. The tests further away, or that bundle or spawn what is, fill CAP_S of measured main-suite time,
+  // or NEAR_S beside never-cut files that leave less of it: the fewest imports from the change first, then Postgres
+  // files, then the cheapest, then by path, and at the first file that does not fit the fill stops: it and every file
+  // after it are left. A wide change has no cap. The desktop's files run in the desktop job, as on every run.
+  const wide = scope.all || scope.changes.length >= WIDE_PATHS;
+  const stem = (p) => posix.basename(p).split(".")[0];
+  const modules = present.filter((p) => areaOf(p) && CHILD.test(p) && !inTestDir(p) && !/^index\./.test(posix.basename(p)));
+  const stems = new Set(modules.map(stem));
+  const names = new Set(cut ? modules.filter((p) => existsSync(join(root, p))).flatMap((p) => [...exportedNames(stripComments(readFileSync(join(root, p), "utf8"))), ...renamedByIndex(root, p)]) : []);
+  const uses = new Map();
+  // A changed module's own test, by its name, and every test that imports a changed file: itself, or through an index by
+  // a name the file exports.
+  const beside = (f, far) => {
+    if (far <= 1 || stems.has(stem(f))) return true;
+    if (!uses.has(f)) {
+      const text = (x) => stripComments(readFileSync(join(root, x), "utf8"));
+      const src = names.size > 0 ? text(f) : "";
+      const helpers = names.size > 0 ? relativeImports(src, f, root).filter((h) => inTestDir(h) && !TEST_FILE.test(h)).map(text).filter((h) => CASES.test(h)) : [];
+      uses.set(f, [src, ...helpers].some((x) => importsName(x, names)));
+    }
+    return uses.get(f);
+  };
+  const ranked = (f) => ["graph", "entry", "rest"].includes(rule.get(f)) && ["entry", undefined].includes(hitOf(f)) && !pinned.includes(f) && !beside(f, farOf(f));
+  const never = new Set(cut ? reach.filter((f) => !ranked(f)) : []);
+  const rest = cut ? reach.filter((f) => !never.has(f)) : [];
   const pg = (f) => (posix.basename(f).includes(".pg.test.") ? 0 : 1);
-  const order = rest.filter(inMain).sort((a, b) => pg(a) - pg(b) || suiteMs(a) - suiteMs(b) || (a < b ? -1 : 1));
+  const order = rest.filter(inMain).sort((a, b) => farOf(a) - farOf(b) || pg(a) - pg(b) || suiteMs(a) - suiteMs(b) || (a < b ? -1 : 1));
   const neverMs = sum([...never].filter(inMain), suiteMs);
   const filled = [];
   const mainLeft = [];
+  const room = wide ? Infinity : Math.max(CAP_S * 1000, neverMs + NEAR_S * 1000);
   let spent = neverMs;
   for (const f of order) {
-    if (!mainLeft.length && spent + suiteMs(f) <= CAP_S * 1000) {
+    if (!mainLeft.length && spent + suiteMs(f) <= room) {
       filled.push(f);
       spent += suiteMs(f);
     } else mainLeft.push(f);
@@ -1502,62 +1632,81 @@ export async function select({ root = ROOT, ctx, changes = null, graph = vitestG
   const mainPicked = kept.filter(inMain);
   const wholeMs = sum(files.filter(inMain), suiteMs);
   const share = wholeMs ? sum(mainPicked, suiteMs) / wholeMs : 1;
-  // main keeps WHOLE_SHARE; into a direct base the cap replaces it.
+  // Into next the cap replaces WHOLE_SHARE, and a wide change stays a plan: a whole run has no jobs of the change's own.
   if (!cut && share >= WHOLE_SHARE) return { scope: "whole", why: `the selection costs ${Math.round(share * 100)}% of the whole suite` };
 
   let sqliteFiles = null;
   let sqliteAll = null;
-  let sqliteDeferred = [];
   const sqliteLeft = [];
   let sqliteSetMs = 0;
+  const own = (f, far = farOf(f)) => waited.has(f) || beside(f, far);
+  let sqliteOwn = own;
   if (!scope.sqliteWhole) {
-    const sq = await graph(root, related, { config: "test/vitest.sqlite.config.ts", ...(joined ? { sharedWalk: true } : {}) });
+    const sq = await graph(root, related, { config: "test/vitest.sqlite.config.ts", ...(line === null ? {} : { sharedWalk: true }) });
     sqliteAll = sq.all;
     const inProject = new Set(sq.all);
     const ofProject = (graphed, selected) => [...new Set([...graphed, ...selected.filter((f) => inProject.has(f))])].filter((f) => inProject.has(f)).sort();
-    // The same border on the second store's graph, a changed root module keeping its whole reach: the store's run is
-    // held to one job, whatever it holds.
-    sqliteFiles = ofProject(cut ? sq.related.filter(border(near)) : sq.related, kept);
+    sqliteFiles = scope.all ? [...inProject].sort() : ofProject(sq.related, cut ? reach : kept);
     if (cut) {
-      // Held to SQLITE_CAP_S: the never-cut files stay, the others fill it, the cheapest first, then by path.
+      // Held to SQLITE_CAP_S, in the main fill's order.
       const list = sqliteFiles;
-      let held = sum(list.filter((f) => never.has(f)), sqliteMs);
+      const from = (f) => sq.far?.[f] ?? farOf(f);
+      sqliteOwn = (f) => own(f, from(f));
+      const kept = (f) => never.has(f) || sqliteOwn(f);
+      let held = sum(list.filter(kept), sqliteMs);
       sqliteSetMs = sum(list, sqliteMs);
-      for (const f of list.filter((x) => !never.has(x)).sort((a, b) => sqliteMs(a) - sqliteMs(b) || (a < b ? -1 : 1))) {
-        if (!sqliteLeft.length && held + sqliteMs(f) <= SQLITE_CAP_S * 1000) held += sqliteMs(f);
+      const sqliteRoom = wide ? Infinity : SQLITE_CAP_S * 1000;
+      for (const f of list.filter((x) => !kept(x)).sort((a, b) => from(a) - from(b) || sqliteMs(a) - sqliteMs(b) || (a < b ? -1 : 1))) {
+        if (!sqliteLeft.length && held + sqliteMs(f) <= sqliteRoom) held += sqliteMs(f);
         else sqliteLeft.push(f);
       }
       sqliteLeft.sort();
       sqliteFiles = list.filter((f) => !sqliteLeft.includes(f));
-      sqliteDeferred = ofProject(sq.related, reach).filter((f) => !list.includes(f));
     }
   }
-  // CAPPED when a reason was met or the fill left a file (the main fill's or the second store's); else FAST, as
-  // before, with the floor in it. The direct set's alone files run in a FAST plan, and are left by name only in a
-  // capped one: FAST means nothing was cut, which the landing's label rests on, and this never runs fewer files.
+  // CAPPED when a reason was met or a file was left; else FAST: nothing the change reaches waits for the night. Every
+  // alone file that is reached runs in a FAST plan alone: a landing waits for each of them, so a wide plan leaves the
+  // ones further away by name, as a capped one does.
   const reasons = scope.capped ?? [];
-  const capped = !!cut && (reasons.length > 0 || mainLeft.length > 0 || sqliteLeft.length > 0);
   const restAlone = rest.filter((f) => alone.has(f));
-  const picked = cut && !capped ? [...kept, ...restAlone].sort() : kept;
+  const capped = !!cut && (reasons.length > 0 || mainLeft.length > 0 || sqliteLeft.length > 0 || (wide && restAlone.length > 0));
+  const allAlone = cut && !capped;
+  const picked = allAlone ? [...kept, ...restAlone].sort() : kept;
   const alonePicked = picked.filter((f) => alone.has(f));
-  const left = capped ? [...mainLeft, ...restAlone].sort().map((file) => ({ file, rule: "cap" })) : [];
+  const left = capped ? [...mainLeft, ...(allAlone ? [] : restAlone)].sort().map((file) => ({ file, rule: rule.get(file) })) : [];
   const reason = !capped ? null : reasons.length ? capReason(reasons) : mainLeft.length
-    ? `the direct set costs ${Math.round((neverMs + sum(order, suiteMs)) / 1000)} s, over the cap of ${CAP_S} s`
-    : `the second store's set costs ${Math.round(sqliteSetMs / 1000)} s, over the cap of ${SQLITE_CAP_S} s`;
-  const shards = packFiles(mainPicked, suiteMs, MAX_SHARDS, (f) => (cs.dovecotPinned(root, f) ? "dovecot" : null))
-    .map((fs, shard) => ({ shard, files: fs.join("\n"), dovecot: fs.some((f) => cs.dovecotPinned(root, f)) ? "yes" : "no" }));
-  const sqlite = sqliteFiles === null ? null : packFiles(sqliteFiles, sqliteMs, MAX_SQLITE).map((fs, shard) => ({ shard, files: fs.join("\n") }));
-  // The desktop job runs its files on every run, and the floor runs here: none of them waits for the whole one.
-  const deferred = cut ? cut.deferred.filter((d) => !desktop.has(d.file) && !floorSet.has(d.file)) : [];
+    ? `what the change reaches costs ${Math.round((neverMs + sum(order, suiteMs)) / 1000)} s, over the cap of ${CAP_S} s`
+    : sqliteLeft.length ? `the second store's set costs ${Math.round(sqliteSetMs / 1000)} s, over the cap of ${SQLITE_CAP_S} s`
+      : `${restAlone.length} file(s) that run alone are further from a wide change`;
+  const target = cut ? NEXT_TARGET_S : TARGET_S;
+  const dovecot = (f) => (cs.dovecotPinned(root, f) ? "dovecot" : null);
+  const pack = (xs, own, ms, max, group) => {
+    const first = packFiles(xs.filter(own), ms, max, group, target);
+    const rest = packFiles(xs.filter((f) => !own(f)), ms, Math.max(1, max - first.length), group, target);
+    return [...first, ...rest].map((fs, shard) => ({ fs, shard, files: fs.join("\n"), ...(shard < first.length ? { own: true } : {}) }));
+  };
+  // THE WAIT: a plan the landing does not wait for whole has in its first jobs, marked, the core, the safety examples, the
+  // tests the change edits, its modules' own, every test that imports it or quotes its words, and for a migration the
+  // databases' tests. What reads the tree by path runs as well and does not hold the landing.
+  const nobody = () => false;
+  let mainJobs = pack(mainPicked, nobody, suiteMs, MAX_SHARDS, dovecot);
+  let sqliteJobs = sqliteFiles === null ? null : pack(sqliteFiles, nobody, sqliteMs, MAX_SQLITE);
+  if (cut && (mainJobs.length > WAIT_JOBS || alonePicked.length || sqliteJobs === null || sqliteJobs.length > 1)) {
+    mainJobs = pack(mainPicked, (f) => own(f), suiteMs, MAX_SHARDS, dovecot);
+    sqliteJobs = sqliteFiles === null ? null : pack(sqliteFiles, sqliteOwn, sqliteMs, MAX_SQLITE);
+  }
+  const shards = mainJobs.map(({ fs, shard, files: list, own }) => ({ shard, files: list, dovecot: fs.some(dovecot) ? "yes" : "no", ...(own ? { own } : {}) }));
+  const sqlite = sqliteJobs === null ? null : sqliteJobs.map(({ shard, files: list, own }) => ({ shard, files: list, ...(own ? { own } : {}) }));
   const plan = {
     scope: "selected", why: reason === null ? scope.why : `CAPPED into ${line}: ${reason}`, shards, alone: alonePicked, sqlite,
-    ...(cut ? { mode: capped ? "capped" : "direct", deferred, sqliteDeferred } : {}),
+    ...(cut ? { mode: capped ? "capped" : "direct" } : {}),
     ...(capped ? { capped: reasons, left, sqliteLeft } : {}),
     ...(harness.length ? { harness } : {}),
   };
+  if (!mainPicked.length && !alonePicked.length) return { scope: "whole", why: "the change selects no test file" };
   const problems = planProblems(plan, { files, alone, desktop, sqliteAll: sqliteAll ?? [] });
   if (problems.length) return { scope: "whole", why: `the plan is refused: ${problems[0]}` };
-  const counts = Object.fromEntries(RULES.map((r) => [r, picked.filter((f) => rule.get(f) === r).length]));
+  const counts = Object.fromEntries(RULES.filter((r) => cut || !NARROW_RULES.includes(r)).map((r) => [r, picked.filter((f) => rule.get(f) === r).length]));
   const handed = new Set([...mainPicked, ...alonePicked]);
   const ran = (xs) => xs.filter((f) => handed.has(f)).length;
   return {
@@ -1567,8 +1716,7 @@ export async function select({ root = ROOT, ctx, changes = null, graph = vitestG
       sqlite: sqliteFiles === null ? "whole" : sqliteFiles.length, share: Math.round(share * 1000) / 10,
       costsMeasuredAt: c.measuredAt ?? "none",
       ...(cut ? {
-        base: line, deferred: deferred.length, deferredS: Math.round(sum(deferred.map((d) => d.file), suiteMs) / 1000),
-        baseSha: baseOf(root), floor: ran([...floorSet]), neverCut: ran([...never].filter((f) => !floorSet.has(f))), filled: filled.length,
+        base: line, baseSha: baseOf(root), floor: ran([...floorSet]), neverCut: ran([...never].filter((f) => !floorSet.has(f))), filled: filled.length,
         measuredS: Math.round(sum(mainPicked, suiteMs) / 1000),
         // The floor and the never-cut files alone may pass the cap: the plan says by how much.
         ...(neverMs > CAP_S * 1000 ? { overCapS: Math.round((neverMs - CAP_S * 1000) / 1000) } : {}),
@@ -1601,6 +1749,7 @@ export function composeOutputs({ indexes, sqliteIndexes, alone, scope = "", scop
     && (plan.sqlite ?? []).every((s) => Number.isInteger(s.shard) && typeof s.files === "string" && s.files);
   if (!shape) return whole("the plan is not the selector's shape");
   const all = [...plan.shards.flatMap((s) => s.files.split("\n")), ...plan.alone];
+  if (!all.length) return whole("the plan hands on no test file");
   if (all.some((f) => !PATH_OK.test(f))) return whole("the plan holds a path outside [A-Za-z0-9@._/+-]");
   if (new Set(all).size !== all.length) return whole("the plan hands a file twice");
   const aloneSet = new Set(alone);
@@ -1618,7 +1767,7 @@ export function composeOutputs({ indexes, sqliteIndexes, alone, scope = "", scop
 
 /** A capped run's counts, as its log's first line and its summary say them. */
 const cappedCounts = (s, jobs, alone) => `runs ${s.main + alone} file(s) (${s.measuredS} s measured; floor ${s.floor}, never cut ${s.neverCut}, filled ${s.filled}) `
-  + `in ${jobs} suite job(s) + ${alone} alone, leaves ${s.left} of its direct set (${s.leftS} s) and defers ${s.deferred} more (${s.deferredS} s) to the whole run on ${oneLine(s.base)}`;
+  + `in ${jobs} suite job(s) + ${alone} alone, leaves ${s.left} (${s.leftS} s) to the whole run on ${oneLine(s.base)}`;
 
 export function summaryText(out) {
   const capped = out.scope === "selected" && out.mode === "capped";
@@ -1627,9 +1776,9 @@ export function summaryText(out) {
     const s = out.summary ?? {};
     lines.push(capped
       ? `capped run: ${cappedCounts(s, out.shards.length, out.alone.length)}; the plan job's log lists them.`
-      : s.deferred === undefined
+      : s.base === undefined
         ? "partial run: the whole suite runs on the batch and nightly."
-        : `fast run: ${s.deferred} more file(s) (${s.deferredS} s measured) run in the whole suite on ${oneLine(s.base)} after landing; the plan job's log lists them.`, "");
+        : `fast run: everything the change reaches; the whole suite runs on ${oneLine(s.base)} at night.`, "");
     if (s.overCapS) lines.push(`- the floor and the never-cut files alone pass the cap of ${CAP_S} s by ${s.overCapS} s`);
     lines.push(`- ${out.shards.length} suite job(s), ${out.alone.length} alone file(s), ${out.sqlite.length} sqlite job(s)`);
     if (s.rules) lines.push(`- files by rule: ${Object.entries(s.rules).map(([k, v]) => `${k} ${v}`).join(", ")}`);
@@ -1643,11 +1792,10 @@ export function summaryText(out) {
 }
 
 /**
- * What a plan into a direct base says in the plan job's log, so a red in the whole run can be traced to a
- * deferral or a leaving: one first line, FAST when nothing was cut and CAPPED when something was (never
+ * What a plan into next says in the plan job's log, so a red in the whole run can be traced to a leaving: one first line, FAST when nothing was cut and CAPPED when something was (never
  * both), with the pull request, its head, the base it was merged onto and, when capped, the reason; then a
- * capped plan's reasons and what the cap left, each deferred file under the rule that had selected it, the
- * second store's lists, and each deferred harness path with the trigger it met and what it added. Any other
+ * capped plan's reasons and what the cap left, each file under the rule that had selected it, the
+ * second store's list, and each deferred harness path with the trigger it met and what it added. Any other
  * plan says nothing.
  */
 export function deferredLog(plan, ctx = {}) {
@@ -1666,14 +1814,12 @@ export function deferredLog(plan, ctx = {}) {
       ...group("left by the cap", plan.left.map((d) => `${d.rule}\t${d.file}`)),
     ]
     : [`${lead}: runs ${s.main + plan.alone.length} file(s) (floor ${s.floor}) in ${plan.shards.length} suite job(s) + ${plan.alone.length} alone, `
-      + `defers ${plan.deferred.length} file(s) (${s.deferredS} s measured) to the whole run on ${base}`];
-  lines.push(...group(`deferred to the whole run on ${base}`, plan.deferred.map((d) => `${d.rule}\t${d.file}`)));
+      + `everything the change reaches`];
   if (plan.sqlite !== null) {
     lines.push(capped
-      ? `${word} ${base} sqlite: runs ${s.sqlite} file(s) in ${plan.sqlite.length} job(s), leaves ${plan.sqliteLeft.length} file(s) by the cap and defers ${plan.sqliteDeferred.length} file(s) to the whole run on ${base}`
-      : `${word} ${base} sqlite: runs ${s.sqlite} file(s) in ${plan.sqlite.length} job(s), defers ${plan.sqliteDeferred.length} file(s) to the whole run on ${base}`);
+      ? `${word} ${base} sqlite: runs ${s.sqlite} file(s) in ${plan.sqlite.length} job(s), leaves ${plan.sqliteLeft.length} file(s) to the whole run on ${base}`
+      : `${word} ${base} sqlite: runs ${s.sqlite} file(s) in ${plan.sqlite.length} job(s)`);
     if (capped) lines.push(...group("left by the cap, sqlite", plan.sqliteLeft));
-    lines.push(...group(`deferred to the whole run on ${base}, sqlite`, plan.sqliteDeferred));
   }
   if (plan.harness?.length) {
     const rows = plan.harness.map((h) => ({ p: oneLine(h.p), what: oneLine(h.what), shape: oneLine(h.shape) }));
@@ -1740,6 +1886,13 @@ async function main(argv) {
         out = composeOutputs({ ...args, scope: "whole", scopeWhy: `shadow selected ${files.length} files and ${sqlite?.length ?? "all"} on SQLite` });
       }
     }
+    // A whole batch (the selector itself changed, or it failed) has no plan to wait for: the core goes first, as jobs of its own.
+    if (candidate(event) && event.candidateMode === "reach" && out.scope === "whole") {
+      const cs = await import("../../test/support/ci-shards.mjs");
+      const c = readCosts(root).suite ?? {};
+      const core = packFiles(coreFiles(root), (f) => c[f] ?? UNMEASURED_MS, MAX_SHARDS, undefined, NEXT_TARGET_S);
+      out.shards = [...core.map((fs, i) => ({ shard: `core-${i}`, files: fs.join("\n"), dovecot: fs.some((f) => cs.dovecotPinned(root, f)) ? "yes" : "no", own: true })), ...out.shards];
+    }
     await say([
       `scope=${out.scope}`, `why=${oneLine(out.why)}`,
       `shards=${JSON.stringify(out.shards)}`, `alone=${JSON.stringify(out.alone)}`, `sqlite=${JSON.stringify(out.sqlite)}`,
@@ -1748,7 +1901,7 @@ async function main(argv) {
     return 0;
   }
   if (verb === "floor") {
-    // From the readers alone: Node's own modules and the two support modules, never vitest.
+    // Node's own modules and the two support modules, never vitest.
     const cs = await import("../../test/support/ci-shards.mjs");
     const { relativeImports } = await import("../../test/support/service-needs.mjs");
     const files = cs.testFiles(root);
@@ -1756,7 +1909,7 @@ async function main(argv) {
     // A local run has no bundles built and no database made from empty: the pull request's own run has both.
     const local = rest.includes("--local");
     const alone = new Set(local ? cs.aloneFiles(root, files) : []);
-    const floor = floorOf(files, readers).filter((f) => !local || (!alone.has(f) && !readers.get(f)?.bundle));
+    const floor = floorOf(root, files).filter((f) => !local || (!alone.has(f) && !readers.get(f)?.bundle));
     await say(floor.map((f) => `${f}\n`).join(""));
     return 0;
   }

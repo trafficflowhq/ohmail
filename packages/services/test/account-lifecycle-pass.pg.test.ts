@@ -109,18 +109,23 @@ function fakePort(byAccount: Map<string, AccessLifecycle>): {
 function fakeMail(status: "sent" | "failed" | "skipped" = "sent", delayMs = 0) {
   const sent: Array<{
     to: string; kind: string; locale: string; anchor: string; erasureAt: string | null; noMailbox?: boolean;
+    trialEnded?: string | null;
   }> = [];
   return {
     sent,
     mail: {
       sendLifecycleNotice: async (
         _ctx: unknown,
-        input: { to: string; kind: string; locale: string; anchor: Date; erasureAt: Date | null; noMailbox?: boolean },
+        input: {
+          to: string; kind: string; locale: string; anchor: Date; erasureAt: Date | null; noMailbox?: boolean;
+          trialEnded?: Date | null;
+        },
       ) => {
         if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
         sent.push({
           to: input.to, kind: input.kind, locale: input.locale, anchor: input.anchor.toISOString(),
           erasureAt: input.erasureAt?.toISOString() ?? null, noMailbox: input.noMailbox,
+          trialEnded: input.trialEnded?.toISOString() ?? null,
         });
         return { status };
       },
@@ -1205,6 +1210,13 @@ describe.skipIf(!PG_UP)("unfinished signup retention", () => {
       return;
     }
     const due = kind === "exact" || kind === "late" || kind === "control";
+    // Poked for the mails alone, the pass expires no signup, switched to send or not: that is the day's whole pass's.
+    for (const mode of ["log", "send"] as const) {
+      expect(await runPass({ ...deps, connectReminder: mode, noticesOnly: true }))
+        .toMatchObject({ faults: 0, signupsExpired: 0, signupsWouldExpire: 0 });
+    }
+    expect(await members()).toHaveLength(1);
+    expect(logs).toEqual([]);
     const logged = await run("log");
     expect(logged.faults).toBe(0);
     expect(await members()).toHaveLength(1);
@@ -1227,5 +1239,89 @@ describe.skipIf(!PG_UP)("unfinished signup retention", () => {
     expect(after!.erasedAt).toEqual(due ? NOW : null);
     expect(await members()).toHaveLength(due ? 0 : 1);
     expect(logs).toEqual(due ? [["signup_expired", {}]] : []);
+  });
+});
+
+describe.skipIf(!PG_UP)("the pass every hour, with the clock moved across a trial's end and its wall", () => {
+  const HOUR = 60 * 60 * 1000;
+
+  it("sends the reminder once and the closure's mail once, the closure's in the first pass after the wall, and it speaks of the trial", async () => {
+    const { accountId, email } = await seedAccount();
+    const ended = new Date(NOW.getTime() + 30 * HOUR);
+    const wall = new Date(ended.getTime() + 24 * HOUR);
+    const epoch = new Date(NOW.getTime() - 60 * DAY).toISOString();
+    const open = { ok: true as const, limits: { mailboxes: null, storageBytes: null, canAddMailbox: true, aiEnabled: true } };
+    /** What the program answers at `t`: the trial, its day of grace, then the closure. */
+    const verdictAt = (t: Date): AccessVerdict => {
+      const running: AccessLifecycle = {
+        state: "trialing", closedReason: null, trialEndsAt: ended.toISOString(), graceUntil: null, closedAt: null,
+        erasureAt: null, erasedAt: null, formerlyPaid: false, lifecycleEpoch: epoch,
+      };
+      if (t.getTime() < ended.getTime()) return { ...open, lifecycle: running };
+      if (t.getTime() <= wall.getTime()) return { ...open, lifecycle: { ...running, state: "grace", graceUntil: wall.toISOString() } };
+      return {
+        ok: false, reason: "payment_required",
+        lifecycle: closedLifecycle({
+          trialEndsAt: ended.toISOString(), closedAt: wall.toISOString(),
+          erasureAt: new Date(wall.getTime() + 30 * DAY).toISOString(),
+        }),
+      };
+    };
+    let clock = NOW;
+    const port: AccountLifecyclePassDeps["port"] = {
+      accessOrFault: async (id) => (id === accountId ? verdictAt(clock) : open),
+      releaseAccount: async () => "cancelled",
+    };
+    const m = fakeMail();
+    const when: Record<string, Date[]> = {};
+    // Four days of hourly passes, each seven minutes past the hour.
+    for (let hour = 0; hour <= 96; hour += 1) {
+      clock = new Date(NOW.getTime() + hour * HOUR + 7 * 60 * 1000);
+      const before = m.sent.length;
+      await runPass({ port, mail: m.mail, now: () => clock });
+      for (const s of m.sent.slice(before)) if (s.to === email) (when[s.kind] ??= []).push(clock);
+    }
+    expect(Object.keys(when).sort()).toEqual(["closed", "trial_two_days"]);
+    expect(when.trial_two_days).toHaveLength(1);
+    expect(when.closed).toHaveLength(1);
+    const late = when.closed![0]!.getTime() - wall.getTime();
+    expect(late).toBeGreaterThan(0);
+    expect(late).toBeLessThanOrEqual(HOUR);
+    const closure = m.sent.find((s) => s.to === email && s.kind === "closed")!;
+    expect(closure.anchor).toBe(wall.toISOString());
+    // The day the wall names, as the wall and the billing page say it.
+    expect(closure.trialEnded).toBe(wall.toISOString());
+    expect((await noticesOf(accountId)).map((n) => n.kind).sort()).toEqual(["closed", "trial_two_days"]);
+  });
+
+  it("poked for the mails alone, at any hour, the pass names no erasure that is due and still sends what is owed", async () => {
+    const { accountId, email } = await seedAccount();
+    // Closed thirty-two days ago, its erasure due for two days, its week's warning never sent.
+    const lc = closedLifecycle({
+      closedAt: new Date(NOW.getTime() - 32 * DAY).toISOString(),
+      erasureAt: new Date(NOW.getTime() - 2 * DAY).toISOString(),
+    });
+    const { port, released } = fakePort(new Map([[accountId, lc]]));
+    const m = fakeMail();
+    for (let hour = 1; hour < 24; hour += 1) {
+      const at = new Date(NOW.getTime() + hour * HOUR);
+      const r = await runPass({ port, mail: m.mail, now: () => at, noticesOnly: true });
+      expect(r.erasureDue, `hour ${hour}`).toEqual([]);
+    }
+    expect(released).toEqual([]);
+    expect((await db.select().from(accounts).where(eq(accounts.id, accountId)))[0]!.erasedAt).toBeNull();
+    // The mails it owed went out, once each, in the first of those passes.
+    expect(m.sent.filter((s) => s.to === email).map((s) => s.kind).sort()).toEqual(["closed", "erasure_week"]);
+    // The whole pass of the day names the account, as it always did.
+    expect((await runPass({ port, mail: m.mail, now: () => NOW })).erasureDue).toContain(accountId);
+  });
+
+  it("a paid plan's closure hands the mailer no trial end", async () => {
+    const { accountId, email } = await seedAccount();
+    const lc = closedLifecycle({ closedReason: "canceled", formerlyPaid: true, trialEndsAt: null });
+    const { port } = fakePort(new Map([[accountId, lc]]));
+    const m = fakeMail();
+    await runPass({ port, mail: m.mail, now: () => NOW });
+    expect(m.sent.find((s) => s.to === email && s.kind === "closed")?.trialEnded).toBeNull();
   });
 });

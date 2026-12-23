@@ -99,7 +99,38 @@ it("lets me read the private mail warning and tap Connect with Host and ports st
     await page.getByLabel(en.join.smtpHost, { exact: true }).fill("smtp.home.arpa");
     expect(await page.locator(".oh-fieldpair").first().evaluate((el) => getComputedStyle(el).alignItems)).toBe("center");
     const connect = page.getByRole("button", { name: en.join.manualConnect, exact: true });
+    const reachable = (el: Element): boolean => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return [y + 2, y + height - 2].every((at) => el.contains(document.elementFromPoint(x + width / 2, at)));
+    };
+    /* Under a keyboard the field typed in comes clear of the press at the foot. */
+    const outgoing = page.getByLabel(en.join.smtpHost, { exact: true });
+    await outgoing.focus();
+    await page.setViewportSize({ width: 390, height: 520 });
+    await page.waitForFunction((label) => {
+      const el = document.activeElement!;
+      const { x, width, bottom } = el.getBoundingClientRect();
+      return document.querySelector(`label[for="${el.id}"]`)?.textContent === label
+        && el === document.elementFromPoint(x + width / 2, bottom - 2);
+    }, en.join.smtpHost, { timeout: 5000 });
+    await page.setViewportSize({ width: 390, height: 844 });
     await connect.tap({ timeout: 5000 });
+    /* The reason stands whole over the press, and the press stands with it. */
+    const refusal = page.getByRole("alert");
+    await refusal.waitFor({ timeout: 5000 });
+    await page.waitForTimeout(100);
+    expect(await refusal.evaluate(reachable), "the reason lies under the foot").toBe(true);
+    expect(await connect.evaluate(reachable)).toBe(true);
+    /* It begins where the form does, its sign beside its first line: also at the largest text (`shell/text-size.ts`). */
+    for (const zoom of ["1", "1.5"]) {
+      const [form, sign, words] = await refusal.evaluate((el, size) => {
+        document.documentElement.style.zoom = size;
+        return [document.querySelector("[data-page-form-sentence]")!, ...el.children].map((part) => part.getBoundingClientRect().toJSON());
+      }, zoom);
+      expect(Math.abs(sign.x - form.x), "the reason stands away from the form").toBeLessThanOrEqual(4);
+      expect(words.top, `the sign alone on its line at ${zoom}`).toBeLessThan(sign.bottom);
+    }
+    await page.evaluate(() => { document.documentElement.style.zoom = ""; });
     await page.getByRole("switch", { name: en.mailboxes.insecureConsentLabel, exact: true }).tap({ timeout: 5000 });
 
     // Scroll all the way down before checking what the footer actually lets a finger reach.
@@ -119,7 +150,7 @@ it("lets me read the private mail warning and tap Connect with Host and ports st
     await page.getByRole("switch", { name: en.mailboxes.insecureConsentLabelSmtp, exact: true }).waitFor({ timeout: 5000 });
     expect(incomingConsent).toEqual([false, true]);
     expect(await page.getByLabel(en.join.imapHost, { exact: true }).isVisible()).toBe(true);
-    expect(await page.getByRole("link", { name: en.join.signIn, exact: true }).isVisible()).toBe(true);
+    expect(await page.getByRole("link", { name: en.join.signIn, exact: true }).count()).toBe(0);
   } finally {
     await browser.close();
   }

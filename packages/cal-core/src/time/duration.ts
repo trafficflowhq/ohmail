@@ -23,19 +23,6 @@ export const nominalDays = (d: Duration): number => (d.negative ? -1 : 1) * (d.w
 /** The exact part in seconds, signed. */
 export const exactSeconds = (d: Duration): number => (d.negative ? -1 : 1) * (d.hours * 3600 + d.minutes * 60 + d.seconds);
 
-/** A whole number of seconds as a duration of days and clock time. */
-export function durationOfSeconds(total: number): Duration {
-  const abs = Math.abs(Math.trunc(total));
-  return {
-    negative: total < 0,
-    weeks: 0,
-    days: Math.floor(abs / SECONDS_PER_DAY),
-    hours: Math.floor((abs % SECONDS_PER_DAY) / 3600),
-    minutes: Math.floor((abs % 3600) / 60),
-    seconds: abs % 60,
-  };
-}
-
 const inRange = (w: Wall): boolean => w.year >= 1 && w.year <= 9999;
 
 /** A clock reading moved by whole days and then by seconds, on the clock alone. */

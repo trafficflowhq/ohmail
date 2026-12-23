@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { publicPath } from "./support/public-root.mjs";
-import { evalIf, namesStatusCheck, runJobs, startsOn, type IfContext, type JobResult, type RunEvent } from "./support/workflow-if.js";
+import { evalIf, evalValue, namesStatusCheck, runJobs, startsOn, type IfContext, type JobResult, type RunEvent } from "./support/workflow-if.js";
 
 /**
  * A PULL REQUEST BUILDS THE PLATFORMS ONLY WHEN IT CHANGES WHAT THEY BUILD, AND THE REQUIRED JOBS ALWAYS REPORT.
@@ -18,8 +18,8 @@ import { evalIf, namesStatusCheck, runJobs, startsOn, type IfContext, type JobRe
  *
  *   · the two contexts the ruleset requires from build.yml run on every pull request, never behind the
  *     answer, and no trigger is path-filtered (a required context that never reports blocks the merge);
- *   · a `v*` tag, the nightly and a dispatch run every platform job, whatever `changes` did, and every job
- *     after one — a release takes its installers from the tag run. Read as GitHub starts jobs (`runJobs`):
+ *   · a push to `next`, a `v*` tag, the nightly and a dispatch run every platform job, whatever `changes` did,
+ *     and every job after one: a release takes its commit from `next` and its installers from the tag run. Read as GitHub starts jobs (`runJobs`):
  *     an `if:` naming no status-check function is `success()` over the whole needs chain, so `changes`,
  *     skipped there, would skip any job below it that does not say `!cancelled()`. A push to main and a
  *     merge group build no platform: the engine pair is main's proof, the nightly the platforms';
@@ -27,10 +27,12 @@ import { evalIf, namesStatusCheck, runJobs, startsOn, type IfContext, type JobRe
  *     A maintainer's other pull requests skip it and every platform job with it: the hosted runners are the
  *     organisation's one pool. On a full-build pull request a platform job runs when the answer says so, and
  *     when `changes` did not succeed;
- *   · the script answers the paths the builds read, and every script a workflow runs is in its own scope.
+ *   · the script answers the paths the builds read, and every script a workflow runs is in its own scope. Into
+ *     `next` it answers only what the required jobs cannot notice, and a commit there is green only when every
+ *     package of it was built: a skipped package job reads red in `packaged`.
  */
 const yaml = createRequire(import.meta.url)("js-yaml") as { load(text: string): unknown };
-type Job = { name?: string; if?: unknown; needs?: string | string[]; steps?: Array<{ run?: unknown; id?: string; name?: string; uses?: string; with?: Record<string, unknown> }>; outputs?: Record<string, string> };
+type Job = { name?: string; if?: unknown; needs?: string | string[]; steps?: Array<{ run?: unknown; id?: string; name?: string; env?: Record<string, string>; uses?: string; with?: Record<string, unknown> }>; outputs?: Record<string, string> };
 type Workflow = { on?: Record<string, unknown>; jobs?: Record<string, Job> };
 const SCRIPT = publicPath("github/scripts/pr-build-scope.sh");
 const text = (n: string) => readFileSync(publicPath(`github/workflows/${n}.yml`), "utf8");
@@ -75,7 +77,7 @@ const NOT_PR_RUNS: Array<[string, string, string, boolean]> = [
   ["merge group", "merge_group", "refs/heads/gh-readonly-queue/main/pr-7-abc", false],
   ["dispatch on main", "workflow_dispatch", "refs/heads/main", true],
   ["dispatch on next", "workflow_dispatch", "refs/heads/next", true],
-  ["push to next", "push", "refs/heads/next", false],
+  ["push to next", "push", "refs/heads/next", true],
   ["nightly", "schedule", "refs/heads/main", true],
 ];
 const NOT_PR: Array<[string, IfContext, boolean]> = NOT_PR_RUNS.map(([label, event, ref, builds]) => [label, run(event, ref, "skipped", ""), builds]);
@@ -182,7 +184,9 @@ describe("the platform builds are gated on a pull request and nowhere else", () 
       expect(c, "there is no changes job").toBeDefined();
       expect(c!.outputs?.[key]).toBe(`\${{ steps.scope.outputs.${key} }}`);
       const step = (c!.steps ?? []).find((s) => s.id === "scope");
-      expect(String(step?.run ?? "")).toBe("bash .github/scripts/pr-build-scope.sh --base HEAD^1 --head HEAD");
+      const into = key === "selfhost" ? "" : ' --into "$INTO"';
+      expect(String(step?.run ?? "")).toBe(`bash .github/scripts/pr-build-scope.sh --base HEAD^1 --head HEAD${into}`);
+      if (into) expect(step?.env).toEqual({ INTO: "${{ github.base_ref }}" });
       expect(evalIf(ifOf(c), PR("", "")), "a fork's").toBe(true);
       for (const head of ["pr/batch-0307", "pr/release-0307-bump"]) expect(evalIf(ifOf(c), { ...PR("", ""), ...LANE(head) }), head).toBe(true);
       expect(evalIf(ifOf(c), { ...PR("", ""), ...LANE("pr/batch-0307", true) }), "a batch that is a draft").toBe(false);
@@ -220,21 +224,23 @@ describe("the platform builds are gated on a pull request and nowhere else", () 
     }
   });
 
-  it("the APK: gated the same way on a pull request, built nightly and by dispatch, never on main or a tag", () => {
+  it("the APK: gated the same way on a pull request, built on next, nightly and by dispatch, never on main or a tag", () => {
     const j = android.apk;
     expect(needsOf(j!)).toEqual(["changes"]);
     expect(evalIf(ifOf(j), PR("skipped", ""))).toBe(false);
     expect(evalIf(ifOf(j), PR("success", "false"))).toBe(false);
     expect(evalIf(ifOf(j), PR("success", "true"))).toBe(true);
     expect(evalIf(ifOf(j), PR("failure", ""))).toBe(true);
-    const [main, tag, group, dispatch, nightly] = NOT_PR.map(([, c]) => c);
+    const named = (label: string) => NOT_PR.find(([l]) => l === label)![1];
+    const [main, tag, group, dispatch, nightly] = ["push to main", "v* tag", "merge group", "dispatch on main", "nightly"].map(named);
+    expect(evalIf(ifOf(j), named("push to next"))).toBe(true);
     expect(evalIf(ifOf(j), main!)).toBe(false);
     expect(evalIf(ifOf(j), group!)).toBe(false);
     expect(evalIf(ifOf(j), dispatch!)).toBe(true);
     expect(evalIf(ifOf(j), nightly!)).toBe(true);
     expect(evalIf(ifOf(j), tag!)).toBe(false);
     expect(evalIf(ifOf(j), { ...nightly!, "github.repository": "someone/ohmail" }), "a fork's own nightly").toBe(false);
-    expect(load(ANDROID).on?.push, "a push to main starts no android run").toEqual({ tags: ["android-v*", "ohcal-android-v*"] });
+    expect(load(ANDROID).on?.push, "a push to main starts no android run").toEqual({ branches: ["next"], tags: ["android-v*", "ohcal-android-v*"] });
   });
 
   it("android's tag jobs do not ask `changes`", () => {
@@ -255,17 +261,20 @@ describe("every job after a platform build follows it, read as GitHub reads the 
   const build = load(BUILD).jobs ?? {};
   const TEST_ONLY = "linux-desktop-tests";
   const ALL = Object.keys(build).filter((id) => id !== TEST_ONLY).sort();
-  /** The one job that runs on a release tag alone: it opens what was shipped. */
-  const TAG_ONLY = ["macos-signed-check"];
+  /** The job that runs on a release tag alone, which opens what was shipped, and the one that runs on next alone. */
+  const TAG_ONLY = ["macos-signed-check"], NEXT_ONLY = ["packaged"];
   const PR_RUN = (scope: string, ended: Record<string, JobResult> = {}) => runJobs(build, graphRun("pull_request", "refs/pull/7/merge", scope), { ended });
 
-  it("a v* tag, the nightly and a dispatch run every job but `changes` and the desktop test job, the check job on the tag alone; main and a merge group the engine pair", () => {
+  it("a push to next, a v* tag, the nightly and a dispatch run every job but `changes` and the desktop test job, the check job on the tag and `packaged` on next alone; main and a merge group the engine pair", () => {
     expect(ALL, "the parser read the signing jobs").toEqual(expect.arrayContaining(["macos", "macos-sign", "macos-signed-check", "linux-rpm-install"]));
     for (const [label, event, ref, builds] of NOT_PR_RUNS) {
       const r = runJobs(build, graphRun(event, ref, ""));
       expect(r.changes, label).toBe("skipped");
       expect(r[TEST_ONLY], label).toBe("skipped");
-      expect(ran(r), label).toEqual(builds ? ALL.filter((id) => id !== "changes" && (ref.startsWith("refs/tags/v") || !TAG_ONLY.includes(id))) : ["engine", "engine-ui-smoke"]);
+      const next = event === "push" && ref === "refs/heads/next";
+      expect(ran(r), label).toEqual(builds
+        ? ALL.filter((id) => id !== "changes" && (ref.startsWith("refs/tags/v") || !TAG_ONLY.includes(id)) && (next || !NEXT_ONLY.includes(id)))
+        : ["engine", "engine-ui-smoke"]);
     }
   });
 
@@ -293,9 +302,9 @@ describe("every job after a platform build follows it, read as GitHub reads the 
 
   it("on a pull request the signing job follows the macOS build, and the check job waits for a tag", () => {
     expect(ran(runJobs(build, { ...graphRun("pull_request", "refs/pull/7/merge", "true"), ...LANE() })), "a maintainer's ordinary pull request").toEqual(["engine", "engine-ui-smoke"]);
-    expect(ran(PR_RUN("true")), "a pull request that builds the desktop").toEqual(ALL.filter((id) => !TAG_ONLY.includes(id)));
+    expect(ran(PR_RUN("true")), "a pull request that builds the desktop").toEqual(ALL.filter((id) => ![...TAG_ONLY, ...NEXT_ONLY].includes(id)));
     expect(ran(PR_RUN("false")), "a pull request that builds nothing").toEqual(["changes", "engine", "engine-ui-smoke"]);
-    expect(ran(PR_RUN("", { changes: "failure" })), "an answer that could not be read").toEqual(ALL.filter((id) => id !== "changes" && !TAG_ONLY.includes(id)));
+    expect(ran(PR_RUN("", { changes: "failure" })), "an answer that could not be read").toEqual(ALL.filter((id) => !["changes", ...TAG_ONLY, ...NEXT_ONLY].includes(id)));
     const failed = PR_RUN("true", { macos: "failure" });
     expect([failed.macos, failed["macos-sign"], failed["macos-signed-check"]], "a failed build signs nothing").toEqual(["failure", "skipped", "skipped"]);
     expect(runJobs(build, graphRun("push", "refs/tags/v1.2.3", ""), { ended: { "macos-sign": "failure" } })["macos-signed-check"], "nor is a failed signing opened").toBe("skipped");
@@ -340,7 +349,7 @@ describe("platform builds for draft batches and ready pull requests", () => {
   const asItWas = (t: string) => t.replace(TERM, OLD).replace(TYPES, "\n");
   const BEFORE: Record<string, string> = Object.fromEntries(Object.entries(TEXTS).map(([f, t]) => [f, asItWas(t)]));
   /** Every build.yml job that can run on a pull request. */
-  const ALL_BUILD = Object.keys(load(BUILD).jobs ?? {}).filter((id) => id !== "macos-signed-check" && id !== "linux-desktop-tests").sort();
+  const ALL_BUILD = Object.keys(load(BUILD).jobs ?? {}).filter((id) => !["macos-signed-check", "linux-desktop-tests", "packaged"].includes(id)).sort();
   const ENGINE_PAIR = ["engine", "engine-ui-smoke"];
   /** A run's contexts: what the conditions read, every scope answer "true" (the change reaches every build). */
   const at = (event: string, ref: string, extra: IfContext = {}): IfContext => ({
@@ -454,6 +463,148 @@ describe("platform builds for draft batches and ready pull requests", () => {
     const bump = "!(startsWith(github.head_ref, 'pr/release-') && endsWith(github.head_ref, '-bump'))";
     expect(changedRows({ "build.yml": planted(bump, bump.replace("'-bump'))", "'-bump') && github.event.pull_request.draft != true)")) }))
       .toEqual(["opened", "synchronize", "reopened"].map((a) => `build.yml: the release bump, ${a}, a draft`));
+  });
+});
+
+describe("a commit on next is packaged, or its run is red", () => {
+  const build = load(BUILD).jobs ?? {};
+  const onNext = (ended: Record<string, JobResult> = {}) => runJobs(build, graphRun("push", "refs/heads/next", ""), { ended });
+
+  it("`packaged` runs on every push to next whatever became of the packages, and asks for each of them by name", () => {
+    const packages = [...DESKTOP_GATED, "macos-sign", "linux-rpm-install"];
+    expect(needsOf(build.packaged!).sort()).toEqual([...packages, ...Object.keys(REQUIRED)].sort());
+    for (const id of packages) for (const end of ["failure", "skipped", "cancelled"] as const) expect(onNext({ [id]: end }).packaged, `${id} ${end}`).toBe("success");
+    const step = build.packaged!.steps!.find((s) => s.run !== undefined)!;
+    expect(step.run).toBe("bash .github/scripts/packaged-commit.sh");
+    expect(step.env).toMatchObject({ NEEDS: "${{ toJSON(needs) }}" });
+  });
+
+  it("asks for each package job by name: a new one in `needs` is checked, and none can leave the list unseen", () => {
+    const listed = /^PACKAGES='([^']+)'$/m.exec(readFileSync(publicPath("github/scripts/packaged-commit.sh"), "utf8"))![1]!.split(" ");
+    expect(listed.sort()).toEqual(needsOf(build.packaged!).sort());
+  });
+
+  it("a run on next is never cancelled by a later landing, in either workflow", () => {
+    for (const t of [BUILD, ANDROID]) {
+      const c = (yaml.load(t) as { concurrency: { group: string; "cancel-in-progress": string } }).concurrency;
+      const next = { ...run("push", "refs/heads/next", "", ""), "github.sha": "a".repeat(40) };
+      expect(evalIf(c["cancel-in-progress"], next)).toBe(false);
+      expect(evalValue(c.group.slice(c.group.lastIndexOf("${{")), next)).toBe("a".repeat(40));
+      // A dispatch at the landing's commit waits in a group of its own, so it never replaces the landing's pending run.
+      const kind = (event: string) => evalValue(c.group.slice(0, c.group.indexOf("}}") + 2), { ...next, "github.event_name": event, "inputs.desktop_test_sha": "" });
+      expect(kind("push")).toBe(`${String(kind("workflow_dispatch"))}-landing`);
+    }
+  });
+
+  it("builds the mail app and the calendar app wherever a release may take its commit, and the mail app on a pull request", () => {
+    const apk = (yaml.load(ANDROID) as { jobs: Record<string, { name: string; strategy: { matrix: { app: string } }; env: Record<string, string>; steps: Array<{ name?: string; if?: string; run?: string }> }> }).jobs.apk!;
+    const apps = (event: string) => evalValue(apk.strategy.matrix.app, { "github.event_name": event });
+    for (const event of ["push", "workflow_dispatch", "schedule"]) expect(apps(event), event).toEqual(["ohmail", "ohcal"]);
+    expect(apps("pull_request")).toEqual(["ohmail"]);
+    expect(apk.name).toBe("android · prebuild · gradle · debug-signed APK${{ matrix.app == 'ohcal' && ' (ohcal)' || '' }}");
+    expect(apk.env.OHMAIL_VARIANT).toBe("${{ matrix.app }}");
+    const step = (name: string) => apk.steps.find((s) => s.name === name)!;
+    expect(step("Build the shell's page").run).toContain('--app "$OHMAIL_VARIANT"');
+    expect(step("The APK is the app it says it is").run).toContain("assert-variant.mjs");
+    // Only what the calendar app has not: it organizes no mailbox and wakes by no push.
+    expect(apk.steps.filter((s) => s.if === "matrix.app == 'ohmail'").map((s) => s.name)).toEqual(["The push registration is not in logcat", "The phone can organize in the background"]);
+  });
+
+  /** The check over what GitHub recorded, answered by a planted `gh`. */
+  const check = (needs: Record<string, { result: string }> | null, phone: { status?: string; concluded?: string; apk?: string; ohcal?: string }) => {
+    const dir = mkdtempSync(join(tmpdir(), "packaged-"));
+    const reply = (f: string, v: unknown) => writeFileSync(join(dir, f), JSON.stringify(v));
+    reply("runs.json", { workflow_runs: phone.status === undefined ? [] : [{ id: 4, status: "completed" }, { id: 7, status: phone.status, conclusion: phone.status === "completed" ? phone.concluded ?? "success" : null }] });
+    const APK = "android · prebuild · gradle · debug-signed APK";
+    reply("jobs.json", { jobs: [{ name: APK, conclusion: phone.apk }, { name: `${APK} (ohcal)`, conclusion: phone.ohcal ?? phone.apk }].filter((j) => j.conclusion !== undefined && j.conclusion !== "none") });
+    writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash\ncase "$2" in *"/android.yml/runs?head_sha=abc&event=push&branch=next"*) f=runs ;; */runs/7/jobs*) f=jobs ;; *) exit 1 ;; esac\njq -r "$4" "${dir}/$f.json"\n`, { mode: 0o755 });
+    const r = spawnSync("bash", [publicPath("github/scripts/packaged-commit.sh")], {
+      encoding: "utf8",
+      env: { ...ENV, PATH: `${dir}:${ENV.PATH}`, GITHUB_REPOSITORY: "o/r", GITHUB_SHA: "abc", WAIT_S: "0", POLL_S: "0", ...(needs ? { NEEDS: JSON.stringify(needs) } : {}) },
+    });
+    return { rc: r.status, out: r.stdout };
+  };
+  const ok = Object.fromEntries(needsOf(build.packaged!).map((id) => [id, { result: "success" }]));
+  const without = (id: string) => Object.fromEntries(Object.entries(ok).filter(([k]) => k !== id));
+
+  it.each([
+    ["everything built", ok, { status: "completed", apk: "success" }, 0, "every package of abc is built"],
+    ["a package skipped", { ...ok, windows: { result: "skipped" } }, { status: "completed", apk: "success" }, 1, "windows skipped"],
+    ["a package failed", { ...ok, macos: { result: "failure" } }, { status: "completed", apk: "success" }, 1, "macos failure"],
+    ["a package the job list no longer names", without("linux-arm64"), { status: "completed", apk: "success" }, 1, "linux-arm64 is missing"],
+    ["one green package alone", { linux: { result: "success" } }, { status: "completed", apk: "success" }, 1, "windows is missing"],
+    ["a cancelled phone run with both packages green", ok, { status: "completed", concluded: "cancelled", apk: "success" }, 1, "run 7 concluded cancelled"],
+    ["the calendar app failed", ok, { status: "completed", apk: "success", ohcal: "failure" }, 1, "is not built: run 7, failure"],
+    ["the calendar app not built", ok, { status: "completed", apk: "success", ohcal: "none" }, 1, "is not built: run 7, calendar app absent"],
+    ["no package jobs to read", null, { status: "completed", apk: "success" }, 1, "could not be read"],
+    ["the phone package skipped", ok, { status: "completed", apk: "skipped" }, 1, "is not built: run 7, skipped"],
+    ["the phone package failed", ok, { status: "completed", apk: "failure" }, 1, "is not built: run 7, failure"],
+    ["a phone run without its package job", ok, { status: "completed" }, 1, "absent"],
+    ["a phone run that never ends", ok, { status: "in_progress" }, 1, "is not proven: run 7 in_progress"],
+    ["no phone run", ok, {}, 1, "is not proven: run none not started"],
+  ])("%s", (_label, needs, phone, rc, said) => {
+    const r = check(needs, phone);
+    expect([r.rc, r.out.includes(said)], r.out).toEqual([rc, true]);
+  });
+});
+
+describe("into next, a package is built only for what the required jobs cannot notice", () => {
+  const into = (paths: string[], branch = "next") => {
+    const at = join(mkdtempSync(join(tmpdir(), "pr-into-")), "files");
+    writeFileSync(at, `${paths.join("\n")}\n`);
+    const r = spawnSync("bash", [SCRIPT, "--files", at, "--into", branch], { encoding: "utf8", env: ENV, cwd: join(SCRIPT, "../../..") });
+    expect(r.status, r.stderr).toBe(0);
+    return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=")));
+  };
+
+  it.each([
+    ["a view, a window source, a phone page", ["apps/webapp/app/shell/x.tsx", "apps/desktop/src/App.tsx", "apps/mobile/src/x.ts", "apps/mobile/web/src/page.tsx", "packages/app/src/x.tsx"], "false", "false"],
+    ["the Rust shell", ["apps/desktop/src-tauri/src/lib.rs"], "true", "false"],
+    ["the Flatpak recipe", ["apps/desktop/flatpak/app.ohmail.Desktop.yml"], "true", "false"],
+    ["the window's bundler config", ["apps/desktop/vite.config.ts"], "true", "false"],
+    ["an Android config plugin", ["apps/mobile/plugins/app-switch.js"], "false", "true"],
+    ["an iOS source", ["apps/mobile/modules/ohmail-shell/ios/ShellView.swift"], "false", "false"],
+    ["the Play upload script", [".github/scripts/play-upload.mjs", ".github/play-release-notes.json"], "false", "false"],
+    ["an APK assertion", [".github/scripts/assert-no-fcm.sh"], "false", "true"],
+    ["a dependency", ["package-lock.json"], "true", "true"],
+    ["a patch", ["patches/x.patch"], "true", "true"],
+    ["a build script", ["scripts/engine-bundle.mjs"], "true", "true"],
+    ["build.yml", [".github/workflows/build.yml"], "true", "false"],
+    ["android.yml", [".github/workflows/android.yml"], "false", "true"],
+    ["an engine module that asks which system it runs on", ["apps/sidecar/src/db.ts"], "true", "false"],
+    ["an engine module that does not", ["packages/core/src/ics.ts"], "false", "false"],
+  ])("%s", (_label, paths, desktop, android) => {
+    expect(into(paths)).toMatchObject({ desktop, android });
+  });
+
+  it("asks both sides of a module: one that stops asking which system it runs on, or is gone, is read as the base had it", () => {
+    const dir = mkdtempSync(join(tmpdir(), "pr-into-git-"));
+    const git = (...a: string[]) => expect(spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a], { cwd: dir, env: ENV }).status).toBe(0);
+    const at = (p: string, text: string) => writeFileSync(join(dir, p), text);
+    git("init", "-q");
+    mkdirSync(join(dir, "packages/core/src"), { recursive: true });
+    for (const f of ["asks", "gone", "plain"]) at(`packages/core/src/${f}.ts`, f === "plain" ? "export const a = 1;\n" : "export const w = process.platform;\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", "base");
+    const desktop = (change: () => void) => {
+      change();
+      git("add", "-A");
+      git("commit", "-q", "-m", "change");
+      const r = spawnSync("bash", [SCRIPT, "--base", "HEAD^1", "--head", "HEAD", "--into", "next"], { cwd: dir, encoding: "utf8", env: ENV });
+      return /^desktop=(\w+)$/m.exec(r.stdout)?.[1];
+    };
+    expect(desktop(() => at("packages/core/src/plain.ts", "export const a = 2;\n"))).toBe("false");
+    expect(desktop(() => at("packages/core/src/asks.ts", "export const w = 1;\n"))).toBe("true");
+    expect(desktop(() => git("rm", "-q", "packages/core/src/gone.ts"))).toBe("true");
+  });
+
+  it("asks the wide question for every other base", () => {
+    expect(into(["apps/webapp/app/shell/x.tsx", "apps/mobile/src/x.ts"], "main")).toMatchObject({ desktop: "true", android: "true" });
+  });
+
+  it("the required jobs still build the window, the web app, the phone app's code and pages and the engine, and type-check the window on its own install", () => {
+    const runs = Object.keys(REQUIRED).flatMap((id) => (load(BUILD).jobs![id]!.steps ?? []).map((s) => String(s.run ?? ""))).join("\n");
+    for (const c of ["npm run ui:typecheck", "npm run ui:build:engine", "next build", "launch-bytes.mjs --build-phones", "verify-engine-boot.mjs", "verify-phone-engine-repro.mjs", "expo export --platform android"]) expect(runs).toContain(c);
   });
 });
 

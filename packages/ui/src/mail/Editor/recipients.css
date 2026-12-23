@@ -9,6 +9,7 @@
     --oh-recipients-in: 3em;
     --oh-recipients-in-touch: 1em;
     --oh-recipients-pull: calc(var(--s1) * -1);
+    --oh-recipients-rest-pull: calc(var(--s3) * -1);
     --oh-recipients-lh-subject: 1.25;
     --oh-recipients-bad: inset 0 0 0 2px var(--ink);
     --oh-recipients-land: inset 0 0 0 1.5px var(--ctl-ring);
@@ -240,6 +241,11 @@
     overflow-wrap: anywhere;
     color: var(--ink2);
     font-weight: var(--w-text);
+  }
+
+  /* The press for the rest begins where the names do. */
+  .oh-recipients-names[data-asked] > .oh-button {
+    margin-inline-start: var(--oh-recipients-rest-pull);
   }
 
   .oh-recipients-asked-address:only-child {

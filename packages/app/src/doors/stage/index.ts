@@ -5,5 +5,5 @@ export { Said, SaidWith } from "../../text/Said.js";
 export { SentenceBlank } from "../../text/SentenceBlank.js";
 export { ColdMark } from "./ColdMark.js";
 export { DoorForm, DoorFields } from "./DoorForm.js";
-export { accountReady, PASSWORD_MIN, type Blanks } from "./fields.js";
+export { PASSWORD_MIN, type Blanks } from "./fields.js";
 export { WayButton, type DoorWay } from "./way.js";

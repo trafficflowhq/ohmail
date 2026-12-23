@@ -373,7 +373,10 @@ describe("a draft sent from another device while this tab was closed, told on /s
         "a send of this browser's was kept as a new draft, and offered again").toEqual({ creates: 0, kept: false });
       expect(text()).not.toContain(compose.sentElsewhere);
       expect(subject()).toBeNull();
-      expect(report() === compose.toastSent || noticeRows().some((line) => line.includes(compose.toastSent!))).toBe(true);
+      expect(report() === compose.toastSent || noticeRows().some((line) => line.includes(compose.toastSent!)),
+        "a start said Sent about a letter that had gone before it").toBe(false);
+      expect(Object.keys(window.localStorage).filter((key) => key.includes(":queued:")),
+        "the record of the press outlived its letter").toEqual([]);
       await unmountAll();
       window.localStorage.clear();
       window.sessionStorage.clear();

@@ -162,7 +162,7 @@ export {
   SCREENER_FOLDER, DECIDABLE_FOLDERS, DECISION_BATCH_MAX, admitsDestination, domainOf,
   heldRowById, heldRowsForSender, heldRowsForDomain, rerouteOwnHeldBag, rerouteUnconfirmedHeld, rerouteAdvisedLetter, heldRowMovesOnPress,
   applyScreenerDecision, validateRequestPayload, parseDecisionScope, confirmedScreenerRows, PassMayNotAdmitError, readListClaimsFiledAlone,
-  automaticFilingAdmits, fileImpersonationLetters, impersonationReturnedSenders, IMPERSONATION_FILING_FOLDER, IMPERSONATION_FILING_IDS_MAX,
+  automaticFilingAdmits, fileImpersonationLetters, impersonationReturnedSenders, impersonationFiledRowById, notSpamStampSql, IMPERSONATION_FILING_FOLDER, IMPERSONATION_FILING_IDS_MAX,
   type AppliedScreenerRow, type ApplyScreenerDecisionInput, type ApplyScreenerDecisionResult,
   type HeldElsewhereMailbox, type ImpersonationFilingResult, type UnconfirmedRerouteResult, type ValidatedRequestPayload,
 } from "./screener-apply.js";
@@ -502,7 +502,7 @@ export {
   recordScreenerSuggestionRetry, clearScreenerSuggestionRetries,
   SCREENER_SUGGESTION_PROVENANCE, SCREENER_SUGGESTION_STATUS, SCREENER_SUGGESTION_FAILED,
   SCREENER_LEARNED_SUGGESTION_STATUS,
-  SCREENER_REVIEW_STATUS, hasScreenerReview,
+  SCREENER_REVIEW_STATUS, hasScreenerReview, lettersModelCalledSpam,
   ADVISORY_HOLD_REASONS, hasAdvisoryHoldReason, hasScreenerReason, readScreenerAdvice, type ScreenerAdviceSnapshot,
   type ScreenerSuggestionRow, type StoredSenderSuggestion,
 } from "./screener-suggestion.js";

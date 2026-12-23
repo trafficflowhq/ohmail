@@ -138,6 +138,8 @@ export function fakeMail(
       bodyAsks.push(`thread ${ids.join(",")}`);
     },
     messageIsGone: (id: string) => gone.includes(id),
+    /* No route of this world serves one letter by its id: the engine answers that, and never throws. */
+    fetchMessage: async () => ({ state: "unavailable" }),
     markOhboxVisit: async () => {
       visitMarks.count += 1;
       return true;

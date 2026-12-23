@@ -331,17 +331,19 @@ describe("the invite code and the account", () => {
     expect(screen.queryByText(/occasional product news/)).toBeNull();
   });
 
-  it("account: Continue counts the same password characters as the hint", () => {
-    draw({ at: "account" });
+  it("account: Continue counts the same password characters as the hint, and says why a short one goes nowhere", () => {
+    const { acts } = draw({ at: "account" });
     type(J.nameLabel, READY.name);
     type(J.emailLabel, READY.email);
     const symbol = String.fromCodePoint(0x1f31e);
     type(J.passwordLabel, symbol.repeat(6));
-    const submit = button(J.continue);
-    expect(submit.disabled).toBe(true);
+    fireEvent.click(button(J.continue));
+    expect(acts.register).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe(J.shortPassword);
 
     type(J.passwordLabel, symbol.repeat(12));
-    expect(submit.disabled).toBe(false);
+    fireEvent.click(button(J.continue));
+    expect(acts.register).toHaveBeenCalledTimes(1);
   });
 
   it("invite: says which sentence about codes is true here, and Continue hands the code on", () => {
@@ -354,7 +356,7 @@ describe("the invite code and the account", () => {
     expect(acts.redeem).toHaveBeenCalledTimes(1);
   });
 
-  it("account: takes three blanks by name; Create account stays off until they are ready, then sends once", () => {
+  it("account: takes three blanks by name; Create account says what is missing, and sends once they are ready", () => {
     const { acts } = draw({ at: "account" });
     expect(heading()).toBe(
       J.account
@@ -371,11 +373,13 @@ describe("the invite code and the account", () => {
     ]);
     expect(blank(J.emailLabel).placeholder).toBe(J.emailBlank);
     expect(document.body.textContent).not.toContain("Where we will reach you about your account.");
-    expect(button(J.continue).disabled).toBe(true);
+    fireEvent.click(button(J.continue));
+    expect(screen.getByRole("alert").textContent).toBe(J.refusedName);
     type(J.emailLabel, READY.email);
     type(J.nameLabel, READY.name);
     type(J.passwordLabel, READY.password.slice(1));
-    expect(button(J.continue).disabled).toBe(true);
+    fireEvent.click(button(J.continue));
+    expect(acts.register).not.toHaveBeenCalled();
     type(J.passwordLabel, READY.password);
     fireEvent.click(button(J.continue));
     expect(acts.register).toHaveBeenCalledTimes(1);
@@ -703,9 +707,9 @@ it("offers ordinary sign-in before an account session and recovery after expiry"
   expect(link(J.signIn).getAttribute("href")).toBe("/login?next=join");
 });
 
-it("keeps the sign-in link on the mailbox credential form with a setup session", () => {
+it("offers no sign-in on the mailbox credential form to a person who is signed in", () => {
   draw({ at: "mailbox" }, { signedIn: true });
-  expect(link(J.signIn).getAttribute("href")).toBe("/login");
+  expect(screen.queryByRole("link", { name: J.signIn })).toBeNull();
 });
 
 describe("the pages around the steps", () => {

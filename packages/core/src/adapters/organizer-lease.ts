@@ -15,33 +15,28 @@ import {
   type MetaIdentity, type Generation,
 } from "./meta-memo.js";
 
-/* Re-exported so hosts reach one surface for the meta folder rather than importing the memory
- * from a second path — the drain keeps a position here too, and a second import path is how two
- * callers come to disagree about which store they are writing to. */
+/* Re-exported so hosts reach one surface for the meta folder. The drain keeps a position here too, and a second
+   import path would let two callers disagree about which store they write to. */
 export {
   readMemo, writeMemo, forgetMemo, peekMemo, assertMetaIdentity, metaShrinkDue, noteMetaShrinkRan,
   type MetaIdentity, type Generation, type MetaMemo, type MemoRead, MetaIdentityError,
 } from "./meta-memo.js";
 
 /**
- * The organizer lease: two databases that can never see each other agree on who organizes a
- * mailbox through the one medium they share — one claim message per organizer in the unsubscribed
- * `ohmail/_meta`. The invariant: a destructive IMAP write happens only under a permit naming
- * (install, mailbox, uidvalidity, nonce, issued-at) younger than `DEFAULT_PERMIT_TTL_MS`,
- * re-validated on a cadence (`packages/organizer/src/lease.ts`). A LEASE, not a mutex — IMAP has no
- * compare-and-swap; a one-cycle overlap is idempotent-safe. Records are headers-only; an
- * unreadable record is evidence, never permission. Three layers: format, decision ({@link
- * decideLease}, pure), IO ({@link runLeaseGate}).
+ * The organizer lease: two databases that can never see each other agree on who organizes a mailbox through the
+ * one medium they share, one claim message per organizer in the unsubscribed `ohmail/_meta`. The invariant: a
+ * destructive IMAP write happens only under a permit naming (install, mailbox, uidvalidity, nonce, issued-at)
+ * younger than `DEFAULT_PERMIT_TTL_MS`, re-validated on a cadence (`packages/organizer/src/lease.ts`). A lease,
+ * not a mutex: IMAP has no compare-and-swap, and a one-cycle overlap is idempotent-safe. Records are headers
+ * only, and an unreadable record is evidence, never permission. Three layers: format, decision
+ * ({@link decideLease}, pure), IO ({@link runLeaseGate}).
  */
 
 /**
- * The folder holding the claims. **No leading dot**, so it survives both `/` and `.` hierarchy
- * delimiters when mapped through the adapter's `toServerPath`.
- *
- * It must stay OUT of {@link WATCHED_FOLDERS} — that constant is the input to `changesSince`, so
- * a watched `_meta` would ingest the lease's own bookkeeping as mail, classify it, and file it.
- * {@link META_FOLDER_IS_UNWATCHED} is that assertion rather than a comment, and it is evaluated
- * at module load so the two constants cannot drift apart unnoticed.
+ * The folder holding the claims. No leading dot, so it survives both `/` and `.` hierarchy delimiters when
+ * mapped through the adapter's `toServerPath`. It must stay out of {@link WATCHED_FOLDERS}, the input to
+ * `changesSince`: a watched `_meta` would ingest the lease's own records as mail and file them.
+ * {@link META_FOLDER_IS_UNWATCHED} asserts that at module load.
  */
 export const META_FOLDER = "ohmail/_meta";
 
@@ -49,21 +44,16 @@ export const META_FOLDER = "ohmail/_meta";
 export const META_FOLDER_IS_UNWATCHED: boolean = !(WATCHED_FOLDERS as readonly string[]).includes(META_FOLDER);
 
 /**
- * Where `ohmail/_meta` actually lives on this server. `toServerPath(META_FOLDER)` answers what
- * the folder is CALLED, not where it IS: Dovecot with personal prefix `INBOX.` files a root-named
- * CREATE under the prefix, so the claim lives at `INBOX.ohmail._meta` while the mapped name says
- * `ohmail._meta` — and every path-equality read answered NO on a mailbox holding a live claim, so
- * the pre-consent peek reported no holder and a person was never told their other machine
- * organizes this mailbox. The resolution is one function used by both sides ({@link
- * makeMetaFolderRef}); `meta-folder.test.ts` censuses the source to keep it that way.
+ * Where `ohmail/_meta` lives on this server. `toServerPath(META_FOLDER)` says what the folder is called, not
+ * where it is: Dovecot with the personal prefix `INBOX.` files a root-named CREATE under the prefix, so the
+ * claim lives at `INBOX.ohmail._meta` while the mapped name says `ohmail._meta`. Comparing the names would
+ * report no holder on a mailbox with a live claim, so reader and writer both resolve through one function
+ * ({@link makeMetaFolderRef}); `meta-folder.test.ts` censuses the source for it.
  */
 
 /**
- * A LIST row, as much of one as the meta-folder resolution reads.
- *
- * `delimiter` is optional because it is a client-library convenience rather than something every
- * fake carries. It is read the way {@link LeaseImapClient.mailbox} is read: absence means
- * "unknown", never a value.
+ * A LIST row, as much of one as the meta-folder resolution reads. `delimiter` is optional because it is the
+ * client library's convenience: absence means "unknown", never a value.
  */
 export interface MetaFolderRow {
   readonly path: string;
@@ -80,12 +70,9 @@ export interface MetaNamespaceEntry {
 }
 
 /**
- * The NAMESPACE half of a client, read structurally and defensively.
- *
- * `ImapFlow` sets both fields during `connect()` — and sets them even on a server without the
- * NAMESPACE extension, by falling back to `LIST "" ""`, which is why the authoritative branch
- * below is the one that runs in production rather than the derived one. A client that exposes
- * neither is not an error; it takes the derived branch.
+ * The NAMESPACE half of a client, read defensively. `ImapFlow` sets both fields during `connect()`, also on a
+ * server without the NAMESPACE extension (it falls back to `LIST "" ""`), so the authoritative branch below is
+ * the one production runs. A client that exposes neither is not an error; it takes the derived branch.
  */
 export interface MetaNamespaceSource {
   readonly namespace?: MetaNamespaceEntry | null | undefined;
@@ -112,12 +99,11 @@ export function greetsAsDavMail(client: unknown): boolean {
 }
 
 /**
- * ON DAVMAIL, CREATE `ohmail` BEFORE ANYTHING UNDER IT, when the LIST names it nowhere. DavMail
- * answers a CREATE under a missing parent `BAD … Folder 'ohmail' not found` and ends the connection
- * (EWS and Graph createFolder split on the last `/` and need the parent, so the hierarchy form
- * `ohmail/` fails the same way; their folders hold mail and subfolders alike, so the bare name is
- * right). Every other server keeps the child CREATE alone: on mbox-format storage a bare `ohmail`
- * would be a mailbox that cannot hold children. Returns whether a CREATE was sent.
+ * On DavMail, create `ohmail` before anything under it when the LIST names it nowhere. DavMail answers a CREATE
+ * under a missing parent `BAD … Folder 'ohmail' not found` and ends the connection; its folders hold mail and
+ * subfolders alike, and the hierarchy form `ohmail/` fails the same way, so the bare name is right. Every other
+ * server keeps the child CREATE alone: on mbox-format storage a bare `ohmail` would be a mailbox that cannot
+ * hold children. Returns whether a CREATE was sent.
  */
 export async function createParentFirst(
   client: { mailboxCreate(path: string): Promise<unknown> },
@@ -134,13 +120,11 @@ export async function createParentFirst(
 }
 
 /**
- * Two folders both look like `ohmail/_meta`, and picking one is the thing this must not do.
- * Reachable when an older build created `ohmail._meta` at the root and a newer one created
- * `INBOX.ohmail._meta`: choosing either puts the reader and the writer in different folders for
- * as long as both exist — the dual-organizer bug with a longer fuse. It THROWS, and every
- * caller's wrapper turns that into {@link LeaseUnavailableError} — could-not-look, which must be
- * unreachable from nobody-holds-it. A person has to delete one of the two folders; nothing here
- * can know which.
+ * Two folders both look like `ohmail/_meta`, and picking one is what this must not do. Reachable when an older
+ * build created `ohmail._meta` at the root and a newer one `INBOX.ohmail._meta`: choosing either puts reader
+ * and writer in different folders while both exist, which is two organizers. It throws, and every caller turns
+ * that into {@link LeaseUnavailableError}: could-not-look, never nobody-holds-it. A person has to delete one of
+ * the two; nothing here can know which.
  */
 export class AmbiguousMetaFolderError extends Error {
   readonly paths: readonly string[];
@@ -157,11 +141,8 @@ export class AmbiguousMetaFolderError extends Error {
 /** `META_FOLDER` is exactly two segments, and both halves are needed to read a mapped spelling. */
 
 /**
- * The personal namespaces a client learned at login, most-preferred first.
- *
- * `namespaces.personal` before `namespace` because the first is the whole list and the second is
- * only its head — a server declaring two personal namespaces would otherwise have one of them
- * silently invisible to the match below.
+ * The personal namespaces a client learned at login, most-preferred first. `namespaces.personal` before
+ * `namespace`, because the second is only the head of the first and a server may declare two.
  */
 export function personalNamespacesOf(client: MetaNamespaceSource | undefined): readonly MetaNamespaceEntry[] {
   if (client === undefined || client === null) return [];
@@ -172,14 +153,12 @@ export function personalNamespacesOf(client: MetaNamespaceSource | undefined): r
 }
 
 /**
- * One alphabet for the whole resolution — the delimiter, and `ohmail/_meta` re-spelled in it. A
- * namespace prefix is concatenated onto the mapped name, so the two must be spelled the same way;
- * the adapter once produced `INBOX./ohmail/_meta` by mixing them. The FIRST personal namespace's
- * delimiter wins, because the prefix is the half that cannot be re-spelled; below it the LIST
- * row's own delimiter, and only then `bare`'s separator — `toServerPath` short-circuits on `"/"`
- * and returns the canonical unchanged, so `between` can be a default wearing the costume of a
- * discovery, and trusting it over the server returned "absent" on a prefixed server with no
- * NAMESPACE reply: the peek reported `state=none` on an actively organized mailbox.
+ * One alphabet for the whole resolution: the delimiter, and `ohmail/_meta` re-spelled in it, because a
+ * namespace prefix is concatenated onto the mapped name. The first personal namespace's delimiter wins, since
+ * the prefix is the half that cannot be re-spelled; then the LIST row's own delimiter; only then `bare`'s
+ * separator. That one comes last because `toServerPath` returns the canonical name unchanged for `"/"`, so it
+ * can be a default that looks like a discovery, and trusting it over the server reports no folder on a prefixed
+ * server that answers no NAMESPACE.
  */
 function metaAlphabet(
   bare: string,
@@ -187,21 +166,13 @@ function metaAlphabet(
   ns: readonly MetaNamespaceEntry[],
   canonical: string,
 ): { delimiter: string; bare: string } {
-  /* The two segments of THIS canonical name, not `ohmail/_meta`'s. Every folder this resolution
-     serves is exactly two segments (`WATCHED_FOLDERS`), and reading the split off the canonical
-     rather than off two module constants is what lets the watched folders share the rule — with
-     `ohmail/_meta` still passing its own name and getting exactly what it got before. Deriving a
-     FIXED tail length here was the bug in waiting: `_meta` is five characters, so slicing by it
-     found the right separator for `ohmail.Reads` by coincidence and garbage for
-     `ohmail.Screener`. */
+  /* The two segments of this canonical name, not of `ohmail/_meta`: every folder this resolution serves has
+     exactly two (`WATCHED_FOLDERS`), and they differ in length, so no fixed tail length may be used. */
   const one = (d: unknown): string | undefined => (typeof d === "string" && d.length === 1 ? d : undefined);
   const cut = canonical.indexOf("/");
   if (cut === -1) {
-    /* A SINGLE-SEGMENT NAME has no separator to discover and nothing to re-spell — `INBOX` is
-       one `WATCHED_FOLDERS` entry away from arriving here now that this is a general export.
-       Without this the slice arithmetic below is nonsense rather than merely wrong: `head` drops
-       the name's last character (`slice(0, -1)`), `tail` is the whole name, and the re-spelling
-       builds a folder path out of the overlap. */
+    /* A single-segment name such as `INBOX` has no separator to discover and nothing to re-spell; the slice
+       arithmetic below would build a wrong path out of it. */
     const only = list.find((f) => f.path.toUpperCase() === "INBOX") ?? list[0];
     return { delimiter: one(ns[0]?.delimiter) ?? one(only?.delimiter) ?? "/", bare };
   }
@@ -217,14 +188,13 @@ function metaAlphabet(
 }
 
 /**
- * Find `ohmail/_meta` on this server, or say where to put it. Pure — a LIST and a NAMESPACE in, a
- * path out. A prefix has to be credible, never any suffix match (which would adopt a customer's
- * `Backup.ohmail._meta` as the lease): when the client reports personal namespaces, only those
- * prefixes count; otherwise a prefix counts when the server LISTS the mailbox it names. The root
- * spelling is always a candidate — on a flat server the root is where the folder lives. Two
- * matches is {@link AmbiguousMetaFolderError}, never a choice. When nothing matches, the answer
- * is the first declared personal prefix plus the mapped name: the server would file a root-named
- * CREATE there anyway.
+ * Find `ohmail/_meta` on this server, or say where to put it. Pure: a LIST and a NAMESPACE in, a path out. A
+ * prefix has to be credible, never any suffix match, which would adopt a customer's `Backup.ohmail._meta` as
+ * the lease: when the client reports personal namespaces only those prefixes count, otherwise a prefix counts
+ * when the server lists the mailbox it names. The root spelling is always a candidate, because on a flat server
+ * the folder lives there. Two matches is {@link AmbiguousMetaFolderError}, never a choice. When nothing
+ * matches, the answer is the first declared personal prefix plus the mapped name, where the server would file a
+ * root-named CREATE anyway.
  */
 export function resolveMetaFolder(input: {
   list: readonly MetaFolderRow[];
@@ -236,12 +206,9 @@ export function resolveMetaFolder(input: {
 }
 
 /**
- * The same resolution, for any one of our folders — `ohmail/_meta` is just the caller with the
- * strictest need. Generalised because `ImapAdapter.ensureFolders` had the identical defect: it
- * matched `OHMAIL_FOLDERS` against the LIST by string equality, so on a prefixed server none of
- * the five watched folders was recognised and all five were re-CREATEd on every connect — each
- * caught as "already exists", costing round trips and nothing else. See {@link resolveMetaFolder}
- * for the rule; the prefix-credibility argument is identical.
+ * The same resolution for any one of our folders. `ImapAdapter.ensureFolders` needs it too: on a prefixed
+ * server, string equality recognises none of the watched folders and creates all of them again on every
+ * connect. See {@link resolveMetaFolder} for the rule.
  */
 export function resolveOhmailFolder(input: {
   list: readonly MetaFolderRow[];
@@ -254,21 +221,16 @@ export function resolveOhmailFolder(input: {
   const { list } = input;
   const ns = input.namespaces ?? [];
   const { delimiter, bare } = metaAlphabet(input.bare, list, ns, input.canonical);
-  // A CLIENT THAT ANSWERED IS AUTHORITATIVE EVEN WHEN ITS ANSWER IS "no prefix", and reading
-  // this off "are there any NON-EMPTY prefixes" instead would be a hole in exactly the servers
-  // most people use. Gmail and Fastmail declare ONE personal namespace whose prefix is empty;
-  // that is a positive statement that mailboxes live at the root, so the only candidate is the
-  // root. Falling through to the derived branch there would let a customer's own
-  // `Archive/ohmail/_meta` — any folder under any listed parent — be adopted as the lease.
+  // A client that answered is authoritative even when its answer is "no prefix". Gmail and Fastmail declare one
+  // personal namespace with an empty prefix: a positive statement that mailboxes live at the root, so the root
+  // is the only candidate. The derived branch would let a customer's own `Archive/ohmail/_meta` be adopted as
+  // the lease.
   const authoritative = ns.length > 0;
 
-  // The FIRST personal namespace, and only it. A server may declare several; `ImapFlow` uses
-  // exactly one — it sets `namespace = namespaces.personal[0]` and prepends that prefix to every
-  // path it sends and receives — so a folder under a second declared namespace is not where this
-  // connection's organizer would ever write, and treating it as the lease would read a claim from
-  // somewhere the writer will never renew (on personal = (("" "/") ("Shared/" "/")), a stranger's
-  // `Shared/ohmail/_meta`). Also the create path, same spelling: filtering empty prefixes out
-  // before taking the first once created the folder under `Shared/`.
+  // The first personal namespace, and only it. A server may declare several, but `ImapFlow` prepends
+  // `namespaces.personal[0]` to every path it sends and receives, so a folder under a second one is not where
+  // this connection's organizer would ever write, and may be a stranger's `Shared/ohmail/_meta`. Empty prefixes
+  // are not filtered out before taking the first: that would create the folder under `Shared/`.
   const head = authoritative ? (ns[0]?.prefix ?? "") : "";
   const prefix = head === "" || head.endsWith(delimiter) ? head : `${head}${delimiter}`;
   // A mapped path can already include the personal prefix. ImapFlow prepends it only once.
@@ -277,14 +239,11 @@ export function resolveOhmailFolder(input: {
   const credible = (prefix: string): boolean => {
     if (prefix === "" || !prefix.endsWith(delimiter)) return false;
     if (authoritative) return prefix === primary;
-    // No NAMESPACE to ask, and this branch trades a risk for an answer. Reachable in production:
-    // `ImapFlow`'s handler assigns onto `personal[0]` when the server answers NIL, `personal` is
-    // `false` there, strict mode throws, its own catch swallows it — no namespace at all. Here a
-    // prefix counts when the server LISTS the mailbox it names — weaker, and weaker in a
-    // direction that matters: a customer's `Backup/ohmail/_meta` IS adopted when `Backup` is
-    // listed. The alternative is a lease unreadable rather than occasionally wrong; the root
-    // candidate stays in play, and two matches are refused rather than picked. The trade is
-    // recorded rather than hidden.
+    // No NAMESPACE to ask, and this branch trades a risk for an answer. Reachable in production: when the
+    // server answers NIL, `ImapFlow`'s handler fails inside its own catch and leaves no namespace at all. A
+    // prefix then counts when the server lists the mailbox it names, so a customer's `Backup/ohmail/_meta` is
+    // adopted when `Backup` is listed. The alternative is a lease that cannot be read at all; the root
+    // candidate stays in play, and two matches are refused rather than picked.
     const parent = prefix.slice(0, prefix.length - delimiter.length);
     return list.some((f) => f.path === parent);
   };
@@ -312,18 +271,15 @@ export interface MetaFolderClient extends MetaNamespaceSource {
 }
 
 /**
- * `ohmail/_meta` on ONE connection: resolve it once, then address it.
- *
- * The memo is per REF, and every IO factory builds a fresh one per call, so it lives exactly as
- * long as one gate cycle or one peek — long enough that `ensureMetaFolder` → `listClaims` →
- * `appendClaim` costs one LIST rather than three, and short enough that a folder created or
- * moved between cycles is seen on the next one.
+ * `ohmail/_meta` on one connection: resolve it once, then address it. The memo is per ref, and every IO factory
+ * builds a fresh one per call, so it lives as long as one gate cycle or one peek: long enough that
+ * `ensureMetaFolder`, `listClaims` and `appendClaim` cost one LIST, short enough that a folder moved between
+ * cycles is seen on the next.
  */
 export interface MetaFolderRef {
   /**
-   * LIST and resolve, fresh. Also warms {@link MetaFolderRef.path}. Takes the read's budget where
-   * it has one — see {@link metaReadBudget}: the LIST is the first of the read's four commands and
-   * was the one with no clock on it at all.
+   * LIST and resolve, fresh; also warms {@link MetaFolderRef.path}. Takes the read's budget where it has one
+   * ({@link metaReadBudget}), because the LIST is the first of the read's four commands.
    */
   locate(budget?: ImapDeadline): Promise<MetaFolderLocation>;
   /** The path to address, resolving on first use and remembered after. */
@@ -345,16 +301,10 @@ export function makeMetaFolderRef(
       ? client.list()
       : budget.race(client.list(), META_FOLDER));
     const at = resolveMetaFolder({
-      /*
-       * THE ONE LIST THIS MODULE ISSUES, AND IT IS THE SERVER'S ARRAY.
-       *
-       * The adapter funnels its LIST sites through one bounded helper, but this one is reached
-       * with the RAW client, so it was outside that guarantee — a server naming a million folders
-       * cost a million strings every cycle, in a process every other mailbox shares. Same helper,
-       * same ceilings: a count on the response and a length on each path, raced against the read's
-       * own budget, since a server may also answer this one command slowly for ever, which no
-       * count sees.
-       */
+      /* The one LIST this module issues, and its length is the server's to choose. The adapter bounds its own
+         LIST sites in a helper, but this one is reached with the raw client, so it takes the same helper and
+         ceilings: a count on the response, a length on each path, raced against the read's own budget, since a
+         server may also answer slowly for ever. */
       list: boundListResponse(listed),
       bare: toServerPath(META_FOLDER),
       namespaces: personalNamespacesOf(client),
@@ -377,8 +327,8 @@ export function makeMetaFolderRef(
 }
 
 /**
- * A RESOLVED `_meta` PATH KEPT ACROSS PASSES ON ONE LOGIN — the organizer io's, so a shrink pass
- * costs no LIST of its own (REVIEW-02514 LOW 1). The adapter forgets it at every dial.
+ * A resolved `_meta` path kept across passes on one login, so the organizer's shrink pass costs no LIST of its
+ * own. The adapter forgets it at every dial.
  */
 export interface MetaPathSeed {
   readonly known: string | null;
@@ -386,26 +336,19 @@ export interface MetaPathSeed {
 }
 
 /**
- * THE BUDGET ONE READ OF `ohmail/_meta` SPENDS — entered where the read BEGINS, not where its
- * last segment does.
- *
- * A read of this folder is four server commands: LIST, SELECT, STATUS, FETCH. Only the FETCH
- * carried a clock, so the three in front were bounded by nothing and the FETCH started its
- * {@link IMAP_META_DEADLINE_MS} fresh however long they had taken — the constant bounded a quarter
- * of the read and named the whole of it. One object, created here and passed down, is what makes
- * that sentence true.
+ * The budget one read of `ohmail/_meta` spends, entered where the read begins. A read is four server commands
+ * (LIST, SELECT, STATUS, FETCH), and {@link IMAP_META_DEADLINE_MS} bounds all four together, so one object is
+ * created here and passed down.
  */
 export function metaReadBudget(now: () => number = Date.now): ImapDeadline {
   return ImapDeadline.in(IMAP_META_DEADLINE_MS, "read_deadline", now);
 }
 
 /**
- * SELECT the folder under the read's clock — the second of the four segments.
- *
- * A lock that arrives after the clock ran out would be held by nobody: the waiter has left, its
- * `finally` can no longer run, and every later command on the connection queues behind a lock with
- * no owner. So the release is attached to the late arrival BEFORE the wait is abandoned. Without a
- * budget this is the bare call it always was.
+ * SELECT the folder under the read's clock. A lock that arrives after the clock ran out would be held by
+ * nobody: the waiter has left, its `finally` can no longer run, and every later command on the connection
+ * queues behind it. So the release is attached to the late arrival before the wait is abandoned. Without a
+ * budget this is the bare call.
  */
 async function lockWithin(
   client: Pick<LeaseImapClient, "getMailboxLock">, path: string, budget?: ImapDeadline,
@@ -426,25 +369,19 @@ async function lockWithin(
 export const CLAIM_PROTOCOL = 1;
 
 /**
- * How long a claim stays fresh without a renew.
- *
- * Generous relative to plausible clock skew between two machines, and generous relative to a
- * poll interval measured in seconds. The failure this window guards is a real one in both
- * directions: too short and a laptop that slept through a renew is treated as gone while it is
- * still organizing; too long and a genuinely dead install holds a mailbox hostage. Ten minutes
- * against a renew every cycle means roughly forty missed renews before anyone is declared stale.
+ * How long a claim stays fresh without a renew. Too short, and a laptop that slept through a renew is treated
+ * as gone while it still organizes; too long, and a dead install holds a mailbox hostage. Ten minutes against a
+ * renew every cycle is roughly forty missed renews.
  */
 export const DEFAULT_STALE_AFTER_MS = 10 * 60 * 1000;
 
 /**
- * Who is holding a claim. A closed set — an unrecognised value is foreign-and-unknown ({@link
- * readClaim} answers `"unknown"`). `mobile` is a member, and its absence from the read set once
- * cost this: a renew appends the new claim then expunges the old, so the folder briefly holds two
- * of an install's claims, and `decideLease` excludes only `rawOurs` (install id AND the armed
- * nonce) — the phone's own older copy was a live claim it could not rank, and it stood down from
- * its own mailbox every cycle. Both halves are one set now; the database carries the member too
- * (`ORGANIZER_KINDS`, `packages/db/src/organizer-role.ts`). A VALUE, not only a type: the writers
- * are not all TypeScript, and a tool outside this package derives its word list from this line.
+ * Who is holding a claim. A closed set: an unrecognised value is foreign and unknown ({@link parseClaim} answers
+ * `"unknown"`). Every kind a build writes must be in it: a renew appends the new claim before it expunges the
+ * old, so an install whose own kind is missing meets its own older copy as a live claim it cannot rank, and
+ * stands down from its own mailbox. The database carries the same members (`ORGANIZER_KINDS`,
+ * `packages/db/src/organizer-role.ts`). A value, not only a type: a tool outside this package derives its word
+ * list from this line.
  */
 export const ORGANIZER_KIND_WORDS = ["local", "cloud", "mobile"] as const;
 
@@ -452,42 +389,32 @@ export const ORGANIZER_KIND_WORDS = ["local", "cloud", "mobile"] as const;
 export type OrganizerKind = (typeof ORGANIZER_KIND_WORDS)[number];
 
 /**
- * Is this a word this build both writes and admits? One predicate for the claim door and the
- * request door: a rig that wrote `desktop` produced claims every build parsed as `unknown`.
+ * Is this a word this build both writes and admits? One predicate for the claim door and the request door: a
+ * writer that spells another word produces claims every build reads as `unknown`.
  */
 export function isOrganizerKindWord(word: string): word is OrganizerKind {
   return (ORGANIZER_KIND_WORDS as readonly string[]).includes(word);
 }
 
 /**
- * A human asked for this install, and WHEN. It used to be the string `"authorized"`: a
- * boolean-shaped authorization cannot rank two installs that were both pressed, so `kind` ranked
- * instead and a local install had no path over a live Cloud however recently its owner asked. The
- * instant makes the press itself rankable — a stale press loses to a fresh one from the same
- * folder contents. An object rather than a bare `Date | null` so the type CANNOT accept the old
- * string: a union still admitting a string would leave an un-updated call site reading as
- * pressed-at-the-epoch, silently, with the suite green.
+ * A human asked for this install, and when. The instant is what ranks two installs that were both pressed: a
+ * stale press loses to a fresh one read from the same folder. An object rather than a bare `Date | null`, so
+ * that no string can pass for it.
  */
 export interface TakeoverAuthorization {
   /** The instant the press was recorded, as the row holds it. */
   authorizedAt: Date;
   /**
-   * WHICH VERB WAS PRESSED — required, and the one field here whose absence would be dangerous.
-   *
-   * Optional it would default at every call site to the value that displaces, so the install with
-   * no takeover verb would keep taking live holders' mailboxes behind a green suite. The five
-   * call sites are all in `src` and the compiler names them.
+   * Which verb was pressed. Required, because an optional one would default to the value that displaces, and an
+   * install with no takeover verb would take live holders' mailboxes.
    */
   intent: OrganizerIntent;
 }
 
 /**
- * WHAT THE PERSON PRESSED, per claim — never which KIND of machine they pressed it on.
- *
- * `takeover` asks for the mailbox whoever holds it; `join` asks only for a mailbox nobody is
- * organizing, and yields to a live holder however recently it was pressed. The distinction is the
- * verb's, so an install that grows a second verb carries both, and `kind` stays out of the
- * decision table the 0.14.1 ruling emptied of it.
+ * What the person pressed, per claim, never which kind of machine they pressed it on. `takeover` asks for the
+ * mailbox whoever holds it; `join` asks only for a mailbox nobody is organizing, and yields to a live holder
+ * however recently it was pressed.
  */
 export { ORGANIZER_INTENTS, type OrganizerIntent } from "@trafficflow/db";
 
@@ -499,21 +426,18 @@ export interface OrganizerClaim {
   /** ISO instant of the last renew. NOT IMAP INTERNALDATE — that is the server's clock. */
   heartbeat: Date;
   /**
-   * THE SERVER'S OWN STAMP FOR THIS RECORD — IMAP INTERNALDATE, the instant the mail server took
-   * delivery of it, and the one time in this folder no install's clock can be wrong about.
-   *
-   * The decision layer ages and ranks by it ({@link withServerClock}), so a laptop reading 2099
-   * can neither age every honest claim nor look newer than one. `null` where the READ could not
-   * report it, and absence keeps the writer's own stamp rather than inventing a time.
+   * The server's own stamp for this record: IMAP INTERNALDATE, the instant the mail server took delivery, and
+   * the one time in this folder no install's clock can be wrong about. The decision layer ages and ranks by it
+   * ({@link withServerClock}), so a laptop reading 2099 can neither age every honest claim nor look newer than
+   * one. `null` where the read could not report it, which keeps the writer's own stamp rather than inventing a
+   * time.
    */
   serverStamp: Date | null;
   /**
-   * WHAT THE WRITER'S OWN CLOCK SAID, kept beside the substitution rather than under it.
-   *
-   * `withServerClock` replaces `heartbeat` with {@link serverStamp}, which is right for every
-   * comparison BETWEEN machines. One comparison is between two records of ONE machine — which of
-   * its own appends came last — and the server's second-resolution stamp cannot answer it for a
-   * renew's two appends. See {@link compareRecency}.
+   * What the writer's own clock said, kept beside the substitution. `withServerClock` replaces `heartbeat` with
+   * {@link serverStamp}, which is right between machines. Which of one machine's own appends came last is the
+   * exception: the server's second-resolution stamp cannot answer it for a renew's two appends. See
+   * {@link compareRecency}.
    */
   writerStamp: Date;
   /** ISO instant this install BECAME organizer, as distinct from last seen. */
@@ -522,25 +446,21 @@ export interface OrganizerClaim {
   /** Per-write nonce. See the clone defence on {@link LeaseSelf}. */
   nonce: string;
   /**
-   * THE INSTANT OF THE PRESS THIS TENURE RESTS ON — what {@link compareStrength} ranks first.
-   *
-   * `null` for three populations and they are not the same thing, though the election treats them
-   * alike (lowest): a claim written on an empty folder, where there was nobody to take over from;
-   * a claim written by an install that predates this field; and a renewal descended from either.
-   * All three mean "nobody pressed for this", which is the honest thing to rank below a press.
+   * The instant of the press this tenure rests on, which {@link compareStrength} ranks first. `null` for a
+   * claim written on an empty folder, one written by an install that predates this field, and a renewal
+   * descended from either. All three mean "nobody pressed for this", which ranks below a press.
    */
   authorizedAt: Date | null;
   /**
-   * WHICH VERB THIS TENURE RESTS ON. Descriptive here: a FOREIGN claim's intent decides nothing,
-   * so an unreadable one is folded to `takeover` rather than refused — see {@link parseClaim}.
-   * Its one reader is the gate's own carry-forward, so a tenure keeps the verb it was taken with.
-   * A record written before this field says `takeover`, which is what those installs do.
+   * Which verb this tenure rests on. A foreign claim's intent decides nothing, so an unreadable one is read as
+   * `takeover` rather than refused ({@link parseClaim}). Its one reader is the gate's own carry-forward, so a
+   * tenure keeps the verb it was taken with. A record written before this field says `takeover`, which is what
+   * those installs do.
    */
   intent: OrganizerIntent;
   /**
-   * WHAT THIS ORGANIZER OFFERS A READER, as the claim advertises it. Empty means none — which is
-   * what every pre-0.14.1 claim says, and it is a true statement about those installs rather than
-   * a gap in the parse.
+   * What this organizer offers a reader, as the claim advertises it. Empty means none, which is what every
+   * claim older than this field says and is true of those installs.
    */
   capabilities: readonly string[];
   /** Whatever the IO layer needs to expunge this exact message. */
@@ -548,14 +468,10 @@ export interface OrganizerClaim {
 }
 
 /**
- * A message that says it is a claim and then is not parseable as one.
- *
- * Distinct from "not a claim" on purpose. A message in `ohmail/_meta` WITHOUT
- * `X-Ohmail-Lease: 1` is a stray or a future meta record type and is invisible to this module —
- * that is what makes the discriminator header worth having. A message WITH it whose fields are
- * unreadable is EVIDENCE THAT SOMEBODY CLAIMED, and evidence is not nothing: it produces
- * `available`, never `organize`. Reading it as "no claim, so organize" is the dual-organizer bug
- * through the back door.
+ * A message that says it is a claim and then cannot be parsed as one. A message in `ohmail/_meta` without
+ * `X-Ohmail-Lease: 1` is a stray or a future record type and is invisible to this module. One with it whose
+ * fields are unreadable is evidence that somebody claimed: it produces `available`, never `organize`, because
+ * reading it as "no claim" would make two organizers.
  */
 export interface MalformedClaim {
   malformed: true;
@@ -571,14 +487,12 @@ export function isMalformed(c: ClaimRecord): c is MalformedClaim {
 }
 
 /**
- * Who we are, for the gate. The clone defence: restore-from-backup clones the install id, and two
- * machines then both believe every claim carrying it is their own — identity matching silently
- * permits exactly the dual organizing it exists to prevent. So every write carries a fresh nonce
- * and the writer remembers the last one: an "own" claim whose nonce is not ours with a newer
- * heartbeat is somebody else with our id. `lastNonce` is memory-only, deliberately: persisting it
- * would break own-role resumption after a crash, and forgetting it means a fresh process trusts
- * any claim bearing its id exactly once — the clone case needs two LIVE writers to be dangerous,
- * exactly what a null nonce cannot reach.
+ * Who we are, for the gate. The clone defence: a restore from backup clones the install id, and two machines
+ * then both take every claim carrying it for their own. So every write carries a fresh nonce and the writer
+ * remembers the last one: an "own" claim whose nonce is not ours with a newer heartbeat is somebody else with
+ * our id. `lastNonce` is memory-only on purpose: persisting it would break own-role resumption after a crash,
+ * and a fresh process trusts any claim bearing its id exactly once, which is safe because a clone needs two
+ * live writers to be dangerous.
  */
 export interface LeaseSelf {
   installId: string;
@@ -588,24 +502,19 @@ export interface LeaseSelf {
   /** The nonce of our last write this process, or `null` on a fresh start. */
   lastNonce: string | null;
   /**
-   * EVERY NONCE THIS PROCESS MINTED FOR A CLAIM IN THIS MAILBOX'S FOLDER, newest last, at most
-   * {@link OWN_NONCES_MAX} ({@link withMinted}).
-   *
-   * A renewal APPENDs and the answer is lost: the write committed while {@link lastNonce}, which
-   * only an answer moves, did not. One remembered value was not enough: a later attempt that never
-   * landed overwrote it, and the next gate read the committed claim as a clone's and stood the only
-   * install down. Recorded before each append and never cleared by an answer. Memory-only, as
-   * `lastNonce` is: a fresh process trusts its own id once, which keeps own-role resumption working.
+   * Every nonce this process minted for a claim in this mailbox's folder, newest last, at most
+   * {@link OWN_NONCES_MAX} ({@link withMinted}). A renewal's append can commit while its answer is lost, and
+   * {@link lastNonce} moves only on an answer; without this list the next gate reads the committed claim as a
+   * clone's and stands the only install down. Recorded before each append and never cleared by an answer.
+   * Memory-only, as `lastNonce` is.
    */
   mintedNonces?: readonly string[];
   /**
-   * THIS PROCESS HAS SEEN ITS OWN CLOCK CORRECTED SINCE IT LAST WROTE — supplied by the caller,
-   * because only a process can observe its own clock being set.
-   *
-   * Both stamps on a claim are immutable, so a record written under a wrong clock refuses for
-   * ever. A LAUNCH escapes that on a record this process did not write; this is the same arm made
-   * reachable while running. NOT `lastNonce = null`, which would re-enter {@link bearsOurNonce}'s
-   * "trust anything wearing my id" on a live install. One correction buys ONE renewal, never more.
+   * This process has seen its own clock corrected since it last wrote; supplied by the caller, because only a
+   * process can observe its own clock being set. Both stamps on a claim are immutable, so a record written
+   * under a wrong clock would refuse for ever. A launch escapes that on a record this process did not write;
+   * this is the same escape while running. Not `lastNonce = null`, which would re-enter {@link bearsOurNonce}'s
+   * "trust anything wearing my id" on a live install. One correction buys one renewal, never more.
    */
   clockCorrected?: boolean;
   protocol?: number;
@@ -615,9 +524,9 @@ export interface LeaseSelf {
 export const OWN_NONCES_MAX = 16;
 
 /**
- * THE RING WITH ONE MORE NONCE, as a NEW array: a gate holding the previous one never sees it
- * change under it. The oldest goes past {@link OWN_NONCES_MAX}; such an orphan reads as a sibling
- * until it lapses, and is then this install's again ({@link decideLease}'s clone test).
+ * The ring with one more nonce, as a new array, so a gate holding the previous one never sees it change. The
+ * oldest goes past {@link OWN_NONCES_MAX}; such an orphan reads as a sibling until it lapses, and is then this
+ * install's again ({@link decideLease}'s clone test).
  */
 export function withMinted(ring: readonly string[] | undefined, nonce: string): string[] {
   const next = [...(ring ?? []).filter((n) => n !== nonce), nonce];
@@ -625,12 +534,10 @@ export function withMinted(ring: readonly string[] | undefined, nonce: string): 
 }
 
 /**
- * IS THIS CLAIM'S NONCE ONE OF OURS? — the one resolver, because three predicates asked it and a
- * fourth spelling is how they come to disagree about a single record.
- *
- * `lastNonce === null` is "trust anything wearing my id", the fresh-process arm, unchanged. With a
- * nonce armed it is one this process wrote ({@link writtenByThisProcess}) and NOTHING else: an
- * unrecognised nonce is never ours by default, which would admit a real second organizer.
+ * Is this claim's nonce one of ours? The one resolver, because three predicates ask it. `lastNonce === null` is
+ * the fresh process: trust anything wearing my id. With a nonce armed it is one this process wrote
+ * ({@link writtenByThisProcess}) and nothing else: an unrecognised nonce is never ours by default, which would
+ * admit a second organizer.
  */
 export function bearsOurNonce(self: LeaseSelf, nonce: string): boolean {
   return self.lastNonce === null || writtenByThisProcess(self, nonce);
@@ -647,23 +554,19 @@ export interface OrganizeVerdict {
   verdict: "organize";
   renew: true;
   /**
-   * Refs of the foreign claims this win displaced, for the IO layer to expunge. Populated only on
-   * an AUTHORIZED takeover — never on a renew or own-role resumption. Without it the arbitration
-   * is undone one cycle later, measured: a human authorizes B over A; B wins and appends; next
-   * cycle both elect over {A, B} and A wins on incumbency, so B stands down and the takeover
-   * quietly reverses, permanently. The folder is the only shared medium, so the decision is
-   * recorded THERE: once A's claim is gone, A's own next read stands down. Narrow by design —
-   * only when a human asked, and the worst case with a live peer is fewer organizers, never more.
+   * Refs of the foreign claims this win displaced, for the IO layer to expunge. Populated only on an authorized
+   * takeover, never on a renew or own-role resumption. The folder is the only shared medium, so the decision
+   * has to be recorded there: if the beaten claim stayed, it would win the next cycle on incumbency and the
+   * takeover would quietly reverse. Once it is gone, its install's own next read stands down. The worst case
+   * with a live peer is fewer organizers, never more.
    */
   displace: readonly unknown[];
   /**
-   * Did this win come from the PRESS, or from continuation? `true` only on rule 6 — a press
-   * outranked every live claim; `false` on rules 3 and 4, which can be reached with a press
-   * outstanding, so "was a press present" is not the same question. The gate needs it to decide
-   * what stamp the renewed claim carries: an authorized win writes the press it rested on,
-   * everything else carries forward the prior claim's. Deriving it from `displace.length > 0`
-   * would be true today by accident and silently wrong for a rule-6 win whose beaten claims had
-   * no refs — the gate would write no stamp and hand the mailbox back on the next election.
+   * Did this win come from the press, or from continuation? `true` only on rule 6; `false` on rules 3 and 4,
+   * which can be reached with a press outstanding, so "was a press present" is not the same question. It
+   * decides the stamp of the renewed claim: an authorized win writes the press it rested on, everything else
+   * carries the prior claim's forward. Not to be derived from `displace.length > 0`: a rule-6 win whose beaten
+   * claims had no refs would write no stamp and hand the mailbox back at the next election.
    */
   authorized: boolean;
 }
@@ -677,13 +580,11 @@ export interface StandDownVerdict {
 }
 
 /**
- * Nobody is organizing this mailbox, but somebody WAS — the third verdict a two-verdict table
- * gets wrong. "No fresh foreign claim, so organize" is the forbidden auto-resume: a Cloud
- * subscription lapses and a forgotten office install silently becomes the thing that moves
- * someone's mail, triggered by a billing event, with a rules store frozen at stand-down. Ceasing
- * to organize is always automatic; BECOMING an organizer always requires an explicit human
- * action, Cloud included. `available` converts to `organize` only with `takeover: "authorized"`.
- * Zero claims is NOT this: a mailbox nobody ever organized has nobody to take over from.
+ * Nobody is organizing this mailbox, but somebody was. "No fresh foreign claim, so organize" is the forbidden
+ * auto-resume: a Cloud subscription lapses and a forgotten office install starts moving someone's mail with
+ * rules frozen at its stand-down. Ceasing to organize is always automatic; becoming an organizer always
+ * requires an explicit human action, Cloud included, so `available` converts to `organize` only with an
+ * authorized takeover. Zero claims is not this: a mailbox nobody ever organized has nobody to take over from.
  */
 export interface AvailableVerdict {
   verdict: "available";
@@ -693,12 +594,11 @@ export interface AvailableVerdict {
 
 export type LeaseVerdict = OrganizeVerdict | StandDownVerdict | AvailableVerdict;
 
-// ── LAYER 1: FORMAT ─────────────────────────────────────────────────────────────────────────
+// Layer 1: format.
 
 /**
- * "THIS RECORD CARRIES ITS DISCRIMINATOR" — the value `1` every `ohmail/_meta` record type writes
- * and every parser admits. Once a SEARCH term; no lease decision asks SEARCH now, and the ack
- * sweep's local matcher ({@link hasAckHeader}) reads the value from here so the two cannot drift.
+ * The value `1` every `ohmail/_meta` record type writes in its discriminator and every parser admits. The ack
+ * sweep's local matcher ({@link hasAckHeader}) reads it from here so the two cannot drift.
  */
 export function metaHeaderTerm(name: string): Record<string, string> {
   return { [name]: "1" };
@@ -714,40 +614,29 @@ const H = {
   displayName: "X-Ohmail-Display-Name",
   nonce: "X-Ohmail-Nonce",
   /**
-   * THE INSTANT OF THE PRESS THAT CREATED THIS TENURE — the field the election now ranks on.
-   *
-   * Additive at protocol 1, deliberately: an install one release older parses every field it knows
-   * and ignores this one, which is exactly the behaviour a cross-version handover needs. What it
-   * costs is stated where the ranking is (see {@link compareStrength}) — an older install ranks by
-   * incumbency alone and can therefore win an election a newer one would give to the press.
+   * The instant of the press that created this tenure, which the election ranks on. Additive at protocol 1 on
+   * purpose: an older install parses every field it knows and ignores this one. The price is that it ranks by
+   * incumbency alone and can win an election a newer one would give to the press (see {@link compareStrength}).
    */
   authorizedAt: "X-Ohmail-Authorized-At",
   /**
-   * WHAT THIS ORGANIZER CAN DO FOR A READER — a comma-separated set; absent means none.
-   *
-   * It exists so a reader can tell "the organizer will take my decisions" from "the organizer is
-   * an older build that will never look", and say so instead of leaving somebody waiting for ever
-   * on a machine that is never going to answer.
+   * What this organizer can do for a reader: a comma-separated set, absent means none. It lets a reader tell
+   * "the organizer will take my decisions" from "the organizer is an older build that will never look", and say
+   * so instead of leaving somebody waiting.
    */
   capabilities: "X-Ohmail-Capabilities",
   /**
-   * WHICH VERB THIS TENURE RESTS ON — written only for `join`, absent for `takeover`.
-   *
-   * Absent is the only spelling of "takeover" on purpose: every record any shipped build wrote
-   * lacks the header, and those installs DO take over, so no record needs migrating and an older
-   * reader that ignores the key still ranks the folder the way its own build always did.
+   * Which verb this tenure rests on, written only for `join`, absent for `takeover`. Absent is the only
+   * spelling of "takeover" on purpose: every record an older build wrote lacks the header, and those installs
+   * do take over, so no record needs migrating and an older reader ranks the folder as it always did.
    */
   intent: "X-Ohmail-Intent",
 } as const;
 
 /**
- * The one capability there is today: this organizer drains decision records out of the meta
- * folder. Re-exported because writers and the reader's door name the same string, and two
- * spellings of a capability is a capability never detected. It was two literals held equal by a
- * test, argued from a dependency direction — `@trafficflow/db` must never import
- * `@trafficflow/core`, which is true; the wrong half was the conclusion, since the edge runs the
- * other way (`packages/core` already imports from db). One definition, in the package that cannot
- * reach the other; the equality test is deleted with the second literal.
+ * The capabilities, re-exported so writers and the reader's door name the same strings: two spellings of a
+ * capability is a capability never detected. They are defined in `@trafficflow/db`, which must never import
+ * this package.
  */
 export { CAPABILITY_REQUESTS, CAPABILITY_MOVES, CAPABILITY_RULES, CAPABILITY_PROFILE, CAPABILITY_FOLDER_MOVES };
 
@@ -766,52 +655,35 @@ export interface ClaimInput {
   nonce: string;
   protocol?: number;
   /**
-   * The press this tenure rests on, or `null` for a tenure nobody pressed for. REQUIRED, not
-   * optional — `authorizedAt?: Date` would compile at every existing call site and write nothing
-   * at all of them, so every claim this build wrote would rank as unpressed, every authorized
-   * takeover would read stale to the next election, and the feature would be off in production
-   * behind a green suite. Required means every write site decides once, and the compiler names
-   * the sites. `null` is a real answer and the common one: a claim on an empty folder is not a
-   * press and must not rank as one.
+   * The press this tenure rests on, or `null` for a tenure nobody pressed for. Required, not optional: a write
+   * site that forgot it would make every claim rank as unpressed and every authorized takeover read stale to
+   * the next election. `null` is the common answer: a claim on an empty folder is not a press and must not rank
+   * as one.
    */
   authorizedAt: Date | null;
   /**
-   * WHAT THIS ORGANIZER OFFERS A READER. Required for {@link authorizedAt}'s reason exactly: an
-   * optional field left off every call site would advertise nothing from every organizer, and a
-   * reader reading that would tell its user the holder is too old to take decisions — on a fleet
-   * where every holder is this build.
-   *
-   * Empty is legal and means "none"; the header is then omitted, which is what an older reader
-   * sees anyway.
+   * What this organizer offers a reader. Required for {@link authorizedAt}'s reason: a reader told of no
+   * capability tells its user the holder is too old to take decisions. Empty means "none", and the header is
+   * then omitted.
    */
   capabilities: readonly string[];
   /**
-   * WHICH VERB THIS TENURE RESTS ON. OPTIONAL, and deliberately not required the way
-   * {@link authorizedAt} is: there the default was the dangerous value — an omitted press ranked
-   * every claim unpressed and turned the feature off behind a green suite — while here the
-   * default is `takeover`, which is exactly what every call site written before this field
-   * already did. Nothing reads a foreign claim's intent, so an omitted one decides nothing.
+   * Which verb this tenure rests on. Optional, unlike {@link authorizedAt}, because its default `takeover` is
+   * what every older record means, and nothing reads a foreign claim's intent.
    */
   intent?: OrganizerIntent;
 }
 
 /**
- * One RFC822 message per organizer.
- *
- * The body is a sentence for a human who opens `ohmail/_meta` in Apple Mail and wonders what
- * this is. It carries no information the headers do not — a reader that parses the body would be
- * a second format.
+ * One RFC822 message per organizer. The body is a sentence for a human who opens `ohmail/_meta` in a mail
+ * program. It carries nothing the headers do not; no reader may parse it.
  */
 export function formatClaim(c: ClaimInput): string {
   const protocol = c.protocol ?? CLAIM_PROTOCOL;
-  // ── AN ABSENT HEADER IS THE ONLY SPELLING OF "NONE" ─────────────────────────────────────
-  //
-  // Neither field is ever written empty. `X-Ohmail-Authorized-At:` with nothing after it would
-  // parse to an unreadable date, which is a MALFORMED claim — evidence somebody claimed that
-  // cannot be read, and the strongest refusal in this module. `X-Ohmail-Capabilities:` empty would
-  // be a set containing one empty string. Both are the same mistake: a field that means "nothing"
-  // has to be absent, because a reader one release older cannot tell an empty value from a value
-  // it does not understand.
+  // An absent header is the only spelling of "none"; neither field is ever written empty. An empty
+  // `X-Ohmail-Authorized-At:` parses to an unreadable date, which is a malformed claim and the strongest
+  // refusal in this module; an empty `X-Ohmail-Capabilities:` would be a set holding one empty string. An older
+  // reader cannot tell an empty value from one it does not understand.
   const capabilities = c.capabilities.map(headerSafe).filter((v) => v !== "");
   const lines = [
     `${H.lease}: 1`,
@@ -821,7 +693,7 @@ export function formatClaim(c: ClaimInput): string {
     `${H.heartbeat}: ${c.heartbeat.toISOString()}`,
     `${H.claimedAt}: ${c.claimedAt.toISOString()}`,
     ...(c.authorizedAt ? [`${H.authorizedAt}: ${c.authorizedAt.toISOString()}`] : []),
-    // ONLY `join` IS WRITTEN — the absent header is "takeover", on the rule three lines above.
+    // Only `join` is written: the absent header is "takeover".
     ...(c.intent === "join" ? [`${H.intent}: join`] : []),
     ...(capabilities.length > 0 ? [`${H.capabilities}: ${capabilities.join(", ")}`] : []),
     `${H.displayName}: ${headerSafe(c.displayName)}`,
@@ -839,11 +711,9 @@ export function formatClaim(c: ClaimInput): string {
 }
 
 /**
- * Read the headers of one message. Returns `null` when it is not a claim at all.
- *
- * `serverStamp` is the record's IMAP INTERNALDATE, which is not a header and so cannot be parsed
- * out of `raw` — it is carried BESIDE the source by every read ({@link RawClaimMessage}) and
- * handed in here so that one object holds both of a record's two times.
+ * Read the headers of one message. Returns `null` when it is not a claim at all. `serverStamp` is the record's
+ * IMAP INTERNALDATE, which is not a header; every read carries it beside the source ({@link RawClaimMessage}),
+ * so that one object holds both of a record's times.
  */
 export function parseClaim(raw: string, ref?: unknown, serverStamp?: Date | null): ClaimRecord | null {
   const headerBlock = raw.split(/\r?\n\r?\n/, 1)[0] ?? "";
@@ -865,26 +735,17 @@ export function parseClaim(raw: string, ref?: unknown, serverStamp?: Date | null
   const malformed = (reason: string): MalformedClaim =>
     ref === undefined ? { malformed: true, reason } : { malformed: true, reason, ref };
 
-  // A record that says `X-Ohmail-Lease: 1` anywhere is never invisible. The discriminator was
-  // read last-value-wins, so `X-Ohmail-Lease: 1 … X-Ohmail-Lease: 0` parsed as not-a-claim —
-  // `null`, dropped entirely — and an incumbent's only claim could be erased from every reader's
-  // view by one duplicated header; the next install found an empty folder and organized beside
-  // it. Reproduced against the parser. So the DUPLICATE is refused, as `malformed` rather than
-  // `null`: a message that announces itself and cannot be read is evidence somebody claimed, and
-  // evidence produces `available` at worst. `null` is reserved for a record that never claimed
-  // anything.
+  // A record that says `X-Ohmail-Lease: 1` anywhere is never invisible. Read last-value-wins, one duplicated
+  // header (`1` … `0`) would erase an incumbent's only claim from every reader's view, and the next install
+  // would organize beside it. So a duplicate is refused as `malformed`, which is evidence somebody claimed and
+  // produces `available` at worst; `null` is reserved for a record that never claimed anything.
   if (count(H.lease) > 1) return malformed("duplicate lease header");
   if (get(H.lease) !== "1") return null; // not a claim — a stray, or a future meta record type
-  // Every field the decision reads gets the same treatment, for the same reason: a duplicated
-  // `X-Ohmail-Install-Id` or `X-Ohmail-Heartbeat` would let a crafted record present one identity
-  // to a reader that takes the first value and another to one that takes the last.
-  //
-  // `X-Ohmail-Authorized-At` joins that list because the ELECTION reads it first, so a duplicate
-  // is the same attack one field over: a crafted record could rank as a fresh press to a reader
-  // that takes the last value and as an unpressed claim to one that takes the first, and the two
-  // readers would elect different organizers off the same folder. `X-Ohmail-Capabilities` joins it
-  // because a reader DECIDES on it — whether to hand this organizer a decision or to tell its user
-  // nobody will take one — and a record that answers that question twice has not answered it.
+  // Every field the decision reads gets the same treatment: a duplicated header would show one value to a
+  // reader that takes the first and another to one that takes the last. On `X-Ohmail-Authorized-At`, which the
+  // election reads first, two readers would elect different organizers from the same folder.
+  // `X-Ohmail-Capabilities` counts too, because a reader decides on it whether to hand this organizer a
+  // decision.
   for (const field of [
     H.kind, H.installId, H.protocol, H.heartbeat, H.claimedAt, H.nonce,
     H.authorizedAt, H.capabilities,
@@ -902,30 +763,21 @@ export function parseClaim(raw: string, ref?: unknown, serverStamp?: Date | null
   const heartbeat = new Date(get(H.heartbeat) ?? "");
   if (Number.isNaN(heartbeat.getTime())) return malformed("unreadable heartbeat");
 
-  // A claim with no `claimedAt` is still a claim; it just cannot win the local-vs-local
-  // incumbent comparison. Defaulting to the heartbeat makes it the NEWEST possible incumbent,
-  // which is the losing side of §3.2 rule 4 — the fail-safe direction.
+  // A claim with no `claimedAt` is still a claim. Defaulting to the heartbeat makes it the newest possible
+  // incumbent, the losing side of the incumbent comparison, which is the fail-safe direction.
   const claimedAtRaw = get(H.claimedAt);
   const claimedAt = claimedAtRaw ? new Date(claimedAtRaw) : heartbeat;
 
-  /* THE READ SET, AND IT HAS TO MATCH THE WRITE SET EXACTLY. A kind this build writes but does
-     not admit here parses as `unknown`, which rules 1/2 read as a live unrankable peer — and for
-     `mobile` that peer was the install's own renew residue, so a phone stood down from itself.
-     `isOrganizerKind` in `@trafficflow/db` carries the same members; this package cannot import
-     it (the engine tier may not depend on the private half) and `organizer-lease-reasons.test.ts`
-     reconciles the two. */
+  /* The read set has to match the write set exactly: a kind this build writes but does not admit here parses as
+     `unknown`, which rules 1/2 read as a live unrankable peer, and the install stands down from its own renew
+     residue. `isOrganizerKind` in `@trafficflow/db` carries the same members, and
+     `organizer-lease-reasons.test.ts` reconciles the two. */
   const kindRaw = (get(H.kind) ?? "").toLowerCase();
   const kind: OrganizerKind | "unknown" = isOrganizerKindWord(kindRaw) ? kindRaw : "unknown";
 
-  /* ── AN ABSENT PRESS IS `null`; AN UNREADABLE ONE IS MALFORMED ──────────────────────────────
-   *
-   * The two are deliberately not folded together, and the direction matters. Absent is the common
-   * case — every pre-0.14.1 claim and every arm-4 claim — and it means "nobody pressed", which is
-   * a fact the election ranks lowest and carries on with. A header that is PRESENT and unreadable
-   * is a record that tried to say something about its own authority and failed, and reading that
-   * as "nobody pressed" would let a corrupted or crafted stamp quietly demote a real press to the
-   * bottom of the order. `heartbeat` above takes the same line for the same reason.
-   */
+  /* An absent press is `null`; an unreadable one is malformed. Absent is the common case and means "nobody
+     pressed", which the election ranks lowest. A header that is present and unreadable must not be read that
+     way: a corrupted or crafted stamp would quietly demote a real press. `heartbeat` above takes the same line. */
   const authorizedAtRaw = get(H.authorizedAt);
   let authorizedAt: Date | null = null;
   if (authorizedAtRaw !== undefined) {
@@ -934,26 +786,18 @@ export function parseClaim(raw: string, ref?: unknown, serverStamp?: Date | null
     authorizedAt = parsed;
   }
 
-  /* A SET, ORDER-FREE AND CASE-FOLDED, and an unknown member is KEPT rather than dropped: this
-     build cannot know what a later one advertises, and a reader that silently discarded the
-     members it did not recognise would be unable to say "that organizer offers something I do not
-     understand" — which is a different sentence from "that organizer offers nothing". Empty
-     members are dropped, so `a, , b` is two capabilities and not three. */
+  /* A set, order-free and case-folded. An unknown member is kept rather than dropped, so that a reader can tell
+     "that organizer offers something I do not understand" from "that organizer offers nothing". Empty members
+     are dropped, so `a, , b` is two capabilities. */
   const capabilities = (get(H.capabilities) ?? "")
     .split(",")
     .map((v) => v.trim().toLowerCase())
     .filter((v) => v !== "");
 
-  /* ── AN INTENT THIS READER CANNOT READ IS `takeover`, AND THAT IS NOT `authorizedAt`'S RULE ──
-   *
-   * `X-Ohmail-Authorized-At` is refused when present-and-unreadable, and duplicated when the
-   * election RANKS it: a crafted stamp that two readers read differently elects two organizers.
-   * Nothing ranks a foreign claim's intent — the only intent the decision consults is the one on
-   * the press being offered — so a claim whose intent is absent, misspelled or stated twice is
-   * read as `takeover`, the value every record written before this field means. Refusing it here
-   * would let an unreadable header decide the election through the back door, and folding it to
-   * `join` would let a corrupted byte quietly demote a real press.
-   */
+  /* An intent this reader cannot read is `takeover`, unlike `authorizedAt`, which the election ranks and which
+     is refused when unreadable. Nothing ranks a foreign claim's intent, so absent, misspelled or doubled all
+     read as `takeover`, the value every older record means. Refusing it would let an unreadable header decide
+     the election, and reading it as `join` would let one corrupted byte demote a real press. */
   const intent: OrganizerIntent =
     count(H.intent) === 1 && (get(H.intent) ?? "").toLowerCase() === "join" ? "join" : "takeover";
 
@@ -974,16 +818,14 @@ export function parseClaim(raw: string, ref?: unknown, serverStamp?: Date | null
   return ref === undefined ? claim : { ...claim, ref };
 }
 
-// ── LAYER 2: THE DECISION ───────────────────────────────────────────────────────────────────
+// Layer 2: the decision.
 
 /**
- * This install's own clock skew, measured from a record IT wrote — or `null` when it wrote none.
- * Every claim carries two stamps for one instant: `X-Ohmail-Heartbeat` (the install's clock) and
- * IMAP INTERNALDATE (the server's), and their difference is the skew, independent of the reader's
- * clock and of the folder's age. That independence is why `now − INTERNALDATE` is not the
- * reading: it cannot tell "my clock is ahead" from "nothing has been appended in a while" — every
- * fixture with a fixed clock read as days of skew under that form. The newest of our own records
- * by server time, the most recent instant this clock is known to have been at.
+ * This install's own clock skew, measured from a record it wrote, or `null` when it wrote none. Every claim
+ * carries two stamps for one instant, `X-Ohmail-Heartbeat` (the install's clock) and IMAP INTERNALDATE (the
+ * server's), and their difference is the skew, independent of the reader's clock and of the folder's age. `now
+ * − INTERNALDATE` is not the reading: it cannot tell "my clock is ahead" from "nothing has been appended in a
+ * while". The newest of our own records by server time.
  */
 export function ownClockSkewMs(
   records: readonly RawClaimMessage[], installId: string,
@@ -992,13 +834,10 @@ export function ownClockSkewMs(
 }
 
 /**
- * The same measurement, WITH THE RECORD IT CAME FROM — a discrepancy is evidence about the clock
- * this install has NOW only if this process wrote the record.
- *
- * Both stamps on a message are immutable, and the refusal precedes the append: a record written
- * with a wrong clock refuses every later cycle by itself, so no record measurable under a
- * CORRECTED clock can ever be written and the person is refused for ever by the clock they fixed.
- * The nonce tells the two cases apart — see {@link writtenByThisProcess}.
+ * The same measurement, with the record it came from: a discrepancy is evidence about the clock this install
+ * has now only if this process wrote the record. Both stamps are immutable and the refusal precedes the append,
+ * so a record written with a wrong clock would otherwise refuse every later cycle by itself, even after the
+ * person corrected the clock. The nonce tells the two cases apart ({@link writtenByThisProcess}).
  */
 export function ownClockReading(
   records: readonly RawClaimMessage[], installId: string,
@@ -1017,13 +856,10 @@ export function ownClockReading(
 }
 
 /**
- * DID THIS PROCESS WRITE THAT RECORD? — and it is deliberately NOT {@link bearsOurNonce}.
- *
- * `bearsOurNonce` answers "may I treat this claim as mine", and with no armed nonce its answer is
- * yes: a fresh process trusts any claim wearing its id exactly once, which is what keeps own-role
- * resumption working. This asks the opposite question — "is this record evidence about the state I
- * am in now" — and the answer is yes only for the nonce last acknowledged or one this process
- * minted ({@link LeaseSelf.mintedNonces}); a record from before this process's memory is not.
+ * Did this process write that record? Deliberately not {@link bearsOurNonce}, which answers "may I treat this
+ * claim as mine" and says yes to anything wearing our id while no nonce is armed. This asks "is this record
+ * evidence about the state I am in now", and says yes only for the nonce last acknowledged or one this process
+ * minted ({@link LeaseSelf.mintedNonces}).
  */
 export function writtenByThisProcess(self: LeaseSelf, nonce: string): boolean {
   return (self.lastNonce !== null && nonce === self.lastNonce)
@@ -1031,25 +867,19 @@ export function writtenByThisProcess(self: LeaseSelf, nonce: string): boolean {
 }
 
 /**
- * HOW FAR THE TWO CLOCKS MAY DRIFT APART BEFORE IT IS A CORRECTION AND NOT DRIFT.
- *
- * NTP SLEWS at about half a millisecond per second, so a minute between polls moves the wall clock
- * about 30 ms against the monotonic one. A correction worth re-admitting for is the one a person
- * makes to answer this module's own refusal, which is larger than {@link clockSkewBoundMs} —
- * seconds at the shortest window, minutes at the default. A second sits an order of magnitude
- * above the drift and two below the smallest correction that could matter.
+ * How far the two clocks may drift apart before it is a correction. NTP slews at about half a millisecond per
+ * second, so a minute between polls moves the wall clock about 30 ms against the monotonic one. A correction a
+ * person makes to answer this module's refusal is larger than {@link clockSkewBoundMs}: seconds at the shortest
+ * window, minutes at the default.
  */
 export const CLOCK_CORRECTION_TOLERANCE_MS = 1_000;
 
 /**
- * HAS THIS PROCESS'S WALL CLOCK BEEN SET — the watch behind {@link LeaseSelf.clockCorrected}. The
- * two clocks advance together unless something SETS the wall one, so a step is `|Δwall − Δmono|`
- * over the tolerance.
- *
- * A COUNT AND NOT A ONE-SHOT: a process organizes SEVERAL mailboxes, so a boolean spent by the
- * first reader would leave every other one refusing for ever. Each runtime latches the count it
- * has acted on. Generous on purpose — a resumed laptop reads as a correction, and the BOUND makes
- * that safe: a spurious count buys one renewal, exactly as an honest one does.
+ * Has this process's wall clock been set? The watch behind {@link LeaseSelf.clockCorrected}. The two clocks
+ * advance together unless something sets the wall one, so a step is `|Δwall − Δmono|` over the tolerance. A
+ * count and not a flag: a process organizes several mailboxes, and a flag spent by the first reader would leave
+ * every other one refusing for ever, so each runtime latches the count it has acted on. A resumed laptop also
+ * reads as a correction; that is safe, because a count buys one renewal.
  */
 export function makeClockCorrectionWatch(opts: {
   wall?: () => number; mono?: () => number; toleranceMs?: number;
@@ -1071,36 +901,28 @@ export function makeClockCorrectionWatch(opts: {
 }
 
 /**
- * A QUARTER OF THE STALENESS WINDOW — how far this install's own clock may sit from the mail
- * server's and still write a claim.
- *
- * A FRACTION of the window rather than a fixed figure, because the window is a parameter and the
- * damage scales with it: at a one-minute window, 61 seconds of lag was enough for a reader to take
- * the mailbox with our live record in `displace`. A quarter leaves three quarters of the window for
- * the thing the window is actually for — a machine that slept through a renew.
+ * A quarter of the staleness window: how far this install's own clock may sit from the mail server's and still
+ * write a claim. A fraction rather than a fixed figure, because the window is a parameter and the damage scales
+ * with it. It leaves three quarters of the window for what the window is for, a machine that slept through a
+ * renew.
  */
 export const CLOCK_SKEW_WINDOW_FRACTION = 4;
 
 /**
- * The bound, in both directions, for a given window. Capped at {@link MAX_FUTURE_SKEW_MS} on the
- * way up: a window above forty minutes would otherwise license a writer to stamp a heartbeat
- * further ahead than any reader will believe, which is the one state a writer-side check exists to
- * make unreachable. The cap is what closes the configured-window case — the tolerance is not
- * widened to meet the window (that is the seventy-three-year lockout with a shorter number); the
- * WRITER is held to the smaller of the two.
+ * The bound, in both directions, for a given window. Capped at {@link MAX_FUTURE_SKEW_MS}: a window above forty
+ * minutes would otherwise license a writer to stamp a heartbeat further ahead than any reader believes. The
+ * tolerance is never widened to meet the window; the writer is held to the smaller of the two.
  */
 export function clockSkewBoundMs(staleAfterMs: number): number {
   return Math.min(Math.floor(staleAfterMs / CLOCK_SKEW_WINDOW_FRACTION), MAX_FUTURE_SKEW_MS);
 }
 
 /**
- * Is this install's clock fit to write a claim — the WRITER-side check, and it has to be here: no
- * reader-side rule can fix a wrong writer clock, and the tie-breaker is the server's clock, which
- * both machines see. SYMMETRIC, because both directions cost the same thing: ahead, our heartbeat
- * outranks and ages every honest peer and our press outranks every honest press; behind, our live
- * record reads as residue and the mailbox is handed to somebody else while we go on filing mail
- * into it. Two organizers either way. The refusal names which bound fired. `null` skew — an
- * install that has never written a claim here — refuses nothing.
+ * Is this install's clock fit to write a claim? It has to be checked on the writer's side: no reader-side rule
+ * can fix a wrong writer clock. Symmetric, because both directions end in two organizers: ahead, our heartbeat
+ * and press outrank every honest peer's; behind, our live record reads as residue and the mailbox is handed to
+ * somebody else while we go on filing mail. The refusal names which bound fired. `null` skew, an install that
+ * has never written a claim here, refuses nothing.
  */
 export function clockSkewRefusal(input: {
   skewMs: number | null; staleAfterMs: number;
@@ -1114,32 +936,25 @@ export function clockSkewRefusal(input: {
 }
 
 /**
- * THE REFERENCE CLOCK, SUBSTITUTED ONCE — every decision about AGE and RECENCY reads the mail
- * server's stamp, never the writer's.
- *
- * `X-Ohmail-Heartbeat` is a claim about time by the machine whose clock is in question: a laptop
- * booting at 2099 outranked every honest peer and one 61 seconds slow read as residue, and no
- * reader-side rule told either from the truth. INTERNALDATE is the SERVER's. ONE substitution, at
- * the two doors ({@link decideLease}, {@link peekLease}), over ADJUSTED COPIES; a record with NO
- * server stamp is left as it is, because absence means this READ could not ask.
+ * The reference clock, substituted once: every decision about age and recency reads the mail server's stamp,
+ * never the writer's, because `X-Ohmail-Heartbeat` is a claim about time by the machine whose clock is in
+ * question. One substitution, at the two doors ({@link decideLease}, {@link peekLease}), over adjusted copies.
+ * A record with no server stamp is left as it is: this read could not ask.
  */
 export function withServerClock(claims: readonly ClaimRecord[]): readonly ClaimRecord[] {
   let changed = false;
   const out = claims.map((c) => {
     if (isMalformed(c)) return c;
-    /* READ STRUCTURALLY, not as the type promises. `serverStamp` is REQUIRED on the claim so that
-       the one producer — the parser — cannot forget it; but this package's tests are not
-       typechecked and build claims as object literals, so an absent field arrives here as
-       `undefined` and the type says otherwise. Absent and `null` are the same answer anyway: this
-       read could not ask the server. */
+    /* Read structurally, not as the type promises. `serverStamp` is required so that the parser cannot forget
+       it, but tests build claims as object literals without type checks, so an absent field arrives as
+       `undefined`. Absent and `null` are the same answer. */
     const stamp = c.serverStamp;
     if (!(stamp instanceof Date) || Number.isNaN(stamp.getTime())) return c;
     if (stamp.getTime() === c.heartbeat.getTime()) return c;
     changed = true;
     return { ...c, heartbeat: stamp };
   });
-  /* The same array back when nothing moved, so the ordinary path allocates nothing and an identity
-     comparison a caller makes across the two is not quietly broken by a no-op substitution. */
+  /* The same array back when nothing moved, so that a caller may compare the two by identity. */
   return changed ? out : claims;
 }
 
@@ -1149,32 +964,24 @@ export interface DecideLeaseInput {
   now: Date;
   staleAfterMs?: number;
   /**
-   * The press this install is acting on, or `null` when nobody has asked for it.
-   *
-   * Carrying the INSTANT rather than a flag is what lets rule 6 ask the only question that
-   * matters between two pressed installs: whose press is newer. See {@link TakeoverAuthorization}.
+   * The press this install is acting on, or `null` when nobody has asked for it. Its instant is what rule 6
+   * compares between two pressed installs; see {@link TakeoverAuthorization}.
    */
   takeover?: TakeoverAuthorization | null;
 }
 
 /**
- * A heartbeat in the FUTURE counts as fresh.
- *
- * Two machines, two wall clocks. A peer whose clock runs ahead is still alive, and the fail-safe
- * direction is to believe it — treating a skewed peer as stale is how both sides decide they are
- * the organizer.
+ * A heartbeat in the future counts as fresh: a peer whose clock runs ahead is still alive, and treating it as
+ * stale is how both sides decide they are the organizer.
  */
 function isFresh(heartbeat: Date, now: Date, staleAfterMs: number): boolean {
   return now.getTime() - heartbeat.getTime() < staleAfterMs;
 }
 
 /**
- * Coalesce to one claim per install id, newest heartbeat wins.
- *
- * §3.3: renewing is append-then-expunge, because IMAP has no in-place update. A crash between
- * the two steps therefore leaves TWO of our own claims in the folder, and that is a state to
- * handle rather than to hope against. Readers coalesce; the writer cleans up the extras on its
- * next renew.
+ * Coalesce to one claim per install id, newest heartbeat wins. Renewing is append-then-expunge, because IMAP
+ * has no in-place update, so a crash between the two leaves two of our own claims in the folder. Readers
+ * coalesce; the writer cleans up the extras on its next renew.
  */
 function coalesce(claims: readonly ClaimRecord[], now: Date): { valid: OrganizerClaim[]; malformed: MalformedClaim[] } {
   const malformed: MalformedClaim[] = [];
@@ -1185,29 +992,22 @@ function coalesce(claims: readonly ClaimRecord[], now: Date): { valid: Organizer
       continue;
     }
     const prior = newest.get(c.installId);
-    // ── ORDER-INDEPENDENT, AND THE TIE-BREAK IS NOT COSMETIC ────────────────────────────────
-    //
-    // `>` alone left equal heartbeats resolved by INPUT ORDER, and IMAP does not promise one. Two
-    // restored clones sharing an install id and renewing in the same millisecond therefore each
-    // selected the record whose nonce happened to arrive first — which each then recognised as its
-    // own, so both organized. Measured against the decision function with the two orderings.
-    //
-    // The nonce is a per-write random, so comparing it gives every reader the same answer from the
-    // same set regardless of the order the server hands it over.
+    // Order-independent, because IMAP promises no order. With equal heartbeats decided by input order, two
+    // restored clones renewing in the same millisecond would each pick the record whose nonce arrived first,
+    // take it for their own, and both organize. The nonce is a per-write random, so comparing it gives every
+    // reader the same answer.
     if (!prior || compareRecency(c, prior, now) < 0) newest.set(c.installId, c);
   }
   return { valid: [...newest.values()], malformed };
 }
 
 /**
- * Newest first, and the ONLY comparison in this module between two records of ONE INSTALL: which
- * of these did this machine write last.
- *
- * THE WRITER'S CLOCK DECIDES WHILE IT IS BELIEVABLE, arrival decides otherwise. Between INSTALLS
- * the server's stamp is the only honest one; between one install's own records INTERNALDATE
- * answers a different question — a residue re-appended after the claim that superseded it arrives
- * LATER, and reaches the clone defence as a stranger wearing our id. One clock cannot be wrong
- * about the order of its own writes unless it JUMPED ({@link isBelievableHeartbeat}).
+ * Newest first, and the only comparison here between two records of one install: which did this machine write
+ * last. The writer's clock decides while it is believable, arrival decides otherwise. Between installs the
+ * server's stamp is the only honest one, but between one install's own records INTERNALDATE answers a different
+ * question: a residue re-appended after the claim that superseded it arrives later, and would reach the clone
+ * defence as a stranger wearing our id. One clock cannot be wrong about the order of its own writes unless it
+ * jumped ({@link isBelievableHeartbeat}).
  */
 function compareRecency(a: OrganizerClaim, b: OrganizerClaim, now: Date): number {
   const wa = writerStampOf(a);
@@ -1222,85 +1022,65 @@ function compareRecency(a: OrganizerClaim, b: OrganizerClaim, now: Date): number
 }
 
 /**
- * The instant the WRITER put on this record, whether or not the decision layer has substituted the
- * server's over it. `withServerClock` replaces `heartbeat`, so the original survives only on
- * `serverStamp`'s twin — which is the point: this is the one term that must read the writer's clock
- * on purpose, and it says so rather than reaching for a field that may already have been replaced.
+ * The instant the writer put on this record, whether or not `withServerClock` has replaced `heartbeat` with the
+ * server's. The one term that reads the writer's clock on purpose.
  */
 function writerStampOf(c: OrganizerClaim): number {
   return c.writerStamp instanceof Date ? c.writerStamp.getTime() : c.heartbeat.getTime();
 }
 
 /**
- * How far into the future a peer's clock is believed. A heartbeat ahead of our own clock is
- * normal — two machines, two clocks — but the tolerance has to end, and it did not: a claim dated
- * 2099 by a dead clock battery stayed "fresh" for seventy-three years and no authorization could
- * take the mailbox back (measured against the decision function: a `cloud` claim at `2099-01-01`
- * produced `stand_down` for an authorized local, indefinitely). One staleness window; beyond it
- * the heartbeat is CLAMPED rather than rejected — the claim still counts, it simply stops being
- * able to look newer than now.
+ * How far into the future a peer's clock is believed. A heartbeat ahead of our own clock is normal, but the
+ * tolerance has to end: a claim dated 2099 by a dead clock battery would stay fresh for seventy-three years and
+ * no authorization could take the mailbox back. One staleness window; beyond it the heartbeat is clamped rather
+ * than rejected, so the claim still counts but cannot look newer than now.
  */
 export const MAX_FUTURE_SKEW_MS = DEFAULT_STALE_AFTER_MS;
 
 /**
- * Is this heartbeat evidence of anything? A stamp beyond `now + MAX_FUTURE_SKEW_MS` is not. A
- * 2099 claim is still a CLAIM and must still be RANKED — two readers disagreeing about the
- * candidate set could each conclude they won, which is why {@link clampFuture} clamps rather than
- * drops. What it must not do is grant its writer the protections reserved for an organizer that
- * is demonstrably alive: "when was this last renewed" is the question its stamp cannot answer, so
- * implausibility is tracked beside liveness rather than by removing the claim from the election.
+ * Is this heartbeat evidence of anything? A stamp beyond `now + MAX_FUTURE_SKEW_MS` is not. Such a claim must
+ * still be ranked, because two readers disagreeing about the candidate set could each conclude they won; that
+ * is why {@link clampFuture} clamps rather than drops. It must not get the protections of an organizer that is
+ * demonstrably alive.
  */
 function isBelievableHeartbeat(heartbeat: Date, now: Date): boolean {
   return heartbeat.getTime() <= now.getTime() + MAX_FUTURE_SKEW_MS;
 }
 
 /**
- * Evidence that something renewed this record recently — believable, AND inside the window. The
- * conjunction has a name because its halves drifted apart: the election excluded implausible
- * stamps while the gate's unrankable scan and the preview's per-holder `fresh` read the bare
- * reader-clock test, under which a 2099 stamp is fresh at every real instant. Its caller today is
- * {@link peekLease}'s per-holder `fresh`; {@link readFolderClock} deliberately does not call it —
- * it establishes believability first with a `continue`, and calling this afterwards would test
- * believability twice.
+ * Evidence that something renewed this record recently: believable, and inside the window. Its caller is
+ * {@link peekLease}'s per-holder `fresh`; {@link readFolderClock} deliberately does not call it, since it has
+ * already tested believability.
  */
 function isRenewalEvidence(heartbeat: Date, now: Date, staleAfterMs: number): boolean {
-  // CAPPED AT `now`, exactly as the reference is, and for the same reason: a stamp ahead of us is
-  // evidence that the writer is ALIVE, not evidence about how much time has passed. For every
-  // positive window the cap changes nothing — an ahead stamp gives `now − now = 0`, which is fresh
-  // either way — and at `staleAfterMs = 0`, which the worker's configuration accepts, the two
-  // spellings disagree: an uncapped residue at `now + 5 min` satisfied `isFresh` and reported the
-  // mailbox HELD for five minutes under a zero window. Two spellings of one question that agree
-  // everywhere except one accepted configuration is the shape that gets found by a grid rather
-  // than by reading, so they are now one spelling.
+  // Capped at `now`, exactly as the reference is: a stamp ahead of us is evidence that the writer is alive, not
+  // evidence about how much time has passed. It matters at `staleAfterMs = 0`, which the worker's configuration
+  // accepts: uncapped, a residue at `now + 5 min` would report the mailbox held for five minutes under a zero
+  // window.
   if (!isBelievableHeartbeat(heartbeat, now)) return false;
   const capped = new Date(Math.min(heartbeat.getTime(), now.getTime()));
   return isFresh(capped, now, staleAfterMs);
 }
 
 /**
- * WHAT ONE FOLDER'S CLAIMS SAY ABOUT TIME — read once, and read by every liveness question asked
- * of that folder, so no two of them can answer differently.
+ * What one folder's claims say about time, read once and used by every liveness question asked of that folder,
+ * so no two of them can answer differently.
  */
 interface FolderClock {
   /**
-   * The newest believable heartbeat present, CAPPED AT `now`; `-Infinity` when no claim carries
-   * one. Not the newest clamped one: a 2099 record clamped to `now + 10 min` dragged the
-   * reference there, so an honest record stamped ten seconds ago sat past the 600 s window and
-   * read STALE — rule 1/2 did not fire and an authorized press took the mailbox from a live
-   * organizer. Excluding unbelievable stamps removes the class. And capped at `now`, because a
-   * stamp one millisecond inside the tolerance still dragged the reference a window forward with
-   * the same outcome. The tolerance keeps an ahead peer from being treated as GONE; it was never
-   * meant to let that peer's stamp age everybody else.
+   * The newest believable heartbeat present, capped at `now`; `-Infinity` when no claim carries one.
+   * Unbelievable stamps are excluded, not clamped: a 2099 record clamped to `now + 10 min` would drag the
+   * reference there, an honest record stamped ten seconds ago would read stale, and an authorized press would
+   * take the mailbox from a live organizer. Capped at `now` because a stamp just inside the tolerance would do
+   * the same. The tolerance keeps an ahead peer from being treated as gone; it must not let that peer's stamp
+   * age everybody else.
    */
   newestHeartbeat: number;
   /**
-   * SOMETHING BELIEVABLE HAS BEEN RENEWED WITHIN THE WINDOW, by the reader's clock.
-   *
-   * The only question in this module a reader's own clock is allowed to decide about the folder as
-   * a whole, and it is the content of {@link Election.quiet}. Implausible stamps are excluded: a
-   * folder holding nothing but a claim dated 2099 has gone quiet, and reading it as busy is what
-   * let one dead machine hold a mailbox for seventy-three years with no way out short of a person
-   * deleting the message by hand.
+   * Something believable has been renewed within the window, by the reader's clock: the only question about the
+   * folder as a whole that a reader's own clock may decide, and the content of {@link Election.quiet}.
+   * Implausible stamps are excluded: a folder holding nothing but a claim dated 2099 has gone quiet, else one
+   * dead machine could hold a mailbox until a person deleted the message by hand.
    */
   renewing: boolean;
 }
@@ -1313,12 +1093,11 @@ function readFolderClock(
   let newestHeartbeat = -Infinity;
   let renewing = false;
   for (const c of claims) {
-    // One test, one `continue`: a claim whose stamp is not believable contributes to NEITHER the
-    // reference nor the renewal evidence. Two separate conditions here is how the reference came
-    // to admit what the evidence excluded.
+    // One test, one `continue`: a claim whose stamp is not believable contributes to neither the reference nor
+    // the renewal evidence.
     if (!isBelievableHeartbeat(c.heartbeat, now)) continue;
-    // The REFERENCE is capped at `now`; the renewal EVIDENCE is not. A peer ahead of us is alive
-    // (`isFresh` reads its raw stamp and says so) and its stamp still may not age anybody else.
+    // The reference is capped at `now`; the renewal evidence is not. A peer ahead of us is alive (`isFresh`
+    // reads its raw stamp), and its stamp still may not age anybody else.
     newestHeartbeat = Math.max(newestHeartbeat, Math.min(c.heartbeat.getTime(), now.getTime()));
     if (isFresh(c.heartbeat, now, staleAfterMs)) renewing = true;
   }
@@ -1326,14 +1105,13 @@ function readFolderClock(
 }
 
 /**
- * Is this claim still being renewed? One predicate. The reference is IN THE FOLDER, so two
- * readers cannot disagree — with one degenerate case: the newest heartbeat measures against
- * itself, live at any age. Harmless for the election; fatal in rules 1/2 — a decommissioned
- * install's year-old record refused every press for ever. So the reader's clock decides one thing
- * about the FOLDER — has anything believable renewed within a window (`FolderClock.renewing`) —
- * and if not, every record is residue; only a renewing folder uses the folder-relative
- * comparison. An unbelievable stamp rides on the folder's evidence with no branch for it: {@link
- * readFolderClock} excludes it from the reference, so the arithmetic answers.
+ * Is this claim still being renewed? One predicate. The reference is in the folder, so two readers cannot
+ * disagree, with one degenerate case: the newest heartbeat measures against itself and is live at any age.
+ * Harmless for the election, fatal in rules 1/2, where a decommissioned install's year-old record would refuse
+ * every press. So the reader's clock decides one thing about the folder, whether anything believable renewed
+ * within a window (`FolderClock.renewing`); if not, every record is residue, and only a renewing folder uses
+ * the folder-relative comparison. A claim with an impossible stamp has no branch here on purpose: it is only
+ * kept out of the reference ({@link readFolderClock}), so it counts as live while the folder is being renewed.
  */
 function isClaimLive(
   c: OrganizerClaim,
@@ -1345,14 +1123,11 @@ function isClaimLive(
 }
 
 /**
- * The election. A pure function of the folder's contents — never of the reader's clock. The old
- * table asked "is this peer fresh" as `now(mine) − heartbeat(theirs)`, mixing two clocks, and two
- * readers could answer differently — three split-brains reproduced by execution: a laptop that
- * slept (both organize), five minutes of skew (a takeover offered over a live claim), two clouds
- * (`freshCloud` consulted only for locals). Freshness is folder-relative now: the newest
- * heartbeat present is the reference, a claim a window older has lapsed, every reader computes
- * the same winner. The reader's clock keeps two uses — a ceiling on a future heartbeat, and
- * whether the folder has gone QUIET — and neither can decide who organizes.
+ * The election: a function of the folder's contents, not of the reader's clock. Asking "is this peer fresh" as
+ * `now(mine) − heartbeat(theirs)` mixes two clocks, and two readers can then answer differently and both
+ * organize. Freshness is folder-relative: the newest heartbeat present is the reference, a claim a window older
+ * has lapsed, and every reader computes the same winner. The reader's clock keeps two uses, a ceiling on a
+ * future heartbeat and whether the folder has gone quiet, and neither can decide who organizes.
  */
 interface Election {
   /** Claims present in the folder, coalesced, with a clamped heartbeat. */
@@ -1360,31 +1135,23 @@ interface Election {
   /** Not lapsed relative to the newest heartbeat in the folder. */
   live: readonly OrganizerClaim[];
   /**
-   * THE ONE ORDER: `live`, strongest first by {@link compareStrength}. The winner is its head and
-   * the peek names holders in it, so the gate and the screen cannot name two organizers for one
-   * folder (LEASE-SCREEN-AND-ELECTION-COMPARATORS-DIVERGE).
+   * The one order: `live`, strongest first by {@link compareStrength}. The winner is its head and the peek
+   * names holders in it, so the gate and the screen cannot name two organizers for one folder.
    */
   ranked: readonly OrganizerClaim[];
   /** The strongest live candidate — `ranked[0]` — or `null` when the folder holds no readable claim. */
   winner: OrganizerClaim | null;
   /**
-   * WHAT THE FOLDER SAYS ABOUT TIME, read once — see {@link FolderClock}.
-   *
-   * On the election so that {@link decideLease}'s rule 1/2 scan and {@link Election.quiet} cannot
-   * be two computations of one question. It used to be a `plausible` SET plus a re-derivation of
-   * "newest plausible, then compare" beside a third folder-relative expression in the rules, and
-   * the three disagreed about a folder holding one claim.
+   * What the folder says about time ({@link FolderClock}), kept on the election so that {@link decideLease}'s
+   * rule 1/2 scan and {@link Election.quiet} are one computation.
    */
   clock: FolderClock;
   /**
-   * Claims whose PRESS is not implausibly far in the future — {@link plausible}'s idea, one field
-   * over, because 0.14.1 moved the election onto a field the heartbeat's ceiling does not cover.
-   * Measured: a claim stamped 2099 clamps to `now + MAX_FUTURE_SKEW_MS`, strictly greater than
-   * any press a human makes at `now`, so the honest press could never win rule 6 — the
-   * seventy-three-year lockout on the deciding field. The clamp is kept (it bounds the ranking
-   * every reader must compute identically); an implausible press additionally loses the one
-   * protection it must not have: the ability to refuse a human's takeover. Reader-clock use two
-   * of two: single-sided, displacing at worst a live install — one organizer, the safe direction.
+   * Claims whose press is not implausibly far in the future. A claim stamped 2099 clamps to `now +
+   * MAX_FUTURE_SKEW_MS`, later than any press a human makes at `now`, so an honest press could never win rule
+   * 6. The clamp stays, because it bounds the ranking every reader must compute identically; an implausible
+   * press only loses the ability to refuse a human's takeover. The reader's clock is used one-sidedly here: at
+   * worst it displaces a live install, which leaves one organizer.
    */
   plausiblePress: ReadonlySet<OrganizerClaim>;
   /** Nothing PLAUSIBLE in the folder has been renewed within one window of the READER's now. */
@@ -1394,11 +1161,10 @@ interface Election {
 }
 
 /**
- * `min(t, now + MAX_FUTURE_SKEW_MS)` for BOTH instants a broken clock can inflate — the heartbeat
- * and the press. The press needs the ceiling for a sharper reason: `authorizedAt` is the first
- * term of the order, so an install whose clock reads 2099 would write a press that outranks every
- * honest one for seventy-three years. Clamped rather than rejected: a press with a silly clock is
- * still a press, it simply stops being able to look newer than now.
+ * `min(t, now + MAX_FUTURE_SKEW_MS)` for both instants a broken clock can inflate, the heartbeat and the press.
+ * `authorizedAt` is the first term of the order, so an unbounded press from an install whose clock reads 2099
+ * would outrank every honest one. Clamped rather than rejected: it is still a press, it stops being able to
+ * look newer than now.
  */
 function clampFuture(c: OrganizerClaim, now: Date): OrganizerClaim {
   const ceiling = now.getTime() + MAX_FUTURE_SKEW_MS;
@@ -1413,25 +1179,20 @@ function clampFuture(c: OrganizerClaim, now: Date): OrganizerClaim {
 }
 
 /**
- * Strongest first. A press ranks; kind does not — the old first term let a live Cloud refuse an
- * authorized local for ever, stranding the person who lost access to the Cloud side. Liveness is
- * not authority; presence still protects an incumbent against anything that merely arrives. The
- * order: (1) the press, newest first, clamped by {@link clampFuture}; `null` ranks lowest — the
- * mechanism of a takeover; (2) incumbency, oldest `claimedAt`; (3) `installId`, then `nonce` — a
- * TOTAL order, closing the case where two restored clones each elected themselves. `kind`
- * survives for display; it decides nothing. An older build ranks by incumbency alone — bounded,
- * enumerated as decide-table tests.
+ * Strongest first. A press ranks; kind does not, because a live Cloud must not refuse an authorized local for
+ * ever and strand the person who lost access to the Cloud side. The order: (1) the press, newest first, clamped
+ * by {@link clampFuture}, `null` lowest; (2) incumbency, oldest `claimedAt`, which protects an incumbent
+ * against anything that merely arrives; (3) `installId`, then `nonce`, which makes the order total, so two
+ * restored clones cannot each elect themselves. An older build ranks by incumbency alone; the cases are
+ * enumerated in the decide-table tests.
  */
 function compareStrength(a: OrganizerClaim, b: OrganizerClaim): number {
-  // Newest press first, and a claim with no press is `-Infinity` — below every real instant, and
-  // below another unpressed claim only by the terms after this one.
+  // Newest press first; a claim with no press is `-Infinity`, below every real instant.
   const press = (c: OrganizerClaim): number => c.authorizedAt?.getTime() ?? -Infinity;
   const byPress = press(b) - press(a);
-  // `-Infinity - -Infinity` is NaN, and `NaN !== 0` is TRUE — so an unguarded subtraction here
-  // would return NaN for the ordinary two-unpressed-claims case, which `Array.sort` treats as
-  // "leave them where they are" and which is exactly the order-dependent tie the total order below
-  // exists to make impossible. Both-null is the steady state of every mailbox nobody has pressed
-  // on, so this is the common path rather than an edge.
+  // `-Infinity - -Infinity` is NaN, and `NaN !== 0` is true, so an unguarded subtraction would return NaN for
+  // two unpressed claims, the common case, and `Array.sort` would leave them in input order: the
+  // order-dependent tie the total order below exists to prevent.
   if (byPress !== 0 && !Number.isNaN(byPress)) return byPress;
   const byClaimed = a.claimedAt.getTime() - b.claimedAt.getTime();
   if (byClaimed !== 0) return byClaimed;
@@ -1445,21 +1206,18 @@ function runElection(claims: readonly ClaimRecord[], now: Date, staleAfterMs: nu
   const plausiblePress = new Set<OrganizerClaim>();
   const candidates = valid.map((raw) => {
     const c = clampFuture(raw, now);
-    // A claim with NO press is plausible about its press by construction: there is nothing to
-    // disbelieve. Only a stamp beyond the ceiling is excluded — see `Election.plausiblePress`.
+    // A claim with no press has nothing to disbelieve. Only a stamp beyond the ceiling is excluded
+    // (`Election.plausiblePress`).
     if (raw.authorizedAt === null || raw.authorizedAt.getTime() <= ceiling) plausiblePress.add(c);
     return c;
   });
 
   /**
-   * The clock is read over the RAW claims, not the coalesced candidates. Raw because that is the
-   * set rules 1/2 and an authorized displacement judge — and coalesce keeps the NEWEST record per
-   * install, so a 2099 duplicate REPRESENTED an install renewing honestly beside it: the fresh
-   * record dropped, the folder read QUIET, a takeover offered over an active organizer. Widening
-   * `renewing` can only refuse a takeover the narrower form would have offered — the safe
-   * direction. And not over `candidates` for a sharper reason: `clampFuture` has already pulled
-   * every stamp under the ceiling there, so the no-evidence rule would be silently disabled. Two
-   * separate mutations pin the two ways to lose this.
+   * The clock is read over the raw claims, not the coalesced candidates. Raw is the set rules 1/2 and an
+   * authorized displacement judge, and coalesce keeps only the newest record per install, so a 2099 duplicate
+   * would hide an install renewing honestly beside it and the folder would read quiet. Widening `renewing` can
+   * only refuse a takeover, the safe direction. Nor over `candidates`: `clampFuture` has already pulled every
+   * stamp under the ceiling there, which would disable the no-evidence rule.
    */
   const clock = readFolderClock(
     claims.filter((c): c is OrganizerClaim => !isMalformed(c)),
@@ -1467,39 +1225,33 @@ function runElection(claims: readonly ClaimRecord[], now: Date, staleAfterMs: nu
     staleAfterMs,
   );
 
-  // The reference is IN THE FOLDER, not on this machine — clamped, so a broken clock cannot lapse
-  // every honest claim by more than one window. And the election's own liveness stays
-  // folder-relative for every candidate, including the newest — the opposite of `isClaimLive`,
-  // deliberately: `live` is the set the WINNER is chosen from, and a folder holding only our own
-  // claim (a laptop that slept a week) must still elect us on rule 3 without asking anybody.
-  // Judging this set by the reader's clock would empty it and turn own-role resumption into a
-  // takeover needing a human press. Whether the folder has gone QUIET is a different question,
-  // asked below on the reader's clock, deciding only arm 7 against arm 8.
+  // The reference is in the folder, not on this machine, and clamped, so a broken clock cannot lapse every
+  // honest claim by more than one window. The election's own liveness stays folder-relative for every candidate
+  // including the newest, the opposite of `isClaimLive`: a folder holding only our own claim (a laptop that
+  // slept a week) must still elect us on rule 3. Judging this set by the reader's clock would turn own-role
+  // resumption into a takeover needing a human press. Whether the folder has gone quiet is asked below, and
+  // decides only arm 7 against arm 8.
   const newest = candidates.reduce<number>((m, c) => Math.max(m, c.heartbeat.getTime()), -Infinity);
   const live = candidates.filter((c) => newest - c.heartbeat.getTime() < staleAfterMs);
   const ranked = [...live].sort(compareStrength);
   const winner = ranked[0] ?? null;
 
-  // The one place the reader's clock decides anything about the folder as a whole, and it decides
-  // only whether to ASK a human. It is now literally `!clock.renewing` rather than a second
-  // derivation beside it, which is what makes `quiet` and `decideLease`'s rule 1/2 agree BY
-  // CONSTRUCTION: the gate refuses a press over a lone unrankable record exactly while the folder
-  // is being renewed. They used to be two expressions with two authors, and they disagreed for
-  // every folder holding one claim.
+  // The one place the reader's clock decides anything about the folder as a whole, and it decides only whether
+  // to ask a human. Literally `!clock.renewing`, so that `quiet` and `decideLease`'s rule 1/2 agree by
+  // construction.
   const quiet = !clock.renewing;
 
   return { candidates, live, ranked, winner, clock, plausiblePress, quiet, malformed };
 }
 
 /**
- * Who may organize this mailbox. Pure — no clock, no IO. (1) A live claim in a protocol we do not
- * understand — stand down; no authorization overrides what we cannot rank. (2) A live claim of an
- * unrecognised KIND — stand down. (3) We hold the strongest live claim — organize; continuation
- * covers resumption. (4) No readable claim — organize. (5) DELETED — it refused an authorized
- * local over a live Cloud; the numbering keeps the names tests use. (6) A human pressed for THIS
- * install more recently than any live rival, AND pressed a verb that displaces — organize and
- * DISPLACE; STRICT, and no stamp-older-than-claimedAt check, which would break the two-press
- * race. (7) Lost, folder renewing — stand down. (8) Lost, folder quiet — offerable, never taken.
+ * Who may organize this mailbox. Pure: no clock, no IO. (1) A live claim in a protocol we do not understand:
+ * stand down; no authorization overrides what we cannot rank. (2) A live claim of an unrecognised kind: stand
+ * down. (3) We hold the strongest live claim: organize; continuation covers resumption. (4) No readable claim:
+ * organize. (5) Deleted; the numbering keeps the names tests use. (6) A human pressed for this install more
+ * recently than any live rival, and pressed a verb that displaces: organize and displace. Strictly newer, and
+ * with no stamp-older-than-claimedAt check, which would break the two-press race. (7) Lost, folder renewing:
+ * stand down. (8) Lost, folder quiet: offerable, never taken.
  */
 export function decideLease(input: DecideLeaseInput): LeaseVerdict {
   const { self, now } = input;
@@ -1507,27 +1259,21 @@ export function decideLease(input: DecideLeaseInput): LeaseVerdict {
   const takeover = input.takeover ?? null;
   const ourProtocol = self.protocol ?? CLAIM_PROTOCOL;
 
-  /* THE SERVER'S CLOCK ENTERS HERE AND NOWHERE ELSE BELOW — see {@link withServerClock}. Every
-     read of the claim list in this function is of `claims` rather than `input.claims`, including
-     the RAW scans: a raw scan against the un-substituted list would judge liveness on the writer's
-     own stamp, which is the whole of the defect, and the two lists would disagree about one
-     record. */
+  /* The server's clock enters here and nowhere below ({@link withServerClock}). Every read of the claim list in
+     this function is of `claims`, never `input.claims`, the raw scans included: those would judge liveness on
+     the writer's own stamp. */
   const claims = withServerClock(input.claims);
 
   const election = runElection(claims, now, staleAfterMs);
 
   /**
-   * Is this claim OURS? The clone defence, unchanged in substance.
-   *
-   * A claim bearing our install id whose nonce is not one we wrote, and which is live, is
-   * somebody else running a restored copy of us. `lastNonce` is memory-only, so a fresh process
-   * trusts its own id exactly once — which is what keeps own-role resumption working after a
-   * crash. The residual case of two clones starting simultaneously (both with a null nonce) is now
-   * caught one cycle later by `compareStrength`'s total order, where it used to be a coin toss.
-   *
-   * LIVE BY RENEWAL, not by `election.live`: that set is relative to the folder, so a lone claim is
-   * live at any age and a copy nothing renews any more held its own install off for ever. A claim
-   * under our id that the folder shows nobody renewing is ours to resume (rule 3).
+   * Is this claim ours? The clone defence. A claim bearing our install id whose nonce is not one we wrote, and
+   * which is live, is somebody else running a restored copy of us. `lastNonce` is memory-only, so a fresh
+   * process trusts its own id exactly once, which keeps own-role resumption working after a crash; two clones
+   * starting at once are caught one cycle later by `compareStrength`'s total order. Live by renewal, not by
+   * `election.live`: that set is relative to the folder, so a lone claim is live at any age, and a copy nothing
+   * renews any more would hold its own install off for ever. A claim under our id that nobody is renewing is
+   * ours to resume (rule 3).
    */
   const isOurs = (c: OrganizerClaim): boolean => {
     if (c.installId !== self.installId) return false;
@@ -1535,27 +1281,20 @@ export function decideLease(input: DecideLeaseInput): LeaseVerdict {
     return !clonedUs;
   };
 
-  // Liveness for a RAW record — {@link isClaimLive}, the one predicate, against the newest clamped
-  // heartbeat in the folder. Needed on the raw list because coalesce keeps ONE record per install,
-  // and both rule 1/2 and an authorized displacement have to see the records coalesce dropped.
-  //
-  // `election.clock` is read over the RAW claims, so this is the same clock `quiet` is computed
-  // from and the same one `peekLease` reads — one question, one computation. Deliberately NOT a
-  // reference re-derived from `election.candidates`: `clampFuture` has already applied the ceiling
-  // to those, so the ceiling would be applied twice on this path and neither copy could be removed
-  // on its own without the other covering for it — a ceiling nobody can watch fail. `clampFuture`
-  // keeps its own job, which is bounding what `compareStrength` ranks.
+  // Liveness for a raw record, {@link isClaimLive}. Needed on the raw list because coalesce keeps one record
+  // per install, and both rule 1/2 and an authorized displacement have to see the records it dropped.
+  // `election.clock` is the same clock `quiet` and `peekLease` read. Deliberately not a reference re-derived
+  // from `election.candidates`: `clampFuture` has already applied the ceiling there, and a ceiling applied
+  // twice is one nobody can watch fail.
   const rawIsLive = (c: OrganizerClaim): boolean =>
     isClaimLive(c, election.clock, staleAfterMs);
   /** Unambiguously this process's current claim, by VALUE — the raw list's `isOurs`. */
   const rawOurs = (c: OrganizerClaim): boolean =>
     c.installId === self.installId && bearsOurNonce(self, c.nonce);
 
-  // 1 / 2 — a live peer we cannot rank. Checked first, no authorization overrides them, and
-  // checked over the RAW list: coalesce keeps the newest record per install, so an unrankable
-  // OLDER record hidden behind a rankable newer sibling would otherwise never trip this arm —
-  // and every downstream consumer of this verdict (the takeover's displacement above all)
-  // would treat a live claim in a format we cannot read as beatable residue.
+  // 1 / 2: a live peer we cannot rank. Checked first, and no authorization overrides them. Checked over the raw
+  // list: an unrankable older record hidden behind a rankable newer sibling would otherwise never trip this
+  // arm, and a takeover would treat a live claim in a format we cannot read as beatable residue.
   const unrankable = claims.find((c): c is OrganizerClaim =>
     !isMalformed(c) && !rawOurs(c) && (c.protocol > ourProtocol || c.kind === "unknown") && rawIsLive(c));
   if (unrankable) {
@@ -1567,77 +1306,53 @@ export function decideLease(input: DecideLeaseInput): LeaseVerdict {
   // 3 — we hold the strongest live claim. Continuation.
   if (winner && isOurs(winner)) return { verdict: "organize", renew: true, displace: [], authorized: false };
 
-  // 4 — an EMPTY folder. Nobody has ever organized this mailbox, so there is nobody to take over
-  // from. Emptiness is the whole condition, and "no winner" is deliberately not the test: a folder
-  // that holds only unreadable claims, or only a claim dated 2099, has evidence in it and belongs
-  // to the arms below.
+  // 4: an empty folder. Nobody has ever organized this mailbox, so there is nobody to take over from. "No
+  // winner" is deliberately not the test: a folder that holds only unreadable claims, or only a claim dated
+  // 2099, has evidence in it and belongs to the arms below.
   if (election.candidates.length === 0 && election.malformed.length === 0) {
     /**
-     * And it stamps the press when there is one, which is not obvious — there is nothing to
-     * displace on an empty folder, so `authorized: false` tempts, and it inverts a decision:
-     * somebody presses on a sleeping laptop (stamp unspent), changes their mind and presses on
-     * Cloud, Cloud takes arm 4 — an unstamped claim ranks at minus infinity — then the laptop
-     * wakes, offers its EARLIER press against Cloud's unpressed claim, and wins rule 6. The older
-     * decision reverses the newer one. So the flag says what the field says: this tenure rests on
-     * that press; false on rule 3 (continuation carries the prior stamp) and false here when
-     * nobody pressed.
+     * And it stamps the press when there is one, although there is nothing to displace. Otherwise an older
+     * decision could reverse a newer one: a press on a sleeping laptop, then a press on Cloud, which takes this
+     * arm; unstamped, Cloud's claim ranks at minus infinity, and the laptop wakes and wins rule 6 with its
+     * earlier press. False here when nobody pressed.
      */
     return { verdict: "organize", renew: true, displace: [], authorized: takeover !== null };
   }
 
-  /* -- 5 IS GONE (0.14.1). The paragraph that stood here is preserved in the header's rule 5,
-   * because the argument it made was not careless — it was a considered asymmetry, and it is the
-   * asymmetry that is now ruled wrong. Nothing takes its place: with `kind` out of
-   * `compareStrength`, a live cloud claim and a live local claim are ranked by the same two
-   * questions as any other pair, and the press is the first of them.
-   *
-   * What is NOT lost with it: `election.quiet` and the implausibility test rule 5 also consulted
-   * are still computed and still used — `quiet` decides arm 8 (offerable vs held), and
-   * `isBelievableHeartbeat` (now inside {@link FolderClock}, where it was a `plausible` set) keeps
-   * a 2099 claim from being treated as a live organizer. Only the kind comparison is deleted. */
-
-  // Rule 6 — a human asked for this mailbox more recently than anything alive in it: take it and
-  // record the handover. Strictly newer than the live maximum, and that comparison IS the replay
-  // protection: a press that already won carries the same instant on our own winning claim, so
-  // `>` is false against ourselves and a re-offered stamp decides nothing. STRICT, so an equal
-  // instant breaks on `installId` in `compareStrength` — under `>=` both installs would displace
-  // each other in one cycle and the mailbox would end with no claim at all. Deliberately not
-  // "newer than the holder's claimedAt": that breaks the two-press race, where B's later press is
-  // older than A's tenure by construction. Over the live AND plausibly-pressed claims — without
-  // the second filter a 2099 stamp clamps above any human press and vetoes every takeover for
-  // ever; such a claim is still ranked, it only loses the veto.
+  // Rule 6: a human asked for this mailbox more recently than anything alive in it, so take it and record the
+  // handover. Strictly newer than the live maximum, and that comparison is the replay protection: a press that
+  // already won carries the same instant on our own winning claim, so a re-offered stamp decides nothing. Under
+  // `>=` two installs with an equal instant would displace each other in one cycle and leave no claim at all;
+  // an equal instant breaks on `installId` in `compareStrength`. Deliberately not "newer than the holder's
+  // claimedAt", which breaks the two-press race: a later press is older than the first press's tenure. Over the
+  // live and plausibly-pressed claims, else a 2099 stamp, clamped above any human press, would veto every
+  // takeover.
   const livePress = election.live
     .filter((c) => election.plausiblePress.has(c))
     .reduce<number>((m, c) => Math.max(m, c.authorizedAt?.getTime() ?? -Infinity), -Infinity);
   const ourPress = takeover === null
     ? -Infinity
-    // Clamped exactly as a claim's own stamp is, and for the same reason: a machine whose clock
-    // reads 2099 must not be able to press its way past every honest organizer for ever. The row
-    // is not a more trustworthy clock than the folder — it is the SAME machine's clock.
+    // Clamped exactly as a claim's own stamp is: a machine whose clock reads 2099 must not press its way past
+    // every honest organizer. The row is the same machine's clock, no more trustworthy than the folder.
     : Math.min(takeover.authorizedAt.getTime(), now.getTime() + MAX_FUTURE_SKEW_MS);
   /**
-   * AND THE VERB DECIDES WHETHER A NEWER PRESS MAY DISPLACE AT ALL. A `join` asks for a mailbox
-   * nobody is organizing; against a live foreign claim it yields however recent it is, and rules
-   * 7/8 name the holder. Liveness is the RAW predicate rules 1/2 use, never `election.live`:
-   * that set has no `renewing` term, so on a folder holding only stale residue every candidate
-   * is "live" against the newest of them and a join would be refused the mailbox it is entitled
-   * to. Tested as `=== "takeover"`, so an untyped caller reads as a join — the direction that
-   * can only produce FEWER organizers.
+   * And the verb decides whether a newer press may displace at all. A `join` asks for a mailbox nobody is
+   * organizing; against a live foreign claim it yields however recent it is, and rules 7/8 name the holder.
+   * Liveness is the raw predicate rules 1/2 use, never `election.live`: that set has no `renewing` term, so
+   * stale residue alone would refuse a join the mailbox it is entitled to. Tested as `=== "takeover"`, so an
+   * untyped caller reads as a join, which can only produce fewer organizers.
    */
   const liveForeign = claims.some((c): boolean =>
     !isMalformed(c) && !rawOurs(c) && rawIsLive(c));
   const mayDisplace = takeover !== null && (takeover.intent === "takeover" || !liveForeign);
   if (mayDisplace && ourPress > livePress) {
-    // Every ref the read held for the beaten organizers — the RAW claim list, not the candidates:
-    // coalesce keeps one claim per install, the folder legitimately holds duplicates
-    // (append-then-expunge crash residue), and a displacement built from the coalesced set misses
-    // the residue copy — which then wins the verify on incumbency, and the takeover loses to a
-    // message the incumbent was going to clean up. Malformed claims displace too. "Ours" is
-    // decided by VALUE — install id plus nonce — never `isOurs`, whose clone defence keys on
-    // object identity; kept out is exactly the unambiguously-current claim (and, with no armed
-    // nonce, anything bearing our id). A same-id claim with a different nonce while ours is armed
-    // is a restored clone's and displaces like any other. Rules 1/2 hold over the raw list too:
-    // an authorized expunge of a record we cannot read must be impossible by construction.
+    // Every ref the read held for the beaten organizers, from the raw claim list: the folder legitimately holds
+    // duplicates (append-then-expunge residue), and a displacement built from the coalesced set would miss one,
+    // which then wins the verify on incumbency. Malformed claims displace too. "Ours" is decided by value,
+    // install id plus nonce, never by `isOurs`, whose clone defence keys on object identity; with no armed
+    // nonce it is anything bearing our id. A same-id claim with a different nonce while ours is armed is a
+    // restored clone's and displaces like any other. Rules 1/2 hold over the raw list, so an authorized expunge
+    // of a record we cannot read is impossible by construction.
     const displaced = claims
       .filter((c) => (isMalformed(c)
         ? true
@@ -1648,12 +1363,9 @@ export function decideLease(input: DecideLeaseInput): LeaseVerdict {
     return { verdict: "organize", renew: true, displace: displaced, authorized: true };
   }
 
-  // 7 / 8 — we lost. Whether it is offerable is the only thing left to say.
-  //
-  // A STALE PRESS ARRIVES HERE, and that is where it is meant to arrive. It is not an error and it
-  // gets no arm of its own: the caller's stand-down path already voids the stamp it just offered,
-  // so the request is consumed by the pass that considered and refused it rather than left on the
-  // row to be re-offered every cycle against an organizer it can never beat.
+  // 7 / 8: we lost, and whether it is offerable is the only thing left to say. A stale press arrives here on
+  // purpose: the caller's stand-down path voids the stamp it just offered, so the request is consumed rather
+  // than re-offered every cycle against an organizer it can never beat.
   if (!election.quiet && winner !== null) {
     const by = namedHolder(winner, ourProtocol);
     return { verdict: "stand_down", reason: reasonFor(by), by };
@@ -1662,10 +1374,9 @@ export function decideLease(input: DecideLeaseInput): LeaseVerdict {
 }
 
 /**
- * THE KIND A HOLDER IS NAMED BY: its own header when this build can rank the claim, `unknown`
- * when it cannot. A newer protocol's kind header is not evidence this build can read, so no reader
- * names Cloud from it (STAND-DOWN-AND-PEEK-NAME-AN-UNRANKABLE-HOLDER-TWO-WAYS). The gate's `by`
- * and the peek's holders both take it, so one folder names one holder one way.
+ * The kind a holder is named by: its own header when this build can rank the claim, `unknown` when it cannot. A
+ * newer protocol's kind header is not evidence this build can read, so no reader names Cloud from it. The
+ * gate's `by` and the peek's holders both take it, so one folder names one holder one way.
  */
 export function holderKind(
   c: Pick<OrganizerClaim, "kind" | "protocol">, ourProtocol: number = CLAIM_PROTOCOL,
@@ -1680,11 +1391,8 @@ function namedHolder(c: OrganizerClaim, ourProtocol: number): OrganizerClaim {
 }
 
 /**
- * The winning claim's kind, as the closed reason set spells it.
- *
- * EVERY MEMBER ON ITS OWN ARM. `mobile` falling through to `:unknown` would tell a person
- * "another ohmail organizer" about a mailbox a phone holds — true but useless, and the answer
- * they need is the one a phone makes different: it organizes only while it is open.
+ * The winning claim's kind, as the closed reason set spells it. Every member has its own arm: `mobile` falling
+ * through to `:unknown` would hide the answer a person needs, that a phone organizes only while it is open.
  */
 function reasonFor(c: OrganizerClaim): StandDownReason {
   return c.kind === "cloud" ? "organized_elsewhere:cloud"
@@ -1704,12 +1412,11 @@ export interface OwnClaimRow {
 }
 
 /**
- * MAY THIS READER TAKE ITS OWN CLAIM BACK WITHOUT A PRESS? — the row half of the self-race rule.
- *
- * Only when the holder the last look named is THIS install, that claim has stopped renewing, the
- * person consented here and never stopped it (no release recorded, none asked). Then the gate runs
- * with no takeover and rule 3 decides; a live claim under our id still stands us down there, and
- * another install's stale claim never reaches this. A missing release column reads as a stop.
+ * May this reader take its own claim back without a press? Only when the holder the last look named is this
+ * install, that claim has stopped renewing, and the person consented here and never stopped it (no release
+ * recorded, none asked). Then the gate runs with no takeover and rule 3 decides; a live claim under our id
+ * still stands us down there, and another install's stale claim never reaches this. A missing release column
+ * reads as a stop.
  */
 export function resumesOwnClaim(row: OwnClaimRow, installId: string): boolean {
   return row.organizerRole === "reader" && row.organizeConsentedAt != null
@@ -1722,12 +1429,11 @@ export function resumesOwnClaim(row: OwnClaimRow, installId: string): boolean {
 export const RESIDUE_REMOVE_MAX_PER_PASS = 1_000;
 
 /**
- * OTHER INSTALLS' CLAIMS NO ELECTION CAN RANK — what a confirmed organizer may remove outside a
- * takeover (ARCH-LEASE-BLIND-SEARCH §3.1(f)). A record is residue iff (1) it is readable, of a kind
- * and protocol this build ranks; (2) another install wrote it; (3) it is not its install's coalesce
- * winner, and that winner stands without the install's residue; (4) it is two windows behind the
- * folder's newest heartbeat AND the reader's clock. `decideLease` over the claims with and without
- * it gives the same verdict, reason, winner and `authorized` (property-tested). Pure.
+ * Other installs' claims no election can rank: what a confirmed organizer may remove outside a takeover. A
+ * record is residue iff (1) it is readable, of a kind and protocol this build ranks; (2) another install wrote
+ * it; (3) it is not its install's coalesce winner, and that winner stands without the install's residue; (4) it
+ * is two windows behind the folder's newest heartbeat and the reader's clock. `decideLease` over the claims
+ * with and without it gives the same verdict, reason, winner and `authorized` (property-tested). Pure.
  */
 export function claimResidue(
   claims: readonly ClaimRecord[],
@@ -1762,27 +1468,22 @@ export function claimResidue(
   return out;
 }
 
-// ── LAYER 2b: LOOKING WITHOUT DECIDING ──────────────────────────────────────────────────────
+// Layer 2b: looking without deciding.
 
 /**
- * Who holds this mailbox, REPORTED rather than ruled on. Not `decideLease` with the writes off:
- * the gate answers "may I organize" and needs an identity ({@link LeaseSelf}), and a reporting
- * surface has none — fabricating one turns a read into a write. Two reachable failures from one
- * fabricated id: against an empty `ohmail/_meta` the gate APPENDS, so a preview would make the
- * previewer the organizer; against a live claim with the same id the renew EXPUNGES older claims,
- * so a preview sharing the worker's id can delete the worker's fresh claim. So this layer takes
- * no `self`, returns no verdict, and cannot write; the confirm step stamps an authorization and
- * the GATE decides later, in the process that will actually organize.
+ * Who holds this mailbox, reported rather than ruled on. Not `decideLease` with the writes off: the gate needs
+ * an identity ({@link LeaseSelf}), a reporting surface has none, and inventing one turns a read into a write.
+ * Against an empty `ohmail/_meta` the gate appends, so a preview would make the previewer the organizer;
+ * against a live claim with the same id the renew expunges older claims, so a preview sharing the worker's id
+ * could delete the worker's fresh claim. So this layer takes no `self`, returns no verdict and cannot write;
+ * the confirm step stamps an authorization, and the gate decides later in the process that will organize.
  */
 export interface LeaseHolder {
   kind: OrganizerKind | "unknown";
   /**
-   * `X-Ohmail-Install-Id` — WHICH install wrote this claim, as opposed to which KIND of one.
-   *
-   * On the preview because the row that mirrors it has to answer "is this claim ours", and `kind`
-   * cannot: it is one of a few words, and the Cloud id is scoped by environment precisely so that
-   * two Cloud deployments over one mailbox are different organizers. The claim removal already
-   * matches on this id, so exposing it here is what lets the row and the removal use one unit.
+   * `X-Ohmail-Install-Id`: which install wrote this claim. The row that mirrors the preview has to answer "is
+   * this claim ours", and `kind` cannot: two Cloud deployments over one mailbox are different organizers. The
+   * claim removal matches on the same id.
    */
   installId: string;
   /** `X-Ohmail-Display-Name` — the machine, for a human. May be empty. */
@@ -1794,24 +1495,19 @@ export interface LeaseHolder {
   /** Still being renewed, judged against the same window the gate judges against. */
   fresh: boolean;
   /**
-   * WHAT THIS HOLDER OFFERS A READER, off its claim (0.14.1). Empty means none, which is the true
-   * answer for every install older than this field rather than a gap in the read.
-   *
-   * It is on the PREVIEW and not only in the gate because the surface that needs it is a reader's,
-   * and a reader never runs the gate. Without it a reader would have to choose between offering a
-   * decision to an organizer that will never look at it and refusing every organizer on principle.
+   * What this holder offers a reader, off its claim. Empty means none, which is true of every install older
+   * than this field. It is on the preview because a reader never runs the gate, and would otherwise offer a
+   * decision to an organizer that will never look at it.
    */
   capabilities: readonly string[];
 }
 
 /**
- * `none` — nobody has ever organized this mailbox.
- * `held` — at least one claim is still being renewed.
- * `stopped` — somebody WAS organizing and is not now.
- *
- * The three map exactly onto the gate's three verdicts for a FOREIGN claim (`organize` on an
- * empty folder, `stand_down`, `available`), which is what makes a preview and the gate that runs
- * afterwards agree about the world rather than merely tend to.
+ * `none`: nobody has ever organized this mailbox.
+ * `held`: at least one claim is still being renewed.
+ * `stopped`: somebody was organizing and is not now.
+ * The three map exactly onto the gate's three verdicts for a foreign claim (`organize` on an empty folder,
+ * `stand_down`, `available`), so a preview and the gate that runs afterwards agree.
  */
 export type LeaseOccupancy = "none" | "held" | "stopped";
 
@@ -1820,12 +1516,8 @@ export interface LeasePeek {
   /** In the gate's order (see `peekLease`). One entry per install id, the same coalescing the gate does. */
   holders: LeaseHolder[];
   /**
-   * Claims that say they are claims and are not readable as one.
-   *
-   * Counted rather than dropped, for {@link MalformedClaim}'s reason: evidence that somebody
-   * claimed is not nothing. A folder holding only unreadable claims is `stopped`, never `none` —
-   * reporting "nobody has ever organized this" about a mailbox with a claim in it is the
-   * dual-organizer bug wearing a UI.
+   * Claims that say they are claims and are not readable as one. Counted rather than dropped, for
+   * {@link MalformedClaim}'s reason: a folder holding only unreadable claims is `stopped`, never `none`.
    */
   unreadable: number;
 }
@@ -1839,43 +1531,31 @@ export interface PeekLeaseInput {
 /** Pure. No IO, no identity, no side effects — the whole table is unit-testable. */
 export function peekLease(input: PeekLeaseInput): LeasePeek {
   const staleAfterMs = input.staleAfterMs ?? DEFAULT_STALE_AFTER_MS;
-  /* The SAME substitution the gate makes, at this surface's own door — see {@link
-     withServerClock}. The preview and the gate reading one folder through two clocks is
-     `LEASE-PREVIEW-BELIEVABILITY-BOUNDARY`: the preview offered a takeover the gate then refused,
-     and the caller's stand-down path spent the person's one-shot press on it. */
+  /* The same substitution the gate makes ({@link withServerClock}). Read through two clocks, the preview would
+     offer a takeover the gate then refuses, and the caller's stand-down path would spend the person's one-shot
+     press on it. */
   const claims = withServerClock(input.claims);
   const { valid, malformed } = coalesce(claims, input.now);
 
   /**
-   * The preview sees what the gate sees, raw duplicates included. Rule 1/2 scans the RAW list: a
-   * fresh record this build cannot rank refuses even an authorized takeover, and coalescing keeps
-   * only the newest record per install, so such a record can hide behind a rankable sibling. A
-   * preview built from the coalesced list would show an ordinary holder and offer a takeover the
-   * gate will refuse for ever — a button that no-ops on exactly the surface that exists to tell
-   * the truth. An install with a fresh unrankable record among its duplicates is reported
-   * `unknown` and fresh, the gate's own sentence.
+   * The preview sees what the gate sees, raw duplicates included. Rule 1/2 scans the raw list: a fresh record
+   * this build cannot rank refuses even an authorized takeover, and it can hide behind a rankable sibling that
+   * coalescing keeps. Built from the coalesced list, the preview would offer a takeover the gate refuses for
+   * ever. An install with such a record is reported `unknown` and fresh.
    */
-  // Liveness for the unrankable scan is {@link isClaimLive} — the SAME FUNCTION the gate's rule
-  // 1/2 calls, not a second expression that agrees with it. The preview's per-holder `fresh`
-  // keeps its own reader-clock idiom, but this set has to answer as the gate answers or the two
-  // describe different worlds: a record the gate reads as live-unknown reported here as an
-  // ordinary stopped holder, or — the direction that was shipping — a STALE lone record reported
-  // as a live holder while the gate had already stopped refusing over it, so a person was told
-  // another computer was organizing their mailbox by a build that would have let them take it.
-  // This is the seam the two copies of the folder-relative test hid from each other.
+  // Liveness for the unrankable scan is {@link isClaimLive}, the function the gate's rule 1/2 calls, not a
+  // second expression that agrees with it: this set has to answer as the gate answers, or a person is told
+  // another computer organizes their mailbox while the gate would let them take it. The per-holder `fresh`
+  // keeps its own reader-clock test.
   const rawValid = claims.filter((c): c is OrganizerClaim => !isMalformed(c));
-  /* THE GATE'S OWN ELECTION: its clock for the unrankable scan and its order for the holders. */
+  /* The gate's own election: its clock for the unrankable scan and its order for the holders. */
   const election = runElection(claims, input.now, staleAfterMs);
   const { clock } = election;
   /**
-   * An install is renewing if ANY of its raw records says so. Coalesce keeps the newest heartbeat
-   * per install, and a 2099 cleanup residue IS the newest — so an install renewing honestly at
-   * `now − 5 s` was represented by the residue and reported `fresh: false`. Not only a wrong
-   * screen: the worker certifies a mailbox release only when no holder is fresh and nothing is
-   * unreadable, so it stamped RELEASED while another install was demonstrably renewing — and the
-   * gate, reading the raw list, said `stand_down` about the same folder at the same instant. The
-   * clock already reads the raw list; this is the same lesson applied to the per-holder
-   * projection.
+   * An install is renewing if any of its raw records says so. Coalesce keeps the newest heartbeat per install,
+   * and a 2099 residue is the newest, so it would represent an install renewing honestly beside it. More than a
+   * wrong screen: the worker certifies a mailbox release only when no holder is fresh and nothing is
+   * unreadable, so it would stamp a release while another install is renewing.
    */
   const renewingInstalls = new Set(
     rawValid
@@ -1898,26 +1578,20 @@ export function peekLease(input: PeekLeaseInput): LeasePeek {
       displayName: c.displayName,
       heartbeat: c.heartbeat,
       claimedAt: c.claimedAt,
-      /* Per INSTALL, over its raw records — see `renewingInstalls`. `isRenewalEvidence` rather
-         than the bare reader-clock test, because a stamp beyond the skew tolerance is no evidence
-         that this machine is alive, and reporting it as fresh named a live organizer for a record
-         the gate had already stopped defending. The unrankable arm beside it stays: a record we
-         cannot READ is reported as held while the gate refuses over it, which is a different
-         sentence about a different thing. */
+      /* Per install, over its raw records (`renewingInstalls`). `isRenewalEvidence` rather than the bare
+         reader-clock test, because a stamp beyond the skew tolerance is no evidence that this machine is alive.
+         The unrankable arm beside it stays: a record we cannot read is reported as held while the gate refuses
+         over it. */
       fresh: renewingInstalls.has(c.installId) || unrankableInstalls.has(c.installId),
-      /* Reported for the holder the coalesce KEPT — the newest claim per install — because that is
-         the build currently running there. An older duplicate advertising less is residue of a
-         renew this same install is about to expunge, and reporting the weaker set would tell a
-         reader its live organizer had gone backwards. */
+      /* Reported for the holder the coalesce kept, the newest claim per install, because that is the build
+         running there. An older duplicate advertising less is residue its install is about to expunge. */
       capabilities: c.capabilities,
     }))
     /**
-     * IN THE GATE'S ORDER, because `holders[0]` is read as "the organizer" by the worker, the
-     * sidecar, the API and {@link answerLeasePeek}. A live record this build cannot rank first
-     * (the gate's rule 1/2 answer), then the election's `ranked`, then the lapsed by
-     * {@link compareStrength}. Recency ordered it before, and on two unpressed live claims it named
-     * the newer renewer while the election kept the incumbent
-     * (LEASE-SCREEN-AND-ELECTION-COMPARATORS-DIVERGE).
+     * In the gate's order, because `holders[0]` is read as "the organizer" by the worker, the sidecar, the API
+     * and {@link answerLeasePeek}. A live record this build cannot rank first (the gate's rule 1/2 answer),
+     * then the election's `ranked`, then the lapsed by {@link compareStrength}. Never by recency, which on two
+     * unpressed live claims names the newer renewer while the election keeps the incumbent.
      */
     .sort((a, b) => {
       const ua = unrankableInstalls.has(a.installId) ? 0 : 1;
@@ -1935,34 +1609,26 @@ export function peekLease(input: PeekLeaseInput): LeasePeek {
 }
 
 /**
- * The read-only half of {@link LeaseIo}, and the narrowness is the enforcement.
- *
- * It is a separate interface rather than `Pick<LeaseIo, "listClaims">` so that a caller cannot
- * pass a full {@link LeaseIo} where this is expected and quietly regain APPEND: structurally
- * `LeaseIo` DOES satisfy this type, so the guard cannot live in the type system alone — it lives
- * in {@link makeLeasePeekIo}, whose returned object has no other method to reach for, and in the
- * adapter accessor that hands one out.
+ * The read-only half of {@link LeaseIo}. Structurally a full `LeaseIo` satisfies this type too, so the guard
+ * against regaining APPEND is not in the types: it is in {@link makeLeasePeekIo}, whose returned object has no
+ * other method, and in the adapter accessor that hands one out.
  */
 export interface LeasePeekIo {
   listClaims(): Promise<RawClaimMessage[]>;
 }
 
 /**
- * A {@link LeasePeekIo} bound to a live connection. LIST, SELECT, FETCH — nothing else. It does
- * not create `ohmail/_meta`: a reader has no business creating a folder to answer a question
- * about it, and doing so changes the answer for the next reader from "no folder" to "empty
- * folder". An absent folder is zero claims — the truth. It resolves the folder through {@link
- * makeMetaFolderRef}, the same resolution the writer uses — the fix for the defect where a
- * path-equality read reported "nobody organizes this mailbox" while the claim sat one namespace
- * prefix away, renewing.
+ * A {@link LeasePeekIo} bound to a live connection: LIST, SELECT, FETCH, nothing else. It does not create
+ * `ohmail/_meta`, because that would change the answer for the next reader; an absent folder is zero claims. It
+ * resolves the folder through {@link makeMetaFolderRef}, as the writer does, or a claim one namespace prefix
+ * away would read as nobody.
  */
 export function makeLeasePeekIo(
   client: LeaseImapClient,
   toServerPath: (canonical: string) => string,
   /**
-   * The clock the read's budget reads. Injectable for the same reason {@link
-   * readMetaFolderWindow}'s is: a case drives the SHIPPING ceiling rather than a lowered one,
-   * because a test that has to shorten the bound is not testing the bound.
+   * The clock the read's budget reads. Injectable so that a test drives the real ceiling rather than a lowered
+   * one.
    */
   limits?: { now?: () => number; folderAccess?: OrganizerFolderAccess },
 ): LeasePeekIo {
@@ -1970,29 +1636,22 @@ export function makeLeasePeekIo(
   const meta = makeMetaFolderRef(client, toServerPath);
   return {
     async listClaims(): Promise<RawClaimMessage[]> {
-      /*
-       * THE CLOCK STARTS HERE, not at the FETCH. This look is four server commands and the FETCH
-       * was the only one under a budget, so a server that answered the LIST, the SELECT or the
-       * STATUS a byte at a time held this peek — and the door waiting on it — for as long as it
-       * liked, while the ceiling that was supposed to bound the read reported nothing. Every
-       * breach leaves by the same door as any other fault here: `LeaseUnavailableError`, which
-       * renders as "could not look" and never as "nobody holds it".
-       */
+      /* The clock starts here, not at the FETCH: this look is four server commands, and a server may answer any
+         of them a byte at a time. Every breach leaves as `LeaseUnavailableError`, which renders as "could not
+         look" and never as "nobody holds it". */
       const budget = metaReadBudget(now);
       limits?.folderAccess?.check();
       const at = await meta.locate(budget);
-      // An ABSENT folder is zero claims — the truth, and the semantics this object's docblock
-      // promises. A folder that could not be RESOLVED is a throw, which `readLeasePeek` turns
-      // into `LeaseUnavailableError`: "I could not look" and "nobody holds it" must stay
-      // unreachable from one another.
+      // An absent folder is zero claims. A folder that could not be resolved is a throw, which `readLeasePeek`
+      // turns into `LeaseUnavailableError`: "I could not look" and "nobody holds it" must stay apart.
       if (at.row === null) return [];
 
       const select = () => lockWithin(client, at.path, budget);
       const lock = await (limits?.folderAccess ? limits.folderAccess.select(select) : select());
       try {
-        /* The gate's own read, so the person is shown the holder the gate elects. Past the window
-           it enumerates the folder; a read that cannot prove itself complete refuses, which
-           {@link readLeasePeek} renders as unreadable and never as nobody. */
+        /* The gate's own read, so the person is shown the holder the gate elects. Past the window it enumerates
+           the folder; a read that cannot prove itself complete refuses, which {@link readLeasePeek} renders as
+           unreadable and never as nobody. */
         return (await readLeaseRecords(client, at.path, budget, null)).records;
       } finally {
         lock.release();
@@ -2006,20 +1665,16 @@ export interface ReadLeasePeekInput {
   now: Date;
   staleAfterMs?: number;
   /**
-   * Optional, because it reports rather than guards: a peek with no logger answers exactly as it
-   * did before. What it carries is the one fault here that does not clear on its own — see the
-   * call below.
+   * Optional, because it reports rather than guards. It carries the one fault here that does not clear on its
+   * own.
    */
   log?: (event: string, detail: Record<string, unknown>) => void;
 }
 
 /**
- * READ `ohmail/_meta` AND SAY WHO IS IN IT.
- *
- * An IO failure is {@link LeaseUnavailableError}, exactly as it is for the gate, and for §3.4's
- * reason restated as copy: "could not look" must never render as "nobody holds it". A surface
- * that showed an empty organizer panel because a FETCH timed out would invite a takeover of a
- * mailbox somebody is actively organizing.
+ * Read `ohmail/_meta` and say who is in it. An IO failure is {@link LeaseUnavailableError}, as it is for the
+ * gate: "could not look" must never render as "nobody holds it", or a FETCH that timed out would invite a
+ * takeover of a mailbox somebody is actively organizing.
  */
 /** `meta_folder_full` for a read the folder's SIZE refused; `null` for every other fault. */
 function metaFullOp(err: unknown): "meta_folder_full" | null {
@@ -2028,8 +1683,8 @@ function metaFullOp(err: unknown): "meta_folder_full" | null {
 }
 
 /**
- * A claim APPEND the server refused for lack of room, proved by a quota reading the claim cannot fit
- * (the refusal itself named no cause). `cause` is the server's refusal.
+ * A claim APPEND the server refused for lack of room, proved by a quota reading the claim cannot fit (the
+ * refusal itself named no cause). `cause` is the server's refusal.
  */
 export class MetaRoomRefusedError extends Error {
   constructor(options: { cause: unknown }) {
@@ -2073,13 +1728,8 @@ export async function readLeasePeek(input: ReadLeasePeekInput): Promise<LeasePee
     if (err instanceof MetaEnumRefusedError) {
       input.log?.("lease_enum_refused", { code: err.code, records: err.rows, total: err.total, ceiling: err.ceiling });
     }
-    /* ── THE FAULT KEEPS ITS OWN NAME ────────────────────────────────────────────────────────
-     *
-     * Every throw here used to leave as `list_claims`, so one `LeaseOp` stood for two facts that
-     * an operator has to tell apart: a read that failed and will succeed on the next cycle, and a
-     * `_meta` too full to read, which never heals by waiting. The election's catch already keeps
-     * a refusal that says why — this is the same rule at the other door, and it is what makes the
-     * two doors report one fact under one name. */
+    /* The fault keeps its own name: a read that failed and will succeed on the next cycle, and a `_meta` too
+       full to read, which never heals by waiting, are two facts an operator has to tell apart. */
     if (err instanceof LeaseUnavailableError) throw err;
     throw new LeaseUnavailableError(
       err instanceof MetaEnumRefusedError
@@ -2098,17 +1748,13 @@ export async function readLeasePeek(input: ReadLeasePeekInput): Promise<LeasePee
   });
 }
 
-// ── THE PEEK'S THREE ANSWERS ────────────────────────────────────────────────────────────────
+// The peek's three answers.
 
 /**
- * WHAT A LOOK AT `ohmail/_meta` ANSWERED — three answers, and the third is why this type exists.
- *
- * `free` and `held` are facts about the folder. `unreadable` is a fact about the LOOK, and the one
- * a caller keeps collapsing into `free` because both leave it with no holder to name. Measured on
- * the phone's consent door: an install whose adapter could not read the folder left the holder
- * columns exactly as an unorganized mailbox leaves them, so the door admitted the press, wrote the
- * consent and answered "claimed". So the answers are a VALUE rather than a return-or-throw, and
- * the compiler names the third arm. Only `free` means "nothing holds this mailbox".
+ * What a look at `ohmail/_meta` answered. `free` and `held` are facts about the folder; `unreadable` is a fact
+ * about the look, and leaves no holder to name just as `free` does. A door that took one for the other would
+ * admit a press and answer "claimed" over a folder nobody read. So the answers are a value rather than a
+ * return-or-throw, and the compiler names the third arm. Only `free` means "nothing holds this mailbox".
  */
 export type LeasePeekAnswer =
   /** The folder was read and nothing is renewing a claim in it. The only answer that admits one. */
@@ -2116,24 +1762,18 @@ export type LeasePeekAnswer =
   /** The folder was read and somebody is renewing. `holder` is `holders[0]`, the one the gate names. */
   | { readonly answer: "held"; readonly peek: LeasePeek; readonly holder: LeaseHolder }
   /**
-   * The folder was NOT read. Says nothing about who holds the mailbox — in particular not that
-   * nobody does.
-   *
-   * `op` is `no_lease_peek_io` for an adapter with no read-only accessor, and otherwise whatever
-   * {@link readLeasePeek} assigned: `meta_folder_full` for a folder too full to read, `list_claims`
-   * for every other fault out of `listClaims`.
+   * The folder was not read, which does not say that nobody holds the mailbox. `op` is `no_lease_peek_io` for
+   * an adapter with no read-only accessor, and otherwise whatever {@link readLeasePeek} assigned:
+   * `meta_folder_full` for a folder too full to read, `list_claims` for every other fault out of `listClaims`.
    */
   | { readonly answer: "unreadable"; readonly op: LeaseOp; readonly cause: unknown };
 
 export interface AnswerLeasePeekInput {
   /**
-   * The read-only IO, or `undefined` where the adapter has none.
-   *
-   * `undefined` is admitted DELIBERATELY rather than pushed back to the caller as a guard: every
-   * call site reaches this through a structural probe (`typeof adapter.leasePeekIo === "function"`)
-   * because `MailboxAdapter` does not declare the accessor, and each of them answered a failed
-   * probe with a bare `return` — a silent skip that leaves the holder columns saying what an
-   * unorganized mailbox says. Taking `undefined` here makes the missing capability an ANSWER.
+   * The read-only IO, or `undefined` where the adapter has none. `undefined` is admitted on purpose:
+   * `MailboxAdapter` does not declare the accessor, so every call site probes for it, and a failed probe
+   * answered by a silent skip would leave the holder columns saying what an unorganized mailbox says. Here the
+   * missing capability becomes an answer.
    */
   io: LeasePeekIo | undefined;
   now: Date;
@@ -2142,12 +1782,9 @@ export interface AnswerLeasePeekInput {
 }
 
 /**
- * READ `ohmail/_meta` AND ANSWER IN THREE WORDS. Never throws.
- *
- * {@link readLeasePeek} is still the layer that reads; this is the layer that DECIDES, and the
- * difference is the throw. A `LeaseUnavailableError` is the truthful shape for a reader that will
- * render an apology, and the wrong shape for a door with a press in its hand: a `try` around a
- * decision is where "could not look" turns back into "nobody is there", once per call site.
+ * Read `ohmail/_meta` and answer in three words. Never throws. {@link readLeasePeek} reads and may throw, which
+ * is right for a reader that renders an apology; a door with a press in its hand must decide, and a `try`
+ * around a decision is where "could not look" turns into "nobody is there".
  */
 export async function answerLeasePeek(input: AnswerLeasePeekInput): Promise<LeasePeekAnswer> {
   if (input.io === undefined) {
@@ -2162,49 +1799,40 @@ export async function answerLeasePeek(input: AnswerLeasePeekInput): Promise<Leas
       ...(input.log !== undefined ? { log: input.log } : {}),
     });
   } catch (err) {
-    /* BY CLASS, as every other caller exempts it. Anything else is a fault this function has no
-       reading of, and swallowing it would answer `unreadable` for a programming error — safe in
-       direction and indistinguishable from a folder fault in a report, which is how one gets
-       diagnosed for a week as the other. */
+    /* By class, as every other caller exempts it. Anything else is a fault this function has no reading of:
+       answering `unreadable` for a programming error would hide it in a report as a folder fault. */
     if (err instanceof LeaseUnavailableError) {
       return { answer: "unreadable", op: err.op, cause: err };
     }
     throw err;
   }
-  /* `held` IS THE LIVENESS, not the presence of records. `peekLease` already decides it from the
-     same `isClaimLive` the gate uses, and `holders[0]` is the holder the gate names — so a
-     `stopped` folder answers `free`, which is what the gate's `available` verdict means and what
-     a person pressing "organize here" on a machine whose other install went quiet expects. */
+  /* `held` is the liveness, not the presence of records: `peekLease` decides it from the same `isClaimLive` the
+     gate uses, and `holders[0]` is the holder the gate names. A `stopped` folder answers `free`, which is what
+     the gate's `available` verdict means. */
   if (peek.state === "held") {
     const holder = peek.holders[0];
-    /* A `held` with no holder is unrepresentable through `peekLease` — `state` is `held` only
-       because some holder is fresh — but this narrowing is the compiler's, not a comment's, and
-       the safe reading of "held by nobody nameable" is still not `free`. */
+    /* A `held` with no holder cannot come out of `peekLease`; the narrowing is for the compiler, and the safe
+       reading of "held by nobody nameable" is still not `free`. */
     if (holder !== undefined) return { answer: "held", peek, holder };
     return { answer: "unreadable", op: "list_claims", cause: undefined };
   }
   return { answer: "free", peek };
 }
 
-// ── LAYER 3: IO ─────────────────────────────────────────────────────────────────────────────
+// Layer 3: IO.
 
 /**
- * A lease IO failure is a mailbox fault, never a stand-down. A mailbox whose `_meta` cannot be
- * read is one we cannot safely organize, and reading that as "no claim, so organize" is the
- * dual-organizer bug through the back door; reading it as stand-down is nearly as wrong the other
- * way — stand-down is sticky caller-side, so a transient network error would permanently disable
- * a mailbox nobody else wants. Its own class, exempted BY CLASS by callers — the pattern the
- * worker uses for `ClassifierFaultError`, which keeps "an outage can never quarantine a mailbox"
- * true at every tuning.
+ * A lease IO failure is a mailbox fault, never a stand-down. A mailbox whose `_meta` cannot be read is one we
+ * cannot safely organize; reading that as "no claim, so organize" makes two organizers, and reading it as
+ * stand-down, which is sticky on the caller's side, would let a transient network error disable a mailbox
+ * nobody else wants. Its own class, exempted by class by callers, as the worker does for
+ * `ClassifierFaultError`, so that an outage can never quarantine a mailbox.
  */
 /**
- * Which lease operation failed — a closed set of literals, chosen at compile time. The rule this
- * states: a catch that wraps more than one operation must name which one threw. One try around
- * `ensureMetaFolder()` and `listClaims()` reported neither, and "the lease could not be read" is
- * the same sentence whether the folder could not be CREATED (our path is wrong) or could not be
- * LISTED (a `FETCH 1:*` against an empty mailbox that Dovecot rejects — the actual case). And it
- * costs nothing to log: every member is a string we wrote in this file — no server, mailbox or
- * user chooses it — which is what makes it emittable where `err.message` is not.
+ * Which lease operation failed: a closed set of literals, chosen at compile time. A catch that wraps more than
+ * one operation must name which one threw, because "the lease could not be read" is the same sentence whether
+ * the folder could not be created or could not be listed. Every member is a string written in this file, no
+ * server, mailbox or user chooses it, which is what makes it safe to log where `err.message` is not.
  */
 export type LeaseOp =
   /** CREATE + UNSUBSCRIBE `ohmail/_meta`. */
@@ -2219,30 +1847,24 @@ export type LeaseOp =
   /** The adapter has no `leaseIo()` at all, so no operation was even attempted. */
   | "no_lease_io"
   /**
-   * The adapter has no `leasePeekIo()` — the READ-ONLY accessor — so a caller that only wanted to
-   * LOOK could not, and no operation was attempted.
-   *
-   * Distinct from {@link no_lease_io} and added 2026-09-01 rather than folded into it, because the
-   * two send an operator to different missing methods and an adapter can genuinely have one and not
-   * the other. It was folded in briefly, and a review round caught the telemetry lying about which
-   * capability was absent — which is the whole reason this union is a closed set of literals rather
-   * than a free string.
+   * The adapter has no `leasePeekIo()`, the read-only accessor, so a caller that only wanted to look could not.
+   * Distinct from {@link no_lease_io}: an adapter can have one and not the other, and the two send an operator
+   * to different missing methods.
    */
   | "no_lease_peek_io"
   /**
-   * THIS INSTALL'S CLOCK DISAGREES WITH THE MAIL SERVER'S past what the lease can tolerate. Not a
-   * provider fault and not a folder fault: the machine is wrong, and no claim was written.
+   * This install's clock disagrees with the mail server's past what the lease can tolerate. Not a provider or a
+   * folder fault: the machine is wrong, and no claim was written.
    */
   | "clock_skew"
   /* The folder holds more than one enumeration may read (`META_ENUM_RECORDS_MAX` records or
-   * `META_ENUM_BYTES_MAX` bytes); the message is {@link metaFolderFullSentence}.
-   * Same CLASS as every other lease IO fault on purpose: the hosts' exemptions and the LOCAL/Cloud
-   * exclusions are all by class, so a new class would fall into `maxSyncFailures` and quarantine a
-   * customer's mailbox over a folder that is not its fault. */
+     `META_ENUM_BYTES_MAX` bytes); the message is {@link metaFolderFullSentence}. Same class as every other
+     lease IO fault on purpose: the hosts exempt by class, so a new class would fall into `maxSyncFailures` and
+     quarantine a customer's mailbox over a folder that is not its fault. */
   | "meta_folder_full"
-  /* The folder takes no delete of this install's own records: {@link META_CLEANUP_REFUSALS_MAX}
-   * renew cleanups in a row were proved not carried out, and the probe of one own claim found it
-   * still standing. No claim is written while it holds. Same class, for the reason above. */
+  /* The folder takes no delete of this install's own records: {@link META_CLEANUP_REFUSALS_MAX} renew cleanups
+     in a row were proved not carried out, and the probe of one own claim found it still standing. No claim is
+     written while it holds. Same class, for the reason above. */
   | "meta_undeletable"
   /* The claim APPEND was refused for room: the mailbox is at its own quota at the provider
      ({@link claimRefusedForRoom}). Same class, for the reason above. */
@@ -2253,11 +1875,7 @@ export type LeaseOp =
   | "compact_meta";
 
 export class LeaseUnavailableError extends Error {
-  /**
-   * Which operation threw. REQUIRED, so a construction site cannot forget it — the alternative
-   * (an optional field) is a field that is absent at the one call site nobody thought about, which
-   * is the call site that fires during the incident.
-   */
+  /** Which operation threw. Required, so a construction site cannot forget it. */
   readonly op: LeaseOp;
   constructor(message: string, options: { op: LeaseOp; cause?: unknown }) {
     super(message, options);
@@ -2267,14 +1885,11 @@ export class LeaseUnavailableError extends Error {
 }
 
 /**
- * THIS COMPUTER'S CLOCK DISAGREES WITH THE MAIL SERVER'S, so no claim was written.
- *
- * A {@link LeaseUnavailableError} and deliberately a SUBCLASS of it rather than a fourth verdict:
- * every host already exempts that class by name, so a wrong clock leaves the mailbox unattached and
- * un-quarantined and our own claim ages out un-renewed — while a STAND-DOWN would void a one-shot
- * press this pass could never have honoured, which is the defect the preview row names. The numbers
- * ride on the error because the sentence a person is shown needs them, and an optional field on the
- * base class would be a field absent at the one site that reads it.
+ * This computer's clock disagrees with the mail server's, so no claim was written. A subclass of
+ * {@link LeaseUnavailableError} on purpose and not a fourth verdict: every host already exempts that class, so
+ * a wrong clock leaves the mailbox unattached and un-quarantined and our own claim ages out, while a stand-down
+ * would void a one-shot press this pass could never have honoured. The numbers ride on the error because the
+ * sentence a person is shown needs them.
  */
 export class LeaseClockSkewError extends LeaseUnavailableError {
   /** Our stamp minus the server's. Positive is ahead. */
@@ -2290,9 +1905,8 @@ export class LeaseClockSkewError extends LeaseUnavailableError {
     this.boundMs = detail.boundMs;
   }
   /**
-   * How far off, in whole minutes, never below one — the figure the sentence quotes. A skew of
-   * forty seconds rounds to zero, and "your clock is off by 0 minutes" is a sentence that tells
-   * somebody nothing is wrong while their mailbox is not being organized.
+   * How far off, in whole minutes, never below one: "your clock is off by 0 minutes" tells somebody nothing is
+   * wrong while their mailbox is not being organized.
    */
   get offByMinutes(): number {
     return Math.max(1, Math.round(Math.abs(this.skewMs) / 60_000));
@@ -2306,23 +1920,20 @@ export interface RawClaimMessage {
   /** The headers (a full source is fine too — only the header block is read). */
   raw: string;
   /**
-   * THE SERVER'S OWN CLOCK — IMAP INTERNALDATE, the instant this server took delivery of the
-   * record. It is the one time in this folder no install's clock can be wrong about, which is why
-   * the writer-side clock check reads it and never the `X-Ohmail-Heartbeat` header beside it.
-   * Absent where the IO layer does not fetch it, and absent is "unknown", never "no skew".
+   * The server's own clock: IMAP INTERNALDATE, the instant this server took delivery of the record, and the one
+   * time in this folder no install's clock can be wrong about. The writer-side clock check reads it, never the
+   * `X-Ohmail-Heartbeat` header beside it. Absent where the IO layer does not fetch it, which is "unknown",
+   * never "no skew".
    */
   internalDate?: Date | null;
 }
 
 /**
- * WHAT THE FOLDER LOOKED LIKE FROM OUTSIDE IT — three counters the server keeps, and no record.
- *
- * A claim is a message, so "is my claim still there" is a question about the folder's CONTENT and
- * answering it properly costs a SELECT and a FETCH. This is the cheap half of it: nothing may be
- * appended without raising `uidNext`, and with `uidNext` unmoved nothing can have been expunged
- * without moving `messages` — so a stamp equal to an earlier one proves the folder holds exactly
- * the records it held then, our own claim among them. It cannot say WHAT changed, only that
- * something did, and the caller's answer to that is to read the folder properly.
+ * What the folder looked like from outside: three counters the server keeps, and no record. Reading "is my
+ * claim still there" properly costs a SELECT and a FETCH; this is the cheap half. Nothing may be appended
+ * without raising `uidNext`, and with `uidNext` unmoved nothing can have been expunged without moving
+ * `messages`, so a stamp equal to an earlier one proves the folder holds exactly the records it held then. It
+ * cannot say what changed, only that something did; the caller then reads the folder.
  */
 export interface MetaFolderStamp {
   /** The generation these counters are numbered in; `null` where the server did not say. */
@@ -2334,13 +1945,9 @@ export interface MetaFolderStamp {
 }
 
 /**
- * DID THE FOLDER STAND STILL BETWEEN THESE TWO STAMPS?
- *
- * The generation goes through the door like every other epoch here: a PROVEN renumbering is
- * movement whatever the counters say, and an UNNAMED one proves nothing either way — it must not
- * report movement on every boundary against a server that does not report UIDVALIDITY, which would
- * be a gate run per write. The counters answer in that case, and they are the terms the takeover
- * moves anyway.
+ * Did the folder stand still between these two stamps? A proven renumbering is movement whatever the counters
+ * say. An unnamed generation proves nothing either way and must not report movement, which would be a gate run
+ * per write against a server that reports no UIDVALIDITY; the counters answer in that case.
  */
 export function sameMetaStamp(a: MetaFolderStamp, b: MetaFolderStamp): boolean {
   if (epochVerdict(epochOf(a.uidValidity), epochOf(b.uidValidity)) === "stale") return false;
@@ -2348,13 +1955,10 @@ export function sameMetaStamp(a: MetaFolderStamp, b: MetaFolderStamp): boolean {
 }
 
 /**
- * The narrow IO the lease needs, and nothing else.
- *
- * None of these operations is on `MailboxAdapter` — the lease needs APPEND, SEARCH,
- * FETCH-headers, STORE `\Deleted` + EXPUNGE, CREATE and UNSUBSCRIBE, and that interface has none
- * of them. Rather than widening the adapter surface every caller sees, `ImapAdapter.leaseIo()`
- * hands back this object bound to the LIVE login. A lease that opened its own connection would
- * mean a second login per mailbox per cycle, which is how a provider decides to throttle a user.
+ * The narrow IO the lease needs, and nothing else: APPEND, SEARCH, FETCH of headers, STORE `\Deleted` +
+ * EXPUNGE, CREATE and UNSUBSCRIBE. None of these is on `MailboxAdapter`; `ImapAdapter.leaseIo()` hands back
+ * this object bound to the live login. A lease with its own connection would mean a second login per mailbox
+ * per cycle, which is how a provider decides to throttle a user.
  */
 export interface LeaseIo {
   /** Create `ohmail/_meta` if absent and unsubscribe it. Idempotent. */
@@ -2366,120 +1970,101 @@ export interface LeaseIo {
   /** STORE `\Deleted` + EXPUNGE the given messages. */
   removeClaims(refs: readonly unknown[]): Promise<void>;
   /**
-   * The records a release may decide from — the lease's own complete read, or a refusal
-   * ({@link ClaimReleaseError}), never a slice. CANDIDATES, other installs' records included:
-   * the selection is the caller's, with the gate's own parser, so a settings document carrying
-   * the install-id header is never expunged here.
+   * The records a release may decide from: the lease's own complete read, or a refusal
+   * ({@link ClaimReleaseError}), never a slice. Candidates, other installs' records included: the caller
+   * selects, with the gate's own parser, so a settings document carrying the install-id header is never
+   * expunged here.
    */
   findOwnRecords?(installId: string): Promise<RawClaimMessage[] | null>;
   /**
-   * HOW THE LAST `listClaims` READ THE FOLDER: `null` for the window, the counts when it read past
-   * it by enumeration. The gate's `lease_meta_enumerated` line comes from here and decides nothing.
+   * How the last `listClaims` read the folder: `null` for the window, the counts when it read past it by
+   * enumeration. The gate's `lease_meta_enumerated` line comes from here and decides nothing.
    */
   lastEnumeration?(): { records: number; claims: number; total: number } | null;
 
   /**
-   * THE SELECTED FOLDER'S UID GENERATION, where the server reports one.
-   *
-   * Optional on the TYPE and never on an implementation: {@link makeLeaseIo} is the only one this
-   * product ships and it always has the accessor, so absence means one thing — this connection
-   * cannot tell us — and the takeover's confirm refuses on it rather than reading it as "nothing
-   * changed". A double that leaves it out drives the gate in a state no install reaches, which is
-   * what `lease-io-doubles.test.ts` censuses.
+   * The selected folder's uid generation, where the server reports one. Optional on the type, never on an
+   * implementation: {@link makeLeaseIo} always has the accessor, so absence means "this connection cannot tell
+   * us", and the takeover's confirm refuses on it rather than reading it as "nothing changed". A double that
+   * leaves it out drives the gate in a state no install reaches (`lease-io-doubles.test.ts`).
    */
   uidValidity?(): number | bigint | null;
 
   /**
-   * THE FOLDER'S OWN COUNTERS, ASKED OF THE SERVER BY NAME — one command that reads no record.
-   *
-   * What a holder of a permit asks between reads: a stamp equal to the one taken at its last read
-   * proves the folder has not moved, so the claim that read admitted is still standing. `null` for
-   * every way of not knowing — no STATUS on this connection, a refusal, a reply missing a counter —
-   * and the caller then keeps whatever bound it had, because an unanswerable probe is not evidence
-   * that anything changed and must never become a stand-down on its own.
+   * The folder's own counters, asked of the server by name: one command that reads no record. A stamp equal to
+   * the one taken at a permit holder's last read proves the folder has not moved, so the claim that read
+   * admitted still stands. `null` for every way of not knowing (no STATUS, a refusal, a reply missing a
+   * counter): the caller then keeps the bound it had, because an unanswerable probe is no evidence of change
+   * and must never become a stand-down on its own.
    */
   stampMeta?(): Promise<MetaFolderStamp | null>;
 
   /** The renew cleanups proved refused in a row, and the own claim to probe — this memory's. */
   cleanupStreak?(): { refusals: number; uid: number | null };
   /**
-   * Record one renew cleanup's PROVEN outcome: landed resets, refused counts, with the probe uid
-   * stamped under `generation` — the read that NAMED it (the election), never a later one.
+   * Record one renew cleanup's proven outcome: landed resets, refused counts. The probe uid is stamped under
+   * `generation`, the one of the read that named it (the election), never a later one.
    */
   noteCleanup?(outcome: { landed: true } | { landed: false; uid: number | null; generation: number | bigint | null }): void;
   /**
-   * Delete the remembered claim under the numbering it was read in, and say what became of it.
-   * `forgotten`: nothing to probe, renumbered, or already gone (the memory is cleared).
+   * Delete the remembered claim under the numbering it was read in, and say what became of it. `forgotten`:
+   * nothing to probe, renumbered, or already gone (the memory is cleared).
    */
   probeUndeletable?(): Promise<
     { kind: "landed" } | { kind: "standing"; uid: number; code: "still_present" | "expunge_refused" }
     | { kind: "unproven" } | { kind: "forgotten" }>;
   /**
-   * How long ago THIS PROCESS appended the claim bearing `nonce`, on its monotonic clock, in
-   * milliseconds; `null` when it did not, or has no such clock. The gate holds a young claim on
-   * this and the wall clock together ({@link LeaseGateInput.renewAfterMs}).
+   * How long ago this process appended the claim bearing `nonce`, on its monotonic clock, in milliseconds;
+   * `null` when it did not, or has no such clock. The gate holds a young claim on this and the wall clock
+   * together ({@link LeaseGateInput.renewAfterMs}).
    */
   claimWrittenAgo?(nonce: string): number | null;
 }
 
 /**
- * The minimum an IMAP client has to be for {@link makeLeaseIo} to drive it.
- *
- * Structural, not `ImapFlow`, so the whole IO layer is testable against a fake without a server
- * and so this module does not import the client library at all — `organizer-lease.ts` needs only
- * `imap-types.ts`, which is what keeps `imap.ts → organizer-lease.ts` a one-way edge with no
- * cycle.
+ * The minimum an IMAP client has to be for {@link makeLeaseIo} to drive it. Structural, not `ImapFlow`, so the
+ * IO layer is testable against a fake, and so this module does not import the client library: it needs only
+ * `imap-types.ts`, which keeps `imap.ts → organizer-lease.ts` a one-way edge.
  */
 export interface LeaseImapClient extends MetaFolderClient {
   /**
-   * The SELECTED mailbox, which `getMailboxLock` sets, and whose `exists` is its message count.
-   *
-   * Optional, and read defensively in {@link makeLeaseIo}, because it is the one field here that
-   * is a client-library convenience rather than a command: a fake that omits it must behave
-   * exactly as before, so absence means "unknown", never "empty".
+   * The selected mailbox, which `getMailboxLock` sets, and whose `exists` is its message count. Optional,
+   * because it is the client library's convenience rather than a command: absence means "unknown", never
+   * "empty".
    */
   /**
-   * `uidNext` is the top of the uid space, and it is what a descending windowed SEARCH walks down
-   * from — see {@link searchDescending}. Optional like the rest: a connection that cannot say has
-   * no way to window, and falls back to one unbounded search.
+   * `uidNext` is the top of the uid space, which a descending windowed SEARCH walks down from
+   * ({@link searchDescending}). A connection that cannot say has no way to window, and falls back to one
+   * unbounded search.
    */
   readonly mailbox?: { exists?: number; uidValidity?: number | bigint; uidNext?: number } | false;
   /**
-   * A NOOP, which is how a long-lived connection LEARNS what changed under it.
-   *
-   * Optional, so every existing fake is unaffected and behaves exactly as it did. Where it IS
-   * present, {@link selectedCount} calls it before trusting a zero — see that function for the
-   * measurement that made it necessary.
+   * A NOOP, which is how a long-lived connection learns what changed under it. Optional. Where it is present,
+   * {@link selectedCount} calls it before trusting a zero.
    */
   noop?(): Promise<unknown>;
   /**
-   * STATUS on a folder BY NAME — the only form of "how many messages" this module asks, because it
-   * is the only one that answers with a single number. Optional: a client without it falls back to
-   * reading the folder whole, which is bounded in what it RETAINS. See {@link lastSequence}.
+   * STATUS on a folder by name, the only form of "how many messages" this module asks, because it answers with
+   * a single number. Optional: a client without it falls back to reading the folder whole, bounded in what it
+   * retains. See {@link lastSequence}.
    */
   status?(
     path: string,
     /**
-     * `uidNext` is asked for the same way the count is: from the SERVER, by name, on the folder.
-     * Never from `client.mailbox`, whose fields are whatever the last untagged response left
-     * behind — see {@link searchDescending} for what a stale one costs.
-     *
-     * `uidValidity` rides the same command for {@link MetaFolderStamp}: the counters mean nothing
-     * across a renumbering, and asking for it separately would be a second round trip for a field
-     * the server is already composing a reply about.
+     * `uidNext` is asked of the server, by name, on the folder, never of `client.mailbox`, whose fields are
+     * whatever the last untagged response left behind (see {@link searchDescending}). `uidValidity` rides the
+     * same command for {@link MetaFolderStamp}: the counters mean nothing across a renumbering.
      */
     query: { messages?: boolean; uidNext?: boolean; uidValidity?: boolean },
   ): Promise<{ messages?: number; uidNext?: number; uidValidity?: number | bigint } | false | undefined>;
   /**
-   * SEARCH the selected folder by HEADER. Optional. Not the count probe — that asks STATUS for a
-   * scalar; this asks the server WHICH messages carry an id, so a release can find its own records
-   * without reading the folder.
+   * SEARCH the selected folder by header: which messages carry an id, so a release can find its own records
+   * without reading the folder. Optional, and not the count probe, which asks STATUS.
    */
   search?(
     /**
-     * `uid` is a UID SEQUENCE criterion (`UID <lo>:<hi>`), which is how the search is bounded to a
-     * window rather than asked about the whole folder. imapflow compiles it in
-     * `lib/search-compiler.js` under `case 'UID'`, read there rather than assumed.
+     * `uid` is a uid sequence criterion (`UID <lo>:<hi>`), which bounds the search to a window. imapflow
+     * compiles it in `lib/search-compiler.js` under `case 'UID'`.
      */
     query: { header?: Record<string, string | boolean>; before?: Date; uid?: string },
     options?: { uid?: boolean },
@@ -2489,9 +2074,9 @@ export interface LeaseImapClient extends MetaFolderClient {
   getMailboxLock(path: string): Promise<{ release(): void }>;
   fetch(
     range: string,
-    /* `internalDate` is the SERVER's clock — the writer-side skew check's only source. Optional on
-       the query and on the reply: a client that does not report it leaves the skew unknown, which
-       refuses nothing. See `clockSkewRefusal`. */
+    /* `internalDate` is the server's clock, the writer-side skew check's only source. Optional on the query and
+       on the reply: a client that does not report it leaves the skew unknown, which refuses nothing
+       (`clockSkewRefusal`). */
     query: { uid?: boolean; headers?: boolean | string[]; internalDate?: boolean; flags?: boolean },
     options?: { uid?: boolean },
   ): AsyncIterableIterator<{ uid: number; seq?: number; headers?: Buffer; internalDate?: Date; flags?: Set<string> }>;
@@ -2504,22 +2089,19 @@ export interface LeaseImapClient extends MetaFolderClient {
     storage?: { usage?: number; limit?: number }; message?: { usage?: number; limit?: number };
   } | false | undefined>;
   /**
-   * COPY `ohmail/_meta` INTO ITSELF, so its records get fresh uids at the top of its uid space —
-   * one caller, {@link RequestOrganizerIo.compactMeta}.
-   *
-   * A copy and not a re-APPEND of the bytes: the server keeps the message's flags and its
-   * INTERNALDATE, so what lands is the SAME record with a new number. A re-append restamps, and a
-   * restamped claim reads as freshly live. `uidMap` is UIDPLUS's `COPYUID`, old uid to new, and it
-   * is the only proof a copy landed — without it nothing may be expunged.
+   * Copy `ohmail/_meta` into itself, so its records get fresh uids at the top of its uid space; one caller,
+   * {@link RequestOrganizerIo.compactMeta}. A copy and not a re-APPEND: the server keeps the flags and the
+   * INTERNALDATE, while a re-append restamps, and a restamped claim reads as freshly live. `uidMap` is
+   * UIDPLUS's `COPYUID`, old uid to new, and the only proof a copy landed: without it nothing may be expunged.
    */
   messageCopy?(
     range: number[], destination: string, options?: { uid?: boolean },
   ): Promise<{ uidValidity?: number | bigint; uidMap?: Map<number, number> } | boolean | undefined>;
   messageDelete(range: number[], options?: { uid?: boolean }): Promise<unknown>;
   /**
-   * imapflow's own "this connection still works". Read after a `messageDelete` that resolved
-   * `false`: the library answers `false` for a socket that died mid-EXPUNGE too, and that is a
-   * transport fault, never the server refusing. Optional; absent reads as usable.
+   * imapflow's own "this connection still works". Read after a `messageDelete` that resolved `false`: the
+   * library answers `false` for a socket that died mid-EXPUNGE too, which is a transport fault, never the
+   * server refusing. Optional; absent reads as usable.
    */
   readonly usable?: boolean;
 }
@@ -2528,105 +2110,83 @@ export interface LeaseImapClient extends MetaFolderClient {
 const connectionGone = (client: { readonly usable?: boolean }): boolean => client.usable === false;
 
 /**
- * A {@link LeaseIo} bound to a live connection. `toServerPath` is passed in rather than
- * recomputed: the delimiter is discovered at login and is private to the adapter, and
- * `ohmail/_meta` must survive a `.` server (GreenMail) and a `/` server (Dovecot) — hand-writing
- * the mapping a second time is how two spellings drift. The claim is appended with `\Seen` so a
- * user who subscribes to the folder in another client is not shown an unread count for our
- * bookkeeping.
+ * A {@link LeaseIo} bound to a live connection. `toServerPath` is passed in rather than recomputed: the
+ * delimiter is discovered at login and private to the adapter, and `ohmail/_meta` must survive a `.` server
+ * (GreenMail) and a `/` server (Dovecot). The claim is appended with `\Seen`, so a user who subscribes to the
+ * folder in another client is shown no unread count for our records.
  */
 /**
- * The selected folder's message count — and why it is not simply `client.mailbox.exists`. Three
- * reads skip their `FETCH 1:*` on a zero count (Dovecot refuses the command), documented as "only
- * a POSITIVELY KNOWN zero skips" — and the cached value does not meet that bar. Measured against
- * a real Dovecot: `exists` updates only from untagged responses and `getMailboxLock` does not
- * re-SELECT, so a stale 0 survived for ~20 s until IDLE delivered the EXISTS. A stale zero made
- * the gate elect over an "empty" folder holding a live claim — two organizers — and emptied the
- * peek and the request read. One NOOP removes the timing dependence; a failed NOOP leaves the
+ * The selected folder's message count, and why it is not simply `client.mailbox.exists`. The reads skip their
+ * `FETCH 1:*` on a zero count, because Dovecot refuses that command on an empty folder, and only a positively
+ * known zero may skip it. The cached value is not that: `exists` updates only from untagged responses and
+ * `getMailboxLock` does not re-SELECT, so a stale 0 can stand for many seconds, and the gate would elect over
+ * an "empty" folder holding a live claim. One NOOP removes the timing dependence; a failed NOOP leaves the
  * cached value standing, so it is swallowed.
  */
 async function selectedCount(client: LeaseImapClient): Promise<number | undefined> {
   /**
-   * There is no such thing as a refreshed cache here, and the flag that said so was a lie.
-   * imapflow's `noop()` discards the command's own result — a REFUSED NOOP still resolves
-   * normally — so success was inferred from the absence of a throw. The consequence: a connection
-   * holding a cached `exists = 0` from before another install appended would refuse the NOOP, be
-   * recorded as refreshed, return the stale zero, and the gate would elect over an empty folder
-   * and append a second live claim. A refresh must be proven by the thing it refreshes: the count
-   * is asked for outright ({@link lastSequence}, a STATUS naming the folder), the cache consulted
-   * only where that is impossible.
+   * A NOOP that resolved proves nothing: imapflow's `noop()` discards the command's result, so a refused one
+   * still resolves and the cached zero stays. The count is therefore asked for outright ({@link lastSequence},
+   * a STATUS naming the folder), and the cache is consulted only where that is impossible.
    */
   const selected = client.mailbox;
   return typeof selected === "object" && selected !== null ? selected.exists : undefined;
 }
 
 /**
- * The narrowest client this probe needs. Structural rather than {@link LeaseImapClient} so the
- * PROFILE read of the same folder calls the same function: the two clients ask for different things
- * (headers against sources) and agree about exactly this, and one folder should not have two
- * implementations of "how many messages are in it".
+ * The narrowest client this probe needs. Structural rather than {@link LeaseImapClient}, so that the profile's
+ * read of the same folder calls the same function.
  */
 export interface SequenceProbeClient {
   /**
-   * STATUS by folder name. Optional, because a client that does not offer it simply falls back to
-   * reading the folder whole — see {@link lastSequence} for why this is the only form of the
-   * question this module asks.
+   * STATUS by folder name. Optional: a client that does not offer it falls back to reading the folder whole
+   * ({@link lastSequence}).
    */
   status?(
     path: string,
     /**
-     * `uidNext` is asked for the same way the count is: from the SERVER, by name, on the folder.
-     * Never from `client.mailbox`, whose fields are whatever the last untagged response left
-     * behind — see {@link searchDescending} for what a stale one costs.
+     * `uidNext` is asked of the server, by name, on the folder, never of `client.mailbox`, whose fields are
+     * whatever the last untagged response left behind (see {@link searchDescending}).
      */
     query: { messages?: boolean; uidNext?: boolean },
   ): Promise<{ messages?: number; uidNext?: number } | false | undefined>;
 }
 
 /**
- * Ask the server how many messages the folder holds — in a form the CLIENT cannot answer out of
- * its own cache. Not `FETCH *`: ImapFlow rewrites `*` to `this.mailbox.exists` before issuing the
- * command, so the probe was answered with the cached count it exists to distrust — the stale
- * number with extra steps, and on a cached zero it returned `false`, which the loop threw on; the
- * fake hid it by resolving `*` the way a server does. SEARCH is not rewritten: `ALL` returns
- * every sequence number, so the highest is the count and an empty answer is an empty folder.
- * `undefined` on anything unexpected — the caller falls back to the sliding window, which is
- * correct and merely costs the folder over the wire. Never a throw.
+ * Ask the server how many messages the folder holds, in a form the client cannot answer out of its own cache.
+ * Not `FETCH *`: ImapFlow rewrites `*` to `this.mailbox.exists` before issuing the command, so it would answer
+ * with the cached count this exists to distrust. `undefined` on anything unexpected: the caller falls back to
+ * the sliding window, which is correct and merely costs the folder over the wire. Never a throw, except for a
+ * spent clock.
  */
 export async function lastSequence(
   client: SequenceProbeClient,
   path: string | undefined,
-  /** The read's clock — the third of its four segments. See {@link metaReadBudget}. */
+  /** The read's clock ({@link metaReadBudget}). */
   budget?: ImapDeadline,
 ): Promise<number | undefined> {
   if (path === undefined || typeof client.status !== "function") return undefined;
   try {
     const probe = client.status(path, { messages: true });
     const st = await (budget === undefined ? probe : budget.race(probe, path));
-    // `false` is a real answer here, not a missing one: the library returns it when the command's
-    // preconditions are not met or it fails, so this cannot optional-chain through `st`. Both that
-    // and a reply without the field mean the same thing to the caller — the count is unknown, use
-    // the whole-folder fallback.
+    // `false` is a real answer here: the library returns it when the command's preconditions are not met or it
+    // fails. Both that and a reply without the field mean the count is unknown, so the caller uses the
+    // whole-folder fallback.
     const messages = typeof st === "object" && st !== null ? st.messages : undefined;
     return typeof messages === "number" ? messages : undefined;
   } catch (err) {
-    /*
-     * A SPENT CLOCK IS NOT AN UNKNOWN COUNT. The `catch` is here for a server that cannot answer
-     * STATUS, whose caller then reads the folder whole — which is exactly the wrong thing to do
-     * with a budget that has already run out: the refusal would be swallowed here and re-raised
-     * one round trip later, naming the FETCH for a stall that happened in the STATUS.
-     */
+    /* A spent clock is not an unknown count. The `catch` is for a server that cannot answer STATUS, whose
+       caller then reads the folder whole: the wrong thing to do with a budget that has run out. */
     if (isImapBoundExceeded(err)) throw err;
     return undefined;
   }
 }
 
 /**
- * One bounded read of `ohmail/_meta`, NEWEST FIRST. Newest first because `1:*` returns oldest
- * first and a ceiling breaking out of that loop keeps the OLDEST records: everything live is
- * appended at the END. Over the ceiling the FETCH asks `exists - ceiling + 1 : *`. `truncated` is
- * the point of returning a record: {@link readMetaRecords} reads the whole folder instead, so
- * nothing decides from a truncated window. Exactly-the-ceiling is complete.
+ * One bounded read of `ohmail/_meta`, newest first: `1:*` returns oldest first, everything live is appended at
+ * the end, and a ceiling breaking out of that loop would keep the oldest records. Over the ceiling the FETCH
+ * asks `exists - ceiling + 1 : *`. `truncated` is what makes {@link readMetaRecords} read the whole folder
+ * instead, so nothing decides from a truncated window. Exactly-the-ceiling is complete.
  */
 export interface MetaFolderRead {
   /** The records the window covered, in the server's own order (oldest first WITHIN the window). */
@@ -2634,9 +2194,8 @@ export interface MetaFolderRead {
   /** The folder holds more than one read may take; older records were not read. */
   truncated: boolean;
   /**
-   * WHICH ceiling ended it — the record count or the byte budget. Optional so a test double
-   * building this record by hand still compiles; production always sets it, and the refusal
-   * built from it names the ceiling that fired rather than assuming the count.
+   * Which ceiling ended it, the record count or the byte budget. Optional so a test double still compiles;
+   * production always sets it, and the refusal built from it names the ceiling that fired.
    */
   truncatedBy?: MetaTruncation;
   /** The folder's message count as the server reported it, or `null` when it did not say. */
@@ -2647,93 +2206,70 @@ export interface MetaFolderRead {
 export type MetaTruncation = "records" | "bytes";
 
 /**
- * The window read itself. The folder must already be SELECTED by the caller's lock. Its ONE caller
- * is {@link readMetaRecords}, which enumerates instead of working with a truncated window (a census
- * pins the one call site). Exported so the window stays testable as the mechanism it is: "the
- * window runs from the END of the folder" would otherwise be asserted nowhere.
+ * The window read itself. The folder must already be selected by the caller's lock. Its one caller is
+ * {@link readMetaRecords}, which enumerates instead of working with a truncated window (a census pins the one
+ * call site). Exported so that a test can hold "the window runs from the end of the folder".
  */
 export async function readMetaFolderWindow(
   client: LeaseImapClient,
   path?: string,
   /**
-   * The clock the read's deadline reads. Injectable so a case can drive the SHIPPING ceiling
-   * instead of a lowered one — a test that has to shorten the bound is not testing the bound.
-   * Ignored when `budget` is supplied: that budget already carries its own clock.
+   * The clock the read's deadline reads, injectable so that a test drives the real ceiling. Ignored when
+   * `budget` is supplied, which carries its own.
    */
   now: () => number = Date.now,
   /**
-   * THE READ'S BUDGET, where the caller entered one — see {@link metaReadBudget}. This function
-   * is the LAST of the four segments, so a fresh clock here is a clock that cannot see the three
-   * commands in front of it: whatever the LIST, the SELECT and the STATUS spent, a budget made
-   * here would hand the FETCH the whole ceiling again. Absent, it makes its own, which is what a
-   * caller reading the window on its own still gets.
+   * The read's budget, where the caller entered one ({@link metaReadBudget}). This function is the last of the
+   * four segments, so a clock made here would hand the FETCH the whole ceiling again, whatever the LIST, the
+   * SELECT and the STATUS spent. Absent, it makes its own.
    */
   budget?: ImapDeadline,
   /** A count the caller already asked STATUS for under this lock, so the read sends no second one. */
   counted?: { count: number | undefined },
 ): Promise<MetaFolderRead> {
-  // An empty `_meta` is the normal state of a fresh mailbox, and `1:*` is not a valid messageset
-  // when a mailbox holds nothing. The failure this defends: the folder is created one call
-  // earlier, so on a first attach this FETCH always ran against zero messages; Dovecot refuses it
-  // outright (`Invalid messageset`), which becomes a lease that "could not be read", which the
-  // sync loop exempts by class — retried every thirty seconds for ever, and every genuinely fresh
-  // mailbox showed "waiting for first sync" permanently. Read defensively: only a positively
-  // known zero skips the fetch; an unknown count still runs it.
+  // An empty `_meta` is the normal state of a fresh mailbox, and `1:*` is not a valid messageset when a mailbox
+  // holds nothing: Dovecot refuses it (`Invalid messageset`), the lease "could not be read", and a genuinely
+  // fresh mailbox would wait for its first sync for ever. Only a positively known zero skips the fetch; an
+  // unknown count still runs it.
   const cached = await selectedCount(client);
   /**
-   * Ask the server, then fall back — not the other way round. The probe is a STATUS naming the
-   * folder: one scalar round trip, answered on an empty folder as readily as a full one, which is
-   * why the zero check now comes AFTER it — the reason to skip on a cached zero was that `*` is
-   * refused by the same servers that refuse `1:*`, and STATUS is refused by neither. The
-   * connection's cached `exists` is consulted only where the server cannot be asked at all; it is
-   * not a fast path, because there is no way to know whether it is current ({@link
-   * selectedCount}).
+   * Ask the server, then fall back, not the other way round. The probe is a STATUS naming the folder, answered
+   * on an empty folder as readily as on a full one. The connection's cached `exists` is consulted only where
+   * the server cannot be asked at all, because there is no way to know whether it is current
+   * ({@link selectedCount}).
    */
   const probed = counted !== undefined ? counted.count : await lastSequence(client, path, budget);
 
-  /* A CACHED COUNT MAY END THE READ, BUT MAY NEVER BE COUNTED BACK FROM ────────────────────
-   *
-   * Those are different amounts of trust and they were conflated. Skipping an empty folder is safe
-   * to get wrong in only one direction — a stale zero costs a read that finds nothing — while
-   * counting BACK from a wrong number puts the window in the wrong place, which is how a live
-   * claim disappears. Nothing now confirms a cached value (see {@link selectedCount}), so it keeps
-   * the cheap job and loses the load-bearing one.
-   *
-   * `null` therefore means "unknown", and unknown reads the folder whole with the sliding eviction
-   * behind it — bounded in what it RETAINS, and correct about which records those are. */
+  /* A cached count may end the read, but may never be counted back from. Skipping an empty folder on a stale
+     zero costs a read that finds nothing, while counting back from a wrong number puts the window in the wrong
+     place, which is how a live claim disappears. `null` therefore means "unknown", and unknown reads the folder
+     whole with the sliding eviction behind it. */
   if (probed === 0) return { records: [], truncated: false, total: 0 };
   if (probed === undefined && cached === 0) return { records: [], truncated: false, total: 0 };
   const total = probed ?? null;
 
-  // The window's start. Above the ceiling this deliberately skips the oldest records — see the
-  // header: in this folder the oldest are the ones that have been superseded or were never ours.
+  // The window's start. Above the ceiling this skips the oldest records on purpose: in this folder they are the
+  // ones that have been superseded or were never ours.
   const from = total !== null && total > META_RECORDS_MAX_PER_FETCH
     ? total - META_RECORDS_MAX_PER_FETCH + 1
     : 1;
-  // HEADERS ONLY. A claim's body is one sentence for a human, a decision's payload rides in its
-  // headers, and fetching sources here would make every cycle's cost scale with whatever else ends
-  // up in this folder.
-  //
-  // A function rather than a loop in place, because the shift check below has to be able to run it
-  // AGAIN with a wider range — and the two attempts SHARE one clock. A budget per attempt would
-  // make the constant's own claim ("one read of the folder") false in exactly the case the
-  // re-read fires, and per-read ceilings compose into a total nobody bounded. The caller's budget
-  // is that same clock reaching one segment further back; it is used as given, never composed
-  // with a second one made here.
+  // Headers only: a claim's body is one sentence for a human, a decision's payload rides in its headers, and
+  // fetching sources would make every cycle's cost scale with whatever else ends up in this folder. A function
+  // rather than a loop in place, because the shift check below may run it again with a wider range. Both
+  // attempts share one clock, else the ceiling on "one read of the folder" would be false exactly when the
+  // re-read fires; the caller's budget is used as given, never composed with a second one.
   const clock = budget ?? metaReadBudget(now);
   const readFrom = async (
     start: number,
   ): Promise<{ records: RawMetaMessage[]; evicted: boolean; by: MetaTruncation | null }> => {
   const range = `${start}:*`;
   /**
-   * Three ceilings, all on the READ. COUNT evicts from the FRONT rather than stopping — a
-   * sequence range arrives oldest first, so stopping keeps the superseded half. BYTES, because
-   * the count says nothing about how large one header block is and the server chooses that. TIME,
-   * because a glacial answer resets the socket's inactivity timer for ever. A `map` yielding
-   * `null` keeps a header-less reply COUNTED — the ceiling bounds what the server sends, not what
-   * survives the filter. Nothing is deleted on the way past: the folder is the customer's.
-   * `internalDate` rides along — the only reading of the server's clock this folder gives; the
-   * `client.fetch(range,` call stays one line for the census.
+   * Three ceilings, all on the read. Count evicts from the front rather than stopping, because a sequence range
+   * arrives oldest first. Bytes, because the server chooses how large one header block is. Time, because a
+   * glacial answer resets the socket's inactivity timer for ever. A `map` yielding `null` keeps a header-less
+   * reply counted: the ceiling bounds what the server sends, not what survives the filter. Nothing is deleted
+   * on the way past: the folder is the customer's. `internalDate` rides along, the only reading of the server's
+   * clock this folder gives. The `client.fetch(range,` call stays one line for the census.
    */
   const read = await boundedFetch(
     client.fetch(range, { uid: true, headers: true, internalDate: true }, { uid: false }),
@@ -2762,20 +2298,17 @@ export async function readMetaFolderWindow(
   const first = await readFrom(from);
 
   /**
-   * The numbering can shift between the count and the FETCH, and EXPUNGE does it silently: `from`
-   * is a sequence number from a count one round trip earlier, another connection's expunge
-   * renumbers everything above it downward, and UIDVALIDITY does not move. Mild case: the window
-   * covers fewer records than asked. Severe: `from` is past the end and the unordered-range rule
-   * turns `501:*` into `400:501` — one record, and the gate elects on it. Both are visible in one
-   * number: a capped window asks for exactly the ceiling, so anything less means the folder moved
-   * — the answer is thrown away and the folder read whole. `1:*` is anchored at both ends;
-   * appends only grow `*`.
+   * The numbering can shift between the count and the FETCH, and EXPUNGE does it silently: `from` is a sequence
+   * number from a count one round trip earlier, another connection's expunge renumbers everything above it
+   * downward, and UIDVALIDITY does not move. The window then covers fewer records than asked, or, with `from`
+   * past the end, IMAP's unordered-range rule turns `501:*` into `400:501`, one record, and the gate would
+   * elect on it. A capped window asks for exactly the ceiling, so anything less means the folder moved: the
+   * answer is thrown away and the folder read whole. `1:*` is anchored at both ends; appends only grow `*`.
    */
   if (from > 1 && first.records.length < META_RECORDS_MAX_PER_FETCH) {
     const wide = await readFrom(1);
-    // The count that produced `from` is now known to be wrong, so it is not reported. When the
-    // wide read evicted nothing it counted the folder itself, which is a better answer than the
-    // one the server gave a round trip ago.
+    // The count that produced `from` is now known to be wrong, so it is not reported. When the wide read
+    // evicted nothing, it counted the folder itself.
     return {
       records: wide.records,
       truncated: wide.evicted,
@@ -2784,9 +2317,8 @@ export async function readMetaFolderWindow(
     };
   }
 
-  /* A WINDOW THAT SKIPPED OLDER RECORDS IS A RECORD-COUNT TRUNCATION even when nothing was
-   * evicted: the range itself started past them. The eviction's own reason wins where there is
-   * one, because it is the ceiling the read actually crossed. */
+  /* A window that skipped older records is a record-count truncation even when nothing was evicted. The
+     eviction's own reason wins where there is one, because it is the ceiling the read crossed. */
   return {
     records: first.records,
     truncated: from > 1 || first.evicted,
@@ -2795,12 +2327,12 @@ export async function readMetaFolderWindow(
   };
 }
 
-// ── THE WHOLE FOLDER, ENUMERATED ─────────────────────────────────────────────────────────────
+// The whole folder, enumerated.
 
 /**
- * THE MOST RECORDS ONE ENUMERATION OF `ohmail/_meta` MAY LIST — the one ceiling every reader of
- * the whole folder shares (the settings listing, the lease past its window). Above it the read
- * refuses by name before any FETCH is sent; nothing is decided from part of the folder.
+ * The most records one enumeration of `ohmail/_meta` may list, the one ceiling every reader of the whole folder
+ * shares (the settings listing, the lease past its window). Above it the read refuses by name before any FETCH
+ * is sent; nothing is decided from part of the folder.
  */
 export const META_ENUM_RECORDS_MAX = 20_000;
 
@@ -2847,13 +2379,11 @@ export class MetaEnumRefusedError extends Error {
 }
 
 /**
- * EVERY MESSAGE IN `ohmail/_meta`, BY ONE HEADER FETCH, PROVED COMPLETE BY THE SERVER'S OWN COUNT.
- *
- * `UID FETCH 1:* (UID FLAGS INTERNALDATE BODY.PEEK[HEADER])`, anchored at both ends, under the
- * caller's lock and budget. Every row is COUNTED; only rows `keep` accepts are RETAINED, so memory
- * holds what the caller reads. It refuses rather than answer from part of the folder: no count,
- * over the ceiling (before any FETCH), a renumbering during the read, a row without headers, fewer
- * rows than the count (asked twice), or the caller's own record listed unrecognised (`probe`, the
+ * Every message in `ohmail/_meta`, by one header FETCH, proved complete by the server's own count. `UID FETCH
+ * 1:* (UID FLAGS INTERNALDATE BODY.PEEK[HEADER])`, anchored at both ends, under the caller's lock and budget.
+ * Every row is counted; only rows `keep` accepts are retained. It refuses rather than answer from part of the
+ * folder: no count, over the ceiling (before any FETCH), a renumbering during the read, a row without headers,
+ * fewer rows than the count (asked twice), or the caller's own record listed unrecognised (`probe`, the
  * positive control, judged first so it names itself). An empty answer is complete by construction.
  */
 export async function enumerateMetaFolder(
@@ -2911,8 +2441,8 @@ export async function enumerateMetaFolder(
     throw err;
   }
 
-  /* Through the door, as every `_meta` cleanup compares: only a PROVEN renumbering refuses, and a
-     connection that states no UIDVALIDITY is not one. */
+  /* As every `_meta` cleanup compares: only a proven renumbering refuses, and a connection that states no
+     UIDVALIDITY is not one. */
   if (epochVerdict(epochOf(before), epochOf(generationOf(client))) === "stale") {
     throw refuse("generation_moved", seen.length, count);
   }
@@ -2952,13 +2482,12 @@ export interface MetaRecordsRead {
 }
 
 /**
- * THE ONE DOOR EVERY READER OF `ohmail/_meta` GOES THROUGH: the lease, the request drains and
- * compaction. One STATUS; at or under {@link META_RECORDS_MAX_PER_FETCH} one window FETCH; past it,
- * or when the window came back short of the folder, {@link enumerateMetaFolder}. Both branches hand
- * back only what `keep` accepts, plus the folder's count and bytes. It is complete or it throws
- * {@link MetaEnumRefusedError}; no caller sees part of the folder. The bound (ruled): past
- * {@link META_ENUM_RECORDS_MAX} records, {@link META_ENUM_BYTES_MAX} bytes or the read's clock every
- * reader refuses by name, and {@link metaFolderFullSentence} says so. Caller holds the lock.
+ * The one door every reader of `ohmail/_meta` goes through: the lease, the request drains and compaction. One
+ * STATUS; at or under {@link META_RECORDS_MAX_PER_FETCH} one window FETCH; past it, or when the window came
+ * back short of the folder, {@link enumerateMetaFolder}. Both branches hand back only what `keep` accepts, plus
+ * the folder's count and bytes. It is complete or it throws {@link MetaEnumRefusedError}; no caller sees part
+ * of the folder. Past {@link META_ENUM_RECORDS_MAX} records, {@link META_ENUM_BYTES_MAX} bytes or the read's
+ * clock every reader refuses by name, and {@link metaFolderFullSentence} says so. The caller holds the lock.
  */
 export async function readMetaRecords(
   client: LeaseImapClient, path: string, budget: ImapDeadline,
@@ -2967,8 +2496,8 @@ export async function readMetaRecords(
     probe: { uid: number; recognised: (headerBlock: string) => boolean } | null;
   },
 ): Promise<MetaRecordsRead> {
-  /* A CONNECTION THAT DIED UNDER THE READ READ NOTHING: the STATUS failure is swallowed and imapflow's
-     FETCH yields nothing once the mailbox is gone, so the answer looks like an empty folder. */
+  /* A connection that died under the read read nothing: the STATUS failure is swallowed and imapflow's FETCH
+     yields nothing once the mailbox is gone, so the answer looks like an empty folder. */
   const lookedAway = (): LeaseUnavailableError => new LeaseUnavailableError(
     `the connection closed while ${META_FOLDER} was being read, so nothing was seen`, { op: "list_claims" },
   );
@@ -3015,8 +2544,8 @@ async function readLeaseRecords(
 }
 
 /**
- * THE SENTENCE FOR A FOLDER PAST THE ENUMERATION'S CEILING — the message every reader's refusal
- * carries for `meta_folder_full`. It names the count and the ceiling and nothing else.
+ * The sentence for a folder past the enumeration's ceiling, the message every reader's refusal carries for
+ * `meta_folder_full`. It names the count and the ceiling and nothing else.
  */
 export function metaFolderFullSentence(
   count: number | null, ceiling: number, unit: "records" | "bytes" = "records",
@@ -3028,14 +2557,13 @@ export function metaFolderFullSentence(
 }
 
 /**
- * An expunge that resolved `true` is not a removal, and this is the only place that says so.
- * `messageDelete` is `resolveRange` then `run('EXPUNGE')`; the STORE marking `\Deleted` is
- * internal and its result is not propagated, so a refused STORE under an accepted EXPUNGE
- * resolves `true` having removed nothing — the only proof is asking the folder for the uids
- * again. Two outcomes are failures: the uids are still there, and the read could not RUN — and
- * the second must not return normally, because every caller treats a normal return as "removed"
- * and reports a count. One implementation for all three deletion paths — claims, settings
- * documents, stale acknowledgements.
+ * An expunge that resolved `true` is not a removal, and this is the only place that says so. `messageDelete` is
+ * `resolveRange` then `run('EXPUNGE')`; the STORE marking `\Deleted` is internal and its result is not
+ * propagated, so a refused STORE under an accepted EXPUNGE resolves `true` having removed nothing. The only
+ * proof is asking the folder for the uids again. Two outcomes are failures: the uids are still there, and the
+ * read could not run; the second must not return normally, because every caller treats a normal return as
+ * "removed". One implementation for all three deletion paths: claims, settings documents, stale
+ * acknowledgements.
  */
 async function proveGone(
   client: Pick<LeaseImapClient, "fetch">,
@@ -3073,100 +2601,84 @@ const goneSurvived = (n: number, what: string): string =>
   `${n} ${what} survived the expunge in ${META_FOLDER} — the server accepted the command and removed nothing`;
 
 /**
- * HOW MANY RENEW CLEANUPS IN A ROW MAY BE PROVED NOT CARRIED OUT before the gate stops appending.
- * Only `still_present` and `expunge_refused` count; an unverifiable read-back, a renumbering or a
- * transport throw neither count nor reset, and a cleanup that lands resets. In-process, so a
- * restart costs at most k+1 appends per install (META-RENEW-WITHOUT-EXPUNGE, ruled).
+ * How many renew cleanups in a row may be proved not carried out before the gate stops appending. Only
+ * `still_present` and `expunge_refused` count; an unverifiable read-back, a renumbering or a transport throw
+ * neither count nor reset, and a cleanup that lands resets. In-process, so a restart costs at most k+1 appends
+ * per install.
  */
 export const META_CLEANUP_REFUSALS_MAX = 3;
 
 /** The most uids one compaction window's SEARCH may carry; a window names at most 500. */
 const SEARCH_UIDS_MAX = 501;
 
-/** How wide one UID window is — the compaction's move and the ack sweep's read. */
+/** How wide one uid window is: the compaction's move and the ack sweep's read. */
 const SEARCH_UID_WINDOW = 500;
 
 /** How many windows one uid walk may take before it reports that it could not say. */
 const SEARCH_WINDOW_BUDGET = 20;
 
 /**
- * The uid depth compaction keeps `ohmail/_meta` inside: past it the organizer moves its oldest
- * records to the top ({@link RequestOrganizerIo.compactMeta}). Builds up to 0.25.4 read claims by
- * a walk this deep, so a folder kept inside it still elects the same winner on those builds.
+ * The uid depth compaction keeps `ohmail/_meta` inside: past it the organizer moves its oldest records to the
+ * top ({@link RequestOrganizerIo.compactMeta}). Builds up to 0.25.4 read claims by a walk this deep, so a
+ * folder kept inside it still elects the same winner on those builds.
  */
 export const SEARCH_WALK_SPAN = SEARCH_UID_WINDOW * SEARCH_WINDOW_BUDGET;
 
 /**
- * How many uids one EXPUNGE carries — the ack sweep's and the claim removal's. The command line
- * stays a fixed size whatever the folder did, and a refusal costs one batch rather than the pass.
+ * How many uids one EXPUNGE carries, the ack sweep's and the claim removal's. The command line stays a fixed
+ * size whatever the folder did, and a refusal costs one batch rather than the pass.
  */
 const SWEEP_DELETE_BATCH = 200;
 
 /**
- * How many expunges one cycle may run, and how far down the folder it may look to fill them.
- * Batching the deletes bounded each COMMAND and left the CYCLE unbounded: a folder holding a
- * hundred thousand stale acknowledgements was one cycle's work, and the search ahead of it asked
- * the server to name an unbounded set. The sweep can afford a budget in a way the election
- * cannot: deletion is durable progress — a partial sweep is the same answer, later, and the
- * folder is smaller either way.
+ * How many expunges one cycle may run, and how far down the folder it may look to fill them, because a folder
+ * may hold a hundred thousand stale acknowledgements. The sweep can afford a budget in a way the election
+ * cannot: a partial sweep is the same answer, later, and the folder is smaller either way.
  */
 const SWEEP_BATCHES_MAX_PER_CYCLE = 5;
 const SWEEP_SEARCH_WINDOW_BUDGET = 12;
 
 /**
- * How many uid windows one compaction pass may move. The sweep's budget and its reasoning: moving
- * records is durable progress — a folder half compacted is shallower than it was and the next pass
- * carries on from the new bottom — so a pass may be small, and a pass that is not bounded at all is
- * a cycle whose cost the folder chooses.
+ * How many uid windows one compaction pass may move, on the sweep's reasoning: a folder half compacted is
+ * shallower than it was, and the next pass carries on from the new bottom.
  */
 const COMPACT_WINDOWS_MAX_PER_CYCLE = 5;
 
 /**
- * The cutoff the ack sweep actually deletes by — floored to the start of its UTC day. Exported
- * because a test double answering `before` with the raw instant is MORE PERMISSIVE than the
- * server, and a double kinder than production is how a guard passes for something that would not
- * happen. Why a floor: IMAP SEARCH BEFORE takes a DATE, and without `WITHIN` the library widens a
- * time-of-day cutoff by a day — right for a reader, wrong for something that DELETES, since the
- * widened term reaches records filed on the cutoff's own day. Flooring puts the only remaining
- * error on the safe side: an ack may outlive its nominal life by up to a day, and none younger is
- * ever removed.
+ * The cutoff the ack sweep deletes by, floored to the start of its UTC day. IMAP SEARCH BEFORE takes a date,
+ * and without `WITHIN` the library widens a time-of-day cutoff by a day, which for something that deletes would
+ * reach records filed on the cutoff's own day. Floored, an ack may outlive its nominal life by up to a day, and
+ * none younger is ever removed. Exported so that a test double is no more permissive than the server.
  */
 export function ackSweepCutoff(before: Date): Date {
   return new Date(Date.UTC(before.getUTCFullYear(), before.getUTCMonth(), before.getUTCDate()));
 }
 
 /**
- * The most records one install may own in `ohmail/_meta` before a release refuses to enumerate.
- *
- * Deliberately far above anything an honest folder holds — a live install owns ONE claim and the
- * settings document — so this is a bound on WORK, not a policy. What it is not is the decision
- * ceiling: a release that quietly stopped at 501 would report success while a claim of ours stayed
- * behind, which is the one outcome the release path exists to prevent.
+ * The most records one install may own in `ohmail/_meta` before a release refuses to enumerate. Far above
+ * anything an honest folder holds (a live install owns one claim and the settings document): a bound on work,
+ * not a policy. A release that quietly stopped at the ceiling would report success while a claim of ours stayed
+ * behind.
  */
 const OWN_RECORDS_MAX = 5_000;
 
 /**
- * Why a release of this install's own records did not happen — typed. The shape it replaces threw
- * a bare `Error` on every poll (38 in one session), indistinguishable across three states with
- * three remedies. The codes: `search_refused` — could not enumerate; `over_ceiling` — more
- * records than one bounded read may take, nothing removed (the caller's lapse bound ends the
- * state); `unreadable` — the read itself failed, the provider's failure in `cause`, reduced to
- * class + code; `renumbered` — UIDVALIDITY moved between read and delete; `still_present` — a
- * re-read still finds our records, so the next pass locates afresh. Every code retries the same
- * way, and none is "released": the one impossible reading is a count.
+ * Why a release of this install's own records did not happen, typed. `search_refused`: could not enumerate.
+ * `over_ceiling`: more records than one bounded read may take, nothing removed (the caller's lapse bound ends
+ * the state). `unreadable`: the read itself failed, the provider's failure in `cause`, reduced to class and
+ * code. `renumbered`: UIDVALIDITY moved between read and delete. `still_present`: a re-read still finds our
+ * records, so the next pass locates afresh. Every code retries the same way, and none means "released".
  */
 export type ClaimReleaseFailureCode =
   "search_refused" | "over_ceiling" | "unreadable" | "renumbered" | "still_present"
   /** The server answered the EXPUNGE with a refusal (`messageDelete` resolved `false`). */
   | "expunge_refused"
   /**
-   * THIS INSTALL CANNOT NAME THE CLAIM IT HOLDS, so it may not delete one by identity alone.
-   *
-   * A release is scoped to (install, nonce): under a shared install id — the restored-image
-   * lineage — an id-only delete takes a sibling's claim. An install whose local store was wiped
-   * has no nonce to name, and the way out is not a wider delete: the request stands and the
-   * caller's lapse bound records the release once the claim has been un-renewed for a whole
-   * staleness window, because by then it is residue whoever wrote it.
+   * This install cannot name the claim it holds, so it may not delete one by identity alone. A release is
+   * scoped to (install, nonce): under a shared install id, as after a restored image, an id-only delete takes a
+   * sibling's claim. An install whose local store was wiped has no nonce to name, and the way out is not a
+   * wider delete: the request stands, and the caller's lapse bound records the release once the claim has been
+   * un-renewed for a whole staleness window.
    */
   | "nonce_unknown";
 
@@ -3180,10 +2692,10 @@ export class ClaimReleaseError extends Error {
 }
 
 /**
- * The UIDS in one bounded uid range of the folder, asked of the server in descending windows
- * (`UID SEARCH <criteria> UID <lo>:<hi>`), each reply bounded by construction. Compaction's
- * enumeration only, with no HEADER term: no lease decision rests on a SEARCH. A refused window,
- * no `uidNext`, or a walk out of its window budget is `refused`, never an answer.
+ * The uids in one bounded uid range of the folder, asked of the server in descending windows (`UID SEARCH
+ * <criteria> UID <lo>:<hi>`), each reply bounded by construction. Compaction's enumeration only, with no HEADER
+ * term: no lease decision rests on a SEARCH. A refused window, no `uidNext`, or a walk out of its window budget
+ * is `refused`, never an answer.
  */
 async function searchDescending(
   client: Pick<LeaseImapClient, "search" | "mailbox" | "status" | "fetch">,
@@ -3195,8 +2707,8 @@ async function searchDescending(
   budget?: ImapDeadline,
 ): Promise<DescendingWalk> {
   if (typeof client.search !== "function") return { kind: "refused" };
-  /* The top is asked of the SERVER by STATUS, never read off the connection's cached mailbox:
-     a stale-low top puts every window below the newest records. No top, no window. */
+  /* The top is asked of the server by STATUS, never read off the connection's cached mailbox: a stale-low top
+     puts every window below the newest records. No top, no window. */
   const ceiling = span?.from ?? await highestUid(client, path, budget);
   if (ceiling === null || ceiling < 1) return { kind: "refused" };
   const bottom = Math.max(1, span?.downTo ?? 1);
@@ -3218,12 +2730,10 @@ async function searchDescending(
 }
 
 /**
- * THE LOWEST UID THE FOLDER HOLDS — sequence 1, whose uid is the smallest because uids ascend with
- * sequence numbers inside a generation. One row over the wire, asked of the server.
- *
- * `null` is every way of not knowing, which compaction reads as "nothing to move" rather than as an
- * empty folder. A FETCH and not a SEARCH because `UID SEARCH ALL` answers with every uid in the
- * folder — the unbounded reply the windows exist to avoid.
+ * The lowest uid the folder holds: sequence 1, whose uid is the smallest because uids ascend with sequence
+ * numbers inside a generation. `null` is every way of not knowing, which compaction reads as "nothing to move"
+ * rather than as an empty folder. A FETCH and not a SEARCH, because `UID SEARCH ALL` answers with every uid in
+ * the folder.
  */
 async function folderBottomUid(
   client: Pick<LeaseImapClient, "fetch">,
@@ -3232,8 +2742,8 @@ async function folderBottomUid(
 ): Promise<number | null> {
   if (typeof client.fetch !== "function") return null;
   try {
-    /* By SEQUENCE, which is the point: sequence 1 is the oldest message the folder holds, and its
-       uid is the floor beneath which nothing in this generation can be. */
+    /* By sequence: number 1 is the oldest message the folder holds, and nothing in this generation can lie
+       beneath its uid. */
     const page = await boundedFetch(client.fetch("1", { uid: true }, { uid: false }), {
       max: 1,
       ...(budget === undefined ? {} : { deadline: budget }),
@@ -3244,18 +2754,17 @@ async function folderBottomUid(
     const first = page.items.find((u): u is number => u !== null);
     return first ?? null;
   } catch (err) {
-    // `highestUid`'s rule and for its reason: a spent clock is the read's refusal and must not be
-    // swallowed into "I could not tell", which reads here as a folder that may still be compacted.
+    // A spent clock is the read's refusal and must not be swallowed into "I could not tell", which reads here
+    // as a folder that may still be compacted.
     if (isImapBoundExceeded(err)) throw err;
     return null;
   }
 }
 
 /**
- * The highest uid the folder could hold, asked of the SERVER — or `null` for every way of not
- * knowing: the compaction and the ack sweep both start from it, and the census counts the STATUS
- * sites. Never `client.mailbox.uidNext` — that is whatever the last untagged response left on the
- * connection, and a stale-low ceiling puts every window below the newest records.
+ * The highest uid the folder could hold, asked of the server, or `null` for every way of not knowing. The
+ * compaction and the ack sweep both start from it, and the census counts the STATUS sites. Never
+ * `client.mailbox.uidNext`: a stale-low ceiling puts every window below the newest records.
  */
 async function highestUid(
   client: Pick<LeaseImapClient, "status">, path: string,
@@ -3269,20 +2778,17 @@ async function highestUid(
     const next = typeof st === "object" && st !== null ? st.uidNext : undefined;
     return typeof next === "number" && next > 1 ? next - 1 : null;
   } catch (err) {
-    // `lastSequence`'s rule, and for its reason: a spent clock is the read's refusal, not a
-    // server declining to answer. Swallowed here it would come back as "could not ask", which
-    // every caller reads as a mailbox it may not organize — a stall wearing a refusal's clothes.
+    // A spent clock is the read's refusal, not a server declining to answer. Swallowed here it would come back
+    // as "could not ask", which every caller reads as a mailbox it may not organize.
     if (isImapBoundExceeded(err)) throw err;
     return null;
   }
 }
 
 /**
- * THE FOLDER'S CURRENT GENERATION, read from the selected mailbox under the caller's own lock.
- *
- * Every position this module remembers is a position in a NUMBERING, and this is the only thing
- * that says whether that numbering is still the one it was learned under. See `meta-memo.ts` for
- * why the positions themselves no longer live beside the connection.
+ * The folder's current generation, read from the selected mailbox under the caller's own lock. Every position
+ * this module remembers is a position in a numbering, and only this says whether that numbering still holds.
+ * See `meta-memo.ts`.
  */
 function generationOf(client: { readonly mailbox?: { uidValidity?: number | bigint } | false }): Generation {
   const selected = client.mailbox;
@@ -3329,21 +2835,20 @@ export function makeLeaseIo(
   client: LeaseImapClient,
   toServerPath: (canonical: string) => string,
   identity: MetaIdentity,
-  /** The clock the reads' budgets read — see {@link makeLeasePeekIo}. */
+  /** The clock the reads' budgets read; see {@link makeLeasePeekIo}. */
   limits?: { now?: () => number; folderAccess?: OrganizerFolderAccess },
 ): LeaseIo {
-  // The seam's own check: this package's tests are not typechecked, so a construction site that
-  // omits an identity would bind `undefined` and every mailbox in the process would share one
-  // memory under that key. Silent, and the exact defect the key exists to prevent.
+  // Tests are not typechecked, so a construction site that omits an identity would bind `undefined`, and every
+  // mailbox in the process would silently share one memory under that key.
   assertMetaIdentity("makeLeaseIo", identity);
   const now = limits?.now ?? Date.now;
   const access = limits?.folderAccess;
-  // ONE resolution, shared with the APPEND-less peek. A writer and a reader that spell "where is
-  // `_meta`" differently is exactly how each ends up renewing a claim the other cannot see.
+  // One resolution, shared with the APPEND-less peek. A writer and a reader that spell "where is `_meta`"
+  // differently would each renew a claim the other cannot see.
   const meta = makeMetaFolderRef(client, toServerPath);
 
-  /* One GETQUOTAROOT after a refused claim APPEND: does the mailbox lack room for it? Any failure
-     to say is "no evidence"; the numbers are compared here and never kept or logged. */
+  /* One GETQUOTAROOT after a refused claim APPEND: does the mailbox lack room for it? Any failure to say is "no
+     evidence"; the numbers are compared here and never kept or logged. */
   const claimDoesNotFit = async (path: string, bytes: number): Promise<boolean> => {
     if (client.getQuota === undefined) return false;
     try {
@@ -3360,23 +2865,19 @@ export function makeLeaseIo(
   };
 
   /**
-   * THE UID GENERATION AS OF THE LAST READ, SAMPLED UNDER THAT READ'S OWN LOCK.
-   *
-   * The gate compares refs between two reads and refuses when the folder was renumbered between
-   * them. Reading `client.mailbox.uidValidity` when the gate ASKS — after the lock is released —
-   * would sample a generation that is not the one the records came from, so a renumbering landing in
-   * that gap would be attributed to the wrong read and the check would look at two values that
-   * matched while the refs it is guarding did not. Sampled beside the records instead, which is the
-   * only moment the two are known to belong together.
+   * The uid generation as of the last read, sampled under that read's own lock. The gate compares refs between
+   * two reads and refuses when the folder was renumbered between them. Reading `client.mailbox.uidValidity`
+   * when the gate asks, after the lock is released, could sample a generation the records did not come from,
+   * and the check would pass while the refs it guards name other messages.
    */
   let generationAtLastRead: number | bigint | null = null;
   let lastEnumeration: { records: number; claims: number; total: number } | null = null;
   const currentGeneration = (): Generation => generationOf(client);
 
   /**
-   * THE LEASE'S READ, UNDER THE CALLER'S LOCK, WITH ITS POSITIVE CONTROL: our own last claim, by the
-   * uid the server gave it, must come back recognised or the enumeration refuses `blind`. A uid our
-   * claim no longer holds is forgotten. The generation is the one the records came from.
+   * The lease's read, under the caller's lock, with its positive control: our own last claim, by the uid the
+   * server gave it, must come back recognised or the enumeration refuses `blind`. A uid our claim no longer
+   * holds is forgotten. The generation is the one the records came from.
    */
   const readClaimsLocked = async (metaPath: string, budget: ImapDeadline): Promise<RawClaimMessage[]> => {
     const remembered = readMemo(identity, currentGeneration());
@@ -3397,9 +2898,9 @@ export function makeLeaseIo(
     ensureMetaFolder: () => ensureOrganizerMeta(client, meta, access),
 
     async listClaims(): Promise<RawClaimMessage[]> {
-      /* ONE BUDGET FOR THE WHOLE READ — see {@link metaReadBudget}. The gate holds the folder's lock
-         across it, so an unclocked segment stalls the mailbox's mail. A read that cannot prove it
-         saw every claim refuses ({@link readLeaseRecords}); nothing is decided from part of it. */
+      /* One budget for the whole read ({@link metaReadBudget}). The gate holds the folder's lock across it, so
+         an unclocked segment stalls the mailbox's mail. A read that cannot prove it saw every claim refuses
+         ({@link readLeaseRecords}); nothing is decided from part of it. */
       const budget = metaReadBudget(now);
       const metaPath = await meta.path(budget);
       const select = () => lockWithin(client, metaPath, budget);
@@ -3420,14 +2921,11 @@ export function makeLeaseIo(
     },
 
     /**
-     * ONE STATUS, NO SELECT, NO FETCH — see {@link MetaFolderStamp}. Asked of the server by name
-     * while the pass holds another folder open, which is the situation this exists for.
-     *
-     * It NEVER throws, and that is the load-bearing part: the caller is a write boundary, and a
-     * throw there is classified by callers as this message's own failure. Every unknown — no
-     * STATUS on the connection, a refused command, a reply short of a counter, a spent read budget
-     * — is `null`, "I could not prove the folder stood still", and the caller decides what to do
-     * about not knowing. Nothing here decides whether anybody organizes anything.
+     * One STATUS, no SELECT, no FETCH ({@link MetaFolderStamp}), asked by name while the pass holds another
+     * folder open. It never throws: the caller is a write boundary, where a throw would be classified as this
+     * message's own failure. Every unknown (no STATUS, a refused command, a reply short of a counter, a spent
+     * read budget) is `null`, "I could not prove the folder stood still", and the caller decides what to do
+     * about not knowing.
      */
     async stampMeta(): Promise<MetaFolderStamp | null> {
       if (typeof client.status !== "function") return null;
@@ -3438,8 +2936,7 @@ export function makeLeaseIo(
           client.status(path, { messages: true, uidNext: true, uidValidity: true }), path,
         );
         if (typeof st !== "object" || st === null) return null;
-        // BOTH counters or nothing: with either half missing the pair proves nothing, and half a
-        // stamp compared as a whole one would read an append as "unchanged".
+        // Both counters or nothing: half a stamp compared as a whole one would read an append as "unchanged".
         if (typeof st.messages !== "number" || typeof st.uidNext !== "number") return null;
         const gen = st.uidValidity;
         return {
@@ -3455,7 +2952,7 @@ export function makeLeaseIo(
     async appendClaim(raw: string): Promise<void> {
       const path = await meta.path();
       let reply: unknown;
-      /* Read BEFORE the append, so the claim never looks younger than it is. */
+      /* Read before the append, so the claim never looks younger than it is. */
       const askedMono = monoNowMs();
       try {
         reply = await client.append(path, raw, ["\\Seen"]);
@@ -3469,9 +2966,8 @@ export function makeLeaseIo(
       if (askedMono !== null && appended !== null && !isMalformed(appended)) {
         noteClaimWritten(identity, appended.nonce, askedMono);
       }
-      /* UIDPLUS reports the uid the appended message was given. Servers that do not support it
-       * say nothing, and then the read below simply works the way it did before this existed —
-       * which is why nothing may be concluded from the absence of a uid here. */
+      /* UIDPLUS reports the uid the appended message was given. Servers that do not support it say nothing, so
+         nothing may be concluded from the absence of a uid here. */
       const uid = typeof reply === "object" && reply !== null
         ? (reply as { uid?: unknown }).uid
         : undefined;
@@ -3479,9 +2975,8 @@ export function makeLeaseIo(
         ? (reply as { uidValidity?: unknown }).uidValidity
         : undefined;
       const generation = typeof gen === "number" || typeof gen === "bigint" ? gen : null;
-      /* A uid with no generation cannot be checked for staleness later, so it is not kept: an
-       * unverifiable anchor is worse than none, because none leaves the read's own-claim control
-       * unasked and the count check standing. */
+      /* A uid with no generation cannot be checked for staleness later, so it is not kept: without an anchor
+         the read's own-claim control stays unasked and the count check still stands. */
       if (typeof uid === "number" && Number.isFinite(uid) && uid > 0 && generation !== null) {
         const mono = monoNowMs();
         writeMemo(identity, generation, { claimUid: uid, ...(mono === null ? {} : { claimWrittenMonoMs: mono }) });
@@ -3491,9 +2986,9 @@ export function makeLeaseIo(
     },
 
     async findOwnRecords(_installId: string): Promise<RawClaimMessage[] | null> {
-      /* The gate's own read, complete or refused, under the caller's lock and the current
-         UIDVALIDITY; the selection is the caller's parser. A folder over the enumeration's ceiling
-         is `over_ceiling`, every other refusal `unreadable` with the read's error in `cause`. */
+      /* The gate's own read, complete or refused, under the caller's lock and the current UIDVALIDITY; the
+         selection is the caller's parser. A folder over the enumeration's ceiling is `over_ceiling`, every
+         other refusal `unreadable` with the read's error in `cause`. */
       const budget = metaReadBudget(now);
       const metaPath = await meta.path(budget);
       const select = () => lockWithin(client, metaPath, budget);
@@ -3530,12 +3025,11 @@ export function makeLeaseIo(
       const lock = await client.getMailboxLock(await meta.path());
       try {
         /**
-         * A uid is a fact only under the numbering it was read under: if the folder was replaced
-         * between the read that named these refs and this lock, they name whatever sits at them
-         * now — another install's live claim, or the settings document. Only a PROVEN mismatch
-         * refuses (both generations known and different); an unknowable one proceeds, with the
-         * confirm-by-re-read as backstop. Through the door, so that every spelling of "no epoch"
-         * — absent, `0`, out of RFC 3501's range — is ONE unknown here rather than a
+         * A uid is a fact only under the numbering it was read under: if the folder was replaced between the
+         * read that named these refs and this lock, they name whatever sits at them now, another install's live
+         * claim or the settings document. Only a proven mismatch refuses (both generations known and
+         * different); an unknowable one proceeds, with the confirm-by-re-read as backstop. `epochOf` makes
+         * every spelling of "no epoch" (absent, `0`, out of RFC 3501's range) one unknown rather than a
          * contradiction, which would refuse every cleanup this mailbox ever needs.
          */
         const gen = currentGeneration();
@@ -3548,11 +3042,11 @@ export function makeLeaseIo(
           );
         }
         /* In batches of {@link SWEEP_DELETE_BATCH}, each proved gone before the next. imapflow's
-           `messageDelete` RESOLVES `false` on a refused STORE/EXPUNGE, which is a failure here; and
-           a `true` proves only that an expunge RAN, so custody is read back ({@link proveGone}).
-           A failing batch throws with the earlier ones removed: the folder is smaller either way. */
-        /* Typed, because the gate counts two of these (META-RENEW-WITHOUT-EXPUNGE): a refusal and
-           a survivor are proof the server will not delete; an unverifiable read-back is not. */
+           `messageDelete` resolves `false` on a refused STORE/EXPUNGE, which is a failure here; and a `true`
+           proves only that an expunge ran, so custody is read back ({@link proveGone}). A failing batch throws
+           with the earlier ones removed: the folder is smaller either way. */
+        /* Typed, because the gate counts two of these: a refusal and a survivor are proof the server will not
+           delete; an unverifiable read-back is not. */
         for (let i = 0; i < uids.length; i += SWEEP_DELETE_BATCH) {
           const batch = uids.slice(i, i + SWEEP_DELETE_BATCH);
           const done = await client.messageDelete(batch, { uid: true });
@@ -3635,9 +3129,9 @@ export function makeLeaseIo(
 type CleanupOutcome = { landed: true } | { landed: false; uid: number | null; generation: number | bigint | null };
 
 /**
- * THE CLEANUP STREAK, written by the renew's cleanup and the sweep alike: a proven refusal counts
- * toward {@link META_CLEANUP_REFUSALS_MAX}, a landed one resets. The sweep's count is what lets a
- * folder already too full to read reach `meta_undeletable` (META-FULL-AND-UNDELETABLE-READS-FULL).
+ * The cleanup streak, written by the renew's cleanup and the sweep alike: a proven refusal counts toward
+ * {@link META_CLEANUP_REFUSALS_MAX}, a landed one resets. The sweep's count is what lets a folder already too
+ * full to read reach `meta_undeletable`.
  */
 function noteCleanupOutcome(identity: MetaIdentity, outcome: CleanupOutcome): void {
   if (outcome.landed) {
@@ -3645,8 +3139,8 @@ function noteCleanupOutcome(identity: MetaIdentity, outcome: CleanupOutcome): vo
     forgetMemo(identity, "undeletableUid");
     return;
   }
-  /* Under the generation the refs were read in; with none known nothing is kept, and the
-     other positions in this memory are left alone rather than cleared by `writeMemo`. */
+  /* Under the generation the refs were read in; with none known nothing is kept, and the other positions in
+     this memory are left alone rather than cleared by `writeMemo`. */
   if (!epochOf(outcome.generation).known) return;
   const held = readMemo(identity, outcome.generation);
   const memo = held.kind === "memo" ? held.memo : {};
@@ -3663,11 +3157,8 @@ export interface LeaseGateInput {
   staleAfterMs?: number;
   takeover?: TakeoverAuthorization | null;
   /**
-   * WHAT THIS ORGANIZER ADVERTISES TO READERS — written onto every claim this gate renews.
-   *
-   * Required, on {@link ClaimInput.capabilities}'s reasoning: an optional field defaulted to empty
-   * would make every organizer in the fleet look like a build too old to take a reader's decision,
-   * with nothing failing anywhere.
+   * What this organizer advertises to readers, written onto every claim this gate renews. Required, on
+   * {@link ClaimInput.capabilities}'s reasoning.
    */
   capabilities: readonly string[];
   /** Injected for tests; production uses `randomUUID` from `node:crypto`. */
@@ -3675,26 +3166,23 @@ export interface LeaseGateInput {
   /** Injected for tests; production waits on a timer between a join's settle reads. */
   sleep?: (ms: number) => Promise<void>;
   /**
-   * THE NONCE THIS CYCLE IS ABOUT TO WRITE, HANDED OVER BEFORE THE WRITE IS ISSUED.
-   *
-   * A caller's memory of its own identity moves with the WRITE, never with the ANSWER: a renewal
-   * that commits and loses its response leaves this gate throwing and the caller on its previous
-   * nonce, which the next gate reads as a stranger's ({@link LeaseSelf.mintedNonces}). Called
-   * synchronously immediately before the APPEND, and returning nothing, so no arrangement of
-   * failures leaves the folder carrying a nonce the caller was never told about.
+   * The nonce this cycle is about to write, handed over before the write is issued. A renewal that commits and
+   * loses its response leaves this gate throwing and the caller on its previous nonce, which the next gate
+   * would read as a stranger's ({@link LeaseSelf.mintedNonces}). Called synchronously immediately before the
+   * APPEND, so no failure leaves the folder carrying a nonce the caller was never told about.
    */
   onNonceMinted?: (nonce: string) => void;
   /**
-   * WHAT A CONFIRMED RENEW DOES WITH OTHER INSTALLS' CLAIM RESIDUE ({@link claimResidue}):
-   * `remove` (the default) removes it with our own older claims, `count` logs the plan and removes
-   * no foreign record. Our own older claims go in both modes.
+   * What a confirmed renew does with other installs' claim residue ({@link claimResidue}): `remove` (the
+   * default) removes it with our own older claims, `count` logs the plan and removes no foreign record. Our own
+   * older claims go in both modes.
    */
   residue?: "remove" | "count";
   /**
-   * HOW LONG THIS PROCESS'S OWN STANDING CLAIM MAY STAND BEFORE A GATE RENEWS IT. Absent, every
-   * `organize` renews. A claim is fresh to every reader for a whole staleness window, and each
-   * renewal is a new message in every other mail app that lists the folder, so a gate whose read
-   * shows that claim alone, younger than this, writes nothing ({@link heldClaimOf}).
+   * How long this process's own standing claim may stand before a gate renews it. Absent, every `organize`
+   * renews. A claim is fresh to every reader for a whole staleness window, and each renewal is a new message in
+   * every other mail app that lists the folder, so a gate whose read shows that claim alone, younger than this,
+   * writes nothing ({@link heldClaimOf}).
    */
   renewAfterMs?: number;
   log?: (event: string, detail: Record<string, unknown>) => void;
@@ -3705,68 +3193,59 @@ export interface LeaseGateResult {
   /** The nonce written this cycle, to be held in memory as the next `self.lastNonce`. */
   nonce: string | null;
   /**
-   * THE UID GENERATION THE ELECTION READ THIS VERDICT UNDER, where the server reports one.
-   *
-   * A verdict is a fact about the folder as it was numbered at that read. A caller that holds the
-   * answer past the read — the permit does — compares this against a later one, because every uid
-   * it remembers is void the moment the server renumbers. `null` is "the server did not say", which
-   * is unknown and never "the same generation".
+   * The uid generation the election read this verdict under, where the server reports one. A caller that holds
+   * the answer past the read, as the permit does, compares this against a later one, because every uid it
+   * remembers is void the moment the server renumbers. `null` is "the server did not say", never "the same
+   * generation".
    */
   uidValidity: number | bigint | null;
   /**
-   * THE BASELINE THIS VERDICT GRANTED, ISSUED HERE AND AWAITED BY WHOEVER NEEDS IT.
-   *
-   * On `organize` only; `custody: "unproven"` on every other verdict, because there is no claim of
-   * ours to take a baseline for. See {@link MetaBaselineReading} for why it is a reading and not a
-   * stamp, and `runLeaseGate`'s tail for the order the two halves are asked in.
+   * The baseline this verdict granted, issued here and awaited by whoever needs it. On `organize` only;
+   * `custody: "unproven"` on every other verdict, because there is no claim of ours to take a baseline for. See
+   * {@link MetaBaselineReading}, and `runLeaseGate`'s tail for the order the two halves are asked in.
    */
   stamp: Promise<MetaBaselineReading>;
   /**
-   * The server's INTERNALDATE on the claim this gate wrote, as the verify read saw it. On
-   * `organize` only; null when the server gave none or on any other verdict.
+   * The server's INTERNALDATE on the claim this gate wrote, as the verify read saw it. On `organize` only; null
+   * when the server gave none or on any other verdict.
    */
   claimServerAt?: Date | null;
   /**
-   * `true` when this `organize` continued a claim this process wrote and still found in the folder:
-   * no other install can have organized since this process last did. Absent otherwise (an empty
-   * folder, a press, a fresh process resuming its own claim).
+   * `true` when this `organize` continued a claim this process wrote and still found in the folder: no other
+   * install can have organized since this process last did. Absent otherwise (an empty folder, a press, a fresh
+   * process resuming its own claim).
    */
   continued?: true;
   /**
-   * HOW OLD THE STANDING CLAIM WAS AT THIS GATE, in milliseconds, when the gate held it instead of
-   * renewing ({@link LeaseGateInput.renewAfterMs}). Absent when this gate wrote the claim. A
-   * caller dating its receipt from this gate adds it: the gate's instant is no longer the heartbeat.
+   * How old the standing claim was at this gate, in milliseconds, when the gate held it instead of renewing
+   * ({@link LeaseGateInput.renewAfterMs}). Absent when this gate wrote the claim. A caller dating its receipt
+   * from this gate adds it: the gate's instant is no longer the heartbeat.
    */
   claimAgeMs?: number;
 }
 
 /**
- * WHAT THE FOLDER LOOKED LIKE AT THE INSTANT THIS CLAIM WAS PROVED TO STAND — a baseline and the
- * custody question, answered together because either alone is worthless.
- *
- * Counters are the cheap half of "is my claim still there" ({@link MetaFolderStamp}), and a
- * BASELINE only if our claim stood when they were read. Taken by a separate round trip after the
- * gate returned, a takeover landing before the server answered was already inside them. So the gate
- * asks for the counters and re-proves custody by nonce BEHIND them. Three answers and not two:
- * "I could not look" is not "somebody took it", this module's rule everywhere else.
+ * What the folder looked like at the instant this claim was proved to stand. Counters are a baseline only if
+ * our claim stood when they were read ({@link MetaFolderStamp}); taken by a separate round trip after the gate
+ * returned, they could already include a takeover. So the gate asks for the counters and re-proves custody by
+ * nonce behind them. Three answers and not two: "I could not look" is not "somebody took it".
  */
 export type MetaBaselineReading =
-  /** Our claim stood when these counters were read. `stamp: null` — no counters, so no baseline. */
+  /** Our claim stood when these counters were read. `stamp: null`: no counters, so no baseline. */
   | { readonly custody: "held"; readonly stamp: MetaFolderStamp | null }
   /** The folder could not be re-read, so custody is unproven: no baseline, and never a stand-down. */
   | { readonly custody: "unproven" }
   /**
    * Somebody else holds the mailbox now, and this is the verdict the survivors elected. A
-   * {@link StandDownVerdict} and not a `LeaseVerdict`: the only reading that loses custody is one
-   * where a LIVE rival stands, and a lost WRITE — nobody there — is `unproven`, so the caller
-   * cannot be handed a "lost" it would have to re-classify.
+   * {@link StandDownVerdict} and not a `LeaseVerdict`: only a live rival loses custody. A lost write, with
+   * nobody there, is `unproven`.
    */
   | { readonly custody: "lost"; readonly verdict: StandDownVerdict };
 
 /**
  * A quarter of the staleness window: how long a claim stands before its holder renews it
- * ({@link LeaseGateInput.renewAfterMs}). With the skew a peer may carry and a poll between two
- * gates it leaves the claim well inside the window every reader holds it fresh in.
+ * ({@link LeaseGateInput.renewAfterMs}). With the skew a peer may carry and a poll between two gates, it leaves
+ * the claim well inside the window every reader holds it fresh in.
  */
 export const CLAIM_RENEW_WINDOW_FRACTION = 4;
 
@@ -3775,14 +3254,13 @@ export function claimRenewAfterMs(staleAfterMs: number): number {
 }
 
 /**
- * THE STANDING CLAIM A GATE MAY HOLD INSTEAD OF RENEWING, with its age, or null: renew.
- *
- * Held only when every part is proved by this read: the folder holds ONE claim record; it is this
- * install's, under the nonce this process last had acknowledged, appended through this process's
- * own io; it has been renewed since its tenure began (a join reads a never-renewed claim as a
- * press still racing); it states what a renewal would state; no press is offered and no clock was
- * corrected; and it is younger than the bound on the writer's stamp, the server's stamp and this
- * process's monotonic clock alike, so a suspend, a stepped clock or a slow append all renew.
+ * The standing claim a gate may hold instead of renewing, with its age, or null: renew. Held only when every
+ * part is proved by this read: the folder holds one claim record; it is this install's, under the nonce this
+ * process last had acknowledged, appended through this process's own io; it has been renewed since its tenure
+ * began (a join reads a never-renewed claim as a press still racing); it states what a renewal would state; no
+ * press is offered and no clock was corrected; and it is younger than the bound on the writer's stamp, the
+ * server's stamp and this process's monotonic clock alike, so a suspend, a stepped clock or a slow append all
+ * renew.
  */
 function heldClaimOf(o: {
   claims: readonly ClaimRecord[]; self: LeaseSelf; now: Date; io: LeaseIo; input: LeaseGateInput;
@@ -3812,42 +3290,33 @@ function heldClaimOf(o: {
 }
 
 /**
- * Read, decide, then write — the whole gate, in that order. Reconnect is learn-then-act: the
- * local sidecar reads the lease before its first move, and reconnect-after-sleep is exactly when
- * a mailbox is most likely to have changed hands. On `organize` it renews: APPEND the new claim,
- * THEN expunge the older ones — expunging first means a crash leaves no claim of ours, which
- * reads as an available mailbox; appending first leaves two, which {@link decideLease} coalesces.
- * On `stand_down` it releases our claims, or the winner waits out the whole staleness window.
- * Every IO failure becomes {@link LeaseUnavailableError}; the one place a stand-down is
- * constructed is {@link decideLease}.
+ * Read, decide, then write: the whole gate, in that order. Reconnect after sleep is exactly when a mailbox is
+ * most likely to have changed hands, so the lease is read before the first move. On `organize` it renews:
+ * append the new claim, then expunge the older ones. Expunging first means a crash leaves no claim of ours,
+ * which reads as an available mailbox; appending first leaves two, which {@link decideLease} coalesces. On
+ * `stand_down` it releases our claims, or the winner waits out the whole staleness window. Every IO failure
+ * becomes {@link LeaseUnavailableError}; the one place a stand-down is constructed is {@link decideLease}.
  */
 /** One of the gate's reads of the folder, complete by construction. */
 interface GateRead {
   records: RawClaimMessage[];
   /**
-   * THE FOLDER'S UID GENERATION AT THE MOMENT OF THE READ, where the server reports one.
-   *
-   * Refs are UIDs, and a UID means nothing across a UIDVALIDITY change: the server has renumbered
-   * everything, so a ref from an earlier read names a different message or none at all. The confirm
-   * compares refs between two reads, so a change between them makes its whole comparison
-   * meaningless — see there.
+   * The folder's uid generation at the moment of the read, where the server reports one. The confirm compares
+   * refs between two reads, and a uid from before a renumbering names a different message or none at all.
    */
   uidValidity: number | bigint | null;
 }
 
 /**
- * WHICH IOs HAVE ALREADY REPORTED A WRONG CLOCK. See the refusal in {@link runLeaseGate}.
- *
- * A `WeakSet` so a mailbox that goes away takes its entry with it — this module holds no registry
- * and must not start one. The only state in the decision path, and it decides nothing: dropping it
- * would cost log volume, never a verdict.
+ * Which IOs have already reported a wrong clock; see the refusal in {@link runLeaseGate}. A `WeakSet`, so a
+ * mailbox that goes away takes its entry with it: this module holds no registry. It decides nothing; dropping
+ * it would cost log volume, never a verdict.
  */
 const clockSkewReported = new WeakSet<object>();
 
 /**
- * WHICH IOs HAVE SAID THE SERVER GAVE OUR OWN CLAIM NO INTERNALDATE — so the clock-skew check above
- * cannot run (DavMail omits it where Exchange stores none). Organizing continues and says so, once
- * per episode.
+ * Which IOs have said the server gave our own claim no INTERNALDATE, so the clock-skew check cannot run
+ * (DavMail omits it where Exchange stores none). Organizing continues and says so, once per episode.
  */
 const serverClockMissingReported = new WeakSet<object>();
 
@@ -3864,9 +3333,9 @@ function ownRecordsHaveNoServerClock(records: readonly RawClaimMessage[], instal
 }
 
 /**
- * THE OWN CLAIM A BLOCKED GATE PROBES: the one already remembered while it still stands, else the
- * oldest own claim this process wrote or one older than the stale window by the server's clock.
- * Never a younger claim under our id that this process did not write — a shared-id sibling's.
+ * The own claim a blocked gate probes: the one already remembered while it still stands, else the oldest own
+ * claim this process wrote or one older than the stale window by the server's clock. Never a younger claim
+ * under our id that this process did not write, which is a shared-id sibling's.
  */
 function probeCandidate(
   claims: readonly ClaimRecord[], after: readonly ClaimRecord[], self: LeaseSelf,
@@ -3883,9 +3352,9 @@ function probeCandidate(
 }
 
 /**
- * THE HOLDER A JOIN'S CONFIRM YIELDS TO, or null: another install's claim the read-back shows
- * live, by its own folder clock, and renewed since its tenure began. A claim never renewed is a
- * press racing ours, which the election ranks the same way on both sides.
+ * The holder a join's confirm yields to, or null: another install's claim the read-back shows live, by its own
+ * folder clock, and renewed since its tenure began. A claim never renewed is a press racing ours, which the
+ * election ranks the same way on both sides.
  */
 function liveHolderOfJoin(
   claims: readonly ClaimRecord[], self: LeaseSelf, now: Date, staleAfterMs: number,
@@ -3901,10 +3370,10 @@ export const JOIN_SETTLE_PAUSE_MS = 2_000;
 export const JOIN_SETTLE_READS_MAX = Math.ceil(IMAP_META_DEADLINE_MS / JOIN_SETTLE_PAUSE_MS);
 
 /**
- * ANOTHER JOIN STILL CONFIRMING, or null: its newest claim is a join's first (no press, never
- * renewed), live by the folder clock, and not provably appended after ours (`ownRef`), so its
- * confirm may have read the folder before our claim landed. Its gate says within one write which
- * way it went: the press lands, or the first claim goes.
+ * Another join still confirming, or null: its newest claim is a join's first (no press, never renewed), live by
+ * the folder clock, and not provably appended after ours (`ownRef`), so its confirm may have read the folder
+ * before our claim landed. Its gate says within one write which way it went: the press lands, or the first
+ * claim goes.
  */
 function joinStillConfirming(
   claims: readonly ClaimRecord[], self: LeaseSelf, ownRef: unknown, now: Date, staleAfterMs: number,
@@ -3920,24 +3389,16 @@ function joinStillConfirming(
 export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResult> {
   const { io, self, now } = input;
   const log = input.log ?? ((): void => undefined);
-  /* `randomUUID` from the MODULE, never the global `crypto`. The phone runs this file out of a
-     bundle on Hermes, which has no global `crypto` at all, and the nonce is the clone defence —
-     so reading a global meant a phone that could not claim its own mailbox, measured on a device.
-     The import is substituted for the platform's crypto module in that bundle and is Node's here. */
+  /* `randomUUID` from the module, never the global `crypto`: the phone runs this file on Hermes, which has no
+     global `crypto`, and without a nonce it could not claim its own mailbox. The import is substituted for the
+     platform's crypto module in that bundle. */
   const newNonce = input.newNonce ?? ((): string => randomUUID());
-  /* NO CLAIM OF OURS, SO NO BASELINE. Every non-`organize` return carries this: `unproven` is the
-     honest name — there is nothing of ours to prove custody of — and no caller reads it, because a
-     baseline is only ever asked for on the organize path. */
+  /* No claim of ours, so no baseline: every non-`organize` return carries this. */
   const noBaseline: Promise<MetaBaselineReading> = Promise.resolve({ custody: "unproven" });
 
-  // ── ONE OPERATION PER TRY, AND THAT IS THE RULE RATHER THAN A STYLE ────────────────────────
-  //
-  // These two used to share a single try that reported neither. They fail for completely different
-  // reasons — CREATE against a namespace we have no rights in, versus a FETCH the server refuses —
-  // and telling them apart is the difference between "our folder path is wrong for this provider"
-  // and "the folder is there and empty and this server will not FETCH an empty mailbox", which is
-  // that bug exactly. Splitting the try is what makes `op` a fact instead of a guess:
-  // there is no arithmetic deciding which literal to use, only two blocks that each know.
+  // One operation per try, and that is the rule. A CREATE in a namespace we have no rights in and a FETCH the
+  // server refuses are different faults, "our folder path is wrong for this provider" and "this server will not
+  // FETCH an empty mailbox"; separate blocks make `op` a fact instead of a guess.
   try {
     await io.ensureMetaFolder();
   } catch (err) {
@@ -3949,11 +3410,11 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
     );
   }
   /**
-   * PROBE FIRST, ON A FOLDER THAT HAS REFUSED OUR DELETES (META-RENEW-WITHOUT-EXPUNGE). After
-   * {@link META_CLEANUP_REFUSALS_MAX} proven refusals the gate deletes ONE own claim before it
-   * reads; still standing, it refuses `meta_undeletable` with nothing appended and nothing read.
-   * Before the read, so this outranks `meta_folder_full` when both hold: a person told to move
-   * mail out of a folder that takes no delete cannot. Landed or unprovable, the ordinary gate runs.
+   * Probe first, on a folder that has refused our deletes. After {@link META_CLEANUP_REFUSALS_MAX} proven
+   * refusals the gate deletes one own claim before it reads; still standing, it refuses `meta_undeletable` with
+   * nothing appended and nothing read. Before the read, so this outranks `meta_folder_full` when both hold: a
+   * person told to move mail out of a folder that takes no delete cannot. Landed or unprovable, the ordinary
+   * gate runs.
    */
   const streak = io.cleanupStreak?.() ?? null;
   if (streak !== null && streak.uid !== null && streak.refusals >= META_CLEANUP_REFUSALS_MAX
@@ -3970,11 +3431,11 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
     log("lease_meta_probe", { uid: streak.uid, state: probe.kind });
   }
   /**
-   * EVERY READ OF THE GATE IS COMPLETE, OR IT REFUSES AND WRITES NOTHING. The io reads the whole
-   * folder past the window ({@link readLeaseRecords}), so the election, the read-back, the custody
-   * check and the baseline each decide over every claim the folder holds. A refused enumeration
-   * keeps its code in `op` (`meta_folder_full` for the folder's size, carrying
-   * {@link metaFolderFullSentence}; `list_claims` for anything else) and is logged once.
+   * Every read of the gate is complete, or it refuses and writes nothing. The io reads the whole folder past
+   * the window ({@link readLeaseRecords}), so the election, the read-back, the custody check and the baseline
+   * each decide over every claim the folder holds. A refused enumeration keeps its code in `op`
+   * (`meta_folder_full` for the folder's size, carrying {@link metaFolderFullSentence}; `list_claims` for
+   * anything else) and is logged once.
    */
   let enumRefusalSaid = false;
   const readClaims = async (): Promise<GateRead> => {
@@ -3999,7 +3460,7 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
   };
 
   let messages: RawClaimMessage[];
-  /** The UID generation the ELECTION saw — the confirm compares refs against this. See there. */
+  /** The uid generation the election saw; the confirm compares refs against it. */
   let electionUidValidity: number | bigint | null = null;
   try {
     const first = await readClaims();
@@ -4008,9 +3469,8 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
     const enumerated = io.lastEnumeration?.() ?? null;
     if (enumerated !== null) log("lease_meta_enumerated", { ...enumerated });
   } catch (err) {
-    /* A REFUSAL THAT ALREADY SAYS WHY KEEPS ITS OWN WORDS: `meta_folder_full` names a folder too
-     * full to read, which `list_claims` would erase. Same CLASS either way, so every host's
-     * exemption is unaffected. */
+    /* A refusal that already says why keeps its own words: `meta_folder_full` names a folder too full to read,
+       which `list_claims` would erase. Same class either way, so every host's exemption is unaffected. */
     if (err instanceof LeaseUnavailableError) throw err;
     throw new LeaseUnavailableError(
       `the organizer lease in ${META_FOLDER} could not be read; this mailbox cannot be organized safely`,
@@ -4019,17 +3479,16 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
   }
 
   /**
-   * The writer's own clock, before any append — read off our own claim's two stamps, so no round
-   * trip, judged before this gate can write. A refusal is {@link LeaseClockSkewError}, exempt by
-   * class on both hosts and never a stand-down, which would void a press this pass could never
-   * honour. THE RULED BOUND (FIRST-GATE-SKEW-HOLE): an install that has never written a claim has
-   * no pair to measure, so its first gate run is unchecked; its own append supplies the pair and
-   * the next cycle refuses. One cycle, accepted over a probe append before the first claim.
+   * The writer's own clock, before any append: read off our own claim's two stamps, so no round trip. A refusal
+   * is {@link LeaseClockSkewError}, exempt by class on both hosts and never a stand-down, which would void a
+   * press this pass could never honour. The ruled bound: an install that has never written a claim has no pair
+   * to measure, so its first gate run is unchecked; its own append supplies the pair and the next cycle
+   * refuses. One cycle, accepted over a probe append before the first claim.
    */
   const staleWindowMs = input.staleAfterMs ?? DEFAULT_STALE_AFTER_MS;
   if (staleWindowMs > MAX_FUTURE_SKEW_MS) {
-    // The honest interim for a window above the cutoff: the cutoff is fixed, so a
-    // longer configured window is silently the smaller of the two. Said out loud, never widened.
+    // The cutoff is fixed, so a longer configured window is silently the smaller of the two. Said out loud,
+    // never widened.
     log("lease_window_above_skew_cutoff", { staleAfterMs: staleWindowMs, effectiveMs: MAX_FUTURE_SKEW_MS });
   }
   const clockReading = ownClockReading(messages, self.installId);
@@ -4045,17 +3504,14 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
     serverClockMissingReported.delete(io);
   }
   /**
-   * A DISCREPANCY ON A RECORD THIS PROCESS DID NOT WRITE COSTS ONE RENEWAL, NOT THE MAILBOX.
-   *
-   * Both stamps are immutable and the refusal precedes the append, so a claim written with a wrong
-   * clock refused for ever and told the person, every cycle, that the clock they had just fixed was
-   * wrong. A record from before this process's memory is admitted once; the renewal it licenses
-   * writes a claim under the clock this install has NOW, and every later cycle measures THAT one.
-   * RESIDUAL: a process running across a correction clears only at its next launch. An install
-   * whose clock is wrong still writes one claim per launch and then stops.
+   * A discrepancy on a record this process did not write costs one renewal, not the mailbox. Both stamps are
+   * immutable and the refusal precedes the append, so a claim written with a wrong clock would refuse for ever,
+   * even after the person fixed the clock. A record from before this process's memory is admitted once; the
+   * renewal it licenses writes a claim under the clock this install has now, and every later cycle measures
+   * that one. An install whose clock is still wrong writes one claim per launch and then stops.
    */
-  /* AND A CORRECTION MAKES OUR OWN RECORD STALE TOO — see {@link LeaseSelf.clockCorrected}. The
-     record is still ours; it is no longer EVIDENCE about the clock this install has now. */
+  /* And a correction makes our own record stale too ({@link LeaseSelf.clockCorrected}): it is still ours, but
+     no longer evidence about the clock this install has now. */
   const staleReading = clockReading !== null
     && (!writtenByThisProcess(self, clockReading.nonce) || self.clockCorrected === true);
   const skew = staleReading ? null : clockSkewRefusal({
@@ -4072,15 +3528,12 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
     }
   }
   if (skew === null) {
-    /* Re-armed the moment the clock is inside the bound again, so the line is written once PER
-       EPISODE rather than once per process: a clock corrected and then broken again is a second
-       thing worth reading about. */
+    /* Re-armed the moment the clock is inside the bound again, so the line is written once per episode: a clock
+       corrected and then broken again is worth a second line. */
     clockSkewReported.delete(io);
   } else {
-    /* ONCE, not once a cycle. A wrong clock lasts days and this gate runs every poll, so the
-       unlatched form wrote thousands of identical lines and buried the one that mattered. The
-       latch is per IO — one connection's view of one mailbox — because that is the granularity a
-       person's fix (correct the clock) clears. */
+    /* Once, not once a cycle: a wrong clock lasts days and this gate runs every poll. The latch is per IO, one
+       connection's view of one mailbox. */
     if (!clockSkewReported.has(io)) {
       clockSkewReported.add(io);
       log("lease_clock_skew_refused", { skewMs: skew.skewMs, bound: skew.bound, boundMs: skew.boundMs });
@@ -4113,14 +3566,11 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
 
   if (verdict.verdict !== "organize") {
     /**
-     * The loser releases its own claims and never the winner's. `ourRefs` matches on install id
-     * ALONE while the verdict decides ours-ness by id AND nonce — against a clone those disagree:
-     * the peer's claim carries our id, so the release expunged the claim that had just beaten us,
-     * the folder read empty, arm 4 said organize, and the loser re-seized on its next pass — dual
-     * seizure produced by the defence that exists to stop it. `ourRefs` is deliberately not
-     * narrowed — the renew reuses it for our own superseded claims, which carry older nonces by
-     * design. The invariant: whoever won, we do not touch their claim; on `available` there is no
-     * winner to protect.
+     * The loser releases its own claims and never the winner's. `ourRefs` matches on install id alone while the
+     * verdict decides ours-ness by id and nonce, and against a clone those disagree: the peer's claim carries
+     * our id, so the release would expunge the claim that had just beaten us, the folder would read empty, and
+     * the loser would seize it again. `ourRefs` is not narrowed, because the renew reuses it for our own
+     * superseded claims, which carry older nonces. On `available` there is no winner to protect.
      */
     const winner = verdict.verdict === "stand_down" ? verdict.by?.ref : undefined;
     const toRelease = winner === undefined ? ourRefs : ourRefs.filter((r) => r !== winner);
@@ -4128,12 +3578,10 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
       try {
         await io.removeClaims(toRelease);
       } catch (err) {
-        // Failing to release is not failing to stand down — we are already not organizing; the
-        // only cost is the winner waiting out the staleness window. Logged, never thrown. The
-        // caught value goes to the logger WHOLE: `log.ts` writes an Error as its class and code,
-        // never its message, which can carry the mail server's name or the failing command. A
-        // string here would be written out as `errorText`. `op` rides along because this catch
-        // wraps ONE operation, and the literal keeps that true.
+        // Failing to release is not failing to stand down: we are already not organizing, and the only cost is
+        // the winner waiting out the staleness window. Logged, never thrown. The caught value goes to the
+        // logger whole: `log.ts` writes an Error as its class and code, never its message, which can carry the
+        // mail server's name or the failing command. A string here would be written out as `errorText`.
         log("lease_release_failed", {
           op: "remove_claims" satisfies LeaseOp,
           err,
@@ -4144,36 +3592,31 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
     return { verdict, nonce: null, uidValidity: electionUidValidity, stamp: noBaseline };
   }
 
-  // The incumbency clock. Renewing must NOT restart it, or two installs that both renew every
-  // cycle would each keep looking like the newest arrival and the election would never settle.
+  // The incumbency clock. Renewing must not restart it, or two installs that both renew every cycle would each
+  // keep looking like the newest arrival and the election would never settle.
   const priorOwn = claims
     .filter((c): c is OrganizerClaim => !isMalformed(c) && c.installId === self.installId)
     .sort((a, b) => a.claimedAt.getTime() - b.claimedAt.getTime())[0];
-  /* A JOIN'S FIRST CLAIM CARRIES NO PRESS AND STARTS ITS OWN TENURE, so while its confirm is
-     outstanding every install's election ranks it below any holder already there, one its read
-     missed included. The press goes on once the confirm stands (below). */
+  /* A join's first claim carries no press and starts its own tenure, so while its confirm is outstanding every
+     install's election ranks it below any holder already there, one its read missed included. The press goes on
+     once the confirm stands (below). */
   const joinWin = verdict.authorized && input.takeover?.intent === "join";
   const claimedAt = joinWin ? now : (priorOwn?.claimedAt ?? now);
 
   /**
-   * The press travels with the tenure, exactly as `claimedAt` does. The failure if not carried:
-   * an authorized takeover writes a stamped claim; a minute later the same install renews on rule
-   * 3, and a renewal writing no stamp replaces the winning claim with an UNPRESSED one — the next
-   * election ranks it below the incumbent it displaced, and the takeover undoes itself. So an
-   * authorized takeover writes the press it rested on (a join, once confirmed, below); every other
-   * win carries forward the prior claim's. The flag comes off the VERDICT, not `input.takeover !==
-   * null`: a press can be outstanding while the win comes from rules 3 or 4, and then nothing was
-   * taken over and nothing should be stamped.
+   * The press travels with the tenure, exactly as `claimedAt` does. A renewal that wrote no stamp would replace
+   * the winning claim with an unpressed one, the next election would rank it below the incumbent it displaced,
+   * and the takeover would undo itself. So an authorized takeover writes the press it rested on (a join, once
+   * confirmed, below); every other win carries forward the prior claim's. The flag comes off the verdict, not
+   * `input.takeover !== null`: a press can be outstanding while the win comes from rules 3 or 4, and then
+   * nothing was taken over and nothing should be stamped.
    */
   /**
-   * And it is the NEWEST own claim that carries it, not `priorOwn`. `priorOwn` is the oldest by
-   * `claimedAt` — right for the incumbency clock, wrong here: `claimedAt` is itself carried
-   * forward, so a pre-press claim and the post-press claim tie, and array order (uid ascending —
-   * the older residue first) decides which is read. Reachable through a partial expunge: a rule-6
-   * win whose own older ref survives a refused STORE leaves the residue as `priorOwn` one cycle
-   * later, the renewal writes `authorizedAt: null`, and the tenure a person authorized ranks
-   * unpressed — the self-reversal this field exists to prevent, reached through the field. Newest
-   * heartbeat wins, nonce as tie-break, so the answer is order-free.
+   * And it is the newest own claim that carries it, not `priorOwn`, the oldest by `claimedAt`. `claimedAt` is
+   * itself carried forward, so a pre-press and a post-press claim tie, and array order would decide which is
+   * read. After a partial expunge that could be the residue, the renewal would write `authorizedAt: null`, and
+   * a tenure a person authorized would rank unpressed. Newest heartbeat wins, nonce as tie-break, so the answer
+   * is order-free.
    */
   const newestOwn = claims
     .filter((c): c is OrganizerClaim => !isMalformed(c) && c.installId === self.installId)
@@ -4181,11 +3624,9 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
   const authorizedAt = verdict.authorized
     ? (joinWin ? null : (input.takeover?.authorizedAt ?? null))
     : (newestOwn?.authorizedAt ?? null);
-  /* The VERB travels with the tenure exactly as the press does, off the same two sources: an
-     authorized win carries the verb it rested on, every other win carries forward the one the
-     prior claim recorded. A renewal that wrote nothing would make a join tenure describe itself
-     as a takeover one cycle later — harmless to the election, which never reads a foreign
-     claim's intent, and a lie in the folder a person can open. */
+  /* The verb travels with the tenure as the press does, off the same two sources. A renewal that wrote nothing
+     would make a join tenure describe itself as a takeover: harmless to the election, wrong in a folder a
+     person can open. */
   const intent: OrganizerIntent = verdict.authorized
     ? (input.takeover?.intent ?? "takeover")
     : (newestOwn?.intent ?? "takeover");
@@ -4202,8 +3643,8 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
     ...fields,
   });
 
-  // A best-effort release of a set of refs — the failure mode of every release: logged, never
-  // thrown, because a cleanup must not convert the state it is cleaning into a fault.
+  // A best-effort release of a set of refs: logged, never thrown, because a cleanup must not turn the state it
+  // is cleaning into a fault.
   const releaseRefs = async (refs: readonly unknown[]): Promise<void> => {
     if (refs.length === 0) return;
     try {
@@ -4217,14 +3658,12 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
   };
 
   /**
-   * THE BASELINE, AND THE PROOF THAT IT IS ONE — the gate's last act, issued and never awaited.
-   * Counters FIRST, custody re-proved by nonce behind them: a takeover before or between them
-   * leaves our claim missing from the proof, one after moves the counters off the baseline.
-   * Not awaited: the row write follows the verified claim ({@link LeaseGateResult.stamp}), and the
-   * permit awaits this before it grants. THE RULED BOUND, LEASE-BASELINE-RACES-THE-STATUS-ROUND-TRIP:
-   * a rival APPEND the server takes between our last write and this STATUS is inside the baseline
-   * — one round trip, irreducible for any answer read off the folder; the permit's TTL and write
-   * count stand behind it.
+   * The baseline, and the proof that it is one: the gate's last act, issued and never awaited. Counters first,
+   * custody re-proved by nonce behind them: a takeover before or between them leaves our claim missing from the
+   * proof, one after moves the counters off the baseline. Not awaited: the row write follows the verified claim
+   * ({@link LeaseGateResult.stamp}), and the permit awaits this before it grants. The ruled bound: a rival
+   * APPEND the server takes between our last write and this STATUS is inside the baseline, one round trip,
+   * irreducible for any answer read off the folder; the permit's TTL and write count stand behind it.
    */
   const proveAndStamp = async (standingNonce: string): Promise<MetaBaselineReading> => {
     const stamp = io.stampMeta === undefined ? null : await io.stampMeta().catch(() => null);
@@ -4234,8 +3673,8 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
         .map((m) => parseClaim(m.raw, m.ref, m.internalDate ?? null))
         .filter((c): c is ClaimRecord => c !== null);
     } catch {
-      /* COULD NOT LOOK, which is never a stand-down — this module's rule at every other probe. And
-         no baseline either: counters nothing can vouch for are not one. */
+      /* Could not look, which is never a stand-down. And no baseline either: counters nothing can vouch for are
+         not one. */
       log("lease_baseline_unproven", { op: "list_claims" satisfies LeaseOp });
       return { custody: "unproven" };
     }
@@ -4243,10 +3682,9 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
       !isMalformed(c) && c.installId === self.installId && c.nonce === standingNonce)) {
       return { custody: "held", stamp };
     }
-    /* OUR CLAIM IS GONE FROM UNDER THE COUNTERS. Decided over the survivors with this caller's own
-       identity, exactly as the verify's vanished-claim arm decides it: a live foreign winner is a
-       takeover we lost and this install stops; anything else is a WRITE we lost, which the next gate
-       re-enters cleanly, so it costs a look rather than somebody's mailbox. */
+    /* Our claim is gone from under the counters. Decided over the survivors with this caller's own identity, as
+       the verify's vanished-claim arm decides it: a live foreign winner is a takeover we lost and this install
+       stops; anything else is a write we lost, which the next gate re-enters cleanly. */
     const survivors = decideLease({
       self,
       claims: after,
@@ -4258,18 +3696,17 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
       return { custody: "unproven" };
     }
     log("lease_lost_race", { verdict: "taken_over_mid_stamp" });
-    /* AND THE MAILBOX IS LEFT CONSISTENT — no half-move. Our records go back, best effort, so the
-       winner is not obstructed for a whole staleness window by an install that has stopped. */
+    /* Our records go back, best effort, so the winner is not obstructed for a whole staleness window by an
+       install that has stopped. */
     await releaseRefs(after
       .filter((c): c is OrganizerClaim => !isMalformed(c) && c.installId === self.installId)
       .map((c) => c.ref)
       .filter((r): r is unknown => r !== undefined));
     return { custody: "lost", verdict: survivors };
   };
-  /* A YOUNG CLAIM STANDS: no append, no cleanup. The read shows one claim in the folder, the one
-     this process wrote, acknowledged and has renewed before, saying what a renewal would say, with
-     no press offered and nothing else to remove. Custody is proved and the baseline taken as after
-     a renewal. Anything else renews as ever. */
+  /* A young claim stands: no append, no cleanup. The read shows one claim in the folder, the one this process
+     wrote, acknowledged and has renewed before, saying what a renewal would say, with no press offered and
+     nothing else to remove. Custody is proved and the baseline taken as after a renewal. Anything else renews. */
   const held = heldClaimOf({ claims, self, now, io, input, authorizedAt, intent });
   if (held !== null) {
     return {
@@ -4279,8 +3716,8 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
   }
 
   const nonce = newNonce();
-  /* RECORDED BEFORE IT IS WRITTEN — see {@link LeaseGateInput.onNonceMinted}. Nothing between this
-     line and the APPEND, so a caller can always prove from what it wrote which claim is its own. */
+  /* Recorded before it is written ({@link LeaseGateInput.onNonceMinted}). Nothing may stand between this line
+     and the APPEND, so a caller can always prove from what it wrote which claim is its own. */
   input.onNonceMinted?.(nonce);
   try {
     await io.appendClaim(ownClaim({ nonce, heartbeat: now, authorizedAt }));
@@ -4291,29 +3728,26 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
     );
   }
 
-  // The header's third rule: the displaced are not rivals. `ref` is compared by value identity
-  // (a uid, or a fake harness's int); a claim with no ref cannot have been displaced.
+  // The displaced are not rivals. `ref` is compared by value (a uid, or a fake harness's int); a claim with no
+  // ref cannot have been displaced.
   const displacedRefs = new Set(verdict.displace);
-  /* AND THE RECORDS THIS PROCESS WROTE ARE NOT RIVALS EITHER. The confirm arms the clone defence
-     on the nonce just appended, which the claim being replaced no longer bears; `coalesce` keeps
-     the newest record per install by the writer's stamp, so two gate runs inside one instant, or
-     a wall clock stepped back between them, left the superseded record "newest" and the defence
-     read this install's own claim as a live clone — every claim expunged, no organizer left.
-     `writtenByThisProcess`, never `bearsOurNonce`: with no armed nonce the latter admits every
-     record under our id and would hide a clone the next election is meant to see. Never the claim
-     just appended, which a caller's ring may already name. */
+  /* And the records this process wrote are not rivals either. The confirm arms the clone defence on the nonce
+     just appended, which the claim being replaced no longer bears; `coalesce` keeps the newest record per
+     install by the writer's stamp, so two gate runs inside one instant, or a wall clock stepped back between
+     them, would leave the superseded record "newest" and the defence would take this install's own claim for a
+     live clone. `writtenByThisProcess`, never `bearsOurNonce`: with no armed nonce the latter admits every
+     record under our id and would hide a clone. Never the claim just appended, which a caller's ring may
+     already name. */
   const supersededOwn = (c: ClaimRecord): boolean =>
     !isMalformed(c) && c.installId === self.installId && c.nonce !== nonce && writtenByThisProcess(self, c.nonce);
 
   /**
-   * Append, then look again before touching any mail. Two installs can both decide to organize
-   * and both append; the gate used to return `organize` the moment its APPEND succeeded — a
-   * dual-write window one poll interval wide. So the claim just written is read back and the
-   * election re-run. `takeover` is NOT passed — the authorization was spent; `lastNonce` is the
-   * nonce just written; the displaced claims are excluded BY REF — re-counting them re-elects the
-   * incumbent, so the takeover would lose its own confirm — never by install id: an incumbent
-   * that renewed in the gap wrote a message the decision never ranked, which stays in and wins,
-   * so the press retries. A verify that cannot be READ throws — a mailbox fault, not a loss.
+   * Append, then look again before touching any mail. Two installs can both decide to organize and both append,
+   * so the claim just written is read back and the election re-run. `takeover` is not passed: the authorization
+   * was spent. `lastNonce` is the nonce just written. The displaced claims are excluded by ref, because
+   * counting them again re-elects the incumbent; never by install id, because an incumbent that renewed in the
+   * gap wrote a message the decision never ranked, which stays in and wins, so the press retries. A verify that
+   * cannot be read throws: a mailbox fault, not a loss.
    */
   const sleep = input.sleep ?? ((ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); }));
   /* The latest read-back: the code below the loop works from it. */
@@ -4322,9 +3756,8 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
   let settleReads = 0;
   for (;;) {
     try {
-      /* As complete as the election's read, whatever the folder did in between: a rival renewed
-         under a burst of appends is still seen, so a write is never confirmed over a read that could
-         not see all of what it decides about. */
+      /* As complete as the election's read, whatever the folder did in between: a write is never confirmed over
+         a read that could not see all of what it decides about. */
       const after = (await readClaims()).records;
       verifyClaims = after
         .map((m) => parseClaim(m.raw, m.ref, m.internalDate ?? null))
@@ -4339,29 +3772,22 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
       );
     }
 
-    // ── THE CLAIM WE JUST WROTE MUST BE IN WHAT WE READ BACK ──────────────────────────────────
-    //
-    // If it is not, something with delete rights acted on the folder between the append and this
-    // read — a restored clone releasing every claim under our id, a takeover racing ours — and we
-    // do not hold custody. Without this guard the displaced-ref exclusion below could hand the
-    // election an EMPTY set, whose verdict is `organize`: the gate would then expunge the
-    // incumbent and proceed WITH NO STANDING CLAIM AT ALL, which is unleased organizing — the
-    // exact thing every line of this module exists to prevent. Reported as a lost race, not a
-    // mailbox fault: the folder was readable, we simply did not win it.
+    // The claim we just wrote must be in what we read back. If it is not, something with delete rights acted on
+    // the folder in between (a restored clone releasing every claim under our id, a takeover racing ours), and
+    // we do not hold custody. Without this guard the displaced-ref exclusion below could hand the election an
+    // empty set, whose verdict is `organize`: the gate would expunge the incumbent and organize with no
+    // standing claim at all. Reported as a lost race, not a mailbox fault: the folder was readable.
     const ownWritten = verifyClaims.find(
       (c): c is OrganizerClaim => !isMalformed(c) && c.installId === self.installId && c.nonce === nonce,
     );
     if (ownWritten === undefined) {
       log("lease_lost_race", { verdict: "own_claim_missing" });
-      // The verdict is still derived from what the folder holds — with the caller's OWN identity,
-      // not one armed with the vanished nonce: on an ordinary renew the folder still holds our
-      // prior claim (its nonce IS `self.lastNonce`), and arming the clone defence with the vanished
-      // nonce would classify that prior claim as a live clone of ourselves — a durable stand-down
-      // naming us while our own claim keeps every peer out. A live FOREIGN winner among the
-      // survivors is a genuine lost race: return the stand-down naming them. Anything else — the
-      // survivors elect ourselves, or the folder is empty or stale — is a WRITE THAT WAS LOST:
-      // retryable, and the next gate re-enters with our prior claim exactly as the election
-      // expects.
+      // The verdict is still derived from what the folder holds, with the caller's own identity and not one
+      // armed with the vanished nonce: on an ordinary renew the folder still holds our prior claim, whose nonce
+      // is `self.lastNonce`, and the armed defence would take it for a live clone and stand us down durably. A
+      // live foreign winner among the survivors is a genuine lost race. Anything else (the survivors elect
+      // ourselves, or the folder is empty or stale) is a write that was lost: retryable, and the next gate
+      // re-enters with our prior claim.
       const survivors = decideLease({
         self,
         claims: verifyClaims,
@@ -4369,9 +3795,9 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
         ...(input.staleAfterMs !== undefined ? { staleAfterMs: input.staleAfterMs } : {}),
       });
       if (survivors.verdict === "stand_down") {
-        // A stand-down RELEASES, here as on the ordinary path: our prior claims are still in the
-        // folder (only the new append vanished), and left behind they obstruct the winner for the
-        // whole staleness window. Best effort, as every release is.
+        // A stand-down releases, here as on the ordinary path: our prior claims are still in the folder, and
+        // left behind they obstruct the winner for the whole staleness window. Best effort, as every release
+        // is.
         const ownRemaining = verifyClaims
           .filter((c): c is OrganizerClaim => !isMalformed(c) && c.installId === self.installId)
           .map((c) => c.ref)
@@ -4402,17 +3828,17 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
       now,
       ...(input.staleAfterMs !== undefined ? { staleAfterMs: input.staleAfterMs } : {}),
     });
-    /* A JOIN YIELDS TO A RENEWING HOLDER ITS ELECTION READ MISSED, which a writer clock running ahead
-       can rank below the join's claim. */
+    /* A join yields to a renewing holder its election read missed, which a writer clock running ahead can rank
+       below the join's claim. */
     const yieldTo = elected.verdict === "organize" && joinWin
       ? liveHolderOfJoin(confirmClaims, self, now, staleWindowMs)
       : null;
     confirmed = yieldTo === null
       ? elected
       : { verdict: "stand_down", reason: reasonFor(yieldTo), by: yieldTo };
-    /* A JOIN WAITS FOR A JOIN STILL CONFIRMING, whose confirm may have read the folder before our
-       claim landed: it presses or withdraws within one write, then this read sees which. Past the
-       bound this join yields to it, which leaves fewer organizers, never more. */
+    /* A join waits for a join still confirming, whose confirm may have read the folder before our claim landed:
+       it presses or withdraws within one write, then this read sees which. Past the bound this join yields to
+       it, which leaves fewer organizers, never more. */
     const pending = joinWin && confirmed.verdict === "organize"
       ? joinStillConfirming(confirmClaims, self, ownWritten.ref, now, staleWindowMs)
       : null;
@@ -4427,9 +3853,8 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
   if (settleReads > 0) log("lease_join_waited", { count: settleReads, verdict: confirmed.verdict });
 
   if (confirmed.verdict !== "organize") {
-    /* The loser releases its own claims and never the winner's — the election's rule, held here
-       too: a clone's winning claim carries our id, and an id-scoped expunge deleted the record that
-       had just beaten us, so the folder read empty to both sides. */
+    /* The loser releases its own claims and never the winner's, the election's rule: a clone's winning claim
+       carries our id, and an id-scoped expunge would delete the record that had just beaten us. */
     const winner = confirmed.verdict === "stand_down" ? confirmed.by?.ref : undefined;
     const ours = verifyClaims
       .filter((c): c is OrganizerClaim => !isMalformed(c) && c.installId === self.installId)
@@ -4449,12 +3874,12 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
     return { verdict: confirmed, nonce: null, uidValidity: electionUidValidity, stamp: noBaseline };
   }
 
-  /* A CONFIRMED JOIN TAKES ITS PRESS, the rule arm 4 states: unpressed, its tenure lost to any
-     "Organize here instead" still unspent elsewhere, however much older than this Agree. Written
-     once the confirm showed no holder to yield to, as a second claim a millisecond newer by this
-     writer's clock, so readers and the next renewal take it over the first, which goes with the
-     cleanup. Refused, the tenure organizes unpressed. A gate stopped between the two writes
-     leaves the press unspent on the row, and the next pass offering it finishes the join. */
+  /* A confirmed join takes its press: unpressed, its tenure would lose to any "Organize here instead" still
+     unspent elsewhere, however much older than this Agree. Written once the confirm showed no holder to yield
+     to, as a second claim a millisecond newer by this writer's clock, so readers and the next renewal take it
+     over the first, which goes with the cleanup. Refused, the tenure organizes unpressed. A gate stopped
+     between the two writes leaves the press unspent on the row, and the next pass offering it finishes the
+     join. */
   let standingNonce = nonce;
   let firstRef: unknown;
   const unpressedJoin = !verdict.authorized && newestOwn?.intent === "join" && newestOwn.authorizedAt === null;
@@ -4471,13 +3896,12 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
     }
   }
 
-  // WHAT THIS WIN DISPLACED, plus our own older copies. A takeover that lands half-applied is
-  // caught by the custody re-read below — leaving the beaten claim behind is what made a takeover
-  // reverse itself on the next cycle; our own older copies are the residue readers coalesce away.
-  /* A RENEW'S CLEANUP: our own older claims, as ever, and — displacing nothing — the foreign
-     residue no election can rank ({@link claimResidue}), computed over the verify's complete read,
-     oldest uid first, at most {@link RESIDUE_REMOVE_MAX_PER_PASS} per pass. A takeover already
-     displaces every foreign claim, so residue is a renew's alone; `count` mode removes none. */
+  // What this win displaced, plus our own older copies. A takeover that lands half-applied is caught by the
+  // custody re-read below; a beaten claim left behind would reverse the takeover on the next cycle.
+  /* A renew's cleanup: our own older claims and, displacing nothing, the foreign residue no election can rank
+     ({@link claimResidue}), computed over the verify's complete read, oldest uid first, at most
+     {@link RESIDUE_REMOVE_MAX_PER_PASS} per pass. A takeover already displaces every foreign claim, so residue
+     is a renew's alone; `count` mode removes none. */
   const residueMode = input.residue ?? "remove";
   const byUid = (a: unknown, b: unknown): number =>
     (typeof a === "number" ? a : Infinity) - (typeof b === "number" ? b : Infinity) || 0;
@@ -4496,8 +3920,8 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
       cleanupLanded = true;
       io.noteCleanup?.({ landed: true });
     } catch (err) {
-      /* PROVEN not carried out counts toward the probe; an unverifiable read-back, a renumbering
-         or a transport fault says nothing about the server's will and neither counts nor resets. */
+      /* Proven not carried out counts toward the probe; an unverifiable read-back, a renumbering or a transport
+         fault says nothing about the server's will and neither counts nor resets. */
       if (err instanceof ClaimReleaseError && (err.code === "still_present" || err.code === "expunge_refused")) {
         io.noteCleanup?.({
           landed: false, uid: probeCandidate(claims, verifyClaims, self, streak, staleWindowMs),
@@ -4505,32 +3929,29 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
         });
       }
       if (verdict.displace.length === 0) {
-        // An ORDINARY renew's failed cleanup is harmless: the folder holds our new claim plus
-        // our own older copies, and readers coalesce by newest heartbeat. The next renew tries
-        // again. The error goes to the logger whole, as at `lease_release_failed` above.
+        // An ordinary renew's failed cleanup is harmless: the folder holds our new claim plus our own older
+        // copies, readers coalesce by newest heartbeat, and the next renew tries again. The error goes to the
+        // logger whole, as at `lease_release_failed` above.
         log("lease_cleanup_failed", {
           op: "remove_claims" satisfies LeaseOp,
           err,
         });
       } else {
-        // A TAKEOVER's removal is judged by the re-read below, not by what the driver reported:
-        // a removal can fail after PARTIALLY landing (the STORE applied, the EXPUNGE refused),
-        // so "it threw" proves neither that the incumbent stands nor that it fell. Held, not
-        // thrown, until the folder has been looked at.
+        // A takeover's removal is judged by the re-read below, not by what the driver reported: it can fail
+        // after partially landing (the STORE applied, the EXPUNGE refused), so "it threw" proves neither that
+        // the incumbent stands nor that it fell. Held, not thrown, until the folder has been looked at.
         removalErr = err;
       }
     }
 
-    // The handover is verified by CUSTODY, not assumed from the driver. Takeovers only: the
-    // folder is re-read and both halves must hold — every displaced ref absent, our own claim
-    // present. Neither follows from the removal's outcome: `messageDelete` returns the EXPUNGE's
-    // verdict, so a refused STORE under a no-op EXPUNGE resolves `true` with the message still
-    // there, and a shared EXPUNGE on a non-UIDPLUS server can take messages this gate never named
-    // — including, through a racing clone's release, the claim just written. A renew's cleanup
-    // is proved per batch inside `removeClaims`; what it leaves is our own duplicates and residue
-    // the next pass takes, not worth a re-read per cycle. The re-read has its own failure path: a FETCH rejecting after a removal that may
-    // have landed is a READ fault — rolling back could leave no claim at all — so it throws
-    // `list_claims` and rolls nothing back.
+    // The handover is verified by custody, not assumed from the driver. Takeovers only: the folder is re-read
+    // and both halves must hold, every displaced ref absent and our own claim present. Neither follows from the
+    // removal's outcome: `messageDelete` returns the EXPUNGE's verdict, so a refused STORE under a no-op
+    // EXPUNGE resolves `true` with the message still there, and a shared EXPUNGE on a non-UIDPLUS server can
+    // take messages this gate never named, the claim just written included. A renew's cleanup is proved per
+    // batch inside `removeClaims`; what it leaves is our own duplicates and residue the next pass takes. A
+    // FETCH rejecting after a removal that may have landed is a read fault: rolling back could leave no claim
+    // at all, so it throws `list_claims` and rolls nothing back.
     if (verdict.displace.length > 0) {
       let read: GateRead;
       try {
@@ -4551,12 +3972,11 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
         .filter((c): c is OrganizerClaim => !isMalformed(c) && c.installId === self.installId && c.nonce === standingNonce);
       const stillRefs = new Set(after.map((m) => m.ref));
       /**
-       * The read is complete, so an absent ref is an expunged one — while the UID GENERATION says
-       * the two reads' refs are comparable at all. After a renumbering `stillRefs.has(r)` compares
-       * two numberings and can answer "gone" for a claim sitting there under a new uid. The door
-       * (`epoch.ts`) answers agree, contradict, or NOBODY NAMED ONE; both non-`usable` answers mean
-       * this read cannot speak about those refs: could-not-look, never a stand-down. What a server
-       * that never names one costs is measured in `organizer-lease-meta-window.test.ts`.
+       * The read is complete, so an absent ref is an expunged one, provided the uid generation says the two
+       * reads' refs are comparable at all. After a renumbering `stillRefs.has(r)` can answer "gone" for a claim
+       * sitting there under a new uid. `epoch.ts` answers agree, contradict, or nobody named one; both
+       * non-`usable` answers mean this read cannot speak about those refs: could-not-look, never a stand-down.
+       * `organizer-lease-meta-window.test.ts` holds the case of a server that never names one.
        */
       const electionEpoch = epochOf(electionUidValidity);
       const confirmEpoch = epochOf(read.uidValidity);
@@ -4577,12 +3997,10 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
       const survivor = verdict.displace.find((r) => stillRefs.has(r)) ?? unprovable;
 
       if (ownStanding.length === 0) {
-        // Our claim did not survive the cleanup — a racing release under our id, or the shared
-        // EXPUNGE taking more than the named refs. A live foreign winner is reported as the
-        // loss it is, anything else is a lost write to retry — the same two arms as the
-        // verify's own vanished-claim guard, and the same release: any OLDER claim of ours the
-        // partial cleanup left behind goes too, or the stopped install's residue obstructs the
-        // winner for the whole staleness window.
+        // Our claim did not survive the cleanup: a racing release under our id, or the shared EXPUNGE taking
+        // more than the named refs. A live foreign winner is reported as the loss it is, anything else is a
+        // lost write to retry, as in the verify's own vanished-claim guard. The same release too: any older
+        // claim of ours left behind would obstruct the winner for the whole staleness window.
         log("lease_lost_race", { verdict: "own_claim_missing" });
         const survivors = decideLease({
           self,
@@ -4605,14 +4023,11 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
       }
 
       if (survivor !== undefined) {
-        // The beaten claim still stands while ours does too. Confirming would spend the
-        // caller's one-shot authorization on a win the next election reverses on incumbency —
-        // the one-click verb that appears to do nothing, again. Our own appended claim is
-        // rolled back, best effort, so the retry re-enters the folder as it found it: left
-        // standing, our fresh claim wins the NEXT gate outright wherever the beaten claim is
-        // weaker — continuation, with an empty displace list — and the displacement this cycle
-        // still owes is never attempted again while the authorization is spent on the
-        // continuation. A join's first claim goes too, if its cleanup left it.
+        // The beaten claim still stands while ours does too. Confirming would spend the caller's one-shot
+        // authorization on a win the next election reverses on incumbency. Our own appended claim is rolled
+        // back, best effort, so the retry finds the folder as it was: left standing, it could win the next gate
+        // as a continuation with an empty displace list, and the displacement still owed would never be
+        // attempted again. A join's first claim goes too, if its cleanup left it.
         await releaseRefs(afterClaims
           .filter((c): c is OrganizerClaim => !isMalformed(c) && c.installId === self.installId
             && (c.nonce === standingNonce || c.nonce === nonce))
@@ -4624,15 +4039,11 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
         );
       }
 
-      // ── AND THE ELECTION IS RE-RUN OVER WHAT ACTUALLY STANDS ─────────────────────────────
-      //
-      // The displaced refs being gone is necessary, not sufficient: an incumbent that RENEWED
-      // between the verify read and the cleanup wrote a NEW message the displace list never
-      // named — its old uid is gone (we expunged it), its renewal is live, and confirming over
-      // uid absence alone would spend the authorization on a win the very next election
-      // reverses on incumbency. The renewal is proof of an actively live peer, so it wins here
-      // exactly as it wins in the verify: our claim is released and the loss is reported as
-      // held-by-them, and the press retries rather than steamrolling a live renewal.
+      // And the election is re-run over what actually stands. The displaced refs being gone is necessary, not
+      // sufficient: an incumbent that renewed between the verify read and the cleanup wrote a new message the
+      // displace list never named, and confirming over uid absence alone would spend the authorization on a win
+      // the next election reverses. The renewal proves an actively live peer, so it wins here as it wins in the
+      // verify: our claim is released, the loss is reported as held-by-them, and the press retries.
       const finalElection = decideLease({
         self: { ...self, lastNonce: standingNonce },
         claims: afterClaims,
@@ -4648,9 +4059,9 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
         return { verdict: finalElection, nonce: null, uidValidity: electionUidValidity, stamp: noBaseline };
       }
 
-      // Custody holds: the displaced are gone and our claim stands — the handover landed,
-      // whatever the driver reported on the way. A held removal error is downgraded to the
-      // renew-cleanup log line: it described a write whose effect the re-read has now seen.
+      // Custody holds: the displaced are gone and our claim stands, whatever the driver reported on the way. A
+      // held removal error is downgraded to the renew-cleanup log line: the re-read has now seen the effect of
+      // the write it described.
       if (removalErr !== null) {
         log("lease_cleanup_failed", {
           op: "remove_claims" satisfies LeaseOp,
@@ -4675,14 +4086,13 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
   };
 }
 
-// Layer 4: requests — a reader's decision, waiting for the organizer. The claim answers "who
-// organizes this mailbox"; a request answers what a READER decided and whether the organizer has
-// taken it yet. Both live in `ohmail/_meta` and both come off the same headers FETCH a cycle
-// already pays — the discriminator (`X-Ohmail-Request: 1` vs `X-Ohmail-Lease: 1`) is read off the
-// same header block. A request record is headers-only, like a claim: the payload is a customer's
-// own screener decision, bounded and validated by the same function the organizer's own door uses
-// — and it travels base64url-encoded in `X-Ohmail-Request-Payload`, so a value containing a
-// colon, CRLF or folding space cannot be misread as a second header.
+// Layer 4: requests, a reader's decision waiting for the organizer. The claim answers "who organizes this
+// mailbox"; a request answers what a reader decided and whether the organizer has taken it yet. Both live in
+// `ohmail/_meta` and come off the same headers FETCH, told apart by the discriminator (`X-Ohmail-Request: 1` vs
+// `X-Ohmail-Lease: 1`). A request is headers-only, like a claim: the payload is a customer's own screener
+// decision, bounded and validated by the function the organizer's own door uses, and it travels
+// base64url-encoded in `X-Ohmail-Request-Payload`, so a value containing a colon, CRLF or folding space cannot
+// be misread as a second header.
 
 /** The one capability a request record needs from the organizer. See {@link CAPABILITY_REQUESTS}. */
 const RH = {
@@ -4690,9 +4100,9 @@ const RH = {
   requestId: "X-Ohmail-Request-Id",
   requestKind: "X-Ohmail-Request-Kind",
   /**
-   * THE WRITER'S OWN ROW ID FOR THE MAILBOX, inside the signed body. Every install mints its own,
-   * so an organizer judges a record about the mailbox whose folder it read it from (the key is
-   * that mailbox's) and refuses only one naming ANOTHER row its own store holds.
+   * The writer's own row id for the mailbox, inside the signed body. Every install mints its own, so an
+   * organizer judges a record by the mailbox whose folder it read it from (the key is that mailbox's) and
+   * refuses only one naming another row its own store holds.
    */
   mailboxId: "X-Ohmail-Request-Mailbox",
   installId: "X-Ohmail-Install-Id",
@@ -4705,56 +4115,47 @@ const RH = {
 } as const;
 
 /**
- * The request record's own protocol — independent of {@link CLAIM_PROTOCOL}, additive the same
- * way, EXCEPT the acknowledgement's fields: {@link parseAck} hard-requires
- * `X-Ohmail-Request-Mailbox` and folds it into {@link canonicalAck} unconditionally, so the ack's
- * signed shape is fixed at this number. An ack field added later is a BREAKING change — fold a
- * new field into the canonical bytes and every ack from an older build FAILS verification, both
- * installs telling each other genuine records are unauthenticated. So a new field goes behind a
- * protocol bump whose parser canonicalizes by the ack's own declared protocol, reading the older
- * shape tolerantly. Recorded now, while no older shape exists in the wild.
+ * The request record's own protocol, independent of {@link CLAIM_PROTOCOL}, additive the same way except for
+ * the acknowledgement's fields: {@link parseAck} hard-requires `X-Ohmail-Request-Mailbox` and folds it into
+ * {@link canonicalAck} unconditionally, so the ack's signed shape is fixed at this number. An ack field added
+ * later is a breaking change: folded into the canonical bytes, every ack from an older build fails
+ * verification, and both installs tell each other genuine records are unauthenticated. So a new field goes
+ * behind a protocol bump whose parser canonicalizes by the ack's own declared protocol and reads the older
+ * shape tolerantly.
  */
 export const REQUEST_PROTOCOL = 1;
 
 /**
- * THE WIRE CEILING ON `X-Ohmail-Request-Payload`, once base64url-encoded.
- *
- * A customer's own screener decision is small (a scope, a decision, an address or a domain, a
- * destination folder) and this is generous against it — the ceiling exists to keep a malformed or
- * hostile payload from growing an RFC822 header without bound, not to accommodate a legitimate
- * decision that is close to it. `formatRequest` refuses to write past it rather than truncate,
- * because a truncated payload is a payload that decodes to something the sender never decided.
+ * The wire ceiling on `X-Ohmail-Request-Payload`, once base64url-encoded. Generous against a screener decision
+ * (a scope, a decision, an address or a domain, a destination folder); it keeps a hostile payload from growing
+ * a header without bound. `formatRequest` refuses to write past it rather than truncate, because a truncated
+ * payload decodes to something the sender never decided.
  */
 export const REQUEST_PAYLOAD_MAX_BYTES = 4096;
 
 /**
- * Origin authentication — the signature and the canonical bytes. Anyone with APPEND rights can
- * write a record; the only distinction from a stranger is a secret the installs share and a
- * forger does not — DERIVED, never stored ({@link deriveRequestKey}); the attacker here has
- * folder rights and no password. (A stored-key design was refused: an install is either
- * session-bearing or IMAP-bearing, never both.) The canonical form is length-prefixed, not
- * `join("|")`: attacker-influenced fields can impersonate the boundary between two others in a
- * joined form; the length prefix makes the mapping injective. It signs the ENCODED payload:
- * `JSON.parse` runs only after the record proved it came from a key holder.
+ * Origin authentication: the signature and the canonical bytes. Anyone with APPEND rights can write a record;
+ * what tells an install from a stranger is a secret the installs share, derived and never stored
+ * ({@link deriveRequestKey}). The attacker here has folder rights and no password. The canonical form is
+ * length-prefixed, not `join("|")`, where attacker-influenced fields could impersonate the boundary between two
+ * others; the prefix makes the mapping injective. It signs the encoded payload: `JSON.parse` runs only after
+ * the record proved it came from a key holder.
  */
 /**
- * The key is derived from the mailbox credential, not distributed. Two installs need the same
- * secret and cannot ask each other: a local install talks only to the mail server, and handing a
- * key over the hosted API would give it a session it deliberately does not have. They already
- * share exactly one secret — the mailbox password — and it draws the right boundary: the attacker
- * with APPEND rights through a shared-folder ACL or a sieve rule never holds it. Rotation IS the
- * password change: every install derives a different key on its next cycle and old records stop
- * verifying. Never stored, derived at use. OAuth mailboxes have no shared secret: `null`, no
- * `requests` capability, and a reader is refused at its own door.
+ * The key is derived from the mailbox credential, not distributed. Two installs need the same secret and cannot
+ * ask each other: a local install talks only to the mail server, and handing a key over the hosted API would
+ * give it a session it deliberately does not have. They already share exactly one secret, the mailbox password,
+ * and an attacker with APPEND rights through a shared-folder ACL or a sieve rule never holds it. Rotation is
+ * the password change: every install derives a different key on its next cycle and old records stop verifying.
+ * Never stored, derived at use. OAuth mailboxes have no shared secret: `null`, no `requests` capability, and a
+ * reader is refused at its own door.
  */
 const REQUEST_KEY_INFO = "ohmail request key v1";
 
 /**
- * THE ACCOUNT-SHARED SIGNING KEY FOR ONE MAILBOX, or `null` when there is no shared secret.
- *
- * The salt is the mailbox address, lower-cased — public and stable, which is all a salt has to be
- * here. Its job is domain separation between mailboxes: two mailboxes that happen to share a
- * password must not share a signing key, or a record from one would verify against the other.
+ * The account-shared signing key for one mailbox, or `null` when there is no shared secret. The salt is the
+ * mailbox address, lower-cased. It separates mailboxes: two that happen to share a password must not share a
+ * signing key, or a record from one would verify against the other.
  */
 export function deriveRequestKey(o: { auth: ImapAuth; address: string }): string | null {
   const pass = (o.auth as { pass?: unknown }).pass;
@@ -4782,9 +4183,8 @@ export interface RequestSignatureFields {
 }
 
 /**
- * THE BYTES THE HMAC IS TAKEN OVER. Injective in every field (see the header): a change to any
- * one of them, including a change that only moves a character from one field into the next,
- * produces different bytes and therefore a different signature.
+ * The bytes the HMAC is taken over. Injective in every field: moving one character from a field into the next
+ * already produces a different signature.
  */
 export function canonicalRequest(f: RequestSignatureFields): string {
   return [
@@ -4799,13 +4199,11 @@ export function signRequest(key: string, f: RequestSignatureFields): string {
 }
 
 /**
- * Does this signature belong to these fields under this key? Constant-time through
- * `timingSafeEqual` — a byte-at-a-time `===` on an HMAC leaks how much of a guess was right, and
- * an attacker who can append records can measure the drain's response by watching which survive a
- * cycle. The length check before it is not a leak: `timingSafeEqual` THROWS on unequal lengths,
- * so the guard is required, and an HMAC-SHA256's length is a constant. Returns FALSE for every
- * failure and never throws: a caller must not be able to turn "this record is forged" into an
- * exception some enclosing catch retries as a transient IO fault.
+ * Does this signature belong to these fields under this key? Constant-time through `timingSafeEqual`: a
+ * byte-at-a-time `===` leaks how much of a guess was right, and an attacker who can append records can watch
+ * which survive a cycle. The length check before it is required, because `timingSafeEqual` throws on unequal
+ * lengths, and no leak, because the length is a constant. Returns false for every failure and never throws, so
+ * that "this record is forged" cannot become an exception some catch retries as a transient fault.
  */
 export function verifyRequestSignature(key: string, f: RequestSignatureFields, sig: string): boolean {
   if (key === "" || sig === "") return false;
@@ -4822,16 +4220,13 @@ export function verifyRequestSignature(key: string, f: RequestSignatureFields, s
 }
 
 /**
- * WHAT AN ORGANIZER DRAINS. Closed by `organizer_requests_kind_closed` in Postgres — the same
- * members, and the two lists must move together in that order: the widening migration ships ahead
- * of the code that writes the new member, so a row an older build wrote still satisfies the CHECK
- * and an older build keeps working against a migrated database (mail 0094's own marker).
- * `message.file` is the move into one of the person's own folders: a kind of its own, not a second
- * shape of `message.move`, whose destination stays one of the six words.
- *
- * See {@link isRequestKind} for what a kind this build does not recognise gets: left standing, not
- * refused and not expunged — it is a record for a FUTURE build, written by a newer install on the
- * same account, and it becomes applicable the moment this organizer updates.
+ * What an organizer drains. Closed by `organizer_requests_kind_closed` in Postgres with the same members, and
+ * the two lists must move together in this order: the widening migration ships ahead of the code that writes
+ * the new member, so an older build keeps working against a migrated database. `message.file` is the move into
+ * one of the person's own folders: a kind of its own, not a second shape of `message.move`, whose destination
+ * stays one of the six words. A kind this build does not recognise is left standing ({@link isRequestKind}),
+ * not refused and not expunged: a newer install wrote it, and it becomes applicable the moment this organizer
+ * updates.
  */
 export const REQUEST_KINDS = [
   "screener.decide",
@@ -4847,14 +4242,12 @@ export function isRequestKind(v: unknown): v is RequestKind {
 }
 
 /**
- * Which capability a holder must advertise before this kind is worth queueing. A `Record` over
- * the union rather than a `switch` with a default, deliberately: adding a member to {@link
- * REQUEST_KINDS} without deciding its capability is a COMPILE ERROR rather than a fall-through —
- * a default would gate the new kind on `requests`, which every organizer advertises, so the
- * reader would write a record the organizer has no applier for and the person would watch it sit
- * pending until it expired. The three `rule.*` members share one capability because they share
- * one applier and one table. The map lives beside the kinds because the edge runs core → db: this
- * file can import the strings, that file could not import the kinds.
+ * Which capability a holder must advertise before this kind is worth queueing. A `Record` over the union rather
+ * than a `switch` with a default: adding a member to {@link REQUEST_KINDS} without deciding its capability is a
+ * compile error. A default would gate the new kind on `requests`, which every organizer advertises, and the
+ * person would watch a record the organizer cannot apply sit pending until it expired. The three `rule.*`
+ * members share one capability because they share one applier and one table. The map lives beside the kinds
+ * because the edge runs core → db: this file can import the strings, that file could not import the kinds.
  */
 export const REQUEST_KIND_CAPABILITY: Readonly<Record<RequestKind, string>> = {
   "screener.decide": CAPABILITY_REQUESTS,
@@ -4879,42 +4272,33 @@ export interface RequestInput {
   /** Also the row id in `organizer_requests` — the two identities are one, by design. */
   requestId: string;
   kind: RequestKind;
-  /** THE MAILBOX THIS DECISION IS ABOUT. Signed, and checked against the folder it is read from. */
+  /** The mailbox this decision is about. Signed, and checked against the folder it is read from. */
   mailboxId: string;
   installId: string;
   /**
-   * This install's own kind, so the organizer's drain can log who asked without a second lookup.
-   *
-   * The SAME set the claim header carries, and the request parse arm below admits the same three:
-   * a composition that stamps `mobile` into the claim it renews stamps it into every request it
-   * appends, so widening one without the other refuses the phone at this field alone.
+   * This install's own kind, so the organizer's drain can log who asked. The same set the claim header carries,
+   * and the request parse arm below admits the same: widening one without the other would refuse the phone at
+   * this field alone.
    */
   organizerKind: OrganizerKind;
-  /** WHEN THE PERSON DECIDED, by the deciding door's clock — the drain applies in this order. */
+  /** When the person decided, by the deciding door's clock; the drain applies in this order. */
   decidedAt: Date;
   protocol?: number;
   /** The decision itself. Bounded and encoded by this function; never trust it unvalidated. */
   payload: unknown;
   /**
-   * THE ACCOUNT'S REQUEST KEY — required, with no unsigned path past it.
-   *
-   * A caller that has no key has no business writing a record: the organizer would refuse it
-   * `unauthenticated`, and a reader that appends one anyway has put an unverifiable message into
-   * a shared folder for nothing. `ScreenerService` and the reader's cycle both check for the key
-   * BEFORE they get here — this type is what makes forgetting that a compile error rather than a
-   * silent downgrade to the pre-0090 behaviour.
+   * The account's request key, required, with no unsigned path past it: the organizer refuses an unsigned
+   * record as `unauthenticated`. `ScreenerService` and the reader's cycle both check for the key before they
+   * get here.
    */
   key: string;
 }
 
 /**
- * A request record's headers, read and bounded, with the payload STILL ENCODED — the halfway
- * state that makes verify-before-decode expressible: every field is length-checked, nothing is
- * base64-decoded, no JSON is parsed, so an organizer can compute the signature over {@link
- * encodedPayload} and refuse a forgery having spent nothing but a header read. `kind` is NOT
- * narrowed to {@link RequestKind}: an unrecognised kind is a record for a future build, and the
- * disposition is to leave it standing, which requires reading it far enough to know that is what
- * it is.
+ * A request record's headers, read and bounded, with the payload still encoded, so that an organizer can verify
+ * before it decodes: every field is length-checked, nothing is base64-decoded and no JSON is parsed, and a
+ * forgery is refused having cost a header read. `kind` is not narrowed to {@link RequestKind}: an unrecognised
+ * kind is a record for a future build and must be left standing.
  */
 export interface RequestEnvelope {
   requestId: string;
@@ -4925,10 +4309,9 @@ export interface RequestEnvelope {
   organizerKind: OrganizerKind | "unknown";
   decidedAt: Date;
   /**
-   * The `X-Ohmail-Decided-At` header VERBATIM. The signature covers this string, not
-   * `decidedAt.toISOString()` — a `Date` round-trip normalises (`+00:00` becomes `Z`, fractional
-   * seconds are re-rendered), and a normalised re-render is different bytes and therefore a
-   * different HMAC. Verifying against the parsed date would refuse records this codebase wrote.
+   * The `X-Ohmail-Decided-At` header verbatim. The signature covers this string, not `decidedAt.toISOString()`:
+   * a `Date` round-trip normalises (`+00:00` becomes `Z`, fractional seconds are re-rendered), which gives
+   * different bytes and a different HMAC.
    */
   decidedAtRaw: string;
   protocol: number;
@@ -4972,11 +4355,10 @@ function b64urlDecode(s: string): string {
 }
 
 /**
- * One RFC822 message per outstanding decision. Mirrors {@link formatClaim}'s shape and rule: the
- * body is a sentence for a human who opens `ohmail/_meta` and carries no information the headers
- * do not. `organizer-request.test.ts` pins that the output never contains `X-Ohmail-Lease` or
- * `X-Ohmail-Profile` — a request record accidentally carrying either would be read as a different
- * kind of record by a reader that checks discriminators in a different order than this file does.
+ * One RFC822 message per outstanding decision, on {@link formatClaim}'s rule: the body is a sentence for a
+ * human who opens `ohmail/_meta` and carries nothing the headers do not. `organizer-request.test.ts` pins that
+ * the output never contains `X-Ohmail-Lease` or `X-Ohmail-Profile`, which a reader checking discriminators in
+ * another order would take for another kind of record.
  */
 export function formatRequest(r: RequestInput): string {
   const protocol = r.protocol ?? REQUEST_PROTOCOL;
@@ -4994,10 +4376,10 @@ export function formatRequest(r: RequestInput): string {
       + `in a shared folder for nothing`,
     );
   }
-  // SIGNED OVER THE HEADER-SAFE VALUES, not the raw inputs. `headerSafe` strips CR/LF and trims,
-  // so a value that changes under it would be signed as one string and READ as another, and the
-  // organizer would refuse a record this install itself wrote. The two must see identical bytes,
-  // so the transformation happens once, here, and both the signature and the header use its output.
+  // Signed over the header-safe values, not the raw inputs. `headerSafe` strips CR/LF and trims, so a value
+  // that changes under it would be signed as one string and read as another, and the organizer would refuse a
+  // record this install wrote. The transformation happens once, here, and both the signature and the header use
+  // its output.
   const requestId = headerSafe(r.requestId);
   const kind = headerSafe(r.kind);
   const mailboxId = headerSafe(r.mailboxId);
@@ -5030,20 +4412,15 @@ export function formatRequest(r: RequestInput): string {
 }
 
 /**
- * Read the headers of one message as a request record. Returns `null` when it is not a request at
- * all (a claim, a profile record, or a stray) — mirrors {@link parseClaim}'s discriminator rule
- * exactly, including the duplicate-header refusal: a record that announces itself twice and
+ * Read the headers of one message as a request record. Returns `null` when it is not a request at all (a claim,
+ * a profile record, or a stray). Duplicate headers are refused as in {@link parseClaim}: a record that
  * disagrees with itself is evidence of a request that cannot be trusted, not an absent one.
  */
 /**
- * Does this message CLAIM to be a request record? A header test, and deliberately nothing more.
- *
- * `ohmail/_meta` is shared with the lease's claims and the portable profile, so a caller that
- * counts messages is not counting requests. This is the negative {@link requestEnvelopesIn} uses
- * to sort one shared read into its kinds; {@link parseRequestEnvelope} — which re-reads the same
- * header and returns `null` for anything that is not a request — stays the authority on whether
- * one is WELL FORMED. A record this returns `true` for can still be malformed, and must still be
- * parsed.
+ * Does this message claim to be a request record? A header test and nothing more: `ohmail/_meta` is shared with
+ * the lease's claims and the portable profile. {@link requestEnvelopesIn} sorts one shared read by it;
+ * {@link parseRequestEnvelope} stays the authority on whether a record is well formed, so one this returns
+ * `true` for must still be parsed.
  */
 export function isRequestRecord(raw: string): boolean {
   const headerBlock = raw.split(/\r?\n\r?\n/, 1)[0] ?? "";
@@ -5056,14 +4433,10 @@ export function isRequestRecord(raw: string): boolean {
     seen += 1;
     if (line.slice(at + 1).trim() === "1") anyIsOne = true;
   }
-  // It must not disagree with the parser about what is a request. This returned on the FIRST
-  // occurrence while {@link parseRequestEnvelope} refuses duplicates outright — so
-  // `X-Ohmail-Request: 0` followed by `X-Ohmail-Request: 1` answered `false` here, the message
-  // never reached the parser, and the `malformed` disposition — the only thing that would put its
-  // ref on the removal list — was unreachable. One APPEND bought a message every drain and both
-  // lease reads re-fetch and re-parse for ever, with no log line and no way to remove it. A
-  // repeated header is therefore always handed on so the parser can refuse it and the drain can
-  // remove it; a single occurrence still has to say `1`.
+  // It must not disagree with the parser about what is a request. The parser refuses duplicates, so a repeated
+  // header is always handed on: answering from the first occurrence, `X-Ohmail-Request: 0` followed by
+  // `X-Ohmail-Request: 1` would never reach the parser, and the message could never be refused, logged or
+  // removed. A single occurrence still has to say `1`.
   return seen > 1 || anyIsOne;
 }
 
@@ -5094,10 +4467,9 @@ export function parseRequestEnvelope(raw: string, ref?: unknown): RequestEnvelop
   }
 
   /**
-   * BOUNDED BEFORE ANYTHING ELSE READS THEM. A record is another install's input — or, until the
-   * request channel is authenticated, the input of ANYONE with APPEND rights on this folder — so
-   * every field gets a length ceiling before it is used for anything, including as a component of
-   * the idempotency key downstream.
+   * Bounded before anything else reads them. Until the signature is checked a record is the input of anyone
+   * with APPEND rights on this folder, so every field gets a length ceiling before it is used, including as a
+   * component of the idempotency key downstream.
    */
   const requestId = get(RH.requestId);
   if (!requestId || requestId.length > 128) return malformed("no or oversized request id");
@@ -5105,17 +4477,16 @@ export function parseRequestEnvelope(raw: string, ref?: unknown): RequestEnvelop
   const kind = get(RH.requestKind);
   if (!kind || kind.length > 64) return malformed("no or oversized request kind");
 
-  // Bounded like its neighbours even though a legitimate value is always a 36-character uuid: this
-  // is a stranger's input until the signature says otherwise, and the comparison the drain makes
-  // against its own mailbox id must not be handed an unbounded string to walk.
+  // Bounded like its neighbours, although a legitimate value is always a 36-character uuid: it is a stranger's
+  // input until the signature says otherwise.
   const mailboxId = get(RH.mailboxId);
   if (!mailboxId || mailboxId.length > 128) return malformed("no or oversized mailbox id");
 
   const installId = get(RH.installId);
   if (!installId || installId.length > 256) return malformed("no or oversized install id");
 
-  /* The claim arm's set, asked through the same predicate: the request header is a second door
-     onto one vocabulary, and a set spelled twice is a set that widens on one door only. */
+  /* The claim arm's set, asked through the same predicate, because the request header is a second door onto one
+     vocabulary. */
   const organizerKindRaw = (get(RH.organizerKind) ?? "").toLowerCase();
   const organizerKind: OrganizerKind | "unknown" =
     isOrganizerKindWord(organizerKindRaw) ? organizerKindRaw : "unknown";
@@ -5130,21 +4501,15 @@ export function parseRequestEnvelope(raw: string, ref?: unknown): RequestEnvelop
 
   const encoded = get(RH.payload);
   if (!encoded) return malformed("no payload");
-  // BOUNDED BEFORE DECODING, and the rule is stated as a size test on the ENCODED text: "encoded.length >
-  // REQUEST_PAYLOAD_MAX_BYTES refused before decoding". A record whose header claims a payload
-  // past the write side's own ceiling is refused on the length ALONE, so a hostile record cannot
-  // spend a base64 decode plus a `JSON.parse` over an attacker-chosen number of bytes — the read
-  // side must not trust that every writer honours `formatRequest`'s own refusal to write past it.
+  // Bounded before decoding, on the encoded text: a hostile record cannot spend a base64 decode and a
+  // `JSON.parse` over an attacker-chosen number of bytes. The read side must not trust that every writer
+  // honours `formatRequest`'s ceiling.
   if (encoded.length > REQUEST_PAYLOAD_MAX_BYTES) return malformed("payload exceeds the byte ceiling");
 
-  // ── AND THIS IS WHERE THE READ STOPS ────────────────────────────────────────────────────────
-  //
-  // No `b64urlDecode`, no `JSON.parse`. The payload is still exactly the text the header carried,
-  // which is the text the signature covers, and the caller's next move is to VERIFY — see
-  // {@link decodeRequestPayload}, which is the only way past this point and takes a verified
-  // envelope to get there. An absent signature reads as `""` rather than as a malformation,
-  // because "no signature" is not a broken record: it is an UNAUTHENTICATED one, and the refusal
-  // it earns says so by name.
+  // And this is where the read stops: no `b64urlDecode`, no `JSON.parse`. The payload is still exactly the text
+  // the signature covers, and the caller's next move is to verify; {@link decodeRequestPayload} is the only way
+  // past this point. An absent signature reads as `""` rather than as a malformation: it is an unauthenticated
+  // record, and its refusal says so by name.
   const sig = get(RH.sig) ?? "";
   const envelope: RequestEnvelope = {
     requestId, kind, mailboxId, installId, organizerKind,
@@ -5154,14 +4519,10 @@ export function parseRequestEnvelope(raw: string, ref?: unknown): RequestEnvelop
 }
 
 /**
- * IS THIS ENVELOPE SIGNED BY A HOLDER OF THE ACCOUNT'S KEY? The one question that stands between
- * a message in a shared folder and somebody's mail being filed.
- *
- * Split from {@link parseRequestEnvelope} rather than folded into it because the two have
- * different inputs and different failure meanings: parsing needs only the message, verification
- * needs the account's secret, and a record that parses but does not verify is a FORGERY rather
- * than a malformation. Keeping them apart is also what lets the reader's own cycle read a folder
- * without ever being handed a decode of someone else's payload.
+ * Is this envelope signed by a holder of the account's key? The one question between a message in a shared
+ * folder and somebody's mail being filed. Separate from {@link parseRequestEnvelope}, because verification
+ * needs the account's secret and a record that parses but does not verify is a forgery, not a malformation. It
+ * also lets the reader's own cycle read a folder without being handed a decode of someone else's payload.
  */
 export function verifyRequestEnvelope(e: RequestEnvelope, key: string): boolean {
   return verifyRequestSignature(key, {
@@ -5171,13 +4532,10 @@ export function verifyRequestEnvelope(e: RequestEnvelope, key: string): boolean 
 }
 
 /**
- * Decode the payload of an envelope that has ALREADY been verified. The caller owes the
- * verification; this function cannot check it and does not pretend to — it is separate so the
- * ORDER is visible at the call site: a drain reads verify-then-decode in sequence, and an edit
- * removing the first line leaves an obviously unguarded second one rather than a silently
- * weakened single call. The result is STILL untrusted content: a verified signature proves the
- * record came from a key holder, nothing about whether the decoded object is a decision this
- * build can apply — `validateRequestPayload` answers that, after this.
+ * Decode the payload of an envelope that has already been verified. The caller owes the verification; this
+ * function cannot check it. Separate so that the order is visible at the call site. The result is still
+ * untrusted content: a verified signature proves the record came from a key holder, not that the decoded object
+ * is a decision this build can apply, which `validateRequestPayload` answers after this.
  */
 export function decodeRequestPayload(e: RequestEnvelope): RequestMessageRecord {
   const malformed = (reason: string): MalformedRequestRecord =>
@@ -5191,15 +4549,11 @@ export function decodeRequestPayload(e: RequestEnvelope): RequestMessageRecord {
   return { ...e, payload };
 }
 
-// Layer 4b: acks — what the organizer said, carried back. Absence was the bug, and about truth
-// rather than plumbing: the reader inferred `applied` from a record's absence, but an organizer
-// removes a record for two opposite reasons — applied, or REFUSED — so a person who screened a
-// sender out was told "done" whether their decision was carried out or thrown away. Absence is
-// not evidence. The ack is: the organizer appends one naming the request and the OUTCOME, and the
-// reader moves its row only on an ack it can read; a `sent` row with no ack stays `sent` until
-// the stale window expires it. Signed, for the request's reason: a forged `applied` tells a
-// person their Screener rule exists while the mail keeps arriving; a forged `refused` invites
-// them to press again. One HMAC closes the return path.
+// Layer 4b: acks, what the organizer said, carried back. An organizer removes a record for two opposite
+// reasons, applied or refused, so its absence says nothing about the outcome. The organizer appends an ack
+// naming the request and the outcome, and the reader moves its row only on an ack it can read; a `sent` row
+// with no ack stays `sent` until the stale window expires it. Signed, because a forged `applied` tells a person
+// their Screener rule exists while the mail keeps arriving, and a forged `refused` invites them to press again.
 
 const AH = {
   ack: "X-Ohmail-Ack",
@@ -5213,20 +4567,20 @@ const AH = {
 } as const;
 
 /**
- * WHY AN ORGANIZER SAID NO — a CLOSED set this codebase defines, never a sentence a payload
- * supplied. It reaches a person's screen through `pendingDecisions[]`, so an open vocabulary here
- * would be a stranger's text rendered in the product's own voice.
+ * Why an organizer said no: a closed set this codebase defines, never a sentence a payload supplied. It reaches
+ * a person's screen through `pendingDecisions[]`, so an open vocabulary would render a stranger's text in the
+ * product's own voice.
  */
 export const REQUEST_REFUSAL_REASONS = [
-  /** No signature, or one that does not verify under this account's key. A forgery, or a rotation. */
+  /** No signature, or one that does not verify under this account's key: a forgery, or a rotation. */
   "unauthenticated",
-  /** The id is already spent by a record with DIFFERENT content — a reused id never applies. */
+  /** The id is already spent by a record with different content; a reused id never applies. */
   "conflict",
   /** The record names another mailbox row the organizer's own store holds. */
   "wrong_mailbox",
   /** Verified, decoded, and not a decision this build can apply. */
   "invalid_payload",
-  /** The wire format itself is broken — it says it is a request and then is not one. */
+  /** The wire format itself is broken: it says it is a request and then is not one. */
   "malformed",
   /** A kind with no applier here. Distinct from `malformed`: the record is well formed. */
   "unhandled_kind",
@@ -5235,35 +4589,32 @@ export const REQUEST_REFUSAL_REASONS = [
   /** The account has been erased; there is nothing left to apply it to. */
   "account_erased",
   /**
-   * mail 0094. The record was valid, verified and understood, and the message it names is not in
-   * THIS organizer's store — never synced here, or since deleted. Not an error and not a fault of
-   * the record: two installs of one mailbox legitimately hold different subsets of it. It is a
-   * refusal to the READER because the alternative is a record that quietly disappears, leaving
-   * them unable to tell "done" from "never happened".
+   * The record was valid, verified and understood, and the message it names is not in this organizer's store:
+   * never synced here, or since deleted. Not a fault of the record, because two installs of one mailbox
+   * legitimately hold different subsets of it. Named back to the reader, who could otherwise not tell "done"
+   * from "never happened".
    */
   "no_such_message",
   /**
-   * mail 0094. The destination was `trash` and this mailbox has no Trash folder discovered. ohmail
-   * never expunges, so there is nowhere to put it and no default that would not be a lie about
-   * where the mail went — the same refusal the organizer's own delete door gives.
+   * The destination was `trash` and this mailbox has no Trash folder discovered. ohmail never expunges, so
+   * there is nowhere to put it; the organizer's own delete door gives the same refusal.
    */
   "no_trash_folder",
   /**
-   * mail 0094. An `update` or `delete` named a rule this organizer's store does not hold —
-   * deleted here since, or never travelled. Not a fault of the record: named back so the person
-   * is told, on `no_such_message`'s reasoning exactly.
+   * An `update` or `delete` named a rule this organizer's store does not hold: deleted here since, or never
+   * travelled. Named back for the reason of `no_such_message`.
    */
   "no_such_rule",
   /**
-   * mail 0145. A move pressed a day or more before it reached the organizer, over a placement
-   * decided here after the press. The newer decision stands and owns the sentence, so the waiting
-   * list says nothing for it; `stale` keeps meaning a request older than the reader's window.
+   * A move pressed a day or more before it reached the organizer, over a placement decided here after the
+   * press. The newer decision stands and owns the sentence, so the waiting list says nothing for it; `stale`
+   * keeps meaning a request older than the reader's window.
    */
   "superseded",
   /**
-   * A move into one of the person's own folders named a folder this organizer's mailbox does not
-   * list (renamed or deleted since, in ohmail or another mail app), or one a folder command is still
-   * being carried out on. The letter stays where it is.
+   * A move into one of the person's own folders named a folder this organizer's mailbox does not list (renamed
+   * or deleted since, in ohmail or another mail app), or one a folder command is still being carried out on.
+   * The letter stays where it is.
    */
   "no_such_folder",
 ] as const;
@@ -5281,7 +4632,7 @@ export interface AckInput {
   /** The mailbox this answer belongs to. Signed, so an ack cannot be moved between mailboxes. */
   mailboxId: string;
   outcome: AckOutcome;
-  /** Required for `refused`, and meaningless for `applied` — the formatter writes `""` for it. */
+  /** Required for `refused`, meaningless for `applied`, for which the formatter writes `""`. */
   reason?: RequestRefusalReason;
   ackedAt: Date;
   protocol?: number;
@@ -5299,7 +4650,7 @@ export interface AckRecord {
   ref?: unknown;
 }
 
-/** Does this message CLAIM to be an ack? The cheap negative, mirroring {@link isRequestRecord}. */
+/** Does this message claim to be an ack? A header test only, as {@link isRequestRecord}. */
 export function isAckRecord(raw: string): boolean {
   const headerBlock = raw.split(/\r?\n\r?\n/, 1)[0] ?? "";
   for (const line of headerBlock.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/)) {
@@ -5312,9 +4663,8 @@ export function isAckRecord(raw: string): boolean {
 }
 
 /**
- * DOES THE ACK HEADER CARRY `1` — the set the sweep's old `HEADER X-Ohmail-Ack 1` term matched
- * ({@link metaHeaderTerm}): a value CONTAINING it. Deliberately NOT {@link isAckRecord}, which
- * reads the value exactly: the sweep covers the records it always covered, on every provider.
+ * Does the ack header carry `1`? A value containing it, which is the set the sweep has always covered
+ * ({@link metaHeaderTerm}). Deliberately not {@link isAckRecord}, which reads the value exactly.
  */
 function hasAckHeader(raw: string): boolean {
   const headerBlock = raw.split(/\r?\n\r?\n/, 1)[0] ?? "";
@@ -5330,13 +4680,10 @@ function hasAckHeader(raw: string): boolean {
 }
 
 /**
- * THE ACK COVERS ITS MAILBOX TOO, for the reason the request does.
- *
- * Without it an acknowledgement was portable between an account's mailboxes: copy a genuine record
- * for request X into mailbox A, let A's organizer refuse it `wrong_mailbox` and sign an ack for X,
- * then copy that ack into mailbox B's folder — where it verifies (same account key) and, arriving
- * at a lower uid than B's own answer, wins the reader's first-wins match. The person is shown a
- * refusal for a decision that WAS applied, presses again, and a second rule is written.
+ * The ack covers its mailbox too, for the reason the request does. Otherwise an ack is portable between an
+ * account's mailboxes, which share a key: copy a genuine record for request X into mailbox A, let A's organizer
+ * refuse it `wrong_mailbox`, copy that ack into mailbox B's folder, and it can win the reader's first-wins
+ * match over B's own answer. The person is shown a refusal for a decision that was applied, and presses again.
  */
 function canonicalAck(f: {
   requestId: string; mailboxId: string; outcome: string; reason: string;
@@ -5347,9 +4694,8 @@ function canonicalAck(f: {
 }
 
 /**
- * ONE RFC822 MESSAGE SAYING WHAT BECAME OF ONE REQUEST. Carries no payload and no copy of the
- * decision: a reader looking one up already holds the row, and repeating the decision here would
- * put a second copy of a customer's content in the folder for no reader that needs it.
+ * One RFC822 message saying what became of one request. Carries no payload: a reader looking one up already
+ * holds the row, and a second copy of a customer's content in the folder serves nobody.
  */
 export function formatAck(a: AckInput): string {
   if (a.key === "") {
@@ -5388,13 +4734,10 @@ export function formatAck(a: AckInput): string {
 }
 
 /**
- * Read and verify an ack in one step — deliberately unlike the request path, and the asymmetry is
- * the point. A request splits parse-then-verify because the organizer must not decode a hostile
- * payload before trusting the record; an ack carries no payload, so there is no dangerous second
- * half to protect, and folding verification in means the reader's state machine cannot be handed
- * an unverified ack at all. Returns `null` for "not an ack" and "does not verify" alike: a reader
- * treats both as silence — an unverifiable ack is not evidence, and the `sent` row waits for a
- * real one or the stale window.
+ * Read and verify an ack in one step, unlike the request path: an ack carries no payload, so there is no
+ * dangerous second half to protect, and the reader's state machine can never be handed an unverified ack.
+ * Returns `null` for "not an ack" and "does not verify" alike: a reader treats both as silence, and the `sent`
+ * row waits for a real one or the stale window.
  */
 export function parseAck(raw: string, key: string, ref?: unknown): AckRecord | null {
   const headerBlock = raw.split(/\r?\n\r?\n/, 1)[0] ?? "";
@@ -5410,10 +4753,8 @@ export function parseAck(raw: string, key: string, ref?: unknown): AckRecord | n
   const get = (k: string): string => headers.get(k.toLowerCase()) ?? "";
   const count = (k: string): number => seen.get(k.toLowerCase()) ?? 0;
 
-  // DUPLICATES FIRST, then the discriminator — the order `parseClaim` and
-  // `parseRequestEnvelope` both use. Reading the discriminator first meant a message carrying two
-  // `X-Ohmail-Ack` headers resolved last-wins instead of being refused, so a record that
-  // contradicts itself could still be read as an outcome.
+  // Duplicates first, then the discriminator, as `parseClaim` and `parseRequestEnvelope` do: a message carrying
+  // two `X-Ohmail-Ack` headers is refused, never resolved last-wins.
   for (const f of [AH.ack, AH.requestId, AH.mailboxId, AH.outcome, AH.reason, AH.ackedAt, AH.protocol, AH.sig]) {
     if (count(f) > 1) return null;
   }
@@ -5456,8 +4797,8 @@ export function parseAck(raw: string, key: string, ref?: unknown): AckRecord | n
     requestId,
     mailboxId,
     outcome,
-    // An unrecognised reason becomes `null` rather than being carried through as a string: it
-    // would otherwise reach a person's screen, and this vocabulary is the product's own.
+    // An unrecognised reason becomes `null` rather than a string that would reach a person's screen: this
+    // vocabulary is the product's own.
     reason: isRequestRefusalReason(reason) ? reason : null,
     ackedAt,
     protocol,
@@ -5466,26 +4807,23 @@ export function parseAck(raw: string, key: string, ref?: unknown): AckRecord | n
 }
 
 /**
- * WHICH REQUEST OPERATION FAILED. Mirrors {@link LeaseOp} and for the same reason: a catch that
- * wraps more than one IMAP command must name which one threw.
+ * Which request operation failed; closed for {@link LeaseOp}'s reason, a catch that wraps more than one IMAP
+ * command must name which one threw.
  */
 export type RequestOp =
   | "list_requests"
   | "append_request"
   | "remove_requests"
   /**
-   * SEARCH + EXPUNGE the acknowledgements past their life. Its own op rather than
-   * {@link remove_requests} because the two fail for different reasons and an operator reading
-   * "requests could not be removed" would go looking at the drain: this is the COMPACTOR, the only
-   * thing that ever makes `ohmail/_meta` smaller, and a folder that stops shrinking is the fault
-   * worth naming on its own.
+   * Expunge the acknowledgements past their life. Its own op beside {@link remove_requests}, because this is
+   * the only thing that ever makes `ohmail/_meta` smaller, and a folder that stops shrinking is a fault worth
+   * naming, not a problem of the drain.
    */
   | "sweep_acks"
   /**
    * COPY + EXPUNGE the records that have fallen out of the claim read's reach. Its own op beside
-   * {@link sweep_acks} because the two answer different questions about the same folder — one is
-   * "is it too big", the other "is it too deep" — and only the second is fixed by moving records
-   * nobody wants removed.
+   * {@link sweep_acks}: one asks "is the folder too big", the other "is it too deep", and only the second is
+   * fixed by moving records nobody wants removed.
    */
   | "compact_meta"
   | "no_request_io";
@@ -5493,11 +4831,9 @@ export type RequestOp =
 export class RequestUnavailableError extends Error {
   readonly op: RequestOp;
   /**
-   * WHICH refusal this is, in the one slot a log line carries without the message. The hardened
-   * logger reads `name` and `code` off a thrown value and never its text, so a refusal that wants
-   * to be greppable has to spell itself here; the sentence stays for a person reading a stack.
-   * Optional because most refusals of one op have one cause — this exists for the sweep, whose
-   * two forms fail for different reasons and need telling apart in production.
+   * Which refusal this is, in the one slot a log line carries: the hardened logger reads `name` and `code` off
+   * a thrown value and never its text. Optional because most refusals of one op have one cause; it exists for
+   * the sweep, whose two forms fail for different reasons.
    */
   readonly code?: string;
   constructor(message: string, options: { op: RequestOp; code?: string; cause?: unknown }) {
@@ -5509,13 +4845,11 @@ export class RequestUnavailableError extends Error {
 }
 
 /**
- * The folder, read once — and the two ROLES that read it. One read, two parsers: {@link
- * listMetaRecords} sorts one read into its kinds, so a fourth record type costs no round trip.
- * The read underneath is the one door every reader takes ({@link readMetaRecords}): complete past
- * the 500-record window, or refused by name. And two objects,
- * because a reader must not be able to expunge: a READER appends and never removes; an ORGANIZER
- * removes and appends acks. One object made the expunge reachable from the reader's accessor; two
- * types, and the compiler says so.
+ * The folder, read once, and the two roles that read it. {@link listMetaRecords} sorts one read into its kinds,
+ * so a further record type costs no round trip, and the read underneath is the one door
+ * ({@link readMetaRecords}): complete past the 500-record window, or refused by name. Two objects, because a
+ * reader must not be able to expunge: a reader appends and never removes; an organizer removes and appends
+ * acks.
  */
 export interface RawMetaMessage {
   ref: unknown;
@@ -5525,29 +4859,25 @@ export interface RawMetaMessage {
 }
 
 /**
- * THE WINDOW: how many records one window FETCH of `ohmail/_meta` takes. A WIRE FACT, not a
- * tunable: builds up to 0.25.4 read claims by this window and refuse past it as `meta_folder_full`.
- * Past it this build enumerates the whole folder ({@link readMetaRecords}); nothing is decided from
- * a window that came back short.
+ * The window: how many records one window FETCH of `ohmail/_meta` takes. A wire fact, not a tunable: builds up
+ * to 0.25.4 read claims by this window and refuse past it as `meta_folder_full`. Past it this build enumerates
+ * the whole folder ({@link readMetaRecords}); nothing is decided from a window that came back short.
  */
 export const META_RECORDS_MAX_PER_FETCH = 500;
 
 /**
- * HOW MANY RECORDS ONE PRESS MAY BECOME. A press that moves N messages on a mailbox this install
- * only reads writes N records under one key, and the reader's cycle appends them inside its own
- * headroom ({@link requestAppendHeadroom}) — so the folder cannot be driven over a ceiling by a
- * long queue whatever this says. What this bounds is the QUEUE: a press asking
- * for more records than one readable folder could ever hold is a press whose tail would sit
- * pending across cycles with nothing to show for it, and the door refuses it at the press where
- * the count is known rather than emitting the flood and hoping. Derived from the ceiling so the
- * two cannot drift.
+ * How many records one press may become. A press that moves N messages on a mailbox this install only reads
+ * writes N records under one key, and the reader's cycle appends them inside its own headroom
+ * ({@link requestAppendHeadroom}), so the folder stays under its ceiling whatever this says. This bounds the
+ * queue: past what one readable folder could ever hold, the tail would sit pending across cycles, so the door
+ * refuses at the press, where the count is known. Derived from the ceiling so the two cannot drift.
  */
 export const REQUEST_SET_MAX = META_RECORDS_MAX_PER_FETCH;
 
 
 /**
- * THE HEADER BYTES ONE FORMATTED REQUEST MAY TAKE, at {@link REQUEST_PAYLOAD_MAX_BYTES} of payload.
- * A test over {@link formatRequest} holds the bound; the reader's byte headroom is counted in it.
+ * The header bytes one formatted request may take, at {@link REQUEST_PAYLOAD_MAX_BYTES} of payload. A test over
+ * {@link formatRequest} holds the bound; the reader's byte headroom is counted in it.
  */
 export const REQUEST_RECORD_MAX_BYTES = 6 * 1024;
 
@@ -5560,21 +4890,19 @@ for (const [key, ceiling] of [["TF_IMAP_META_MAX_BYTES", IMAP_META_BYTES_MAX], [
 }
 
 /**
- * WHAT A READER LEAVES THE HOLDER INSIDE THE WINDOW, in records and at the per-record byte bound:
- * a renewal is appended before the old claim goes, so a folder filled to exactly the window was
- * crossed by the holder's own next renewal (META-WINDOW-HOLDS-NOTHING-BACK-FOR-THE-HOLDER). It
- * replaces the whole window of bytes the reserve used to charge on top of every append
- * (META-WINDOW-BYTE-RESERVE-CHARGED-TWICE).
+ * What a reader leaves the holder inside the window, in records and at the per-record byte bound: a renewal is
+ * appended before the old claim goes, so a folder filled to exactly the window would be crossed by the holder's
+ * own next renewal.
  */
 export const META_HOLDER_RESERVE_RECORDS = 16;
 
 /**
- * HOW MANY REQUESTS A READER MAY APPEND THIS CYCLE, and which ceiling bound it. THE MIXED-FLEET
- * RULE is the invariant: at or under the window, this install's appends never take the folder past
- * {@link META_RECORDS_MAX_PER_FETCH} records or the window's byte ceiling, which is what builds up to
- * 0.25.4 read claims by, less {@link META_HOLDER_RESERVE_RECORDS} for the holder; past the window
- * those builds are blind already and the bound is the enumeration's, less one window kept for the
- * holder's own acks and renewals.
+ * How many requests a reader may append this cycle, and which ceiling bound it. The invariant for installs of
+ * different ages: at or under the window, this install's appends never take the folder past
+ * {@link META_RECORDS_MAX_PER_FETCH} records or the window's byte ceiling, which is what builds up to 0.25.4
+ * read claims by, less {@link META_HOLDER_RESERVE_RECORDS} for the holder; past the window those builds are
+ * blind already and the bound is the enumeration's, less one window kept for the holder's own acks and
+ * renewals.
  */
 export function requestAppendHeadroom(read: { count: number; bytes: number }): {
   headroom: number; boundBy: "records" | "bytes" | null; recordCeiling: number; byteCeiling: number;
@@ -5593,8 +4921,8 @@ export function requestAppendHeadroom(read: { count: number; bytes: number }): {
 }
 
 /**
- * DID THE GATE'S READ SEE THE FOLDER WHERE A KEYLESS ORGANIZER MUST SHRINK IT: past the window, or
- * inside the holder's reserve below it in records or bytes. A reader's appends stop there too.
+ * Did the gate's read see the folder where a keyless organizer must shrink it: past the window, or inside the
+ * holder's reserve below it in records or bytes? A reader's appends stop there too.
  */
 export function metaNearCeiling(read: { count: number; bytes: number; enumerated: unknown }): boolean {
   if (read.enumerated !== null) return true;
@@ -5605,7 +4933,7 @@ export function metaNearCeiling(read: { count: number; bytes: number; enumerated
 /** One complete read of the folder: the request and ack records, and the folder's size. */
 export interface MetaRecordsList {
   records: RawMetaMessage[];
-  /** The folder's message count — every record, not only the ones listed. */
+  /** The folder's message count: every record, not only the ones listed. */
   count: number;
   /** The header bytes of every record in the folder. */
   bytes: number;
@@ -5617,58 +4945,48 @@ export interface MetaRecordsIo {
   listMetaRecords(): Promise<MetaRecordsList>;
 }
 
-/** WHAT A READER MAY DO to `ohmail/_meta`: look, and append its own decisions. Nothing else. */
+/** What a reader may do to `ohmail/_meta`: look, and append its own decisions. Nothing else. */
 export interface RequestReaderIo extends MetaRecordsIo {
-  /** APPEND one decision. Does NOT create `ohmail/_meta` — see {@link makeRequestReaderIo}. */
+  /** Append one decision. Does not create `ohmail/_meta`; see {@link makeRequestReaderIo}. */
   append(raw: string): Promise<void>;
 }
 
-/** WHAT AN ORGANIZER MAY DO: look, acknowledge what it handled, and remove what it is done with. */
+/** What an organizer may do: look, acknowledge what it handled, and remove what it is done with. */
 export interface RequestOrganizerIo extends MetaRecordsIo {
   /**
-   * THE FOLDER'S UID GENERATION, so a caller's remembered position can be checked against it.
-   *
-   * Optional, and the absence resolves the safe way: a caller that cannot learn the generation
-   * treats every remembered position as unusable and walks from the top, which costs a re-walk
-   * and can never act on a position from a numbering that no longer exists.
+   * The folder's uid generation, so a caller's remembered position can be checked against it. Optional, and
+   * absence resolves the safe way: a caller that cannot learn the generation treats every remembered position
+   * as unusable and walks from the top.
    */
   uidValidity?(): number | bigint | null;
   /** APPEND one ack record saying what became of one request. */
   ack(raw: string): Promise<void>;
-  /** STORE `\Deleted` + EXPUNGE the given messages, in ONE round trip. */
+  /** STORE `\Deleted` + EXPUNGE the given messages, in one round trip. */
   remove(refs: readonly unknown[]): Promise<void>;
   /**
-   * Expunge every ack older than the cutoff, WITHOUT reading the folder first: the sweep is the only
-   * thing that makes `ohmail/_meta` smaller, and behind the bounded read a folder past the ceiling
-   * could never come back down. Uid windows by FETCH (header and INTERNALDATE, never SEARCH),
-   * bounded per window and per pass; this install's own claims older than the cutoff go in the same
-   * walk. `{ staleAfterMs }` dates the cutoff by the folder's newest INTERNALDATE, the server's clock
-   * (SWEEP-CUTOFF-READS-THE-HOST-CLOCK) — the hosts' form; a `Date` is taken as given. Returns how
-   * many were removed.
+   * Expunge every ack older than the cutoff, without reading the folder first: behind the bounded read, a
+   * folder past the ceiling could never come back down. Uid windows by FETCH (header and INTERNALDATE, never
+   * SEARCH), bounded per window and per pass; this install's own claims older than the cutoff go in the same
+   * walk. `{ staleAfterMs }` dates the cutoff by the folder's newest INTERNALDATE, the server's clock, and is
+   * the hosts' form; a `Date` is taken as given. Returns how many were removed.
    */
   sweepStaleAcks?(before: Date | SweepClock): Promise<number>;
   /**
-   * MOVE THE FOLDER'S RECORDS BACK INSIDE THE WALK — what the sweep cannot do. The sweep makes
-   * `ohmail/_meta` SMALLER; nothing made it SHALLOWER, so the span between its lowest record and
-   * the top of its uid space passes {@link SEARCH_WALK_SPAN} and every gate refuses.
-   *
-   * The organizer copies its old records into the same folder, where they get uids at the top, and
-   * expunges the originals: same bytes, flags and INTERNALDATE, new number. UNDER THE LEASE — a
-   * live claim of ours, read in the same lock — refusing on a generation that moved, never
-   * expunging what `COPYUID` did not name. 0 is the ordinary answer and costs one probe.
+   * Move the folder's records back inside the walk, which the sweep cannot do: it makes `ohmail/_meta` smaller,
+   * not shallower, and once the span between the lowest record and the top of the uid space passes
+   * {@link SEARCH_WALK_SPAN}, older builds' gates refuse. The organizer copies its old records into the same
+   * folder, where they get uids at the top, and expunges the originals: same bytes, flags and INTERNALDATE, new
+   * number. Under the lease (a live claim of ours, read in the same lock), refusing on a generation that moved,
+   * never expunging what `COPYUID` did not name. 0 is the ordinary answer and costs one probe.
    */
   compactMeta?(now: Date): Promise<number>;
 }
 
 /**
- * The parser registry — one discriminator per kind: the module header's table as data, so a fifth
- * record type is ONE ENTRY plus a parser rather than a fourth hand-written predicate — which is
- * how the third went wrong: `isRequestRecord` answered on the first occurrence while the parser
- * refused duplicates, leaving a class of message permanently unremovable. The `match` functions
- * are the EXISTING predicates, deliberately: each differs on a repeated discriminator, and each
- * difference was argued at its parser — a uniform reader would quietly re-decide all three.
- * `profile` is listed with no matcher: `organizer-profile.ts` owns that format; listing it keeps
- * the count four everywhere.
+ * The parser registry, one discriminator per kind, so a further record type is one entry plus a parser. The
+ * `match` functions are the existing predicates on purpose: each differs on a repeated discriminator, for a
+ * reason stated at its parser, and a uniform reader would re-decide all three. `profile` is listed with no
+ * matcher because `organizer-profile.ts` owns that format.
  */
 export type MetaRecordKind = "claim" | "request" | "ack" | "profile";
 
@@ -5681,22 +4999,19 @@ export interface MetaRecordKindSpec {
 }
 
 export const META_RECORD_KINDS: readonly MetaRecordKindSpec[] = [
-  // A claim's matcher is the PARSER, which is the strongest form this table can take: `parseClaim`
-  // answers `null` for "not a claim" and a MALFORMED claim for "says it is one and cannot be read",
-  // so the two cannot disagree about a duplicated discriminator by construction. The other two
-  // reached that same rule the long way, through a defect each.
+  // A claim's matcher is the parser: `parseClaim` answers `null` for "not a claim" and a malformed claim for
+  // "says it is one and cannot be read", so the two cannot disagree about a duplicated discriminator.
   { kind: "claim", header: H.lease, match: (raw: string): boolean => parseClaim(raw) !== null },
   { kind: "request", header: RH.request, match: isRequestRecord },
   { kind: "ack", header: AH.ack, match: isAckRecord },
-  // Owned by `organizer-profile.ts` — see the registry's docblock.
+  // Owned by `organizer-profile.ts`.
   { kind: "profile", header: "X-Ohmail-Profile", match: null },
 ];
 
 /**
- * WHICH KIND IS THIS RECORD, or `null` for one this build does not recognise.
- *
- * `null` is a real answer and the common one: somebody else's mail client may keep something in
- * this folder, and a record we cannot name is not ours to parse, count or destroy.
+ * Which kind is this record, or `null` for one this build does not recognise. `null` is the common answer:
+ * somebody else's mail client may keep something in this folder, and a record we cannot name is not ours to
+ * parse, count or destroy.
  */
 export function classifyMetaRecord(raw: string): MetaRecordKind | null {
   for (const spec of META_RECORD_KINDS) {
@@ -5718,7 +5033,7 @@ export function requestEnvelopesIn(
   return out;
 }
 
-/** Every message in the folder that says it is an ack AND verifies under this account's key. */
+/** Every message in the folder that says it is an ack and verifies under this account's key. */
 export function acksIn(records: readonly RawMetaMessage[], key: string): AckRecord[] {
   const out: AckRecord[] = [];
   for (const m of records) {
@@ -5730,21 +5045,20 @@ export function acksIn(records: readonly RawMetaMessage[], key: string): AckReco
 }
 
 /**
- * The shared read — `ohmail/_meta` through {@link readMetaRecords}, keeping requests and acks: the
- * drains sort one read into its kinds with {@link requestEnvelopesIn} and {@link acksIn}. No probe:
- * a blind read yields no request, applies nothing and removes nothing, and a reader's re-append is
- * idempotent by key. An absent folder THROWS: answering `[]` read to a reader as "the organizer took
- * every decision" at the moment nobody was organizing. A refusal is {@link RequestUnavailableError}
- * carrying the enumeration's code; the reader transitions nothing.
+ * The shared read: `ohmail/_meta` through {@link readMetaRecords}, keeping requests and acks, sorted by
+ * {@link requestEnvelopesIn} and {@link acksIn}. No probe: a blind read yields no request, applies nothing and
+ * removes nothing, and a reader's re-append is idempotent by key. An absent folder throws: `[]` would read to a
+ * reader as "the organizer took every decision" while nobody was organizing. A refusal is
+ * {@link RequestUnavailableError} carrying the enumeration's code; the reader transitions nothing.
  */
 function makeMetaRecordsList(
   client: LeaseImapClient,
   meta: MetaFolderRef,
   op: RequestOp,
   /**
-   * REPORTS THE GENERATION OF THE FOLDER THIS READ ACTUALLY OPENED, sampled while it is still
-   * selected — never `client.mailbox` afterwards, which names whatever folder the cycle selected
-   * last (the INBOX, for the worker).
+   * Reports the generation of the folder this read opened, sampled while it is still selected; never
+   * `client.mailbox` afterwards, which names whatever folder the cycle selected last (the INBOX, for the
+   * worker).
    */
   onGeneration?: (generation: Generation) => void,
   /** The clock the read's budget reads — see {@link makeLeasePeekIo}. */
@@ -5782,7 +5096,7 @@ function makeMetaRecordsList(
       }
     } catch (err) {
       if (err instanceof RequestUnavailableError) throw err;
-      // NAMED: the two drains log the message, and a full folder is not a mail-server fault.
+      // Named, because the two drains log the message, and a full folder is not a mail-server fault.
       if (err instanceof MetaEnumRefusedError) {
         throw new RequestUnavailableError(enumRefusalMessage(err), { op, code: err.code, cause: err });
       }
@@ -5794,13 +5108,10 @@ function makeMetaRecordsList(
 }
 
 /**
- * The reader's half — look, and append its own decisions. It never creates `ohmail/_meta`: a
- * request is offered to a reader only while a holder's claim advertises {@link
- * CAPABILITY_REQUESTS} and `organizer_state='held'`, which is only true once an organizer has run
- * `ensureMetaFolder()` — so by the time `append` is called the folder exists, and creating it
- * here would be a write this object has no standing to make: a reader that could conjure the
- * organizer's folder is one step from conjuring a claim into it. There is no `remove` on this
- * object and that is the point — see {@link RequestReaderIo}.
+ * The reader's half: look, and append its own decisions. It never creates `ohmail/_meta`: a request is offered
+ * to a reader only while a holder's claim advertises {@link CAPABILITY_REQUESTS} and `organizer_state='held'`,
+ * so an organizer has already created it, and a reader that could conjure the organizer's folder is one step
+ * from conjuring a claim into it. There is no `remove` on this object on purpose; see {@link RequestReaderIo}.
  */
 export function makeRequestReaderIo(
   client: LeaseImapClient, toServerPath: (canonical: string) => string,
@@ -5822,21 +5133,17 @@ export function makeRequestReaderIo(
 }
 
 /**
- * THE ORGANIZER'S HALF — look, acknowledge, and remove what it has handled.
- *
- * `ack` and `append` are the same IMAP verb on the same folder and are deliberately NOT one
- * method: what may be written differs by role, and a single `append(raw)` shared by both objects
- * would make a reader's accessor capable of writing an organizer's acknowledgement. The name is
- * the boundary the type system can actually hold.
+ * The organizer's half: look, acknowledge, and remove what it has handled. `ack` and `append` are the same IMAP
+ * verb and deliberately not one method: a shared `append(raw)` would make a reader's accessor capable of
+ * writing an organizer's acknowledgement.
  */
 /**
- * THE STALE ACKS IN ONE UID WINDOW, READ BY FETCH — the window's headers and INTERNALDATE, keyed
- * on the ack header carrying `1` and a server stamp below a cutoff already floored to midnight.
- * Never a SEARCH: a server whose header search answers nothing (or refuses it, iCloud's compound
- * term) would otherwise report "none stale" and the one thing that shrinks this folder would stop.
- * The same walk takes THIS install's own well-formed claims below the same cutoff: a claim of ours
- * a day old is residue whoever wrote it (a live sibling under a shared id renews every cycle).
- * Never another install's claim, a request, the settings document, or mail with no discriminator.
+ * The stale acks in one uid window, read by FETCH: the window's headers and INTERNALDATE, keyed on the ack
+ * header carrying `1` and a server stamp below a cutoff already floored to midnight. Never a SEARCH: a server
+ * whose header search answers nothing, or refuses it (iCloud's compound term), would report "none stale" and
+ * this folder would stop shrinking. The same walk takes this install's own well-formed claims below the same
+ * cutoff: a claim of ours a day old is residue whoever wrote it, since a live sibling under a shared id renews
+ * every cycle. Never another install's claim, a request, the settings document, or mail with no discriminator.
  */
 async function staleAckUidsInWindow(
   client: Pick<LeaseImapClient, "fetch">, lo: number, hi: number, before: Date, installId: string,
@@ -5849,8 +5156,7 @@ async function staleAckUidsInWindow(
       bound: "page_rows",
       map: (m): { uid: number; claim: boolean } | null => {
         if (typeof m.uid !== "number" || m.headers === undefined) return null;
-        /* A record the server stamped no date on cannot be shown to be past the cutoff, and the
-         * safe direction for something that expunges is to leave it. */
+        /* A record the server stamped no date on cannot be shown to be past the cutoff, so it is left. */
         if (!(m.internalDate instanceof Date)) return null;
         if (m.internalDate.getTime() >= before.getTime()) return null;
         const h = m.headers.toString("utf8");
@@ -5877,13 +5183,12 @@ const monoNowMs = (): number | null => {
 };
 
 /**
- * THE SWEEP'S CUTOFF, from the server's clock (SWEEP-CUTOFF-READS-THE-HOST-CLOCK, with its
- * SAFETY and PROGRESS invariants). Server-now is the folder's newest INTERNALDATE, capped by our own newest claim's
- * INTERNALDATE plus the time elapsed since we wrote it (monotonic when this process wrote it), so a
- * future-dated record cannot reach a live claim of ours. On the refused arm that same estimate is
- * a floor, so a frozen folder still shrinks; read off the wall clock it is capped a window behind
- * this host's now, so a clock up to a window ahead cannot take a claim younger than the window.
- * Our own claims are swept only where our newest claim was located.
+ * The sweep's cutoff, from the server's clock. Server-now is the folder's newest INTERNALDATE, capped by our
+ * own newest claim's INTERNALDATE plus the time elapsed since we wrote it (monotonic when this process wrote
+ * it), so a future-dated record cannot reach a live claim of ours. On the refused arm that same estimate is a
+ * floor, so a frozen folder still shrinks; read off the wall clock it is capped a window behind this host's
+ * now, so a clock up to a window ahead cannot take a claim younger than the window. Our own claims are swept
+ * only where our newest claim was located.
  */
 async function sweepCutoff(
   client: LeaseImapClient, path: string, identity: MetaIdentity, clock: SweepClock,
@@ -5901,8 +5206,8 @@ async function sweepCutoff(
     const elapsed = exact && mono !== null ? mono - own.writtenMonoMs! : hostNow - own.heartbeat;
     estimate = own.internalDate + Math.max(0, elapsed);
   }
-  /* Unanchored by a claim of ours, a refused folder's newest date is capped a window behind this
-     host's now too: nothing else bounds a future-dated record there. */
+  /* Unanchored by a claim of ours, a refused folder's newest date is capped a window behind this host's now
+     too: nothing else bounds a future-dated record there. */
   const serverNow = estimate !== null ? Math.min(newest.getTime(), estimate)
     : clock.refused === true ? Math.min(newest.getTime(), hostNow - stale) : newest.getTime();
   let floor: number | null = null;
@@ -5949,9 +5254,9 @@ async function ownNewestClaim(
 }
 
 /**
- * THE SERVER'S CLOCK, AS THE FOLDER SHOWS IT: the INTERNALDATE of its newest message, by sequence.
- * `null` for an empty folder (nothing to sweep); a reply with no stamp refuses, because a cutoff
- * nobody can read must not fall back to this host's clock.
+ * The server's clock, as the folder shows it: the INTERNALDATE of its newest message, by sequence. `null` for
+ * an empty folder (nothing to sweep); a reply with no stamp refuses, because a cutoff nobody can read must not
+ * fall back to this host's clock.
  */
 async function newestInternalDate(client: LeaseImapClient, path: string): Promise<Date | null> {
   const count = await lastSequence(client, path);
@@ -5990,22 +5295,19 @@ export function makeRequestOrganizerIo(
     listMetaRecords: makeMetaRecordsList(client, meta, "list_requests", (g) => { metaGeneration = g; }),
 
     /**
-     * THE GENERATION OF THE META FOLDER THIS IO HAS ACTUALLY READ — `null` until it has read one.
-     *
-     * Not `client.mailbox` at the moment of asking: that describes whatever folder the surrounding
-     * cycle last selected, which for the worker is the mailbox being synced. Pairing a position in
-     * `ohmail/_meta` with the INBOX's generation is not a stale check, it is a check against
-     * another folder, and it answers wrongly in both directions — it will call a good position
-     * stale, and a stale one good.
+     * The generation of the meta folder this io has actually read, `null` until it has read one. Not
+     * `client.mailbox` at the moment of asking, which describes whatever folder the surrounding cycle last
+     * selected: checking a position in `ohmail/_meta` against the INBOX's generation answers wrongly in both
+     * directions.
      */
     uidValidity(): Generation {
       return metaGeneration;
     },
 
     /**
-     * See {@link RequestOrganizerIo.sweepStaleAcks}. Acks match, and this install's own claims —
-     * never a request, another install's claim or the settings document — and `before` is
-     * compared against the server's INTERNALDATE, never a header.
+     * See {@link RequestOrganizerIo.sweepStaleAcks}. Acks match, and this install's own claims; never a
+     * request, another install's claim or the settings document. `before` is compared against the server's
+     * INTERNALDATE, never a header.
      */
     async sweepStaleAcks(cutoff: Date | SweepClock): Promise<number> {
       const metaPath = await meta.path();
@@ -6030,15 +5332,13 @@ export function makeRequestOrganizerIo(
             { op: "sweep_acks", code: "sweep_no_reader" },
           );
         }
-        /* The cutoff is floored to a day boundary, the set the SEARCH form reached, and the only
-           error it leaves is on the safe side: keeping a record too long costs one row in a folder
-           swept again next cycle; removing a live one loses an answer somebody is waiting for. */
-        /* The refused arm's floor is exact, not floored: its own bound already keeps it a window
-           clear of any claim this host could have written in the last window. */
+        /* The cutoff is floored to a day boundary, so the only error is on the safe side: keeping a record too
+           long costs one row, removing a live one loses an answer somebody is waiting for. */
+        /* The refused arm's floor is exact: its own bound already keeps it a window clear of any claim this
+           host could have written in the last window. */
         const floored = new Date(Math.max(ackSweepCutoff(before).getTime(), unfloored ?? -Infinity));
-        /* WINDOWED. The ceiling comes from the server, never the connection's cached mailbox
-         * object: a stale ceiling puts every window below the records that matter. Without one
-         * there is no window to read, and this module has one answer for that. */
+        /* Windowed, from a ceiling the server gave, never the connection's cached mailbox object: a stale one
+           puts every window below the records that matter. Without a ceiling there is no window to read. */
         const top = await highestUid(client, metaPath);
         if (top === null) {
           throw new RequestUnavailableError(
@@ -6047,14 +5347,13 @@ export function makeRequestOrganizerIo(
             { op: "sweep_acks" },
           );
         }
-        /* Enough uids to fill this cycle's expunges and no more: looking further down costs
-         * round trips for records the budget below cannot delete this time round anyway. */
+        /* Enough uids to fill this cycle's expunges and no more. */
         const wanted = SWEEP_DELETE_BATCH * SWEEP_BATCHES_MAX_PER_CYCLE;
         const found: Array<{ uid: number; claim: boolean }> = [];
         let reachedBottom = false;
         let resumeBelow: number | null = null;
-        /* Resume beneath the last pass's stopping point. A cursor above the current ceiling is
-         * meaningless — the folder has been renumbered or replaced — so the top wins. */
+        /* Resume beneath the last pass's stopping point. A cursor above the current ceiling is meaningless (the
+           folder has been renumbered or replaced), so the top wins. */
         const sweepGeneration = generationOf(client);
         const held = readMemo(identity, sweepGeneration);
         const resumeAt = held.kind === "memo" ? held.memo.sweepCursor : undefined;
@@ -6063,56 +5362,38 @@ export function makeRequestOrganizerIo(
           const lo = Math.max(1, hi - SEARCH_UID_WINDOW + 1);
           found.push(...(await staleAckUidsInWindow(client, lo, hi, floored, identity.installId))
             .filter((f) => ownClaims || !f.claim));
-          /* ── WHERE THIS PASS WOULD RESUME, DECIDED NOW AND WRITTEN LATER ────────────────
-           *
-           * Moving the mark here — before a single record has been removed — claims the stretch
-           * above it is dealt with while it demonstrably is not. Two ways that goes wrong, and the
-           * first happens on an ordinary pass: the walk may return up to a window more than the
-           * delete budget, so the surplus is left ABOVE a mark that says not to look there again.
-           * The second is worse: an expunge the server refuses throws, and the mark would already
-           * have moved past everything the pass had merely LOOKED at. */
+          /* Where this pass would resume, decided now and written later. Moving the mark before a record has
+             been removed would claim the stretch above it is dealt with: the walk may return up to a window
+             more than the delete budget, and an expunge the server refuses throws. */
           if (lo === 1) { reachedBottom = true; break; }
           if (found.length >= wanted) { resumeBelow = lo - 1; break; }
           hi = lo - 1;
           resumeBelow = hi;
         }
-        /* ── A PASS THAT FOUND NOTHING STILL COVERED ITS STRETCH ────────────────────────────
-         *
-         * Nothing to remove is the vacuous case of "everything found was removed", so the mark
-         * moves and the next pass goes deeper. Returning here without moving it was how the
-         * deferral broke the walk: a folder whose stale acknowledgements all sit below a long run
-         * of ordinary mail produces empty pass after empty pass, and each one would have started
-         * from the same place. A guard written for exactly that walk caught it. */
+        /* A pass that found nothing still covered its stretch, so the mark moves and the next pass goes deeper.
+           Otherwise a folder whose stale acknowledgements all sit below a long run of ordinary mail would start
+           every pass from the same place. */
         const markProgress = (): void => {
           if (reachedBottom) forgetMemo(identity, "sweepCursor");
           else if (resumeBelow !== null) writeMemo(identity, sweepGeneration, { sweepCursor: resumeBelow });
         };
         if (found.length === 0) { markProgress(); return 0; }
         /**
-         * Swept in bounded batches, because the set is as large as the folder got. One expunge
-         * over the whole matching set grows with the mess it exists to clear: thousands of stale
-         * acks produce a command a provider can refuse outright, the refusal leaves every one
-         * standing, the folder stays over the ceiling, the bounded read refuses — and the only
-         * thing that could shrink it is the command that just failed. {@link SWEEP_DELETE_BATCH}
-         * uids per expunge, each batch proved gone before the next; a failing batch throws with
-         * earlier batches already removed, so the folder is smaller either way. Progress that
-         * survives a failure is the property this needs.
+         * Swept in bounded batches: one expunge over the whole matching set grows with the mess it exists to
+         * clear until a provider refuses the command outright, and nothing else could shrink the folder.
+         * {@link SWEEP_DELETE_BATCH} uids per expunge, each batch proved gone before the next; a failing batch
+         * throws with earlier batches already removed.
          */
         /**
-         * Two bounds, and they bound different things: `wanted` stops the WALK once it holds a
-         * cycle's worth; this clamps what is DELETED. They are not the same number — the walk
-         * tests its total only after pushing a whole window, so a walk one short of `wanted`
-         * takes another full window and returns up to `SEARCH_UID_WINDOW - 1` more than asked;
-         * deleting all of it is a cycle half again as long as promised. Reasoning they were equal
-         * is how this clamp was removed once already; the mutation that should have caught it was
-         * green because the fixture's windows summed to exactly `wanted` — a fixture that aligns
-         * is not a property.
+         * Two bounds for two things: `wanted` stops the walk once it holds a cycle's worth; this clamps what is
+         * deleted. The walk tests its total only after pushing a whole window, so it returns up to
+         * `SEARCH_UID_WINDOW - 1` more than asked, and deleting all of it would overrun the cycle's budget.
          */
         let swept = 0;
         const budget = Math.min(found.length, SWEEP_DELETE_BATCH * SWEEP_BATCHES_MAX_PER_CYCLE);
-        /* A PROVEN refusal counts toward the cleanup streak, aimed at one of our own claims where
-           the batch holds one; a landed batch resets it; a dead socket or an unreadable read-back
-           does neither (the renew's rule, {@link noteCleanupOutcome}). */
+        /* A proven refusal counts toward the cleanup streak, aimed at one of our own claims where the batch
+           holds one; a landed batch resets it; a dead socket or an unreadable read-back does neither (the
+           renew's rule, {@link noteCleanupOutcome}). */
         const refused = (batch: ReadonlyArray<{ uid: number; claim: boolean }>): void => {
           noteCleanupOutcome(identity, {
             landed: false, uid: batch.find((f) => f.claim)?.uid ?? null, generation: sweepGeneration,
@@ -6130,9 +5411,8 @@ export function makeRequestOrganizerIo(
               { op: "sweep_acks" },
             );
           }
-          /* And a `true` proves only that a command ran — the claim path's rule, for the same
-           * reason. Reporting a sweep that removed nothing is how a permanently full folder gets
-           * mistaken for one that is being kept in trim. */
+          /* A `true` proves only that a command ran, the claim path's rule: a sweep that removed nothing must
+             not be reported as one. */
           const after = await custodyOf(client, batch);
           if (after.kind === "unreadable") {
             throw new LeaseUnavailableError(goneUnverified(batch.length, "stale acknowledgement(s)", after.err), { op: "sweep_acks" });
@@ -6144,13 +5424,10 @@ export function makeRequestOrganizerIo(
           noteCleanupOutcome(identity, { landed: true });
           swept += batch.length;
         }
-        /* ── ONLY NOW, AND ONLY OVER WHAT WAS ACTUALLY REMOVED ──────────────────────────────
-         *
-         * Every batch above is proved gone before the next is attempted, so reaching here means
-         * the whole of `budget` really left the folder. If the walk found MORE than the budget
-         * could delete, the surplus is still up there and the mark must not move past it — the
-         * next pass re-covers the same stretch and finds it shorter, which is what durable
-         * progress looks like. A throw anywhere above leaves the mark exactly where it was. */
+        /* Only now, and only over what was removed: every batch above is proved gone before the next is
+           attempted. If the walk found more than the budget could delete, the surplus is still up there, so the
+           mark must not move past it and the next pass re-covers the stretch. A throw anywhere above leaves the
+           mark where it was. */
         if (swept >= found.length) markProgress();
         return swept;
       } finally {
@@ -6163,31 +5440,24 @@ export function makeRequestOrganizerIo(
       const metaPath = await meta.path();
       const lock = await client.getMailboxLock(metaPath);
       try {
-        /* ── IS ANYTHING OWED? ONE PROBE, AND USUALLY THE WHOLE ANSWER ─────────────────────
-         *
-         * The span is the top of the uid space less the lowest record the folder still holds, and
-         * both come from the SERVER. An honest folder answers `0` here for its whole life: this
-         * costs a STATUS and a one-row FETCH per drain and does nothing. */
+        /* Is anything owed? The span is the top of the uid space less the lowest record the folder still holds,
+           and both come from the server. An honest folder answers `0` for its whole life, at the cost of a
+           STATUS and a one-row FETCH per drain. */
         const top = await highestUid(client, metaPath);
         const bottom = await folderBottomUid(client);
         if (top === null || bottom === null) return 0;
         if (top - bottom < SEARCH_WALK_SPAN) return 0;
 
-        /* ── UNDER THE LEASE, PROVED FROM THE FOLDER AND NOT FROM THE CALLER ───────────────
-         *
-         * This io is the organizer's half and the drain only builds it on the organizing arm, and
-         * neither of those is a fact about the folder. A live claim of ours, read in the same lock
-         * as the copy, is: an install that lost the mailbox between its gate and here holds none,
-         * and it may not move another organizer's records around underneath it. Read through the
-         * one door, so a folder past the window is enumerated and one past the ceiling refuses. */
+        /* Under the lease, proved from the folder and not from the caller: an install that lost the mailbox
+           between its gate and here holds no live claim, and may not move another organizer's records around
+           underneath it. Read through the one door, so a folder past the window is enumerated and one past the
+           ceiling refuses. */
         const window = await readMetaRecords(client, metaPath, metaReadBudget(), {
           keep: (h) => parseClaim(h) !== null, probe: null,
         });
-        /* Our OWN heartbeat against our OWN clock, which is the one comparison in this module a
-           reader's clock may make: the stamp was written by this install, so both sides come from
-           the same clock and the answer is this install's tenure, not a ranking of anybody. A
-           heartbeat in the future means the clock moved under us and the answer is NO, which
-           leaves the folder alone — the safe direction for something that expunges. */
+        /* Our own heartbeat against our own clock, the one comparison here a reader's clock may make: both
+           sides come from the same clock, and the answer is this install's tenure. A heartbeat in the future
+           means the clock moved under us and the answer is no, which leaves the folder alone. */
         const ourLiveClaim = window.records
           .map((m) => parseClaim(m.raw, m.ref, m.internalDate ?? null))
           .some((c): boolean => {
@@ -6211,19 +5481,15 @@ export function makeRequestOrganizerIo(
           );
         }
 
-        /* The generation this whole pass is about. Every uid below is a fact under it and under
-         * nothing else — see the epoch check before each expunge. */
+        /* The generation this whole pass is about: every uid below is a fact under it only. See the epoch check
+           before each expunge. */
         const generation = generationOf(client);
 
         /**
-         * COPY, READ BACK, THEN EXPUNGE — in that order, and the order is the safety.
-         *
-         * `COPYUID` names every uid the server actually copied. Only those are expunged, so a
-         * record the server declined to copy stays exactly where it is: the folder holds a copy of
-         * everything at every instant, and the worst a failure here leaves is a duplicate — which
-         * coalesces for a claim, is swept for an acknowledgement, and is refused by its own
-         * idempotency key for a request. A generation that moved makes every uid in hand a number
-         * about a different folder, so nothing is removed.
+         * Copy, read back, then expunge, and the order is the safety. `COPYUID` names every uid the server
+         * copied, and only those are expunged, so the folder holds a copy of everything at every instant. The
+         * worst a failure leaves is a duplicate, which coalesces for a claim, is swept for an acknowledgement,
+         * and is refused by its own idempotency key for a request. If the generation moved, nothing is removed.
          */
         const moveToTop = async (batch: number[], lo: number, hi: number): Promise<number> => {
           const copy = await client.messageCopy?.(batch, metaPath, { uid: true });
@@ -6237,10 +5503,9 @@ export function makeRequestOrganizerIo(
               { op: "compact_meta" },
             );
           }
-          /* BOTH READINGS, because they are about two different moments and the expunge is the
-             later one: `COPYUID`'s generation is the folder the copies landed in, and the live one
-             is the folder this command is about to delete from. A renumbering between them takes
-             the copies with it and leaves these uids describing whatever now sits at them. */
+          /* Both readings, because the expunge is the later moment: `COPYUID`'s generation is the folder the
+             copies landed in, the live one is the folder this command is about to delete from. A renumbering
+             between them takes the copies with it and leaves these uids describing whatever now sits at them. */
           const copiedUnder = reply?.uidValidity ?? generation;
           const atExpunge = generationOf(client);
           if (epochVerdict(epochOf(generation), epochOf(copiedUnder)) === "stale"
@@ -6251,8 +5516,8 @@ export function makeRequestOrganizerIo(
               { op: "compact_meta" },
             );
           }
-          /* A copy that landed BELOW where it started is not a move, and an absent entry is a
-             record the server did not copy: neither may be expunged. */
+          /* A copy that landed below where it started is not a move, and an absent entry is a record the server
+             did not copy: neither may be expunged. */
           const landed = batch.filter((u) => {
             const to = map.get(u);
             return typeof to === "number" && to > u;
@@ -6274,10 +5539,8 @@ export function makeRequestOrganizerIo(
         /** The lowest uid this pass has not dealt with yet. */
         let cursor = bottom;
         for (let w = 0; w < COMPACT_WINDOWS_MAX_PER_CYCLE; w++) {
-          /* UPWARD from the bottom, one bounded window at a time. The records that have to move
-           * are the OLDEST ones, so the work starts where they are; a window is a uid RANGE, so
-           * the enumeration and the copy's reply are bounded by its width however dense the folder
-           * is beneath it. */
+          /* Upward from the bottom, one bounded window at a time, because the oldest records have to move. A
+             window is a uid range, so the enumeration and the copy's reply are bounded by its width. */
           const lo = cursor;
           const hi = lo + SEARCH_UID_WINDOW - 1;
           const inWindow = await searchDescending(
@@ -6292,11 +5555,10 @@ export function makeRequestOrganizerIo(
           }
           const batch = [...inWindow.uids].sort((a, b) => a - b);
           if (batch.length > 0) moved += await moveToTop(batch, lo, hi);
-          /* THE LINE MOVES UP WITH EVERY COPY — each one spends uids of its own — so it is read
-           * again rather than remembered, and so is the bottom, which jumps over whatever stretch
-           * of the space holds nothing. Done when the folder's lowest record is inside the walk; a
-           * folder too sparse to finish in one cycle finishes in the next and is shallower either
-           * way, which is the sweep's rule and for its reason. */
+          /* The line moves up with every copy, each one spends uids of its own, so it is read again rather than
+             remembered, and so is the bottom, which jumps over whatever stretch holds nothing. Done when the
+             folder's lowest record is inside the walk; a folder too sparse to finish in one cycle finishes in
+             the next. */
           const nowTop = await highestUid(client, metaPath);
           const nowBottom = await folderBottomUid(client);
           if (nowTop === null || nowBottom === null) break;
@@ -6304,10 +5566,9 @@ export function makeRequestOrganizerIo(
           cursor = Math.max(hi + 1, nowBottom);
         }
         if (moved > 0) {
-          /* EVERY POSITION THIS PROCESS REMEMBERS IN THIS FOLDER IS NOW WRONG. The records kept
-           * their identity and lost their numbers, so an anchor or a sweep cursor left standing
-           * would bound a later read at a uid that means nothing. Dropped rather than rewritten:
-           * each is a hint whose only job is to save a walk. */
+          /* Every position this process remembers in this folder is now wrong: the records kept their identity
+             and lost their numbers. Dropped rather than rewritten, because each is a hint whose only job is to
+             save a walk. */
           forgetMemo(identity, "claimUid");
           forgetMemo(identity, "sweepCursor");
         }
@@ -6330,11 +5591,8 @@ export function makeRequestOrganizerIo(
 
     async remove(refs: readonly unknown[]): Promise<void> {
       const uids = refs.filter((r): r is number => typeof r === "number");
-      // A ref this cannot address is NOT a no-op to report as done. The caller reads a clean
-      // resolve as "expunged" and counts the record handled; the record is still in the folder,
-      // so the next cycle refuses it again, and the cycle after that, for ever — a permanent log
-      // line from a drain whose every counter says it is working. Refusing loudly is the only
-      // answer that reaches anyone.
+      // A ref this cannot address is not a no-op to report as done: the caller would count the record handled
+      // while it is still in the folder, and every later cycle would refuse it again.
       if (uids.length !== refs.length) {
         throw new RequestUnavailableError(
           `${refs.length - uids.length} record(s) in ${META_FOLDER} have no addressable ref`,
@@ -6346,14 +5604,12 @@ export function makeRequestOrganizerIo(
         const lock = await client.getMailboxLock(await meta.path());
         try {
           /**
-           * THE REFS CAME OUT OF A READ, AND A UID IS A FACT ONLY UNDER THE NUMBERING IT WAS READ
-           * UNDER. `ohmail/_meta` can be replaced between the drain's read and this lock — the
-           * customer clearing it, a restore, a migration — and these numbers then name whatever
-           * sits at them now: a reader on another computer appends a request, it lands at uid 1,
-           * and the stale list expunges it. Nobody is told; the press simply never happens.
-           * The one guard, and the fail-open arm `removeClaims` decided: only a PROVEN mismatch
-           * refuses, because a connection that never states a UIDVALIDITY would otherwise be
-           * unable to drain this folder at all, and the custody read-back below is the backstop.
+           * A uid is a fact only under the numbering it was read under. `ohmail/_meta` can be replaced between
+           * the drain's read and this lock (the customer clearing it, a restore, a migration), and these
+           * numbers then name whatever sits at them now: a request another computer has just appended would be
+           * expunged unseen, and the press would never happen. Only a proven mismatch refuses, as in
+           * `removeClaims`, because a connection that never states a UIDVALIDITY could otherwise never drain
+           * this folder; the custody read-back below is the backstop.
            */
           const refEpoch = epochOf(metaGeneration);
           const nowEpoch = epochOf(generationOf(client));
@@ -6364,32 +5620,25 @@ export function makeRequestOrganizerIo(
               { op: "remove_requests" },
             );
           }
-          // See `makeLeaseIo.removeClaims` for why a `false` resolve is treated as a failure
-          // rather than swallowed: a refused expunge here is exactly what the idempotency key at
-          // `meta-request:<id>` exists to make safe to retry, and swallowing it would leave a
-          // request applied AND still sitting in the folder, re-read (and re-refused-to-reapply,
-          // harmlessly) on every cycle for ever.
-          //
-          // ONE round trip for the whole batch: refusals are collected and removed in a single
-          // STORE+EXPUNGE, so a flooded folder cannot become one IMAP command per hostile record.
+          // A `false` resolve is a failure, as in `makeLeaseIo.removeClaims`: swallowing it would leave a
+          // request applied and still sitting in the folder, re-read on every cycle. Retrying is safe through
+          // the idempotency key at `meta-request:<id>`. One round trip for the whole batch, so a flooded folder
+          // cannot become one IMAP command per hostile record.
           const done = await client.messageDelete(uids, { uid: true });
           if (done === false) {
             throw new Error(`the server refused to expunge ${uids.length} message(s) from ${META_FOLDER}`);
           }
-          /* AND A `true` IS NOT A REMOVAL — the same proof the claim and settings paths take, for
-           * the reason the comment above already gives and could not enforce. The refusal check
-           * sees an explicit `false`; it cannot see a refused STORE under an accepted EXPUNGE,
-           * which resolves `true` and removes nothing. Without the read-back the drain counted the
-           * request settled while it sat in the folder, so every later cycle re-read it — and the
-           * counters said the drain was working. */
+          /* And a `true` is not a removal, the same proof the claim and settings paths take: a refused STORE
+             under an accepted EXPUNGE resolves `true` and removes nothing, and the drain would count the
+             request settled while it sits in the folder. */
           await proveGone(client, uids, "settled request record(s)", "remove_claims");
         } finally {
           lock.release();
         }
       } catch (err) {
-        // A refusal this method MADE is not relabelled: the renumbering refusal above names what
-        // happened and what was not done, and wrapping it as "could not be removed" would send an
-        // operator looking at the server. Everything else is a failure of the commands below it.
+        // A refusal this method made is not relabelled: the renumbering refusal above names what happened, and
+        // "could not be removed" would send an operator looking at the server. Everything else is a failure of
+        // the commands below it.
         if (err instanceof RequestUnavailableError) throw err;
         throw new RequestUnavailableError(
           `${uids.length} message(s) in ${META_FOLDER} could not be removed`,

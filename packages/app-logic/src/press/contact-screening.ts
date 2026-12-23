@@ -1,11 +1,16 @@
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
+import { canonicalDestination } from "@trafficflow/core/folder-name";
 import {
   consentPartition,
   inverseMutations,
   PRESS_THREW,
   unsubscribeLetterOf,
   pressForecast,
+  pressGained,
+  ruleMatchKey,
   rulesInPlay,
+  rulesList,
+  ruleTwins,
   senderKey,
   type ConsentPartition,
   type OhmailEngine,
@@ -18,6 +23,7 @@ import { UNDO_MS } from "./undo-window.js";
 import type { ToastFn } from "./report.js";
 import {
   dispatchScreeningChange,
+  domainOf,
   isOwnSubject,
   movesAtLanding,
   planScreeningChange,
@@ -26,12 +32,17 @@ import {
   screeningToast,
   senderScreening,
   type ScreeningDest,
+  type ScreeningPlan,
   type ScreeningScope,
+  type ScreeningToastKey,
+  type SenderScreening,
 } from "./sender-screening.js";
+import { retroOf, screeningReadBack, screeningShown, verdictSentence } from "./press-verdict.js";
 import { browserOffline, queuedWaitOf } from "./queued-sentence.js";
 import { offerScreenMoves, reportSender } from "./routing-undo.js";
 import type { ShellDispatch } from "./shell-dispatch.js";
 import type { Translator } from "../text/translator.js";
+import { displayDomain } from "../text/idn.js";
 
 interface ContactRead {
   engine: OhmailEngine;
@@ -120,6 +131,7 @@ export function screenContact(input: ContactChoice): void {
     scope,
     subject: sender.scopes[scope].messages,
     match: ruleMatchOf(sender, scope),
+    address: sender.address,
     wanted: plan.wanted,
     makeRule,
     applyRetro,
@@ -139,7 +151,12 @@ export function screenContact(input: ContactChoice): void {
     if (input.quick.decide(decide.senderId, forecast.keep.seedMove, verified)) return;
   }
   const moves = movesAtLanding(plan, forecast);
-  const note = { sender: name, place, count: plan.moved + moves.length };
+  const note = {
+    sender: scope === "domain" ? displayDomain(sender.domain) : name,
+    place,
+    count: plan.moved + moves.length,
+  };
+  const left = pressReading(input, sender, onSender, plan);
   const send = (mutation: Parameters<OhmailEngine["mutate"]>[0]) =>
     press.fileAndRefresh(engine.mutate(mutation));
   if (
@@ -154,7 +171,7 @@ export function screenContact(input: ContactChoice): void {
       if (input.quick && key === screeningToast(plan, null, moves.length)) {
         toast(input.quick.sentence);
         input.quick.advance?.();
-      } else if (key) toast(t(`screening.${key}`, note));
+      } else if (key) left.say(key, note);
     });
     return;
   }
@@ -184,8 +201,11 @@ export function screenContact(input: ContactChoice): void {
     ...(moves.length === 1 ? { moveMessageId: moves[0]!.messageId } : {}),
     after: ({ worst, results, moved }) => {
       if (input.quick && moves.length === 1 && !moved) return;
-      if (reservation?.signal.aborted || worst === null || worst === "confirmed" || worst === "superseded")
+      if (reservation?.signal.aborted || worst === null || worst === "superseded") return;
+      if (worst === "confirmed") {
+        if (!input.quick) left.whenFiled(screeningToast(plan, worst, moves.length), note);
         return;
+      }
       const key = screeningToast(plan, worst, moves.length, queuedWaitOf(results, browserOffline()));
       toast(t(`screening.${key}`, { ...note, count: moved }));
     },
@@ -211,6 +231,98 @@ export function screenContact(input: ContactChoice): void {
     deadline,
   });
   quick.advance?.();
+}
+
+/** The sentences of a press that is not written yet, or was refused: nothing is claimed for the mail already here. */
+const NOT_WRITTEN: ReadonlySet<ScreeningToastKey> = new Set([
+  "toastRuleQueued",
+  "toastRuleFailing",
+  "toastRuleUnsent",
+  "toastRuleFailed",
+  "toastRuleOrganizer",
+  "toastDecideRefused",
+  "toastOwnAddress",
+]);
+
+/**
+ * WHAT A PRESS SAYS IS READ BACK FROM THE LISTS: the letters shown at the place now and not before it, never the
+ * number asked for. The mail already here is filed by the rule's own pass, later. Until that is done the sentence is
+ * that older mail is being checked; then it is the number that came, or what stayed and why. Future mail is promised
+ * only where every letter of the press lies at the place, so where no other rule files that mail elsewhere.
+ */
+function pressReading(input: ContactChoice, sender: SenderScreening, onSender: boolean, plan: ScreeningPlan) {
+  const { engine, press, consent, demo, ownAddresses, firstImports, seedId, address, scope, dest, t, toast } =
+    input;
+  type Note = { sender: string; place: string; count: number };
+  const facts =
+    consent && !demo
+      ? () => ({
+          consent,
+          now: new Date(),
+          ownAddresses,
+          ...(firstImports ? { firstImportDoneAt: firstImports } : {}),
+        })
+      : null;
+  const subject = sender.scopes[scope].messages;
+  const shown = () => (facts ? screeningShown(engine.verbRead(), subject, dest, facts()) : []);
+  const before = shown();
+  const told = (note: Note) => (facts ? { ...note, count: pressGained(before, shown()) } : note);
+  const stayed = (applying: boolean) =>
+    facts &&
+    screeningReadBack(
+      engine.verbRead(),
+      seedId,
+      onSender ? undefined : address,
+      dest,
+      scope,
+      { ...facts(), retro: applying },
+      { mailbox: "rule-covered" },
+    )?.verdict;
+  /** The rules now standing for the press: its subject's, and at a whole domain the pressed address's own. */
+  const standing = () => {
+    const rules = rulesList(engine.verbRead());
+    return [
+      ...ruleTwins(rules, scope, ruleMatchOf(sender, scope)),
+      ...(scope === "domain" ? ruleTwins(rules, "sender", sender.key) : []),
+    ].map((rule) => rule.id);
+  };
+  /** A rule of somebody inside the press still files their next letter elsewhere. */
+  const elsewhere = () =>
+    rulesList(engine.verbRead()).some(
+      (rule) =>
+        rule.enabled &&
+        rule.kind === "sender" &&
+        (scope === "domain"
+          ? domainOf(ruleMatchKey(rule.match)) === sender.domain
+          : ruleMatchKey(rule.match) === sender.key) &&
+        canonicalDestination(rule.destination) !== canonicalDestination(plan.wanted),
+    );
+  const last = (key: ScreeningToastKey, note: Note, said?: number) => {
+    const verdict = stayed(false);
+    const now = told(note);
+    if (verdict && verdict.key !== "none")
+      toast(verdictSentence((k, values) => t(`screening.${k}`, values), verdict, note.sender, note.place));
+    else if (now.count !== said) toast(t(`screening.${elsewhere() ? "verdictAll" : key}`, now));
+  };
+  const watch = (done: () => void): boolean => {
+    const ruleIds = standing();
+    if (retroOf(engine.verbRead(), ruleIds) !== "applying") return false;
+    press.pressWatch.watch({ ruleIds, done: (state) => state === "done" && done() });
+    return true;
+  };
+  return {
+    /** The sentence at the answer, and the last one once the pass is through. */
+    say(key: ScreeningToastKey, note: Note) {
+      if (!facts || !plan.retro || NOT_WRITTEN.has(key)) return toast(t(`screening.${key}`, told(note)));
+      if (!watch(() => last(key, note)) && stayed(true)?.key !== "applying") return last(key, note);
+      const now = told(note);
+      toast(t(`screening.${now.count > 0 ? "toastCheckingOlder" : "verdictApplyingRest"}`, now));
+    },
+    /** After an offer that already said its own number: a word only where the pass came to another one. */
+    whenFiled(key: ScreeningToastKey, note: Note) {
+      if (facts && plan.retro) watch(() => last(key, note, note.count));
+    },
+  };
 }
 
 function offerContactMoves(

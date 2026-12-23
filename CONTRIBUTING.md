@@ -66,12 +66,17 @@ happened, what you expected. If it is visual, a screenshot beats a description.
   decides, and its `changes` job prints why. The engine job and the
   engine-bearing UI smoke run on every pull request and every push to `main`,
   and a release tag, the nightly and a manual run build every platform.
+  Into `next` fewer changes need them: the native shells, the build scripts,
+  dependencies and patches, the workflows, and engine code that asks which
+  system it runs on. Every change that lands on `next` is then built on every
+  platform, and its run is green only when all of them are.
 - GitHub's hosted runners are one pool for the whole organisation, so the
   maintainers' own pull requests build no platform, no APK and no self-host
   smoke: they run the test suite and the engine jobs on the maintainers' own
   runners and the dco and guard checks on GitHub's. Their changes are built on
-  every platform by the batch branch that lands them (`pr/batch-*`), by the
-  release bump (`pr/release-<NNNN>-bump`) and by the nightly.
+  every platform once they are on `next`, by the batch branch that lands them
+  (`pr/batch-*`) where they need it, by the release bump
+  (`pr/release-<NNNN>-bump`) and by the nightly.
 - The workflows under `.github/`, the tools under `scripts/` they run and the
   push gate's baseline under `.gate/` are changed by the maintainers. The
   **guard** check fails a pull request from a fork that changes them. If you
@@ -212,9 +217,9 @@ npx playwright install chromium        # the layout tests render in it
 - With the services, the whole suite on one database leaves rows behind, and
   the files marked `@postpush: alone` (`node test/support/ci-shards.mjs
   --alone` lists them) fail over state they did not write. So it runs as CI's
-  whole run runs it (nightly, on a batch branch and on a fork's pull request;
+  whole run runs it (nightly, on a batch branch into `main` and on a fork's pull request;
   a maintainer's other pull requests run only the files their change can
-  reach, into `next` the floor and the nearest of those, held to one pass of the test machines, and the rest on `next` at night, `.github/scripts/ci-select.mjs`), in sixteen shards, each on a
+  reach, into `next` a fixed core, the tests that import or read the change, and the nearest others within one pass of the test machines, and the rest on `next` at night, `.github/scripts/ci-select.mjs`), in sixteen shards, each on a
   database of its own, and each of those files on a database made from empty. That is the run on Linux, in parts as
   above: part k of n runs every n-th shard from shard k-1, and the last part
   also runs the files that run alone:

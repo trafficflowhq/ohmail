@@ -302,7 +302,7 @@ export const ALLOWED_FIELDS: readonly string[] = [
   // the call site: the matched route PATTERN (`:id` placeholders, never an id) and a sixteen-hex
   // prefix of the Idempotency-Key's sha256, which matches the account's record and replays nothing.
   "routeClass", "keyHash",
-  // The nightly account sweep's counts (`account_lifecycle_pass`): accounts with a lifecycle
+  // The account sweep's counts (`account_lifecycle_pass`): accounts with a lifecycle
   // block, notices owed with no mailer configured, and erasures it named for the erase door.
   "withLifecycle", "unmailable", "due",
   // AND WHAT ONE BOOTSTRAP PAGE COST THE SERVER (`snapshot_page`), added WITH its call site. One

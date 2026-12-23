@@ -76,9 +76,6 @@ export const PROFILE_APPLIED_MAX = 1000;
 export const PROFILE_REMOVED_MAX = PROFILE_LIST_MAX.rules;
 export const PROFILE_REMOVED_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
 
-/** The canonical forms this build can take a fingerprint in. */
-export type ProfileCanonicalVersion = 1 | 2;
-
 /** How many superseded settings messages one tidy pass removes at most, oldest first. */
 export const PROFILE_TIDY_MAX_PER_PASS = 100;
 

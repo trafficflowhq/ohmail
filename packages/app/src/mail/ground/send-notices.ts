@@ -212,13 +212,15 @@ export function sendNotices(
       acts: [{ label: t("sendingLine.dismiss"), onPress: () => dismiss(one.id) }],
     };
   });
+  /* A letter that went with earlier words than its editor held: the later words did not go, so it stands until it
+     is let go. A letter that simply went is never a notice with an answer: it is the line's own passing row. */
   const recovered = items
     .filter((item) => item.recovered !== undefined && !noted(item))
     .map((item): FrameNotice => ({
       kind: "sentCopy",
       id: item.id,
       ...(item.onPresented ? { onPresented: item.onPresented } : {}),
-      title: t(item.recovered === "earlier" ? "compose.toastEarlierWent" : "sendingLine.sent"),
+      title: t("compose.toastEarlierWent"),
       acts: [{ label: t("sendingLine.dismiss"), onPress: () => dismiss(item.id) }],
     }));
   const rows = lineRows(items.filter((item) => !noted(item) && item.recovered === undefined)).flatMap(

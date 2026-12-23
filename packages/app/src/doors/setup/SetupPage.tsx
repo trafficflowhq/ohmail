@@ -5,11 +5,11 @@
  * sheet, with the command and its Copy. Everything the ceremony does is the door's; the page draws the blanks and
  * says what the state says. Its words are the `setup` namespace's.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { Button, Page } from "@ohmail/ui/base";
 import { NONE, type None } from "../../host/contract.js";
 import { useText, type Text } from "../../text/index.js";
-import { AccountSentence, accountWanted, useWanted } from "../stage/AccountSentence.js";
+import { AccountSentence, WantedLine, accountWanted, useWanted } from "../stage/AccountSentence.js";
 import { DoorSheet } from "../stage/DoorSheet.js";
 import { DoorForm } from "../stage/DoorForm.js";
 import { Said, SaidWith } from "../../text/Said.js";
@@ -109,19 +109,17 @@ function SetupForm(p: {
   const { door, state, setup } = p;
   const { fields } = door;
   /* The blank a press found not ready says it is wanted, as the old form's own checks held a press. */
-  const { wanted, want, typed, at } = useWanted(BLANKS);
+  const { wanted, press, typed, at } = useWanted(BLANKS);
+  const tokenLine = useId();
   const type = (field: SetupField, value: string): void => {
     typed(field);
     door.type(field, value);
   };
-  const press = (): void => {
-    if (state.busy) return;
-    const missing = fields.token.trim() === "" ? "token" : accountWanted(fields);
-    want(missing);
-    if (missing === null) door.submit();
+  const submit = (): void => {
+    if (!state.busy) press(fields.token.trim() === "" ? "token" : accountWanted(fields), door.submit);
   };
   return (
-    <DoorForm onSubmit={press}>
+    <DoorForm onSubmit={submit}>
       <Page
         columns={2}
         stack
@@ -142,6 +140,7 @@ function SetupForm(p: {
             blank: () => (
               <SentenceBlank
                 ref={at.token}
+                describedBy={wanted === "token" ? tokenLine : undefined}
                 label={setup("tokenLabel")}
                 placeholder={setup("tokenBlank")}
                 size={setup("tokenBlank").length}
@@ -152,6 +151,7 @@ function SetupForm(p: {
             ),
           })}
         />
+        {wanted === "token" ? <WantedLine id={tokenLine}>{setup("tokenMissing")}</WantedLine> : null}
         <AccountSentence t={setup} lengthHint="minimum" fields={fields} wanted={wanted} at={at} type={type} />
       </Page>
     </DoorForm>

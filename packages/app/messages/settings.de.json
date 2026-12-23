@@ -102,7 +102,7 @@
       "question": "Hilfst du uns, Fehler zu finden?",
       "explain": "Wenn du zustimmst, meldet ohmail die Anzahl der App-Starts und der Fehler je Fehlerart, die App-Version, die Plattform, das Betriebssystem, die Sprache der App, die Ladezeit in groben Stufen und den Namen der Ansicht. Die Berichte enthalten nie Mails, Adressen oder das, was du eingibst. Deine Wahl gilt für alle Geräte, auf denen du mit diesem Account angemeldet bist. Du kannst das jederzeit in den Einstellungen ändern.",
       "yes": "Berichte senden",
-      "no": "Jetzt nicht",
+      "no": "Nicht jetzt",
       "privacy": "Datenschutz"
     },
     "images": {

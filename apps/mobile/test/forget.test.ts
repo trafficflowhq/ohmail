@@ -329,7 +329,7 @@ describe("the review's own findings, each with the sequence that reaches it", ()
     const verdict = await settleInstallGeneration(env.engineDeps, profiles);
     expect(verdict.kind).toBe("purge-refused");
     if (verdict.kind !== "purge-refused") return;
-    expect(sayRefusal(verdict.reason)).toMatch(/could not be purged/);
+    expect(sayRefusal(verdict.reason)).toMatch(/could not be removed/);
 
     // The index SURVIVES, because it is the only thing that names the surviving credential.
     expect(map.has("ohmail.servers.v1")).toBe(true);

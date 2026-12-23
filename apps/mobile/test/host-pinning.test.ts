@@ -67,7 +67,7 @@ describe("a build with no pinning registry cannot pin, and says so", () => {
     const out = admitOrigin("https://192.168.1.10:6245", PIN_A);
     expect(out.ok).toBe(false);
     if (out.ok) return;
-    expect(sayRefusal(out.reason)).toContain("not available in this build");
+    expect(sayRefusal(out.reason)).toContain("not available in this version");
     expect(sayRefusal(out.reason)).toContain("Tailscale");
   });
 });
@@ -287,7 +287,7 @@ describe("a native half that LOADED but did not INSTALL is not 'can pin'", () =>
     const out = admitOrigin("https://192.168.1.10:6245", PIN_A);
     expect(out.ok).toBe(false);
     if (out.ok) return;
-    expect(sayRefusal(out.reason)).toContain("not available in this build");
+    expect(sayRefusal(out.reason)).toContain("not available in this version");
   });
 
   it("a native half that THROWS on the question is treated as absent", () => {

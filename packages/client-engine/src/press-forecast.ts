@@ -10,7 +10,7 @@ import {
 } from "./consent-cutline.js";
 import { mutationEffects, type MutationEffect } from "./mutations.js";
 import type { ScreenIntent } from "./routing-intents.js";
-import { oneRowPerKey, pressOverTwins, ruleTwins, twinWinner } from "./rule-twins.js";
+import { oneRowPerKey, pressedAddressWrites, pressLadder, pressOverTwins, ruleTwins, twinWinner } from "./rule-twins.js";
 import { pressRuleId } from "./rules-shown.js";
 import { rulesList, senderKey } from "./selectors.js";
 import type { EntityReader } from "./store.js";
@@ -144,6 +144,8 @@ export interface PressInput {
   scope: "sender" | "domain";
   /** The normalized address or domain the rule names. */
   match: string;
+  /** The address the press was made on: at a whole domain its own rule goes with the press ({@link pressLadder}). */
+  address?: string;
   wanted: Folder;
   makeRule: boolean;
   applyRetro: boolean;
@@ -195,7 +197,7 @@ export interface PressForecast {
 
 /**
  * THE PRESS, BEFORE IT IS MADE — where the list would show each of the subject's rows afterwards.
- * The writes are the ladder's (`pressOverTwins`, or the decide) plus the resolution's; each is
+ * The writes are the ladder's (`pressLadder`, or the decide) plus the resolution's; each is
  * lifted and applied exactly as `engine.mutate` does (`outrankCoveringDomains`, then
  * `mutationEffects`), so this is the optimistic overlay and not a model of it. Rows in reach of the
  * press are refiled where the router would put them, and the rows are placed by the surface's own
@@ -205,9 +207,9 @@ export function pressForecast(input: PressInput): PressForecast {
   const rules = input.rules ?? rulesList(input.reader);
   const place = canonicalDestination(input.wanted);
   const base: EngineMutation[] = input.decide
-    ? [input.decide]
+    ? [...pressedAddressWrites(rules, input, input.wanted, input.applyRetro), input.decide]
     : input.makeRule
-      ? pressOverTwins(rules, input.scope, input.match, input.wanted, input.applyRetro).writes
+      ? pressLadder(rules, input, input.wanted, input.applyRetro).writes
       : [];
   const keep = simulate(input, base);
   const groups = conflictsOf(input, keep.after, keep.placeOf);
@@ -439,11 +441,13 @@ export interface RuleLine {
   count: number | null;
 }
 
+export interface InsidePlace { place: Folder; senders: number; count: number }
+
 export interface RulesInPlay {
   /** Ranked by the router's order, the winner first. */
   lines: RuleLine[];
-  /** At domain scope: the people inside with rules of their own, and the rows those place. */
-  inside: { senders: number; count: number } | null;
+  /** At domain scope: the people inside whose own rules file elsewhere, the rows those place, and where they are. */
+  inside: { senders: number; count: number; places: InsidePlace[] } | null;
   /** Whether there is anything to say beyond the Now line and the ✓. */
   worthShowing: boolean;
 }
@@ -473,25 +477,32 @@ export function rulesInPlay(input: {
   const localJudges = input.subject.length === 0 || input.subject.some((m) => !documented.has(m.mailboxId));
   const quiet = new Set<RuleDTO>(localJudges ? [] : local);
   const counts = new Map<string, number>();
-  const insideSenders = new Set<string>();
-  let insideCount = 0;
+  const inside = new Map<string, { place: Folder; senders: Set<string>; count: number }>();
   const unjudged = new Set<string>();
+  // THE RULE THE SUBJECT'S MAIL FOLLOWS is named even while its letters sit where an older rule
+  // filed them: it is where their mail goes, and the rows alone would leave it unsaid.
+  const own = localJudges ? twinWinner(ruleTwins(local, input.scope, input.match)) : null;
   for (const m of input.subject) {
     const placed = messagePlacement(index, m, input.reader);
     if (placed.undecided !== null) unjudged.add(placed.undecided.id);
     const by = placed.undecided === null ? placed.rule : null;
     const shown = input.placeOf.has(m.id) ? input.placeOf.get(m.id)! : m.folder;
     if (by === null || shown === null || canonicalDestination(shown) !== canonicalDestination(by.destination)) continue;
+    let counted = by;
     if (input.scope === "domain" && by.kind === "sender") {
-      insideSenders.add(ruleMatchKey(by.match));
-      insideCount++;
-      continue;
+      const place = canonicalDestination(by.destination) as Folder;
+      // An address's rule to the domain's own place says nothing of its own: its letters are the domain's.
+      if (own === null || canonicalDestination(own.destination) !== place) {
+        const held = inside.get(place) ?? { place, senders: new Set<string>(), count: 0 };
+        held.senders.add(ruleMatchKey(by.match));
+        held.count++;
+        inside.set(place, held);
+        continue;
+      }
+      counted = own;
     }
-    counts.set(by.id, (counts.get(by.id) ?? 0) + 1);
+    counts.set(counted.id, (counts.get(counted.id) ?? 0) + 1);
   }
-  // THE RULE THE SUBJECT'S MAIL FOLLOWS is named even while its letters sit where an older rule
-  // filed them: it is where their mail goes, and the rows alone would leave it unsaid.
-  const own = localJudges ? twinWinner(ruleTwins(local, input.scope, input.match)) : null;
   const named = rules.filter((r) => {
     if (counts.has(r.id) || r === own) return true;
     if (r.kind !== "sender" || ruleTerms(r).body === null || quiet.has(r)) return false;
@@ -514,17 +525,19 @@ export function rulesInPlay(input: {
     byPrint.set(key, fresh);
     lines.push(fresh);
   }
-  const inside = input.scope === "domain" && insideSenders.size > 0
-    ? { senders: insideSenders.size, count: insideCount }
-    : null;
+  const places = [...inside.values()].sort((a, b) => b.count - a.count);
+  const theirOwn = places.length > 0 ? {
+    senders: new Set(places.flatMap((p) => [...p.senders])).size, count: places.reduce((n, p) => n + p.count, 0),
+    places: places.map((p) => ({ place: p.place, senders: p.senders.size, count: p.count })),
+  } : null;
   const only = lines.length === 1 ? lines[0]!.rules[0]! : null;
   const t = only ? ruleTerms(only) : null;
   // A lone rule that does not place every row is worth naming: the mail is split from it.
   const placed = lines.reduce((n, l) => n + (l.count ?? 0), 0);
-  const worthShowing = lines.length >= 2 || inside !== null
+  const worthShowing = lines.length >= 2 || theirOwn !== null
     || (only !== null && (t!.subject !== null || t!.body !== null || only.kind === "domain" || only.priority > 0
       || placed < input.subject.length));
-  return { lines, inside, worthShowing };
+  return { lines, inside: theirOwn, worthShowing };
 }
 
 /**

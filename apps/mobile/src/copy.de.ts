@@ -23,7 +23,7 @@ const PIN_CHANGED =
   "Die Identität dieses Computers hat sich geändert, seit du dich mit ihm gekoppelt hast, deshalb "
   + "hat ohmail angehalten, statt ihm zu vertrauen. Wenn du ohmail auf diesem Computer neu "
   + "installiert oder aus einem Backup wiederhergestellt hast, öffne dort Einstellungen → Geräte "
-  + "und koppele dieses Handy mit einem frischen Code erneut. Wenn nicht, antwortet etwas in "
+  + "und kopple dieses Handy mit einem neuen Code erneut. Wenn nicht, antwortet etwas in "
   + "deinem Netz an seiner Stelle.";
 
 export const DE: Deck = {
@@ -322,7 +322,8 @@ export const DE: Deck = {
   /* Die Sätze der Desktop-Zeile, Wort für Wort (`sync.blocked_meta_*`). */
   phoneStateMetaFolderFull:
     "Wird nicht synchronisiert — der Ordner ohmail/_meta auf diesem Server enthält mehr Nachrichten, als ohmail lesen kann. Verschiebe dort abgelegte Mails in einen anderen Ordner und lass die Nachrichten von ohmail stehen (ihr Betreff beginnt mit „ohmail“). ohmail macht dann von selbst weiter.",
-  phoneStateOrganizerFoldersUnavailable: "Deine E-Mails werden weiter synchronisiert. Ablage und geteilte Organizer-Einstellungen sind pausiert, weil dein Mailserver die benötigten ohmail-Ordner nicht zulässt.",
+  phoneStateOrganizerFoldersUnavailable:
+    "Deine Mails werden weiter synchronisiert. Das Einsortieren und die geteilten Einstellungen pausieren, weil dein Mailserver die Ordner nicht zulässt, die ohmail braucht.",
   phoneStateMetaUndeletable:
     "Wird nicht synchronisiert — der Mailserver lässt ohmail seine eigenen Nachrichten in ohmail/_meta nicht entfernen. Gib diesem Ordner die Berechtigung zum Löschen oder frag deinen Anbieter. ohmail macht dann von selbst weiter.",
   phoneStateMailboxFull:
@@ -332,7 +333,7 @@ export const DE: Deck = {
 
   /* Die Absagen der eigenständigen Tür. Keine davon trägt je das Passwort. */
   standaloneNoEngine:
-    "Dieser Build kann auf diesem Handy kein Postfach organisieren. Verbinde es stattdessen mit einem Computer, einem Server oder ohmail Cloud.",
+    "Diese Version von ohmail kann auf diesem Handy kein Postfach organisieren. Verbinde es stattdessen mit einem Computer, einem Server oder ohmail Cloud.",
   standaloneNoHost: "ohmail braucht deinen Eingangsserver (IMAP). Gib seine Adresse an.",
   standaloneNameRefused: "Dein Name darf bis zu 100 Zeichen haben, in einer Zeile.",
   standaloneNoSmtpHost: "ohmail braucht deinen Ausgangsserver (SMTP). Gib seine Adresse an.",
@@ -418,7 +419,7 @@ export const DE: Deck = {
     `Das Öffnen des Postfachs wurde abgebrochen: ${detail}`,
   /* Die drei des Neustarts. Jede benennt ein anderes Fehlen. */
   standaloneNoSealedCredential:
-    "Auf diesem Handy ist nichts gespeichert, womit sich dieses Postfach öffnen ließe. Nimm die Tür noch einmal und gib das Passwort des Postfachs an.",
+    "Auf diesem Handy ist für dieses Postfach kein Passwort gespeichert. Richte es noch einmal ein und gib sein Passwort ein.",
   standaloneOtherMailbox:
     "Das Postfach auf diesem Handy ist nicht das, welches dieser Eintrag nennt. Entferne den Eintrag und öffne das Postfach erneut.",
   standaloneNotStored: (detail: string) =>
@@ -446,7 +447,7 @@ export const DE: Deck = {
   organizeHereStillLooking:
     "ohmail konnte nicht prüfen, ob ein anderer Computer dieses Postfach hat — vielleicht verbindet es sich noch. Es wurde nichts gespeichert; versuch es gleich noch einmal.",
   organizeHereRefused: (status: number) =>
-    `Das Organisieren dieses Postfachs wurde abgelehnt (${status}). Vielleicht hält es eine andere Maschine — sieh in den Einstellungen nach, was es organisiert.`,
+    `Das Organisieren dieses Postfachs wurde abgelehnt (${status}). Vielleicht organisiert es ein anderes Gerät. In den Einstellungen steht, welches.`,
   organizeStartFailed: (detail: string) =>
     `Das Organisieren hat nicht begonnen: ${detail}. Dieses Handy hat das Postfach zurückgegeben, `
     + "ein anderer Computer kann es also übernehmen, und es versucht es beim nächsten Öffnen von "
@@ -514,16 +515,15 @@ export const DE: Deck = {
   stepScan: "Seinen QR-Code scannen",
   stepManual: "Kopplungstoken eingeben",
   stepPairOffered: (flavor: string) => `Das ist ein ohmail-Server (${flavor}), und er koppelt Geräte.`,
-  managedDeferred:
-    "ohmail.app bietet gerade keine Gerätekopplung an — das sagt seine eigene Beschreibung. Hier ist heute nichts zu tun.",
+  managedDeferred: "ohmail.app bietet gerade keine Gerätekopplung an.",
   noPairing: "Dieser Server bietet keine Gerätekopplung an.",
   notOhmail: "Diese Adresse antwortet, aber nicht als ohmail-Server.",
   /* Die Ursache wird nach Form erkannt (`unreachableClause`); eine unerkannte endet nach dem
      Punkt — der Wortlaut der Plattform gehört nicht in einen Satz für Menschen. */
   unreachable: "Diese Adresse war nicht erreichbar.",
   unreachableWhy: (clause: string) => `Diese Adresse war nicht erreichbar. ${clause}`,
-  unreachableDns: "Dieser Name wurde nicht aufgelöst — prüfe die Adresse auf einen Tippfehler.",
-  unreachableRefused: "Die Adresse wurde aufgelöst, aber auf diesem Port antwortet nichts.",
+  unreachableDns: "Unter diesem Namen wurde kein Server gefunden. Prüf den Namen und deine Verbindung.",
+  unreachableRefused: "Den Server gibt es, aber auf diesem Port antwortet nichts.",
   unreachableTimeout: "Es kam keine Antwort in der vorgesehenen Zeit.",
   notEncrypted:
     "ohmail konnte zu dieser Adresse keine verschlüsselte Verbindung aufbauen und hat "
@@ -664,10 +664,10 @@ export const DE: Deck = {
     + "dort Einstellungen → Geräte und nimm den Code, den es zeigt.",
   admitNoPin:
     "Dieser Kopplungscode trägt die Identität dieses Computers nicht, ohmail kann seine "
-    + "Verbindung deshalb nicht von allem anderen in deinem Netz unterscheiden. Erzeuge einen "
-    + "frischen Code unter Einstellungen → Geräte der Desktop-App und scanne den.",
+    + "Verbindung deshalb nicht von allem anderen in deinem Netz unterscheiden. Erstelle einen "
+    + "neuen Code unter Einstellungen → Geräte der Desktop-App und scanne den.",
   admitCannotPin:
-    "Die Kopplung mit einem Computer in deinem eigenen Netz gibt es in diesem Build der "
+    "Die Kopplung mit einem Computer in deinem eigenen Netz gibt es in dieser Version der "
     + "ohmail-App noch nicht. Nimm stattdessen die Tailscale-Adresse aus Einstellungen → Geräte "
     + "dieses Computers — sie funktioniert auf jeder Plattform.",
   admitPinNotStored:
@@ -685,29 +685,28 @@ export const DE: Deck = {
   pairUnreachable: "dieser Server war nicht erreichbar",
   pairUnreachableWhy: (clause: string) => `dieser Server war nicht erreichbar. ${clause}`,
   pairNotOhmail: "diese Adresse antwortet, aber nicht als ohmail-Server",
-  pairManagedDeferred: "ohmail.app bietet gerade keine Gerätekopplung an — das sagt seine eigene Beschreibung",
+  pairManagedDeferred: "ohmail.app bietet gerade keine Gerätekopplung an",
   pairNoPairing: "dieser Server bietet keine Gerätekopplung an",
   pairNotStoredClosed: (detail: string) =>
-    `dieses Handy konnte die Kopplung nicht speichern (${detail}) — die Sitzung wurde geschlossen; erzeuge einen frischen Code und versuch es nochmal`,
+    `dieses Handy konnte die Kopplung nicht speichern (${detail}), und die Sitzung wurde geschlossen. Erstelle einen neuen Code und versuch es nochmal`,
   pairNotStoredOpen: (detail: string) =>
     `dieses Handy konnte die Kopplung nicht speichern (${detail}), und der Server war nicht `
     + "erreichbar, um die gerade geöffnete Sitzung zu schließen — widerrufe dieses Gerät in "
-    + "seiner Geräteliste, erzeuge dann einen frischen Code und versuch es nochmal",
+    + "seiner Geräteliste, erstelle dann einen neuen Code und versuch es nochmal",
   pairEnded:
     "Dieses Handy wurde abgemeldet, weil seine Kopplung auf dem Server beendet wurde. "
-    + "Koppele dieses Handy erneut.",
+    + "Kopple dieses Handy erneut.",
   pairAgain: "Erneut koppeln",
   accountErased:
     "Dieser ohmail-Account wurde gelöscht, deshalb ist seine Kopie deiner Mails von diesem Handy "
     + "entfernt. Die Mails auf deinem Mailserver sind unberührt.",
-  pairRedeemUnreachable: "dieser Server war nicht erreichbar, um die Kopplung einzulösen",
-  pairCodeRejected: "dieser Kopplungscode wurde nicht angenommen — erzeuge einen frischen und scanne erneut",
+  pairRedeemUnreachable: "dieser Server war nicht erreichbar, um die Kopplung abzuschließen",
+  pairCodeRejected: "dieser Kopplungscode wurde nicht angenommen. Erstelle einen neuen und scanne erneut",
   calendarQueuePending: "Synchronisiere deine Kalenderänderungen, bevor du diesen Server entfernst.",
   calendarQueueUnknown: "Das Handy konnte nicht nach ausstehenden Kalenderänderungen suchen. Versuche erneut, diesen Server zu entfernen.",
   calendarServerUnavailable: "Dieser Server unterstützt die Kalendersynchronisierung für ohcal nicht.",
   pairNoAccountName:
-    "gekoppelt, aber der Server konnte den Account nicht benennen, den diese Kopplung öffnet — "
-    + "erzeuge einen frischen Code und koppele erneut, sobald es Mails hat",
+    "gekoppelt, aber der Server konnte den Account nicht benennen, den diese Kopplung öffnet. Sobald er Mails hat, erstelle einen neuen Code und kopple erneut",
   pairOwedDeletion: (detail: string) =>
     "Dieses Handy schuldet für die kopierten Mails dieses Postfachs noch eine Löschung und konnte "
     + `sie nicht ausführen (${detail}). Starte ohmail neu, damit es das abschließen kann, und `
@@ -767,7 +766,7 @@ export const DE: Deck = {
   signInExpired: "Diese Anmeldeanfrage ist abgelaufen. Starte erneut.",
   signInDenied: "Die Anmeldeanfrage wurde abgelehnt.",
   signInUnreachable: "Der Server ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
-  signInNotOffered: "Dieser Server unterstützt die Anmeldung über den Browser deines Telefons nicht.",
+  signInNotOffered: "Dieser Server unterstützt die Anmeldung über den Browser deines Handys nicht.",
   signInRateLimited: "Zu viele Anmeldeversuche. Versuche es später erneut.",
   signInRefused: "Die Anmeldung konnte nicht abgeschlossen werden. Starte erneut.",
   signInNoBrowser: "Der Browser für die Anmeldung konnte nicht geöffnet werden.",
@@ -1132,7 +1131,7 @@ export const DE: Deck = {
   autoFiledFailed: "Konnte nicht zurückgelegt werden — versuch es noch einmal.",
   impersonationTitle: "Vorgetäuschte Firmen in Spam einsortieren",
   impersonationDescription:
-    "Gibt sich eine wartende Nachricht als Firma aus, von der sie nicht stammen kann, sortiert ohmail sie ohne KI selbst in Spam ein. Der Screener zeigt jede an, und du kannst sie zurücklegen. Standardmäßig an.",
+    "Gibt sich eine wartende Nachricht als Firma aus, von der sie nicht stammen kann, und spricht noch etwas gegen sie, sortiert ohmail sie selbst in Spam ein. Der Screener zeigt jede an, und du kannst sie zurücklegen. Standardmäßig an.",
   impersonationFiled: (n: number) =>
     n === 1 ? "1 Nachricht im Spam gibt sich als Firma aus." : `${n} Nachrichten im Spam geben sich als Firmen aus.`,
   impersonationRow: (from: string, subject: string) => `${from} · ${subject}`,
@@ -2233,24 +2232,24 @@ export const DE: Deck = {
   senderAiSuggestionNoReason: (dest: string, confidence: string): string =>
     `Die KI schlägt ${dest} vor, mit ${confidence}.`,
 
-  bootBadOrigin: (origin: string) => `keine Server-Adresse: „${origin}“`,
-  bootBadApiBase: (base: string) => `keine API-Adresse des Servers: „${base}“`,
+  bootBadOrigin: (origin: string) => `das ist keine Server-Adresse, die ohmail öffnen kann: „${origin}“`,
+  bootBadApiBase: (base: string) => `das ist keine Adresse der Mail-API eines Servers: „${base}“`,
   bootApiBaseOffOrigin: (base: string, origin: string) =>
-    `die API-Adresse dieses Servers, „${base}“, liegt nicht auf der gekoppelten Adresse „${origin}“ — `
-    + "koppele diesen Server erneut, damit sie erfasst wird",
+    `die Mail-API dieses Servers („${base}“) liegt nicht unter der Adresse, mit der dieses Handy gekoppelt ist („${origin}“). Kopple diesen Server erneut`,
   bootLocalEngineOffOrigin: (expected: string, origin: string) =>
     `die Engine einer eigenständigen Installation ist unter „${expected}“ erreichbar, nicht unter `
     + `„${origin}“ — wer sowohl eine lokale Engine als auch eine entfernte Adresse übergibt, hat `
     + "sich nicht entschieden, mit welcher der beiden gesprochen wird",
   bootNeedsCredential: "eine Anmeldung und eine Account-ID werden beide gebraucht",
   bootAccountMismatch: (serverSays: string, expected: string) =>
-    `diese Anmeldung gehört zum Account „${serverSays}“, nicht zu „${expected}“ — prüfe die eingegebene Account-ID`,
-  bootMirrorFailed: (detail: string) => `der Spiegel auf dem Gerät ließ sich nicht öffnen: ${detail}`,
+    `diese Anmeldung gehört zum Account „${serverSays}“, nicht zu „${expected}“. Prüfe, welchen Account sie öffnen soll`,
+  bootMirrorFailed: (detail: string) => `die Kopie deiner Mails auf diesem Handy ließ sich nicht öffnen: ${detail}`,
   installMarkerUnopenable: (detail: string) =>
-    `die Installationsmarke ließ sich nicht öffnen: ${detail}`,
+    `ohmail konnte nicht prüfen, was auf diesem Handy gespeichert ist. Starte die App neu. (${detail})`,
   installPurgeFailed: (detail: string) =>
-    `die Kopplungen der alten Installation ließen sich nicht entfernen: ${detail}`,
-  installMarkerUnreadable: (detail: string) => `die Installationsmarke ließ sich nicht lesen: ${detail}`,
+    `die Kopplungen einer früheren Installation ließen sich nicht entfernen. Starte die App neu. (${detail})`,
+  installMarkerUnreadable: (detail: string) =>
+    `ohmail konnte nicht prüfen, was auf diesem Handy gespeichert ist. Starte die App neu. (${detail})`,
   /* Drei Absagen ohne Argument — der Wert im Schlüsselspeicher ist geheim; siehe `copy.en.ts`. */
   kekUnreadable:
     "Der Schlüsselspeicher dieses Handys hält etwas, das kein Schlüssel ist, deshalb lässt sich "
@@ -2401,7 +2400,7 @@ export const DE: Deck = {
   serverSettingsHostHeld: (name: string) =>
     `${name} organisiert dieses Postfach auf diesem Server. Auf diesem Handy hat sich nichts geändert.`,
   serverSettingsHostHeldUnnamed:
-    "Eine andere Installation organisiert dieses Postfach auf diesem Server. Auf diesem Handy hat sich nichts geändert.",
+    "Ein anderes ohmail organisiert dieses Postfach auf diesem Server. Auf diesem Handy hat sich nichts geändert.",
   serverSettingsRefused: (detail: string) =>
     `Diese Einstellungen wurden nicht behalten: ${detail}. Auf diesem Handy hat sich nichts geändert.`,
 
@@ -2517,7 +2516,7 @@ export const DE: Deck = {
   wallErasureUnknown:
     "Es wurde nichts gelöscht. Deine Mails liegen in deinem Postfach, und die zu löschen steht uns nicht zu.",
   wallSubscribe: "Abo abschließen",
-  wallOpenAccount: "Dein ohmail-Account öffnen",
+  wallOpenAccount: "Deinen ohmail-Account öffnen",
   wallManage: "Abo verwalten",
   wallSubscribeHint: "Öffnet deine Account-Seite: Tarif wählen, bezahlen, zurück hierher.",
   wallMintFailed: "Die Account-Seite konnte gerade nicht geöffnet werden. Versuch es gleich noch einmal.",
@@ -2630,8 +2629,8 @@ export const DE: Deck = {
   storageLoadBusy: "In dieser Stunde wurden viele Nachrichten geladen. Versuch es später nochmal.",
   storageLoadFailed: "Die Nachricht ließ sich gerade nicht laden. Versuch es gleich nochmal.",
 
-  renderErrorTitle: "Auf diesem Bildschirm ist etwas schiefgegangen.",
-  renderErrorWhere: (surface: string) => `${surface} konnte nicht gezeichnet werden.`,
+  renderErrorTitle: "Dieser Bildschirm ließ sich nicht anzeigen.",
+  renderErrorWhere: (surface: string) => `${surface} konnte nicht angezeigt werden.`,
   renderErrorRetry: "Erneut versuchen",
   renderErrorSurfaceShell: "Die ganze App",
   renderErrorSurfaceReader: "Die Nachricht",

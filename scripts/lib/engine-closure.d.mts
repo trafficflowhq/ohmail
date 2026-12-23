@@ -9,12 +9,6 @@
 /** A bundled input path mapped back to the source it came from (`/dist/x.js` → `/src/x.ts`). */
 export function sourceForInput(input: string): string;
 
-/** Every source file the engine's metafile conveys, and the metafile's own mtime. */
-export function engineClosure(args: { root: string; metafile: string }): {
-  files: string[];
-  metafileMtimeMs: number;
-};
-
 /** The closure reached from `seed` by following specifiers, and what it refused to follow. */
 export function sourceClosure(args: {
   root: string;
@@ -23,11 +17,3 @@ export function sourceClosure(args: {
   specifiersIn?: (src: string, file: string) => readonly string[];
   resolve?: (spec: string, from: string) => string | null;
 }): { files: string[]; refusals: unknown[] };
-
-/** The metafile's files split by whether the bundle actually ships them. */
-export function loadedClosure(args: { root: string; metafile: string; bundle?: string }): {
-  loaded: string[];
-  shaken: string[];
-  bundle: string;
-  metafileMtimeMs: number;
-};

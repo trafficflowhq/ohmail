@@ -136,6 +136,10 @@ describe("the household invite", () => {
     expect(a.submit).not.toHaveBeenCalled();
     expect(refused(I.passwordLabel)).toBe(true);
     expect(refused(I.nameLabel)).toBe(false);
+    expect(document.activeElement).toBe(blank(I.passwordLabel));
+    const why = screen.getByRole("alert");
+    expect(why.textContent).toBe(en.join.shortPassword);
+    expect(blank(I.passwordLabel).getAttribute("aria-describedby")).toBe(why.id);
     type(I.passwordLabel, READY.password);
     fireEvent.click(named(I.createAccount));
     expect(a.submit).toHaveBeenCalledTimes(1);

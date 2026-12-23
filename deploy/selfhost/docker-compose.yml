@@ -108,8 +108,11 @@ services:
       # test/selfhost-proxy-reload.test.ts fails on a stale value and prints the new one.
       ohmail.proxy-config: sha256:7a5aa997545e89f6fec7fa2f475d5d8273629bc2b6c673265390e58a1d07a95e
     healthcheck:
-      # The local admin listener confirms Caddy loaded either front door.
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      # The local admin listener confirms Caddy loaded either front door. The route confirms that the container
+      # stands in a network: where port 80 or 443 was taken at the start, Docker later starts the same container
+      # with no network and no published port, and Caddy runs in it unreachable. Unhealthy then, and the next
+      # `docker compose up -d` makes the container new.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2019/config/ && grep -qv ^Iface /proc/net/route"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -122,7 +125,7 @@ services:
       - caddy_config:/config
 
   web:
-    image: ghcr.io/trafficflowhq/ohmail-web:${OHMAIL_IMAGE_TAG:-2.2.17}
+    image: ghcr.io/trafficflowhq/ohmail-web:${OHMAIL_IMAGE_TAG:-2.2.18}
     restart: unless-stopped
     environment:
       # Where the web container's OWN session gate asks "is this cookie a live session?" —
@@ -139,7 +142,7 @@ services:
       start_period: 30s
 
   api:
-    image: ghcr.io/trafficflowhq/ohmail-server:${OHMAIL_IMAGE_TAG:-2.2.17}
+    image: ghcr.io/trafficflowhq/ohmail-server:${OHMAIL_IMAGE_TAG:-2.2.18}
     restart: unless-stopped
     depends_on:
       db:
@@ -286,7 +289,7 @@ services:
       start_period: 5m
 
   organizer:
-    image: ghcr.io/trafficflowhq/ohmail-worker:${OHMAIL_IMAGE_TAG:-2.2.17}
+    image: ghcr.io/trafficflowhq/ohmail-worker:${OHMAIL_IMAGE_TAG:-2.2.18}
     restart: unless-stopped
     depends_on:
       api:

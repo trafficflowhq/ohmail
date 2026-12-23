@@ -1,4 +1,4 @@
-import { ApiError } from "../../api-client";
+import { ApiError, messageOf } from "../../api-client";
 
 /**
  * THE SIGNUP'S REFUSALS IN THE SCREEN'S OWN WORDS. The server writes its refusals as English
@@ -31,6 +31,15 @@ export function registerRefusal(err: unknown): RegisterRefusal | null {
     case "invite_expired": return "inviteExpired";
     default: return null;
   }
+}
+
+/**
+ * The sentence of a refused account, for the pages that make one from a link or a token: the signup's own where it has
+ * one. The code they spend is theirs and never typed, so the sentences about an invite code are not said there.
+ */
+export function registerSaid(err: unknown, join: (key: RegisterRefusal) => string): string {
+  const key = registerRefusal(err);
+  return key === null || key.startsWith("invite") ? messageOf(err) : join(key);
 }
 
 /** `join.refusedTotpCode` for a code the authenticator step's activation refused. */

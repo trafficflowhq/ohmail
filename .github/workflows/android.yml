@@ -3,9 +3,9 @@
 # Three jobs build (a fourth, `changes`, only tells `apk` whether a pull request needs it), and
 # the split between the last two is the whole security posture:
 #
-#   · apk — the nightly, a dispatch and a full-build pull request that changes what the phone's
-#     build reads (the batch, the release bump, a fork's or a bot's; see `changes` below) run the
-#     whole native build: workspace install, `expo prebuild`, Gradle release assembly. A
+#   · apk — a push to `next`, the nightly and a dispatch, each for the mail app and the calendar app, and a
+#     full-build pull request that changes what the phone's build reads (the batch, the release bump, a
+#     fork's or a bot's; see `changes` below), for the mail app, run the whole native build: workspace install, `expo prebuild`, Gradle release assembly. A
 #     maintainer's other pull requests and a push to main build no APK. The APK it produces is
 #     signed with the locally generated DEBUG keystore — installable for smoke-testing, never
 #     attached to a release — and available for download on dispatch. Pull requests never
@@ -94,6 +94,8 @@ name: android
 
 on:
   push:
+    # Every commit that lands on `next`, where a release takes its commit: build.yml's `packaged` job reads this run.
+    branches: [next]
     tags: ["android-v*", "ohcal-android-v*"]
   release:
     types: [published, edited, released]
@@ -140,10 +142,11 @@ permissions:
 
 # A pull request's superseded run is cancelled (the block is build.yml's, whose main runs are superseded
 # too). A run on a tag, on a merge group, by dispatch or by the nightly has a group of its own — the
-# commit — so it is never cancelled, nor dropped while pending behind another.
+# commit — so it is never cancelled, nor dropped while pending behind another; a landing on `next` shares none with a
+# dispatch at its commit (build.yml says why).
 concurrency:
-  group: android-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || github.event_name == 'push' && github.ref == 'refs/heads/next' && 'next' || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'push' && github.ref == 'refs/heads/next' }}
+  group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/next' && 'android-landing' || 'android' }}-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
 jobs:
   # ── which pull requests need the APK ────────────────────────────────────────────────────
@@ -152,7 +155,8 @@ jobs:
   # non-draft batch outside a maintainer's ready mark into next, the release bump, a fork's or a bot's) the APK is built
   # when the pull request changes something the phone's build reads: apps/mobile, the engine it bundles
   # and that engine's packages, the install, the patches, the build scripts, this workflow and the
-  # scripts it runs. Which paths those are is `.github/scripts/pr-build-scope.sh`'s to say. The nightly
+  # scripts it runs. Which paths those are is `.github/scripts/pr-build-scope.sh`'s to say, and into `next`
+  # they are fewer: the native half, the dependencies and the build's own files. A push to `next`, the nightly
   # and a dispatch skip this job and build the APK; a merge group builds none. `apk` starts with
   # `!cancelled()` because a job that needs a skipped job is skipped with it unless its condition says
   # otherwise, and on a pull request builds whenever this job ran and did not succeed.
@@ -172,13 +176,25 @@ jobs:
 
       - name: Read the paths it changes
         id: scope
-        run: bash .github/scripts/pr-build-scope.sh --base HEAD^1 --head HEAD
+        env:
+          INTO: ${{ github.base_ref }}
+        run: bash .github/scripts/pr-build-scope.sh --base HEAD^1 --head HEAD --into "$INTO"
 
   # ── the build check: prove the tree still builds an installable APK ─────────────────────
   apk:
-    name: android · prebuild · gradle · debug-signed APK
+    name: android · prebuild · gradle · debug-signed APK${{ matrix.app == 'ohcal' && ' (ohcal)' || '' }}
     needs: changes
-    if: ${{ !cancelled() && github.repository == 'trafficflowhq/ohmail' && !startsWith(github.ref, 'refs/tags/') && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && (inputs.play_operation == 'none' || !inputs.play_operation) || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.android == 'true')) }}
+    # Both apps: a landing on `next`, the nightly and a dispatch build the mail app and the calendar app, because a
+    # release tags both. A pull request builds the mail app; what the calendar app has of its own is its row of
+    # apps/mobile/variants.json, and its landing builds it.
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        app: ${{ github.event_name == 'pull_request' && fromJSON('["ohmail"]') || fromJSON('["ohmail","ohcal"]') }}
+    env:
+      OHMAIL_VARIANT: ${{ matrix.app }}
+    if: ${{ !cancelled() && github.repository == 'trafficflowhq/ohmail' && !startsWith(github.ref, 'refs/tags/') && (github.event_name == 'schedule' || github.event_name == 'push' && github.ref == 'refs/heads/next' || github.event_name == 'workflow_dispatch' && (inputs.play_operation == 'none' || !inputs.play_operation) || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.android == 'true')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
@@ -248,7 +264,7 @@ jobs:
 
       # The shell's page, which plugins/shell-assets.js copies into the app and refuses to build without.
       - name: Build the shell's page
-        run: node apps/mobile/scripts/build-shell.mjs
+        run: node apps/mobile/scripts/build-shell.mjs --app "$OHMAIL_VARIANT"
 
       - name: Generate the native Android project
         working-directory: apps/mobile
@@ -313,13 +329,14 @@ jobs:
           echo "APK ok: $SIZE bytes"
 
       - name: No Google push code in the binary
-        run: bash .github/scripts/assert-no-fcm.sh apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+        run: bash .github/scripts/assert-no-fcm.sh apps/mobile/android/app/build/outputs/apk/release/app-release.apk "$OHMAIL_VARIANT"
 
       # AND THIS IS ALSO THE CHECK THAT MINIFICATION HAPPENED AT ALL. The strip rules are inert
       # without `android.enableMinifyInReleaseBuilds`, and a config plugin that silently stopped
       # applying would leave a working, shippable APK with the leak back in it. There is no
       # separate "is R8 on" assertion because this one cannot pass without it.
       - name: The push registration is not in logcat
+        if: matrix.app == 'ohmail'
         run: bash .github/scripts/assert-log-hygiene.sh apps/mobile/android/app/build/outputs/apk/release/app-release.apk
 
       # THE APP SAYS IT KEEPS ORGANIZING WHILE IT IS NOT IN FRONT OF YOU, AND ONLY THE BINARY CAN
@@ -329,7 +346,11 @@ jobs:
       # nothing the moment it was backgrounded. This reads the dex and the merged manifest for the
       # service and its declaration, so the same absence is a red build rather than a shipped one.
       - name: The phone can organize in the background
+        if: matrix.app == 'ohmail'
         run: bash .github/scripts/assert-organizer-service.sh apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+
+      - name: The APK is the app it says it is
+        run: node apps/mobile/scripts/assert-variant.mjs apps/mobile/android/app/build/outputs/apk/release/app-release.apk "$OHMAIL_VARIANT"
 
       - name: The artifact is a real App Bundle
         run: |
@@ -411,7 +432,7 @@ jobs:
       - if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ohmail-android-debug-signed
+          name: ${{ matrix.app }}-android-debug-signed
           path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           retention-days: 1
 
@@ -424,7 +445,7 @@ jobs:
       - if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ohmail-android-debug-mapping
+          name: ${{ matrix.app }}-android-debug-mapping
           path: apps/mobile/android/app/build/outputs/mapping/release/mapping.txt
           retention-days: 1
           if-no-files-found: error

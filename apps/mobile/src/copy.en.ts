@@ -33,7 +33,7 @@ const formatCount = new Intl.NumberFormat("en").format;
 const PIN_CHANGED =
   "This computer's identity has changed since you paired with it, so ohmail stopped rather than "
   + "trusting it. If you reinstalled ohmail on that computer or restored it from a backup, open "
-  + "Settings → Devices there and pair this phone again with a fresh code. If you did not, "
+  + "Settings → Devices there and pair this phone again with a new code. If you did not, "
   + "something on your network is answering for it.";
 
 const TABLE = {
@@ -458,7 +458,7 @@ const TABLE = {
      for word (`sync.blocked_meta_*`), on the strip and as the answer to a start press. */
   phoneStateMetaFolderFull:
     "Not syncing — the ohmail/_meta folder on that server holds more messages than ohmail can read. Move mail that was filed into it to another folder and leave the messages ohmail wrote (their subject starts with \"ohmail\"). ohmail starts again on its own.",
-  phoneStateOrganizerFoldersUnavailable: "Mail keeps syncing. Filing and shared organizer settings are paused because your mail server does not allow the folders ohmail needs.",
+  phoneStateOrganizerFoldersUnavailable: "Mail keeps syncing. Filing and shared settings are paused because your mail server does not allow the folders ohmail needs.",
   phoneStateMetaUndeletable:
     "Not syncing — the mail server will not let ohmail remove its own messages from ohmail/_meta. Give that folder delete permission, or ask your provider. ohmail starts again on its own.",
   /* The desktop's `sync.blocked_mailbox_full`: the mailbox is at its quota at the provider. */
@@ -471,7 +471,7 @@ const TABLE = {
   /* The standalone door's own refusals. Each one names what is missing; none of them ever
      carries the password, which is not an argument any of these takes. */
   standaloneNoEngine:
-    "This build cannot organize a mailbox on this phone. Connect it to a computer, a server or ohmail Cloud instead.",
+    "This version of ohmail cannot organize a mailbox on this phone. Connect it to a computer, a server or ohmail Cloud instead.",
   standaloneNoHost: "ohmail needs your incoming server (IMAP). Give its address.",
   /** A sender name the door or Settings cannot store: too long, or a line break inside it. */
   standaloneNameRefused: "Your name can hold up to 100 characters, on one line.",
@@ -560,7 +560,7 @@ const TABLE = {
   /* The relaunch's own three, and each one names a different absence: nothing sealed, a mailbox
      that is not the one on the row, and a keystore that would not record the mailbox at all. */
   standaloneNoSealedCredential:
-    "Nothing is stored on this phone to open that mailbox with. Take the door again and give the mailbox's password.",
+    "No password is stored on this phone for that mailbox. Set it up again and enter its password.",
   standaloneOtherMailbox:
     "The mailbox on this phone is not the one this entry names. Forget this entry and open the mailbox again.",
   standaloneNotStored: (detail: string) =>
@@ -594,7 +594,7 @@ const TABLE = {
   organizeHereStillLooking:
     "ohmail could not check whether another computer has this mailbox — it may still be connecting. Nothing was recorded; try again in a moment.",
   organizeHereRefused: (status: number) =>
-    `Organizing this mailbox was refused (${status}). Another machine may hold it — check what organizes it in Settings.`,
+    `Organizing this mailbox was refused (${status}). Another device may organize it. Settings shows which.`,
   /* A START THAT DID NOT FINISH STARTING, said as the state it leaves. The phone claimed the
      mailbox, could not finish, gave the claim back and tried again; past that the honest sentence
      names what stopped it, says the mailbox is free — so somebody's other computer can take it —
@@ -702,8 +702,7 @@ const TABLE = {
    * service it never renders: measured 2026-09-01, `GET /hello` answers
    * `features.pairing: true`, so the picker offers the pair step.
    */
-  managedDeferred:
-    "ohmail.app is not offering device pairing right now — its own descriptor says so. Nothing to do here today.",
+  managedDeferred: "ohmail.app is not offering device pairing right now.",
   noPairing: "This server does not offer device pairing.",
   notOhmail: "That address answers, but not as an ohmail server.",
   /**
@@ -718,8 +717,8 @@ const TABLE = {
    */
   unreachable: "Could not reach that address.",
   unreachableWhy: (clause: string) => `Could not reach that address. ${clause}`,
-  unreachableDns: "That name did not resolve — check the address for a typo.",
-  unreachableRefused: "The address resolved and nothing is listening on that port.",
+  unreachableDns: "No server was found under that name. Check the name and your connection.",
+  unreachableRefused: "The server is there, but nothing answers on that port.",
   unreachableTimeout: "It did not answer in time.",
   /**
    * AN ADDRESS THAT ANSWERED, AND NOT WITH TLS — see `isNotTls`, which decides it.
@@ -957,11 +956,11 @@ const TABLE = {
   /** A same-network address whose code carried no key fingerprint. */
   admitNoPin:
     "That pairing code does not carry this computer's identity, so ohmail cannot tell its "
-    + "connection apart from anything else on your network. Mint a fresh code from the "
+    + "connection apart from anything else on your network. Make a new code in the "
     + "desktop app's Settings → Devices and scan that.",
   /** The platform has no pinning half — today, iOS. The remedy that works on both is named. */
   admitCannotPin:
-    "Pairing with a computer on your own network is not available in this build of the "
+    "Pairing with a computer on your own network is not available in this version of the "
     + "ohmail app yet. Use the Tailscale address from that computer's Settings → Devices "
     + "instead — it works on every platform.",
   admitPinNotStored:
@@ -988,15 +987,15 @@ const TABLE = {
   pairUnreachable: "could not reach that server",
   pairUnreachableWhy: (clause: string) => `could not reach that server. ${clause}`,
   pairNotOhmail: "that address answers, but not as an ohmail server",
-  pairManagedDeferred: "ohmail.app is not offering device pairing right now — its own descriptor says so",
+  pairManagedDeferred: "ohmail.app is not offering device pairing right now",
   pairNoPairing: "this server does not offer device pairing",
   /** The keystore refused the pairing AFTER a session was opened — two arms, two remedies. */
   pairNotStoredClosed: (detail: string) =>
-    `this phone could not store the pairing (${detail}) — the session was closed; mint a fresh code and try again`,
+    `this phone could not store the pairing (${detail}), and the session was closed. Make a new code and try again`,
   pairNotStoredOpen: (detail: string) =>
     `this phone could not store the pairing (${detail}), and the server could not be `
     + "reached to close the session it had just opened — revoke this device from its Devices "
-    + "list, then mint a fresh code and try again",
+    + "list, then make a new code and try again",
   /**
    * ONE SENTENCE FOR A PAIRING THAT ENDED, wherever it ended and however the server said so.
    * Three spellings shipped — the refused token, the swept family, the pane's own line — and a
@@ -1019,14 +1018,13 @@ const TABLE = {
    * German "Abgelehnt" heading — found on a device, which is why the census now tokenizes rather
    * than stripping comments line by line.
    */
-  pairRedeemUnreachable: "could not reach that server to redeem the pairing",
-  pairCodeRejected: "that pairing code was not accepted — mint a fresh one and scan again",
+  pairRedeemUnreachable: "could not reach that server to finish pairing",
+  pairCodeRejected: "that pairing code was not accepted. Make a new one and scan again",
   calendarQueuePending: "Sync your calendar edits before forgetting this server.",
   calendarQueueUnknown: "The phone could not check for unsynced calendar edits. Try forgetting this server again.",
   calendarServerUnavailable: "This server does not support calendar sync for ohcal.",
   pairNoAccountName:
-    "paired, but the server could not name the account this pairing opens — once it holds mail, "
-    + "mint a fresh code and pair again",
+    "paired, but the server could not name the account this pairing opens. Once it holds mail, make a new code and pair again",
   pairOwedDeletion: (detail: string) =>
     "This phone still owes a deletion for that mailbox's copied mail and could not carry "
     + `it out (${detail}). Restart ohmail so it can finish, then pair again with a fresh code.`,
@@ -1573,7 +1571,7 @@ const TABLE = {
   /* Filing a held impersonation to Spam: the web switch's words, and the Screener's one line. */
   impersonationTitle: "File impersonations to Spam",
   impersonationDescription:
-    "When a waiting letter claims to be a company it can't be from, ohmail moves it to Spam on its own, without AI. The Screener lists each one, and you can put it back. On by default.",
+    "When a waiting letter claims to be a company it can't be from and something else speaks against it too, ohmail moves it to Spam on its own. The Screener lists each one, and you can put it back. On by default.",
   impersonationFiled: (n: number) =>
     n === 1 ? "1 letter in Spam poses as a company." : `${n} letters in Spam pose as companies.`,
   impersonationRow: (from: string, subject: string) => `${from} · ${subject}`,
@@ -3118,24 +3116,24 @@ const TABLE = {
    * nobody reviewed hiding inside a translation. If "bearer" is the wrong word for a reader, that
    * is its own change with its own reasoning.
    */
-  bootBadOrigin: (origin: string) => `not a server origin: "${origin}"`,
-  bootBadApiBase: (base: string) => `not a server API base: "${base}"`,
+  bootBadOrigin: (origin: string) => `that is not a server address ohmail can open: “${origin}”`,
+  bootBadApiBase: (base: string) => `that is not the address of a server's mail API: “${base}”`,
   bootApiBaseOffOrigin: (base: string, origin: string) =>
-    `this server's API base "${base}" is not on the paired address "${origin}" — `
-    + "re-pair this server to record it again",
+    `this server's mail API (“${base}”) is not at the address this phone paired with (“${origin}”). Pair this server again`,
   bootLocalEngineOffOrigin: (expected: string, origin: string) =>
     `a standalone install's engine is reached at "${expected}", not at "${origin}" — a caller `
     + "passing both a local engine and a remote address has not decided which of the two it is "
     + "talking to",
   bootNeedsCredential: "a credential and an account id are both required",
   bootAccountMismatch: (serverSays: string, expected: string) =>
-    `this bearer belongs to account "${serverSays}", not "${expected}" — check the account id you entered`,
-  bootMirrorFailed: (detail: string) => `the on-device mirror could not open: ${detail}`,
+    `this sign-in belongs to the account “${serverSays}”, not to “${expected}”. Check which account it should open`,
+  bootMirrorFailed: (detail: string) => `the copy of your mail on this phone could not be opened: ${detail}`,
   installMarkerUnopenable: (detail: string) =>
-    `the install marker could not be opened: ${detail}`,
+    `ohmail could not check what is stored on this phone. Restart the app. (${detail})`,
   installPurgeFailed: (detail: string) =>
-    `the old install's pairings could not be purged: ${detail}`,
-  installMarkerUnreadable: (detail: string) => `the install marker could not be read: ${detail}`,
+    `the pairings from an earlier installation could not be removed. Restart the app. (${detail})`,
+  installMarkerUnreadable: (detail: string) =>
+    `ohmail could not check what is stored on this phone. Restart the app. (${detail})`,
   /*
    * THE STANDALONE INSTALL'S ENGINE KEY — three refusals, and none of them takes an argument.
    *
@@ -3318,7 +3316,7 @@ const TABLE = {
   serverSettingsHostHeld: (name: string) =>
     `${name} organizes this mailbox on that server. Nothing on this phone changed.`,
   serverSettingsHostHeldUnnamed:
-    "Another install organizes this mailbox on that server. Nothing on this phone changed.",
+    "Another ohmail organizes this mailbox on that server. Nothing on this phone changed.",
   serverSettingsRefused: (detail: string) =>
     `Those settings were not kept: ${detail}. Nothing on this phone changed.`,
 
@@ -3576,8 +3574,8 @@ const TABLE = {
   storageLoadFailed: "The letter could not be loaded just now. Try again in a moment.",
   /* A RENDER ERROR, CAUGHT — `ui/ErrorBoundary.tsx`. One sentence, the surface it took, one
      verb. The cause goes to the device's log, never to the screen. */
-  renderErrorTitle: "Something went wrong on this screen.",
-  renderErrorWhere: (surface: string) => `${surface} could not be drawn.`,
+  renderErrorTitle: "This screen could not be shown.",
+  renderErrorWhere: (surface: string) => `${surface} could not be shown.`,
   renderErrorRetry: "Retry",
   renderErrorSurfaceShell: "The whole app",
   renderErrorSurfaceReader: "The message",

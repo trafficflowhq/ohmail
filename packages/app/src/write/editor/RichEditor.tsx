@@ -27,7 +27,7 @@ import { FormatExtensions } from "./formats.js";
 import { LINK_KEY } from "../format-help.js";
 import { editorShortcuts } from "./shortcuts.js";
 import { chordMatches } from "@ohmail/app-logic/keys";
-import { isSendKey } from "../keys.js";
+import { isComposingKey, isSendKey } from "../keys.js";
 import { PasteAsLines, readParagraphsAsLines } from "./paste.js";
 
 /** The links a body reads, handed by the shell that mounts the body (the folder imports nothing of it). */
@@ -357,7 +357,8 @@ function editorKeyDown(
   keys: Pick<EditorProps, "onSendKey" | "onLeaveKey">,
   asks: ReadonlySet<() => void>,
 ): boolean {
-  if (view.editable && !e.isComposing && e.keyCode !== 229 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+  if (isComposingKey(e)) return false;
+  if (view.editable && !e.metaKey && !e.ctrlKey && !e.altKey) {
     keepNativeSelection(view);
   }
   /* Mod+Shift+Enter is Send + Done, the app's key (bound where the reply's composer is): answered here only
@@ -379,8 +380,6 @@ function editorKeyDown(
     !e.metaKey &&
     !e.ctrlKey &&
     !e.altKey &&
-    !e.isComposing &&
-    e.keyCode !== 229 &&
     !view.composing &&
     view.editable &&
     selection instanceof TextSelection &&

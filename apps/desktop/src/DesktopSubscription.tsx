@@ -149,12 +149,16 @@ export function useDesktopManageOffer(accountDoor: boolean, scope: string | null
     void readOffer();
   }, [accountDoor, readOffer]);
   /* A return to the window asks again: at once while no answer has come, then on the web strip's
-     quiet floor, so a session that crosses the storage cap draws the notice. Never on a clock. */
+     quiet floor, so a session that crosses the storage cap draws the notice. Never on a clock.
+     While a deadline stands (the day after a trial's end, a failed payment) every return asks, as the
+     web's does while its notice is drawn: a person who has just paid in the browser comes back to
+     this window, and it must not go on saying that the trial has ended. */
+  const deadline = plan?.scope === scope && (plan.facts.state === "grace" || plan.facts.state === "past_due");
   useAccessSchedule({
     read: accountDoor ? readOffer : undefined,
     minute: null,
     owner: null,
-    returnFloor: () => (state === "unknown" ? RETURN_DEBOUNCE_MS : QUIET_RETURN_MS),
+    returnFloor: () => (state === "unknown" || deadline ? RETURN_DEBOUNCE_MS : QUIET_RETURN_MS),
     lastAsked: () => answeredAt.current,
   });
   // A withdrawal holds for the session: a later answer does not bring the pane back.

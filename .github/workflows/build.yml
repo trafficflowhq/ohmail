@@ -143,7 +143,8 @@ on:
   push:
     branches: [main, next]
     tags: ["v*"]
-  # `next` above is the second long-lived line: pull-request-only like main, never tagged, never released from.
+  # `next` above is the second long-lived line: pull-request-only like main, never tagged. A release takes its
+  # commit from it, so every push to it builds every package (`packaged` below).
   pull_request:
     # A ready mark always runs the required engine pair. A maintainer's batch into next uses its joined
     # build evidence and skips hosted platforms for this event. Other ready marks keep their usual builds.
@@ -179,14 +180,15 @@ env:
   # is a reviewed commit.
   RUST_TOOLCHAIN: "1.99.0"
 
-# A pull request's superseded run is cancelled, and so is a main run a newer push to main replaces (`next`,
-# the second line, likewise, in a group of its own: the ref is in the group's name): the
-# newest one proves what landed. A run on a tag, on a merge group, by dispatch or by the nightly has a group
-# of its own — the commit — so it is never cancelled, nor dropped while pending behind another: a release's
-# installers come from the tag's run.
+# A pull request's superseded run is cancelled, and so is a main run a newer push to main replaces: the
+# newest one proves what landed. A run on `next`, on a tag, on a merge group, by dispatch or by the nightly has a
+# group of its own — the commit — so it is never cancelled, nor dropped while pending behind another: a release's
+# installers come from the tag's run, and a release waits for its commit's run on `next`, which a later landing
+# must not take away. A landing's group is no dispatch's either: GitHub keeps one pending run a group, and a dispatch at
+# the same commit would replace the landing's while both wait for a runner.
 concurrency:
-  group: ${{ inputs.desktop_test_sha && 'desktop-rust' || 'build' }}-${{ github.ref }}-${{ inputs.desktop_test_sha || github.event_name == 'pull_request' && 'pr' || github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || github.event_name == 'push' && github.ref == 'refs/heads/next' && 'next' || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'push' && github.ref == 'refs/heads/next' }}
+  group: ${{ inputs.desktop_test_sha && 'desktop-rust' || github.event_name == 'push' && github.ref == 'refs/heads/next' && 'build-landing' || 'build' }}-${{ github.ref }}-${{ inputs.desktop_test_sha || github.event_name == 'pull_request' && 'pr' || github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
 jobs:
   # ── WHICH PLATFORM BUILDS A PULL REQUEST NEEDS ─────────────────────────────
@@ -204,11 +206,13 @@ jobs:
   # draft batch runs the engine pair alone. The ready mark of a maintainer's
   # batch into next also runs just that pair. On full-build pull requests the platform jobs
   # run when the pull request changes something a build reads; which paths
-  # those are is `.github/scripts/pr-build-scope.sh`'s to say. A `v*` tag, the
-  # nightly and a dispatch skip this job and build everything: the release
-  # takes its installers from the tag run. A push to main and a merge group
-  # build no platform: the engine pair is main's proof of what landed, the
-  # nightly the platforms'.
+  # those are is `.github/scripts/pr-build-scope.sh`'s to say. Into `next` they
+  # are fewer: only what the engine pair and the type check cannot notice,
+  # because every push to `next` then builds every package. A `v*` tag, a push
+  # to `next`, the nightly and a dispatch skip this job and build everything:
+  # the release takes its commit from `next` and its installers from the tag
+  # run. A push to main and a merge group build no platform: the engine pair is
+  # main's proof of what landed, the nightly the platforms'.
   #
   # `engine` and `engine-bearing UI` are REQUIRED contexts and never wait on
   # this: a required context has to report on every pull request. Each gated job
@@ -236,12 +240,14 @@ jobs:
 
       - name: Read the paths it changes
         id: scope
-        run: bash .github/scripts/pr-build-scope.sh --base HEAD^1 --head HEAD
+        env:
+          INTO: ${{ github.base_ref }}
+        run: bash .github/scripts/pr-build-scope.sh --base HEAD^1 --head HEAD --into "$INTO"
 
   macos:
     name: macOS · smoke · engine · universal app · dmg
     needs: changes
-    if: ${{ !inputs.desktop_test_sha && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
+    if: ${{ !inputs.desktop_test_sha && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'push' && github.ref == 'refs/heads/next' || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
     # APPLE SILICON FIRST, HOSTED INTEL ON EVERY SECOND ATTEMPT, up to the sixteenth. GitHub runs short of Apple Silicon
     # machines, and a job it cannot place ends after fifteen minutes without starting. Running the job
     # again then asks its Intel Macs (offered until August 2027), a pool of their own. The app is the
@@ -492,7 +498,7 @@ jobs:
           test "$BUILD_VER" -gt 291
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist"
           codesign --verify --verbose=2 "$APP"
-          bash "$GITHUB_WORKSPACE/.github/scripts/retry-infra.sh" hdiutil-busy -- hdiutil detach "$MNT"
+          bash "$GITHUB_WORKSPACE/.github/scripts/detach-image.sh" "$MNT" force
 
       # THE PACKAGED APP'S OWN ENGINE, STARTED FROM THE PACKAGED LAYOUT, with a
       # PATH that has no node on it — which is what a Finder launch actually
@@ -932,18 +938,31 @@ jobs:
             rm -f "$RUNNER_TEMP/AuthKey.p8"
           }
           trap cleanup EXIT
-          # One visible retry of a detach that finds the image busy (hdiutil exits
-          # 16): the build job's hdiutil-busy class, which this job cannot reach.
+          # .github/scripts/detach-image.sh's function, word for word: this job has no checkout to run the script from.
           detach() {
-            rc=0
-            hdiutil detach "$1" || rc=$?
-            if [ "$rc" -eq 16 ]; then
-              echo "::warning title=Retried once%3A hdiutil-busy::the detach of $1 exited 16, the image busy; running it once more"
-              sleep 5
-              hdiutil detach "$1"
-            else
-              return "$rc"
+            local dev parent info pause rc
+            parent="$(df -P "$(dirname "$1")" | awk 'NR == 2 { print $1 }')"
+            dev="$(df -P "$1" 2> /dev/null | awk 'NR == 2 { print $1 }')" || dev=""
+            if [ -z "$dev" ] || [ "$dev" = "$parent" ]; then echo "$1 holds no disk image any more"; return 0; fi
+            dev="${dev%s[0-9]*}"
+            for pause in 3 6 12 5; do
+              rc=0
+              if [ "$pause" -eq 5 ] && [ "${2:-}" = force ]; then hdiutil detach -force "$dev" || rc=$?; else hdiutil detach "$dev" || rc=$?; fi
+              [ "$rc" -ne 0 ] || return 0
+              sleep "$pause"
+              if info="$(hdiutil info)"; then
+                case "$info" in
+                  *"$dev"[s[:space:]]*) ;;
+                  *) echo "::warning title=Detached late%3A hdiutil-busy::the detach of $1 exited $rc, and the image was gone $pause seconds later"; return 0 ;;
+                esac
+              fi
+              echo "::warning title=Detach not done%3A hdiutil-busy::the detach of $1 exited $rc and $dev is still attached after $pause seconds"
+            done
+            if [ "${2:-}" = force ] && [ "$(df -P "$1" | awk 'NR == 2 { print $1 }')" = "$parent" ]; then
+              echo "$1 is unmounted; $dev stays attached until this machine ends"
+              return 0
             fi
+            return "$rc"
           }
           staple_or_submit() {
             what="$1"; upload="$2"; log="$RUNNER_TEMP/notary-$3.log"
@@ -1134,8 +1153,8 @@ jobs:
             diff "$BLT.layout" "$REH.layout" || { echo "make_dmg no longer cuts the disk image the bundler cuts; a signed release would ship another layout" >&2; exit 1; }
             grep -q -x 'Applications -> /Applications' "$REH.layout" || { echo "the disk image has no Applications link to /Applications" >&2; exit 1; }
             cmp "$BLT/.VolumeIcon.icns" "$REH/.VolumeIcon.icns"
-            detach "$REH"
-            detach "$BLT"
+            detach "$REH" force
+            detach "$BLT" force
             rm -f "$RUNNER_TEMP/rehearsal.dmg"
             echo "rehearsed: make_dmg cuts the bundler's disk image from the build's app"
           fi
@@ -1304,8 +1323,8 @@ jobs:
           else
             echo "note: the app inside the image has no ticket of its own; the DMG's ticket covers opening it, and first launch after a copy is an online check"
           fi
-          # Forced: a read-only image, and this job has no busy-retry to offer.
-          hdiutil detach -force "$MNT"
+          # Everything the image had to show is read, and it leaves with this machine at the latest: no failure from here on.
+          hdiutil detach -force "$MNT" || echo "::warning title=Detach not done%3A hdiutil-busy::the detach of $MNT exited $?; the image was read whole"
           # The engine, from the payload, with a PATH that has no node on it.
           RES="$APP/Contents/Resources"
           D="$(mktemp -d)"
@@ -1337,7 +1356,7 @@ jobs:
   windows:
     name: Windows · smoke · engine · nsis setup
     needs: changes
-    if: ${{ !inputs.desktop_test_sha && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
+    if: ${{ !inputs.desktop_test_sha && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'push' && github.ref == 'refs/heads/next' || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
@@ -1644,7 +1663,7 @@ jobs:
   linux:
     name: Linux · smoke · engine · appimage + deb + rpm
     needs: changes
-    if: ${{ !inputs.desktop_test_sha && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
+    if: ${{ !inputs.desktop_test_sha && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'push' && github.ref == 'refs/heads/next' || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
     # Pinned, as linux-arm64 is: ubuntu-latest moves to 26.04, whose at-spi2-core build-bridge.sh
     # refuses, and whose glibc and GTK would move the AppImage with it. Both jobs change release together.
     runs-on: ubuntu-24.04
@@ -2950,7 +2969,7 @@ jobs:
   linux-arm64:
     name: Linux arm64 · smoke · engine · appimage + deb + rpm
     needs: changes
-    if: ${{ !inputs.desktop_test_sha && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
+    if: ${{ !inputs.desktop_test_sha && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'push' && github.ref == 'refs/heads/next' || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
     # GitHub's hosted arm64 Linux runner, free for public repositories. It is a
     # NATIVE machine, not emulation: everything below compiles and runs as
     # aarch64, which is what makes the checks worth running here rather than
@@ -4096,7 +4115,7 @@ jobs:
   linux-flatpak:
     name: Linux · flatpak builds offline
     needs: changes
-    if: ${{ !inputs.desktop_test_sha && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
+    if: ${{ !inputs.desktop_test_sha && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'push' && github.ref == 'refs/heads/next' || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
     # Pinned, as linux is: ubuntu-latest moves to 26.04, whose flatpak-builder unzips with
     # bsdunzip, which that image does not carry.
     runs-on: ubuntu-24.04
@@ -4483,6 +4502,15 @@ jobs:
           node apps/mobile/scripts/bundle-engine.mjs
           node apps/mobile/scripts/verify-phone-engine-repro.mjs
 
+      # The JavaScript half of the phone package, by the bundler that package uses: it refuses syntax and paths the
+      # type check admits. A pull request into next may build no APK, and the native half is android.yml's.
+      - name: Bundle the phone app
+        working-directory: apps/mobile
+        env:
+          CI: "1"
+          EXPO_NO_TELEMETRY: "1"
+        run: npx --offline expo export --platform android --no-minify --no-bytecode --output-dir "$RUNNER_TEMP/phone-bundle"
+
       # typescript AND every @types package in ONE install: a second `npm install
       # --no-save` prunes what an earlier one added, after which `npx tsc` fetches
       # the unrelated `tsc` package. The @types back the engine's `node:` and
@@ -4622,6 +4650,12 @@ jobs:
         working-directory: apps/desktop
         run: npm run ui:build:engine
 
+      # On this install alone, as the packages are built: a path only this app's
+      # tsconfig lacks resolves on the root install and nowhere in a package.
+      - name: Typecheck the window as a package resolves it
+        working-directory: apps/desktop
+        run: npm run ui:typecheck
+
       # Reading the bundle and rendering it answer different questions, and the
       # scan is masked in exactly the same way the smoke was — it also lives
       # only inside `app:build:engine`. Both come out here together.
@@ -4707,6 +4741,37 @@ jobs:
             echo 'The visual tour stores screenshots and findings for one day.'
             echo 'The window smoke runs before the web build.'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # ==========================================================================
+  # A COMMIT ON `next` IS PACKAGED, OR THIS RUN IS RED.
+  #
+  # A pull request into `next` may land with its packages unbuilt (`changes`
+  # above), and a release is cut from a commit of `next` whose push run of this
+  # file is green. This job is why that green cannot hide a skipped package: a
+  # skipped job leaves a run green, so it asks each package job by name for
+  # `success`, `skipped` being as red as `failure`, and then waits for the phone
+  # package of the same commit, which android.yml builds on the same push. It
+  # reads what GitHub recorded and nothing a job wrote.
+  # ==========================================================================
+  packaged:
+    name: every package of this commit is built
+    needs: [engine, engine-ui-smoke, macos, macos-sign, windows, linux, linux-arm64, linux-rpm-install, linux-flatpak]
+    if: ${{ !cancelled() && github.repository == 'trafficflowhq/ohmail' && github.event_name == 'push' && github.ref == 'refs/heads/next' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Every desktop package and the phone package
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/packaged-commit.sh
 
   linux-desktop-tests:
     name: Linux · desktop Rust tests

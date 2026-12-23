@@ -158,9 +158,6 @@ export interface LeavingHeader extends Record<string, unknown> {
   reason?: unknown;
 }
 
-export type AnyHeader =
-  | RequestHeader | ResponseHeader | ErrorHeader | ReadyHeader | PhaseHeader | MailboxHeader | HostedSessionHeader | LeavingHeader;
-
 /** A `Request` → the frame that carries it. Consumes the request's body. */
 export async function encodeRequest(
   id: number,

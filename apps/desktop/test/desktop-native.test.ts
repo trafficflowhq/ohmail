@@ -385,12 +385,12 @@ describe("Settings → this install", () => {
        about. Reaching this state by the ordinary route means the password was already proved
        against the server the credential records — a real login — so "not sent to either" was a
        false reassurance about credential handling and is asserted against below. */
-    expect(text).toContain("has not been sent to the server it is set to");
+    expect(text).toContain("so it was not sent");
     expect(text).not.toContain("not been sent to either");
 
     // Not the neighbour it would most plausibly be folded into…
     expect(text).not.toContain("Needs re-entering");
-    expect(text).not.toContain("does not open it");
+    expect(text).not.toContain("can no longer be opened");
     // …and not the "newer engine, carry on" default, which is the one a missing case produces.
     expect(text).not.toContain("Nothing is wrong");
     const credential = [...hostEl.querySelectorAll('[role="group"]')]

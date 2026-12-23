@@ -3,6 +3,7 @@
  * the copy's settings record. The reader answers all three or nothing: a record that says anything
  * else where a number belongs tells nothing, and nothing but the three numbers comes out of it.
  */
+import type { EngineMessage } from "@ohmail/wire";
 import { describe, expect, it } from "vitest";
 import { MemoryMirrorStore } from "../src/index.js";
 import { devicesOf, noticeSampleOf } from "../src/notices/sample.js";
@@ -76,5 +77,33 @@ describe("the closed reader of the account's named devices", () => {
     expect(read).toEqual({ made: 5, revoked: 1, live: 2 });
     expect(Object.keys(read!).sort()).toEqual(["live", "made", "revoked"]);
     expect(JSON.stringify(read)).not.toMatch(/Mila|Kitchen|203|android/);
+  });
+});
+
+describe("the new senders a notice counts", () => {
+  it("holds one whose letter poses as a company back for two minutes: it may be in Spam a moment later", async () => {
+    const at = AT;
+    const came = Date.parse(at);
+    const letter = (id: string, over: Partial<EngineMessage> = {}): EngineMessage => ({
+      id, accountId: ACCOUNT, mailboxId: "mb", threadId: null, messageIdHeader: null, subject: `S ${id}`,
+      from: { name: null, address: `${id}@stranger.example` }, to: [], cc: [], date: at, folder: "ohmail/Screener",
+      snippet: "s", unread: true, hasAttachments: false, attachmentCount: 0,
+      sensitivity: { sensitive: false, category: null, no_ai: false, no_forward: false, no_kb: false, priority: false },
+      triage: null, labels: [], remoteContent: "none", updatedAt: at, arrivedAt: at, senderCheck: null, ...over,
+    });
+    const sample = async (nowMs: number, ...letters: EngineMessage[]) => {
+      const store = new MemoryMirrorStore();
+      await store.load();
+      await store.applyChanges(letters.map((m, i): SyncChange => ({ type: "message", op: "create", id: m.id, seq: i + 1, updatedAt: at, entity: m })));
+      const { screenerWaiting, nextWaitingAtMs } = noticeSampleOf(store, null, null, nowMs);
+      return [screenerWaiting, nextWaitingAtMs];
+    };
+    const posing = letter("b", { senderCheck: { reason: "impersonation", brand: "Musterbank", domainShared: false } });
+    const settled = came + 120_000;
+    expect(await sample(came, letter("a"))).toEqual([1, null]);
+    expect(await sample(came + 1_000, letter("a"), posing)).toEqual([1, settled]);
+    expect(await sample(settled, letter("a"), posing)).toEqual([2, null]);
+    // Changed since: when it came decides, so one counted once is not hidden and told again.
+    expect(await sample(settled, { ...posing, unread: false, updatedAt: new Date(settled).toISOString() })).toEqual([1, null]);
   });
 });

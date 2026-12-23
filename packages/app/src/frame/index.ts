@@ -28,6 +28,8 @@ export { layoutPlan } from "./layout-plan.js";
 export { usePlaceLiveArgs } from "./place-live.js";
 export { attributesOf, ROOT_ATTRIBUTES } from "./root-attributes.js";
 export { calendarNoticeFragment } from "./notice-route.js";
+export { standingSaid, useStandingNotice } from "./standing-notice.js";
+export type { AccountStanding, StandingSaid } from "./standing-notice.js";
 export { ADDRESS, fragmentOf, routeOf } from "./route.js";
 export { Scoped, useScopeHere } from "./scope.js";
 export { useRailDrag, useRailDropState } from "./rail-drag.js";

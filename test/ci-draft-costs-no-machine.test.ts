@@ -121,7 +121,7 @@ describe("a draft's push starts no test job in ci.yml", () => {
 
   it("every event but a draft's runs the jobs it ran without the condition", () => {
     const before = CI.replaceAll(GUARD_LINE, "");
-    expect(CI.split(GUARD_LINE).length - 1, "the condition stands on plan and typecheck").toBe(2);
+    expect(CI.split(GUARD_LINE).length - 1, "the condition stands on plan, typecheck and the web build").toBe(3);
     expect(before).not.toBe(CI);
     for (const [what, ev, kind] of ROWS) {
       if (kind === "draft") expect(jobsOn(load(before), ev), what).toEqual(all("success"));
@@ -146,11 +146,11 @@ describe("a draft's push starts no test job in ci.yml", () => {
       expect(text, `the planting changed nothing: ${String(from)}`).not.toBe(CI);
       return load(text);
     };
-    // The one job that needs nothing, unguarded: it alone starts.
+    // A job that needs nothing, unguarded: it alone starts.
     expect(startsOnADraft(planted(`    name: typecheck\n${GUARD_LINE}`, "    name: typecheck\n"))).toEqual(["typecheck: starts on a draft"]);
     // The plan unguarded: everything below it starts.
     expect(startsOnADraft(planted(new RegExp(`(    name: suite · plan\\n    env:\\n      CI_CANDIDATE_MODE: [a-z]+\\n(?: *#.*\\n)*)${GUARD_LINE}`), "$1")))
-      .toEqual(JOBS.filter((j) => j !== "typecheck").map((j) => `${j}: starts on a draft`));
+      .toEqual(JOBS.filter((j) => j !== "typecheck" && j !== "webapp-build").map((j) => `${j}: starts on a draft`));
     // A status function lets a job past a skipped plan.
     expect(startsOnADraft(planted(
       "    name: suite · desktop\n    needs: plan\n    if: needs.plan.outputs.scope != 'build-only'\n",

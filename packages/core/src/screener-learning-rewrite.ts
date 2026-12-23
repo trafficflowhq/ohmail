@@ -65,10 +65,6 @@ export interface StructuredAskRequest {
   };
   maxTokens: number;
 }
-export interface ScreenerRewriteRequest extends StructuredAskRequest {
-  input: ScreenerRewriteInput & { maxWords: number; maxBytes: number };
-  schema: typeof SCHEMA;
-}
 export type ScreenerRewriter = (
   request: StructuredAskRequest, call?: AiCallOptions,
 ) => Promise<unknown>;

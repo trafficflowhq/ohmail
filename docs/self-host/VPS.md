@@ -371,8 +371,19 @@ query or fragment from `OHMAIL_ORIGIN` in `.env` and repeat step 5.
 If startup fails or the ten-minute wait ends, check `docker compose ps -a`
 and the logs of the failed service. Fix the cause and repeat the startup
 command from step 5. The API checks migrations on each boot.
-Confirm sign-in and new mail before
-discarding the backup.
+
+If the error was “address already in use” or “port is already allocated”,
+free port 80 or 443 and make the proxy new. Its old container would start
+without a published port:
+
+```sh
+docker compose up -d --force-recreate --wait proxy
+docker compose port proxy 443
+```
+
+The second command prints the address the site answers on.
+
+Confirm sign-in and new mail before discarding the backup.
 
 To stay on a release, set `OHMAIL_IMAGE_TAG=<released tag>` in `.env`. Not
 `latest`: its three images can skew for a moment while a release publishes.
@@ -777,7 +788,10 @@ storage lives elsewhere:
 
 ## When something looks wrong
 
-- `docker compose ps` — is anything not `healthy`?
+- `docker compose ps` — is anything not `healthy`? If the proxy is not, or
+  shows no `80` and `443` under PORTS, another program held the port when it
+  started. Free the port, then run
+  `docker compose up -d --force-recreate --wait proxy`.
 - `docker compose logs api` and `docker compose logs organizer` — boot
   refusals name the exact variable to fix.
 - `https://mail.example.com/health` — answers only after the schema is

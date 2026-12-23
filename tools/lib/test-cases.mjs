@@ -112,11 +112,3 @@ export function casesOf(text) {
     return { name: [...groups.map((g) => g.title), c.title].join(SEP), at: lineOf, idle };
   });
 }
-
-/**
- * Whether the file holds a case of this name, by `casesOf`. The runner's own name of one run of a table or a loop
- * is not this name: the checklist names the case as written.
- */
-export function caseNamed(text, name) {
-  return casesOf(text).some((c) => c.name === name);
-}

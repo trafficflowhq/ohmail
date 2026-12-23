@@ -135,6 +135,11 @@
     text-overflow: ellipsis;
   }
 
+  .oh-contactcard-count {
+    flex: none;
+    white-space: nowrap;
+  }
+
   .oh-contactcard-row {
     display: flex;
     align-items: center;

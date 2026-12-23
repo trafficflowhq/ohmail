@@ -21,6 +21,110 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.18] — 2026-12-23
+
+### A sent letter says so once
+
+A letter that goes after ohmail was restarted or reloaded now says "Sent to …" for a moment and is gone. It no longer leaves a "Sent" notice that had to be dismissed and came back at the next start. A letter that had already gone says nothing at a start. A letter that still waits and a letter that went without your latest edits still stand until you have seen to them. On the web, the desktop and the phones.
+
+### The page after paying says thank you and where to go
+
+After paying for ohmail Cloud, the page you return to now thanks you, and tells
+you to go back to the ohmail app on your computer or phone, where your account
+opens by itself once the payment is confirmed. Its button opens ohmail in the browser.
+
+### An AI draft answers the letter on screen
+
+A letter counts as your own only as a copy in Sent. On such a letter an AI draft still goes on with the letter you answered; on every other letter it answers the one you are reading.
+
+### The desktop app's closed-account page says where to subscribe
+
+When a trial or a subscription has ended, the desktop app's button now reads
+Subscribe, as on the web, and a line under the message says what it opens: your
+account page, where you choose a plan and pay. An account an operator holds keeps
+Open your ohmail account. The German button for it is now correct German.
+
+### A choice for everyone at a domain moves the mail already here
+
+If a sender already had a place of its own, choosing another place for everyone
+at its domain moved nothing. That sender now goes along, with the mail already
+here and the next message. The message afterwards says how many letters really
+moved, and the sender's card names older rules that still file mail elsewhere.
+
+### Escape and Enter belong to the word you are composing
+
+While you compose a word in Japanese, Chinese or Korean, Escape only takes back the suggestion and no longer closes your reply, Tab stays in the subject, and Ctrl Enter does not send a letter before the word is finished.
+
+### The list stays where you are
+
+After you move or undo letters, the list no longer jumps to the letter that is open beside it.
+
+### You see who gets your answer
+
+Where a letter names many people to answer, the reply shows the first three with their whole address and how many more there are. One press shows them all before you send.
+
+### Pasted text keeps every word
+
+A paragraph standing alone between two headings or lists was dropped when you pasted a page into a letter,
+and the cells of a table ran together. Every word you copied is now in the letter: a table becomes one line
+per row with its cells apart, and captions, columns and boxes keep their own lines. What the
+page does not show, such as a text for screen readers, stays out of your letter.
+
+### Phishing in a company's name goes to Spam sooner
+
+A message that poses as a known company from an address that isn't the company's now goes to Spam on its own when
+a second sign agrees: AI called it spam, it failed the check of the domain it comes from, or its subject presses
+you about a bill or an account. Until now an AI answer left it waiting with "AI says Spam. Please confirm."
+
+With the company's name as the only sign, it waits in the Screener with its warning, because a real letter can look
+the same. Mail from anyone you know at that company is not filed this way, and neither is mail that a mailing
+service or a forwarder sends for the company when the message shows it. A name that is also an ordinary word or a
+surname needs a pressing subject and a failed check.
+
+Take a message out of Spam, and ohmail stops filing that sender this way for as long as the mailbox stays connected.
+
+### The phone and desktop apps explain a failed pairing in plain words
+
+When a pairing, a server address or the access for your other devices does not work, the phone and the desktop
+app say what is wrong and what to do. They no longer speak of builds, markers, doors or an engine.
+
+### Two messages no longer wait for a press
+
+"ohmail's window stopped and was reloaded" on the desktop and "Your browser blocked the new window" now pass by themselves. Each used to stand until you pressed Dismiss, and the press changed nothing.
+
+### Setup stays in one language
+
+An account created from an invitation keeps the language the invitation was read in. On phones, long German button names
+in setup take a line of their own instead of running over the button's edge.
+
+### Setup says why it did not go on
+
+When an account, a setup token or a mailbox connection is refused, or something is still missing, the reason now stands
+beside the button you pressed, on every screen size and in the language you are reading. Connect no longer stays grey
+without a word: it names what is missing and opens the server fields when it needs them. On phones the button stays at
+the foot of the page and no longer covers the field you are typing in. A Sign in link that threw your entries away is
+gone.
+Where the servers of your address or its provider are known, Connect offers them instead of asking you for them.
+
+### The page says when your server does not answer
+
+When the server or its database is out, the page no longer keeps saying that your mailbox is opening. It says that
+the server cannot be reached and offers to load again. On your own server, the start of the stack now fails with a
+clear state when port 80 or 443 was taken, and the guide says how to bring the site back.
+
+### The mail after a trial says the trial ended, within the hour
+
+On ohmail Cloud, the mail sent when a trial has ended and ohmail stops organizing
+now says that the trial ended, not that a subscription did, and it goes out within
+the hour. It could come a day later.
+
+### The desktop and phone apps say when a trial has ended
+
+On ohmail Cloud, the day after a trial ends the desktop app and the phone app now
+say so above your mail, as the web app does: the trial has ended, and the day ohmail
+organizes until. The desktop app also names that day after a failed payment, and
+leads to Settings › Subscription. The store builds state the fact only.
+
 ## [2.2.17] — 2026-12-23
 
 ### Back shows the letter at once
@@ -25204,7 +25308,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.17...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.18...HEAD
+[2.2.18]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.18
 [2.2.17]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.17
 [2.2.16]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.16
 [2.2.15]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.15
