@@ -1,10 +1,17 @@
 /**
- * THE INVITATIONS ON THIS VERSION: the occurrences from today to the last day the device holds, worked into the
- * groups again whenever the mirror moves. Nothing is kept: a cancel that arrives while a row is open is drawn at once.
+ * THE INVITATIONS ON THIS VERSION: the occurrences from today to the last day the device holds, and the letters
+ * whose invitation no calendar holds, worked into the groups again whenever the mirror moves. Nothing is kept: a cancel that arrives while a row is open is drawn at once.
  */
 import { useEffect, useMemo, useState } from "react";
 import { isoOfDay, nowIn, readerZones, type CalendarPort } from "@ohmail/app-logic/calendar";
-import { invitationsInWindow, type InvitationGroups } from "@ohmail/app-logic/calendar/invitations";
+import {
+  invitationsInWindow,
+  letterInvitations,
+  type InvitationGroups,
+  type InvitationRow,
+} from "@ohmail/app-logic/calendar/invitations";
+import { usePresentedMirror } from "@ohmail/app-logic/reading";
+import type { EngineMessage } from "@ohmail/wire";
 import { ownAddressesOf } from "@ohmail/app-logic/mail-state";
 import { useFrame } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
@@ -43,9 +50,38 @@ export interface Invitations {
   readonly sources: ReturnType<typeof useSources>;
 }
 
+const NO_LETTERS: readonly EngineMessage[] = [];
+
+/** The account's letters, where this app shows mail: an invitation in one is answered there. */
+function useLetters(): readonly EngineMessage[] {
+  const { host } = useFrame();
+  const mirror = usePresentedMirror();
+  const mail = host.capabilities.products === "both";
+  const stamp = mirror?.stampOf("message");
+  return useMemo(
+    () => (mail && mirror && stamp !== undefined ? mirror.list<EngineMessage>("message") : NO_LETTERS),
+    [mail, mirror, stamp],
+  );
+}
+
+const byDay = (a: InvitationRow, b: InvitationRow) =>
+  a.day === b.day ? (a.when?.startMinute ?? -1) - (b.when?.startMinute ?? -1) : a.day < b.day ? -1 : 1;
+
+function withLetters(groups: InvitationGroups, letters: readonly InvitationRow[]): InvitationGroups {
+  if (letters.length === 0) return groups;
+  const waiting = letters.filter((row) => row.answer === "none");
+  return {
+    ...groups,
+    toAnswer: [...groups.toAnswer, ...waiting].sort(byDay),
+    answered: [...groups.answered, ...letters.filter((row) => row.answer !== "none")].sort(byDay),
+    waiting: groups.waiting + waiting.length,
+  };
+}
+
 export function useInvitations(port: CalendarPort | typeof NONE): Invitations | null {
   const sources = useSources(port);
   const own = useOwnAddresses();
+  const letters = useLetters();
   const zone = useTimeZone();
   const zones = readerZones();
   const now = nowIn(Date.now(), zone, zones);
@@ -62,6 +98,15 @@ export function useInvitations(port: CalendarPort | typeof NONE): Invitations | 
       zone,
       zones,
     });
-    return groups === null ? null : { groups, today, sources };
-  }, [sources, own, today, zone, zones, port]);
+    if (groups === null) return null;
+    const mailed = letterInvitations({
+      letters,
+      events: sources.events,
+      ownAddresses: own,
+      todayKey: today,
+      zone,
+      zones,
+    });
+    return { groups: withLetters(groups, mailed), today, sources };
+  }, [sources, own, letters, today, zone, zones, port]);
 }

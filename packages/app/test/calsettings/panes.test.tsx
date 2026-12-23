@@ -538,6 +538,32 @@ describe("View", () => {
     expect(settings).toHaveBeenCalledTimes(1);
   });
 
+  it("asks for the settings again by itself after a start without a network", async () => {
+    vi.useFakeTimers();
+    try {
+      const settings = vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError("no network"))
+        .mockResolvedValue({ ...SAID, weekNumbers: true });
+      function Reading() {
+        return <output>{useSharedCalendarSettings()!.said?.weekNumbers ? "On" : "Off"}</output>;
+      }
+      render(
+        <CalendarSettingsScope port={{ ...mirror(SAID).port, settings }} setup="none">
+          <Reading />
+        </CalendarSettingsScope>,
+      );
+      await act(async () => undefined);
+      expect(screen.getByText("Off")).toBeTruthy();
+      await act(async () => vi.advanceTimersByTimeAsync(5_000));
+      expect(screen.getByText("On")).toBeTruthy();
+      await act(async () => vi.advanceTimersByTimeAsync(600_000));
+      expect(settings).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("recovers after a first calendar settings read fails with 503 db_busy", async () => {
     const w = mirror(SAID);
     const settings = vi

@@ -22,7 +22,7 @@
 import type { EngineMessage } from "@ohmail/wire";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
-  calendarEventsOf, watchWireFailedLists, withoutCalendarBodies, type DistinctCalendarEvent,
+  calendarEventsOf, isCalendarMime, watchWireFailedLists, withoutCalendarBodies, type DistinctCalendarEvent,
   type OhmailEngine, type StagedPreview,
 } from "@ohmail/client-engine";
 import type { AttachmentItem, AttachmentsChrome, DoorAttachmentsView } from "./doors.js";
@@ -308,6 +308,20 @@ const useCommitEffect = typeof window === "undefined" ? useEffect : useLayoutEff
  */
 const SIBLING_LIST_CONCURRENCY = 4;
 
+/**
+ * HOW MANY PANES SHOW A LETTER'S FILES, per engine and not per mount of the hook. The frame is mounted again
+ * over the same engine while an ask is still on its way (a reload opens the letter first and the rest of the
+ * app a moment later), and the ask belongs to the mount that is gone: counted in that mount alone, its answer
+ * found nobody waiting and let the list go under the pane that shows it now, which had joined the same ask
+ * and never asked again. The letter then ended at its signature, its files and its invitation missing.
+ */
+const HOLDS = new WeakMap<OhmailEngine, Map<string, number>>();
+function holdsOn(engine: OhmailEngine): Map<string, number> {
+  let holds = HOLDS.get(engine);
+  if (holds === undefined) HOLDS.set(engine, (holds = new Map()));
+  return holds;
+}
+
 /** The at-rest value for the download-all set — one frozen instance, so idle renders share it. */
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 
@@ -380,12 +394,11 @@ export function useMessageAttachments(
    */
   const loaded = useRef<Set<string>>(new Set());
   /** Per-id hold counts from the panes on screen ({@link AttachmentsChrome.hold}). */
-  const holds = useRef<Map<string, number>>(new Map());
-  const wanted = useCallback((id: string): boolean => loaded.current.has(id) || holds.current.has(id), []);
+  const holds = holdsOn(engine);
   const wantedIds = useCallback(function* (): Iterable<string> {
     yield* loaded.current;
-    for (const id of holds.current.keys()) if (!loaded.current.has(id)) yield id;
-  }, []);
+    for (const id of holds.keys()) if (!loaded.current.has(id)) yield id;
+  }, [holds]);
 
   /* THE SUBSCRIPTION, over every id something on screen wants: the selection's release set and
      every pane's hold. Open whenever the capability exists, because a pane can hold a message
@@ -405,10 +418,11 @@ export function useMessageAttachments(
 
   /**
    * The one ask, with everything an ask entails — the probe escalation and the calendar pass.
-   * `fresh` is the bounded re-ask of a failed list (a drain, a revival): `reaskAttachments`.
+   * `fresh` is the bounded re-ask of a failed list (a drain, a revival): `reaskAttachments`; `retry` a
+   * person's own press on a failed one, which owes the invitation's details as every ask does.
    */
   const ask = useCallback(
-    (id: string, fresh = false): Promise<void> => {
+    (id: string, how?: "fresh" | "retry"): Promise<void> => {
       // Metadata only: `cost: "read"`, one indexed row read, nothing reaches IMAP. The bytes
       // are a separate, deliberate act — never speculative, never per row, because a paid fetch
       // needs a person behind it.
@@ -418,7 +432,8 @@ export function useMessageAttachments(
       // probe exists to settle — one single-flight `POST /auth/refresh` whose answer either heals
       // the session silently (and the revival below re-asks this list) or confirms the death that
       // puts the real re-auth prompt on screen. A no-op wherever no probe is registered.
-      return (fresh ? engine.reaskAttachments(id) : engine.loadAttachments(id)).then((outcome) => {
+      const answer = how === "fresh" ? engine.reaskAttachments(id) : engine.loadAttachments(id, { retry: how === "retry" });
+      return answer.then((outcome) => {
         /*
          * A completion that outlived its selection is re-released, not acted on: the engine does not
          * cancel a list read on release, so a reader who left the thread before a slow response
@@ -432,9 +447,10 @@ export function useMessageAttachments(
          * engine THAT WAS ASKED: the selection moved on (the id left the release set), or the
          * whole ENGINE was replaced under the hook (desktop mailbox switch, live→demo) — in
          * which case even a matching id belongs to a different mirror and acting on it would
-         * write the old world's answer into the new one's bookkeeping (review finding).
+         * write the old world's answer into the new one's bookkeeping (review finding). A pane
+         * that holds the id on this engine wants it, whichever mount of the hook asked.
          */
-        if (engineRef.current !== engine || !wanted(id)) {
+        if (!holds.has(id) && (engineRef.current !== engine || !loaded.current.has(id))) {
           engine.releaseAttachments(id);
           return;
         }
@@ -446,7 +462,7 @@ export function useMessageAttachments(
         if (outcome.state === "ready") void engine.loadCalendarTexts(id);
       });
     },
-    [engine, wanted],
+    [engine, holds],
   );
 
   useEffect(() => {
@@ -460,11 +476,11 @@ export function useMessageAttachments(
       // id keeps it, and that pane's last release lets it go (`releaseList` keeps an answered
       // failure either way).
       for (const id of loaded.current) {
-        if (!holds.current.has(id)) releaseList(engine, id);
+        if (!holds.has(id)) releaseList(engine, id);
       }
       loaded.current.clear();
     };
-  }, [engine, messageId, available, ask]);
+  }, [engine, holds, messageId, available, ask]);
 
   /**
    * The siblings' lists — a thread's panels all show their files, not only the focused one
@@ -537,7 +553,7 @@ export function useMessageAttachments(
             // so a reader never waits out a long thread. Asked only while still held and unasked.
             const heldId = pendingHolds.current.shift();
             if (heldId !== undefined) {
-              if (holds.current.has(heldId) && !loaded.current.has(heldId)) await askRef.current(heldId);
+              if (holdsOn(engineRef.current).has(heldId) && !loaded.current.has(heldId)) await askRef.current(heldId);
               continue;
             }
             const id = pendingLists.current.shift();
@@ -601,7 +617,7 @@ export function useMessageAttachments(
       for (const id of [...wantedIds()]) {
         const held = engine.attachmentsOf(id);
         if (held.state !== "failed" || !isAuthListFailure(held.code)) continue;
-        void askRef.current(id, true);
+        void askRef.current(id, "fresh");
       }
     });
   }, [engine, messageId, available, wantedIds]);
@@ -614,7 +630,7 @@ export function useMessageAttachments(
    */
   useEffect(() => {
     if (!available) return;
-    return watchWireFailedLists(engine, wantedIds, (id) => void askRef.current(id, true));
+    return watchWireFailedLists(engine, wantedIds, (id) => void askRef.current(id, "fresh"));
   }, [engine, messageId, available, wantedIds]);
 
   /**
@@ -656,7 +672,7 @@ export function useMessageAttachments(
             error: held.error,
             code: held.code,
             retryable: held.retryable,
-            onRetry: () => void engine.loadAttachments(id, { retry: true }),
+            onRetry: () => void askRef.current(id, "retry"),
           };
         default: {
           /* Exhaustive: a state the engine grows must be given an answer here, never dropped
@@ -739,6 +755,13 @@ export function useMessageAttachments(
       calendarEventsOf(engine, id, opts?.attachmentTiles),
     [engine],
   );
+
+  const eventsPending = useCallback((id: string): boolean => {
+    if (engine.calendarTextsOf(id).size > 0) return false;
+    const list = engine.attachmentsOf(id, { includeInlineParts: true });
+    if (list.state !== "ready") return list.state === "loading";
+    return list.items.some((item) => isCalendarMime(item.mimeType) && item.state !== "failed" && item.state !== "too_large");
+  }, [engine]);
 
   const needCidImages = useCallback(
     (id: string, contentIds: string[], opts?: { first?: boolean }): Promise<void> => engine.loadInlineImages(id, contentIds, opts),
@@ -840,8 +863,8 @@ export function useMessageAttachments(
   /* The release goes to the engine that was HELD, and runs once however often it is called. */
   const hold = useCallback(
     (id: string): (() => void) => {
-      const count = holds.current.get(id) ?? 0;
-      holds.current.set(id, count + 1);
+      const count = holds.get(id) ?? 0;
+      holds.set(id, count + 1);
       if (count === 0 && !loaded.current.has(id)) {
         pendingHolds.current.push(id);
         pump();
@@ -850,17 +873,17 @@ export function useMessageAttachments(
       return () => {
         if (released) return;
         released = true;
-        const left = (holds.current.get(id) ?? 1) - 1;
+        const left = (holds.get(id) ?? 1) - 1;
         if (left > 0) {
-          holds.current.set(id, left);
+          holds.set(id, left);
           return;
         }
-        holds.current.delete(id);
+        holds.delete(id);
         if (!loaded.current.has(id)) releaseList(engine, id);
         onUnshown.current?.(id);
       };
     },
-    [engine, pump],
+    [engine, holds, pump],
   );
 
   /**
@@ -874,10 +897,10 @@ export function useMessageAttachments(
   const chrome = useMemo(
     (): AttachmentsChrome => ({
       itemsOf, open, ensure, releasePreviews, blobOf, downloadAll, downloadingAll: downloadingAllOf,
-      cidImagesOf, needCidImages, eventsOf, hold, shown,
+      cidImagesOf, needCidImages, eventsOf, eventsPending, hold, shown,
     }),
     // What the door can show moved: a reader under a context renders again only when its value does.
-    [itemsOf, open, ensure, releasePreviews, blobOf, downloadAll, downloadingAllOf, cidImagesOf, needCidImages, eventsOf, hold, shown],
+    [itemsOf, open, ensure, releasePreviews, blobOf, downloadAll, downloadingAllOf, cidImagesOf, needCidImages, eventsOf, eventsPending, hold, shown],
   );
 
   return available ? chrome : undefined;

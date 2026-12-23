@@ -33,7 +33,7 @@ const end: EventTime = {
   wall: { year: 2026, month: 11, day: 18, hour: 11, minute: 0, second: 0 },
   tzid: LAB,
 };
-const UNPLACED = "1 event in a time zone this device does not know";
+const UNPLACED = /unknown time zone/;
 
 describe("one zone source for every view", () => {
   it("the Month, the Year, the Agenda and Search place an event by the zone source they are handed, as the Week and the Day do", () => {

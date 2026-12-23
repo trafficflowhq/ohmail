@@ -15,10 +15,10 @@ import { settleFirstPaint } from "./_first-paint.js";
  * A SENDER THE STORE DOES NOT LIST LEAVES THE SCREENER ONCE THE QUEUE'S PAGES HAVE PASSED THEM.
  *
  * The first page speaks only for senders newer than its last row, so an unlisted sender whose
- * held mail is older stays a waiting row: they may be on a later page. Reading those pages is the
- * store's answer about them, and the row stayed after it. Now the pages read so far speak for
- * every sender newer than their last row, and the whole queue once they reach its end; the
- * sender's mail presents in the Ohbox, as it does for a sender the first page speaks for.
+ * held mail is older may be on a later page. The app reads those pages by itself, without anybody
+ * asking the Screener for more: they speak for every sender newer than their last row, and for the
+ * whole queue once they reach its end; the sender's mail then presents in the Ohbox, as it does for
+ * a sender the first page speaks for.
  */
 
 (globalThis as unknown as { React: unknown }).React = React;
@@ -130,18 +130,16 @@ async function mount(engine: OhmailEngine): Promise<void> {
 const waitingAddresses = (): string[] => state.current!.waiting.map((x) => x.from.address);
 
 describe("an unlisted sender older than the first page", () => {
-  it("stays while no page has passed them, and leaves once the pages reach the queue's end", async () => {
+  it("leaves once the pages reach the queue's end, before anybody asks for more", async () => {
     const engine = new OhmailEngine({ adapter: new HttpAdapter({ baseUrl: "/api" }) });
     await engine.start();
     await mount(engine);
-    expect(waitingAddresses(), "the first page cannot speak for c yet").toContain("c@old.test");
-    expect(presented(engine).get<EngineMessage>("message", "mc")?.folder).toBe("ohmail/Screener");
+    expect(waitingAddresses(), "the pages ended the queue without c, and c is still a waiting row").not.toContain("c@old.test");
+    expect(presented(engine).get<EngineMessage>("message", "mc")?.folder, "c's mail is in no pile").toBe("INBOX");
 
     await act(async () => { state.current!.waitingMore.load(); });
     await flush();
     expect(waitingAddresses()).toContain("far@away.test");
-    expect(waitingAddresses(), "the pages ended the queue without c, and c is still a waiting row").not.toContain("c@old.test");
-    expect(presented(engine).get<EngineMessage>("message", "mc")?.folder, "c's mail is in no pile").toBe("INBOX");
   });
 
   it("a page that has not reached them yet leaves them waiting", async () => {
@@ -200,8 +198,9 @@ it("an unread change keeps the pages already loaded", async () => {
     releasedFolder: presented(engine).get<EngineMessage>("message", "mc")?.folder,
   }).toEqual({ loadedPageVisible: true, releasedFolder: "INBOX" });
 
-  // A new hold past the first-page edge is outside the earlier walk's coverage.
+  // A new hold past the first page's last row: the pages past it are read again, and list its sender.
   const arrival = held("new", "new@sender.test", new Date(Date.parse(AT) - 3_600_000).toISOString());
+  onward = [{ ...ONWARD, messageId: arrival.id, sender: { address: "new@sender.test", name: null }, receivedAt: arrival.date }, ONWARD];
   await act(async () => {
     await store.applyChanges([{
       type: "message", op: "create", id: arrival.id, seq: 3, updatedAt: arrival.updatedAt, entity: arrival,

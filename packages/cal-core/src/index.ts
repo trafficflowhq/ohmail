@@ -25,6 +25,7 @@ export * from "./ical/values.js";
 export * from "./ical/event.js";
 export * from "./ical/vtimezone.js";
 export * from "./ical/calendar.js";
+export * from "./ical/known-zones.js";
 export * from "./itip/methods.js";
 export * from "./itip/order.js";
 export * from "./itip/match.js";

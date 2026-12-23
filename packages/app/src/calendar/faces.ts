@@ -85,6 +85,21 @@ function saidOf(
   };
 }
 
+/** Its time can be moved in a view: it stands at a time of its own, and the account may change or propose one. */
+function timeEditableOf(
+  o: ShownOccurrence,
+  connection: CalendarConnectionRecord | undefined,
+  own: readonly string[] | null,
+  proposals: boolean,
+): boolean {
+  return (
+    !o.zoneUnknown &&
+    o.record.end !== null &&
+    (canEditRecord(o.record, connection, own, o.calendar.access, o.series) ||
+      (proposals && canProposeRecord(o.record, own, sharedCalDav(o.calendar.access, connection))))
+  );
+}
+
 export function faceOf(
   o: ShownOccurrence,
   connections: ReadonlyMap<string, CalendarConnectionRecord>,
@@ -106,6 +121,8 @@ export function faceOf(
     end: o.occurrence.end,
     tone,
     ref: { event, occurrence: key, day: o.day },
+    ...(o.zoneUnknown && { zoneUnknown: true as const }),
+    ...(o.zonePending && { zonePending: true as const }),
   };
   if (o.calendar.access === "busy") {
     return {
@@ -177,12 +194,7 @@ export function faceOf(
     repeats: o.occurrence.source === "override" ? "apart" : o.occurrence.source === "rule" ? "series" : null,
     viewOnly,
     viewOnlyReason,
-    timeEditable:
-      !viewOnly &&
-      !failedCreate &&
-      o.record.end !== null &&
-      (canEditRecord(o.record, connection, own, o.calendar.access, o.series) ||
-        (proposals && canProposeRecord(o.record, own, sharedCalDav(o.calendar.access, connection)))),
+    timeEditable: !viewOnly && !failedCreate && timeEditableOf(o, connection, own, proposals),
     waits,
     ...(answered ? saidOf(o, answer) : {}),
     status,

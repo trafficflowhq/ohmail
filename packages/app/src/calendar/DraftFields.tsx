@@ -4,13 +4,12 @@ import { repeatLine } from "./EventActionQuestion.js";
 import { endTimeEdit } from "./time-picker-options.js";
 import { DatePicker } from "./DatePicker.js";
 import { EventForm, type CalendarTone, type EventFormProps, type EventFormRow } from "@ohmail/ui/calendar";
-import { addDays, clockOf, readQuickEntry, type CalendarRecord } from "@ohmail/app-logic/calendar";
+import type { CalendarRecord } from "@ohmail/app-logic/calendar";
 import { useLocale, useText, useTimeZone, type Text } from "../text/index.js";
 import { ShowAsMenu } from "./ShowAsMenu.js";
 import { calendarRow, DraftCalendarMenu, type CalendarChooser } from "./DraftCalendarMenu.js";
 import { ZoneMenu } from "./ZoneMenu.js";
 import { useEditorRows, type EditorRows } from "./use-editor-rows.js";
-import { zoneForCity } from "./zone-names.js";
 import { useDraftPlace } from "./DraftPlace.js";
 import { whenRows, type MenuAnchor } from "./when-rows.js";
 import { TimePicker } from "./TimePicker.js";
@@ -27,6 +26,8 @@ interface Props {
   readonly edit?: EditorRows;
   readonly fixedTime?: string;
   readonly ordinaryOnly?: boolean;
+  /** Its days are listed one by one, or stand alone: no repeat is offered for them. */
+  readonly repeatFixed?: boolean;
   readonly timeZone?: string;
   readonly placeSource?: string;
   readonly change: (edit: Partial<EventDraft>) => void;
@@ -78,6 +79,9 @@ function repeatRow(
   }
 }
 
+/** What can still be added, in the order the filled rows have. */
+const ADDED = ["repeat", "invitees", "call", "place", "alert", "notes"];
+
 export function DraftFields({
   draft,
   today,
@@ -89,6 +93,7 @@ export function DraftFields({
   cancel,
   fixedTime,
   ordinaryOnly,
+  repeatFixed,
   timeZone,
   edit,
   repeatShapes,
@@ -125,7 +130,7 @@ export function DraftFields({
       });
   const openRepeat = (event: MouseEvent<HTMLButtonElement>) =>
     setMenu({ kind: "repeat", anchor: event.currentTarget });
-  const repeat = repeatRow(draft, t, locale, menu?.kind === "repeat", openRepeat, timeZone);
+  const repeat = !repeatFixed && repeatRow(draft, t, locale, menu?.kind === "repeat", openRepeat, timeZone);
   if (repeat) rows.push(repeat);
   rows.push(...details.beforePlace, ...place.rows, ...details.afterPlace);
   const overlay = menu && (
@@ -152,42 +157,38 @@ export function DraftFields({
   if (chooser.note && !chooser.choose)
     rows.push({ id: "calendar-note", items: [{ kind: "word", text: chooser.note }] });
   rows.push(...notesRow(draft, change, t));
+  const adds: NonNullable<EventFormProps["adds"]>[number][] = [
+    ...details.adds,
+    ...(!ordinaryOnly && !repeatFixed && !draft.repeat
+      ? [{ id: "repeat", word: t("edit.repeatLabel"), icon: "repeat" as const, onPress: openRepeat }]
+      : []),
+    ...(draft.place === null
+      ? [
+          {
+            id: "place",
+            word: t("create.place"),
+            icon: "pin" as const,
+            onPress: () => {
+              change({ place: "" });
+              place.open?.();
+            },
+          },
+        ]
+      : []),
+    ...(draft.notes === null
+      ? [
+          {
+            id: "notes",
+            word: t("create.notes"),
+            icon: "note" as const,
+            onPress: () => change({ notes: "" }),
+          },
+        ]
+      : []),
+  ].sort((a, b) => ADDED.indexOf(a.id) - ADDED.indexOf(b.id));
   return (
     <>
-      <EventForm
-        rows={rows}
-        adds={[
-          ...details.adds,
-          ...(!ordinaryOnly && !draft.repeat
-            ? [{ id: "repeat", word: t("edit.repeatLabel"), icon: "repeat" as const, onPress: openRepeat }]
-            : []),
-          ...(draft.place === null
-            ? [
-                {
-                  id: "place",
-                  word: t("create.place"),
-                  icon: "pin" as const,
-                  onPress: () => {
-                    change({ place: "" });
-                    place.open?.();
-                  },
-                },
-              ]
-            : []),
-          ...(draft.notes === null
-            ? [
-                {
-                  id: "notes",
-                  word: t("create.notes"),
-                  icon: "note" as const,
-                  onPress: () => change({ notes: "" }),
-                },
-              ]
-            : []),
-        ]}
-        submit={submit}
-        cancel={cancel}
-      />
+      <EventForm rows={rows} adds={adds} submit={submit} cancel={cancel} />
       {place.overlay}
       {details.menu}
       {overlay}
@@ -305,36 +306,4 @@ function DraftMenus({
       )}
     </>
   );
-}
-
-export type NewEventDraft = EventDraft & { readonly typed?: true };
-const DAY_MINUTES = 24 * 60;
-
-export function readDraftEntry(written: NewEventDraft, today: string) {
-  const read = written.typed && readQuickEntry(written.title, { today, zoneOf: zoneForCity });
-  if (!read) return null;
-  const day = read.day ?? written.day;
-  const end = read.to ?? 0;
-  const endDay = read.endDay ?? day;
-  const draft: NewEventDraft = {
-    ...written,
-    title: read.title,
-    day,
-    ...((read.day || read.from !== undefined || read.zone || read.allDay !== undefined) && {
-      moveLength: undefined,
-      laterEnd: undefined,
-    }),
-    ...(read.from === undefined
-      ? read.day && { endDay: read.endDay ?? null }
-      : {
-          from: clockOf(read.from),
-          to: clockOf(end % DAY_MINUTES),
-          endDay: end >= DAY_MINUTES ? addDays(endDay, Math.floor(end / DAY_MINUTES)) : (read.endDay ?? null),
-        }),
-    allDay: read.allDay ?? written.allDay,
-    place: read.place ?? written.place,
-    zone: read.zone ?? written.zone,
-    alarms: read.alert === undefined ? written.alarms : [read.alert],
-  };
-  return { draft, marks: read.marks, guest: read.guest };
 }

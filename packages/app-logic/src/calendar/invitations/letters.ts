@@ -1,0 +1,148 @@
+/**
+ * INVITATIONS AS LETTERS CARRY THEM: which of them still stand, and those the calendar does not hold itself. An
+ * invitation that came by mail to an account whose calendar takes none of its own is on no calendar until it is
+ * answered, so a list read from the calendars alone would say that nothing waits.
+ */
+import {
+  eventTimeOf,
+  keyTimeOf,
+  recurrenceKeyString,
+  storedTimeOf,
+  wallIn,
+  type ZoneSource,
+} from "@ohmail/cal-core";
+import type { CalendarEventRecord, CalendarTime, EngineMessage, MessageInvitationDTO } from "@ohmail/wire";
+import { placeOfFolder } from "../../reader/head-model.js";
+import { daySpanOf } from "../spans/days.js";
+import type { InvitationRow } from "./contract.js";
+
+type Letter = Pick<EngineMessage, "id" | "mailboxId" | "subject" | "from" | "folder" | "invitation">;
+
+const folded = (address: string | null | undefined): string => address?.trim().toLowerCase() ?? "";
+
+/** What became of an invitation in later letters of its organizer, as the server reads them before an answer leaves. */
+export interface InvitationStanding {
+  readonly cancelled: boolean;
+  /** The letter that cancelled this very event or day, where it lies here: the copy is taken off the calendar by it. */
+  readonly cancelledBy: string | null;
+  /** The letter with the newest later revision. */
+  readonly replacedBy: string | null;
+}
+
+export function invitationStandingOf(letter: Letter, letters: readonly Letter[]): InvitationStanding {
+  const asked = letter.invitation;
+  let cancelled = false;
+  let cancelledBy: { id: string; sequence: number } | null = null;
+  let newest: { id: string; sequence: number } | null = null;
+  if (!asked?.organizer || asked.method !== "REQUEST")
+    return { cancelled: false, cancelledBy: null, replacedBy: null };
+  for (const { id, mailboxId, invitation: other } of letters) {
+    if (!other || other.uid !== asked.uid || id === letter.id || mailboxId !== letter.mailboxId) continue;
+    if (folded(other.organizer) !== folded(asked.organizer)) continue;
+    const sameDay = other.recurrenceId === asked.recurrenceId;
+    if (other.method === "CANCEL" && (sameDay || other.recurrenceId === "")) {
+      // The same revision may have been sent again after its cancellation: only the server can order those two.
+      if (other.sequence <= asked.sequence) continue;
+      cancelled = true;
+      if (sameDay && other.sequence > (cancelledBy?.sequence ?? -1))
+        cancelledBy = { id, sequence: other.sequence };
+    } else if (other.method === "REQUEST" && sameDay && other.sequence > asked.sequence) {
+      if (newest === null || other.sequence > newest.sequence) newest = { id, sequence: other.sequence };
+    }
+  }
+  return {
+    cancelled,
+    cancelledBy: cancelledBy?.id ?? null,
+    replacedBy: newest?.id ?? null,
+  };
+}
+
+/** An invitation's start as its row keeps it, where the letter's own file is not read. */
+export function invitationStart(
+  invitation: Pick<MessageInvitationDTO, "start" | "startsAt">,
+): CalendarTime | null {
+  const { start, startsAt } = invitation;
+  if (start && /^\d{8}$/.test(start)) return { kind: "date", value: start };
+  if (startsAt) return storedTimeOf({ kind: "instant", epochMs: Date.parse(startsAt) });
+  return start && /^\d{8}T\d{6}$/.test(start) ? { kind: "floating", value: start } : null;
+}
+
+/**
+ * Is this record the occurrence a letter names? A letter names a day in a zone of its file's own by the clock time and
+ * the zone's bare name; the calendar has read the file, and keeps the moment and a zone with the same clock.
+ */
+export function sameOccurrence(
+  record: Pick<CalendarEventRecord, "recurrenceId" | "start">,
+  key: string,
+  zones: ZoneSource,
+): boolean {
+  if (record.recurrenceId === key) return true;
+  const named = keyTimeOf(key, null);
+  const kept = keyTimeOf(record.recurrenceId, null);
+  if (named?.kind !== "zoned" || kept?.kind !== "instant" || !record.start.zone) return false;
+  if (zones.offsetAt(named.tzid, 0) !== null) return false;
+  const wall = wallIn(kept.epochMs, record.start.zone, zones);
+  return wall !== null && recurrenceKeyString({ kind: "wall", wall, tzid: named.tzid }) === key;
+}
+
+/** Letters nobody is asked to answer yet: junk, screened out, or still at the door. */
+const ELSEWHERE = new Set(["spam", "screened", "screener"]);
+
+export interface LetterInvitationsInput {
+  readonly letters: readonly Letter[];
+  readonly events: readonly { readonly record: CalendarEventRecord }[];
+  readonly ownAddresses: readonly string[];
+  readonly todayKey: string;
+  readonly zone: string;
+  readonly zones: ZoneSource;
+}
+
+/** The mailed invitations from today on that no calendar holds as an invitation, the earliest day first. */
+export function letterInvitations(input: LetterInvitationsInput): InvitationRow[] {
+  const own = new Set(input.ownAddresses.map(folded));
+  const held = new Map<string, CalendarEventRecord[]>();
+  for (const { record } of input.events)
+    if (record.myAnswer !== null) held.set(record.uid, [...(held.get(record.uid) ?? []), record]);
+  const invited = input.letters.filter((letter) => letter.invitation);
+  const rows = new Map<string, InvitationRow>();
+  for (const letter of invited) {
+    const { invitation, mailboxId } = letter;
+    if (!invitation || invitation.method !== "REQUEST" || !invitation.invitedAddress || !invitation.organizer)
+      continue;
+    if (own.has(folded(invitation.organizer)) || ELSEWHERE.has(placeOfFolder(letter.folder) ?? "")) continue;
+    if (held.get(invitation.uid)?.some((r) => sameOccurrence(r, invitation.recurrenceId, input.zones)))
+      continue;
+    const key = [mailboxId, invitation.uid, invitation.recurrenceId].join("\u0000");
+    const start = invitationStart(invitation);
+    const at = start && eventTimeOf(start);
+    const when = at && daySpanOf({ start: at, end: at }, input.zone, input.zones);
+    if (rows.has(key) || !when || when.first < input.todayKey) continue;
+    const { cancelled, replacedBy } = invitationStandingOf(letter, invited);
+    if (cancelled || replacedBy) continue;
+    rows.set(key, {
+      ref: { event: `letter-${letter.id}`, occurrence: null, day: when.first },
+      letter: letter.id,
+      recordId: `letter-${letter.id}`,
+      updatedAt: "",
+      title: letter.subject,
+      day: when.first,
+      organizer:
+        folded(letter.from.address) === folded(invitation.organizer) && letter.from.name
+          ? letter.from.name
+          : invitation.organizer,
+      calendarId: "",
+      answer: invitation.answer ?? "none",
+      cancelled: false,
+      waiting: null,
+      refusal: null,
+      refusedWriteId: null,
+      viewOnly: false,
+      connectionStopped: false,
+      when,
+      place: null,
+    });
+  }
+  return [...rows.values()].sort((a, b) =>
+    a.day < b.day ? -1 : a.day > b.day ? 1 : (a.when?.startMinute ?? -1) - (b.when?.startMinute ?? -1),
+  );
+}

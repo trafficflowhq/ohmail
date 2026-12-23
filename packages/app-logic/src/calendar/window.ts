@@ -10,12 +10,14 @@ import {
   expandAll,
   localDay,
   eventTimeOf,
+  instantOf,
   keyTimeOf,
   momentOrUtc,
   occurrenceOf,
   storedTimeOf,
   recurrenceKeyString,
   MS_PER_DAY,
+  type EventTime,
   type ExpansionStop,
   type Occurrence,
   type PlainDate,
@@ -47,6 +49,10 @@ export interface ShownOccurrence {
   /** What waits for the record, and why a write was refused. */
   readonly writes: EventWithWrites;
   readonly calendar: CalendarRecord;
+  /** Its time zone is known to nobody: the times stand as written, on the reader's own clock, and the view says so. */
+  readonly zoneUnknown?: true;
+  /** Its zone is not known here, and the server has not worked it out yet: no view places it, and says so. */
+  readonly zonePending?: true;
 }
 
 export interface SpanOccurrences {
@@ -97,9 +103,39 @@ export function explicitlyHidden(
   );
 }
 
+/**
+ * A time in a zone nobody knows, read as a clock time without one: the best that can be said of it, once the server
+ * has read what the event's own file says of the zone.
+ */
+const asWritten = (t: EventTime, calendar: CalendarRecord, zones: ZoneSource): EventTime =>
+  calendar.zonesRead === true && t.kind === "zoned" && instantOf(t, zones) === null
+    ? { kind: "floating", wall: t.wall }
+    : t;
+
+/** No two clocks on Earth are further apart than this: a date read in one zone and shown in another. */
+const CLOCKS_APART_DAYS = 2;
+
+/**
+ * An event that does not repeat and stands days away from the span, told by the dates written in it. A calendar holds
+ * thousands, and a view draws a few of them: only those near it are worked out on the reader's clock.
+ */
+function farFrom(query: SpanQuery): (record: CalendarEventRecord) => boolean {
+  const stamp = (n: number): string => dayIdOfNumber(n).replaceAll("-", "");
+  const before = stamp(dayNumber(query.from) - CLOCKS_APART_DAYS);
+  const after = stamp(dayNumber(query.to) + CLOCKS_APART_DAYS);
+  return ({ repeat, recurrenceId, start, end, duration }) => {
+    if (repeat !== null || recurrenceId !== "") return false;
+    if (start.value.slice(0, 8) > after) return true;
+    return duration === null && (end ?? start).value.slice(0, 8) < before;
+  };
+}
+
 export function occurrencesIn(input: OccurrenceInput): SpanOccurrences {
   const calendars = new Map(input.calendars.filter((c) => c.shown).map((c) => [c.id, c] as const));
-  const held = input.events.filter((e) => !e.record.heldBack && calendars.has(e.record.calendarId));
+  const far = farFrom(input.query);
+  const held = input.events.filter(
+    (e) => !e.record.heldBack && calendars.has(e.record.calendarId) && !far(e.record),
+  );
   const drawn = withOccurrenceEdits(held, input.zones);
   const byRecord = new Map(drawn.map((e) => [e.record, e] as const));
   const beforeEdits = drawn === held ? null : new Map(held.map((e) => [e.record.id, e] as const));
@@ -121,14 +157,16 @@ export function occurrencesIn(input: OccurrenceInput): SpanOccurrences {
     const writes = record === undefined ? undefined : byRecord.get(record);
     const calendar = record === undefined ? undefined : calendars.get(record.calendarId);
     if (record === undefined || writes === undefined || calendar === undefined) continue;
-    /* A time in a zone this device does not know keeps the day its own clock writes: a view cannot place it in the
-       hours, so it says it is not shown; it is never dropped unsaid. Only on a day of the span is it counted. */
-    const start = occurrence.start;
+    /* An event is never left out for its zone. In one nobody knows it stands where its own clock writes it, and says
+       so. The expansion looks wider for such a time, so only a day of the span takes it. */
+    const start = asWritten(occurrence.start, calendar, input.zones);
+    const end = asWritten(occurrence.end, calendar, input.zones);
+    const zoneUnknown = start !== occurrence.start || end !== occurrence.end;
     const known = localDay(start, input.zone, input.zones);
     const first = known ?? (start.kind === "zoned" ? dateOf(start.wall) : null);
     if (first === null) continue;
     if (
-      known === null &&
+      (known === null || start !== occurrence.start) &&
       (dayNumber(first) < dayNumber(input.query.from) || dayNumber(first) > dayNumber(input.query.to))
     )
       continue;
@@ -140,7 +178,7 @@ export function occurrencesIn(input: OccurrenceInput): SpanOccurrences {
           ? record.recurrenceId
           : recurrenceKeyString(occurrence.key);
     if (explicitlyHidden(record, series, key, calendar.access)) {
-      if (record.busy) hiddenBusy.push({ id: record.id, start, end: occurrence.end });
+      if (record.busy) hiddenBusy.push({ id: record.id, start, end });
       continue;
     }
     if (
@@ -183,7 +221,9 @@ export function occurrencesIn(input: OccurrenceInput): SpanOccurrences {
       sameAttendee && providerDay?.record.recurrenceId === key ? providerDay.providerAnswer : undefined;
     const own = asked?.refusal && asked.asked != null && asked.asked === confirmed ? undefined : asked;
     shown.push({
-      occurrence,
+      occurrence: zoneUnknown ? { ...occurrence, start, end } : occurrence,
+      ...(zoneUnknown && { zoneUnknown }),
+      ...(known === null && { zonePending: true as const }),
       key,
       day: dayIdOfNumber(dayNumber(first)),
       record: own?.answer ? { ...record, myAnswer: own.answer } : record,

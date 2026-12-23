@@ -87,7 +87,8 @@
     caret-color: var(--ink);
     cursor: text;
   }
-  .oh-qa-input:focus-visible {
+  /* Its caret shows where it writes: no ring, whatever order the sheets load in. */
+  .oh-qa-line > .oh-qa-input:focus-visible {
     outline: none;
   }
   .oh-qa-input::placeholder {

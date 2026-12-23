@@ -36,8 +36,8 @@ beforeAll(async () => {
 }, 120_000);
 afterEach(closeMailPage);
 
-async function reader({ outlook, phone, rule, plain = false, invitation = asks, native = false, nativeSequence, nativeAccess = "owner", nativeAnswer = "none", nativeShown = true, writablePersonal = true, collision = false, duplicate = false, metadataOnly = false, selfhost = false, connected = true, calendarEnabled = true, copy, refuseUpdate = false, refuseWrite = false, keepWrite = false, text = GOOGLE.text, place, title, calendarBytesReady }:
-  { outlook?: "item" | "uid" | "window"; phone?: boolean; rule?: string; plain?: boolean; invitation?: MessageInvitationDTO; native?: boolean; nativeSequence?: number; nativeAccess?: CalendarAccess; nativeAnswer?: CalendarEventRecord["myAnswer"]; nativeShown?: boolean; writablePersonal?: boolean; collision?: boolean; duplicate?: boolean; metadataOnly?: boolean; selfhost?: boolean; connected?: boolean; calendarEnabled?: boolean; copy?: CalendarEventRecord; refuseUpdate?: boolean; refuseWrite?: boolean; keepWrite?: boolean; text?: string; place?: string; title?: string; calendarBytesReady?: Promise<void> } = {}) {
+async function reader({ outlook, phone, rule, plain = false, invitation = asks, native = false, nativeSequence, nativeAccess = "owner", nativeAnswer = "none", nativeShown = true, writablePersonal = true, collision = false, duplicate = false, metadataOnly = false, selfhost = false, connected = true, calendarEnabled = true, copy, refuseUpdate = false, refuseWrite = false, keepWrite = false, text = GOOGLE.text, place, title, calendarBytesReady, cancelled }:
+  { outlook?: "item" | "uid" | "window"; phone?: boolean; rule?: string; plain?: boolean; invitation?: MessageInvitationDTO; native?: boolean; nativeSequence?: number; nativeAccess?: CalendarAccess; nativeAnswer?: CalendarEventRecord["myAnswer"]; nativeShown?: boolean; writablePersonal?: boolean; collision?: boolean; duplicate?: boolean; metadataOnly?: boolean; selfhost?: boolean; connected?: boolean; calendarEnabled?: boolean; copy?: CalendarEventRecord; refuseUpdate?: boolean; refuseWrite?: boolean; keepWrite?: boolean; text?: string; place?: string; title?: string; calendarBytesReady?: Promise<void>; cancelled?: string } = {}) {
   const id = "calendar-letter";
   if (outlook) {
     text = outlook === "uid" ? OWA_STUB.replace("itemid=", "iCalUId=" + encodeURIComponent(asks.uid) + "&itemid=") : OWA_STUB;
@@ -76,6 +76,7 @@ async function reader({ outlook, phone, rule, plain = false, invitation = asks, 
   const providerConnection = connection({ ...(outlook && { provider: "microsoft" }), ...(selfhost && { provider: "caldav" }), grantMailboxId: selfhost ? null : MAILBOX.id });
   const rows = [
     ["message", letter],
+    ...(cancelled ? [["message", { ...letter, id: cancelled, invitation: { ...invitation, method: "CANCEL", sequence: invitation.sequence + 1 } }]] as const : []),
     ["rule", { id: "trust", kind: "sender", match: organiser, destination: "INBOX", enabled: true, createdAt: ISO }],
     ["settings", { id: ACCOUNT, accountId: ACCOUNT, calendarEnabledAt: ISO, updatedAt: ISO }],
     ...(connected ? [
@@ -299,13 +300,8 @@ it("keeps the invitation visible through calendar setup and returns to its day",
   const result = await reader({ selfhost: true, connected: false });
   fireEvent.click(result.card.getByRole("button", { name: "Yes" }));
   await tick(1200);
-  fireEvent.click(result.card.getByRole("button", { name: "Show in calendar" }));
-  await tick(500);
-  const day = location.hash;
-  const calendar = within(screen.getByRole("region", { name: "Calendar" }));
-  expect(calendar.getByText("Quarterly planning")).toBeTruthy();
-  expect(calendar.queryByRole("button", { name: "Add to calendar" })).toBeNull();
-  fireEvent.click(calendar.getByRole("button", { name: "Connect a calendar" }));
+  expect(result.card.queryByRole("button", { name: "Show in calendar" })).toBeNull();
+  fireEvent.click(result.card.getByRole("button", { name: "Connect a calendar" }));
   await tick(500);
   await act(() => vi.dynamicImportSettled());
   await tick(500);
@@ -313,7 +309,7 @@ it("keeps the invitation visible through calendar setup and returns to its day",
   await tick(500);
   const setup = location.hash.split("?")[0];
   const words = new URLSearchParams(location.hash.split("?")[1]);
-  expect(words.get("invitation")).toBe(new URLSearchParams(day.split("?")[1]).get("invitation"));
+  expect(words.get("invitation")).toBe("invitation-calendar-letter");
   words.set("step", "wait");
   words.set("connection", "personal");
   await act(async () => {
@@ -323,7 +319,8 @@ it("keeps the invitation visible through calendar setup and returns to its day",
   await tick(500);
   fireEvent.click(screen.getByRole("button", { name: "Open the calendar" }));
   await tick(500);
-  expect(location.hash).toBe(day);
+  expect(location.hash).toContain("#/cal/day/2026-10-27");
+  expect(location.hash).toContain("invitation=invitation-calendar-letter");
   expect(result.writes).toEqual([]);
   expect(result.replies).toHaveLength(1);
 });
@@ -472,6 +469,14 @@ it("shows the cancellation and removes the existing event from the local calenda
   expect(result.replies).toEqual([]);
 });
 
+it("takes the event off the calendar by the later letter that cancelled it", async () => {
+  const result = await reader({ native: true, cancelled: "cancelling-letter" });
+  fireEvent.click(result.card.getByRole("button", { name: "Remove from my calendar" }));
+  await tick(30_000);
+  expect(result.writes).toMatchObject([
+    { kind: "calendar_event_delete", eventId: nativeEvent.id, localOnly: true, cancelledBy: "cancelling-letter" },
+  ]);
+});
 
 it("shows and removes a cancellation without an attached event time", async () => {
   const result = await reader({ invitation: { ...asks, method: "CANCEL", sequence: 1, start: null, startsAt: null },

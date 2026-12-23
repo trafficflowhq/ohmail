@@ -54,6 +54,8 @@ function WithMailState({ children }: { children: ReactNode }) {
   return <MailStateContext.Provider value={mailState}>{children}</MailStateContext.Provider>;
 }
 
+const utc = (value: string): CalendarTime => ({ kind: "instant", value });
+
 function meeting(over: Partial<CalendarEventRecord> = {}): CalendarEventRecord {
   return {
     id: "firing",
@@ -911,6 +913,18 @@ it("requires a fresh decision when the guest list changes before confirmation", 
   expect(form.getByText("Changed elsewhere")).toBeTruthy();
   expect(form.getByRole("button", { name: "Keep mine" })).toBeTruthy();
   expect(form.getByRole("button", { name: "Keep theirs" })).toBeTruthy();
+  // Both sides stand with their whole time: two changes may differ in the end alone.
+  expect(form.getByText(/^Open kiln · Mon 16 Nov, 09:00–10:00/)).toBeTruthy();
+  expect(form.getByText(/^Kiln check · Mon 16 Nov, 09:00–10:00/)).toBeTruthy();
+});
+
+it("names an event over the hour the clocks repeat by both readings and its length", async () => {
+  const fold = meeting({ start: utc("20261025T003000Z"), end: utc("20261025T013000Z") });
+  const world = eventWorld(fold);
+  mountFrame("#/cal/day/2026-10-25/e/firing", world, NONE, { words: calmail });
+  expect(dayGrid().getByRole("button", { name: "Kiln check, 02:30 to 02:30, 1 hour" })).toBeTruthy();
+  const card = within(await screen.findByRole("dialog", { name: "Kiln check" }));
+  expect(card.getByText(/02:30–02:30 \(1 hour\)/)).toBeTruthy();
 });
 
 it("asks about an invited mailbox even when the same account owns it", async () => {
@@ -1161,6 +1175,81 @@ it.each(["master", "exception"] as const)(
     expect(form.getByText(/Open it again to see the latest version/)).toBeTruthy();
   },
 );
+
+it("edits a date added to an event by itself, or the details of all its dates", async () => {
+  const at = String(Date.UTC(2026, 10, 18, 14));
+  const world = eventWorld(
+    meeting({
+      start: utc("20261116T140000Z"),
+      end: utc("20261116T143000Z"),
+      startsAt: "2026-11-16T14:00:00Z",
+      endsAt: "2026-11-18T14:30:00Z",
+      repeat: { rules: [], added: [utc("20261118T140000Z")], excluded: [] },
+    }),
+  );
+  world.put("calendar_connection", "conn-1", connectionRecord({ provider: "caldav" }));
+  const press = vi.fn(async () => ({ key: "added-date" }));
+  world.port.press = press;
+  mountFrame(`#/cal/day/2026-11-18/e/firing@${at}`, world, NONE, { words: calmail });
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  const form = within(screen.getByRole("dialog", { name: "Edit event" }));
+  expect(form.queryByRole("button", { name: "Repeat" })).toBeNull();
+  // Nobody is invited, so nothing is said about invitations.
+  expect(form.queryByText("This calendar does not support invitations.")).toBeNull();
+  fireEvent.change(form.getByLabelText("Event title"), { target: { value: "Extra lesson" } });
+  fireEvent.click(form.getByRole("button", { name: "Save" }));
+  expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+    expect.stringMatching(/^Only this event/),
+    expect.stringMatching(/^All events/),
+  ]);
+  fireEvent.click(screen.getByRole("menuitem", { name: /Only this event/ }));
+  await act(async () => {});
+  expect(press.mock.calls).toEqual([
+    [expect.objectContaining({ scope: { kind: "occurrence", at }, change: { title: "Extra lesson" } })],
+  ]);
+});
+
+it("edits the day that stands of a cancelled series, and that day alone", async () => {
+  const at = String(Date.UTC(2026, 10, 17, 8));
+  const master = meeting({
+    status: "cancelled",
+    startsAt: "2026-11-16T08:00:00Z",
+    endsAt: "2026-11-18T09:00:00Z",
+    repeat: { rules: ["FREQ=DAILY;COUNT=3"], added: [], excluded: [] },
+  });
+  const world = eventWorld(master);
+  world.put("calendar_connection", "conn-1", connectionRecord({ provider: "caldav" }));
+  world.put(
+    "calendar_event",
+    "standing",
+    meeting({
+      id: "standing",
+      recurrenceId: at,
+      start: { ...master.start, value: "20261117T090000" },
+      end: { ...master.end!, value: "20261117T100000" },
+      title: "Still on",
+    }),
+  );
+  const press = vi.fn(async () => ({ key: "standing-day" }));
+  world.port.press = press;
+  mountFrame(`#/cal/day/2026-11-17/e/firing@${at}`, world, NONE, { words: calmail });
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  const form = within(screen.getByRole("dialog", { name: "Edit event" }));
+  fireEvent.change(form.getByLabelText("Event title"), { target: { value: "Still on, upstairs" } });
+  fireEvent.click(form.getByRole("button", { name: "Save" }));
+  expect(screen.getAllByRole("menuitem")).toHaveLength(1);
+  fireEvent.click(screen.getByRole("menuitem", { name: /Only this event/ }));
+  await act(async () => {});
+  expect(press.mock.calls).toEqual([
+    [
+      expect.objectContaining({
+        eventId: "standing",
+        scope: { kind: "occurrence", at },
+        change: { title: "Still on, upstairs" },
+      }),
+    ],
+  ]);
+});
 
 it.each(["google", "microsoft", "caldav", "ics"] as const)(
   "explains why a read-only recurring event is unavailable on %s",
@@ -3663,12 +3752,12 @@ it("keeps the same free stretches in Day after hiding a busy invitation", () => 
     );
   }
   mountFrame("#/cal/day/2026-11-16", world, NONE, { words: dayEn });
-  expect(screen.getAllByText("2 h")).toHaveLength(2);
+  expect(screen.getAllByText("2 h free")).toHaveLength(2);
   expect(dayGrid().getByRole("button", { name: /Kiln check/ })).toBeTruthy();
   act(() => world.put("calendar_event", busy.id, { ...busy, hiddenOccurrences: [""] }));
   expect(screen.queryByRole("button", { name: /Kiln check/ })).toBeNull();
-  expect(screen.getAllByText("2 h")).toHaveLength(2);
-  expect(screen.queryByText("5 h")).toBeNull();
+  expect(screen.getAllByText("2 h free")).toHaveLength(2);
+  expect(screen.queryByText("5 h free")).toBeNull();
 });
 
 it("keeps a moved invitation letter from showing a series hidden in ohcal", async () => {
@@ -3756,6 +3845,103 @@ it("keeps a moved invitation letter from showing a series hidden in ohcal", asyn
   expect(show()).toBeNull();
   act(() => world.put("calendar_event", moved.id, null));
   expect(show()).toBeNull();
+});
+
+describe("an invitation's card in its letter", () => {
+  const asked = (id: string, sequence: number) =>
+    letter(id, {
+      from: organizer,
+      invitation: {
+        method: "REQUEST",
+        uid: "stand",
+        calendarEventId: "stand-copy",
+        recurrenceId: "",
+        organizer: organizer.address,
+        invitedAddress: guest.address,
+        sequence,
+        start: "20261116T110000Z",
+        startsAt: "2026-11-16T11:00:00Z",
+        answer: null,
+        answeredAt: null,
+      },
+    });
+  const mountCard = (
+    letters: ReturnType<typeof letter>[],
+    over: Partial<Parameters<typeof InvitationLetterCard>[0]> = {},
+  ) => {
+    const world = eventWorld(meeting());
+    const [first] = letters;
+    const card = (
+      <InvitationLetterCard
+        message={first!}
+        invitation={first!.invitation!}
+        title="Stand"
+        start={utc("20261116T110000Z")}
+        end={utc("20261116T120000Z")}
+        when={null}
+        place={null}
+        from={null}
+        repeat={null}
+        copyable
+        reply={vi.fn()}
+        {...over}
+      />
+    );
+    mountReader({
+      letters,
+      open: first!.id,
+      parts: {
+        invitation: () => card,
+      },
+      host: {
+        engine: Object.assign(fakeMail(letters).engine, { store: world.engine.store }),
+        calendar,
+        products: "both",
+        wires: { calendar: world.port },
+      },
+      words: { ...readerWords.en, ...calendarWords.en, ...calmail, ...invitationsEn, ...readerInvitationEn },
+    });
+  };
+  const yes = () => screen.queryByRole("button", { name: "Yes" });
+
+  it("offers no answer once a newer invitation is here, and leads to it", async () => {
+    mountCard([asked("old", 0), asked("new", 1)]);
+    expect(await screen.findByText(/The organizer has changed this event since/)).toBeTruthy();
+    expect(screen.getByText("Changed")).toBeTruthy();
+    expect(yes()).toBeNull();
+    expect(screen.getByRole("button", { name: "Open the newer invitation" })).toBeTruthy();
+  });
+
+  it.each([
+    ["invitation_replaced", /The organizer has changed this event since/],
+    ["invitation_cancelled", /^Cancelled$/],
+  ] as const)(
+    "says what the server says of %s, and not that the reply may have left",
+    async (code, words) => {
+      const reply = vi.fn(async () => {
+        throw Object.assign(new Error(code), { status: 409, code });
+      });
+      mountCard([asked("old", 0)], { reply });
+      fireEvent.click(await screen.findByRole("button", { name: "Yes" }));
+      expect(await screen.findByText(words)).toBeTruthy();
+      expect(yes()).toBeNull();
+      expect(screen.queryByText(/Check Sent/)).toBeNull();
+    },
+  );
+
+  it("says that the event repeats before it is answered", async () => {
+    mountCard([asked("old", 0)], { repeat: "FREQ=WEEKLY;COUNT=10" });
+    expect(await screen.findByText(/Every week on Monday, 10 times/)).toBeTruthy();
+  });
+
+  it.each([true, false])(
+    "waits for the invitation's file before it says what is missing (pending %s)",
+    async (pending) => {
+      mountCard([asked("old", 0)], { end: null, filePending: pending });
+      await screen.findByRole("button", { name: "Yes" });
+      expect(screen.queryByText(/event details needed to save/) === null).toBe(pending);
+    },
+  );
 });
 
 it("hides an active invitation from the Day menu and offers Undo", async () => {
@@ -5044,7 +5230,7 @@ it.each(["caldav", "google", "microsoft"] as const)(
     const card = within(await screen.findByRole("dialog", { name: "Kiln check" }));
     fireEvent.click(card.getByRole("button", { name: "Edit" }));
     const editor = within(screen.getByRole("dialog", { name: "Edit event" }));
-    expect(editor.getByRole("button", { name: "Repeat" }).textContent).toBe("Every year on January 28");
+    expect(editor.getByRole("button", { name: "Repeat" }).textContent).toBe("Every year on 28 January");
     expect(editor.getByRole("button", { name: "Alert" }).hasAttribute("disabled")).toBe(false);
     fireEvent.change(editor.getByRole("textbox", { name: "Event title" }), { target: { value: "Birthday" } });
     fireEvent.click(editor.getByRole("button", { name: "Save" }));
@@ -5095,7 +5281,7 @@ it("keeps extra dates when renaming a birthday", async () => {
   fireEvent.click(editor.getByRole("button", { name: "Save" }));
   await screen.findByRole("menuitem", { name: /All events/ });
   expect(screen.queryByRole("menuitem", { name: /This and following/ })).toBeNull();
-  expect(screen.queryByRole("menuitem", { name: /^Only this event/ })).toBeNull();
+  expect(screen.getByRole("menuitem", { name: /^Only this event/ })).toBeTruthy();
   fireEvent.click(await screen.findByRole("menuitem", { name: /All events/ }));
   await vi.waitFor(() =>
     expect(press).toHaveBeenCalledWith(

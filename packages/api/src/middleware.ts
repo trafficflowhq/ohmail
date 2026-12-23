@@ -493,6 +493,8 @@ const CALENDAR_SESSION_ROUTES = new Set([
   "GET /auth/session", "POST /auth/logout", "POST /auth/refresh", "POST /auth/refresh/logout",
   "GET /devices", "DELETE /devices/:id", "POST /devices/revoke-web-sessions",
   "POST /auth/step-up/totp", "POST /auth/step-up/recovery-code", "DELETE /account",
+  // The wall's own reading: the one that lifts it once the account is open again.
+  "GET /account/access",
 ]);
 
 export function calendarRestricted(req: Request, deps: ApiDeps): boolean {

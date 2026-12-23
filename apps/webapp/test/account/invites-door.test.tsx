@@ -226,7 +226,7 @@ describe("opening the pane", () => {
     await settle();
     expect(server.asked()).toEqual([`${LIST} {}`]);
     const day = (iso: string) =>
-      new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(iso));
+      new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(iso));
     expect(said(day(INVITE.createdAt))).toBe(true);
     expect(said(day(INVITE.expiresAt))).toBe(true);
   });

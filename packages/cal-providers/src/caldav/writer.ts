@@ -19,6 +19,7 @@ import {
   deleteAudienceOf,
   momentOrUtc,
   sameTime,
+  inKnownZones,
   readCalendar,
   parseRRule,
   sameDeleteAudience,
@@ -268,14 +269,16 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     if (fetched === "gone") return [{ kind: "gone", id: member }];
     const read = readCalendar(fetched.text, DEFAULT_LIMITS);
     if (!read.ok) return [];
-    return read.calendar.events.map((event): ChangeItem => ({
-      kind: "upsert",
-      id: member,
-      version: fetched.tag ?? "",
-      event,
-      text: fetched.text,
-      ...(read.dropped.length > 0 && { resourceIncomplete: true }),
-    }));
+    return inKnownZones(read.calendar.events, read.calendar.timezones, deps.zones).map(
+      (event): ChangeItem => ({
+        kind: "upsert",
+        id: member,
+        version: fetched.tag ?? "",
+        event,
+        text: fetched.text,
+        ...(read.dropped.length > 0 && { resourceIncomplete: true }),
+      }),
+    );
   }
 
   /**

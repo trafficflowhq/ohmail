@@ -440,10 +440,14 @@ export interface CalendarWriteRowFacts {
 export function writeRowOf(row: CalendarWriteRowFacts, act?: CalendarEventAct): CalendarWriteRow {
   if (row.recurrenceId !== "") return "day";
   // A reviewed master patch that leaves the schedule alone can keep even a provider-specific set of dates.
-  if (row.repeatRule && (act?.kind === "calendar_event_update" || act?.kind === "calendar_event_delete") &&
+  const listed = Array.isArray(row.addedDates) && row.addedDates.length > 0;
+  if ((row.repeatRule || listed) && (act?.kind === "calendar_event_update" || act?.kind === "calendar_event_delete") &&
       act.scope.kind === "record" && act.audience && (act.kind === "calendar_event_delete" ||
         (act.change.repeat === undefined && act.change.start === undefined && act.change.end === undefined))) return "series";
-  if (row.excludesByRule || (Array.isArray(row.addedDates) && row.addedDates.length > 0)) return "listed";
+  // One reviewed day of it is written beside the series, whose own lines stay as they are.
+  if (listed && !row.excludesByRule && !row.repeatRule?.includes("\n") && act?.kind === "calendar_event_update" &&
+      act.scope.kind === "occurrence" && act.audience) return "series";
+  if (row.excludesByRule || listed) return "listed";
   if (row.repeatRule === null || row.repeatRule === "") return "single";
   return row.repeatRule.includes("\n") ? "listed" : "series";
 }
@@ -526,7 +530,7 @@ export interface CalendarWriteActRefusal {
  *   event can be changed in its own details and removed, whoever organized it; a line that names
  *   the account still takes its answer. Google and Microsoft verify the organizer and reviewed audience
  *   before changing a shared meeting.
- * - A listed series keeps its dates when editing the details of its master.
+ * - A listed series keeps its dates when editing the details of its master or one of its days.
  * - One day of a series is named through its series (scope `occurrence` on the series' own row),
  *   never as a record of its own: a record's act on it would reach the series it stands in.
  * - Only a series has days to name.

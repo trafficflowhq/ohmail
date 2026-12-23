@@ -458,6 +458,15 @@ describe("one calendar, read by the server's token", () => {
     expect((await pass(c, cal, changed.token)).items).toEqual([]);
   });
 
+  it("reads a time in a zone only its file defines, and leaves the file as it is", async () => {
+    const { s, c, cal } = await studio({}, []);
+    const text = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VTIMEZONE", "TZID:Hill/Harbor", "BEGIN:STANDARD", "DTSTART:19700101T000000", "TZOFFSETFROM:+0545", "TZOFFSETTO:+0545", "END:STANDARD", "END:VTIMEZONE",
+      "BEGIN:VEVENT", "UID:hill@studio.example.test", "DTSTAMP:20261113T120000Z", "DTSTART;TZID=Hill/Harbor:20261222T090000", "DTEND;TZID=Hill/Harbor:20261222T093000", "SUMMARY:Hill time", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n");
+    s.put("work", "hill.ics", text);
+    const [item] = (await pass(c, cal, null)).items;
+    expect(item).toMatchObject({ kind: "upsert", text, event: { start: { kind: "zoned", tzid: "Asia/Kathmandu", wall: { day: 22, hour: 9 } } } });
+  });
+
   it("ends a reading with the token of its FIRST listing: what changed while it was read is told again by the next round, never lost", async () => {
     const { s, c, cal } = await studio();
     const first = await page(c, cal, null, 2, null);

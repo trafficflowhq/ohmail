@@ -4,7 +4,7 @@
  * time, so its retained events stay out of this calculation. For the events that remain, the ringing rule checks
  * status, answer, visibility and alarm method. This calculation places an occurrence's start on the clock:
  * a time in a zone at its moment, a clock with no zone and a whole day on the reader's own clock, a whole day
- * from its midnight. A start in an unknown zone cannot be placed.
+ * from its midnight. A start in a zone nobody knows rings by the time written in it, where the views show it.
  *
  * Pure: the presented events (the person's waiting writes laid over), the calendars, the reader's zone and its rules,
  * and now are handed in.

@@ -20,7 +20,7 @@ import {
 } from "@trafficflow/db";
 import {
   CALENDAR_ADDRESS_MAX_BYTES, CALENDAR_DEFAULT_ALARM, CALENDAR_OCCURRENCE_KEY_MAX_BYTES, CALENDAR_PROVIDER_ID_MAX_BYTES, CALENDAR_UID_MAX_BYTES,
-  fitsCalendarBytes, isWriteUuid, writePayloadOf,
+  fitsCalendarBytes, isWriteUuid, writePayloadOf, FILE_ZONES_REVISION,
 } from "@trafficflow/db/calendar";
 import {
   calAlarms, calAttendees, calCalendars, calConnections, calEvents, calSettings, calSuggestions, calWrites,
@@ -132,6 +132,7 @@ const calendar: KindStore<"calendar"> = {
     const body = {
       connectionId: r.connectionId, providerId: r.id, name: r.name, color: r.color, access: r.access,
       autoSchedule: r.autoSchedule === true, nativeMove: r.nativeMove === true,
+      readerRevision: r.zonesRead === true ? FILE_ZONES_REVISION : null,
       shown: r.shown, timeZone: r.timeZone,
       windowStart: r.window?.from ?? null, windowEnd: r.window?.to ?? null,
       lastSyncedAt: asDate(r.lastSyncedAt), errorCode: r.errorCode, updatedAt: asDate(r.updatedAt) ?? now,

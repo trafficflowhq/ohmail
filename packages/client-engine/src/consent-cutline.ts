@@ -22,7 +22,7 @@ import { ownAddressKeys } from "./own-address.js";
 import { domainOfAddress } from "./providers.js";
 import {
   isOwnSent, messagesByDateDesc, queueCoverage, rulesList,
-  screenerWaitingOf, senderKey,
+  screenerWaitingOf, senderKey, writtenTo,
 } from "./selectors.js";
 import {
   MAILBOX_PROFILE_TYPE, RETIRED_DECIDED_TYPE, SENT_IN_HISTORY_TYPE,
@@ -173,21 +173,25 @@ function placedDestination(index: ConsentIndex, m: EngineMessage, bodies: BodyTe
  * `null` only when the row carries neither, which no server this engine talks to can produce.
  */
 /**
- * WHAT THE STORE'S QUEUE PAGE SAYS ABOUT ONE SENDER'S MAIL — `true` when it answers "not waiting".
- * Mail the store keeps OUTSIDE the gate is never held, so a sender the page does not list is not
- * waiting over it. For held mail, the page must cover the sender's position and the version of
- * their hold. Subjects the server is still filing stay with the Screener's decided rows.
+ * IS THIS LETTER'S SENDER NOT WAITING? What the store has answered decides ({@link queueCoverage}): a sender it
+ * lists waits, one it is silent about does not. Mail the store keeps OUTSIDE the gate is never held, so a sender
+ * no page lists is not waiting over it. A held letter nobody has answered for yet is not known: a letter of
+ * the person's own to its sender, in this mirror, says that they know each other and shows it; without one it
+ * stays at the gate until the store speaks. Subjects the server is still filing stay with the Screener's
+ * decided rows.
  */
 function storeSaysNotWaiting(reader: EntityReader): (m: EngineMessage, key: string) => boolean {
   const store = screenerWaitingOf(reader);
-  if (store === null) return () => false;
-  const { listed, coversHeldSender } = queueCoverage(reader, store);
+  let written: ReadonlySet<string> | null = null;
+  const known = (key: string): boolean => (written ??= writtenTo(reader)).has(key);
+  if (store === null) return (m, key) => m.folder === "ohmail/Screener" && known(key);
+  const { listed, coversHeldLetter } = queueCoverage(reader, store);
   const deciding = new Set(store.page.inFlight.map((d) => `${d.scope}:${d.match}`));
   return (m, key) => {
     if (listed.has(key) || deciding.has(`sender:${key}`)) return false;
     const at = key.lastIndexOf("@");
     if (at >= 0 && deciding.has(`domain:${key.slice(at + 1)}`)) return false;
-    return m.folder !== "ohmail/Screener" || coversHeldSender(key);
+    return m.folder !== "ohmail/Screener" || coversHeldLetter(m.id, key) || known(key);
   };
 }
 

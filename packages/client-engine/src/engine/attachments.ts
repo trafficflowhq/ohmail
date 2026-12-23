@@ -175,14 +175,14 @@ export abstract class EngineAttachments extends EngineHydration {
         retryable: err instanceof MutationRejectedError ? err.retryable : true,
       }))
       .then((outcome) => {
+        // OVER BEFORE ITS ANSWER IS TOLD: the redraw this notify starts may let the list go and ask for it
+        // again in the same turn, and an ask that joined a request already answered would wait for ever.
+        this.attachmentListRequests.delete(messageId);
         this.attachmentLists.set(messageId, outcome);
         this.notify();
         // A list that answers after the letter's pictures were asked for (a re-ask, a Retry) draws them.
         if (outcome.state === "ready") this.healInlineImages(messageId, true);
         return outcome;
-      })
-      .finally(() => {
-        this.attachmentListRequests.delete(messageId);
       });
 
     this.attachmentListRequests.set(messageId, request);

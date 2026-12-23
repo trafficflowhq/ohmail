@@ -273,13 +273,17 @@ describe("the alerts the calendar wants ahead", () => {
     expect(alerts.map((a) => a.eventId)).toEqual(records.slice(0, 64).map((r) => r.id));
   });
 
-  it("a start in a zone this device does not know makes no alert, and nothing is thrown", () => {
+  it("a start in a zone nobody knows rings by the time written in it, where the calendar shows it", () => {
     const record = event("far", "20261116", {
       start: { kind: "zoned", value: "20261116T090000", zone: "Mars/Olympus" },
       end: { kind: "zoned", value: "20261116T093000", zone: "Mars/Olympus" },
       alarms: notice(10),
     });
-    expect(ahead([record])).toEqual([]);
+    const starts = (over: Parameters<typeof calendarOf>[0]) =>
+      ahead([record], { calendars: [calendarOf(over)] }).map((alert) => alert.startMs);
+    expect(starts({ zonesRead: true })).toEqual([Date.UTC(2026, 10, 16, 8, 0)]);
+    // The server may still find out the hour: nothing rings at a wrong one meanwhile.
+    expect(starts({})).toEqual([]);
   });
 });
 

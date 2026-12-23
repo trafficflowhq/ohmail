@@ -153,6 +153,8 @@ export abstract class EngineState {
    * drive cannot latch the restore over a store that has not been read.
    */
   protected storeLoaded = false;
+  /** The mirror's sequence as the device's copy was read: what an ask sent before that read may be dated by. */
+  protected seqWhenRead: number | null = null;
   protected replacingMirror = false;
   /** See {@link OUTBOX_REPLAY_DEADLINE_MS}; overridable only through the test seam. */
   protected readonly replayDeadlineMs: number;
@@ -361,10 +363,12 @@ export abstract class EngineState {
    * `asking`: asks in the air. `caughtUpAt`: the {@link drainEpoch} at which an answer first stopped
    * saying the door's copy is behind, while the page still holds for it ({@link queueStaysBehind}).
    * `settled`: the newest ask has answered or been refused at least once ({@link screenerWaitingSettled}).
+   * `cancelWalk`: the read of the pages past the first that waits for a quiet moment ({@link readPastThePage}).
    */
   protected screenerWait: {
     armed: boolean; dirty: boolean; seq: number; asking: number; caughtUpAt: number | null; settled: boolean;
-  } = { armed: false, dirty: false, seq: 0, asking: 0, caughtUpAt: null, settled: false };
+    cancelWalk: (() => void) | null;
+  } = { armed: false, dirty: false, seq: 0, asking: 0, caughtUpAt: null, settled: false, cancelWalk: null };
   /**
    * The undecided-sender offer's freshness ({@link refreshUnscreened}). `armed`: a surface asked.
    * `owed`: a page changed what it counts (a rule's walk ended, a mailbox or the settings changed),

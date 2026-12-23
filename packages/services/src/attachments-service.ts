@@ -505,17 +505,34 @@ function toDTO(row: typeof attachments.$inferSelect): AttachmentDTO {
   };
 }
 
+/**
+ * THE ORDER THE LETTER ITSELF HAS ITS FILES IN: by the number of the part ("10" after "9", "2.1" after "2"), the
+ * parts of an older row without one at the end. "The third one is my favourite" is said about this order; an id is
+ * drawn by chance. The list, a forward and an archive all read it here, so the three never disagree.
+ */
+export function inLetterOrder<T extends { id: string; partId: string | null }>(rows: readonly T[]): T[] {
+  const numbers = (row: T): number[] => (row.partId ?? "").split(".").map((n) => (/^\d+$/.test(n) ? Number(n) : Infinity));
+  const before = (a: number[], b: number[]): number => {
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      const [x, y] = [a[i] ?? -1, b[i] ?? -1];
+      if (x !== y) return x < y ? -1 : 1;
+    }
+    return 0;
+  };
+  return rows.map((row) => ({ row, at: numbers(row) }))
+    .sort((a, b) => before(a.at, b.at) || (a.row.id < b.row.id ? -1 : 1)).map(({ row }) => row);
+}
+
 export class AttachmentsService {
   /** GET /messages/:id/attachments — metadata for one message (IDOR: message.accountId). */
   async listForMessage(ctx: ServiceContext, messageId: string): Promise<AttachmentDTO[]> {
     await this.assertMessage(ctx, messageId);
     const rows = await ctx.db.select().from(attachments)
-      .where(and(eq(attachments.accountId, ctx.accountId), eq(attachments.messageId, messageId)))
-      .orderBy(asc(attachments.id));
+      .where(and(eq(attachments.accountId, ctx.accountId), eq(attachments.messageId, messageId)));
     // scoped-by: assertMessage above checks this message id against the signed-in account.
     const [body] = await ctx.db.select({ html: messageBodies.html }).from(messageBodies)
       .where(eq(messageBodies.messageId, messageId)).limit(1);
-    return rows.map((row) => toDTO({
+    return inLetterOrder(rows).map((row) => toDTO({
       ...row,
       // Older rows may predate the inline-cid backfill. A body reference is authoritative
       // for this read, so those pictures are withheld from the attachment strip at once.
@@ -901,7 +918,7 @@ export class AttachmentsService {
     }
 
     const out: ResolvedPart[] = [];
-    for (const r of rows) {
+    for (const r of inLetterOrder(rows)) {
       const locator = r.nativeLocator as NativeLocator | null;
       if (!locator) continue;   // a message with no native locator cannot be fetched
       out.push({ id: r.id, messageId: r.messageId, filename: r.filename, contentType: r.contentType, partId: r.partId, contentSha256: r.contentSha256, mailboxId: r.mailboxId, locator, sizeBytes: r.sizeBytes });
