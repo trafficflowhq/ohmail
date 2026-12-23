@@ -21,12 +21,11 @@ const SITES: Record<string, ReadonlyArray<"refusal-only" | "says-done" | "via-pr
     "refusal-only",     // the rule press's refusal capture
     "refusal-only",     // releaseHeld tallies refusals and records outstanding organizing installs
   ],
+  "../../packages/app-logic/src/writing/scheduled-take-back.ts": ["says-done"],     // cancel send and edit, answered in `ended`
   "../../packages/app-logic/src/writing/shell-compose.ts": [
     "refusal-only",     // the adopted reply row is re-saved through the recovery path
     "refusal-only",     // a refused create clears its persisted recovery receipt
     "refusal-only",     // a closed letter stays local unless the save is confirmed
-    "says-done",        // schedule cancel
-    "says-done",        // edit a scheduled draft after the cancel settles
     "says-done",        // resolve a held draft, including when reopening it
     "via-pressVerdict", // discard
     "says-done",        // Undo restores a discarded reply as a saved draft
@@ -81,5 +80,21 @@ describe("the web's press readers", () => {
       }
     }`;
     expect(pressReaderSites(before)).toEqual([{ line: 2, superseded: false, viaVerdict: false }]);
+  });
+
+  it("follows a status handed to a function above the call, and still refuses one that does not handle it", () => {
+    const handed = (arm: string, press: string) => pressReaderSites(`async function takeBack(engine, d) {
+      const other = (status) => { if (status === "superseded") return; };
+      const ended = async (status: string, late: boolean): Promise<void> => {
+        ${arm}
+        toast(status === "queued" ? "waits" : "cancelled");
+      };
+      const { status } = await engine.mutate({ kind: "draft_schedule_cancel", draftId: d.id });
+      ${press}
+    }`).map((site) => site.superseded);
+    const arm = 'if (status === "superseded") return;';
+    expect(handed(arm, "await ended(status, false);")).toEqual([true]);
+    expect(handed("", "await ended(status, false);")).toEqual([false]);
+    expect(handed(arm, 'if (status === "confirmed") toast("cancelled");')).toEqual([false]);
   });
 });
