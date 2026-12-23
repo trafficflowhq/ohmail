@@ -173,6 +173,22 @@ export function itipReplyByHeaders(m: CalendarHeaderFacts): boolean {
     || m.attachments.some((a) => isCalendarMime(a.contentType) && icsMethodOfContentType(a.contentType) === "REPLY");
 }
 
+/** The iTIP methods a calendar answers an invitation with, whichever button was pressed. */
+const CALENDAR_ANSWERS: ReadonlySet<string> = new Set(["REPLY", "COUNTER", "DECLINECOUNTER"]);
+
+/**
+ * IS THIS OWN LETTER AN AUTOMATIC ANSWER: a calendar's answer to an invitation, by its own type or a
+ * part's, or a report (`multipart/report`: a read receipt, a delivery report). Nobody wrote it, so it
+ * makes nobody known: a No to a stranger's invitation must not let them past the gate for good. An away
+ * message says so in its own header lines (`hasMachineSentHeaders`). The SQL half is
+ * `automaticAnswerWhere`, and the parity test holds the two together.
+ */
+export function automaticAnswerByHeaders(m: CalendarHeaderFacts): boolean {
+  const answers = (type: string): boolean => CALENDAR_ANSWERS.has(icsMethodOfContentType(type) ?? "");
+  return headerValues(m.headers, "content-type").some((v) => answers(v) || /^\s*multipart\/report\s*(;|$)/i.test(v))
+    || m.attachments.some((a) => isCalendarMime(a.contentType) && answers(a.contentType));
+}
+
 /**
  * A calendar part's stored type keeps its iTIP method as the MIME parameter it arrived as
  * (`text/calendar; method=REPLY`): the .ics bytes are never persisted, so this is the method's only

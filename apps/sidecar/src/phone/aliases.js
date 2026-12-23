@@ -167,6 +167,11 @@ const PACKAGE_MODULE_SUBSTITUTES = {
   },
   "nodemailer/lib/mailer/index.js": {
     "../dkim": path.join(SHIMS, "nodemailer-dkim.js"),
+    "../mime-funcs/mime-types": path.join(SHIMS, "nodemailer-mime-types.js"),
+  },
+  /* libmime's table of file types answers for nodemailer's, which is the same but three rows (about 85 KB). */
+  "nodemailer/lib/mime-funcs/index.js": {
+    "./mime-types": path.join(SHIMS, "nodemailer-mime-types.js"),
   },
   /* dom-serializer 2 (html-to-text's, inside mailparser) imports three escape functions from
      `entities`, whose index re-exports them from `lib/escape.js`. A require() into that ES graph

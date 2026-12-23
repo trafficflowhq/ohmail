@@ -15,6 +15,7 @@ import {
 } from "@trafficflow/db/cloud";
 import type { Tx } from "@trafficflow/db";
 import { ERASED_REFRESH_KEEP_DAYS } from "../../db/src/erased-bearers.js";
+import { reindexMessageSearch } from "@trafficflow/core/mail";
 import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import {
@@ -313,6 +314,33 @@ describe.skipIf(!PG_UP)("Art. 17 erasure — real Postgres, real foreign keys", 
     expect(invite!.email).toBe(`erased-${seeded.inviteId}@invalid`);
     expect(names.filter((name) => invite!.row.includes(name))).toEqual([]);
   }, 120_000);
+
+  // Each table names its letter by a key without a cascade, and has or had a writer that finishes after
+  // the erasure was accepted: a suggestion on its way back, a picture still loading, the search build.
+  it.each(["message_search", "routing_decisions", "tracker_events", "unsubscribe_records", "attachments", "message_bodies"])(
+    "a late row in %s does not hold the letters back", async (table) => {
+      const seeded = await seedFullAccount(db, `Late ${table}`);
+      const ctx = ctxFor(seeded.accountId, seeded.userId);
+      const name = sql.identifier(table);
+      if (table === "message_search") await reindexMessageSearch(db as never, seeded.accountId, seeded.messageId);
+      const [kept] = rowsOf<{ row: string }>(await db.execute(sql`
+        select to_jsonb(t)::text as row from ${name} t where account_id = ${seeded.accountId} and message_id = ${seeded.messageId} limit 1`));
+      expect(kept, "the fixture has no such row").toBeDefined();
+      await acceptAccountErasure(ctx, {});
+      let late = false;
+      let receipt = null;
+      for (let i = 0; receipt === null && i < 2_000; i++) {
+        receipt = await resumeAccountErasure(ctx, { slice: { page: 1, rows: 1, ms: 30_000 } });
+        const [acct] = await db.select({ progress: accounts.erasureProgress }).from(accounts).where(eq(accounts.id, seeded.accountId));
+        if (!late && acct!.progress!.finished!.includes(table)) {
+          await db.execute(sql`insert into ${name} select * from jsonb_populate_record(null::${name}, ${kept!.row}::jsonb)`);
+          late = true;
+        }
+      }
+      expect(late).toBe(true);
+      expect(receipt, "the erasure did not finish").not.toBeNull();
+      expect(await countFor(table, seeded.accountId)).toBe(0);
+    }, 120_000);
 
   /**
    * THE ONE ROW A RETENTION ERASURE KEEPS: the delivered erasure warning for the date it erases on,

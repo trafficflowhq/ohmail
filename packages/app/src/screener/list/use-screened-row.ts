@@ -4,7 +4,7 @@ import type { RowContact } from "../../place-list/use-row-contact.js";
 import { usePressWhereOn } from "../../frame/room.js";
 import { useText } from "../../text/index.js";
 import type { RowPlace, RowSwipe } from "@ohmail/ui/mail";
-import { useRowSwipe } from "../../touch/index.js";
+import { readSide, useRowSwipe } from "../../touch/index.js";
 
 export function useScreenedRow(
   sender: ScreenerSenderDTO,
@@ -43,16 +43,12 @@ export function useScreenedRow(
             ],
           },
           left: letter
-            ? {
-                label: reader("verb.markRead"),
-                icon: "read",
-                press: () => {
-                  void press?.mutateAndReport(
-                    { kind: "mark_seen", messageIds: sender.held.map((m) => m.id), unread: false },
-                    null,
-                  );
-                },
-              }
+            ? readSide(letter.unread, reader, (to) => {
+                void press?.mutateAndReport(
+                  { kind: "mark_seen", messageIds: sender.held.map((m) => m.id), unread: to === "unread" },
+                  null,
+                );
+              })
             : undefined,
         }
       : {},

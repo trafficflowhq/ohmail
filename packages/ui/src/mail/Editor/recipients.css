@@ -202,6 +202,51 @@
     text-overflow: ellipsis;
   }
 
+  /* Whoever the answer goes to at another address: the name gives way, the address stands whole, on a line of its own
+     where there is no room beside the name. */
+  .oh-recipients-names[data-asked] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--s3);
+    overflow: visible;
+    white-space: normal;
+  }
+
+  .oh-recipients-line:has(> [data-asked]) {
+    align-items: baseline;
+  }
+
+  .oh-recipients-asked {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--s2);
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .oh-recipients-asked-name,
+  .oh-recipients-asked-rest {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .oh-recipients-asked-address {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--ink2);
+    font-weight: var(--w-text);
+  }
+
+  .oh-recipients-asked-address:only-child {
+    color: inherit;
+    font-weight: inherit;
+  }
+
   /* The sheet's own controls end the head's first line. After the way to change the people they stand beside it. */
   .oh-recipients-tools {
     flex: none;
@@ -273,6 +318,27 @@
     font-size: var(--t-meta);
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+
+  .oh-recipients-person[data-whole] {
+    height: auto;
+    min-height: var(--oh-recipients-chip);
+    border-radius: var(--r-row);
+  }
+
+  .oh-recipients-person[data-whole] > .oh-recipients-who {
+    flex-wrap: wrap;
+    padding-block: var(--s1);
+    height: auto;
+    min-height: var(--oh-recipients-chip);
+  }
+
+  .oh-recipients-person[data-whole] .oh-recipients-address,
+  :root[data-touch="1"] .oh-recipients-person[data-whole] .oh-recipients-address {
+    display: block;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   .oh-recipients-off {

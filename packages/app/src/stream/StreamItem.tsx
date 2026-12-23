@@ -5,11 +5,11 @@ import type { StreamModel } from "@ohmail/app-logic/streams";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { Button, mailContextTrigger } from "@ohmail/ui/base";
 import { Message, MessageHead, type MessageHeadProps } from "@ohmail/ui/mail";
-import { useStreamModel } from "@ohmail/app-logic/streams";
+import { presentsUnread, useStreamModel } from "@ohmail/app-logic/streams";
 import { useRowRoutes } from "../reader/contact/route-sender.js";
 import { LetterRowMenu, useRowMenuHold, type MenuTarget } from "../place-list/MailRowMenu.js";
 import { useRowContact } from "../place-list/use-row-contact.js";
-import { useRowSwipe } from "../touch/index.js";
+import { readSide, useRowSwipe } from "../touch/index.js";
 import { useText } from "../text/index.js";
 import { useWritingIfMounted } from "../write/above.js";
 import { NONE, type ReaderEntry } from "../host/index.js";
@@ -266,14 +266,16 @@ function RoutablePaper({
   const model = useStreamModel();
   const contact = useRowContact();
   const route = useRowRoutes(model.place === "news" ? "reads" : "receipts")(message, contact.screen(message));
-  const label = useText("reader")("verb.markRead");
+  const reader = useText("reader");
   const swipe = useRowSwipe(
     message.id,
     route
       ? {
           right: route.right,
           tray: route.tray,
-          left: { label, icon: "read", press: () => model.verbs?.bulkVerbs.run("read", [message.id]) },
+          left: readSide(presentsUnread(message), reader, (to) =>
+            model.verbs?.bulkVerbs.run(to, [message.id]),
+          ),
         }
       : {},
   );

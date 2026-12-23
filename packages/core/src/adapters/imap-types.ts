@@ -789,6 +789,20 @@ export type FolderDeleteOutcome =
  */
 export const DEFAULT_SENT_SCAN_MESSAGES = 500;
 
+/** What tells a letter the person wrote to somebody from an automatic, bulk or invitation answer. */
+export const SENT_HEAD_FIELDS = [
+  "from", "to", "cc", "bcc", "subject", "date", "content-type", "auto-submitted", "precedence",
+  "x-auto-response-suppress", "list-id", "list-unsubscribe", "list-unsubscribe-post", "feedback-id",
+] as const;
+
+/** One Sent letter as {@link MailboxAdapter.recentSentHeads} reads it: never its words, never a file. */
+export interface SentHead {
+  /** Its {@link SENT_HEAD_FIELDS} lines, as the server holds them. */
+  lines: Buffer;
+  /** Its parts' types, a calendar part's with its method: our answer to an invitation says so only there. */
+  parts: string[];
+}
+
 /**
  * How many FLAG changes one `changesSince` call may report. The creates budget bounds memory;
  * this bounds TIME: the CONDSTORE fast path pushed every changed UID uncapped, and the worker
@@ -1365,6 +1379,14 @@ export interface MailboxAdapter {
    * available.
    */
   scanSentRecipients?(limit?: number): Promise<string[]>;
+  /**
+   * The newest Sent letters by their header lines and their parts' types, newest first: whom the
+   * person wrote to, read once as an install starts to organize a mailbox, so the gate knows these
+   * people before it judges their mail. Reads only, and creates no folder. Ends at `limit` letters or
+   * after about `forMs`, with what it has: each page is as long as the line has shown it can carry in
+   * the time left. Optional: without it they are learned as the Sent folder is imported.
+   */
+  recentSentHeads?(limit: number, forMs: number): Promise<SentHead[]>;
   /**
    * Re-read named UIDs of one folder — the targeted retry of the durable failure ledger. Not a
    * rescan, and it cannot be: a written-off UID is behind the Sent watermark, and holding the

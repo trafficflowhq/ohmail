@@ -1,5 +1,6 @@
 import type { OhboxRow } from "@ohmail/client-engine";
 import type { OhboxListModel } from "@ohmail/app-logic/ohbox";
+import { useMirror } from "@ohmail/app-logic/reader";
 import type { MessageAction } from "@ohmail/app-logic/press/actions";
 import { MailRowMenu, useMailRowItems } from "../place-list/MailRowMenu.js";
 import { useTagsPreference } from "../tags/preference.js";
@@ -30,7 +31,7 @@ export function OhboxRowMenu({
   const { enabled: tagsEnabled } = useTagsPreference();
   const windows = useMessageWindow(row.openTarget.id);
   const picked = row.members.every((m) => model.picked.has(m.id));
-  const replyAll = hasReplyAll(row.openTarget, useOwnAddresses());
+  const replyAll = hasReplyAll(row.openTarget, useOwnAddresses(), useMirror().mirror);
   const act = (action: MessageAction) => () => model.actOn(row, action);
   const ask = (kind: RowAsk["kind"]) => () =>
     onAsk?.({ kind, letter: row.openTarget, act: (action) => model.actOn(row, action, "letter") });

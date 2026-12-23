@@ -5,6 +5,7 @@
  * anything else; otherwise they hand a draft to the place `write`. Nothing is sent from here.
  */
 import { useTagsPreference } from "../../tags/preference.js";
+import type { EntityReader } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
 import { useContext, useMemo } from "react";
 import { actionOriginOf } from "@ohmail/app-logic/action";
@@ -31,6 +32,7 @@ import {
   type ThreadReadWiring,
 } from "@ohmail/app-logic/reading";
 import type { MessageAction, MoveTarget } from "@ohmail/app-logic/press/actions";
+import { answeredBefore, replyAllRecipients, replyRecipients } from "@ohmail/app-logic/writing/compose-from";
 import { useFrame } from "../../frame/commands.js";
 import { useOwnAddresses, usePressWhereOn, useResurfaceTime } from "../../frame/room.js";
 import type { LinkedDraft } from "../../host/index.js";
@@ -64,24 +66,27 @@ export function useDrafter(): Drafter | null {
 export function draftFor(action: "reply" | "reply_all" | "forward", m: EngineMessage): LinkedDraft {
   if (action === "forward")
     return { to: [], cc: [], bcc: [], subject: prefixed("Fwd:", m.subject), body: "" };
+  const to = (replyRecipients(m, []) ?? [m.from]).map((p) => p.address);
   const cc =
     action === "reply_all"
-      ? [...m.to, ...m.cc].map((p) => p.address).filter((a) => a !== m.from.address)
+      ? [...m.to, ...m.cc].map((p) => p.address).filter((a) => a !== "" && !to.includes(a))
       : [];
-  return { to: [m.from.address], cc, bcc: [], subject: prefixed("Re:", m.subject), body: "" };
+  return { to, cc, bcc: [], subject: prefixed("Re:", m.subject), body: "" };
 }
 
 /**
- * Reply all is a verb of its own where someone besides the sender and the account has the letter: the account's own
- * addresses are the room's, the one set the send reads its audience with. Until the room knows them, where the
- * letter went to more than one person besides its sender.
+ * Reply all is a verb of its own where it reaches somebody Reply does not: the composer's own answer
+ * (`replyAllRecipients`), so the verb and the letter's people are one decision. The account's own addresses are the
+ * room's, the one set the send reads its audience with.
  */
-export function hasReplyAll(message: EngineMessage | null, ownAddresses: readonly string[]): boolean {
-  const sender = message?.from.address.toLowerCase();
-  const people = [...(message?.to ?? []), ...(message?.cc ?? [])].map((p) => p.address.toLowerCase());
-  const others = new Set(people.filter((a) => a !== sender));
-  const mine = new Set(ownAddresses.map((a) => a.toLowerCase()));
-  return mine.size > 0 ? [...others].some((a) => !mine.has(a)) : others.size > 1;
+export function hasReplyAll(
+  message: EngineMessage | null,
+  ownAddresses: readonly string[],
+  mirror: EntityReader | null,
+): boolean {
+  if (message === null) return false;
+  const answered = mirror === null ? null : answeredBefore(mirror, message, ownAddresses);
+  return replyAllRecipients(message, ownAddresses, answered) !== null;
 }
 
 export interface Verbs {
@@ -224,7 +229,7 @@ export function useVerbs(
   const tagVerbs = useTagVerbs(message, press);
   const moves =
     (visit !== null || move !== null) && moveTarget !== null ? moveTargetsOf(moveTarget, origin) : [];
-  const replyAll = hasReplyAll(replyTo, useOwnAddresses());
+  const replyAll = hasReplyAll(replyTo, useOwnAddresses(), host.engine.read());
   const pile = message?.triage?.state;
   const filed = pile === "reply_later" || pile === "set_aside" || pile === "bubbled_up" ? pile : null;
   return {

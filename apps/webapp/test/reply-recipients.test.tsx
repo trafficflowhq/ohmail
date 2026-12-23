@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import type { EmailAddress } from "@ohmail/wire";
+import type { EmailAddress, EngineMessage } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -595,6 +595,33 @@ describe("the reply head opens into editable recipients", () => {
     ]);
     expect(payload.bcc?.map((a) => a.address)).toEqual(["blind@example.test"]);
     expect("cc" in payload).toBe(false);
+  });
+
+  it("a letter copied before the server named its Reply-To is asked for once: the head says the address, the answer goes there", async () => {
+    const { FixturesAdapter } = await import("@ohmail/testing/adapter");
+    const { OhmailEngine } = await import("@ohmail/client-engine");
+    const seen: Array<Record<string, unknown>> = [];
+    const real = FixturesAdapter.prototype.mutate;
+    vi.spyOn(FixturesAdapter.prototype, "mutate").mockImplementation(function (this: unknown, m: unknown, opts: unknown) {
+      seen.push(m as Record<string, unknown>);
+      return (real as (this: unknown, m: unknown, o: unknown) => Promise<unknown>).call(this, m, opts);
+    } as never);
+    // Named in the letter's own Cc as well, and under a name that turns what follows it round.
+    const visitor = { name: "Vera Frei \u202e", address: "vera@home.example" };
+    const asked = vi.spyOn(OhmailEngine.prototype, "fetchMessage").mockImplementation(async function (this: InstanceType<typeof OhmailEngine>, id: string) {
+      return { state: "ready", message: { ...this.read().get<EngineMessage>("message", id)!, cc: [visitor], replyTo: [visitor] } };
+    });
+
+    await mountShell();
+    const editor = await replyEditor();
+    expect(asked).toHaveBeenCalledTimes(1);
+    const told = [...reply().querySelectorAll("bdi")].map((part) => part.textContent);
+    expect(told).toEqual(["Vera Frei", "vera@home.example"]);
+    await act(async () => { typeInto(editor, "Gern."); });
+    await settle();
+    await act(async () => { sendButton().click(); });
+    await settle();
+    expect(seen.filter((m) => m.kind === "mail_send").map((m) => m.to)).toEqual([[visitor]]);
   });
 
   it("the edit dies with the editor — reopening computes the audience afresh", async () => {

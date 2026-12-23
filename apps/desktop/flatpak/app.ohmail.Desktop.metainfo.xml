@@ -78,6 +78,18 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.15" date="2026-12-23">
+      <description>
+        <ul>
+          <li>Answers go where a letter asks for them</li>
+          <li>A deleted account is erased to the end</li>
+          <li>Letters from people you wrote to stay in your Inbox</li>
+          <li>Letters carry your name, and Reply all reaches everyone</li>
+          <li>Steadier lists, writing and swipes on the phone</li>
+          <li>The phone apps are a little smaller</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.14" date="2026-12-23">
       <description>
         <ul>
@@ -108,15 +120,6 @@
       <description>
         <ul>
           <li>Faster switches between News and Receipts</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.10" date="2026-12-21">
-      <description>
-        <ul>
-          <li>Illustrated letters use less memory</li>
-          <li>Invitations show a shorter guest list</li>
-          <li>Less work when scrolling through News and Receipts</li>
         </ul>
       </description>
     </release>

@@ -32,19 +32,23 @@ export function useMovingRows(
       ids,
       hadRows: ids.size > 0 || (sameScope && before?.hadRows === true),
     };
-    if (!before || before.scroll !== list.scrollTop) return;
-    flipPlay(before.positions, rows);
-    if (!arrival || !sameScope || !before.hadRows) return;
-    for (const row of rows) {
-      const id = row.dataset.id;
-      if (id === undefined || before.ids.has(id) || !ids.has(id) || before.positions.has(row)) continue;
-      animate(row, "in", {
-        ease: "--e-arrive",
-        keyframes: [
-          { transform: motionShape(row, "--x-row"), opacity: motionShape(row, "--o-pop") },
-          { transform: "none", opacity: "1" },
-        ],
-      });
-    }
+    if (!before) return;
+    /* The list's window follows the row being read in this same commit, after this effect: then nothing travels. */
+    queueMicrotask(() => {
+      if (before.scroll !== list.scrollTop) return;
+      flipPlay(before.positions, rows);
+      if (!arrival || !sameScope || !before.hadRows) return;
+      for (const row of rows) {
+        const id = row.dataset.id;
+        if (id === undefined || before.ids.has(id) || !ids.has(id) || before.positions.has(row)) continue;
+        animate(row, "in", {
+          ease: "--e-arrive",
+          keyframes: [
+            { transform: motionShape(row, "--x-row"), opacity: motionShape(row, "--o-pop") },
+            { transform: "none", opacity: "1" },
+          ],
+        });
+      }
+    });
   }, [scroller, version, arrival]);
 }

@@ -108,7 +108,9 @@ import {
   type ComposeFate,
   type ComposeFlush,
 } from "./compose-autosave.js";
+import { useAskedPeople } from "./asked-people.js";
 import {
+  answeredBefore,
   formatRecipientChips,
   optionsFromFacts,
   optionsFromMirror,
@@ -429,7 +431,10 @@ function outgoingHistory(
   if (parent.sensitivity?.no_forward || hasEditedQuotedHistory(mutation.html)) return undefined;
   if (!mutation.forwardOf) {
     const visible = new Set(
-      [parent.from, ...parent.to, ...parent.cc].map((person) => person.address.toLowerCase()),
+      // The server quotes to whom the letter asks to answer as well, and to each of its authors.
+      [parent.from, ...parent.to, ...parent.cc, ...(parent.replyTo ?? []), ...(parent.authors ?? [])].map(
+        (person) => person.address.toLowerCase(),
+      ),
     );
     if (
       ![...to, ...(mutation.cc ?? []), ...(mutation.bcc ?? [])].every((person) =>
@@ -677,12 +682,13 @@ export function useShellCompose({
   } | null>(null);
   // A reader can supply the original of a saved draft from outside the local mirror.
   const draftOriginal = useRef<EngineMessage | null>(null);
+  const askedOf = useAskedPeople(engine, replyMode === "reply" ? replyTo : null);
   const inlineOriginal = useStableCallback((id: string): EngineMessage | null => {
     const original = draftOriginal.current;
-    return (
+    const held =
       reader.get<EngineMessage>("message", id) ??
-      (original?.id === id && !engine.messageIsGone(id) ? original : null)
-    );
+      (original?.id === id && !engine.messageIsGone(id) ? original : null);
+    return held && askedOf(held);
   });
   const [replyBody, setReplyBody] = useState<RichValue>(EMPTY_RICH);
   /**
@@ -2529,6 +2535,9 @@ export function useShellCompose({
     }
     return { own, rev };
   };
+  /** Reply all on a letter of one's own takes the people of the letter it answered too. */
+  const answeredBy = (parent: EngineMessage | null, all: boolean) =>
+    all && parent !== null ? answeredBefore(engine.read(), parent, ownAddresses) : null;
   const adoptRowAudience = (
     lane: string,
     d: EngineDraft,
@@ -2536,7 +2545,7 @@ export function useShellCompose({
     all: boolean,
     forward: boolean,
   ): void => {
-    const plan = replyEnvelopePlan(parent, ownAddresses, all, null);
+    const plan = replyEnvelopePlan(parent, ownAddresses, all, null, answeredBy(parent, all));
     const who = (xs: readonly EmailAddress[]): string => xs.map((a) => a.address.toLowerCase()).join(",");
     // A forward's audience is never derived: the row's is the audience.
     const edited =
@@ -3028,7 +3037,13 @@ export function useShellCompose({
   const replyParent = replyTo !== null && replyMode === "reply" ? inlineOriginal(replyTo) : null;
   let replyForm: ReplyDraftForm | null = null;
   if (replyParent !== null) {
-    const plan = replyEnvelopePlan(replyParent, ownAddresses, replyAll, null);
+    const plan = replyEnvelopePlan(
+      replyParent,
+      ownAddresses,
+      replyAll,
+      null,
+      answeredBy(replyParent, replyAll),
+    );
     const typed = (line: string): EmailAddress[] => parseRecipients(line).addresses;
     const alternate = alternateOf(draftReply?.own.get(replyParent.id));
     const replyAlternate =
@@ -3518,7 +3533,13 @@ export function useShellCompose({
     // there. So on those two surfaces the bar's predicate computed with an unknown reader while this line computed
     // with a known one, and a self-authored message could show Reply all over an envelope the send then resolved to
     // the plain reply. One question, one source.
-    const plan = replyEnvelopePlan(parent, ownAddresses, replyAll, replyEnvelope);
+    const plan = replyEnvelopePlan(
+      parent,
+      ownAddresses,
+      replyAll,
+      replyEnvelope,
+      answeredBy(parent, replyAll),
+    );
     // A row still held for this message is the hold's to judge, never a row to send from.
     const laneRow = heldReplyRow(messageId) === null ? laneRowOf(messageId) : null;
     // The version the lane's words are based on: a row moved elsewhere refuses the send.

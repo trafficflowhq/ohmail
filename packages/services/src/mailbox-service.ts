@@ -43,6 +43,7 @@ import {
 } from "./mailbox-filings.js";
 import type { KeyProvider } from "./auth/crypto.js";
 import { holdLiveSession } from "./auth/session-lifecycle.js";
+import { signUpNameFor } from "./sign-up-name.js";
 import type { FetchingDTO } from "./dto/types.js";
 // The window's vocabulary, from the one place it is defined (core), so the ceremony that writes
 // `dormancy_days` and `screening_scope` cannot disagree with the two cutlines that read them.
@@ -1808,7 +1809,7 @@ export class MailboxService {
         accountId: ctx.accountId,
         provider: body.provider,
         address,
-        displayName: body.displayName ?? null,
+        displayName: body.displayName ?? await signUpNameFor(tx, ctx, address),
         authKind,
         organizerRole: "reader",
         organizeConsentedAt: null,
@@ -2044,7 +2045,7 @@ export class MailboxService {
         accountId: ctx.accountId,
         provider: input.provider,
         address,
-        displayName: input.displayName ?? null,
+        displayName: input.displayName ?? await signUpNameFor(tx, ctx, address),
         authKind: "oauth",
         organizerRole: "reader",
         organizeConsentedAt: null,

@@ -256,7 +256,6 @@ export function Row(props: RowProps) {
       data-touch-menu={props.hold ? "" : undefined}
       data-preview-wrap={props.previewWrap ? "" : undefined}
       data-tick={tick ? "" : undefined}
-      data-swipe-right={props.swipe?.right ? "" : undefined}
       data-swiping={swipe.moving ? "" : undefined}
       inert={!slotted && leaving !== undefined}
       style={swipe.style}
@@ -309,6 +308,7 @@ function slotMarks({ open, cursor, picked, located, swipe, mark, leaving, stream
     "data-picked": on(picked),
     "data-located": on(located),
     "data-swipe-slot": on(swipe?.tray),
+    "data-swipe-right": on(swipe?.right),
     "data-index": swipe ? mark?.index : undefined,
     "data-leaving": leaving,
   };

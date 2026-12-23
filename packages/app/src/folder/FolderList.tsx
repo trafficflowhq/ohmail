@@ -84,7 +84,6 @@ function FolderColumn({
           press={model.list.press}
           stamp={model.stamp}
           file={t("row.file")}
-          who={(m) => m.from.name ?? m.from.address}
           spoken={(m) => (m.unread ? t("row.unread") : t("row.read"))}
           menuItems={
             move === null || folderId === undefined

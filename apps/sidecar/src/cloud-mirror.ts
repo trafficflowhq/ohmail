@@ -2001,7 +2001,11 @@ async function applyUpsert(
            again. Absent on the wire (old server, unrecorded arrival) leaves NULL: the header
            decides, as it did before the field. In the conflict set for the display half's rule. */
         arrivedAt: asDate(m.sortAt ?? null),
-        nativeLocator: { folder: m.folder },
+        // Whom an answer goes to and who wrote, where Cloud said so: this store holds no headers to read them from.
+        nativeLocator: {
+          folder: m.folder, ...(m.replyTo ? { replyTo: m.replyTo } : {}), ...(m.authors ? { authors: m.authors } : {}),
+          ...(m.answersId ? { answersId: m.answersId } : {}),
+        },
         noAi: !!m.sensitivity?.no_ai,
         noForward: !!m.sensitivity?.no_forward,
         noKb: !!m.sensitivity?.no_kb,

@@ -39,7 +39,7 @@ import {
   type Writing,
 } from "../../src/write/index.js";
 import { richEditor } from "../../src/write/editor/index.js";
-import type { WriteOwnText } from "../../src/write/ports.js";
+import type { WriteOwnText, WriteReply } from "../../src/write/ports.js";
 import { fakeHost, NO_ENGINE } from "../support/fake-host.js";
 import { fakeAddress, fakeAppearance, fakeWindow, movable, ROOMS } from "../support/fake-window.js";
 import { FRAME_WORDS } from "../support/frame-words.js";
@@ -84,6 +84,11 @@ const room = device === "foldl" ? ROOMS.land : (ROOMS[device as keyof typeof ROO
 const size = { width: window.innerWidth || room.width, height: window.innerHeight || room.height };
 const state = q.get("state") ?? "blank";
 const inline = q.get("inline");
+/** Whom the reply goes to, as a case says it: told in the folded head, or opened as the three lines. */
+const people = JSON.parse(q.get("people") ?? "null") as {
+  readonly told: Exclude<WriteReply["audience"], "forward">;
+  readonly opened?: WriteReply["seed"];
+} | null;
 const note = q.get("note");
 const line = q.get("line");
 const said = saidOf(q);
@@ -328,7 +333,7 @@ function useWritingDouble(): Writing {
     replyAll: inline === "reply-all",
     replyBody,
     onReplyBody,
-    replyEnvelope: null,
+    replyEnvelope: people?.opened ?? null,
     setReplyEnvelope: nothing,
     replyFromId: null,
     setReplyFromId: nothing,
@@ -373,7 +378,7 @@ function useWritingDouble(): Writing {
           audience:
             inline === "forward"
               ? "forward"
-              : { to: [BOOK[0]!], cc: inline === "reply-all" ? [BOOK[1]!] : [] },
+              : (people?.told ?? { to: [BOOK[0]!], cc: inline === "reply-all" ? [BOOK[1]!] : [] }),
           seed: { to: joinRecipients([BOOK[0]!.address], ""), cc: "", bcc: "" },
           invalid: { to: [], cc: [], bcc: [] },
           from: composeFrom,

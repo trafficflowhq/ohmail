@@ -255,6 +255,16 @@ describe("the accounts the backfill owes (real Postgres)", () => {
     expect(listed.sort()).toEqual([owedA, owedB, older].sort());
   });
 
+  it("an account being erased is owed nothing, so no pass writes its letters' words again", async () => {
+    await own.update(accounts).set({ erasedAt: new Date() }).where(eq(accounts.id, owedB));
+    try {
+      const listed = await searchIndexOwedAccounts(own as never, { limit: 1000, shard: inArray(accounts.id, mine) });
+      expect(listed.sort()).toEqual([owedA, older].sort());
+    } finally {
+      await own.update(accounts).set({ erasedAt: null }).where(eq(accounts.id, owedB));
+    }
+  });
+
   it("the shard predicate narrows the list and the limit bounds it", async () => {
     expect(await searchIndexOwedAccounts(own as never, { limit: 1000, shard: inArray(accounts.id, [owedB, done]) })).toEqual([owedB]);
     expect(await searchIndexOwedAccounts(own as never, { limit: 1, shard: inArray(accounts.id, mine) })).toHaveLength(1);
