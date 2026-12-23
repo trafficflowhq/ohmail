@@ -171,8 +171,8 @@ describe("the copy", () => {
       expect(DECKS.de[k].length, k).toBeGreaterThan(3);
       expect(DECKS.de[k], `${k} left in English`).not.toBe(DECKS.en[k]);
     }
-    expect(DECKS.en.renderErrorWhere("Ohbox")).toBe("Ohbox could not be drawn.");
-    expect(DECKS.de.renderErrorWhere("Ohbox")).toBe("Ohbox konnte nicht gezeichnet werden.");
+    expect(DECKS.en.renderErrorWhere("Ohbox")).toBe("Ohbox could not be shown.");
+    expect(DECKS.de.renderErrorWhere("Ohbox")).toBe("Ohbox konnte nicht angezeigt werden.");
   });
 
   it("every surface has a label in each language, read live", () => {

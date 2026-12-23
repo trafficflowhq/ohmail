@@ -2,8 +2,8 @@ import type { SenderReasonCode } from "@ohmail/wire";
 import { describe, it, expect } from "vitest";
 import {
   CAP_CONFIDENCE, SOFT_CEILING, capSuggestion, claimedIdentity, denyMayRuleTheAddress, identityOfRow, impersonationFiling,
-  normalizeSubject,
-  registrableDomain, senderCheck, senderCheckAll, senderDomainOf, senderFacts,
+  normalizeSubject, sameSenderKey,
+  registrableDomain, senderCheck, senderCheckAll, senderDomainOf, senderFacts, wasPassedOn,
   type CheckedSuggestion, type SenderCheckInput,
 } from "../src/sender-check.js";
 import { BRANDS } from "../src/brands.js";
@@ -706,13 +706,16 @@ describe("the identity fact — claimedIdentity, the one definition the gate rea
 });
 
 describe("impersonationFiling — the held claim ohmail files to Spam on its own", () => {
-  const NO_TIES = { own: false, consented: false, correspondent: false, listed: false, putBack: false };
+  const NO_TIES = { own: false, consented: false, correspondent: false, keptBefore: false, listed: false, putBack: false };
   /** A held letter as the store keeps it: the fact the ingest wrote, its brand, no code. */
   const letter = (fromName: string | null, fromAddress: string, subject = "Ihre Rechnung ist überfällig") => {
     const fact = claimedIdentity({ fromName, fromAddress, subject });
     return {
       fromName, fromAddress, subject, sensitivityCategory: null as string | null,
       senderCheck: (fact ? "impersonation" : "none") as string | null, senderCheckBrand: fact?.brand ?? null,
+      replyTo: [] as string[], signatures: [] as string[], inKeptConversation: false,
+      // The second sign, so each case below shows what the name alone decides.
+      authVerdict: "pass" as string | null, passedOn: false, modelSaidSpam: true,
     };
   };
   const verdict = (l: ReturnType<typeof letter>, ties: Partial<typeof NO_TIES> = {}) =>
@@ -730,7 +733,9 @@ describe("impersonationFiling — the held claim ohmail files to Spam on its own
 
   it("a local part claims under a name of service words only; a person's or a shop's name keeps it", () => {
     expect(verdict(letter("Info", `paypal-service@mailer.${ELSEWHERE}`))).toEqual({ file: true, brand: "PayPal" });
-    expect(verdict(letter(null, `paypal@mailer.${ELSEWHERE}`))).toEqual({ file: true, brand: "PayPal" });
+    // A bare address is a weak name: over a bill it still needs the failed check.
+    expect(verdict(letter(null, `paypal@mailer.${ELSEWHERE}`))).toEqual({ file: false, keep: "name_only" });
+    expect(verdict({ ...letter(null, `paypal@mailer.${ELSEWHERE}`), authVerdict: "fail" })).toEqual({ file: true, brand: "PayPal" });
     expect(verdict(letter("Seller Shop", "amazon@seller-shop.example"))).toEqual({ file: false, keep: "not_presented" });
     expect(verdict(letter("Hans Muster", "paypal@hans.example"))).toEqual({ file: false, keep: "not_presented" });
   });
@@ -763,6 +768,112 @@ describe("impersonationFiling — the held claim ohmail files to Spam on its own
     ] as const) {
       expect(verdict(letter(name, from)), `${name} at ${from}`).toEqual({ file: false, keep: "brand_domain" });
     }
+  });
+
+  const UPDATE = "Eine neue Version ist für Ihre Domain bereit, aktualisieren Sie heute";
+  const BILL = "Letzte Erinnerung: Ihre Zahlungsmethode ist abgelaufen";
+  const STRANGER = "gartenbau.example";
+  /** Each company of the list under a name that claims it from a stranger's address. */
+  const COMPANIES = BRANDS.flatMap((brand) => {
+    const name = [brand.gate?.[0], ...(brand.gateShort ?? []).map((n) => `${n} Kundenservice`)]
+      .find((n) => n !== undefined && claimedIdentity({ fromName: n, fromAddress: `x@${STRANGER}`, subject: UPDATE })?.brand === brand.name);
+    return name === undefined ? [] : [{ brand, name }];
+  });
+  const plain = COMPANIES.filter((c) => !c.brand.alsoAWord);
+  const words = COMPANIES.filter((c) => c.brand.alsoAWord);
+  const files = (l: ReturnType<typeof letter>): boolean => verdict(l).file;
+  /** The names wrongly filed among `all`, so a failure says which. */
+  const filed = (all: typeof COMPANIES, of: (c: (typeof COMPANIES)[number]) => ReturnType<typeof letter> | ReturnType<typeof letter>[]) =>
+    all.filter((c) => [of(c)].flat().some(files)).map((c) => c.name);
+
+  it("a company's name over a stranger's address files with one more sign, and waits without", () => {
+    expect(plain.length).toBeGreaterThan(40);
+    const lure = (c: (typeof COMPANIES)[number], subject = UPDATE) => ({ ...letter(c.name, `kundenservice@${STRANGER}`, subject), modelSaidSpam: false });
+    for (const c of plain) {
+      expect(verdict(lure(c)), c.name).toEqual({ file: false, keep: "name_only" });
+      expect(files({ ...lure(c), modelSaidSpam: true }), `${c.name}, a model said Spam`).toBe(true);
+      expect(files({ ...lure(c), authVerdict: "fail" }), `${c.name}, failed its check`).toBe(true);
+      expect(files(lure(c, BILL)), `${c.name}, a bill`).toBe(true);
+    }
+    for (const other of ["pass", "unavailable", "unsigned", null]) expect(files({ ...lure(plain[0]!), authVerdict: other })).toBe(false);
+  });
+
+  it("a name that is also a word, a surname or many offices' own needs a bill and a failed check; the model's word is no new sign", () => {
+    expect(words.length).toBeGreaterThan(10);
+    const failed = { authVerdict: "fail", modelSaidSpam: false };
+    const from = (c: (typeof COMPANIES)[number], subject: string) => letter(c.name, `info@${STRANGER}`, subject);
+    expect(filed(words, (c) => [from(c, UPDATE), { ...from(c, UPDATE), ...failed }, from(c, BILL)])).toEqual([]);
+    expect(filed(words, (c) => ({ ...from(c, BILL), ...failed }))).toHaveLength(words.length);
+  });
+
+  it("a failed check is no sign on a letter a list or a forwarder passed on", () => {
+    const failed = { ...letter(plain[0]!.name, `info@${STRANGER}`, UPDATE), authVerdict: "fail", modelSaidSpam: false };
+    expect(files(failed)).toBe(true);
+    expect(files({ ...failed, passedOn: true })).toBe(false);
+    expect(files({ ...failed, passedOn: true, modelSaidSpam: true }), "the other signs still count").toBe(true);
+    const arc = (at: string) => ({ "arc-authentication-results": [`i=${at}; mx.old-mailbox.example; dkim=pass; dmarc=pass`] });
+    for (const headers of [{ "list-id": ["<verein.example>"] }, { "resent-from": ["a@b.example"] }, { "x-forwarded-to": ["a@b.example"] }, arc("1")]) {
+      expect(wasPassedOn(headers), JSON.stringify(headers)).toBe(true);
+    }
+    for (const headers of [{}, { "list-id": [] }, arc("2"), { "arc-authentication-results": ["i=1; mx.new.example; dmarc=fail"] }]) {
+      expect(wasPassedOn(headers), JSON.stringify(headers)).toBe(false);
+    }
+  });
+
+  it("no company is filed at a domain of its own, on its customers' servers or at another company's; a free address is a stranger's", () => {
+    const own = (c: (typeof COMPANIES)[number]) => [...c.brand.domains.filter((d) => !isSharedProviderDomain(d)), ...(c.brand.customerHosts ?? [])];
+    expect(filed(COMPANIES, (c) => own(c).map((d) => letter(c.name, `info@${d}`, BILL)))).toEqual([]);
+    for (const c of COMPANIES.filter((x) => x.brand.customerHosts !== undefined)) {
+      const there = `srv7@host.${c.brand.customerHosts![0]}`;
+      expect(claimedIdentity({ fromName: c.name, fromAddress: there, subject: UPDATE })?.brand, "the warning stays").toBe(c.brand.name);
+      const other = plain.find((x) => x !== c)!;
+      expect(files(letter(other.name, there, BILL)), "another company's name from there").toBe(true);
+    }
+    expect(filed(plain, (c) => letter(c.name, personalAt("fixture.hilfe", GMAIL), BILL))).toHaveLength(plain.length);
+    for (const c of plain) for (const d of c.brand.domains.filter(isSharedProviderDomain)) {
+      const free = letter(c.name, `fixture.hilfe@${d}`, BILL);
+      if (!d.toLowerCase().includes(c.name.toLowerCase())) expect(files(free), `${c.name} at ${d}`).toBe(true);
+    }
+    const domains = BRANDS.flatMap((b) => b.domains.filter((d) => !isSharedProviderDomain(d)));
+    expect(filed(COMPANIES, (c) => domains.map((d) => letter(c.name, `info@mail.${d}`, BILL)))).toEqual([]);
+  });
+
+  it("a letter a service, a relay or a forwarder sends for a company waits, a regional domain included", () => {
+    const own = (c: (typeof COMPANIES)[number]) => c.brand.domains.find((d) => !isSharedProviderDomain(d)) ?? `${c.name.split(" ")[0]}.example`;
+    const sent = (c: (typeof COMPANIES)[number], from = "news@mail.sendservice.example") => letter(c.name, from, BILL);
+    for (const spell of [(d: string) => d, (d: string) => `${d.split(".")[0]}.example`]) {
+      const at = (c: (typeof COMPANIES)[number]) => spell(own(c));
+      expect(filed(COMPANIES, (c) => ({ ...sent(c), replyTo: [`Kundendienst <hilfe@${at(c)}>`] }))).toEqual([]);
+      expect(filed(COMPANIES, (c) => ({ ...sent(c), signatures: [`v=1; a=rsa-sha256;\r\n\td=mail.${at(c)}; s=x; h=from`] }))).toEqual([]);
+      expect(filed(COMPANIES, (c) => [
+        sent(c, `info_at_mailer_${at(c).replaceAll(".", "_")}_8fj2k@relay.example`), sent(c, `service_at_${at(c)}_muster@relay.example`),
+        sent(c, `news=${at(c)}@forward.verein.example`),
+      ])).toEqual([]);
+    }
+    expect(filed(plain, (c) => sent(c, `news@${own(c).split(".")[0]}.sendservice.example`))).toEqual([]);
+    expect(files({ ...sent(plain[0]!), replyTo: ["x@sendservice.example"], signatures: ["v=1; d=sendservice.example; s=x"] })).toBe(true);
+  });
+
+  it("a bare address with no name, a dealer's shop and a bounce are not the company", () => {
+    const spelled = plain.filter((c) => /^[a-z]+$/u.test(c.name));
+    expect(filed(spelled, (c) => [null, "Buchhaltung"].map((name) => letter(name, `${c.name}@musterladen.example`, UPDATE)))).toEqual([]);
+    expect(filed(plain, (c) => letter(`${c.name} Shop`, `filiale@${STRANGER}`, BILL))).toEqual([]);
+    expect(filed(plain, (c) => letter(c.name, "postmaster@musterfirma.example", BILL))).toEqual([]);
+  });
+
+  it("a letter in a conversation the person keeps waits, and so does a sender whose earlier letter they kept", () => {
+    const lure = letter(plain[0]!.name, `news@${STRANGER}`, UPDATE);
+    expect(verdict({ ...lure, inKeptConversation: true })).toEqual({ file: false, keep: "conversation" });
+    expect(verdict(lure, { keptBefore: true })).toEqual({ file: false, keep: "kept_before" });
+  });
+
+  it("one company, or one mailbox at a shared provider, is one sender in every spelling", () => {
+    const same = (a: string, b: string) => sameSenderKey(a) === sameSenderKey(b);
+    expect(same("news+1@letters.example", "Service@mail.letters.example")).toBe(true);
+    const at = (local: string) => [local, GMAIL].join("@");
+    expect(same(at("fixture.news+a"), at("fixturenews"))).toBe(true);
+    expect(same(at("fixture.news"), at("fixture.brief"))).toBe(false);
+    expect(same("a@letters.example", "a@others.example")).toBe(false);
   });
 
   it("a code, a reset, a verification or a security alert stays where the person sees it", () => {

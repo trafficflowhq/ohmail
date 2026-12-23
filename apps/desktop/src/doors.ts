@@ -2194,7 +2194,7 @@ export async function readShell(initialStatus?: Promise<EngineStatus>): Promise<
 function handoffInterrupted(err: unknown): string {
   return (
     "Your new mailbox password was stored, but this computer's mail settings were not changed, " +
-    "so it is still set up for the previous server. Open this door again to finish. " +
+    "so it is still set up for the previous server. Open this choice again to finish. " +
     `(${sentence(err)})`
   );
 }
@@ -2268,7 +2268,7 @@ async function refused(
     /* not JSON */
   }
   return {
-    problem: plain?.(null) ?? (res.statusText ? `${res.status} ${res.statusText}` : `The request was refused (${res.status}).`),
+    problem: plain?.(null) ?? `That did not work (${res.status}). Try again.`,
     code: null,
     details: null,
     suggestion: null,
@@ -2352,5 +2352,5 @@ export function probeTlsRefusal(details: unknown): DoorRefusal | null {
 /** Whatever was thrown, as something a person can read. Shared with `self-host.ts`; see {@link stalled}. */
 export function sentence(err: unknown): string {
   const message = err instanceof Error ? err.message : String(err);
-  return message || "Something went wrong and said nothing about what.";
+  return message || "That did not work, and ohmail got no reason. Try again.";
 }

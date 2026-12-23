@@ -645,9 +645,9 @@ export const TAKEOVER_MESSAGES: Record<TakeoverAuthorizationOutcome, string> = {
   /* "Nothing to do" was the whole sentence, and it is no longer true on every press: a mailbox
      whose account has no settings record gets one written here. Narrowed rather than dropped —
      what a person needs from this line is that no takeover was authorized. */
-  already_organizing: "This machine already organizes that mailbox. No takeover was authorized.",
-  removed: "That mailbox was removed from this machine. Add it again rather than authorizing a takeover.",
-  no_mailbox: "This machine has no mailbox for that address.",
+  already_organizing: "This computer already organizes this mailbox.",
+  removed: "This mailbox was removed from this computer. Add it again in Settings → Mailboxes.",
+  no_mailbox: "This computer has no mailbox with that address.",
 };
 
 /** What the command says over a store that 2.0 has not updated yet: nothing was changed. */

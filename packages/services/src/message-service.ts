@@ -10,7 +10,7 @@ import {
   senderPatternFromAddress, reviseScreenerMessage,
   upsertDesiredSeen, upsertDesiredSeenMany, ringFilingDoorbell,
   decisionInstant, placementDecidedAfter, readDecidedAfter, goneEverywhereWhere,
-  folderMoveNameError, validateFolderMovePayload, resolveFolderDestination, carryBinding,
+  folderMoveNameError, validateFolderMovePayload, resolveFolderDestination, carryBinding, notSpamStampSql,
   type ChangeInput, type InventoryFolder, type LedgerTx, type OrganizedBy, type Tx,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
@@ -2132,7 +2132,10 @@ export class MessageService {
       // `trashedFrom` is deliberately NOT omitted: it is written on every conflict, which is
       // what makes "every non-trash write clears it" true of an existing row and not only of a
       // fresh one. See the parameter's own block.
-      set: { desiredFolder: folder, lastSetBy: "us", reconcileStatus: "pending", conflict: false, updatedAt: now, trashedFrom, ...decided },
+      set: {
+        desiredFolder: folder, lastSetBy: "us", reconcileStatus: "pending", conflict: false, updatedAt: now, trashedFrom, ...decided,
+        autoFilingUndoneAt: notSpamStampSql(bridgeTx(tx), folder, now),
+      },
     });
   }
 

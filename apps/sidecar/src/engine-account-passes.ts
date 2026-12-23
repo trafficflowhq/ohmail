@@ -37,7 +37,7 @@ import { GONE_LETTER_TIDY_BATCH, goneLetterTidyPass } from "@ohmail/organizer/go
 // headers; a second parse here would leave two populations of rows decided by different rules, and
 // the disagreement would be invisible one row at a time.
 import { runSenderNameBackfill } from "@ohmail/organizer/sender-name-backfill";
-import { cadenceDue, type CadenceStamp } from "./pass-cadence.js";
+import { cadenceDue, stampNow, type CadenceStamp } from "./pass-cadence.js";
 import type { SidecarConfig } from "./engine-types.js";
 import { LOCAL_NAME_BACKFILL_BATCH, LOCAL_NAME_BACKFILL_PAGES, LOCAL_ACT_RETIRE_PAGES } from "./engine-routes.js";
 import type { EngineScope } from "./engine-scope.js";
@@ -285,6 +285,8 @@ export function accountPassesSection(scope: EngineScope, config: SidecarConfig):
         // Only when something was bought: an install that has not opted in, or one whose queue is
         // already answered for, stays silent every drain — the rule every other line here follows.
         if (bought > 0) scope.log("screener_auto_suggest", { examined, bought, capped });
+        // A Spam answer is the second sign a waiting letter that poses as a company may have lacked.
+        if (bought > 0) scope.impersonationOwed = true;
       } catch (err) {
         scope.log("screener_auto_suggest_failed", {
           err,
@@ -408,9 +410,9 @@ export function accountPassesSection(scope: EngineScope, config: SidecarConfig):
       }
     };
     /**
-     * THE IMPERSONATION FILING IS OWED: the first drain of a launch, a drain that took mail in, the
-     * switch turned on, a run that left senders waiting, and a settings question opened or answered
-     * on a mailbox. Anything else costs the drain nothing, so an idle drain asks the store no more
+     * THE IMPERSONATION FILING IS OWED: the first drain of a launch, a drain that took mail in, a model's
+     * answers bought, the switch turned on, a run that left senders waiting, a settings question opened
+     * or answered on a mailbox, and ten minutes since it last ran. Anything else costs the drain nothing, so an idle drain asks the store no more
      * than before.
      */
     scope.impersonationOwed = true;
@@ -418,6 +420,8 @@ export function accountPassesSection(scope: EngineScope, config: SidecarConfig):
     scope.impersonationLastOn = null;
     /** The mailboxes the last run that owed nothing more went over. */
     scope.impersonationSettledOver = null;
+    /** When the filing last ran in THIS launch: asked again now and then, for an answer a press bought. */
+    scope.lastImpersonationAt = null;
     /** The walk of the waiting senders, kept between drains. */
     const impersonationWalk: ImpersonationWalk = {};
     /** The organized mailboxes whose settings question the last evaluation found answered; no IO. */
@@ -434,13 +438,18 @@ export function accountPassesSection(scope: EngineScope, config: SidecarConfig):
       settings: { on: boolean } & ImpersonationCutlineSettings, mailboxIds: string[],
     ): Promise<void> => {
       if (scope.stopping) return;
+      scope.lastImpersonationAt = stampNow(scope.cadenceClocks);
       try {
         const r = await screenerImpersonationPass(scope.db as unknown as Tx, {
           accountId: scope.world.accountId, mailboxIds, settings, now: scope.now, walk: impersonationWalk,
         });
         // Not run (no mailbox organized and answered yet, as in a launch drain), cut, or failed: still owed.
         scope.impersonationOwed = !r.ran || r.capped || r.failed > 0;
-        if (!scope.impersonationOwed) scope.impersonationSettledOver = mailboxIds.join(" ");
+        if (!scope.impersonationOwed) {
+          scope.impersonationSettledOver = mailboxIds.join(" ");
+          // The next lap starts at the top: a letter kept by this one may have its second sign by then.
+          impersonationWalk.after = null;
+        }
         if (r.filed > 0 || r.failed > 0) scope.log("screener_impersonation", { moved: r.filed, failed: r.failed, capped: r.capped });
       } catch (err) {
         scope.log("screener_impersonation_failed", {

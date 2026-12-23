@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { accountSettings, accounts, folderState, mailboxes, mailboxCredentials, routingDecisions, SCREENER_SUGGESTION_PROVENANCE, stampMailboxErasure, type Tx } from "@trafficflow/db";
 import { makeDb, markScreenerSuggestOwed, screenerSuggestOwed } from "@trafficflow/db/cloud";
 import { StaticKeyProvider, createLogger, type Logger } from "@trafficflow/core";
+import { BRANDS } from "@trafficflow/core/mail";
 import { startWorker, type RunningWorker } from "../src/index.js";
 import type { WorkerConfig } from "../src/config.js";
 import { workerDatabase } from "./_worker-db.js";
@@ -39,6 +40,9 @@ vi.mock("@ohmail/organizer/thread-join-heal", async (load) => {
 const KP = StaticKeyProvider.fromSecret(Buffer.alloc(32, 23));
 let DB = "";
 type Db = ReturnType<typeof makeDb>;
+/** A company of the list, whichever it is, as the name of a stranger's address. */
+const POSER = `${BRANDS.find((b) => b.gate?.length === 1 && b.gate[0] === b.name.toLowerCase())!.name} AG <${
+  ["kundenservice", "gartenbau.example"].join("@")}>`;
 
 async function seedMailbox(db: Db, accountId = randomUUID()): Promise<{ accountId: string; mailboxId: string }> {
   const [row] = await db.insert(mailboxes)
@@ -265,6 +269,60 @@ describe("the cycle tail yields to new mail", () => {
     expect(probe.slices.slice(parkedAt).map((s) => s.section)).toEqual([
       "screener_suggest_owed", "rule_retro",
     ]);
+  }, 120_000);
+
+  it("files a letter posing as a company in the visit that takes it in, before any tail slice", async () => {
+    const db = makeDb(DB);
+    const { fleet, probe, a } = await warm(db, {}, async (accountId, first) => {
+      await db.insert(accounts).values({ id: accountId, name: "a" }).onConflictDoNothing();
+      await db.insert(accountSettings).values({ accountId, screeningScope: "all_time" });
+      await db.update(mailboxes).set(ORGANIZER_CONSENT).where(eq(mailboxes.accountId, accountId));
+      first.parkAt((s) => s.section === "rule_retro" && s.index === 0);
+    });
+    await waitFor(() => probe.parked, 20_000, "the maintenance slice to park");
+    // The walk is past the tail's own filing section: only the visit can file the letter before this slice.
+    probe.parkAt((s) => s.section === "rule_retro" && s.index === 1);
+    fleet.behave(a.mailboxId, { deliver: [{
+      from: POSER, subject: "Letzte Erinnerung: Ihre Zahlungsmethode ist abgelaufen", messageId: randomUUID(),
+    }] });
+    fleet.signal.get(a.mailboxId)!();
+    probe.release();
+    await waitFor(() => probe.parked, 20_000, "maintenance to resume");
+    const [filed] = await db.select({ folder: folderState.desiredFolder }).from(folderState)
+      .where(eq(folderState.accountId, a.accountId));
+    expect(filed?.folder).toBe("ohmail/Quarantine");
+  }, 120_000);
+
+  // No bill and no failed check: the letter waits until the model has answered, and not a slice longer.
+  it("files a letter posing as a company as soon as a model has called it Spam", async () => {
+    const db = makeDb(managed.seed);
+    const screen = vi.fn(async () => ({
+      destination: "ohmail/Quarantine" as const, confidence: 0.8, rationale: "A forged sender.", spam: true,
+    }));
+    const { fleet, probe, a } = await warm(db, {
+      databaseUrl: managed.worker,
+      entitlements: { url: "http://127.0.0.1:9", secret: "fixture-only".repeat(3) },
+      classifier: { classify: screen, screen },
+    }, async (accountId, tail) => {
+      await db.insert(accounts).values({ id: accountId, name: "fixture" }).onConflictDoNothing();
+      await db.insert(accountSettings).values({ accountId, autoSuggestAt: new Date(Date.now() - 60_000), screeningScope: "all_time" });
+      await db.update(mailboxes).set(ORGANIZER_CONSENT).where(eq(mailboxes.accountId, accountId));
+      tail.parkAt((slice) => slice.section === "rule_retro" && slice.index === 0);
+    });
+    // The managed ground is one database for the file: the next case starts on an empty one.
+    closers.push(() => truncateAll(managed.seed));
+    await waitFor(() => probe.parked, 20_000, "the maintenance slice to park");
+    probe.parkAt((slice) => slice.section === "rule_retro" && slice.index === 1);
+    fleet.behave(a.mailboxId, { deliver: [{
+      from: POSER, subject: "Eine neue Version ist bereit, aktualisieren Sie heute", messageId: randomUUID(),
+    }] });
+    fleet.signal.get(a.mailboxId)!();
+    probe.release();
+    await waitFor(() => probe.parked, 20_000, "maintenance to resume");
+    expect(screen).toHaveBeenCalledTimes(1);
+    const [filed] = await db.select({ folder: folderState.desiredFolder }).from(folderState)
+      .where(eq(folderState.accountId, a.accountId));
+    expect(filed?.folder).toBe("ohmail/Quarantine");
   }, 120_000);
 
   it("visits another fresh hold when a wake interrupts the owed section itself", async () => {

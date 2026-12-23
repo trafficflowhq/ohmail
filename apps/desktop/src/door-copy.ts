@@ -402,11 +402,9 @@ const EN = {
     "This computer is waiting for a browser confirmation for ohmail Cloud, so nothing was paired. "
     + "Finish or cancel that first, then pair again.",
   hostRefuseUnsupportedPlatform: (host: string) =>
-    `This build of ohmail cannot tell ${host} what kind of computer this is, and pairing without `
-    + "that would list it there as a browser. Nothing was paired.",
+    `This version of ohmail cannot tell ${host} what kind of computer this is, and pairing without that would list it there as a browser. Nothing was paired.`,
   hostRefuseNoSession: (host: string) =>
-    `${host} accepted the link and sent back no session, so nothing was paired. Make a new link `
-    + "from Settings → Devices there and try again.",
+    `${host} accepted the link but did not sign this computer in, so nothing was paired. Make a new link from Settings → Devices there and try again.`,
   /* The refused card's way out to the other doors; "Back" there read as undoing the refusal. */
   hostChooseAnother: "Choose another way",
   /* ── SHARED BY MORE THAN ONE CARD ────────────────────────────────────────────────────────── */
@@ -531,7 +529,7 @@ const EN = {
   credHostOutValue: "Not paired",
   credHostOutWhy: (host: string, machine: string) =>
     `The pairing with ${host} has ended. Pair again below, or set this ${machine} up on its own.`,
-  credHostCheckingWhy: "The mail engine has not answered about the pairing yet.",
+  credHostCheckingWhy: "ohmail is still checking the pairing.",
   /* ── THE CONNECTION ROW — PERMANENT, IN EVERY STATE ──────────────────────────────────────
      Including `current`. A row that appears only when something is wrong is a row nobody knows
      to look for on the day it is missing, and this one answers a question ("is the other machine
@@ -546,11 +544,11 @@ const EN = {
   connUnknownValue: "Not reached yet",
   credCloudLabel: "Account session",
   credCloudLiveValue: "Signed in",
-  credCloudLiveWhy: "This install holds a session for your hosted account.",
+  credCloudLiveWhy: "This computer is signed in to your hosted account.",
   credCloudOutValue: "Signed out",
-  credCloudOutWhy: "There is no session for this account on this machine. Sign in again below.",
+  credCloudOutWhy: "You are not signed in to this account on this computer. Sign in again below.",
   credCloudCheckingValue: "Checking",
-  credCloudCheckingWhy: "The mail engine has not answered about this account's session yet.",
+  credCloudCheckingWhy: "ohmail is still checking whether you are signed in.",
   /* THE SEAL THAT DID NOT LAND — `/health.sealed`. A rotation the disk refused used to be a log
      line while the door reported the rotation done, so the first anybody heard of it was a
      password prompt after the next restart. Said here, where the session is described, and only
@@ -569,14 +567,10 @@ const EN = {
   credAbsentWhy: (machine: string) =>
     `No mailbox password is stored on this ${machine}, so nothing is being synced yet.`,
   credUnreadableValue: "Needs re-entering",
-  credUnreadableWhy:
-    "Something is stored, and this install's key does not open it. Entering it again seals it "
-    + "afresh; no mail is affected.",
+  credUnreadableWhy: "The stored password can no longer be opened. Enter it again. No mail is affected.",
   credForeignValue: "Server changed",
   credForeignWhy:
-    "The stored password was set up for a different mail server than this install is now using, "
-    + "so it has not been sent to the server it is set to. Open the mailbox settings, confirm the "
-    + "server you want and enter its password; no mail is affected.",
+    "The stored password belongs to another mail server than the one set now, so it was not sent. Open the mailbox settings, check the server and enter its password. No mail is affected.",
   credUnknownValue: "Unknown",
   credUnknownWhy:
     "The mail engine did not say, which happens when it is newer than this window. Nothing is "
@@ -623,7 +617,8 @@ const EN = {
   selfHostInvalidAddress: "That does not look like a server address. Enter the address you use to open ohmail in your browser.",
   selfHostNoMailbox: "Your ohmail address on that server is missing.",
   selfHostInvalidMailbox: "That does not look like a mailbox address.",
-  selfHostCouldNotUndo: "This computer is now set up for that address. Open this door again to give a different one.",
+  selfHostCouldNotUndo:
+    "This computer is now set up for that address. Choose it again to give a different one.",
   selfHostConfigureFailed: "Server settings unchanged. Try again.",
   selfHostStillStarting: "Still starting. Try again shortly.",
   /* THE MACHINE'S WORD, WHERE IT USED TO SAY "computer" REGARDLESS. The sentence one row above
@@ -796,15 +791,13 @@ const EN = {
     + "ohmail. Wait a moment and press again; if it keeps happening, restart this computer.",
   /* The press found no engine to start (an inert plan: the key store did not answer, for one). */
   gateUnlockNoEngine:
-    "Nothing was removed: ohmail could not get the mail engine ready to start. Press again "
-    + "in a moment; if it keeps happening, ohmail's log file has the details.",
+    "Nothing was removed: ohmail could not get ready to start. Press again in a moment; if it keeps happening, ohmail's log file has the details.",
   /* The shell did not answer inside the bridge's deadline, so what the press did is not known. */
   gateUnlockNoAnswer: "ohmail did not answer in time. If this card is still here in a moment, press again.",
   /* Any other structured failure names the engine's word for it and where the detail lives —
      never the raw log line. The word is a pointer a person can report, not a sentence. */
   gateEngineReported: (name: string) =>
-    `The mail engine could not start (${name}). Quit ohmail and open it again; if it keeps `
-    + "happening, ohmail's log file has the details.",
+    `ohmail could not open your mail (${name}). Quit ohmail and open it again; if it keeps happening, ohmail's log file has the details.`,
   /* ── A LOCAL STORE THE ENGINE CANNOT OPEN ────────────────────────────────────────────────
      Quitting and reopening runs the same open again, so this card does not suggest it. The one
      press that helps sets the store aside (kept) and makes a new one from the mailbox. */
@@ -814,8 +807,7 @@ const EN = {
   gateStartOver: "Start over on this computer",
   gateStartOverRefused:
     "The copy could not be set aside, so nothing was changed. ohmail's log file has the details.",
-  gateRetryRefused:
-    "The mail engine could not be started again, so nothing changed. ohmail's log file has the details.",
+  gateRetryRefused: "ohmail could not open your mail again, so nothing changed. ohmail's log file has the details.",
   /* The key store asked again and still did not answer: the card stays, with its press. */
   gateKeyringStillLocked: "Still not available, so nothing changed.",
   /* THE LOCK SCREEN'S SIGN-OUT, REFUSED BY THE SHELL. The session stays, so the button does too. */
@@ -823,8 +815,7 @@ const EN = {
     `Signing out did not finish (${reason}). Press Sign out to try again.`,
   gateWindowSessionGone: "This window’s session ended. Sign in from the main window to continue.",
   gateSessionGone:
-    "You were signed out of your hosted account, so this install stopped receiving new mail. "
-    + "What was already here is kept; sign in again to reconnect.",
+    "You were signed out of your hosted account, so no new mail arrives here. What was already here is kept. Sign in again to reconnect.",
   /* ── NO LONGER PAIRED — its own sentence and its own two actions ─────────────────────────
      `gateSessionGone` says "You were signed out of your hosted account", which on this door names
      an account that has never existed. And one action is not enough here: a person whose pairing
@@ -877,8 +868,8 @@ const EN = {
      Saying it immediately would promise a long wait to every launch that has none. */
   bootMigratingSlow: "This can take several minutes on a large mailbox.",
   bootCompacting: "Compacting your local mail store — one-time maintenance…",
-  errorUnknown: "Something went wrong and said nothing about what.",
-  errorRefused: (status: string) => `The request was refused (${status}).`,
+  errorUnknown: "That did not work, and ohmail got no reason. Try again.",
+  errorRefused: (status: string) => `That did not work (${status}). Try again.`,
 };
 
 /**

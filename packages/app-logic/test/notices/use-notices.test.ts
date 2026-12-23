@@ -245,6 +245,27 @@ describe("the one caller", () => {
     ]);
   });
 
+  it("tells a new sender whose letter poses as a company once it still waits after two minutes, with nothing else moving", async () => {
+    const copy = await copyWith();
+    const { emitter, posted } = recording(["screener"]);
+    const caller = callerOf(emitter);
+    const came = Date.parse(AT);
+    caller.settle("acct", copy, came);
+    const posing = letter("posing");
+    Object.assign(posing.entity as object, {
+      folder: "ohmail/Screener",
+      arrivedAt: AT,
+      senderCheck: { reason: "impersonation", brand: "Musterbank", domainShared: false },
+    });
+    await copy.applyChanges([posing]);
+    caller.settle("acct", copy, came + 1_000);
+    expect(posted).toEqual([]);
+    expect(caller.nextAtMs()).toBe(came + 120_000);
+    caller.wake("acct", copy, came + 120_000);
+    expect(posted).toEqual([{ kind: "screener", count: 1 }]);
+    expect(caller.nextAtMs()).toBeNull();
+  });
+
   it("tells the letters that arrived, whatever was read or marked unread since the last look", async () => {
     const { emitter } = recording();
     const post = vi.spyOn(emitter, "post");
