@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineDraft } from "@ohmail/wire";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../messages/en.json";
 import de from "../messages/de.json";
@@ -84,9 +84,13 @@ describe("a scheduled send a handover ended", () => {
     // reader's own zone (`activeFormatZone()`, which this provider does not drive), so a literal
     // "14:50" would be an assertion about the machine running the suite. The claim is that a PAST
     // instant renders with no past-tense marker at all — the same "Sends {when}" a future one
-    // gets, here the clock alone because the instant is earlier the same day.
-    expect(text, "the measured sentence: a past instant printed as a plain clock")
-      .toMatch(/Sends \d{2}:\d{2}/);
+    // gets, here the clock alone because the instant is earlier the same day. The row shows the
+    // clock where other rows show their date, and says the whole sentence to a screen reader.
+    const row = within(scheduled).getByRole("button", { name: /Invoice for the paper order/ });
+    const said = row.getAttribute("aria-description") ?? "";
+    expect(said, "the measured sentence: a past instant printed as a plain clock")
+      .toMatch(/^Sends \d{2}:\d{2}$/);
+    expect(text, "the row shows the clock it speaks").toContain(said.replace("Sends ", ""));
   });
 
   it("AFTER it the row is an ordinary draft that says it was not sent, and why", async () => {
