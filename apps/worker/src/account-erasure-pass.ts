@@ -84,7 +84,11 @@ export async function accountErasurePass(db: Tx, log: Logger, opts: {
       const started = Date.now();
       try {
         const receipt = await resumeAccountErasure(ctx,
-          { slice: { ...SLICE, page: memory.page }, ...(opts.throttleKeys ? { throttleKeys: opts.throttleKeys } : {}) });
+          {
+            slice: { ...SLICE, page: memory.page }, ...(opts.throttleKeys ? { throttleKeys: opts.throttleKeys } : {}),
+            // Something still writes for an erased account: the table says where to look for it.
+            onAgain: (table) => log.warn("account_erasure_step_again", { table }),
+          });
         worked = true;
         if (receipt) log.info("account_erasure_complete", { ...receipt });
       } catch (err) {

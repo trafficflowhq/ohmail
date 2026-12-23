@@ -12,7 +12,7 @@ import {
   UNSUB_DRAIN_CLOSE_RESERVE_MS, UNSUB_DRAIN_RUN_BUDGET_MS,
   type Destination, type Logger,
 } from "@trafficflow/core/mail";
-import { bridgeTx, type ServiceContext, type UnboundDb } from "./context.js";
+import { bridgeTx, withAccountTx, type ServiceContext, type UnboundDb } from "./context.js";
 import { ServiceError } from "./errors.js";
 import { assertPublicHttpUrl, type HostResolver } from "./ssrf-guard.js";
 import { pinnedHttpRequest } from "./pinned-fetch.js";
@@ -905,7 +905,8 @@ export class UnsubscribeService {
    * to lock: the row does not exist yet, and a read-then-write has exactly the window this
    * closes. Two transactions inserting the same `(mailbox_id, list_key)` serialize on the unique
    * index — the second blocks until the first commits, then returns zero rows. `null` means
-   * "already recorded"; it never means "an error happened".
+   * "already recorded"; it never means "an error happened". Through the erasure fence, mailbox
+   * included: a claim for an account or a mailbox that is gone is refused, and so is the request.
    */
   private async claim(
     ctx: ServiceContext, row: MessageRow, messageId: string,
@@ -913,7 +914,7 @@ export class UnsubscribeService {
     id: string; fresh: boolean; state: string; refusal: string | null; httpStatus: number | null; updatedAt: Date;
   }> {
     const listKey = unsubscribeListKey(row.headers, row.fromAddress);
-    const claimed = await asTx(ctx).insert(unsubscribeRecords).values({
+    const claimed = await withAccountTx(ctx, (tx) => tx.insert(unsubscribeRecords).values({
       accountId: ctx.accountId,
       mailboxId: row.mailboxId,
       listKey,
@@ -925,7 +926,7 @@ export class UnsubscribeService {
       .onConflictDoNothing({
         target: [unsubscribeRecords.mailboxId, unsubscribeRecords.listKey],
       })
-      .returning({ id: unsubscribeRecords.id });
+      .returning({ id: unsubscribeRecords.id }), { mailboxId: row.mailboxId });
     const won = claimed[0];
     if (won !== undefined) {
       return { id: won.id, fresh: true, state: "claimed", refusal: null, httpStatus: null, updatedAt: ctx.now() };
@@ -968,9 +969,9 @@ export class UnsubscribeService {
    * carries the record so an erasure that takes the list takes the look with it.
    */
   private async markExamined(ctx: ServiceContext, messageId: string, recordId: string): Promise<void> {
-    await asTx(ctx).insert(unsubscribeExamined).values({
+    await withAccountTx(ctx, (tx) => tx.insert(unsubscribeExamined).values({
       messageId, recordId, accountId: ctx.accountId, createdAt: ctx.now(),
-    }).onConflictDoNothing({ target: unsubscribeExamined.messageId });
+    }).onConflictDoNothing({ target: unsubscribeExamined.messageId }));
   }
 
   /** Record the outcome on a claim we own. Never widens the claim, never releases it. */

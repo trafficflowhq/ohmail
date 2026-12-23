@@ -66,6 +66,7 @@ import {
 } from "./reader-request.js";
 import type { AccountRelations } from "@trafficflow/db";
 import { bridgeDb, bridgeTx, type Db, type ServiceContext } from "./context.js";
+import { asServiceRefusal } from "./erasure-fence.js";
 import { materializeRules } from "./dto/materialize.js";
 import { ServiceError, IdempotencyRaceLost } from "./errors.js";
 import { refuseAiSpend, type AiRefusalClass } from "./ai-refusal.js";
@@ -2767,6 +2768,7 @@ export class ScreenerService extends ScreenerReadService {
   private async store(
     ctx: ServiceContext, messageId: string, result: ClassifierResultLike, snapshot: ScreenerAdviceSnapshot, personalized: boolean, topic?: ScreenerTopic, filing?: ClassifierResultLike,
   ): Promise<string> {
+    // The store asks the account's erasure fence, and its refusal is this door's 410.
     return storeScreenerSuggestion(asTx(ctx), {
       accountId: ctx.accountId,
       messageId,
@@ -2778,7 +2780,7 @@ export class ScreenerService extends ScreenerReadService {
       senderReason: storedSuggestionReason(result), snapshot, personalized,
       ...(topic ? { topic } : {}),
       ...(filing ? { filing: { ...filing, senderReason: storedSuggestionReason(filing) } } : {}),
-    });
+    }).catch((err: unknown) => { throw asServiceRefusal(err); });
   }
 }
 

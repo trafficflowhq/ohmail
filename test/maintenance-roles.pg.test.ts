@@ -791,7 +791,18 @@ describe.skipIf(!pgUp)("worker maintenance under the runtime account policies", 
     expect(await a.left(changeLog)).toBe(600);
     // The letters are counted once; after that the account's own record says how many are gone.
     expect(await remaining(() => { throw new Error("the letters were counted again"); })).toBe(400);
-  });
+    // A row that comes after its step is taken before the erasure is complete. The log names its table alone.
+    await migrator.db.insert(contacts).values({ accountId: a.accountId, address: ["noor", "example.invalid"].join("@") });
+    const lines: unknown[][] = [];
+    const turn = erasuresOf([a.accountId], "late-" + randomUUID(), lines);
+    turn.kick();
+    await turn.settled();
+    expect(await a.complete()).toBe(true);
+    expect(await a.left(contacts)).toBe(0);
+    expect(lines.filter(([event]) => event === "account_erasure_step_again")).toEqual([
+      ["account_erasure_step_again", { table: "contacts" }],
+    ]);
+  }, 60_000);
 
   it("rests far longer than a slow slice took, takes smaller pages, and still stops at once", async () => {
     const a = await largeErasure(300);
