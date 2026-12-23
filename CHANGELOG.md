@@ -21,6 +21,13 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.16] — 2026-12-23
+
+### A new message is always announced
+
+A new message gave no notice when another one was read on a second device at the same moment, and two new
+ones were announced as one. Every message that arrives counts now.
+
 ## [2.2.15] — 2026-12-23
 
 ### Answers go where a letter asks for them
@@ -25121,7 +25128,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.15...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.16...HEAD
+[2.2.16]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.16
 [2.2.15]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.15
 [2.2.14]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.14
 [2.2.13]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.13

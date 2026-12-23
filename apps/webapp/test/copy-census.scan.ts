@@ -379,6 +379,11 @@ export const HANDED_READERS: Record<string, HandedReaders> = {
     readers: { t: "" },
     glue: { mounted: "composer" },
   },
+  /* A scheduled letter taken back: the composer hands its own reader on. */
+  "packages/app-logic/src/writing/scheduled-take-back.ts": {
+    readers: { t: "" },
+    glue: { mounted: "composer" },
+  },
   /* No product code calls useRowBadgeCopy until the list places are mounted. */
   "packages/app-logic/src/text/row-copy.ts": {
     readers: { tOhbox: "ohbox" },

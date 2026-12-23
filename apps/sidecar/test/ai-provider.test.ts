@@ -602,7 +602,12 @@ describe("the SCREENING question — one question, however this install reaches 
    * prove, and the live file next door proves the behaviour it buys.
    */
   it("bounds what a model on this machine may generate, on all three calls", async () => {
-    const { calls, fetchImpl } = recorder(ollamaOk());
+    // One answer for all three questions: the drafter refuses one without a letter in it.
+    const answer = { destination: "INBOX", confidence: 0.8, rationale: "a person", spam: false, subject: "Re: A note", body: "Thank you." };
+    const { calls, fetchImpl } = recorder([
+      ollamaOk()[0]!,
+      [/\/api\/chat$/, () => json({ message: { content: JSON.stringify(answer) } })],
+    ]);
     const ai = await make({ dataDir: dataDir(), fetchImpl });
     await ai.save({
       provider: "ollama",

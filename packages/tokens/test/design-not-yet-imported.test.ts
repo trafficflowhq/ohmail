@@ -35,6 +35,7 @@ const MAY_IMPORT: Record<string, "type" | "value"> = {
   "apps/mobile/src/ui/sheet-bounds.ts": "value",
   // The startup skeleton uses the shared tones while the mail view loads.
   "apps/mobile/src/ui/Skeleton.tsx": "value",
+  "apps/mobile/web/src/main.tsx": "value", // Stamps the calendar's own accent before its first frame.
   "packages/ui/src/motion/motion.ts": "type",
   "packages/ui/src/base/index.ts": "value",
   "packages/ui/src/base/tokens.ts": "value",

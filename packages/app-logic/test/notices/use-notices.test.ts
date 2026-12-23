@@ -245,6 +245,28 @@ describe("the one caller", () => {
     ]);
   });
 
+  it("tells the letters that arrived, whatever was read or marked unread since the last look", async () => {
+    const { emitter } = recording();
+    const post = vi.spyOn(emitter, "post");
+    const caller = callerOf(emitter);
+    const marked = (id: string, unread: boolean): SyncChange => {
+      const change = letter(id);
+      return { ...change, op: "update", entity: { ...(change.entity as object), unread } } as SyncChange;
+    };
+    const store = await copyWith("one", "two", "old");
+    await store.applyChanges([marked("old", false)]);
+    const told = async (...changes: SyncChange[]) => {
+      post.mockClear();
+      await store.applyChanges(changes);
+      caller.settle("acct-a", store);
+      return post.mock.calls.map(([notice, , target]) => [(notice as { count: number }).count, target]);
+    };
+    await told();
+    expect(await told(marked("one", false), letter("three"))).toEqual([[1, "three"]]);
+    expect(await told(marked("two", false), marked("old", true))).toEqual([]);
+    expect(await told(marked("one", true), letter("four"))).toEqual([[1, "four"]]);
+  });
+
   it("draws nothing for the copy it first sees, then hands the emitter what arrived", async () => {
     const r = recording();
     const caller = callerOf(r.emitter);

@@ -43,18 +43,27 @@ export function devicesOf(reader: EntityReader): NoticeDevices | null {
  * ({@link devicesOf}): the copy a surface presents is not always the one that holds the settings
  * record, and a surface that is not told hands `null`. So is `calendar`, the calendar's sample as
  * the page reads it on the reader's clock (`calendarSampleOf`); a surface with no calendar hands `null`.
+ * `ohboxIds` is every letter of the Ohbox, read or not: only one that was not there before arrived, and
+ * a letter marked unread again did not.
  */
 export function noticeSampleOf(
   reader: EntityReader, devices: NoticeDevices | null = null, calendar: CalendarSample | null = null,
-): NoticeSample & { readonly unreadIds: ReadonlySet<string> } {
+): NoticeSample & { readonly unreadIds: ReadonlySet<string>; readonly ohboxIds: ReadonlySet<string> } {
   const sends = new Map<string, SendStanding>();
   for (const draft of reader.list<EngineDraft>("draft")) {
     if (draft.status !== "sent") sends.set(draft.id, standingOf(draft));
   }
-  const unreadIds = new Set(ohboxUnreadIds(resurfacedThreads(reader), ohboxView(reader)));
+  const resurfaced = resurfacedThreads(reader);
+  const view = ohboxView(reader);
+  const unreadIds = new Set(ohboxUnreadIds(resurfaced, view));
+  const ohboxIds = new Set<string>();
+  for (const row of resurfaced) for (const m of row.members) ohboxIds.add(m.id);
+  for (const m of view.newForYou) ohboxIds.add(m.id);
+  for (const m of view.previouslySeen) ohboxIds.add(m.id);
   return {
     ohboxUnread: unreadIds.size,
     unreadIds,
+    ohboxIds,
     screenerWaiting: screenerSegments(reader).waitingTotal,
     sends,
     devices,
