@@ -33,6 +33,7 @@ import type { ThreadJoinHealWalk } from "../thread-join-heal-walk.js";
 import type { MailboxRuntime, Quarantine } from "../index.js";
 import type { WorkerBinding } from "./bind.js";
 import type { CalendarRunner } from "./calendar.js";
+import type { AccountErasures } from "../account-erasure-pass.js";
 
 /**
  * Mailboxes on the duty that this process is NOT SERVING, and since when (mail 0029). They were
@@ -332,6 +333,8 @@ export interface WorkerScope {
   signalPoll: PlatformSignalPollHandle | null;   // changes
   /** The calendar's passes (`start/calendar.ts`), or `null` where this deployment keeps no calendar. */
   calendar: CalendarRunner | null;   // changes
+  /** The accounts being erased, on their own turn (`account-erasure-pass.ts`); set by the cycle tail. */
+  accountErasures?: AccountErasures;
   handleLockLoss: (err: LockLostError) => void;
   unproven: number;   // changes
   verifying: boolean;   // changes

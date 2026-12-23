@@ -638,6 +638,37 @@ describe("ai_provider_down — the outage whose only symptom is worse routing", 
   });
 });
 
+describe("erasure_overdue — a deleted account whose data is still here after a day", () => {
+  const unfinished = {
+    warnedFor: null, drainsRefunds: false, billing: "none" as const, billingLease: null, complete: false,
+    finished: [], deleted: {}, redacted: {}, stagingTicketsExpired: 0, retainedPending: 0,
+  };
+
+  it("fires for the worker once one is a day old, by count and age, and names no account", async () => {
+    const db = await makeTestDb();
+    await seedHeartbeat(db);
+    const rows = await db.insert(accounts).values([
+      { erasedAt: ago(25 * HOUR), erasureProgress: unfinished },
+      { erasedAt: ago(49 * HOUR), erasureProgress: unfinished },
+      { erasedAt: ago(2 * HOUR), erasureProgress: unfinished },
+      { erasedAt: ago(90 * HOUR), erasureProgress: { ...unfinished, complete: true } },
+      { erasedAt: ago(90 * HOUR) },
+    ]).returning({ id: accounts.id });
+    const fired = find(await evaluateAlerts(db, { now: NOW, shards: [], driver: "worker" }), "erasure_overdue");
+    expect(fired).toMatchObject({ key: "erasure_overdue", count: 2, affectedAccounts: 2, oldestSeconds: (49 * HOUR) / 1000 });
+    expect(alertClass(fired!)).toBe("incident");
+    for (const { id } of rows) expect(JSON.stringify(fired)).not.toContain(id);
+  });
+
+  it("stays quiet while every erasure is younger than a day", async () => {
+    const db = await makeTestDb();
+    await seedHeartbeat(db);
+    await db.insert(accounts).values({ erasedAt: ago(23 * HOUR), erasureProgress: unfinished });
+    const firing = await evaluateAlerts(db, { now: NOW, shards: [], driver: "worker" });
+    expect(firing.some((x) => x.kind === "erasure_overdue")).toBe(false);
+  });
+});
+
 describe("imap_admission_refused — a mailbox nothing can get a connection to", () => {
   it("counts refusals in a rolling window and fires past the threshold", async () => {
     const db = await makeTestDb();
@@ -1773,6 +1804,8 @@ describe("the rule census", () => {
     // The pager's last resort when the database is gone: emitted by `dbUnreadableAlert`, sent from
     // the drivers' failure paths (`alert-last-resort.ts`), driven in `alert-last-resort.test.ts`.
     "alert_db_unreadable",
+    // Rule 21, driven below.
+    "erasure_overdue",
   ];
 
   it("every kind in the union is EMITTED by a branch of evaluateAlerts", async () => {

@@ -206,6 +206,8 @@ const KIND_CASES: readonly KindCase[] = [
     kind: "plane_ops_unreadable", key: "plane_ops_unreadable:worker",
     notEvaluated: { pass: A }, evaluatedClear: { pass: { ...W, planeOps: healthyPlane } },
   },
+  // Only the worker reads the erased accounts' rows.
+  { kind: "erasure_overdue", key: "erasure_overdue", notEvaluated: { pass: A }, evaluatedClear: { pass: W } },
 ];
 
 async function passOver(c: KindCase, sc: Scenario, seenAgo: number) {

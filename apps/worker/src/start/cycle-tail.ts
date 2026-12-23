@@ -34,7 +34,7 @@ import { screenerAutoSuggestPass } from "@ohmail/organizer/screener-auto-suggest
 import { needsActionMeter, needsActionPass } from "@ohmail/organizer/needs-action-pass";
 import { refundObligationDrainPass } from "../refund-obligation-drain.js";
 import { throttleKeysFor } from "@trafficflow/db/auth-throttle-keys";
-import { accountErasurePass } from "../account-erasure-pass.js";
+import { accountErasureBacklog, accountErasurePass, erasureMemory, startAccountErasures, type ErasureBacklog } from "../account-erasure-pass.js";
 import { mailboxErasurePass } from "../mailbox-erasure-pass.js";
 import {
   searchIndexOwedAccounts, SEARCH_INDEX_ACCOUNTS_PER_TAIL, searchIndexBackfillPass,
@@ -131,6 +131,34 @@ export function cycleTailSection(scope: WorkerScope): void {
     let approvalCursor: string | undefined;
     let discoveryDone = false;
     const pendingExpiry = new Set<string>();
+    // The accounts being erased, on a turn of their own beside this queue; the tail only starts it.
+    const erasureScope = {
+      now: () => new Date(), forAccount: maintenanceAccount, shard: accountShardFilter(scope.selection, accounts.id),
+      memory: erasureMemory(),
+    };
+    scope.accountErasures = startAccountErasures({
+      log: scope.log, stopped: () => scope.stopped,
+      round: async () => {
+        let more = false;
+        await scope.runTailStage("cycle.accountErasure", "mixed", async () => {
+          const port = scope.spend;
+          more = await accountErasurePass(scope.roster as unknown as Tx, scope.log, {
+            ...erasureScope, shardKey: maintenanceShardKey, stopped: () => scope.stopped,
+            release: port ? (id, options) => port.releaseAccount(id, options) : undefined,
+            throttleKeys: throttleKeysFor(scope.keyProvider),
+            noteFault: scope.tailFaultNote("cycle.accountErasure"),
+          });
+        }, (err) => { scope.log.error("account_erasure_pass_failed", { err }); });
+        return more;
+      },
+      read: async () => {
+        let left: ErasureBacklog | null | undefined;
+        await scope.runTailStage("cycle.accountErasureBacklog", "database", async () => {
+          left = await accountErasureBacklog(scope.roster as unknown as Tx, erasureScope);
+        }, (err) => { scope.log.warn("account_erasure_backlog_unread", { err }); });
+        return left;
+      },
+    });
     // BEGIN TAIL_IMPL — the no-IMAP census reads this block: no adapter, runtime or lease here.
     const TAIL_IMPL = {
       screener_suggest_owed: {
@@ -973,16 +1001,7 @@ export function cycleTailSection(scope: WorkerScope): void {
         // what committed and the next cycle resumes from the stamp — never a cycle abort.
         shard: true,
         run: async () => {
-          await scope.runTailStage("cycle.accountErasure", "mixed", async () => {
-            const port = scope.spend;
-            await accountErasurePass(scope.roster as unknown as Tx, scope.log, {
-              now: () => new Date(), forAccount: maintenanceAccount, shardKey: maintenanceShardKey,
-              shard: accountShardFilter(scope.selection, accounts.id),
-              release: port ? (id, options) => port.releaseAccount(id, options) : undefined,
-              throttleKeys: throttleKeysFor(scope.keyProvider),
-              noteFault: scope.tailFaultNote("cycle.accountErasure"),
-            });
-          }, (err) => { scope.log.error("account_erasure_pass_failed", { err }); });
+          scope.accountErasures?.kick();
           await scope.runTailStage("cycle.mailboxErasurePass", "database", async () => {
             const erased = await mailboxErasurePass(scope.roster as unknown as Tx, {
               now: () => new Date(), shard: shardFilter(scope.selection),

@@ -209,6 +209,15 @@ interface ErasureOptions {
 
 type Progress = NonNullable<(typeof accounts.$inferSelect)["erasureProgress"]>;
 const ERASURE_SLICE_ROWS = 1_000;
+
+/** How much one slice may do: it ends at `rows`, or at the first page that ends past `ms`. */
+export interface ErasureSlice {
+  /** Rows one statement may take. */
+  page: number;
+  rows: number;
+  ms: number;
+}
+const DEFAULT_SLICE: ErasureSlice = { page: ERASURE_SLICE_ROWS, rows: ERASURE_SLICE_ROWS, ms: 4_000 };
 const BILLING_LEASE_MS = 2 * 60_000;
 const BILLING_RETRY_MS = 30_000;
 const BILLING_MAX_RETRY_MS = 60 * 60_000;
@@ -261,7 +270,7 @@ export async function acceptAccountErasure(
     }
     await checkErasureWarning(tx, accountId, opts.warnedFor);
     const progress = erasureProgress(opts);
-    await tx.update(accounts).set({ erasedAt: now }).where(eq(accounts.id, accountId));
+    await tx.update(accounts).set({ erasedAt: now, name: "" }).where(eq(accounts.id, accountId));
     // The same lock order as a mailbox erase. Writers that rely on the mailbox fence see its stamp
     // even before the account sweep removes the mailbox row.
     await tx.execute(sql`select pg_advisory_xact_lock(${ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS}, hashtext(${accountId}))`);
@@ -332,7 +341,7 @@ export async function releaseAcceptedErasure(
 }
 
 export async function resumeAccountErasure(
-  ctx: ErasureContext, opts: Pick<ErasureOptions, "throttleKeys"> = {},
+  ctx: ErasureContext, opts: Pick<ErasureOptions, "throttleKeys"> & { slice?: ErasureSlice } = {},
 ): Promise<DeleteAccountResult | null> {
   return ctx.db.transaction(async (raw) => {
     const tx = raw as unknown as LedgerTx;
@@ -345,7 +354,7 @@ export async function resumeAccountErasure(
       const warned = state.warnedFor === null ? {} : { warnedFor: new Date(state.warnedFor) };
       try {
         await sweepAccount({ ...ctx, now: () => row.erasedAt! }, tx,
-          { ...opts, ...warned, drainsRefunds: state.drainsRefunds }, state);
+          { ...opts, ...warned, drainsRefunds: state.drainsRefunds }, state, opts.slice);
         state.complete = true;
       } catch (err) {
         if (err !== SLICE_FINISHED) throw err;
@@ -398,6 +407,25 @@ async function redactSignupFunnel(tx: LedgerTx, accountId: string): Promise<Reco
 
 const SLICE_FINISHED = Symbol("account erasure slice complete");
 
+/** Their rows are locked in key order before a page of them is deleted, so the page needs that order. */
+const KEY_ORDERED = new Set<PgTable>([mailboxes, sessions, users]);
+
+/**
+ * The order a page is taken in: that of an index which starts with the account, so a page reads its
+ * own rows. In key order it would read and sort all the account has left, for every page.
+ */
+function pageOrder(table: PgTable, keys: SQL): SQL {
+  if (KEY_ORDERED.has(table)) return keys;
+  for (const { config } of getTableConfig(table).indexes) {
+    const [first, second] = config.columns;
+    if (config.where === undefined && first && second && "name" in first && "name" in second
+      && first.name === "account_id" && second.name !== undefined) {
+      return sql`${sql.identifier(second.name)}`;
+    }
+  }
+  return keys;
+}
+
 /** Build a bounded unique-key page. The CTE makes the limit apply to the whole write. */
 function erasurePage(table: PgTable, where: SQL | undefined, limit: number | undefined): SQL | undefined {
   if (limit === undefined) return where;
@@ -410,13 +438,29 @@ function erasurePage(table: PgTable, where: SQL | undefined, limit: number | und
   const qualified = sql.join(keys.map((column) => sql`${column}`), sql`, `);
   const names = sql.join(keys.map((column) => sql.identifier(column.name)), sql`, `);
   const page = sql`with page as materialized (
-    select ${qualified} from ${table} where ${where} order by ${qualified} limit ${limit}
+    select ${qualified} from ${table} where ${where} order by ${pageOrder(table, qualified)} limit ${limit}
   ) select ${names} from page`;
   // With an unknown limit a generic plan can hash the page and scan every body.
   // An array of at most one slice lets the delete probe the unique message keys.
   return and(where, table === messageBodies
     ? sql`${qualified} = any(array(${page}))`
     : sql`(${qualified}) in (${page})`);
+}
+
+/** Delete one page of letters with their positions, children first. Answers the letters' own delete. */
+async function eraseLetterPage(
+  tx: LedgerTx, accountId: string, limit: number, deleted: Record<string, number>,
+): Promise<unknown> {
+  // In the order of an index that starts with the account, as {@link pageOrder} says.
+  const page = await tx.select({ id: messages.id }).from(messages).where(eq(messages.accountId, accountId))
+    .orderBy(asc(messages.threadId)).limit(limit);
+  const ids = page.map((row) => row.id);
+  for (const table of [messageStates, messageInstances, folderState, flagState]) {
+    const { name } = getTableConfig(table);
+    deleted[name] = (deleted[name] ?? 0)
+      + n(await tx.delete(table).where(and(eq(table.accountId, accountId), inArray(table.messageId, ids))));
+  }
+  return await tx.delete(messages).where(and(eq(messages.accountId, accountId), inArray(messages.id, ids)));
 }
 
 interface SignupExpiry extends ErasureOptions {
@@ -523,7 +567,7 @@ async function canExpireSignup(tx: LedgerTx, accountId: string, now: Date, write
 }
 
 async function sweepAccount(
-  ctx: ErasureContext, tx: LedgerTx, opts: ErasureOptions, checkpoint?: Progress,
+  ctx: ErasureContext, tx: LedgerTx, opts: ErasureOptions, checkpoint?: Progress, slice: ErasureSlice = DEFAULT_SLICE,
 ): Promise<DeleteAccountResult> {
     const accountId = ctx.accountId;
     // The account row is already exclusive. Take the same lock for every resumed slice.
@@ -532,20 +576,27 @@ async function sweepAccount(
     const deleted = checkpoint?.deleted ?? {};
     const redacted = checkpoint?.redacted ?? {};
     const finished = new Set(checkpoint?.finished ?? []);
-    let remaining = ERASURE_SLICE_ROWS;
-    const deadline = Date.now() + 4_000;
+    let remaining = slice.rows;
+    const deadline = Date.now() + slice.ms;
+    let worked = false;
+    const pageRows = (): number => Math.min(slice.page, remaining);
     const step = async (
       key: string, counts: Record<string, number>, run: (limit: number | undefined) => PromiseLike<unknown>,
     ): Promise<void> => {
       if (finished.has(key)) return;
-      if (checkpoint && (remaining === 0 || Date.now() >= deadline)) throw SLICE_FINISHED;
-      const affected = n(await run(checkpoint ? remaining : undefined));
-      counts[key] = (counts[key] ?? 0) + affected;
-      if (checkpoint) {
+      const limit = checkpoint && pageRows();
+      for (;;) {
+        // A slice does one page at least, however slow the database is.
+        if (checkpoint && (remaining === 0 || (worked && Date.now() >= deadline))) throw SLICE_FINISHED;
+        const affected = n(await run(limit));
+        counts[key] = (counts[key] ?? 0) + affected;
+        worked ||= affected > 0;
+        if (!checkpoint || limit === undefined) return;
         remaining = Math.max(0, remaining - affected);
-        if (remaining === 0) throw SLICE_FINISHED;
-        checkpoint.finished.push(key);
+        if (affected < limit) break;
       }
+      finished.add(key);
+      checkpoint.finished.push(key);
     };
     const reopen = async (key: string, select: () => PromiseLike<readonly unknown[]>): Promise<boolean> => {
       if (!checkpoint || !finished.has(key) || (await select()).length === 0) return false;
@@ -554,8 +605,8 @@ async function sweepAccount(
       return true;
     };
     const page = (table: PgTable, where: SQL | undefined) =>
-      erasurePage(table, where, checkpoint ? remaining : undefined);
-    // A Drizzle delete starts when awaited. Finished steps can discard their query.
+      erasurePage(table, where, checkpoint ? pageRows() : undefined);
+    // A Drizzle delete runs each time it is awaited: a finished step discards its query, a long one repeats it.
     const drop = (key: string, query: PromiseLike<unknown>) => step(key, deleted, () => query);
 
     const warnedFor = opts.warnedFor;
@@ -622,7 +673,34 @@ async function sweepAccount(
 
     }
 
-    // ── 1. Sends and drafts (drafts reference mailboxes, threads AND messages) ──
+    const ownLoginTokens = eq(loginTokens.accountId, accountId);
+    const dropLoginTokens = () => drop("login_tokens", tx.delete(loginTokens).where(page(loginTokens, ownLoginTokens)));
+
+    // ── 1. WHAT STILL OPENS SOMETHING: the mail servers' and the calendars' sign-ins, the consent
+    // flows under way, the push endpoints. A resumed erasure takes the account's own sign-in here too.
+    // Subqueries for the same reason the message-keyed deletes below use them: the SELF-HOST
+    // imposes no mailbox count limit at all (`SELF_HOST_MAILBOX_ALLOWANCE`), so a materialized
+    // list here has no ceiling either — smaller in practice than the message list and the same
+    // shape, which is the whole argument for preferring the subquery everywhere rather than
+    // only where a count is known to be large.
+    await drop("mailbox_credentials", tx.delete(mailboxCredentials).where(page(mailboxCredentials, inArray(mailboxCredentials.mailboxId, ownMailboxIds))));
+    await drop("cal_push_channels", tx.delete(calPushChannels).where(page(calPushChannels, eq(calPushChannels.accountId, accountId))));
+    await drop("cal_credentials", tx.delete(calCredentials).where(page(calCredentials, eq(calCredentials.accountId, accountId))));
+    // A ceremony holds the KEK-wrapped PKCE verifier for a mailbox connect that was in flight,
+    // plus `return_to`. Unconsumed, it is a live half of a consent flow for an account with no
+    // users left to finish it.
+    await drop("mailbox_oauth_ceremonies", tx.delete(mailboxOauthCeremonies).where(page(mailboxOauthCeremonies, eq(mailboxOauthCeremonies.accountId, accountId))));
+    // Its DEVICE-CODE sibling (cloud 0027), for the identical reason and with a sharper edge: this
+    // row holds the KEK-wrapped `device_code`, which is a BEARER CREDENTIAL for the whole ceremony
+    // rather than a PKCE verifier that buys nothing on its own. Same `accounts` FK, same absent
+    // cascade, so the same silence — and the opportunistic prune only runs when somebody starts
+    // ANOTHER device ceremony on this deployment, which on an account that has just erased itself
+    // may be never.
+    await drop("mailbox_oauth_device_ceremonies", tx.delete(mailboxOauthDeviceCeremonies).where(page(mailboxOauthDeviceCeremonies, eq(mailboxOauthDeviceCeremonies.accountId, accountId))));
+    await drop("push_subscriptions", tx.delete(pushSubscriptions).where(page(pushSubscriptions, eq(pushSubscriptions.accountId, accountId))));
+    if (checkpoint) await dropSignIn();
+
+    // ── 2. Sends and drafts (drafts reference mailboxes, threads AND messages) ──
     //
     // The content claim goes FIRST and EXPLICITLY, though its foreign key also cascades from
     // `outbound_sends` below. Both, deliberately: the cascade is what makes the other two cleanup
@@ -638,57 +716,7 @@ async function sweepAccount(
     await drop("outbound_sends", tx.delete(outboundSends).where(page(outboundSends, eq(outboundSends.accountId, accountId))));
     await drop("drafts", tx.delete(drafts).where(page(drafts, eq(drafts.accountId, accountId))));
 
-    // 2. Everything hanging off a message. TAGS FIRST, before `messages`: `message_tags` FKs both
-    // `messages` and `tags` with `ON DELETE no action`, so deleting either parent while an
-    // assignment survives aborts the whole erasure — an Art. 17 request failing on a foreign key.
-    // Child before parent is the load-bearing order. This is also where the product's tags claim
-    // becomes true: tags are OURS, not IMAP — a disconnect keeps them, erasure takes them, and
-    // these two lines are the whole of "takes them"; folders survive because they are real
-    // folders in someone else's mailbox. `unsubscribe_records` goes before `messages` and
-    // `mailboxes` too: it FKs both, so a missed line fails erasure LOUDLY rather than retaining a
-    // list of what somebody unsubscribed from.
-    // Child before parent: the marks reference the record by foreign key.
-    await drop("unsubscribe_examined", tx.delete(unsubscribeExamined).where(page(unsubscribeExamined, eq(unsubscribeExamined.accountId, accountId))));
-    await drop("unsubscribe_records", tx.delete(unsubscribeRecords).where(page(unsubscribeRecords, eq(unsubscribeRecords.accountId, accountId))));
-    await drop("message_thread_citations", tx.delete(messageThreadCitations)
-      .where(page(messageThreadCitations, eq(messageThreadCitations.accountId, accountId))));
-    await drop("message_tags", tx.delete(messageTags).where(page(messageTags, eq(messageTags.accountId, accountId))));
-    await drop("tags", tx.delete(tags).where(page(tags, eq(tags.accountId, accountId))));
-    await drop("attachments", tx.delete(attachments).where(page(attachments, eq(attachments.accountId, accountId))));
-    await drop("tracker_events", tx.delete(trackerEvents).where(page(trackerEvents, eq(trackerEvents.accountId, accountId))));
-    await drop("message_states", tx.delete(messageStates).where(page(messageStates, eq(messageStates.accountId, accountId))));
-    // The invitations' identities (mail 0204). They would go with their letters; named, so the
-    // receipt counts them and the sweep does not rest on a cascade.
-    await drop("message_invitations", tx.delete(messageInvitations).where(page(messageInvitations, eq(messageInvitations.accountId, accountId))));
-    // BEFORE `routing_decisions`, since mail 0118 gave `routing_decision_id` a real key.
-    await drop("approvals", tx.delete(approvals).where(page(approvals, eq(approvals.accountId, accountId))));
-    // `routing_decisions` is also where a BOUGHT SCREENER SUGGESTION lives — same table, told
-    // apart by `input_provenance` (see `screener-suggestion.ts`). One delete covers both.
-    await drop("routing_decisions", tx.delete(routingDecisions).where(page(routingDecisions, eq(routingDecisions.accountId, accountId))));
-    // BEFORE `messages` AND before `mailboxes` — this table FKs BOTH, `ON DELETE no action`, and
-    // every sync writes it. It is the row that says WHERE a message physically is on the server
-    // (folder, uidvalidity, uid), one per copy, so it is mail-locator data and it goes.
-    await drop("message_instances", tx.delete(messageInstances).where(page(messageInstances, eq(messageInstances.accountId, accountId))));
-    // BEFORE `mailboxes`, which it FKs `ON DELETE no action`. Content-free by design — a
-    // coordinate and a code — but a coordinate into somebody's mailbox is still theirs.
-    await drop("message_failures", tx.delete(messageFailures).where(page(messageFailures, eq(messageFailures.accountId, accountId))));
-    // Keep the inline sweep in SQL even for accounts larger than the bind parameter limit.
-    // The worker can scope each body page directly. The composite foreign key guarantees
-    // the same account as the parent without probing messages twice for each body.
-    const ownMessageIds = tx.select({ id: messages.id })
-      .from(messages).where(eq(messages.accountId, accountId));
-    await drop("message_bodies", tx.delete(messageBodies).where(checkpoint
-      ? page(messageBodies, eq(messageBodies.accountId, accountId))
-      : inArray(messageBodies.messageId, ownMessageIds)));
-    // The search documents (mail 0125) carry the body's words, so they go with the bodies —
-    // before `messages`, which they reference. Keyed by the account like the row itself.
-    await drop("message_search", tx.delete(messageSearch).where(page(messageSearch, eq(messageSearch.accountId, accountId))));
-    // scoped-by: ownMessageIds — the account-scoped messages subquery above
-    await drop("folder_state", tx.delete(folderState).where(page(folderState, inArray(folderState.messageId, ownMessageIds))));
-    // scoped-by: ownMessageIds — the account-scoped messages subquery above
-    await drop("flag_state", tx.delete(flagState).where(page(flagState, inArray(flagState.messageId, ownMessageIds))));
-
-    // ── 3. Notes, then their parents ────────────────────────────────────────────
+    // ── 3. What names people, in tables that are small beside the letters: notes, then their parents ──
     await drop("thread_notes", tx.delete(threadNotes).where(page(threadNotes, eq(threadNotes.accountId, accountId))));
     await drop("contact_notes", tx.delete(contactNotes).where(page(contactNotes, eq(contactNotes.accountId, accountId))));
     // BEFORE `messages`, since mail 0118 — the composite account key on `message_id` is a real
@@ -702,27 +730,11 @@ async function sweepAccount(
     // surviving row),
     // so both go, and both were red in that sweep until they did.
     await drop("away_replies", tx.delete(awayReplies).where(page(awayReplies, eq(awayReplies.accountId, accountId))));
-    // Needs action (mail 0249): the check's answers and reasons about letters (before `messages`,
-    // which they reference), and the Excluded list — the senders a person named, so their data.
-    await drop("needs_action_letters", tx.delete(needsActionLetters).where(page(needsActionLetters, eq(needsActionLetters.accountId, accountId))));
+    // The Needs action check's Excluded list (mail 0249): the senders a person named, so their data.
     await drop("needs_action_exclusions", tx.delete(needsActionExclusions).where(page(needsActionExclusions, eq(needsActionExclusions.accountId, accountId))));
-    await drop("messages", tx.delete(messages).where(page(messages, eq(messages.accountId, accountId))));
-    await drop("threads", tx.delete(threads).where(page(threads, eq(threads.accountId, accountId))));
     await drop("contacts", tx.delete(contacts).where(page(contacts, eq(contacts.accountId, accountId))));
     // The addresses the account's mail named as lists, and the brands it consented there (mail 0150).
     await drop("list_addresses", tx.delete(listAddresses).where(page(listAddresses, eq(listAddresses.accountId, accountId))));
-    // The stored-body byte counter (mail 0062). AFTER `message_bodies`, whose bytes it counts:
-    // a number derived from mail somebody erased is itself residue, and the catalog sweep
-    // enumerates this table by its `account_id` column, so forgetting this line is a red test.
-    await drop("account_storage", tx.delete(accountStorage).where(page(accountStorage, eq(accountStorage.accountId, accountId))));
-
-    // ── 4. Mailboxes — the credentials go with them ─────────────────────────────
-    // Subqueries for the same reason the message-keyed deletes above use them: the SELF-HOST
-    // imposes no mailbox count limit at all (`SELF_HOST_MAILBOX_ALLOWANCE`), so a materialized
-    // list here has no ceiling either — smaller in practice than the message list and the same
-    // shape, which is the whole argument for preferring the subquery everywhere rather than
-    // only where a count is known to be large.
-    await drop("mailbox_credentials", tx.delete(mailboxCredentials).where(page(mailboxCredentials, inArray(mailboxCredentials.mailboxId, ownMailboxIds))));
     // The folder COMMANDS before the folder inventory they reference (mail 0074). The FK
     // would CASCADE these with the inventory rows anyway; the delete is explicit so the
     // erasure receipt counts them and the ruling is written where the census looks — a
@@ -733,9 +745,6 @@ async function sweepAccount(
     // — Junk never enters the mirror — so nothing else would take them.
     await drop("junk_rescues", tx.delete(junkRescues).where(page(junkRescues, inArray(junkRescues.mailboxId, ownMailboxIds))));
     await drop("mailbox_folders", tx.delete(mailboxFolders).where(page(mailboxFolders, inArray(mailboxFolders.mailboxId, ownMailboxIds))));
-    // BEFORE `mailboxes`, since mail 0118 — the composite account key on `mailbox_id` is a real
-    // reference now. Both rows still OUTLIVE the mailbox everywhere else: nothing but an account
-    // erasure deletes a mailbox row, a removal leaves the tombstone.
     // The reader's outstanding decisions (mail 0088). Its `payload` carries whatever the person
     // decided about a sender — on a `screener.decide` that is a CORRESPONDENT'S ADDRESS and the
     // verdict passed on them, which is the same class as the two rows above it and is held for a
@@ -753,15 +762,6 @@ async function sweepAccount(
     // only thing that removes it.
     await drop("mailbox_profile_mirror", tx.delete(mailboxProfileMirror).where(page(mailboxProfileMirror, eq(mailboxProfileMirror.accountId, accountId))));
     await drop("screener_learning", tx.delete(screenerLearning).where(page(screenerLearning, eq(screenerLearning.accountId, accountId))));
-    await drop("mailboxes", tx.delete(mailboxes).where(
-      mailboxRowsInIdOrder(dialect(tx), page(mailboxes, ownMailboxes) ?? ownMailboxes, "update"),
-    ));
-    // Where the account's one-time passes stood (mail 0203): its mailboxes' rows and its own.
-    // AFTER `mailboxes` and `account_settings`, on purpose: the table has no key into either, and
-    // a pass writes its row holding its mailbox's row or the settings row. This transaction has
-    // waited for that write by the time it gets here, and a write that comes later finds no
-    // mailbox and an erased account (`pass-progress.ts`).
-    await drop("pass_progress", tx.delete(passProgress).where(page(passProgress, eq(passProgress.accountId, accountId))));
 
     // ── THE CALENDAR (mail 0205), children before the rows they hang on. Rows first, then the
     // counter below, as every writer takes them: below the counter this would deadlock with one.
@@ -772,11 +772,9 @@ async function sweepAccount(
     await drop("cal_links", tx.delete(calLinks).where(page(calLinks, eq(calLinks.accountId, accountId))));
     await drop("cal_events", tx.delete(calEvents).where(page(calEvents, eq(calEvents.accountId, accountId))));
     await drop("cal_calendars", tx.delete(calCalendars).where(page(calCalendars, eq(calCalendars.accountId, accountId))));
-    await drop("cal_push_channels", tx.delete(calPushChannels).where(page(calPushChannels, eq(calPushChannels.accountId, accountId))));
-    await drop("cal_credentials", tx.delete(calCredentials).where(page(calCredentials, eq(calCredentials.accountId, accountId))));
     await drop("cal_connections", tx.delete(calConnections).where(page(calConnections, eq(calConnections.accountId, accountId))));
 
-    // ── 5. Automation, knowledge, preferences ───────────────────────────────────
+    // ── 4. Automation, knowledge, preferences ───────────────────────────────────
     await drop("workflow_runs", tx.delete(workflowRuns).where(page(workflowRuns, eq(workflowRuns.accountId, accountId))));
     await drop("workflows", tx.delete(workflows).where(page(workflows, eq(workflows.accountId, accountId))));
     await drop("workflow_proposals", tx.delete(workflowProposals).where(page(workflowProposals, eq(workflowProposals.accountId, accountId))));
@@ -785,18 +783,95 @@ async function sweepAccount(
     await drop("notify_rules", tx.delete(notifyRules).where(page(notifyRules, eq(notifyRules.accountId, accountId))));
     await drop("away_sender_state", tx.delete(awaySenderState).where(page(awaySenderState, eq(awaySenderState.accountId, accountId))));
     await drop("away_responders", tx.delete(awayResponders).where(page(awayResponders, eq(awayResponders.accountId, accountId))));
-    await drop("rules", tx.delete(rules).where(page(rules, eq(rules.accountId, accountId))));
     // The rules the person removed (mail 0178): each row names a rule's key, the person's own words.
     await drop("rule_removals", tx.delete(ruleRemovals).where(page(ruleRemovals, eq(ruleRemovals.accountId, accountId))));
     await drop("graduations", tx.delete(graduations).where(page(graduations, eq(graduations.accountId, accountId))));
     await drop("learning_signals", tx.delete(learningSignals).where(page(learningSignals, eq(learningSignals.accountId, accountId))));
-
-    // ── 6. Sync plumbing and the operational trail ──────────────────────────────
-    await drop("change_log", tx.delete(changeLog).where(page(changeLog, eq(changeLog.accountId, accountId))));
-    await drop("account_sync_state", tx.delete(accountSyncState).where(page(accountSyncState, eq(accountSyncState.accountId, accountId))));
-    await drop("audit_log", tx.delete(auditLog).where(page(auditLog, eq(auditLog.accountId, accountId))));
+    // The answers kept for a retry hold drafts and letters.
     await drop("idempotency_keys", tx.delete(idempotencyKeys).where(page(idempotencyKeys, eq(idempotencyKeys.accountId, accountId))));
-    await drop("push_subscriptions", tx.delete(pushSubscriptions).where(page(pushSubscriptions, eq(pushSubscriptions.accountId, accountId))));
+
+    // ── 5. Everything hanging off a message, its content before its positions ──────
+    //
+    // TAGS FIRST, before `messages`: `message_tags` FKs both `messages` and `tags` with `ON DELETE no action`, so deleting either parent while an
+    // assignment survives aborts the whole erasure — an Art. 17 request failing on a foreign key.
+    // Child before parent is the load-bearing order. This is also where the product's tags claim
+    // becomes true: tags are OURS, not IMAP — a disconnect keeps them, erasure takes them, and
+    // these two lines are the whole of "takes them"; folders survive because they are real
+    // folders in someone else's mailbox. `unsubscribe_records` goes before `messages` and
+    // `mailboxes` too: it FKs both, so a missed line fails erasure LOUDLY rather than retaining a
+    // list of what somebody unsubscribed from.
+    // Child before parent: the marks reference the record by foreign key.
+    await drop("unsubscribe_examined", tx.delete(unsubscribeExamined).where(page(unsubscribeExamined, eq(unsubscribeExamined.accountId, accountId))));
+    await drop("unsubscribe_records", tx.delete(unsubscribeRecords).where(page(unsubscribeRecords, eq(unsubscribeRecords.accountId, accountId))));
+    await drop("message_thread_citations", tx.delete(messageThreadCitations)
+      .where(page(messageThreadCitations, eq(messageThreadCitations.accountId, accountId))));
+    await drop("message_tags", tx.delete(messageTags).where(page(messageTags, eq(messageTags.accountId, accountId))));
+    await drop("tags", tx.delete(tags).where(page(tags, eq(tags.accountId, accountId))));
+    await drop("attachments", tx.delete(attachments).where(page(attachments, eq(attachments.accountId, accountId))));
+    await drop("tracker_events", tx.delete(trackerEvents).where(page(trackerEvents, eq(trackerEvents.accountId, accountId))));
+    // The invitations' identities (mail 0204). They would go with their letters; named, so the
+    // receipt counts them and the sweep does not rest on a cascade.
+    await drop("message_invitations", tx.delete(messageInvitations).where(page(messageInvitations, eq(messageInvitations.accountId, accountId))));
+    // BEFORE `routing_decisions`, since mail 0118 gave `routing_decision_id` a real key.
+    await drop("approvals", tx.delete(approvals).where(page(approvals, eq(approvals.accountId, accountId))));
+    // `routing_decisions` is also where a BOUGHT SCREENER SUGGESTION lives — same table, told
+    // apart by `input_provenance` (see `screener-suggestion.ts`). One delete covers both.
+    await drop("routing_decisions", tx.delete(routingDecisions).where(page(routingDecisions, eq(routingDecisions.accountId, accountId))));
+    // BEFORE `mailboxes`, which it FKs `ON DELETE no action`. Content-free by design — a
+    // coordinate and a code — but a coordinate into somebody's mailbox is still theirs.
+    await drop("message_failures", tx.delete(messageFailures).where(page(messageFailures, eq(messageFailures.accountId, accountId))));
+    // Keep the inline sweep in SQL even for accounts larger than the bind parameter limit.
+    // The worker can scope each body page directly. The composite foreign key guarantees
+    // the same account as the parent without probing messages twice for each body.
+    const ownMessageIds = tx.select({ id: messages.id })
+      .from(messages).where(eq(messages.accountId, accountId));
+    await drop("message_bodies", tx.delete(messageBodies).where(checkpoint
+      ? page(messageBodies, eq(messageBodies.accountId, accountId))
+      : inArray(messageBodies.messageId, ownMessageIds)));
+    // The search documents (mail 0125) carry the body's words, so they go with the bodies —
+    // before `messages`, which they reference. Keyed by the account like the row itself.
+    await drop("message_search", tx.delete(messageSearch).where(page(messageSearch, eq(messageSearch.accountId, accountId))));
+    // The Needs action check's answers and reasons about letters (mail 0249).
+    await drop("needs_action_letters", tx.delete(needsActionLetters).where(page(needsActionLetters, eq(needsActionLetters.accountId, accountId))));
+    // A resumed erasure takes each page of letters with their positions, so the rows that name a
+    // sender and a subject do not wait for every position of the account.
+    if (checkpoint) {
+      await step("messages", deleted, (limit) => eraseLetterPage(tx, accountId, limit!, deleted));
+      // Each of these rows names its letter by a key, so none is left. Asking would read the whole
+      // table: `message_instances` has no index by account.
+      for (const key of ["message_states", "message_instances", "folder_state", "flag_state"]) finished.add(key);
+    }
+    await drop("message_states", tx.delete(messageStates).where(page(messageStates, eq(messageStates.accountId, accountId))));
+    // BEFORE `messages` AND before `mailboxes` — this table FKs BOTH, `ON DELETE no action`, and
+    // every sync writes it. It is the row that says WHERE a message physically is on the server
+    // (folder, uidvalidity, uid), one per copy, so it is mail-locator data and it goes.
+    await drop("message_instances", tx.delete(messageInstances).where(page(messageInstances, eq(messageInstances.accountId, accountId))));
+    // scoped-by: ownMessageIds — the account-scoped messages subquery above
+    await drop("folder_state", tx.delete(folderState).where(page(folderState, inArray(folderState.messageId, ownMessageIds))));
+    // scoped-by: ownMessageIds — the account-scoped messages subquery above
+    await drop("flag_state", tx.delete(flagState).where(page(flagState, inArray(flagState.messageId, ownMessageIds))));
+    await drop("messages", tx.delete(messages).where(page(messages, eq(messages.accountId, accountId))));
+    await drop("threads", tx.delete(threads).where(page(threads, eq(threads.accountId, accountId))));
+    // After the routing decisions: each names its rule, and the key would clear them one by one.
+    await drop("rules", tx.delete(rules).where(page(rules, eq(rules.accountId, accountId))));
+    // The stored-body byte counter (mail 0062). AFTER `message_bodies`, whose bytes it counts:
+    // a number derived from mail somebody erased is itself residue, and the catalog sweep
+    // enumerates this table by its `account_id` column, so forgetting this line is a red test.
+    await drop("account_storage", tx.delete(accountStorage).where(page(accountStorage, eq(accountStorage.accountId, accountId))));
+
+    // ── 6. The mailboxes themselves ─────────────────────────────────────────────
+    await drop("mailboxes", tx.delete(mailboxes).where(
+      mailboxRowsInIdOrder(dialect(tx), page(mailboxes, ownMailboxes) ?? ownMailboxes, "update"),
+    ));
+    // Where the account's one-time passes stood (mail 0203): its mailboxes' rows and its own.
+    // AFTER `mailboxes` and `account_settings`, on purpose: the table has no key into either, and
+    // a pass writes its row holding its mailbox's row or the settings row. This transaction has
+    // waited for that write by the time it gets here, and a write that comes later finds no
+    // mailbox and an erased account (`pass-progress.ts`).
+    await drop("pass_progress", tx.delete(passProgress).where(page(passProgress, eq(passProgress.accountId, accountId))));
+
+    // ── 7. The operational trail ────────────────────────────────────────────────
+    await drop("audit_log", tx.delete(auditLog).where(page(auditLog, eq(auditLog.accountId, accountId))));
     // The worker's suggest-owed mark (cloud 0039): scheduling priority only, but keyed by the
     // account — and `accounts` is RETAINED as a pseudonymous row, so the FK's cascade never fires
     // for an erasure. Without this line the mark would outlive the person it schedules work for.
@@ -814,22 +889,10 @@ async function sweepAccount(
     // is nobody left to have consented, and the settings row is also the first lock in the
     // global order every settings writer takes (see the note at the top).
 
-    // ── 6b. The HOSTED-ONLY account-scoped rows ─────────────────────────────────
-    // Seven Cloud tables key off `accounts`, which erasure does NOT delete — so none of these
-    // raises a foreign-key error and none of them was ever visible as a failure. They are the
-    // quiet half of this fix and they are all personal data.
+    // ── 7b. The HOSTED-ONLY account-scoped rows ─────────────────────────────────
+    // These tables key off `accounts`, which erasure does NOT delete — so none of these raises a
+    // foreign-key error and none of them was ever visible as a failure.
     //
-    // A ceremony holds the KEK-wrapped PKCE verifier for a mailbox connect that was in flight,
-    // plus `return_to`. Unconsumed, it is a live half of a consent flow for an account with no
-    // users left to finish it.
-    await drop("mailbox_oauth_ceremonies", tx.delete(mailboxOauthCeremonies).where(page(mailboxOauthCeremonies, eq(mailboxOauthCeremonies.accountId, accountId))));
-    // Its DEVICE-CODE sibling (cloud 0027), for the identical reason and with a sharper edge: this
-    // row holds the KEK-wrapped `device_code`, which is a BEARER CREDENTIAL for the whole ceremony
-    // rather than a PKCE verifier that buys nothing on its own. Same `accounts` FK, same absent
-    // cascade, so the same silence — and the opportunistic prune only runs when somebody starts
-    // ANOTHER device ceremony on this deployment, which on an account that has just erased itself
-    // may be never.
-    await drop("mailbox_oauth_device_ceremonies", tx.delete(mailboxOauthDeviceCeremonies).where(page(mailboxOauthDeviceCeremonies, eq(mailboxOauthDeviceCeremonies.accountId, accountId))));
     // What an entitlements program holds is erased by THAT program: attempt claims, setup pools,
     // the suspension note and the customer email belong to whoever operates metering, reached
     // through the port's `releaseAccount`, which both callers make BEFORE this transaction (the
@@ -888,63 +951,64 @@ async function sweepAccount(
     // How connecting a mailbox ended (cloud 0054): the managed API's record, written through the fence.
     await drop("connect_attempts", tx.delete(connectAttempts).where(page(connectAttempts, eq(connectAttempts.accountId, accountId))));
 
-    // ── 7. Sessions, devices, and every credential the user holds ───────────────
-    if (!checkpoint) {
-      // THE SESSION ROWS, FOR UPDATE, in id order, before anything here reads or deletes a token: every
-      // writer of a session family takes its session row first, and without this a renewal racing the
-      // step deadlocked it (40P01) or committed behind the token delete (23503). Every transaction
-      // that writes a row this erasure deletes opens on the account row (the fence), so it commits
-      // before this transaction's first statement or waits behind it; the hot-path renewal needs no
-      // fence, it meets the session lock.
-      await dialect(ctx.db).forUpdate(tx.select({ id: sessions.id }).from(sessions)
-        .where(eq(sessions.accountId, accountId))
-        .orderBy(asc(sessions.id)));
-      // THEN THE USER ROWS, FOR UPDATE and never FOR NO KEY UPDATE: it has to conflict with the KEY SHARE
-      // every foreign-key check takes. A write outside the account fence, such as a pairing token,
-      // either committed before this, and every such table is deleted below, or waits here and is refused
-      // by its key once the users are gone. Sessions then users: the order a renewal and the reaper take.
-      await dialect(ctx.db).forUpdate(tx.select({ id: users.id }).from(users)
-        .where(eq(users.accountId, accountId))
-        .orderBy(asc(users.id)));
-      // The live tokens' HASHES are kept first (cloud 0043), so an installed app still holding one
-      // is told the account was deleted instead of being answered as a stranger and renewing for
-      // ever. A hash of a random secret and the account id — nothing about a person.
-      await recordErasedBearers(tx, accountId, ctx.now());
-    } else {
-      // Revisit the child steps before any parent delete can hit their foreign keys. The
-      // account fence excludes new sessions. Lock the sessions this slice can delete to
-      // serialize their cleanup with rotations that take the session lock.
-      await reopen("sessions", () => tx.select({ id: sessions.id }).from(sessions)
-        .where(eq(sessions.accountId, accountId)).limit(1));
-      if (!finished.has("sessions")) {
-        await tx.select({ id: sessions.id }).from(sessions).where(eq(sessions.accountId, accountId))
-          .orderBy(asc(sessions.id)).limit(remaining).for("update");
+    // ── 8. Sessions, devices, and every credential the user holds ───────────────
+    async function dropSignIn(): Promise<void> {
+      if (!checkpoint) {
+        // THE SESSION ROWS, FOR UPDATE, in id order, before anything here reads or deletes a token: every
+        // writer of a session family takes its session row first, and without this a renewal racing the
+        // step deadlocked it (40P01) or committed behind the token delete (23503). Every transaction
+        // that writes a row this erasure deletes opens on the account row (the fence), so it commits
+        // before this transaction's first statement or waits behind it; the hot-path renewal needs no
+        // fence, it meets the session lock.
+        await dialect(ctx.db).forUpdate(tx.select({ id: sessions.id }).from(sessions)
+          .where(eq(sessions.accountId, accountId))
+          .orderBy(asc(sessions.id)));
+        // THEN THE USER ROWS, FOR UPDATE and never FOR NO KEY UPDATE: it has to conflict with the KEY SHARE
+        // every foreign-key check takes. A write outside the account fence, such as a pairing token,
+        // either committed before this, and every such table is deleted below, or waits here and is refused
+        // by its key once the users are gone. Sessions then users: the order a renewal and the reaper take.
+        await dialect(ctx.db).forUpdate(tx.select({ id: users.id }).from(users)
+          .where(eq(users.accountId, accountId))
+          .orderBy(asc(users.id)));
+        // The live tokens' HASHES are kept first (cloud 0043), so an installed app still holding one
+        // is told the account was deleted instead of being answered as a stranger and renewing for
+        // ever. A hash of a random secret and the account id — nothing about a person.
+        await recordErasedBearers(tx, accountId, ctx.now());
+      } else {
+        // Revisit the child steps before any parent delete can hit their foreign keys. The
+        // account fence excludes new sessions. Lock the sessions this slice can delete to
+        // serialize their cleanup with rotations that take the session lock.
+        await reopen("sessions", () => tx.select({ id: sessions.id }).from(sessions)
+          .where(eq(sessions.accountId, accountId)).limit(1));
+        if (!finished.has("sessions")) {
+          await tx.select({ id: sessions.id }).from(sessions).where(eq(sessions.accountId, accountId))
+            .orderBy(asc(sessions.id)).limit(remaining).for("update");
+        }
+        await reopen("refresh_tokens", () => tx.select({ id: refreshTokens.id }).from(refreshTokens)
+          .where(eq(refreshTokens.accountId, accountId)).limit(1));
       }
-      await reopen("refresh_tokens", () => tx.select({ id: refreshTokens.id }).from(refreshTokens)
-        .where(eq(refreshTokens.accountId, accountId)).limit(1));
+      await drop("refresh_tokens", tx.delete(refreshTokens).where(page(refreshTokens, eq(refreshTokens.accountId, accountId))));
+      await drop("sessions", tx.delete(sessions).where(page(sessions, eq(sessions.accountId, accountId))));
+      await drop("devices", tx.delete(devices).where(page(devices, eq(devices.accountId, accountId))));
+      // Pairing tokens are CREDENTIALS THE USER MINTED (mail 0059): a live device-pair token
+      // still opens this account, a live invite token still opens this server, and the label is
+      // the user's own words. All of it goes — and it must go BEFORE the `users` delete below,
+      // whose FK (`created_by_user_id`) would otherwise refuse the erasure outright. First-boot
+      // tokens (creator NULL) belong to no user and are untouched.
+      await drop("pairing_tokens", tx.delete(pairingTokens).where(page(pairingTokens, inArray(pairingTokens.createdByUserId, ownUserIds))));
+      await dropLoginTokens();
+      await drop("oauth_auth_codes", tx.delete(oauthAuthCodes).where(page(oauthAuthCodes, inArray(oauthAuthCodes.userId, ownUserIds))));
+      await drop("recovery_codes", tx.delete(recoveryCodes).where(page(recoveryCodes, inArray(recoveryCodes.userId, ownUserIds))));
+      await drop("totp_secrets", tx.delete(totpSecrets).where(page(totpSecrets, inArray(totpSecrets.userId, ownUserIds))));
+      await drop("webauthn_credentials", tx.delete(webauthnCredentials).where(page(webauthnCredentials, inArray(webauthnCredentials.userId, ownUserIds))));
+      // Nullable userId, and since cloud 0038 a real key to `users` — so this delete is no longer
+      // only about an unconsumed ceremony outliving the user it was started for: without it the
+      // `users` delete below is refused outright. NULL rows are left, which is the key's own
+      // reading of them.
+      await drop("webauthn_challenges", tx.delete(webauthnChallenges).where(page(webauthnChallenges, and(isNotNull(webauthnChallenges.userId), inArray(webauthnChallenges.userId, ownUserIds)))));
+      await drop("credentials", tx.delete(credentials).where(page(credentials, inArray(credentials.userId, ownUserIds))));
     }
-    await drop("refresh_tokens", tx.delete(refreshTokens).where(page(refreshTokens, eq(refreshTokens.accountId, accountId))));
-    await drop("sessions", tx.delete(sessions).where(page(sessions, eq(sessions.accountId, accountId))));
-    await drop("devices", tx.delete(devices).where(page(devices, eq(devices.accountId, accountId))));
-    // Pairing tokens are CREDENTIALS THE USER MINTED (mail 0059): a live device-pair token
-    // still opens this account, a live invite token still opens this server, and the label is
-    // the user's own words. All of it goes — and it must go BEFORE the `users` delete below,
-    // whose FK (`created_by_user_id`) would otherwise refuse the erasure outright. First-boot
-    // tokens (creator NULL) belong to no user and are untouched.
-    await drop("pairing_tokens", tx.delete(pairingTokens).where(page(pairingTokens, inArray(pairingTokens.createdByUserId, ownUserIds))));
-    const ownLoginTokens = eq(loginTokens.accountId, accountId);
-    const dropLoginTokens = () => drop("login_tokens", tx.delete(loginTokens).where(page(loginTokens, ownLoginTokens)));
-    if (!checkpoint) await dropLoginTokens();
-    await drop("oauth_auth_codes", tx.delete(oauthAuthCodes).where(page(oauthAuthCodes, inArray(oauthAuthCodes.userId, ownUserIds))));
-    await drop("recovery_codes", tx.delete(recoveryCodes).where(page(recoveryCodes, inArray(recoveryCodes.userId, ownUserIds))));
-    await drop("totp_secrets", tx.delete(totpSecrets).where(page(totpSecrets, inArray(totpSecrets.userId, ownUserIds))));
-    await drop("webauthn_credentials", tx.delete(webauthnCredentials).where(page(webauthnCredentials, inArray(webauthnCredentials.userId, ownUserIds))));
-    // Nullable userId, and since cloud 0038 a real key to `users` — so this delete is no longer
-    // only about an unconsumed ceremony outliving the user it was started for: without it the
-    // `users` delete below is refused outright. NULL rows are left, which is the key's own
-    // reading of them.
-    await drop("webauthn_challenges", tx.delete(webauthnChallenges).where(page(webauthnChallenges, and(isNotNull(webauthnChallenges.userId), inArray(webauthnChallenges.userId, ownUserIds)))));
-    await drop("credentials", tx.delete(credentials).where(page(credentials, inArray(credentials.userId, ownUserIds))));
+    await dropSignIn();
     // EVERY THROTTLE ROW THAT NAMES THIS ACCOUNT'S PEOPLE (`throttle-keys.ts`): by user id
     // (`user:`, `factor-day:`, `notice:factor:`), by the keyed hash of each address (`pw:<hA>:`,
     // `known:<hA>:`, `pwa:<hA>`, `notice:ceiling:<hA>`, the hashed `email:` and the mail quota's
@@ -976,7 +1040,7 @@ async function sweepAccount(
     ))));
     // The counters that name one of this account's rows carry its id since cloud 0101.
     await drop("account_counters", tx.delete(accountCounters).where(page(accountCounters, eq(accountCounters.accountId, accountId))));
-    // ── 7b. THE SIGNUP FUNNEL — pseudonymised, not deleted ─────────────────────
+    // ── 8b. THE SIGNUP FUNNEL — pseudonymised, not deleted ─────────────────────
     // `invites.email` and `waitlist.email` are the only thing in either row that names a person,
     // and neither table is in the account's foreign-key graph — deliberately, so an erasure never
     // has to choose between Art. 17 and the invite record. That is why the structural guard could
@@ -1031,10 +1095,14 @@ async function sweepAccount(
     await reopen("auth_events", () => tx.select({ id: authEvents.id }).from(authEvents).where(ownAudit).limit(1));
     await drop("auth_events", tx.delete(authEvents).where(page(authEvents, ownAudit)));
 
-    // ── 8. The users themselves ─────────────────────────────────────────────────
+    // ── 9. The users themselves ─────────────────────────────────────────────────
     await drop("users", tx.delete(users).where(page(users, eq(users.accountId, accountId))));
 
-    // ── 9. The account survives, pseudonymously ─────────────────────────────────
+    // The change log's ids and numbers, last: it is the longest table and names nobody.
+    await drop("change_log", tx.delete(changeLog).where(page(changeLog, eq(changeLog.accountId, accountId))));
+    await drop("account_sync_state", tx.delete(accountSyncState).where(page(accountSyncState, eq(accountSyncState.accountId, accountId))));
+
+    // ── 10. The account survives, pseudonymously ────────────────────────────────
     // Not a soft delete: there is nothing personal left to protect. The row is the
     // billing subject the ledger points at, and a uuid is not personal data.
     await tx.update(accounts).set({ name: "" }).where(eq(accounts.id, accountId));
