@@ -74,6 +74,7 @@ function detailsOf(
     end: event ? (event.end ? storedTime(event.end) : dayEnd(event.start)) : null,
     repeat: event?.rule ?? null,
     copyable: !!event && !event.extraDates,
+    listed: event?.extraDates === true,
   };
 }
 
@@ -113,7 +114,7 @@ export function readerInvitationVia(send: InvitationReply) {
           match={(records) => linkedOutlookEvent(text, message, records)} fallback={note} /> : !activeInvitation && note}
         {message && invitation && activeInvitation && <InvitationLetterCard key={messageId}
           message={message} invitation={invitation} {...detailsOf(message, invitation, action?.event)}
-          compactTarget={compactTarget}
+          compactTarget={compactTarget} filePending={files?.eventsPending?.(messageId) === true}
           detailsFrom={action ? undefined : (events) => {
             const event = invitationPart(message, events)?.event;
             return event ? detailsOf(message, invitation, event) : null;

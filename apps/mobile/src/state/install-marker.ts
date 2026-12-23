@@ -12,7 +12,6 @@ import type { ServerProfileStore } from "./servers";
 import { faultDetail, refuse, type Refusal } from "../refusal";
 /* These `reason` fields reach the Servers screen through `Copy.serversInstallUnknown` and
    `serversPurgeRefused`, so they are copy. */
-import { Copy } from "../copy";
 
 /**
  * The two calls this module makes on a database — declared here, importing nothing.

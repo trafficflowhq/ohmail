@@ -1,6 +1,6 @@
-import type { ScreenerWaitingWire, UnscreenedWire } from "@ohmail/wire";
+import type { EngineMessage, ScreenerWaitingWire, UnscreenedWire } from "@ohmail/wire";
 import { describe, expect, it } from "vitest";
-import { MemoryMirrorStore, OhmailEngine, type EngineAdapter } from "../src/index.js";
+import { consentPartition, MemoryMirrorStore, OhmailEngine, type EngineAdapter } from "../src/index.js";
 
 /**
  * A WRITE THAT CHANGES NO RECORD MOVES NO VERSION. The queue page and the undecided-sender offer
@@ -110,30 +110,50 @@ describe("an equal answer writes nothing", () => {
     }
   });
 
-  it("an equal first page keeps the walk's record, so a walk over pages already noted writes nothing", async () => {
-    /* The phone walks every page after each ask; the ask used to drop the page row's walk record
-       and the walk wrote it back page by page, each write a whole re-derivation. */
+  it("reading the pages past the first again, by the engine and by a surface, writes nothing while they say the same", async () => {
+    /* The phone walks every page after each ask; the walk used to be written to the page row page by
+       page, each write a whole re-derivation. `known` is held, older than the first page's rows and on no page:
+       only the read of the second page lets the letter in, so its place shows that the read stands. */
+    const at = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000).toISOString();
     const first: ScreenerWaitingWire = { items: ["a", "b"].map(item), nextCursor: "p2", total: 4, inFlight: [] };
-    const second: ScreenerWaitingWire = { items: ["c", "d"].map(item), nextCursor: null, total: 4, inFlight: [] };
+    const second: ScreenerWaitingWire = {
+      items: ["c", "d"].map((id) => ({ ...item(id), receivedAt: at(90) })), nextCursor: null, total: null, inFlight: [],
+    };
+    const known = {
+      id: "known", accountId: "acct", mailboxId: "mb", threadId: null, messageIdHeader: null, subject: "s",
+      from: { name: null, address: "known@example.test" }, to: [], cc: [], date: at(48), folder: "ohmail/Screener",
+      snippet: "", unread: true, hasAttachments: false, attachmentCount: 0, triage: null, labels: [],
+      sensitivity: { sensitive: false, category: null, no_ai: false, no_forward: false, no_kb: false, priority: false },
+      remoteContent: "none", updatedAt: at(48),
+    } as EngineMessage;
+    const store = new MemoryMirrorStore();
+    await store.applyChanges([{ type: "message", op: "create", id: known.id, seq: 1, updatedAt: at(48), entity: known }]);
+    let secondAsks = 0;
     const adapter = {
       sync: async () => ({ changes: { creates: [], updates: [], moves: [], deletes: [] }, cursor: "c0", hasMore: false, serverTime: NOW.toISOString() }),
       mutate: async () => ({ ok: true as const, changes: [] }),
-      screenerWaiting: async (a?: { cursor?: string }) => (a?.cursor === "p2" ? second : first),
+      screenerWaiting: async (a?: { cursor?: string }) => (a?.cursor === "p2" ? (secondAsks++, second) : first),
       unscreened: async () => offer([]),
     } as unknown as EngineAdapter;
-    const engine = new OhmailEngine({ adapter, store: new MemoryMirrorStore(), now: () => NOW, storePolicy: { mode: "full" } });
+    const quiet: Array<() => Promise<void>> = [];
+    const engine = new OhmailEngine({
+      adapter, store, now: () => NOW, storePolicy: { mode: "full" },
+      scheduleSentReplyCheck: (_ms, run) => { quiet.push(run); return () => { quiet.splice(quiet.indexOf(run), 1); }; },
+    });
+    const place = () => consentPartition(engine.read(), { now: NOW }).placeOf.get("known");
     await engine.start();
     await engine.refreshScreenerWaiting();
-    await engine.screenerWaitingPage(null);
-    await engine.screenerWaitingPage("p2");
-    const walked = engine.read().version();
-    const pageRow = () => engine.read().list<{ id: string; walked?: unknown }>("screener_waiting").find((r) => r.id === "page");
-    expect(pageRow()?.walked, "the walk was not noted: the arm measures nothing").toBeDefined();
-    await engine.refreshScreenerWaiting();
-    expect(engine.read().version(), "an equal ask dropped the walk record").toBe(walked);
-    expect(pageRow()?.walked).toBeDefined();
-    await engine.screenerWaitingPage(null);
-    await engine.screenerWaitingPage("p2");
-    expect(engine.read().version(), "a walk over noted pages wrote").toBe(walked);
+    await new Promise((r) => { setTimeout(r, 0); });
+    expect(place()).toBe("INBOX");
+    const asked = engine.read().version();
+    for (let round = 1; round <= 2; round++) {
+      await engine.screenerWaitingPage(null);
+      await engine.screenerWaitingPage("p2");
+      await engine.refreshScreenerWaiting();
+      while (quiet.length > 0) await quiet.shift()!();
+      expect(secondAsks, "the engine did not read the second page again").toBe(1 + 2 * round);
+      expect(engine.read().version()).toBe(asked);
+      expect(place()).toBe("INBOX");
+    }
   });
 });

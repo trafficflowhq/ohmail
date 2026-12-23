@@ -9,7 +9,7 @@
  * `whole`, in one page.
  */
 import {
-  DEFAULT_LIMITS, MAX_CALENDAR_TEXT_CHARS, calendarInfo, componentsOf, exactSeconds, nominalDays, propertyOf, readCalendars, writeComponent,
+  DEFAULT_LIMITS, MAX_CALENDAR_TEXT_CHARS, calendarInfo, componentsOf, exactSeconds, nominalDays, propertyOf, inKnownZones, readCalendars, zoneDefinitionOf, writeComponent,
   type CalEvent, type CalObject, type Component, type DroppedComponent, type Duration, type EventTime, type Limits, type Property, type ReadRefusal,
 } from "@ohmail/cal-core";
 import { subscriptionAddresses } from "../address.js";
@@ -162,6 +162,7 @@ export function makeIcsReader(deps: AdapterDeps, limits: IcsLimits): CalendarRea
       }
     }
 
+    const definitions = [...defined.values()].flatMap((zone) => zoneDefinitionOf(zone) ?? []);
     const items: ChangeItem[] = [];
     const left: { id: string; reason: LeftReason }[] = dropped.map((d, i) => ({ id: `${d.name === "" ? "component" : d.name}#${i + 1}`, reason: d.reason }));
     let zoneChars = 0;
@@ -194,7 +195,7 @@ export function makeIcsReader(deps: AdapterDeps, limits: IcsLimits): CalendarRea
       const version = hashOf(written.text);
       // An event with no UID is told from one reading to the next by nothing but its text.
       const id = group.uid ?? `no-uid:${version}`;
-      for (const event of group.events) items.push({ kind: "upsert", id, version, event, text: written.text });
+      for (const event of inKnownZones(group.events, definitions, deps.zones)) items.push({ kind: "upsert", id, version, event, text: written.text });
     }
     return { items, left };
   }

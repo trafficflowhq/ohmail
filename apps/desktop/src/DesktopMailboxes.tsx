@@ -21,7 +21,7 @@ import { forgetStartList } from "./start-list.js";
  * a way OUT (`openWeb`); the STANDALONE door's mailbox IS editable and removable
  * (`PATCH`/`DELETE /local/mailboxes/:id`). */
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { appPasswordPresetFor, mailboxCheckedAt, unsentDraftsOf } from "@ohmail/client-engine";
 import { storageRowSentence } from "./storage-row-sentence.js";
@@ -30,7 +30,7 @@ import { Gloss } from "@ohmail/ui/body-parts";
 import { SettingActs, SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
 
 import {
-  desktopFiler, deviceHoldings, filerKey, filerSentence, holdingsSpeak, isRemovedMailbox, readerStandDown,
+  desktopFiler, deviceHoldings, filerSentence, holdingsSpeak, isRemovedMailbox, readerStandDown,
   showInboundQuiet, type MailboxFacts,
 } from "@ohmail/app-logic/mail-state/mail-state";
 import { holderIsLive, holderStopped, organizerSituation, standingOf } from "@trafficflow/core/reader-refusal";
@@ -39,7 +39,7 @@ import { storeRefusalsFigure } from "../../webapp/app/shell/store-refusals-figur
 import { useEngineOrNull } from "@ohmail/app-logic/engine";
 import { useMailState } from "@ohmail/app-logic/mail-state/mail-state-binding";
 import {
-  type HolderWho, holderSentence, phoneHolder, phoneHolderKey, readerHolder,
+  type HolderWho, holderSentence, phoneHolder, readerHolder,
 } from "@ohmail/app-logic/reading/reader-holder";
 import { useManagedService } from "@ohmail/app-logic/doors/managed-service";
 import {

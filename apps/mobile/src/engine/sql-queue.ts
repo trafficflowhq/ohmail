@@ -10,11 +10,6 @@
  */
 import type { SqlExecutor, SqlRow, SqlStatement, SqlValue } from "@ohmail/client-engine";
 
-/** The transaction handle `withExclusiveTransactionAsync` hands its task — expo's `Transaction`. */
-export interface ExclusiveTxn {
-  runAsync(sql: string, params: readonly SqlValue[]): Promise<unknown>;
-}
-
 /**
  * The structural subset of `expo-sqlite`'s `SQLiteDatabase` this batch runner uses. Named as an
  * interface rather than imported so this file stays loadable off-device; `expoSqlExecutor`

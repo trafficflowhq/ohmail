@@ -105,12 +105,19 @@ function writableRecord(
 function editableSeries(record: CalendarEventRecord, connection: CalendarConnectionRecord | undefined) {
   return (
     !record.repeat ||
+    (connection?.provider === "caldav" && record.repeat.added.length > 0) ||
     (record.repeat.rules.length > 0 &&
       (connection?.provider === "caldav" ||
         connection?.provider === "google" ||
         connection?.provider === "microsoft"))
   );
 }
+
+/** The series of a day that still stands though the series was called off: that day alone is changed, in its own copy. */
+const forItsDay = (series: CalendarEventRecord, connection: CalendarConnectionRecord | undefined) =>
+  series.status === "cancelled" && connection?.provider === "caldav"
+    ? { ...series, status: "confirmed" as const }
+    : series;
 
 export function canEditRecord(
   record: CalendarEventRecord,
@@ -145,7 +152,7 @@ export function canEditRecord(
     record.uid === series.uid &&
     record.calendarId === series.calendarId &&
     writableRecord(record, own, access, connection) &&
-    writableRecord(series, own, access, connection) &&
+    writableRecord(forItsDay(series, connection), own, access, connection) &&
     editableSeries(series, connection)
   );
 }
@@ -156,6 +163,7 @@ export function writableEvent(
   port: CalendarPort,
   id: string,
   own: readonly string[] | null,
+  day = false,
 ) {
   const record = port.events().find((item) => item.record.id === id)?.record;
   if (!record || record.recurrenceId !== "") return null;
@@ -166,7 +174,8 @@ export function writableEvent(
     "calendar_connection",
     calendar.connectionId,
   );
-  if (!writableRecord(record, own, calendar.access, connection) || viewOnlyOf(calendar, connection))
+  const target = day ? forItsDay(record, connection) : record;
+  if (!writableRecord(target, own, calendar.access, connection) || viewOnlyOf(calendar, connection))
     return null;
   const verifiedOrganizer = verifiedEventOrganizer(record, own);
   return {
@@ -261,7 +270,7 @@ export function editableEvent(
   face: CalendarEventFace,
   own: readonly string[] | null,
 ) {
-  const current = writableEvent(host, port, face.ref.event, own);
+  const current = writableEvent(host, port, face.ref.event, own, face.recordId !== face.ref.event);
   if (!current) return null;
   const { record, connection } = current;
   const exception =
@@ -354,6 +363,7 @@ export function eventMoveOptions(
   if (invited) return { destinations: [], moveRestriction: "invited" };
   if (!source) return { destinations: [], moveRestriction: null };
   const { record, connection } = source;
+  if (record.status === "cancelled") return { destinations: [], moveRestriction: "event" };
   if (!source.verifiedOrganizer && record.myAnswer !== null)
     return { destinations: [], moveRestriction: "invited" };
   if (

@@ -5,7 +5,6 @@
  * request's failure. `unknown` is the answer before the reader speaks and on a binary without it;
  * every surface then keeps the words it had. Pure: no React Native, so the suite installs a fake.
  */
-import { useSyncExternalStore } from "react";
 
 export type NetworkState = "online" | "offline" | "unknown";
 
@@ -56,8 +55,3 @@ export function onNetworkChange(listener: (s: NetworkState) => void): () => void
 
 /** The door as a {@link NetworkWatch}, for the cadence. */
 export const networkDoor: NetworkWatch = { now: networkNow, subscribe: onNetworkChange };
-
-/** The door for a screen: re-renders when the platform's answer moves. */
-export function useNetworkNow(): NetworkState {
-  return useSyncExternalStore(onNetworkChange, networkNow, networkNow);
-}

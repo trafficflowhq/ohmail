@@ -56,6 +56,39 @@ describe("the fragment as the frame's address", () => {
     }
   });
 
+  it("leaves no entry the page would start again at on the way back", async () => {
+    // The web's page framework marks its own entries, and loads the page again at one that has a state without its mark.
+    const dom = new JSDOM("", { url: "https://mail.test/#/ohbox" });
+    const page = dom.window as unknown as Window;
+    page.history.replaceState({ __NA: true, tree: ["mail"] }, "");
+    const starts: string[] = [];
+    page.addEventListener("popstate", (event) => {
+      if (event.state && !event.state.__NA) starts.push(page.location.hash);
+    });
+    try {
+      const address = fragmentAddress(page);
+      const viewport = { key: "ohbox", id: "letter", offset: 0, top: 40, footerOffset: null };
+      address.write("#/ohbox/letter", "push", "preview", viewport);
+      address.keepReaderPosition!("anna", "#/ohbox/letter", { square: "letter", offset: 12 });
+      address.write("#/news", "push");
+      address.listPosition!.save(viewport);
+      // A link of the page itself, which this app did not write.
+      page.location.hash = "#/drafts";
+      address.listPosition!.save(viewport);
+      address.write("#/history", "push", "closed");
+      for (const before of ["#/drafts", "#/news", "#/ohbox/letter", "#/ohbox"]) {
+        page.history.back();
+        await vi.waitFor(() => expect(page.location.hash).toBe(before));
+      }
+      expect(starts).toEqual([]);
+      page.history.forward();
+      await vi.waitFor(() => expect(page.location.hash).toBe("#/ohbox/letter"));
+      expect(address.readReaderPosition!("anna", "#/ohbox/letter")).toEqual({ square: "letter", offset: 12 });
+    } finally {
+      dom.window.close();
+    }
+  });
+
   it("keeps the unload prompt while another frame still has an unsaved change", () => {
     const first = fragmentAddress(window).holdLeave(() => {}, window.location.hash);
     const second = fragmentAddress(window).holdLeave(() => {}, window.location.hash);

@@ -28,6 +28,8 @@ export function SettingsList({ route, plan, keysHere, panes, beside }: SettingsP
     host.capabilities.products === "calendar"
       ? hostPanes.map((pane) => ({
           ...pane,
+          // The app is named by its own name.
+          ...(pane.id === "about" && { label: { namespace: "calsettings", key: "about" } }),
           group:
             pane.id === "notifications"
               ? ("calendar" as const)

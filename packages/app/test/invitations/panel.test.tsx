@@ -727,6 +727,31 @@ describe("an invitation opened in the calendar", () => {
     }
   });
 
+  it("lists an invitation that only its letter holds, and opens the letter to answer it", async () => {
+    const m = mirror(() => null);
+    m.put("calendar", studio.id, studio);
+    const lunch = letter("lunch", {
+      subject: "Lunch with the architects",
+      folder: "INBOX",
+      invitation: {
+        method: "REQUEST",
+        uid: "lunch",
+        recurrenceId: "",
+        sequence: 0,
+        start: "20991118T110000Z",
+        startsAt: "2099-11-18T11:00:00.000Z",
+        organizer: "mila@studio.test",
+        invitedAddress: "ada@studio.test",
+        answer: null,
+        answeredAt: null,
+      },
+    });
+    const { address } = openCard(m, undefined, "#/cal/week/2026-11-18?panel=invitations", [lunch]);
+    await settle();
+    fireEvent.click(within(panel()).getByRole("button", { name: /Lunch with the architects/ }));
+    expect(address.read()).toBe("#/ohbox/m/lunch");
+  });
+
   it.each([
     ["card", "INBOX", "#/ohbox/m/matched"],
     ["menu", "INBOX", "#/ohbox/m/matched"],

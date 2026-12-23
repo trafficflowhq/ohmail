@@ -31,7 +31,6 @@ export function useEditorRows(draft: EventDraft, change: Change, editor?: Editor
   const t = useText("calendar");
   const locale = useLocale();
   const [picker, setPicker] = useState<Picker | null>(null);
-  const [alertsShown, showAlerts] = useState(false);
   const beforePlace: EventFormRow[] = [];
   const afterPlace: EventFormRow[] = [];
   const adds: NonNullable<EventFormProps["adds"]>[number][] = [];
@@ -60,7 +59,7 @@ export function useEditorRows(draft: EventDraft, change: Change, editor?: Editor
       onPress: () => change({ callLink: "" }),
     });
   }
-  if (alarms.length || alertsShown) {
+  if (alarms.length) {
     const slots = editor.canAddSecondAlert ? Math.max(2, alarms.length) : Math.max(1, alarms.length);
     afterPlace.push({
       id: "alert",
@@ -83,7 +82,7 @@ export function useEditorRows(draft: EventDraft, change: Change, editor?: Editor
       }),
     });
   } else if (editor.canAddAlert) {
-    adds.push({ id: "alert", word: t("edit.alert"), icon: "bell", onPress: () => showAlerts(true) });
+    adds.push({ id: "alert", word: t("edit.alert"), icon: "bell", onPress: open("alert") });
   }
 
   const activePicker = picker && (editor.canInvite || picker.kind === "alert") ? picker : null;

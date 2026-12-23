@@ -2,6 +2,7 @@
 import type { AddressMark, HostAddress, ListEntryPosition, ReaderEntryPosition } from "../device.js";
 import { historyPosition, type EntryPosition } from "./history-position.js";
 import { historyListPosition } from "./list-history.js";
+import { markEntry, pageMarks } from "./page-marks.js";
 import { leaveHold } from "../leave-hold.js";
 
 /** Write the address and preserve the browser entry's position and frame state. */
@@ -15,16 +16,19 @@ function writeFragment(
   if (how === "push") {
     const [opener] = window.location.hash.split("?", 1);
     const previous = position.current();
+    const marks = pageMarks(window);
     window.location.hash = next;
     const current = position.pushed(previous);
-    if (mark === "closed" || mark === "open-dialog" || mark === "preview") {
-      const flag =
-        mark === "preview"
-          ? { ohmailPreviewFrom: opener }
-          : mark === "closed"
-            ? { ohmailReaderClosed: true }
-            : { ohmailOpenedDialog: true };
-      window.history.replaceState({ ...window.history.state, ...flag }, "");
+    const flag =
+      mark === "preview"
+        ? { ohmailPreviewFrom: opener }
+        : mark === "closed"
+          ? { ohmailReaderClosed: true }
+          : mark === "open-dialog"
+            ? { ohmailOpenedDialog: true }
+            : {};
+    if (Object.keys({ ...marks, ...flag }).length > 0) {
+      markEntry(window, flag);
       position.returned(current);
     }
     return current;
@@ -45,7 +49,7 @@ function writeFragment(
     } = state ?? {};
     if (mark === "closed") rest.ohmailReaderClosed = true;
     if (mark === "preview" && ohmailPreviewFrom !== undefined) rest.ohmailPreviewFrom = ohmailPreviewFrom;
-    window.history.replaceState(rest, "", next);
+    window.history.replaceState({ ...pageMarks(window), ...rest }, "", next);
   } else window.history.replaceState(state, "", next);
   position.returned(current);
   return current;
@@ -227,10 +231,7 @@ function readerEntryPosition(
         held.offset === position.offset
       )
         return;
-      window.history.replaceState(
-        { ...previous, ohmailReaderPosition: { scope, fragment, ...position } },
-        "",
-      );
+      markEntry(window, { ohmailReaderPosition: { scope, fragment, ...position } });
     },
   };
 }
@@ -292,7 +293,7 @@ function overlayBack(window: Window, position: ReturnType<typeof historyPosition
   const { history } = window;
   const previous = position.current();
   const marker = Math.random().toString(36);
-  history.pushState({ ...history.state, ohmailOverlay: marker }, "");
+  history.pushState({ ...pageMarks(window), ...history.state, ohmailOverlay: marker }, "");
   position.pushed(previous);
   const leave = () => {
     position.arrived();

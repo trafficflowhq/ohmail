@@ -119,6 +119,24 @@ describe("metadata", () => {
     expect(listAttachments).toHaveBeenCalledTimes(1);
   });
 
+  it("asks again for a list let go in the very turn of its answer", async () => {
+    // The redraw an answer starts can mount the letter again: its pane lets the list go and asks for it. That
+    // ask joined the request that had just been answered, and the letter stayed without its files.
+    const engine = new OhmailEngine({ adapter: makeAdapter({
+      listAttachments: async () => [wire()], fetchAttachment: async () => new Blob(["x"]),
+    }) });
+    let drawnAgain: Promise<unknown> | null = null;
+    engine.subscribe(() => {
+      if (drawnAgain !== null || engine.attachmentsOf("m1").state !== "ready") return;
+      drawnAgain = Promise.resolve();
+      engine.releaseAttachments("m1");
+      drawnAgain = engine.loadAttachments("m1");
+    });
+    await engine.loadAttachments("m1");
+    await drawnAgain;
+    expect(engine.attachmentsOf("m1")).toMatchObject({ state: "ready", items: [{ id: "a1" }] });
+  });
+
   it("does NOT re-ask after a failure unless a human passes retry", async () => {
     const listAttachments = vi.fn(async () => { throw new Error("boom"); });
     const engine = new OhmailEngine({

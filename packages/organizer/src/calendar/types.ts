@@ -197,6 +197,8 @@ export interface CalendarSyncMemory {
   readonly exchangeScannedAt: Map<string, number>;
   /** Connections whose provider's notices still owe a channel's end: their next turn asks the notices again, whatever it reads. */
   readonly noticesOwed: Map<string, true>;
+  /** The last file a calendar's step for its files' own zones read, by calendar row id, while that step has more to read. */
+  readonly zonesAt: Map<string, string>;
   /** When this worker began its recent whole re-reads under a newer reader revision, epoch ms, oldest first. */
   readonly rereadStarts: number[];
 }

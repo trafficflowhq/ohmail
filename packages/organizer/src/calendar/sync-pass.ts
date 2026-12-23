@@ -55,6 +55,7 @@ import {
   storeProviderSchedule,
 } from "./state.js";
 import type { CalendarSyncDeps, CalendarSyncOutcome, DueConnection } from "./types.js";
+import { readStoredZones } from "./stored-zones.js";
 import { checkOutlookReplies } from "./write-reply-check.js";
 import {
   CALDAV_DISCOVERY_CEILING_MS,
@@ -342,6 +343,12 @@ async function turnOf(
   const w = word!;
   const p = provider!;
 
+  // Before anybody is asked: a sign-in that waits for the person must not keep the stored hours wrong.
+  const zoned = opts.save
+    ? { changed: 0, more: false }
+    : await readStoredZones(deps, account, key, w, gate, { signal, yieldAsked: opts.yieldAsked });
+  if (typeof zoned === "string") return { kind: zoned };
+
   const opened = await openPassSignIn(deps, { db: account, key }, gate.sealed, gate.held, w, p);
   if (!opened.ok) {
     forgetCalendarBearer(deps.memory, key);
@@ -404,7 +411,7 @@ async function turnOf(
   let schedulingAddresses = w === "caldav" ? (gate.held.organizerAddresses ?? []) : [];
   let identityAmbiguous = oauthIdentityAmbiguous(w, gate.held.organizerAddresses);
   let owners = gate.own;
-  let changed = 0;
+  let changed = zoned.changed;
   let calendars = gate.calendars;
   let missing: readonly string[] | null = null;
   /** The provider answered a calendar listing this turn, even if the list was empty. */
@@ -645,6 +652,7 @@ async function turnOf(
     signal,
     budget,
     rereads: { left: REREADS_PER_PASS },
+    zonesOwed: zoned.more,
     ...(noticeCoverage === undefined ? {} : { noticeCoverage }),
     map: {
       zones: deps.zones,
@@ -656,7 +664,7 @@ async function turnOf(
   let pages = 0;
   let dropped = 0;
   let read = 0;
-  let more = opts.save === true;
+  let more = opts.save === true || zoned.more;
   const completed: string[] = [];
   /** A calendar's reading found no place to be kept: it stays due, and the connection looks again shortly. */
   let crowded = false;

@@ -32,7 +32,8 @@
 import type { ToastFn } from "@ohmail/app-logic/press/report";
 import { useReport } from "@ohmail/app/frame";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { dayStamp } from "@ohmail/app-logic/text/format";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { Button, CodeText, CodeTile, Field, RefusalLine } from "@ohmail/ui/base";
 import { SettingActs, SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
 import { devicesOf } from "@ohmail/client-engine";
@@ -86,6 +87,7 @@ export function DevicesSection({ report }: { report: ToastFn }) {
   const t = useTranslations("devices");
   const sentence = useRefusalSentence();
   const format = useFormatter();
+  const locale = useLocale();
   /**
    * A label whose key may not be in `messages/*.json` yet — the same shim, with the same one
    * exit, as the shared Reader's `copy` shim (named `line` here — this pane already has a clipboard verb
@@ -310,7 +312,7 @@ export function DevicesSection({ report }: { report: ToastFn }) {
     })();
   };
 
-  const day = (iso: string): string => format.dateTime(new Date(iso), { dateStyle: "medium" });
+  const day = (iso: string): string => dayStamp(iso, locale === "de" ? "de" : "en");
   /** A five-minute code's deadline is a TIME — the date would be today three ways out of three. */
   const clock = (iso: string): string => format.dateTime(new Date(iso), { timeStyle: "short" });
   // The full device vocabulary, one word each; anything newer than this build falls back to

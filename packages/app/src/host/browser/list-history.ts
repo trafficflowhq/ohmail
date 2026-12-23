@@ -1,5 +1,6 @@
 import type { HostAddress, ListEntryPosition } from "../device.js";
 import type { historyPosition } from "./history-position.js";
+import { markEntry } from "./page-marks.js";
 
 const TRAVERSED_LISTS = "ohmail:list-visits";
 
@@ -38,7 +39,7 @@ export function historyListPosition(
 
   function write(state: object) {
     const entry = position.current();
-    history.replaceState({ ...history.state, ...state }, "");
+    markEntry(window, state);
     history.scrollRestoration = "manual";
     position.returned(entry);
   }

@@ -3,12 +3,13 @@
  * in a word is forgiven and said as what it was read as; the span searched is said. A press on a hit
  * takes the calendar to its day with the event open. The field sends nothing by itself: there is no form.
  */
+import { ZoneNotice } from "../calendar/ZoneNotice.js";
 import { useCalendarHold, useRowDescription } from "../calendar/row-stop.js";
 import { CalendarList, useMailPatterns } from "../calendar/patterns.js";
 import { useCalendarMenu } from "../calendar/event-menu-trigger.js";
 import { usePendingEvents } from "../calendar/CalendarFirstStep.js";
 import { useMemo, useState, type KeyboardEvent } from "react";
-import { Button, Empty, Icon, KeyHint, RefusalLine, Tag } from "@ohmail/ui/base";
+import { Button, Empty, Icon, KeyHint, Tag } from "@ohmail/ui/base";
 import { GroupHeading } from "@ohmail/ui/mail";
 import { AgendaRow } from "@ohmail/ui/calendar";
 import {
@@ -135,7 +136,7 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
             </div>
           </section>
         ))}
-        {found.any && !date && !found.hits.length && found.unplaced === 0 ? (
+        {found.any && !date && !found.hits.length ? (
           preview ? (
             <CalendarList label={t("nothing")} />
           ) : pending ? (
@@ -144,7 +145,7 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
             <Empty label={t("nothing")} />
           )
         ) : null}
-        {found.unplaced > 0 ? <RefusalLine>{t("unplaced", { count: found.unplaced })}</RefusalLine> : null}
+        <ZoneNotice events={found.hits.map((hit) => hit.item)} pending={found.unplaced} />
         {found.any && held ? (
           <p className={input.device === "phone" ? "oh-vh" : "oh-text cal-sr-held"}>
             {t("held", {

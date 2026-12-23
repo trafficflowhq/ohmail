@@ -7,7 +7,7 @@ import {
   type ScreenerView,
 } from "@ohmail/app-logic/screener";
 import { pageModal } from "@ohmail/app-logic/session/modal-gate";
-import { NoticeSlot, Tag, type NoticeAct, type SlotNotice } from "@ohmail/ui/base";
+import { NoticeSlot, Tag, type SlotNotice } from "@ohmail/ui/base";
 import { useFrame } from "../../frame/commands.js";
 import { useSuggestionSettings } from "../../settings/browser/ScreenerSettings.js";
 import { AutoSuggest } from "../../settings/screener/SuggestSheet.js";

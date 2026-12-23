@@ -146,13 +146,6 @@ export function UpdateLine() {
   );
 }
 
-/** The ≡'s dot below 1024px: something on the line to press while the drawer is closed. */
-export function UpdateDot() {
-  const offer = useUpdateOffer();
-  if (offer === null || offer.kind === "downloading") return null;
-  return <span className="upd-dot" aria-hidden="true" />;
-}
-
 /** A send waits: a queued or sending item on the sending line, or the composer's send on its way. */
 export function sendWaitsOf(items: readonly SendLineItem[], composePhase: SendPhase): boolean {
   if (composePhase === "sending" || composePhase === "queued") return true;

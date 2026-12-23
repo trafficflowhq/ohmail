@@ -40,7 +40,7 @@ import { RunReadingHead } from "./actions/ReplyRun.js";
 import { Blank, GoneLetter, type ReadingBack } from "./blank/Blank.js";
 import { Contact } from "./contact/Screening.js";
 import { Letter } from "./Letter.js";
-import { InlineReply, SentReplies, useParts, useSentCopies } from "./parts.js";
+import { InlineReply, SentReplies, useSentCopies } from "./parts.js";
 import { useLetterKeys } from "./keys.js";
 import { Squares, useSquaresPlace } from "./Squares.js";
 import { usePendingLetter } from "../write/send/pending-letter.js";

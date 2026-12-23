@@ -9,7 +9,6 @@
  * context or `SyncStatus`: a drain mark twice a cycle through either of those re-renders every
  * shell consumer, which is a larger cost than the animation it removes.
  */
-import { useSyncExternalStore } from "react";
 
 /**
  * How long the mark outlives a settled drain. A drain is often a few hundred milliseconds, and a
@@ -51,12 +50,4 @@ export function drainInFlight(): boolean {
 export function subscribeDrain(notify: () => void): () => void {
   listeners.add(notify);
   return () => { listeners.delete(notify); };
-}
-
-/**
- * The hook. The server snapshot is `false` — nothing drains during a server render, so the
- * hydration markup carries no moving mark and the first client render agrees with it.
- */
-export function useDrainInFlight(): boolean {
-  return useSyncExternalStore(subscribeDrain, drainInFlight, () => false);
 }

@@ -21,8 +21,6 @@ const CAP_SHARE = 0.4;
 /** A reading column lower than this is compact. */
 export const COMPACT_BELOW = 640;
 
-export type DockForm = "full" | "compact" | "line";
-
 /** What the text may take, in px: its cap as it grows, and its height when expanded. */
 export function dockRoom(
   o: { readonly pane: number; readonly chrome: number; readonly line: number },

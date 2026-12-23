@@ -2,7 +2,7 @@
  * THE SHELL'S PURE HELPERS BESIDE THE COMPOSITION, as the screen calls them (`ports.ts` says what the composition
  * itself is). The screen takes types alone of the client engine.
  */
-import type { FromOption, SignatureState } from "@ohmail/client-engine";
+import type { SignatureState } from "@ohmail/client-engine";
 import type { SendState } from "@ohmail/app-logic/writing/mail-send";
 import type { Pictures, SendSurface } from "@ohmail/app-logic/write/files";
 import type { ComposedTime, ScheduleFiles } from "@ohmail/app-logic/write/later";

@@ -154,7 +154,7 @@ async function opened(lang: "en" | "de" = "en") {
 }
 it.each(["en", "de"] as const)("shows the last-used day with the web catalogue in %s", async (lang) => {
   await opened(lang);
-  const date = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeZone: "UTC" }).format(
+  const date = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : lang, { dateStyle: "medium", timeZone: "UTC" }).format(
     new Date(at.lastSeenAt),
   );
   const sentence = lang === "en" ? `The last activity was on ${date}.` : `Die letzte Aktivität war am ${date}.`;
@@ -344,7 +344,7 @@ describe("opening the pane", () => {
   it("says days and times as the product's one formatter says them", async () => {
     await opened();
     const day = (iso: string) =>
-      new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(iso));
+      new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(iso));
     const clock = new Intl.DateTimeFormat("en", { timeStyle: "short", timeZone: "UTC" }).format(
       new Date(CODE.expiresAt),
     );

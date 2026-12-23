@@ -78,6 +78,25 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.17" date="2026-12-23">
+      <description>
+        <ul>
+          <li>Back shows the letter at once</li>
+          <li>Single added dates and surviving days of a cancelled series can be changed</li>
+          <li>An invitation says when it was changed or cancelled, and that it repeats</li>
+          <li>Large calendars open faster</li>
+          <li>Making an event on the phone is easier</li>
+          <li>The phone calendar stays readable at a large text size</li>
+          <li>Screen readers hear cancelled events and the hour the clocks repeat</li>
+          <li>The calendar app opens again as soon as the account does</li>
+          <li>Every appointment stands in the calendar, whatever its time zone is called</li>
+          <li>Dates in the settings put the day first</li>
+          <li>A letter's files and invitation are there after a reload</li>
+          <li>Attached files stand in the order they were sent</li>
+          <li>Letters from people you know stay in the Ohbox after a reload</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.16" date="2026-12-23">
       <description>
         <ul>
@@ -113,13 +132,6 @@
         <ul>
           <li>Pull new mail and mark all read in one press</li>
           <li>News and Receipts keep filling in below a long conversation</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.12" date="2026-12-22">
-      <description>
-        <ul>
-          <li>Keep your place in a long letter</li>
         </ul>
       </description>
     </release>

@@ -77,6 +77,7 @@
       "noFollowingDelete": "Beim Kürzen der Serie könnten frühere Änderungen verloren gehen oder geänderte Termine übrig bleiben.",
       "deleteTitle": "{title} löschen",
       "repeat": {
+        "dates": "Die Tage sind einzeln festgelegt.",
         "daily": "{count, plural, one {Täglich} other {Alle # Tage}}",
         "weekly": "{count, plural, one {Jede Woche} other {Alle # Wochen}}",
         "on": "{frequency} am {days}",
@@ -154,6 +155,7 @@
       "invited": "Eingeladen",
       "repeatLabel": "Wiederholen",
       "repeatUnavailable": "Die Serie ist unvollständig. Aktualisiere den Kalender und öffne den Termin erneut.",
+      "repeatElsewhere": "Dieser wiederkehrende Termin lässt sich nur in der App ändern, zu der sein Kalender gehört.",
       "repeatReadOnly": "Dieser Kalender ist schreibgeschützt",
       "askAccess": "Bitte die Person, die diesen Kalender geteilt hat, um Schreibzugriff.",
       "changeSubscription": "Ändere den Termin im ursprünglichen Kalender.",
@@ -169,6 +171,7 @@
       "changedScope": "{repeat} · Dieser und folgende ersetzt die Änderungen an diesem Termin. Alle Termine behält seine übrigen Änderungen bei",
       "changedFirstScope": "{repeat} · Beide Optionen für die Serie behalten die übrigen Änderungen an diesem Termin bei",
       "movedAcrossScope": "{repeat} · Dieser und folgende verwirft die Änderung an einem Termin, der über dieses Datum verschoben wurde: Er erscheint wieder unverändert an seinem ersten Datum",
+      "seriesOff": "Die anderen Tage der Serie sind abgesagt.",
       "onlyThisEvent": "Nur dieser Termin",
       "thisEvent": "Dieser Termin",
       "following": "Dieser und folgende",
@@ -225,6 +228,7 @@
       "noWriteAccess": "Du kannst in keinem deiner Kalender Termine anlegen.",
       "openAccounts": "Öffne „Kalenderzugänge“ in den Einstellungen.",
       "loadingCalendars": "Deine Kalender werden noch geladen.",
+      "added": "Hinzugefügt: {title}, {when}",
       "shown": "{name} wird jetzt angezeigt.",
       "notShown": "{name} konnte nicht angezeigt werden. Wähle den Kalender in der Kalenderliste aus.",
       "endDate": "Enddatum",
@@ -273,6 +277,9 @@
       "untitled": "Termin ohne Titel"
     },
     "noZone": "Der Kalender kann nicht gezeichnet werden: Dieses Gerät kennt seine Zeitzone nicht.",
+    "zonePending": "{count, plural, one {1 Termin wird noch nicht gezeigt: Seine Zeitzone wird noch ermittelt.} other {# Termine werden noch nicht gezeigt: Ihre Zeitzonen werden noch ermittelt.}}",
+    "zoneUnknown": "{count, plural, one {# Termin hat eine unbekannte Zeitzone. Er steht bei der eingetragenen Uhrzeit.} other {# Termine haben eine unbekannte Zeitzone. Sie stehen bei der eingetragenen Uhrzeit.}}",
+    "zoneUnknownEvent": "Die Zeitzone dieses Termins ist unbekannt. Gezeigt wird die eingetragene Uhrzeit.",
     "notHere": "Dieser Teil des Kalenders ist noch nicht da.",
     "views": "Ansicht",
     "view": {

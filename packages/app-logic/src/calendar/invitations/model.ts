@@ -134,8 +134,12 @@ export function invitationsInWindow({
   const from = dayOfIso(input.todayKey);
   const to = from === null ? null : dayOfIso(addDays(input.todayKey, daysAhead));
   if (from === null || to === null) return null;
+  // A year of days is worked out here: only for the events somebody was asked to, a series with all its days.
+  const invited = new Set(
+    events.flatMap(({ record: r }) => (r.organizer !== null && r.myAnswer !== null ? [r.uid] : [])),
+  );
   const occurrences = occurrencesIn({
-    events,
+    events: events.filter(({ record }) => invited.has(record.uid)),
     calendars,
     query: { from, to },
     zone: input.zone,

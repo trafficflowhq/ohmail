@@ -29,13 +29,20 @@
     row-gap: var(--s1);
   }
   :root[data-touch="1"] .oh-refusal-say {
+    flex: 1 1 60%;
     overflow-wrap: anywhere;
   }
   .oh-refusal[data-start] {
     --oh-refusal-pad: 0 var(--s3) var(--s1) var(--s3);
     justify-content: flex-start;
   }
+  /* Its way stands under the sentence where the two do not fit side by side, whatever the pointer. */
+  .oh-refusal[data-start]:has(> .oh-button) {
+    flex-wrap: wrap;
+    row-gap: var(--s1);
+  }
   .oh-refusal[data-start] > .oh-refusal-say {
+    flex: 1 1 12rem;
     overflow-wrap: anywhere;
   }
 }

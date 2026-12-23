@@ -347,8 +347,13 @@ it("offers a personal event when iCloud has not advertised invitations", async (
   const form = within(screen.getByRole("dialog", { name: "New event" }));
   await form.findByText("Personal");
   expect(form.queryByRole("button", { name: "Invitees" })).toBeNull();
-  expect(form.getByText("This calendar does not support invitations.")).toBeTruthy();
-  fireEvent.change(form.getByRole("textbox", { name: "New event" }), { target: { value: "Planning" } });
+  const line = form.getByRole("textbox", { name: "New event" });
+  const refused = () => form.queryByText("This calendar does not support invitations.");
+  expect(refused()).toBeNull();
+  // Said once a guest is named, not to everybody who writes an event.
+  fireEvent.change(line, { target: { value: "Planning with Mara" } });
+  expect(refused()).toBeTruthy();
+  fireEvent.change(line, { target: { value: "Planning" } });
   fireEvent.click(form.getByRole("button", { name: "Add" }));
   expect(press).toHaveBeenCalledWith(
     expect.objectContaining({ event: expect.objectContaining({ invitees: [] }) }),
@@ -1826,4 +1831,28 @@ it.each(["month", "week"])("opens the phone %s menu after a stationary hold", (p
   expect(form.getByRole("button", { name: "Event date" }).textContent).toBe("Mon 16 Nov");
   if (place === "week") expect(form.getByDisplayValue("10:00")).toBeTruthy();
   else expect(form.getByRole("switch", { name: "All day" }).getAttribute("aria-checked")).toBe("true");
+});
+
+it("sets up a birthday in any order: the repeat follows the day, the little month begins as the calendar does", async () => {
+  const w = world();
+  w.put("calendar_connection", "conn-1", connectionRecord({ repeatShapes: ["yearly_by_date/never"] }));
+  mountFrame("#/cal/day/2026-11-16?panel=new", w, NONE);
+  const form = within(screen.getByRole("dialog", { name: "New event" }));
+  await form.findByText("Personal");
+  const words = form.getAllByRole("button").map((button) => button.textContent);
+  expect(words.filter((word) => ["Repeat", "Place", "Alert", "Notes"].includes(word ?? ""))).toEqual([
+    "Repeat",
+    "Place",
+    "Alert",
+    "Notes",
+  ]);
+  fireEvent.click(form.getByRole("button", { name: "Repeat" }));
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Every year on 16 November" }));
+  fireEvent.click(form.getByRole("button", { name: "Event date" }));
+  const month = within(screen.getByRole("dialog", { name: "Event date" }));
+  expect(month.getAllByRole("columnheader")[0]!.textContent).toBe("Mon");
+  fireEvent.click(month.getByRole("gridcell", { name: "Friday, November 20, 2026" }));
+  expect(form.getByRole("button", { name: "Repeat" }).textContent).toBe("Every year on 20 November");
+  fireEvent.click(form.getByRole("button", { name: "Alert" }));
+  expect(screen.getByRole("menu", { name: "Alert" })).toBeTruthy();
 });

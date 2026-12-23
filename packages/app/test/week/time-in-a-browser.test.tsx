@@ -26,15 +26,7 @@ const events = [
   event("Frühschicht", at(2026, 11, 18, 5), at(2026, 11, 18, 5, 30)),
   event("Spätvorstellung", at(2026, 11, 18, 22), at(2026, 11, 18, 23)),
   event("Weihnachtsmarktvorbereitungen", date(2026, 11, 18), date(2026, 11, 20)),
-  event(
-    "Atlantis",
-    {
-      kind: "zoned",
-      wall: { year: 2026, month: 11, day: 18, hour: 9, minute: 0, second: 0 },
-      tzid: "Nowhere/Atlantis",
-    },
-    at(2026, 11, 18, 10),
-  ),
+  event("Atlantis", at(2026, 11, 18, 9), at(2026, 11, 18, 10), { zoneUnknown: true }),
 ];
 
 type Room = "phone" | "fold" | "desktop";

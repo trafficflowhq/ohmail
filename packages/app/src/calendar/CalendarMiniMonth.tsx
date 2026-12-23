@@ -44,7 +44,7 @@ export function CalendarMiniMonth({
   const t = useText("calendar");
   const locale = useLocale();
   const zone = useTimeZone();
-  const { host, route } = useFrame();
+  const { host, route, plan } = useFrame();
   const [browse, setBrowse] = useState<{ anchor: string; month: string } | null>(null);
   const baseMonth = visibleMonth ?? monthOfDay(anchor);
   const position = `${anchor}/${baseMonth}`;
@@ -74,7 +74,7 @@ export function CalendarMiniMonth({
   const name = monthName(month, locale, yearOf(today));
   return (
     <MiniMonth
-      size={strip ? "strip" : "rail"}
+      size={strip ? "strip" : mode === "picker" && plan.device === "phone" ? "phone" : "rail"}
       label={strip ? t("weekOf", { date: dayShort(start, locale) }) : name}
       head={
         strip

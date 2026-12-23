@@ -59,7 +59,6 @@ export const LIST = { min: 320, max: 720, dflt: 400, viewerMin: 480 } as const;
 
 /** Keyboard steps on a focused handle: one press, and one press with Shift. */
 export const STEP = 16;
-export const BIG_STEP = 64;
 
 /** The custom properties the geometry hangs on. Absent = today's stylesheet, verbatim. */
 export const RAIL_VAR = "--rail-w";

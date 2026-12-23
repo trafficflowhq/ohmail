@@ -1,6 +1,7 @@
 {
   "calsettings": {
     "unread": "The calendar cannot be read on this device.",
+    "about": "About ohcal",
     "noSettings": "Settings is not here on this device",
     "notSaved": "Not saved.",
     "notChecked": "Not checked.",

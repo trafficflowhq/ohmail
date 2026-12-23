@@ -1805,9 +1805,18 @@ export function screenerAdviceAi(reader: EntityReader): Map<string, ScreenerSend
 export interface StoredScreenerWaitingPage extends ScreenerWaitingPageDTO {
   /** The mirror's sequence when this page was requested. Later holds are outside its coverage. */
   throughSeq?: number;
-  /** Refreshing the first page leaves the older walk's coverage at its original sequence. */
-  walked?: NonNullable<ScreenerWaitingPageDTO["walked"]> & { throughSeq?: number };
+  /**
+   * The held letters the store has answered for: their sender is NOT waiting. By letter and never by sender or
+   * date, for the answer was given about these and says nothing of one that came since.
+   */
+  letIn?: string[];
+  /** The senders with mail in this mirror whom the pages after this one listed; absent until they were read once. */
+  walked?: { listed: string[] };
 }
+
+type ScreenerQueue = { page: StoredScreenerWaitingPage; senders: readonly ScreenerWaitingSenderDTO[] };
+interface HeldLetter { id: string; at: number; seq: number }
+type HeldLetters = ReadonlyMap<string, ReadonlyMap<string, HeldLetter>>;
 
 /** The store's queue page off the mirror, in the page's order, or null when it has not answered. */
 export function screenerWaitingOf(
@@ -1821,42 +1830,153 @@ export function screenerWaitingOf(
   return { page, senders };
 }
 
+/** The letters held at the gate here, by sender and id. */
+function heldLetters(reader: EntityReader, gone: readonly string[] | undefined): HeldLetters {
+  const out = new Map<string, Map<string, HeldLetter>>();
+  const left = new Set(gone);
+  for (const { entity: m, seq } of reader.entries<EngineMessage>("message")) {
+    if ((m.physicalFolder ?? m.folder) !== FOLDER_OF_VIEW.screener || left.has(m.mailboxId)) continue;
+    const key = senderKey(m.from.address);
+    const letters = out.get(key) ?? new Map<string, HeldLetter>();
+    out.set(key, letters.set(m.id, { id: m.id, at: heldSortMs(m) ?? -Infinity, seq }));
+  }
+  return out;
+}
+
+/** The instant of a page's last row, which its silence reaches down to: everything once it ended the queue. */
+function edgeOf(store: ScreenerQueue): number {
+  return store.page.nextCursor === null ? -Infinity : Date.parse(store.senders.at(-1)?.receivedAt ?? "");
+}
+
+const newestHeldAt = (letters: Iterable<HeldLetter>): number => {
+  let newest = -Infinity;
+  for (const l of letters) if (l.at > newest) newest = l.at;
+  return newest;
+};
+
 /**
- * Which held senders the queue pages can speak for. An omission applies inside the date range
- * that the pages covered, and only to holds known when the first page was requested.
+ * DOES A SILENCE DOWN TO `edge` REACH THIS SENDER? The queue places a sender by their newest held letter, of the
+ * ones the store had when it was asked (`throughSeq`); where all of them have changed since, by the newest.
+ */
+function silenceReaches(letters: ReadonlyMap<string, HeldLetter>, edge: number, throughSeq: number): boolean {
+  if (edge === -Infinity) return true;
+  const all = [...letters.values()];
+  const known = all.filter((l) => l.seq <= throughSeq);
+  return newestHeldAt(known.length > 0 ? known : all) > edge;
+}
+
+/**
+ * FOR WHICH SENDERS, AND FOR WHICH OF THEIR LETTERS, HAS THE STORE ANSWERED? `listed`: they wait. A letter is
+ * covered, its sender not waiting, when an answer was given about that very letter (`letIn`) or the page is
+ * silent about its sender and knew the letter. Everything else is not known.
  */
 export function queueCoverage(
-  reader: EntityReader,
-  store: { page: StoredScreenerWaitingPage; senders: readonly ScreenerWaitingSenderDTO[] },
-): { listed: Set<string>; coversHeldSender(key: string): boolean } {
+  reader: EntityReader, store: ScreenerQueue, held: HeldLetters = heldLetters(reader, store.page.gone),
+): { listed: Set<string>; coversHeldSender(key: string): boolean; coversHeldLetter(id: string, key: string): boolean } {
   const listed = new Set(store.senders.map((s) => senderKey(s.address)));
-  const walked = store.page.walked;
-  for (const key of walked?.listed ?? []) listed.add(key);
-  const firstAt = Date.parse(store.senders.at(-1)?.receivedAt ?? "");
-  const firstBoundary = store.page.nextCursor === null ? -Infinity : firstAt;
-  const walkedAt = Date.parse(walked?.edge ?? "");
-  const walkedBoundary = walked?.nextCursor === null ? -Infinity : walkedAt;
-  const newest = new Map<string, number>();
-  const newestSeq = new Map<string, number>();
-  const gone = new Set(store.page.gone);
+  for (const key of store.page.walked?.listed ?? []) listed.add(key);
+  const letIn = new Set(store.page.letIn);
+  const edge = edgeOf(store);
   // Older stored pages carry no watermark, so their silence cannot release a synced hold.
   const through = store.page.throughSeq ?? 0;
-  for (const { entity: m, seq } of reader.entries<EngineMessage>("message")) {
-    if ((m.physicalFolder ?? m.folder) !== FOLDER_OF_VIEW.screener || gone.has(m.mailboxId)) continue;
-    const key = senderKey(m.from.address);
-    newestSeq.set(key, Math.max(seq, newestSeq.get(key) ?? 0));
-    const ms = heldSortMs(m);
-    if (ms !== null && ms > (newest.get(key) ?? -Infinity)) newest.set(key, ms);
-  }
+  /* Asked for every letter of a sender: once per sender. */
+  const reached = new Map<string, boolean>();
+  const silentAbout = (key: string): boolean => {
+    const known = reached.get(key) ?? silenceReaches(held.get(key)!, edge, through);
+    reached.set(key, known);
+    return known;
+  };
+  const coversHeldLetter = (id: string, key: string): boolean => {
+    const letter = held.get(key)?.get(id);
+    return letter !== undefined && (letIn.has(id) || (letter.seq <= through && silentAbout(key)));
+  };
   return {
     listed,
-    coversHeldSender: (key) => {
-      const at = newest.get(key) ?? -Infinity;
-      const seq = newestSeq.get(key) ?? 0;
-      return (at > firstBoundary && seq <= through)
-        || (at > walkedBoundary && seq <= (walked?.throughSeq ?? through));
-    },
+    coversHeldLetter,
+    coversHeldSender: (key) => held.has(key) && [...held.get(key)!.keys()].every((id) => coversHeldLetter(id, key)),
   };
+}
+
+/** The people this account has written to, by its own letters in this mirror. */
+export function writtenTo(reader: EntityReader): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (const m of reader.list<EngineMessage>("message")) {
+    if (isOwnOutbound(m)) for (const person of [...m.to, ...m.cc]) out.add(senderKey(person.address));
+  }
+  return out;
+}
+
+/** What the pages past the first said, read down to `edge` (`answerPastThePage`). */
+export interface PagesPastTheFirst {
+  listed: ReadonlySet<string>;
+  edge: number;
+  throughSeq: number;
+}
+
+/**
+ * THE ANSWERS ABOUT HELD MAIL HERE THAT ARE STILL CURRENT, to stand with the page `store`. Inside its dates the new
+ * page decides alone. What it does not reach keeps the answers of the page `before` it until the later
+ * pages are read again (`past`), and then has only what that read said. A sender whose decision the server
+ * is carrying out gets no answer, and neither does anybody from a copy that is behind: its silence may be a
+ * decision this mirror has not heard of.
+ */
+export function answersKept(
+  reader: EntityReader, store: ScreenerQueue, before: ScreenerQueue | null, past?: PagesPastTheFirst,
+): Pick<StoredScreenerWaitingPage, "letIn" | "walked"> {
+  const onPage = new Set(store.senders.map((s) => senderKey(s.address)));
+  const deciding = new Set(store.page.inFlight.map((d) => `${d.scope}:${d.match}`));
+  const held = heldLetters(reader, store.page.gone);
+  const answerOf = (s: ScreenerQueue) =>
+    queueCoverage(reader, s.page.copyBehind ? { ...s, page: { ...s.page, throughSeq: -1 } } : s, held);
+  const now = answerOf(store);
+  const was = before && answerOf(before);
+  const letIn: string[] = [];
+  const settled = new Set(onPage);
+  for (const [key, letters] of held) {
+    if (onPage.has(key) || past?.listed.has(key) || deciding.has(`sender:${key}`)
+        || deciding.has(`domain:${key.slice(key.lastIndexOf("@") + 1)}`)) continue;
+    const reached = past !== undefined && silenceReaches(letters, past.edge, past.throughSeq);
+    // An answer of a read before this one, about a sender this read did not get to, is no longer current.
+    if (past !== undefined && !reached && !silenceReaches(letters, edgeOf(store), store.page.throughSeq ?? 0)) continue;
+    for (const l of letters.values()) {
+      if (now.coversHeldLetter(l.id, key) || (reached && l.seq <= past!.throughSeq)
+          || (was?.coversHeldLetter(l.id, key) && !was.listed.has(key))) {
+        letIn.push(l.id);
+        settled.add(key);
+      }
+    }
+  }
+  // With nothing held past the page the later ones are not read again: what they listed is let go with its reason.
+  if (heldPastThePage(reader, store) === null || (!past && !before?.page.walked)) return { letIn };
+  const listed = past
+    ? new Set(reader.list<EngineMessage>("message").map((m) => senderKey(m.from.address)).filter((key) => past.listed.has(key)))
+    : new Set([...before!.page.walked!.listed, ...before!.senders.map((s) => senderKey(s.address))]);
+  return { letIn, walked: { listed: [...listed].filter((key) => !settled.has(key)) } };
+}
+
+/** The page row with the answers that are current now in place of those it had. */
+export function withAnswers(
+  page: StoredScreenerWaitingPage, answers: ReturnType<typeof answersKept>,
+): StoredScreenerWaitingPage {
+  const { letIn: _letIn, walked: _walked, ...row } = page;
+  return { ...row, ...answers };
+}
+
+/**
+ * HOW FAR BACK THE PAGES PAST THE FIRST DECIDE SOMETHING HERE: the oldest held letter the first page does not
+ * reach, or null when there is none. Two senders can trade places back there with the queue's total unchanged,
+ * so nothing on the first page says that an earlier read still holds: they are read again after every ask.
+ */
+export function heldPastThePage(reader: EntityReader, store: ScreenerQueue): number | null {
+  if (store.page.nextCursor === null || store.page.copyBehind) return null;
+  const onPage = new Set(store.senders.map((s) => senderKey(s.address)));
+  const edge = edgeOf(store);
+  let oldest: number | null = null;
+  for (const [key, letters] of heldLetters(reader, store.page.gone)) {
+    const at = newestHeldAt(letters.values());
+    if (!onPage.has(key) && !(at > edge)) oldest = Math.min(oldest ?? Infinity, at);
+  }
+  return oldest;
 }
 
 export { heldSortMs, isUnconfirmedHold };
@@ -1969,10 +2089,9 @@ function joinStore(
 }
 
 /**
- * THE MIRROR'S HELD SENDERS THE PAGE CANNOT SPEAK FOR — older than the last row the pages read
- * ({@link queueCoverage}), while the queue goes on past it. They may be on a later page, so they
- * stay on screen after the page's own rows rather than vanish; one the page lists is the page's,
- * and an unlisted one newer than that row is not waiting. A sender a later page listed stays.
+ * THE MIRROR'S HELD SENDERS PAST THE FIRST PAGE — the ones a later page listed, and the ones no
+ * answer covers yet ({@link queueCoverage}), who stay on screen after the page's own rows rather
+ * than vanish while the later pages are read. A sender an answer let in is not waiting.
  */
 function pastThePage(
   reader: EntityReader, store: { page: StoredScreenerWaitingPage; senders: ScreenerWaitingSenderDTO[] },

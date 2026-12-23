@@ -179,7 +179,8 @@ export function EditEvent(props: Props) {
       <EditQuestions
         anchor={card}
         {...saving}
-        {...{ scopeAnchor, draft: scopeDraft, original, exception, port, face }}
+        {...{ scopeAnchor, draft: scopeDraft, original, exception, connection, port, face }}
+        moves={patch?.start !== undefined}
       />
     </>
   );
@@ -268,12 +269,16 @@ function EditorContents({
     <>
       <div className="cal-edit-fields" inert={blocked}>
         <DraftTimeNotice issue={issue} />
-        {!ordinaryOnly && provider === "caldav" && !calendarOffers(connection, calendar, "guests") && (
-          <RefusalLine start>{t("edit.noInvitations")}</RefusalLine>
-        )}
+        {!ordinaryOnly &&
+          shown.invitees.length > 0 &&
+          provider === "caldav" &&
+          !calendarOffers(connection, calendar, "guests") && (
+            <RefusalLine start>{t("edit.noInvitations")}</RefusalLine>
+          )}
         <DraftFields
           {...{ draft, today, calendar, tone, change, chooser }}
           ordinaryOnly={ordinaryOnly}
+          repeatFixed={!!original.repeat?.added.length || original.status === "cancelled"}
           repeatShapes={connection?.repeatShapes}
           placeSource={original.id}
           cancel={{ label: t("edit.cancel"), onPress: cancelEdit }}
@@ -349,7 +354,7 @@ function ConflictCopies({
       </dd>
       <dt>{t("edit.theirs")}</dt>
       <dd className="cal-edit-conflict-copy">
-        {latest.title} · {eventWhen(latest, zone, readerZones(), locale) ?? when}
+        {latest.title} · {eventWhen(latest, zone, readerZones(), locale, "dated") ?? when}
         {draft.place !== latest.place && latest.place && ` · ${latest.place}`}
         {draft.notes !== latest.notes && latest.notes && ` · ${latest.notes}`}
       </dd>

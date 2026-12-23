@@ -20,7 +20,7 @@
  * handed out so far listed exactly as it was handed out. Otherwise that cut begins again.
  */
 import { createHash } from "node:crypto";
-import { DEFAULT_LIMITS, readCalendar } from "@ohmail/cal-core";
+import { DEFAULT_LIMITS, inKnownZones, readCalendar, type ZoneSource } from "@ohmail/cal-core";
 import { CURSOR_MAX_CHARS, MAX_PAGES_PER_CALL, MAX_PAGE_LIMIT, TOKEN_MAX_CHARS } from "../limits.js";
 import type { Answer, CalendarInfo, CalendarReader, IncompleteDiscovery, ChangeItem, ChangePage, ChangeToken, Connection, LeftReason } from "../port.js";
 import type { AdapterDeps } from "../request/index.js";
@@ -123,7 +123,7 @@ function toldOf(members: readonly Listed[], count: number): string | null {
 type Left = { readonly id: string; readonly reason: LeftReason };
 
 /** One listed member as what a page holds of it. */
-function take(member: Listed, found: FoundMembers, items: ChangeItem[], left: Left[]): Refused | null {
+function take(member: Listed, found: FoundMembers, items: ChangeItem[], left: Left[], zones: ZoneSource): Refused | null {
   if (member.retry !== undefined) return member.retry;
   if (member.kind === "removed") items.push({ kind: "gone", id: member.id });
   else if (member.kind !== "changed") left.push({ id: member.id, reason: "unreadable" });
@@ -141,7 +141,7 @@ function take(member: Listed, found: FoundMembers, items: ChangeItem[], left: Le
       else {
         const version = fetched.tag ?? member.tag ?? "";
         const incomplete = read.dropped.length > 0;
-        for (const event of read.calendar.events) items.push({
+        for (const event of inKnownZones(read.calendar.events, read.calendar.timezones, zones)) items.push({
           kind: "upsert", id: member.id, version, event, text: fetched.text,
           ...(incomplete && { resourceIncomplete: true }),
         });
@@ -387,7 +387,7 @@ export function makeReader(deps: AdapterDeps): CalendarReader {
           }
         }
         for (const member of batch) {
-          const refused = take(member, found, items, left);
+          const refused = take(member, found, items, left, deps.zones);
           if (refused !== null) return refused;
         }
         done += batch.length;

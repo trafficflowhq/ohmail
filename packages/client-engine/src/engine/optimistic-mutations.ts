@@ -2746,8 +2746,8 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     // AT MOST WHAT THE SEND STREAMED. The server bounds a forward's inherited parts
     // (`SENT_FORWARD_MAX_PARTS` mirrors `SendService.FORWARD_MAX_PARTS`), so projecting the
     // parent's whole list onto a >cap original would claim files the recipient never got. The
-    // MEMBERSHIP matches too: the send's capped query and the metadata list are both ordered by
-    // attachment id (`send-service.ts` says why from its side), so this prefix names exactly the
+    // MEMBERSHIP matches too: the send's capped list and the metadata list both stand in the
+    // letter's own order (`send-service.ts` says why from its side), so this prefix names exactly the
     // parts the send streamed, over-cap originals included.
     // A forward that named its parts streamed exactly those.
     const kept = seed.forwardParts ? new Set(seed.forwardParts) : null;

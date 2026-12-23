@@ -6868,7 +6868,6 @@
     "chipAllDay": "{title}, ganztags",
     "above": "{count, plural, one {Ein Termin über den sichtbaren Stunden: zeigen} other {# Termine über den sichtbaren Stunden: den nächsten zeigen}}",
     "below": "{count, plural, one {Ein Termin unter den sichtbaren Stunden: zeigen} other {# Termine unter den sichtbaren Stunden: den nächsten zeigen}}",
-    "unplaced": "{count, plural, one {1 Termin wird nicht gezeigt: Seine Zeitzone ist diesem Gerät nicht bekannt.} other {# Termine werden nicht gezeigt: Ihre Zeitzone ist diesem Gerät nicht bekannt.}}",
     "capped": "Diese Woche enthält mehr, als auf einmal berechnet werden kann. Einige Termine werden vielleicht nicht gezeigt."
   },
   "day": {
@@ -6878,9 +6877,9 @@
     "chipAllDay": "{title}, ganztags",
     "above": "{count, plural, one {Ein Termin über den sichtbaren Stunden: zeigen} other {# Termine über den sichtbaren Stunden: den nächsten zeigen}}",
     "below": "{count, plural, one {Ein Termin unter den sichtbaren Stunden: zeigen} other {# Termine unter den sichtbaren Stunden: den nächsten zeigen}}",
+    "free": "{length} frei",
     "freeHours": "{hours} Std.",
     "freeHoursMinutes": "{hours} Std. {minutes} Min.",
-    "unplaced": "{count, plural, one {1 Termin wird nicht gezeigt: Seine Zeitzone ist diesem Gerät nicht bekannt.} other {# Termine werden nicht gezeigt: Ihre Zeitzone ist diesem Gerät nicht bekannt.}}",
     "capped": "Dieser Tag enthält mehr, als auf einmal berechnet werden kann. Einige Termine werden vielleicht nicht gezeigt."
   },
   "month": {
@@ -6893,7 +6892,6 @@
     "weekLabel": "Woche {number}, Woche",
     "today": "Heute",
     "nothing": "Nichts",
-    "unplaced": "{count, plural, one {# Termin} other {# Termine}} in einer Zeitzone, die dieses Gerät nicht kennt",
     "allDay": "ganztägig",
     "until": "bis {time}",
     "untilDay": "bis {day}",
@@ -6903,8 +6901,7 @@
     "title": "Jahr",
     "monthLabel": "{month}, Monat",
     "week": "Woche {number}",
-    "weekLabel": "Woche {number}, Woche",
-    "unplaced": "{count, plural, one {# Termin} other {# Termine}} in einer Zeitzone, die dieses Gerät nicht kennt"
+    "weekLabel": "Woche {number}, Woche"
   },
   "agenda": {
     "landmark": "Terminliste",
@@ -6914,7 +6911,6 @@
     "tomorrow": "Morgen",
     "nothingToday": "Heute nichts",
     "nothing": "Nichts",
-    "unplaced": "{count, plural, one {# Termin} other {# Termine}} in einer Zeitzone, die dieses Gerät nicht kennt",
     "allDay": "ganztägig",
     "until": "bis {time}",
     "untilDay": "bis {day}",
@@ -6932,7 +6928,6 @@
     "count": "{count, plural, one {# Termin} other {# Termine}}",
     "readAs": "Gelesen als {words}",
     "nothing": "Nichts gefunden",
-    "unplaced": "{count, plural, one {# Termin} other {# Termine}} in einer Zeitzone, die dieses Gerät nicht kennt",
     "held": "Gesucht vom {from} bis {to}",
     "allDay": "ganztägig",
     "span": "{from}–{to}"
@@ -6970,7 +6965,7 @@
   },
   "frommail": {
     "source": "aus E-Mails",
-    "title": "Aus Mails",
+    "title": "Aus E-Mails",
     "loading": "Termine in deinen Mails werden gesucht.",
     "unreadable": "Der Kalender kann auf diesem Gerät nicht gelesen werden.",
     "noZone": "Termine aus Mails können nicht aufgelistet werden: Dieses Gerät kennt seine Zeitzone nicht.",
@@ -7115,6 +7110,7 @@
   },
   "calsettings": {
     "unread": "Der Kalender kann auf diesem Gerät nicht gelesen werden.",
+    "about": "Über ohcal",
     "noSettings": "Die Einstellungen sind auf diesem Gerät nicht da",
     "notSaved": "Nicht gesichert.",
     "notChecked": "Nicht geprüft.",
@@ -7334,6 +7330,7 @@
       "noFollowingDelete": "Beim Kürzen der Serie könnten frühere Änderungen verloren gehen oder geänderte Termine übrig bleiben.",
       "deleteTitle": "{title} löschen",
       "repeat": {
+        "dates": "Die Tage sind einzeln festgelegt.",
         "daily": "{count, plural, one {Täglich} other {Alle # Tage}}",
         "weekly": "{count, plural, one {Jede Woche} other {Alle # Wochen}}",
         "on": "{frequency} am {days}",
@@ -7411,6 +7408,7 @@
       "invited": "Eingeladen",
       "repeatLabel": "Wiederholen",
       "repeatUnavailable": "Die Serie ist unvollständig. Aktualisiere den Kalender und öffne den Termin erneut.",
+      "repeatElsewhere": "Dieser wiederkehrende Termin lässt sich nur in der App ändern, zu der sein Kalender gehört.",
       "repeatReadOnly": "Dieser Kalender ist schreibgeschützt",
       "askAccess": "Bitte die Person, die diesen Kalender geteilt hat, um Schreibzugriff.",
       "changeSubscription": "Ändere den Termin im ursprünglichen Kalender.",
@@ -7426,6 +7424,7 @@
       "changedScope": "{repeat} · Dieser und folgende ersetzt die Änderungen an diesem Termin. Alle Termine behält seine übrigen Änderungen bei",
       "changedFirstScope": "{repeat} · Beide Optionen für die Serie behalten die übrigen Änderungen an diesem Termin bei",
       "movedAcrossScope": "{repeat} · Dieser und folgende verwirft die Änderung an einem Termin, der über dieses Datum verschoben wurde: Er erscheint wieder unverändert an seinem ersten Datum",
+      "seriesOff": "Die anderen Tage der Serie sind abgesagt.",
       "onlyThisEvent": "Nur dieser Termin",
       "thisEvent": "Dieser Termin",
       "following": "Dieser und folgende",
@@ -7482,6 +7481,7 @@
       "noWriteAccess": "Du kannst in keinem deiner Kalender Termine anlegen.",
       "openAccounts": "Öffne „Kalenderzugänge“ in den Einstellungen.",
       "loadingCalendars": "Deine Kalender werden noch geladen.",
+      "added": "Hinzugefügt: {title}, {when}",
       "shown": "{name} wird jetzt angezeigt.",
       "notShown": "{name} konnte nicht angezeigt werden. Wähle den Kalender in der Kalenderliste aus.",
       "endDate": "Enddatum",
@@ -7530,6 +7530,9 @@
       "untitled": "Termin ohne Titel"
     },
     "noZone": "Der Kalender kann nicht gezeichnet werden: Dieses Gerät kennt seine Zeitzone nicht.",
+    "zonePending": "{count, plural, one {1 Termin wird noch nicht gezeigt: Seine Zeitzone wird noch ermittelt.} other {# Termine werden noch nicht gezeigt: Ihre Zeitzonen werden noch ermittelt.}}",
+    "zoneUnknown": "{count, plural, one {# Termin hat eine unbekannte Zeitzone. Er steht bei der eingetragenen Uhrzeit.} other {# Termine haben eine unbekannte Zeitzone. Sie stehen bei der eingetragenen Uhrzeit.}}",
+    "zoneUnknownEvent": "Die Zeitzone dieses Termins ist unbekannt. Gezeigt wird die eingetragene Uhrzeit.",
     "notHere": "Dieser Teil des Kalenders ist noch nicht da.",
     "views": "Ansicht",
     "view": {
@@ -8263,6 +8266,11 @@
     "demoAnswer": "Du kannst Einladungen in deinem eigenen Postfach beantworten.",
     "answerPending": "Die Antwort wird noch gesendet",
     "answerUnverified": "Wir konnten nicht bestätigen, ob deine Antwort gesendet wurde. Prüfe den Ordner Gesendet, bevor du erneut antwortest.",
+    "answerSent": "Deine Antwort wurde gesendet.",
+    "answeredElsewhere": "Diese Einladung wurde schon anderswo beantwortet. Es wurde nichts gesendet.",
+    "answerRefused": "Deine Antwort wurde nicht gesendet. Diese Einladung lässt sich aus diesem Postfach nicht beantworten.",
+    "replaced": "Der Organisator hat diesen Termin seither geändert. Antworte auf die neuere Einladung.",
+    "openNewer": "Neuere Einladung öffnen",
     "calendarDisabled": "Der Kalender ist auf diesem Server nicht verfügbar. Speichere den Termin in deiner Kalender-App.",
     "detailsUnavailable": "Die zum Speichern der Einladung nötigen Termindetails sind nicht verfügbar. Bitte die einladende Person um eine aktualisierte Einladung.",
     "calendarRefused": "Deine Antwort wurde gesendet. Der Termin konnte nicht zum Kalender hinzugefügt werden. {reason}",

@@ -106,6 +106,8 @@ export interface AttachmentsChrome {
    * empty until then.
    */
   eventsOf(messageId: string, opts?: { attachmentTiles?: boolean }): readonly DistinctCalendarEvent[];
+  /** The message's calendar file is still being fetched: nothing can be said about what it lacks. */
+  eventsPending?(messageId: string): boolean;
   /**
    * HOLD one message's list while a pane shows it; the return releases the hold. A list nobody
    * asked for reads as the silent first-ask state for ever, so every pane that renders a strip

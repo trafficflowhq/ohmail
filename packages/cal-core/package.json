@@ -166,6 +166,12 @@
       "node": "./dist/ical/calendar.js",
       "default": "./src/ical/calendar.ts"
     },
+    "./ical/known-zones": {
+      "types": "./src/ical/known-zones.ts",
+      "ohmail-source": "./src/ical/known-zones.ts",
+      "node": "./dist/ical/known-zones.js",
+      "default": "./src/ical/known-zones.ts"
+    },
     "./itip/methods": {
       "types": "./src/itip/methods.ts",
       "ohmail-source": "./src/itip/methods.ts",

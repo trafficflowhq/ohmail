@@ -1,10 +1,8 @@
 apps/webapp/app/shell/AutoActRow.tsx
 apps/webapp/app/shell/BootSkeleton.tsx
 apps/webapp/app/shell/CertificateTrust.tsx
-apps/webapp/app/shell/EmptiedLetter.tsx
 apps/webapp/app/shell/LocaleContext.tsx
 apps/webapp/app/shell/MailboxFilings.tsx
-apps/webapp/app/shell/MailboxSelfCheck.tsx
 apps/webapp/app/shell/OhboxWords.tsx
 apps/webapp/app/shell/PlaintextConsent.tsx
 apps/webapp/app/shell/ProfileImportCard.tsx

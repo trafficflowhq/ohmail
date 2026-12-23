@@ -17,6 +17,8 @@ export interface ListedRef {
 export interface InvitationRow {
   /** As the views name it: the series' event, and a changed day by the key our server stored. */
   readonly ref: ListedRef;
+  /** The letter it came in, where no calendar holds the invitation: it is answered there. */
+  readonly letter?: string;
   /** The record an answer names: a changed day's own record, else the event's. */
   readonly recordId: string;
   readonly updatedAt: string;

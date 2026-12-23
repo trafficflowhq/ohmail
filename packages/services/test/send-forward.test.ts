@@ -257,33 +257,20 @@ describe("forward is assembled server-side", () => {
   });
 
   /**
-   * ══ THE PARTS STREAM IN ID ORDER — the capped subset is deterministic ═════════════════════
-   *
-   * The forward's parts query is `limit(FORWARD_MAX_PARTS)`, and a capped SELECT with no
-   * ORDER BY is free to pick any rows. Two things depend on it being the FIRST rows by id:
-   * `AttachmentsService.listForMessage` orders by id, and the client's optimistic sent copy
-   * projects a forward's inherited parts as the first `FORWARD_MAX_PARTS` of that list — an
-   * unordered subset would make the projection name a file the recipient never got while
-   * omitting one they did, for any original over the cap.
-   *
-   * Pinned on the ORDER (observable at any count) rather than on a 101-part seeding: the same
-   * missing ORDER BY produces both defects, and insertion order is the wrong order by
-   * construction here — the rows are seeded with ids DESCENDING against insertion.
-   *
-   * Mutation: drop the `orderBy(asc(attachments.id))` from the reservation's parts query. Real
-   * failure text (PGlite returns insertion order without one):
-   *   AssertionError: the forwarded parts did not stream in id order — a capped subset would be
-   *   arbitrary: expected [ '9', '5', '2' ] to deeply equal [ '2', '5', '9' ]
+   * THE PARTS STREAM IN THE LETTER'S OWN ORDER: the one a person reads and speaks of, and the one
+   * `AttachmentsService.listForMessage` lists. The client's optimistic sent copy projects a forward's
+   * inherited parts as the first `FORWARD_MAX_PARTS` of that list, so any other order would name a file the
+   * recipient never got while omitting one they did, for an original over the cap.
    */
-  it("streams the parts in attachment-id order, whatever order they were ingested in", async () => {
+  it("streams the parts in the letter's order, whatever order they were ingested in", async () => {
     const w = await world();
-    // Three parts whose id order is the REVERSE of insertion order.
+    // Three parts whose order is neither their ids' nor the insertion's.
     const ids = [
       "cccccccc-0000-4000-8000-000000000003",
       "bbbbbbbb-0000-4000-8000-000000000002",
       "aaaaaaaa-0000-4000-8000-000000000001",
     ];
-    const partIds = ["9", "5", "2"]; // partId names the MIME position; paired with descending ids
+    const partIds = ["10", "2", "9"]; // partId names the MIME position
     for (let i = 0; i < ids.length; i += 1) {
       await w.db.insert(attachments).values({
         id: ids[i]!, accountId: w.ctx.accountId, messageId: w.originalId,
@@ -292,7 +279,7 @@ describe("forward is assembled server-side", () => {
       });
     }
     const send = sendSpy();
-    const fetch = fetchSpy({ "2": new Uint8Array([2]), "5": new Uint8Array([5]), "9": new Uint8Array([9]) });
+    const fetch = fetchSpy({ "2": new Uint8Array([2]), "9": new Uint8Array([9]), "10": new Uint8Array([10]) });
 
     const res = await sendService.send(
       w.ctx, w.draftId, "fwd-key-order",
@@ -301,11 +288,7 @@ describe("forward is assembled server-side", () => {
     );
     expect(res.status).toBe("sent");
 
-    // Ascending id is ["aaaa…", "bbbb…", "cccc…"] whose partIds are ["2", "5", "9"].
-    expect(
-      fetch.asked,
-      "the forwarded parts did not stream in id order — a capped subset would be arbitrary",
-    ).toEqual(["2", "5", "9"]);
+    expect(fetch.asked, "the forwarded parts did not stream in the letter's order").toEqual(["2", "9", "10"]);
   });
 
   it("reuses the up-front minted Message-ID — a forward is still the crash-safe send", async () => {

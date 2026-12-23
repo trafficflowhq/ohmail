@@ -31,7 +31,7 @@ import {
   type LedgerTx,
   type Tx,
 } from "@trafficflow/db";
-import { parseWritePayload } from "@trafficflow/db/calendar";
+import { FILE_ZONES_REVISION, parseWritePayload } from "@trafficflow/db/calendar";
 import {
   applyChunk,
   applyChunks,
@@ -121,6 +121,8 @@ export interface ReadingContext {
   readonly noticeCoverage?: ReadonlyMap<string, number>;
   /** Whole re-reads under a newer reader revision this pass may still begin. */
   readonly rereads?: { left: number };
+  /** Stored files of this connection still wait to be read for their own zones. */
+  readonly zonesOwed?: boolean;
 }
 
 /**
@@ -972,6 +974,12 @@ async function finishReading(
               wholeReadWait: null,
             }
           : {}),
+        // The rows of a calendar's first reading were all written by this reader. Any later reading can be whole and name
+        // nothing (a feed that did not change) or leave a file out: then the step for stored files says when it is done.
+        ...(whole &&
+          cal.lastSyncedAt === null &&
+          !ctx.zonesOwed &&
+          (ctx.word === "caldav" || ctx.word === "ics") && { readerRevision: FILE_ZONES_REVISION }),
         ...(wrote || cleared ? { errorCode: null, lastSyncedAt: sql`now()`, updatedAt: sql`now()` } : {}),
       })
       .where(

@@ -311,7 +311,8 @@ function dayOf(
   was: EventTime,
   platform: ZoneSource,
 ): { readonly zones: ZoneSource; readonly day: Occurrence | null } | null {
-  if (stored.master.rules.length === 0 || stored.master.recurrenceId !== null) return null;
+  const { rules, added, recurrenceId } = stored.master;
+  if ((rules.length === 0 && added.length === 0) || recurrenceId !== null) return null;
   const zones = zonesOf(stored.cal, platform);
   const series = seriesOf(stored.cal.events, zones).find((s) => s.master === stored.master);
   return series === undefined ? null : { zones, day: occurrenceOf(series, was, zones) };

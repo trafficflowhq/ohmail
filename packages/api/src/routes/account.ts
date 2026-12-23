@@ -13,7 +13,7 @@ import {
 import { ServiceError } from "@trafficflow/services/mail";
 import { serviceContext } from "../context.js";
 import { clearSessionCookies } from "../cookies.js";
-import { isDbBusy } from "../middleware.js";
+import { calendarRestricted, isDbBusy } from "../middleware.js";
 import { sessionEnded } from "../session-end.js";
 import { storageBlockOf } from "../storage-block.js";
 import { accessFor, cookieSurface, entitlementsOf, entitlementsPort, json, readBody } from "./shared.js";
@@ -189,10 +189,12 @@ export const accountRoutes: Route[] = [
       // what the mail needs and its answer the offer sized to it. Five indexed reads and no count
       // of the mail tables (the worker's snapshot is where those are counted). A failed reading
       // asks without the need and leaves the storage block out; it never fails the wall's read.
-      const reading = entitlementsPort(deps) !== null
+      // A calendar app is told whether the account is open, never the mail's storage or its credits.
+      const calendarOnly = calendarRestricted(req, deps);
+      const reading = entitlementsPort(deps) !== null && !calendarOnly
         ? await storageReadingOf(ctx.db as unknown as Tx, ctx.accountId).catch(() => null)
         : null;
-      const aiUsage = new URL(req.url).searchParams.get("aiUsage") === "1";
+      const aiUsage = !calendarOnly && new URL(req.url).searchParams.get("aiUsage") === "1";
       let answered = true;
       const verdict = await accessFor(deps, ctx.accountId, {
         fresh: true, aiUsage,
@@ -249,7 +251,7 @@ export const accountRoutes: Route[] = [
         aiEnabled: verdict.limits.aiEnabled,
         ...(uses ? { aiUsage: { metered: false, amounts: uses } } : {}),
         ...(aiUsage && answered && verdict.aiUsage ? { aiUsage: verdict.aiUsage } : {}),
-        ...(answered && verdict.aiCredits ? { aiCredits: {
+        ...(answered && verdict.aiCredits && !calendarOnly ? { aiCredits: {
           ...verdict.aiCredits,
           ...(verdict.prices ? { draftCost: verdict.prices.draft } : {}),
         } } : {}),

@@ -7,7 +7,6 @@
     "tomorrow": "Morgen",
     "nothingToday": "Heute nichts",
     "nothing": "Nichts",
-    "unplaced": "{count, plural, one {# Termin} other {# Termine}} in einer Zeitzone, die dieses Gerät nicht kennt",
     "allDay": "ganztägig",
     "until": "bis {time}",
     "untilDay": "bis {day}",
