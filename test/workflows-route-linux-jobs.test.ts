@@ -37,8 +37,8 @@ const SELF_HOSTED = ["self-hosted", "ohmail-zorin"];
 /** The routed jobs by file, with the names they keep (five of them are required contexts). */
 export const ROUTED: Record<string, Record<string, string>> = {
   "ci.yml": {
-    plan: "suite · plan", suite: "suite (${{ matrix.shard }})", alone: "suite alone (${{ matrix.file }})",
-    sqlite: "suite · sqlite (${{ matrix.shard }})", "proxy-e2e": "suite · proxy e2e", "webapp-build": "suite · webapp next build",
+    plan: "suite · plan", suite: "suite (${{ matrix.shard }}${{ matrix.own && ', own' || '' }})", alone: "suite alone (${{ matrix.file }})",
+    sqlite: "suite · sqlite (${{ matrix.shard }}${{ matrix.own && ', own' || '' }})", "proxy-e2e": "suite · proxy e2e", "webapp-build": "suite · webapp next build",
     typecheck: "typecheck", desktop: "suite · desktop",
   },
   "desktop-evidence.yml": { evidence: "desktop · evidence" },

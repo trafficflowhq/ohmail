@@ -1644,6 +1644,7 @@ test/changelog-no-unfilled-placeholder.test.ts	data	reads data files (d, md)	non
 test/checkout-line-endings.test.ts	source-text	reads source as text (rs, ts)	layer 5	unassigned	
 test/ci-draft-costs-no-machine.test.ts	data	reads data files (yml): the workflows ci, dco and guard	none	unassigned	
 test/ci-runs-the-gate.test.ts	source-text	reads source as text (mjs, ts, tsx)	layer 5	unassigned	
+test/ci-select-candidate.test.ts	source-text	reads source as text (mjs, ts)	layer 5	unassigned	
 test/ci-select.test.ts	source-text	reads source as text (mjs, ts, tsx)	layer 5	unassigned	
 test/ci-shards-desktop.test.ts	source-text	reads source as text (ts, tsx)	layer 5	unassigned	
 test/ci-shards.test.ts	source-text	reads source as text (mjs, ts)	layer 5	unassigned	

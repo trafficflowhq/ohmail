@@ -11,10 +11,8 @@ name: ci
 # empty, because it reads state its own seeding does not own. A new test file needs no edit here: a
 # file the shard map does not name runs in the shard its path hashes to.
 #
-# On batches into next and pr/ dispatches pinned to their parent, shadow mode logs uncapped reach plus
-# the fixed mail checks and keeps the whole matrices for comparison.
 # What runs. The nightly, ordinary dispatch (the second line's nightly is a dispatch on `next`: a schedule fires on the default
-# branch alone), a batch branch (pr/batch-*), a fork's or a bot's pull request, a pull request into any branch but
+# branch alone), a batch branch into main (pr/batch-*), a fork's or a bot's pull request, a pull request into any branch but
 # `main` and `next`, and a pull request into `main` that touches the harness (dependencies, patches, tsconfigs,
 # vitest.config.ts, a vitest workspace file, test/setup, the shard maps, this file, migrations, a deleted module) run the
 # whole suite. Any other
@@ -24,10 +22,12 @@ name: ci
 # into `next` (pr/merge-main-*) is planned as a pull request into `main` is. Into `next` only what decides which files
 # run and under what (this file, the selector, the shard walker, the service reader, vitest.config.ts beyond an alias
 # line for a new package or for a new entry that no file of the base names, a root vitest workspace or projects file,
-# test/setup and what it loads) runs the whole suite. Every other maintainer's pull request into `next` runs the floor
-# (every root test, the git spawners, the bundle readers, the censuses of the whole tree; with a migration every test
-# of packages/db and packages/db-mail) and its direct set, held to one pass of the test machines (six jobs' measured
-# time, one job of the second store); a changed module outside apps/ and packages/ widens that set only by the tests
+# test/setup and what it loads, the core and safety lists) runs the whole suite, and a batch with a dependency, a migration, a deleted
+# module or a shared engine entry runs every test as a plan. Every other maintainer's pull request into `next`, a batch among them, runs the core
+# (test/support/ci-core.json; with a migration every test of packages/db and packages/db-mail), the safety examples of the
+# code it changes (test/support/ci-safety.json) and its direct set. A changed file's own test, every test that imports it and
+# every test that reads it always run, another workflow's readers among them; what is further away is held to one pass of the
+# test machines (six jobs of 390 measured seconds, one job of the second store). A changed module outside apps/ and packages/ widens that set only by the tests
 # the graph relates to it (all it reaches when that reading fails). A dependency, a patch, a tsconfig, a shard map
 # beyond its own test files' entries, the lane database script, a migration or a deleted module is capped there, not
 # whole, and a change that only adds lines is deferred. Its plan's log says FAST
@@ -35,8 +35,8 @@ name: ci
 # night. Every job keeps its services and checks; the plan's summary says which run it is and why. On a pull request
 # the plan job says which merge it tested before it decides.
 #
-# A draft's push starts no job: plan and typecheck read `github.event.pull_request.draft != true`, and every other
-# job needs plan and is skipped with it, so a draft's run ends skipped and takes no runner. Marking the pull request
+# A draft's push starts no job: plan, typecheck and the web build read `github.event.pull_request.draft != true`, and every
+# other job needs plan and is skipped with it, so a draft's run ends skipped and takes no runner. Marking the pull request
 # ready starts its run (ready_for_review below); dco.yml and guard.yml run on a draft as on any pull request.
 #
 # The hosted runners are one pool for the whole organisation, so each matrix bounds how many of its
@@ -82,6 +82,10 @@ jobs:
     name: suite · plan
     env:
       CI_CANDIDATE_MODE: shadow
+    # `reach`: a batch into next, and a pr/ dispatch pinned to its parent, run their selection. `shadow` runs the whole
+    # suite there and logs the selection beside it. It is `shadow` while next itself has red tests: a landing that waits
+    # for its selection would wait for reds it did not cause. Once a whole run of next is green, `reach` lands on its
+    # own, and a planted fault then proves that a landing is refused.
     # A boolean comparison: the field is null on a dispatch and a schedule, which run. Marking the PR ready starts them.
     if: github.event.pull_request.draft != true
     runs-on: ${{ vars.OHMAIL_LINUX_RUNNER == 'zorin' && github.repository == 'trafficflowhq/ohmail' && !endsWith(github.actor, '[bot]') && !endsWith(github.triggering_actor, '[bot]') && (github.event_name == 'schedule' || github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next') || github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next' || startsWith(github.ref, 'refs/heads/pr/')) || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'pr/') && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)) && fromJSON('["self-hosted","ohmail-zorin"]') || 'ubuntu-24.04' }}
@@ -229,7 +233,8 @@ jobs:
         run: node .github/scripts/case-report.mjs plan "$RUNNER_TEMP/plan.out"
 
   suite:
-    name: suite (${{ matrix.shard }})
+    # `own`: a job the landing waits for although the plan is too wide to wait for whole (ci-select.mjs, THE WAIT).
+    name: suite (${{ matrix.shard }}${{ matrix.own && ', own' || '' }})
     needs: plan
     runs-on: ${{ vars.OHMAIL_LINUX_RUNNER == 'zorin' && github.repository == 'trafficflowhq/ohmail' && !endsWith(github.actor, '[bot]') && !endsWith(github.triggering_actor, '[bot]') && (github.event_name == 'schedule' || github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next') || github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next' || startsWith(github.ref, 'refs/heads/pr/')) || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'pr/') && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)) && fromJSON('["self-hosted","ohmail-zorin"]') || 'ubuntu-24.04' }}
     if: needs.plan.outputs.shards != '[]'
@@ -237,7 +242,7 @@ jobs:
     strategy:
       fail-fast: false
       max-parallel: ${{ needs.plan.outputs.pool == 'self-hosted' && 6 || 3 }}
-      # Whole: use baseShard and part for a split cell's assignment. Selected: {shard, files, dovecot}.
+      # Whole: use baseShard and part for a split cell's assignment. Selected: {shard, files, dovecot, own}.
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.shards) }}
     # Every image by digest, the same ones docker-compose.yml runs: Postgres from our mirror
@@ -540,7 +545,7 @@ jobs:
   # The second store's run, in measured shards of its own (test/support/ci-shards-sqlite.json): as one
   # job it was 2811 s of serial file time and outran this bound; five shards of about 560 s each.
   sqlite:
-    name: suite · sqlite (${{ matrix.shard }})
+    name: suite · sqlite (${{ matrix.shard }}${{ matrix.own && ', own' || '' }})
     needs: plan
     runs-on: ${{ vars.OHMAIL_LINUX_RUNNER == 'zorin' && github.repository == 'trafficflowhq/ohmail' && !endsWith(github.actor, '[bot]') && !endsWith(github.triggering_actor, '[bot]') && (github.event_name == 'schedule' || github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next') || github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next' || startsWith(github.ref, 'refs/heads/pr/')) || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'pr/') && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)) && fromJSON('["self-hosted","ohmail-zorin"]') || 'ubuntu-24.04' }}
     if: needs.plan.outputs.sqlite != '[]'
@@ -714,7 +719,8 @@ jobs:
 
   webapp-build:
     name: suite · webapp next build
-    needs: plan
+    # A required context, so it runs whatever the plan holds, and starts without it.
+    if: github.event.pull_request.draft != true
     runs-on: ${{ vars.OHMAIL_LINUX_RUNNER == 'zorin' && github.repository == 'trafficflowhq/ohmail' && !endsWith(github.actor, '[bot]') && !endsWith(github.triggering_actor, '[bot]') && (github.event_name == 'schedule' || github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next') || github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next' || startsWith(github.ref, 'refs/heads/pr/')) || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'pr/') && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)) && fromJSON('["self-hosted","ohmail-zorin"]') || 'ubuntu-24.04' }}
     timeout-minutes: 25
     env:

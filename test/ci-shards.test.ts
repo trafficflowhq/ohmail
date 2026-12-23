@@ -221,7 +221,7 @@ describe("the suite workflow", () => {
     const write = workflowText.replace("permissions:\n  contents: read\n", "permissions:\n  contents: write\n");
     expect(write).not.toBe(workflowText);
     expect(workflowProblems(write, composeText)).toEqual([expect.stringMatching(/^PERMISSIONS the workflow grants/)]);
-    const widened = workflowText.replace("    name: suite · sqlite (${{ matrix.shard }})\n", "    name: suite · sqlite (${{ matrix.shard }})\n    permissions:\n      contents: write\n");
+    const widened = workflowText.replace("    name: suite · sqlite (${{ matrix.shard }}${{ matrix.own && ', own' || '' }})\n", "    name: suite · sqlite (${{ matrix.shard }}${{ matrix.own && ', own' || '' }})\n    permissions:\n      contents: write\n");
     expect(widened).not.toBe(workflowText);
     expect(workflowProblems(widened, composeText)).toEqual(["PERMISSIONS sqlite sets its own permissions"]);
     const tag = workflowText.replace(/actions\/setup-node@[0-9a-f]{40} # v7/, "actions/setup-node@v7");
@@ -283,7 +283,7 @@ describe("the suite workflow", () => {
     for (const taken of ["every commit is signed off", "engine · typecheck · build", "engine-bearing UI · scan · smoke"]) {
       expect(names).not.toContain(taken);
     }
-    expect(wf.jobs.suite.name).toBe("suite (${{ matrix.shard }})");
+    expect(wf.jobs.suite.name).toBe("suite (${{ matrix.shard }}${{ matrix.own && ', own' || '' }})");
     // The repository's ruleset requires this check by its name: exactly "typecheck", chosen once.
     expect(wf.jobs.typecheck.name).toBe("typecheck");
     for (const [id, j] of Object.entries(wf.jobs)) if (id !== "typecheck") expect(j.name!.startsWith("suite"), id).toBe(true);
@@ -326,7 +326,7 @@ describe("the suite workflow", () => {
   });
 
   it("splits the SQLite run by its own map, over the file set vitest lists for it, and reads each report back", () => {
-    expect(wf.jobs.sqlite.name).toBe("suite · sqlite (${{ matrix.shard }})");
+    expect(wf.jobs.sqlite.name).toBe("suite · sqlite (${{ matrix.shard }}${{ matrix.own && ', own' || '' }})");
     const run = wf.jobs.sqlite.steps.map((s) => s.run ?? "").join("\n");
     expect(run).toContain("npx vitest list --config test/vitest.sqlite.config.ts --filesOnly --json=build/sqlite-files.json");
     expect(run).toContain("node test/support/ci-shards.mjs --sqlite-shard \"$SHARD\" build/sqlite-files.json");
