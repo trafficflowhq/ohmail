@@ -140,6 +140,8 @@ describe("the workspace rows name real modules, and the desktop keeps them", () 
       "packages/db/mailbox-erasure",
       "packages/organizer/html-words-backfill",
       "packages/organizer/sync",
+      "packages/services/auth",
+      "packages/services/mail",
     ]);
   });
 
@@ -316,14 +318,16 @@ describe("the substitutes reach no Node builtin and open no socket", () => {
   });
 
   it("is not vacuous — it read twenty real files with content in them", () => {
-    // A path list that stopped resolving would make both cases above pass over nothing. TWENTY
-    // since the desktop's store copies (`store-copies.ts`), nineteen
+    // A path list that stopped resolving would make both cases above pass over nothing. The twins of
+    // what a phone offers nowhere joined it last (`apps/mobile/test/phone-engine-leaves-out-unoffered-parts.test.ts`),
+    // one of them standing for two modules and read twice. TWENTY since the desktop's store
+    // copies (`store-copies.ts`), nineteen
     // since a mailbox erasure's calendar step (`calendar-erasure.ts`), eighteen since the local
     // door's certificate reader (`host-pin-probe.ts`), seventeen since the blank
     // repair's two twins, fifteen since the desktop's streamed save (`attachment-file-route.ts`),
     // fourteen since the three workspace twins. The count moves with the table on purpose, so a row
     // that disappears is a red and not a silence.
-    expect(files).toHaveLength(23);
+    expect(files).toHaveLength(27);
     expect(files).toContain(join(aliases.REPO, "packages/db/src/thread-local.ts"));
     expect(files).toContain(join(aliases.REPO, "apps/sidecar/src/phone/store-passes.ts"));
     expect(files).toContain(join(aliases.REPO, "apps/sidecar/src/phone/folder-ops.ts"));
@@ -427,5 +431,39 @@ describe("the AI provider a phone gets", () => {
     }
     expect(inputs.filter((p) => /apps\/sidecar\/(src|dist)\/ai-provider\.(ts|js)$/.test(p))).toEqual([]);
     expect(inputs.filter((p) => p.includes("phone/ai-provider"))).toHaveLength(1);
+  });
+});
+
+/* What a phone offers nowhere. The modules are out of the artifact (`phone-engine-leaves-out-unoffered-parts.test.ts`
+   in `apps/mobile/test`); here is why nothing reaches the twin, and that the twin refuses by name if something does. */
+describe("the parts a phone never offers", () => {
+  type Any = Record<string, (...args: unknown[]) => Promise<unknown>>;
+
+  it("sessions of paired devices: a bearer belongs to no erased account, as the real class answers; the rest refuses", async () => {
+    const sessions = (await import("../src/phone/session-lifecycle.js")).makeSessionLifecycle() as Any;
+    expect(await sessions.bearerOfErasedAccount!()).toBeNull();
+    await expect(sessions.refresh!()).rejects.toThrow(/pairs no devices.*refresh\(\)/);
+  });
+
+  it("the passes that ask a model: a phone has none for them to ask", async () => {
+    expect((await createPhoneAi({} as never)).classifierForCycle()).toBeUndefined();
+    const passes = await import("../src/phone/model-passes.js");
+    await expect(passes.screenerAutoSuggestPass()).rejects.toThrow(/asks no model: screenerAutoSuggestPass/);
+    await expect(passes.needsActionPass()).rejects.toThrow(/asks no model: needsActionPass/);
+  });
+
+  it("drafts and appointments: a phone has no drafter and composes no pass that sends at a time", async () => {
+    expect((await createPhoneAi({} as never)).drafter()).toBeUndefined();
+    expect((await import("../src/composition-passes.js")).COMPOSITION_PASSES.mobile).toEqual([]);
+    const twin = await import("../src/phone/drafts-and-appointments.js");
+    await expect((twin.draftingService as Any).draftFromMessage!()).rejects.toThrow(/no model to write a draft: draftFromMessage\(\)/);
+    await expect(twin.runScheduledSendPass()).rejects.toThrow(/no appointments/);
+  });
+
+  it("the window's outbox file: a phone composes none, and the twin keeps the route's name", async () => {
+    expect((await import("../src/composition-passes.js")).COMPOSITION_WINDOW_OUTBOX.mobile).toBe(false);
+    const twin = await import("../src/phone/window-outbox.js");
+    expect(twin.WINDOW_OUTBOX_ROUTE).toBe((await import("../src/window-outbox.js")).WINDOW_OUTBOX_ROUTE);
+    expect(() => twin.createWindowOutbox()).toThrow(/no window outbox: createWindowOutbox/);
   });
 });
